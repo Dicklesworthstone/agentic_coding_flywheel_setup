@@ -1207,7 +1207,7 @@ test.describe("Step 7: Accounts Page", () => {
     await page.waitForLoadState("domcontentloaded");
 
     await expect(page.locator("h1").first()).toContainText(/accounts/i);
-    await expect(page.getByText(/recommended and optional services can wait/i)).toBeVisible();
+    await expect(page.getByText(/you can wait until installation is complete to sign in/i)).toBeVisible();
     await expect(page.getByLabel("Signed up").first()).toBeVisible();
 
     await page.getByRole("button", { name: /recommended/i }).click();

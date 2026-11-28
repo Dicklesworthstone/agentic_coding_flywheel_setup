@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { CLAUDE_CODE_WEB_SETUP_SCRIPT, cloudSubsetRecipe } from "../lib/claude-code-web";
 
 /**
  * Production smoke tests, followed by cloud regressions that also run locally.
@@ -165,7 +166,7 @@ test.describe("Production Smoke Tests", () => {
     }
     await expect(
       page.getByRole("region", { name: "Setup script for a Claude Code cloud environment" }),
-    ).toContainText("scripts/claude-code-web-setup.sh | bash");
+    ).toContainText(CLAUDE_CODE_WEB_SETUP_SCRIPT);
 
     await page.getByRole("button", { name: "Copy setup script" }).click();
     await expect(page.getByText("Copied").first()).toBeVisible();
@@ -248,7 +249,7 @@ test.describe("Production Smoke Tests", () => {
     // The subset example keeps the selected agent's own mode.
     await page.getByText("Options and environment variables").click();
     const claudeSubset = page.getByRole("region", { name: "Subset install example for Claude Code" });
-    await expect(claudeSubset).toContainText('| ACFS_CLOUD_TOOLS="br bv am ubs" bash');
+    await expect(claudeSubset).toContainText(cloudSubsetRecipe("claude"));
     await expect(claudeSubset).not.toContainText("ACFS_CLOUD_AGENT");
     await page.locator("label").filter({ has: page.getByRole("radio", { name: "Devin Documented workflow", exact: true }) }).click();
     await expect(page.getByRole("region", { name: "Subset install example for Devin" })).toContainText("ACFS_CLOUD_AGENT=generic bash");
