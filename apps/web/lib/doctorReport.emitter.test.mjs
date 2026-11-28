@@ -57,6 +57,7 @@ test("maps actual Doctor check IDs to the same modules as the Bash producer", as
     // Service check IDs are assembled dynamically by the producer.
     "services.binary_drift.agent_mail",
     "services.binary_drift.cm",
+    ...["claude", "codex", "gemini", "vercel", "supabase", "wrangler"].map((service) => `credential.source.${service}`),
     "services.binary_drift.cass",
   ])];
   const rows = execFileSync(productionBash, ["-p", "-s", "--", ...emittedIds], {

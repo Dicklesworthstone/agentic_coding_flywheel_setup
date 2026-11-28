@@ -104,7 +104,13 @@ function DoctorReportContent({ context, keepUbuntuRelease, onFindingsChange }: {
       if (mounted.current && request === generation.current) setBusy(false);
     }
   }
-  const selectedFailures = current?.modules.filter((module) => module.status === "fail") ?? [];
+  // Module IDs come from the acknowledged local plan. Doctor resolves their
+  // checks again on the VPS; raw report IDs and fix strings never enter a command.
+  const repairModules = current?.modules.filter(({ counts }) => counts.fail || counts.warn) ?? [];
+  const preview = current && current.freshnessAtRead === "recent" && current.userMatches &&
+    current.modeMatches && !destinationDiffers && repairModules.length > 0
+    ? `acfs doctor${current.deepMode ? " --deep" : ""} --fix --dry-run --yes --only ${repairModules.map(({ id }) => `module:${id}`).join(",")}`
+    : null;
 
   return (
     <details className="rounded-xl border border-border/50 bg-card/30 p-4">
@@ -278,14 +284,29 @@ function DoctorReportContent({ context, keepUbuntuRelease, onFindingsChange }: {
                 report&apos;s fix field.
               </p>
             </div>
-            {selectedFailures.length > 0 && (
+            {repairModules.length > 0 && (
               <div className="space-y-2 rounded-lg border border-border/50 p-3">
                 <h3 className="text-sm font-semibold">
-                  Review recovery for {selectedFailures.length} selected modules
+                  Review recovery for {repairModules.length} selected modules
                 </h3>
                 <p className="break-words font-mono text-xs">
-                  {selectedFailures.map((module) => module.id).join(", ")}
+                  {repairModules.map((module) => module.id).join(", ")}
                 </p>
+                {preview && (
+                  <>
+                    <CommandCard
+                      command={preview}
+                      description="Preview repairs for these modules on your VPS"
+                      runLocation="vps"
+                    />
+                    <p className="text-sm text-muted-foreground">
+                      Run this on the VPS that produced the report. Doctor checks its current state
+                      and previews fixes for failures and warnings in the listed modules.
+                      Review any manual steps it reports. If your Doctor rejects module selectors,
+                      follow the installation recovery instructions below.
+                    </p>
+                  </>
+                )}
                 <p className="text-sm text-muted-foreground">
                   Inspect the private report and installation logs first. Wait for any active
                   install or upgrade to finish. The existing retry on this page preserves your exact

@@ -112,6 +112,16 @@ test("does not expose report labels, details, fixes, usernames, unknown IDs or c
   assert.equal(value.needsAttention, true);
 });
 
+test("accepts hold and rollback IDs generated from tool names and keeps them private", async () => {
+  const result = await read(report([
+    check("tool.bun"), check("agent.claude"), check("updates.holds.My-Tool+debug..v1", "warn"),
+    check("updates.rollback.My-Tool+debug..v1", "warn"),
+  ]));
+  assert.equal(result.unmapped.warn, 2);
+  assert.doesNotMatch(JSON.stringify(result), /My-Tool/);
+  await assert.rejects(read(report([check("updates.holds.any;command")])), rejectCode("doctor_report_invalid"));
+});
+
 test("aggregates multiple generated checks conservatively and preserves missing coverage", async () => {
   const input = report([
     check("lang.bun.1"),

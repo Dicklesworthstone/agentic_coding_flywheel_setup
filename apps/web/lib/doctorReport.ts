@@ -5,6 +5,8 @@ const MAX_MODULES = 1024;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MODULE_ID = /^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+$/;
 const CHECK_ID = /^[a-z][a-z0-9_]*(?:\.[a-z0-9_]+)*$/;
+// Holds and rollback entries use the tool spelling accepted by acfs hold.
+const TOOL_POLICY_CHECK_ID = /^updates\.(?:holds|rollback)\.(?!\.{1,2}$)[A-Za-z0-9._+-]+$/;
 const HASH = /^[a-f0-9]{64}$/;
 
 export type DoctorReportStatus = "pass" | "warn" | "fail" | "skip" | "timeout";
@@ -32,6 +34,7 @@ export interface DoctorReportReview {
   readonly sourceSha256: string;
   readonly sourceBytes: number;
   readonly reportedAt: string;
+  readonly deepMode: boolean;
   readonly freshnessAtRead: "recent" | "stale" | "future";
   readonly userMatches: boolean;
   readonly modeMatches: boolean;
@@ -273,6 +276,12 @@ const CHECK_MODULES: Readonly<Record<string, string>> = Object.freeze({
   "deep.cloud.gh_auth": "cli.modern",
   "tool.sg": "tools.ast_grep",
   "shell.atuin_daemon": "tools.atuin",
+  "credential.source.claude": "agents.claude",
+  "credential.source.codex": "agents.codex",
+  "credential.source.gemini": "agents.gemini",
+  "credential.source.vercel": "cloud.vercel",
+  "credential.source.supabase": "cloud.supabase",
+  "credential.source.wrangler": "cloud.wrangler",
   "agent.claude": "agents.claude",
   "agent.alias.cc": "agents.claude",
   "agent.path.claude": "agents.claude",
@@ -420,7 +429,7 @@ export async function reviewDoctorReportFile(
       !record(check) ||
       typeof check.id !== "string" ||
       check.id.length > 200 ||
-      !CHECK_ID.test(check.id) ||
+      (!CHECK_ID.test(check.id) && !TOOL_POLICY_CHECK_ID.test(check.id)) ||
       !["pass", "warn", "fail", "skip", "timeout"].includes(check.status as string) ||
       seen.has(check.id) ||
       typeof check.label !== "string" ||
@@ -481,6 +490,7 @@ export async function reviewDoctorReportFile(
     sourceSha256,
     sourceBytes: bytes.length,
     reportedAt: new Date(reportedAt).toISOString(),
+    deepMode: report.deep_mode,
     freshnessAtRead,
     userMatches: report.user === username,
     modeMatches: report.mode === mode,

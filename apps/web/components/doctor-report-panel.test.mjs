@@ -311,7 +311,7 @@ test("reads real file bytes, displays selected findings and preserves the separa
   assert.equal(f.health.doctorConfirmed, false);
   assert.deepEqual(
     view.commands().map((node) => node.props.command),
-    ["acfs doctor --json"],
+    ["acfs doctor --json", "acfs doctor --fix --dry-run --yes --only module:agents.claude"],
   );
   for (const node of view.commands()) {
     assert.equal(node.props.persistKey, undefined);
@@ -353,6 +353,36 @@ test("in-place reports compare with the retained LTS and recover on the same pag
   f.choose(value);
   view = await f.settled();
   assert.match(view.errors(), /selected Ubuntu 22.04/);
+});
+
+test("repair previews use the local module plan and preserve deep diagnostics", async () => {
+  const f = fixture();
+  const value = report([
+    { id: "deep.agent.claude_auth", status: "warn" },
+    { id: "tool.bun", status: "fail" },
+    { id: "agent.codex", status: "fail" },
+    { id: "private_unknown_id", status: "fail" },
+  ]);
+  value.deep_mode = true;
+  f.choose(value);
+  const view = await f.settled();
+  assert.deepEqual(view.commands().map((node) => node.props.command), [
+    "acfs doctor --json",
+    "acfs doctor --deep --fix --dry-run --yes --only module:agents.claude,module:lang.bun",
+  ]);
+});
+
+test("mismatched and old reports keep recovery guidance without suggesting a repair command", async () => {
+  const f = fixture();
+  for (const change of [
+    { user: "different" }, { mode: "vibe" }, { timestamp: "2020-01-01T00:00:00Z" },
+    { os: { id: "ubuntu", version: "22.04" } },
+  ]) {
+    f.choose({ ...report(), ...change });
+    const view = await f.settled();
+    assert.ok(view.recovery());
+    assert.deepEqual(view.commands().map((node) => node.props.command), ["acfs doctor --json"]);
+  }
 });
 
 test("all reported passes remain advisory rather than authenticated success", async () => {
