@@ -518,7 +518,7 @@ The bootstrap downloads completely before it runs, with a 20-second transfer lim
 **How it behaves:**
 - Every prebuilt bundle is checked against the repository's `cloud-mirror.json` before extraction. A mismatch skips the tool. All tools, including JSM, are hash-pinned.
 - Tool jobs run in parallel with a maximum 180-second deadline covering downloads and both existing/final binary checks, plus up to two seconds for termination. This keeps setup inside the roughly five-minute caching window under normal VM operation. No compiler is invoked. Later sessions start from the snapshot with the tools already installed.
-- The script always exits 0, because a failing setup script stops the session from starting. Anything that did not install is listed in the summary, in `~/.acfs/cloud/setup.log`, and in the guide below.
+- The default Claude recipe exits 0 so the session can start even when a tool fails. Anything that did not install is listed in the summary, in `~/.acfs/cloud/setup.log`, and in the guide below.
 - It writes a managed block into `~/.claude/CLAUDE.md` (or `$CLAUDE_CONFIG_DIR/CLAUDE.md`), which cloud sessions load as user instructions, so Claude knows which flywheel tools exist and how to call them. Content outside the block is preserved. If existing managed markers are incomplete, setup leaves the file untouched and logs the retained replacement guide's location.
 - With a custom `ACFS_CLOUD_ROOT`, new Claude Agent Mail MCP registrations keep their archive in that writable root, preserving an explicit `STORAGE_ROOT` or `XDG_DATA_HOME`. The generated CLI recipes and rerun command retain the same setup-selected archive when a later task no longer has those environment overrides; relative setup paths are resolved from the setup directory. Explicit task-time `STORAGE_ROOT` values still win. Setup does not copy `DATABASE_URL` credentials into the registration or guide. Re-runs repair the exact old ACFS entry that launched `mcp-agent-mail` without arguments, retaining a private config backup. Existing registrations retain their storage configuration; use the guide's CLI recipe if a retained registration points at an unwritable location.
 
@@ -530,6 +530,7 @@ The bootstrap downloads completely before it runs, with a 20-second transfer lim
 |----------|---------|--------|
 | `ACFS_CLOUD_TOOLS` | `br bv am ubs cass cm ms ast-grep jsm jfp` | Which tools to install; `ubs` also selects `ast-grep` |
 | `ACFS_CLOUD_TIMEOUT` | `180` | Deadline for each tool's job (download, install and version checks) in seconds; 1–180 |
+| `ACFS_CLOUD_REQUIRED` | `0` | `1` requires a usable result for every selected tool and publication of the tool guide. The Codex and generic recipes enable this for snapshot setup. Logs and working tools survive a partial failure. Claude uses best-effort setup by default. |
 | `ACFS_CLOUD_REINSTALL` | `0` | `1` reinstalls tools that are already on PATH (to update inside a running session) |
 | `ACFS_CLOUD_AGENT` | `claude` | `codex` writes a Codex instruction guide and skips Claude MCP registration |
 | `ACFS_CLOUD_ROOT` | `$HOME` | Writable absolute data root for binaries/logs; Codex's custom-root guide lives there too |
@@ -562,10 +563,10 @@ The same public bundles work in a Linux x86_64 Codex cloud environment. In **Wor
 set -o pipefail
 acfs_cloud_root="$(git rev-parse --show-toplevel)" || exit 1
 acfs_cloud_setup="$(curl -q -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 5 --max-time 20 -A 'acfs (+https://github.com/Dicklesworthstone/agentic_coding_flywheel_setup)' -H 'Accept-Encoding: identity' https://raw.githubusercontent.com/Dicklesworthstone/agentic_coding_flywheel_setup/main/scripts/claude-code-web-setup.sh)" || { printf '%s\n' 'ACFS cloud bootstrap download failed; tools were not installed. Check network access and retry.' >&2; exit 1; }
-printf '%s\n' "$acfs_cloud_setup" | ACFS_CLOUD_SKILL_DIR="$acfs_cloud_root/.agents/skills/acfs-cloud-tools" ACFS_CLOUD_AGENT=codex ACFS_CLOUD_ROOT="$acfs_cloud_root/.acfs-cloud" bash || exit 1
 acfs_cloud_exclude="$(git rev-parse --git-path info/exclude)" || exit 1
 mkdir -p "$(dirname "$acfs_cloud_exclude")" || exit 1
-printf '\n/.acfs-cloud/\n/.agents/skills/acfs-cloud-tools/\n' >> "$acfs_cloud_exclude"
+printf '\n/.acfs-cloud/\n/.agents/skills/acfs-cloud-tools/\n' >> "$acfs_cloud_exclude" || exit 1
+printf '%s\n' "$acfs_cloud_setup" | ACFS_CLOUD_REQUIRED=1 ACFS_CLOUD_SKILL_DIR="$acfs_cloud_root/.agents/skills/acfs-cloud-tools" ACFS_CLOUD_AGENT=codex ACFS_CLOUD_ROOT="$acfs_cloud_root/.acfs-cloud" bash
 ) || exit 1
 ```
 
@@ -590,7 +591,7 @@ Codex mode preserves existing instructions outside its managed block. Without a 
 
 If your UI instead has **Setup script** and **Maintenance script**, it uses the [legacy environment workflow](https://learn.chatgpt.com/docs/environments/cloud-environment). Put the install command in Setup script; avoid reinstalling in Maintenance script on every cached resume. Configure task-phase internet separately if tools need online access after setup.
 
-**Verification boundary:** both installer modes are tested on Ubuntu 24.04, including real public downloads. On 2026-10-08, a fresh Claude-hosted Full session pinned to `4a0e6bfa792ce73ad4c69847755ecd64384288c2` installed all ten tools in 12 seconds; all eleven versions passed, the guide loaded automatically, and Agent Mail's stdio MCP health check passed. On 2026-10-09, a cold default-Trusted Claude session pinned to `31c8180860f9ed461d9843d6ed298939a5b3ea74` installed all ten tools through public fallbacks in 53 seconds; all eleven versions, automatic instructions and actual Agent Mail MCP health passed. That run's first UBS helper download failed TLS; its release-hash-verified recovery was tested separately. The later complete UBS fallback removes that lazy module download, but has not been rerun in that hosted session. Codex hosted installation took 6 seconds at `140a845d`; fresh published tasks reused all eleven executables, including after the repository-skill update at `4bdbf5a7`. A task that explicitly loaded the guide configured PATH and passed all eleven probes. Automatic Codex skill loading remains open. These times describe the pinned earlier recipes, not a fresh hosted acceptance of later changes. The script reports individual failures but exits zero; successful session startup alone does not prove every tool installed. Default UBS exit 0 can include warnings; inspect its report or use `--ci --fail-on-warning` for a warning-strict check.
+**Verification boundary:** both installer modes are tested on Ubuntu 24.04, including real public downloads. On 2026-10-08, a fresh Claude-hosted Full session pinned to `4a0e6bfa792ce73ad4c69847755ecd64384288c2` installed all ten tools in 12 seconds; all eleven versions passed, the guide loaded automatically, and Agent Mail's stdio MCP health check passed. On 2026-10-09, a cold default-Trusted Claude session pinned to `31c8180860f9ed461d9843d6ed298939a5b3ea74` installed all ten tools through public fallbacks in 53 seconds; all eleven versions, automatic instructions and actual Agent Mail MCP health passed. That run's first UBS helper download failed TLS; its release-hash-verified recovery was tested separately. The later complete UBS fallback removes that lazy module download, but has not been rerun in that hosted session. Codex hosted installation took 6 seconds at `140a845d`; fresh published tasks reused all eleven executables, including after the repository-skill update at `4bdbf5a7`. A task that explicitly loaded the guide configured PATH and passed all eleven probes. Automatic Codex skill loading remains open. These times describe the pinned earlier recipes, not a fresh hosted acceptance of later changes. Default Claude setup reports individual failures and exits zero; successful session startup alone does not prove every tool installed. Default UBS exit 0 can include warnings; inspect its report or use `--ci --fail-on-warning` for a warning-strict check.
 
 ### Other Linux cloud agents
 
@@ -601,7 +602,7 @@ The provider-neutral template writes `$HOME/.acfs/cloud/AGENTS.md` and does not 
 (
 set -o pipefail
 acfs_cloud_setup="$(curl -q -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 5 --max-time 20 -A 'acfs (+https://github.com/Dicklesworthstone/agentic_coding_flywheel_setup)' -H 'Accept-Encoding: identity' https://raw.githubusercontent.com/Dicklesworthstone/agentic_coding_flywheel_setup/main/scripts/claude-code-web-setup.sh)" || { printf '%s\n' 'ACFS cloud bootstrap download failed; tools were not installed. Check network access and retry.' >&2; exit 1; }
-printf '%s\n' "$acfs_cloud_setup" | ACFS_CLOUD_AGENT=generic bash
+printf '%s\n' "$acfs_cloud_setup" | ACFS_CLOUD_REQUIRED=1 ACFS_CLOUD_AGENT=generic bash
 ) || exit 1
 ```
 

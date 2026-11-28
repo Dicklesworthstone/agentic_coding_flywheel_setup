@@ -749,14 +749,43 @@ pathlib.Path(args[args.index('-o')+1]).write_bytes(pathlib.Path(mapping[url]).re
         self.manifest["tools"][tool] = {"version": "v1", "file": file, "sha256": hashlib.sha256(data).hexdigest(), "bins": bins}
         self.serve("https://mirror.invalid/v1/" + file, data)
 
-    def run_setup(self, tools="br", cwd=None, **options):
+    def run_setup(self, tools="br", cwd=None, expected_status=0, **options):
         self.serve(MANIFEST_URL, json.dumps(self.manifest).encode())
         (self.root / "urls.json").write_text(json.dumps(self.urls))
         result = subprocess.run(["bash", str(SCRIPT)], cwd=cwd, env={**self.env, "ACFS_CLOUD_TOOLS": tools, **options},
                                 capture_output=True, text=True, timeout=30, check=False)
-        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.returncode, expected_status, result.stderr)
         self.assertFalse((self.root / "forbidden").exists(), "Attempted source build or clone")
         return result.stderr
+
+    def test_required_setup_fails_for_partial_selection_then_recovers_offline_tools(self):
+        self.bundle("br")
+        options = {"ACFS_CLOUD_AGENT": "generic", "ACFS_CLOUD_REQUIRED": "1"}
+        output = self.run_setup("br bv", expected_status=1, **options)
+        self.assertIn("br 1.2.3 (verified prebuilt)", output)
+        guide = self.home / ".acfs/cloud/AGENTS.md"
+        self.assertIn("Not installed at setup time", guide.read_text())
+        self.assertIn("ACFS_CLOUD_REQUIRED=1", guide.read_text())
+        self.bundle("bv")
+        output = self.run_setup("br bv", **options)
+        self.assertIn("br 1.2.3 (already installed)", output)
+        self.assertIn("bv 1.2.3 (verified prebuilt)", output)
+
+    def test_required_setup_checks_dependencies_preflight_and_guide_publication(self):
+        options = {"ACFS_CLOUD_AGENT": "generic", "ACFS_CLOUD_REQUIRED": "1"}
+        self.bundle("ubs")
+        self.assertIn("Including ast-grep", self.run_setup("ubs", expected_status=1, **options))
+        self.assertIn("Unknown tool", self.run_setup("unknown", expected_status=1, **options))
+        self.assertIn("No cloud tools selected", self.run_setup("  ", expected_status=1, **options))
+        self.assertIn("absolute directory", self.run_setup(ACFS_CLOUD_ROOT="relative", expected_status=1, **options))
+        self.bundle("br")
+        guide = self.home / ".acfs/cloud/AGENTS.md"
+        original = "<!-- END ACFS CLOUD TOOLS -->\nKeep these instructions.\n"
+        guide.write_text(original)
+        output = self.run_setup(expected_status=1, **options)
+        self.assertIn("Guide publication failed", output)
+        self.assertEqual(guide.read_text(), original)
+        self.assertTrue((self.home / ".local/bin/br").is_file())
 
     def test_installs_verified_bundle_and_never_calls_github(self):
         self.bundle()

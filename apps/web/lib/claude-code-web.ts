@@ -32,10 +32,10 @@ export const CODEX_CLOUD_SETUP_SCRIPT = `#!/bin/bash
 set -o pipefail
 acfs_cloud_root="$(git rev-parse --show-toplevel)" || exit 1
 ${cloudBootstrapDownload(1)}
-printf '%s\\n' "$acfs_cloud_setup" | ACFS_CLOUD_SKILL_DIR="$acfs_cloud_root/.agents/skills/acfs-cloud-tools" ACFS_CLOUD_AGENT=codex ACFS_CLOUD_ROOT="$acfs_cloud_root/.acfs-cloud" bash || exit 1
 acfs_cloud_exclude="$(git rev-parse --git-path info/exclude)" || exit 1
 mkdir -p "$(dirname "$acfs_cloud_exclude")" || exit 1
-printf '\\n/.acfs-cloud/\\n/.agents/skills/acfs-cloud-tools/\\n' >> "$acfs_cloud_exclude"
+printf '\\n/.acfs-cloud/\\n/.agents/skills/acfs-cloud-tools/\\n' >> "$acfs_cloud_exclude" || exit 1
+printf '%s\\n' "$acfs_cloud_setup" | ACFS_CLOUD_REQUIRED=1 ACFS_CLOUD_SKILL_DIR="$acfs_cloud_root/.agents/skills/acfs-cloud-tools" ACFS_CLOUD_AGENT=codex ACFS_CLOUD_ROOT="$acfs_cloud_root/.acfs-cloud" bash
 ) || exit 1`;
 export const CODEX_CLOUD_START_SKILL = `Find the repository root with git rev-parse --show-toplevel.
 Read <repo>/.acfs-cloud/.codex/AGENTS.md for the installed flywheel tools and <repo>/.acfs-cloud/.acfs/cloud/setup.log for failures.
@@ -52,7 +52,7 @@ export const GENERIC_CLOUD_SETUP_SCRIPT = `#!/bin/bash
 (
 set -o pipefail
 ${cloudBootstrapDownload(1)}
-printf '%s\\n' "$acfs_cloud_setup" | ACFS_CLOUD_AGENT=generic bash
+printf '%s\\n' "$acfs_cloud_setup" | ACFS_CLOUD_REQUIRED=1 ACFS_CLOUD_AGENT=generic bash
 ) || exit 1`;
 export const GENERIC_CLOUD_TASK_INSTRUCTIONS = `Read $HOME/.acfs/cloud/AGENTS.md and $HOME/.acfs/cloud/setup.log before starting work.
 In each task shell, run export PATH="$HOME/.local/bin:$PATH".
@@ -259,6 +259,11 @@ export const CLAUDE_CODE_WEB_OPTIONS: ClaudeCodeWebOption[] = [
     name: "ACFS_CLOUD_TIMEOUT",
     defaultValue: "180",
     effect: "Deadline in seconds, from 1 to 180, for each tool's job: download, install and version checks. Jobs run in parallel; an out-of-range value installs nothing.",
+  },
+  {
+    name: "ACFS_CLOUD_REQUIRED",
+    defaultValue: "0",
+    effect: "Set to 1 to return an error when a selected tool or its dependency fails, or the tool guide cannot be published. The Codex and generic setup recipes use this mode.",
   },
   {
     name: "ACFS_CLOUD_REINSTALL",

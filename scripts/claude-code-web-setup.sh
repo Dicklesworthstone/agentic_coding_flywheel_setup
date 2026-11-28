@@ -23,8 +23,8 @@
 #
 # Contract with the cloud environment
 # (https://code.claude.com/docs/en/cloud-environments#setup-scripts):
-#   - Always exits 0. A non-zero exit stops the session from starting, so a
-#     tool that fails to install is reported, never fatal.
+#   - Default setup exits 0 so a missing tool does not prevent session startup.
+#     Required setup returns failure when any selected tool or the guide fails.
 #   - Installers run in parallel under a per-installer timeout so the whole
 #     run stays under the ~5 minute limit for the environment to be cached.
 #   - Leaves nothing running: background processes do not survive the
@@ -42,6 +42,7 @@
 #                        (default: br bv am ubs cass cm ms ast-grep jsm jfp)
 #                        Selecting ubs also includes its ast-grep dependency.
 #   ACFS_CLOUD_TIMEOUT   whole tool job timeout in seconds (default: 180, max: 180)
+#   ACFS_CLOUD_REQUIRED  1 = require every selected tool and the generated guide
 #   ACFS_CLOUD_REINSTALL 1 = reinstall tools that are already on PATH
 #   ACFS_REF             ACFS git ref that supplies cloud-mirror.json (default: main)
 
@@ -53,6 +54,7 @@ ACFS_CLOUD_ROOT="${ACFS_CLOUD_ROOT:-$HOME}"
 ACFS_CLOUD_SKILL_DIR="${ACFS_CLOUD_SKILL_DIR:-}"
 ACFS_CLOUD_STATE_DIR="${ACFS_CLOUD_ROOT}/.acfs/cloud"
 ACFS_CLOUD_BIN_DIR="${ACFS_CLOUD_ROOT}/.local/bin"
+ACFS_CLOUD_REQUIRED="${ACFS_CLOUD_REQUIRED:-0}"
 ACFS_CLOUD_AGENT="${ACFS_CLOUD_AGENT:-claude}"
 ACFS_CLOUD_GUIDE="${CLAUDE_CONFIG_DIR:-${HOME}/.claude}/CLAUDE.md"
 if [[ "$ACFS_CLOUD_AGENT" == codex ]]; then
@@ -1058,6 +1060,9 @@ cloud_write_guide() {
         [[ "$mail_data" == /* ]] || mail_data="$PWD/$mail_data"
         rerun_config+="XDG_DATA_HOME=\${XDG_DATA_HOME:-$(printf '%q' "$mail_data")} "
     fi
+    if [[ "$ACFS_CLOUD_REQUIRED" == 1 ]]; then
+        rerun_config+="ACFS_CLOUD_REQUIRED=1 "
+    fi
     # Buffer the complete successful bootstrap before executing any bytes.
     # The subshell contains the temporary variable and preserves curl failure.
     block+="( acfs_cloud_setup=\"\$(curl -q -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 5 --max-time 20 -A 'acfs (+https://github.com/Dicklesworthstone/agentic_coding_flywheel_setup)' -H 'Accept-Encoding: identity' $(printf '%q' "$ACFS_CLOUD_SCRIPT_URL"))\" && printf '%s\\n' \"\$acfs_cloud_setup\" | ${rerun_config}ACFS_REF=$(printf '%q' "$ACFS_REF") ACFS_CLOUD_SKILL_DIR=$(printf '%q' "$ACFS_CLOUD_SKILL_DIR") ACFS_CLOUD_ROOT=$(printf '%q' "$ACFS_CLOUD_ROOT") ACFS_CLOUD_TOOLS=$(printf '%q' "$ACFS_CLOUD_TOOLS") ACFS_CLOUD_TIMEOUT=$ACFS_CLOUD_TIMEOUT ACFS_CLOUD_AGENT=$ACFS_CLOUD_AGENT bash )"$'\n```\n'
@@ -1211,11 +1216,12 @@ PY
 cloud_main() {
     set -uo pipefail
     local started tool bin status detail pid selected=" " needs_ast_grep=0 has_ast_grep=0
-    local -a pids=() tools=()
+    local failed=0
+    local -a pids=() tools=() requested=()
     started=$(date +%s)
     case "$ACFS_CLOUD_AGENT" in
         claude|codex|generic) ;;
-        *) cloud_warn "ACFS_CLOUD_AGENT must be claude or codex or generic"; return 0 ;;
+        *) cloud_warn "ACFS_CLOUD_AGENT must be claude or codex or generic"; return 1 ;;
     esac
     ACFS_CLOUD_TOOLS="${ACFS_CLOUD_TOOLS:-$ACFS_CLOUD_DEFAULT_TOOLS}"
     # Split only on whitespace, never on checkout filenames matching a glob.
@@ -1224,14 +1230,14 @@ cloud_main() {
     ACFS_CLOUD_TIMEOUT="${ACFS_CLOUD_TIMEOUT:-180}"
     if [[ ! "$ACFS_CLOUD_TIMEOUT" =~ ^([1-9]|[1-9][0-9]|1[0-7][0-9]|180)$ ]]; then
         cloud_warn "ACFS_CLOUD_TIMEOUT must be an integer from 1 to 180"
-        return 0
+        return 1
     fi
     if [[ "$(uname -s)-$(uname -m)" != "Linux-x86_64" ]]; then
         cloud_warn "Cloud bundles support Linux x86_64 only"
-        return 0
+        return 1
     fi
     for bin in python3 curl timeout; do
-        command -v "$bin" >/dev/null || { cloud_warn "Required command missing: $bin"; return 0; }
+        command -v "$bin" >/dev/null || { cloud_warn "Required command missing: $bin"; return 1; }
     done
     # Resolve the runtime dependency during setup, through the same pinned
     # bundle path. A UBS-only subset must not defer a GitHub download until
@@ -1245,10 +1251,10 @@ cloud_main() {
         ACFS_CLOUD_TOOLS+=" ast-grep"
         cloud_detail "Including ast-grep, required by UBS"
     fi
-    ACFS_CLOUD_WORK="$(mktemp -d "${TMPDIR:-/tmp}/acfs-cloud.XXXXXX")" || return 0
+    ACFS_CLOUD_WORK="$(mktemp -d "${TMPDIR:-/tmp}/acfs-cloud.XXXXXX")" || return 1
     if ! mkdir -p "$ACFS_CLOUD_STATE_DIR/logs" "$ACFS_CLOUD_BIN_DIR" "$ACFS_CLOUD_WORK/status"; then
         cloud_warn "Cannot write the install directories; choose a writable ACFS_CLOUD_ROOT"
-        return 0
+        return 1
     fi
     export PATH="$ACFS_CLOUD_BIN_DIR:$PATH"
     export ACFS_RAW ACFS_CLOUD_WORK ACFS_CLOUD_ROOT ACFS_CLOUD_STATE_DIR ACFS_CLOUD_BIN_DIR ACFS_CLOUD_TIMEOUT ACFS_CLOUD_TOOL_TABLE
@@ -1257,20 +1263,26 @@ cloud_main() {
     cloud_step "ACFS cloud setup: $ACFS_CLOUD_TOOLS"
     cloud_detail "ACFS ref: $ACFS_REF, whole tool job timeout: ${ACFS_CLOUD_TIMEOUT}s"
 
+    if (( ${#tools[@]} == 0 )); then
+        cloud_warn "No cloud tools selected"
+        failed=1
+    fi
     for tool in "${tools[@]}"; do
         bin="$(cloud_tool_field "$tool" 3)"
         if [[ -z "$bin" ]]; then
             cloud_warn "Unknown tool '$tool' (known: $ACFS_CLOUD_DEFAULT_TOOLS)"
+            failed=1
             continue
         fi
         [[ "$selected" == *" $tool "* ]] && continue
         selected+="$tool "
+        requested+=("$tool")
         cloud_detail "Installing $tool"
         cloud_install_tool "$tool" &
         pids+=("$!")
     done
     for pid in "${pids[@]}"; do
-        wait "$pid" 2>/dev/null || true
+        wait "$pid" 2>/dev/null || failed=1
     done
 
     if [[ "$ACFS_CLOUD_AGENT" == claude && -f "$ACFS_CLOUD_WORK/status/am" ]] && IFS='|' read -r status detail < "$ACFS_CLOUD_WORK/status/am" && [[ "$status" == "ok" ]]; then
@@ -1284,6 +1296,7 @@ cloud_main() {
     if cloud_write_guide; then
         cloud_write_codex_skill
     else
+        failed=1
         cloud_warn "Guide publication failed; no new repository skill was created"
     fi
     if [[ "$ACFS_CLOUD_AGENT" == codex && -s "$(dirname "$ACFS_CLOUD_GUIDE")/AGENTS.override.md" ]]; then
@@ -1291,31 +1304,37 @@ cloud_main() {
     fi
 
     cloud_step "Summary ($(( $(date +%s) - started ))s)"
-    for tool in "${tools[@]}"; do
-        [[ -f "$ACFS_CLOUD_WORK/status/$tool" ]] || continue
-        IFS='|' read -r status detail < "$ACFS_CLOUD_WORK/status/$tool"
-        if [[ "$status" == "ok" ]]; then
+    for tool in "${requested[@]}"; do
+        if [[ ! -f "$ACFS_CLOUD_WORK/status/$tool" ]] || ! IFS='|' read -r status detail < "$ACFS_CLOUD_WORK/status/$tool"; then
+            cloud_warn "$tool did not report a completed installation"
+            failed=1
+        elif [[ "$status" == "ok" ]]; then
             cloud_ok "$(printf '%-5s %s' "$tool" "$detail")"
         else
+            failed=1
             cloud_warn "$(printf '%-5s %s' "$tool" "$detail")"
         fi
     done
     cloud_detail "Guide for $ACFS_CLOUD_AGENT: $ACFS_CLOUD_GUIDE; logs: $ACFS_CLOUD_STATE_DIR/logs/"
     cloud_detail "Retained staging: $ACFS_CLOUD_WORK"
-    return 0
+    return "$failed"
 }
 
+case "$ACFS_CLOUD_REQUIRED" in
+    0|1) ;;
+    *) cloud_warn "ACFS_CLOUD_REQUIRED must be 0 or 1"; exit 1 ;;
+esac
 if [[ "$ACFS_CLOUD_ROOT" != /* || "$ACFS_CLOUD_ROOT" == / ]]; then
     cloud_warn "ACFS_CLOUD_ROOT must be an absolute directory other than /"
-    exit 0
+    exit "$ACFS_CLOUD_REQUIRED"
 fi
 if [[ "$ACFS_CLOUD_AGENT" == codex && -n "$ACFS_CLOUD_SKILL_DIR" && ( "$ACFS_CLOUD_SKILL_DIR" != /* || "$ACFS_CLOUD_SKILL_DIR" == / ) ]]; then
     cloud_warn "ACFS_CLOUD_SKILL_DIR must be an absolute directory other than /"
-    exit 0
+    exit "$ACFS_CLOUD_REQUIRED"
 fi
 if ! command -v python3 >/dev/null; then
     cloud_warn "Required command missing: python3"
-    exit 0
+    exit "$ACFS_CLOUD_REQUIRED"
 fi
 # Validate log destinations before tee or a job truncates an existing file.
 # The same guard covers setup.log, every tool log and private MCP diagnostics.
@@ -1329,13 +1348,13 @@ for path in paths:
         sys.exit(1)
 PY
 then
-    exit 0
+    exit "$ACFS_CLOUD_REQUIRED"
 fi
 if ! mkdir -p "$ACFS_CLOUD_STATE_DIR"; then
     cloud_warn "Cannot write $ACFS_CLOUD_STATE_DIR; choose a writable ACFS_CLOUD_ROOT"
-    exit 0
+    exit "$ACFS_CLOUD_REQUIRED"
 fi
-# The subshell confines any unexpected error (including set -u) so the
-# setup script still exits 0 and the session starts.
-( cloud_main "$@" ) 2>&1 | tee "$ACFS_CLOUD_STATE_DIR/setup.log" >&2
+# Capture both the actual installer result and failures persisting the log.
+set -o pipefail
+( cloud_main "$@" ) 2>&1 | tee "$ACFS_CLOUD_STATE_DIR/setup.log" >&2 || exit "$ACFS_CLOUD_REQUIRED"
 exit 0

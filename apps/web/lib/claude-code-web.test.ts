@@ -542,6 +542,7 @@ printf '%s\\0' "$@" > "$ACFS_TEST_CURL_ARGS"
 cat <<'BOOTSTRAP'
 printf '%s' "\${ACFS_CLOUD_AGENT:-claude}" > bootstrap-mode
 printf '%s' "\${ACFS_CLOUD_TOOLS:-}" > bootstrap-tools
+printf '%s' "\${ACFS_CLOUD_REQUIRED:-0}" > bootstrap-required
 BOOTSTRAP
 `, { mode: 0o755 });
     for (const agent of CLOUD_AGENTS.filter((entry) => entry.script)) {
@@ -563,6 +564,7 @@ BOOTSTRAP
         ]);
         expect(readFileSync(join(repo, "bootstrap-mode"), "utf8"))
           .toBe(agent.id === "claude" ? "claude" : agent.id === "codex" ? "codex" : "generic");
+        expect(readFileSync(join(repo, "bootstrap-required"), "utf8")).toBe(agent.id === "claude" ? "0" : "1");
         expect(readFileSync(join(repo, "bootstrap-tools"), "utf8"))
           .toBe(kind === "subset" ? "br bv am ubs ast-grep" : "");
       }

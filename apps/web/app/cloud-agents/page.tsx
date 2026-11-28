@@ -86,7 +86,7 @@ const BEHAVIORS = [
     icon: AlertTriangle,
     title: "Failures stay visible",
     description:
-      "The installer always exits 0, so one unavailable tool never blocks session startup. Read the summary and setup log: a finished script does not mean every tool installed.",
+      "Claude keeps the session available after a tool fails. The Codex and generic recipes report a setup error if a required tool or the guide fails. The summary and setup log identify the failure.",
   },
   {
     icon: Mail,
