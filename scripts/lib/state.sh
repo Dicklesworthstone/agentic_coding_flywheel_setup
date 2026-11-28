@@ -938,7 +938,13 @@ state_init() {
     [[ "$state_file" == "$_ACFS_PENDING_REINSTALL_FILE" ]] || return 1
     _state_acquire_lock || return 1
     if _state_archive_reinstall_checkpoint "$state_file"; then
-        _state_init_checkpoint || status=$?
+        # A filtered force repair reexecutes the selected modules. Replacing
+        # the checkpoint here would erase failures in modules it cannot verify.
+        if [[ "${ACFS_FORCE_REINSTALL:-false}" == true ]] && state_has_explicit_filters; then
+            state_validate || status=$?
+        else
+            _state_init_checkpoint || status=$?
+        fi
     else
         status=1
     fi
@@ -1840,7 +1846,11 @@ confirm_resume() {
 
     # Handle explicit CLI flags first (these override everything)
     if [[ "${ACFS_FORCE_REINSTALL:-}" == "true" ]]; then
-        _confirm_resume_log_info "Force reinstall requested."
+        if state_has_explicit_filters; then
+            _confirm_resume_log_info "Forcing the selected modules to reinstall and retaining other checkpoint progress."
+        else
+            _confirm_resume_log_info "Force reinstall requested."
+        fi
         _ACFS_PENDING_REINSTALL_FILE="$state_file"
         return 1
     fi
@@ -2622,6 +2632,7 @@ state_phase_start() {
             }
         else . end |
         .phase_attempts[$phase] = ($attempt + 1) |
+        if .skipped_phases != null then .skipped_phases -= [$phase] else . end |
         .completed_phases = ((.completed_phases // []) | map(select(. != $phase))) |
         .partial_phases = ((.partial_phases // []) + [$phase] | unique) |
         .current_phase = $phase |
@@ -2747,22 +2758,7 @@ state_verify_phase_recovery() (
         legacy)
             # There is no recorded scope for old checkpoints. A filtered run
             # cannot establish which omitted modules produced their failures.
-            local narrowed=false
-            state_has_module_selection && narrowed=true
-            if [[ "${SKIP_MODULES+x}" == x ]] && [[ ${#SKIP_MODULES[@]} -gt 0 ]]; then
-                narrowed=true
-            fi
-            if [[ "${SKIP_TAGS+x}" == x ]] && [[ ${#SKIP_TAGS[@]} -gt 0 ]]; then
-                narrowed=true
-            fi
-            if [[ "${SKIP_CATEGORIES+x}" == x ]] && [[ ${#SKIP_CATEGORIES[@]} -gt 0 ]]; then
-                narrowed=true
-            fi
-            if [[ "${SKIP_POSTGRES:-false}" == true || "${SKIP_VAULT:-false}" == true ||
-                  "${SKIP_CLOUD:-false}" == true ]]; then
-                narrowed=true
-            fi
-            if [[ "$narrowed" == true ]]; then
+            if state_has_explicit_filters; then
                 printf '%s\n' 'Previous phase failures remain unresolved: a filtered repair cannot verify the original scope of this legacy checkpoint.' >&2
                 printf '%s\n' 'Rerun the original full installation plan to verify the remaining work.' >&2
                 return 1
@@ -2813,7 +2809,6 @@ state_verify_phase_recovery() (
             printf 'Cannot verify previous phase failures: missing or invalid phase for %s.\n' "$module" >&2
             return 1
         fi
-        [[ "${ACFS_MODULE_PHASE[$module]}" != 1 ]] || module_phase=base_deps
         case "${ACFS_MODULE_OPTIONAL[$module]:-}" in
             0|1) ;;
             *) printf 'Cannot verify previous phase failures: invalid optionality for %s.\n' "$module" >&2; return 1 ;;
@@ -3139,7 +3134,8 @@ state_is_phase_completed() {
 # Returns: 0 if should skip, 1 if should run
 state_manifest_phase_to_id() {
     case "${1:-}" in
-        1|2) printf '%s\n' "user_setup" ;;
+        1) printf '%s\n' "base_deps" ;;
+        2) printf '%s\n' "user_setup" ;;
         3) printf '%s\n' "filesystem" ;;
         4) printf '%s\n' "shell_setup" ;;
         5) printf '%s\n' "cli_tools" ;;
@@ -3205,8 +3201,25 @@ state_has_module_selection() {
     return 1
 }
 
+# A saved scope by itself is the whole managed installation. Only an explicit
+# module, phase or exclusion narrows a forced reinstall to a repair.
+state_has_explicit_filters() {
+    state_has_module_selection && return 0
+    [[ "${SKIP_MODULES+x}" == x ]] && [[ ${#SKIP_MODULES[@]} -gt 0 ]] && return 0
+    [[ "${SKIP_TAGS+x}" == x ]] && [[ ${#SKIP_TAGS[@]} -gt 0 ]] && return 0
+    [[ "${SKIP_CATEGORIES+x}" == x ]] && [[ ${#SKIP_CATEGORIES[@]} -gt 0 ]] && return 0
+    [[ "${SKIP_POSTGRES:-false}" == true || "${SKIP_VAULT:-false}" == true || "${SKIP_CLOUD:-false}" == true ]]
+}
+
 state_should_skip_phase() {
     local phase_id="$1"
+
+    # An explicit forced repair runs each selected phase even if it was
+    # previously complete or skipped. Keep every other phase intact.
+    if [[ "${ACFS_FORCE_REINSTALL:-false}" == true ]] && state_has_explicit_filters; then
+        ! state_selection_includes_phase "$phase_id"
+        return
+    fi
 
     # Targeted recovery must not execute an unrelated completed phase merely
     # because its components are unavailable on this machine.

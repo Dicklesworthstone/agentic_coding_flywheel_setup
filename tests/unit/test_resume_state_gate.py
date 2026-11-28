@@ -1166,6 +1166,94 @@ trap cleanup EXIT
                     self.assertEqual(selection["selected_modules"], list(self.BASE_SCOPE))
                     self.assertEqual(selection["requested_modules"], ["lang.bun"])
 
+    def test_filtered_force_repairs_selected_phase_without_erasing_other_failures(self):
+        # Doctor and the install summary issue --force-reinstall --only for a
+        # repair. Drive main's parser, confirmation, archive, scope recording
+        # and phase runner with an existing failure outside that repair.
+        for selectors in (("--only", "lang.bun"), ("--only-phase", "languages"),
+                          ("--skip", "agents.codex")):
+            with self.subTest(selectors=selectors):
+                result, events, folder = self.run_scoped(
+                    ("--force-reinstall", *selectors), modules=(*self.BASE_SCOPE, "agents.codex"),
+                    custom=True, alter=r'''
+state_phase_start agents
+state_step_result agents agents.codex failed true "preserve this failed install"
+state_phase_skip languages
+state_phase_skip stack
+''', execution=r'''
+repair_languages() { trace repaired_languages; }
+unexpected_phase() { trace unexpected_phase; return 1; }
+acfs_verify_phase() {
+    [[ "$1" == base_deps ]] || return 0
+    run_phase languages "6/9 Languages" repair_languages || exit 20
+    run_phase agents "7/9 Agents" unexpected_phase || exit 21
+    state_has_required_failures || exit 23
+    exit 0
+}
+''')
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn("approved", events)
+                self.assertIn("repaired_languages", events)
+                self.assertNotIn("unexpected_phase", events)
+                state = json.loads((folder / "custom-state.json").read_text())
+                self.assertEqual(state["failed_phase"], "agents")
+                self.assertEqual(state["phase_steps"]["agents"]["agents.codex"]["error"],
+                                 "preserve this failed install")
+                self.assertIn("agents", state["partial_phases"])
+                self.assertIn("languages", state["completed_phases"])
+                self.assertEqual(state["skipped_phases"], ["stack"])
+                self.assertIn("agents.codex", state["module_selection"]["selected_modules"])
+
+    def test_base_only_repair_does_not_reopen_user_setup(self):
+        result, events, folder = self.run_scoped(
+            ("--force-reinstall", "--only", "base.system"), alter="state_phase_skip user_setup",
+            execution=r'''
+unexpected_phase() { trace unexpected_user_setup; return 1; }
+acfs_verify_phase() {
+    [[ "$1" == base_deps ]] || return 0
+    run_phase user_setup "1/9 User Setup" unexpected_phase || exit 20
+    exit 0
+}
+''')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn("unexpected_user_setup", events)
+        state = json.loads((folder / "home/.acfs/state.json").read_text())
+        self.assertIn("user_setup", state["skipped_phases"])
+        self.assertNotIn("user_setup", state["phase_attempts"])
+
+    def test_forcing_one_agent_cannot_certify_failed_sibling_in_same_phase(self):
+        result, events, folder = self.run_scoped(
+            ("--force-reinstall", "--only", "agents.claude"),
+            modules=(*self.BASE_SCOPE, "agents.grok"), requested=("agents.grok",),
+            alter=r'''
+state_phase_start agents
+state_step_result agents "Install Grok" failed true "missing agent"
+''', execution=r'''
+install_claude() { trace repaired_claude; }
+acfs_verify_phase() {
+    if [[ "$1" == base_deps ]]; then
+        run_phase agents "6/9 Agents" install_claude || exit 22
+        exit 0
+    fi
+    # Claude is healthy after the repair. The earlier explicit optional
+    # request remains broken when the cumulative phase verifier includes it.
+    local module
+    for module in "${ACFS_EFFECTIVE_PLAN[@]}"; do
+        if [[ "$module" == agents.grok ]] && acfs_module_explicitly_selected "$module"; then
+            trace missing_grok
+            return 1
+        fi
+    done
+}
+''')
+        self.assertEqual(result.returncode, 22, result.stdout + result.stderr)
+        self.assertIn("repaired_claude", events)
+        # Recovery runs its verifier in a subshell, inheriting the real plan.
+        self.assertIn("missing_grok", events)
+        state = json.loads((folder / "home/.acfs/state.json").read_text())
+        self.assertEqual(state["phase_steps"]["agents"]["Install Grok"]["status"], "failed")
+        self.assertNotIn("agents", state["completed_phases"])
+
     def test_force_reinstall_decline_or_interruption_retains_checkpoint(self):
         for custom in (False, True):
             for signal_name in ("", "HUP", "INT"):
