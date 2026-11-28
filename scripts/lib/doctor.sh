@@ -7610,7 +7610,7 @@ main() {
                 ;;
             --only)
                 if [[ -z "${2:-}" || "$2" == -* ]]; then
-                    echo "Error: --only requires a check ID or category" >&2
+                    echo "Error: --only requires a check ID, category, or module:<id>" >&2
                     return 2
                 fi
                 FIX_ARGS+=("--only" "$2")
@@ -7641,7 +7641,7 @@ main() {
                 echo "  --dry-run   Preview fixes without applying (use with --fix)"
                 echo "  --yes, -y   Also apply fixes for warning-level checks (use with --fix)"
                 echo "  --prompt    Confirm each eligible repair at the terminal (requires --fix; add --yes for warnings)"
-                echo "  --only <selectors>  Repair only comma-separated categories or exact check IDs (requires --fix)"
+                echo "  --only <selectors>  Repair only comma-separated categories, exact check IDs, or module:<id> (requires --fix)"
                 echo "  --quiet, -q Exit code only (0=healthy, 1=issues); suppresses all output"
                 echo ""
                 echo "By default, doctor runs quick existence checks only."
@@ -7661,6 +7661,7 @@ main() {
                 echo "Use --dry-run to preview fixes before applying."
                 echo "With --only, all checks still run; every selector must match before any repair."
                 echo "Bare categories match their checks (path); dotted IDs match exactly (path.ordering)."
+                echo "Use module:<id> to select the checks owned by an installed module, including aliases."
                 echo "Repeat --only to combine selections. Use --deep to select deep-check IDs."
                 echo ""
                 echo "Examples:"
@@ -7673,6 +7674,7 @@ main() {
                 echo "  acfs doctor --fix --yes       # Also apply warning-level fixes"
                 echo "  acfs doctor --fix --yes --only path,config --dry-run"
                 echo "  acfs doctor --fix --only stack.ntm --json"
+                echo "  acfs doctor --fix --dry-run --only module:agents.codex"
                 echo "  acfs undo --list              # List changes recorded by --fix"
                 echo "  acfs undo --all               # Undo the most recent fix session"
                 exit 0

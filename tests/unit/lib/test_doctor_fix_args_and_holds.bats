@@ -70,7 +70,7 @@ load_doctor_functions() {
     assert_output --partial "--only requires --fix"
     run bash "$DOCTOR_SH" --fix --only --json
     assert_failure 2
-    assert_output --partial "--only requires a check ID or category"
+    assert_output --partial "--only requires a check ID, category, or module:<id>"
 }
 
 @test "doctor --fix --yes forwards --yes to run_doctor_fix" {
@@ -772,6 +772,46 @@ run_prompted_fixture() {
     run grep -F 'repair-claude --keep-config' "$HOME/result.err"
     assert_failure
     [[ ! -e "$HOME/unrelated-repair-ran" ]]
+}
+
+@test "module repair matches the owning module behind legacy check IDs" {
+    run run_isolated_doctor_repair failed-command --only module:agents.codex --dry-run --json
+    assert_failure 1
+    run jq -e '.fixes.selectors == ["module:agents.codex"] and .fixes.selection_valid and .fixes.manual == 1 and .fixes.filtered == 3 and .fixes.applied == 0' "$HOME/result.out"
+    assert_success
+    [[ ! -e "$HOME/unrelated-repair-ran" ]]
+}
+
+@test "unknown module mixed with a valid module prevents all repairs" {
+    run run_isolated_doctor_repair failed-command --only module:agents.codex,module:agents.typo --json
+    assert_failure 2
+    run jq -e '.fixes.selection_valid == false and .fixes.manual == 0 and .fixes.applied == 0' "$HOME/result.out"
+    assert_success
+    [[ ! -e "$HOME/unrelated-repair-ran" ]]
+}
+
+@test "module selectors cover aliases and numbered manifest checks and respect saved scope" {
+    load_doctor_functions
+    unset _ACFS_DOCTOR_FIX_LOADED
+    source "${DOCTOR_FIX_TEST_LIBRARY:-$PROJECT_ROOT/scripts/lib/doctor_fix.sh}"
+    MANIFEST_CHECKS=($'agents.codex.1\tCodex version' $'agents.codex.2\tCodex help')
+    ACFS_STATE_SELECTION_MODE=legacy
+    DOCTOR_FIX_ONLY_SELECTORS=(module:agents.codex)
+    for id in agent.codex agent.alias.cod agents.codex.1 agents.codex.2; do
+        doctor_fix_check_selected "$id"
+    done
+    run doctor_fix_check_selected agent.alias.cc
+    assert_failure
+    run doctor_fix_check_selected agents.codex.3
+    assert_failure
+    run doctor_fix_check_selected identity.user
+    assert_failure
+
+    source "$PROJECT_ROOT/scripts/lib/state.sh"
+    ACFS_STATE_SELECTION_MODE=scoped
+    ACFS_STATE_SELECTED_MODULES=(agents.claude)
+    run doctor_fix_validate_selection agent.codex agent.claude
+    assert_failure 2
 }
 
 @test "invalid selection cannot report broken command manual repairs as dispatched" {

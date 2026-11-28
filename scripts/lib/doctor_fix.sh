@@ -614,6 +614,8 @@ declare -g FIX_DECLINED=0
 # exact check. doctor.sh validates these against the completed diagnostic
 # results before dispatching any scoped repairs.
 declare -ga DOCTOR_FIX_ONLY_SELECTORS=()
+# Resolved lazily for module selectors and cleared at the start of each run.
+declare -gA DOCTOR_FIX_CHECK_OWNERS=()
 
 # A failed launch is different from a missing command or a broken service/hook.
 # Keep that diagnostic fact until scoped repairs are dispatched. Existing
@@ -1732,17 +1734,35 @@ fix_acfs_sourcing() {
 # Pure selection helpers: neither validation nor membership may start an undo
 # session, write logs, or run a fixer. Keep matching literal so a selector can
 # never widen into a shell glob or accidentally select a similarly named tool.
+doctor_fix_selector_matches() {
+    local selector="$1" check_id="$2"
+    case "$selector" in
+        module:*)
+            local module="${selector#module:}"
+            [[ -n "$check_id" ]] || return 1
+            if [[ "${ACFS_STATE_SELECTION_MODE:-legacy}" == scoped ]]; then
+                state_module_is_selected "$module" || return 1
+            fi
+            if [[ ! -v 'DOCTOR_FIX_CHECK_OWNERS[$check_id]' ]]; then
+                # Use the same authority as diagnostics for aliases and numbered
+                # manifest checks. An unmapped system check belongs to no module.
+                declare -F doctor_check_module_id >/dev/null || return 1
+                DOCTOR_FIX_CHECK_OWNERS["$check_id"]="$(doctor_check_module_id "$check_id")" || DOCTOR_FIX_CHECK_OWNERS["$check_id"]=""
+            fi
+            [[ "${DOCTOR_FIX_CHECK_OWNERS[$check_id]}" == "$module" ]]
+            ;;
+        *.*) [[ "$check_id" == "$selector" ]] ;;
+        *)   [[ "$check_id" == "$selector".* ]] ;;
+    esac
+}
+
 doctor_fix_check_selected() {
     local check_id="${1:-}"
     local selector=""
 
     [[ ${#DOCTOR_FIX_ONLY_SELECTORS[@]} -gt 0 ]] || return 0
     for selector in "${DOCTOR_FIX_ONLY_SELECTORS[@]}"; do
-        if [[ "$selector" == *.* ]]; then
-            [[ "$check_id" == "$selector" ]] && return 0
-        elif [[ "$check_id" == "$selector".* ]]; then
-            return 0
-        fi
+        doctor_fix_selector_matches "$selector" "$check_id" && return 0
     done
     return 1
 }
@@ -1759,16 +1779,12 @@ doctor_fix_validate_selection() {
     for selector in "${DOCTOR_FIX_ONLY_SELECTORS[@]}"; do
         matched=false
         for check_id in "$@"; do
-            if [[ "$selector" == *.* ]]; then
-                [[ "$check_id" == "$selector" ]] || continue
-            else
-                [[ "$check_id" == "$selector".* ]] || continue
-            fi
+            doctor_fix_selector_matches "$selector" "$check_id" || continue
             matched=true
             break
         done
         if [[ "$matched" != true ]]; then
-            printf 'Error: --only selector %s did not match any doctor check; use an exact check ID or category from this run (deep checks require --deep).\n' "$selector" >&2
+            printf 'Error: --only selector %s did not match any doctor check; use an exact check ID, category, or selected module:<id> from this run (deep checks require --deep).\n' "$selector" >&2
             validation_status=2
         fi
     done
@@ -3863,7 +3879,7 @@ run_doctor_fix() {
             --yes|-y) yes_mode=true; shift ;;
             --only)
                 if [[ -z "${2:-}" || "$2" == -* ]]; then
-                    echo "Error: --only requires a category or exact check ID" >&2
+                    echo "Error: --only requires a category, exact check ID, or module:<id>" >&2
                     return 2
                 fi
                 selection_values+=("$2")
@@ -3881,8 +3897,8 @@ run_doctor_fix() {
     # Validate the complete request before logging or starting the undo session.
     # Repeated --only options form a union; duplicates do not repeat repairs.
     for selection_value in "${selection_values[@]}"; do
-        if [[ ! "$selection_value" =~ ^[A-Za-z0-9_.,+-]+$ || "$selection_value" == ,* || "$selection_value" == *, || "$selection_value" == *,,* ]]; then
-            echo "Error: --only requires a nonempty comma-separated list of categories or exact check IDs" >&2
+        if [[ ! "$selection_value" =~ ^[A-Za-z0-9_.,:+-]+$ || "$selection_value" == ,* || "$selection_value" == *, || "$selection_value" == *,,* ]]; then
+            echo "Error: --only requires a nonempty comma-separated list of categories, exact check IDs, or module:<id> selectors" >&2
             return 2
         fi
         IFS=',' read -r -a value_selectors <<< "$selection_value"
@@ -3891,8 +3907,9 @@ run_doctor_fix() {
             # may contain uppercase letters, plus signs, hyphens and dots.
             # Treat the dotted tail literally; observed-ID validation below
             # the diagnostic pass establishes whether the complete ID exists.
-            if [[ ! "$selector" =~ ^[a-z][a-z0-9_]*(\.[A-Za-z0-9_+-][A-Za-z0-9._+-]*)?$ ]]; then
-                printf 'Error: invalid --only selector %q; use a category or exact check ID without spaces or wildcards\n' "$selector" >&2
+            if [[ ! "$selector" =~ ^[a-z][a-z0-9_]*(\.[A-Za-z0-9_+-][A-Za-z0-9._+-]*)?$ &&
+                  ! "$selector" =~ ^module:[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$ ]]; then
+                printf 'Error: invalid --only selector %q; use a category, exact check ID, or module:<id> without spaces or wildcards\n' "$selector" >&2
                 return 2
             fi
             duplicate=false
@@ -3916,6 +3933,7 @@ run_doctor_fix() {
     DOCTOR_FIX_INPUT_CLOSED=false
     DOCTOR_FIX_FINALIZED=false
     DOCTOR_FIX_ONLY_SELECTORS=("${parsed_selectors[@]}")
+    DOCTOR_FIX_CHECK_OWNERS=()
 
     # Say which tier of fixes this run may apply, so a `--fix --yes` that did
     # not reach here is visible in the log instead of indistinguishable from
