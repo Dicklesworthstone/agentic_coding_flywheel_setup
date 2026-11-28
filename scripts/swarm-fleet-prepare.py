@@ -152,7 +152,8 @@ def peer_main(message):
     fleet.require(mode in ("check", "prepare", "inspect") and type(timeout) is int and 1 <= timeout <= 600, "invalid_peer_operation")
     fleet.require(type(entry) is dict and set(entry) == {"host", "targets", "output", "identities", "assignments", "beads"},
         "invalid_peer_entry")
-    fleet.validate_spec({"schema": fleet.SPEC_SCHEMA, "hosts": [entry["host"]]})
+    fleet.validate_spec({"schema": fleet.SPEC_SCHEMA, "hosts": [entry["host"]]},
+                        allow_policy=True, require_policy=True)
     fleet.require(fleet.valid_targets(entry["targets"], entry["host"]["request"]) == entry["targets"], "invalid_peer_targets")
     path = Path(fleet.absolute_path(entry["output"]))
     if mode == "inspect":

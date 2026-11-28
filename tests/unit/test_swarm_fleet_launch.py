@@ -34,8 +34,22 @@ def specification(count=2):
     return {"schema": fleet.SPEC_SCHEMA, "hosts": [host(i) for i in range(1, count + 1)]}
 
 
+def antigravity_policy(request, revision=1):
+    """Opaque host evidence, using the native policy's canonical digest contract."""
+    policy = {"project": request["repo"], "mode": "safe", "model": "fixture-model-" + str(revision),
+              "private": "HOST_POLICY_SECRET_\u03bb", "snapshot_bytes_sha256": "a" * 64}
+    raw = json.dumps({"schema": fleet.AGENT_POLICY_SCHEMA, "policy": policy},
+                     sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False).encode("utf-8")
+    sha = fleet.digest(raw)
+    return {"schema": fleet.AGENT_POLICY_SCHEMA, "sha256": sha,
+            "config_path": "/home/ubuntu/.config/ntm/.acfs-swarm-" + sha + ".toml",
+            "preview_config_path": "/home/ubuntu/.config/ntm/config.toml", "policy": policy}
+
+
 def native_response(selected, mode, pane="%42"):
-    req = selected["request"]
+    req = copy.deepcopy(selected["request"])
+    if fleet.has_antigravity(req) and "antigravity_policy" not in req:
+        req["antigravity_policy"] = antigravity_policy(req)
     result = {"schema": fleet.NATIVE_SCHEMA, "request": req, "starts_agents": mode == "launch",
               "work_dispatched": False, "authentication_verified": False, "agent_mail_registered": False,
               "review_sha256": fleet.native_hash(req)}
@@ -218,6 +232,158 @@ class FleetTests(unittest.TestCase):
         text = json.dumps(report)
         for forbidden in ("example.com", "/home/ubuntu", "/data/projects", "private key", "SECRET-RAW", "SHOULD-NOT"):
             self.assertNotIn(forbidden, text)
+
+
+class AntigravityFleetTests(unittest.TestCase):
+    run_fleet = FleetTests.run_fleet
+
+    def setUp(self):
+        FleetTests.setUp(self)
+        self.spec["hosts"][0]["request"]["agents"] = [
+            {"agent_name": "Reviewer", "agent_type": "claude"},
+            {"agent_name": "Builder", "agent_type": "antigravity"},
+            {"agent_name": "Tester", "agent_type": "codex"}]
+        self.spec["hosts"][1]["request"]["agents"][0]["agent_type"] = "antigravity"
+        self.plan = fleet.build_plan(self.spec, b"reviewed host keys\n", b"private key\n", self.state, 360)
+        self.bound = copy.deepcopy(self.plan)
+        for selected in self.bound["spec"]["hosts"]:
+            selected["request"]["antigravity_policy"] = antigravity_policy(selected["request"])
+        self.approval = fleet.digest(fleet.encoded(self.bound))
+
+    def test_preview_binds_host_evidence_without_mutating_spec_or_exposing_private_policy(self):
+        before = fleet.encoded(self.plan)
+        peer = FixtureTransport()
+        report, code = self.run_fleet(invoke=peer)
+        self.assertEqual((code, report["status"]), (0, "preview"))
+        self.assertEqual(report["plan_sha256"], self.approval)
+        self.assertNotEqual(self.approval, fleet.digest(before))
+        self.assertEqual(fleet.encoded(self.plan), before)
+        self.assertFalse(self.state.exists())
+        for row, selected in zip(report["hosts"], self.bound["spec"]["hosts"]):
+            self.assertEqual(row["native_review_sha256"], fleet.native_hash(selected["request"]))
+            self.assertEqual(row["antigravity_policy_sha256"], selected["request"]["antigravity_policy"]["sha256"])
+        for private in ("HOST_POLICY_SECRET", "/home/ubuntu", "/data/projects", "fixture-model", "config_path"):
+            self.assertNotIn(private, json.dumps(report))
+
+    def test_launch_records_bound_requests_before_spawn_and_preserves_three_provider_slots(self):
+        def verify(selected, mode, result):
+            if mode == "launch":
+                saved = json.loads((self.state / "intent.json").read_text())
+                self.assertEqual(saved["plan"], self.bound)
+                attempt = json.loads((self.state / (selected["id"] + ".attempt.json")).read_text())
+                self.assertEqual(attempt["request_sha256"], fleet.native_hash(selected["request"]))
+                argv = fleet.native_argv(selected["request"], "launch")
+                self.assertEqual(argv[argv.index("--expect-sha256") + 1], attempt["request_sha256"])
+                self.assertNotIn("HOST_POLICY_SECRET", " ".join(argv))
+            return result
+        peer = FixtureTransport(verify)
+        report, code = self.run_fleet("launch", peer)
+        self.assertEqual((code, report["status"]), (0, "ready"))
+        self.assertEqual(report["plan_sha256"], self.approval)
+        self.assertEqual([(t["slot"], t["agent_type"]) for t in report["hosts"][0]["targets"]],
+                         [(1, "claude"), (2, "antigravity"), (3, "codex")])
+        self.assertEqual(peer.calls, [("worker-1", "preview"), ("worker-2", "preview"),
+                                     ("worker-1", "launch"), ("worker-2", "launch")])
+
+    def test_changed_host_policy_after_review_blocks_all_spawns_and_state_creation(self):
+        preview, _ = self.run_fleet()
+        def changed(selected, mode, result):
+            result["request"]["antigravity_policy"] = antigravity_policy(result["request"], revision=2)
+            result["review_sha256"] = fleet.native_hash(result["request"])
+            return result
+        peer = FixtureTransport(changed)
+        with self.assertRaisesRegex(fleet.Refused, "approval_mismatch"):
+            self.run_fleet("launch", peer, preview["plan_sha256"])
+        self.assertEqual(peer.calls, [("worker-1", "preview"), ("worker-2", "preview")])
+        self.assertFalse(self.state.exists())
+
+    def test_base_plan_hash_does_not_authorize_guarded_launch(self):
+        peer = FixtureTransport()
+        with self.assertRaisesRegex(fleet.Refused, "approval_mismatch"):
+            self.run_fleet("launch", peer, fleet.digest(fleet.encoded(self.plan)))
+        self.assertTrue(all(mode == "preview" for _, mode in peer.calls))
+        self.assertFalse(self.state.exists())
+
+    def test_invalid_host_evidence_is_never_approved_or_published(self):
+        for mutation in ("missing", "digest", "config", "relative", "extra", "wrong_schema", "old_review", "base_request"):
+            def corrupt(selected, mode, result):
+                req = result["request"]
+                policy = req["antigravity_policy"]
+                if mutation == "missing":
+                    req.pop("antigravity_policy")
+                elif mutation == "digest":
+                    policy["policy"]["model"] = "changed-without-rebinding"
+                elif mutation == "config":
+                    policy["config_path"] = "/home/ubuntu/.config/ntm/config.toml"
+                elif mutation == "relative":
+                    policy["preview_config_path"] = "../config.toml"
+                elif mutation == "extra":
+                    policy["command"] = "NEVER_EXECUTE"
+                elif mutation == "wrong_schema":
+                    policy["schema"] = "other"
+                elif mutation == "base_request":
+                    req["agents"].reverse()
+                result["review_sha256"] = fleet.native_hash(req if mutation != "old_review" else selected["request"])
+                return result
+            peer = FixtureTransport(corrupt)
+            with self.subTest(mutation=mutation):
+                report, code = self.run_fleet("launch", peer)
+                self.assertEqual((code, report["status"], report["plan_sha256"]), (1, "blocked", None))
+                self.assertTrue(all(mode == "preview" for _, mode in peer.calls))
+                self.assertFalse(self.state.exists())
+
+    def test_changed_launch_reply_keeps_uncertain_attempt_and_stops_later_hosts(self):
+        def changed(selected, mode, result):
+            if mode == "launch":
+                result["request"]["antigravity_policy"] = antigravity_policy(result["request"], revision=2)
+                result["review_sha256"] = fleet.native_hash(result["request"])
+            return result
+        peer = FixtureTransport(changed)
+        report, code = self.run_fleet("launch", peer)
+        self.assertEqual((code, report["status"]), (1, "unconfirmed"))
+        self.assertTrue((self.state / "worker-1.attempt.json").exists())
+        self.assertFalse((self.state / "worker-1.result.json").exists())
+        self.assertFalse((self.state / "worker-2.attempt.json").exists())
+        self.assertNotIn(("worker-2", "launch"), peer.calls)
+
+    def test_individually_bounded_policies_cannot_overflow_the_combined_journal(self):
+        def oversized(selected, mode, result):
+            policy = result["request"]["antigravity_policy"]
+            policy["policy"]["private"] = "x" * (fleet.LIMIT // 2 + 1)
+            raw = json.dumps({"schema": fleet.AGENT_POLICY_SCHEMA, "policy": policy["policy"]},
+                             sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False).encode("utf-8")
+            policy["sha256"] = fleet.digest(raw)
+            policy["config_path"] = "/home/ubuntu/.config/ntm/.acfs-swarm-" + policy["sha256"] + ".toml"
+            result["review_sha256"] = fleet.native_hash(result["request"])
+            self.assertLess(len(fleet.encoded(result)), fleet.LIMIT)
+            return result
+        for mode in ("preview", "launch"):
+            peer = FixtureTransport(oversized)
+            with self.subTest(mode=mode), self.assertRaisesRegex(fleet.Refused, "state_size_limit"):
+                self.run_fleet(mode, peer)
+            self.assertEqual(peer.calls, [("worker-1", "preview"), ("worker-2", "preview")])
+            self.assertFalse(self.state.exists())
+
+    def test_canonical_provider_and_host_generated_policy_are_required(self):
+        fleet.validate_spec(self.spec)
+        candidate = copy.deepcopy(self.spec)
+        candidate["hosts"][0]["request"]["agents"][1]["agent_type"] = "agy"
+        with self.assertRaisesRegex(fleet.Refused, "invalid_agent"):
+            fleet.validate_spec(candidate)
+        with self.assertRaisesRegex(fleet.Refused, "invalid_native_request"):
+            fleet.validate_spec(self.bound["spec"])
+        fleet.validate_plan(self.bound, require_policy=True)
+        with self.assertRaisesRegex(fleet.Refused, "native_agent_policy_missing"):
+            fleet.validate_plan(self.plan, require_policy=True)
+        candidate = copy.deepcopy(self.bound)
+        candidate["spec"]["hosts"][1]["request"]["agents"][0]["agent_type"] = "claude"
+        with self.assertRaisesRegex(fleet.Refused, "unexpected_native_agent_policy"):
+            fleet.validate_plan(candidate, require_policy=True)
+        with self.assertRaisesRegex(fleet.Refused, "native_agent_policy_missing"):
+            fleet.native_argv(self.plan["spec"]["hosts"][0]["request"], "launch")
+        with self.assertRaisesRegex(fleet.Refused, "native_agent_policy_missing"), fleet.new_state(self.plan):
+            pass
+        self.assertFalse(self.state.exists())
 
 
 class ValidationTests(unittest.TestCase):

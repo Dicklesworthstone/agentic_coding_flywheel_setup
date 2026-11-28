@@ -67,7 +67,9 @@ host with another port/user does not create extra capacity. IPv4-mapped IPv6
 aliases are also deduplicated; different DNS aliases can still resolve to the
 same machine, which operators must exclude themselves. Root remote accounts,
 unknown providers, malformed paths, implicit selections and extra executable
-fields are refused. Native support currently covers Claude and Codex.
+fields are refused. Native support covers Claude, Codex, and Antigravity. Use
+the canonical provider name `antigravity` in fleet JSON; the local CLI's `agy`
+alias is not accepted in a fleet spec.
 
 The workload and profile choose admission policy, **not a provider model or CAAM
 account**. The remote NTM configuration still chooses its normal commands,
@@ -103,6 +105,17 @@ explicit SSH identity bytes, local state-directory path, transport policy and
 timeout. Changing one requires a new preview. Input filenames may change when
 their contents remain the same. The digest is an integrity check for an operator
 review, not a signature or remote software attestation.
+
+For hosts with Antigravity agents, keep the same seven request fields in the
+input spec. Native preview returns the guarded NTM policy selected on that host;
+do not supply `antigravity_policy` yourself. The controller validates its digest
+and binds the complete returned request into the fleet `plan_sha256`. The report
+exposes `native_review_sha256` and `antigravity_policy_sha256`. Full policy evidence
+and host paths are saved only in the private launch journal after approval.
+
+A policy change between preview and launch changes the fleet digest and blocks
+all spawns before creating controller state. Review a fresh preview before
+trying again. Claude/Codex-only plans retain their original digest and behavior.
 
 Launch rechecks **all** hosts before any spawn. A refused/unknown admission or
 an already-used remote receipt blocks the whole new operation without creating
@@ -195,6 +208,13 @@ records. Another uncertain launch stops continuation, and subsequent resumes
 query that newly recorded attempt instead of replaying it. A fully launched
 fleet's `--resume` is just reconciliation: it creates no files and starts no
 agents. No host is automatically replaced, scaled up, killed, or reassigned.
+
+For Antigravity fleets, supply the original base spec and approved fleet digest
+when resuming. The controller recovers the policy binding from its private
+intent. Already attempted hosts use receipt-only reconciliation and need no
+current policy files or fresh preview. Each untouched host must still return
+the exact saved policy during readmission. A changed policy blocks continuation
+without retrying an attempted launch or accepting a replacement binding.
 
 The controller checks the journal as a coherent prefix of its original host
 order. A result without an attempt, an attempted host after an untouched one,

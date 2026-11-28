@@ -11,8 +11,15 @@ Run it from a complete trusted ACFS checkout on a Linux controller. Remote hosts
 must already have their project and native ACFS launcher/packet preparer. The
 original private fleet launch journal supplies endpoints, repositories, sessions,
 receipts, providers and original process identities. The work specification
-cannot override those bindings. Claude and Codex are supported by the native
-launcher. This is a checkout command, not a newly installed `acfs` subcommand.
+cannot override those bindings. Claude, Codex, and Antigravity are supported by
+the native launcher. This is a checkout command, not a newly installed `acfs`
+subcommand.
+
+Preparation retains the full host launch request, including any recorded
+Antigravity policy, when validating the receipt and exporting its handoff.
+Assignment slots and canonical provider names remain those of the original
+receipt. Receipt checks use saved policy evidence without regenerating the
+host policy.
 
 ## One reviewed assignment set for one logical project
 

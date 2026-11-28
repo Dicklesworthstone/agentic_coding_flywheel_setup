@@ -20,6 +20,8 @@ import tempfile
 import time
 import unittest
 
+from test_swarm_fleet_launch import antigravity_policy
+
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts/swarm-fleet-prepare.py"
 spec = importlib.util.spec_from_file_location("acfs_prepare_test", SCRIPT)
@@ -33,12 +35,14 @@ def write(path, value, mode=0o600):
     path.chmod(mode)
 
 
-def sample(directory, count=2):
+def sample(directory, count=2, *, guarded=False):
     hosts, work_hosts, assignments, beads, targets = [], [], [], [], []
     for i in range(count):
         ident = "worker-" + chr(97 + i)
         agents = [{"agent_name": "Original" + str(i), "agent_type": "claude"},
                   {"agent_name": "Idle" + str(i), "agent_type": "codex"}]
+        if guarded:
+            agents[1]["agent_type"] = "antigravity"
         request = {"repo": "/home/ubuntu/project", "session": "wave", "receipt": "/home/ubuntu/receipts/wave.json",
                    "agents": agents, "profile": "balanced", "workload": "standard", "accept_warnings": False}
         host = {"id": ident, "host": ident + ".example.com", "user": "ubuntu", "port": 22, "request": request}
@@ -54,6 +58,10 @@ def sample(directory, count=2):
         beads.append({"id": "bd-task-" + str(i), "title": "Implement a feature", "status": "open", "issue_type": "task",
                       "description": "Private task: $(touch NEVER); preserve this as data", "labels": []})
     launch = fleet.build_plan({"schema": fleet.SPEC_SCHEMA, "hosts": hosts}, b"known", b"identity", directory / "launch", 360)
+    if guarded:
+        hosts = launch["spec"]["hosts"]
+        for selected in hosts:
+            selected["request"]["antigravity_policy"] = antigravity_policy(selected["request"])
     Path(launch["state_directory"]).mkdir(mode=0o700)
     with fleet.directory_fd(launch["state_directory"], private=True) as fd:
         fleet.publish(fd, "intent.json", {"schema": fleet.STATE_SCHEMA, "plan": launch})
@@ -80,6 +88,35 @@ def prepared(entry):
     return {"schema": prep.PEER_SCHEMA, "status": "prepared", "entry_sha256": fleet.digest(fleet.encoded(entry)),
             "batch": entry["output"] + "/bundle/batch.json", "files": files, "packets": packets,
             "starts_agents": False, "sends_prompt": False}
+
+
+class AntigravityPreparationTests(unittest.TestCase):
+    def setUp(self):
+        self.addCleanup(os.umask, os.umask(0o022))
+        self.directory = Path(tempfile.mkdtemp(prefix="acfs-fleet-prepare-agy-test-"))
+        self.launch, self.history, self.records, self.work = sample(self.directory, guarded=True)
+
+    def plan(self):
+        return prep.build_plan(self.work, self.launch, self.history,
+                               self.records, self.directory / "prepared", 360)
+
+    def test_preparation_retains_full_host_policy_and_original_antigravity_slots(self):
+        for assignment in self.work["assignments"]:
+            assignment["slot"] = 2
+        plan = self.plan()
+        for selected, entry in zip(self.launch["spec"]["hosts"], plan["hosts"]):
+            self.assertEqual(entry["host"], selected)
+            self.assertEqual(entry["host"]["request"]["antigravity_policy"], selected["request"]["antigravity_policy"])
+            self.assertEqual([(target["slot"], target["agent_type"]) for target in entry["targets"]],
+                             [(1, "claude"), (2, "antigravity")])
+            self.assertEqual(entry["assignments"]["assignments"][0]["slot"], 2)
+        self.assertFalse((self.directory / "prepared").exists())
+
+    def test_preparation_approval_changes_with_valid_rebound_host_policy(self):
+        original = fleet.digest(fleet.encoded(self.plan()))
+        selected = self.launch["spec"]["hosts"][0]
+        selected["request"]["antigravity_policy"] = antigravity_policy(selected["request"], revision=2)
+        self.assertNotEqual(original, fleet.digest(fleet.encoded(self.plan())))
 
 
 class PreparationTests(unittest.TestCase):
@@ -362,8 +399,10 @@ for item in entry['assignments']['assignments']:
         'session':request['session'],'pane':t['pane'],'agent_type':t['agent_type'],'operation_id':'test-operation-'+str(slot)})
 write('batch.json',enc({'schema':'acfs.packet-delivery-batch.v1','deliveries':deliveries}))
 names={v['slot']:v['name'] for v in entry['identities']}
+handoff_request=dict(request)
+if (home/'legacy-handoff-hash').exists(): handoff_request.pop('antigravity_policy',None)
 print(json.dumps({'schema':'acfs.packet-preparation.v1','status':'prepared','directory':str(out),'sends_prompt':False,
-    'launch':{'receipt':request['receipt'],'session':request['session'],'request_sha256':sha(enc(request)),
+    'launch':{'receipt':request['receipt'],'session':request['session'],'request_sha256':sha(enc(handoff_request)),
         'identities_rechecked':True,'starts_agents':False,'work_dispatched':False,'agent_mail_registration_verified':False,
         'identity_mapping':[{'slot':t['slot'],'launch_name':t['agent_name'],'agent_mail_name':names[t['slot']],
             'agent_type':t['agent_type'],'pane':t['pane']} for t in entry['targets']]}}))
@@ -481,6 +520,52 @@ class RemotePeerTests(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
         self.assertEqual(result.stdout, b"")
         self.assertFalse(Path(self.entry["output"]).exists())
+
+
+class AntigravityRemotePeerTests(unittest.TestCase):
+    peer = RemotePeerTests.peer
+
+    def setUp(self):
+        RemotePeerTests.setUp(self)
+        request = self.entry["host"]["request"]
+        request["agents"][0]["agent_type"] = "antigravity"
+        self.entry["targets"][0]["agent_type"] = "antigravity"
+        request["antigravity_policy"] = antigravity_policy(request)
+        write(self.home / "fixture.json", self.entry)
+
+    def test_real_peer_prepares_guarded_slot_and_inspects_without_reloading_policy(self):
+        checked = self.peer("check")
+        self.assertEqual(checked.returncode, 0, checked.stderr)
+        self.assertFalse(Path(self.entry["output"]).exists())
+        result = self.peer("prepare")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        prep.accept_result(self.entry, json.loads(result.stdout), "prepare")
+        stage = Path(self.entry["output"])
+        self.assertEqual(json.loads((stage / "request.json").read_text()), self.entry)
+        batch = json.loads((stage / "bundle/batch.json").read_text())
+        self.assertEqual(batch["deliveries"][0]["agent_type"], "antigravity")
+        self.assertEqual(batch["deliveries"][0]["pane"], self.entry["targets"][0]["pane"])
+        calls = [json.loads(line) for line in (self.home / "calls.jsonl").read_text().splitlines()]
+        self.assertEqual([call[0] for call in calls], ["--reconcile", "--reconcile", "--prepare-batch", "--reconcile"])
+        inspected = self.peer("inspect")
+        self.assertEqual(inspected.returncode, 0, inspected.stderr)
+        self.assertEqual(inspected.stdout, result.stdout)
+        self.assertEqual(len((self.home / "calls.jsonl").read_text().splitlines()), len(calls))
+
+    def test_remote_peer_refuses_unbound_guarded_request_before_native_tools(self):
+        self.entry["host"]["request"].pop("antigravity_policy")
+        result = self.peer("check")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse((self.home / "calls.jsonl").exists())
+        self.assertFalse(Path(self.entry["output"]).exists())
+
+    def test_native_handoff_must_hash_full_saved_request_including_policy(self):
+        write(self.home / "legacy-handoff-hash", b"test old native response\n")
+        result = self.peer("prepare")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse((Path(self.entry["output"]) / "complete.json").exists())
+        calls = [json.loads(line) for line in (self.home / "calls.jsonl").read_text().splitlines()]
+        self.assertEqual([call[0] for call in calls], ["--reconcile", "--prepare-batch"])
 
 
 if __name__ == "__main__":

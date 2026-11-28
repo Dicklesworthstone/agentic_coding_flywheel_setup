@@ -17,6 +17,116 @@ import test_swarm_fleet_launch as base
 fleet, FixtureTransport, SCRIPT, host = base.fleet, base.FixtureTransport, base.SCRIPT, base.host
 
 
+class AntigravityRecoveryTests(unittest.TestCase):
+    setUp = base.AntigravityFleetTests.setUp
+    run_fleet = base.FleetTests.run_fleet
+
+    def snapshot(self):
+        return {p.name: p.read_bytes() for p in self.state.iterdir()}
+
+    def lose_first_response(self):
+        return self.run_fleet("launch", FixtureTransport(lambda h, m, r: (255, b"lost") if m == "launch" else r))
+
+    def test_receipt_reconciliation_uses_saved_policy_without_live_policy_or_writes(self):
+        self.run_fleet("launch")
+        before = self.snapshot()
+        def unavailable_policy(selected, mode, result):
+            self.assertEqual(mode, "reconcile")
+            expected = next(h for h in self.bound["spec"]["hosts"] if h["id"] == selected["id"])
+            self.assertEqual(selected["request"], expected["request"])
+            self.assertEqual(fleet.native_argv(selected["request"], mode),
+                             ["--reconcile", "--receipt", selected["request"]["receipt"]])
+            return result
+        peer = FixtureTransport(unavailable_policy)
+        report, code = self.run_fleet("reconcile", peer)
+        self.assertEqual((code, report["status"], report["plan_sha256"]), (0, "ready", self.approval))
+        self.assertEqual(peer.calls, [("worker-1", "reconcile"), ("worker-2", "reconcile")])
+        self.assertFalse(report["starts_agents"])
+        self.assertEqual(before, self.snapshot())
+
+    def test_lost_response_resume_binds_saved_request_and_only_admits_untouched_host(self):
+        self.lose_first_response()
+        before = self.snapshot()
+        peer = FixtureTransport()
+        report, code = self.run_fleet("resume", peer)
+        self.assertEqual((code, report["status"], report["plan_sha256"]), (0, "ready", self.approval))
+        self.assertEqual(peer.calls, [("worker-1", "reconcile"), ("worker-2", "preview"), ("worker-2", "launch")])
+        self.assertEqual(before["intent.json"], (self.state / "intent.json").read_bytes())
+        self.assertEqual(before["worker-1.attempt.json"], (self.state / "worker-1.attempt.json").read_bytes())
+        attempt = json.loads((self.state / "worker-2.attempt.json").read_text())
+        self.assertEqual(attempt["request_sha256"], fleet.native_hash(self.bound["spec"]["hosts"][1]["request"]))
+        before = self.snapshot()
+        again = FixtureTransport()
+        report, code = self.run_fleet("resume", again)
+        self.assertEqual(code, 0)
+        self.assertFalse(report["starts_agents"])
+        self.assertEqual(again.calls, [("worker-1", "reconcile"), ("worker-2", "reconcile")])
+        self.assertEqual(before, self.snapshot())
+
+    def test_changed_pending_policy_blocks_resume_without_repreviewing_attempted_host(self):
+        self.lose_first_response()
+        before = self.snapshot()
+        def changed(selected, mode, result):
+            if mode == "preview":
+                result["request"]["antigravity_policy"] = base.antigravity_policy(result["request"], revision=2)
+                result["review_sha256"] = fleet.native_hash(result["request"])
+            return result
+        peer = FixtureTransport(changed)
+        report, code = self.run_fleet("resume", peer)
+        self.assertEqual((code, report["status"], report["plan_sha256"]), (1, "blocked", self.approval))
+        self.assertEqual(peer.calls, [("worker-1", "reconcile"), ("worker-2", "preview")])
+        self.assertFalse(report["starts_agents"])
+        self.assertTrue((self.state / "worker-1.result.json").exists())
+        self.assertFalse((self.state / "worker-2.attempt.json").exists())
+        self.assertEqual(before["intent.json"], (self.state / "intent.json").read_bytes())
+
+    def test_original_bound_approval_is_required_before_recovery_connects(self):
+        self.lose_first_response()
+        before = self.snapshot()
+        for approval in (None, fleet.digest(fleet.encoded(self.plan)), "0" * 64):
+            peer = FixtureTransport()
+            with self.subTest(approval=approval), self.assertRaisesRegex(fleet.Refused, "approval_mismatch"):
+                fleet.execute(self.plan, "resume", approval, peer)
+            self.assertEqual(peer.calls, [])
+            self.assertEqual(before, self.snapshot())
+
+    def test_missing_tampered_or_rebound_saved_policy_is_not_adopted(self):
+        for mutation in ("missing", "tampered", "rebound"):
+            self.setUp()
+            self.run_fleet("launch")
+            path = self.state / "intent.json"
+            data = json.loads(path.read_text())
+            request = data["plan"]["spec"]["hosts"][0]["request"]
+            if mutation == "missing":
+                request.pop("antigravity_policy")
+            elif mutation == "tampered":
+                request["antigravity_policy"]["policy"]["model"] = "different"
+            else:
+                request["antigravity_policy"] = base.antigravity_policy(request, revision=2)
+            path.write_bytes(fleet.encoded(data))
+            before = self.snapshot()
+            peer = FixtureTransport()
+            with self.subTest(mutation=mutation), self.assertRaises(fleet.Refused):
+                self.run_fleet("reconcile", peer)
+            self.assertEqual(peer.calls, [])
+            self.assertEqual(before, self.snapshot())
+
+    def test_base_spec_and_transport_must_still_match_saved_bound_plan(self):
+        self.run_fleet("launch")
+        for mutation in ("repo", "known_hosts_sha256", "identity_sha256", "timeout_seconds"):
+            candidate = base.copy.deepcopy(self.plan)
+            if mutation == "repo":
+                candidate["spec"]["hosts"][0]["request"]["repo"] = "/other/project"
+            elif mutation == "timeout_seconds":
+                candidate[mutation] = 300
+            else:
+                candidate[mutation] = "0" * 64
+            peer = FixtureTransport()
+            with self.subTest(mutation=mutation), self.assertRaisesRegex(fleet.Refused, "fleet_intent_mismatch"):
+                fleet.execute(candidate, "reconcile", None, peer)
+            self.assertEqual(peer.calls, [])
+
+
 class RecoveryTests(unittest.TestCase):
     setUp = base.FleetTests.setUp
     run_fleet = base.FleetTests.run_fleet

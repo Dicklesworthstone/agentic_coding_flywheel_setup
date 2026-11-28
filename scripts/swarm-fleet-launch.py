@@ -28,6 +28,7 @@ SCHEMA = "acfs.swarm-fleet-launch.v1"
 SPEC_SCHEMA = "acfs.swarm-fleet-launch-spec.v1"
 STATE_SCHEMA = "acfs.swarm-fleet-launch-state.v1"
 NATIVE_SCHEMA = "acfs.swarm-launch.v1"
+AGENT_POLICY_SCHEMA = "acfs.ntm-swarm-policy.v1"
 LIMIT = 1024 * 1024
 POLICY = "explicit-new-sessions-strict-ssh-native-admission-v1"
 PROFILES = ("balanced", "codex-heavy", "review-heavy", "docs-heavy")
@@ -100,7 +101,27 @@ def absolute_path(value):
     return value
 
 
-def validate_spec(value):
+def has_antigravity(request):
+    return any(agent["agent_type"] == "antigravity" for agent in request["agents"])
+
+
+def validate_antigravity_policy(value):
+    """Check recorded host evidence without opening host paths or running helpers."""
+    require(type(value) is dict and set(value) == {
+        "schema", "sha256", "config_path", "preview_config_path", "policy"}
+        and value["schema"] == AGENT_POLICY_SCHEMA and type(value["policy"]) is dict
+        and matches(r"[0-9a-f]{64}", value["sha256"]), "native_agent_policy_invalid")
+    absolute_path(value["config_path"])
+    if value["preview_config_path"] is not None:
+        absolute_path(value["preview_config_path"])
+    require(Path(value["config_path"]).name == ".acfs-swarm-" + value["sha256"] + ".toml",
+            "native_agent_policy_config_mismatch")
+    raw = json.dumps({"schema": AGENT_POLICY_SCHEMA, "policy": value["policy"]},
+                     sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False).encode("utf-8")
+    require(digest(raw) == value["sha256"], "native_agent_policy_digest_mismatch")
+
+
+def validate_spec(value, *, allow_policy=False, require_policy=False):
     require(type(value) is dict and set(value) == {"schema", "hosts"}
             and value["schema"] == SPEC_SCHEMA, "invalid_fleet_spec")
     hosts = value["hosts"]
@@ -129,7 +150,9 @@ def validate_spec(value):
                 "nonroot_remote_user_required")
         require(type(host["port"]) is int and 1 <= host["port"] <= 65535, "invalid_ssh_port")
         req = host["request"]
-        require(type(req) is dict and set(req) == {"repo", "session", "receipt", "agents", "profile", "workload", "accept_warnings"},
+        request_keys = {"repo", "session", "receipt", "agents", "profile", "workload", "accept_warnings"}
+        require(type(req) is dict and (set(req) == request_keys or
+                allow_policy and set(req) == request_keys | {"antigravity_policy"}),
                 "invalid_native_request")
         absolute_path(req["repo"])
         absolute_path(req["receipt"])
@@ -142,10 +165,15 @@ def validate_spec(value):
         for agent in req["agents"]:
             require(type(agent) is dict and set(agent) == {"agent_name", "agent_type"}
                     and matches(r"[A-Za-z][A-Za-z0-9_-]{0,63}", agent["agent_name"])
-                    and agent["agent_type"] in ("claude", "codex"), "invalid_agent")
+                    and agent["agent_type"] in ("claude", "codex", "antigravity"), "invalid_agent")
             name = agent["agent_name"].lower()
             require(name not in names, "duplicate_fleet_agent_name")
             names.add(name)
+        if "antigravity_policy" in req:
+            require(has_antigravity(req), "unexpected_native_agent_policy")
+            validate_antigravity_policy(req["antigravity_policy"])
+        elif require_policy:
+            require(not has_antigravity(req), "native_agent_policy_missing")
         total += len(req["agents"])
         ids.add(host["id"])
         endpoints.add(endpoint)
@@ -215,6 +243,23 @@ def native_hash(request):
     return digest(encoded({"schema": NATIVE_SCHEMA, "request": request}))
 
 
+def base_plan(plan):
+    """The operator's spec and transport inputs, excluding host-produced policy."""
+    result = decode(encoded(plan))
+    for host in result["spec"]["hosts"]:
+        host["request"].pop("antigravity_policy", None)
+    return result
+
+
+def bind_previews(plan, requests):
+    result = decode(encoded(plan))
+    for host in result["spec"]["hosts"]:
+        require(host["id"] in requests, "native_preview_binding_missing")
+        host["request"] = requests[host["id"]]
+    validate_plan(result, require_policy=True)
+    return result
+
+
 def build_plan(spec, known_hosts, identity, state_dir, timeout):
     require(type(timeout) is int and 1 <= timeout <= 600, "timeout_must_be_1_to_600")
     require(known_hosts and identity, "empty_ssh_trust_input")
@@ -233,6 +278,9 @@ def native_argv(request, mode):
     if request["accept_warnings"]:
         argv.append("--accept-warnings")
     if mode == "launch":
+        if has_antigravity(request):
+            require("antigravity_policy" in request, "native_agent_policy_missing")
+            validate_antigravity_policy(request["antigravity_policy"])
         argv += ["--expect-sha256", native_hash(request), "--launch"]
     return argv
 
@@ -352,7 +400,7 @@ def valid_targets(value, request):
     return targets
 
 
-def remote_result(host, mode, invoke):
+def remote_result(host, mode, invoke, *, preview_requests=None):
     """Project only validated evidence; never copy raw remote diagnostics."""
     row = {"id": host["id"], "status": "unconfirmed", "code": "remote_unconfirmed"}
     try:
@@ -363,12 +411,22 @@ def remote_result(host, mode, invoke):
         require(type(code) is int and type(raw) is bytes, "invalid_transport_result")
         value = decode(raw)
         req = host["request"]
-        require(type(value) is dict and value.get("schema") == NATIVE_SCHEMA and encoded(value.get("request")) == encoded(req)
+        require(type(value) is dict and value.get("schema") == NATIVE_SCHEMA
                 and value.get("work_dispatched") is False and value.get("authentication_verified") is False
                 and value.get("agent_mail_registered") is False, "native_response_invalid")
+        actual = value.get("request")
+        if mode == "preview" and has_antigravity(req) and "antigravity_policy" not in req:
+            require(type(actual) is dict and set(actual) == set(req) | {"antigravity_policy"}
+                    and encoded({key: actual[key] for key in req}) == encoded(req), "native_response_invalid")
+            validate_antigravity_policy(actual["antigravity_policy"])
+        else:
+            require(encoded(actual) == encoded(req), "native_response_invalid")
+            if has_antigravity(req):
+                require("antigravity_policy" in req, "native_agent_policy_missing")
+                validate_antigravity_policy(req["antigravity_policy"])
         if mode == "preview":
             require(code == 0 and value.get("status") == "preview" and value.get("starts_agents") is False
-                    and value.get("review_sha256") == native_hash(req)
+                    and value.get("review_sha256") == native_hash(actual)
                     and value.get("reconciled_only", False) is False, "native_preview_refused_or_existing")
             admission = value.get("admission")
             require(type(admission) is dict and admission.get("status") in ("pass", "warn")
@@ -378,6 +436,13 @@ def remote_result(host, mode, invoke):
                     and (admission["status"] == "pass" or req["accept_warnings"]), "native_admission_invalid")
             row.update(status="admitted", code="live_admission_passed", admission={
                 k: admission[k] for k in ("status", "recommendation", "safe_agents", "recommended_agents")})
+            if "antigravity_policy" in actual:
+                row.update(native_review_sha256=value["review_sha256"],
+                           antigravity_policy_sha256=actual["antigravity_policy"]["sha256"])
+            if preview_requests is not None:
+                # Full evidence belongs only in the private journal. Reports
+                # expose its digest, never host paths or arbitrary policy text.
+                preview_requests[host["id"]] = actual
         else:
             require(code == 0 and value.get("status") == "ready" and type(value.get("starts_agents")) is bool,
                     "native_launch_unconfirmed")
@@ -409,6 +474,7 @@ def state_preflight(plan):
 
 @contextmanager
 def new_state(plan):
+    validate_plan(plan, require_policy=True)
     path = Path(plan["state_directory"])
     with directory_fd(path.parent) as parent:
         os.mkdir(path.name, 0o700, dir_fd=parent)
@@ -424,11 +490,14 @@ def host_intent(plan, host):
             "request_sha256": native_hash(host["request"])}
 
 
-def validate_plan(plan):
+def validate_plan(plan, *, require_policy=False):
+    # Admission replies are bounded individually; the complete private intent
+    # must also fit before preview approval or creation of its state directory.
+    require(len(encoded({"schema": STATE_SCHEMA, "plan": plan})) <= LIMIT, "state_size_limit")
     keys = {"schema", "policy", "spec", "known_hosts_sha256", "identity_sha256", "state_directory", "timeout_seconds"}
     require(type(plan) is dict and set(plan) == keys and plan["schema"] == SCHEMA
             and plan["policy"] == POLICY, "invalid_fleet_plan")
-    validate_spec(plan["spec"])
+    validate_spec(plan["spec"], allow_policy=True, require_policy=require_policy)
     absolute_path(plan["state_directory"])
     require(type(plan["timeout_seconds"]) is int and 1 <= plan["timeout_seconds"] <= 600
             and all(matches(r"[0-9a-f]{64}", plan[k]) for k in ("known_hosts_sha256", "identity_sha256")),
@@ -437,6 +506,7 @@ def validate_plan(plan):
 
 def read_history(fd, plan):
     """Accept only a coherent prefix of our durable sequential launch journal."""
+    validate_plan(plan, require_policy=True)
     expected = {"schema": STATE_SCHEMA, "plan": plan}
     raw = read_at(fd, "intent.json")
     require(encoded(decode(raw)) == encoded(expected), "fleet_intent_mismatch")
@@ -485,7 +555,6 @@ def recover_fleet(plan, mode, approval, invoke):
     validate_plan(plan)
     require(mode in ("reconcile", "resume"), "invalid_recovery_operation")
     plan_sha = digest(encoded(plan))
-    require(mode != "resume" or approval == plan_sha, "approval_mismatch_preview_again")
     hosts = plan["spec"]["hosts"]
     report = {"schema": SCHEMA, "operation": mode, "plan_sha256": plan_sha, "status": "partial",
               "starts_agents": False, "work_dispatched": False, "authentication_verified": False,
@@ -497,6 +566,21 @@ def recover_fleet(plan, mode, approval, invoke):
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             raise Refused("fleet_operation_in_progress") from None
+        # CLI inputs remain the base spec. Recover the original host-produced
+        # bindings from durable intent, not from current host configuration.
+        intent = decode(read_at(fd, "intent.json"))
+        require(type(intent) is dict and set(intent) == {"schema", "plan"}
+                and intent["schema"] == STATE_SCHEMA, "fleet_intent_mismatch")
+        saved_plan = intent["plan"]
+        validate_plan(saved_plan, require_policy=True)
+        require(encoded(base_plan(saved_plan)) == encoded(base_plan(plan)), "fleet_intent_mismatch")
+        if any("antigravity_policy" in h["request"] for h in hosts):
+            require(encoded(saved_plan) == encoded(plan), "fleet_intent_mismatch")
+        plan = saved_plan
+        hosts = plan["spec"]["hosts"]
+        plan_sha = digest(encoded(plan))
+        require(mode != "resume" or approval == plan_sha, "approval_mismatch_preview_again")
+        report["plan_sha256"] = plan_sha
         history, records = read_history(fd, plan)
         state_unchanged(fd, plan, records)
         # Reconcile all existing attempts for visibility. None can enter the
@@ -573,16 +657,24 @@ def execute(plan, mode, approval, invoke):
         return recover_fleet(plan, mode, approval, invoke)
     require(mode in ("preview", "launch"), "invalid_fleet_operation")
     plan_sha = digest(encoded(plan))
-    require(mode != "launch" or approval == plan_sha, "approval_mismatch_preview_again")
+    guarded = any(has_antigravity(h["request"]) for h in plan["spec"]["hosts"])
+    require(mode != "launch" or (matches(r"[0-9a-f]{64}", approval) if guarded else approval == plan_sha),
+            "approval_mismatch_preview_again")
     state_preflight(plan)
     hosts = plan["spec"]["hosts"]
-    report = {"schema": SCHEMA, "operation": mode, "plan_sha256": plan_sha, "status": "blocked",
+    preview_requests = {}
+    report = {"schema": SCHEMA, "operation": mode, "plan_sha256": None if guarded else plan_sha, "status": "blocked",
               "starts_agents": False, "work_dispatched": False, "authentication_verified": False,
               "allocation_semantics": "explicit_new_dedicated_sessions",
               "requested_new_agents": sum(len(h["request"]["agents"]) for h in hosts),
-              "hosts": [remote_result(h, "preview", invoke) for h in hosts]}
+              "hosts": [remote_result(h, "preview", invoke, preview_requests=preview_requests) for h in hosts]}
     if any(row["status"] != "admitted" for row in report["hosts"]):
         return report, 1
+    plan = bind_previews(plan, preview_requests)
+    hosts = plan["spec"]["hosts"]
+    plan_sha = digest(encoded(plan))
+    report["plan_sha256"] = plan_sha
+    require(mode != "launch" or approval == plan_sha, "approval_mismatch_preview_again")
     if mode == "preview":
         report["status"] = "preview"
         return report, 0
