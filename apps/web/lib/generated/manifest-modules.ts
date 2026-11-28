@@ -41,7 +41,7 @@ export interface ManifestProvenanceMetadata {
 
 export const manifestProvenance = {
   acfsVersion: "0.11.6",
-  manifestSha256: "88384847a8ff6fa43b175ec3902401d84ad4ad9cff9e8dadcdd951fde39cd697",
+  manifestSha256: "2bb01e0dbb760e2b1e14666b77d9fdcafdac6eb5ce00f007e67e513313ce6242",
   checksumsYamlSha256: "7c47549700aeb0c4c14a6b466433f4212589a1a758ea48941ca6fe2693ed4889",
 } as const satisfies ManifestProvenanceMetadata;
 
@@ -77,6 +77,7 @@ export const manifestModules: ManifestModuleMetadata[] = [
     category: "filesystem",
     phase: 3,
     dependencies: [
+      "base.system",
       "users.ubuntu",
     ],
     tags: [

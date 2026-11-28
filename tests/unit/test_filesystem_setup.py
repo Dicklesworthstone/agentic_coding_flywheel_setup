@@ -217,6 +217,25 @@ install_asset() {
         (self.root / "doctor.stderr").write_text(result.stderr)
         return result
 
+    def test_filesystem_only_plan_provisions_writer_dependencies_unless_opted_out(self):
+        # Exercise the public planner (including its shipped generated index),
+        # then feed that selected module set to the real workspace writer.
+        def plan(module, *flags):
+            result = subprocess.run(
+                ["/bin/bash", str(ROOT / "install.sh"), "--only", module, "--print-plan", *flags],
+                cwd=ROOT, env={"PATH": "/usr/bin:/bin", "HOME": str(self.home), "NO_COLOR": "1"},
+                capture_output=True, text=True, timeout=30, check=False)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            return re.findall(r"^\s*\d+\. \[Phase \d+\] (\S+) ->", result.stdout, re.MULTILINE)
+
+        modules = plan("base.filesystem")
+        self.assertEqual(modules, ["base.system", "users.ubuntu", "base.filesystem"])
+        self.assertEqual(plan("base.filesystem", "--no-deps"), ["base.filesystem"])
+        self.assertEqual(plan("users.ubuntu"), ["users.ubuntu"])
+        self.assert_installed(self.invoke(phase=True, selected_modules=modules))
+        self.assertEqual(self.instructions.read_bytes(), self.template.read_bytes())
+        self.verify()
+
     def test_base_packages_provide_python_before_workspace_publication(self):
         # The package manager makes the interpreter visible only when the
         # selected installation path actually requests the distro's package.

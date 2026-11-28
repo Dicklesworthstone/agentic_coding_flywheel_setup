@@ -6,7 +6,7 @@
 # ============================================================
 # Data-only manifest index. Safe to source.
 
-ACFS_MANIFEST_SHA256="88384847a8ff6fa43b175ec3902401d84ad4ad9cff9e8dadcdd951fde39cd697"
+ACFS_MANIFEST_SHA256="2bb01e0dbb760e2b1e14666b77d9fdcafdac6eb5ce00f007e67e513313ce6242"
 
 ACFS_MODULES_IN_ORDER=(
   "base.system"
@@ -183,7 +183,7 @@ declare -gA ACFS_MODULE_PHASE=(
 declare -gA ACFS_MODULE_DEPS=(
   ['base.system']=""
   ['users.ubuntu']=""
-  ['base.filesystem']="users.ubuntu"
+  ['base.filesystem']="base.system,users.ubuntu"
   ['shell.zsh']="base.system,base.filesystem"
   ['shell.login']="shell.zsh,users.ubuntu"
   ['shell.omz']="shell.login,users.ubuntu"

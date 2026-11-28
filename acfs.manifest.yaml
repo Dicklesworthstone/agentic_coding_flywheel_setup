@@ -89,6 +89,7 @@ modules:
     enabled_by_default: true
     tags: [critical]
     dependencies:
+      - base.system
       - users.ubuntu
     installed_check:
       run_as: target_user
