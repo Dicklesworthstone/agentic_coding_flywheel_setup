@@ -21,6 +21,9 @@
 # (or Custom allowing raw.githubusercontent.com and downloads.agent-flywheel.com).
 # Locked-down networks retain existing tools and report unavailable downloads.
 #
+# Repository owners can separately run --install-codex-guidance from a Git
+# checkout to add a portable reference to the tool guide without installing tools.
+#
 # Contract with the cloud environment
 # (https://code.claude.com/docs/en/cloud-environments#setup-scripts):
 #   - Default setup exits 0 so a missing tool does not prevent session startup.
@@ -1319,6 +1322,87 @@ cloud_main() {
     cloud_detail "Retained staging: $ACFS_CLOUD_WORK"
     return "$failed"
 }
+
+if (( $# )); then
+    if [[ $# != 1 || "$1" != --install-codex-guidance ]]; then
+        cloud_warn "Usage: bash claude-code-web-setup.sh [--install-codex-guidance]"
+        exit 2
+    fi
+    # Only this separate owner action writes repository instructions.
+    project_root="$(git rev-parse --show-toplevel)" || exit 1
+    python3 - "$project_root" <<'PY'
+import fcntl, os, pathlib, stat, subprocess, sys
+
+block = b'''<!-- BEGIN ACFS CODEX PROJECT GUIDANCE -->
+When this checkout contains `.acfs-cloud/.codex/AGENTS.md` at its Git root,
+read that guide before using the installed cloud tools. In each task shell run:
+
+```bash
+acfs_cloud_root="$(git rev-parse --show-toplevel)/.acfs-cloud"
+if [[ -r "$acfs_cloud_root/.codex/AGENTS.md" ]]; then
+    export PATH="$acfs_cloud_root/.local/bin:$PATH" JSM_DISABLE_SELF_UPDATE=1
+fi
+```
+
+Use the guide's per-tool configuration and inspect `.acfs-cloud/.acfs/cloud/setup.log`
+at the Git root for missing tools. When the guide is absent, continue with the
+repository's usual tools.
+<!-- END ACFS CODEX PROJECT GUIDANCE -->
+'''
+begin, end = block.splitlines()[0], block.splitlines()[-1]
+try:
+    root = pathlib.Path(sys.argv[1])
+    directory = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
+    # Serialize concurrent installations without leaving a lock file in Git.
+    fcntl.flock(directory, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    override = root / 'AGENTS.override.md'
+    name = 'AGENTS.override.md' if os.path.lexists(override) else 'AGENTS.md'
+    ignored = subprocess.run(['git', '-C', root, 'check-ignore', '--quiet', '--', name])
+    if ignored.returncode != 1:
+        raise ValueError(f'Cannot publish {name} across checkouts. Check Git ignore rules for that path.')
+    flags = os.O_RDWR | os.O_APPEND | os.O_NOFOLLOW | os.O_NONBLOCK
+    if os.path.lexists(root / name):
+        entry = (root / name).lstat()
+        if not stat.S_ISREG(entry.st_mode) or entry.st_nlink != 1:
+            raise ValueError(f'{name} must be a regular file with one link.')
+    else:
+        flags |= os.O_CREAT | os.O_EXCL
+    with os.fdopen(os.open(name, flags, 0o644, dir_fd=directory), 'r+b', buffering=0) as file:
+        info = os.fstat(file.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+            raise ValueError(f'{name} must be a regular file with one link.')
+        original = file.read(32769)
+        if b'\x00' in original:
+            raise ValueError(f'Existing {name} contains binary data.')
+        if name == 'AGENTS.override.md' and not original.strip() and (root / 'AGENTS.md').exists():
+            raise ValueError('Populating an empty override could hide existing AGENTS.md instructions.')
+        if begin in original or end in original:
+            if original.count(begin) == original.count(end) == 1 and block in original[:32768].replace(b'\r\n', b'\n'):
+                print(f'{name} already includes the cloud guide.')
+                sys.exit(0)
+            raise ValueError(f'Existing ACFS project guidance in {name} differs. Review it before retrying.')
+        newline = b'\r\n' if b'\r\n' in original else b'\n'
+        separator = (newline if original.endswith(b'\n') else newline * 2) if original else b''
+        addition = separator + block.replace(b'\n', newline)
+        if info.st_size + len(addition) > 32768:
+            raise ValueError(f'Appending the guide exceeds the default 32 KiB Codex project instruction budget. Review {name} first.')
+        original.decode('utf-8')
+        current = os.stat(name, dir_fd=directory, follow_symlinks=False)
+        if (current.st_dev, current.st_ino, current.st_ctime_ns) != (info.st_dev, info.st_ino, info.st_ctime_ns):
+            raise ValueError(f'{name} changed during setup. Review it before retrying.')
+        if file.write(addition) != len(addition):
+            raise OSError(f'Incomplete append to {name}. Review the file before retrying.')
+        os.fsync(file.fileno())
+        if not os.path.samestat(os.stat(name, dir_fd=directory, follow_symlinks=False), info):
+            raise ValueError(f'{name} was replaced during setup. Review the current file.')
+        if name == 'AGENTS.md' and os.path.lexists(override):
+            raise ValueError('An AGENTS.override.md appeared during setup. Review the effective instructions.')
+    print(f'Added Codex cloud guidance to {root / name}. Review and commit it to share it with fresh checkouts.')
+except (OSError, ValueError) as error:
+    sys.exit(f'Could not install project guidance: {error}')
+PY
+    exit $?
+fi
 
 case "$ACFS_CLOUD_REQUIRED" in
     0|1) ;;

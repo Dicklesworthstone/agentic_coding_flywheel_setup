@@ -18,6 +18,7 @@ import {
   CLAUDE_CODE_WEB_TOOLS,
   CODEX_CLOUD_SETUP_SCRIPT,
   CODEX_CLOUD_START_SKILL,
+  CODEX_PROJECT_GUIDANCE_COMMAND,
   GENERIC_CLOUD_SETUP_SCRIPT,
   GENERIC_CLOUD_TASK_INSTRUCTIONS,
   CLOUD_AGENTS,
@@ -144,6 +145,14 @@ describe("cloud agent page data", () => {
       expect(firstBytes.byteLength).toBeGreaterThan(4096);
       expect(Buffer.from(secondBytes)).toEqual(Buffer.from(firstBytes));
     }
+  });
+
+  test("project guidance runs only through the separate Codex owner command", () => {
+    expect(readme).toContain(CODEX_PROJECT_GUIDANCE_COMMAND);
+    expect(getCloudAgentSetupInstructions("codex")).toContain(CODEX_PROJECT_GUIDANCE_COMMAND);
+    expect(getCloudAgentSetupInstructions("claude")).not.toContain(CODEX_PROJECT_GUIDANCE_COMMAND);
+    expect(CODEX_CLOUD_SETUP_SCRIPT).not.toContain("--install-codex-guidance");
+    expect(spawnSync("bash", ["-n"], { input: CODEX_PROJECT_GUIDANCE_COMMAND }).status).toBe(0);
   });
 
   test("custom-root task instructions connect writable search and memory state", () => {

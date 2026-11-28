@@ -37,6 +37,13 @@ mkdir -p "$(dirname "$acfs_cloud_exclude")" || exit 1
 printf '\\n/.acfs-cloud/\\n/.agents/skills/acfs-cloud-tools/\\n' >> "$acfs_cloud_exclude" || exit 1
 printf '%s\\n' "$acfs_cloud_setup" | ACFS_CLOUD_REQUIRED=1 ACFS_CLOUD_SKILL_DIR="$acfs_cloud_root/.agents/skills/acfs-cloud-tools" ACFS_CLOUD_AGENT=codex ACFS_CLOUD_ROOT="$acfs_cloud_root/.acfs-cloud" bash
 ) || exit 1`;
+/** Separate owner action to install portable instructions in a target Git checkout. */
+export const CODEX_PROJECT_GUIDANCE_COMMAND = `#!/bin/bash
+(
+set -o pipefail
+${cloudBootstrapDownload(1)}
+printf '%s\\n' "$acfs_cloud_setup" | bash -s -- --install-codex-guidance
+)`;
 export const CODEX_CLOUD_START_SKILL = `Find the repository root with git rev-parse --show-toplevel.
 Read <repo>/.acfs-cloud/.codex/AGENTS.md for the installed flywheel tools and <repo>/.acfs-cloud/.acfs/cloud/setup.log for failures.
 In each task shell, run acfs_cloud_root="$(git rev-parse --show-toplevel)/.acfs-cloud"; export PATH="$acfs_cloud_root/.local/bin:$PATH" before using the tools.

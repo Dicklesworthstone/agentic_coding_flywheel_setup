@@ -3,6 +3,7 @@ import {
   CLOUD_AGENTS,
   CODEX_CLOUD_SETUP_SCRIPT,
   CODEX_CLOUD_START_SKILL,
+  CODEX_PROJECT_GUIDANCE_COMMAND,
   GENERIC_CLOUD_SETUP_SCRIPT,
   GENERIC_CLOUD_TASK_INSTRUCTIONS,
 } from "./claude-code-web";
@@ -231,6 +232,11 @@ export const CLOUD_WALKTHROUGHS: Record<string, CloudWalkthrough> = {
         paragraphs: ["Click the pencil beside Start skill. Paste the instructions below and save the editor.", "Also include these instructions in every new task. Automatic Start skill and repository-skill discovery did not work in our hosted tests; the explicit task instructions are required."],
         fields: [{ label: "Destination", value: "Scripts → Start skill → pencil; also the new task prompt" }],
         paste: { title: "Task instructions / Start skill", text: CODEX_CLOUD_START_SKILL, label: "Copy Codex task instructions", regionLabel: "Codex Start skill instructions" },
+      },
+      {
+        id: "project-guidance", title: "Optional repository instructions for future tasks",
+        paragraphs: ["Skip this step unless the repository owner wants to change shared project instructions. Run the command once in the target Git checkout. It appends a reference to the workspace tool guide to the root AGENTS.md, or to an existing AGENTS.override.md that takes precedence.", "Review and commit that file to share it with future checkouts. Start a fresh task and ask it which project instructions and tool guide it loaded. Keep using the explicit task instructions until this works in your environment."],
+        paste: { title: "Terminal in the target repository", text: CODEX_PROJECT_GUIDANCE_COMMAND, label: "Copy optional Codex repository guidance command" },
       },
       {
         id: "publish", title: "Run setup, check the log, then Publish",

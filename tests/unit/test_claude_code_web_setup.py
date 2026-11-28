@@ -672,6 +672,109 @@ class MirrorPublisher(unittest.TestCase):
                 publisher.ubs_helpers(invalid)
 
 
+class CodexProjectGuidance(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp(prefix='acfs-project-guide-'))
+        self.checkout = self.root / 'project with spaces'
+        self.nested = self.checkout / 'src'
+        self.nested.mkdir(parents=True)
+        self.env = {k: v for k, v in os.environ.items() if not k.startswith('GIT_')}
+        self.env.update(HOME=str(self.root), GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=os.devnull)
+        self.git('init', '-q')
+
+    def git(self, *args):
+        return subprocess.check_output(['git', *args], cwd=self.checkout, env=self.env, text=True)
+
+    def install_guidance(self, success=True, cwd=None):
+        result = subprocess.run(['bash', str(SCRIPT), '--install-codex-guidance'],
+                                cwd=cwd or self.nested, env=self.env,
+                                capture_output=True, text=True, timeout=10)
+        self.assertEqual(result.returncode == 0, success, result.stdout + result.stderr)
+        return result
+
+    def test_project_guidance_is_portable_across_clones_and_nested_shells(self):
+        self.install_guidance()
+        instructions = (self.checkout / 'AGENTS.md').read_text()
+        self.assertIn('.acfs-cloud/.codex/AGENTS.md', instructions)
+        self.assertNotIn(str(self.checkout), instructions)
+        self.assertFalse((self.root / '.acfs').exists())
+        self.assertEqual(self.git('status', '--porcelain').splitlines(), ['?? AGENTS.md'])
+        self.git('add', 'AGENTS.md')
+        self.git('-c', 'user.email=test@example.invalid', '-c', 'user.name=Test', 'commit', '-qm', 'project guidance')
+        self.assertIn('already includes', self.install_guidance().stdout)
+        self.assertEqual(self.git('status', '--porcelain'), '')
+        fresh = self.root / 'another checkout'
+        self.git('clone', '-q', '--local', '.', str(fresh))
+        nested = fresh / 'different' / 'cwd'
+        nested.mkdir(parents=True)
+        tools_dir = fresh / '.acfs-cloud/.local/bin'
+        tools_dir.mkdir(parents=True)
+        tool = tools_dir / 'br'
+        tool.write_text('#!/bin/sh\necho prepared-br\n')
+        tool.chmod(0o755)
+        snippet = (fresh / 'AGENTS.md').read_text().split('```bash\n', 1)[1].split('\n```', 1)[0]
+        # A local checkout with no prepared workspace keeps its normal shell.
+        result = subprocess.check_output(['bash', '-c', 'before=$PATH\n' + snippet +
+                                          '\n[[ $before == "$PATH" ]] && printf "%s" "$JSM_DISABLE_SELF_UPDATE"'],
+                                         cwd=nested, env={**self.env, 'JSM_DISABLE_SELF_UPDATE': 'keep'}, text=True)
+        self.assertEqual(result, 'keep')
+        guide = fresh / '.acfs-cloud/.codex/AGENTS.md'
+        guide.parent.mkdir()
+        guide.write_text('Installed tools for this checkout.\n')
+        result = subprocess.check_output(['bash', '-c', snippet + '\nbr --version\nprintf "%s" "$JSM_DISABLE_SELF_UPDATE"'],
+                                         cwd=nested, env=self.env, text=True)
+        self.assertEqual(result, 'prepared-br\n1')
+
+    def test_project_guidance_preserves_override_bytes_mode_and_user_edits(self):
+        base = self.checkout / 'AGENTS.md'
+        base.write_bytes(b'Base instructions\n')
+        override = self.checkout / 'AGENTS.override.md'
+        original = b'First rule\r\nSecond rule without newline'
+        override.write_bytes(original)
+        override.chmod(0o640)
+        self.install_guidance()
+        updated = override.read_bytes()
+        self.assertEqual(base.read_bytes(), b'Base instructions\n')
+        self.assertTrue(updated.startswith(original + b'\r\n\r\n<!-- BEGIN'))
+        self.assertNotIn(b'\n', updated.replace(b'\r\n', b''))
+        self.assertEqual(stat.S_IMODE(override.stat().st_mode), 0o640)
+        self.install_guidance()
+        self.assertEqual(override.read_bytes(), updated)
+        edited = updated.replace(b'JSM_DISABLE_SELF_UPDATE=1', b'CUSTOM_OPTION=1')
+        override.write_bytes(edited)
+        self.assertIn('differs', self.install_guidance(False).stderr)
+        self.assertEqual(override.read_bytes(), edited)
+
+    def test_project_guidance_refuses_shadowed_ignored_linked_and_oversize_files(self):
+        base = self.checkout / 'AGENTS.md'
+        base.write_bytes(b'Existing instructions')
+        override = self.checkout / 'AGENTS.override.md'
+        override.touch()
+        self.assertIn('hide existing', self.install_guidance(False).stderr)
+        self.assertEqual(override.read_bytes(), b'')
+        override.rename(self.root / 'empty-override')
+        (self.checkout / '.git/info/exclude').write_text('AGENTS.md\n')
+        self.assertIn('ignore', self.install_guidance(False).stderr)
+        self.assertEqual(base.read_bytes(), b'Existing instructions')
+        (self.checkout / '.git/info/exclude').write_text('')
+        target = self.root / 'outside'
+        base.rename(target)
+        base.symlink_to(target)
+        self.assertIn('regular file', self.install_guidance(False).stderr)
+        self.assertEqual(target.read_bytes(), b'Existing instructions')
+        base.rename(self.root / 'saved-symlink')
+        os.link(target, base)
+        self.assertIn('regular file', self.install_guidance(False).stderr)
+        self.assertEqual(target.read_bytes(), b'Existing instructions')
+        base.rename(self.root / 'saved-hardlink')
+        original = b'a' * 32700
+        base.write_bytes(original)
+        self.assertIn('32 KiB', self.install_guidance(False).stderr)
+        self.assertEqual(base.read_bytes(), original)
+        self.install_guidance(False, cwd=self.root)
+        self.assertFalse((self.root / 'AGENTS.md').exists())
+
+
 class CloudSetup(unittest.TestCase):
     def setUp(self):
         self.root = Path(tempfile.mkdtemp(prefix="acfs-cloud-test-")).resolve()
@@ -757,6 +860,18 @@ pathlib.Path(args[args.index('-o')+1]).write_bytes(pathlib.Path(mapping[url]).re
         self.assertEqual(result.returncode, expected_status, result.stderr)
         self.assertFalse((self.root / "forbidden").exists(), "Attempted source build or clone")
         return result.stderr
+
+    def test_codex_setup_edits_project_instructions_only_on_explicit_request(self):
+        self.bundle("br")
+        checkout = self.root / "checkout"
+        checkout.mkdir()
+        subprocess.run([shutil.which("git"), "init", "-q", str(checkout)], check=True)
+        base = checkout / "AGENTS.md"
+        base.write_bytes(b"Existing team instructions")
+        self.run_setup(cwd=checkout, ACFS_CLOUD_AGENT="codex", ACFS_CLOUD_REQUIRED="1",
+                       ACFS_CLOUD_ROOT=str(checkout / ".acfs-cloud"))
+        self.assertEqual(base.read_bytes(), b"Existing team instructions")
+        self.assertFalse((checkout / "AGENTS.override.md").exists())
 
     def test_required_setup_fails_for_partial_selection_then_recovers_offline_tools(self):
         self.bundle("br")
