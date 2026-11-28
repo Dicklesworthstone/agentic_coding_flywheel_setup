@@ -2687,6 +2687,30 @@ arm_monitor_exit_handlers() {
     trap '_monitor_signal_handler TERM 143' TERM
 }
 
+# A run that fails after its publication commit but before either remote ref
+# holds that commit leaves the clone one commit ahead of main, and the
+# service's start checks then refuse every later run until someone repairs the
+# clone by hand. On 2026-11-27 an agent pushed to main while ts1 was publishing
+# a trusted rch pin; the push was rejected and nothing was published for the
+# next ~20 hours. A publication that consumed no external authorization holds
+# nothing worth keeping: the next run observes its trusted changes again from
+# scratch. Move such a clone back to the observed base (reset --keep refuses to
+# touch local modifications). A publication that consumed an external
+# authorization keeps its commit, approval and evidence for review.
+abandon_unaccepted_trusted_publication() {
+    [[ "${committed:-false}" == "true" && "${authorization_consumed:-true}" == "false" ]] || return 0
+    [[ "$REMOTE_MAIN_HEAD" != "$PUBLISH_HEAD" && "$REMOTE_MASTER_HEAD" != "$PUBLISH_HEAD" ]] || return 0
+    [[ "$(git --no-replace-objects rev-parse HEAD 2>/dev/null || true)" == "$PUBLISH_HEAD" \
+        && "$(git --no-replace-objects rev-parse "${PUBLISH_HEAD}^" 2>/dev/null || true)" == "$BASE_HEAD" ]] || return 0
+    require_clean_tree || return 0
+    if git -c core.hooksPath=/dev/null reset --quiet --keep "$BASE_HEAD" >&"$MONITOR_LOG_FD" 2>&1; then
+        committed=false
+        log "abandoned unaccepted trusted-only publication $PUBLISH_HEAD; the clone is back at base $BASE_HEAD for the next run" || true
+    else
+        log "WARNING: could not move the clone back from unaccepted publication $PUBLISH_HEAD to base $BASE_HEAD" || true
+    fi
+}
+
 checksum_monitor_main() {
 # ---- single-instance lock (timer overlap is a silent no-op) ----
 local state_refusal_status=0
@@ -3057,8 +3081,10 @@ fi
 advance_state STAGED COMMITTED
 
 read_remote_heads || fail_closed "could not read remote refs immediately before publication"
-[[ "$REMOTE_MAIN_HEAD" == "$BASE_HEAD" && "$REMOTE_MASTER_HEAD" == "$BASE_HEAD" ]] \
-    || fail_closed "remote refs moved before atomic publication"
+if [[ "$REMOTE_MAIN_HEAD" != "$BASE_HEAD" || "$REMOTE_MASTER_HEAD" != "$BASE_HEAD" ]]; then
+    abandon_unaccepted_trusted_publication
+    fail_closed "remote refs moved before atomic publication"
+fi
 publication_snapshot_is_current && validated_publication_index_is_current \
     && publication_commit_matches_snapshot "$PUBLISH_HEAD" "$publication_parent" \
     && [[ "$(git --no-replace-objects rev-parse HEAD 2>/dev/null || true)" == "$PUBLISH_HEAD" ]] \
@@ -3095,8 +3121,10 @@ if [[ "$publication_required" == "true" ]]; then
             push_result="reconciled-after-ambiguous-exit"
         fi
     elif [[ "$REMOTE_MAIN_HEAD" == "$BASE_HEAD" && "$REMOTE_MASTER_HEAD" == "$BASE_HEAD" ]]; then
+        abandon_unaccepted_trusted_publication
         fail_closed "atomic publication was not accepted (push exit $push_exit)"
     else
+        abandon_unaccepted_trusted_publication
         fail_closed "remote refs are mixed or unexpected after atomic publication attempt"
     fi
     printf 'remote-observed\t%s\t%s\t%s\n' \

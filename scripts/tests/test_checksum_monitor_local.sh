@@ -5,6 +5,11 @@
 # The monitor is sourced with ACFS_MONITOR_LIBRARY_ONLY=1, which defines its
 # functions and state paths and returns before taking the lock.
 set -euo pipefail
+# The service runs with UMask=0077. Fixture state written under a login umask
+# of 002 (the Ubuntu default on the monitor hosts) is group-writable, and the
+# monitor rightly refuses it, failing the process-lifecycle cases for a reason
+# unrelated to what they test. The umask bootstrap cases set their own.
+umask 077
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 MONITOR="$REPO_ROOT/scripts/checksum-monitor-local.sh"
@@ -2747,7 +2752,7 @@ RETAIN
         git branch master
     ) || fail 'could not prepare clean integration base'
     integration_cases=(pending external-only approved review-unavailable approved-review-unavailable push-rejected push-ambiguous-accepted fetch-error
-        authorization-revoked-before-commit authorization-revoked-before-push evidence-changed-before-push evidence-changed-after-push
+        trusted-push-raced authorization-revoked-before-commit authorization-revoked-before-push evidence-changed-before-push evidence-changed-after-push
         subset-approved subset-review-unavailable subset-stale subset-malformed subset-push-rejected
         subset-grant-replaced-before-push subset-mode-changed-before-push subset-grant-replaced-before-consumption)
     if [[ -n "${ACFS_MONITOR_TEST_CASE:-}" ]]; then
@@ -2878,12 +2883,29 @@ RETAIN
             integration_bounded_runner="${integration_bounded_runner/#run_bounded /fixture_run_bounded }"
             [[ "$integration_bounded_runner" == 'fixture_run_bounded ()'* ]] \
                 || fail 'could not capture the actual bounded command runner'
+            # Another agent's commit lands on both refs between the monitor's
+            # last remote read and its atomic push (ts1, 2026-11-27).
+            race_remote_refs() {
+                local parent="" tree="" racer=""
+                parent="$(git --git-dir="$case_root/remote.git" rev-parse main)" || return 1
+                tree="$(git --git-dir="$case_root/remote.git" rev-parse "main^{tree}")" || return 1
+                racer="$(GIT_AUTHOR_NAME=Racer GIT_AUTHOR_EMAIL=racer@example.invalid \
+                    GIT_COMMITTER_NAME=Racer GIT_COMMITTER_EMAIL=racer@example.invalid \
+                    git --git-dir="$case_root/remote.git" commit-tree "$tree" -p "$parent" -m 'Another agent pushes first')" || return 1
+                git --git-dir="$case_root/remote.git" update-ref refs/heads/main "$racer" "$parent" || return 1
+                git --git-dir="$case_root/remote.git" update-ref refs/heads/master "$racer" "$parent" || return 1
+                printf '%s\n' "$racer" > "$case_root/state/raced"
+            }
             run_bounded() {
                 if [[ "$integration_case" == push-ambiguous-accepted \
                     && "${2:-}:${3:-}:${4:-}:${5:-}" == git:-c:core.hooksPath=/dev/null:push ]]; then
                     fixture_run_bounded "$@" || return "$?"
                     printf 'accepted atomic push; client response lost\n' >> "$case_root/state/ambiguous-push"
                     return 75
+                fi
+                if [[ "$integration_case" == trusted-push-raced && ! -e "$case_root/state/raced" \
+                    && "${2:-}:${3:-}:${4:-}:${5:-}" == git:-c:core.hooksPath=/dev/null:push ]]; then
+                    race_remote_refs || return 1
                 fi
                 fixture_run_bounded "$@"
             }
@@ -3005,7 +3027,8 @@ RETAIN
                 printf '%s\n' "$integration_remote_reader"
                 printf '%s\n' "$integration_state_advancer"
                 declare -f fail record_external_review _alert_fail_closed_streak run_failure_bounded \
-                    run_bounded read_remote_heads advance_state write_fixture_download_evidence run_clean_bounded run_bun_clean_bounded
+                    race_remote_refs run_bounded read_remote_heads advance_state write_fixture_download_evidence \
+                    run_clean_bounded run_bun_clean_bounded
                 printf 'checksum_monitor_main\n'
             } > "$case_root/state/runner.sh"
             monitor_exit=0
@@ -3150,6 +3173,40 @@ RETAIN
                     else
                         [[ "$local_head" != "$integration_base" ]] || fail 'pre-push mutation did not follow the real local commit'
                     fi
+                    ;;
+                trusted-push-raced)
+                    raced_head="$(cat "$case_root/state/raced")" || fail 'race fixture never pushed the competing commit'
+                    [[ "$monitor_exit" -ne 0 && "$remote_main" == "$raced_head" ]] \
+                        || fail 'raced publication did not fail closed behind the competing push'
+                    [[ "$(git -C "$case_root/repo" rev-parse HEAD)" == "$integration_base" \
+                        && -z "$(git -C "$case_root/repo" status --porcelain --untracked-files=all)" ]] \
+                        || fail 'raced trusted-only publication stayed on the local branch'
+                    grep -qF 'abandoned unaccepted trusted-only publication' "$case_root/state/full-run.log" \
+                        || fail 'raced publication did not report moving the clone back'
+                    [[ ! -e "$AUTHORIZATION_FILE" ]] || fail 'trusted-only race created an authorization'
+                    # The service's start checks fetch main, then refuse a clone whose HEAD
+                    # is not an ancestor of it. Run the same two checks.
+                    git -C "$case_root/repo" fetch --quiet --no-tags --recurse-submodules=no \
+                        "$case_root/remote.git" +refs/heads/main:refs/remotes/acfs-bootstrap/main \
+                        && [[ "$(git -C "$case_root/repo" rev-parse refs/remotes/acfs-bootstrap/main)" == "$raced_head" ]] \
+                        && git -C "$case_root/repo" merge-base --is-ancestor HEAD refs/remotes/acfs-bootstrap/main \
+                        || fail 'the service start checks would still refuse the raced clone'
+                    retry_exit=0
+                    bash "$case_root/state/runner.sh" > "$case_root/state/raced-retry.log" 2>&1 || retry_exit=$?
+                    [[ "$retry_exit" == 0 ]] \
+                        || { tail -15 "$case_root/state/raced-retry.log" >&2; fail 'the run after a lost race did not publish'; }
+                    retried_main="$(git --git-dir="$case_root/remote.git" rev-parse main)"
+                    [[ "$(git --git-dir="$case_root/remote.git" rev-parse "$retried_main^")" == "$raced_head" \
+                        && "$(git --git-dir="$case_root/remote.git" rev-parse master)" == "$retried_main" ]] \
+                        || fail 'the run after a lost race did not publish on top of the competing commit'
+                    git --git-dir="$case_root/remote.git" show "$retried_main:checksums.yaml" > "$case_root/state/published.yaml"
+                    declare -A raced_urls=() raced_hashes=()
+                    acfs_load_checksums_strict "$case_root/state/published.yaml" raced_urls raced_hashes
+                    [[ "${raced_hashes[br]}" == "$br_actual" && "${raced_hashes[omp]}" == "${integration_hashes[omp]}" ]] \
+                        || fail 'the run after a lost race published the wrong pins'
+                    grep -q 'result=deferred state=DEFERRED' "$case_root/state/raced-retry.log" \
+                        || fail 'the run after a lost race did not keep the external pin deferred'
+                    printf 'PASS: a lost push race moves a trusted-only clone back and the next run publishes\n'
                     ;;
                 approved-review-unavailable|push-rejected|fetch-error)
                     [[ "$monitor_exit" -ne 0 && "$remote_main" == "$integration_base" ]] \
