@@ -2746,10 +2746,21 @@ RETAIN
             --cwd packages/manifest --frozen-lockfile --ignore-scripts --backend=hardlink --silent
         "$integration_bun" run packages/manifest/src/generate.ts > "$integration_root/seed-generation.log"
         git -c init.templateDir= init -q -b main
+        # Git 2.54 (ts2) starts a detached repack after any command that leaves
+        # 100 or more loose objects. Here that job pruned objects while a case
+        # cloned the seed ("failed to copy file ... No such file or directory").
+        # In a case clone it inherited the monitor's lock descriptor, so the
+        # immediate retry of a rejected publication saw the lock held and
+        # exited 0 as a skipped run. Commit with automatic maintenance off,
+        # then pack once, so every clone starts packed like a real monitor
+        # clone and its few new objects never reach that threshold.
+        git config maintenance.auto false
+        git config gc.auto 0
         git add -- .
         git -c core.hooksPath=/dev/null -c user.name='Monitor Test' -c user.email='monitor-test@example.invalid' \
             commit -qm 'Clean generated base'
         git branch master
+        git repack -a -d -q
     ) || fail 'could not prepare clean integration base'
     integration_cases=(pending external-only approved review-unavailable approved-review-unavailable push-rejected push-ambiguous-accepted fetch-error
         trusted-push-raced authorization-revoked-before-commit authorization-revoked-before-push evidence-changed-before-push evidence-changed-after-push
