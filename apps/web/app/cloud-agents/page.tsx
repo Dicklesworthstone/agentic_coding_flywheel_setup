@@ -1144,8 +1144,13 @@ export default function CloudAgentsPage() {
       if (!CLOUD_AGENTS.some((item) => item.id === id)) return;
       pendingGuideChoice.current = null;
       setAgentId(id);
-      // A bare provider link (README's #claude, legacy #codex-cloud) lands on its guide.
-      if (!fragment.includes("-step-")) requestAnimationFrame(() => document.getElementById("guide")?.scrollIntoView({ block: "start" }));
+      // A bare provider link (README's #claude, legacy #codex-cloud) lands on its
+      // guide, unless the reader has followed a step link before the frame runs.
+      if (!fragment.includes("-step-")) {
+        requestAnimationFrame(() => {
+          if (window.location.hash.slice(1) === fragment) document.getElementById("guide")?.scrollIntoView({ block: "start" });
+        });
+      }
     };
     readHash();
     window.addEventListener("hashchange", readHash);

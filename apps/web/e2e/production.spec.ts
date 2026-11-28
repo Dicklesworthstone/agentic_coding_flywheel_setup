@@ -487,6 +487,20 @@ test.describe("Cloud walkthrough provider navigation", () => {
     expect(errors.jsErrors).toEqual([]);
     expect(errors.failedRequests).toEqual([]);
   });
+
+  test("a step link followed before the page's next frame is not pulled back to the guide top", async ({ page }) => {
+    // Hold animation frames, as a slow phone does while the page settles, so the
+    // bare provider landing's guide scroll is still pending when the step link lands.
+    await page.addInitScript(() => {
+      const raf = window.requestAnimationFrame.bind(window);
+      window.requestAnimationFrame = (callback) => window.setTimeout(() => raf(callback), 600);
+    });
+    await page.goto("/cloud-agents#codex-cloud");
+    await expect(page.getByRole("region", { name: "Install script for a Codex cloud environment" })).toBeVisible();
+    await page.goto("/cloud-agents#codex-step-install-script");
+    await page.waitForTimeout(1200);
+    await expect(page.getByRole("heading", { name: "Paste into the Install script editor" })).toBeInViewport();
+  });
 });
 
 // Exercise the narrow layout with both desktop keyboard and phone contexts.
@@ -580,7 +594,7 @@ test.describe("Cloud mobile step menu", () => {
     expect(errors.failedRequests).toEqual([]);
   });
 
-  test("opening a step in another tab leaves the current menu and reading position alone", async ({ page, context }) => {
+  test("opening a step in another tab leaves the current menu and reading position alone", async ({ page, context, browserName }) => {
     const errors = setupErrorMonitoring(page);
     await page.goto("/cloud-agents#claude");
     await waitForPageSettled(page);
@@ -593,7 +607,9 @@ test.describe("Cloud mobile step menu", () => {
     const other = await opened;
     await expect(other).toHaveURL(/#claude-step-network$/);
     await expect(page.locator("#guide-step-menu")).toBeVisible();
-    await expect(link).toBeFocused();
+    // WebKit, like Safari, drops focus from a link on mouse-down; in the
+    // other engines the modified click must leave focus on the link.
+    if (browserName !== "webkit") await expect(link).toBeFocused();
     await expect(page).toHaveURL(/#claude$/);
     expect(errors.jsErrors).toEqual([]);
     expect(errors.failedRequests).toEqual([]);

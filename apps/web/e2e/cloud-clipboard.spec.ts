@@ -122,7 +122,11 @@ test("an abandoned subset request cannot copy its old recipe after a provider ch
   await expect(claude).toHaveText("Copying…");
   await chooseCodex(page);
   const codex = page.getByRole("button", { name: "Copy subset install example for ChatGPT / Codex", exact: true });
-  await codex.click();
+  // Keyboard activation: WebKit, like Safari, does not focus a button on
+  // mouse click, and the last assertion is about the abandoned request not
+  // stealing focus.
+  await codex.focus();
+  await codex.press("Enter");
   await expect(codex).toHaveText("Copied");
   await rejectPendingCopy(page);
   const writes = await page.evaluate(() => (window as unknown as ClipboardProbe).clipboardWrites);
