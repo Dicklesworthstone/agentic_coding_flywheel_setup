@@ -3378,10 +3378,14 @@ os.replace = kill_promotion_after_first_binary
         self.assertIn('bundle activation failed', output)
         self.assertNotIn('tool job failed', output)
         self.assertNotIn('(verified prebuilt)', output)
-        self.assertNotIn('`am` / `mcp-agent-mail`', (self.home / '.acfs/cloud/AGENTS.md').read_text())
+        guide = (self.home / '.acfs/cloud/AGENTS.md').read_text()
+        self.assertIn('`am` / `mcp-agent-mail`', guide)
+        self.assertIn('Refresh failed, but the installed commands still pass', guide)
+        self.assertIn('- `am`: bundle activation failed', guide)
         for name, content in original.items():
             self.assertEqual((binaries / name).read_bytes(), content,
                              'A failed activation must restore the entire bundle before the next task')
+            self.assertEqual(self.probe_from_guide(name).stdout.strip(), name + ' 1.2.3')
         journal = self.home / '.acfs/cloud/transactions/am.json'
         self.assertEqual(json.loads(journal.read_text())['state'], 'rolled-back')
 
