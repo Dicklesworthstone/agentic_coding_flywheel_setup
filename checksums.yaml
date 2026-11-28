@@ -1,4 +1,4 @@
-# checksums.yaml - Auto-generated 2026-11-27T22:01:13+00:00
+# checksums.yaml - Auto-generated 2026-11-28T19:20:19+00:00
 # Run: ./scripts/lib/security.sh --update-checksums
 
 installers:
@@ -76,7 +76,7 @@ installers:
 
   fsfs:
     url: "https://raw.githubusercontent.com/Dicklesworthstone/frankensearch/refs/heads/main/install.sh"
-    sha256: "449f40792b91c8afe1dd12a1c1aa617714d11c9b28bf390bf27ccae3f8039728"
+    sha256: "b532a88cd52a622bd822be16f3047b952408950e307058f322544138a0c1c5a5"
 
   gemini_patch:
     url: "https://raw.githubusercontent.com/Dicklesworthstone/misc_coding_agent_tips_and_scripts/main/fix-gemini-cli-ebadf-crash.sh"
@@ -148,7 +148,7 @@ installers:
 
   rch:
     url: "https://raw.githubusercontent.com/Dicklesworthstone/remote_compilation_helper/main/install.sh"
-    sha256: "a549a7f8163196be5cd90b0a57f36be8be452c1eebae7a9e8f4c3784b3be2ed4"
+    sha256: "98cad2dd55e32c6aafbb008eb9864070ec630e2ad53635e29aeba60c2b9e42a4"
 
   ru:
     url: "https://raw.githubusercontent.com/Dicklesworthstone/repo_updater/main/install.sh"
