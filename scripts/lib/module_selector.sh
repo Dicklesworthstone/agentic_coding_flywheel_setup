@@ -286,10 +286,6 @@ acfs_toggle_custom_module() {
         fi
     done
     [[ "$disabling" == "true" ]] || candidate_only+=("$target")
-    if [[ "${#candidate_only[@]}" -eq 0 ]]; then
-        log_error "Cannot disable the last selected module. Abort instead of installing defaults."
-        return 1
-    fi
     for mod in "${SKIP_MODULES[@]}"; do
         [[ -n "$mod" ]] || continue
         if [[ "$disabling" == "true" || -z "${affected[$mod]:-}" ]]; then
@@ -305,10 +301,44 @@ acfs_toggle_custom_module() {
         [[ -z "${skip_set[$mod]:-}" ]] || candidate_skip+=("$mod")
     done
 
+    # Removing the sole consumer of a dependency must leave that previously
+    # selected module checked. Preserve these roots as phases, bounded by the
+    # exact skip set, so they don't become mandatory --only requests.
+    local phase=""
+    local -a candidate_phases=()
+    local -A retained_phases=()
+    for phase in "${ONLY_PHASES[@]}"; do
+        retained_phases["$phase"]=1
+    done
+    if [[ "$disabling" == true && "${NO_DEPS:-false}" != true ]]; then
+        for mod in "${ACFS_EFFECTIVE_PLAN[@]}"; do
+            [[ -n "${affected[$mod]:-}" ]] || continue
+            IFS=',' read -ra deps <<< "${ACFS_MODULE_DEPS[$mod]:-}"
+            for dep in "${deps[@]}"; do
+                if [[ -n "$dep" && -z "${affected[$dep]:-}" && -n "${ACFS_EFFECTIVE_RUN[$dep]:-}" ]]; then
+                    retained_phases["${ACFS_MODULE_PHASE[$dep]}"]=1
+                fi
+            done
+        done
+    fi
+    # Drop exhausted phases and emit each remaining phase in manifest order.
+    for mod in "${ACFS_EFFECTIVE_PLAN[@]}"; do
+        phase="${ACFS_MODULE_PHASE[$mod]}"
+        if [[ -n "${retained_phases[$phase]:-}" && -z "${skip_set[$mod]:-}" ]]; then
+            candidate_phases+=("$phase")
+            unset 'retained_phases[$phase]'
+        fi
+    done
+    if [[ ${#candidate_only[@]} -eq 0 && ${#candidate_phases[@]} -eq 0 ]]; then
+        log_error "Cannot disable the last selected module. Abort instead of installing defaults."
+        return 1
+    fi
+
     # Resolver globals and readiness flags from a rejected edit cannot escape
     # this subshell. There is no eval and no installer execution here.
     if ! (
         ONLY_MODULES=("${candidate_only[@]}")
+        ONLY_PHASES=("${candidate_phases[@]}")
         SKIP_MODULES=("${candidate_skip[@]}")
         acfs_validate_interactive_plan
     ); then
@@ -316,6 +346,7 @@ acfs_toggle_custom_module() {
         return 1
     fi
     ONLY_MODULES=("${candidate_only[@]}")
+    ONLY_PHASES=("${candidate_phases[@]}")
     SKIP_MODULES=("${candidate_skip[@]}")
     acfs_validate_interactive_plan || return 1
     for mod in "${ACFS_MODULES_IN_ORDER[@]}"; do
@@ -391,10 +422,24 @@ acfs_interactive_custom_module_toggles() {
 
 acfs_prepare_custom_selection() {
     acfs_validate_interactive_plan || return 1
-    ONLY_MODULES=("${ACFS_EFFECTIVE_PLAN[@]}")
-    ONLY_PHASES=()
+    # Preserve native module and phase roots. Turning the resolved closure
+    # into --only flags makes optional phase members mandatory, and can reject
+    # an otherwise valid default install on a different distro family.
+    local mod="" phase=""
+    local -A seen_phases=()
+    if [[ ${#ONLY_MODULES[@]} -eq 0 && ${#ONLY_PHASES[@]} -eq 0 ]]; then
+        # Materialize defaults as phase roots with the exact exclusions below
+        # so adding the first explicit module doesn't discard the defaults.
+        for mod in "${ACFS_EFFECTIVE_PLAN[@]}"; do
+            [[ "${ACFS_PLAN_REASON[$mod]}" == default ]] || continue
+            phase="${ACFS_MODULE_PHASE[$mod]}"
+            if [[ -z "${seen_phases[$phase]:-}" ]]; then
+                ONLY_PHASES+=("$phase")
+                seen_phases["$phase"]=1
+            fi
+        done
+    fi
     SKIP_MODULES=()
-    local mod=""
     for mod in "${ACFS_MODULES_IN_ORDER[@]}"; do
         [[ -n "${ACFS_EFFECTIVE_RUN["$mod"]:-}" ]] || SKIP_MODULES+=("$mod")
     done

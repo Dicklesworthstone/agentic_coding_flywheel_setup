@@ -83,6 +83,44 @@ expect_plan() {
     }
 }
 
+test_customize_preserves_selected_profile_roots() {
+    fixture || return 1
+    # Enter the real picker, review agents-only, customize without edits and
+    # accept. A phase member can be optional even when a dependency is core.
+    _acfs_interactive_module_selector_on_tty <<< $'4\n3\ndone\n1' >/dev/null || return 1
+    expect_plan 'base.core lang.runtime agents.alpha' || return 1
+    [[ "${#ONLY_MODULES[@]}" -eq 0 && "${ONLY_PHASES[*]}" == 7
+        && "${ACFS_PLAN_REASON[agents.alpha]}" == 'phase 7'
+        && "${ACFS_PLAN_REASON[lang.runtime]}" == 'dependency of agents.alpha' ]] || return 1
+    # A deliberate addition should be the sole new explicit root.
+    acfs_toggle_custom_module cloud.deploy >/dev/null || return 1
+    expect_plan 'base.core lang.runtime agents.alpha cloud.deploy' || return 1
+    [[ "${ONLY_MODULES[*]}" == cloud.deploy && "${ONLY_PHASES[*]}" == 7
+        && "${ACFS_PLAN_REASON[cloud.deploy]}" == 'explicitly requested' ]] || return 1
+
+    fixture || return 1
+    _acfs_interactive_module_selector_on_tty <<< $'5\n3\ndone\n1' >/dev/null || return 1
+    expect_plan 'base.core cloud.deploy' || return 1
+    [[ "${ONLY_MODULES[*]}" == cloud.deploy && "${#ONLY_PHASES[@]}" -eq 0
+        && "${ACFS_PLAN_REASON[base.core]}" == 'dependency of cloud.deploy' ]] || return 1
+    acfs_toggle_custom_module cloud.deploy >/dev/null || return 1
+    expect_plan base.core || return 1
+    [[ "${#ONLY_MODULES[@]}" -eq 0 && "${ONLY_PHASES[*]}" == 1 ]]
+}
+
+test_custom_defaults_accept_family_specific_members() {
+    fixture || return 1
+    ACFS_DISTRO_FAMILY=arch
+    declare -gA ACFS_MODULE_FAMILIES=([agents.alpha]=ubuntu)
+    # Cross-family defaults are valid and skipped at execution. An --only
+    # request for the same module must continue to fail in the resolver.
+    _acfs_interactive_module_selector_on_tty <<< $'7\ndone\n1' >/dev/null || return 1
+    expect_plan 'base.core lang.runtime agents.alpha stack.workflow' || return 1
+    [[ "${#ONLY_MODULES[@]}" -eq 0 ]] || return 1
+    ONLY_MODULES=(agents.alpha)
+    ! acfs_resolve_selection >/dev/null 2>&1
+}
+
 test_disable_prerequisite_cascades() {
     fixture || return 1
     acfs_prepare_custom_selection || return 1
@@ -345,6 +383,8 @@ test_no_deps_preserves_explicit_expert_behavior() {
 passed=0
 failed=0
 for test in \
+    test_customize_preserves_selected_profile_roots \
+    test_custom_defaults_accept_family_specific_members \
     test_disable_prerequisite_cascades \
     test_enable_restores_transitive_prerequisites \
     test_repeated_edits_use_resolved_state \
