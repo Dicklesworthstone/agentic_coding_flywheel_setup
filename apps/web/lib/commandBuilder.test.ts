@@ -38,6 +38,7 @@ import {
   serializeTeamProfileJson,
 } from "./commandBuilder";
 import { getGuidedModuleSelection, type ModuleSelectionInput } from "./moduleSelection";
+import { withGnuCoreutils } from "./test-support/production-shell";
 
 describe("formatSshTarget", () => {
   test("formats valid IPv4 and IPv6 SSH targets", () => {
@@ -262,6 +263,8 @@ install() {
 ${script}`],
       env: {
         ...process.env,
+        // The repair runs `stat -c` and `install -o` as on Ubuntu.
+        PATH: withGnuCoreutils(process.env.PATH ?? "/usr/bin:/bin"),
         TMPDIR: temporary,
         ACFS_TEST_HOME: home,
         ACFS_TEST_ACCOUNT: record,

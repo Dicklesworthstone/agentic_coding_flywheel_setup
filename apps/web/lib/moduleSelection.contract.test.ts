@@ -16,6 +16,7 @@ import {
   resolveModuleSelection,
   WIZARD_PREREQUISITE_MODULES,
 } from "./moduleSelection";
+import { productionBash, withGnuCoreutils } from "./test-support/production-shell";
 
 function refuse(input: unknown): void {
   const plan = resolveModuleSelection(input as ModuleSelectionInput);
@@ -204,7 +205,7 @@ test("valid selection never mutates caller arrays or the generated catalogue", (
 function selectorRoundTrip(input: ModuleSelectionInput): ModuleSelectionInput {
   const args = buildInstallSelectorArgs(input);
   const result = spawnSync(
-    "/bin/bash",
+    productionBash,
     [
       "--noprofile",
       "--norc",
@@ -258,7 +259,7 @@ function runInstallerSelection(
   const savedSetup = savedInstallation ? savedInstallationSetup() : "";
   const modeSetup = mode === undefined ? "" : "MODE=" + mode + "\nACFS_MODE_EXPLICIT=true";
   return spawnSync(
-    "/bin/bash",
+    productionBash,
     [
       "--noprofile", "--norc", "-c",
       `set -euo pipefail
@@ -286,7 +287,7 @@ ${probe}`,
     {
       cwd: fileURLToPath(new URL("../../../", import.meta.url)),
       encoding: "utf8",
-      env: { PATH: "/usr/bin:/bin", LANG: "C.UTF-8" },
+      env: { PATH: withGnuCoreutils("/usr/bin:/bin"), LANG: "C.UTF-8" },
       timeout: 5000,
     },
   );

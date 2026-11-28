@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { test } from "node:test";
 import { runInNewContext } from "node:vm";
+import { productionBash, withGnuCoreutils } from "./test-support/production-shell";
 
 const require = createRequire(import.meta.url);
 const ts = require("typescript");
@@ -58,7 +59,7 @@ test("maps actual Doctor check IDs to the same modules as the Bash producer", as
     "services.binary_drift.cm",
     "services.binary_drift.cass",
   ])];
-  const rows = execFileSync("/bin/bash", ["-p", "-s", "--", ...emittedIds], {
+  const rows = execFileSync(productionBash, ["-p", "-s", "--", ...emittedIds], {
     input: [
       "set -euo pipefail",
       manifestChecks,
@@ -69,7 +70,7 @@ test("maps actual Doctor check IDs to the same modules as the Bash producer", as
       '  printf "%s\\t%s\\n" "$id" "$module"',
       "done",
     ].join("\n"),
-    env: { PATH: "/usr/bin:/bin", LANG: "C.UTF-8", TZ: "UTC" },
+    env: { PATH: withGnuCoreutils("/usr/bin:/bin"), LANG: "C.UTF-8", TZ: "UTC" },
     timeout: 10000,
   }).toString().trim().split("\n").map((row) => row.split("\t"));
   assert.ok(rows.length > known.length, "exercise both generated checks and legacy aliases");
@@ -153,9 +154,9 @@ for (const deep of [false, true]) {
       emitter,
       "print_json",
     ].join("\n");
-    const bytes = execFileSync("/bin/bash", ["-p", "-s", "--", process.execPath], {
+    const bytes = execFileSync(productionBash, ["-p", "-s", "--", process.execPath], {
       input: script,
-      env: { PATH: "/usr/bin:/bin", LANG: "C.UTF-8", TZ: "UTC" },
+      env: { PATH: withGnuCoreutils("/usr/bin:/bin"), LANG: "C.UTF-8", TZ: "UTC" },
       timeout: 10000,
     });
     const raw = JSON.parse(bytes.toString());
@@ -248,9 +249,9 @@ test("accepts actual Agent Mail drift output and maps it to the selected module"
     "print_json",
   ].join("\n");
 
-  const bytes = execFileSync("/bin/bash", ["-p", "-s", "--", process.execPath], {
+  const bytes = execFileSync(productionBash, ["-p", "-s", "--", process.execPath], {
     input: script,
-    env: { PATH: "/usr/bin:/bin", LANG: "C.UTF-8", TZ: "UTC" },
+    env: { PATH: withGnuCoreutils("/usr/bin:/bin"), LANG: "C.UTF-8", TZ: "UTC" },
     timeout: 10000,
   });
 
