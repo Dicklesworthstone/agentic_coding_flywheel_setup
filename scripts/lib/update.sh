@@ -1353,6 +1353,16 @@ update_ensure_jq_available() {
         return 0
     fi
 
+    if update_skip_held_tool jq "jq"; then
+        return 0
+    fi
+    if [[ "$UPDATE_DISTRO_FAMILY" == arch ]]; then
+        # update_apt adds the missing prerequisite to its single pacman -Syu
+        # transaction. A separate refresh/install would risk a partial upgrade.
+        log_to_file "jq is missing; deferring installation to the system package upgrade"
+        return 0
+    fi
+
     echo -e "${YELLOW}Installing jq (required for update operations)...${NC}" >&2
     # Pass noninteractive env inline: sudo strips DEBIAN_FRONTEND/NEEDRESTART_*
     # from the caller's environment by default, so exports alone won't reach apt.
@@ -8345,18 +8355,36 @@ update_disable_needrestart_apt_hook() {
     fi
 }
 
-# Forced package repair applies to recorded cli.modern installations. A tool
-# supplied by the target account (including an alternative nc) satisfies it.
-update_collect_cli_repairs() {
+# Base utilities must be available to system-context installers. An unrelated
+# same-named executable in the target home only satisfies a user CLI tool.
+update_package_command_present() {
+    case "$1" in
+        curl|git|jq|gpg) update_system_binary_path "$1" >/dev/null 2>&1 ;;
+        *) update_binary_exists "$1" ;;
+    esac
+}
+
+# Called only for an eligible base.system package update. Forced repairs use
+# the manifest's verified base commands and add cli.modern tools when selected.
+update_collect_package_repairs() {
     local manager="$1"
     local -n packages_ref="$2" commands_ref="$3"
-    [[ "$FORCE_MODE" == true && "${ACFS_STATE_SELECTION_MODE:-}" == scoped ]] || return 0
-    update_module_is_selected cli.modern || return 0
+    local -a commands=()
+    if [[ "$FORCE_MODE" == true && "${ACFS_STATE_SELECTION_MODE:-}" == scoped ]]; then
+        commands=(curl git jq gpg)
+        if update_module_is_selected cli.modern; then
+            commands+=(rg tmux fzf direnv gh git-lfs rsync strace lsof dig nc zstd minisign)
+        fi
+    elif [[ "$manager" == pacman ]] && ! cmd_exists jq; then
+        # Match the ordinary jq bootstrap on Ubuntu, including legacy hosts.
+        commands=(jq)
+    fi
     local cmd package
-    for cmd in rg tmux fzf direnv jq gh git-lfs rsync strace lsof dig nc zstd minisign; do
-        update_binary_exists "$cmd" && continue
+    for cmd in "${commands[@]}"; do
+        update_package_command_present "$cmd" && continue
         package="$cmd"
         case "$cmd:$manager" in
+            gpg:pacman) package=gnupg ;;
             rg:*) package=ripgrep ;;
             dig:apt) package=bind9-dnsutils ;;
             dig:pacman) package=bind ;;
@@ -8374,15 +8402,15 @@ update_collect_cli_repairs() {
     return 0
 }
 
-update_verify_cli_repairs() {
+update_verify_package_repairs() {
     [[ "$DRY_RUN" != true ]] || return 0
     local cmd
     local -a missing=()
     for cmd in "$@"; do
-        update_binary_exists "$cmd" || missing+=("$cmd")
+        update_package_command_present "$cmd" || missing+=("$cmd")
     done
     if (( ${#missing[@]} )); then
-        log_item "fail" "Required CLI tools" "still unavailable to the target account after package repair: ${missing[*]}"
+        log_item "fail" "Required package commands" "still unavailable after package repair: ${missing[*]}"
         return 1
     fi
 }
@@ -8404,13 +8432,13 @@ update_apt() {
             log_item "fail" "pacman -Syu" "pacman is unavailable on the target Arch installation"
             return 0
         fi
-        update_collect_cli_repairs pacman repair_packages repair_commands
+        update_collect_package_repairs pacman repair_packages repair_commands
         if [[ "$DRY_RUN" == "true" ]]; then
             log_item "skip" "pacman -Syu" "dry-run: pacman -Syu --noconfirm ${repair_packages[*]}"
             return 0
         fi
         if run_cmd_sudo_with_retry_status "pacman -Syu" pacman -Syu --noconfirm "${repair_packages[@]}" && \
-            update_verify_cli_repairs "${repair_commands[@]}"; then
+            update_verify_package_repairs "${repair_commands[@]}"; then
             log_item "ok" "pacman -Syu" "system packages up to date"
         fi
         check_reboot_required
@@ -8478,13 +8506,13 @@ update_apt() {
         fi
     fi
 
-    update_collect_cli_repairs apt repair_packages repair_commands
+    update_collect_package_repairs apt repair_packages repair_commands
     if (( ${#repair_packages[@]} )); then
         # --reinstall restores files even when dpkg still marks the package
         # installed. Refuse to remove other packages to satisfy a repair.
-        if ! run_cmd_sudo_with_retry_status "Install missing CLI packages" env DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a NEEDRESTART_SUSPEND=1 \
+        if ! run_cmd_sudo_with_retry_status "Repair missing system packages" env DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a NEEDRESTART_SUSPEND=1 \
             apt-get -o DPkg::Lock::Timeout=120 install -y --reinstall --no-remove "${repair_packages[@]}" || \
-            ! update_verify_cli_repairs "${repair_commands[@]}"; then
+            ! update_verify_package_repairs "${repair_commands[@]}"; then
             check_reboot_required
             return 0
         fi

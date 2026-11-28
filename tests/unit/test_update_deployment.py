@@ -1574,6 +1574,23 @@ update_load_module_selection
         self.assertTrue(self.events()[1].endswith("apt-get install -y -qq jq"))
         self.assertNotIn("could not be installed", result.stderr)
 
+    def test_arch_defers_missing_jq_until_full_package_upgrade(self):
+        self.selection("base.system")
+        result = self.prerequisite("update_ensure_jq_available", TEST_APT="true",
+                                   ACFS_DISTRO_FAMILY="arch")
+        self.assertEqual(self.events(), [])
+        self.assertNotIn("could not be installed", result.stderr)
+        self.assertIn("deferring", (self.base / "update.log").read_text())
+
+    def test_missing_held_jq_does_not_trigger_package_acquisition(self):
+        self.selection("base.system")
+        holds = self.write(self.base, "holds.yaml", "holds:\n  jq:\n"
+                           "    held_version: any\n    reason: operator hold\n")
+        self.prerequisite("update_ensure_jq_available", TEST_APT="true",
+                          ACFS_HOLDS_FILE=str(holds))
+        self.assertEqual(self.events(), [])
+        self.assertIn("operator hold", (self.base / "update.log").read_text())
+
     def test_failed_jq_installation_keeps_its_missing_prerequisite_warning(self):
         self.selection("base.system")
         result = self.prerequisite("update_ensure_jq_available\n", TEST_APT="true",
@@ -1641,12 +1658,58 @@ check_apt_lock() { return 0; }
 fix_apt_issues() { return 0; }
 check_reboot_required() { :; }
 update_sudo_prefix() { local -n prefix="$1"; prefix=(); }
-update_binary_exists() {
+fixture_present() {
     [[ ",$TEST_MISSING," != *,"$1",* || -e "$TEST_ROOT/restored" ]]
+}
+update_binary_exists() {
+    [[ ",${TEST_USER_LOCAL:-}," == *,"$1",* ]] || fixture_present "$1"
+}
+original_system_resolver="$(declare -f update_system_binary_path)"
+eval "${original_system_resolver/update_system_binary_path/fixture_system_resolver}"
+update_system_binary_path() {
+    case "$1" in
+        curl|git|jq|gpg) fixture_present "$1" || return 1 ;;
+    esac
+    fixture_system_resolver "$1"
+}
+cmd_exists() {
+    [[ "$1" != jq ]] || fixture_present "$1" || return 1
+    command -v "$1" >/dev/null
 }
 update_apt
 printf 'COUNTS:%s:%s\n' "$FAIL_COUNT" "$HELD_COUNT"
 ''', TEST_MISSING=missing, **({"TEST_FORCE": "true"} | env))
+
+    def test_base_only_force_repairs_system_binaries_even_with_user_local_copies(self):
+        self.selection("base.system")
+        result = self.cli_package_update(missing="git,gpg,rg", TEST_USER_LOCAL="git,gpg")
+        self.assertIn("COUNTS:0:0", result.stdout)
+        self.assertEqual([e for e in self.events() if "--reinstall" in e], [
+            "apt-get -o DPkg::Lock::Timeout=120 install -y --reinstall --no-remove git gpg"])
+        self.cli_package_update(missing="git,gpg,rg")
+        self.assertFalse(any("--reinstall" in e for e in self.events()))
+
+    def test_arch_base_force_repairs_actual_gpg_provider(self):
+        self.selection("base.system")
+        result = self.cli_package_update(missing="curl,gpg", ACFS_DISTRO_FAMILY="arch")
+        self.assertIn("COUNTS:0:0", result.stdout)
+        self.assertEqual(self.events(), ["pacman -Syu --noconfirm curl gnupg"])
+
+    def test_arch_bootstraps_only_jq_without_force_in_the_full_upgrade(self):
+        self.selection("base.system")
+        result = self.cli_package_update(missing="git,jq", TEST_FORCE="false",
+                                         ACFS_DISTRO_FAMILY="arch")
+        self.assertIn("COUNTS:0:0", result.stdout)
+        self.assertEqual(self.events(), ["pacman -Syu --noconfirm jq"])
+
+    def test_base_repair_verifies_system_path_after_successful_package_manager(self):
+        self.selection("base.system")
+        result = self.cli_package_update(missing="curl", TEST_NO_INSTALL="true",
+                                         TEST_USER_LOCAL="curl")
+        self.assertIn("COUNTS:1:0", result.stdout)
+        self.assertIn("still unavailable after package repair: curl",
+                      (self.base / "update.log").read_text())
+        self.assertNotIn("apt-get autoremove -y", self.events())
 
     def test_force_repairs_only_missing_selected_cli_commands_and_honors_holds(self):
         self.selection("base.system", "cli.modern")
