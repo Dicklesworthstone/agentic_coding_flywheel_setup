@@ -1664,11 +1664,14 @@ fixture_present() {
 update_binary_exists() {
     [[ ",${TEST_USER_LOCAL:-}," == *,"$1",* ]] || fixture_present "$1"
 }
+# Runtime admission and checkpoint loading precede package updates. Simulate
+# a required binary becoming unavailable during the system upgrade.
+update_load_module_selection
 original_system_resolver="$(declare -f update_system_binary_path)"
 eval "${original_system_resolver/update_system_binary_path/fixture_system_resolver}"
 update_system_binary_path() {
     case "$1" in
-        curl|git|jq|gpg) fixture_present "$1" || return 1 ;;
+        curl|git|jq|gpg|python3) fixture_present "$1" || return 1 ;;
     esac
     fixture_system_resolver "$1"
 }
@@ -1691,9 +1694,9 @@ printf 'COUNTS:%s:%s\n' "$FAIL_COUNT" "$HELD_COUNT"
 
     def test_arch_base_force_repairs_actual_gpg_provider(self):
         self.selection("base.system")
-        result = self.cli_package_update(missing="curl,gpg", ACFS_DISTRO_FAMILY="arch")
+        result = self.cli_package_update(missing="curl,gpg,python3", ACFS_DISTRO_FAMILY="arch")
         self.assertIn("COUNTS:0:0", result.stdout)
-        self.assertEqual(self.events(), ["pacman -Syu --noconfirm curl gnupg"])
+        self.assertEqual(self.events(), ["pacman -Syu --noconfirm curl gnupg python"])
 
     def test_arch_bootstraps_only_jq_without_force_in_the_full_upgrade(self):
         self.selection("base.system")

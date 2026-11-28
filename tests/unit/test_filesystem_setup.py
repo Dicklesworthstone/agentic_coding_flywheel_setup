@@ -24,8 +24,8 @@ MANIFEST = (ROOT / "acfs.manifest.yaml").read_text()
 MODULE = MANIFEST.split("\n  - id: base.filesystem\n", 1)[1].split("\n  - id: ", 1)[0]
 
 
-def function(name):
-    source = (ROOT / "install.sh").read_text()
+def function(name, path=ROOT / "install.sh"):
+    source = path.read_text()
     found = re.search(r"^" + re.escape(name) + r"\(\) \{\n.*?^\}$", source,
                       re.MULTILINE | re.DOTALL)
     if found is None:
@@ -216,6 +216,65 @@ install_asset() {
         (self.root / "doctor.stdout").write_text(result.stdout)
         (self.root / "doctor.stderr").write_text(result.stderr)
         return result
+
+    def test_base_packages_provide_python_before_workspace_publication(self):
+        # The package manager makes the interpreter visible only when the
+        # selected installation path actually requests the distro's package.
+        # All path validation, template verification, and file copies are real.
+        body = function("acfs_early_sudo_binary_path") + "\n" + function("ensure_base_deps") + "\n" + function(
+            "acfs_generated_install_base_system", ROOT / "scripts/generated/install_base.sh")
+        body += r'''
+set_phase() { :; }
+log_step() { :; }
+log_detail() { :; }
+acfs_use_generated_category() { [[ "$GENERATED" == true ]]; }
+acfs_legacy_module_selected() { [[ "$1" == base.system ]]; }
+acfs_run_generated_category_phase() { acfs_generated_install_base_system; }
+acfs_require_contract() { :; }
+acfs_generated_ensure_selection() { :; }
+should_run_module() { [[ "$1" == base.system ]]; }
+run_as_current_shell() { source /dev/stdin; }
+run_as_root_shell() { source /dev/stdin; }
+acfs_run_verification_heredoc() { source /dev/stdin; }
+try_step() { shift; "$@"; }
+acfs_early_system_binary_path() {
+    case "$1" in
+        apt-get|pacman) printf '%s\n' "$1" ;;
+        sudo) printf '%s\n' fixture_sudo ;;
+    esac
+}
+fixture_sudo() { "$@"; }
+apt-get() {
+    if [[ " $* " == *" install "* && " $* " == *" python3 "* ]]; then
+        touch "$TARGET_HOME/python-ready"
+    fi
+}
+pacman() { return 1; }  # -Qq / -Qg queries on the fresh host
+acfs_arch_pkg_install() {
+    [[ " $* " == *" python "* ]] && touch "$TARGET_HOME/python-ready"
+}
+_acfs_system_binary_path() {
+    [[ "$1" != python3 || -f "$TARGET_HOME/python-ready" ]] || return 1
+    [[ -x "/usr/bin/$1" ]] && printf '%s\n' "/usr/bin/$1"
+}
+ensure_base_deps
+acfs_install_workspace_template "$TARGET_HOME" "$WORKSPACE"
+'''
+        for family, generated in (("ubuntu", "false"), ("ubuntu", "true"), ("arch", "false")):
+            with self.subTest(family=family, generated=generated):
+                self.setUp()
+                self.assert_installed(self.invoke(body, ACFS_DISTRO_FAMILY=family,
+                                                  GENERATED=generated, DRY_RUN="false",
+                                                  WORKSPACE=str(self.workspace)))
+                self.assertEqual(self.instructions.read_bytes(), self.template.read_bytes())
+
+    def test_missing_python_explains_workspace_prerequisite(self):
+        result = self.invoke('_acfs_system_binary_path() { return 1; }\n'
+                             'acfs_install_workspace_template "$TARGET_HOME" "$WORKSPACE"\n',
+                             WORKSPACE=str(self.workspace))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("requires system Python 3", result.stderr)
+        self.assertFalse(self.instructions.exists())
 
     def test_early_runtime_diagnoses_selected_failure_without_finalization(self):
         for generated in (False, True):

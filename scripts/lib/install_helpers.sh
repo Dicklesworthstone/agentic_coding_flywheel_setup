@@ -1587,7 +1587,10 @@ acfs_install_workspace_template() {
         log_error "Workspace template requires the verified ACFS source identity"
         return 1
     fi
-    python_bin="$(_acfs_system_binary_path python3 2>/dev/null)" || return 1
+    if ! python_bin="$(_acfs_system_binary_path python3 2>/dev/null)"; then
+        log_error "Workspace template requires system Python 3. Install the base.system module or provide python3 in the system path."
+        return 1
+    fi
     writer=("$python_bin")
     if [[ $EUID -ne 0 && "${TARGET_USER:-ubuntu}" != "$(_acfs_resolve_current_user)" ]]; then
         writer=(_acfs_run_root_bin_command "$python_bin")

@@ -6,7 +6,7 @@
 # ============================================================
 # Data-only manifest index. Safe to source.
 
-ACFS_MANIFEST_SHA256="d53ed40ebd7e6c39c8a96832d1a23d754edcecf924f18a0b60aa60d3f948ae16"
+ACFS_MANIFEST_SHA256="88384847a8ff6fa43b175ec3902401d84ad4ad9cff9e8dadcdd951fde39cd697"
 
 ACFS_MODULES_IN_ORDER=(
   "base.system"
@@ -726,7 +726,7 @@ declare -gA ACFS_MODULE_DESC=(
 )
 
 declare -gA ACFS_MODULE_INSTALLED_CHECK=(
-  ['base.system']='command -v curl && command -v git && command -v jq'
+  ['base.system']='command -v curl && command -v git && command -v jq && test -x /usr/bin/python3'
   ['base.filesystem']='test -d /data/projects && test -d ~/.acfs'
   ['shell.zsh']='command -v zsh'
   ['shell.login']='source "${ACFS_LIB_DIR:-$HOME/.acfs/scripts/lib}/user.sh" &&
@@ -1062,7 +1062,7 @@ declare -gA ACFS_MODULE_INSTALLED_CHECK_RUN_AS=(
 )
 
 declare -gA ACFS_MODULE_VERIFY_COUNT=(
-  ['base.system']="4"
+  ['base.system']="5"
   ['users.ubuntu']="3"
   ['base.filesystem']="2"
   ['shell.zsh']="1"
@@ -1147,6 +1147,7 @@ declare -gA ACFS_MODULE_VERIFY_COMMAND=(
   ['base.system.1']='git --version'
   ['base.system.2']='jq --version'
   ['base.system.3']='gpg --version'
+  ['base.system.4']='/usr/bin/python3 --version'
   ['users.ubuntu.0']='id "${TARGET_USER:-ubuntu}"'
   ['users.ubuntu.1']='[[ "${MODE:-vibe}" != "vibe" ]] || runuser -u "${TARGET_USER:-ubuntu}" -- sudo -n true'
   ['users.ubuntu.2']='# A completed vibe installation must re-enter user setup when safe

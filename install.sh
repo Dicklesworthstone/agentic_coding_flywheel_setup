@@ -7924,7 +7924,7 @@ ensure_base_deps() {
     # Arch-family: pacman equivalents of the Ubuntu base package set.
     if [[ "$ACFS_DISTRO_FAMILY" == "arch" ]]; then
         if [[ "$DRY_RUN" == "true" ]]; then
-            log_detail "dry-run: would install (pacman): curl git ca-certificates unzip tar xz jq base-devel sudo gnupg openssl pkgconf"
+            log_detail "dry-run: would install (pacman): curl git ca-certificates unzip tar xz jq python base-devel sudo gnupg openssl pkgconf"
             return 0
         fi
         # On Arch the first pacman call triggers a full 'pacman -Syu' (main()
@@ -7940,7 +7940,7 @@ ensure_base_deps() {
             log_error "pacman not found; cannot inspect Arch base dependencies"
             return 1
         fi
-        for arch_base_pkg in curl git ca-certificates unzip tar xz jq base-devel sudo gnupg openssl pkgconf; do
+        for arch_base_pkg in curl git ca-certificates unzip tar xz jq python base-devel sudo gnupg openssl pkgconf; do
             if ! "$pacman_bin" -Qq "$arch_base_pkg" &>/dev/null && ! "$pacman_bin" -Qg "$arch_base_pkg" &>/dev/null; then
                 arch_base_missing+=("$arch_base_pkg")
             fi
@@ -7960,7 +7960,7 @@ ensure_base_deps() {
         fi
 
         log_detail "dry-run: would run: ${sudo_prefix}apt-get -o DPkg::Lock::Timeout=120 update -y"
-        log_detail "dry-run: would install: curl git ca-certificates unzip tar xz-utils jq build-essential sudo gnupg libssl-dev pkg-config"
+        log_detail "dry-run: would install: curl git ca-certificates unzip tar xz-utils jq python3 build-essential sudo gnupg libssl-dev pkg-config"
         return 0
     fi
 
@@ -7983,7 +7983,7 @@ ensure_base_deps() {
     try_step "Updating apt package index" "${sudo_cmd[@]}" "$apt_get_bin" -o DPkg::Lock::Timeout=120 update -y || return 1
 
     log_detail "Installing base packages"
-    try_step "Installing base packages" "${sudo_cmd[@]}" "$apt_get_bin" -o DPkg::Lock::Timeout=120 install -y curl git ca-certificates unzip tar xz-utils jq build-essential sudo gnupg libssl-dev pkg-config || return 1
+    try_step "Installing base packages" "${sudo_cmd[@]}" "$apt_get_bin" -o DPkg::Lock::Timeout=120 install -y curl git ca-certificates unzip tar xz-utils jq python3 build-essential sudo gnupg libssl-dev pkg-config || return 1
 }
 
 # ============================================================

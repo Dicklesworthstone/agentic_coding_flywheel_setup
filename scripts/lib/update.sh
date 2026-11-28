@@ -8359,7 +8359,7 @@ update_disable_needrestart_apt_hook() {
 # same-named executable in the target home only satisfies a user CLI tool.
 update_package_command_present() {
     case "$1" in
-        curl|git|jq|gpg) update_system_binary_path "$1" >/dev/null 2>&1 ;;
+        curl|git|jq|gpg|python3) update_system_binary_path "$1" >/dev/null 2>&1 ;;
         *) update_binary_exists "$1" ;;
     esac
 }
@@ -8371,7 +8371,7 @@ update_collect_package_repairs() {
     local -n packages_ref="$2" commands_ref="$3"
     local -a commands=()
     if [[ "$FORCE_MODE" == true && "${ACFS_STATE_SELECTION_MODE:-}" == scoped ]]; then
-        commands=(curl git jq gpg)
+        commands=(curl git jq gpg python3)
         if update_module_is_selected cli.modern; then
             commands+=(rg tmux fzf direnv gh git-lfs rsync strace lsof dig nc zstd minisign)
         fi
@@ -8385,6 +8385,7 @@ update_collect_package_repairs() {
         package="$cmd"
         case "$cmd:$manager" in
             gpg:pacman) package=gnupg ;;
+            python3:pacman) package=python ;;
             rg:*) package=ripgrep ;;
             dig:apt) package=bind9-dnsutils ;;
             dig:pacman) package=bind ;;
