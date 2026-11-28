@@ -28,6 +28,7 @@ import { useWizardAnalytics } from "@/lib/hooks/useWizardAnalytics";
 import {
   EXISTING_VPS,
   EXISTING_VPS_ADMIN,
+  getCreateVPSChecklist,
   getExistingVPSRelease,
   getInPlaceUbuntuRelease,
   type CreateVPSChecklistItemId,
@@ -271,8 +272,12 @@ export default function CreateVPSPage() {
     }
   }, [storedIP, form]);
 
+  // Both handlers start from the saved checklist, not this render's copy: the
+  // query re-renders on a later task, so a second input that arrives first
+  // (ticking admin access, then picking the release) would otherwise drop the
+  // first one.
   const handleCheckItem = (itemId: string, checked: boolean) => {
-    const next = storedChecklist.filter((id) => id !== itemId);
+    const next = getCreateVPSChecklist().filter((id) => id !== itemId);
     if (checked) next.push(itemId);
     setStoredChecklist(next);
   };
@@ -280,7 +285,7 @@ export default function CreateVPSPage() {
   const setExistingRelease = (version: string) => {
     setStoredChecklist([
       EXISTING_VPS,
-      ...(checkedItems.has(EXISTING_VPS_ADMIN) ? [EXISTING_VPS_ADMIN] : []),
+      ...(getCreateVPSChecklist().includes(EXISTING_VPS_ADMIN) ? [EXISTING_VPS_ADMIN] : []),
       ...VPS_UBUNTU_IMAGE_OPTIONS.filter((option) => option === version),
     ]);
   };

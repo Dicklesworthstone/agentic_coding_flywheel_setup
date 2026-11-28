@@ -1967,6 +1967,29 @@ test("existing VPS skips purchase and preserves the server's real release throug
   await expect(page.locator("[data-wizard-primary-cta]")).toBeDisabled();
 });
 
+test("existing VPS keeps admin access when the release is picked before the page re-renders", async ({ page }) => {
+  await setupWizardState(page, { os: "mac", completedSteps: [1, 2, 3] });
+  await page.goto("/wizard/rent-vps");
+  await page.getByRole("button", { name: "Use a VPS I already have" }).click();
+  await expect(page.getByRole("heading", { name: "Set up your existing VPS" })).toBeVisible();
+
+  const admin = page.getByLabel("I can sign in to this server with root or sudo access");
+  const adminBox = await admin.elementHandle();
+  const releaseSelect = await page.getByLabel("Which Ubuntu LTS release is running on this server?").elementHandle();
+  // Both inputs land in one task, before the checklist query re-renders, as
+  // they can for a fast user on a slow device. The tick must survive.
+  await page.evaluate(([box, select]) => {
+    (box as HTMLElement).click();
+    (select as HTMLSelectElement).value = "24.04";
+    (select as HTMLSelectElement).dispatchEvent(new Event("change", { bubbles: true }));
+  }, [adminBox, releaseSelect] as const);
+
+  await expect(admin).toBeChecked();
+  await expect(page.getByText("Continue to SSH for an installation that keeps Ubuntu 24.04 LTS.")).toBeVisible();
+  await page.getByLabel("IP address", { exact: true }).fill("203.0.113.42");
+  await expect(page.locator("[data-wizard-primary-cta]").first()).toBeEnabled();
+});
+
 for (const release of ["22.04", "24.04"]) {
   test(`returning visitors keep Ubuntu ${release} on bookmarked installation steps`, async ({ page }) => {
     const completedSteps = Array.from({ length: 13 }, (_, index) => index + 1);
