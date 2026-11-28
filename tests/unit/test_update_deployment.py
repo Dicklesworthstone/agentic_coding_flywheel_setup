@@ -1637,6 +1637,12 @@ printf 'MINISIGN:%s\n' "$UPDATE_MINISIGN_STATUS"
         self.assertTrue(self.events()[0].endswith("install -y minisign"))
 
     def cli_package_update(self, *, missing="rg,nc,dig", **env):
+        if env.get("TEST_PYTHON_DB"):
+            self.write(self.bin, "fixture-dpkg-query",
+                       f'#!/bin/sh\nexec /usr/bin/dpkg-query --admindir={shlex.quote(env["TEST_PYTHON_DB"])} "$@"\n',
+                       0o755)
+            self.write(self.bin, "fixture-apt-cache",
+                       '#!/bin/sh\nprintf "%s\\n" "python3-minimal" "  Depends: python3.13-minimal"\n', 0o755)
         self.events_file.write_text("")
         for manager in ("apt-get", "pacman"):
             self.write(self.bin, manager, r'''#!/bin/bash
@@ -1645,6 +1651,15 @@ case " $* " in
     *" --reinstall "*|*" -Syu "*)
         [[ "${TEST_MANAGER_FAIL:-false}" != true ]] || exit 42
         [[ "${TEST_NO_INSTALL:-false}" == true ]] || touch "$TEST_ROOT/restored"
+        if [[ -n "${TEST_PYTHON_DB:-}" ]]; then
+            for package in "$@"; do
+                case "$package" in
+                    python3-minimal) ln -sfn python3.13 "$TEST_BIN/python3" ;;
+                    python3.13-minimal) printf '#!/bin/sh\nexit 0\n' > "$TEST_BIN/python3.13"
+                                        chmod 755 "$TEST_BIN/python3.13" ;;
+                esac
+            done
+        fi
         ;;
 esac
 ''', 0o755)
@@ -1670,6 +1685,15 @@ update_load_module_selection
 original_system_resolver="$(declare -f update_system_binary_path)"
 eval "${original_system_resolver/update_system_binary_path/fixture_system_resolver}"
 update_system_binary_path() {
+    if [[ -n "${TEST_PYTHON_DB:-}" ]]; then
+        case "$1" in
+            dpkg-query|apt-cache) printf '%s/fixture-%s\n' "$TEST_BIN" "$1"; return ;;
+            python3|python3.13)
+                [[ -x "$TEST_BIN/$1" ]] || return 1
+                printf '/usr/bin/%s\n' "$1"
+                return ;;
+        esac
+    fi
     case "$1" in
         curl|git|jq|gpg|python3) fixture_present "$1" || return 1 ;;
     esac
@@ -1691,6 +1715,72 @@ printf 'COUNTS:%s:%s\n' "$FAIL_COUNT" "$HELD_COUNT"
             "apt-get -o DPkg::Lock::Timeout=120 install -y --reinstall --no-remove git gpg"])
         self.cli_package_update(missing="git,gpg,rg")
         self.assertFalse(any("--reinstall" in e for e in self.events()))
+
+    def python_package_db(self, held=None, installed=True):
+        # dpkg-query reads actual Debian status syntax from an isolated admindir.
+        # Include a second minor release: repairing the default must leave it alone.
+        entries = []
+        for name in ("python3", "python3-minimal", "python3.13-minimal", "python3.11-minimal"):
+            if not installed and name in ("python3", "python3-minimal"):
+                continue
+            depends = "Depends: python3.13-minimal (>= 3.13), dpkg\n" if name == "python3-minimal" else ""
+            entries.append(f"Package: {name}\nStatus: {'hold' if name == held else 'install'} ok installed\n"
+                           f"Architecture: all\nVersion: 3.13\n{depends}"
+                           "Maintainer: Test <test@example.invalid>\nDescription: isolated fixture\n")
+        return str(self.write(self.base, "dpkg-db/status", "\n".join(entries)).parent)
+
+    def test_apt_repairs_missing_python_launcher_without_reinstalling_working_interpreter(self):
+        self.selection("base.system")
+        self.write(self.bin, "python3.13", "#!/bin/sh\nexit 0\n", 0o755)
+        self.cli_package_update(TEST_PYTHON_DB=self.python_package_db())
+        self.assertEqual([e.split("--no-remove ")[1] for e in self.events() if "--reinstall" in e],
+                         ["python3-minimal"])
+        self.assertTrue(os.access(self.bin / "python3", os.X_OK))
+
+    def test_apt_repairs_dangling_python_link_and_only_its_default_version(self):
+        self.selection("base.system")
+        (self.bin / "python3").symlink_to("python3.13")
+        result = self.cli_package_update(TEST_PYTHON_DB=self.python_package_db())
+        self.assertIn("COUNTS:0:0", result.stdout)
+        self.assertTrue(os.access(self.bin / "python3", os.X_OK))
+        self.assertFalse((self.bin / "python3.11").exists())
+        self.assertEqual([e.split("--no-remove ")[1] for e in self.events() if "--reinstall" in e],
+                         ["python3-minimal python3.13-minimal"])
+        self.cli_package_update(TEST_PYTHON_DB=self.python_package_db())
+        self.assertFalse(any("--reinstall" in e for e in self.events()))
+
+    def test_apt_missing_python_install_uses_default_candidate_and_full_runtime(self):
+        self.selection("base.system")
+        self.cli_package_update(TEST_PYTHON_DB=self.python_package_db(installed=False))
+        self.assertEqual([e.split("--no-remove ")[1] for e in self.events() if "--reinstall" in e],
+                         ["python3 python3-minimal python3.13-minimal"])
+        self.assertTrue(os.access(self.bin / "python3", os.X_OK))
+
+    def test_held_python_package_skips_entire_repair(self):
+        self.selection("base.system")
+        for held in ("python3", "python3-minimal", "python3.13-minimal"):
+            with self.subTest(held=held):
+                result = self.cli_package_update(TEST_PYTHON_DB=self.python_package_db(held))
+                self.assertIn("COUNTS:0:1", result.stdout)
+                self.assertFalse(any("--reinstall" in e for e in self.events()))
+        holds = self.write(self.base, "holds.yaml", "holds:\n  python3-minimal:\n"
+                           "    held_version: any\n    reason: local pin\n")
+        result = self.cli_package_update(TEST_PYTHON_DB=self.python_package_db(),
+                                         ACFS_HOLDS_FILE=str(holds))
+        self.assertIn("COUNTS:0:1", result.stdout)
+        self.assertFalse(any("--reinstall" in e for e in self.events()))
+
+    def test_update_missing_bootstrap_python_explains_recovery_before_any_repair(self):
+        result = self.shell(r'''
+original_system_resolver="$(declare -f update_system_binary_path)"
+eval "${original_system_resolver/update_system_binary_path/fixture_system_resolver}"
+update_system_binary_path() { [[ "$1" != python3 ]] && fixture_system_resolver "$1"; }
+update_normalize_runtime_modes() { fixture_record unexpected-mode-change; }
+main --yes --apt-only --force --no-self-update
+''', code=127)
+        self.assertIn("system Python 3", result.stderr)
+        self.assertIn("python3-minimal", result.stderr)
+        self.assertEqual(self.events(), [])
 
     def test_arch_base_force_repairs_actual_gpg_provider(self):
         self.selection("base.system")

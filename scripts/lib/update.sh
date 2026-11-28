@@ -8196,6 +8196,12 @@ update_bootstrap_repair() {
 # older deployer can publish this updater before deploying its new reader.
 update_bootstrap_admit() {
     local target_user="" target_home="" generation="" running_root="" rc=0 bash_bin=""
+    if ! update_system_binary_path python3 >/dev/null 2>&1; then
+        printf '%s\n' 'ACFS update requires system Python 3 to validate the runtime and saved scope.' \
+            'On Debian/Ubuntu, reinstall python3-minimal and its default python3.X-minimal dependency with apt. Find the version with: apt-cache depends python3-minimal' \
+            'On Arch, restore it with: sudo pacman -Syu python. Then rerun acfs update.' >&2
+        return 127
+    fi
     target_user="$(update_target_user)" || return 1
     target_home="$(update_target_home "$target_user")" || return 1
     running_root="$(cd "$SCRIPT_DIR/../.." && pwd -P)" || return 1
@@ -8364,6 +8370,70 @@ update_package_command_present() {
     esac
 }
 
+# Debian splits the default launcher, versioned executable, and standard
+# library between packages. apt --reinstall does not reinstall dependencies.
+# Select owners from the native package database, never from a user symlink.
+update_collect_apt_python_repair() {
+    local -n python_packages="$1" python_commands="$2"
+    local dpkg="" env_bin="" apt_cache="" default_info="" deps="" versioned="" package="" status="" rc=0
+    local -a wanted=()
+    env_bin="$(update_system_binary_path env)" || {
+        log_item "fail" "Python 3 repair" "cannot isolate the package metadata environment"
+        return 1
+    }
+    local -a metadata_env=("$env_bin" -i PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C)
+    dpkg="$(update_system_binary_path dpkg-query)" || {
+        log_item "fail" "Python 3 repair" "cannot inspect Debian package ownership without dpkg-query"
+        return 1
+    }
+    # Prefer the installed default. If python3-minimal is absent, apt's
+    # candidate describes the default it will install on this release.
+    default_info="$(_run_bounded "${metadata_env[@]}" "$dpkg" -W '-f=${Pre-Depends}, ${Depends}' python3-minimal 2>/dev/null)" || rc=$?
+    if (( rc == 0 )) && [[ "$default_info" =~ (^|,[[:space:]]*)(python3[.][0-9]+-minimal)([[:space:]]|,|$) ]]; then
+        versioned="${BASH_REMATCH[2]}"
+    elif (( rc == 0 || rc == 1 )); then
+        apt_cache="$(update_system_binary_path apt-cache)" || apt_cache=""
+        if [[ -n "$apt_cache" ]] && deps="$(_run_bounded "${metadata_env[@]}" "$apt_cache" depends python3-minimal)" \
+            && [[ "$deps" =~ [[:space:]](PreDepends|Depends):[[:space:]]+(python3[.][0-9]+-minimal)([[:space:]]|$) ]]; then
+            versioned="${BASH_REMATCH[2]}"
+        fi
+    fi
+    if [[ -z "$versioned" ]]; then
+        log_item "fail" "Python 3 repair" "cannot identify the default python3.X-minimal provider of python3-minimal"
+        return 1
+    fi
+
+    for package in python3 python3-minimal "$versioned"; do
+        update_skip_held_tool "$package" "$package" && return 0
+        rc=0
+        status="$(_run_bounded "${metadata_env[@]}" "$dpkg" -W '-f=${Status}' "$package" 2>/dev/null)" || rc=$?
+        if (( rc > 1 )); then
+            log_item "fail" "Python 3 repair" "cannot inspect dpkg status of $package"
+            return 1
+        fi
+        if [[ "$status" == 'hold '* ]]; then
+            log_item "skip" "Python 3 repair" "HELD by dpkg: $package"
+            update_note_held_tool "$package"
+            return 0
+        fi
+        case "$package" in
+            # Install the complete runtime if absent. When installed, this
+            # metapackage owns neither missing executable.
+            python3) [[ "$status" == "install ok installed" ]] && continue ;;
+            # Always restore the default link. Include the versioned owner
+            # only if its executable is also unavailable in the system paths.
+            "$versioned")
+                if [[ "$(update_system_binary_path "${package%-minimal}" 2>/dev/null)" == "/usr/bin/${package%-minimal}" ]]; then
+                    continue
+                fi
+                ;;
+        esac
+        wanted+=("$package")
+    done
+    python_packages+=("${wanted[@]}")
+    python_commands+=(python3)
+}
+
 # Called only for an eligible base.system package update. Forced repairs use
 # the manifest's verified base commands and add cli.modern tools when selected.
 update_collect_package_repairs() {
@@ -8382,6 +8452,10 @@ update_collect_package_repairs() {
     local cmd package
     for cmd in "${commands[@]}"; do
         update_package_command_present "$cmd" && continue
+        if [[ "$cmd:$manager" == python3:apt ]]; then
+            update_collect_apt_python_repair "$2" "$3" || return 1
+            continue
+        fi
         package="$cmd"
         case "$cmd:$manager" in
             gpg:pacman) package=gnupg ;;
@@ -8507,7 +8581,7 @@ update_apt() {
         fi
     fi
 
-    update_collect_package_repairs apt repair_packages repair_commands
+    update_collect_package_repairs apt repair_packages repair_commands || return 0
     if (( ${#repair_packages[@]} )); then
         # --reinstall restores files even when dpkg still marks the package
         # installed. Refuse to remove other packages to satisfy a repair.
