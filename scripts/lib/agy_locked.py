@@ -23,6 +23,7 @@ HOOK_TIMEOUT_SECONDS = 6
 DCG_TIMEOUT_SECONDS = 4
 PRIME_SETTINGS_FLAG = "--acfs-prime-settings"
 PRINT_MODEL_CONFIG_FLAG = "--acfs-print-config"
+READ_ONLY_VERSION_FLAG = "--version"
 LAUNCHER_MARKER = "acfs-agy-locked-launcher-v1"
 
 
@@ -437,16 +438,22 @@ def write_json_if_changed(path, value):
     write_text_if_changed(path, rendered)
 
 
+def effective_settings(mode, model_config):
+    """Return the managed settings shared by the writer and read-only audits."""
+    settings = dict(PINNED_SETTINGS)
+    settings.update({name: model_config[name] for name in ("model", "effort")})
+    if mode == "safe":
+        settings.update(SAFE_SETTINGS)
+    return settings
+
+
 def ensure_settings(mode=None, model_config=None):
     if mode is None:
         mode = installation_mode()
     if model_config is None:
         model_config = resolve_model_config()
     settings = read_json(SETTINGS_PATH, "Antigravity settings")
-    settings.update(PINNED_SETTINGS)
-    settings.update({name: model_config[name] for name in ("model", "effort")})
-    if mode == "safe":
-        settings.update(SAFE_SETTINGS)
+    settings.update(effective_settings(mode, model_config))
     write_json_if_changed(SETTINGS_PATH, settings)
 
 
@@ -798,7 +805,12 @@ def run_real_agy(args):
 
 def main():
     if sys.argv[1:] == [PRINT_MODEL_CONFIG_FLAG]:
-        print(json.dumps(resolve_model_config(), sort_keys=True))
+        model_config = resolve_model_config()
+        print(json.dumps({
+            **model_config,
+            "settingsByMode": {mode: effective_settings(mode, model_config)
+                               for mode in ("safe", "vibe")},
+        }, sort_keys=True))
         return 0
 
     if sys.argv[1:] == [PRIME_SETTINGS_FLAG]:
@@ -810,6 +822,11 @@ def main():
     if not is_real_agy_candidate(real_agy):
         print(f"agy-locked: real agy binary is missing or unsafe: {real_agy}", file=sys.stderr)
         return 127
+
+    # Diagnostics must not repair the settings or hooks they are inspecting.
+    # Keep this exact-argument path independent of state and model preferences.
+    if sys.argv[1:] == [READ_ONLY_VERSION_FLAG]:
+        return run_real_agy([str(real_agy), READ_ONLY_VERSION_FLAG])
 
     mode = installation_mode()
     # Validate execution flags before settings or hooks can be rewritten.

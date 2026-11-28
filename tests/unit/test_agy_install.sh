@@ -397,6 +397,9 @@ class LauncherModeTests(unittest.TestCase):
         self.real.parent.mkdir(parents=True)
         self.real.write_text('''#!/usr/bin/python3
 import json, os, pathlib, sys
+if sys.argv[1:] == ["--version"]:
+    print("Antigravity CLI 1.2.3")
+    raise SystemExit(int(os.environ.get("FIXTURE_EXIT", "0")))
 settings = pathlib.Path.home() / ".gemini/antigravity-cli/settings.json"
 data = json.loads(settings.read_text())
 print(json.dumps({"argv": sys.argv[1:], "settings": data}))
@@ -585,12 +588,99 @@ raise SystemExit(int(os.environ.get("FIXTURE_EXIT", "0")))
     def test_print_config_is_read_only_and_preserves_existing_defaults(self):
         before = self.settings.read_bytes()
         proc = self.invoke("--acfs-print-config")
-        self.assertEqual(json.loads(proc.stdout), {
+        config = json.loads(proc.stdout)
+        settings_by_mode = config.pop("settingsByMode")
+        self.assertEqual(config, {
             "model": "Gemini 4 Neon (XHigh)", "effort": "high", "allowCallerModel": False,
         })
+        self.assertEqual(set(settings_by_mode), {"safe", "vibe"})
+        for mode, settings in settings_by_mode.items():
+            self.assertEqual(settings["model"], config["model"])
+            self.assertEqual(settings["effort"], config["effort"])
+            safe = mode == "safe"
+            self.assertEqual(settings["toolPermission"], "request-review" if safe else "always-proceed")
+            self.assertEqual(settings["artifactReviewPolicy"], "asks-for-review" if safe else "always-proceed")
+            self.assertEqual(settings["enableTerminalSandbox"], safe)
+            self.assertEqual(settings["allowNonWorkspaceAccess"], not safe)
+            self.assertNotIn("customPreference", settings)
+        self.assertEqual(settings_by_mode["safe"]["agentMode"], "")
+        self.assertNotIn("agentMode", settings_by_mode["vibe"])
         self.assertEqual(self.settings.read_bytes(), before)
         self.assertFalse(self.model_config.exists())
         self.assertFalse((self.home / ".gemini/config/hooks.json").exists())
+
+    def test_printed_settings_match_priming_with_effective_model_and_effort(self):
+        self.save_model_config({"model": "Gemini 4 Neon (Low)", "allowCallerModel": True})
+        preferences = self.model_config.read_bytes()
+        env = {"ACFS_AGY_EFFORT": "medium"}
+        config = json.loads(self.invoke("--acfs-print-config", env=env).stdout)
+        self.assertEqual(config["model"], "Gemini 4 Neon (Medium)")
+        self.assertEqual(config["effort"], "medium")
+        self.assertTrue(config["allowCallerModel"])
+        for mode in ("safe", "vibe"):
+            with self.subTest(mode=mode):
+                self.invoke("--acfs-prime-settings", env={**env, "MODE": mode})
+                settings = json.loads(self.settings.read_text())
+                for name, value in config["settingsByMode"][mode].items():
+                    self.assertEqual(settings[name], value, name)
+                self.assertEqual(settings["customPreference"], "preserved")
+        self.assertEqual(self.model_config.read_bytes(), preferences)
+
+    def test_version_is_read_only_despite_invalid_preferences_state_and_settings(self):
+        self.state.write_text("invalid state")
+        self.model_config.parent.mkdir(parents=True)
+        self.model_config.write_text("invalid preferences")
+        self.settings.write_text("invalid settings")
+        hooks = self.home / ".gemini/config/hooks.json"
+        hooks.parent.mkdir(parents=True)
+        hooks.write_text("invalid hooks")
+        paths = (self.state, self.model_config, self.settings, hooks)
+        before = {path: (path.read_bytes(), path.stat().st_mtime_ns) for path in paths}
+        proc = self.invoke("--version", env={
+            "ACFS_AGY_MODEL": "", "ACFS_AGY_EFFORT": "invalid", "XDG_CONFIG_HOME": "relative",
+            "FIXTURE_EXIT": "17",
+        }, status=17)
+        self.assertEqual(proc.stdout, "Antigravity CLI 1.2.3\n")
+        self.assertEqual(proc.stderr, "")
+        self.assertEqual({path: (path.read_bytes(), path.stat().st_mtime_ns) for path in paths}, before)
+        self.assertFalse((hooks.parent / "hooks").exists())
+
+    def test_version_does_not_initialize_a_fresh_home(self):
+        fresh_home = self.home / "fresh home"
+        fresh_home.mkdir()
+        proc = self.invoke("--version", env={
+            "HOME": str(fresh_home), "ACFS_BIN_DIR": str(self.real.parent),
+        })
+        self.assertEqual(proc.stdout, "Antigravity CLI 1.2.3\n")
+        self.assertEqual(list(fresh_home.iterdir()), [])
+
+    def test_version_refuses_missing_linked_nonexecutable_and_recursive_binaries(self):
+        for kind in ("missing", "linked", "nonexecutable", "recursive"):
+            with self.subTest(kind=kind):
+                home = self.home / kind
+                candidate = home / ".local/bin/agy-real"
+                candidate.parent.mkdir(parents=True)
+                if kind == "linked":
+                    candidate.symlink_to(self.real)
+                elif kind != "missing":
+                    candidate.write_text(
+                        "#!/usr/bin/python3\n"
+                        + ("# acfs-agy-locked-launcher-v1\n" if kind == "recursive" else "")
+                        + "print('unexpected execution')\n"
+                    )
+                    candidate.chmod(0o644 if kind == "nonexecutable" else 0o755)
+                proc = self.invoke("--version", env={
+                    "HOME": str(home), "ACFS_BIN_DIR": str(candidate.parent),
+                }, status=127)
+                self.assertEqual(proc.stdout, "")
+                self.assertIn("missing or unsafe", proc.stderr)
+                self.assertFalse((home / ".gemini").exists())
+
+    def test_version_with_other_arguments_retains_normal_launch_policy(self):
+        self.save_mode("safe")
+        result = json.loads(self.invoke("--version", "-p", "Review this code.").stdout)
+        self.assert_policy(result, "safe")
+        self.assertEqual(result["argv"][3:], ["--version", "-p", "Review this code."])
 
     def test_persistent_choices_survive_launch_exit_and_repeated_priming(self):
         self.save_mode("safe")
