@@ -1376,6 +1376,33 @@ if sys.argv[1:2] == ['am']:
         self.assertFalse((self.home / ".local/bin/br").exists())
         self.assertIn("Not installed", (self.home / ".claude/CLAUDE.md").read_text())
 
+    def test_staged_version_probe_reaps_detached_output_holder(self):
+        pidfile = self.root / 'staged-child'
+        child_code = (f'import pathlib, time; pathlib.Path({str(pidfile)!r}).write_text('
+                      "pathlib.Path('/proc/self').resolve().name); print('ready', flush=True); time.sleep(20)")
+        self.bundle(content=f"""#!{shutil.which('python3')}
+import subprocess, sys
+if '-stage/bin/' in __file__:
+    child = subprocess.Popen([sys.executable, '-c', {child_code!r}], stdout=subprocess.PIPE,
+                             text=True, start_new_session=True)
+    assert child.stdout.readline().strip() == 'ready'
+print('br with background helper')
+""".encode())
+        output = self.run_setup(ACFS_CLOUD_REQUIRED='1')
+        self.assertIn('br with background helper (verified prebuilt)', output)
+        self.assertFalse(Path('/proc', pidfile.read_text()).exists())
+
+    def test_excessive_version_output_is_rejected_before_activation_or_reuse(self):
+        script = f"#!{shutil.which('python3')}\nprint('br ' + 'x' * 70000)\n"
+        self.command('br', script)
+        self.bundle(content=script.encode())
+        output = self.run_setup(ACFS_CLOUD_REQUIRED='1', expected_status=1)
+        self.assertNotIn('(already installed)', output)
+        self.assertNotIn('(verified prebuilt)', output)
+        self.assertFalse((self.home / '.local/bin/br').exists())
+        self.assertLess(len(output), 4096)
+        self.assertIn('Not installed', (self.home / '.claude/CLAUDE.md').read_text())
+
     def test_binary_that_fails_at_installed_path_is_not_reported_working(self):
         self.bundle(content=b'#!/bin/sh\ncase "$0" in *-stage/bin/br) echo br-staged;; *) exit 1;; esac\n')
         output = self.run_setup()

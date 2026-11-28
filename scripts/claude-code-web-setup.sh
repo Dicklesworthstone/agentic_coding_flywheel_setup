@@ -343,7 +343,8 @@ PY
 }
 
 cloud_version() {
-    local bin="$1" path out deadline="${2:-}" duration=5
+    local bin="$1" path deadline="${2:-}" duration=5
+    local -a probe_status
     if [[ -n "$deadline" ]]; then
         # Leave room for timeout's kill-after grace inside the guide budget.
         duration=$(( deadline - SECONDS - 1 ))
@@ -351,9 +352,21 @@ cloud_version() {
         (( duration > 5 )) && duration=5
     fi
     path="$(cloud_find_binary "$bin")" || return 1
-    out="$(cloud_run_bounded "$duration" 1 version "$path" </dev/null 2>&1)" || return 1
-    [[ -n "$out" ]] || return 1
-    printf '%s\n' "${out%%$'\n'*}"
+    # Keep a noisy or broken CLI from filling the setup shell's memory or
+    # writing an unbounded version string into the summary and retained logs.
+    cloud_run_bounded "$duration" 1 version "$path" </dev/null 2>&1 | python3 -c '
+import sys
+limit = 64 * 1024
+data = sys.stdin.buffer.read(limit + 1)
+if len(data) > limit:
+    sys.exit("Version probe exceeded 64 KiB of output")
+if not data.strip() or b"\x00" in data:
+    sys.exit("Version probe returned no usable version")
+sys.stdout.buffer.write(data.strip().splitlines()[0] + b"\n")
+'
+    probe_status=("${PIPESTATUS[@]}")
+    (( probe_status[0] == 0 )) || return "${probe_status[0]}"
+    return "${probe_status[1]}"
 }
 
 # Keep the pending replacement description until installed-path probes pass.
@@ -736,23 +749,22 @@ try:
                 with dest.open('xb') as out:
                     shutil.copyfileobj(tar.extractfile(member), out)
                 dest.chmod(0o755 if member.name.startswith('bin/') or member.name.endswith('.sh') else 0o644)
+    # Use the same bounded probe as warm reuse and final activation. A staged
+    # CLI can exit successfully while a detached helper still holds stderr.
+    probe_env = {**os.environ, 'ACFS_CLOUD_BIN_DIR': str(stage / 'bin')}
     for binary in expected_bins:
-        result = subprocess.run([str(stage / 'bin' / binary), '--version'], capture_output=True, text=True, timeout=5, check=True)
-        version = (result.stdout + result.stderr).strip()
-        if not version:
-            raise ValueError(binary + ' returned no version')
-        print(version.splitlines()[0], flush=True)
+        result = subprocess.run(['bash', '-c', 'cloud_version "$1"', '_', binary],
+                                env=probe_env, capture_output=True, text=True)
+        if result.returncode == 132:
+            raise ValueError('prebuilt release uses CPU instructions unavailable on this VM (SIGILL)')
+        if result.returncode:
+            raise ValueError(result.stderr.strip() or f'{binary} --version failed (exit {result.returncode})')
+        print(result.stdout.strip(), flush=True)
     if fallback and tool == 'ubs':
         if source.get('format', 'upstream') == 'acfs-overlay':
             print('UBS complete public fallback: bundled modules/helpers are ready for offline scans.', flush=True)
         else:
             print('UBS public-release fallback: modules download on first scan; mirror bundles include them.', flush=True)
-except subprocess.CalledProcessError as error:
-    if error.returncode == -4:
-        print('prebuilt release uses CPU instructions unavailable on this VM (SIGILL)', file=sys.stderr)
-    else:
-        print(str(error), file=sys.stderr)
-    sys.exit(1)
 except Exception as error:
     print('; '.join([*blocked_hosts, str(error)]), file=sys.stderr)
     sys.exit(1)
