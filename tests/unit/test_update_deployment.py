@@ -1619,6 +1619,86 @@ printf 'MINISIGN:%s\n' "$UPDATE_MINISIGN_STATUS"
         self.assertEqual(len(self.events()), 1)
         self.assertTrue(self.events()[0].endswith("install -y minisign"))
 
+    def cli_package_update(self, *, missing="rg,nc,dig", **env):
+        self.events_file.write_text("")
+        for manager in ("apt-get", "pacman"):
+            self.write(self.bin, manager, r'''#!/bin/bash
+printf '%s %s\n' "${0##*/}" "$*" >> "$TEST_EVENTS"
+case " $* " in
+    *" --reinstall "*|*" -Syu "*)
+        [[ "${TEST_MANAGER_FAIL:-false}" != true ]] || exit 42
+        [[ "${TEST_NO_INSTALL:-false}" == true ]] || touch "$TEST_ROOT/restored"
+        ;;
+esac
+''', 0o755)
+        self.write(self.bin, "apt", "#!/bin/bash\necho Listing...\n", 0o755)
+        return self.shell(r'''
+export PATH="$TEST_BIN:$PATH"
+UPDATE_APT="${TEST_APT:-true}"
+ACFS_UPDATE_RETRY_MAX_ATTEMPTS=1
+update_disable_needrestart_apt_hook() { :; }
+check_apt_lock() { return 0; }
+fix_apt_issues() { return 0; }
+check_reboot_required() { :; }
+update_sudo_prefix() { local -n prefix="$1"; prefix=(); }
+update_binary_exists() {
+    [[ ",$TEST_MISSING," != *,"$1",* || -e "$TEST_ROOT/restored" ]]
+}
+update_apt
+printf 'COUNTS:%s:%s\n' "$FAIL_COUNT" "$HELD_COUNT"
+''', TEST_MISSING=missing, **({"TEST_FORCE": "true"} | env))
+
+    def test_force_repairs_only_missing_selected_cli_commands_and_honors_holds(self):
+        self.selection("base.system", "cli.modern")
+        holds = self.write(self.base, "holds.yaml", "holds:\n  ripgrep:\n"
+                           "    held_version: any\n    reason: local pin\n")
+        result = self.cli_package_update(ACFS_HOLDS_FILE=str(holds), ACFS_DISTRO_FAMILY="ubuntu")
+        self.assertIn("COUNTS:0:1", result.stdout)
+        self.assertEqual([e for e in self.events() if "--reinstall" in e], [
+            "apt-get -o DPkg::Lock::Timeout=120 install -y --reinstall --no-remove bind9-dnsutils netcat-openbsd"])
+        self.assertEqual(self.events()[-1], "apt-get autoremove -y")
+        # A repeat sees the restored target commands and performs no reinstall.
+        self.cli_package_update(ACFS_HOLDS_FILE=str(holds))
+        self.assertFalse(any("--reinstall" in e for e in self.events()))
+
+    def test_pacman_restores_selected_commands_in_the_full_upgrade(self):
+        self.selection("base.system", "cli.modern")
+        result = self.cli_package_update(missing="gh,nc,dig", ACFS_DISTRO_FAMILY="arch")
+        self.assertIn("COUNTS:0:0", result.stdout)
+        self.assertEqual(self.events(), ["pacman -Syu --noconfirm github-cli bind openbsd-netcat"])
+
+    def test_cli_repair_requires_recorded_scope_system_updates_and_force(self):
+        for modules, apt, force in ((("base.system",), "true", "true"),
+                                    (("base.system", "cli.modern"), "false", "true"),
+                                    (("base.system", "cli.modern"), "true", "false"),
+                                    (None, "true", "true")):
+            with self.subTest(modules=modules, apt=apt, force=force):
+                if modules is None:
+                    self.state.write_text('{"schema_version":3}')
+                else:
+                    self.selection(*modules)
+                result = self.cli_package_update(TEST_APT=apt, TEST_FORCE=force)
+                self.assertIn("COUNTS:0:0", result.stdout)
+                self.assertFalse(any("--reinstall" in e for e in self.events()))
+
+    def test_cli_repair_reports_package_and_verification_failures_before_cleanup(self):
+        self.selection("base.system", "cli.modern")
+        for option, diagnostic in (("TEST_MANAGER_FAIL", "exit code: 42"),
+                                   ("TEST_NO_INSTALL", "still unavailable")):
+            with self.subTest(option=option):
+                result = self.cli_package_update(**{option: "true"})
+                self.assertIn("COUNTS:1:0", result.stdout)
+                self.assertIn(diagnostic, (self.base / "update.log").read_text())
+                self.assertTrue(any("--reinstall" in e for e in self.events()))
+                self.assertNotIn("apt-get autoremove -y", self.events())
+
+    def test_cli_repair_preview_does_not_install_or_verify_missing_commands(self):
+        self.selection("base.system", "cli.modern")
+        result = self.cli_package_update(TEST_DRY_RUN="true")
+        self.assertIn("COUNTS:0:0", result.stdout)
+        self.assertEqual(self.events(), [])
+        self.assertIn("--reinstall", (self.base / "update.log").read_text())
+
     def test_stack_subset_updates_only_selected_tool_and_required_prerequisite(self):
         for module, tool, needs_minisign in (
             ("stack.ntm", "ntm", False), ("stack.caam", "caam", True),

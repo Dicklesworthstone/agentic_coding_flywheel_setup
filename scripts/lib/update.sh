@@ -8345,6 +8345,48 @@ update_disable_needrestart_apt_hook() {
     fi
 }
 
+# Forced package repair applies to recorded cli.modern installations. A tool
+# supplied by the target account (including an alternative nc) satisfies it.
+update_collect_cli_repairs() {
+    local manager="$1"
+    local -n packages_ref="$2" commands_ref="$3"
+    [[ "$FORCE_MODE" == true && "${ACFS_STATE_SELECTION_MODE:-}" == scoped ]] || return 0
+    update_module_is_selected cli.modern || return 0
+    local cmd package
+    for cmd in rg tmux fzf direnv jq gh git-lfs rsync strace lsof dig nc zstd minisign; do
+        update_binary_exists "$cmd" && continue
+        package="$cmd"
+        case "$cmd:$manager" in
+            rg:*) package=ripgrep ;;
+            dig:apt) package=bind9-dnsutils ;;
+            dig:pacman) package=bind ;;
+            gh:pacman) package=github-cli ;;
+            nc:apt) package=netcat-openbsd ;;
+            nc:pacman) package=openbsd-netcat ;;
+        esac
+        update_skip_held_tool "$cmd" "$cmd" && continue
+        if [[ "$package" != "$cmd" ]] && update_skip_held_tool "$package" "$package"; then
+            continue
+        fi
+        packages_ref+=("$package")
+        commands_ref+=("$cmd")
+    done
+    return 0
+}
+
+update_verify_cli_repairs() {
+    [[ "$DRY_RUN" != true ]] || return 0
+    local cmd
+    local -a missing=()
+    for cmd in "$@"; do
+        update_binary_exists "$cmd" || missing+=("$cmd")
+    done
+    if (( ${#missing[@]} )); then
+        log_item "fail" "Required CLI tools" "still unavailable to the target account after package repair: ${missing[*]}"
+        return 1
+    fi
+}
+
 update_apt() {
     if [[ "$UPDATE_APT" != "true" ]]; then
         return 0
@@ -8355,13 +8397,20 @@ update_apt() {
     # Arch-family (Arch, Omarchy): the system package manager is pacman, and
     # partial upgrades are unsupported there, so the only correct operation is
     # a full `-Syu`. Keep it under the same --apt/--no-apt switches.
-    if ! command -v apt-get &>/dev/null && command -v pacman &>/dev/null; then
+    local -a repair_packages=() repair_commands=()
+    if [[ "$UPDATE_DISTRO_FAMILY" == arch ]] || { ! command -v apt-get &>/dev/null && command -v pacman &>/dev/null; }; then
         log_section "System Packages (pacman)"
-        if [[ "$DRY_RUN" == "true" ]]; then
-            log_item "skip" "pacman -Syu" "dry-run"
+        if ! command -v pacman &>/dev/null; then
+            log_item "fail" "pacman -Syu" "pacman is unavailable on the target Arch installation"
             return 0
         fi
-        if run_cmd_sudo_with_retry_status "pacman -Syu" pacman -Syu --noconfirm; then
+        update_collect_cli_repairs pacman repair_packages repair_commands
+        if [[ "$DRY_RUN" == "true" ]]; then
+            log_item "skip" "pacman -Syu" "dry-run: pacman -Syu --noconfirm ${repair_packages[*]}"
+            return 0
+        fi
+        if run_cmd_sudo_with_retry_status "pacman -Syu" pacman -Syu --noconfirm "${repair_packages[@]}" && \
+            update_verify_cli_repairs "${repair_commands[@]}"; then
             log_item "ok" "pacman -Syu" "system packages up to date"
         fi
         check_reboot_required
@@ -8429,6 +8478,17 @@ update_apt() {
         fi
     fi
 
+    update_collect_cli_repairs apt repair_packages repair_commands
+    if (( ${#repair_packages[@]} )); then
+        # --reinstall restores files even when dpkg still marks the package
+        # installed. Refuse to remove other packages to satisfy a repair.
+        if ! run_cmd_sudo_with_retry_status "Install missing CLI packages" env DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a NEEDRESTART_SUSPEND=1 \
+            apt-get -o DPkg::Lock::Timeout=120 install -y --reinstall --no-remove "${repair_packages[@]}" || \
+            ! update_verify_cli_repairs "${repair_commands[@]}"; then
+            check_reboot_required
+            return 0
+        fi
+    fi
     run_cmd_sudo_with_retry_status "apt autoremove" env DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a NEEDRESTART_SUSPEND=1 apt-get autoremove -y || true
 
     # Check if reboot is required (kernel updates, etc.)
