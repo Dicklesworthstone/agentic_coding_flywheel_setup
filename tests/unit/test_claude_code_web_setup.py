@@ -1410,6 +1410,49 @@ print('br with background helper')
         self.assertIn('installed binary verification failed', output)
         self.assertIn('Not installed', (self.home / '.claude/CLAUDE.md').read_text())
 
+    def test_unexecutable_staged_binary_cannot_pass_using_a_path_fallback(self):
+        self.command('br', '#!/bin/sh\necho external-br\n')
+        self.bundle()
+        self.python_fault("""
+import pathlib
+chmod = pathlib.Path.chmod
+def leave_staged_file_unexecutable(path, mode, *args, **kwargs):
+    if path.parts[-3:] == ('br-stage', 'bin', 'br'):
+        mode = 0o644
+    return chmod(path, mode, *args, **kwargs)
+pathlib.Path.chmod = leave_staged_file_unexecutable
+""")
+        self.run_setup(ACFS_CLOUD_REINSTALL='1', ACFS_CLOUD_REQUIRED='1', expected_status=1)
+        self.assertFalse((self.home / '.local/bin/br').exists())
+        self.assertIn('Not installed', (self.home / '.claude/CLAUDE.md').read_text())
+
+    def test_failed_required_refresh_reports_usable_rollback_in_guide(self):
+        installed = self.home / '.local/bin/br'
+        installed.parent.mkdir(parents=True)
+        installed.write_text('#!/bin/sh\necho br-retained\n')
+        installed.chmod(0o755)
+        self.bundle(content=b'#!/bin/sh\ncase "$0" in *-stage/bin/br) echo new;; *) exit 1;; esac\n')
+        output = self.run_setup(ACFS_CLOUD_AGENT='generic', ACFS_CLOUD_REINSTALL='1',
+                                ACFS_CLOUD_REQUIRED='1', expected_status=1)
+        self.assertIn('installed binary verification failed: br', output)
+        guide = (self.home / '.acfs/cloud/AGENTS.md').read_text()
+        self.assertIn('Refresh failed, but the installed commands still pass', guide)
+        self.assertNotIn('Not installed at setup time', guide)
+        self.assertEqual(self.probe_from_guide('br').stdout.strip(), 'br-retained')
+
+    def test_failed_refresh_cannot_report_incomplete_agent_mail_as_available(self):
+        binary = self.home / '.local/bin/am'
+        binary.parent.mkdir(parents=True)
+        binary.write_text('#!/bin/sh\necho retained-am\n')
+        binary.chmod(0o755)
+        self.command('mcp-agent-mail', '#!/bin/sh\necho outside-the-install-prefix\n')
+        self.run_setup('am', ACFS_CLOUD_AGENT='generic', ACFS_CLOUD_REINSTALL='1',
+                       ACFS_CLOUD_REQUIRED='1', expected_status=1)
+        guide = (self.home / '.acfs/cloud/AGENTS.md').read_text()
+        self.assertIn('Not installed at setup time:', guide)
+        self.assertIn('- `am`:', guide)
+        self.assertNotIn('Refresh failed, but the installed commands still pass', guide)
+
     def test_existing_binary_probe_obeys_whole_job_deadline(self):
         self.command('br', '#!/bin/sh\ntrap "" TERM\nsleep 9\necho br-late\n')
         start = time.monotonic()

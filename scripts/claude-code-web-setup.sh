@@ -151,6 +151,8 @@ operations.extend(('recover', tool, ['bash', '-c', 'set -uo pipefail; cloud_prom
                   for tool in tools)
 operations.extend(('rollback', tool, ['bash', '-c', 'set -uo pipefail; cloud_promote_tool rollback "$1"', '_', tool])
                   for tool in tools)
+operations.extend(('inspect', tool, ['bash', '-c', 'set -uo pipefail; cloud_promote_tool inspect "$1"', '_', tool])
+                  for tool in tools)
 for name in (*tools, 'mcp-agent-mail'):
     binary = shutil.which(name)
     if binary is not None:
@@ -351,7 +353,12 @@ cloud_version() {
         (( duration > 0 )) || return 1
         (( duration > 5 )) && duration=5
     fi
-    path="$(cloud_find_binary "$bin")" || return 1
+    # Staged and installed checks must execute the exact file being verified.
+    # The supervisor rejects it if name lookup would select a fallback path.
+    path="${3:-}"
+    if [[ -z "$path" ]]; then
+        path="$(cloud_find_binary "$bin")" || return 1
+    fi
     # Keep a noisy or broken CLI from filling the setup shell's memory or
     # writing an unbounded version string into the summary and retained logs.
     cloud_run_bounded "$duration" 1 version "$path" </dev/null 2>&1 | python3 -c '
@@ -425,7 +432,7 @@ def interrupt(signum, frame):
     raise InterruptedError('tool refresh interrupted; recovering prior installation')
 signal.signal(signal.SIGTERM, interrupt)
 try:
-    if mode not in ('recover', 'install', 'rollback') or tool not in ('br', 'bv', 'am', 'ubs', 'cass', 'cm', 'ms', 'ast-grep', 'jsm', 'jfp'):
+    if mode not in ('recover', 'install', 'rollback', 'inspect') or tool not in ('br', 'bv', 'am', 'ubs', 'cass', 'cm', 'ms', 'ast-grep', 'jsm', 'jfp'):
         raise ValueError('Unsupported bundle promotion')
     directory = state / 'transactions'
     reject_links(directory)
@@ -439,7 +446,7 @@ try:
         # A terminated job has released its lock before immediate rollback.
         # Never wait for (or undo) a different setup that acquired it meanwhile.
         # Ordinary recovery/install waits remain inside the whole-job deadline.
-        fcntl.flock(lock, fcntl.LOCK_EX | (fcntl.LOCK_NB if mode == 'rollback' else 0))
+        fcntl.flock(lock, fcntl.LOCK_EX | (fcntl.LOCK_NB if mode in ('rollback', 'inspect') else 0))
         journal = directory / (tool + '.json')
         reject_links(journal)
         journal_bytes = None
@@ -520,6 +527,28 @@ try:
             record['state'] = 'rolled-back'
             save(record)
             print('Recovered prior ' + tool + ' installation after incomplete refresh', file=sys.stderr)
+        def installed_version():
+            versions = []
+            for binary in bins:
+                target = prefix / 'bin' / binary
+                reject_links(target, leaf=False)
+                result = subprocess.run(['bash', '-c', 'cloud_version "$1" "" "$2"', '_', binary, str(target)],
+                                        capture_output=True, text=True)
+                if result.returncode or not result.stdout.strip():
+                    raise ValueError('installed binary verification failed: ' + binary)
+                versions.append(result.stdout.strip().splitlines()[0])
+            return versions[0]
+        if mode == 'inspect':
+            # A failed refresh can leave a working installation. Verify the
+            # actual task-shell executables while holding the promotion lock.
+            # Never recover another run's transaction just to write a guide.
+            if journal_bytes is not None:
+                previous = json.loads(journal_bytes)
+                validate(previous)
+                if previous['state'] == 'pending':
+                    raise ValueError('Bundle recovery is still pending')
+            print(installed_version())
+            sys.exit(0)
         if journal_bytes is not None:
             previous = json.loads(journal_bytes)
             if mode != 'rollback' or previous.get('transaction') == work.name:
@@ -572,15 +601,7 @@ try:
                 if fingerprint(target) != entry['before']:
                     raise ValueError('Bundle destination changed concurrently; existing file retained: ' + str(target))
                 os.replace(artifact(entry['name'], work.name, '.tmp'), target)
-            versions = []
-            for binary in bins:
-                # Reuse the real bounded supervisor, including descendant
-                # cleanup, before committing the replacement transaction.
-                result = subprocess.run(['bash', '-c', 'cloud_version "$1"', '_', binary],
-                                        capture_output=True, text=True, check=False)
-                if result.returncode or not result.stdout.strip():
-                    raise ValueError('installed binary verification failed: ' + binary)
-                versions.append(result.stdout.strip().splitlines()[0])
+            version = installed_version()
             record['state'] = 'committed'
             save(record)
         except Exception:
@@ -588,7 +609,7 @@ try:
             record['state'] = 'pending'
             recover(record)
             raise
-        print(versions[0])
+        print(version)
 except Exception as error:
     print(str(error), file=sys.stderr)
     sys.exit(1)
@@ -753,7 +774,7 @@ try:
     # CLI can exit successfully while a detached helper still holds stderr.
     probe_env = {**os.environ, 'ACFS_CLOUD_BIN_DIR': str(stage / 'bin')}
     for binary in expected_bins:
-        result = subprocess.run(['bash', '-c', 'cloud_version "$1"', '_', binary],
+        result = subprocess.run(['bash', '-c', 'cloud_version "$1" "" "$2"', '_', binary, str(stage / 'bin' / binary)],
                                 env=probe_env, capture_output=True, text=True)
         if result.returncode == 132:
             raise ValueError('prebuilt release uses CPU instructions unavailable on this VM (SIGILL)')
@@ -976,12 +997,27 @@ cloud_write_guide() {
     # Remaining-tool discovery includes final alias probes; cap the whole
     # phase so slow existing binaries cannot exceed the snapshot window.
     local probe_deadline=$(( SECONDS + 60 ))
-    local -a installed=() missing=()
+    local -a installed=() missing=() refresh_failures=() unverified=()
     # Cover every known tool, not just this run's selection, so a partial
     # re-run does not drop tools installed earlier from the guide.
     for tool in $ACFS_CLOUD_DEFAULT_TOOLS; do
         if [[ -f "$ACFS_CLOUD_WORK/status/$tool" ]]; then
             IFS='|' read -r status detail < "$ACFS_CLOUD_WORK/status/$tool"
+            if [[ "$status" == fail && "${ACFS_CLOUD_REINSTALL:-0}" == 1 && -x "$ACFS_CLOUD_BIN_DIR/$tool" ]] &&
+                [[ "$tool" != am || -x "$ACFS_CLOUD_BIN_DIR/mcp-agent-mail" ]]; then
+                # Each binary already has its own five-second probe deadline.
+                # Allow a multi-binary bundle to use the remaining guide budget.
+                recovery_duration=$(( probe_deadline - SECONDS - 1 ))
+                if (( recovery_duration > 0 )) && cloud_run_bounded "$recovery_duration" 1 inspect "$tool" >>"$ACFS_CLOUD_STATE_DIR/logs/$tool.log" 2>&1; then
+                    # The operation still failed, including in required mode.
+                    # Only the guide's availability list uses this result.
+                    status=ok
+                    refresh_failures+=("- \`$tool\`: $detail")
+                else
+                    unverified+=("- \`$tool\`: $detail")
+                    continue
+                fi
+            fi
         elif tool_bin="$(cloud_tool_field "$tool" 3)" && cloud_find_binary "$tool_bin" >/dev/null; then
             recovery_duration=$(( probe_deadline - SECONDS - 1 ))
             (( recovery_duration > 0 )) || continue
@@ -1047,6 +1083,14 @@ cloud_write_guide() {
         block+=$'\n'"Not installed at setup time:"$'\n\n'
         block+="$(printf '%s\n' "${missing[@]}")"$'\n'
     fi
+    if [[ ${#refresh_failures[@]} -gt 0 ]]; then
+        block+=$'\nRefresh failed, but the installed commands still pass their version checks:\n\n'
+        block+="$(printf '%s\n' "${refresh_failures[@]}")"$'\n'
+    fi
+    if [[ ${#unverified[@]} -gt 0 ]]; then
+        block+=$'\nRefresh failed and the remaining commands could not be verified:\n\n'
+        block+="$(printf '%s\n' "${unverified[@]}")"$'\n'
+    fi
     block+=$'\n'"Setup log: \`$ACFS_CLOUD_STATE_DIR/setup.log\` (per-tool logs in \`$ACFS_CLOUD_STATE_DIR/logs/\`)."
     block+=$'\n\nRe-run:\n\n```bash\n'
     # Setup-field overrides need not survive into a later task shell. Keep
@@ -1082,7 +1126,7 @@ cloud_write_guide() {
     # The subshell contains the temporary variable and preserves curl failure.
     block+="( acfs_cloud_setup=\"\$(curl -q -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 5 --max-time 20 -A 'acfs (+https://github.com/Dicklesworthstone/agentic_coding_flywheel_setup)' -H 'Accept-Encoding: identity' $(printf '%q' "$ACFS_CLOUD_SCRIPT_URL"))\" && printf '%s\\n' \"\$acfs_cloud_setup\" | ${rerun_config}ACFS_REF=$(printf '%q' "$ACFS_REF") ACFS_CLOUD_SKILL_DIR=$(printf '%q' "$ACFS_CLOUD_SKILL_DIR") ACFS_CLOUD_ROOT=$(printf '%q' "$ACFS_CLOUD_ROOT") ACFS_CLOUD_TOOLS=$(printf '%q' "$ACFS_CLOUD_TOOLS") ACFS_CLOUD_TIMEOUT=$ACFS_CLOUD_TIMEOUT ACFS_CLOUD_AGENT=$ACFS_CLOUD_AGENT bash )"$'\n```\n'
     if [[ "$ACFS_CLOUD_AGENT" == codex ]]; then
-        block+=$'\nAgent Mail is installed as a CLI. Hosted Codex MCP registration is not configured by this script.\n'
+        block+=$'\nUse Agent Mail as a CLI when it appears in the installed tool list. Hosted Codex MCP registration is not configured by this script.\n'
     elif [[ "$ACFS_CLOUD_AGENT" == generic ]]; then
         block+=$'\nLoad this guide explicitly in your agent instructions. Agent Mail is a CLI; provider MCP registration is not configured.\n'
     fi
