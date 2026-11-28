@@ -2523,6 +2523,85 @@ EOF
     [[ ! -f "$HOME/reboot-check-called" ]]
 }
 
+setup_apt_transaction_fixture() {
+    init_stub_dir
+    export PATH="$STUB_DIR:$PATH"
+    export APT_TRACE="$HOME/apt.trace"
+    export ACFS_UPDATE_RETRY_MAX_ATTEMPTS=1
+    UPDATE_APT=true
+    DRY_RUN=false
+    QUIET=true
+    UPDATE_LOG_FILE="$HOME/update.log"
+    update_disable_needrestart_apt_hook() { :; }
+    check_apt_lock() { return 0; }
+    fix_apt_issues() { return 0; }
+    check_reboot_required() { :; }
+    update_sudo_prefix() {
+        local -n prefix="$1"
+        prefix=()
+    }
+    cat > "$STUB_DIR/apt" <<'EOF'
+#!/usr/bin/env bash
+echo inventory >> "$APT_TRACE"
+printf '%s\n' 'Listing...' "${INVENTORY_ROW:-}"
+exit "${INVENTORY_RC:-0}"
+EOF
+    cat > "$STUB_DIR/apt-get" <<'EOF'
+#!/usr/bin/env bash
+echo "$*" >> "$APT_TRACE"
+case "$1" in
+    update) exit "${REFRESH_RC:-0}" ;;
+    upgrade)
+        if [[ " $* " == *" --fix-missing "* ]]; then exit "${FALLBACK_RC:-0}"; fi
+        exit "${UPGRADE_RC:-0}"
+        ;;
+    autoremove) exit 0 ;;
+    *) exit 2 ;;
+esac
+EOF
+    chmod +x "$STUB_DIR/apt" "$STUB_DIR/apt-get"
+}
+
+@test "update_apt: a failed refresh stops inventory, upgrade and autoremove" {
+    setup_apt_transaction_fixture
+    export REFRESH_RC=100
+    update_apt
+    [[ "$FAIL_COUNT" == 1 ]]
+    [[ "$(wc -l < "$APT_TRACE")" -eq 1 ]]
+    grep -q '^update ' "$APT_TRACE"
+}
+
+@test "update_apt: failed inventory is a failure even if apt printed package rows" {
+    setup_apt_transaction_fixture
+    export INVENTORY_RC=100 INVENTORY_ROW='partial/stable 2 amd64 [upgradable from: 1]'
+    update_apt
+    [[ "$FAIL_COUNT" == 1 ]]
+    [[ "$(tail -n 1 "$APT_TRACE")" == inventory ]]
+    grep -Fq 'could not list upgradable packages' "$UPDATE_LOG_FILE"
+}
+
+@test "update_apt: a successful empty inventory permits cleanup" {
+    setup_apt_transaction_fixture
+    update_apt
+    [[ "$FAIL_COUNT" == 0 ]]
+    [[ "$(tail -n 1 "$APT_TRACE")" == 'autoremove -y' ]]
+    grep -Fq 'all packages up to date' "$UPDATE_LOG_FILE"
+}
+
+@test "update_apt: autoremove waits for a successful fallback upgrade" {
+    setup_apt_transaction_fixture
+    export INVENTORY_ROW='one/stable 2 amd64 [upgradable from: 1]'
+    export UPGRADE_RC=100 FALLBACK_RC=100
+    update_apt
+    [[ "$FAIL_COUNT" == 1 ]]
+    [[ "$(tail -n 1 "$APT_TRACE")" == 'upgrade -y --fix-missing '* ]]
+    export FALLBACK_RC=0
+    FAIL_COUNT=0
+    update_apt
+    [[ "$FAIL_COUNT" == 0 ]]
+    [[ "$(tail -n 1 "$APT_TRACE")" == 'autoremove -y' ]]
+}
+
 @test "update_require_security: sources repo-local scripts/lib/security.sh" {
     local repo_root
     local marker_file

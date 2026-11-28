@@ -8321,19 +8321,26 @@ update_apt() {
     fi
 
     # Run apt update
-    if run_cmd_sudo_with_retry_status "apt update" env DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a NEEDRESTART_SUSPEND=1 apt-get update -y -o APT::Update::Error-Mode=any; then
-        [[ "$DRY_RUN" == true ]] || UPDATE_APT_INDEX_READY=true
+    if ! run_cmd_sudo_with_retry_status "apt update" env DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a NEEDRESTART_SUSPEND=1 apt-get update -y -o APT::Update::Error-Mode=any; then
+        log_to_file "Skipping apt upgrade/autoremove because the package index refresh failed"
+        check_reboot_required
+        return 0
     fi
+    [[ "$DRY_RUN" == true ]] || UPDATE_APT_INDEX_READY=true
 
     # Get list of upgradable packages before upgrade
     local upgradable_list=""
     local upgrade_count=0
-    if upgradable_list=$(apt list --upgradable 2>/dev/null | grep -v "^Listing"); then
-        upgrade_count=$(echo "$upgradable_list" | { grep -c . || true; })
-        if [[ $upgrade_count -gt 0 ]]; then
-            log_to_file "Upgradable packages ($upgrade_count):"
-            log_to_file "$upgradable_list"
-        fi
+    if ! upgradable_list=$(LC_ALL=C apt list --upgradable 2>/dev/null); then
+        log_item "fail" "apt upgrade" "could not list upgradable packages; skipping upgrade and autoremove"
+        check_reboot_required
+        return 0
+    fi
+    upgradable_list=$(printf '%s\n' "$upgradable_list" | awk 'NF && !/^Listing/')
+    if [[ -n "$upgradable_list" ]]; then
+        upgrade_count=$(printf '%s\n' "$upgradable_list" | wc -l)
+        log_to_file "Upgradable packages ($upgrade_count):"
+        log_to_file "$upgradable_list"
     fi
 
     if [[ $upgrade_count -eq 0 ]]; then
@@ -8341,7 +8348,11 @@ update_apt() {
     else
         log_to_file "Attempting apt upgrade for $upgrade_count upgradable package candidates..."
         if ! run_cmd_sudo_attempt_with_retry "apt upgrade" env DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a NEEDRESTART_SUSPEND=1 apt-get upgrade -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold; then
-            run_cmd_sudo_with_retry_status "apt upgrade --fix-missing" env DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a NEEDRESTART_SUSPEND=1 apt-get upgrade -y --fix-missing -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold || true
+            if ! run_cmd_sudo_with_retry_status "apt upgrade --fix-missing" env DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a NEEDRESTART_SUSPEND=1 apt-get upgrade -y --fix-missing -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold; then
+                log_to_file "Skipping apt autoremove because package upgrades failed"
+                check_reboot_required
+                return 0
+            fi
         fi
     fi
 
