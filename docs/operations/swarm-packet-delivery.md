@@ -5,10 +5,10 @@ pane. Ordinary `acfs swarm packet --bead …` generation remains read-only.
 Delivery is a separate `--deliver` mode, previews by default, and requires
 `--send` plus the previewed packet hash to submit anything.
 
-This starts work in an **existing native Claude or Codex agent**. It does not
-spawn agents, authenticate accounts, clear input, interrupt a session, change
-trust settings, claim Beads, or reserve files. Submission can trigger paid model
-calls and project edits by the receiving agent. Review the prompt first.
+This starts work in an **existing native Claude, Codex or Antigravity agent**.
+It does not spawn agents, authenticate accounts, clear input, interrupt a session,
+change trust settings, claim Beads, or reserve files. Submission can trigger paid
+model calls and project edits by the receiving agent. Review the prompt first.
 
 ## Generate, review, then deliver
 
@@ -50,6 +50,11 @@ belongs to the named session and repository, requires its foreground command to
 be the requested native agent, and asks NTM for a dry run. NTM must select
 exactly one agent. A shell with an old agent title is not accepted. Node-hosted
 legacy agent wrappers and other provider types are not yet supported here.
+
+For Antigravity, use `--agent-type antigravity` (`agy` is accepted as a CLI
+shorthand). Saved delivery and batch JSON use only `antigravity`, and NTM receives
+`--type=antigravity`. The selected pane must run native `agy` or the ACFS guarded
+`agy-real` executable; a shell or generic interpreter is not accepted as an agent.
 
 The selected task must be open, unassigned and unblocked. Queue membership alone
 does not override an assignee or dependency block, and duplicate task IDs make

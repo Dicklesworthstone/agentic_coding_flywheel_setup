@@ -17,6 +17,7 @@ import hashlib, json, os, pathlib, sys
 root = pathlib.Path(os.environ["PREPARATION_TEST_ROOT"])
 args = sys.argv[1:]
 name = pathlib.Path(sys.argv[0]).name
+agy = os.environ.get("PREPARATION_ANTIGRAVITY", "") == "1"
 with (root / "calls.jsonl").open("a") as stream:
     stream.write(json.dumps([name, args]) + "\n")
 beads = json.loads((root / "beads.json").read_text())
@@ -38,7 +39,8 @@ if name == "tmux":
     assert args[:3] == ["display-message", "-p", "-t"], args
     pane = args[3]
     assert pane in ("%42", "%43"), pane
-    print("project\t" + pane + "\t" + str(root / "repo") + "\t0\t" + ("claude" if pane == "%42" else "codex"))
+    command = "claude" if pane == "%42" else "agy-real" if agy else "codex"
+    print("project\t" + pane + "\t" + str(root / "repo") + "\t0\t" + command)
     sys.exit(0)
 assert name == "ntm", name
 if args[0].startswith("--robot-send-receipt="):
@@ -48,7 +50,7 @@ if args[0].startswith("--robot-send-receipt="):
     sys.exit(0)
 assert "--robot-send=project" in args and "--msg-file=-" in args, args
 pane = next(a.split("=", 1)[1] for a in args if a.startswith("--panes="))
-assert "--type=" + ("claude" if pane == "%42" else "codex") in args, args
+assert "--type=" + ("claude" if pane == "%42" else "antigravity" if agy else "codex") in args, args
 payload = sys.stdin.buffer.read()
 assert b"Acceptance criteria" in payload and b"Declared Write Scope" in payload
 assert (b"bd-api" if pane == "%42" else b"bd-doc") in payload
@@ -228,6 +230,30 @@ class PreparationTests(unittest.TestCase):
         self.assertEqual(len(sends), 2)
         for slot, pane in ((1, "42"), (3, "43")):
             self.assertEqual((self.root / (pane + ".prompt")).read_text(), self.packet(slot)["packet_markdown"])
+
+    def test_antigravity_cli_alias_prepares_canonical_batch_and_delivers_exact_prompt(self):
+        self.env["PREPARATION_ANTIGRAVITY"] = "1"
+        code, report = self.invoke(targets=["3:BlueLake:agy:%43", "1:RedFox:claude:%42"])
+        self.assertEqual((code, report["status"]), (0, "prepared"), report)
+        self.assertEqual(self.calls(), [])
+        batch = json.loads((self.output / "batch.json").read_text())
+        self.assertEqual([item["agent_type"] for item in batch["deliveries"]], ["claude", "antigravity"])
+        self.assertEqual([item["pane"] for item in batch["deliveries"]], ["%42", "%43"])
+        preview = subprocess.run(["bash", str(SCRIPT), "--deliver-batch", str(self.output / "batch.json")],
+                                 env=self.env, capture_output=True, text=True, timeout=30)
+        self.assertEqual(preview.returncode, 0, preview.stdout + preview.stderr)
+        self.assertEqual(self.calls(), [])
+        approved = shlex.split(json.loads(preview.stdout)["send_command"])
+        for attempt in (0, 1):
+            sent = subprocess.run(["bash", str(SCRIPT), *approved[3:]], env=self.env,
+                                  capture_output=True, text=True, timeout=30)
+            self.assertEqual(sent.returncode, 0, sent.stdout + sent.stderr)
+            result = json.loads(sent.stdout)
+            self.assertEqual(result["summary"]["submitted"], 2)
+            self.assertEqual(result["summary"]["reconciled"], attempt * 2)
+        self.assertEqual((self.root / "43.prompt").read_text(), self.packet(3)["packet_markdown"])
+        self.assertEqual(sum(name == "ntm" and "--robot-send=project" in args and "--dry-run" not in args
+                             for name, args in self.calls()), 2)
 
     def test_overlapping_or_inferred_scopes_are_not_trusted(self):
         self.assignments["assignments"][1]["reservation_surfaces"] = ["src/api/routes.py"]

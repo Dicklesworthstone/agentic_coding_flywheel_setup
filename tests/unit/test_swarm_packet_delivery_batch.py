@@ -17,6 +17,7 @@ import hashlib, json, os, pathlib, sys
 root = pathlib.Path(os.environ["BATCH_FIXTURE_ROOT"])
 name, args = pathlib.Path(sys.argv[0]).name, sys.argv[1:]
 mode = os.environ.get("BATCH_FIXTURE_MODE", "ok")
+agy_slot = os.environ.get("BATCH_ANTIGRAVITY_SLOT", "")
 with (root / "calls.jsonl").open("a") as f:
     f.write(json.dumps([name, args]) + "\n")
 if name == "br":
@@ -32,6 +33,7 @@ if name == "tmux":
     assert args[:3] == ["display-message", "-p", "-t"]
     number = int(args[3][1:]) - 40
     command = "codex" if number == 2 else "claude"
+    if str(number) == agy_slot: command = "agy-real"
     if mode == "wrong-pane" and number == 2: command = "bash"
     print("project\t%" + str(40+number) + "\t" + str(root / "repo") + "\t0\t" + command)
     sys.exit(0)
@@ -48,7 +50,8 @@ if args[0].startswith("--robot-send-receipt="):
 assert args[0] == "--robot-send=project", args
 pane = next(a.split("=", 1)[1] for a in args if a.startswith("--panes="))
 number = int(pane[1:]) - 40
-assert "--type=" + ("codex" if number == 2 else "claude") in args, args
+agent_type = "antigravity" if str(number) == agy_slot else "codex" if number == 2 else "claude"
+assert "--type=" + agent_type in args, args
 assert "--msg-file=-" in args and "--no-cass" in args and "--with-memory=false" in args, args
 payload = sys.stdin.buffer.read()
 expected = (root / ("expected-" + str(number))).read_bytes()
@@ -161,6 +164,33 @@ class BatchDeliveryTests(unittest.TestCase):
         self.assertEqual(report["summary"]["reconciled"], 3)
         self.assertFalse(report["sends_prompt"])
         self.assertEqual(len(self.sends()), 3)
+
+    def test_mixed_antigravity_batch_recovers_lost_submission_without_resending(self):
+        self.spec["deliveries"][1]["agent_type"] = "antigravity"
+        self.env["BATCH_ANTIGRAVITY_SLOT"] = "2"
+        self.save()
+        review = self.preview_hash()
+        code, report = self.invoke(review, send=True, mode="lost")
+        self.assertEqual((code, report["status"]), (1, "stopped"), report)
+        self.assertEqual([item["status"] for item in report["deliveries"]],
+                         ["submitted", "unconfirmed", "not_attempted"])
+        self.assertFalse((self.root / "receipt-3.json").exists())
+        code, report = self.invoke(review, send=True)
+        self.assertEqual((code, report["status"]), (0, "submitted"), report)
+        self.assertEqual(report["summary"]["reconciled"], 2)
+        self.assertEqual(self.sends(), ["--op-id=batch-op-1", "--op-id=batch-op-2", "--op-id=batch-op-3"])
+        receipt = json.loads((self.root / "receipt-2.json").read_text())
+        self.assertEqual(receipt["request"]["agent_type"], "antigravity")
+
+    def test_batch_requires_canonical_provider_names_before_any_tool_calls(self):
+        for agent_type in ("agy", "agy-real", "gemini", "node"):
+            with self.subTest(agent_type=agent_type):
+                self.spec["deliveries"][1]["agent_type"] = agent_type
+                self.save()
+                code, report = self.invoke()
+                self.assertEqual(code, 2, report)
+                self.assertEqual(self.calls(), [])
+                self.assertEqual(list(self.root.glob("receipt*")), [])
 
     def test_lost_middle_response_stops_then_resumes_remaining_agent(self):
         review = self.preview_hash()

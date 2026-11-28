@@ -26,6 +26,12 @@ idle. The role count must equal `N`. Without `--roles`, the default is the exist
 `docs-heavy`. Role profiles never change the explicitly selected native agent type
 or move a slot to another pane.
 
+Native agent types are `claude`, `codex` and `antigravity`. For example,
+`--target '2:GreenHill:antigravity:%43'` selects an existing Antigravity pane.
+The CLI also accepts `agy` in that field, then records the canonical
+`antigravity` type in the generated batch and delivery commands. Saved JSON
+manifests require the canonical type.
+
 Conflicting or unscoped work remains deferred. Only assigned slots produce
 packets; `idle_targets` explains unused panes by name and stable ID. When no
 independent work is available, the command returns `status: "no_work"` and exit
@@ -56,8 +62,9 @@ acfs swarm assign --roles implementation,documentation \
   --scopes-file scopes.json --json > assignments.json
 ```
 
-Read the assigned slots and bind each one to an existing native Claude or Codex
-pane. Use the actual registered Agent Mail identities, not the example names:
+Read the assigned slots and bind each one to an existing native Claude, Codex or
+Antigravity pane. Use the actual registered Agent Mail identities, not the example
+names:
 
 ```bash
 acfs swarm packet --prepare-batch ./handoff \

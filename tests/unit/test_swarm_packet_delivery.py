@@ -18,6 +18,7 @@ name = pathlib.Path(sys.argv[0]).name
 args = sys.argv[1:]
 root = pathlib.Path(os.environ["FIXTURE_ROOT"])
 mode = os.environ.get("FIXTURE_MODE", "ok")
+agent_type = os.environ.get("FIXTURE_AGENT_TYPE", "claude")
 with (root / "calls.jsonl").open("a") as f:
     f.write(json.dumps([name, args]) + "\n")
 if name == "br":
@@ -31,7 +32,8 @@ if name == "br":
 if name == "tmux":
     assert args[:5] == ["display-message", "-p", "-t", "%42", "#{session_name}\t#{pane_id}\t#{pane_current_path}\t#{pane_dead}\t#{pane_current_command}"], args
     cwd = str(root / "repo") if mode != "wrong-repo" else str(root)
-    print("project\t%42\t" + cwd + "\t0\t" + ("bash" if mode == "stale-title" else "claude"))
+    command = os.environ.get("FIXTURE_NATIVE_COMMAND", "agy-real" if agent_type == "antigravity" else agent_type)
+    print("project\t%42\t" + cwd + "\t0\t" + ("bash" if mode == "stale-title" else command))
     sys.exit(0)
 assert name == "ntm"
 if args[0].startswith("--robot-send-receipt="):
@@ -44,7 +46,7 @@ if args[0].startswith("--robot-send-receipt="):
     print(json.dumps({"success": True, "session": "project", "operation": recorded["operation"], "outcome": recorded}))
     sys.exit(0)
 assert "--robot-send=project" in args, args
-assert "--panes=%42" in args and "--type=claude" in args and "--msg-file=-" in args, args
+assert "--panes=%42" in args and "--type=" + agent_type in args and "--msg-file=-" in args, args
 assert "--robot-format=json" in args and "--no-cass" in args and "--with-memory=false" in args, args
 payload = sys.stdin.buffer.read()
 assert payload == (root / "expected-prompt").read_bytes()
@@ -159,6 +161,40 @@ class DeliveryTests(unittest.TestCase):
         self.assertFalse(report["sends_prompt"])
         self.assertEqual(self.send_count(), 1)
         self.assertEqual(self.receipt.read_bytes(), saved)
+
+    def test_antigravity_alias_delivers_and_reconciles_with_canonical_receipt(self):
+        self.env["FIXTURE_AGENT_TYPE"] = "antigravity"
+        code, report = self.invoke(extra=("--agent-type", "agy"))
+        self.assertEqual((code, report["status"]), (0, "preview"), report)
+        self.assertEqual(report["request"]["agent_type"], "antigravity")
+        self.assertIn("--type=antigravity", report["ntm_argv"])
+        self.assertEqual(self.calls(), [])
+        code, report = self.invoke(send=True, extra=("--agent-type", "agy"))
+        self.assertEqual((code, report["status"]), (0, "submitted"), report)
+        self.assertEqual(json.loads(self.receipt.read_text())["request"]["agent_type"], "antigravity")
+        saved = self.receipt.read_bytes()
+        before = len(self.calls())
+        code, report = self.invoke(send=True, extra=("--agent-type", "antigravity"))
+        self.assertEqual((code, report["status"]), (0, "submitted"), report)
+        self.assertTrue(report["reconciled_only"])
+        self.assertFalse(report["sends_prompt"])
+        self.assertEqual(self.calls()[before:], [["ntm", ["--robot-send-receipt=work-one", "--robot-format=json"]]])
+        self.assertEqual(self.send_count(), 1)
+        self.assertEqual(self.receipt.read_bytes(), saved)
+
+    def test_antigravity_delivery_accepts_native_agy_but_not_wrappers_or_other_agents(self):
+        self.env["FIXTURE_AGENT_TYPE"] = "antigravity"
+        for command in ("python3", "node", "bash", "codex", "antigravity", "agy-locked"):
+            with self.subTest(command=command):
+                self.env["FIXTURE_NATIVE_COMMAND"] = command
+                code, report = self.invoke(send=True, extra=("--agent-type", "antigravity"))
+                self.assertEqual(code, 2, report)
+                self.assertFalse(self.receipt.exists())
+                self.assertEqual(self.send_count(), 0)
+        self.env["FIXTURE_NATIVE_COMMAND"] = "agy"
+        code, report = self.invoke(send=True, extra=("--agent-type", "antigravity"))
+        self.assertEqual((code, report["status"]), (0, "submitted"), report)
+        self.assertEqual(self.send_count(), 1)
 
     def test_lost_response_reconciles_recorded_submission(self):
         code, report = self.invoke(send=True, mode="lost-response")

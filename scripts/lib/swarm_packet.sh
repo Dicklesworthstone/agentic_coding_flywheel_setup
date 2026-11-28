@@ -1047,6 +1047,8 @@ LIMIT = 1024 * 1024
 SCHEMA = "acfs.packet-delivery.v1"
 BATCH_SCHEMA = "acfs.packet-delivery-batch.v1"
 MAX_DELIVERIES = 32
+AGENT_TYPES = ("claude", "codex", "antigravity")
+NATIVE_AGENTS = {"claude": "claude", "codex": "codex", "agy": "antigravity", "agy-real": "antigravity"}
 RUNTIME = Path(sys.argv.pop(1)).resolve(strict=True)
 
 
@@ -1146,7 +1148,8 @@ def target_check(tmux, request):
         path = Path(cwd).resolve(strict=True)
         root = Path(request["repo"])
         require(code == 0 and session == request["session"] and pane == request["pane"]
-                and dead == "0" and command == request["agent_type"] and (path == root or root in path.parents),
+                and dead == "0" and NATIVE_AGENTS.get(command) == request["agent_type"]
+                and (path == root or root in path.parents),
                 "Target pane is not the requested native agent in this session/repository.")
     except (ValueError, UnicodeError):
         raise DeliveryError("Unable to verify the target pane.") from None
@@ -1194,12 +1197,15 @@ def single_arguments(arguments=None):
     parser.add_argument("--repo", default=os.getcwd())
     parser.add_argument("--session", required=True)
     parser.add_argument("--pane", required=True, help="Stable tmux pane ID, e.g. %%42 (not a pane index)")
-    parser.add_argument("--agent-type", choices=("claude", "codex"), required=True)
+    parser.add_argument("--agent-type", choices=(*AGENT_TYPES, "agy"), required=True)
     parser.add_argument("--operation-id", required=True)
     parser.add_argument("--receipt", required=True, help="New private intent file; reuse to reconcile without resending")
     parser.add_argument("--expect-sha256", help="Packet file hash from preview; required with --send")
     parser.add_argument("--send", action="store_true")
-    return parser.parse_args(arguments)
+    args = parser.parse_args(arguments)
+    if args.agent_type == "agy":
+        args.agent_type = "antigravity"
+    return args
 
 
 def prepare(args):
@@ -1379,7 +1385,7 @@ def batch_main(arguments):
         require(isinstance(item, dict) and set(item) == keys
                 and all(isinstance(value, str) and value and "\0" not in value for value in item.values()),
                 "Each delivery must provide exactly packet, repo, session, pane, agent_type, operation_id and receipt strings.")
-        require(item["agent_type"] in ("claude", "codex"), "Unsupported delivery agent type.")
+        require(item["agent_type"] in AGENT_TYPES, "Unsupported delivery agent type.")
         values = dict(item)
         for key in ("packet", "repo", "receipt"):
             values[key] = os.path.abspath(batch_path.parent / values[key])
@@ -1499,11 +1505,13 @@ def preparation_targets(values, items=None):
     targets, panes, names = {}, set(), set()
     for value in values:
         parts = value.split(":")
-        require(len(parts) == 4, "Use --target SLOT:AGENT_NAME:claude|codex:%PANE.")
+        require(len(parts) == 4, "Use --target SLOT:AGENT_NAME:claude|codex|antigravity:%PANE.")
         slot, name, agent_type, pane = parts
+        if agent_type == "agy":
+            agent_type = "antigravity"
         require(re.fullmatch(r"[0-9]{1,3}", slot) and 1 <= int(slot) <= 100
                 and re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]{0,63}", name)
-                and agent_type in ("claude", "codex") and re.fullmatch(r"%[0-9]{1,10}", pane),
+                and agent_type in AGENT_TYPES and re.fullmatch(r"%[0-9]{1,10}", pane),
                 "Invalid target slot, agent name, native agent type or stable pane ID.")
         slot, pane = int(slot), "%" + str(int(pane[1:]))
         require(slot not in targets and pane not in panes and name not in names,
@@ -1619,7 +1627,8 @@ def preparation_main(arguments):
     parser.add_argument("--triage-file", help="Saved bv triage JSON for automatic selection; {} disables enrichment")
     parser.add_argument("--repo", required=True)
     parser.add_argument("--session", required=True)
-    parser.add_argument("--target", action="append", required=True, help="SLOT:AGENT_NAME:claude|codex:%%PANE")
+    parser.add_argument("--target", action="append", required=True,
+                        help="SLOT:AGENT_NAME:claude|codex|antigravity:%%PANE (agy is an alias)")
     parser.add_argument("--beads-file", help="Saved full Beads objects; otherwise read br show for each assignment")
     parser.add_argument("--no-live-context", action="store_true", help="Do not query CM or CASS during preparation")
     args = parser.parse_args(arguments)
