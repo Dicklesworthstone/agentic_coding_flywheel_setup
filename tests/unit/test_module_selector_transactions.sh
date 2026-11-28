@@ -121,6 +121,42 @@ test_custom_defaults_accept_family_specific_members() {
     ! acfs_resolve_selection >/dev/null 2>&1
 }
 
+test_custom_resumes_checkpoint_and_preserves_requested_roots() {
+    fixture || return 1
+    ACFS_STATE_SELECTION_MODE=scoped
+    ACFS_STATE_SELECTED_MODULES=(base.core cloud.deploy tools.one)
+    ACFS_STATE_REQUESTED_MODULES=(cloud.deploy)
+    _acfs_interactive_module_selector_on_tty <<< $'7\ndone\n1' >/dev/null || return 1
+    expect_plan 'base.core tools.one cloud.deploy' || return 1
+    [[ "${ONLY_MODULES[*]}" == cloud.deploy && "${ONLY_PHASES[*]}" == '1 5'
+        && "${NO_DEPS}" == false && "${ACFS_SAVED_SELECTION_ACTIVE}" == false ]] || return 1
+    acfs_toggle_custom_module agents.alpha >/dev/null || return 1
+    expect_plan 'base.core tools.one lang.runtime agents.alpha cloud.deploy' || return 1
+
+    fixture || return 1
+    ONLY_MODULES=(tools.two)
+    _acfs_interactive_module_selector_on_tty <<< $'7\ndone\n1' >/dev/null || return 1
+    expect_plan tools.two || return 1
+    fixture || return 1
+    _acfs_interactive_module_selector_on_tty <<< $'1\n3\ndone\n1' >/dev/null || return 1
+    expect_plan 'base.core lang.runtime agents.alpha stack.workflow'
+}
+
+test_custom_replays_checkpoint_with_omitted_dependencies() {
+    fixture || return 1
+    ACFS_STATE_SELECTION_MODE=scoped
+    ACFS_STATE_SELECTED_MODULES=(cloud.deploy)
+    ACFS_STATE_REQUESTED_MODULES=(cloud.deploy)
+    _acfs_interactive_module_selector_on_tty <<< $'7\ndone\n1' >/dev/null 2>&1 || return 1
+    expect_plan cloud.deploy || return 1
+    [[ "$NO_DEPS" == true && "$(acfs_format_reproducible_cli_command)" == *--no-deps* ]] || return 1
+
+    fixture || return 1
+    _acfs_interactive_module_selector_on_tty <<< $'7\ndone\n2\n5\n1' >/dev/null 2>&1 || return 1
+    [[ "$NO_DEPS" == false ]] || return 1
+    expect_plan 'base.core cloud.deploy'
+}
+
 test_disable_prerequisite_cascades() {
     fixture || return 1
     acfs_prepare_custom_selection || return 1
@@ -385,6 +421,8 @@ failed=0
 for test in \
     test_customize_preserves_selected_profile_roots \
     test_custom_defaults_accept_family_specific_members \
+    test_custom_resumes_checkpoint_and_preserves_requested_roots \
+    test_custom_replays_checkpoint_with_omitted_dependencies \
     test_disable_prerequisite_cascades \
     test_enable_restores_transitive_prerequisites \
     test_repeated_edits_use_resolved_state \

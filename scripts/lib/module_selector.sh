@@ -421,6 +421,16 @@ acfs_interactive_custom_module_toggles() {
 }
 
 acfs_prepare_custom_selection() {
+    # A first visit to Custom edits the current installation. Choosing a named
+    # profile or supplying explicit selector roots intentionally replaces it.
+    local saved_seed=false
+    if [[ "${ACFS_STATE_SELECTION_MODE:-legacy}" == scoped && -z "${ACFS_SELECTED_PROFILE:-}"
+        && ${#ONLY_MODULES[@]} -eq 0 && ${#ONLY_PHASES[@]} -eq 0 ]]; then
+        saved_seed=true
+        local ACFS_SAVED_SELECTION_ACTIVE=true
+        local -a ACFS_SAVED_SELECTION_MODULES=("${ACFS_STATE_SELECTED_MODULES[@]}")
+        local -a ACFS_SAVED_REQUESTED_MODULES=("${ACFS_STATE_REQUESTED_MODULES[@]}")
+    fi
     acfs_validate_interactive_plan || return 1
     # Preserve native module and phase roots. Turning the resolved closure
     # into --only flags makes optional phase members mandatory, and can reject
@@ -428,16 +438,23 @@ acfs_prepare_custom_selection() {
     local mod="" phase=""
     local -A seen_phases=()
     if [[ ${#ONLY_MODULES[@]} -eq 0 && ${#ONLY_PHASES[@]} -eq 0 ]]; then
-        # Materialize defaults as phase roots with the exact exclusions below
-        # so adding the first explicit module doesn't discard the defaults.
+        # Materialize implicit roots as phases with the exact exclusions below
+        # so adding the first explicit module doesn't discard the prior scope.
         for mod in "${ACFS_EFFECTIVE_PLAN[@]}"; do
-            [[ "${ACFS_PLAN_REASON[$mod]}" == default ]] || continue
+            case "${ACFS_PLAN_REASON[$mod]}" in
+                'explicitly requested') ONLY_MODULES+=("$mod"); continue ;;
+                default|'saved installation') ;;
+                *) continue ;;
+            esac
             phase="${ACFS_MODULE_PHASE[$mod]}"
             if [[ -z "${seen_phases[$phase]:-}" ]]; then
                 ONLY_PHASES+=("$phase")
                 seen_phases["$phase"]=1
             fi
         done
+    fi
+    if [[ "$saved_seed" == true && "${ACFS_PLAN_OMITS_SAVED_DEPENDENCIES:-false}" == true ]]; then
+        NO_DEPS=true
     fi
     SKIP_MODULES=()
     for mod in "${ACFS_MODULES_IN_ORDER[@]}"; do
@@ -485,6 +502,7 @@ acfs_interactive_module_selector() {
 
 _acfs_interactive_module_selector_on_tty() {
     local selector_entry_mode="${MODE:-vibe}"
+    local selector_entry_no_deps="${NO_DEPS:-false}"
     case "$selector_entry_mode" in
         vibe|safe) ;;
         *)
@@ -595,6 +613,7 @@ _acfs_interactive_module_selector_on_tty() {
                     # Abandon the reviewed profile's mode, preserving the
                     # saved or CLI mode that was active before this menu.
                     MODE="$selector_entry_mode"
+                    NO_DEPS="$selector_entry_no_deps"
                     break
                     ;;
                 3)
