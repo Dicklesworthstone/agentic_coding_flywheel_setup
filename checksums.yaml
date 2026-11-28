@@ -1,4 +1,4 @@
-# checksums.yaml - Auto-generated 2026-11-28T19:20:19+00:00
+# checksums.yaml - Auto-generated 2026-11-28T14:22:33-05:00
 # Run: ./scripts/lib/security.sh --update-checksums
 
 installers:
@@ -15,7 +15,7 @@ installers:
     sha256: "9d0dd065785413be72c591a07ab5854b9330f77016d22787a06cdd779b4556d1"
 
   atuin:
-    url: "https://github.com/atuinsh/atuin/releases/latest/download/atuin-installer.sh"
+    url: "https://github.com/atuinsh/atuin/releases/download/v18.25.1/atuin-installer.sh"
     sha256: "6dd0e64254caf4e6d841a13a1e7c2b2dd9b61315fcf8f6e96777fcd376824d1f"
 
   br:
@@ -27,7 +27,7 @@ installers:
     sha256: "e69a1a57c24f0ac001b9bc212599c6822d1262f23eb9712faad4292500adac96"
 
   bun:
-    url: "https://bun.sh/install"
+    url: "https://raw.githubusercontent.com/oven-sh/bun/e550f2c36a8946a989dd2a5ea6ed5b4f2e204952/src/runtime/cli/install.sh"
     sha256: "04882bf41679d49d9af108657a1e5515bf04fdf2940d12c0d0b1e5d79dc53be8"
 
   bv:
@@ -88,7 +88,7 @@ installers:
 
   grok:
     url: "https://x.ai/cli/install.sh"
-    sha256: "bdd23859b10bd0c1492ffc3443e8413b73a9b09966d48d4d3fa32121043956fc"
+    sha256: "a7916e6d5cc606564dd589037043b4c6cbb58f3b54c3b9865af9e0aed2a5bc77"
 
   jfp:
     url: "https://jeffreysprompts.com/install-cli.sh"
@@ -115,15 +115,15 @@ installers:
     sha256: "abdb525ee9f5b48b34d8ed9fc67c6013fb0f659712e401ecd88ab989b3af8f53"
 
   ohmyzsh:
-    url: "https://install.ohmyz.sh/"
+    url: "https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/f5d571c66d43c47e4e3b47df2fcd0b07c20f0c5a/tools/install.sh"
     sha256: "3f9f1b6269deddc51cdcab2a689f54821e6e62c24401f970de4bfafad328b2ef"
 
   omp:
-    url: "https://omp.sh/install.sh"
-    sha256: "9d8aea7105ab30b46f048c3ba9216ae9f92375491b883e510059069dbf968a5f"
+    url: "https://raw.githubusercontent.com/can1357/oh-my-pi/32731e147ec44eac28f8a1314a64273d30424696/scripts/install.sh"
+    sha256: "1e3ca2e13ec43754bda29bc757cd184628cff099031bb8976da87fb88df0c8c1"
 
   opencode:
-    url: "https://opencode.ai/install"
+    url: "https://raw.githubusercontent.com/anomalyco/opencode/3be039593a9a2cbe44f9578e37ac2bd789768262/install"
     sha256: "a2dd59522b9a091b6cdb2e4870c0f2135f7da09807cd5a7e04222d4316925b72"
 
   pcr:
@@ -155,7 +155,7 @@ installers:
     sha256: "e42b0e0f521f2da719058d692b97bb46a4344c5abbd4d09f8c25c77d8003b305"
 
   rust:
-    url: "https://sh.rustup.rs"
+    url: "https://raw.githubusercontent.com/rust-lang/rustup/1.29.3/rustup-init.sh"
     sha256: "d890e2fef6fa991b19cde2e608199bc1dca4e37f41f884edf8849ff693048de6"
 
   s2p:
@@ -191,5 +191,5 @@ installers:
     sha256: "43bda44b4fb9533a613601d24d2395f1d5bf1524a587af5b65bdccae5f32c0ab"
 
   zoxide:
-    url: "https://raw.githubusercontent.com/ajeetdsouza/zoxide/main/install.sh"
+    url: "https://raw.githubusercontent.com/ajeetdsouza/zoxide/ce469159012efac2c4e005c6023e7f730ba65047/install.sh"
     sha256: "0c25aed6cce9d56ee0596c9a5df8cbe99ffd0f7a7054de0262234dd268b61404"

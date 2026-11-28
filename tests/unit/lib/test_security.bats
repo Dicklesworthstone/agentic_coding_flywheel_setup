@@ -858,3 +858,30 @@ use_head_refusing_first_write() {
     assert_equal "$(cat "$staged")" "echo verified installer"
     [[ ! -w "$staged" || "$(id -u)" == 0 ]] || fail "staged installer is writable"
 }
+
+@test "third-party installers are pinned to URLs whose bytes never change" {
+    # A vendor's moving URL (bun.sh/install, .../releases/latest/...) serves new
+    # bytes whenever upstream edits the script. That fails the pin closed and
+    # stops fresh installs until someone reviews the change, as uv, atuin,
+    # ohmyzsh, rust, omp and opencode did between July and November 2026.
+    local -A pinned_urls=() pinned_hashes=()
+    local tool="" url="" problems=()
+    acfs_load_checksums_strict "$PROJECT_ROOT/checksums.yaml" pinned_urls pinned_hashes
+
+    for tool in "${!KNOWN_INSTALLERS[@]}"; do
+        url="${KNOWN_INSTALLERS[$tool]}"
+        # load_checksums replaces KNOWN_INSTALLERS with these URLs at install time.
+        [[ "${pinned_urls[$tool]:-}" == "$url" ]] \
+            || problems+=("$tool: checksums.yaml has '${pinned_urls[$tool]:-}', security.sh has '$url'")
+        # First-party installers are republished by the checksum monitor.
+        [[ "$url" == https://raw.githubusercontent.com/Dicklesworthstone/* ]] && continue
+        # No immutable installer URL exists for these, or it is first-party.
+        case "$tool" in antigravity|claude|grok|jfp) continue ;; esac
+        if [[ "$url" =~ /(latest|main|master|HEAD)/ || "$url" == *refs/heads* ]] \
+            || ! [[ "$url" =~ /[0-9a-f]{40}/ || "$url" =~ /v?[0-9]+\.[0-9]+(\.[0-9]+)?/ ]]; then
+            problems+=("$tool: '$url' is not pinned to a release tag or commit")
+        fi
+    done
+
+    (( ${#problems[@]} == 0 )) || fail "$(printf '%s\n' "${problems[@]}")"
+}

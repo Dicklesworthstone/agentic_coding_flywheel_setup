@@ -129,8 +129,8 @@ caam|caam|--version|verified_installer|https://github.com/Dicklesworthstone/codi
 dcg|dcg|--version|verified_installer|https://github.com/Dicklesworthstone/destructive_command_guard|dcg|
 slb|slb|--version|verified_installer|https://github.com/Dicklesworthstone/simultaneous_launch_button|slb|
 ru|ru|--version|verified_installer|https://github.com/Dicklesworthstone/repo_updater|ru|
-bun|bun|--version|verified_installer|https://bun.sh/install|bun|
-rust|cargo|--version|verified_installer|https://sh.rustup.rs|rust|
+bun|bun|--version|verified_installer|https://raw.githubusercontent.com/oven-sh/bun/e550f2c36a8946a989dd2a5ea6ed5b4f2e204952/src/runtime/cli/install.sh|bun|
+rust|cargo|--version|verified_installer|https://raw.githubusercontent.com/rust-lang/rustup/1.29.3/rustup-init.sh|rust|
 go|go|version|apt|Ubuntu golang-go package||
 claude|claude|--version|verified_installer|https://claude.ai/install.sh|claude|
 codex|codex|--version|bun_global|@openai/codex||

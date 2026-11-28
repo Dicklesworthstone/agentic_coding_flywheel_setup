@@ -923,20 +923,27 @@ fi
 # Format: URL|SHA256 (computed from the install script content)
 # These are reference checksums - actual scripts may change
 declare -gA KNOWN_INSTALLERS=(
+    # Third-party installers are pinned to a release tag or commit, so the
+    # bytes behind each URL never change. The vendors' own URLs (bun.sh/install,
+    # sh.rustup.rs, install.ohmyz.sh, astral.sh/uv/install.sh, .../latest/...)
+    # serve new bytes whenever upstream edits the script, and every such edit
+    # failed the pin closed, stopping fresh installs, until someone reviewed it.
+    # To upgrade one, change its version or commit here, then regenerate and
+    # review checksums.yaml (README: "Security Verification").
+    # antigravity, claude and grok publish no immutable installer URL; jfp is
+    # first-party, like the Dicklesworthstone entries the monitor republishes.
     [antigravity]="https://antigravity.google/cli/install.sh"
-    [bun]="https://bun.sh/install"
+    [bun]="https://raw.githubusercontent.com/oven-sh/bun/e550f2c36a8946a989dd2a5ea6ed5b4f2e204952/src/runtime/cli/install.sh"
     [claude]="https://claude.ai/install.sh"
-    # Versioned: astral.sh/uv/install.sh changes with every uv release, which
-    # broke the pin (and every fresh install) until the next review.
     [uv]="https://astral.sh/uv/0.13.9/install.sh"
-    [rust]="https://sh.rustup.rs"
+    [rust]="https://raw.githubusercontent.com/rust-lang/rustup/1.29.3/rustup-init.sh"
     [nvm]="https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.1/install.sh"
-    [ohmyzsh]="https://install.ohmyz.sh/"
-    [omp]="https://omp.sh/install.sh"
-    [opencode]="https://opencode.ai/install"
+    [ohmyzsh]="https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/f5d571c66d43c47e4e3b47df2fcd0b07c20f0c5a/tools/install.sh"
+    [omp]="https://raw.githubusercontent.com/can1357/oh-my-pi/32731e147ec44eac28f8a1314a64273d30424696/scripts/install.sh"
+    [opencode]="https://raw.githubusercontent.com/anomalyco/opencode/3be039593a9a2cbe44f9578e37ac2bd789768262/install"
     [grok]="https://x.ai/cli/install.sh"
-    [zoxide]="https://raw.githubusercontent.com/ajeetdsouza/zoxide/main/install.sh"
-    [atuin]="https://github.com/atuinsh/atuin/releases/latest/download/atuin-installer.sh"
+    [zoxide]="https://raw.githubusercontent.com/ajeetdsouza/zoxide/ce469159012efac2c4e005c6023e7f730ba65047/install.sh"
+    [atuin]="https://github.com/atuinsh/atuin/releases/download/v18.25.1/atuin-installer.sh"
     [ntm]="https://raw.githubusercontent.com/Dicklesworthstone/ntm/main/install.sh"
     [mcp_agent_mail]="https://raw.githubusercontent.com/Dicklesworthstone/mcp_agent_mail_rust/refs/heads/main/install.sh"
     [ubs]="https://raw.githubusercontent.com/Dicklesworthstone/ultimate_bug_scanner/main/install.sh"

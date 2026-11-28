@@ -391,13 +391,13 @@ The `checksums.yaml` file contains SHA256 hashes for all upstream installer scri
 ```yaml
 # checksums.yaml
 installers:
-  bun:
-    url: "https://bun.sh/install"
-    sha256: "a1b2c3d4..."
-
   rust:
-    url: "https://sh.rustup.rs"
-    sha256: "e5f6a7b8..."
+    url: "https://raw.githubusercontent.com/rust-lang/rustup/1.29.3/rustup-init.sh"
+    sha256: "d890e2fe..."
+
+  uv:
+    url: "https://astral.sh/uv/0.13.9/install.sh"
+    sha256: "ccc88811..."
 ```
 
 The security library (`scripts/lib/security.sh`) provides:
@@ -426,13 +426,20 @@ installation before uv can download release archives, and asks you to repair
 or install `coreutils`. This applies to both
 the legacy and generated installers and preserves the installer's stdin.
 
-uv's installer is pinned by version (`https://astral.sh/uv/<version>/install.sh`).
-The unversioned URL serves new bytes with every uv release, so its pin used to
-fail closed, stopping fresh installs at uv, until someone reviewed the new
-installer. To move to a newer uv, change the version in `KNOWN_INSTALLERS` in
-`scripts/lib/security.sh`, then regenerate and review `checksums.yaml` as shown
-below. Installed systems still get new uv releases through `uv self update`
-during `acfs update`.
+Third-party installers are fetched from URLs whose bytes never change: a
+release tag (uv, rustup, nvm, Atuin) or a commit (Bun, Oh My Zsh, zoxide,
+OpenCode, omp). The vendors' own URLs (`bun.sh/install`, `sh.rustup.rs`,
+`install.ohmyz.sh`, `astral.sh/uv/install.sh`, `.../releases/latest/...`) serve
+new bytes whenever upstream edits the script, and between July and November
+2026 every such edit failed its pin closed and stopped fresh installs until
+someone reviewed it (uv's pin alone changed 27 times). Antigravity, Claude Code
+and Grok publish no immutable installer URL, so their pins still need a review
+when upstream changes them. To move to a newer version, change the tag or
+commit in `KNOWN_INSTALLERS` in `scripts/lib/security.sh`, then regenerate and
+review `checksums.yaml` as shown below; `tests/unit/lib/test_security.bats`
+fails if a third-party entry goes back to a moving URL. Installed systems
+still get new releases through each tool's own updater (`uv self update`,
+`rustup update`, `bun upgrade`, ...) during `acfs update`.
 
 ### When Checksums Fail
 

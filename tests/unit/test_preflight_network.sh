@@ -439,7 +439,8 @@ test_installer_urls_checked() {
     harness_section "Test: Installer URLs are checked"
 
     # Parse the preflight.sh script to verify expected URLs
-    local expected_patterns=("bun.sh" "astral.sh" "rustup.rs" "githubusercontent.com")
+    # Bun and rustup are fetched from pinned commits/tags on GitHub, not bun.sh/sh.rustup.rs.
+    local expected_patterns=("oven-sh/bun/" "astral.sh" "rust-lang/rustup/" "githubusercontent.com")
 
     for pattern in "${expected_patterns[@]}"; do
         if grep -q "$pattern" "$REPO_ROOT/scripts/preflight.sh"; then
