@@ -5382,6 +5382,8 @@ EOF
 
     for case_args in "export $session_file --output $out --help" "export $session_file -h" \
         "recent --help" "recent --workspace $TEST_HOME -h" "list --json --help" \
+        "export /remote/missing.jsonl --source-id workstation --conversation-id 42 --cass-db $TEST_HOME/archive.db --output $out --help" \
+        "recent --cass-db $TEST_HOME/archive.db --cass-data-dir $TEST_HOME/archive --help" \
         "import $session_file --dry-run --help" "show abc --help"; do
         # shellcheck disable=SC2086 # split the case into words on purpose
         if ! output="$(HOME="$TEST_HOME" PATH="$fake_bin:$PATH" bash "$DOCTOR_SH" session $case_args 2>&1)"; then
@@ -5397,6 +5399,14 @@ EOF
         failures+=" recent-bogus-accepted"
     fi
     [[ ! -e "$marker" ]] || failures+=" recent-bogus-exported"
+
+    for case_args in "recent --cass-db" "recent --cass-data-dir --format json"; do
+        # shellcheck disable=SC2086 # split the case into words on purpose
+        if output="$(HOME="$TEST_HOME" PATH="$fake_bin:$PATH" bash "$DOCTOR_SH" session $case_args 2>&1)"; then
+            failures+=" missing-archive-path-accepted<$case_args>"
+        fi
+    done
+    [[ ! -e "$marker" ]] || failures+=" missing-archive-path-exported"
 
     if [[ -z "$failures" ]]; then
         harness_pass "acfs session <cmd> ... --help prints usage and never exports (#484)"
@@ -13578,6 +13588,14 @@ main() {
         HARNESS_ARTIFACT_DIR="$ACFS_STATUS_PROTOCOL_TEST_ARTIFACTS_DIR"
     fi
     harness_init "ACFS Changelog/Export/Status Tests"
+
+    if [[ "${1:-}" == "--session-dispatch-only" ]]; then
+        harness_section "Session command dispatch"
+        test_doctor_subcommand_help_flags_exit_zero
+        test_doctor_session_help_anywhere_never_exports
+        harness_summary
+        return
+    fi
 
     if [[ "${1:-}" == "--credential-vault-only" ]]; then
         harness_section "Vault credential metadata integration"

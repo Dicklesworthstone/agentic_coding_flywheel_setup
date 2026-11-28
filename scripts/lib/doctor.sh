@@ -1411,7 +1411,9 @@ print_session_help() {
     echo "Commands:"
     echo "  list [--json] [--days N] [--agent NAME] [--limit N]"
     echo "  export <session_path> [--format json|markdown] [--no-sanitize] [--output FILE]"
-    echo "  recent [--workspace PATH] [--format json|markdown]"
+    echo "    Archive identity: --source-id ID --conversation-id ID [--agent NAME]"
+    echo "    Archive location: [--cass-db FILE] [--cass-data-dir DIR]"
+    echo "  recent [--workspace PATH] [--format json|markdown] [--cass-db FILE] [--cass-data-dir DIR]"
     echo "  import <file.json> [--dry-run]"
     echo "  convert <native_session_file> --from <claude-code|codex|gemini> --to <claude-code|codex|gemini> [--workspace PATH] [--session-id ID] [--dry-run]"
     echo "  show <id> [--format json|markdown|summary]"
@@ -1420,6 +1422,7 @@ print_session_help() {
     echo "Examples:"
     echo "  acfs session list --days 7"
     echo "  acfs session export ~/.codex/sessions/.../abc.jsonl --output session.json"
+    echo "  acfs session export /remote/session.jsonl --source-id workstation --conversation-id 42 --output session.json"
     echo "  acfs session convert ~/.codex/sessions/.../abc.jsonl --from codex --to claude-code --workspace /data/projects/foo"
     echo "  acfs session recent --workspace /data/projects/foo"
     echo "  acfs session import session.json --dry-run"
@@ -1429,6 +1432,7 @@ acfs_session_recent() {
     local workspace
     workspace="$(pwd)"
     local format="json"
+    local -a archive_options=()
 
     while [[ $# -gt 0 ]]; do
         case "$1" in
@@ -1448,15 +1452,23 @@ acfs_session_recent() {
                 format="$2"
                 shift 2
                 ;;
+            --cass-db|--cass-data-dir)
+                if [[ -z "${2:-}" || "$2" == -* ]]; then
+                    echo "Error: $1 requires a path" >&2
+                    return 1
+                fi
+                archive_options+=("$1" "$2")
+                shift 2
+                ;;
             *)
                 echo "Error: unexpected argument for 'acfs session recent': $1" >&2
-                echo "Usage: acfs session recent [--workspace PATH] [--format json|markdown]" >&2
+                echo "Usage: acfs session recent [--workspace PATH] [--format json|markdown] [--cass-db FILE] [--cass-data-dir DIR]" >&2
                 return 1
                 ;;
         esac
     done
 
-    export_recent_session "$workspace" "$format"
+    export_recent_session "$workspace" "$format" "${archive_options[@]}"
 }
 
 acfs_session_main() {

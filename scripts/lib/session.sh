@@ -66,6 +66,8 @@
 #   cass stats --json              # Session counts by agent/workspace
 #   cass search "query" --json     # Full-text search with JSON output
 #   cass export <path> --format json  # Export session to JSON array
+#   cass sessions --workspace DIR --json  # Canonical session enumeration
+#   cass serve --db DB --data-dir DIR --transcript JSON  # Exact archive read
 #   cass status --json             # Health check with index freshness
 #   cass capabilities --json       # Feature/connector discovery
 #
@@ -87,11 +89,12 @@
 #     }
 #   }
 #
-# Limitations (see bead eli):
-#   - No direct "list sessions" CLI - use `cass search "*" --limit 100`
-#   - CASS indexes JSONL files from agent data dirs, not a sessions table
-#   - Export requires knowing the session file path
-#   - Use stats/search to discover sessions, then export specific ones
+# Export modes:
+#   - Legacy local-file export uses the provider's native JSON format.
+#   - Canonical export requires source_path, source_id and conversation_id.
+#   - Canonical paths identify archive records; no provider file is opened.
+#   - Transcript pages preserve bodies/roles, not a restorable full archive.
+#   - Pages are separate read transactions, not one immutable snapshot.
 #
 # Session File Locations:
 #   Claude Code: ~/.claude/projects/<project>/agent-*.jsonl
@@ -818,11 +821,342 @@ list_sessions() {
     fi
 }
 
+# Read CASS's canonical archive without opening a provider history file.
+# Python's standard library keeps paging, UTF-8 offsets, subprocess deadlines,
+# and pipe byte limits independent of the caller's shell settings. CASS page
+# transactions are independent; exported provenance never claims a snapshot.
+acfs_session_cass_archive() {
+    local python_bin="" cass_bin=""
+    python_bin="$(acfs_session_system_binary_path python3 2>/dev/null || true)"
+    cass_bin="$(type -P cass 2>/dev/null || true)"
+    if [[ -z "$python_bin" || -z "$cass_bin" ]]; then
+        log_error "Canonical session export requires python3 and a CASS executable"
+        return 1
+    fi
+    "$python_bin" -I - "$cass_bin" "$@" <<'PY'
+import datetime
+import hashlib
+import json
+import os
+import re
+import selectors
+import signal
+import subprocess
+import sys
+import time
+
+CASS, MODE, *ARGS = sys.argv[1:]
+MAX_CONTENT = 32 * 1024 * 1024
+MAX_PAGES = 1024
+MAX_INTEGER = 9007199254740991  # Preserve integers through the jq import pipeline.
+deadline = time.monotonic() + 120
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def integer(value, minimum=0, maximum=MAX_INTEGER):
+    return type(value) is int and minimum <= value <= maximum
+
+
+def text(value, label, maximum=16384):
+    require(isinstance(value, str) and value.strip() and "\0" not in value,
+            "Invalid " + label)
+    require(len(value.encode("utf-8")) <= maximum, label + " is too long")
+    return value
+
+
+def unique_object(pairs):
+    obj = {}
+    for key, value in pairs:
+        require(key not in obj, "Duplicate JSON key in CASS response")
+        obj[key] = value
+    return obj
+
+
+def invalid_constant(_value):
+    raise ValueError("Non-finite JSON number in CASS response")
+
+
+def decode(raw):
+    return json.loads(raw, object_pairs_hook=unique_object,
+                      parse_constant=invalid_constant)
+
+
+def run_cass(arguments, stdout_limit=2 * 1024 * 1024):
+    # Drain both pipes with a byte cap. communicate() alone would buffer an
+    # unbounded response before it could be rejected. Kill the process group
+    # on failure so a timed-out one-shot cannot leave a reader behind.
+    end = min(deadline, time.monotonic() + 15)
+    require(end > time.monotonic(), "CASS export exceeded its 120-second budget")
+    process = subprocess.Popen([CASS, *arguments], stdin=subprocess.DEVNULL,
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                               start_new_session=True)
+    output = {"stdout": bytearray(), "stderr": bytearray()}
+    selector = selectors.DefaultSelector()
+    selector.register(process.stdout, selectors.EVENT_READ, "stdout")
+    selector.register(process.stderr, selectors.EVENT_READ, "stderr")
+    completed = False
+    try:
+        while selector.get_map():
+            remaining = end - time.monotonic()
+            require(remaining > 0, "CASS request exceeded its time budget")
+            for key, _events in selector.select(remaining):
+                chunk = os.read(key.fd, 65536)
+                if not chunk:
+                    selector.unregister(key.fileobj)
+                    continue
+                target = output[key.data]
+                target.extend(chunk)
+                limit = stdout_limit if key.data == "stdout" else 128 * 1024
+                require(len(target) <= limit, "CASS response exceeded its byte budget")
+        remaining = end - time.monotonic()
+        require(remaining > 0, "CASS request exceeded its time budget")
+        status = process.wait(timeout=remaining)
+        require(status == 0, "CASS request failed (exit " + str(status) +
+                "); canonical export requires CASS transcript support")
+        decoded = bytes(output["stdout"]).decode("utf-8")
+        completed = True
+        return decoded
+    finally:
+        selector.close()
+        if not completed:
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        process.wait()
+        process.stdout.close()
+        process.stderr.close()
+
+
+def context(database, directory):
+    database = database or os.environ.get("CASS_DB_PATH", "")
+    if not database and "CASS_DB_PATH" not in os.environ:
+        # CASS loads the nearest .env before parsing options. Its passive path
+        # docs do not expose a DB override from that file. Refuse ambiguity
+        # instead of silently selecting a different archive; never source it.
+        parent = os.getcwd()
+        while True:
+            candidate = os.path.join(parent, ".env")
+            if os.path.exists(candidate):
+                require(os.path.isfile(candidate) and os.path.getsize(candidate) <= 65536,
+                        "Cannot inspect CASS .env defaults; supply --cass-db")
+                with open(candidate, "rb") as stream:
+                    dotenv = stream.read(65537)
+                require(len(dotenv) <= 65536 and not re.search(
+                    rb"(?m)^\s*(?:export\s+)?CASS_DB_PATH\s*=", dotenv),
+                    "CASS_DB_PATH is set in .env; export it or supply --cass-db")
+                break
+            above = os.path.dirname(parent)
+            if above == parent:
+                break
+            parent = above
+    if not database and not directory:
+        # This passive documentation command uses CASS's own platform/env
+        # defaults without status/health maintenance or opening an archive.
+        paths = run_cass(["--nowrap", "robot-docs", "paths"], 65536)
+        defaults = {}
+        for line in paths.splitlines():
+            for key, prefix in (("directory", "  data dir default: "),
+                                ("database", "  db path default: ")):
+                if line.startswith(prefix):
+                    require(key not in defaults, "Ambiguous CASS default paths")
+                    defaults[key] = line[len(prefix):]
+        require(set(defaults) == {"directory", "database"},
+                "Cannot resolve CASS defaults; supply --cass-db or --cass-data-dir")
+        database, directory = defaults["database"], defaults["directory"]
+    elif not database:
+        database = os.path.join(directory, "agent_search.db")
+    elif not directory:
+        directory = os.path.dirname(os.path.abspath(database))
+    return {"db": os.path.abspath(text(database, "CASS database path")),
+            "data_dir": os.path.abspath(text(directory, "CASS data directory"))}
+
+
+def cursor_value(value):
+    require(isinstance(value, dict) and
+            set(value) == {"message_id", "message_index", "byte_offset", "content_bytes"},
+            "Invalid CASS transcript cursor")
+    require(integer(value["message_id"], 1) and integer(value["message_index"], 1)
+            and integer(value["byte_offset"], 0, MAX_CONTENT) and
+            (value["content_bytes"] is None or
+             integer(value["content_bytes"], value["byte_offset"], MAX_CONTENT)),
+            "Invalid CASS transcript cursor coordinates")
+    return value
+
+
+def export(ctx, source_path, source_id, conversation, agent):
+    text(source_path, "source path")
+    text(source_id, "source ID")
+    require(conversation.isascii() and conversation.isdecimal(),
+            "Conversation ID must be a positive integer")
+    conversation = int(conversation)
+    require(integer(conversation, 1), "Conversation ID exceeds the exact JSON integer range")
+    agent = text(agent or "unknown", "agent label", 128)
+    if agent == "claude_code":
+        agent = "claude-code"
+    selection = {"source_path": source_path, "source_id": source_id,
+                 "conversation_id": conversation}
+    messages, seen_ids, seen_cursors = [], set(), set()
+    cursor, pending = None, None
+    content_bytes, last_index = 0, 0
+    for page_number in range(1, MAX_PAGES + 1):
+        request = {**selection, "limit": 32, "cursor": cursor}
+        response = decode(run_cass([
+            "serve", "--db", ctx["db"], "--data-dir", ctx["data_dir"],
+            "--request-timeout-ms", "10000", "--transcript",
+            json.dumps(request, ensure_ascii=True, separators=(",", ":"))]))
+        require(isinstance(response, dict) and response.get("ok") is True and
+                type(response.get("id")) is int and response["id"] == 1 and
+                "error" not in response,
+                "Invalid CASS transcript response")
+        page = response.get("result")
+        require(isinstance(page, dict), "Missing CASS transcript page")
+        require(all(page.get(key) == value for key, value in selection.items()) and
+                integer(page.get("conversation_id"), 1),
+                "CASS returned a different conversation")
+        require(page.get("content_source") == "canonical_archive" and
+                page.get("content_scope") == "message_byte_ranges" and
+                page.get("snapshot_policy") == "one_archive_read_transaction_per_page" and
+                page.get("cross_page_snapshot") is False and
+                page.get("cursor_validation") == "message_identity_and_length_only" and
+                page.get("preview_only") is False and
+                page.get("maintenance_performed") is False,
+                "Unsupported CASS transcript provenance")
+        chunks = page.get("messages")
+        require(isinstance(chunks, list) and len(chunks) <= 32 and
+                integer(page.get("count"), 0, 32) and page["count"] == len(chunks) and
+                type(page.get("limit")) is int and page["limit"] == 32,
+                "Invalid CASS transcript page size")
+        if cursor is not None:
+            require(bool(chunks) and isinstance(chunks[0], dict) and
+                    all(chunks[0].get(key) == cursor[key]
+                        for key in ("message_id", "message_index", "byte_offset")) and
+                    (cursor["content_bytes"] is None or
+                     chunks[0].get("message_content_bytes") == cursor["content_bytes"]),
+                    "CASS cursor anchor changed")
+        page_bytes = 0
+        for chunk in chunks:
+            require(isinstance(chunk, dict), "Invalid CASS transcript chunk")
+            mid, index = chunk.get("message_id"), chunk.get("message_index")
+            start, end = chunk.get("byte_offset"), chunk.get("end_byte_offset")
+            total, size = chunk.get("message_content_bytes"), chunk.get("content_bytes")
+            body, role = chunk.get("content"), chunk.get("role")
+            require(integer(mid, 1) and integer(index, 1) and
+                    integer(total, 0, MAX_CONTENT) and integer(start, 0, total) and
+                    integer(end, start, total) and integer(size, 0, 32768) and
+                    isinstance(body, str), "Invalid CASS message coordinates")
+            text(role, "message role", 128)
+            require(len(body.encode("utf-8")) == size == end - start,
+                    "Noncontiguous CASS message bytes")
+            complete = end == total
+            require(chunk.get("message_complete") is complete and
+                    chunk.get("partial_message") is (start != 0 or not complete) and
+                    (complete or size > 0), "Invalid CASS message completion")
+            if pending is None:
+                require(start == 0 and index > last_index and mid not in seen_ids,
+                        "Duplicate or out-of-order CASS message")
+                seen_ids.add(mid)
+                pending = {"message_id": mid, "message_index": index, "role": role,
+                           "total": total, "size": 0, "parts": []}
+            require((mid, index, role, total, start) ==
+                    (pending["message_id"], pending["message_index"], pending["role"],
+                     pending["total"], pending["size"]),
+                    "CASS message changed during paging")
+            pending["parts"].append(body)
+            pending["size"] = end
+            page_bytes += size
+            content_bytes += size
+            require(content_bytes <= MAX_CONTENT, "CASS transcript exceeds 32 MiB")
+            if complete:
+                messages.append({"message_id": mid, "message_index": index,
+                                 "role": role, "content": "".join(pending["parts"])})
+                last_index, pending = index, None
+        require(integer(page.get("content_bytes"), 0, 32768) and
+                page["content_bytes"] == page_bytes, "Invalid CASS page byte count")
+        finished, following = page.get("end_of_conversation"), page.get("next_cursor")
+        require(type(finished) is bool, "Invalid CASS end-of-conversation marker")
+        if finished:
+            require(following is None and pending is None,
+                    "CASS ended with an incomplete message")
+            break
+        require(bool(chunks), "CASS returned an empty continuation page")
+        following = cursor_value(following)
+        if pending is not None:
+            require(following == {"message_id": pending["message_id"],
+                                 "message_index": pending["message_index"],
+                                 "byte_offset": pending["size"],
+                                 "content_bytes": pending["total"]},
+                    "CASS continuation skips message bytes")
+        else:
+            require(following["byte_offset"] == 0 and following["content_bytes"] is None
+                    and following["message_index"] > last_index and
+                    following["message_id"] not in seen_ids,
+                    "CASS continuation repeats a completed message")
+        cursor_key = tuple(following[key] for key in
+                           ("message_id", "message_index", "byte_offset", "content_bytes"))
+        require(cursor_key not in seen_cursors, "CASS repeated a transcript cursor")
+        seen_cursors.add(cursor_key)
+        cursor = following
+    else:
+        raise ValueError("CASS transcript exceeds the 1024-page budget")
+    dialogue = [{"role": item["role"], "content": item["content"]}
+                for item in messages if item["role"] in ("user", "assistant")]
+    identity = json.dumps([ctx["db"], source_path, source_id, conversation],
+                          ensure_ascii=True, separators=(",", ":")).encode("utf-8")
+    return {
+        "schema_version": 1,
+        "exported_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        "session_id": "cass-" + hashlib.sha256(identity).hexdigest()[:32],
+        "agent": agent,
+        "summary": "Canonical CASS conversation " + str(conversation),
+        "stats": {"turns": len(dialogue), "canonical_messages": len(messages)},
+        "sanitized_transcript": dialogue,
+        "canonical_transcript": messages,
+        "source": {
+            **selection, "backend": "cass", "content_source": "canonical_archive",
+            "db_path": ctx["db"], "data_dir": ctx["data_dir"],
+            "agent_label_source": "caller" if agent != "unknown" else "unavailable",
+            "pages": page_number, "retrieved_content_bytes": content_bytes,
+            "snapshot_policy": "one_archive_read_transaction_per_page",
+            "cross_page_snapshot": False,
+            "cursor_validation": "message_identity_and_length_only",
+            "preview_only": False, "maintenance_performed": False,
+        },
+    }
+
+
+try:
+    ctx = context(ARGS[0], ARGS[1])
+    if MODE == "context":
+        result = ctx
+    elif MODE == "sessions":
+        result = decode(run_cass(["--db", ctx["db"], "sessions", "--data-dir",
+                                 ctx["data_dir"], "--workspace", ARGS[2],
+                                 "--limit", ARGS[3], "--json"]))
+    elif MODE == "export":
+        result = export(ctx, *ARGS[2:])
+    else:
+        raise ValueError("Unknown CASS archive operation")
+    print(json.dumps(result, ensure_ascii=True, separators=(",", ":"), allow_nan=False))
+except (ValueError, KeyError, IndexError, OSError, subprocess.SubprocessError,
+        RecursionError) as error:
+    print("Canonical CASS operation failed: " + str(error), file=sys.stderr)
+    sys.exit(1)
+
+PY
+}
+
+
 # Get canonical session details for a specific workspace.
-# Usage: get_workspace_sessions <workspace_path> [limit]
+# Usage: get_workspace_sessions <workspace_path> [limit] [cass_db] [cass_data_dir]
 get_workspace_sessions() {
     local workspace="${1:-}"
     local limit="${2:-10}"
+    local cass_db="${3:-}" cass_data_dir="${4:-}"
     local response=""
 
     if [[ -z "$workspace" ]]; then
@@ -833,8 +1167,8 @@ get_workspace_sessions() {
         log_error "Workspace session limit must be an integer from 1 to 10000"
         return 1
     fi
-    if [[ $# -gt 2 ]]; then
-        log_error "Unexpected workspace session argument: ${3}"
+    if [[ $# -gt 4 ]]; then
+        log_error "Unexpected workspace session argument: ${5}"
         return 1
     fi
     if ! check_cass_installed; then
@@ -846,7 +1180,9 @@ get_workspace_sessions() {
     # CASS has a first-class session enumeration surface. Do not approximate
     # workspace sessions with wildcard message hits: one conversation can have
     # many messages, and provider stores may contain multiple conversations.
-    if ! response=$(cass sessions --workspace "$workspace" --limit "$limit" --json); then
+    if [[ -n "$cass_db" || -n "$cass_data_dir" ]]; then
+        response=$(acfs_session_cass_archive sessions "$cass_db" "$cass_data_dir" "$workspace" "$limit") || return 1
+    elif ! response=$(cass sessions --workspace "$workspace" --limit "$limit" --json); then
         log_error "Failed to list CASS sessions for workspace: $workspace"
         return 1
     fi
@@ -856,10 +1192,13 @@ get_workspace_sessions() {
         (.sessions | type == "array") and
         all(.sessions[];
             type == "object" and
-            (.path | type == "string" and test("\\S")) and
-            (.agent | type == "string" and test("\\S")) and
+            (.path | type == "string" and test("\\S") and (contains("\u0000") | not)) and
+            (.agent | type == "string" and test("\\S") and (contains("\u0000") | not)) and
             (.workspace == null or (.workspace | type == "string")) and
-            (.source_id == null or (.source_id | type == "string" and length > 0)))
+            (.source_id == null or (.source_id | type == "string" and test("\\S") and (contains("\u0000") | not))) and
+            (.conversation_id == null or
+                ((.conversation_id | type == "number" and . > 0 and . <= 9007199254740991 and . == floor) and
+                 (.source_id | type == "string" and test("\\S")))))
         end
     ' <<< "$response" >/dev/null; then
         log_error "Invalid JSON session results from CASS"
@@ -875,6 +1214,7 @@ get_workspace_sessions() {
 
 acfs_session_validate_export_destination() {
     local session_path="$1" output_file="$2"
+    local source_kind="${3:-file}" realpath_bin="" source_name="" output_name=""
 
     if [[ -L "$output_file" ]] || { [[ -e "$output_file" ]] && [[ ! -f "$output_file" ]]; }; then
         log_error "Refusing unsafe session export destination (expected a regular file): $output_file"
@@ -884,7 +1224,27 @@ acfs_session_validate_export_destination() {
         log_error "Refusing to overwrite source session history: $output_file"
         return 1
     fi
+    if [[ "$source_kind" == canonical ]]; then
+        realpath_bin="$(acfs_session_system_binary_path realpath 2>/dev/null || true)"
+        if [[ -z "$realpath_bin" ]] ||
+            ! source_name=$("$realpath_bin" -m -- "$session_path") ||
+            ! output_name=$("$realpath_bin" -m -- "$output_file"); then
+            log_error "Failed to check canonical session export destination"
+            return 1
+        fi
+        if [[ "$source_name" == "$output_name" ]]; then
+            log_error "Refusing to overwrite source session history: $output_file"
+            return 1
+        fi
+    fi
     return 0
+}
+
+acfs_session_validate_archive_destination() {
+    local database="$1" output_file="$2" suffix=""
+    for suffix in "" -wal -shm -journal; do
+        acfs_session_validate_export_destination "${database}${suffix}" "$output_file" canonical || return 1
+    done
 }
 
 # Publish only complete, sanitized bytes. Pin the source and staged input before
@@ -893,6 +1253,8 @@ acfs_session_validate_export_destination() {
 # The subshell keeps its descriptors, working directory, and cleanup trap local.
 acfs_session_publish_export() (
     local staged_path="$1" session_path="$2" output_file="$3"
+    local source_kind="${4:-file}" source_guard=""
+    local cass_db="${5:-}"
     local output_dir="${output_file%/*}" output_name="${output_file##*/}"
     local staged_fd session_fd tmp_publish="" mv_bin=""
 
@@ -903,15 +1265,28 @@ acfs_session_publish_export() (
     [[ "$output_dir" != "$output_file" ]] || output_dir=.
     [[ -n "$output_dir" ]] || output_dir=/
     if [[ ! -f "$staged_path" || -L "$staged_path" ]] ||
-        ! exec {staged_fd}<"$staged_path" || ! exec {session_fd}<"$session_path"; then
+        ! exec {staged_fd}<"$staged_path"; then
         log_error "Failed to open session export for publication"
         return 1
+    fi
+    if [[ "$source_kind" == canonical ]]; then
+        source_guard="$session_path"
+        [[ "$source_guard" == /* ]] || source_guard="$PWD/$source_guard"
+    else
+        if ! exec {session_fd}<"$session_path"; then
+            log_error "Failed to open session export for publication"
+            return 1
+        fi
+        source_guard="/dev/fd/$session_fd"
     fi
     if ! cd -P -- "$output_dir"; then
         log_error "Failed to write exported session to: $output_file"
         return 1
     fi
-    acfs_session_validate_export_destination "/dev/fd/$session_fd" "./$output_name" || return 1
+    acfs_session_validate_export_destination "$source_guard" "./$output_name" "$source_kind" || return 1
+    if [[ -n "$cass_db" ]]; then
+        acfs_session_validate_archive_destination "$cass_db" "./$output_name" || return 1
+    fi
 
     mv_bin="$(acfs_session_system_binary_path mv 2>/dev/null || true)"
     if [[ -z "$mv_bin" ]]; then
@@ -927,7 +1302,10 @@ acfs_session_publish_export() (
         log_error "Failed to stage exported session to: $output_file"
         return 1
     fi
-    acfs_session_validate_export_destination "/dev/fd/$session_fd" "./$output_name" || return 1
+    acfs_session_validate_export_destination "$source_guard" "./$output_name" "$source_kind" || return 1
+    if [[ -n "$cass_db" ]]; then
+        acfs_session_validate_archive_destination "$cass_db" "./$output_name" || return 1
+    fi
     # -T treats the destination as one file even if it becomes a directory.
     # rename replaces a final symlink rather than following it; never retry by
     # opening the destination for writing after a publication failure.
@@ -938,7 +1316,9 @@ acfs_session_publish_export() (
     tmp_publish=""
 )
 
-# Export a session file with sanitization
+# Export a provider file or an exact canonical conversation with sanitization.
+# Canonical selection requires --source-id and --conversation-id together;
+# --cass-db/--cass-data-dir override archive defaults and --agent labels it.
 # Usage: export_session <session_path> [--format json|markdown] [--no-sanitize] [--output FILE]
 # Returns: Exported content to stdout (or file if --output specified)
 export_session() {
@@ -947,6 +1327,9 @@ export_session() {
     local sanitize=true
     local output_file=""
     local status=0
+    local source_id="" conversation_id="" agent="" cass_db="" cass_data_dir=""
+    local source_kind="file"
+    local context=""
 
     # Parse arguments
     while [[ $# -gt 0 ]]; do
@@ -962,6 +1345,20 @@ export_session() {
             --no-sanitize)
                 sanitize=false
                 shift
+                ;;
+            --source-id|--conversation-id|--agent|--cass-db|--cass-data-dir)
+                if [[ -z "${2:-}" || "$2" == -* ]]; then
+                    log_error "$1 requires a value"
+                    return 1
+                fi
+                case "$1" in
+                    --source-id) source_id="$2" ;;
+                    --conversation-id) conversation_id="$2" ;;
+                    --agent) agent="$2" ;;
+                    --cass-db) cass_db="$2" ;;
+                    --cass-data-dir) cass_data_dir="$2" ;;
+                esac
+                shift 2
                 ;;
             --output|-o)
                 if [[ -z "${2:-}" || "$2" == -* ]]; then
@@ -980,6 +1377,10 @@ export_session() {
                 return 1
                 ;;
             *)
+                if [[ -n "$session_path" ]]; then
+                    log_error "Only one source session may be exported at a time"
+                    return 1
+                fi
                 session_path="$1"
                 shift
                 ;;
@@ -994,7 +1395,17 @@ export_session() {
         return 1
     fi
 
-    if [[ ! -f "$session_path" ]]; then
+    if [[ -n "$source_id" || -n "$conversation_id" ]]; then
+        if [[ -z "$source_id" || ! "$conversation_id" =~ ^[1-9][0-9]*$ || ${#conversation_id} -gt 16 ]]; then
+            log_error "Canonical export requires --source-id and a positive --conversation-id together"
+            return 1
+        fi
+        source_kind="canonical"
+        check_session_deps || return 1
+    elif [[ -n "$cass_db" || -n "$cass_data_dir" || -n "$agent" ]]; then
+        log_error "Archive options require --source-id and --conversation-id"
+        return 1
+    elif [[ ! -f "$session_path" ]]; then
         log_error "Session file not found: $session_path"
         return 1
     fi
@@ -1008,7 +1419,7 @@ export_session() {
     esac
 
     if [[ -n "$output_file" ]]; then
-        acfs_session_validate_export_destination "$session_path" "$output_file" || return 1
+        acfs_session_validate_export_destination "$session_path" "$output_file" "$source_kind" || return 1
     fi
 
     # Check CASS is installed
@@ -1017,23 +1428,46 @@ export_session() {
         return 1
     fi
 
+    if [[ "$source_kind" == canonical ]]; then
+        context=$(acfs_session_cass_archive context "$cass_db" "$cass_data_dir") || return 1
+        cass_db=$(acfs_session_jq -er '.db + "."' <<< "$context") || return 1
+        cass_db=${cass_db%.}
+        cass_data_dir=$(acfs_session_jq -er '.data_dir + "."' <<< "$context") || return 1
+        cass_data_dir=${cass_data_dir%.}
+        if [[ -n "$output_file" ]]; then
+            acfs_session_validate_archive_destination "$cass_db" "$output_file" || return 1
+        fi
+    fi
+
     # Use a temp file for the export to handle large sessions efficiently
     local tmp_export
     tmp_export=$(mktemp "${TMPDIR:-/tmp}/acfs_session_export.XXXXXX" 2>/dev/null) || {
         log_error "Failed to create temp file for session export"
         return 1
     }
-    local tmp_sanitized="${tmp_export}.sanitized"
+    local tmp_sanitized=""
+    tmp_sanitized=$(mktemp "${TMPDIR:-/tmp}/acfs_session_render.XXXXXX" 2>/dev/null) || {
+        acfs_session_remove_temp_files "$tmp_export"
+        log_error "Failed to create private temp file for session rendering"
+        return 1
+    }
 
-    # Export via CASS to temp file
-    if ! cass export "$session_path" --format "$format" > "$tmp_export" 2>/dev/null; then
+    # Canonical content is always JSON until validation and sanitization finish.
+    # A failed page cannot publish a prefix of an otherwise valid conversation.
+    if [[ "$source_kind" == canonical ]]; then
+        if ! acfs_session_cass_archive export "$cass_db" "$cass_data_dir" "$session_path" \
+            "$source_id" "$conversation_id" "$agent" > "$tmp_export"; then
+            status=1
+        fi
+    elif ! cass export "$session_path" --format "$format" > "$tmp_export" 2>/dev/null; then
         log_error "Failed to export session: $session_path"
         status=1
-    elif [[ ! -s "$tmp_export" ]]; then
+    fi
+    if [[ "$status" -eq 0 && ! -s "$tmp_export" ]]; then
         log_error "Exported session is empty: $session_path"
         status=1
-    elif [[ "$sanitize" == "true" ]]; then
-        if [[ "$format" == "json" ]]; then
+    elif [[ "$status" -eq 0 && "$sanitize" == "true" ]]; then
+        if [[ "$format" == "json" || "$source_kind" == canonical ]]; then
             # In-place JSON sanitization
             if ! sanitize_session_export "$tmp_export"; then
                 log_error "Sanitization failed; refusing to output unsanitized export"
@@ -1062,8 +1496,22 @@ export_session() {
         status=1
     fi
 
+    if [[ "$status" -eq 0 && "$source_kind" == canonical && "$format" == markdown ]]; then
+        if ! acfs_session_jq -r '
+            "# Session: \(.session_id)\n",
+            "Agent: \(.agent | @json)  ",
+            "Source: \(.source.source_id | @json) / conversation \(.source.conversation_id)  ",
+            "Path: \(.source.source_path | @json)\n",
+            "Canonical transcript; pages are separate archive reads, not one immutable snapshot.\n",
+            (.canonical_transcript[] | "## \(.role | @json) (message \(.message_index))\n\n\(.content)\n")
+        ' "$tmp_export" > "$tmp_sanitized" || ! mv -- "$tmp_sanitized" "$tmp_export"; then
+            log_error "Failed to render canonical session as Markdown"
+            status=1
+        fi
+    fi
+
     if [[ "$status" -eq 0 && -n "$output_file" ]]; then
-        if ! acfs_session_publish_export "$tmp_export" "$session_path" "$output_file"; then
+        if ! acfs_session_publish_export "$tmp_export" "$session_path" "$output_file" "$source_kind" "$cass_db"; then
             status=1
         fi
         if [[ "$status" -eq 0 ]]; then
@@ -1081,16 +1529,30 @@ export_session() {
 }
 
 # Find and export the most recent session in a workspace.
-# Usage: export_recent_session [workspace] [json|markdown]
+# Usage: export_recent_session [workspace] [json|markdown] [--cass-db FILE] [--cass-data-dir DIR]
 export_recent_session() {
     local workspace="${1:-$(pwd)}"
     local format="${2:-json}"
     local response="" recent_session=""
+    local context="" cass_db="" cass_data_dir="" source_id="" conversation_id="" agent=""
 
-    if [[ $# -gt 2 ]]; then
-        log_error "Unexpected recent-session export argument: ${3}"
-        return 1
-    fi
+    if [[ $# -ge 2 ]]; then shift 2; else shift "$#"; fi
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            --cass-db|--cass-data-dir)
+                if [[ -z "${2:-}" || "$2" == -* ]]; then
+                    log_error "$1 requires a path"
+                    return 1
+                fi
+                if [[ "$1" == --cass-db ]]; then cass_db="$2"; else cass_data_dir="$2"; fi
+                shift 2
+                ;;
+            *)
+                log_error "Unexpected recent-session export argument: $1"
+                return 1
+                ;;
+        esac
+    done
     case "$format" in
         json|markdown) ;;
         *)
@@ -1099,22 +1561,38 @@ export_recent_session() {
             ;;
     esac
 
+    check_session_deps || return 1
+    # Resolve once, so discovery and canonical export cannot select different
+    # databases through defaults or environment overrides. No status maintenance.
+    context=$(acfs_session_cass_archive context "$cass_db" "$cass_data_dir") || return 1
+    cass_db=$(acfs_session_jq -er '.db + "."' <<< "$context") || return 1
+    cass_db=${cass_db%.}
+    cass_data_dir=$(acfs_session_jq -er '.data_dir + "."' <<< "$context") || return 1
+    cass_data_dir=${cass_data_dir%.}
+
     # Use CASS's native session ordering, not the first wildcard message hit.
-    # A high-scoring message is not necessarily the most recent conversation.
-    response=$(get_workspace_sessions "$workspace" 1) || return 1
+    response=$(get_workspace_sessions "$workspace" 1 "$cass_db" "$cass_data_dir") || return 1
     if ! recent_session=$(acfs_session_jq -er '
         if (.sessions | length) == 0 then empty
-        else .sessions[0].path end
+        else .sessions[0].path + "." end
     ' <<< "$response"); then
         log_error "No sessions found for workspace: $workspace"
         return 1
     fi
-    if [[ -z "$recent_session" ]]; then
-        log_error "No sessions found for workspace: $workspace"
-        return 1
-    fi
+    recent_session=${recent_session%.}
 
-    export_session "$recent_session" --format "$format"
+    conversation_id=$(acfs_session_jq -r '.sessions[0].conversation_id // empty' <<< "$response") || return 1
+    if [[ -n "$conversation_id" ]]; then
+        source_id=$(acfs_session_jq -er '.sessions[0].source_id + "."' <<< "$response") || return 1
+        agent=$(acfs_session_jq -er '.sessions[0].agent + "."' <<< "$response") || return 1
+        export_session "$recent_session" --format "$format" --source-id "${source_id%.}" \
+            --conversation-id "$conversation_id" --agent "${agent%.}" \
+            --cass-db "$cass_db" --cass-data-dir "$cass_data_dir"
+    else
+        # Older CASS versions have path-only entries. Retain local-file export
+        # for those; never silently discard canonical coordinates when present.
+        export_session "$recent_session" --format "$format"
+    fi
 }
 
 # Shared text projection for CASS exports and native Codex conversion. Keep

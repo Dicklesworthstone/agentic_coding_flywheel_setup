@@ -434,7 +434,7 @@ EOF
 #!/bin/bash
 if [[ "${ACFS_FAIL_SANITIZED_MV:-}" == "1" ]]; then
     for arg in "$@"; do
-        if [[ "$arg" == *.sanitized ]]; then
+        if [[ "$arg" == */acfs_session_render.* ]]; then
             exit 1
         fi
     done

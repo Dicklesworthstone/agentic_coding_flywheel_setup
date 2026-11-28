@@ -326,6 +326,20 @@ if [[ -e /dev/full ]]; then
     assert 'output write failures propagate' test "$STATUS" -ne 0
 fi
 # Workspace/recent helpers must use CASS's first-class session enumeration.
+# Keep these legacy path-only fixtures in-process. The actual bounded CASS
+# executable, archive contexts and canonical coordinates are exercised by
+# test_session_import.sh, including a shared remote provider store.
+acfs_session_cass_archive() {
+    case "$1" in
+        context)
+            jq -cn --arg db "$WORK/mock-archive.db" --arg dir "$WORK" '{db:$db,data_dir:$dir}'
+            ;;
+        sessions)
+            cass sessions --workspace "$4" --limit "$5" --json
+            ;;
+        *) return 98 ;;
+    esac
+}
 cass() {
     { printf '%q ' "$@"; printf '\n'; } >> "$WORK/calls"
     [[ "${1:-}" == sessions && "${2:-}" == --workspace && "${4:-}" == --limit && "${6:-}" == --json ]] || return 97
@@ -343,6 +357,22 @@ cass() { printf '%s\n' '{"sessions":"not-an-array"}'; }
 STATUS=0
 get_workspace_sessions "/project/a" 2 > "$WORK/stdout" 2> "$WORK/stderr" || STATUS=$?
 assert 'malformed native session JSON is rejected without stdout' no_success
+for invalid in '0' '-1' '1.5' '9007199254740992' '"42"' 'true'; do
+    cass() {
+        printf '{"sessions":[{"path":"/remote/shared.db","agent":"antigravity","source_id":"remote","conversation_id":%s}]}\n' "$invalid"
+    }
+    STATUS=0
+    get_workspace_sessions "/project/a" 1 > "$WORK/stdout" 2> "$WORK/stderr" || STATUS=$?
+    assert "invalid canonical conversation ID $invalid cannot be selected" no_success
+done
+cass() { printf '%s\n' '{"sessions":[{"path":"/remote/shared.db","agent":"antigravity","conversation_id":42}]}'; }
+STATUS=0
+get_workspace_sessions "/project/a" 1 > "$WORK/stdout" 2> "$WORK/stderr" || STATUS=$?
+assert 'canonical selection without source identity is rejected' no_success
+cass() { printf '%s\n' '{"sessions":[{"path":"/remote/\u0000shared.db","agent":"antigravity","source_id":"remote","conversation_id":42}]}'; }
+STATUS=0
+get_workspace_sessions "/project/a" 1 > "$WORK/stdout" 2> "$WORK/stderr" || STATUS=$?
+assert 'NUL in canonical path cannot be silently removed by shell extraction' no_success
 cass() { printf '%s\n' '{"sessions":[]}'; }
 STATUS=0
 export_recent_session "/project/a" json > "$WORK/stdout" 2> "$WORK/stderr" || STATUS=$?

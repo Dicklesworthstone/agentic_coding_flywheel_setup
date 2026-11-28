@@ -55,6 +55,16 @@ case "${TEST_MODE:-normal}" in
     copy_failure) cp() { return 73; } ;;
     jq_missing) acfs_session_system_binary_path() { return 1; } ;;
     no_pipefail) set +o pipefail ;;
+    private_render)
+        umask 022
+        acfs_session_jq() {
+            if [[ "$1" == -r && "$2" == *"Canonical transcript;"* ]]; then
+                local render_pid="$BASHPID"
+                [[ "$(stat -Lc %a "/proc/$render_pid/fd/1")" == 600 ]] || return 74
+            fi
+            /usr/bin/jq "$@"
+        }
+        ;;
     changing_source)
         original_defs=$(acfs_session_transcript_jq_defs)
         acfs_session_transcript_jq_defs() {
@@ -219,5 +229,253 @@ run_helper import_session "$WORK/large.json"
 assert 'large transcripts stay off argv' test "$STATUS" -eq 0
 assert 'large assistant content is not truncated' json_is '.sanitized_transcript[0].content|length == 262144' "$WORK/store/large.json"
 assert 'all private staging files are cleaned' no_temp_files
+
+# Exercise the published CASS transcript protocol through a real subprocess.
+# This shared provider store is absent locally and contains two conversations;
+# neither native-provider parsing nor a path-only export can select it safely.
+mkdir -p "$WORK/bin"
+cat > "$WORK/bin/cass" <<'PY'
+#!/usr/bin/python3
+import json
+import os
+import sys
+import time
+
+work = os.environ["WORK"]
+args = sys.argv[1:]
+mode = os.environ.get("CASS_FIXTURE_MODE", "normal")
+source = os.environ["CASS_FIXTURE_SOURCE"]
+default_dir = work + "/default cass"
+with open(work + "/cass_calls.jsonl", "a", encoding="utf-8") as stream:
+    stream.write(json.dumps(args) + "\n")
+if args == ["--nowrap", "robot-docs", "paths"]:
+    print("paths:\n  data dir default: " + default_dir +
+          "\n  db path default: " + default_dir + "/agent_search.db")
+    sys.exit(0)
+assert len(args) >= 3, args
+command = "serve" if args[0] == "serve" else args[2]
+# serve is an independent parser: its --db follows the subcommand.
+assert (command == "serve" and args[:2] == ["serve", "--db"]) or (
+    command == "sessions" and args[0] == "--db"), args
+
+def option(name):
+    return args[args.index(name) + 1]
+
+assert os.path.isabs(option("--db")), args
+if os.environ.get("CASS_EXPECT_DB"):
+    assert option("--db") == os.environ["CASS_EXPECT_DB"], args
+if os.environ.get("CASS_EXPECT_DIR"):
+    assert option("--data-dir") == os.environ["CASS_EXPECT_DIR"], args
+if command == "sessions":
+    assert option("--workspace") == "/project/a"
+    assert option("--limit") == "1" and args[-1] == "--json"
+    print(json.dumps({"sessions": [
+        {"path": source, "source_id": "remote-one", "conversation_id": 42,
+         "agent": "antigravity", "workspace": "/project/a"},
+        {"path": source, "source_id": "remote-one", "conversation_id": 43,
+         "agent": "antigravity", "workspace": "/project/a"}]}))
+    sys.exit(0)
+assert command == "serve" and option("--request-timeout-ms") == "10000", args
+request = json.loads(option("--transcript"))
+assert request["source_path"] == source and request["source_id"] == "remote-one"
+assert request["limit"] == 32
+cursor = request["cursor"]
+
+def chunk(mid, index, role, body, start=0, total=None):
+    size = len(body.encode("utf-8"))
+    end = start + size
+    total = end if total is None else total
+    return {"message_id": mid, "message_index": index, "role": role, "content": body,
+            "byte_offset": start, "end_byte_offset": end, "content_bytes": size,
+            "message_content_bytes": total, "message_complete": end == total,
+            "partial_message": start != 0 or end != total}
+
+prefix = "Question password=supersecret123\ncafé "
+suffix = "世界\0last"
+offset = len(prefix.encode("utf-8"))
+total = len((prefix + suffix).encode("utf-8"))
+first_cursor = {"message_id": 11, "message_index": 1, "byte_offset": offset,
+                "content_bytes": total}
+last_cursor = {"message_id": 14, "message_index": 8, "byte_offset": 0,
+               "content_bytes": None}
+if request["conversation_id"] == 43:
+    assert cursor is None
+    messages = [chunk(91, 1, "user", "The other conversation")]
+    following = None
+elif request["conversation_id"] == 42 and cursor is None:
+    messages = [chunk(11, 1, "user", prefix, total=total)]
+    following = first_cursor
+elif request["conversation_id"] == 42 and cursor == first_cursor:
+    messages = [
+        chunk(11, 1, "user", suffix, start=offset, total=total),
+        chunk(12, 3, "assistant", "Recovered Antigravity answer ✨"),
+        chunk(13, 5, "tool", "password=anotherSecret") ]
+    following = last_cursor
+else:
+    assert request["conversation_id"] == 42 and cursor == last_cursor
+    messages = [chunk(14, 8, "system", "")]
+    following = None
+
+page = {
+    "source_path": source, "source_id": "remote-one",
+    "conversation_id": request["conversation_id"],
+    "messages": messages, "count": len(messages), "limit": 32,
+    "content_bytes": sum(item["content_bytes"] for item in messages),
+    "next_cursor": following, "end_of_conversation": following is None,
+    "content_source": "canonical_archive", "content_scope": "message_byte_ranges",
+    "snapshot_policy": "one_archive_read_transaction_per_page",
+    "cross_page_snapshot": False, "cursor_validation": "message_identity_and_length_only",
+    "matches_lexical_snapshot": None, "lexical_freshness": "not_checked",
+    "preview_only": False, "maintenance_performed": False,
+}
+if mode == "wrong_identity":
+    page["conversation_id"] = 43
+elif mode == "wrong_offset":
+    messages[0]["end_byte_offset"] += 1
+elif mode == "wrong_size":
+    messages[0]["content_bytes"] += 1
+elif mode == "wrong_anchor" and cursor is not None:
+    messages[0]["message_id"] = 999
+elif mode == "changed_role" and cursor == first_cursor:
+    messages[0]["role"] = "assistant"
+elif mode == "repeated_cursor" and cursor == first_cursor:
+    page["next_cursor"] = first_cursor
+elif mode == "partial_end":
+    page["next_cursor"], page["end_of_conversation"] = None, True
+elif mode == "empty_page":
+    page["messages"], page["count"], page["content_bytes"] = [], 0, 0
+elif mode == "snapshot_claim":
+    page["cross_page_snapshot"] = True
+elif mode == "too_large":
+    messages[0]["message_content_bytes"] = 32 * 1024 * 1024 + 1
+elif mode == "oversized_response":
+    sys.stdout.write("x" * (3 * 1024 * 1024))
+    sys.exit(0)
+elif mode == "malformed":
+    print('{"ok":true')
+    sys.exit(0)
+elif mode == "duplicate_key":
+    print('{"id":1,"ok":true,"ok":false}')
+    sys.exit(0)
+elif mode == "late_failure" and cursor is not None:
+    print(json.dumps({"id": 1, "ok": True, "result": page}))
+    sys.exit(9)
+elif mode == "slow":
+    with open(work + "/slow-cass.pid", "w", encoding="utf-8") as stream:
+        stream.write(str(os.getpid()))
+    time.sleep(45)
+elif mode == "private_key":
+    page["messages"] = [chunk(11, 1, "user",
+        "-----BEGIN PRIVATE KEY-----\nPRIVATE_FIXTURE\n-----END PRIVATE KEY-----")]
+    page["count"] = 1
+    page["content_bytes"] = page["messages"][0]["content_bytes"]
+    page["next_cursor"], page["end_of_conversation"] = None, True
+print(json.dumps({"id": 1, "ok": True, "result": page}))
+PY
+chmod +x "$WORK/bin/cass"
+export PATH="$WORK/bin:$PATH"
+export CASS_FIXTURE_SOURCE="/remote/laptop/shared store.db" CASS_FIXTURE_MODE=normal
+unset CASS_DB_PATH
+: > "$WORK/cass_calls.jsonl"
+run_helper export_session "$CASS_FIXTURE_SOURCE" --source-id remote-one --conversation-id 42 --agent antigravity --output "$WORK/canonical.json"
+assert 'canonical export succeeds without a local provider file' test "$STATUS" -eq 0
+assert 'canonical export preserves exact coordinates and snapshot limits' json_is '.schema_version == 1 and .agent == "antigravity" and .source.source_path == "/remote/laptop/shared store.db" and .source.source_id == "remote-one" and .source.conversation_id == 42 and .source.pages == 3 and .source.cross_page_snapshot == false' "$WORK/canonical.json"
+assert 'canonical export preserves message gaps, all roles and empty messages' json_is '[.canonical_transcript[].message_index] == [1,3,5,8] and [.canonical_transcript[].role] == ["user","assistant","tool","system"] and .canonical_transcript[3].content == "" and .stats.turns == 2' "$WORK/canonical.json"
+assert 'paged Unicode and embedded NUL survive sanitization' json_is '(.sanitized_transcript[0].content | contains("café 世界\u0000last")) and .sanitized_transcript[1].content == "Recovered Antigravity answer ✨"' "$WORK/canonical.json"
+assert 'canonical dialogue and tool output are both sanitized' bash -c '! grep -qE "supersecret123|anotherSecret" "$1"' _ "$WORK/canonical.json"
+assert 'canonical traversal uses defaults and exactly three transcript requests' bash -c 'jq -es '\''.[0] == ["--nowrap","robot-docs","paths"] and ([.[] | select(.[0] == "serve")] | length) == 3 and all(.[]; .[0] != "export")'\'' "$1" >/dev/null' _ "$WORK/cass_calls.jsonl"
+CASE_ID=canonical-import
+run_helper import_session "$WORK/canonical.json"
+assert 'unsupported native provider roundtrips through ACFS schema import' test "$STATUS" -eq 0
+assert 'import retains complete provider-neutral dialogue' json_is '.agent == "antigravity" and (.sanitized_transcript | length) == 2 and .sanitized_transcript[1].content == "Recovered Antigravity answer ✨"' "$WORK/store/canonical-import.json"
+
+run_helper export_session "$CASS_FIXTURE_SOURCE" --source-id remote-one --conversation-id 43
+assert 'the second conversation in the same provider store exports independently' json_is '.source.conversation_id == 43 and .sanitized_transcript[0].content == "The other conversation"' "$WORK/stdout"
+run_helper export_session "$CASS_FIXTURE_SOURCE" --source-id remote-one --conversation-id 42 --no-sanitize
+assert 'complete byte ranges are reassembled before optional sanitization' json_is '.sanitized_transcript[0].content == "Question password=supersecret123\ncafé 世界\u0000last"' "$WORK/stdout"
+run_helper export_session "$CASS_FIXTURE_SOURCE" --source-id remote-one --conversation-id 42 --format markdown
+assert 'canonical Markdown export succeeds' test "$STATUS" -eq 0
+assert 'Markdown includes complete non-dialogue content and snapshot provenance' bash -c 'grep -aq "## \"tool\"" "$1" && grep -aq "not one immutable snapshot" "$1" && ! grep -aq "anotherSecret" "$1"' _ "$WORK/stdout"
+TEST_MODE=private_render
+run_helper export_session "$CASS_FIXTURE_SOURCE" --source-id remote-one --conversation-id 42 --format markdown --output "$WORK/private-render.md"
+assert 'Markdown rendering stays private under caller umask 022' test "$STATUS" -eq 0
+TEST_MODE=normal
+
+# Bind both discovery and paging to the same archive, including split layouts.
+export CASS_EXPECT_DB="$WORK/selected archive.db" CASS_EXPECT_DIR="$WORK/separate data"
+: > "$WORK/cass_calls.jsonl"
+CASS_DB_PATH="$WORK/ignored-env.db" run_helper export_recent_session /project/a json --cass-db "$CASS_EXPECT_DB" --cass-data-dir "$CASS_EXPECT_DIR"
+assert 'recent export binds discovery and all pages to explicit archive context' test "$STATUS" -eq 0
+assert 'recent export retains selected source/provider/conversation' json_is '.source.conversation_id == 42 and .source.source_id == "remote-one" and .agent == "antigravity"' "$WORK/stdout"
+assert 'recent export performs one discovery then exact transcript paging' bash -c 'jq -es '\''length == 4 and .[0][2] == "sessions" and all(.[1:][]; .[0] == "serve")'\'' "$1" >/dev/null' _ "$WORK/cass_calls.jsonl"
+STATUS=0
+bash "$ROOT/scripts/lib/doctor.sh" session recent --workspace /project/a --cass-db "$CASS_EXPECT_DB" --cass-data-dir "$CASS_EXPECT_DIR" > "$WORK/stdout" 2> "$WORK/stderr" || STATUS=$?
+assert 'public recent command forwards the chosen archive context' test "$STATUS" -eq 0
+assert 'public recent command returns the exact canonical conversation' json_is '.source.conversation_id == 42 and .agent == "antigravity"' "$WORK/stdout"
+export CASS_EXPECT_DB="$WORK/default cass/agent_search.db" CASS_EXPECT_DIR="$WORK/default cass"
+run_helper export_recent_session /project/a json
+assert 'recent export remains usable with automatic default context' test "$STATUS" -eq 0
+export CASS_EXPECT_DB="$WORK/env archive.db" CASS_EXPECT_DIR="$WORK"
+CASS_DB_PATH="$CASS_EXPECT_DB" run_helper export_session "$CASS_FIXTURE_SOURCE" --source-id remote-one --conversation-id 42
+assert 'exported CASS_DB_PATH selects the archive and its containing directory' test "$STATUS" -eq 0
+export CASS_EXPECT_DIR="$WORK/data-only" CASS_EXPECT_DB="$WORK/data-only/agent_search.db"
+run_helper export_session "$CASS_FIXTURE_SOURCE" --source-id remote-one --conversation-id 42 --cass-data-dir "$CASS_EXPECT_DIR"
+assert 'data-directory override resolves its own canonical database' test "$STATUS" -eq 0
+unset CASS_EXPECT_DB CASS_EXPECT_DIR
+
+mkdir -p "$WORK/dotenv-project"
+printf 'CASS_DB_PATH=/another/archive.db\n' > "$WORK/dotenv-project/.env"
+STATUS=0
+(
+    cd "$WORK/dotenv-project"
+    bash "$WORK/runner.sh" export_session "$CASS_FIXTURE_SOURCE" --source-id remote-one --conversation-id 42
+) > "$WORK/stdout" 2> "$WORK/stderr" || STATUS=$?
+assert 'unexported dotenv database override cannot silently choose the default archive' no_success
+assert 'dotenv ambiguity is reported with an actionable override' grep -q 'CASS_DB_PATH is set in .env' "$WORK/stderr"
+
+# Publication protects both provider history and the CASS archive/sidecars.
+printf 'archive-sentinel\n' > "$WORK/protected.db"
+for suffix in '' -wal -shm -journal; do
+    run_helper export_session "$CASS_FIXTURE_SOURCE" --source-id remote-one --conversation-id 42 --cass-db "$WORK/protected.db" --output "$WORK/protected.db$suffix"
+    assert "canonical export cannot replace archive component $suffix" no_success
+done
+assert 'selected archive bytes remain intact' grep -qx archive-sentinel "$WORK/protected.db"
+ln "$WORK/protected.db" "$WORK/archive-hardlink"
+run_helper export_session "$CASS_FIXTURE_SOURCE" --source-id remote-one --conversation-id 42 --cass-db "$WORK/protected.db" --output "$WORK/archive-hardlink"
+assert 'canonical export refuses a hardlink to its archive' no_success
+run_helper export_session "$CASS_FIXTURE_SOURCE" --source-id remote-one --conversation-id 42 --output "$CASS_FIXTURE_SOURCE"
+assert 'canonical export refuses to materialize output over its source identity' no_success
+mkfifo "$WORK/provider.pipe"
+CASS_FIXTURE_SOURCE="$WORK/provider.pipe" run_helper export_session "$WORK/provider.pipe" --source-id remote-one --conversation-id 42 --output "$WORK/from-fifo.json"
+assert 'canonical export never opens the provider path even when it is a FIFO' test "$STATUS" -eq 0
+
+for CASS_FIXTURE_MODE in wrong_identity wrong_offset wrong_size wrong_anchor changed_role repeated_cursor partial_end empty_page snapshot_claim too_large oversized_response malformed duplicate_key late_failure; do
+    printf 'existing-export-sentinel\n' > "$WORK/failed-canonical.json"
+    run_helper export_session "$CASS_FIXTURE_SOURCE" --source-id remote-one --conversation-id 42 --output "$WORK/failed-canonical.json"
+    assert "$CASS_FIXTURE_MODE fails without partial stdout" no_success
+    assert "$CASS_FIXTURE_MODE preserves an existing destination" grep -qx existing-export-sentinel "$WORK/failed-canonical.json"
+    assert "$CASS_FIXTURE_MODE cleans export staging" no_temp_files
+done
+CASS_FIXTURE_MODE=private_key
+run_helper export_session "$CASS_FIXTURE_SOURCE" --source-id remote-one --conversation-id 42 --no-sanitize
+assert 'canonical no-sanitize cannot export private-key material' no_success
+CASS_FIXTURE_MODE=slow
+run_helper export_session "$CASS_FIXTURE_SOURCE" --source-id remote-one --conversation-id 42
+assert 'a stalled CASS transcript request reaches its deadline without output' no_success
+assert 'a timed-out CASS process is reaped' bash -c '! kill -0 "$(cat "$1")" 2>/dev/null' _ "$WORK/slow-cass.pid"
+CASS_FIXTURE_MODE=normal
+for flag in --source-id --conversation-id --cass-db --cass-data-dir --agent; do
+    run_helper export_session "$CASS_FIXTURE_SOURCE" "$flag"
+    assert "missing value for $flag is rejected" no_success
+done
+for id in 0 -1 1.5 9007199254740992 18446744073709551616; do
+    run_helper export_session "$CASS_FIXTURE_SOURCE" --source-id remote-one --conversation-id "$id"
+    assert "invalid or inexact canonical conversation ID $id is rejected" no_success
+done
+run_helper export_session "$CASS_FIXTURE_SOURCE" --source-id remote-one
+assert 'canonical coordinates cannot be partially specified' no_success
+run_helper export_session "$CASS_FIXTURE_SOURCE" --conversation-id 42
+assert 'a conversation ID without its source is rejected' no_success
+assert 'canonical operations leave no private staging files' no_temp_files
 printf 'Session import: %s assertions passed; %s failed\n' "$passed" "$failed"
 [[ "$failed" == 0 ]]

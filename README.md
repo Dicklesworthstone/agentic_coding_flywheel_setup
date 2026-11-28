@@ -2742,10 +2742,34 @@ Example output:
 Agent session export functionality for sharing and replay:
 
 ```bash
-session_export "claude-code" "session_id" "/output/path"
-session_list                        # List exportable sessions
-session_validate "/export/file.json"
+acfs session list --json --limit 10
+acfs session export ~/.codex/sessions/.../session.jsonl --output session.json
+
+# Export one exact archived conversation, including a remote or missing file.
+# Use source_path, source_id and conversation_id from CASS session discovery.
+acfs session export /remote/shared-store.json \
+  --source-id workstation --conversation-id 42 --agent antigravity \
+  --output archived-session.json
+
+# Discover and export from the same explicitly selected archive.
+acfs session recent --workspace /data/projects/my-project \
+  --cass-db /data/archive/agent_search.db --cass-data-dir /data/archive
+acfs session import archived-session.json --dry-run
 ```
+
+Canonical archive export uses CASS's transcript service and requires both
+`--source-id` and `--conversation-id`. It reads the indexed conversation even
+when the original provider file is unavailable, and disambiguates conversations
+that share one source file. `--cass-db` and `--cass-data-dir` select the archive;
+otherwise ACFS resolves the CASS defaults. `recent` preserves those coordinates
+from discovery through export.
+
+Exports sanitize secrets before publishing JSON or Markdown. Canonical JSON
+includes all message roles in `canonical_transcript`, plus the user/assistant
+projection in `sanitized_transcript` for import. Archive provenance records the
+selected source, database and page count. Pages are separate archive reads, so
+the export does not claim an immutable snapshot across pages. Invalid or
+incomplete pages fail the export and preserve an existing output file.
 
 Implements the **Session Export Schema** for cross-agent sharing:
 
@@ -2754,26 +2778,33 @@ interface SessionExport {
   schema_version: 1;
   exported_at: string;              // ISO8601
   session_id: string;
-  agent: "claude-code" | "codex" | "agy";
-  model: string;
+  agent: string;                   // Provider label, or "unknown" if unavailable
+  model?: string;
   summary: string;
-  duration_minutes: number;
+  duration_minutes?: number;
   stats: {
     turns: number;
-    files_created: number;
-    files_modified: number;
-    commands_run: number;
+    canonical_messages?: number;
+    files_created?: number;
+    files_modified?: number;
+    commands_run?: number;
   };
-  outcomes: Array<{
+  outcomes?: Array<{
     type: "file_created" | "file_modified" | "command_run";
     path?: string;
     description: string;
   }>;
-  key_prompts: string[];            // Notable prompts for learning
+  key_prompts?: string[];           // Notable prompts for learning
   sanitized_transcript: Array<{
     role: "user" | "assistant";
     content: string;
-    timestamp: string;
+    timestamp?: string;
+  }>;
+  canonical_transcript?: Array<{
+    message_id: number;
+    message_index: number;
+    role: string;                  // Includes system and tool messages
+    content: string;
   }>;
 }
 ```
