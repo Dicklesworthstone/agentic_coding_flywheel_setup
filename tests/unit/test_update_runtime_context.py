@@ -62,6 +62,7 @@ UPDATE_ACCOUNT_ENV_NAMES = (
     "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_RUNTIME_DIR",
     "BUN_INSTALL_GLOBAL_DIR", "BUN_INSTALL_BIN", "BUN_INSTALL_CACHE_DIR",
     "CLAUDE_CONFIG_DIR", "CODEX_HOME", "DATABASE_URL", "STORAGE_ROOT",
+    "ACFS_AGY_MODEL", "ACFS_AGY_EFFORT",
 )
 
 COMMON = r'''
@@ -2458,6 +2459,29 @@ update_run_in_target_context "" /usr/bin/python3 -c 'import json, os; print(json
         for name, value in overrides.items():
             self.assertEqual(observed.get(name), value, name)
 
+    def test_cross_account_agy_refresh_uses_target_preferences(self):
+        source_dir = self.home / ".acfs/scripts/lib"
+        self.owned_dir(source_dir)
+        self.write_input(source_dir / "agy_locked.py",
+                         (ROOT / "scripts/lib/agy_locked.py").read_text())
+        self.write_native_tool("agy-real")
+        config_dir = self.home / ".config/acfs"
+        self.owned_dir(config_dir)
+        config = config_dir / "agy.json"
+        content = json.dumps({"model": "Gemini 4 Neon (High)", "effort": "high"})
+        self.write_input(config, content)
+        self.run_update(cross=True, overrides={
+            "ACFS_AGY_MODEL": "Gemini 4 Neon (Low)", "ACFS_AGY_EFFORT": "low",
+            "XDG_CONFIG_HOME": str(self.caller / "foreign-config"),
+        }, command="MODE=safe\nupdate_install_agy_locked_launchers")
+        settings = json.loads((self.home / ".gemini/antigravity-cli/settings.json").read_text())
+        self.assertEqual(settings["model"], "Gemini 4 Neon (High)")
+        self.assertEqual(settings["effort"], "high")
+        self.assertEqual(settings["toolPermission"], "request-review")
+        self.assertEqual(config.read_text(), content)
+        self.assertEqual(list(self.caller.iterdir()), [])
+        self.assertEqual(self.events(), [])
+
 class AgentPackageDeadlineTests(unittest.TestCase):
     """Exercise agent/package deadlines without requiring account privileges.
 
@@ -2953,6 +2977,54 @@ fi
                 self.assertNotIn("UNEXPECTED-PRIME", output)
                 self.assertFalse((self.home / ".local/bin/agy-locked").exists())
                 self.assertFalse((self.home / ".gemini").exists())
+
+    def test_agy_model_preferences_survive_repeated_launcher_updates(self):
+        source_dir = self.home / ".acfs/scripts/lib"
+        self.owned_dir(source_dir)
+        self.write_input(source_dir / "agy_locked.py",
+                         (ROOT / "scripts/lib/agy_locked.py").read_text())
+        self.write_native_tool("agy-real")
+        config_dir = self.home / ".config/acfs"
+        self.owned_dir(config_dir)
+        config = config_dir / "agy.json"
+        content = json.dumps({"model": "Gemini 4 Neon (High)", "effort": "high"}) + "\n"
+        config.write_text(content)
+        settings_path = self.home / ".gemini/antigravity-cli/settings.json"
+        for _ in range(2):
+            self.run_update(command="MODE=safe\nupdate_install_agy_locked_launchers")
+            settings = json.loads(settings_path.read_text())
+            self.assertEqual(settings["model"], "Gemini 4 Neon (High)")
+            self.assertEqual(settings["effort"], "high")
+            self.assertEqual(settings["toolPermission"], "request-review")
+            self.assertEqual(config.read_text(), content)
+        self.assertTrue((self.home / ".gemini/config/hooks/dcg-antigravity-hook.py").is_file())
+        self.assertEqual(self.events(), [])  # Updates prime settings without a model session.
+
+    def test_agy_refresh_preserves_own_xdg_preferences_and_environment_override(self):
+        source_dir = self.home / ".acfs/scripts/lib"
+        self.owned_dir(source_dir)
+        self.write_input(source_dir / "agy_locked.py",
+                         (ROOT / "scripts/lib/agy_locked.py").read_text())
+        self.write_native_tool("agy-real")
+        config_dir = self.home / "custom config/acfs"
+        self.owned_dir(config_dir)
+        config = config_dir / "agy.json"
+        content = json.dumps({"model": "Gemini 4 Neon (High)"})
+        config.write_text(content)
+        command = r'''
+export XDG_CONFIG_HOME="$TEST_HOME/custom config"
+MODE=safe
+update_install_agy_locked_launchers
+'''
+        self.run_update(command=command)
+        settings_path = self.home / ".gemini/antigravity-cli/settings.json"
+        self.assertEqual(json.loads(settings_path.read_text())["model"], "Gemini 4 Neon (High)")
+        self.run_update(command='export ACFS_AGY_EFFORT=medium\n' + command)
+        settings = json.loads(settings_path.read_text())
+        self.assertEqual(settings["model"], "Gemini 4 Neon (Medium)")
+        self.assertEqual(settings["effort"], "medium")
+        self.assertEqual(config.read_text(), content)
+        self.assertEqual(self.events(), [])
 
     def test_agent_native_updates_keep_deadlines_and_continue(self):
         for tool in ("agy", "agy-real", "omp", "opencode"):
@@ -3734,7 +3806,7 @@ class PublicMaintenanceHandoffTests(unittest.TestCase):
     """
 
     SELECTORS = ("CLAUDE_CONFIG_DIR", "DATABASE_URL", "STORAGE_ROOT",
-                 "XDG_CONFIG_HOME", "XDG_DATA_HOME")
+                 "XDG_CONFIG_HOME", "XDG_DATA_HOME", "ACFS_AGY_MODEL", "ACFS_AGY_EFFORT")
     UPDATE_SELECTORS = UPDATE_ACCOUNT_ENV_NAMES + (
         "CARGO_HOME", "RUSTUP_HOME", "RUSTUP_TOOLCHAIN",
         "NVM_DIR", "NVM_BIN", "NVM_INC", "NVM_CD_FLAGS",

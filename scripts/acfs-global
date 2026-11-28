@@ -1151,7 +1151,8 @@ main() {
         # Caller-owned repair locations must not become target-user overrides
         # after runuser/sudo changes identity. Same-account dispatch below keeps
         # its explicit configuration, and ACFS runtime selectors stay intact.
-        unset CLAUDE_CONFIG_DIR DATABASE_URL STORAGE_ROOT XDG_CONFIG_HOME XDG_DATA_HOME
+        unset CLAUDE_CONFIG_DIR DATABASE_URL STORAGE_ROOT XDG_CONFIG_HOME XDG_DATA_HOME \
+            ACFS_AGY_MODEL ACFS_AGY_EFFORT
         if [[ "${requested_command:-}" == update ]]; then
             # acfs-update will already be the target account after this exec.
             # Apply its account-boundary policy here too, before caller-owned

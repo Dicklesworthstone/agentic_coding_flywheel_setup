@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -392,6 +392,88 @@ describe("agent readiness audit", () => {
     expect(antigravity?.config?.detail).toContain("model");
     expect(antigravity?.nextActions.join("\n")).toContain("--acfs-prime-settings");
     expect(JSON.stringify(report)).not.toContain(REDACTION_SAMPLE);
+  });
+
+  test("audits actual launcher preferences without launching or rewriting settings", () => {
+    const fixture = createCliFixture();
+    const launcher = join(fixture.home, ".local", "bin", "agy-locked");
+    mkdirSync(dirname(launcher), { recursive: true });
+    copyFileSync(resolve(dirname(AUDIT_SCRIPT), "../../../scripts/lib/agy_locked.py"), launcher);
+    chmodSync(launcher, 0o755);
+    const configHome = join(fixture.home, "operator-config");
+    const preferences = join(configHome, "acfs", "agy.json");
+    writeRealFile(preferences, JSON.stringify({ model: "Gemini 4 Neon (Low)", effort: "high" }));
+    const settings = join(fixture.home, ".gemini", "antigravity-cli", "settings.json");
+    writeRealFile(settings, JSON.stringify(antigravitySettings({ model: "Gemini 4 Neon (High)", effort: "high" })));
+    const before = readFileSync(settings, "utf8");
+    const prefBefore = readFileSync(preferences, "utf8");
+    const env = { XDG_CONFIG_HOME: configHome, PATH: `${fixture.bin}:/usr/bin:/bin` };
+
+    const result = runAuditCli(fixture, ["--json", "--no-version"], env);
+    expect(result.status).toBe(0);
+    expect(parseCliJsonReport(result.stdout).tools.find((tool) => tool.id === "agy")?.config?.status).toBe("pass");
+    expect(readFileSync(settings, "utf8")).toBe(before);
+    expect(readFileSync(preferences, "utf8")).toBe(prefBefore);
+    expect(existsSync(join(fixture.home, ".gemini", "config", "hooks.json"))).toBe(false);
+
+    writeRealFile(settings, JSON.stringify(antigravitySettings({ model: "Gemini 4 Neon (High)", effort: "low" })));
+    const drift = runAuditCli(fixture, ["--json", "--no-version"], env);
+    expect(drift.status).toBe(1);
+    expect(parseCliJsonReport(drift.stdout).tools.find((tool) => tool.id === "agy")?.config?.detail).toContain("effort");
+
+    const secretModel = `${REDACTION_SAMPLE}-model`;
+    const mismatch = runAuditCli(fixture, ["--json", "--no-version"], { ...env, ACFS_AGY_MODEL: secretModel });
+    expect(mismatch.status).toBe(1);
+    expect(mismatch.stdout).not.toContain(secretModel);
+    expect(parseCliJsonReport(mismatch.stdout).tools.find((tool) => tool.id === "agy")?.config?.detail).toContain("model");
+  });
+
+  test("requires the managed launcher when operator preferences are present", () => {
+    const entries = baseEntries();
+    entries[`${HOME}/.config/acfs/agy.json`] = jsonFile({ model: "Gemini 4 Neon (High)" });
+    const report = reportFor(entries);
+    expect(report.ok).toBe(false);
+    expect(report.tools.find((tool) => tool.id === "agy")?.config?.detail).toContain("installed agy-locked");
+  });
+
+  test("does not execute an older launcher to inspect effective preferences", () => {
+    const entries = baseEntries();
+    entries[`${HOME}/.local/bin/agy-locked`] = executable("agy-locked");
+    const calls: string[] = [];
+    const report = buildAgentReadinessReport({
+      home: HOME, env: { HOME, PATH }, pathEntries: [PATH], collectVersions: false,
+      fileSystem: new FixtureFileSystem(entries),
+      commandRunner: { run(path) { calls.push(path); throw new Error("unexpected execution"); } },
+    });
+    expect(calls).toEqual([]);
+    expect(report.tools.find((tool) => tool.id === "agy")?.config?.status).toBe("fail");
+  });
+
+  test("fails closed on preference probe errors without reporting raw output", () => {
+    const entries = baseEntries();
+    entries[`${HOME}/.local/bin/agy-locked`] = {
+      kind: "file", executable: true,
+      content: 'PRINT_MODEL_CONFIG_FLAG = "--acfs-print-config"\n',
+    };
+    for (const result of [
+      { status: 2, stdout: "", stderr: REDACTION_SAMPLE },
+      { status: 0, stdout: REDACTION_SAMPLE, stderr: "" },
+      { status: 0, stdout: '{"model":"model","effort":7}', stderr: "" },
+      { status: null, stdout: "", stderr: "", error: REDACTION_SAMPLE },
+    ]) {
+      const report = buildAgentReadinessReport({
+        home: HOME, env: { HOME, PATH }, pathEntries: [PATH], collectVersions: false,
+        fileSystem: new FixtureFileSystem(entries),
+        commandRunner: { run(path, args, timeout) {
+          expect(path).toBe(`${HOME}/.local/bin/agy-locked`);
+          expect(args).toEqual(["--acfs-print-config"]);
+          expect(timeout).toBe(4000);
+          return result;
+        } },
+      });
+      expect(report.tools.find((tool) => tool.id === "agy")?.config?.status).toBe("fail");
+      expect(JSON.stringify(report)).not.toContain(REDACTION_SAMPLE);
+    }
   });
 
   test("fails when an agent CLI is missing", () => {

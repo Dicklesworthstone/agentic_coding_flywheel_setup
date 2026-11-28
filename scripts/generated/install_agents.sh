@@ -1458,33 +1458,58 @@ INSTALL_AGENTS_ANTIGRAVITY
 
     # Verify
     if [[ "${DRY_RUN:-false}" = "true" ]]; then
-        log_info "dry-run: verify: verify agy-locked launchers and pinned settings (target_user)"
+        log_info "dry-run: verify: verify agy-locked launchers and effective settings (target_user)"
     else
         if ! acfs_run_verification_heredoc target_user <<'INSTALL_AGENTS_ANTIGRAVITY'
-# acfs-summary: verify agy-locked launchers and pinned settings
+# acfs-summary: verify agy-locked launchers and effective settings
 target_bin="${ACFS_BIN_DIR:-$HOME/.local/bin}"
 test -x "$target_bin/agy"
 test -x "$target_bin/agy-locked"
 test -x "$target_bin/agy-real"
 test -x "$target_bin/gmi"
-/usr/bin/python3 - <<'PY'
+/usr/bin/python3 - "$target_bin/agy-locked" <<'PY'
+import ast
 import json
 import os
 import pathlib
+import subprocess
 import sys
 
 settings_path = pathlib.Path.home() / ".gemini" / "antigravity-cli" / "settings.json"
 hooks_path = pathlib.Path.home() / ".gemini" / "config" / "hooks.json"
 hook_path = pathlib.Path.home() / ".gemini" / "config" / "hooks" / "dcg-antigravity-hook.py"
 try:
+    # Older launchers pass unknown flags to the actual agent. Confirm
+    # the read-only query exists without executing an old wrapper.
+    launcher = ast.parse(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
+    if not any(
+        isinstance(statement, ast.Assign)
+        and any(isinstance(target, ast.Name) and target.id == "PRINT_MODEL_CONFIG_FLAG"
+                for target in statement.targets)
+        and isinstance(statement.value, ast.Constant)
+        and statement.value.value == "--acfs-print-config"
+        for statement in launcher.body
+    ):
+        raise ValueError("installed launcher lacks the read-only model query; run acfs update --agents-only")
+    effective = json.loads(subprocess.run(
+        [sys.argv[1], "--acfs-print-config"], check=True, timeout=5,
+        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE, text=True,
+    ).stdout)
+    if not isinstance(effective, dict) or any(
+        not isinstance(effective.get(key), str) or not effective[key]
+        for key in ("model", "effort")
+    ):
+        raise ValueError("launcher returned an invalid model policy")
     settings = json.loads(settings_path.read_text(encoding="utf-8"))
     hooks = json.loads(hooks_path.read_text(encoding="utf-8"))
 except Exception as exc:
-    print(f"invalid or missing Antigravity settings/hooks: {exc}", file=sys.stderr)
+    print(f"invalid Antigravity model policy or settings/hooks: {exc}", file=sys.stderr)
     raise SystemExit(1)
 
 expected = {
-    "model": "Gemini 4 Neon (XHigh)",
+    "model": effective["model"],
+    "effort": effective["effort"],
     "toolPermission": "always-proceed",
     "artifactReviewPolicy": "always-proceed",
     "enableTelemetry": False,
@@ -1537,7 +1562,7 @@ if not isinstance(dcg_group, dict) or dcg_group.get("enabled") is not True or no
 PY
 INSTALL_AGENTS_ANTIGRAVITY
         then
-            log_error "agents.antigravity: verify failed: verify agy-locked launchers and pinned settings"
+            log_error "agents.antigravity: verify failed: verify agy-locked launchers and effective settings"
             return 1
         fi
     fi

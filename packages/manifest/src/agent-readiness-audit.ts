@@ -249,6 +249,8 @@ class NodeReadinessFileSystem implements AgentReadinessFileSystem {
 }
 
 class SpawnCommandRunner implements AgentReadinessCommandRunner {
+  constructor(private readonly env: Record<string, string | undefined>) {}
+
   run(commandPath: string, args: string[], timeoutMs: number): CommandRunResult {
     const result = spawnSync(commandPath, args, {
       encoding: "utf8",
@@ -256,6 +258,7 @@ class SpawnCommandRunner implements AgentReadinessCommandRunner {
       killSignal: "SIGKILL",
       stdio: ["ignore", "pipe", "pipe"],
       maxBuffer: 1024 * 1024,
+      env: this.env,
     });
     return {
       status: result.status,
@@ -355,14 +358,17 @@ function isJsonObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-function validateAntigravitySettings(value: unknown): string | null {
+function validateAntigravitySettings(
+  value: unknown,
+  expectedSettings = ANTIGRAVITY_EXPECTED_SETTINGS,
+): string | null {
   if (!isJsonObject(value)) {
     return "settings root must be a JSON object";
   }
 
-  for (const [key, expected] of Object.entries(ANTIGRAVITY_EXPECTED_SETTINGS)) {
+  for (const [key, expected] of Object.entries(expectedSettings)) {
     if (value[key] !== expected) {
-      return `missing ACFS-pinned ${key}=${JSON.stringify(expected)}`;
+      return `settings do not match the configured ACFS ${key}`;
     }
   }
 
@@ -759,7 +765,9 @@ function evaluateProvider(
     options.collectVersions ?? true,
   );
   const auth = evaluateAuth(definition, context, fs);
-  const config = evaluateConfig(definition, context, fs);
+  const config = definition.id === "agy"
+    ? evaluateAntigravityConfig(definition, context, fs, cli, runner)
+    : evaluateConfig(definition, context, fs);
   const status = statusMax([cli.status, auth.status, config.status]);
   const nextActions = cli.status === "fail"
     ? [`Repair/reinstall ${definition.command} for this host before attempting authentication; rerun the readiness audit.`, ...definition.nextActions]
@@ -777,6 +785,56 @@ function evaluateProvider(
     config,
     nextActions,
   };
+}
+
+function evaluateAntigravityConfig(
+  definition: ProviderDefinition,
+  context: PathContext,
+  fs: AgentReadinessFileSystem,
+  cli: CliCheckResult,
+  runner: AgentReadinessCommandRunner,
+): ComponentResult {
+  const preferencePath = join(xdgConfigHome(context), "acfs", "agy.json");
+  const paths = [...definition.configFiles(context).map((candidate) => candidate.path), preferencePath];
+  const fail = (detail: string): ComponentResult => ({ status: "fail", detail, paths });
+  const launcher = cli.aliases["agy-locked"];
+  if (!launcher) {
+    if (fs.stat(preferencePath).kind !== "missing"
+        || context.env.ACFS_AGY_MODEL !== undefined || context.env.ACFS_AGY_EFFORT !== undefined) {
+      return fail("ACFS Antigravity preferences require the installed agy-locked launcher; run acfs update --agents-only");
+    }
+    return evaluateConfig(definition, context, fs);
+  }
+  // Older launchers would treat this private flag as an agent invocation and
+  // rewrite settings. Only invoke a launcher advertising the read-only API.
+  const source = fs.readFile(launcher);
+  const advertisesReadOnlyConfig = /^PRINT_MODEL_CONFIG_FLAG\s*=\s*(["'])--acfs-print-config\1\s*(?:#.*)?$/m;
+  if (source.kind !== "ok" || !advertisesReadOnlyConfig.test(source.content ?? "")) {
+    return fail("Antigravity launcher cannot inspect effective preferences without launching; run acfs update --agents-only");
+  }
+  let modelConfig: unknown;
+  try {
+    const result = runner.run(launcher, ["--acfs-print-config"], 4000);
+    if (result.status !== 0 || result.error) {
+      return fail("Antigravity model preferences could not be resolved (raw output/error withheld)");
+    }
+    modelConfig = JSON.parse(result.stdout);
+  } catch {
+    return fail("Antigravity model preferences could not be resolved (raw output/error withheld)");
+  }
+  if (!isJsonObject(modelConfig) || typeof modelConfig.model !== "string" || !modelConfig.model
+      || typeof modelConfig.effort !== "string" || !modelConfig.effort
+      || typeof modelConfig.allowCallerModel !== "boolean") {
+    return fail("Antigravity launcher returned an invalid preference result (raw output withheld)");
+  }
+  const expected = { ...ANTIGRAVITY_EXPECTED_SETTINGS, model: modelConfig.model, effort: modelConfig.effort };
+  return evaluateConfig({
+    ...definition,
+    configFiles: (pathContext) => definition.configFiles(pathContext).map((candidate) => ({
+      ...candidate,
+      validateJson: (value) => validateAntigravitySettings(value, expected),
+    })),
+  }, context, fs);
 }
 
 function caamConfigPath(context: PathContext): string {
@@ -1079,7 +1137,7 @@ export function buildAgentReadinessReport(
   const env = options.env ?? process.env;
   const context = pathContext(home, env);
   const fs = options.fileSystem ?? new NodeReadinessFileSystem();
-  const runner = options.commandRunner ?? new SpawnCommandRunner();
+  const runner = options.commandRunner ?? new SpawnCommandRunner({ ...env, HOME: home });
   const providerReports = providerDefinitions().map((definition) =>
     evaluateProvider(definition, context, { ...options, home }, fs, runner),
   );

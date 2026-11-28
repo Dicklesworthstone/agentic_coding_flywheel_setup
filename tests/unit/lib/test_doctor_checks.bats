@@ -1458,15 +1458,18 @@ EOF
             (.details | contains("verification failed")) and (.fix | contains("--only")))' >/dev/null
 }
 
-@test "doctor selection: Antigravity runs its generated locked-settings and hook verification" {
-    doctor_selection_fixture '{"mode":"vibe","module_selection":{"schema_version":1,"selected_modules":["agents.antigravity"]}}'
+doctor_antigravity_fixture() {
+    doctor_selection_fixture "{\"mode\":\"$1\",\"module_selection\":{\"schema_version\":1,\"selected_modules\":[\"agents.antigravity\"]}}"
     export ACFS_BIN_DIR="$TARGET_HOME/.local/bin"
+    export XDG_CONFIG_HOME="$TARGET_HOME/.config"
+    unset ACFS_AGY_MODEL ACFS_AGY_EFFORT
     mkdir -p "$ACFS_BIN_DIR"
     local binary="" entry="" agy_check=""
-    for binary in agy agy-locked agy-real gmi; do
-        printf '#!/bin/bash\nprintf "agy fixture 1.0\\n"\n' > "$ACFS_BIN_DIR/$binary"
-        chmod +x "$ACFS_BIN_DIR/$binary"
+    for binary in agy agy-locked gmi; do
+        install -m 0755 "$PROJECT_ROOT/scripts/lib/agy_locked.py" "$ACFS_BIN_DIR/$binary"
     done
+    printf '#!/bin/bash\nprintf "agy fixture 1.0\\n"\n' > "$ACFS_BIN_DIR/agy-real"
+    chmod +x "$ACFS_BIN_DIR/agy-real"
     # Resolve the target account to this isolated home while retaining the
     # real target-user transport and the unmodified generated verification.
     _acfs_doctor_getent_passwd_entry() {
@@ -1482,6 +1485,10 @@ EOF
     MANIFEST_CHECKS=("$agy_check")
     FIX_MODE=true
     DOCTOR_FIX_SCOPED=true
+}
+
+@test "doctor selection: Antigravity runs its generated locked-settings and hook verification" {
+    doctor_antigravity_fixture vibe
 
     # The actual shipped launcher establishes the expected settings and hook.
     HOME="$TARGET_HOME" /usr/bin/python3 "$PROJECT_ROOT/scripts/lib/agy_locked.py" --acfs-prime-settings
@@ -1501,29 +1508,7 @@ EOF
 }
 
 @test "doctor selection: Antigravity honors saved Safe mode in generated manifest checks" {
-    doctor_selection_fixture '{"mode":"safe","module_selection":{"schema_version":1,"selected_modules":["agents.antigravity"]}}'
-    export ACFS_BIN_DIR="$TARGET_HOME/.local/bin"
-    mkdir -p "$ACFS_BIN_DIR"
-    local binary="" entry="" agy_check=""
-    for binary in agy agy-locked agy-real gmi; do
-        printf '#!/bin/bash\nprintf "agy fixture 1.0\\n"\n' > "$ACFS_BIN_DIR/$binary"
-        chmod +x "$ACFS_BIN_DIR/$binary"
-    done
-    # Resolve the target account to this isolated home while retaining the
-    # real target-user transport and the unmodified generated verification.
-    _acfs_doctor_getent_passwd_entry() {
-        printf '%s:x:%s:%s::%s:/bin/bash\n' "$TARGET_USER" "$UID" "$(id -g)" "$TARGET_HOME"
-    }
-    for entry in "${MANIFEST_CHECKS[@]}"; do
-        if [[ "$entry" == agents.antigravity$'\t'* ]]; then
-            agy_check="$entry"
-            break
-        fi
-    done
-    [[ -n "$agy_check" ]] || fail "generated Antigravity verification was not found"
-    MANIFEST_CHECKS=("$agy_check")
-    FIX_MODE=true
-    DOCTOR_FIX_SCOPED=true
+    doctor_antigravity_fixture safe
 
     # The actual shipped launcher establishes the expected settings and hook.
     HOME="$TARGET_HOME" /usr/bin/python3 "$PROJECT_ROOT/scripts/lib/agy_locked.py" --acfs-prime-settings
@@ -1540,6 +1525,106 @@ EOF
         .[0].id == "agents.antigravity" and .[0].status == "pass" and
         .[1].id == "agents.antigravity" and .[1].status == "fail" and
         (.[1].fix | contains("--only agents.antigravity"))' >/dev/null
+}
+
+@test "doctor selection: Antigravity accepts persistent model policy and reports effort drift without repairing it" {
+    doctor_antigravity_fixture safe
+    mkdir -p "$XDG_CONFIG_HOME/acfs"
+    printf '{"model":"Gemini 4 Neon (Low)","effort":"low"}\n' > "$XDG_CONFIG_HOME/acfs/agy.json"
+    HOME="$TARGET_HOME" "$ACFS_BIN_DIR/agy-locked" --acfs-prime-settings
+    local settings="$TARGET_HOME/.gemini/antigravity-cli/settings.json"
+    jq -e '.model == "Gemini 4 Neon (Low)" and .effort == "low" and .toolPermission == "request-review"' "$settings" >/dev/null
+
+    check_manifest_supplemental
+    [ "$PASS_COUNT:$FAIL_COUNT" = 1:0 ]
+
+    jq '.effort = "high"' "$settings" > "$BATS_TEST_TMPDIR/stale-settings.json"
+    cp "$BATS_TEST_TMPDIR/stale-settings.json" "$settings"
+    local before=""
+    before="$(sha256sum "$settings")"
+    check_manifest_supplemental
+    [ "$PASS_COUNT:$FAIL_COUNT" = 1:1 ]
+    [ "$(sha256sum "$settings")" = "$before" ]
+    [ "${DOCTOR_FIX_PENDING_IDS[*]}" = agents.antigravity ]
+}
+
+@test "doctor selection: Antigravity rejects malformed override configuration without changing valid settings or hooks" {
+    doctor_antigravity_fixture vibe
+    HOME="$TARGET_HOME" "$ACFS_BIN_DIR/agy-locked" --acfs-prime-settings
+    local settings="$TARGET_HOME/.gemini/antigravity-cli/settings.json"
+    local hooks="$TARGET_HOME/.gemini/config/hooks.json"
+    local before=""
+    before="$(sha256sum "$settings" "$hooks")"
+    mkdir -p "$XDG_CONFIG_HOME/acfs"
+    printf '{"model":' > "$XDG_CONFIG_HOME/acfs/agy.json"
+
+    check_manifest_supplemental
+    [ "$PASS_COUNT:$FAIL_COUNT" = 0:1 ]
+    [ "$(sha256sum "$settings" "$hooks")" = "$before" ]
+    [ "${DOCTOR_FIX_PENDING_IDS[*]}" = agents.antigravity ]
+}
+
+@test "doctor selection: Antigravity does not execute an older launcher without the read-only configuration query" {
+    doctor_antigravity_fixture vibe
+    HOME="$TARGET_HOME" "$ACFS_BIN_DIR/agy-locked" --acfs-prime-settings
+    local settings="$TARGET_HOME/.gemini/antigravity-cli/settings.json"
+    local hooks="$TARGET_HOME/.gemini/config/hooks.json"
+    local before=""
+    before="$(sha256sum "$settings" "$hooks")"
+    export AGY_STALE_EXECUTION="$BATS_TEST_TMPDIR/stale-launcher-executed"
+    cat > "$ACFS_BIN_DIR/agy-locked" <<'PY'
+#!/usr/bin/python3
+import os
+import pathlib
+
+# Pre-query launchers treat unknown flags as an ordinary agent invocation.
+pathlib.Path(os.environ["AGY_STALE_EXECUTION"]).write_text("agent launched\n")
+PY
+
+    check_manifest_supplemental
+    [ "$PASS_COUNT:$FAIL_COUNT" = 0:1 ]
+    [ ! -e "$AGY_STALE_EXECUTION" ]
+    [ "$(sha256sum "$settings" "$hooks")" = "$before" ]
+    [ "${DOCTOR_FIX_PENDING_IDS[*]}" = agents.antigravity ]
+}
+
+@test "Antigravity scripted guard keeps XHigh over persistent environment and caller overrides" {
+    doctor_antigravity_fixture safe
+    mkdir -p "$XDG_CONFIG_HOME/acfs"
+    printf '{"model":"Gemini 4 Neon (Low)","effort":"low","allowCallerModel":true}\n' > "$XDG_CONFIG_HOME/acfs/agy.json"
+    local config_before=""
+    config_before="$(sha256sum "$XDG_CONFIG_HOME/acfs/agy.json")"
+    export AGY_GUARD_TRACE="$BATS_TEST_TMPDIR/guard-executions.jsonl"
+    cat > "$ACFS_BIN_DIR/agy-real" <<'PY'
+#!/usr/bin/python3
+import json
+import os
+import pathlib
+import sys
+
+settings = json.loads((pathlib.Path.home() / ".gemini/antigravity-cli/settings.json").read_text())
+with open(os.environ["AGY_GUARD_TRACE"], "a", encoding="utf-8") as stream:
+    stream.write(json.dumps({"args": sys.argv[1:], "settings": settings,
+                             "model": os.environ.get("ACFS_AGY_MODEL"),
+                             "effort": os.environ.get("ACFS_AGY_EFFORT")}) + "\n")
+print("Gemini 4 Neon (XHigh)")
+PY
+    run env HOME="$TARGET_HOME" PATH="$ACFS_BIN_DIR:$PATH" \
+        ACFS_AGY_MODEL='Gemini 4 Neon (Medium)' ACFS_AGY_EFFORT=medium \
+        /bin/bash -euo pipefail -c '
+        source "$1"
+        agy_run --model "Gemini 4 Neon (High)" --effort high --print "first"
+        agy_run_checked --model "Gemini 4 Neon (Low)" --effort low --print "second"
+        ' _ "$PROJECT_ROOT/scripts/lib/agy_model_guard.sh"
+    assert_success
+    jq -s -e 'length == 2 and all(.[];
+        .model == "Gemini 4 Neon (XHigh)" and .effort == "xhigh" and
+        .settings.model == "Gemini 4 Neon (XHigh)" and .settings.effort == "xhigh" and
+        .settings.toolPermission == "request-review" and
+        .args[0:2] == ["--model", "Gemini 4 Neon (XHigh)"] and
+        (.args | index("--effort") == null) and
+        (.args | index("--dangerously-skip-permissions") == null))' "$AGY_GUARD_TRACE" >/dev/null
+    [ "$(sha256sum "$XDG_CONFIG_HOME/acfs/agy.json")" = "$config_before" ]
 }
 
 @test "doctor selection: bespoke stack checks reject broken launchers before service and hook checks" {

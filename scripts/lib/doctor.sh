@@ -950,7 +950,8 @@ _acfs_doctor_reexec_as_target_if_root() {
     # These repair locations belong to the invoking account. After re-exec,
     # helpers see the target identity and cannot distinguish foreign overrides
     # from that user's own configuration. Clear them only at the account switch.
-    unset CLAUDE_CONFIG_DIR DATABASE_URL STORAGE_ROOT XDG_CONFIG_HOME XDG_DATA_HOME
+    unset CLAUDE_CONFIG_DIR DATABASE_URL STORAGE_ROOT XDG_CONFIG_HOME XDG_DATA_HOME \
+        ACFS_AGY_MODEL ACFS_AGY_EFFORT
 
     exec "$runuser_bin" -u "$TARGET_USER" -- "$env_bin" \
         HOME="$TARGET_HOME" \

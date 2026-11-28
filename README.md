@@ -1869,10 +1869,57 @@ alias cc='NODE_OPTIONS="--max-old-space-size=32768" claude --dangerously-skip-pe
 # Codex with bypass and dangerous filesystem access
 alias cod='codex --dangerously-bypass-approvals-and-sandbox --search -m gpt-6.2-sol -c model_reasoning_effort=xhigh -c model_reasoning_summary_format=experimental'
 
-# Antigravity CLI, model/settings/DCG locked by the ACFS launcher
+# Antigravity CLI, operator model preferences and ACFS permissions/DCG
 alias agy='$HOME/.local/bin/agy-locked'
 alias gmi='$HOME/.local/bin/agy-locked'
 ```
+
+**Antigravity model preferences:**
+
+`agy` keeps the default `Gemini 4 Neon (XHigh)` model. To choose a different
+default, save your preferences in `~/.config/acfs/agy.json`:
+
+```json
+{
+  "model": "Gemini 4 Neon (High)",
+  "effort": "high"
+}
+```
+
+The launcher reads this file on every invocation and when `acfs update` or the
+nightly updater primes settings. Updates replace the managed launcher but leave
+this preference file intact. Both `agy` and `gmi`, including managed NTM launches,
+use the same preferences and retain ACFS's saved safe/vibe permission policy and
+DCG hook repair. Doctor verifies the resolved preferences instead of requiring
+the original model pin.
+
+For a temporary override, use environment variables:
+
+```bash
+ACFS_AGY_MODEL='Gemini 4 Neon (High)' agy -p 'Explain this project'
+ACFS_AGY_EFFORT=medium agy -p 'Summarize the changes'
+agy --acfs-print-config
+```
+
+For Neon, `low`, `medium`, `high`, and `xhigh` select the actual model tier;
+the launcher does not pass the unsupported separate `--effort` flag to Neon.
+`--acfs-print-config` reports the resolved model and effort without changing
+settings or starting an agent. Invalid preferences fail before a launch or
+settings write.
+
+Caller `--model`/`-m` and `--effort` arguments remain locked by default. Add
+`"allowCallerModel": true` to the JSON object to enable per-session choices;
+the launcher restores the configured defaults after that session exits.
+Precedence is built-in defaults, then the preference file, then opted-in caller
+arguments, then `ACFS_AGY_MODEL`/`ACFS_AGY_EFFORT`. The strict
+`agy_model_guard.sh` helpers explicitly retain their XHigh requirement.
+
+When `XDG_CONFIG_HOME` is set, preferences live at
+`$XDG_CONFIG_HOME/acfs/agy.json`. Use the same absolute configuration root in the
+nightly service environment, or keep the file in the default `~/.config/acfs`
+location so both interactive and scheduled updates find it. Updates that switch
+accounts use the target account's preferences and discard the invoking account's
+model environment overrides.
 
 **Installation & Updates:**
 Claude Code should be installed and updated using its native mechanisms:

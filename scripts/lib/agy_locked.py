@@ -22,6 +22,7 @@ DCG_HOOK = HOME / ".gemini" / "config" / "hooks" / "dcg-antigravity-hook.py"
 HOOK_TIMEOUT_SECONDS = 6
 DCG_TIMEOUT_SECONDS = 4
 PRIME_SETTINGS_FLAG = "--acfs-prime-settings"
+PRINT_MODEL_CONFIG_FLAG = "--acfs-print-config"
 LAUNCHER_MARKER = "acfs-agy-locked-launcher-v1"
 
 
@@ -281,6 +282,97 @@ def read_json(path, description):
     return value
 
 
+def model_config_path():
+    config_home = pathlib.Path(os.environ.get("XDG_CONFIG_HOME") or str(HOME / ".config"))
+    if not config_home.is_absolute():
+        fail_config("XDG_CONFIG_HOME must be an absolute path")
+    return config_home / "acfs" / "agy.json"
+
+
+def model_config_value(value, name):
+    # Values remain data: they are passed as separate argv elements or JSON
+    # strings, never through a shell. Reject flags, controls and accidental
+    # whitespace before touching settings so a typo cannot silently select a
+    # different paid model or make every later launch fail.
+    if (
+        not isinstance(value, str)
+        or not value
+        or len(value) > 256
+        or value != value.strip()
+        or not value.isprintable()
+        or value.startswith("-")
+    ):
+        fail_config(f"{name} must be a nonempty model/effort name without controls, surrounding whitespace or a leading dash")
+    return value
+
+
+def apply_model_overrides(resolved, overrides):
+    """Apply one precedence layer, keeping Neon's model tier and effort equal.
+
+    Neon rejects --effort, so changing just the settings effort would leave
+    the explicitly selected model on the wrong tier. Both its display name
+    and command-line ID carry that tier. Other models keep their own names
+    and use the persisted effort setting.
+    """
+    resolved.update(overrides)
+    display = re.fullmatch(r"(Gemini [0-9]+(?:\.[0-9]+)* Neon) \((Low|Medium|High|XHigh)\)",
+                           resolved["model"], re.IGNORECASE)
+    model_id = re.fullmatch(r"(gemini-[0-9]+(?:\.[0-9]+)*-neon)-(low|medium|high|xhigh)",
+                            resolved["model"], re.IGNORECASE)
+    match = display or model_id
+    if not match:
+        return
+    if "effort" not in overrides:
+        resolved["effort"] = match.group(2).lower()
+        return
+    effort = resolved["effort"].lower()
+    tiers = {"low": "Low", "medium": "Medium", "high": "High", "xhigh": "XHigh"}
+    if effort not in tiers:
+        fail_config("Neon effort must be low, medium, high or xhigh")
+    resolved["effort"] = effort
+    resolved["model"] = (f"{match.group(1)} ({tiers[effort]})" if display
+                         else f"{match.group(1)}-{effort}")
+
+
+def resolve_model_config(argv=()):
+    path = model_config_path()
+    try:
+        # A dotfiles-managed link is fine, but a dangling link or a FIFO is
+        # an error, not an absent optional preference file.
+        if path.is_symlink():
+            path.resolve(strict=True)
+        if path.exists() and not path.is_file():
+            fail_config(f"model configuration must be a regular file: {path}")
+    except (OSError, RuntimeError) as exc:
+        fail_config(f"cannot resolve model configuration {path}: {exc}")
+    config = read_json(path, "ACFS Antigravity model configuration")
+    if set(config) - {"model", "effort", "allowCallerModel"}:
+        fail_config(f"unknown setting in {path}; expected model, effort or allowCallerModel")
+    allow_caller = config.get("allowCallerModel", False)
+    if not isinstance(allow_caller, bool):
+        fail_config(f"allowCallerModel must be a JSON boolean: {path}")
+
+    resolved = {"model": MODEL, "effort": PINNED_SETTINGS["effort"]}
+    preferences = {name: model_config_value(config[name], name)
+                   for name in ("model", "effort") if name in config}
+    if preferences:
+        apply_model_overrides(resolved, preferences)
+    if allow_caller:
+        overrides = {}
+        filtered_args(argv, model_overrides=overrides)
+        if overrides:
+            apply_model_overrides(resolved, overrides)
+    # Explicit environment is authoritative even over opted-in caller flags.
+    # This lets intentional model-guarded automation keep its own exact pin.
+    environment = {name: model_config_value(os.environ[f"ACFS_AGY_{name.upper()}"],
+                                            f"ACFS_AGY_{name.upper()}")
+                   for name in ("model", "effort")
+                   if f"ACFS_AGY_{name.upper()}" in os.environ}
+    if environment:
+        apply_model_overrides(resolved, environment)
+    return {**resolved, "allowCallerModel": allow_caller}
+
+
 def write_text_if_changed(path, value, mode=None):
     # Atomic replacement must target the file behind a dotfiles-managed
     # symlink. Replacing the link itself would detach the live config from its
@@ -345,11 +437,14 @@ def write_json_if_changed(path, value):
     write_text_if_changed(path, rendered)
 
 
-def ensure_settings(mode=None):
+def ensure_settings(mode=None, model_config=None):
     if mode is None:
         mode = installation_mode()
+    if model_config is None:
+        model_config = resolve_model_config()
     settings = read_json(SETTINGS_PATH, "Antigravity settings")
     settings.update(PINNED_SETTINGS)
+    settings.update({name: model_config[name] for name in ("model", "effort")})
     if mode == "safe":
         settings.update(SAFE_SETTINGS)
     write_json_if_changed(SETTINGS_PATH, settings)
@@ -539,11 +634,13 @@ def ensure_dcg_hook():
     write_json_if_changed(HOOKS_PATH, hooks)
 
 
-def filtered_args(argv):
-    # --effort is stripped with --model: the pinned Neon model carries its
-    # thinking tier in its name, and agy rejects --effort for it when the model
-    # is named ("--effort is not supported for model").
-    value_flags = {"--model", "-model", "-m", "--effort", "-effort"}
+def filtered_args(argv, *, model_overrides=None):
+    # Model/effort flags are consumed here. With explicit operator permission
+    # they update the resolved launch configuration; otherwise the existing
+    # pin wins. Effort goes through settings.json, because Neon carries its
+    # tier in the model name and rejects a separate --effort CLI argument.
+    value_flags = {"--model": "model", "-model": "model", "-m": "model",
+                   "--effort": "effort", "-effort": "effort"}
     pinned_bool_flags = {
         "--dangerously-skip-permissions",
         "-dangerously-skip-permissions",
@@ -551,29 +648,44 @@ def filtered_args(argv):
         "-sandbox",
     }
     result = []
-    skip_next = False
+    pending_model = None
+    preserve_next = False
     passthrough = False
     for arg in argv:
         if passthrough:
             result.append(arg)
             continue
-        if skip_next:
-            skip_next = False
+        if preserve_next:
+            result.append(arg)
+            preserve_next = False
+            continue
+        if pending_model is not None:
+            if model_overrides is not None:
+                model_overrides[pending_model] = model_config_value(arg, pending_model)
+            pending_model = None
             continue
         if arg == "--":
             passthrough = True
             result.append(arg)
             continue
         if arg in value_flags:
-            skip_next = True
+            pending_model = value_flags[arg]
             continue
-        if any(arg.startswith(f"{flag}=") for flag in value_flags):
+        flag, has_value, value = arg.partition("=")
+        if has_value and flag in value_flags:
+            if model_overrides is not None:
+                name = value_flags[flag]
+                model_overrides[name] = model_config_value(value, name)
             continue
         if arg in pinned_bool_flags:
             continue
         if any(arg.startswith(f"{flag}=") for flag in pinned_bool_flags):
             continue
         result.append(arg)
+        if arg.startswith("-") and not has_value and arg.lstrip("-") in AGY_VALUE_FLAGS:
+            preserve_next = True
+    if pending_model is not None and model_overrides is not None:
+        fail_config(f"caller {pending_model} flag requires a value")
     return result
 
 
@@ -672,8 +784,12 @@ def run_real_agy(args):
 
 
 def main():
+    if sys.argv[1:] == [PRINT_MODEL_CONFIG_FLAG]:
+        print(json.dumps(resolve_model_config(), sort_keys=True))
+        return 0
+
     if sys.argv[1:] == [PRIME_SETTINGS_FLAG]:
-        ensure_settings(installation_mode(priming=True))
+        ensure_settings(installation_mode(priming=True), resolve_model_config())
         ensure_dcg_hook()
         return 0
 
@@ -683,14 +799,15 @@ def main():
         return 127
 
     mode = installation_mode()
-    ensure_settings(mode)
+    model_config = resolve_model_config(sys.argv[1:])
+    ensure_settings(mode, model_config)
     ensure_dcg_hook()
 
     permission_args = ["--sandbox"] if mode == "safe" else ["--dangerously-skip-permissions"]
     args = [
         str(real_agy),
         "--model",
-        MODEL,
+        model_config["model"],
         *permission_args,
         *promote_positional_prompt(filtered_args(sys.argv[1:])),
     ]

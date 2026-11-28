@@ -392,6 +392,7 @@ class LauncherModeTests(unittest.TestCase):
         self.settings = self.home / ".gemini/antigravity-cli/settings.json"
         self.settings.parent.mkdir(parents=True)
         self.settings.write_text(json.dumps({"customPreference": "preserved", "agentMode": "auto"}))
+        self.model_config = self.home / ".config/acfs/agy.json"
         self.real = self.home / ".local/bin/agy-real"
         self.real.parent.mkdir(parents=True)
         self.real.write_text('''#!/usr/bin/python3
@@ -413,6 +414,11 @@ raise SystemExit(int(os.environ.get("FIXTURE_EXIT", "0")))
         value.update(changes)
         (path or self.state).write_text(json.dumps(value))
 
+    def save_model_config(self, value, path=None):
+        path = path or self.model_config
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(value))
+
     def invoke(self, *args, env=None, status=0):
         proc = subprocess.run(["/usr/bin/python3", str(LAUNCHER), *args],
                               env={**self.env, **(env or {})}, text=True,
@@ -420,11 +426,11 @@ raise SystemExit(int(os.environ.get("FIXTURE_EXIT", "0")))
         self.assertEqual(proc.returncode, status, f"{self.home}: {proc.stderr}")
         return proc
 
-    def assert_policy(self, result, mode):
+    def assert_policy(self, result, mode, model="Gemini 4 Neon (XHigh)"):
         safe = mode == "safe"
         self.assertEqual("--dangerously-skip-permissions" in result["argv"], not safe)
         self.assertEqual("--sandbox" in result["argv"], safe)
-        self.assertEqual(result["argv"][:2], ["--model", "Gemini 4 Neon (XHigh)"])
+        self.assertEqual(result["argv"][:2], ["--model", model])
         for settings in (result["settings"], json.loads(self.settings.read_text())):
             self.assertEqual(settings["toolPermission"], "request-review" if safe else "always-proceed")
             self.assertEqual(settings["artifactReviewPolicy"], "asks-for-review" if safe else "always-proceed")
@@ -489,6 +495,136 @@ raise SystemExit(int(os.environ.get("FIXTURE_EXIT", "0")))
         settings = json.loads(self.settings.read_text())
         self.assertEqual(settings["toolPermission"], "request-review")
         self.assertEqual(settings["agentMode"], "")
+
+    def test_print_config_is_read_only_and_preserves_existing_defaults(self):
+        before = self.settings.read_bytes()
+        proc = self.invoke("--acfs-print-config")
+        self.assertEqual(json.loads(proc.stdout), {
+            "model": "Gemini 4 Neon (XHigh)", "effort": "high", "allowCallerModel": False,
+        })
+        self.assertEqual(self.settings.read_bytes(), before)
+        self.assertFalse(self.model_config.exists())
+        self.assertFalse((self.home / ".gemini/config/hooks.json").exists())
+
+    def test_persistent_choices_survive_launch_exit_and_repeated_priming(self):
+        self.save_mode("safe")
+        self.save_model_config({"model": "Gemini 4 Neon (High)", "effort": "high"})
+        original = self.model_config.read_bytes()
+        result = json.loads(self.invoke("-p", "hi", env={
+            "FIXTURE_REWRITE_SETTINGS": "1", "FIXTURE_EXIT": "17",
+        }, status=17).stdout)
+        self.assert_policy(result, "safe", model="Gemini 4 Neon (High)")
+        self.assertEqual(result["settings"]["model"], "Gemini 4 Neon (High)")
+        self.assertEqual(result["settings"]["effort"], "high")
+        for _ in range(2):
+            self.settings.write_text('{"model":"stale pin","effort":"low"}')
+            self.invoke("--acfs-prime-settings", env={"MODE": "safe"})
+            settings = json.loads(self.settings.read_text())
+            self.assertEqual(settings["model"], "Gemini 4 Neon (High)")
+            self.assertEqual(settings["effort"], "high")
+            self.assertEqual(settings["toolPermission"], "request-review")
+        self.assertEqual(self.model_config.read_bytes(), original)
+
+    def test_environment_choices_override_file_and_opted_in_caller_flags(self):
+        self.save_mode("safe")
+        self.save_model_config({"model": "Gemini 4 Neon (Low)", "effort": "low",
+                                "allowCallerModel": True})
+        result = json.loads(self.invoke(
+            "--model=Gemini 4 Neon (Medium)", "--effort", "medium",
+            "--dangerously-skip-permissions", "-p", "hi",
+            env={"ACFS_AGY_MODEL": "Gemini 4 Neon (XHigh)", "ACFS_AGY_EFFORT": "xhigh"},
+        ).stdout)
+        self.assert_policy(result, "safe")
+        self.assertEqual(result["argv"], ["--model", "Gemini 4 Neon (XHigh)", "--sandbox", "-p", "hi"])
+        self.assertEqual(result["settings"]["effort"], "xhigh")
+        self.assertEqual(json.loads(self.settings.read_text())["effort"], "xhigh")
+
+    def test_neon_effort_selects_the_actual_model_tier(self):
+        cases = [
+            ({"effort": "high"}, {}, "Gemini 4 Neon (High)", "high"),
+            ({"model": "Gemini 4 Neon (Low)"}, {}, "Gemini 4 Neon (Low)", "low"),
+            ({"model": "gemini-4-neon-medium", "effort": "high"}, {}, "gemini-4-neon-high", "high"),
+            ({"effort": "low"}, {"ACFS_AGY_MODEL": "Gemini 4 Neon (Medium)"}, "Gemini 4 Neon (Medium)", "medium"),
+            ({}, {"ACFS_AGY_EFFORT": "xhigh"}, "Gemini 4 Neon (XHigh)", "xhigh"),
+        ]
+        for config, env, model, effort in cases:
+            with self.subTest(config=config, env=env):
+                self.save_model_config(config)
+                result = json.loads(self.invoke("-p", "hi", env=env).stdout)
+                self.assertEqual(result["argv"][:2], ["--model", model])
+                self.assertNotIn("--effort", result["argv"])
+                self.assertEqual(result["settings"]["model"], model)
+                self.assertEqual(result["settings"]["effort"], effort)
+                self.assertEqual(json.loads(self.invoke("--acfs-print-config", env=env).stdout)["model"], model)
+
+    def test_caller_overrides_require_explicit_opt_in_and_restore_operator_defaults(self):
+        args = ["-m", "Gemini 4 Neon (Medium)", "-effort=low", "Review this code."]
+        result = json.loads(self.invoke(*args).stdout)
+        self.assert_policy(result, "vibe")
+        self.assertEqual(result["argv"][3:], ["--print", "Review this code."])
+        self.save_model_config({"model": "Gemini 4 Neon (High)", "allowCallerModel": True})
+        result = json.loads(self.invoke(*args).stdout)
+        self.assertEqual(result["argv"][:2], ["--model", "Gemini 4 Neon (Low)"])
+        self.assertEqual(result["settings"]["effort"], "low")
+        self.assertEqual(json.loads(self.settings.read_text())["model"], "Gemini 4 Neon (High)")
+
+    def test_model_like_prompt_values_and_double_dash_are_preserved(self):
+        self.save_model_config({"allowCallerModel": True})
+        for args in (["-p", "--model=literal prompt"], ["--print", "--effort"],
+                     ["--", "--model", "literal positional"]):
+            with self.subTest(args=args):
+                result = json.loads(self.invoke(*args).stdout)
+                self.assertEqual(result["argv"][3:], args)
+                self.assertEqual(result["settings"]["model"], "Gemini 4 Neon (XHigh)")
+
+    def test_xdg_config_is_used_without_writing_or_changing_the_preference_file(self):
+        custom = self.home / "operator config/acfs/agy.json"
+        self.save_model_config({"model": "Gemini 4 Neon (Low)"})
+        self.save_model_config({"model": "Gemini 4 Neon (Medium)"}, path=custom)
+        before = custom.read_bytes()
+        env = {"XDG_CONFIG_HOME": str(custom.parent.parent)}
+        self.invoke("--acfs-prime-settings", env=env)
+        result = json.loads(self.invoke("-p", "hi", env=env).stdout)
+        self.assertEqual(result["settings"]["model"], "Gemini 4 Neon (Medium)")
+        self.assertEqual(custom.read_bytes(), before)
+        self.assertEqual(json.loads(self.model_config.read_text())["model"], "Gemini 4 Neon (Low)")
+
+    def test_invalid_preferences_fail_before_launch_or_any_settings_write(self):
+        before = self.settings.read_bytes()
+        cases = ["{", "[]", '{"model":null}', '{"effort":7}',
+                 '{"model":""}', '{"model":"--help"}', '{"model":" padded "}',
+                 '{"model":"bad\\nname"}', '{"effort":"unsupported-neon-tier"}',
+                 '{"allowCallerModel":"true"}', '{"toolPermission":"always-proceed"}']
+        self.model_config.parent.mkdir(parents=True)
+        for value in cases:
+            with self.subTest(value=value):
+                self.model_config.write_text(value)
+                for args in (("-p", "hi"), ("--acfs-prime-settings",), ("--acfs-print-config",)):
+                    proc = self.invoke(*args, status=2)
+                    self.assertEqual(proc.stdout, "")
+                    self.assertEqual(self.settings.read_bytes(), before)
+                    self.assertFalse((self.home / ".gemini/config/hooks.json").exists())
+        self.save_model_config({"allowCallerModel": True})
+        for args in (("--model",), ("--effort=",), ("--model", "--sandbox")):
+            self.invoke(*args, status=2)
+            self.assertEqual(self.settings.read_bytes(), before)
+        for env in ({"ACFS_AGY_MODEL": ""}, {"ACFS_AGY_EFFORT": "\t"}, {"XDG_CONFIG_HOME": "relative"}):
+            self.invoke("-p", "hi", env=env, status=2)
+            self.assertEqual(self.settings.read_bytes(), before)
+
+    def test_nonregular_or_broken_preference_paths_are_refused(self):
+        self.model_config.parent.mkdir(parents=True)
+        target = self.home / "missing preferences.json"
+        self.model_config.symlink_to(target)
+        self.invoke("--acfs-print-config", status=2)
+        self.save_model_config({"model": "Gemini 4 Neon (High)"}, path=target)
+        self.assertEqual(json.loads(self.invoke("--acfs-print-config").stdout)["model"],
+                         "Gemini 4 Neon (High)")
+        self.assertTrue(self.model_config.is_symlink())
+        other = self.home / "fifo preferences/acfs/agy.json"
+        other.parent.mkdir(parents=True)
+        os.mkfifo(other)
+        self.invoke("--acfs-print-config", env={"XDG_CONFIG_HOME": str(other.parent.parent)}, status=2)
 
     def test_canonical_verifier_matches_modes_and_rejects_stale_policy(self):
         for name in ("agy", "agy-locked", "gmi"):

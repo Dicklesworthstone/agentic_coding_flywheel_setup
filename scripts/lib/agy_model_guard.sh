@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # agy_model_guard.sh — canonical model-pin guard for the Antigravity CLI (`agy`).
 #
-# USER MANDATE (2026-08-24): every `agy` invocation across ACFS, the skills, and
-# every spawned-agent flow MUST run on "Gemini 4 Neon (XHigh)" and NOTHING else —
+# Guarded scripts and spawned-agent flows MUST run on "Gemini 4 Neon (XHigh)"
+# and NOTHING else. Operator defaults for ordinary agy launches do not change
+# this stricter policy (original user mandate: 2026-08-24) —
 # never a Gemini Argon model (Argon High was the pin 2026-10-13..2026-11-19),
 # never a Gemini Flash model (3.8 Flash was the pin until 2026-10-13), never a
 # Neon Low/Medium/High tier, never Gemini 4 Carbon/Hydrogen or an Orchestrator
@@ -98,14 +99,16 @@ agy_assert_output_model() {
 # agy_run [args...] — run agy with the required model pinned. The --model flag is
 # placed FIRST so it can never be swallowed as the value of a later --print
 # (Go flag parsing: the prompt must be --print's value; keep callers' --print
-# last in their own args). This is the enforcement; agy_verify_model is advisory.
+# last in their own args). Explicit environment pins also override an operator's
+# persistent launcher defaults. This is the enforcement; agy_verify_model is advisory.
 agy_run() {
   if ! command -v agy >/dev/null 2>&1; then
     printf 'agy model guard: `agy` not found on PATH.\n' >&2
     return 127
   fi
   agy_verify_model || true   # warn-only: explicit --model below is the guarantee
-  command agy --model "$AGY_REQUIRED_MODEL" "$@"
+  ACFS_AGY_MODEL="$AGY_REQUIRED_MODEL" ACFS_AGY_EFFORT=xhigh \
+    command agy --model "$AGY_REQUIRED_MODEL" "$@"
 }
 
 # agy_run_checked [args...] — like agy_run but CAPTURES output, asserts it names
@@ -121,7 +124,8 @@ agy_run_checked() {
   fi
   agy_verify_model || true   # warn-only; emitted to stderr, not captured below
   local out rc
-  out="$(command agy --model "$AGY_REQUIRED_MODEL" "$@" 2>&1)"; rc=$?
+  out="$(ACFS_AGY_MODEL="$AGY_REQUIRED_MODEL" ACFS_AGY_EFFORT=xhigh \
+    command agy --model "$AGY_REQUIRED_MODEL" "$@" 2>&1)"; rc=$?
   if [[ $rc -ne 0 ]]; then
     printf '%s' "$out"
     return $rc
