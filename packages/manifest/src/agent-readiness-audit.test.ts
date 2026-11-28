@@ -473,6 +473,24 @@ describe("agent readiness audit", () => {
     expect(parseCliJsonReport(failed.stdout).tools[0]?.config?.detail).toContain("enableTerminalSandbox");
     expect(readFileSync(settings, "utf8")).toBe(drift);
     expect(readFileSync(hooks, "utf8")).toBe(hookBytes);
+
+    const alternate = join(fixture.home, "alternate-agy");
+    const alternateSettings = join(alternate, "settings.json");
+    const alternateEnv = { ...env, ANTIGRAVITY_HOME: alternate };
+    writeRealFile(alternateSettings, before);
+    writeRealFile(join(alternate, "antigravity-oauth-token"), "fixture-token");
+    const inspectAlternate = () => runAuditCli(fixture, ["--json", "--no-version"], alternateEnv);
+    const hiddenDrift = inspectAlternate();
+    expect(hiddenDrift.status).toBe(1);
+    expect(parseCliJsonReport(hiddenDrift.stdout).tools[0]?.config?.detail).toContain("$HOME/.gemini/antigravity-cli/settings.json");
+    expect(readFileSync(settings, "utf8")).toBe(drift);
+    writeFileSync(settings, before);
+    expect(inspectAlternate().status).toBe(0);
+    writeFileSync(alternateSettings, drift);
+    const alternateDrift = inspectAlternate();
+    expect(alternateDrift.status).toBe(1);
+    expect(parseCliJsonReport(alternateDrift.stdout).tools[0]?.config?.detail).toContain("$HOME/alternate-agy/settings.json");
+    expect(readFileSync(alternateSettings, "utf8")).toBe(drift);
   }, 30000);
 
   test("rejects invalid or foreign policy before running any provider", () => {

@@ -900,7 +900,11 @@ function evaluateAntigravityConfig(
   policy: InstallationPolicy,
 ): ComponentResult {
   const preferencePath = join(xdgConfigHome(context), "acfs", "agy.json");
-  const paths = [...definition.configFiles(context).map((candidate) => candidate.path), preferencePath];
+  // agy-locked always writes this file. An alternate profile may also supply
+  // settings to the CLI, but cannot attest to the managed file's contents.
+  const settingsPaths = unique([join(context.home, ".gemini", "antigravity-cli", "settings.json"),
+    ...definition.configFiles(context).map((candidate) => candidate.path)]);
+  const paths = [...settingsPaths, preferencePath];
   const fail = (detail: string): ComponentResult => ({ status: "fail", detail, paths });
   const launcher = cli.aliases["agy-locked"];
   if (!launcher) {
@@ -949,14 +953,14 @@ function evaluateAntigravityConfig(
       || !Object.values(settings).every((value) => typeof value === "string" || typeof value === "boolean")) {
     return fail("Antigravity launcher cannot report the saved installation's settings policy; run acfs update --agents-only");
   }
-  const [candidate] = definition.configFiles(context);
-  const probe = parseJsonProbe({
-    ...candidate,
-    validateJson: (value) => validateAntigravitySettings(value, { model, ...settings }),
-  }, fs, context.home);
-  // With an installed launcher these settings enforce its safety policy. A
-  // missing, unreadable, or malformed file cannot attest to that policy.
-  return { status: probe.status === "pass" ? "pass" : "fail", detail: probe.detail, paths };
+  for (const path of settingsPaths) {
+    const probe = parseJsonProbe({
+      label: "Antigravity settings", path, json: true,
+      validateJson: (value) => validateAntigravitySettings(value, { model, ...settings }),
+    }, fs, context.home);
+    if (probe.status !== "pass") return fail(probe.detail);
+  }
+  return { status: "pass", detail: "Antigravity settings match the launcher policy", paths };
 }
 
 function caamConfigPath(context: PathContext): string {
