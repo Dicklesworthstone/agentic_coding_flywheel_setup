@@ -12254,6 +12254,75 @@ test_status_recovery_checkpoints_across_formats() {
     done
 }
 
+test_status_scoped_tool_health() {
+    local state="" output="" expected="" actual=0 scenario=""
+    status_protocol_setup scoped-tools
+    state="$PROTOCOL_HOME/.acfs/state.json"
+    # Limit the tool inventory to the fixture, even on developer machines with
+    # real agents in /usr/local/bin. Exercise the full status entry point.
+    chmod -x "$PROTOCOL_HOME/.local/bin/"{claude,codex,agy}
+    local -a run_status=(env TARGET_USER=acfs_proto_fixture TARGET_HOME="$PROTOCOL_HOME"
+        ACFS_HOME="$PROTOCOL_HOME/.acfs" ACFS_SYSTEM_STATE_FILE="$PROTOCOL_HOME/missing-system-state.json"
+        bash -c 'source "$1"; shift; _status_binary_exists() { [[ -x "$TARGET_HOME/.local/bin/$1" ]]; }; status_main "$@"' _ "$STATUS_SH")
+    for scenario in subset selected unknown malformed foreign legacy; do
+        case "$scenario" in
+            subset) expected=0; output='{"module_selection":{"schema_version":1,"selected_modules":["base.system"]}}' ;;
+            selected) expected=1; output='{"module_selection":{"schema_version":1,"selected_modules":["agents.codex","agents.antigravity"]}}' ;;
+            unknown) expected=2; output='{"module_selection":{"schema_version":1,"selected_modules":["fake.module"]}}' ;;
+            malformed) expected=2; output='{"module_selection":null}' ;;
+            foreign) expected=2; output='{"target_user":"foreign_fixture","module_selection":{"schema_version":1,"selected_modules":["base.system"]}}' ;;
+            legacy) expected=1; output='{}' ;;
+        esac
+        jq '.completed_phases=["finalize"]' <<< "$output" > "$state"
+        actual=0
+        PROTOCOL_OUTPUT="$PROTOCOL_HOME/$scenario.json"
+        "${run_status[@]}" --json > "$PROTOCOL_OUTPUT" || actual=$?
+        if [[ "$actual" == "$expected" ]] &&
+           jq -e --arg scenario "$scenario" '
+             if $scenario == "subset" then .warnings == [] and .status == "ok"
+             elif $scenario == "selected" then (.warnings | sort) == ["missing: agy","missing: codex"]
+             elif $scenario == "legacy" then .warnings == ["missing: claude"]
+             else .errors == ["invalid installation module selection"] end' "$PROTOCOL_OUTPUT" >/dev/null &&
+           { actual=0; "${run_status[@]}" --ide > "$PROTOCOL_OUTPUT.ide" || actual=$?; } &&
+           [[ "$actual" == "$expected" ]] &&
+           jq -e --argjson rc "$expected" '.status == ["ok","warn","error"][$rc]' "$PROTOCOL_OUTPUT.ide" >/dev/null; then
+            harness_pass "status uses $scenario tool expectations in JSON and editor output"
+        else harness_fail "status uses $scenario tool expectations in JSON and editor output"; fi
+    done
+    actual=0
+    "${run_status[@]}" --short > "$PROTOCOL_HOME/short" || actual=$?
+    [[ "$actual" == 1 && "$(< "$PROTOCOL_HOME/short")" == WARN && ! -e "$PROTOCOL_HOME/tool-called" ]] &&
+        harness_pass "short status preserves legacy warnings without invoking tools" ||
+        harness_fail "short status preserves legacy warnings without invoking tools"
+}
+
+test_continue_recovery_checkpoints() {
+    status_protocol_setup continue-recovery
+    local state="$PROTOCOL_HOME/.acfs/state.json" snapshot="" output="" phase=""
+    local -a run_continue=(env TARGET_USER=acfs_proto_fixture TARGET_HOME="$PROTOCOL_HOME"
+        ACFS_HOME="$PROTOCOL_HOME/.acfs" ACFS_SYSTEM_STATE_FILE="$PROTOCOL_HOME/missing-system-state.json"
+        bash -c 'source "$1"; is_upgrade_service_running() { return 1; }; is_installer_running() { return 1; }; main --status' _ "$CONTINUE_SH")
+    for phase in running partial legacy-partial first-run complete legacy-complete; do
+        case "$phase" in
+            running) snapshot='{"completed_phases":["finalize"],"current_phase":{"id":"agents"}}' ;;
+            partial) snapshot='{"completed_phases":["finalize"],"partial_phases":["agents"],"resume_hint":"saved retry command"}' ;;
+            legacy-partial) snapshot='{"completed_phases":[9],"partial_phases":{"agents":{}}}' ;;
+            first-run) snapshot='{"completed_phases":["filesystem"]}' ;;
+            complete) snapshot='{"completed_phases":["finalize"],"current_phase":null,"partial_phases":[]}' ;;
+            legacy-complete) snapshot='{"schema_version":1,"completed_phases":[1,2,3,4,5,6,7,8,9]}' ;;
+        esac
+        printf '%s\n' "$snapshot" > "$state"
+        output="$("${run_continue[@]}")"
+        case "$phase" in
+            running) [[ "$output" == *"Installation in progress"* && "$output" == *"agents"* ]] ;;
+            partial) [[ "$output" == *"Installation incomplete"* && "$output" == *"saved retry command"* && "$output" != *"completed successfully"* ]] ;;
+            first-run|legacy-partial) [[ "$output" == *"Installation incomplete"* && "$output" == *"--resume"* && "$output" != *"completed successfully"* ]] ;;
+            complete|legacy-complete) [[ "$output" == *"Installation completed successfully!"* ]] ;;
+        esac && harness_pass "continue handles $phase checkpoints after reconnect" ||
+            harness_fail "continue handles $phase checkpoints after reconnect" "$output"
+    done
+}
+
 test_status_editor_live_counts_skip_unrelated_tools() {
     status_protocol_setup live
     printf '%s\n' '{"completed_phases":["finalize"]}' > "$PROTOCOL_HOME/.acfs/state.json"
@@ -12405,6 +12474,8 @@ run_status_protocol_tests() {
     test_status_editor_missing_and_invalid_state
     test_status_editor_active_phase_beats_prior_completion
     test_status_recovery_checkpoints_across_formats
+    test_status_scoped_tool_health
+    test_continue_recovery_checkpoints
     test_status_editor_live_counts_skip_unrelated_tools
     test_status_editor_advice_is_constant_and_not_executed
     test_status_editor_options_do_not_affect_legacy_output

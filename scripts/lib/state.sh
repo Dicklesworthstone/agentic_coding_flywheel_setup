@@ -57,7 +57,7 @@ export -n _ACFS_STATE_SH_LOADED _ACFS_STATE_LOCKED _ACFS_STATE_LOCK_DEPTH \
     ACFS_STATE_SELECTION_MODE ACFS_STATE_INSTALL_MODE ACFS_STATE_REPAIR_REF
 
 _ACFS_STATE_SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-if ! type -t local_progress_record_installer_phase >/dev/null 2>&1 && [[ -f "$_ACFS_STATE_SCRIPT_DIR/progress.sh" ]]; then
+if [[ "${1:-}" != --selection-only ]] && ! type -t local_progress_record_installer_phase >/dev/null 2>&1 && [[ -f "$_ACFS_STATE_SCRIPT_DIR/progress.sh" ]]; then
     # shellcheck source=progress.sh
     source "$_ACFS_STATE_SCRIPT_DIR/progress.sh" 2>/dev/null || true
 fi
@@ -599,6 +599,15 @@ state_load_module_selection() {
         return 1
     fi
 
+    _state_decode_module_selection "$state_file" "$expected_home" "$expected_user" "$verify_identity" "$allow_legacy_identity"
+}
+
+# Decode the checked file or a descriptor containing a caller's existing
+# snapshot. Status uses the latter so a concurrent atomic checkpoint update
+# cannot mix one install's phase result with another install's tool selection.
+_state_decode_module_selection() {
+    local state_file="$1" expected_home="$2" expected_user="$3"
+    local verify_identity="$4" allow_legacy_identity="$5"
     local parsed=""
     if command -v jq >/dev/null 2>&1; then
         if ! parsed=$(jq -ers --arg expected_home "$expected_home" \

@@ -1356,6 +1356,32 @@ _status_read_nightly_health() {
     done
 }
 
+# Print the core commands expected on a scoped installation. The overall tool
+# count remains an inventory of what's present, including independently
+# installed tools. Never execute a binary to decide whether it's present.
+_status_scoped_core_tools() (
+    local file="$1" allow_legacy_identity=false module=""
+    local PATH=/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin
+    [[ ! -L "$file" && -n "${TARGET_USER:-}" && "${TARGET_HOME:-}" == /* && "$TARGET_HOME" != / ]] || return 1
+    [[ "$file" != "$TARGET_HOME/.acfs/state.json" ]] || allow_legacy_identity=true
+    source "$_STATUS_SCRIPT_DIR/state.sh" --selection-only || return 1
+    _state_decode_module_selection /dev/fd/3 "$TARGET_HOME" "$TARGET_USER" true "$allow_legacy_identity" 3<&0 || return 1
+    state_validate_module_selection_catalog_file "$_STATUS_SCRIPT_DIR/../generated/manifest_index.sh" || return 1
+    for module in "${ACFS_STATE_SELECTED_MODULES[@]}"; do
+        case "$module" in
+            base.system) echo git ;;
+            shell.zsh) echo zsh ;;
+            cli.modern) printf '%s\n' tmux rg ;;
+            lang.bun) echo bun ;;
+            lang.rust) echo cargo ;;
+            lang.go) echo go ;;
+            agents.claude) echo claude ;;
+            agents.codex) echo codex ;;
+            agents.antigravity) echo agy ;;
+        esac
+    done
+)
+
 status_main() {
     local rc=0
     _status_main_body "$@" || rc=$?
@@ -1367,11 +1393,12 @@ status_main() {
 _status_main_body() {
     local parse_status=0
     local _state_file=""
-    local _install_status=missing _state_json='{}'
+    local _install_status=missing _state_json='{}' _state_summary="" _scoped=false _expected=""
     local -a _warnings=()
     local -a _errors=()
     local -a _CORE_TOOLS=(zsh git tmux bun cargo go rg claude)
     local -a _OPTIONAL_TOOLS=(codex agy gh uv fzf zoxide atuin bat lsd ntm bv br cass cm slb ubs dcg)
+    local -A _required=()
     local _tool_count=0
     local _last_update_ts=""
     local _update_run_ts=""
@@ -1431,14 +1458,25 @@ _status_main_body() {
                 [null,"user_setup","filesystem","shell_setup","cli_tools","languages","agents","cloud_db","stack","finalize"] as $phases |
                 .completed_phases |= map(if type == "number" and . == floor and . >= 1 and . <= 9 then $phases[.] else . end)
             else . end' -- "$_state_file" 2>/dev/null)"; then
-            _install_status="$("$_jq_bin" -r '
-                if .failed_phase != null and .failed_phase != "" then "failed"
+            _state_summary="$("$_jq_bin" -r '
+                [(if .failed_phase != null and .failed_phase != "" then "failed"
                 elif .current_phase != null then "partial"
                 elif (.partial_phases | (type == "array" or type == "object") and length > 0) then "partial"
                 elif (.completed_phases | type) != "array" then "unknown"
                 elif (.completed_phases | index("finalize")) != null then "complete"
                 elif (.completed_phases | length) > 0 then "partial"
-                else "unknown" end' <<< "$_state_json")"
+                else "unknown" end), has("module_selection")] | @tsv' <<< "$_state_json")"
+            IFS=$'\t' read -r _install_status _scoped <<< "$_state_summary"
+            if [[ "$_scoped" == true ]]; then
+                if _expected="$(_status_scoped_core_tools "$_state_file" <<< "$_state_json" 2>/dev/null)"; then
+                    while IFS= read -r cmd; do
+                        [[ -z "$cmd" ]] || _required["$cmd"]=1
+                    done <<< "$_expected"
+                else
+                    _errors+=("invalid installation module selection")
+                    _install_status=invalid
+                fi
+            fi
             case "$_install_status" in
                 failed) _errors+=("installation failed; run acfs doctor") ;;
                 partial) _warnings+=("installation incomplete; run acfs doctor") ;;
@@ -1450,18 +1488,15 @@ _status_main_body() {
         fi
     fi
 
+    if [[ "$_scoped" != true ]]; then
+        for cmd in "${_CORE_TOOLS[@]}"; do _required["$cmd"]=1; done
+    fi
     _status_prime_bin_dir_cache
-    for cmd in "${_CORE_TOOLS[@]}"; do
+    for cmd in "${_CORE_TOOLS[@]}" "${_OPTIONAL_TOOLS[@]}"; do
         if _status_binary_exists "$cmd"; then
             _tool_count=$((_tool_count + 1))
-        else
+        elif [[ -n "${_required[$cmd]:-}" ]]; then
             _warnings+=("missing: $cmd")
-        fi
-    done
-
-    for cmd in "${_OPTIONAL_TOOLS[@]}"; do
-        if _status_binary_exists "$cmd"; then
-            _tool_count=$((_tool_count + 1))
         fi
     done
 

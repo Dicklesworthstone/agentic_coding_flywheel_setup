@@ -690,26 +690,19 @@ get_resume_hint() {
 
 # Get installation status
 get_install_status() {
-    local failed_phase current_phase finalize_completed
-    failed_phase=$(get_state_value '.failed_phase // empty')
-    if [[ -n "$failed_phase" ]] && [[ "$failed_phase" != "null" ]]; then
-        echo "failed"
-        return 0
-    fi
-
-    finalize_completed=$(get_state_value '(.completed_phases // []) | index("finalize") != null')
-    if [[ "$finalize_completed" == "true" ]]; then
-        echo "complete"
-        return 0
-    fi
-
-    current_phase=$(get_state_value '.current_phase.id? // .current_phase // empty')
-    if [[ -n "$current_phase" ]] && [[ "$current_phase" != "null" ]]; then
-        echo "running"
-        return 0
-    fi
-
-    echo "unknown"
+    local status
+    # Decide from one checkpoint. Finalization from a previous run can
+    # coexist with an active or unfinished targeted repair.
+    status=$(get_state_value '
+        if .failed_phase != null and .failed_phase != "" then "failed"
+        elif .current_phase != null and .current_phase != "" then "running"
+        elif (.partial_phases | (type == "array" or type == "object") and length > 0) then "partial"
+        elif (.completed_phases | type) != "array" then "unknown"
+        elif (.completed_phases | index("finalize") != null) or
+             ((.schema_version // 1) == 1 and (.completed_phases | index(9) != null)) then "complete"
+        elif (.completed_phases | length) > 0 then "partial"
+        else "unknown" end')
+    printf '%s\n' "${status:-unknown}"
 }
 
 # Get Ubuntu upgrade status
@@ -850,8 +843,8 @@ show_status() {
                 is_running=true
                 status_msg="${_CONTINUE_BLUE}Installation in progress${_CONTINUE_NC}"
                 ;;
-            failed)
-                status_msg="${_CONTINUE_RED}Installation failed${_CONTINUE_NC}"
+            partial)
+                status_msg="${_CONTINUE_YELLOW}Installation incomplete${_CONTINUE_NC}"
                 ;;
             complete)
                 status_msg="${_CONTINUE_GREEN}Installation complete${_CONTINUE_NC}"
@@ -1004,25 +997,25 @@ main() {
             echo "  1. Log out and back in (or run: source ~/.zshrc)"
             echo "  2. Run: onboard"
             echo "  3. Start coding with: cc, cod, or agy"
-        elif [[ "$status" == "failed" ]]; then
+        elif [[ "$status" == "failed" || "$status" == "partial" ]]; then
             local failed_phase failed_step resume_hint
-            failed_phase=$(get_failed_phase)
-            failed_step=$(get_failed_step)
             resume_hint=$(get_resume_hint)
 
-            echo -e "${_CONTINUE_RED}${_CONTINUE_BOLD}Installation failed.${_CONTINUE_NC}"
-            if [[ -n "$failed_phase" ]]; then
-                echo "Failed phase: $failed_phase"
-            fi
-            if [[ -n "$failed_step" ]]; then
-                echo "Failed step:  $failed_step"
+            if [[ "$status" == "failed" ]]; then
+                failed_phase=$(get_failed_phase)
+                failed_step=$(get_failed_step)
+                echo -e "${_CONTINUE_RED}${_CONTINUE_BOLD}Installation failed.${_CONTINUE_NC}"
+                [[ -z "$failed_phase" ]] || echo "Failed phase: $failed_phase"
+                [[ -z "$failed_step" ]] || echo "Failed step:  $failed_step"
             fi
             echo ""
             if [[ -n "$resume_hint" ]]; then
                 echo "To resume:"
                 printf '  %s\n' "$resume_hint"
-            else
+            elif [[ "$status" == "failed" ]]; then
                 echo "Review the log files listed above, fix the underlying issue, then rerun the installer with --resume."
+            else
+                echo "To finish the installation, rerun your original installer command with --resume."
             fi
         else
             local install_log=""
