@@ -2624,12 +2624,17 @@ state_phase_start() {
         # Import pre-step-tracking failures before a retry. Merely starting
         # another attempt does not demonstrate that the failed work recovered.
         (.phase_attempts[$phase] // 0) as $attempt |
+        (.failed_phase // "") as $failed_phase |
         (.failed_step // "Execution failed") as $failed_step |
-        if (.failed_phase // "") == $phase and .phase_steps[$phase][$failed_step] == null then
-            .phase_steps[$phase][$failed_step] = {
-                status: "failed", required: true, attempt: $attempt,
+        if $failed_phase != "" and .phase_steps[$failed_phase][$failed_step] == null then
+            # A failure in the new phase can replace the legacy scalar fields.
+            # Preserve the old failure under its own phase and attempt first.
+            .phase_steps[$failed_phase][$failed_step] = {
+                status: "failed", required: true, attempt: (.phase_attempts[$failed_phase] // 0),
                 error: (.failed_error // "Previous phase failure")
-            }
+            } |
+            .completed_phases = ((.completed_phases // []) - [$failed_phase]) |
+            .partial_phases = ((.partial_phases // []) + [$failed_phase] | unique)
         else . end |
         .phase_attempts[$phase] = ($attempt + 1) |
         if .skipped_phases != null then .skipped_phases -= [$phase] else . end |

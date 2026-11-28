@@ -1254,6 +1254,34 @@ acfs_verify_phase() {
         self.assertEqual(state["phase_steps"]["agents"]["Install Grok"]["status"], "failed")
         self.assertNotIn("agents", state["completed_phases"])
 
+    def test_legacy_failure_survives_a_second_failure_and_recovery_in_another_phase(self):
+        # Older checkpoints stored only one failure. A failed Bun repair
+        # replaces the scalar fields, then its successful retry clears them.
+        result, _, folder = self.run_scoped(
+            ("--force-reinstall", "--only", "lang.bun"), alter=r'''
+state_update '.schema_version = 2 | .failed_phase = "agents" |
+    .failed_step = "codex" | .failed_error = "old codex unavailable" |
+    del(.module_selection, .phase_steps, .phase_attempts, .partial_phases)'
+''', execution=r'''
+fail_bun() { state_step_result languages bun failed true "new bun failure"; return 1; }
+repair_bun() { state_step_result languages bun success true; }
+acfs_verify_phase() {
+    [[ "$1" == base_deps ]] || return 0
+    if run_phase languages "5/9 Languages" fail_bun; then exit 20; fi
+    run_phase languages "5/9 Languages" repair_bun || exit 21
+    state_has_required_failures || exit 22
+    exit 0
+}
+''')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        state = json.loads((folder / "home/.acfs/state.json").read_text())
+        self.assertEqual(state["failed_phase"], "agents")
+        self.assertEqual(state["failed_step"], "codex")
+        self.assertEqual(state["phase_steps"]["agents"]["codex"]["error"], "old codex unavailable")
+        self.assertEqual(state["phase_steps"]["agents"]["codex"]["attempt"], 0)
+        self.assertIn("agents", state["partial_phases"])
+        self.assertIn("languages", state["completed_phases"])
+
     def test_force_reinstall_decline_or_interruption_retains_checkpoint(self):
         for custom in (False, True):
             for signal_name in ("", "HUP", "INT"):
