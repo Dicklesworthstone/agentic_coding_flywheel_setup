@@ -229,6 +229,185 @@ run_as_target() {
   }
 });
 
+describe("Pinned AADC release installer (#435)", () => {
+  const releaseBase = "https://github.com/Dicklesworthstone/aadc/releases/download/v0.2.0/";
+  const releases = [
+    ["Linux", "x86_64", "aadc-linux-amd64.tar.xz", "aae532dfba82fe013b39fe6cd7f6a7241a2efefd45a54ccb8572f54710c26d07"],
+    ["Linux", "aarch64", "aadc-linux-arm64.tar.xz", "33e10bb4ce964f3b07fceff3c53b324029f214390516dcb4a578a7ceba695f00"],
+    ["Darwin", "x86_64", "aadc-darwin-amd64.tar.xz", "8b230e7b460ada2c6d76960636d6309f53b4801e8af619760576d6a6426fc825"],
+    ["Darwin", "arm64", "aadc-darwin-arm64.tar.xz", "ab07bd848f91aca9a8f57e9619a0bde01884ee1735d88d78fcc120803b317d9d"],
+  ] as const;
+  const helpers = resolve(PROJECT_ROOT, "scripts/lib/install_helpers.sh");
+  const security = resolve(PROJECT_ROOT, "scripts/lib/security.sh");
+  const legacy = readFileSync(resolve(PROJECT_ROOT, "install.sh"), "utf8");
+  let manifest: Manifest;
+  let scripts: Record<"rendered" | "committed", string>;
+
+  function shellFunction(script: string, name: string) {
+    const start = script.indexOf(`\n${name}() {\n`);
+    if (start < 0) throw new Error(`Missing real function: ${name}`);
+    const end = script.indexOf("\n}\n", start);
+    if (end < 0) throw new Error(`Unterminated real function: ${name}`);
+    return script.slice(start + 1, end + 3);
+  }
+
+  beforeAll(() => {
+    const parsed = parseManifestFile(MANIFEST_PATH);
+    if (!parsed.success || !parsed.data) throw new Error("Unable to parse AADC manifest");
+    manifest = parsed.data;
+    scripts = {
+      rendered: generateCategoryScript(manifest, "tools"),
+      committed: readFileSync(resolve(GENERATED_DIR, "install_tools.sh"), "utf8"),
+    };
+  });
+
+  function runInstaller(source: keyof typeof scripts, platform = "Linux", arch = "x86_64", scenario = "success") {
+    const home = mkdtempSync(resolve(tmpdir(), "acfs aadc release-"));
+    const moduleFile = resolve(home, "module.sh");
+    const fakeUname = resolve(home, "uname");
+    const payload = resolve(home, "installer.sh");
+    writeFileSync(moduleFile, [
+      shellFunction(scripts[source], "acfs_generated_system_binary_path"),
+      shellFunction(scripts[source], "acfs_generated_install_utils_aadc"),
+    ].join("\n"));
+    writeFileSync(fakeUname, `#!/bin/sh\ncase "$1" in -s) printf '%s\\n' '${platform}';; -m) printf '%s\\n' '${arch}';; *) exit 1;; esac\n`, { mode: 0o755 });
+    const body = [
+      "#!/bin/bash", "set -euo pipefail",
+      'printf "%s\\n" "$@" > "$HOME/installer-argv"',
+      'printf "skip=%s\\nlock=%s\\ntmp=%s\\nartifact=%s\\nhooks=%s|%s\\n" "${SKIP_CHECKSUM:-unset}" "${LOCK_FILE:-unset}" "${TMPDIR:-unset}" "${ARTIFACT_URL:-unset}" "${BASH_ENV:-unset}" "${ENV:-unset}" > "$HOME/installer-env"',
+      `exit ${scenario === "installer-failure" ? 17 : 0}`, "",
+    ].join("\n");
+    writeFileSync(payload, body);
+    writeFileSync(resolve(home, "hook.sh"), 'printf "UNTRUSTED-HOOK\\n" >&2\n');
+    // The real clean runner and private staging checks run. Only the download
+    // is replaced by locally hashed inert bytes and uname by a platform fixture.
+    // Account metadata points at the isolated home; process identity is real.
+    const harness = String.raw`
+set -euo pipefail
+source "$TEST_SECURITY"
+source "$TEST_HELPERS"
+source "$TEST_MODULE"
+TARGET_USER="$(/usr/bin/id -un)"
+TARGET_HOME="$TEST_HOME"
+declare -A ACFS_PLAN_REASON=([utils.aadc]="explicitly requested")
+_acfs_getent_passwd_entry() { printf '%s:x:%s:%s::%s:/bin/bash\n' "$TARGET_USER" "$(/usr/bin/id -u)" "$(/usr/bin/id -g)" "$TARGET_HOME"; }
+acfs_security_system_binary_path() {
+  if [[ "$1" == uname ]]; then printf '%s\n' "$TEST_UNAME"; else _acfs_system_binary_path "$@"; fi
+}
+acfs_require_contract() { :; }
+acfs_generated_ensure_selection() { :; }
+should_run_module() { [[ "$TEST_SCENARIO" != unselected ]]; }
+log_step() { :; }; log_info() { :; }; log_success() { :; }
+log_error() { printf 'ERROR: %s\n' "$*" >&2; }
+log_warn() { printf 'WARN: %s\n' "$*" >&2; }
+acfs_security_init() { :; }
+get_checksum() { printf '%s\n' "$TEST_HASH"; }
+verify_checksum() {
+  [[ "$1" == https://raw.githubusercontent.com/Dicklesworthstone/aadc/v0.2.0/install.sh && "$3" == aadc ]] || return 91
+  : > "$TEST_HOME/downloaded"
+  [[ "$TEST_SCENARIO" != checksum-failure ]] || return 1
+  local digest
+  digest="$(/usr/bin/sha256sum "$TEST_PAYLOAD")"
+  [[ "$digest" == "$2 "* ]] || return 1
+  /bin/cat "$TEST_PAYLOAD"
+}
+acfs_security_mktemp() { /usr/bin/mktemp "$TEST_HOME/staged.XXXXXX"; }
+_acfs_remove_temp_files() { :; }
+# Keep the complete fixture, including staging files, for inspection.
+eval "real_$(declare -f acfs_generated_system_binary_path)"
+acfs_generated_system_binary_path() { [[ "$1" != rm ]] || { printf '/usr/bin/true\n'; return; }; real_acfs_generated_system_binary_path "$@"; }
+acfs_run_verification_heredoc() { /bin/cat >> "$TEST_HOME/verified"; }
+cargo() { printf 'SOURCE-BUILD-STARTED\n' >&2; return 99; }
+export -f cargo
+export SKIP_CHECKSUM=1 ARTIFACT_URL=https://unreviewed.invalid/latest.tar.xz
+export BASH_ENV="$TEST_HOME/hook.sh" ENV="$TEST_HOME/hook.sh"
+[[ "$TEST_SCENARIO" != dry-run ]] || DRY_RUN=true
+acfs_generated_install_utils_aadc
+`;
+    const result = spawnSync("/bin/bash", ["--noprofile", "--norc", "-c", harness], {
+      cwd: home, encoding: "utf8", timeout: 10000,
+      env: {
+        PATH: "/usr/bin:/bin", HOME: home, TEST_HOME: home, TERM: "dumb",
+        TEST_MODULE: moduleFile, TEST_UNAME: fakeUname, TEST_PAYLOAD: payload,
+        TEST_HELPERS: helpers, TEST_SECURITY: security, TEST_SCENARIO: scenario,
+        TEST_HASH: createHash("sha256").update(body).digest("hex"),
+      },
+    });
+    if (result.error) throw result.error;
+    expect(result.stdout + result.stderr).not.toContain("SOURCE-BUILD-STARTED");
+    expect(result.stdout + result.stderr).not.toContain("UNTRUSTED-HOOK");
+    const read = (name: string) => existsSync(resolve(home, name)) ? readFileSync(resolve(home, name), "utf8") : "";
+    return { home, result, read };
+  }
+
+  test("AADC remains optional and selecting it needs no Rust toolchain", () => {
+    const module = manifest.modules.find((candidate) => candidate.id === "utils.aadc")!;
+    expect(module.optional).toBe(true);
+    expect(module.enabled_by_default).toBe(false);
+    expect(getTransitiveDependencies(manifest, "utils.aadc").map((dependency) => dependency.id)).not.toContain("lang.rust");
+    expect(module.install).toEqual([]);
+  });
+
+  for (const source of ["rendered", "committed"] as const) {
+    for (const [platform, arch, asset, checksum] of releases) {
+      test(`${source} AADC passes the reviewed ${platform}/${arch} release through the clean runner`, () => {
+        const run = runInstaller(source, platform, arch);
+        expect(run.result.status, run.result.stderr).toBe(0);
+        expect(run.read("installer-argv").trim().split("\n")).toEqual([
+          "--dest", `${run.home}/.local/bin`, "--verify", "--version", "v0.2.0",
+          "--artifact-url", releaseBase + asset, "--checksum", checksum,
+        ]);
+        expect(run.read("installer-env")).toContain(`skip=0\nlock=${run.home}/.cache/acfs/aadc-install.lock\n`);
+        expect(run.read("installer-env")).toContain(`tmp=${run.home}/.cache/acfs/installer-tmp/aadc.`);
+        expect(run.read("installer-env")).toContain("artifact=unset\nhooks=unset|unset\n");
+        expect(run.read("verified")).toContain("aadc --version");
+        expect(run.read("verified")).toContain("aadc --help");
+      });
+    }
+    for (const scenario of ["checksum-failure", "installer-failure", "unsupported-platform"]) {
+      test(`${source} AADC fails closed on ${scenario} without source compilation`, () => {
+        const run = runInstaller(source, "Linux", scenario === "unsupported-platform" ? "riscv64" : "x86_64", scenario);
+        expect(run.result.status).not.toBe(0);
+        expect(run.read("verified")).toBe("");
+        if (scenario !== "installer-failure") expect(run.read("installer-argv")).toBe("");
+        if (scenario === "unsupported-platform") expect(run.result.stderr).toContain("no reviewed AADC release artifact");
+      });
+    }
+    for (const scenario of ["dry-run", "unselected"]) {
+      test(`${source} AADC ${scenario} performs no downloads or execution`, () => {
+        const run = runInstaller(source, "Linux", "x86_64", scenario);
+        expect(run.result.status, run.result.stderr).toBe(0);
+        expect(existsSync(resolve(run.home, "downloaded"))).toBe(false);
+        expect(run.read("installer-argv")).toBe("");
+        expect(run.read("verified")).toBe("");
+      });
+    }
+  }
+
+  for (const runner of ["helper", "legacy"] as const) {
+    test(`${runner} AADC environment allowlist rejects verification bypass and escaped locks`, () => {
+      const home = mkdtempSync(resolve(tmpdir(), "acfs-aadc-env-"));
+      mkdirSync(resolve(home, ".cache/acfs"), { recursive: true });
+      const script = [
+        'source "$TEST_HELPERS"',
+        ...(runner === "legacy" ? [shellFunction(legacy, "_acfs_clean_runner_env_allowed")] : []),
+        '_acfs_clean_runner_env_allowed "$HOME" SKIP_CHECKSUM=0 || exit 1',
+        '_acfs_clean_runner_env_allowed "$HOME" "LOCK_FILE=$HOME/.cache/acfs/aadc-install.lock" || exit 2',
+        'for value in SKIP_CHECKSUM=1 LOCK_FILE=/tmp/aadc-install.lock "LOCK_FILE=$HOME/.cache/acfs/../aadc-install.lock" ARTIFACT_URL=https://unreviewed.invalid/aadc; do',
+        '  if _acfs_clean_runner_env_allowed "$HOME" "$value"; then exit 3; fi',
+        'done',
+        '/bin/mv "$HOME/.cache/acfs" "$HOME/original-acfs"',
+        '/bin/ln -s "$HOME/original-acfs" "$HOME/.cache/acfs"',
+        'if _acfs_clean_runner_env_allowed "$HOME" "LOCK_FILE=$HOME/.cache/acfs/aadc-install.lock"; then exit 4; fi',
+      ].join("\n");
+      const result = spawnSync("/bin/bash", ["-euo", "pipefail", "-c", script], {
+        encoding: "utf8", env: { PATH: "/usr/bin:/bin", HOME: home, TEST_HELPERS: helpers },
+      });
+      expect(result.status, result.stderr).toBe(0);
+    });
+  }
+});
+
 describe("Generator publication preflight", () => {
   function fixture() {
     const root = mkdtempSync(resolve(tmpdir(), "acfs-generator-publication-"));

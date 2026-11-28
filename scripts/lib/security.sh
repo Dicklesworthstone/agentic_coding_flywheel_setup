@@ -932,6 +932,7 @@ declare -gA KNOWN_INSTALLERS=(
     # review checksums.yaml (README: "Security Verification").
     # antigravity, claude and grok publish no immutable installer URL; jfp is
     # first-party, like the Dicklesworthstone entries the monitor republishes.
+    [aadc]="https://raw.githubusercontent.com/Dicklesworthstone/aadc/v0.2.0/install.sh"
     [antigravity]="https://antigravity.google/cli/install.sh"
     [bun]="https://raw.githubusercontent.com/oven-sh/bun/e550f2c36a8946a989dd2a5ea6ed5b4f2e204952/src/runtime/cli/install.sh"
     [claude]="https://claude.ai/install.sh"
@@ -982,6 +983,48 @@ declare -gA KNOWN_INSTALLERS=(
     [pfr]="https://raw.githubusercontent.com/Dicklesworthstone/power_failure_resumer/main/install.sh"
 )
 declare -ga ACFS_SECURITY_REQUIRED_INSTALLERS=("${!KNOWN_INSTALLERS[@]}")
+
+# Bind AADC's installer and updater to the same reviewed release artifacts.
+# An explicit artifact URL makes the upstream installer fail on a missing
+# download instead of compiling a source checkout or installing Rust nightly.
+# These hashes are from v0.2.0's published SHA256SUMS, not a mutable latest URL.
+# Usage: local -a aadc_release_args=(); acfs_aadc_release_args aadc_release_args
+acfs_aadc_release_args() {
+    # Reserve this helper's locals so a nameref cannot shadow the output array.
+    [[ "${1:-}" =~ ^[a-zA-Z_][a-zA-Z0-9_]*$ && "$1" != _acfs_aadc_* ]] || return 1
+    local -n _acfs_aadc_args_ref="$1"
+    _acfs_aadc_args_ref=()
+    local _acfs_aadc_uname="" _acfs_aadc_platform="" _acfs_aadc_arch="" _acfs_aadc_asset="" _acfs_aadc_sha=""
+    _acfs_aadc_uname="$(acfs_security_system_binary_path uname)" || return 1
+    _acfs_aadc_platform="$("$_acfs_aadc_uname" -s)" || return 1
+    _acfs_aadc_arch="$("$_acfs_aadc_uname" -m)" || return 1
+    case "$_acfs_aadc_platform/$_acfs_aadc_arch" in
+        Linux/x86_64|Linux/amd64)
+            _acfs_aadc_asset=aadc-linux-amd64.tar.xz
+            _acfs_aadc_sha=aae532dfba82fe013b39fe6cd7f6a7241a2efefd45a54ccb8572f54710c26d07
+            ;;
+        Linux/aarch64|Linux/arm64)
+            _acfs_aadc_asset=aadc-linux-arm64.tar.xz
+            _acfs_aadc_sha=33e10bb4ce964f3b07fceff3c53b324029f214390516dcb4a578a7ceba695f00
+            ;;
+        Darwin/x86_64|Darwin/amd64)
+            _acfs_aadc_asset=aadc-darwin-amd64.tar.xz
+            _acfs_aadc_sha=8b230e7b460ada2c6d76960636d6309f53b4801e8af619760576d6a6426fc825
+            ;;
+        Darwin/arm64|Darwin/aarch64)
+            _acfs_aadc_asset=aadc-darwin-arm64.tar.xz
+            _acfs_aadc_sha=ab07bd848f91aca9a8f57e9619a0bde01884ee1735d88d78fcc120803b317d9d
+            ;;
+        *)
+            printf 'AADC has no reviewed release artifact for %s/%s; source compilation was not started.\n' \
+                "$_acfs_aadc_platform" "$_acfs_aadc_arch" >&2
+            return 1
+            ;;
+    esac
+    _acfs_aadc_args_ref=(--version v0.2.0
+        --artifact-url "https://github.com/Dicklesworthstone/aadc/releases/download/v0.2.0/$_acfs_aadc_asset"
+        --checksum "$_acfs_aadc_sha")
+}
 
 # ============================================================
 # Checksum Verification Policy

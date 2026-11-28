@@ -1,7 +1,11 @@
-# checksums.yaml - Auto-generated 2026-11-28T14:22:33-05:00
+# checksums.yaml - Auto-generated 2026-11-28T14:34:39-05:00
 # Run: ./scripts/lib/security.sh --update-checksums
 
 installers:
+  aadc:
+    url: "https://raw.githubusercontent.com/Dicklesworthstone/aadc/v0.2.0/install.sh"
+    sha256: "ba42a03367dcb209431a65a956059d36ef1adae1c51eeac0dd6a3fd27f01c95c"
+
   antigravity:
     url: "https://antigravity.google/cli/install.sh"
     sha256: "62966c07365423bd4dc209355060744058fb30d60f5323e2d360e39de64e5042"

@@ -846,6 +846,11 @@ function buildVerifiedInstallerFileCommand(module: Module): string {
       parts.push(shellQuoteVerifiedInstallerArg(arg));
     }
   }
+  if (vi.tool === "aadc") {
+    // security.sh owns the reviewed release/architecture/checksum mapping.
+    // Pass the complete argv so upstream never takes its source fallback.
+    parts.push('"${aadc_release_args[@]}"');
+  }
 
   return parts.join(" ");
 }
@@ -1488,6 +1493,7 @@ function generateVerifiedInstallerSnippet(module: Module): string[] {
     "local install_success=false",
     'local verified_installer_file=""',
     'local verified_installer_chmod_bin=""',
+    ...(tool === "aadc" ? ['local -a aadc_release_args=()'] : []),
     ...(hasTmpdirEnv ? ["local verified_installer_env_ready=true"] : []),
     "",
   ];
@@ -1576,6 +1582,11 @@ function generateVerifiedInstallerSnippet(module: Module): string[] {
     '            elif ! "$verified_installer_chmod_bin" 0444 "$verified_installer_file"; then',
     `                log_error "${escapeBash(module.id)}: failed to make verified installer staging file read-only"`,
     '                ACFS_LAST_MODULE_FAILURE_REASON="environment setup"',
+    ...(tool === "aadc" ? [
+      "            elif ! acfs_aadc_release_args aadc_release_args; then",
+      `                log_error "${escapeBash(module.id)}: no reviewed AADC release artifact for this platform; source compilation was not started"`,
+      '                ACFS_LAST_MODULE_FAILURE_REASON="unsupported platform"',
+    ] : []),
     `            elif ${execCmd}; then`,
     "                install_success=true",
     "            else",

@@ -929,6 +929,29 @@ All Go version checks run as the installation user with automatic toolchain
 switching disabled. An ACFS Go hold skips the dedicated runtime step; use the
 distribution's package holds for full system upgrades.
 
+### Optional ASCII Diagram Correction
+
+AADC remains off by default. Select it explicitly to install the reviewed
+v0.2.0 binary release without downloading or compiling a Rust toolchain:
+
+```bash
+curl -fsSL https://agent-flywheel.com/install | bash -s -- --yes --only utils.aadc
+aadc diagram.txt             # Print the corrected diagram
+aadc -i diagram.txt          # Correct the file in place
+```
+
+ACFS verifies both the pinned installer and the platform's release archive.
+Linux and macOS x86-64/ARM64 artifacts are pinned; unsupported platforms,
+missing downloads, and checksum mismatches stop the installation without
+falling back to source compilation. An explicit `--only utils.aadc` request
+reports an installation failure if AADC cannot be installed and verified.
+
+Fresh installations use `~/.local/bin/aadc`. Stack updates maintain AADC only
+when it belongs to the saved module selection; `acfs update --stack --force`
+also repairs a missing selected installation, and `acfs hold aadc` pauses it.
+Existing ACFS installations in `~/.cargo/bin` are updated in place so the
+previous working binary can be restored if release verification fails.
+
 ### Options
 
 **Category Selection:**

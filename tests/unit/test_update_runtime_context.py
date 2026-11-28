@@ -2807,6 +2807,239 @@ update_stack
 ''')
         self.assertEqual(self.events(), [["srps"]])
 
+    def test_aadc_selected_legacy_install_uses_reviewed_release_without_cargo(self):
+        self.write_selection(["utils.aadc"])
+        self.write_native_tool("aadc", directory=self.home / ".cargo/bin")
+        output = self.run_update(command=r'''
+source "${UPDATE_TEST_LIBRARY%/*}/security.sh"
+update_require_security() { return 0; }
+update_run_cargo_git_source_install() { printf 'unexpected-cargo\n' >> "$TEST_ROOT/events.tsv"; return 91; }
+update_run_verified_installer_with_env() {
+    printf '%s\n' "$@" > "$TEST_ROOT/release-install"
+}
+export SKIP_CHECKSUM=1 ARTIFACT_URL=https://unreviewed.invalid/aadc.tar.xz
+update_stack
+''')
+        self.assertTrue((self.base / "release-install").exists(), output)
+        invocation = (self.base / "release-install").read_text().splitlines()
+        self.assertEqual(invocation[:6], [
+            "aadc", "SKIP_CHECKSUM=0",
+            f"LOCK_FILE={self.home}/.cache/acfs/aadc-install.lock",
+            "--dest", f"{self.home}/.cargo/bin", "--verify",
+        ])
+        self.assertEqual(invocation[6:9], ["--version", "v0.2.0", "--artifact-url"])
+        self.assertRegex(invocation[9], r"^https://github.com/Dicklesworthstone/aadc/releases/download/v0\.2\.0/aadc-linux-(amd64|arm64)\.tar\.xz$")
+        self.assertEqual(invocation[10], "--checksum")
+        self.assertRegex(invocation[11], r"^[0-9a-f]{64}$")
+        self.assertEqual(len(invocation), 12)
+        self.assertEqual([(event[0], event[-1]) for event in self.events()],
+                         [("aadc", "--version"), ("aadc", "--version")])
+        self.assertIn("COUNTS=1,", output)
+
+    def test_aadc_forced_repair_respects_scope_hold_and_dry_run(self):
+        self.write_selection(["utils.aadc"])
+        command = r'''
+source "${UPDATE_TEST_LIBRARY%/*}/security.sh"
+update_require_security() { return 0; }
+update_run_verified_installer_with_env() { printf '%s\n' "$1" >> "$TEST_ROOT/release-install"; }
+update_stack
+printf 'HELD=%s:%s\n' "$HELD_COUNT" "${UPDATE_HELD_TOOLS[*]}"
+'''
+        output = self.run_update(command=command)
+        self.assertFalse((self.base / "release-install").exists(), output)
+        self.assertIn("not installed (use --force to install)",
+                      (self.base / "update.log").read_text())
+        self.run_update(command="FORCE_MODE=true\n" + command, dry_run=True)
+        self.assertFalse((self.base / "release-install").exists())
+        output = self.run_update(command="FORCE_MODE=true\n" + command)
+        self.assertEqual((self.base / "release-install").read_text(), "aadc\n", output)
+        self.write_holds(["aadc"])
+        output = self.run_update(command="FORCE_MODE=true\n" + command)
+        self.assertIn("HELD=1:aadc", output)
+        self.assertEqual((self.base / "release-install").read_text(), "aadc\n")
+        self.write_selection(["lang.uv"])
+        self.run_update(command="FORCE_MODE=true\n" + command)
+        self.assertEqual((self.base / "release-install").read_text(), "aadc\n")
+
+    def test_aadc_release_failure_is_reported_without_source_fallback(self):
+        self.write_selection(["utils.aadc"])
+        self.write_native_tool("aadc")
+        output = self.run_update(command=r'''
+source "${UPDATE_TEST_LIBRARY%/*}/security.sh"
+update_require_security() { return 0; }
+update_run_verified_installer_with_env() { printf '%s\n' "$1" > "$TEST_ROOT/release-install"; return 17; }
+update_run_cargo_git_source_install() { printf 'unexpected-cargo\n' >> "$TEST_ROOT/events.tsv"; }
+update_stack
+''')
+        self.assertEqual((self.base / "release-install").read_text(), "aadc\n")
+        log = (self.base / "update.log").read_text()
+        self.assertIn("Failed: AADC (exit code: 17)", log)
+        self.assertNotIn("Success: AADC", log)
+        self.assertNotIn("already up to date", log)
+        self.assertEqual([(event[0], event[-1]) for event in self.events()],
+                         [("aadc", "--version"), ("aadc", "--version")])
+        self.assertIn("COUNTS=0,", output)
+        self.assertTrue(output.rstrip().endswith(",1"), output)
+
+    def test_aadc_missing_reviewed_artifact_never_runs_an_installer(self):
+        self.write_selection(["utils.aadc"])
+        output = self.run_update(command=r'''
+FORCE_MODE=true
+update_require_security() { return 0; }
+acfs_aadc_release_args() { return 1; }
+update_run_verified_installer_with_env() { printf 'unexpected-installer\n' >> "$TEST_ROOT/events.tsv"; }
+update_run_cargo_git_source_install() { printf 'unexpected-cargo\n' >> "$TEST_ROOT/events.tsv"; }
+update_stack
+''')
+        self.assertEqual(self.events(), [])
+        self.assertIn("COUNTS=0,", output)
+        self.assertTrue(output.rstrip().endswith(",1"), output)
+
+    def test_aadc_checksum_refusal_remains_a_pin_failure(self):
+        self.write_selection(["utils.aadc"])
+        output = self.run_update(command=r'''
+source "${UPDATE_TEST_LIBRARY%/*}/security.sh"
+FORCE_MODE=true
+update_require_security() { return 0; }
+update_run_verified_installer_with_env() { return "$UPDATE_EXIT_CHECKSUM"; }
+update_stack
+printf 'PIN_FAILURES=%s\n' "${UPDATE_PIN_FAILURES[*]}"
+''')
+        self.assertIn("CHECKSUM BLOCKED: installer not executed", output)
+        self.assertIn("PIN_FAILURES=AADC", output)
+        self.assertNotIn("Success: AADC", (self.base / "update.log").read_text())
+
+    def test_aadc_legacy_release_failure_restores_the_active_command(self):
+        self.write_selection(["utils.aadc"])
+        binary = self.write_native_tool("aadc", directory=self.home / ".cargo/bin")
+        original = binary.read_bytes()
+        output = self.run_update(command=r'''
+source "${UPDATE_TEST_LIBRARY%/*}/security.sh"
+update_require_security() { return 0; }
+get_checksum() { printf '%064d\n' 1; }
+verify_checksum() {
+    cat <<'INSTALLER'
+set -euo pipefail
+dest=""
+while [[ $# -gt 0 ]]; do
+    if [[ "$1" == --dest ]]; then dest="$2"; shift 2; else shift; fi
+done
+[[ "$dest" == "$HOME/.cargo/bin" ]] || exit 91
+printf '%s\n' "$dest" > "$HOME/installer-destination"
+printf '#!/bin/bash\nprintf "broken fixture release\\n" >&2\nexit 42\n' > "$dest/aadc"
+chmod 0755 "$dest/aadc"
+exit 17
+INSTALLER
+}
+update_stack
+printf 'ACTIVE_AADC=%s\n' "$(update_tool_binary_path aadc)"
+printf 'RESTORED_VERSION=%s\n' "$(get_version aadc)"
+''')
+        self.assertEqual(binary.read_bytes(), original, output)
+        self.assertFalse((self.home / ".local/bin/aadc").exists(), output)
+        self.assertEqual((self.home / "installer-destination").read_text(),
+                         str(self.home / ".cargo/bin") + "\n")
+        self.assertIn(f"ACTIVE_AADC={binary}", output)
+        self.assertIn("RESTORED_VERSION=aadc 1.2.3-fixture", output)
+        log = (self.base / "update.log").read_text()
+        self.assertIn("ROLLED BACK aadc", log)
+        self.assertIn("Failed: AADC (exit code: 17)", log)
+        self.assertNotIn("Success: AADC", log)
+
+    def test_aadc_fresh_install_never_adopts_an_unmanaged_or_symlinked_destination(self):
+        self.write_native_tool("aadc", directory=self.home / "custom-bin")
+        command = r'''
+source "${UPDATE_TEST_LIBRARY%/*}/security.sh"
+update_require_security() { return 0; }
+ACFS_BIN_DIR="$HOME/custom-bin"
+update_run_verified_installer_with_env() { printf '%s\n' "$@" > "$TEST_ROOT/release-install"; }
+update_run_aadc_installer
+'''
+        self.run_update(command=command)
+        invocation = (self.base / "release-install").read_text().splitlines()
+        self.assertEqual(invocation[3:5], ["--dest", str(self.home / ".local/bin")])
+        outside = self.base / "outside-bin"
+        self.owned_dir(outside)
+        self.owned_dir(self.home / ".local")
+        (self.home / ".local/bin").symlink_to(outside, target_is_directory=True)
+        output = self.run_update(command=command, expected=1)
+        self.assertIn("AADC refuses a symlink", output)
+        self.assertFalse((outside / "aadc").exists())
+
+    def test_aadc_primary_release_wins_over_an_old_custom_cargo_binary(self):
+        self.write_native_tool("aadc", directory=self.home / ".local/bin")
+        self.write_native_tool("aadc", directory=self.home / "custom cargo/bin")
+        output = self.run_update(command=r'''
+export CARGO_HOME="$TEST_HOME/custom cargo"
+printf 'AADC_PATH=%s\n' "$(update_tool_binary_path aadc)"
+capture_version_before aadc
+''')
+        self.assertIn(f"AADC_PATH={self.home}/.local/bin/aadc", output)
+        events = self.events()
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0][0], "aadc")
+        self.assertEqual(events[0][-1], "--version")
+
+    def test_aadc_verified_execution_rejects_poisoned_checksum_tools_and_startup_hooks(self):
+        local_bin = self.home / ".local/bin"
+        self.owned_dir(local_bin)
+        for tool in ("sha256sum", "curl"):
+            shim = local_bin / tool
+            self.write_input(shim, '#!/bin/sh\nprintf "path-shim\\n" > "$HOME/aadc-poison-ran"\nexit 0\n')
+            shim.chmod(0o755)
+        self.write_input(self.home / "hook.sh", 'printf "startup-hook\\n" > "$HOME/aadc-poison-ran"\n')
+        output = self.run_update(command=r'''
+source "${UPDATE_TEST_LIBRARY%/*}/security.sh"
+update_require_security() { return 0; }
+get_checksum() { printf '%064d\n' 1; }
+verify_checksum() {
+    cat <<'INSTALLER'
+set -euo pipefail
+printf 'skip=%s\nhooks=%s|%s\nproxy=%s|%s\npath=%s\n' \
+    "$SKIP_CHECKSUM" "${BASH_ENV:-unset}" "${ENV:-unset}" \
+    "$HTTPS_PROXY" "$NO_PROXY" "$PATH" > "$HOME/aadc-clean-env"
+[[ "$LOCK_FILE" == "$HOME/.cache/acfs/aadc-install.lock" && -d "$TMPDIR" ]] || exit 92
+if declare -F sha256sum curl >/dev/null; then exit 93; fi
+printf 'corrupted fixture archive\n' > "$TMPDIR/archive.tar.xz"
+if printf '%064d  %s\n' 0 "$TMPDIR/archive.tar.xz" | sha256sum -c -; then
+    printf 'verification bypassed\n' > "$HOME/aadc-poison-ran"
+    exit 0
+fi
+exit 23
+INSTALLER
+}
+sha256sum() { printf 'exported-function\n' > "$HOME/aadc-poison-ran"; return 0; }
+curl() { printf 'exported-curl\n' > "$HOME/aadc-poison-ran"; return 0; }
+export -f sha256sum curl
+export BASH_ENV="$HOME/hook.sh" ENV="$HOME/hook.sh" SKIP_CHECKSUM=1
+export HTTPS_PROXY=http://fixture.invalid:8080 NO_PROXY=localhost
+status=0
+update_run_aadc_installer || status=$?
+printf 'AADC_STATUS=%s\n' "$status"
+''')
+        self.assertIn("AADC_STATUS=23", output)
+        self.assertIn("did NOT match", output)
+        self.assertFalse((self.home / "aadc-poison-ran").exists(), output)
+        clean_env = (self.home / "aadc-clean-env").read_text()
+        self.assertIn("skip=0\nhooks=unset|unset\n", clean_env)
+        self.assertIn("proxy=http://fixture.invalid:8080|localhost\n", clean_env)
+        self.assertIn("path=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\n", clean_env)
+
+    def test_aadc_refuses_private_staging_failure_before_installer_execution(self):
+        output = self.run_update(command=r'''
+source "${UPDATE_TEST_LIBRARY%/*}/security.sh"
+update_require_security() { return 0; }
+get_checksum() { printf '%064d\n' 1; }
+verify_checksum() { printf '#!/bin/bash\nprintf "started\\n" > "$HOME/aadc-installer-started"\n'; }
+update_private_installer_tmpdir() { return 0; }
+status=0
+update_run_aadc_installer || status=$?
+printf 'AADC_STATUS=%s\n' "$status"
+''')
+        self.assertIn("AADC_STATUS=1", output)
+        self.assertIn("AADC requires a private installer TMPDIR", output)
+        self.assertFalse((self.home / "aadc-installer-started").exists())
+
     def test_caut_selected_install_reaches_source_maintenance(self):
         self.write_selection(["utils.caut"])
         self.write_native_tool("caut", directory=self.home / ".cargo/bin")

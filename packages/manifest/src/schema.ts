@@ -56,6 +56,11 @@ function isAllowedVerifiedInstallerEnv(tool: string, entry: string): boolean {
   if (tool === "cass") {
     return entry === "TMPDIR=$TARGET_HOME/.cache/acfs/installer-tmp/cass.XXXXXX";
   }
+  if (tool === "aadc") {
+    return entry === "SKIP_CHECKSUM=0" ||
+      entry === "LOCK_FILE=$TARGET_HOME/.cache/acfs/aadc-install.lock" ||
+      entry === "TMPDIR=$TARGET_HOME/.cache/acfs/installer-tmp/aadc.XXXXXX";
+  }
   return false;
 }
 

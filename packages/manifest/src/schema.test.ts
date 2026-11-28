@@ -535,6 +535,9 @@ describe("ModuleSchema", () => {
       { tool: "s2p", entry: "RU_NON_INTERACTIVE=1" },
       { tool: "grok", entry: "GROK_BIN_DIR=$TARGET_HOME/.local/bin" },
       { tool: "cass", entry: "TMPDIR=$TARGET_HOME/.cache/acfs/installer-tmp/cass.XXXXXX" },
+      { tool: "aadc", entry: "SKIP_CHECKSUM=0" },
+      { tool: "aadc", entry: "LOCK_FILE=$TARGET_HOME/.cache/acfs/aadc-install.lock" },
+      { tool: "aadc", entry: "TMPDIR=$TARGET_HOME/.cache/acfs/installer-tmp/aadc.XXXXXX" },
     ];
 
     for (const { tool, entry } of allowedContracts) {
@@ -588,6 +591,12 @@ describe("ModuleSchema", () => {
       { tool: "grok", env: ["GROK_BIN_DIR=$TARGET_HOME/.grok/bin"] },
       { tool: "grok", env: ["RU_NON_INTERACTIVE=1"] },
       { tool: "mcp_agent_mail", env: ["ATUIN_NO_MODIFY_PATH=1"] },
+      { tool: "aadc", env: ["SKIP_CHECKSUM=1"] },
+      { tool: "aadc", env: ["LOCK_FILE=/tmp/aadc-install.lock"] },
+      { tool: "aadc", env: ["LOCK_FILE=$TARGET_HOME/.cache/acfs/../aadc-install.lock"] },
+      { tool: "aadc", env: ["TMPDIR=$TARGET_HOME/.cache/acfs/installer-tmp/cass.XXXXXX"] },
+      { tool: "aadc", env: ["ARTIFACT_URL=https://unreviewed.invalid/aadc.tar.xz"] },
+      { tool: "ru", env: ["SKIP_CHECKSUM=0"] },
     ]) {
       expect(
         ModuleSchema.safeParse({

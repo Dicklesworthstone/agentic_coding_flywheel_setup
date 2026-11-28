@@ -4060,21 +4060,25 @@ modules:
       stars: 32
       cli_name: "aadc"
     dependencies:
-      - lang.rust
+      - base.system
     installed_check:
       run_as: target_user
       command: "command -v aadc"
-    install:
-      - |
-        # Build aadc from source (no install.sh available)
-        ACFS_TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/acfs_aadc.XXXXXX")"
-        trap '[ -n "$ACFS_TMP_DIR" ] && rm -rf "$ACFS_TMP_DIR"' EXIT
-        git clone --depth 1 https://github.com/Dicklesworthstone/aadc.git "$ACFS_TMP_DIR/aadc"
-        cd "$ACFS_TMP_DIR/aadc"
-        cargo build --release
-        cp "${CARGO_TARGET_DIR:-target}/release/aadc" ~/.cargo/bin/
+    verified_installer:
+      tool: aadc
+      runner: bash
+      url: "https://raw.githubusercontent.com/Dicklesworthstone/aadc/v0.2.0/install.sh"
+      args: ["--dest", "${TARGET_HOME}/.local/bin", "--verify"]
+      # The shared release selector supplies an explicit artifact URL and
+      # checksum; unsupported/download-failed targets must not build source.
+      env:
+        - "SKIP_CHECKSUM=0"
+        - "LOCK_FILE=$TARGET_HOME/.cache/acfs/aadc-install.lock"
+        - "TMPDIR=$TARGET_HOME/.cache/acfs/installer-tmp/aadc.XXXXXX"
+    install: []
     verify:
-      - aadc --help || aadc --version
+      - aadc --version
+      - aadc --help
 
   - id: utils.caut
     description: coding_agent_usage_tracker (caut) - LLM provider usage tracker

@@ -1071,7 +1071,7 @@ update_deployed_asset_is_selected() {
 update_binary_exists() {
     local resolved=""
     case "$1" in
-        sg|lsd|dust|tldr|aadc|rust_proxy|caut) resolved="$(update_rust_binary_path "$1" 2>/dev/null || true)" ;;
+        sg|lsd|dust|tldr|rust_proxy|caut) resolved="$(update_rust_binary_path "$1" 2>/dev/null || true)" ;;
         *) resolved="$(update_binary_path "$1" 2>/dev/null || true)" ;;
     esac
     [[ -n "$resolved" ]]
@@ -1452,7 +1452,7 @@ get_version() {
                 version="unknown"
             fi
             ;;
-        ubs|bv|cass|cm|caam|slb|ru|dcg|apr|pt|xf|jfp|ms|br|rch|giil|csctf|srps|tru|rano|mdwb|s2p|brenner|fsfs|sbh|casr|dsr|asb|ee|fmd|pi)
+        ubs|bv|cass|cm|caam|slb|ru|dcg|apr|pt|xf|jfp|ms|br|rch|giil|csctf|srps|tru|rano|mdwb|s2p|brenner|fsfs|sbh|casr|dsr|asb|ee|fmd|pi|aadc)
             tool_bin="$(update_binary_path "$tool" 2>/dev/null || true)"
             if [[ -n "$tool_bin" ]]; then
                 version=$(update_run_bounded_in_target_context "$tool_bin" --version 2>/dev/null | awk 'NR == 1 { print }' || echo "unknown")
@@ -1460,7 +1460,7 @@ get_version() {
                 version="unknown"
             fi
             ;;
-        sg|lsd|dust|tldr|aadc|rust_proxy|caut)
+        sg|lsd|dust|tldr|rust_proxy|caut)
             tool_bin="$(update_rust_binary_path "$tool" 2>/dev/null || true)"
             if [[ -n "$tool_bin" ]]; then
                 version=$(update_run_rust_in_target_context "$tool_bin" --version 2>/dev/null | awk 'NR == 1 { print }' || echo "unknown")
@@ -1664,7 +1664,7 @@ update_is_pin_failure() {
     case "${2:-}" in
         update_run_verified_installer|update_run_verified_installer_with_env|update_install_missing_runtime|update_nvm_and_node) return 0 ;;
         update_run_verified_installer_with_target_tmpdir|_run_claude_installer_with_timeout) return 0 ;;
-        update_run_pcr_installer_and_verify|update_run_slb_verified_install|update_migrate_bun_claude|update_run_asb_installer) return 0 ;;
+        update_run_pcr_installer_and_verify|update_run_slb_verified_install|update_migrate_bun_claude|update_run_asb_installer|update_run_aadc_installer) return 0 ;;
         *) return 1 ;;
     esac
 }
@@ -5858,6 +5858,42 @@ update_run_fsfs_installer() {
     update_run_verified_installer fsfs "${fsfs_args[@]}"
 }
 
+# AADC's optional installation uses the reviewed binary release on every run,
+# including nightly maintenance. Do not reintroduce the old unpinned Cargo
+# route or let ambient installer variables disable artifact verification.
+update_run_aadc_installer() {
+    update_require_security || return 1
+    local target_user="" target_home="" install_dir="" active_binary="" component=""
+    local -a aadc_release_args=()
+    target_user="$(update_target_user)" || return 1
+    target_home="$(update_target_home "$target_user")" || return 1
+    [[ "$target_home" == /* && "$target_home" != / && -d "$target_home" ]] || return 1
+    acfs_aadc_release_args aadc_release_args || return 1
+
+    install_dir="$target_home/.local/bin"
+    active_binary="$(update_tool_binary_path aadc 2>/dev/null || true)"
+    # Replace a legacy ACFS Cargo installation in place. Moving it to .local
+    # would make rollback restore .cargo while a broken new .local binary
+    # continued to shadow it. Do not adopt arbitrary PATH or system locations.
+    if [[ ! -e "$install_dir/aadc" && ! -L "$install_dir/aadc" \
+        && "$active_binary" == "$target_home/.cargo/bin/aadc" ]]; then
+        install_dir="$target_home/.cargo/bin"
+    fi
+    for component in "$target_home" "${install_dir%/bin}" "$install_dir" "$install_dir/aadc"; do
+        if [[ -L "$component" ]]; then
+            printf 'AADC refuses a symlink in its managed installation path: %s\n' "$component" >&2
+            return 1
+        fi
+    done
+    if [[ -e "$install_dir/aadc" && ! -f "$install_dir/aadc" ]]; then
+        printf 'AADC installation destination is not a regular file: %s/aadc\n' "$install_dir" >&2
+        return 1
+    fi
+    update_run_verified_installer_with_env aadc \
+        "SKIP_CHECKSUM=0"$'\n'"LOCK_FILE=$target_home/.cache/acfs/aadc-install.lock" \
+        --dest "$install_dir" --verify "${aadc_release_args[@]}"
+}
+
 # Drift-aware SLB preservation (#329): SLB mediates approval for dangerous
 # commands, so a nightly update must never silently replace a binary the
 # operator has audited or pinned. ACFS records the hash of the binary it last
@@ -6967,6 +7003,43 @@ update_run_verified_installer_with_env() {
     installer_tmpdir="$(update_private_installer_tmpdir "$tool" "$bash_env_assignment")"
     [[ -z "$installer_tmpdir" ]] \
         || installer_env="${bash_env_assignment:+$bash_env_assignment$'\n'}TMPDIR=$installer_tmpdir"
+
+    if [[ "$tool" == aadc ]]; then
+        # AADC's artifact hash must be checked by OS tools, never an imported
+        # shell function or target-writable PATH shim. Its lock also depends on
+        # the private staging ancestry; refusing that ancestry must be fatal.
+        local aadc_user="" aadc_home="" aadc_env_bin="" aadc_assignment="" aadc_proxy=""
+        local -a aadc_clean_env=()
+        aadc_user="$(update_target_user)" || return 1
+        aadc_home="$(update_target_home "$aadc_user")" || return 1
+        if [[ -z "$installer_tmpdir" ]] || ! aadc_env_bin="$(update_system_binary_path env)"; then
+            printf 'AADC requires a private installer TMPDIR and trusted env; installer was not executed.\n' >&2
+            rm -f "$tmp_install" 2>/dev/null || true
+            return 1
+        fi
+        while IFS= read -r aadc_assignment || [[ -n "$aadc_assignment" ]]; do
+            case "$aadc_assignment" in
+                ""|SKIP_CHECKSUM=0|"LOCK_FILE=$aadc_home/.cache/acfs/aadc-install.lock"|"TMPDIR=$installer_tmpdir") ;;
+                *)
+                    printf 'AADC refuses unapproved installer environment variable: %s\n' "${aadc_assignment%%=*}" >&2
+                    rm -f "$tmp_install" 2>/dev/null || true
+                    update_remove_target_installer_tmpdir "$tool" "$installer_tmpdir" || true
+                    return 1
+                    ;;
+            esac
+        done <<< "$installer_env"
+        aadc_clean_env=(-i "HOME=$aadc_home" "USER=$aadc_user" "LOGNAME=$aadc_user"
+            "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+            "LANG=C.UTF-8" "TERM=${TERM:-dumb}" "SKIP_CHECKSUM=0"
+            "LOCK_FILE=$aadc_home/.cache/acfs/aadc-install.lock" "TMPDIR=$installer_tmpdir")
+        # Preserve network transport only; no caller code, toolchain, startup
+        # hooks, or installer policy reaches the verified interpreter.
+        for aadc_proxy in http_proxy https_proxy all_proxy no_proxy HTTP_PROXY HTTPS_PROXY ALL_PROXY NO_PROXY; do
+            [[ -z "${!aadc_proxy:-}" ]] || aadc_clean_env+=("$aadc_proxy=${!aadc_proxy}")
+        done
+        installer_runner=("$aadc_env_bin" "${aadc_clean_env[@]}" "${installer_runner[@]}" -p)
+        installer_env=""
+    fi
 
     # Retain the current binary as <binary>.prev so a broken release can be
     # rolled back after the post-install smoke check (issue #357).
@@ -11422,14 +11495,19 @@ update_stack() {
     # Cross-Agent Session Resumer (casr) - always install/update
     update_run_selected_module stack.cross_agent_session_resumer run_cmd "CASR" update_run_verified_installer casr
 
-    # ASCII Art Diagram Corrector (aadc) - update when installed, or install with --force
-    if update_module_is_selected utils.aadc && { update_binary_exists aadc || [[ "$FORCE_MODE" == "true" ]]; }; then
-        capture_version_before "aadc"
-        run_cmd "AADC" update_run_cargo_git_source_install https://github.com/Dicklesworthstone/aadc.git aadc
-        if capture_version_after "aadc"; then
-            update_say "       ${DIM}%s → %s${NC}\n" "${VERSION_BEFORE[aadc]}" "${VERSION_AFTER[aadc]}"
+    # ASCII Art Diagram Corrector - install the pinned, checksummed release;
+    # preserve opt-in scope and holds, including a missing --force repair.
+    if update_module_is_selected utils.aadc; then
+        if update_skip_held_tool aadc "AADC"; then
+            :
+        elif update_binary_exists aadc || [[ "$FORCE_MODE" == "true" ]]; then
+            capture_version_before "aadc"
+            run_cmd "AADC" update_run_aadc_installer
+            if capture_version_after "aadc"; then
+                update_say "       ${DIM}%s → %s${NC}\n" "${VERSION_BEFORE[aadc]}" "${VERSION_AFTER[aadc]}"
+            fi
         else
-            log_to_file "AADC already up to date: ${VERSION_AFTER[aadc]:-${VERSION_BEFORE[aadc]:-unknown}}"
+            log_item "skip" "AADC" "not installed (use --force to install)"
         fi
     fi
 

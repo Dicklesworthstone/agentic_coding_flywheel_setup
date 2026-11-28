@@ -2000,19 +2000,138 @@ acfs_generated_install_utils_aadc() {
     log_step "Installing utils.aadc"
 
     if [[ "${DRY_RUN:-false}" = "true" ]]; then
-        log_info "dry-run: install: trap '[ -n \"\$ACFS_TMP_DIR\" ] && rm -rf \"\$ACFS_TMP_DIR\"' EXIT (target_user)"
+        log_info "dry-run: verified installer: utils.aadc"
     else
-        if ! run_as_target_shell <<'INSTALL_UTILS_AADC'
-# Build aadc from source (no install.sh available)
-ACFS_TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/acfs_aadc.XXXXXX")"
-trap '[ -n "$ACFS_TMP_DIR" ] && rm -rf "$ACFS_TMP_DIR"' EXIT
-git clone --depth 1 https://github.com/Dicklesworthstone/aadc.git "$ACFS_TMP_DIR/aadc"
-cd "$ACFS_TMP_DIR/aadc"
-cargo build --release
-cp "${CARGO_TARGET_DIR:-target}/release/aadc" ~/.cargo/bin/
-INSTALL_UTILS_AADC
-        then
-            log_warn "utils.aadc: install command failed: trap '[ -n \"\$ACFS_TMP_DIR\" ] && rm -rf \"\$ACFS_TMP_DIR\"' EXIT"
+        if ! {
+            # Try security-verified install (no unverified fallback; fail closed)
+            local install_success=false
+            local verified_installer_file=""
+            local verified_installer_chmod_bin=""
+            local -a aadc_release_args=()
+            local verified_installer_env_ready=true
+
+            local verified_installer_tmpdir_template="$TARGET_HOME"'/.cache/acfs/installer-tmp/aadc.XXXXXX'
+            local verified_installer_tmpdir_parent="${verified_installer_tmpdir_template%/*}"
+            local verified_installer_tmpdir_prefix="${verified_installer_tmpdir_template%XXXXXX}"
+            local verified_installer_tmpdir=""
+            local verified_installer_tmpdir_suffix=""
+            local verified_installer_tmpdir_owned=false
+            if [[ "$verified_installer_tmpdir_template" != *XXXXXX* ]]; then
+                log_error "utils.aadc: installer TMPDIR template must contain XXXXXX: $verified_installer_tmpdir_template"
+                verified_installer_env_ready=false
+            elif [[ "$verified_installer_tmpdir_parent" != "$TARGET_HOME/.cache/acfs/installer-tmp" ]]; then
+                log_error "utils.aadc: installer TMPDIR parent escaped the approved target-home path"
+                verified_installer_env_ready=false
+            elif ! acfs_security_init; then
+                log_error "utils.aadc: acfs_security_init failed - check security.sh and checksums.yaml"
+                verified_installer_env_ready=false
+            elif ! verified_installer_tmpdir="$(acfs_prepare_installer_tmpdir "$TARGET_HOME" 'aadc' run_as_target)"; then
+                log_error "utils.aadc: failed to prepare private installer TMPDIR"
+                verified_installer_env_ready=false
+            elif [[ -z "$verified_installer_tmpdir" ]]; then
+                log_error "utils.aadc: installer TMPDIR creation returned an empty path"
+                verified_installer_env_ready=false
+            else
+                verified_installer_tmpdir_suffix="${verified_installer_tmpdir#"$verified_installer_tmpdir_prefix"}"
+                if [[ "$verified_installer_tmpdir" != "$verified_installer_tmpdir_prefix"* || -z "$verified_installer_tmpdir_suffix" || "$verified_installer_tmpdir_suffix" == *[!A-Za-z0-9]* || ! -d "$verified_installer_tmpdir" || -L "$verified_installer_tmpdir" || -L "$verified_installer_tmpdir_parent" ]]; then
+                    log_error "utils.aadc: installer TMPDIR escaped its trusted template: $verified_installer_tmpdir"
+                    verified_installer_env_ready=false
+                else
+                    verified_installer_tmpdir_owned=true
+                fi
+            fi
+
+                # Cleared per attempt so a stale reason from an earlier module can
+                # never be misattributed to this one.
+                ACFS_LAST_MODULE_FAILURE_REASON=""
+            if [[ "$verified_installer_env_ready" = "true" ]]; then
+                local known_installers_decl=""
+                # Check if KNOWN_INSTALLERS is available as an associative array (declare -A)
+                known_installers_decl="$(declare -p KNOWN_INSTALLERS 2>/dev/null || true)"
+                if [[ "$known_installers_decl" == declare\ -A* ]]; then
+                    local tool="aadc"
+                    local url=""
+                    local expected_sha256=""
+
+                    # Safe access with explicit empty default
+                    url="${KNOWN_INSTALLERS[$tool]:-}"
+                    if ! expected_sha256="$(get_checksum "$tool")"; then
+                        log_error "utils.aadc: get_checksum failed for tool '$tool'"
+                        ACFS_LAST_MODULE_FAILURE_REASON="missing dependency"
+                        expected_sha256=""
+                    fi
+
+                    if [[ -n "$url" ]] && [[ -n "$expected_sha256" ]]; then
+                        if ! verified_installer_file="$(acfs_security_mktemp "/tmp/acfs-verified-installer.XXXXXX" 2>/dev/null)" || [[ -z "$verified_installer_file" ]]; then
+                            log_error "utils.aadc: failed to create verified installer staging file"
+                            ACFS_LAST_MODULE_FAILURE_REASON="environment setup"
+                            verified_installer_file=""
+                        elif ! verify_checksum "$url" "$expected_sha256" "$tool" > "$verified_installer_file"; then
+                            log_error "utils.aadc: installer verification failed"
+                            : "${ACFS_LAST_MODULE_FAILURE_REASON:=checksum}"
+                        elif ! verified_installer_chmod_bin="$(acfs_generated_system_binary_path chmod 2>/dev/null)"; then
+                            log_error "utils.aadc: trusted chmod not found for verified installer staging"
+                            ACFS_LAST_MODULE_FAILURE_REASON="missing dependency"
+                        elif ! "$verified_installer_chmod_bin" 0444 "$verified_installer_file"; then
+                            log_error "utils.aadc: failed to make verified installer staging file read-only"
+                            ACFS_LAST_MODULE_FAILURE_REASON="environment setup"
+                        elif ! acfs_aadc_release_args aadc_release_args; then
+                            log_error "utils.aadc: no reviewed AADC release artifact for this platform; source compilation was not started"
+                            ACFS_LAST_MODULE_FAILURE_REASON="unsupported platform"
+                        elif run_as_target_runner 'env' 'SKIP_CHECKSUM=0' 'LOCK_FILE='"$TARGET_HOME"'/.cache/acfs/aadc-install.lock' "TMPDIR=$verified_installer_tmpdir" 'bash' "$verified_installer_file" '--dest' "${TARGET_HOME}"'/.local/bin' '--verify' "${aadc_release_args[@]}"; then
+                            install_success=true
+                        else
+                            log_error "utils.aadc: verified installer execution failed"
+                            ACFS_LAST_MODULE_FAILURE_REASON="installer execution"
+                        fi
+                    else
+                        if [[ -z "$url" ]]; then
+                            log_error "utils.aadc: KNOWN_INSTALLERS[$tool] not found"
+                            ACFS_LAST_MODULE_FAILURE_REASON="missing dependency"
+                        fi
+                        if [[ -z "$expected_sha256" ]]; then
+                            log_error "utils.aadc: checksum for '$tool' not found"
+                            ACFS_LAST_MODULE_FAILURE_REASON="missing dependency"
+                        fi
+                    fi
+                else
+                    log_error "utils.aadc: KNOWN_INSTALLERS array not available"
+                    ACFS_LAST_MODULE_FAILURE_REASON="missing dependency"
+                fi
+            else
+                log_error "utils.aadc: verified installer environment setup failed"
+                ACFS_LAST_MODULE_FAILURE_REASON="environment setup"
+            fi
+            if [[ -n "$verified_installer_file" ]]; then
+                _acfs_remove_temp_files "$verified_installer_file"
+                verified_installer_file=""
+            fi
+
+            # Remove this run's TMPDIR on every outcome. Only the exact directory the
+            # private staging helper returned and the template check accepted qualifies.
+            # It is re-checked and removed as the target user; a cleanup problem only
+            # warns and never changes the install result or its failure reason.
+            if [[ "$verified_installer_tmpdir_owned" = "true" ]]; then
+                local verified_installer_rm_bin=""
+                if [[ "$verified_installer_tmpdir" != "$verified_installer_tmpdir_prefix"* || -z "$verified_installer_tmpdir_suffix" || "$verified_installer_tmpdir_suffix" == *[!A-Za-z0-9]* || "$verified_installer_tmpdir" != "$verified_installer_tmpdir_parent/"* || "$verified_installer_tmpdir_parent" != "$TARGET_HOME/.cache/acfs/installer-tmp" || -L "$TARGET_HOME" || -L "$TARGET_HOME/.cache" || -L "$TARGET_HOME/.cache/acfs" || -L "$verified_installer_tmpdir_parent" || -L "$verified_installer_tmpdir" ]]; then
+                    log_warn "utils.aadc: leaving installer TMPDIR that no longer matches its trusted template: $verified_installer_tmpdir"
+                elif ! verified_installer_rm_bin="$(acfs_generated_system_binary_path rm 2>/dev/null)"; then
+                    log_warn "utils.aadc: trusted rm not found; leaving installer TMPDIR: $verified_installer_tmpdir"
+                elif ! run_as_target "$verified_installer_rm_bin" -rf --one-file-system -- "$verified_installer_tmpdir"; then
+                    log_warn "utils.aadc: failed to remove installer TMPDIR: $verified_installer_tmpdir"
+                fi
+                verified_installer_tmpdir_owned=false
+            fi
+
+            # Verified install is required - no fallback
+            if [[ "$install_success" = "true" ]]; then
+                true
+            else
+                log_error "Verified install failed for utils.aadc"
+                false
+            fi
+        }; then
+            log_warn "utils.aadc: verified installer failed"
             # Optional-module failures are warnings on a default install, but a
             # module the user explicitly named with --only had exactly one job:
             # propagate the failure instead of reporting phase success (#373).
@@ -2022,7 +2141,7 @@ INSTALL_UTILS_AADC
               return 1
             fi
             if type -t record_skipped_tool >/dev/null 2>&1; then
-              record_skipped_tool "utils.aadc" "install command failed: trap '[ -n \"\$ACFS_TMP_DIR\" ] && rm -rf \"\$ACFS_TMP_DIR\"' EXIT"
+              record_skipped_tool "utils.aadc" "verified installer failed"
             elif type -t state_tool_skip >/dev/null 2>&1; then
               state_tool_skip "utils.aadc"
             fi
@@ -2032,13 +2151,13 @@ INSTALL_UTILS_AADC
 
     # Verify
     if [[ "${DRY_RUN:-false}" = "true" ]]; then
-        log_info "dry-run: verify: aadc --help || aadc --version (target_user)"
+        log_info "dry-run: verify: aadc --version (target_user)"
     else
         if ! acfs_run_verification_heredoc target_user <<'INSTALL_UTILS_AADC'
-aadc --help || aadc --version
+aadc --version
 INSTALL_UTILS_AADC
         then
-            log_warn "utils.aadc: verify failed: aadc --help || aadc --version"
+            log_warn "utils.aadc: verify failed: aadc --version"
             # Optional-module failures are warnings on a default install, but a
             # module the user explicitly named with --only had exactly one job:
             # propagate the failure instead of reporting phase success (#373).
@@ -2048,7 +2167,31 @@ INSTALL_UTILS_AADC
               return 1
             fi
             if type -t record_skipped_tool >/dev/null 2>&1; then
-              record_skipped_tool "utils.aadc" "verify failed: aadc --help || aadc --version"
+              record_skipped_tool "utils.aadc" "verify failed: aadc --version"
+            elif type -t state_tool_skip >/dev/null 2>&1; then
+              state_tool_skip "utils.aadc"
+            fi
+            return 0
+        fi
+    fi
+    if [[ "${DRY_RUN:-false}" = "true" ]]; then
+        log_info "dry-run: verify: aadc --help (target_user)"
+    else
+        if ! acfs_run_verification_heredoc target_user <<'INSTALL_UTILS_AADC'
+aadc --help
+INSTALL_UTILS_AADC
+        then
+            log_warn "utils.aadc: verify failed: aadc --help"
+            # Optional-module failures are warnings on a default install, but a
+            # module the user explicitly named with --only had exactly one job:
+            # propagate the failure instead of reporting phase success (#373).
+            if declare -f acfs_module_explicitly_selected >/dev/null 2>&1 \
+                && acfs_module_explicitly_selected "utils.aadc"; then
+              log_error "utils.aadc: explicitly requested via --only; treating optional-module failure as fatal"
+              return 1
+            fi
+            if type -t record_skipped_tool >/dev/null 2>&1; then
+              record_skipped_tool "utils.aadc" "verify failed: aadc --help"
             elif type -t state_tool_skip >/dev/null 2>&1; then
               state_tool_skip "utils.aadc"
             fi

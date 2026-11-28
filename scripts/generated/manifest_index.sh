@@ -6,7 +6,7 @@
 # ============================================================
 # Data-only manifest index. Safe to source.
 
-ACFS_MANIFEST_SHA256="7b8abc7cb5f67ac68342faee0af1dc6b2ae88295ce03710c3a689a86f78088b7"
+ACFS_MANIFEST_SHA256="d53ed40ebd7e6c39c8a96832d1a23d754edcecf924f18a0b60aa60d3f948ae16"
 
 ACFS_MODULES_IN_ORDER=(
   "base.system"
@@ -249,7 +249,7 @@ declare -gA ACFS_MODULE_DEPS=(
   ['utils.mdwb']="lang.rust,users.ubuntu"
   ['utils.s2p']="lang.bun,users.ubuntu"
   ['utils.rust_proxy']="lang.rust,users.ubuntu"
-  ['utils.aadc']="lang.rust,users.ubuntu"
+  ['utils.aadc']="base.system,users.ubuntu"
   ['utils.caut']="lang.rust,users.ubuntu"
   ['acfs.workspace']="agents.claude,agents.codex,agents.antigravity,cli.modern,users.ubuntu"
   ['acfs.onboard']="users.ubuntu"
@@ -1130,7 +1130,7 @@ declare -gA ACFS_MODULE_VERIFY_COUNT=(
   ['utils.mdwb']="1"
   ['utils.s2p']="1"
   ['utils.rust_proxy']="1"
-  ['utils.aadc']="1"
+  ['utils.aadc']="2"
   ['utils.caut']="1"
   ['acfs.workspace']="2"
   ['acfs.onboard']="1"
@@ -1808,7 +1808,8 @@ claude_settings_has_command_hook "$settings" "$pcr_command_pattern" ||
   ['utils.mdwb.0']='mdwb --help || mdwb --version'
   ['utils.s2p.0']='s2p --help'
   ['utils.rust_proxy.0']='rust_proxy --help || rust_proxy --version'
-  ['utils.aadc.0']='aadc --help || aadc --version'
+  ['utils.aadc.0']='aadc --version'
+  ['utils.aadc.1']='aadc --help'
   ['utils.caut.0']='caut --help || caut --version'
   ['acfs.workspace.0']='test -d /data/projects/my_first_project'
   ['acfs.workspace.1']='acfs_has_active_agents_alias() {
@@ -2044,6 +2045,7 @@ declare -gA ACFS_MODULE_VERIFIED_INSTALLER_TOOL=(
   ['utils.rano']="rano"
   ['utils.mdwb']="mdwb"
   ['utils.s2p']="s2p"
+  ['utils.aadc']="aadc"
 )
 
 # Space-separated distro families a module applies to (#385).
