@@ -634,7 +634,7 @@ def ensure_dcg_hook():
     write_json_if_changed(HOOKS_PATH, hooks)
 
 
-def filtered_args(argv, *, model_overrides=None):
+def filtered_args(argv, *, model_overrides=None, safe_mode=False):
     # Model/effort flags are consumed here. With explicit operator permission
     # they update the resolved launch configuration; otherwise the existing
     # pin wins. Effort goes through settings.json, because Neon carries its
@@ -647,17 +647,26 @@ def filtered_args(argv, *, model_overrides=None):
         "--sandbox",
         "-sandbox",
     }
+
+    def validate_execution_mode(value):
+        # --sandbox does not stop auto/accept-edits from bypassing review.
+        # A safe installation may only retain default or planning behavior.
+        if safe_mode and value not in {"", "plan"}:
+            fail_config("safe installations permit only --mode= (default) or --mode=plan")
+
     result = []
     pending_model = None
-    preserve_next = False
+    preserve_next = None
     passthrough = False
     for arg in argv:
         if passthrough:
             result.append(arg)
             continue
         if preserve_next:
+            if preserve_next == "mode":
+                validate_execution_mode(arg)
             result.append(arg)
-            preserve_next = False
+            preserve_next = None
             continue
         if pending_model is not None:
             if model_overrides is not None:
@@ -681,11 +690,15 @@ def filtered_args(argv, *, model_overrides=None):
             continue
         if any(arg.startswith(f"{flag}=") for flag in pinned_bool_flags):
             continue
+        if has_value and flag in {"--mode", "-mode"}:
+            validate_execution_mode(value)
         result.append(arg)
         if arg.startswith("-") and not has_value and arg.lstrip("-") in AGY_VALUE_FLAGS:
-            preserve_next = True
+            preserve_next = arg.lstrip("-")
     if pending_model is not None and model_overrides is not None:
         fail_config(f"caller {pending_model} flag requires a value")
+    if safe_mode and preserve_next == "mode":
+        fail_config("--mode requires a value in a safe installation")
     return result
 
 
@@ -799,6 +812,10 @@ def main():
         return 127
 
     mode = installation_mode()
+    # Validate execution flags before settings or hooks can be rewritten.
+    # Use the same value-aware parser as opted-in model selection so prompt
+    # text, other flag values, and arguments after -- remain literal.
+    caller_args = filtered_args(sys.argv[1:], safe_mode=mode == "safe")
     model_config = resolve_model_config(sys.argv[1:])
     ensure_settings(mode, model_config)
     ensure_dcg_hook()
@@ -809,7 +826,7 @@ def main():
         "--model",
         model_config["model"],
         *permission_args,
-        *promote_positional_prompt(filtered_args(sys.argv[1:])),
+        *promote_positional_prompt(caller_args),
     ]
     try:
         return run_real_agy(args)

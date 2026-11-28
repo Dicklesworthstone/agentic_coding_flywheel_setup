@@ -348,7 +348,7 @@ for argv, want in cases:
 
 # main() applies the promotion AFTER model/permission flags are stripped.
 src = open("scripts/lib/agy_locked.py", encoding="utf-8").read()
-assert "*promote_positional_prompt(filtered_args(sys.argv[1:]))," in src, "main() does not promote a positional prompt"
+assert "*promote_positional_prompt(caller_args)," in src, "main() does not promote a positional prompt"
 # Every documented subcommand from `agy --help` 1.1.27 is protected.
 for sub in ["agent", "agents", "changelog", "help", "install", "mcp", "mic-serve", "models", "plugin", "plugins", "remote-control", "update"]:
     assert sub in agy_locked.AGY_SUBCOMMANDS, sub
@@ -448,6 +448,92 @@ raise SystemExit(int(os.environ.get("FIXTURE_EXIT", "0")))
         result = json.loads(self.invoke(*args, env={"FIXTURE_EXIT": "19", "FIXTURE_REWRITE_SETTINGS": "1"}, status=19).stdout)
         self.assert_policy(result, "safe")
         self.assertEqual(result["argv"][3:], args)
+
+    def test_safe_execution_modes_reject_approval_bypasses_before_writes(self):
+        self.save_mode("safe")
+        before = self.settings.read_bytes()
+        cases = []
+        for execution_mode in ("auto", "accept-edits", "future-automatic-mode", "default"):
+            for flag in ("--mode", "-mode"):
+                cases.extend(([flag, execution_mode], [f"{flag}={execution_mode}"]))
+        cases.extend((
+            ["--mode", "plan", "--mode=auto"],
+            ["--mode=accept-edits", "--mode", "plan"],
+            ["--mode"], ["-mode"],
+            ["--mode", "--sandbox"],
+        ))
+        for allow_caller in (False, True):
+            self.save_model_config({"allowCallerModel": allow_caller})
+            config_before = self.model_config.read_bytes()
+            for args in cases:
+                with self.subTest(args=args, allow_caller=allow_caller):
+                    result = self.invoke(*args, status=2)
+                    self.assertEqual(result.stdout, "")
+                    self.assertIn("--mode", result.stderr)
+                    self.assertIn("safe installation", result.stderr)
+                    self.assertEqual(self.settings.read_bytes(), before)
+                    self.assertEqual(self.model_config.read_bytes(), config_before)
+                    self.assertFalse((self.home / ".gemini/config").exists())
+
+    def test_safe_execution_modes_preserve_empty_and_plan_arguments(self):
+        self.save_mode("safe")
+        for execution_mode in ("", "plan"):
+            for flag in ("--mode", "-mode"):
+                for mode_args in ([flag, execution_mode], [f"{flag}={execution_mode}"]):
+                    with self.subTest(args=mode_args):
+                        args = [*mode_args, "-p", "Review this code."]
+                        result = json.loads(self.invoke(*args).stdout)
+                        self.assert_policy(result, "safe")
+                        self.assertEqual(result["argv"][3:], args)
+
+    def test_safe_mode_validation_preserves_literal_values_and_double_dash(self):
+        self.save_mode("safe")
+        self.save_model_config({"allowCallerModel": True})
+        cases = (
+            ["-p", "--mode=auto"],
+            ["--print", "--mode"],
+            ["-i", "-mode=accept-edits"],
+            ["--agent", "--mode=auto", "-p", "hi"],
+            ["--log-file", "--mode=auto", "-p", "hi"],
+            ["--input-format", "--mode=auto"],
+            ["--", "--mode=auto", "-mode", "accept-edits"],
+        )
+        for args in cases:
+            with self.subTest(args=args):
+                result = json.loads(self.invoke(*args).stdout)
+                self.assert_policy(result, "safe")
+                self.assertEqual(result["argv"][3:], args)
+
+    def test_vibe_execution_modes_remain_the_cli_responsibility(self):
+        cases = (["--mode", "auto"], ["--mode=accept-edits"],
+                 ["-mode", "future-automatic-mode"], ["-mode=auto"], ["--mode"])
+        for saved_mode in (False, True):
+            if saved_mode:
+                self.save_mode("vibe")
+            for args in cases:
+                with self.subTest(args=args, saved_mode=saved_mode):
+                    result = json.loads(self.invoke(*args).stdout)
+                    self.assert_policy(result, "vibe")
+                    self.assertEqual(result["argv"][3:], args)
+
+    def test_invalid_checkpoint_cannot_reenable_automatic_execution(self):
+        self.state.write_text('{"mode":"unknown"}')
+        before = self.settings.read_bytes()
+        result = self.invoke("--mode=auto", "-p", "hi", status=2)
+        self.assertEqual(result.stdout, "")
+        self.assertIn("safe installation", result.stderr)
+        self.assertEqual(self.settings.read_bytes(), before)
+        self.assertFalse((self.home / ".gemini/config").exists())
+
+    def test_safe_planning_preserves_opted_in_model_selection(self):
+        self.save_mode("safe")
+        self.save_model_config({"allowCallerModel": True})
+        result = json.loads(self.invoke(
+            "--model", "Gemini 4 Neon (Medium)", "--mode", "plan", "-p", "hi",
+        ).stdout)
+        self.assert_policy(result, "safe", model="Gemini 4 Neon (Medium)")
+        self.assertEqual(result["argv"][3:], ["--mode", "plan", "-p", "hi"])
+        self.assertEqual(result["settings"]["model"], "Gemini 4 Neon (Medium)")
 
     def test_state_mode_changes_apply_to_the_next_launch(self):
         for mode in ("vibe", "safe", "vibe"):
