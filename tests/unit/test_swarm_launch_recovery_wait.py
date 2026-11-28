@@ -16,6 +16,8 @@ SPEC.loader.exec_module(recovery)
 TRANSIENT_FIXTURE = r'''
 if mode == "warming" and count == 1 or mode == "flapping" and count == 2:
     rows[0][8] = "bash"
+if mode == "agy-warming" and count == 1:
+    rows[1][8] = "bash"
 if mode == "missing-first" and count == 1:
     rows = rows[1:]
 if mode == "empty-first" and count == 1:
@@ -75,6 +77,16 @@ class WaitingCliTests(unittest.TestCase):
     def test_empty_initial_observation_can_become_ready(self):
         report = self.fixture.invoke("--wait", "6", mode="empty-first")
         self.assertEqual(report["readiness_observations"], 3)
+
+    def test_antigravity_startup_wait_requires_two_native_observations(self):
+        f = self.fixture
+        f.antigravity()
+        report = f.invoke("--wait", "6", mode="agy-warming")
+        self.assertEqual(report["readiness_observations"], 3)
+        self.assertEqual(report["targets"][1]["agent_type"], "antigravity")
+        self.assertFalse(f.result.exists())
+        adopted = f.invoke("--adopt", "--expect-sha256", report["review_sha256"])
+        self.assertEqual(adopted["status"], "ready")
 
     def test_intermittent_native_observation_does_not_count_as_stable(self):
         report = self.fixture.invoke("--wait", "6", mode="flapping")

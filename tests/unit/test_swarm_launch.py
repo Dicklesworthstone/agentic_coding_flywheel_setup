@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import pwd
 import shlex
 import shutil
 import stat
@@ -13,6 +14,35 @@ import unittest
 from test_swarm_plan_admission import healthy_capacity, healthy_status
 
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts/lib/swarm_launch.sh"
+
+
+def install_antigravity_policy(root, lib, bin_dir, environment):
+    """Use the installed policy/guard/catalogue, with no provider execution."""
+    for name in ("ntm_policy.py", "agy_model_guard.sh", "agy_locked.py", "state.sh"):
+        shutil.copyfile(SCRIPT.with_name(name), lib / name)
+    generated = lib.parent / "generated"
+    generated.mkdir(exist_ok=True)
+    shutil.copyfile(SCRIPT.parent.parent / "generated/manifest_index.sh", generated / "manifest_index.sh")
+    shutil.copyfile(SCRIPT.with_name("agy_locked.py"), bin_dir / "agy-locked")
+    (bin_dir / "agy-locked").chmod(0o755)
+    (bin_dir / "agy-real").write_text("#!/bin/sh\nexit 91\n")
+    (bin_dir / "agy-real").chmod(0o755)
+    home = root / "home"
+    state = home / ".acfs/state.json"
+    state.parent.mkdir(parents=True)
+    user = pwd.getpwuid(os.geteuid()).pw_name
+    state.write_text(json.dumps({"target_home": str(home), "target_user": user,
+        "bin_dir": str(bin_dir), "mode": "safe", "module_selection": {
+            "schema_version": 1, "selected_modules": ["agents.antigravity", "stack.ntm"]}}))
+    config = home / ".config/ntm/config.toml"
+    config.parent.mkdir(parents=True)
+    config.write_text('[agents]\nantigravity = "agy-locked"\n'
+                      '[models]\ndefault_antigravity = "operator-choice"\n')
+    environment.update(HOME=str(home), TARGET_HOME=str(home), TARGET_USER=user,
+                       ACFS_STATE_FILE=str(state), ACFS_HOME=str(state.parent))
+    for name in ("NTM_CONFIG", "XDG_CONFIG_HOME"):
+        environment.pop(name, None)
+    return config, state
 
 FIXTURE = r'''#!/usr/bin/env python3
 import json, os, pathlib, sys
@@ -42,12 +72,17 @@ if name == "swarm_plan.sh":
         print('sensitive-probe-output'); sys.exit(0)
     print(json.dumps(response)); sys.exit(code)
 if name == "ntm":
+    if args[-3:] == ["--json", "config", "validate"]:
+        assert args[:1] == ["--config"] and len(args) == 5
+        assert pathlib.Path(args[1]).is_file()
+        print('{"success":true,"valid":true}'); sys.exit(0)
     assert "--spawn-safety" in args and "--spawn-no-user" in args and "--spawn-wait" in args
     assert "--timeout=60s" in args and "--robot-format=json" in args
     assert not any("assign-work" in a or "robot-send" in a for a in args)
     assert flag("--spawn-dir=") == str(root / "repo")
     session = flag("--robot-spawn=")
     types = ["claude"] * int(flag("--spawn-cc=")) + ["codex"] * int(flag("--spawn-cod="))
+    types += ["antigravity"] * int(next((a.split("=", 1)[1] for a in args if a.startswith("--spawn-agy=")), "0"))
     dry = "--dry-run" in args
     agents = [{"pane": "0." + str(i), "type": kind, "ready": not dry, "title": "unused"} for i, kind in enumerate(types)]
     response = {"success": True, "session": session, "working_dir": str(root / "repo"),
@@ -63,11 +98,22 @@ if name == "ntm":
         if mode == "different-project-key": response["effective_project_key"] = str(root)
         if mode == "bad-mix": agents[-1]["type"] = "claude"
         if mode == "dup-pane": agents[-1]["pane"] = agents[0]["pane"]
+        if mode == "agy-type-alias": agents[-1]["type"] = "agy"
+        if mode == "tamper-snapshot" and "--config" in args:
+            config = pathlib.Path(args[args.index("--config") + 1])
+            if config.name.startswith(".acfs-swarm-"):
+                config.write_text(config.read_text() + "# changed after admission\n")
     else:
         # The caller must have published a durable private intent before spawning.
         intent = root / "intent.json"
         assert intent.exists() and (intent.stat().st_mode & 0o077) == 0
         assert json.loads(intent.read_text())["request"]["session"] == session
+        if "antigravity" in types:
+            policy = json.loads(intent.read_text())["request"]["antigravity_policy"]
+            assert args[:2] == ["--config", policy["config_path"]]
+            config = pathlib.Path(policy["config_path"])
+            assert config.stat().st_mode & 0o777 == 0o600
+            assert "agy-swarm" in config.read_text()
         (root / "spawned").write_text(json.dumps(agents))
         if mode == "lost-response": print('private-provider-message', file=sys.stderr); sys.exit(1)
         if mode == "not-ready": agents[0]["ready"] = False
@@ -85,6 +131,8 @@ else:
     index = int(target[1:]) - 42
 agents = json.loads((root / "spawned").read_text())
 kind = agents[index]["type"]
+if kind == "antigravity":
+    kind = os.environ.get("AGY_FOREGROUND", "agy-real")
 if mode == "shell-pane": kind = "bash"
 cwd = str(root if mode == "pane-wrong-repo" else root / "repo")
 server = "999" if mode == "replaced-server" else "500"
@@ -124,7 +172,23 @@ class LaunchTests(unittest.TestCase):
         return [json.loads(s) for s in path.read_text().splitlines()] if path.exists() else []
 
     def count_spawns(self):
-        return sum(name == "ntm" and "--dry-run" not in argv for name, argv in self.calls())
+        return sum(name == "ntm" and "--dry-run" not in argv
+                   and any(arg.startswith("--robot-spawn=") for arg in argv) for name, argv in self.calls())
+
+    def antigravity(self):
+        self.config, self.state = install_antigravity_policy(self.root, self.lib, self.bin, self.env)
+        self.args = ["bash", str(self.script), "--repo", str(self.repo), "--session", "project",
+            "--agent", "NeonOne:agy", "--agent", "BlueLake:codex", "--agent", "RedFox:claude",
+            "--agent", "NeonTwo:antigravity", "--receipt", str(self.receipt)]
+
+    def invoke_antigravity(self, mode="ok", approval=None, extra=()):
+        args = [*self.args, *extra]
+        if approval is not None:
+            args.extend(("--launch", "--expect-sha256", approval))
+        result = subprocess.run(args, env=dict(self.env, LAUNCH_TEST_MODE=mode),
+            capture_output=True, text=True, timeout=20)
+        self.assertEqual(result.stderr, "", result.stderr)
+        return result.returncode, json.loads(result.stdout)
 
     def install_real_planner(self, status):
         # These launch cases request two agents; keep existing sessions from
@@ -161,6 +225,131 @@ class LaunchTests(unittest.TestCase):
         self.assertEqual(self.count_spawns(), 0)
         self.assertFalse(self.receipt.exists())
         self.assertIn("--expect-sha256", shlex.split(report["launch_command"]))
+
+    def test_antigravity_preview_and_launch_bind_guarded_config_and_original_slots(self):
+        self.antigravity()
+        original = self.config.read_bytes()
+        code, preview = self.invoke_antigravity()
+        self.assertEqual((code, preview["status"]), (0, "preview"), preview)
+        policy = preview["request"]["antigravity_policy"]
+        snapshot = Path(policy["config_path"])
+        self.assertFalse(snapshot.exists())
+        self.assertFalse(self.receipt.exists())
+        self.assertEqual(self.config.read_bytes(), original)
+        self.assertEqual(preview["ntm_preview_scope"], "topology_and_admission")
+        self.assertEqual(preview["preview_ntm_argv"][:3], ["ntm", "--config", str(self.config)])
+        self.assertEqual(preview["ntm_argv"][:3], ["ntm", "--config", str(snapshot)])
+        self.assertIn("--spawn-agy=2", preview["ntm_argv"])
+        self.assertEqual([name for name, _ in self.calls()], ["swarm_plan.sh", "ntm"])
+        self.args = [arg.replace("NeonOne:agy", "NeonOne:antigravity") for arg in self.args]
+        self.assertEqual(self.invoke_antigravity()[1]["review_sha256"], preview["review_sha256"])
+        code, report = self.invoke_antigravity(approval=preview["review_sha256"])
+        self.assertEqual((code, report["status"]), (0, "ready"), report)
+        self.assertEqual(report["preparation_targets"], ["1:NeonOne:antigravity:%44", "2:BlueLake:codex:%43",
+                         "3:RedFox:claude:%42", "4:NeonTwo:antigravity:%45"])
+        self.assertEqual(report["request"], preview["request"])
+        self.assertEqual(self.config.read_bytes(), original)
+        self.assertEqual(snapshot.stat().st_mode & 0o777, 0o600)
+        self.assertIn(policy["policy"]["model"], snapshot.read_text())
+        self.assertFalse(report["authentication_verified"])
+        self.assertFalse(report["work_dispatched"])
+        self.assertEqual(self.count_spawns(), 1)
+        actual_spawn = next(argv for name, argv in self.calls() if name == "ntm"
+                            and "--dry-run" not in argv and "--robot-spawn=project" in argv)
+        self.assertEqual(actual_spawn[:2], ["--config", str(snapshot)])
+
+    def test_antigravity_saved_reconciliation_uses_only_recorded_policy_and_native_panes(self):
+        self.antigravity()
+        code, preview = self.invoke_antigravity()
+        self.assertEqual(code, 0, preview)
+        code, report = self.invoke_antigravity(approval=preview["review_sha256"])
+        self.assertEqual(code, 0, report)
+        result = Path(str(self.receipt) + ".result.json")
+        before = self.receipt.read_bytes(), result.read_bytes()
+        for path in (self.lib / "ntm_policy.py", self.lib / "agy_model_guard.sh", self.config,
+                     self.state, self.bin / "agy-locked", self.bin / "agy-real",
+                     Path(preview["request"]["antigravity_policy"]["config_path"])):
+            path.rename(path.with_name(path.name + ".retained"))
+        start = len(self.calls())
+        code, report = self.invoke_antigravity(approval=preview["review_sha256"])
+        self.assertEqual((code, report["status"]), (0, "ready"), report)
+        self.assertTrue(report["reconciled_only"])
+        self.assertEqual([name for name, _ in self.calls()[start:]], ["tmux"] * 4)
+        result_process = subprocess.run(["bash", str(self.script), "--reconcile", "--receipt", str(self.receipt)],
+            env=self.env, text=True, capture_output=True, timeout=15)
+        self.assertEqual(result_process.returncode, 0, result_process.stdout + result_process.stderr)
+        self.assertEqual((self.receipt.read_bytes(), result.read_bytes()), before)
+        self.assertEqual(self.count_spawns(), 1)
+
+    def test_antigravity_lost_response_never_restarts_or_rechecks_mutable_policy(self):
+        self.antigravity()
+        code, preview = self.invoke_antigravity()
+        self.assertEqual(code, 0, preview)
+        code, report = self.invoke_antigravity(mode="lost-response", approval=preview["review_sha256"])
+        self.assertEqual((code, report["status"]), (1, "unconfirmed"), report)
+        self.assertTrue(self.receipt.exists())
+        self.assertNotIn("private-provider-message", json.dumps(report))
+        self.config.write_text('[agents]\nantigravity = "custom-provider-command"\n')
+        (self.lib / "ntm_policy.py").rename(self.lib / "ntm_policy.py.retained")
+        before = self.calls()
+        code, report = self.invoke_antigravity(approval=preview["review_sha256"])
+        self.assertEqual((code, report["status"]), (1, "unconfirmed"), report)
+        self.assertEqual(self.calls(), before)
+        self.assertEqual(self.count_spawns(), 1)
+
+    def test_antigravity_review_detects_changed_policy_before_any_lifecycle_call(self):
+        for filename in ("config", "state", "ntm_policy.py", "agy_model_guard.sh", "agy-locked", "agy-real"):
+            with self.subTest(filename=filename), LaunchTests() as case:
+                case.antigravity()
+                code, preview = case.invoke_antigravity()
+                self.assertEqual(code, 0, preview)
+                path = {"config": case.config, "state": case.state,
+                        "agy-locked": case.bin / "agy-locked", "agy-real": case.bin / "agy-real"}.get(
+                            filename, case.lib / filename)
+                path.write_bytes(path.read_bytes() + (b" " if filename == "state" else b"\n# changed after review\n"))
+                before = case.calls()
+                code, report = case.invoke_antigravity(approval=preview["review_sha256"])
+                self.assertEqual(code, 2, report)
+                self.assertFalse(case.receipt.exists())
+                self.assertEqual(case.calls(), before)
+                self.assertEqual(list(case.config.parent.glob(".acfs-swarm-*.toml")), [])
+
+    def test_antigravity_unknown_command_and_upstream_alias_fail_before_intent(self):
+        self.antigravity()
+        self.config.write_text('[agents]\nantigravity = "custom-agy --flags"\n')
+        code, report = self.invoke_antigravity()
+        self.assertEqual(code, 2, report)
+        self.assertEqual(self.calls(), [])
+        self.assertFalse(self.receipt.exists())
+        self.config.write_text('[agents]\nantigravity = "agy-locked"\n')
+        code, report = self.invoke_antigravity(mode="agy-type-alias")
+        self.assertEqual(code, 2, report)
+        self.assertEqual(self.count_spawns(), 0)
+        self.assertFalse(self.receipt.exists())
+
+    def test_antigravity_reverifies_snapshot_after_ntm_admission(self):
+        self.antigravity()
+        code, preview = self.invoke_antigravity()
+        self.assertEqual(code, 0, preview)
+        code, report = self.invoke_antigravity(mode="tamper-snapshot", approval=preview["review_sha256"])
+        self.assertEqual(code, 2, report)
+        self.assertFalse(self.receipt.exists())
+        self.assertEqual(self.count_spawns(), 0)
+        snapshot = Path(preview["request"]["antigravity_policy"]["config_path"])
+        self.assertIn("changed after admission", snapshot.read_text())
+
+    def test_antigravity_native_ready_requires_agy_or_agy_real(self):
+        for command in ("agy", "agy-real", "antigravity", "agy-locked", "node", "python3", "bash", "codex"):
+            with self.subTest(command=command), LaunchTests() as case:
+                case.antigravity()
+                code, preview = case.invoke_antigravity()
+                self.assertEqual(code, 0, preview)
+                case.env["AGY_FOREGROUND"] = command
+                code, report = case.invoke_antigravity(approval=preview["review_sha256"])
+                self.assertEqual((code, report["status"]), (0, "ready") if command in ("agy", "agy-real")
+                                 else (1, "unconfirmed"), report)
+                self.assertTrue(case.receipt.exists())
+                self.assertEqual(case.count_spawns(), 1)
 
     def test_launch_verifies_native_agents_and_maps_original_slots(self):
         code, report = self.invoke(launch=True)

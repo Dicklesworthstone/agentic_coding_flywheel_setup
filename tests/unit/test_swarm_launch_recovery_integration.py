@@ -18,8 +18,9 @@ LIST_PANES = r'''elif name == "tmux":
         assert len(args) == 6
         agents = json.loads((root / "spawned").read_text())
         for i, agent in enumerate(agents):
+            native = "agy-real" if agent["type"] == "antigravity" else agent["type"]
             fields = ["project", "$1", "12345", "%" + str(42+i), str(1000+i),
-                      "900", str(root / "repo"), "0", agent["type"], "0", str(i)]
+                      "900", str(root / "repo"), "0", native, "0", str(i)]
             if mode == "pane-replaced": fields[4] = str(2000+i)
             print("\t".join(fields))
         sys.exit(0)
@@ -96,6 +97,34 @@ class RecoveryIntegrationTests(unittest.TestCase):
         self.assertEqual((code, report["status"]), (0, "ready"), report)
         self.assertTrue(report["reconciled_only"])
         self.assertFalse(report["starts_agents"])
+        self.assertEqual(self.case.receipt.read_bytes(), before)
+        self.assert_one_spawn_and_no_sends()
+
+    def test_antigravity_lost_response_recovery_and_handoff_preserve_reviewed_policy(self):
+        self.case.antigravity()
+        original_review = self.unconfirmed()
+        before = self.case.receipt.read_bytes()
+        request = json.loads(before)["request"]
+        for path in (self.case.lib / "ntm_policy.py", self.case.lib / "agy_model_guard.sh",
+                     self.case.config, self.case.state, self.case.bin / "agy-locked", self.case.bin / "agy-real",
+                     Path(request["antigravity_policy"]["config_path"])):
+            path.rename(path.with_name(path.name + ".retained"))
+        start = len(self.case.calls())
+        self.adopt()
+        result = json.loads(Path(str(self.case.receipt) + ".result.json").read_text())
+        self.assertEqual(result["request"], request)
+        self.assertEqual([(target["slot"], target["agent_type"], target["pane"]) for target in result["targets"]],
+                         [(1, "antigravity", "%44"), (2, "codex", "%43"), (3, "claude", "%42")])
+        self.assertFalse(result["recovery"]["original_launch_verified"])
+        code, report = self.case.invoke([*self.case.launch_args, "--launch", "--expect-sha256", original_review])
+        self.assertEqual((code, report["status"]), (0, "ready"), report)
+        self.assertTrue(report["reconciled_only"])
+        self.assertTrue(all(name == "tmux" for name, _ in self.case.calls()[start:]))
+        code, report = self.case.handoff(identities=("1:NeonCloud", "2:BlueLake", "3:RedFox"))
+        self.assertEqual((code, report["status"]), (0, "prepared"), report)
+        received = json.loads((self.root / "preparation-inputs").read_text())
+        self.assertEqual(received["targets"], ["1:NeonCloud:antigravity:%44", "2:BlueLake:codex:%43",
+                                             "3:RedFox:claude:%42"])
         self.assertEqual(self.case.receipt.read_bytes(), before)
         self.assert_one_spawn_and_no_sends()
 

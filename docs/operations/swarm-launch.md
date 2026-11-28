@@ -2,7 +2,8 @@
 
 The explicit launcher fills the gap between the read-only swarm planner and
 packet preparation, which needs existing stable agent panes. It supports 1–32
-native Claude/Codex agents. It does not use NTM's automatic work assignment.
+native Claude, Codex and Antigravity agents. It does not use NTM's automatic work
+assignment.
 
 Preview first (the standalone entrypoint is also useful from a checkout):
 
@@ -18,7 +19,9 @@ repository and NTM's native spawn dry-run. It does not create a receipt or start
 agents, although upstream tools can write their ordinary telemetry. Use the
 returned `launch_command` to perform the separate hash-bound `--launch` operation.
 Launching can start paid provider processes and NTM's normal session monitor;
-NTM's configured commands, models and normal permission policy remain in effect.
+Claude and Codex use NTM's configured commands and models. Antigravity uses the
+guarded launch policy described below. The installation's Safe/Vibe policy
+continues to govern permissions.
 No prompts, trust-dialog responses, Beads claims, reservations, interrupts,
 existing-session reuse or destructive cleanup are requested.
 
@@ -31,7 +34,7 @@ the existing planner policies, not provider/model overrides. No saved admission
 snapshots are accepted as authority to start agents.
 
 Every requested name is bound to its original slot, even when the request
-interleaves Claude and Codex. After NTM reports ready agents, ACFS resolves each
+interleaves Claude, Codex and Antigravity. After NTM reports ready agents, ACFS resolves each
 returned window/pane index to a stable tmux pane ID and verifies the live native
 command, project directory, and session/process identity. A stale title on a
 shell is not sufficient. The result includes `preparation_targets`, such as:
@@ -47,6 +50,43 @@ intended packet identities, not a claim that Agent Mail registration occurred.
 Register/verify those identities through the normal Agent Mail workflow before
 editing. Process readiness does not establish authentication or successful
 model execution.
+
+## Antigravity launch policy
+
+Use the canonical provider name `antigravity`, or its CLI shorthand `agy`:
+
+```bash
+acfs swarm launch --repo "$PWD" --session antigravity-work \
+  --agent GreenHill:antigravity --agent BlueLake:codex \
+  --receipt "$HOME/antigravity-launch.json"
+```
+
+Requests, receipts and preparation targets record `antigravity` for either
+spelling. Native pane verification accepts `agy` and `agy-real`; generic
+interpreters, shells and wrapper names do not establish agent readiness.
+
+Antigravity requires the current ACFS `agy-locked` wrapper and native `agy-real`
+executable. Its managed command enforces the model required by ACFS's installed
+model guard, including XHigh effort, inside the new pane. Saved model preferences,
+caller model flags and an older tmux server's environment cannot override that
+launch pin. The wrapper still enforces the installation's Safe/Vibe checkpoint.
+
+Preview binds the selected NTM configuration, installation checkpoint, model
+guard and executable contents into the approval hash. It writes no configuration
+snapshot and starts no agents. Its NTM dry run checks the requested topology
+using the current configuration. A changed configuration or dependency requires
+a new preview before launch.
+
+The approved launch retains a private, content-addressed configuration snapshot
+beside the selected NTM configuration. It changes the Antigravity command and
+default-model metadata in that snapshot, preserves the original configuration,
+and validates and dry-runs the exact snapshot before starting agents. Custom or
+modified Antigravity command templates stop preview for review. Keep the retained
+snapshot with the launch evidence; ACFS does not remove it after a failed launch.
+
+The existing-receipt path uses saved launch evidence and live pane identities.
+It does not rebuild a configuration snapshot or start agents, even if the
+installation or NTM configuration has changed since the original launch.
 
 ## Prepare work directly from a verified launch
 
@@ -178,6 +218,9 @@ original-slot mapping, private receipts, directory exclusion, unready/native
 process failures, response loss and no-relaunch recovery. Handoff and dispatch
 tests also exercise the actual allocator, preparer and packet sender from a
 complete checkout, including receipt-only recovery after native agents exit.
+Antigravity coverage includes mixed-provider slots, reviewed policy changes,
+private configuration snapshots, strict model enforcement and recovery without
+starting another agent.
 They do not exercise installed providers, live authentication or a production VPS.
 
 ## Lost startup confirmation and receipt-only reconciliation

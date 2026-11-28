@@ -28,7 +28,10 @@ SCHEMA = "acfs.swarm-launch.v1"
 DISPATCH_SCHEMA = "acfs.swarm-dispatch.v1"
 PACKET_SCHEMA = "acfs.packet-delivery.v1"
 BATCH_SCHEMA = "acfs.packet-delivery-batch.v1"
+POLICY_SCHEMA = "acfs.ntm-swarm-policy.v1"
 LIMIT = 1024 * 1024
+AGENT_TYPES = ("claude", "codex", "antigravity")
+NATIVE_AGENTS = {"claude": "claude", "codex": "codex", "agy": "antigravity", "agy-real": "antigravity"}
 FORMAT = "\t".join(("#{session_name}", "#{session_id}", "#{session_created}",
     "#{pane_id}", "#{pane_pid}", "#{pid}", "#{pane_current_path}",
     "#{pane_dead}", "#{pane_current_command}"))
@@ -152,6 +155,41 @@ def publish(fd, name, value):
     os.fsync(fd)
 
 
+def validate_antigravity_policy(value):
+    """Validate saved evidence without reopening mutable launch dependencies."""
+    require(isinstance(value, dict) and set(value) == {
+        "schema", "sha256", "config_path", "preview_config_path", "policy"}
+        and value["schema"] == POLICY_SCHEMA and isinstance(value["policy"], dict)
+        and isinstance(value["sha256"], str) and re.fullmatch(r"[0-9a-f]{64}", value["sha256"]),
+        "Invalid saved Antigravity launch policy.")
+    for key in ("config_path", "preview_config_path"):
+        path = value[key]
+        require(key == "preview_config_path" and path is None or
+                isinstance(path, str) and os.path.isabs(path)
+                and os.path.abspath(path) == path and not any(ord(c) < 32 or ord(c) == 127 for c in path),
+                "Invalid Antigravity configuration path.")
+    require(Path(value["config_path"]).name == ".acfs-swarm-" + value["sha256"] + ".toml",
+            "Antigravity configuration is not bound to its reviewed policy.")
+    encoded = json.dumps({"schema": POLICY_SCHEMA, "policy": value["policy"]},
+                         sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False).encode("utf-8")
+    require(hashlib.sha256(encoded).hexdigest() == value["sha256"],
+            "Antigravity policy digest does not match its evidence.")
+    return value
+
+
+def antigravity_policy(operation, request, ntm, expected=None):
+    helper = RUNTIME.with_name("ntm_policy.py")
+    require(helper.is_file() and not helper.is_symlink(), "The installed NTM policy helper is unavailable.")
+    argv = [sys.executable, "-I", str(helper), operation, "--project", request["repo"], "--ntm-binary", ntm]
+    if expected is not None:
+        argv.extend(("--expect-sha256", expected["sha256"]))
+    code, data = run(argv, request["repo"], timeout=30)
+    require(code == 0, "Antigravity launch policy could not be verified; inspect acfs doctor and the selected NTM configuration.")
+    policy = validate_antigravity_policy(parse(data))
+    require(expected is None or policy == expected, "Antigravity launch policy changed; preview again.")
+    return policy
+
+
 def admission(request):
     planner = RUNTIME.with_name("swarm_plan.sh")
     require(planner.is_file() and not planner.is_symlink(), "The installed swarm planner is unavailable.")
@@ -181,10 +219,14 @@ def admission(request):
             "warning_checks": [c.get("id") for c in checks if c["status"] == "warn"]}
 
 
-def spawn_argv(request):
+def spawn_argv(request, preview=False):
     counts = Counter(a["agent_type"] for a in request["agents"])
-    return ["ntm", "--robot-spawn=" + request["session"], "--spawn-dir=" + request["repo"],
+    policy = request.get("antigravity_policy")
+    config = policy["preview_config_path" if preview else "config_path"] if policy else None
+    return ["ntm", *(["--config", config] if config is not None else []),
+            "--robot-spawn=" + request["session"], "--spawn-dir=" + request["repo"],
             "--spawn-cc=" + str(counts["claude"]), "--spawn-cod=" + str(counts["codex"]),
+            *(["--spawn-agy=" + str(counts["antigravity"])] if counts["antigravity"] else []),
             "--spawn-no-user", "--spawn-safety", "--spawn-wait", "--timeout=60s", "--robot-format=json"]
 
 
@@ -200,7 +242,7 @@ def spawn_response(data, request, dry_run):
             "NTM resource admission is unavailable or does not admit this launch.")
     agents = result.get("would_create" if dry_run else "agents")
     require(isinstance(agents, list) and len(agents) == len(request["agents"])
-            and all(isinstance(a, dict) and a.get("type") in ("claude", "codex")
+            and all(isinstance(a, dict) and a.get("type") in AGENT_TYPES
                     and isinstance(a.get("pane"), str) and re.fullmatch(r"[0-9]+\.[0-9]+", a["pane"])
                     and not a.get("error") for a in agents), "NTM returned unexpected agent topology.")
     require(len({a["pane"] for a in agents}) == len(agents)
@@ -218,16 +260,16 @@ def observe(tmux, target, request):
     session, session_id, created, pane, pane_pid, server_pid, cwd, dead, command = fields
     require(session == request["session"] and re.fullmatch(r"\$[0-9]+", session_id)
             and re.fullmatch(r"%[0-9]+", pane) and all(re.fullmatch(r"[0-9]+", v) for v in (created, pane_pid, server_pid))
-            and dead == "0" and command in ("claude", "codex"), "Pane is not a live native agent in the requested session.")
+            and dead == "0" and command in NATIVE_AGENTS, "Pane is not a live native agent in the requested session.")
     current, repo = Path(cwd).resolve(strict=True), Path(request["repo"])
     require(current == repo or repo in current.parents, "Native agent is in a different repository.")
     return {"session_id": session_id, "session_created": created, "pane": pane,
-            "pane_pid": pane_pid, "server_pid": server_pid, "agent_type": command}
+            "pane_pid": pane_pid, "server_pid": server_pid, "agent_type": NATIVE_AGENTS[command]}
 
 
 def verify_targets(agents, request):
     tmux = binary("tmux")
-    by_type = {kind: iter([a for a in agents if a["type"] == kind]) for kind in ("claude", "codex")}
+    by_type = {kind: iter([a for a in agents if a["type"] == kind]) for kind in AGENT_TYPES}
     targets = []
     for slot, assigned in enumerate(request["agents"], 1):
         agent = next(by_type[assigned["agent_type"]])
@@ -276,8 +318,8 @@ def saved_request(fd, receipt):
     require(isinstance(saved, dict) and saved.get("schema") == SCHEMA,
             "A private launch intent and complete result are required; launch will not be retried.")
     request = saved.get("request")
-    require(isinstance(request, dict) and set(request) == {
-        "repo", "session", "agents", "receipt", "profile", "workload", "accept_warnings"},
+    fields = {"repo", "session", "agents", "receipt", "profile", "workload", "accept_warnings"}
+    require(isinstance(request, dict) and set(request) in (fields, fields | {"antigravity_policy"}),
         "Invalid saved launch request.")
     require(isinstance(request["repo"], str) and os.path.isabs(request["repo"])
             and request["receipt"] == str(receipt)
@@ -294,9 +336,14 @@ def saved_request(fd, receipt):
             and all(isinstance(a, dict) and set(a) == {"agent_name", "agent_type"}
                     and isinstance(a["agent_name"], str)
                     and re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]{0,63}", a["agent_name"])
-                    and a["agent_type"] in ("claude", "codex") for a in agents)
+                    and a["agent_type"] in AGENT_TYPES for a in agents)
             and len({a["agent_name"].lower() for a in agents}) == len(agents),
             "Saved launch agent identities are invalid.")
+    has_antigravity = any(a["agent_type"] == "antigravity" for a in agents)
+    require(("antigravity_policy" in request) == has_antigravity,
+            "Saved Antigravity launch requires its reviewed policy evidence.")
+    if has_antigravity:
+        validate_antigravity_policy(request["antigravity_policy"])
     return request
 
 
@@ -632,7 +679,8 @@ def main():
                "incomplete launch recovery: acfs swarm launch --recover --help")
     parser.add_argument("--repo", required=True)
     parser.add_argument("--session", required=True)
-    parser.add_argument("--agent", action="append", required=True, help="Unique NAME:claude or NAME:codex; repeat for each slot")
+    parser.add_argument("--agent", action="append", required=True,
+                        help="Unique NAME:claude|codex|antigravity; agy is an alias; repeat for each slot")
     parser.add_argument("--receipt", required=True, help="New private intent file in an owned non-writable-by-others directory")
     parser.add_argument("--profile", choices=("balanced", "codex-heavy", "review-heavy", "docs-heavy"), default="balanced")
     parser.add_argument("--workload", choices=("light", "standard", "heavy"), default="standard")
@@ -644,29 +692,37 @@ def main():
     require(1 <= len(args.agent) <= 32, "Request 1 through 32 native agents.")
     agents = []
     for value in args.agent:
-        match = re.fullmatch(r"([A-Za-z][A-Za-z0-9_-]{0,63}):(claude|codex)", value)
-        require(match is not None, "Use --agent NAME:claude or NAME:codex.")
-        agents.append({"agent_name": match[1], "agent_type": match[2]})
+        match = re.fullmatch(r"([A-Za-z][A-Za-z0-9_-]{0,63}):(claude|codex|antigravity|agy)", value)
+        require(match is not None, "Use --agent NAME:claude|codex|antigravity (agy is an alias).")
+        agents.append({"agent_name": match[1], "agent_type": "antigravity" if match[2] == "agy" else match[2]})
     require(len({a["agent_name"].lower() for a in agents}) == len(agents), "Agent names must be distinct.")
     repo = directory(args.repo)
     receipt = Path(os.path.abspath(args.receipt))
     require(not any(ord(c) < 32 for c in str(receipt)), "Invalid receipt path.")
     request = {"repo": str(repo), "session": args.session, "agents": agents, "receipt": str(receipt),
                "profile": args.profile, "workload": args.workload, "accept_warnings": args.accept_warnings}
-    review_hash = hashlib.sha256(encode({"schema": SCHEMA, "request": request})).hexdigest()
-    require(args.expect_sha256 is None or args.expect_sha256 == review_hash, "Launch request changed; preview again.")
-    require(not args.launch or args.expect_sha256 == review_hash, "Preview first and supply --expect-sha256 with --launch.")
-    report = {"schema": SCHEMA, "status": "preview", "request": request, "review_sha256": review_hash,
-              "starts_agents": False, "work_dispatched": False, "authentication_verified": False,
-              "agent_mail_registered": False,
-              "note": "Agent names are intended packet identities, not proof of Agent Mail registration. "
-                      "NTM uses its configured agent commands/models and may start its normal session monitor. "
-                      "No work prompts, Beads claims, file reservations, interrupts or cleanup are requested."}
     with receipt_directory(receipt, lock=args.launch) as fd:
         saved = read_receipt(fd, receipt.name)
         if saved is not None:
-            require(isinstance(saved, dict) and saved.get("schema") == SCHEMA and saved.get("request") == request,
+            previous = saved_request(fd, receipt)
+            require({key: value for key, value in previous.items() if key != "antigravity_policy"} == request,
                     "Receipt belongs to another launch; it was not changed.")
+            # The recorded policy is evidence, never authority to refresh or
+            # relaunch. Reconciliation must work after config/helper removal.
+            request = previous
+        elif any(a["agent_type"] == "antigravity" for a in agents):
+            request["antigravity_policy"] = antigravity_policy("swarm-plan", request, binary("ntm"))
+        review_hash = hashlib.sha256(encode({"schema": SCHEMA, "request": request})).hexdigest()
+        require(args.expect_sha256 is None or args.expect_sha256 == review_hash, "Launch request changed; preview again.")
+        require(not args.launch or args.expect_sha256 == review_hash, "Preview first and supply --expect-sha256 with --launch.")
+        policy = request.get("antigravity_policy")
+        report = {"schema": SCHEMA, "status": "preview", "request": request, "review_sha256": review_hash,
+                  "starts_agents": False, "work_dispatched": False, "authentication_verified": False,
+                  "agent_mail_registered": False,
+                  "note": "Agent names are intended packet identities, not proof of Agent Mail registration. "
+                          "NTM may start its normal session monitor. No work prompts, Beads claims, file reservations, "
+                          "interrupts or cleanup are requested."}
+        if saved is not None:
             report["reconciled_only"] = True
             try:
                 report["targets"] = reconcile(fd, receipt, request)
@@ -679,19 +735,27 @@ def main():
             argv = spawn_argv(request)
             ntm = binary("ntm")
             binary("tmux")
-            code, data = run([ntm, *argv[1:], "--dry-run"], repo, timeout=90)
+            if policy and args.launch:
+                antigravity_policy("swarm-materialize", request, ntm, policy)
+            preview_argv = argv if args.launch else spawn_argv(request, preview=True)
+            code, data = run([ntm, *preview_argv[1:], "--dry-run"], repo, timeout=90)
             require(code == 0, "NTM launch preview failed; no launch receipt was created.")
             spawn_response(data, request, True)
             report["ntm_argv"] = argv
+            if policy and not args.launch:
+                report["preview_ntm_argv"] = preview_argv
+                report["ntm_preview_scope"] = "topology_and_admission"
             if not args.launch:
                 command = ["acfs", "swarm", "launch", "--repo", str(repo), "--session", args.session,
                            "--receipt", str(receipt), "--profile", args.profile, "--workload", args.workload]
-                for agent in args.agent:
-                    command.extend(("--agent", agent))
+                for agent in agents:
+                    command.extend(("--agent", agent["agent_name"] + ":" + agent["agent_type"]))
                 if args.accept_warnings:
                     command.append("--accept-warnings")
                 report["launch_command"] = shlex.join([*command, "--expect-sha256", review_hash, "--launch"])
             else:
+                if policy:
+                    antigravity_policy("swarm-verify", request, ntm, policy)
                 # Durable create-only intent precedes the FIRST lifecycle mutation.
                 # A lost response, interruption or malformed result never permits retrying spawn.
                 publish(fd, receipt.name, {"schema": SCHEMA, "request": request})

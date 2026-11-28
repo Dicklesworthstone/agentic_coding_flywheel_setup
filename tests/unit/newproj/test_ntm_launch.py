@@ -8,7 +8,9 @@ import json
 import os
 from pathlib import Path
 import pwd
+import re
 import runpy
+import shlex
 import shutil
 import subprocess
 import sys
@@ -1431,6 +1433,290 @@ with open(os.environ["EVENTS"], "a") as output:
         self.assertEqual(binding["home"], str(self.home))
         self.assertIn('{{shellQuote "', command)
         self.assertEqual(data["theme"], "nord")
+
+    def prepare_swarm_policy_fixture(self, mode="safe"):
+        self.saved_policy(mode)
+        self.executable("agy-locked", (REPO / "scripts/lib/agy_locked.py").read_text())
+        self.bin.joinpath("python3").symlink_to(sys.executable)
+        self.executable("agy-real", "#!" + sys.executable + r'''
+import json, os, sys
+from pathlib import Path
+settings = Path.home() / ".gemini/antigravity-cli/settings.json"
+with open(os.environ["EVENTS"], "a") as output:
+    output.write(json.dumps({"argv": sys.argv[1:],
+        "model_env": os.environ.get("ACFS_AGY_MODEL"),
+        "effort_env": os.environ.get("ACFS_AGY_EFFORT"),
+        "settings": json.loads(settings.read_text())}) + "\n")
+''')
+        self.validation_calls = self.root / "validation.jsonl"
+        self.env["VALIDATION_CALLS"] = str(self.validation_calls)
+
+    def invoke_swarm_policy(self, operation="swarm-plan", expected=None, **environment):
+        helper = getattr(self, "swarm_helper", POLICY)
+        argv = [sys.executable, "-I", str(helper), operation,
+                "--project", str(self.project), "--ntm-binary", str(self.bin / "ntm")]
+        if expected is not None:
+            argv.extend(("--expect-sha256", expected))
+        result = subprocess.run(argv, cwd=self.root, env={**self.env, **environment},
+                                capture_output=True, text=True, timeout=20)
+        report = json.loads(result.stdout) if result.returncode == 0 else None
+        return result, report
+
+    def render_swarm_command(self, template):
+        # Render the generated command's documented Go-template actions, then
+        # execute that shell command rather than bypassing it with a binding.
+        # Unknown actions fail this fixture instead of being silently omitted.
+        values = {"Model": "Gemini 4 Neon (Medium)", "SystemPromptFile": ""}
+        action = re.compile(r'{{(/\*.*?\*/|shellQuote ("(?:\\.|[^"\\])*"|\.[A-Za-z]+)|if \.[A-Za-z]+|end)}}')
+        pieces, position, active = [], 0, [True]
+        for token in action.finditer(template):
+            literal = template[position:token.start()]
+            self.assertNotIn("{{", literal)
+            if active[-1]:
+                pieces.append(literal)
+            directive = token[1]
+            if directive.startswith("if ."):
+                active.append(active[-1] and bool(values[directive[4:]]))
+            elif directive == "end":
+                self.assertGreater(len(active), 1)
+                active.pop()
+            elif directive.startswith("shellQuote ") and active[-1]:
+                argument = token[2]
+                value = values[argument[1:]] if argument.startswith(".") else json.loads(argument)
+                pieces.append(shlex.quote(value))
+            position = token.end()
+        self.assertEqual(active, [True])
+        self.assertNotIn("{{", template[position:])
+        pieces.append(template[position:])
+        return "".join(pieces)
+
+    def test_swarm_plan_is_deterministic_and_read_only_with_missing_default_config(self):
+        self.prepare_swarm_policy_fixture()
+        before = sorted(str(path) for path in self.root.rglob("*"))
+        result, report = self.invoke_swarm_policy()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIsNone(report["preview_config_path"])
+        self.assertIsNone(report["policy"]["source"]["file"])
+        self.assertFalse(Path(report["config_path"]).exists())
+        again, repeated = self.invoke_swarm_policy()
+        self.assertEqual(again.returncode, 0, again.stderr)
+        self.assertEqual(repeated, report)
+        self.assertEqual(sorted(str(path) for path in self.root.rglob("*")), before)
+        self.assertFalse(self.validation_calls.exists())
+        self.assertEqual(self.invocations(), [])
+
+    def test_swarm_snapshot_preserves_original_symlink_settings_and_reuses_private_file(self):
+        self.prepare_swarm_policy_fixture()
+        original = self.home / ".config/ntm/config.toml"
+        original.parent.mkdir(parents=True)
+        source = self.root / "dotfiles.toml"
+        contents = ('# operator bytes remain exact\n'
+                    '[models]\ndefault_antigravity = "operator-choice"\n'
+                    '[agents]\nantigravity = "agy-locked"\ncodex = "custom-codex --chosen"\n'
+                    '[agent_mail]\nenabled = false\ntoken = "fixture-secret"\n')
+        source.write_text(contents)
+        original.symlink_to(source)
+        result, report = self.invoke_swarm_policy()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        snapshot = Path(report["config_path"])
+        self.assertEqual(snapshot.parent, original.parent)
+        self.assertEqual(report["preview_config_path"], str(original))
+        for _ in range(2):
+            result, actual = self.invoke_swarm_policy("swarm-materialize", report["sha256"])
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(actual, report)
+        self.assertTrue(original.is_symlink())
+        self.assertEqual(original.resolve(), source)
+        self.assertEqual(source.read_text(), contents)
+        self.assertEqual(snapshot.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(sorted(original.parent.iterdir()), sorted([original, snapshot]))
+        functions = runpy.run_path(str(POLICY))
+        config = functions["toml_parser"]().loads(snapshot.read_text())
+        self.assertEqual(config["agents"]["codex"], "custom-codex --chosen")
+        self.assertEqual(config["agent_mail"], {"enabled": False, "token": "fixture-secret"})
+        self.assertEqual(config["models"]["default_antigravity"], report["policy"]["model"])
+        self.assertEqual(functions["existing_managed"](config["agents"]["antigravity"])["style"], "agy-swarm")
+        self.assertNotIn("fixture-secret", result.stdout + result.stderr)
+        validations = self.validation_calls.read_bytes()
+        before = snapshot.stat()
+        result, verified = self.invoke_swarm_policy("swarm-verify", report["sha256"])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(verified, report)
+        self.assertEqual(self.validation_calls.read_bytes(), validations)
+        self.assertEqual((snapshot.stat().st_ino, snapshot.stat().st_mtime_ns),
+                         (before.st_ino, before.st_mtime_ns))
+
+    def test_swarm_materialize_requires_review_and_refuses_changed_config_before_write(self):
+        self.prepare_swarm_policy_fixture()
+        original = self.home / ".config/ntm/config.toml"
+        original.parent.mkdir(parents=True)
+        original.write_text('theme = "nord"\n')
+        result, report = self.invoke_swarm_policy()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        result, _ = self.invoke_swarm_policy("swarm-materialize", "0" * 64)
+        self.assertNotEqual(result.returncode, 0)
+        original.write_text('theme = "other"\n')
+        result, _ = self.invoke_swarm_policy("swarm-materialize", report["sha256"])
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("changed since review", result.stderr)
+        self.assertEqual(list(original.parent.iterdir()), [original])
+        self.assertFalse(self.validation_calls.exists())
+
+    def test_swarm_snapshot_corruption_is_retained_and_never_overwritten(self):
+        self.prepare_swarm_policy_fixture()
+        result, report = self.invoke_swarm_policy()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        result, _ = self.invoke_swarm_policy("swarm-materialize", report["sha256"])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        snapshot = Path(report["config_path"])
+        snapshot.write_text('theme = "tampered"\n')
+        validations = self.validation_calls.read_bytes()
+        for operation in ("swarm-verify", "swarm-materialize"):
+            result, _ = self.invoke_swarm_policy(operation, report["sha256"])
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("not overwritten", result.stderr)
+            self.assertEqual(snapshot.read_text(), 'theme = "tampered"\n')
+        self.assertEqual(self.validation_calls.read_bytes(), validations)
+
+    def test_swarm_custom_and_damaged_commands_are_refused_without_snapshot(self):
+        self.prepare_swarm_policy_fixture()
+        path = self.home / ".config/ntm/config.toml"
+        path.parent.mkdir(parents=True)
+        functions = runpy.run_path(str(POLICY))
+        for command in ("custom agy --model chosen", functions["native_command"]("agy", False)):
+            with self.subTest(command=command):
+                path.write_bytes(functions["encode_toml"](
+                    {"agents": {"antigravity": command}}, functions["toml_parser"]()))
+                original = path.read_bytes()
+                result, _ = self.invoke_swarm_policy()
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("custom agents.antigravity", result.stderr)
+                self.assertEqual(path.read_bytes(), original)
+                self.assertEqual(list(path.parent.iterdir()), [path])
+        self.assertFalse(self.validation_calls.exists())
+
+    def test_swarm_explicit_missing_config_is_not_silently_defaulted(self):
+        self.prepare_swarm_policy_fixture()
+        selected = self.root / "missing/config.toml"
+        result, _ = self.invoke_swarm_policy(NTM_CONFIG=str(selected))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(selected.parent.exists())
+        self.assertFalse(self.validation_calls.exists())
+
+    def test_swarm_writable_snapshot_parent_is_refused_without_publishing(self):
+        self.prepare_swarm_policy_fixture()
+        directory = self.home / ".config/ntm"
+        directory.mkdir(parents=True)
+        result, report = self.invoke_swarm_policy()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        directory.chmod(0o777)
+        for operation, expected in (("swarm-plan", None), ("swarm-materialize", report["sha256"]),
+                                    ("swarm-verify", report["sha256"])):
+            with self.subTest(operation=operation):
+                result, _ = self.invoke_swarm_policy(operation, expected)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("not be group/other writable", result.stderr)
+                self.assertEqual(list(directory.iterdir()), [])
+        self.assertFalse(self.validation_calls.exists())
+
+    def test_swarm_native_validation_failure_retains_one_reusable_snapshot(self):
+        self.prepare_swarm_policy_fixture()
+        result, report = self.invoke_swarm_policy()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        result, _ = self.invoke_swarm_policy("swarm-materialize", report["sha256"], POLICY_VALIDATE_MODE="false")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("NTM rejected", result.stderr)
+        snapshot = Path(report["config_path"])
+        self.assertTrue(snapshot.exists())
+        self.assertFalse((snapshot.parent / "config.toml").exists())
+        original = snapshot.read_bytes()
+        result, repeated = self.invoke_swarm_policy("swarm-materialize", report["sha256"])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(repeated, report)
+        self.assertEqual(snapshot.read_bytes(), original)
+        self.assertEqual(list(snapshot.parent.iterdir()), [snapshot])
+
+    def test_swarm_rendered_command_pins_native_model_and_preserves_safe_mode(self):
+        self.prepare_swarm_policy_fixture()
+        prefs = self.home / ".config/acfs/agy.json"
+        prefs.parent.mkdir(parents=True)
+        preferences = {"model": "Gemini 4 Neon (Low)", "effort": "low", "allowCallerModel": True}
+        prefs.write_text(json.dumps(preferences))
+        result, report = self.invoke_swarm_policy()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        result, _ = self.invoke_swarm_policy("swarm-materialize", report["sha256"])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        functions = runpy.run_path(str(POLICY))
+        config = functions["toml_parser"]().loads(Path(report["config_path"]).read_text())
+        rendered = self.render_swarm_command(config["agents"]["antigravity"])
+        launch_env = {**self.env, "ACFS_AGY_MODEL": "Gemini 4 Carbon", "ACFS_AGY_EFFORT": "low", "MODE": "vibe"}
+        native = subprocess.run([BASH, "--noprofile", "--norc", "-p", "-c", rendered],
+                                cwd=self.project, env=launch_env, text=True, capture_output=True, timeout=10)
+        self.assertEqual(native.returncode, 0, native.stderr)
+        received = json.loads(self.events.read_text().splitlines()[-1])
+        self.assertEqual(received["argv"], ["--model", report["policy"]["model"], "--sandbox"])
+        self.assertEqual(received["model_env"], report["policy"]["model"])
+        self.assertEqual(received["effort_env"], "xhigh")
+        self.assertEqual(received["settings"]["model"], report["policy"]["model"])
+        self.assertEqual(received["settings"]["toolPermission"], "request-review")
+        self.assertEqual(json.loads(prefs.read_text()), preferences)
+        before = self.events.read_bytes()
+        denied = subprocess.run([BASH, "--noprofile", "--norc", "-p", "-c", rendered + " --mode=auto"],
+                                cwd=self.project, env=launch_env, text=True, capture_output=True, timeout=10)
+        self.assertNotEqual(denied.returncode, 0)
+        self.assertIn("safe installations", denied.stderr)
+        self.assertEqual(self.events.read_bytes(), before)
+        ordinary = dict(report["policy"]["binding"], style="agy")
+        ordinary.pop("swarm")
+        result = self.execute_binding(ordinary)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(self.events.read_text().splitlines()[-1])["argv"],
+                         ["--model", preferences["model"], "--sandbox"])
+
+    def test_swarm_rendered_command_rejects_reviewed_code_drift_at_exec_boundary(self):
+        self.prepare_swarm_policy_fixture()
+        checkpoint = self.acfs / "state.json"
+        state = json.loads(checkpoint.read_text())
+        state.pop("module_selection")
+        checkpoint.write_text(json.dumps(state))
+        library = self.root / "retained-runtime/scripts/lib"
+        library.mkdir(parents=True)
+        for name in ("ntm_policy.py", "agy_model_guard.sh", "agy_locked.py"):
+            shutil.copyfile(REPO / "scripts/lib" / name, library / name)
+        self.swarm_helper = library / "ntm_policy.py"
+        self.env["POLICY_HELPER"] = str(self.swarm_helper)
+        result, report = self.invoke_swarm_policy()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        result, _ = self.invoke_swarm_policy("swarm-materialize", report["sha256"])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        functions = runpy.run_path(str(POLICY))
+        config = functions["toml_parser"]().loads(Path(report["config_path"]).read_text())
+        rendered = self.render_swarm_command(config["agents"]["antigravity"])
+        changes = ((library / "agy_model_guard.sh",),
+                   (self.bin / "agy-locked", library / "agy_locked.py"),
+                   (self.bin / "agy-real",), (self.swarm_helper,))
+        for paths in changes:
+            with self.subTest(component=paths[0].name):
+                originals = {path: path.read_bytes() for path in paths}
+                for path, contents in originals.items():
+                    changed = contents + b"\n# changed after approved snapshot\n"
+                    if path.name == "agy_model_guard.sh":
+                        changed = changed.replace(
+                            ('AGY_REQUIRED_MODEL="' + report["policy"]["model"] + '"').encode(),
+                            b'AGY_REQUIRED_MODEL="unreviewed-model"')
+                    path.write_bytes(changed)
+                result = subprocess.run([BASH, "--noprofile", "--norc", "-p", "-c", rendered],
+                    cwd=self.project, env=self.env, text=True, capture_output=True, timeout=10)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("changed since review", result.stderr)
+                self.assertFalse(self.events.exists())
+                for path, contents in originals.items():
+                    path.write_bytes(contents)
+        result = subprocess.run([BASH, "--noprofile", "--norc", "-p", "-c", rendered],
+            cwd=self.project, env=self.env, text=True, capture_output=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(self.events.read_text())["argv"],
+                         ["--model", report["policy"]["model"], "--sandbox"])
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

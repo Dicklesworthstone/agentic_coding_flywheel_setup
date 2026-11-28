@@ -60,6 +60,19 @@ class ExplicitTargetTests(unittest.TestCase):
         self.assertNotIn("%20", [t["pane"] for t in report["targets"]])
         self.adopt(report)
 
+    def test_antigravity_binding_keeps_canonical_type_with_unselected_helper(self):
+        f = self.fixture
+        f.antigravity()
+        f.panes.append(self.helper("agy-locked"))
+        f.save_panes()
+        report = self.preview()
+        self.assertEqual(report["targets"][1]["agent_type"], "antigravity")
+        self.assertEqual(report["targets"][1]["pane"], "%3")
+        f.invoke("--target", "1:%3", "--target", "2:%7", "--target", "3:%2", code=2)
+        self.assertFalse(f.result.exists())
+        self.assertEqual(self.adopt(report)["status"], "ready")
+        self.assertNotIn("%20", [target["pane"] for target in json.loads(f.result.read_text())["targets"]])
+
     def test_bad_bindings_fail_before_observation(self):
         cases = [[], ["1:%7"], ["1:%7", "2:%3", "2:%2"],
             ["1:%7", "2:%3", "3:%7"], ["1:%7", "2:%3", "4:%2"],

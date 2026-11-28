@@ -26,7 +26,10 @@ import time
 
 SCHEMA = "acfs.swarm-launch.v1"
 RECOVERY_SCHEMA = "acfs.swarm-launch-recovery.v1"
+POLICY_SCHEMA = "acfs.ntm-swarm-policy.v1"
 LIMIT = 1024 * 1024
+AGENT_TYPES = ("claude", "codex", "antigravity")
+NATIVE_AGENTS = {"claude": "claude", "codex": "codex", "agy": "antigravity", "agy-real": "antigravity"}
 FORMAT = "\t".join(("#{session_name}", "#{session_id}", "#{session_created}",
     "#{pane_id}", "#{pane_pid}", "#{pid}", "#{pane_current_path}",
     "#{pane_dead}", "#{pane_current_command}", "#{window_index}", "#{pane_index}"))
@@ -139,12 +142,30 @@ def no_result(fd, name):
     raise RecoveryError("A result path already exists. Preserve it and use ordinary launch reconciliation; recovery will not replace it.")
 
 
+def validate_antigravity_policy(value):
+    # Recovery only checks saved evidence. It never reads or recreates the
+    # NTM config snapshot, installation policy, model guard or executables.
+    require(isinstance(value, dict) and set(value) == {
+        "schema", "sha256", "config_path", "preview_config_path", "policy"}
+        and value["schema"] == POLICY_SCHEMA and isinstance(value["policy"], dict)
+        and isinstance(value["sha256"], str) and re.fullmatch(r"[0-9a-f]{64}", value["sha256"]),
+        "Invalid saved Antigravity launch policy.")
+    config = clean_path(value["config_path"])
+    if value["preview_config_path"] is not None:
+        clean_path(value["preview_config_path"])
+    require(config.name == ".acfs-swarm-" + value["sha256"] + ".toml",
+            "Antigravity configuration is not bound to its reviewed policy.")
+    encoded = json.dumps({"schema": POLICY_SCHEMA, "policy": value["policy"]},
+                         sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False).encode("utf-8")
+    require(digest(encoded) == value["sha256"], "Antigravity policy digest does not match its evidence.")
+
+
 def validate_request(intent, receipt):
     require(isinstance(intent, dict) and intent.get("schema") == SCHEMA,
             "A saved launch intent is required. Recovery never invents a launch request.")
     request = intent.get("request")
-    require(isinstance(request, dict) and set(request) == {
-        "repo", "session", "agents", "receipt", "profile", "workload", "accept_warnings"},
+    fields = {"repo", "session", "agents", "receipt", "profile", "workload", "accept_warnings"}
+    require(isinstance(request, dict) and set(request) in (fields, fields | {"antigravity_policy"}),
         "Invalid saved launch request.")
     require(request["receipt"] == str(receipt), "Intent belongs to a different receipt path.")
     directory(clean_path(request["repo"]))
@@ -158,9 +179,14 @@ def validate_request(intent, receipt):
             and all(isinstance(a, dict) and set(a) == {"agent_name", "agent_type"}
                 and isinstance(a["agent_name"], str)
                 and re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]{0,63}", a["agent_name"])
-                and a["agent_type"] in ("claude", "codex") for a in agents)
+                and a["agent_type"] in AGENT_TYPES for a in agents)
             and len({a["agent_name"].lower() for a in agents}) == len(agents),
             "Invalid saved native-agent identities.")
+    has_antigravity = any(a["agent_type"] == "antigravity" for a in agents)
+    require(("antigravity_policy" in request) == has_antigravity,
+            "Saved Antigravity launch requires its reviewed policy evidence.")
+    if has_antigravity:
+        validate_antigravity_policy(request["antigravity_policy"])
     return request
 
 
@@ -225,6 +251,8 @@ def observe(request, timeout, bindings=None):
         fields = row.split("\t")
         require(len(fields) == 11, "Unrecognized pane observation.")
         session, sid, created, pane, pid, server, cwd, dead, kind, window, index = fields
+        native_command = kind
+        kind = NATIVE_AGENTS.get(native_command, native_command)
         require(session == request["session"] and re.fullmatch(r"\$[0-9]+", sid)
                 and re.fullmatch(r"%[0-9]{1,20}", pane)
                 and all(re.fullmatch(r"[0-9]{1,20}", v) for v in (created, pid, server, window, index))
@@ -239,11 +267,11 @@ def observe(request, timeout, bindings=None):
         if selected is not None and pane not in selected:
             continue
         require(dead == "0", "A selected recovery pane is dead.")
-        require(kind in ("claude", "codex") or kind in STARTUP_SHELLS,
+        require(native_command in NATIVE_AGENTS or native_command in STARTUP_SHELLS,
                 "A selected pane is not a supported native agent or startup shell.")
         current, repo = clean_path(cwd).resolve(strict=True), Path(request["repo"])
         require(current == repo or repo in current.parents, "A native pane is outside the saved repository.")
-        if kind in STARTUP_SHELLS:
+        if native_command in STARTUP_SHELLS:
             pending = True
         elif bindings is not None:
             require(kind == expected_panes[pane], "Selected pane does not match its saved slot's agent type.")
@@ -254,7 +282,7 @@ def observe(request, timeout, bindings=None):
     require(not identities or len({(p["session_id"], p["session_created"], p["server_pid"])
                                     for p in identities}) == 1,
             "Observed panes do not belong to one stable session.")
-    native_types = Counter(p["agent_type"] for p in panes if p["agent_type"] in ("claude", "codex"))
+    native_types = Counter(p["agent_type"] for p in panes if p["agent_type"] in AGENT_TYPES)
     require(not (native_types - expected_types), "Observed native-agent mix changed.")
     # Inspect every row before classifying readiness. A warming pane must not
     # hide a malformed row, duplicate identity, dead agent or wrong provider.
@@ -262,7 +290,7 @@ def observe(request, timeout, bindings=None):
         raise PaneNotReady("Requested panes are missing or still running startup shells.")
     require(native_types == expected_types, "Observed native-agent mix changed.")
     ordered = sorted(panes, key=lambda p: p["position"])
-    by_type = {kind: iter([p for p in ordered if p["agent_type"] == kind]) for kind in ("claude", "codex")}
+    by_type = {kind: iter([p for p in ordered if p["agent_type"] == kind]) for kind in AGENT_TYPES}
     by_pane = {p["pane"]: p for p in panes}
     targets = []
     for slot, agent in enumerate(request["agents"], 1):

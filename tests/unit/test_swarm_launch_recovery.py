@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Host-safe recovery tests using the real CLI and a bounded tmux fixture."""
 import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -91,6 +92,22 @@ class RecoveryTests(unittest.TestCase):
     def save_panes(self):
         (self.root / "panes.json").write_text(json.dumps(self.panes))
 
+    def antigravity(self):
+        self.request["agents"][1]["agent_type"] = "antigravity"
+        self.panes[1][8] = "agy-real"
+        # Recovery preserves the reviewed launch evidence without requiring the
+        # original installation, configuration, or snapshot to remain present.
+        evidence = {"project": str(self.repo), "model": "reviewed-fixture-model",
+                    "binding": {"style": "agy-swarm"}}
+        schema = "acfs.ntm-swarm-policy.v1"
+        digest = hashlib.sha256(json.dumps({"schema": schema, "policy": evidence},
+            sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode()).hexdigest()
+        self.request["antigravity_policy"] = {"schema": schema, "policy": evidence, "sha256": digest,
+            "config_path": str(self.root / (".acfs-swarm-" + digest + ".toml")),
+            "preview_config_path": None}
+        self.save_intent()
+        self.save_panes()
+
     def invoke(self, *args, code=0, mode=""):
         (self.root / "commands.jsonl").write_text("")
         process = subprocess.run([sys.executable, "-B", str(SCRIPT), "--receipt", str(self.intent), *args],
@@ -139,6 +156,44 @@ class RecoveryTests(unittest.TestCase):
                          [(1, "Reviewer", "%2"), (2, "Builder", "%3"), (3, "Tester", "%7")])
         self.assertFalse(saved["recovery"]["original_launch_verified"])
         self.assertEqual(saved["recovery"]["review_sha256"], report["review_sha256"])
+
+    def test_antigravity_adoption_preserves_canonical_slots_without_live_policy(self):
+        self.antigravity()
+        before = self.intent.read_bytes()
+        report = self.adopt()
+        self.assertEqual(report["status"], "ready")
+        self.assertFalse(report["original_launch_verified"])
+        saved = json.loads(self.result.read_text())
+        self.assertEqual(saved["request"], self.request)
+        self.assertEqual([(target["slot"], target["agent_type"], target["pane"]) for target in saved["targets"]],
+                         [(1, "codex", "%2"), (2, "antigravity", "%3"), (3, "codex", "%7")])
+        self.assertEqual(self.intent.read_bytes(), before)
+        self.assertFalse(Path(self.request["antigravity_policy"]["config_path"]).exists())
+
+    def test_antigravity_recovery_requires_native_process_names(self):
+        self.antigravity()
+        for command in ("agy", "agy-real", "antigravity", "agy-locked", "python3", "node", "bash", "claude"):
+            with self.subTest(command=command):
+                self.panes[1][8] = command
+                self.save_panes()
+                self.invoke(code=0 if command in ("agy", "agy-real") else 2)
+                self.assertFalse(self.result.exists())
+
+    def test_antigravity_saved_policy_and_canonical_type_are_required_before_observation(self):
+        self.antigravity()
+        valid = json.dumps(self.request)
+        for mutation in ("alias", "missing", "wrong-digest", "wrong-config", "unknown-field"):
+            with self.subTest(mutation=mutation):
+                self.request = json.loads(valid)
+                if mutation == "alias": self.request["agents"][1]["agent_type"] = "agy"
+                elif mutation == "missing": del self.request["antigravity_policy"]
+                elif mutation == "wrong-digest": self.request["antigravity_policy"]["policy"]["model"] = "changed-model"
+                elif mutation == "wrong-config": self.request["antigravity_policy"]["config_path"] = str(self.root / "other.toml")
+                else: self.request["antigravity_policy"]["override"] = True
+                self.save_intent()
+                self.invoke(code=2)
+                self.assertEqual((self.root / "commands.jsonl").read_text(), "")
+                self.assertFalse(self.result.exists())
 
     def test_pane_output_order_does_not_change_approval(self):
         review = self.preview()

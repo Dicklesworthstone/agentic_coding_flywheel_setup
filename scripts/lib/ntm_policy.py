@@ -8,8 +8,10 @@ installed ACFS state reader.
 """
 import argparse
 import base64
+from contextlib import contextmanager
 import datetime
 import fcntl
+import hashlib
 import json
 import math
 import os
@@ -17,6 +19,7 @@ from pathlib import Path
 import pwd
 import re
 import signal
+import shutil
 import stat
 import subprocess
 import sys
@@ -25,6 +28,7 @@ import time
 
 LIMIT = 1024 * 1024
 MARKER = "{{/* ACFS agent policy v1 "
+SWARM_SCHEMA = "acfs.ntm-swarm-policy.v1"
 MODULES = {
     "claude": "agents.claude", "codex": "agents.codex",
     "agy": "agents.antigravity", "gemini": "agents.gemini",
@@ -67,6 +71,9 @@ for _provider, _command in (("claude", "claude"), ("codex", "codex"),
                            ("gemini", "gemini"), ("agy", "agy-locked"),
                            ("grok", "grok"), ("omp", "omp"), ("opencode", "opencode")):
     STYLES[_provider + "-simple"] = (_provider, "", _command, "", "before")
+# This style is generated only for an explicitly reviewed swarm snapshot.
+# Ordinary managed Antigravity commands retain the operator's model defaults.
+STYLES["agy-swarm"] = STYLES["agy"]
 
 PROJECT_ENV = {
     "GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE",
@@ -87,9 +94,9 @@ def absolute(value, label):
     value.encode("utf-8")
     return value
 
-def read_regular(path, missing=False):
+def read_regular(path, missing=False, dir_fd=None):
     try:
-        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW, dir_fd=dir_fd)
     except FileNotFoundError:
         if missing:
             return None
@@ -240,6 +247,9 @@ def shell_literal(value):
 
 def validate_binding(binding):
     expected = {"schema", "home", "user", "state", "runtime", "bin_dir", "legacy", "provider", "binary", "python", "helper", "style", "vibe"}
+    strict = isinstance(binding, dict) and binding.get("style") == "agy-swarm"
+    if strict:
+        expected.add("swarm")
     if not isinstance(binding, dict) or set(binding) != expected or type(binding["schema"]) is not int or binding["schema"] != 1:
         raise PolicyError("invalid managed command binding")
     if type(binding["legacy"]) is not bool or type(binding["vibe"]) is not bool:
@@ -254,6 +264,19 @@ def validate_binding(binding):
         absolute(binding["binary"], "provider executable")
     elif not isinstance(binding["binary"], str):
         raise PolicyError("invalid provider executable")
+    if strict:
+        swarm = binding["swarm"]
+        fields = {"model", "helper_sha256", "guard_sha256", "wrapper_sha256", "native", "native_sha256"}
+        if not isinstance(swarm, dict) or set(swarm) != fields:
+            raise PolicyError("invalid guarded swarm binding")
+        model = swarm["model"]
+        if not isinstance(model, str) or not model or len(model) > 512 or any(ord(c) < 32 or ord(c) == 127 for c in model):
+            raise PolicyError("invalid guarded swarm model")
+        for key in ("helper_sha256", "guard_sha256", "wrapper_sha256", "native_sha256"):
+            if not isinstance(swarm[key], str) or not re.fullmatch(r"[0-9a-f]{64}", swarm[key]):
+                raise PolicyError("invalid guarded swarm content identity")
+        if Path(absolute(swarm["native"], "native Antigravity executable")).name != "agy-real":
+            raise PolicyError("guarded swarm requires the reviewed agy-real executable")
 
 def managed_command(binding):
     validate_binding(binding)
@@ -292,6 +315,8 @@ def recognized(command, key):
             return managed["style"], managed["vibe"]
         return None
     for style, (provider, _, _, _, _) in STYLES.items():
+        if style == "agy-swarm":
+            continue
         if provider != key and not (key == "gemini" and style == "gemini-acfs"):
             continue
         for permissions in (False, True):
@@ -500,6 +525,236 @@ def configure(args):
         os.replace(stage, target)
     print(original)
 
+def file_metadata(info):
+    return {key: getattr(info, "st_" + key) for key in
+            ("dev", "ino", "mode", "uid", "gid", "size", "mtime_ns")}
+
+def content_identity(path, loaded):
+    if loaded is None:
+        return None
+    return dict(path=str(path), sha256=hashlib.sha256(loaded[0]).hexdigest(),
+                **file_metadata(loaded[1]))
+
+def executable_identity(path):
+    # Native CLIs can exceed the configuration reader's one-MiB limit. Hash
+    # them incrementally and bound the read, without following a replaced link.
+    fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+    with os.fdopen(fd, "rb") as stream:
+        before = os.fstat(stream.fileno())
+        if not stat.S_ISREG(before.st_mode) or not os.access(path, os.X_OK):
+            raise PolicyError("provider executable is not a regular executable file")
+        if before.st_size > 1024 * LIMIT:
+            raise PolicyError("provider executable exceeds the one-GiB review limit")
+        digest, prefix, deadline = hashlib.sha256(), b"", time.monotonic() + 5
+        while True:
+            part = stream.read(LIMIT)
+            if not part:
+                break
+            if not prefix:
+                prefix = part[:4096]
+            digest.update(part)
+            if time.monotonic() > deadline:
+                raise PolicyError("provider executable review timed out")
+        if file_metadata(before) != file_metadata(os.fstat(stream.fileno())):
+            raise PolicyError("provider executable changed during review")
+    return dict(path=str(path), sha256=digest.hexdigest(), **file_metadata(before)), prefix
+
+def guarded_model(expected_sha256=None):
+    guard = Path(__file__).resolve().with_name("agy_model_guard.sh")
+    before = read_regular(guard)
+    if expected_sha256 is not None and hashlib.sha256(before[0]).hexdigest() != expected_sha256:
+        raise PolicyError("Antigravity model guard changed since review; preview again")
+    try:
+        result = subprocess.run(
+            ["/bin/bash", "--noprofile", "--norc", "-p", "-c",
+             'source "$1" || exit; printf "%s\\n" "$AGY_REQUIRED_MODEL"',
+             "acfs-swarm-model", str(guard)],
+            env={"PATH": "/usr/sbin:/usr/bin:/sbin:/bin"},
+            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE, timeout=5)
+    except subprocess.TimeoutExpired as error:
+        raise PolicyError("Antigravity model guard timed out") from error
+    if not unchanged_file(before, read_regular(guard)):
+        raise PolicyError("Antigravity model guard changed during review")
+    model = result.stdout.decode("utf-8").removesuffix("\n")
+    if result.returncode or not model or len(model) > 512 or any(ord(c) < 32 or ord(c) == 127 for c in model):
+        raise PolicyError("Antigravity model guard did not return one required model")
+    return model, content_identity(guard, before)
+
+def swarm_encoding(value):
+    return json.dumps(value, sort_keys=True, separators=(",", ":"),
+                      ensure_ascii=True, allow_nan=False).encode("utf-8")
+
+def verify_swarm_directory(path, fd):
+    opened = os.fstat(fd)
+    current = path.stat(follow_symlinks=False)
+    if (not stat.S_ISDIR(opened.st_mode) or opened.st_uid != os.geteuid()
+            or opened.st_mode & 0o022):
+        raise PolicyError("swarm configuration directory must belong to this account and not be group/other writable")
+    if path.resolve() != path or (current.st_dev, current.st_ino) != (opened.st_dev, opened.st_ino):
+        raise PolicyError("swarm configuration directory changed during review")
+
+@contextmanager
+def swarm_directory(path, create=False):
+    if create:
+        path.mkdir(mode=0o700, parents=True, exist_ok=True)
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        verify_swarm_directory(path, fd)
+        yield fd
+        verify_swarm_directory(path, fd)
+    finally:
+        os.close(fd)
+
+def swarm_plan(args):
+    account = pwd.getpwuid(os.geteuid())
+    home = absolute(args.target_home or os.environ.get("TARGET_HOME") or
+                    os.environ.get("HOME") or account.pw_dir, "target home")
+    user = args.target_user or os.environ.get("TARGET_USER") or account.pw_name
+    state = absolute(args.state_file or os.environ.get("ACFS_STATE_FILE") or
+                     str(Path(os.environ.get("ACFS_HOME") or str(Path(home) / ".acfs")) / "state.json"),
+                     "checkpoint")
+    args.target_home = home
+    original, explicit = config_path(args)
+    target = Path(os.path.realpath(original))
+    directory = original.parent.resolve()
+    if directory.exists():
+        with swarm_directory(directory):
+            pass
+    linked = original.is_symlink()
+    current = read_regular(target, missing=not explicit and not linked)
+    if current is not None and current[1].st_uid != os.geteuid():
+        raise PolicyError("NTM config belongs to another account")
+    source = current[0] if current else None
+    parser = toml_parser()
+    data = parser.loads(source.decode("utf-8")) if source is not None else {}
+    if not isinstance(data.get("agents", {}), dict):
+        raise PolicyError("NTM agents configuration must be a table")
+    agents = data.setdefault("agents", {})
+    configured = agents.get("antigravity")
+    if configured not in (None, "") and (not isinstance(configured, str) or recognized(configured, "agy") is None):
+        raise PolicyError("custom agents.antigravity is unchanged; restore a recognized native command before a guarded swarm launch")
+    checkpoint = read_regular(state, missing=state == str(Path(home) / ".acfs/state.json"))
+    saved = json.loads(checkpoint[0]) if checkpoint is not None else {}
+    if not isinstance(saved, dict):
+        raise PolicyError("checkpoint must contain one object")
+    bin_dir = absolute(saved.get("bin_dir") or str(Path(home) / ".local/bin"), "saved executable directory")
+    supplied = args.binary
+    if len(supplied) > 1 or supplied and not supplied[0].startswith("agy="):
+        raise PolicyError("guarded swarm policy accepts only an agy executable mapping")
+    installed_wrapper = Path(bin_dir) / "agy-locked"
+    binary = (supplied[0][4:] if supplied else str(installed_wrapper)
+              if installed_wrapper.is_file() and os.access(installed_wrapper, os.X_OK)
+              else shutil.which("agy-locked"))
+    if not binary:
+        raise PolicyError("Antigravity requires the installed agy-locked wrapper; run acfs update")
+    binary = absolute(os.path.abspath(binary), "Antigravity wrapper")
+    helper = Path(__file__).resolve()
+    binding = {
+        "schema": 1, "home": home, "user": user, "state": state,
+        "legacy": checkpoint is None, "runtime": str(helper.parents[2]),
+        "bin_dir": bin_dir, "provider": "agy", "binary": binary,
+        "python": str(Path(sys.executable).absolute()), "helper": str(helper),
+        "style": "agy", "vibe": False,
+    }
+    validate_binding(binding)
+    mode, legacy = installation(binding, "agy")
+    binding["legacy"] = legacy
+    previous = existing_managed(configured) if isinstance(configured, str) else None
+    if previous and not previous["legacy"] and legacy and all(
+            previous[key] == binding[key] for key in ("home", "user", "state")):
+        raise PolicyError("the previously configured installation checkpoint is missing; restore it before starting NTM")
+    wrapper, _ = executable_identity(Path(binary))
+    wrapper_source = helper.with_name("agy_locked.py")
+    wrapper_code = content_identity(wrapper_source, read_regular(wrapper_source))
+    if wrapper["sha256"] != wrapper_code["sha256"]:
+        raise PolicyError("agy-locked does not match the installed ACFS wrapper; run acfs update")
+    native = None
+    for candidate in (Path(binary).parent / "agy-real", Path(binary).resolve().parent / "agy-real",
+                      Path(home) / ".local/bin/agy-real"):
+        if not candidate.is_symlink() and candidate.is_file() and os.access(candidate, os.X_OK):
+            identity, prefix = executable_identity(candidate)
+            if b"acfs-agy-locked-launcher-v1" not in prefix and b"Launch Antigravity CLI with ACFS pinned defaults" not in prefix:
+                native = identity
+                break
+    if native is None:
+        raise PolicyError("Antigravity requires a native agy-real executable; run acfs update")
+    model, guard = guarded_model()
+    helper_identity = content_identity(helper, read_regular(helper))
+    binding.update(style="agy-swarm", swarm={
+        "model": model, "helper_sha256": helper_identity["sha256"],
+        "guard_sha256": guard["sha256"], "wrapper_sha256": wrapper["sha256"],
+        "native": native["path"], "native_sha256": native["sha256"],
+    })
+    if not isinstance(data.get("models", {}), dict):
+        raise PolicyError("NTM models configuration must be a table")
+    # NTM records this model in each pane's launch metadata. Keep that report
+    # consistent with the authoritative pin applied inside the managed command.
+    data.setdefault("models", {})["default_antigravity"] = model
+    agents["antigravity"] = managed_command(binding)
+    rendered = encode_toml(data, parser)
+    ntm = Path(absolute(args.ntm_binary, "NTM executable")).resolve(strict=True)
+    ntm_identity, _ = executable_identity(ntm)
+    policy = {
+        "project": absolute(args.project, "project"), "binding": binding,
+        "mode": mode, "model": model, "effort": "xhigh",
+        "source": {"path": str(original), "resolved_path": str(target),
+                   "directory": str(directory),
+                   "link": dict(target=os.readlink(original), **file_metadata(original.lstat())) if linked else None,
+                   "file": content_identity(target, current)},
+        "state": content_identity(Path(state), checkpoint),
+        "helper": helper_identity, "guard": guard,
+        "wrapper_source": wrapper_code, "wrapper": wrapper, "native": native,
+        "ntm": ntm_identity, "ntm_binary": args.ntm_binary,
+        "snapshot_bytes_sha256": hashlib.sha256(rendered).hexdigest(),
+    }
+    digest = hashlib.sha256(swarm_encoding({"schema": SWARM_SCHEMA, "policy": policy})).hexdigest()
+    report = {"schema": SWARM_SCHEMA, "sha256": digest, "policy": policy,
+              "config_path": str(directory / (".acfs-swarm-" + digest + ".toml")),
+              "preview_config_path": str(original) if current is not None else None}
+    # A selection/config edit observed while collecting the evidence must not
+    # become a review of old bytes with a new policy or executable identity.
+    if Path(os.path.realpath(original)) != target or not unchanged_file(current, read_regular(target, missing=current is None)):
+        raise PolicyError("NTM config changed during swarm review")
+    if not unchanged_file(checkpoint, read_regular(state, missing=checkpoint is None)):
+        raise PolicyError("installation checkpoint changed during swarm review")
+    return report, rendered
+
+def verify_swarm_snapshot(report, rendered, directory_fd):
+    snapshot = Path(report["config_path"])
+    loaded = read_regular(snapshot.name, dir_fd=directory_fd)
+    if loaded[0] != rendered or loaded[1].st_uid != os.geteuid() or stat.S_IMODE(loaded[1].st_mode) != 0o600 or loaded[1].st_nlink != 1:
+        raise PolicyError("retained swarm configuration changed or is not private; it was not overwritten")
+
+def swarm_policy(args):
+    report, rendered = swarm_plan(args)
+    if args.operation != "swarm-plan":
+        if args.expect_sha256 != report["sha256"]:
+            raise PolicyError("Antigravity launch policy changed since review; preview again")
+        snapshot = Path(report["config_path"])
+        with swarm_directory(snapshot.parent, create=args.operation == "swarm-materialize") as directory_fd:
+            if args.operation == "swarm-materialize":
+                try:
+                    fd = os.open(snapshot.name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+                                 0o600, dir_fd=directory_fd)
+                except FileExistsError:
+                    pass
+                else:
+                    with os.fdopen(fd, "wb") as output:
+                        os.fchmod(output.fileno(), 0o600)
+                        output.write(rendered)
+                        output.flush()
+                        os.fsync(output.fileno())
+                    os.fsync(directory_fd)
+                verify_swarm_directory(snapshot.parent, directory_fd)
+                verify_swarm_snapshot(report, rendered, directory_fd)
+                bounded_validate(args.ntm_binary, snapshot, args.project, report["policy"]["binding"]["home"])
+            verify_swarm_snapshot(report, rendered, directory_fd)
+            current, _ = swarm_plan(args)
+            if current != report:
+                raise PolicyError("Antigravity launch policy changed before spawn; preserve the retained snapshot and preview again")
+    print(json.dumps(report, sort_keys=True))
+
 def launch(args):
     binding = json.loads(args.binding)
     validate_binding(binding)
@@ -523,6 +778,24 @@ def launch(args):
                        BEADS_DIR=str(Path.cwd() / ".beads"))
     if provider == "agy":
         environment["ACFS_BIN_DIR"] = str(Path(binary).parent)
+        if binding["style"] == "agy-swarm":
+            # Apply the pin inside the pane, after account/checkpoint selection.
+            # NTM's client environment is not authoritative for an old tmux server.
+            expected = binding["swarm"]
+            helper = Path(__file__).resolve()
+            for path, digest in ((helper, expected["helper_sha256"]),
+                                 (Path(binary), expected["wrapper_sha256"]),
+                                 (helper.with_name("agy_locked.py"), expected["wrapper_sha256"])):
+                if hashlib.sha256(read_regular(path)[0]).hexdigest() != digest:
+                    raise PolicyError("guarded Antigravity launcher changed since review; preview again")
+            native, _ = executable_identity(Path(expected["native"]))
+            if native["sha256"] != expected["native_sha256"]:
+                raise PolicyError("native Antigravity executable changed since review; preview again")
+            model, _ = guarded_model(expected["guard_sha256"])
+            if model != expected["model"]:
+                raise PolicyError("Antigravity required model changed since review; preview again")
+            environment["ACFS_BIN_DIR"] = str(Path(expected["native"]).parent)
+            environment.update(ACFS_AGY_MODEL=model, ACFS_AGY_EFFORT="xhigh")
     os.execve(binary, [binary, *permissions, *argv], environment)
 
 def main():
@@ -538,6 +811,16 @@ def main():
         command.add_argument("--ntm-binary", required=True)
         command.add_argument("--binary", action="append", default=[])
         command.add_argument("--agent", choices=tuple(MODULES), action="append", default=[])
+    for operation in ("swarm-plan", "swarm-materialize", "swarm-verify"):
+        command = commands.add_parser(operation)
+        command.add_argument("--project", required=True)
+        command.add_argument("--ntm-binary", required=True)
+        command.add_argument("--state-file")
+        command.add_argument("--target-home")
+        command.add_argument("--target-user")
+        command.add_argument("--binary", action="append", default=[])
+        if operation != "swarm-plan":
+            command.add_argument("--expect-sha256", required=True)
     command = commands.add_parser("launch")
     command.add_argument("--binding", required=True)
     command.add_argument("arguments", nargs=argparse.REMAINDER)
@@ -547,6 +830,8 @@ def main():
             toml_parser()
         elif args.operation == "launch":
             launch(args)
+        elif args.operation.startswith("swarm-"):
+            swarm_policy(args)
         else:
             configure(args)
     except (PolicyError, OSError, ValueError, UnicodeError, KeyError) as error:

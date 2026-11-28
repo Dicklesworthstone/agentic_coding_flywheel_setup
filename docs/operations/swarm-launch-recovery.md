@@ -77,8 +77,9 @@ acfs swarm launch --recover --receipt /absolute/path/launch.json \
 `--wait` accepts 0-300 seconds; 0 is the unchanged single-observation default.
 A positive value requires **two consecutive identical native-identity snapshots**.
 Missing requested panes and known startup shells (`bash`, `zsh`, `sh`, `dash`,
-`fish`) are retryable; every selected pane must be a native Claude or Codex
-process before a preview is returned. The preview includes
+`fish`) are retryable; every selected pane must be a native Claude, Codex or
+Antigravity process before a preview is returned. Antigravity panes use native
+`agy` or `agy-real`, and saved provider identities use `antigravity`. The preview includes
 `readiness_observations`. Native process metadata is not proof of provider
 authentication, model readiness, or Agent Mail registration.
 
@@ -109,6 +110,11 @@ arguments and never calls admission, NTM spawn, or prompt delivery. An adopted
 result retains its explicit recovery provenance in this report. A missing result
 returns an unconfirmed status and a recovery preview command; reconciliation does
 not adopt anything automatically. Changed or invalid results remain preserved.
+
+Antigravity receipts retain the guarded policy approved for the original launch.
+Recovery validates that saved evidence without rerunning the policy helper or
+recreating its configuration snapshot. Live pane identity alone does not prove
+which model is running in a manually adopted session.
 
 After a ready result, prepare work using the existing scoped handoff:
 

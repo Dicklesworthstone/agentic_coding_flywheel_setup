@@ -9,6 +9,8 @@ import subprocess
 import tempfile
 import unittest
 
+from test_swarm_launch import install_antigravity_policy
+
 ROOT = Path(__file__).resolve().parents[2]
 LAUNCH = ROOT / "scripts/lib/swarm_launch.sh"
 PACKET = ROOT / "scripts/lib/swarm_packet.sh"
@@ -32,6 +34,10 @@ if name == "plan":
         "checks":[{"id":"capacity","status":"pass"}]}))
 elif name == "ntm":
     def opt(key): return next(a.split("=",1)[1] for a in args if a.startswith(key + "="))
+    if args[-3:] == ["--json", "config", "validate"]:
+        assert len(args) == 5 and args[0] == "--config"
+        assert pathlib.Path(args[1]).is_file()
+        print('{"success":true,"valid":true}'); sys.exit(0)
     if args[0].startswith("--robot-send-receipt="):
         assert args[1:] == ["--robot-format=json"]
         path = root / ("ntm-" + opt("--robot-send-receipt") + ".json")
@@ -47,7 +53,8 @@ elif name == "ntm":
         assert opt("--robot-send") == "project" and "--msg-file=-" in args
         assert "--no-cass" in args and "--with-memory=false" in args
         pane, kind = opt("--panes"), opt("--type")
-        assert kind == ("codex" if pane == "%43" else "claude"), (pane,kind)
+        agents = json.loads((root / "spawned").read_text())
+        assert kind == agents[int(pane[1:]) - 42]["type"], (pane,kind)
         payload = sys.stdin.buffer.read()
         assert payload.startswith(b"# ACFS Swarm Startup Packet\n")
         if "--dry-run" in args:
@@ -66,6 +73,7 @@ elif name == "ntm":
     assert "--spawn-safety" in args and "--spawn-no-user" in args
     assert not any("robot-send" in a for a in args)
     types = ["claude"] * int(opt("--spawn-cc")) + ["codex"] * int(opt("--spawn-cod"))
+    types += ["antigravity"] * int(next((a.split("=", 1)[1] for a in args if a.startswith("--spawn-agy=")), "0"))
     agents = [{"pane":"0."+str(i),"type":t,"ready":True} for i,t in enumerate(types)]
     dry = "--dry-run" in args
     if not dry:
@@ -84,6 +92,7 @@ elif name == "tmux":
     if mode == "change-after-first" and i == 0 and (root / "sent").exists(): server = "901"
     pid = str(2000+i) if mode == "pane-replaced" else str(1000+i)
     kind = "bash" if mode == "shell" else agents[i]["type"]
+    if kind == "antigravity": kind = "agy-real"
     cwd = root if mode == "wrong-repo" else root / "repo"
     fields = ["project","$1","12345","%"+str(42+i),pid,server,str(cwd),"0",kind]
     if len(args[4].split("\t")) == 5: fields = [fields[0],fields[3],fields[6],fields[7],fields[8]]
@@ -219,6 +228,11 @@ class HandoffTests(unittest.TestCase):
         self.assignments.write_text(json.dumps({"assignments":[{"slot":2}]}))
         self.launch_args = ["--repo",str(self.repo),"--session","project","--receipt",str(self.receipt),
                             "--agent","CodeSlot:codex","--agent","ReviewSlot:claude"]
+
+    def antigravity(self):
+        self.config, self.state = install_antigravity_policy(self.root, self.lib, self.bin, self.env)
+        self.launch_args = ["--repo", str(self.repo), "--session", "project", "--receipt", str(self.receipt),
+                           "--agent", "NeonSlot:agy", "--agent", "CodeSlot:codex", "--agent", "ReviewSlot:claude"]
 
     def invoke(self, args, mode="ok"):
         result = subprocess.run(["bash",str(self.script),*args], cwd=self.root,
@@ -399,6 +413,60 @@ class HandoffTests(unittest.TestCase):
         self.assertEqual(first["agent"]["name"],"BlueLake")
         self.assertIn("Return 200",first["packet_markdown"])
         self.assertFalse(list(self.output.glob("*.receipt.json")))
+
+    def test_antigravity_launch_preparation_dispatch_and_query_only_retry(self):
+        self.antigravity()
+        launched = self.launch()
+        self.assertEqual([target["agent_type"] for target in launched["targets"]],
+                         ["antigravity", "codex", "claude"])
+        saved = self.receipt.read_bytes()
+        for path in (self.lib / "ntm_policy.py", self.config, self.state):
+            path.rename(path.with_name(path.name + ".retained"))
+        shutil.copyfile(PACKET, self.lib / PACKET.name)
+        shutil.copyfile(ASSIGN, self.lib / ASSIGN.name)
+        (self.bin / "br").write_text(PROBE)
+        (self.bin / "br").chmod(0o755)
+        self.scopes.write_text(json.dumps({"schema_version": 1, "scopes": {
+            "bd-api": ["src/api/**"], "bd-doc": ["docs/**"], "bd-test": ["tests/**"]}}))
+        beads = self.root / "beads.json"
+        beads.write_text(json.dumps([
+            {"id": "bd-api", "title": "Implement endpoint", "description": "Return 200", "status": "open",
+             "priority": 1, "issue_type": "feature", "labels": ["implementation"]},
+            {"id": "bd-doc", "title": "Document endpoint", "description": "Explain usage", "status": "open",
+             "priority": 2, "issue_type": "task", "labels": ["documentation"]},
+            {"id": "bd-test", "title": "Test endpoint", "description": "Verify status code", "status": "open",
+             "priority": 3, "issue_type": "task", "labels": ["testing"]}]))
+        triage = self.root / "triage.json"
+        triage.write_text("{}")
+        code, report = self.handoff(identities=("3:RedFox", "1:NeonCloud", "2:BlueLake"), extra=(
+            "--roles", "implementation,documentation,testing", "--ready-file", str(beads),
+            "--beads-file", str(beads), "--triage-file", str(triage)))
+        self.assertEqual((code, report["status"]), (0, "prepared"), report)
+        batch_path = self.output / "batch.json"
+        batch = json.loads(batch_path.read_text())
+        self.assertEqual([(delivery["agent_type"], delivery["pane"]) for delivery in batch["deliveries"]],
+                         [("antigravity", "%44"), ("codex", "%43"), ("claude", "%42")])
+        dispatch = ["--dispatch-batch", str(batch_path), "--receipt", str(self.receipt)]
+        code, preview = self.invoke(dispatch)
+        self.assertEqual((code, preview["status"]), (0, "preview"), preview)
+        send = [*dispatch, "--expect-sha256", preview["review_sha256"], "--send"]
+        code, report = self.invoke(send)
+        self.assertEqual((code, report["status"]), (0, "submitted"), report)
+        self.assertEqual(report["summary"]["submitted"], 3)
+        for delivery in batch["deliveries"]:
+            expected = json.loads((self.output / delivery["packet"]).read_text())["packet_markdown"].encode()
+            self.assertEqual((self.root / ("payload-" + delivery["operation_id"])).read_bytes(), expected)
+        before = len(self.calls())
+        code, report = self.invoke(send, mode="missing-pane")
+        self.assertEqual((code, report["status"]), (0, "submitted"), report)
+        self.assertEqual(report["summary"]["reconciled"], 3)
+        self.assertTrue(all(name == "ntm" and any(arg.startswith("--robot-send-receipt=") for arg in argv)
+                            for name, argv in self.calls()[before:]))
+        self.assertEqual(self.receipt.read_bytes(), saved)
+        self.assertEqual(sum(name == "ntm" and "--robot-spawn=project" in argv and "--dry-run" not in argv
+                             for name, argv in self.calls()), 1)
+        self.assertEqual(sum(name == "ntm" and "--robot-send=project" in argv and "--dry-run" not in argv
+                             for name, argv in self.calls()), 3)
 
 
 class DispatchTests(unittest.TestCase):
