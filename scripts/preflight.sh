@@ -973,7 +973,7 @@ check_network_installers() {
         # Fallback for curl|bash preflight where checksums.yaml is not local.
         urls=(
             "https://bun.sh/install:Bun installer"
-            "https://astral.sh/uv/install.sh:UV/Python installer"
+            "https://astral.sh/uv/0.13.9/install.sh:UV/Python installer"
             "https://sh.rustup.rs:Rust installer"
         )
     fi

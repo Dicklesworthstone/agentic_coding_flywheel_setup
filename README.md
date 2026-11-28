@@ -426,6 +426,14 @@ installation before uv can download release archives, and asks you to repair
 or install `coreutils`. This applies to both
 the legacy and generated installers and preserves the installer's stdin.
 
+uv's installer is pinned by version (`https://astral.sh/uv/<version>/install.sh`).
+The unversioned URL serves new bytes with every uv release, so its pin used to
+fail closed, stopping fresh installs at uv, until someone reviewed the new
+installer. To move to a newer uv, change the version in `KNOWN_INSTALLERS` in
+`scripts/lib/security.sh`, then regenerate and review `checksums.yaml` as shown
+below. Installed systems still get new uv releases through `uv self update`
+during `acfs update`.
+
 ### When Checksums Fail
 
 A checksum mismatch can mean:

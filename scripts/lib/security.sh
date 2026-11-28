@@ -926,7 +926,9 @@ declare -gA KNOWN_INSTALLERS=(
     [antigravity]="https://antigravity.google/cli/install.sh"
     [bun]="https://bun.sh/install"
     [claude]="https://claude.ai/install.sh"
-    [uv]="https://astral.sh/uv/install.sh"
+    # Versioned: astral.sh/uv/install.sh changes with every uv release, which
+    # broke the pin (and every fresh install) until the next review.
+    [uv]="https://astral.sh/uv/0.13.9/install.sh"
     [rust]="https://sh.rustup.rs"
     [nvm]="https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.1/install.sh"
     [ohmyzsh]="https://install.ohmyz.sh/"

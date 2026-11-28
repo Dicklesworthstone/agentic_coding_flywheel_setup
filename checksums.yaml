@@ -183,7 +183,7 @@ installers:
     sha256: "792f95b92d2f84870e9aa829d7bcd6ec9c628a521ee9db9053b6825755d00aed"
 
   uv:
-    url: "https://astral.sh/uv/install.sh"
+    url: "https://astral.sh/uv/0.13.9/install.sh"
     sha256: "ccc888115ac831bd9c30855c1d4abeae32fce679701d2aac8e72eb0beffb41c2"
 
   xf:
