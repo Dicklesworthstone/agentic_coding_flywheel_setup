@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chownSync, chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir, userInfo } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -428,6 +428,112 @@ describe("agent readiness audit", () => {
     expect(parseCliJsonReport(mismatch.stdout).tools.find((tool) => tool.id === "agy")?.config?.detail).toContain("model");
   });
 
+  test("uses the saved safe policy and probes only selected agents and CAAM profiles", () => {
+    const fixture = createCliFixture();
+    const managedBin = join(fixture.home, ".local", "bin");
+    const marker = join(fixture.home, "unselected-probe");
+    for (const omitted of ["claude", "codex"]) {
+      writeRealFile(join(managedBin, omitted), `#!/bin/sh\necho probed >> "${marker}"\n`, true);
+    }
+    const launcher = join(managedBin, "agy-locked");
+    copyFileSync(resolve(dirname(AUDIT_SCRIPT), "../../../scripts/lib/agy_locked.py"), launcher);
+    chmodSync(launcher, 0o755);
+    symlinkSync(launcher, join(managedBin, "agy"));
+    writeRealFile(join(managedBin, "agy-real"), '#!/bin/sh\n[ "$#" = 1 ] && [ "$1" = --version ] || exit 13\necho AGY-fixture\n', true);
+    const env = { HOME: fixture.home, MODE: "vibe", PATH: `${fixture.bin}:/usr/bin:/bin` };
+    const checkpoint = join(fixture.home, ".acfs", "state.json");
+    writeRealFile(checkpoint, JSON.stringify({ mode: "safe", module_selection: {
+      schema_version: 1, selected_modules: ["agents.antigravity", "stack.caam"],
+    } }));
+    const prime = spawnSync(launcher, ["--acfs-prime-settings"], { env: { ...env, MODE: "safe" } });
+    expect(prime.status).toBe(0);
+    writeRealFile(join(fixture.home, ".config/caam/config.json"), JSON.stringify({
+      default_profiles: { agy: "work", codex: "removed", claude: "removed" },
+    }));
+    const hooks = join(fixture.home, ".gemini/config/hooks.json");
+    const settings = join(fixture.home, ".gemini/antigravity-cli/settings.json");
+    const hookBytes = '{"custom_hook":"keep untouched"}\n';
+    writeFileSync(hooks, hookBytes);
+    const before = readFileSync(settings, "utf8");
+    const audit = runAuditCli(fixture, ["--json"], env);
+    expect(audit.status).toBe(0);
+    const report = parseCliJsonReport(audit.stdout);
+    expect(report.installationMode).toBe("safe");
+    expect(report.omittedTools).toEqual(["claude", "codex"]);
+    expect(report.tools.map((tool) => tool.id)).toEqual(["agy", "caam"]);
+    expect(report.tools[0]?.cli.version).toBe("AGY-fixture");
+    expect(report.tools[0]?.config?.status).toBe("pass");
+    expect(report.tools[1]?.caam?.providers.map((item) => item.provider)).toEqual(["agy"]);
+    expect(readFileSync(settings, "utf8")).toBe(before);
+    expect(existsSync(marker)).toBe(false);
+    const drift = JSON.stringify({ ...JSON.parse(before), enableTerminalSandbox: false });
+    writeFileSync(settings, drift);
+    const failed = runAuditCli(fixture, ["--json"], env);
+    expect(failed.status).toBe(1);
+    expect(parseCliJsonReport(failed.stdout).tools[0]?.config?.detail).toContain("enableTerminalSandbox");
+    expect(readFileSync(settings, "utf8")).toBe(drift);
+    expect(readFileSync(hooks, "utf8")).toBe(hookBytes);
+  }, 30000);
+
+  test("rejects invalid or foreign policy before running any provider", () => {
+    const fixture = createCliFixture();
+    const checkpoint = join(fixture.root, "explicit.json");
+    const marker = join(fixture.root, "probed");
+    writeRealFile(join(fixture.home, ".local/bin/claude"), `#!/bin/sh\necho probed > "${marker}"\n`, true);
+    const identity = { target_home: fixture.home, target_user: userInfo().username, mode: "safe" };
+    const env = { ACFS_STATE_FILE: checkpoint };
+    const selection = (ids: string[]) => ({ schema_version: 1, selected_modules: ids });
+    for (const invalid of [
+      "{broken", JSON.stringify({ ...identity, mode: "invalid" }),
+      JSON.stringify({ ...identity, module_selection: selection(["unknown.module"]) }),
+      JSON.stringify({ ...identity, module_selection: selection(["agents.codex", "agents.codex"]) }),
+      JSON.stringify({ ...identity, target_home: "/foreign" }),
+      JSON.stringify({ ...identity, target_user: "foreign-user" }),
+    ]) {
+      writeRealFile(checkpoint, invalid);
+      const result = runAuditCli(fixture, ["--json"], env);
+      expect(result.status).toBe(1);
+      expect(parseCliJsonReport(result.stdout).tools).toEqual([]);
+      expect(parseCliJsonReport(result.stdout).policyError).toContain("checkpoint");
+      expect(existsSync(marker)).toBe(false);
+    }
+    writeRealFile(checkpoint, JSON.stringify({ ...identity, module_selection: selection(["base.system"]) }));
+    const empty = runAuditCli(fixture, ["--json"], env);
+    expect(empty.status).toBe(0);
+    expect(parseCliJsonReport(empty.stdout).omittedTools).toEqual(["claude", "codex", "agy", "caam"]);
+    expect(existsSync(marker)).toBe(false);
+  }, 30000);
+
+  test("rejects a foreign home before reading state or invoking binaries", () => {
+    const fixture = createCliFixture();
+    const account = userInfo();
+    if (account.uid === -1) return;
+    const home = account.uid === 0 ? fixture.home : ["/usr", "/etc", "/"].find((path) => statSync(path).uid !== account.uid);
+    if (!home) throw new Error("No foreign-owned directory is available for the ownership fixture");
+    if (account.uid === 0) chownSync(home, 65534, 65534);
+    try {
+      const report = buildAgentReadinessReport({
+        home, env: {}, pathEntries: [fixture.bin],
+        commandRunner: { run() { throw new Error("unexpected probe"); } },
+      });
+      expect(report.ok).toBe(false);
+      expect(report.tools).toEqual([]);
+      expect(report.policyError).toContain("owner");
+    } finally {
+      if (account.uid === 0) chownSync(home, account.uid, account.gid);
+    }
+  });
+
+  test("never executes an older AGY launcher to obtain its version", () => {
+    const fixture = createCliFixture();
+    const marker = join(fixture.root, "old-launch");
+    writeRealFile(join(fixture.home, ".local/bin/agy"), `#!/bin/sh\necho ran > "${marker}"\n`, true);
+    const audit = runAuditCli(fixture, ["--json"]);
+    expect(audit.status).toBe(1);
+    expect(parseCliJsonReport(audit.stdout).tools.find((tool) => tool.id === "agy")?.cli.detail).toContain("read-only");
+    expect(existsSync(marker)).toBe(false);
+  });
+
   test("requires the managed launcher when operator preferences are present", () => {
     const entries = baseEntries();
     entries[`${HOME}/.config/acfs/agy.json`] = jsonFile({ model: "Gemini 4 Neon (High)" });
@@ -563,6 +669,13 @@ describe("agent readiness audit", () => {
       mkdirSync(dirname(join(acfsHome, to)), { recursive: true });
       copyFileSync(join(repo, from), join(acfsHome, to));
     }
+    for (const path of ["scripts/lib/state.sh", "scripts/generated/manifest_index.sh"]) {
+      mkdirSync(dirname(join(acfsHome, path)), { recursive: true });
+      copyFileSync(join(repo, path), join(acfsHome, path));
+    }
+    writeRealFile(join(acfsHome, "state.json"), JSON.stringify({
+      mode: "safe", module_selection: { schema_version: 1, selected_modules: ["agents.codex"] },
+    }));
     // These modules belong to doctor, not readiness. A failing optional module
     // must not execute, delay or abort the separate audit/rehearsal command.
     for (const library of ["output.sh", "progress.sh", "gum_ui.sh", "doctor_fix.sh"]) {
@@ -578,7 +691,7 @@ describe("agent readiness audit", () => {
     expect([0, 1]).toContain(audit.status);
     const report = parseCliJsonReport(audit.stdout);
     expect(report.tools.map((tool) => [tool.id, tool.auth?.status ?? null])).toEqual([
-      ["claude", "pass"], ["codex", "pass"], ["agy", "pass"], ["caam", null],
+      ["codex", "pass"],
     ]);
     expect(audit.stdout).not.toContain(fixture.secret);
     const rehearsal = run(["--rehearse", "--help"]);

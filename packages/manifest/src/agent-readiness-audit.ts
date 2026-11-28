@@ -5,7 +5,8 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { accessSync, constants, readdirSync, readFileSync, statSync } from "node:fs";
+import { accessSync, closeSync, constants, lstatSync, openSync, readdirSync, readFileSync, readSync, statSync } from "node:fs";
+import { userInfo } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { inspectBinary, normalizeArchitecture, type BinaryArchitectureResult } from "./binary-architecture.js";
@@ -36,8 +37,10 @@ export interface ReadDirResult {
 }
 
 export interface AgentReadinessFileSystem {
+  loadInstallationPolicy?(context: PathContext): InstallationPolicy;
   stat(path: string): PathStatResult;
   readFile(path: string): ReadFileResult;
+  readLauncherHeader?(path: string): string;
   readDir(path: string): ReadDirResult;
   /** Optional for virtual filesystems; the real Linux adapter inspects ELF bytes. */
   inspectExecutable?(path: string): BinaryArchitectureResult | undefined;
@@ -103,6 +106,9 @@ export interface AgentReadinessReport {
   ok: boolean;
   generatedAt: string;
   home: string;
+  policyError?: string;
+  installationMode?: "safe" | "vibe";
+  omittedTools?: AgentToolReport["id"][];
   summary: Record<ReadinessStatus, number>;
   tools: AgentToolReport[];
   redaction: {
@@ -141,6 +147,12 @@ interface ProviderDefinition {
   nextActions: string[];
 }
 
+interface InstallationPolicy {
+  mode: "safe" | "vibe";
+  selectedModules?: Set<string>;
+  checkpoint: boolean;
+}
+
 interface PathContext {
   home: string;
   env: Record<string, string | undefined>;
@@ -176,7 +188,14 @@ const STATUS_RANK: Record<ReadinessStatus, number> = {
   unknown: 2,
   fail: 3,
 };
-const AGENT_PROVIDERS = ["claude", "codex", "agy"] as const;
+const READINESS_MODULES = {
+  claude: "agents.claude",
+  codex: "agents.codex",
+  agy: "agents.antigravity",
+  caam: "stack.caam",
+} as const;
+
+const LEGACY_POLICY: InstallationPolicy = { mode: "vibe", checkpoint: false };
 
 function directoryEntryKind(entry: {
   isDirectory(): boolean;
@@ -191,7 +210,62 @@ function directoryEntryKind(entry: {
   return "other";
 }
 
+class ForeignAuditHome extends Error {}
+
 class NodeReadinessFileSystem implements AgentReadinessFileSystem {
+  loadInstallationPolicy(context: PathContext): InstallationPolicy {
+    // --home changes lookup paths, never process credentials. The public
+    // dispatcher drops root to TARGET_USER first. Do not execute another
+    // account's binaries or preference launcher with our privileges.
+    const account = userInfo();
+    if (account.uid !== -1 && statSync(context.home).uid !== account.uid) throw new ForeignAuditHome();
+
+    // ACFS_HOME can point at a standalone copy of the runtime. Prefer the
+    // audited account's own checkpoint, matching doctor and update.
+    const canonical = join(context.home, ".acfs", "state.json");
+    let checkpoint = context.env.ACFS_STATE_FILE;
+    if (!checkpoint) {
+      const candidates = unique([
+        canonical,
+        context.env.ACFS_HOME && join(context.env.ACFS_HOME, "state.json"),
+        context.env.ACFS_SYSTEM_STATE_FILE,
+      ]);
+      checkpoint = candidates.find((candidate) => {
+        try {
+          return Boolean(lstatSync(candidate)); // include dangling links for validation
+        } catch (error) {
+          if (errorCode(error) === "ENOENT") return false;
+          throw error;
+        }
+      });
+      if (!checkpoint) return LEGACY_POLICY;
+    }
+    if (!isAbsolute(checkpoint)) throw new Error("Invalid checkpoint path");
+
+    // Use the installed parser and catalog so diagnostics and repairs enforce
+    // identical ownership, schema, and module-ID rules. Never source the state.
+    const script = [
+      'source "$1/scripts/lib/state.sh" --selection-only >/dev/null || exit 1',
+      'state_load_module_selection "$2" "$3" "$4" "${@:5}" || exit 1',
+      'state_validate_module_selection_catalog_file "$1/scripts/generated/manifest_index.sh" || exit 1',
+      'printf "%s\n" "$ACFS_STATE_SELECTION_MODE" "$ACFS_STATE_INSTALL_MODE" "${ACFS_STATE_SELECTED_MODULES[@]}"',
+    ].join("\n");
+    const result = spawnSync("/bin/bash", [
+      "-c", script, "acfs-readiness-policy", DEFAULT_ROOT, checkpoint, context.home,
+      account.username, ...(checkpoint === canonical ? ["allow-legacy-identity"] : []),
+    ], {
+      encoding: "utf8", env: { HOME: context.home, PATH: "/usr/bin:/bin" },
+      timeout: 4000, killSignal: "SIGKILL", stdio: ["ignore", "pipe", "pipe"],
+    });
+    const [selection, mode, ...ids] = (result.stdout ?? "").trimEnd().split("\n");
+    if (result.status !== 0 || result.error || !["legacy", "scoped"].includes(selection ?? "")
+        || (mode && mode !== "safe" && mode !== "vibe")) throw new Error("Invalid checkpoint");
+    // The launcher itself falls back to safe when an existing legacy file has
+    // no mode. Only a missing canonical checkpoint retains the old vibe default.
+    return { mode: mode === "vibe" ? "vibe" : "safe", checkpoint: true,
+      ...(selection === "scoped" ? { selectedModules: new Set(ids) } : {}) };
+  }
+
   inspectExecutable(path: string): BinaryArchitectureResult | undefined {
     const target = process.platform === "linux" ? normalizeArchitecture(process.arch) : undefined;
     return target ? inspectBinary(path, { target, checkHostInterpreter: true }) : undefined;
@@ -220,6 +294,19 @@ class NodeReadinessFileSystem implements AgentReadinessFileSystem {
       return errorCode(error) === "ENOENT"
         ? { kind: "missing" }
         : { kind: "unreadable", detail: errorMessage(error) };
+    }
+  }
+
+  readLauncherHeader(path: string): string {
+    // The private capability declarations are in the launcher's header. The
+    // path may instead be a large native binary or an unrelated wrapper.
+    const fd = openSync(path, "r");
+    try {
+      const bytes = Buffer.alloc(4096);
+      const count = readSync(fd, bytes, 0, bytes.length, 0);
+      return bytes.toString("utf8", 0, count);
+    } finally {
+      closeSync(fd);
     }
   }
 
@@ -360,7 +447,7 @@ function isJsonObject(value: unknown): value is Record<string, unknown> {
 
 function validateAntigravitySettings(
   value: unknown,
-  expectedSettings = ANTIGRAVITY_EXPECTED_SETTINGS,
+  expectedSettings: Record<string, unknown> = ANTIGRAVITY_EXPECTED_SETTINGS,
 ): string | null {
   if (!isJsonObject(value)) {
     return "settings root must be a JSON object";
@@ -752,21 +839,38 @@ function evaluateConfig(
   };
 }
 
+function launcherHeader(path: string, fs: AgentReadinessFileSystem): string {
+  try {
+    return fs.readLauncherHeader ? fs.readLauncherHeader(path) : fs.readFile(path).content ?? "";
+  } catch {
+    return "";
+  }
+}
+
 function evaluateProvider(
   definition: ProviderDefinition,
   context: PathContext,
   options: BuildAgentReadinessOptions,
   fs: AgentReadinessFileSystem,
   runner: AgentReadinessCommandRunner,
+  policy: InstallationPolicy,
 ): AgentToolReport {
-  const cli = attachVersion(
-    findExecutable(definition.command, definition.aliases, options, fs),
-    runner,
-    options.collectVersions ?? true,
-  );
+  const found = findExecutable(definition.command, definition.aliases, options, fs);
+  let cli = found;
+  if (options.collectVersions !== false && found.path && found.status !== "fail") {
+    const inspectLauncher = definition.id === "agy" && (found.architecture?.format === "script"
+      || (!found.architecture && fs.readLauncherHeader));
+    const header = inspectLauncher ? launcherHeader(found.path, fs) : undefined;
+    if (header !== undefined && (!header || header.startsWith("#!"))
+        && !/^READ_ONLY_VERSION_FLAG\s*=\s*(["'])--version\1\s*$/m.test(header)) {
+      cli = { ...found, status: "fail", detail: "Antigravity launcher cannot probe its version read-only; run acfs update --agents-only" };
+    } else {
+      cli = attachVersion(found, runner, true);
+    }
+  }
   const auth = evaluateAuth(definition, context, fs);
   const config = definition.id === "agy"
-    ? evaluateAntigravityConfig(definition, context, fs, cli, runner)
+    ? evaluateAntigravityConfig(definition, context, fs, cli, runner, policy)
     : evaluateConfig(definition, context, fs);
   const status = statusMax([cli.status, auth.status, config.status]);
   const nextActions = cli.status === "fail"
@@ -793,13 +897,14 @@ function evaluateAntigravityConfig(
   fs: AgentReadinessFileSystem,
   cli: CliCheckResult,
   runner: AgentReadinessCommandRunner,
+  policy: InstallationPolicy,
 ): ComponentResult {
   const preferencePath = join(xdgConfigHome(context), "acfs", "agy.json");
   const paths = [...definition.configFiles(context).map((candidate) => candidate.path), preferencePath];
   const fail = (detail: string): ComponentResult => ({ status: "fail", detail, paths });
   const launcher = cli.aliases["agy-locked"];
   if (!launcher) {
-    if (fs.stat(preferencePath).kind !== "missing"
+    if (policy.checkpoint || fs.stat(preferencePath).kind !== "missing"
         || context.env.ACFS_AGY_MODEL !== undefined || context.env.ACFS_AGY_EFFORT !== undefined) {
       return fail("ACFS Antigravity preferences require the installed agy-locked launcher; run acfs update --agents-only");
     }
@@ -807,9 +912,9 @@ function evaluateAntigravityConfig(
   }
   // Older launchers would treat this private flag as an agent invocation and
   // rewrite settings. Only invoke a launcher advertising the read-only API.
-  const source = fs.readFile(launcher);
+  const source = launcherHeader(launcher, fs);
   const advertisesReadOnlyConfig = /^PRINT_MODEL_CONFIG_FLAG\s*=\s*(["'])--acfs-print-config\1\s*(?:#.*)?$/m;
-  if (source.kind !== "ok" || !advertisesReadOnlyConfig.test(source.content ?? "")) {
+  if (!advertisesReadOnlyConfig.test(source)) {
     return fail("Antigravity launcher cannot inspect effective preferences without launching; run acfs update --agents-only");
   }
   let modelConfig: unknown;
@@ -827,14 +932,31 @@ function evaluateAntigravityConfig(
       || typeof modelConfig.allowCallerModel !== "boolean") {
     return fail("Antigravity launcher returned an invalid preference result (raw output withheld)");
   }
-  const expected = { ...ANTIGRAVITY_EXPECTED_SETTINGS, model: modelConfig.model, effort: modelConfig.effort };
-  return evaluateConfig({
-    ...definition,
-    configFiles: (pathContext) => definition.configFiles(pathContext).map((candidate) => ({
-      ...candidate,
-      validateJson: (value) => validateAntigravitySettings(value, expected),
-    })),
-  }, context, fs);
+  let expected: unknown;
+  if (isJsonObject(modelConfig.settingsByMode)) {
+    expected = modelConfig.settingsByMode[policy.mode];
+  } else if (!policy.checkpoint && modelConfig.settingsByMode === undefined) {
+    // Older standalone launchers only expose model/effort. This compatibility
+    // path is limited to pre-checkpoint installations.
+    expected = { ...ANTIGRAVITY_EXPECTED_SETTINGS, model: modelConfig.model, effort: modelConfig.effort };
+  }
+  const model = modelConfig.model;
+  const settings = expected;
+  if (!isJsonObject(settings) || Object.keys(ANTIGRAVITY_EXPECTED_SETTINGS).some((key) =>
+      typeof settings[key] !== typeof ANTIGRAVITY_EXPECTED_SETTINGS[key])
+      || settings.model !== modelConfig.model || settings.effort !== modelConfig.effort
+      || (policy.mode === "safe" && typeof settings.agentMode !== "string")
+      || !Object.values(settings).every((value) => typeof value === "string" || typeof value === "boolean")) {
+    return fail("Antigravity launcher cannot report the saved installation's settings policy; run acfs update --agents-only");
+  }
+  const [candidate] = definition.configFiles(context);
+  const probe = parseJsonProbe({
+    ...candidate,
+    validateJson: (value) => validateAntigravitySettings(value, { model, ...settings }),
+  }, fs, context.home);
+  // With an installed launcher these settings enforce its safety policy. A
+  // missing, unreadable, or malformed file cannot attest to that policy.
+  return { status: probe.status === "pass" ? "pass" : "fail", detail: probe.detail, paths };
 }
 
 function caamConfigPath(context: PathContext): string {
@@ -1019,6 +1141,7 @@ function evaluateCaamProviders(
   context: PathContext,
   fs: AgentReadinessFileSystem,
   config: ComponentResult,
+  selectedProviders: ProviderDefinition["id"][],
 ): { profiles: ComponentResult; providers: CaamProviderState[] } {
   const defaults = parseDefaultProfiles(config, caamConfigPath(context), fs);
   const storeRoot = caamProfileStorePath(context);
@@ -1028,7 +1151,7 @@ function evaluateCaamProviders(
   const details: string[] = [];
   const paths = [storeRoot, vaultRoot];
 
-  for (const provider of AGENT_PROVIDERS) {
+  for (const provider of selectedProviders) {
     const isolated = listProfiles(storeRoot, provider, "profile.json", fs, context.home);
     const vault = listProfiles(vaultRoot, provider, "meta.json", fs, context.home);
     const profiles = unionProfiles(isolated.profiles, vault.profiles);
@@ -1081,6 +1204,7 @@ function evaluateCaam(
   options: BuildAgentReadinessOptions,
   fs: AgentReadinessFileSystem,
   runner: AgentReadinessCommandRunner,
+  selectedProviders: ProviderDefinition["id"][],
 ): AgentToolReport {
   const cli = attachVersion(
     findExecutable("caam", [], options, fs),
@@ -1088,7 +1212,7 @@ function evaluateCaam(
     options.collectVersions ?? true,
   );
   const config = evaluateCaamConfig(context, fs);
-  const { profiles, providers } = evaluateCaamProviders(context, fs, config);
+  const { profiles, providers } = evaluateCaamProviders(context, fs, config, selectedProviders);
   const status = statusMax([cli.status, config.status, profiles.status]);
   const nextActions = isStatus(status, "pass")
     ? []
@@ -1138,19 +1262,38 @@ export function buildAgentReadinessReport(
   const context = pathContext(home, env);
   const fs = options.fileSystem ?? new NodeReadinessFileSystem();
   const runner = options.commandRunner ?? new SpawnCommandRunner({ ...env, HOME: home });
-  const providerReports = providerDefinitions().map((definition) =>
-    evaluateProvider(definition, context, { ...options, home }, fs, runner),
-  );
-  const caam = evaluateCaam(context, { ...options, home }, fs, runner);
-  const tools = [...providerReports, caam];
+  let policy: InstallationPolicy | undefined;
+  let policyError: string | undefined;
+  try {
+    policy = fs.loadInstallationPolicy ? fs.loadInstallationPolicy(context) : LEGACY_POLICY;
+  } catch (error) {
+    policyError = error instanceof ForeignAuditHome
+      ? "Run agent-readiness as the owner of the audited home. From root, set TARGET_USER to the target account when running acfs agent-readiness."
+      : "Cannot validate the saved installation mode, module selection or target identity. Restore a valid ACFS checkpoint and matching runtime.";
+  }
+  const tools: AgentToolReport[] = [];
+  const omittedTools: AgentToolReport["id"][] = [];
+  if (policy) {
+    const { selectedModules } = policy;
+    const selected = (id: AgentToolReport["id"]) => !selectedModules || selectedModules.has(READINESS_MODULES[id]);
+    const providers = providerDefinitions().filter((provider) => selected(provider.id));
+    for (const provider of providers) {
+      tools.push(evaluateProvider(provider, context, { ...options, home }, fs, runner, policy));
+    }
+    if (selected("caam")) {
+      tools.push(evaluateCaam(context, { ...options, home }, fs, runner, providers.map((provider) => provider.id)));
+    }
+    for (const id of Object.keys(READINESS_MODULES) as AgentToolReport["id"][]) {
+      if (!selected(id)) omittedTools.push(id);
+    }
+  }
   const summary = summarize(tools);
-
+  if (policyError) summary.fail++;
   return {
     ok: summary.fail === 0,
     generatedAt: options.generatedAt ?? new Date().toISOString(),
-    home,
-    summary,
-    tools,
+    home, summary, tools,
+    ...(policyError ? { policyError } : { installationMode: policy?.mode, omittedTools }),
     redaction: {
       secretValuesIncluded: false,
       note: "The audit reports file existence, parseability, and environment variable names only; secret values and file contents are never included.",
@@ -1209,7 +1352,7 @@ Options:
   --json        Emit machine-readable JSON.
   --quiet       Suppress human output.
   --no-version  Skip CLI --version probes; Linux binary architecture checks still run.
-  --home PATH   Audit a specific home directory.
+  --home PATH   Audit a home owned by the current account. From root, use TARGET_USER with acfs to audit another account.
   --path PATH   Override executable search PATH entries.
   --help, -h    Show this help.`);
 }
@@ -1218,6 +1361,9 @@ function printHumanReport(report: AgentReadinessReport, quiet: boolean): void {
   if (quiet) return;
   console.log("ACFS agent readiness audit");
   console.log(`Home: ${report.home}`);
+  if (report.policyError) console.log(`[FAIL] ${report.policyError}`);
+  if (report.installationMode) console.log(`Installation mode: ${report.installationMode}`);
+  if (report.omittedTools?.length) console.log(`Outside saved module selection: ${report.omittedTools.join(", ")}`);
   console.log(
     `Summary: pass=${report.summary.pass} warn=${report.summary.warn} unknown=${report.summary.unknown} fail=${report.summary.fail}`,
   );
