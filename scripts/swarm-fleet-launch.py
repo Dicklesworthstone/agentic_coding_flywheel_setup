@@ -121,6 +121,22 @@ def validate_antigravity_policy(value):
     require(digest(raw) == value["sha256"], "native_agent_policy_digest_mismatch")
 
 
+def requested_providers(request):
+    return sorted({"agy" if agent["agent_type"] == "antigravity" else agent["agent_type"]
+                   for agent in request["agents"]})
+
+
+def validate_launch_policy(value, request):
+    """Bind every requested provider to the host's reviewed launch policy."""
+    validate_antigravity_policy(value)
+    policy = value["policy"]
+    providers = requested_providers(request)
+    require(policy.get("providers") == providers and policy.get("mode") in ("safe", "vibe")
+            and type(policy.get("bindings")) is dict and set(policy["bindings"]) == set(providers)
+            and type(policy.get("binaries")) is dict and set(policy["binaries"]) == set(providers),
+            "native_agent_policy_provider_mismatch")
+
+
 def validate_spec(value, *, allow_policy=False, require_policy=False):
     require(type(value) is dict and set(value) == {"schema", "hosts"}
             and value["schema"] == SPEC_SCHEMA, "invalid_fleet_spec")
@@ -152,7 +168,8 @@ def validate_spec(value, *, allow_policy=False, require_policy=False):
         req = host["request"]
         request_keys = {"repo", "session", "receipt", "agents", "profile", "workload", "accept_warnings"}
         require(type(req) is dict and (set(req) == request_keys or
-                allow_policy and set(req) == request_keys | {"antigravity_policy"}),
+                allow_policy and set(req) in (request_keys | {"launch_policy"},
+                                              request_keys | {"antigravity_policy"})),
                 "invalid_native_request")
         absolute_path(req["repo"])
         absolute_path(req["receipt"])
@@ -169,11 +186,13 @@ def validate_spec(value, *, allow_policy=False, require_policy=False):
             name = agent["agent_name"].lower()
             require(name not in names, "duplicate_fleet_agent_name")
             names.add(name)
-        if "antigravity_policy" in req:
+        if "launch_policy" in req:
+            validate_launch_policy(req["launch_policy"], req)
+        elif "antigravity_policy" in req:
             require(has_antigravity(req), "unexpected_native_agent_policy")
             validate_antigravity_policy(req["antigravity_policy"])
-        elif require_policy:
-            require(not has_antigravity(req), "native_agent_policy_missing")
+        if require_policy:
+            require("launch_policy" in req, "native_agent_policy_missing")
         total += len(req["agents"])
         ids.add(host["id"])
         endpoints.add(endpoint)
@@ -247,6 +266,7 @@ def base_plan(plan):
     """The operator's spec and transport inputs, excluding host-produced policy."""
     result = decode(encoded(plan))
     for host in result["spec"]["hosts"]:
+        host["request"].pop("launch_policy", None)
         host["request"].pop("antigravity_policy", None)
     return result
 
@@ -278,9 +298,8 @@ def native_argv(request, mode):
     if request["accept_warnings"]:
         argv.append("--accept-warnings")
     if mode == "launch":
-        if has_antigravity(request):
-            require("antigravity_policy" in request, "native_agent_policy_missing")
-            validate_antigravity_policy(request["antigravity_policy"])
+        require("launch_policy" in request, "native_agent_policy_missing")
+        validate_launch_policy(request["launch_policy"], request)
         argv += ["--expect-sha256", native_hash(request), "--launch"]
     return argv
 
@@ -405,24 +424,29 @@ def remote_result(host, mode, invoke, *, preview_requests=None):
     row = {"id": host["id"], "status": "unconfirmed", "code": "remote_unconfirmed"}
     try:
         global NEW_LAUNCH_ATTEMPTED
+        req = host["request"]
+        if mode != "reconcile":
+            require("antigravity_policy" not in req, "legacy_agent_policy_reconcile_only")
         if mode == "launch":
+            require("launch_policy" in req, "native_agent_policy_missing")
+            validate_launch_policy(req["launch_policy"], req)
             NEW_LAUNCH_ATTEMPTED = True
         code, raw = invoke(host, mode)
         require(type(code) is int and type(raw) is bytes, "invalid_transport_result")
         value = decode(raw)
-        req = host["request"]
         require(type(value) is dict and value.get("schema") == NATIVE_SCHEMA
                 and value.get("work_dispatched") is False and value.get("authentication_verified") is False
                 and value.get("agent_mail_registered") is False, "native_response_invalid")
         actual = value.get("request")
-        if mode == "preview" and has_antigravity(req) and "antigravity_policy" not in req:
-            require(type(actual) is dict and set(actual) == set(req) | {"antigravity_policy"}
+        if mode == "preview" and "launch_policy" not in req:
+            require(type(actual) is dict and set(actual) == set(req) | {"launch_policy"}
                     and encoded({key: actual[key] for key in req}) == encoded(req), "native_response_invalid")
-            validate_antigravity_policy(actual["antigravity_policy"])
+            validate_launch_policy(actual["launch_policy"], actual)
         else:
             require(encoded(actual) == encoded(req), "native_response_invalid")
-            if has_antigravity(req):
-                require("antigravity_policy" in req, "native_agent_policy_missing")
+            if "launch_policy" in req:
+                validate_launch_policy(req["launch_policy"], req)
+            elif "antigravity_policy" in req:
                 validate_antigravity_policy(req["antigravity_policy"])
         if mode == "preview":
             require(code == 0 and value.get("status") == "preview" and value.get("starts_agents") is False
@@ -436,9 +460,8 @@ def remote_result(host, mode, invoke, *, preview_requests=None):
                     and (admission["status"] == "pass" or req["accept_warnings"]), "native_admission_invalid")
             row.update(status="admitted", code="live_admission_passed", admission={
                 k: admission[k] for k in ("status", "recommendation", "safe_agents", "recommended_agents")})
-            if "antigravity_policy" in actual:
-                row.update(native_review_sha256=value["review_sha256"],
-                           antigravity_policy_sha256=actual["antigravity_policy"]["sha256"])
+            row.update(native_review_sha256=value["review_sha256"],
+                       launch_policy_sha256=actual["launch_policy"]["sha256"])
             if preview_requests is not None:
                 # Full evidence belongs only in the private journal. Reports
                 # expose its digest, never host paths or arbitrary policy text.
@@ -505,8 +528,8 @@ def validate_plan(plan, *, require_policy=False):
 
 
 def read_history(fd, plan):
-    """Accept only a coherent prefix of our durable sequential launch journal."""
-    validate_plan(plan, require_policy=True)
+    """Accept only a coherent prefix, including legacy journals for reconciliation."""
+    validate_plan(plan)
     expected = {"schema": STATE_SCHEMA, "plan": plan}
     raw = read_at(fd, "intent.json")
     require(encoded(decode(raw)) == encoded(expected), "fleet_intent_mismatch")
@@ -572,9 +595,9 @@ def recover_fleet(plan, mode, approval, invoke):
         require(type(intent) is dict and set(intent) == {"schema", "plan"}
                 and intent["schema"] == STATE_SCHEMA, "fleet_intent_mismatch")
         saved_plan = intent["plan"]
-        validate_plan(saved_plan, require_policy=True)
+        validate_plan(saved_plan)
         require(encoded(base_plan(saved_plan)) == encoded(base_plan(plan)), "fleet_intent_mismatch")
-        if any("antigravity_policy" in h["request"] for h in hosts):
+        if any("launch_policy" in h["request"] or "antigravity_policy" in h["request"] for h in hosts):
             require(encoded(saved_plan) == encoded(plan), "fleet_intent_mismatch")
         plan = saved_plan
         hosts = plan["spec"]["hosts"]
@@ -602,6 +625,14 @@ def recover_fleet(plan, mode, approval, invoke):
         if mode == "reconcile":
             report["status"] = "partial" if pending else "ready"
             return report, 1 if pending else 0
+        if any("launch_policy" not in host["request"] for host in hosts):
+            # Legacy approvals cannot authorize a new provider policy. Preserve
+            # every result and journal byte; only --reconcile may use this intent.
+            report["status"] = "blocked"
+            report["code"] = "legacy_agent_policy_reconcile_only"
+            for index in pending:
+                report["hosts"][index]["code"] = "native_agent_policy_missing"
+            return report, 1
         # Freshly confirmed responses recover only missing local result records.
         # Existing evidence is immutable and cannot be replaced by a new pane.
         for index, (attempted, saved_targets) in enumerate(history):
@@ -656,14 +687,12 @@ def execute(plan, mode, approval, invoke):
     if mode in ("reconcile", "resume"):
         return recover_fleet(plan, mode, approval, invoke)
     require(mode in ("preview", "launch"), "invalid_fleet_operation")
-    plan_sha = digest(encoded(plan))
-    guarded = any(has_antigravity(h["request"]) for h in plan["spec"]["hosts"])
-    require(mode != "launch" or (matches(r"[0-9a-f]{64}", approval) if guarded else approval == plan_sha),
+    require(mode != "launch" or matches(r"[0-9a-f]{64}", approval),
             "approval_mismatch_preview_again")
     state_preflight(plan)
     hosts = plan["spec"]["hosts"]
     preview_requests = {}
-    report = {"schema": SCHEMA, "operation": mode, "plan_sha256": None if guarded else plan_sha, "status": "blocked",
+    report = {"schema": SCHEMA, "operation": mode, "plan_sha256": None, "status": "blocked",
               "starts_agents": False, "work_dispatched": False, "authentication_verified": False,
               "allocation_semantics": "explicit_new_dedicated_sessions",
               "requested_new_agents": sum(len(h["request"]["agents"]) for h in hosts),

@@ -1454,7 +1454,7 @@ with open(os.environ["EVENTS"], "a") as output:
     def invoke_swarm_policy(self, operation="swarm-plan", expected=None, **environment):
         helper = getattr(self, "swarm_helper", POLICY)
         argv = [sys.executable, "-I", str(helper), operation,
-                "--project", str(self.project), "--ntm-binary", str(self.bin / "ntm")]
+                "--project", str(self.project), "--ntm-binary", str(self.bin / "ntm"), "--agent", "agy"]
         if expected is not None:
             argv.extend(("--expect-sha256", expected))
         result = subprocess.run(argv, cwd=self.root, env={**self.env, **environment},
@@ -1504,6 +1504,23 @@ with open(os.environ["EVENTS"], "a") as output:
         self.assertEqual(sorted(str(path) for path in self.root.rglob("*")), before)
         self.assertFalse(self.validation_calls.exists())
         self.assertEqual(self.invocations(), [])
+
+    def test_swarm_can_review_an_explicit_retained_snapshot_with_a_fresh_guard(self):
+        self.prepare_swarm_policy_fixture()
+        result, report = self.invoke_swarm_policy()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        result, _ = self.invoke_swarm_policy("swarm-materialize", report["sha256"])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        snapshot = Path(report["config_path"])
+        original = snapshot.read_bytes()
+        result, reviewed = self.invoke_swarm_policy(NTM_CONFIG=str(snapshot))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(reviewed["preview_config_path"], str(snapshot))
+        self.assertNotEqual(reviewed["sha256"], report["sha256"])
+        self.assertEqual(reviewed["policy"]["bindings"]["agy"]["style"], "agy-swarm")
+        self.assertEqual(reviewed["policy"]["bindings"]["agy"]["swarm"]["model"], reviewed["policy"]["model"])
+        self.assertEqual(snapshot.read_bytes(), original)
+        self.assertFalse(Path(reviewed["config_path"]).exists())
 
     def test_swarm_snapshot_preserves_original_symlink_settings_and_reuses_private_file(self):
         self.prepare_swarm_policy_fixture()

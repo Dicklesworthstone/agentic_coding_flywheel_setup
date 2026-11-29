@@ -427,6 +427,11 @@ def build_configuration(args, parser, source, binding):
                     raise PolicyError("custom agents." + key + " is unchanged and cannot be verified for Safe mode; remove that override to use ACFS defaults, or open the agent directly")
                 continue
             style, vibe = match
+            if style == "agy-swarm" and args.operation.startswith("swarm-"):
+                # A retained snapshot may be explicitly selected as source.
+                # Its old guard is evidence, not today's launch authority;
+                # swarm_plan will derive a fresh guard after common rewriting.
+                style, vibe = "agy", False
         else:
             raise PolicyError("agents." + key + " must be a command string")
         actual_provider = STYLES[style][0]
@@ -607,6 +612,9 @@ def swarm_directory(path, create=False):
         os.close(fd)
 
 def swarm_plan(args):
+    providers = sorted(set(args.agent))
+    if not providers or any(provider not in ("claude", "codex", "agy") for provider in providers):
+        raise PolicyError("swarm policy requires the requested native agents")
     account = pwd.getpwuid(os.geteuid())
     home = absolute(args.target_home or os.environ.get("TARGET_HOME") or
                     os.environ.get("HOME") or account.pw_dir, "target home")
@@ -631,80 +639,102 @@ def swarm_plan(args):
     if not isinstance(data.get("agents", {}), dict):
         raise PolicyError("NTM agents configuration must be a table")
     agents = data.setdefault("agents", {})
-    configured = agents.get("antigravity")
-    if configured not in (None, "") and (not isinstance(configured, str) or recognized(configured, "agy") is None):
-        raise PolicyError("custom agents.antigravity is unchanged; restore a recognized native command before a guarded swarm launch")
+    for provider in providers:
+        configured = agents.get(KEYS[provider])
+        if configured not in (None, "") and (not isinstance(configured, str) or recognized(configured, provider) is None):
+            raise PolicyError("custom agents." + KEYS[provider] + " is unchanged; restore a recognized native command before a guarded swarm launch")
     checkpoint = read_regular(state, missing=state == str(Path(home) / ".acfs/state.json"))
     saved = json.loads(checkpoint[0]) if checkpoint is not None else {}
     if not isinstance(saved, dict):
         raise PolicyError("checkpoint must contain one object")
     bin_dir = absolute(saved.get("bin_dir") or str(Path(home) / ".local/bin"), "saved executable directory")
-    supplied = args.binary
-    if len(supplied) > 1 or supplied and not supplied[0].startswith("agy="):
-        raise PolicyError("guarded swarm policy accepts only an agy executable mapping")
-    installed_wrapper = Path(bin_dir) / "agy-locked"
-    binary = (supplied[0][4:] if supplied else str(installed_wrapper)
-              if installed_wrapper.is_file() and os.access(installed_wrapper, os.X_OK)
-              else shutil.which("agy-locked"))
-    if not binary:
-        raise PolicyError("Antigravity requires the installed agy-locked wrapper; run acfs update")
-    binary = absolute(os.path.abspath(binary), "Antigravity wrapper")
+    supplied = {}
+    for entry in args.binary:
+        provider, separator, binary = entry.partition("=")
+        if not separator or provider not in providers or provider in supplied or not binary:
+            raise PolicyError("invalid requested-provider executable mapping")
+        supplied[provider] = absolute(binary, "provider executable")
     helper = Path(__file__).resolve()
     binding = {
         "schema": 1, "home": home, "user": user, "state": state,
         "legacy": checkpoint is None, "runtime": str(helper.parents[2]),
-        "bin_dir": bin_dir, "provider": "agy", "binary": binary,
+        "bin_dir": bin_dir, "provider": providers[0], "binary": "",
         "python": str(Path(sys.executable).absolute()), "helper": str(helper),
-        "style": "agy", "vibe": False,
+        "style": providers[0], "vibe": False,
     }
     validate_binding(binding)
-    mode, legacy = installation(binding, "agy")
+    mode, legacy = installation(binding)
     binding["legacy"] = legacy
-    previous = existing_managed(configured) if isinstance(configured, str) else None
-    if previous and not previous["legacy"] and legacy and all(
-            previous[key] == binding[key] for key in ("home", "user", "state")):
-        raise PolicyError("the previously configured installation checkpoint is missing; restore it before starting NTM")
-    wrapper, _ = executable_identity(Path(binary))
-    wrapper_source = helper.with_name("agy_locked.py")
-    wrapper_code = content_identity(wrapper_source, read_regular(wrapper_source))
-    if wrapper["sha256"] != wrapper_code["sha256"]:
-        raise PolicyError("agy-locked does not match the installed ACFS wrapper; run acfs update")
-    native = None
-    for candidate in (Path(binary).parent / "agy-real", Path(binary).resolve().parent / "agy-real",
-                      Path(home) / ".local/bin/agy-real"):
-        if not candidate.is_symlink() and candidate.is_file() and os.access(candidate, os.X_OK):
-            identity, prefix = executable_identity(candidate)
-            if b"acfs-agy-locked-launcher-v1" not in prefix and b"Launch Antigravity CLI with ACFS pinned defaults" not in prefix:
-                native = identity
-                break
-    if native is None:
-        raise PolicyError("Antigravity requires a native agy-real executable; run acfs update")
-    model, guard = guarded_model()
+    # A mixed request cannot borrow one provider's authorization. Validate all
+    # selected providers before inspecting executables or invoking NTM.
+    for provider in providers:
+        installation(binding, provider)
+    binaries = {}
+    for provider in providers:
+        command = "agy-locked" if provider == "agy" else provider
+        installed = Path(bin_dir) / command
+        binary = supplied.get(provider) or (str(installed)
+            if installed.is_file() and os.access(installed, os.X_OK) else shutil.which(command))
+        if not binary:
+            raise PolicyError(provider + " requires its installed executable; run acfs doctor")
+        # Package managers install native CLIs through symlinks. Bind the
+        # reviewed regular target instead of repeating PATH lookup in a pane.
+        binary = str(Path(absolute(os.path.abspath(binary), "provider executable")).resolve(strict=True))
+        binaries[provider], _ = executable_identity(Path(binary))
+    configuration_args = argparse.Namespace(**vars(args))
+    configuration_args.config_path = original
+    configuration_args.binary = [provider + "=" + identity["path"] for provider, identity in binaries.items()]
+    data = build_configuration(configuration_args, parser, source, binding)
+    agents = data["agents"]
+    bindings = {provider: existing_managed(agents[KEYS[provider]]) for provider in providers}
+    if any(value is None for value in bindings.values()):
+        raise PolicyError("requested swarm commands could not be bound to the installation policy")
+    binding = bindings["agy" if "agy" in providers else providers[0]]
     helper_identity = content_identity(helper, read_regular(helper))
-    binding.update(style="agy-swarm", swarm={
-        "model": model, "helper_sha256": helper_identity["sha256"],
-        "guard_sha256": guard["sha256"], "wrapper_sha256": wrapper["sha256"],
-        "native": native["path"], "native_sha256": native["sha256"],
-    })
-    if not isinstance(data.get("models", {}), dict):
-        raise PolicyError("NTM models configuration must be a table")
-    # NTM records this model in each pane's launch metadata. Keep that report
-    # consistent with the authoritative pin applied inside the managed command.
-    data.setdefault("models", {})["default_antigravity"] = model
-    agents["antigravity"] = managed_command(binding)
+    antigravity = {}
+    if "agy" in providers:
+        binary = binding["binary"]
+        wrapper = binaries["agy"]
+        wrapper_source = helper.with_name("agy_locked.py")
+        wrapper_code = content_identity(wrapper_source, read_regular(wrapper_source))
+        if wrapper["sha256"] != wrapper_code["sha256"]:
+            raise PolicyError("agy-locked does not match the installed ACFS wrapper; run acfs update")
+        native = None
+        for candidate in (Path(binary).parent / "agy-real", Path(bin_dir) / "agy-real",
+                          Path(home) / ".local/bin/agy-real"):
+            if not candidate.is_symlink() and candidate.is_file() and os.access(candidate, os.X_OK):
+                identity, prefix = executable_identity(candidate)
+                if b"acfs-agy-locked-launcher-v1" not in prefix and b"Launch Antigravity CLI with ACFS pinned defaults" not in prefix:
+                    native = identity
+                    break
+        if native is None:
+            raise PolicyError("Antigravity requires a native agy-real executable; run acfs update")
+        model, guard = guarded_model()
+        binding.update(style="agy-swarm", vibe=False, swarm={
+            "model": model, "helper_sha256": helper_identity["sha256"],
+            "guard_sha256": guard["sha256"], "wrapper_sha256": wrapper["sha256"],
+            "native": native["path"], "native_sha256": native["sha256"],
+        })
+        if not isinstance(data.get("models", {}), dict):
+            raise PolicyError("NTM models configuration must be a table")
+        # Keep NTM's pane metadata consistent with the in-pane model guard.
+        data.setdefault("models", {})["default_antigravity"] = model
+        agents["antigravity"] = managed_command(binding)
+        antigravity = {"model": model, "effort": "xhigh", "guard": guard,
+                       "wrapper_source": wrapper_code, "wrapper": wrapper, "native": native}
     rendered = encode_toml(data, parser)
     ntm = Path(absolute(args.ntm_binary, "NTM executable")).resolve(strict=True)
     ntm_identity, _ = executable_identity(ntm)
     policy = {
         "project": absolute(args.project, "project"), "binding": binding,
-        "mode": mode, "model": model, "effort": "xhigh",
+        "providers": providers, "bindings": bindings, "binaries": binaries,
+        "mode": mode, **antigravity,
         "source": {"path": str(original), "resolved_path": str(target),
                    "directory": str(directory),
                    "link": dict(target=os.readlink(original), **file_metadata(original.lstat())) if linked else None,
                    "file": content_identity(target, current)},
         "state": content_identity(Path(state), checkpoint),
-        "helper": helper_identity, "guard": guard,
-        "wrapper_source": wrapper_code, "wrapper": wrapper, "native": native,
+        "helper": helper_identity,
         "ntm": ntm_identity, "ntm_binary": args.ntm_binary,
         "snapshot_bytes_sha256": hashlib.sha256(rendered).hexdigest(),
     }
@@ -730,7 +760,7 @@ def swarm_policy(args):
     report, rendered = swarm_plan(args)
     if args.operation != "swarm-plan":
         if args.expect_sha256 != report["sha256"]:
-            raise PolicyError("Antigravity launch policy changed since review; preview again")
+            raise PolicyError("Agent launch policy changed since review; preview again")
         snapshot = Path(report["config_path"])
         with swarm_directory(snapshot.parent, create=args.operation == "swarm-materialize") as directory_fd:
             if args.operation == "swarm-materialize":
@@ -752,7 +782,7 @@ def swarm_policy(args):
             verify_swarm_snapshot(report, rendered, directory_fd)
             current, _ = swarm_plan(args)
             if current != report:
-                raise PolicyError("Antigravity launch policy changed before spawn; preserve the retained snapshot and preview again")
+                raise PolicyError("Agent launch policy changed before spawn; preserve the retained snapshot and preview again")
     print(json.dumps(report, sort_keys=True))
 
 def launch(args):
@@ -819,6 +849,7 @@ def main():
         command.add_argument("--target-home")
         command.add_argument("--target-user")
         command.add_argument("--binary", action="append", default=[])
+        command.add_argument("--agent", choices=("claude", "codex", "agy"), action="append", required=True)
         if operation != "swarm-plan":
             command.add_argument("--expect-sha256", required=True)
     command = commands.add_parser("launch")

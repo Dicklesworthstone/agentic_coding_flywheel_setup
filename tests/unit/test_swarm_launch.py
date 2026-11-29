@@ -16,8 +16,8 @@ from test_swarm_plan_admission import healthy_capacity, healthy_status
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts/lib/swarm_launch.sh"
 
 
-def install_antigravity_policy(root, lib, bin_dir, environment):
-    """Use the installed policy/guard/catalogue, with no provider execution."""
+def install_launch_policy(root, lib, bin_dir, environment):
+    """Use installed policy code with inert provider executables and no logins."""
     for name in ("ntm_policy.py", "agy_model_guard.sh", "agy_locked.py", "state.sh"):
         shutil.copyfile(SCRIPT.with_name(name), lib / name)
     generated = lib.parent / "generated"
@@ -27,13 +27,17 @@ def install_antigravity_policy(root, lib, bin_dir, environment):
     (bin_dir / "agy-locked").chmod(0o755)
     (bin_dir / "agy-real").write_text("#!/bin/sh\nexit 91\n")
     (bin_dir / "agy-real").chmod(0o755)
+    for provider in ("claude", "codex"):
+        executable = bin_dir / provider
+        executable.write_text("#!/usr/bin/env python3\nimport json, sys\nprint(json.dumps(sys.argv[1:]))\n")
+        executable.chmod(0o755)
     home = root / "home"
     state = home / ".acfs/state.json"
     state.parent.mkdir(parents=True)
     user = pwd.getpwuid(os.geteuid()).pw_name
     state.write_text(json.dumps({"target_home": str(home), "target_user": user,
         "bin_dir": str(bin_dir), "mode": "safe", "module_selection": {
-            "schema_version": 1, "selected_modules": ["agents.antigravity", "stack.ntm"]}}))
+            "schema_version": 1, "selected_modules": ["agents.antigravity", "agents.claude", "agents.codex", "stack.ntm"]}}))
     config = home / ".config/ntm/config.toml"
     config.parent.mkdir(parents=True)
     config.write_text('[agents]\nantigravity = "agy-locked"\n'
@@ -99,20 +103,30 @@ if name == "ntm":
         if mode == "bad-mix": agents[-1]["type"] = "claude"
         if mode == "dup-pane": agents[-1]["pane"] = agents[0]["pane"]
         if mode == "agy-type-alias": agents[-1]["type"] = "agy"
-        if mode == "tamper-snapshot" and "--config" in args:
+        if mode in ("tamper-snapshot", "tamper-policy", "tamper-provider") and "--config" in args:
             config = pathlib.Path(args[args.index("--config") + 1])
             if config.name.startswith(".acfs-swarm-"):
-                config.write_text(config.read_text() + "# changed after admission\n")
+                if mode == "tamper-snapshot":
+                    config.write_text(config.read_text() + "# changed after admission\n")
+                elif mode == "tamper-policy":
+                    state = pathlib.Path(os.environ["ACFS_STATE_FILE"])
+                    value = json.loads(state.read_text())
+                    value["mode"] = "vibe" if value["mode"] == "safe" else "safe"
+                    state.write_text(json.dumps(value))
+                else:
+                    provider = root / "bin/claude"
+                    provider.write_text(provider.read_text() + "# changed after admission\n")
     else:
         # The caller must have published a durable private intent before spawning.
         intent = root / "intent.json"
         assert intent.exists() and (intent.stat().st_mode & 0o077) == 0
         assert json.loads(intent.read_text())["request"]["session"] == session
+        policy = json.loads(intent.read_text())["request"]["launch_policy"]
+        assert args[:2] == ["--config", policy["config_path"]]
+        assert policy["policy"]["providers"] == sorted({"agy" if kind == "antigravity" else kind for kind in types})
+        config = pathlib.Path(policy["config_path"])
+        assert config.stat().st_mode & 0o777 == 0o600
         if "antigravity" in types:
-            policy = json.loads(intent.read_text())["request"]["antigravity_policy"]
-            assert args[:2] == ["--config", policy["config_path"]]
-            config = pathlib.Path(policy["config_path"])
-            assert config.stat().st_mode & 0o777 == 0o600
             assert "agy-swarm" in config.read_text()
         (root / "spawned").write_text(json.dumps(agents))
         if mode == "lost-response": print('private-provider-message', file=sys.stderr); sys.exit(1)
@@ -163,6 +177,7 @@ class LaunchTests(unittest.TestCase):
             path.chmod(0o755)
         (self.lib / "swarm_plan.sh").write_text('#!/usr/bin/env bash\nexec "' + str(self.bin / "swarm_plan.sh") + '" "$@"\n')
         self.env = dict(os.environ, PATH=str(self.bin) + os.pathsep + os.environ["PATH"], LAUNCH_TEST_ROOT=str(self.root))
+        self.config, self.state = install_launch_policy(self.root, self.lib, self.bin, self.env)
         self.receipt = self.root / "intent.json"
         self.args = ["bash", str(self.script), "--repo", str(self.repo), "--session", "project",
             "--agent", "BlueLake:codex", "--agent", "RedFox:claude", "--receipt", str(self.receipt)]
@@ -176,7 +191,6 @@ class LaunchTests(unittest.TestCase):
                    and any(arg.startswith("--robot-spawn=") for arg in argv) for name, argv in self.calls())
 
     def antigravity(self):
-        self.config, self.state = install_antigravity_policy(self.root, self.lib, self.bin, self.env)
         self.args = ["bash", str(self.script), "--repo", str(self.repo), "--session", "project",
             "--agent", "NeonOne:agy", "--agent", "BlueLake:codex", "--agent", "RedFox:claude",
             "--agent", "NeonTwo:antigravity", "--receipt", str(self.receipt)]
@@ -207,15 +221,195 @@ class LaunchTests(unittest.TestCase):
         request = {"repo": str(self.repo), "session": "project", "agents": [
             {"agent_name": "BlueLake", "agent_type": "codex"}, {"agent_name": "RedFox", "agent_type": "claude"}],
             "receipt": str(self.receipt), "profile": "balanced", "workload": "standard", "accept_warnings": "--accept-warnings" in extra}
-        encoded = (json.dumps({"schema": "acfs.swarm-launch.v1", "request": request}, sort_keys=True,
-            ensure_ascii=True, indent=2) + "\n").encode()
         args = [*self.args]
         if launch:
+            if self.receipt.exists() or self.receipt.is_symlink():
+                try:
+                    request = json.loads(self.receipt.read_text())["request"]
+                except (ValueError, KeyError, TypeError):
+                    pass  # The real launcher must reject the retained invalid file.
+            else:
+                # Collect review evidence without planner/NTM probes, preserving
+                # each test's exact command-count and fail-before-probe checks.
+                python = shutil.which("python3", path=self.env["PATH"])
+                policy = subprocess.run([python, "-I", str(self.lib / "ntm_policy.py"), "swarm-plan",
+                    "--project", str(self.repo), "--ntm-binary", str(self.bin / "ntm"),
+                    "--agent", "claude", "--agent", "codex"], env=self.env, cwd=self.repo,
+                    capture_output=True, text=True, timeout=15)
+                if policy.returncode == 0:
+                    request["launch_policy"] = json.loads(policy.stdout)
+            encoded = (json.dumps({"schema": "acfs.swarm-launch.v1", "request": request}, sort_keys=True,
+                ensure_ascii=True, indent=2) + "\n").encode()
             args.extend(("--launch", "--expect-sha256", hashlib.sha256(encoded).hexdigest()))
         result = subprocess.run([*args, *extra], env=dict(self.env, LAUNCH_TEST_MODE=mode),
             capture_output=True, text=True, timeout=15)
         self.assertEqual(result.stderr, "", result.stderr)
         return result.returncode, json.loads(result.stdout)
+
+    def test_every_requested_provider_is_required_by_saved_selection(self):
+        for mixed in (False, True):
+            for omitted in ("agents.claude", "agents.codex", "stack.ntm"):
+                with self.subTest(mixed=mixed, omitted=omitted), LaunchTests() as case:
+                    if mixed:
+                        case.antigravity()
+                    state = json.loads(case.state.read_text())
+                    state["module_selection"]["selected_modules"].remove(omitted)
+                    case.state.write_text(json.dumps(state))
+                    code, report = case.invoke_antigravity()
+                    self.assertEqual(code, 2, report)
+                    self.assertEqual(case.calls(), [])
+                    self.assertFalse(case.receipt.exists())
+                    self.assertEqual(list(case.config.parent.glob(".acfs-swarm-*.toml")), [])
+
+    def test_claude_codex_launch_rejects_malformed_and_foreign_checkpoint_before_probes(self):
+        for invalid in ("malformed", "foreign-user", "foreign-home", "mode", "unknown-module"):
+            with self.subTest(invalid=invalid), LaunchTests() as case:
+                state = json.loads(case.state.read_text())
+                if invalid == "malformed":
+                    case.state.write_text("{broken")
+                else:
+                    if invalid == "foreign-user":
+                        state["target_user"] = "another_account"
+                    elif invalid == "foreign-home":
+                        state["target_home"] = str(case.root / "foreign")
+                    elif invalid == "mode":
+                        state["mode"] = "unrecognized"
+                    else:
+                        state["module_selection"]["selected_modules"].append("agents.unknown")
+                    case.state.write_text(json.dumps(state))
+                code, report = case.invoke()
+                self.assertEqual(code, 2, report)
+                self.assertEqual(case.calls(), [])
+                self.assertFalse(case.receipt.exists())
+
+    def test_no_antigravity_request_needs_no_antigravity_runtime(self):
+        for path in (self.lib / "agy_model_guard.sh", self.lib / "agy_locked.py",
+                     self.bin / "agy-locked", self.bin / "agy-real"):
+            path.rename(path.with_name(path.name + ".retained"))
+        code, report = self.invoke(launch=True)
+        self.assertEqual((code, report["status"]), (0, "ready"), report)
+        policy = report["request"]["launch_policy"]["policy"]
+        self.assertEqual(policy["providers"], ["claude", "codex"])
+        self.assertEqual(sorted(policy["bindings"]), ["claude", "codex"])
+        self.assertNotIn("guard", policy)
+        self.assertEqual(self.count_spawns(), 1)
+
+    def test_safe_and_vibe_permissions_apply_to_all_requested_provider_bindings(self):
+        import runpy
+        flags = {"claude": "--dangerously-skip-permissions",
+                 "codex": "--dangerously-bypass-approvals-and-sandbox"}
+        for mixed in (False, True):
+            for mode in ("safe", "vibe"):
+                with self.subTest(mixed=mixed, mode=mode), LaunchTests() as case:
+                    if mixed:
+                        case.antigravity()
+                    state = json.loads(case.state.read_text())
+                    state["mode"] = mode
+                    case.state.write_text(json.dumps(state))
+                    case.config.write_text('[agents]\nantigravity = "agy-locked"\n'
+                        'claude = "claude --dangerously-skip-permissions"\n'
+                        'codex = "codex --dangerously-bypass-approvals-and-sandbox"\n')
+                    original = case.config.read_bytes()
+                    code, preview = case.invoke_antigravity()
+                    self.assertEqual(code, 0, preview)
+                    code, report = case.invoke_antigravity(approval=preview["review_sha256"])
+                    self.assertEqual((code, report["status"]), (0, "ready"), report)
+                    evidence = report["request"]["launch_policy"]
+                    helper = runpy.run_path(str(case.lib / "ntm_policy.py"))
+                    snapshot = helper["toml_parser"]().loads(Path(evidence["config_path"]).read_text())
+                    self.assertEqual(evidence["policy"]["mode"], mode)
+                    for provider, flag in flags.items():
+                        binding = helper["existing_managed"](snapshot["agents"][provider])
+                        self.assertEqual(binding, evidence["policy"]["bindings"][provider])
+                        # Execute the actual managed dispatcher into an inert
+                        # local executable and inspect argv, never a real agent.
+                        process = subprocess.run([binding["python"], "-I", binding["helper"], "launch",
+                            "--binding", json.dumps(binding), "--", "--version"], env=case.env,
+                            cwd=case.repo, text=True, capture_output=True, timeout=10)
+                        self.assertEqual(process.returncode, 0, process.stderr)
+                        self.assertEqual(json.loads(process.stdout),
+                                         ([flag] if mode == "vibe" else []) + ["--version"])
+                    self.assertEqual(case.config.read_bytes(), original)
+
+    def test_missing_canonical_checkpoint_preserves_legacy_vibe(self):
+        self.state.rename(self.state.with_name("state.retained.json"))
+        code, report = self.invoke()
+        self.assertEqual(code, 0, report)
+        policy = report["request"]["launch_policy"]["policy"]
+        self.assertEqual(policy["mode"], "vibe")
+        self.assertTrue(all(binding["legacy"] for binding in policy["bindings"].values()))
+        self.assertFalse(self.state.exists())
+        self.assertFalse(self.receipt.exists())
+
+    def test_claude_codex_revalidate_after_native_admission_before_creating_intent(self):
+        for mutation in ("tamper-snapshot", "tamper-policy", "tamper-provider"):
+            with self.subTest(mutation=mutation), LaunchTests() as case:
+                code, preview = case.invoke()
+                self.assertEqual(code, 0, preview)
+                code, report = case.invoke_antigravity(mode=mutation, approval=preview["review_sha256"])
+                self.assertEqual(code, 2, report)
+                self.assertFalse(case.receipt.exists())
+                self.assertEqual(case.count_spawns(), 0)
+
+    def test_claude_codex_policy_changes_invalidate_review_before_native_probes(self):
+        for changed in ("state", "config", "claude", "codex"):
+            with self.subTest(changed=changed), LaunchTests() as case:
+                code, preview = case.invoke()
+                self.assertEqual(code, 0, preview)
+                path = {"state": case.state, "config": case.config}.get(changed, case.bin / changed)
+                path.write_bytes(path.read_bytes() + (b" " if changed == "state" else b"\n# changed\n"))
+                before = case.calls()
+                code, report = case.invoke_antigravity(approval=preview["review_sha256"])
+                self.assertEqual(code, 2, report)
+                self.assertEqual(case.calls(), before)
+                self.assertFalse(case.receipt.exists())
+
+    def test_modern_and_legacy_receipts_reconcile_without_live_policy(self):
+        for legacy in (False, True):
+            with self.subTest(legacy=legacy), LaunchTests() as case:
+                code, report = case.invoke(launch=True)
+                self.assertEqual(code, 0, report)
+                snapshot = Path(report["request"]["launch_policy"]["config_path"])
+                if legacy:
+                    for path in (case.receipt, Path(str(case.receipt) + ".result.json")):
+                        value = json.loads(path.read_text())
+                        value["request"].pop("launch_policy")
+                        path.write_text(json.dumps(value))
+                for path in (case.state, case.config, case.lib / "ntm_policy.py", snapshot):
+                    path.rename(path.with_name(path.name + ".retained"))
+                before = case.calls()
+                intent = case.receipt.read_bytes()
+                code, report = case.invoke(launch=True)
+                self.assertEqual((code, report["status"]), (0, "ready"), report)
+                self.assertTrue(report["reconciled_only"])
+                self.assertFalse(report["starts_agents"])
+                self.assertEqual([name for name, _ in case.calls()[len(before):]], ["tmux", "tmux"])
+                self.assertEqual(case.receipt.read_bytes(), intent)
+                self.assertEqual(case.count_spawns(), 1)
+
+    def test_saved_policy_coverage_is_checked_before_native_observation(self):
+        code, _ = self.invoke(launch=True)
+        self.assertEqual(code, 0)
+        original = self.receipt.read_text()
+        before = self.calls()
+        for field in ("providers", "bindings", "binaries"):
+            with self.subTest(field=field):
+                intent = json.loads(original)
+                envelope = intent["request"]["launch_policy"]
+                if field == "providers":
+                    envelope["policy"][field] = ["claude"]
+                else:
+                    envelope["policy"][field].pop("codex")
+                digest = hashlib.sha256(json.dumps(
+                    {"schema": envelope["schema"], "policy": envelope["policy"]},
+                    sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode()).hexdigest()
+                envelope["sha256"] = digest
+                envelope["config_path"] = str(self.config.parent / (".acfs-swarm-" + digest + ".toml"))
+                self.receipt.write_text(json.dumps(intent))
+                code, report = self.invoke(launch=True)
+                self.assertEqual(code, 2, report)
+                self.assertEqual(self.calls(), before)
+                self.assertEqual(self.count_spawns(), 1)
 
     def test_preview_checks_admission_but_does_not_start_or_write_receipt(self):
         code, report = self.invoke()
@@ -231,7 +425,7 @@ class LaunchTests(unittest.TestCase):
         original = self.config.read_bytes()
         code, preview = self.invoke_antigravity()
         self.assertEqual((code, preview["status"]), (0, "preview"), preview)
-        policy = preview["request"]["antigravity_policy"]
+        policy = preview["request"]["launch_policy"]
         snapshot = Path(policy["config_path"])
         self.assertFalse(snapshot.exists())
         self.assertFalse(self.receipt.exists())
@@ -268,7 +462,7 @@ class LaunchTests(unittest.TestCase):
         before = self.receipt.read_bytes(), result.read_bytes()
         for path in (self.lib / "ntm_policy.py", self.lib / "agy_model_guard.sh", self.config,
                      self.state, self.bin / "agy-locked", self.bin / "agy-real",
-                     Path(preview["request"]["antigravity_policy"]["config_path"])):
+                     Path(preview["request"]["launch_policy"]["config_path"])):
             path.rename(path.with_name(path.name + ".retained"))
         start = len(self.calls())
         code, report = self.invoke_antigravity(approval=preview["review_sha256"])
@@ -335,7 +529,7 @@ class LaunchTests(unittest.TestCase):
         self.assertEqual(code, 2, report)
         self.assertFalse(self.receipt.exists())
         self.assertEqual(self.count_spawns(), 0)
-        snapshot = Path(preview["request"]["antigravity_policy"]["config_path"])
+        snapshot = Path(preview["request"]["launch_policy"]["config_path"])
         self.assertIn("changed after admission", snapshot.read_text())
 
     def test_antigravity_native_ready_requires_agy_or_agy_real(self):

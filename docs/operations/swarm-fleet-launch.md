@@ -72,10 +72,14 @@ the canonical provider name `antigravity` in fleet JSON; the local CLI's `agy`
 alias is not accepted in a fleet spec.
 
 The workload and profile choose admission policy, **not a provider model or CAAM
-account**. The remote NTM configuration still chooses its normal commands,
-models, permissions and credentials. Use the profile rehearsal separately to
-check authentication/model access; this controller does not wire a CAAM profile
-into an NTM session or treat a previous rehearsal as authorization.
+account**. Native preview validates saved ACFS NTM mode and module selections
+when a checkpoint exists, checks the managed provider commands, and records
+the executables and configuration it will use. Installations without a recorded
+checkpoint retain the legacy Vibe default. A malformed or foreign checkpoint,
+or a missing explicitly selected checkpoint, blocks preview. Use the profile
+rehearsal separately to check authentication/model access; this controller does
+not wire a CAAM profile into an NTM session or treat a previous rehearsal as
+authorization.
 
 ## Preview and launch
 
@@ -106,16 +110,19 @@ timeout. Changing one requires a new preview. Input filenames may change when
 their contents remain the same. The digest is an integrity check for an operator
 review, not a signature or remote software attestation.
 
-For hosts with Antigravity agents, keep the same seven request fields in the
-input spec. Native preview returns the guarded NTM policy selected on that host;
-do not supply `antigravity_policy` yourself. The controller validates its digest
-and binds the complete returned request into the fleet `plan_sha256`. The report
-exposes `native_review_sha256` and `antigravity_policy_sha256`. Full policy evidence
-and host paths are saved only in the private launch journal after approval.
+Keep the same seven request fields in the input spec for every provider.
+Native preview returns a `launch_policy` covering exactly the requested providers;
+do not supply it yourself. The controller validates its digest, selected mode,
+provider roster and command/executable bindings, then binds the complete returned
+request into the fleet `plan_sha256`. The report exposes `native_review_sha256`
+and `launch_policy_sha256`. Full policy evidence and host paths are saved only
+in the private launch journal after approval.
 
-A policy change between preview and launch changes the fleet digest and blocks
-all spawns before creating controller state. Review a fresh preview before
-trying again. Claude/Codex-only plans retain their original digest and behavior.
+This applies to Claude-only, Codex-only, Antigravity and mixed fleets. The base
+input plan's hash does not authorize a launch: use the digest returned by a
+successful live preview. A changed policy, configuration snapshot or recorded
+executable changes that digest and blocks all spawns before creating controller
+state. Review a fresh preview before trying again.
 
 Launch rechecks **all** hosts before any spawn. A refused/unknown admission or
 an already-used remote receipt blocks the whole new operation without creating
@@ -206,15 +213,25 @@ Only then does resume preview **all untouched hosts** again. If every remaining
 host is admitted, it starts those hosts sequentially with new durable attempt
 records. Another uncertain launch stops continuation, and subsequent resumes
 query that newly recorded attempt instead of replaying it. A fully launched
-fleet's `--resume` is just reconciliation: it creates no files and starts no
-agents. No host is automatically replaced, scaled up, killed, or reassigned.
+fleet with complete modern policy evidence uses `--resume` as reconciliation:
+it creates no files and starts no agents. No host is automatically replaced,
+scaled up, killed, or reassigned.
 
-For Antigravity fleets, supply the original base spec and approved fleet digest
+For every provider, supply the original base spec and approved fleet digest
 when resuming. The controller recovers the policy binding from its private
 intent. Already attempted hosts use receipt-only reconciliation and need no
 current policy files or fresh preview. Each untouched host must still return
 the exact saved policy during readmission. A changed policy blocks continuation
 without retrying an attempted launch or accepting a replacement binding.
+
+Historical journals with only `antigravity_policy`, or without a policy binding,
+remain available through read-only `--reconcile`. They cannot authorize a new
+launch or be upgraded in place. `--resume` queries recorded attempts, preserves
+their verified results in its report, and returns
+`legacy_agent_policy_reconcile_only` without writing recovered results or
+launching untouched hosts. Preserve the historical journal and sessions; any
+separate new fleet needs its own explicit roster, unused session/receipt paths,
+state directory and freshly reviewed preview.
 
 The controller checks the journal as a coherent prefix of its original host
 order. A result without an attempt, an attempted host after an untouched one,

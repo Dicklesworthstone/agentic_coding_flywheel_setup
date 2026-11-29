@@ -107,7 +107,7 @@ class RecoveryIntegrationTests(unittest.TestCase):
         request = json.loads(before)["request"]
         for path in (self.case.lib / "ntm_policy.py", self.case.lib / "agy_model_guard.sh",
                      self.case.config, self.case.state, self.case.bin / "agy-locked", self.case.bin / "agy-real",
-                     Path(request["antigravity_policy"]["config_path"])):
+                     Path(request["launch_policy"]["config_path"])):
             path.rename(path.with_name(path.name + ".retained"))
         start = len(self.case.calls())
         self.adopt()

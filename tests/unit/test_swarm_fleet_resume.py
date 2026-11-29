@@ -68,7 +68,7 @@ class AntigravityRecoveryTests(unittest.TestCase):
         before = self.snapshot()
         def changed(selected, mode, result):
             if mode == "preview":
-                result["request"]["antigravity_policy"] = base.antigravity_policy(result["request"], revision=2)
+                result["request"]["launch_policy"] = base.launch_policy(result["request"], revision=2)
                 result["review_sha256"] = fleet.native_hash(result["request"])
             return result
         peer = FixtureTransport(changed)
@@ -98,11 +98,11 @@ class AntigravityRecoveryTests(unittest.TestCase):
             data = json.loads(path.read_text())
             request = data["plan"]["spec"]["hosts"][0]["request"]
             if mutation == "missing":
-                request.pop("antigravity_policy")
+                request.pop("launch_policy")
             elif mutation == "tampered":
-                request["antigravity_policy"]["policy"]["model"] = "different"
+                request["launch_policy"]["policy"]["model"] = "different"
             else:
-                request["antigravity_policy"] = base.antigravity_policy(request, revision=2)
+                request["launch_policy"] = base.launch_policy(request, revision=2)
             path.write_bytes(fleet.encoded(data))
             before = self.snapshot()
             peer = FixtureTransport()
@@ -222,6 +222,31 @@ class RecoveryTests(unittest.TestCase):
         self.assertNotIn(("worker-1", "launch"), peer.calls)
         self.assertNotIn(("worker-2", "launch"), peer.calls)
 
+    def test_claude_and_codex_pending_policy_drift_never_launches(self):
+        for provider in ("claude", "codex"):
+            with self.subTest(provider=provider):
+                self.setUp()
+                for selected in self.spec["hosts"]:
+                    selected["request"]["agents"][0]["agent_type"] = provider
+                self.plan = fleet.build_plan(self.spec, b"reviewed host keys\n", b"private key\n", self.state, 360)
+                self.bound = base.bound_plan(self.plan)
+                self.approval = fleet.digest(fleet.encoded(self.bound))
+                self.lose_first_response()
+                intent = (self.state / "intent.json").read_bytes()
+                def changed(selected, mode, result):
+                    if mode == "preview":
+                        result["request"]["launch_policy"] = base.launch_policy(result["request"], revision=2)
+                        result["review_sha256"] = fleet.native_hash(result["request"])
+                    return result
+                peer = FixtureTransport(changed)
+                report, code = self.run_fleet("resume", peer)
+                self.assertEqual((code, report["status"]), (1, "blocked"))
+                self.assertEqual(peer.calls, [("worker-1", "reconcile"), ("worker-2", "preview")])
+                self.assertFalse(report["starts_agents"])
+                self.assertTrue((self.state / "worker-1.result.json").exists())
+                self.assertFalse((self.state / "worker-2.attempt.json").exists())
+                self.assertEqual(intent, (self.state / "intent.json").read_bytes())
+
     def test_second_uncertain_launch_stays_query_only_on_next_resume(self):
         self.lose_first_response()
         second = FixtureTransport(lambda h, m, r: (255, b"lost") if m == "launch" else r)
@@ -242,7 +267,7 @@ class RecoveryTests(unittest.TestCase):
         self.assertEqual(peer.calls, [])
 
     def test_empty_durable_intent_can_resume_but_reconcile_does_not_contact_untouched_hosts(self):
-        with fleet.new_state(self.plan):
+        with fleet.new_state(self.bound):
             pass
         peer = FixtureTransport()
         report, code = self.run_fleet("reconcile", peer)
@@ -349,7 +374,7 @@ class RecoveryTests(unittest.TestCase):
 
     def test_controller_sigkill_preserves_attempt_and_releases_lock_without_respawn(self):
         planfile = self.directory / "plan.json"
-        planfile.write_bytes(fleet.encoded(self.plan))
+        planfile.write_bytes(fleet.encoded(self.bound))
         marker = self.directory / "reached-remote-launch"
         source = f'''
 import importlib.util,json,time
@@ -395,6 +420,90 @@ fleet.execute(plan,'launch',fleet.digest(fleet.encoded(plan)),peer)
             self.assertIn("not allowed", result.stderr)
 
 
+class LegacyRecoveryTests(unittest.TestCase):
+    setUp = base.FleetTests.setUp
+    run_fleet = base.FleetTests.run_fleet
+
+    def legacy_journal(self, kind, *, attempted=True, completed=False):
+        """Write the exact historical journal format without modern launch APIs."""
+        self.spec = base.specification()
+        if kind != "unbound":
+            for index, selected in enumerate(self.spec["hosts"]):
+                if kind == "antigravity" or index == 1:
+                    selected["request"]["agents"][0]["agent_type"] = "antigravity"
+        self.plan = fleet.build_plan(self.spec, b"reviewed host keys\n", b"private key\n", self.state, 360)
+        self.bound = base.copy.deepcopy(self.plan)
+        for index, selected in enumerate(self.bound["spec"]["hosts"]):
+            request = selected["request"]
+            if kind == "mixed" and index == 0:
+                request["launch_policy"] = base.launch_policy(request)
+            elif kind != "unbound":
+                envelope = base.launch_policy(request)
+                for key in ("providers", "bindings", "binaries"):
+                    envelope["policy"].pop(key)
+                raw = json.dumps({"schema": fleet.AGENT_POLICY_SCHEMA, "policy": envelope["policy"]},
+                                 sort_keys=True, separators=(",", ":"), ensure_ascii=True,
+                                 allow_nan=False).encode("utf-8")
+                envelope["sha256"] = fleet.digest(raw)
+                envelope["config_path"] = "/home/ubuntu/.config/ntm/.acfs-swarm-" + envelope["sha256"] + ".toml"
+                request["antigravity_policy"] = envelope
+        self.approval = fleet.digest(fleet.encoded(self.bound))
+        self.state.mkdir(mode=0o700)
+        with fleet.directory_fd(self.state, private=True) as fd:
+            fleet.publish(fd, "intent.json", {"schema": fleet.STATE_SCHEMA, "plan": self.bound})
+            if attempted:
+                selected_hosts = self.bound["spec"]["hosts"] if completed else self.bound["spec"]["hosts"][:1]
+                for selected in selected_hosts:
+                    intent = fleet.host_intent(self.bound, selected)
+                    fleet.publish(fd, selected["id"] + ".attempt.json", intent)
+                    if completed:
+                        targets = base.native_response(selected, "reconcile")["targets"]
+                        fleet.publish(fd, selected["id"] + ".result.json", {**intent, "targets": targets})
+
+    def snapshot(self):
+        return {p.name: (p.read_bytes(), p.stat().st_mode, p.stat().st_mtime_ns) for p in self.state.iterdir()}
+
+    def test_legacy_journals_reconcile_original_attempts_without_policy_upgrade_or_writes(self):
+        for kind in ("unbound", "antigravity", "mixed"):
+            for completed in (False, True):
+                with self.subTest(kind=kind, completed=completed):
+                    self.setUp()
+                    self.legacy_journal(kind, completed=completed)
+                    before = self.snapshot()
+                    peer = FixtureTransport()
+                    report, code = self.run_fleet("reconcile", peer)
+                    self.assertEqual((code, report["status"]),
+                                     (0, "ready") if completed else (1, "partial"))
+                    self.assertEqual(peer.calls, [("worker-1", "reconcile")] +
+                                     ([("worker-2", "reconcile")] if completed else []))
+                    self.assertEqual(report["plan_sha256"], self.approval)
+                    self.assertEqual(report["hosts"][0]["status"], "ready")
+                    self.assertFalse(report["starts_agents"])
+                    self.assertFalse(fleet.NEW_LAUNCH_ATTEMPTED)
+                    self.assertEqual(before, self.snapshot())
+
+    def test_legacy_resume_never_admits_launches_or_publishes_recovered_results(self):
+        for kind in ("unbound", "antigravity", "mixed"):
+            for attempted, completed in ((False, False), (True, False), (True, True)):
+                with self.subTest(kind=kind, attempted=attempted, completed=completed):
+                    self.setUp()
+                    self.legacy_journal(kind, attempted=attempted, completed=completed)
+                    before = self.snapshot()
+                    peer = FixtureTransport()
+                    report, code = self.run_fleet("resume", peer)
+                    self.assertEqual((code, report["status"], report["code"]),
+                                     (1, "blocked", "legacy_agent_policy_reconcile_only"))
+                    expected = [] if not attempted else [("worker-1", "reconcile")]
+                    if completed:
+                        expected.append(("worker-2", "reconcile"))
+                    self.assertEqual(peer.calls, expected)
+                    if attempted:
+                        self.assertEqual(report["hosts"][0]["status"], "ready")
+                    self.assertFalse(report["starts_agents"])
+                    self.assertFalse(fleet.NEW_LAUNCH_ATTEMPTED)
+                    self.assertEqual(before, self.snapshot())
+
+
 class RemoteCommandTests(unittest.TestCase):
     def setUp(self):
         self.home = Path(tempfile.mkdtemp(prefix="acfs-remote-command-test-"))
@@ -419,6 +528,7 @@ class RemoteCommandTests(unittest.TestCase):
         selected = host()
         marker = self.home / "must-not-execute"
         selected["request"]["repo"] = "/data/quoted ' $(touch " + str(marker) + ")"
+        selected = base.bound_host(selected)
         command = fleet.ssh_argv(selected, "launch", self.known.fileno(), self.key.fileno())[-1]
         result = self.invoke(command)
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -429,7 +539,7 @@ class RemoteCommandTests(unittest.TestCase):
         self.assertEqual(json.loads(result.stdout), ["--reconcile", "--receipt", selected["request"]["receipt"]])
 
     def test_missing_or_symlinked_remote_launcher_never_falls_back(self):
-        command = fleet.ssh_argv(host(), "launch", self.known.fileno(), self.key.fileno())[-1]
+        command = fleet.ssh_argv(base.bound_host(host()), "launch", self.known.fileno(), self.key.fileno())[-1]
         saved = self.script.with_suffix(".saved")
         self.script.rename(saved)
         result = self.invoke(command)
@@ -442,7 +552,7 @@ class RemoteCommandTests(unittest.TestCase):
 
     @unittest.skipUnless(os.geteuid() == 0, "root refusal exercised only when the test runner is root")
     def test_remote_root_is_refused_before_the_installed_launcher_executes(self):
-        result = self.invoke(fleet.ssh_argv(host(), "launch", self.known.fileno(), self.key.fileno())[-1], {})
+        result = self.invoke(fleet.ssh_argv(base.bound_host(host()), "launch", self.known.fileno(), self.key.fileno())[-1], {})
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(result.stdout, "")
 

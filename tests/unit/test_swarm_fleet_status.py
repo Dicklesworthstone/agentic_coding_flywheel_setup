@@ -19,6 +19,8 @@ import time
 import unittest
 from unittest.mock import patch
 
+from test_swarm_fleet_launch import bound_plan
+
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[2]
 SPEC = importlib.util.spec_from_file_location("fleet_status", ROOT / "scripts/swarm-fleet-status.py")
@@ -40,8 +42,9 @@ class FleetFixture:
                     "session": f"wave-{name}", "profile": "balanced", "workload": "standard", "accept_warnings": False,
                     "agents": [{"agent_name": name + "Fox", "agent_type": "claude"},
                                {"agent_name": name + "Lake", "agent_type": "codex"}]}})
-        self.plan = fleet.build_plan({"schema": fleet.SPEC_SCHEMA, "hosts": self.hosts}, self.known,
-                                     self.key, self.launch_path, 360)
+        self.plan = bound_plan(fleet.build_plan({"schema": fleet.SPEC_SCHEMA, "hosts": self.hosts}, self.known,
+                                                self.key, self.launch_path, 360))
+        self.hosts = self.plan["spec"]["hosts"]
         if launch:
             report, code = fleet.execute(self.plan, "launch", fleet.digest(fleet.encoded(self.plan)), self.native)
             assert code == 0, report

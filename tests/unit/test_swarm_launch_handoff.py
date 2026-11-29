@@ -9,7 +9,7 @@ import subprocess
 import tempfile
 import unittest
 
-from test_swarm_launch import install_antigravity_policy
+from test_swarm_launch import install_launch_policy
 
 ROOT = Path(__file__).resolve().parents[2]
 LAUNCH = ROOT / "scripts/lib/swarm_launch.sh"
@@ -220,6 +220,7 @@ class HandoffTests(unittest.TestCase):
         for kind, name in (("plan","swarm_plan.sh"),("packet","swarm_packet.sh")):
             (self.lib / name).write_text('#!/bin/bash\nexec ' + shlex.quote(str(self.bin / kind)) + ' "$@"\n')
         self.env = dict(os.environ, PATH=str(self.bin)+os.pathsep+os.environ["PATH"], HANDOFF_ROOT=str(self.root))
+        self.config, self.state = install_launch_policy(self.root, self.lib, self.bin, self.env)
         self.receipt = self.root / "launch.json"
         self.output = self.root / "work bundle"
         self.scopes = self.root / "scopes.json"
@@ -230,7 +231,6 @@ class HandoffTests(unittest.TestCase):
                             "--agent","CodeSlot:codex","--agent","ReviewSlot:claude"]
 
     def antigravity(self):
-        self.config, self.state = install_antigravity_policy(self.root, self.lib, self.bin, self.env)
         self.launch_args = ["--repo", str(self.repo), "--session", "project", "--receipt", str(self.receipt),
                            "--agent", "NeonSlot:agy", "--agent", "CodeSlot:codex", "--agent", "ReviewSlot:claude"]
 

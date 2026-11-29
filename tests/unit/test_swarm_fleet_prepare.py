@@ -20,7 +20,7 @@ import tempfile
 import time
 import unittest
 
-from test_swarm_fleet_launch import antigravity_policy
+from test_swarm_fleet_launch import launch_policy
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts/swarm-fleet-prepare.py"
@@ -58,10 +58,9 @@ def sample(directory, count=2, *, guarded=False):
         beads.append({"id": "bd-task-" + str(i), "title": "Implement a feature", "status": "open", "issue_type": "task",
                       "description": "Private task: $(touch NEVER); preserve this as data", "labels": []})
     launch = fleet.build_plan({"schema": fleet.SPEC_SCHEMA, "hosts": hosts}, b"known", b"identity", directory / "launch", 360)
-    if guarded:
-        hosts = launch["spec"]["hosts"]
-        for selected in hosts:
-            selected["request"]["antigravity_policy"] = antigravity_policy(selected["request"])
+    hosts = launch["spec"]["hosts"]
+    for selected in hosts:
+        selected["request"]["launch_policy"] = launch_policy(selected["request"])
     Path(launch["state_directory"]).mkdir(mode=0o700)
     with fleet.directory_fd(launch["state_directory"], private=True) as fd:
         fleet.publish(fd, "intent.json", {"schema": fleet.STATE_SCHEMA, "plan": launch})
@@ -106,7 +105,7 @@ class AntigravityPreparationTests(unittest.TestCase):
         plan = self.plan()
         for selected, entry in zip(self.launch["spec"]["hosts"], plan["hosts"]):
             self.assertEqual(entry["host"], selected)
-            self.assertEqual(entry["host"]["request"]["antigravity_policy"], selected["request"]["antigravity_policy"])
+            self.assertEqual(entry["host"]["request"]["launch_policy"], selected["request"]["launch_policy"])
             self.assertEqual([(target["slot"], target["agent_type"]) for target in entry["targets"]],
                              [(1, "claude"), (2, "antigravity")])
             self.assertEqual(entry["assignments"]["assignments"][0]["slot"], 2)
@@ -115,7 +114,7 @@ class AntigravityPreparationTests(unittest.TestCase):
     def test_preparation_approval_changes_with_valid_rebound_host_policy(self):
         original = fleet.digest(fleet.encoded(self.plan()))
         selected = self.launch["spec"]["hosts"][0]
-        selected["request"]["antigravity_policy"] = antigravity_policy(selected["request"], revision=2)
+        selected["request"]["launch_policy"] = launch_policy(selected["request"], revision=2)
         self.assertNotEqual(original, fleet.digest(fleet.encoded(self.plan())))
 
 
@@ -400,7 +399,7 @@ for item in entry['assignments']['assignments']:
 write('batch.json',enc({'schema':'acfs.packet-delivery-batch.v1','deliveries':deliveries}))
 names={v['slot']:v['name'] for v in entry['identities']}
 handoff_request=dict(request)
-if (home/'legacy-handoff-hash').exists(): handoff_request.pop('antigravity_policy',None)
+if (home/'legacy-handoff-hash').exists(): handoff_request.pop('launch_policy',None)
 print(json.dumps({'schema':'acfs.packet-preparation.v1','status':'prepared','directory':str(out),'sends_prompt':False,
     'launch':{'receipt':request['receipt'],'session':request['session'],'request_sha256':sha(enc(handoff_request)),
         'identities_rechecked':True,'starts_agents':False,'work_dispatched':False,'agent_mail_registration_verified':False,
@@ -530,7 +529,7 @@ class AntigravityRemotePeerTests(unittest.TestCase):
         request = self.entry["host"]["request"]
         request["agents"][0]["agent_type"] = "antigravity"
         self.entry["targets"][0]["agent_type"] = "antigravity"
-        request["antigravity_policy"] = antigravity_policy(request)
+        request["launch_policy"] = launch_policy(request)
         write(self.home / "fixture.json", self.entry)
 
     def test_real_peer_prepares_guarded_slot_and_inspects_without_reloading_policy(self):
@@ -553,7 +552,7 @@ class AntigravityRemotePeerTests(unittest.TestCase):
         self.assertEqual(len((self.home / "calls.jsonl").read_text().splitlines()), len(calls))
 
     def test_remote_peer_refuses_unbound_guarded_request_before_native_tools(self):
-        self.entry["host"]["request"].pop("antigravity_policy")
+        self.entry["host"]["request"].pop("launch_policy")
         result = self.peer("check")
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse((self.home / "calls.jsonl").exists())

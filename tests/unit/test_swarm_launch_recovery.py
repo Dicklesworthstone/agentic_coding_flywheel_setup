@@ -195,6 +195,60 @@ class RecoveryTests(unittest.TestCase):
                 self.assertEqual((self.root / "commands.jsonl").read_text(), "")
                 self.assertFalse(self.result.exists())
 
+    def modern_policy(self, evidence=None):
+        if evidence is None:
+            providers = sorted({"agy" if agent["agent_type"] == "antigravity" else agent["agent_type"]
+                                for agent in self.request["agents"]})
+            # Receipt-only recovery never opens these synthetic historical
+            # bindings; real binding execution is covered by launch tests.
+            evidence = {"providers": providers, "mode": "safe",
+                        "bindings": {provider: {} for provider in providers},
+                        "binaries": {provider: {} for provider in providers}}
+        schema = "acfs.ntm-swarm-policy.v1"
+        digest = hashlib.sha256(json.dumps({"schema": schema, "policy": evidence},
+            sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode()).hexdigest()
+        self.request.pop("antigravity_policy", None)
+        self.request["launch_policy"] = {"schema": schema, "sha256": digest, "policy": evidence,
+            "config_path": str(self.root / (".acfs-swarm-" + digest + ".toml")), "preview_config_path": None}
+        self.save_intent()
+
+    def test_all_provider_receipt_recovers_without_live_configuration(self):
+        self.modern_policy()
+        before = self.intent.read_bytes()
+        report = self.adopt()
+        self.assertEqual(report["status"], "ready")
+        self.assertEqual(self.intent.read_bytes(), before)
+        self.assertEqual(json.loads(self.result.read_text())["request"], self.request)
+        self.assertFalse(Path(self.request["launch_policy"]["config_path"]).exists())
+
+    def test_modern_policy_requires_exact_provider_coverage_before_observation(self):
+        self.modern_policy()
+        valid = json.dumps(self.request["launch_policy"]["policy"])
+        for mutation in ("missing-provider", "extra-provider", "duplicate-provider", "unsorted-providers",
+                         "missing-binding", "extra-binary", "invalid-mode"):
+            with self.subTest(mutation=mutation):
+                evidence = json.loads(valid)
+                if mutation == "missing-provider":
+                    evidence["providers"] = ["claude"]
+                elif mutation == "extra-provider":
+                    evidence["providers"] = ["agy", "claude", "codex"]
+                elif mutation == "duplicate-provider":
+                    evidence["providers"] = ["claude", "codex", "codex"]
+                elif mutation == "unsorted-providers":
+                    evidence["providers"].reverse()
+                elif mutation == "missing-binding":
+                    evidence["bindings"].pop("claude")
+                elif mutation == "extra-binary":
+                    evidence["binaries"]["agy"] = {}
+                else:
+                    evidence["mode"] = "unknown"
+                # Recompute a valid digest: rejection must enforce coverage,
+                # not merely notice a stale checksum.
+                self.modern_policy(evidence)
+                self.invoke(code=2)
+                self.assertEqual((self.root / "commands.jsonl").read_text(), "")
+                self.assertFalse(self.result.exists())
+
     def test_pane_output_order_does_not_change_approval(self):
         review = self.preview()
         self.panes.reverse()

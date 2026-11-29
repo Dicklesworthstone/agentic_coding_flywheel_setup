@@ -142,22 +142,30 @@ def no_result(fd, name):
     raise RecoveryError("A result path already exists. Preserve it and use ordinary launch reconciliation; recovery will not replace it.")
 
 
-def validate_antigravity_policy(value):
+def validate_launch_policy(value, agents=None):
     # Recovery only checks saved evidence. It never reads or recreates the
     # NTM config snapshot, installation policy, model guard or executables.
     require(isinstance(value, dict) and set(value) == {
         "schema", "sha256", "config_path", "preview_config_path", "policy"}
         and value["schema"] == POLICY_SCHEMA and isinstance(value["policy"], dict)
         and isinstance(value["sha256"], str) and re.fullmatch(r"[0-9a-f]{64}", value["sha256"]),
-        "Invalid saved Antigravity launch policy.")
+        "Invalid saved agent launch policy.")
     config = clean_path(value["config_path"])
     if value["preview_config_path"] is not None:
         clean_path(value["preview_config_path"])
     require(config.name == ".acfs-swarm-" + value["sha256"] + ".toml",
-            "Antigravity configuration is not bound to its reviewed policy.")
+            "Agent configuration is not bound to its reviewed policy.")
     encoded = json.dumps({"schema": POLICY_SCHEMA, "policy": value["policy"]},
                          sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False).encode("utf-8")
-    require(digest(encoded) == value["sha256"], "Antigravity policy digest does not match its evidence.")
+    require(digest(encoded) == value["sha256"], "Agent policy digest does not match its evidence.")
+    if agents is not None:
+        providers = sorted({"agy" if agent["agent_type"] == "antigravity" else agent["agent_type"]
+                            for agent in agents})
+        policy = value["policy"]
+        require(policy.get("providers") == providers and policy.get("mode") in ("safe", "vibe")
+                and isinstance(policy.get("bindings"), dict) and sorted(policy["bindings"]) == providers
+                and isinstance(policy.get("binaries"), dict) and sorted(policy["binaries"]) == providers,
+                "Launch policy does not cover exactly the requested native providers.")
 
 
 def validate_request(intent, receipt):
@@ -165,8 +173,8 @@ def validate_request(intent, receipt):
             "A saved launch intent is required. Recovery never invents a launch request.")
     request = intent.get("request")
     fields = {"repo", "session", "agents", "receipt", "profile", "workload", "accept_warnings"}
-    require(isinstance(request, dict) and set(request) in (fields, fields | {"antigravity_policy"}),
-        "Invalid saved launch request.")
+    require(isinstance(request, dict) and set(request) in (
+        fields, fields | {"antigravity_policy"}, fields | {"launch_policy"}), "Invalid saved launch request.")
     require(request["receipt"] == str(receipt), "Intent belongs to a different receipt path.")
     directory(clean_path(request["repo"]))
     require(isinstance(request["session"], str)
@@ -182,11 +190,16 @@ def validate_request(intent, receipt):
                 and a["agent_type"] in AGENT_TYPES for a in agents)
             and len({a["agent_name"].lower() for a in agents}) == len(agents),
             "Invalid saved native-agent identities.")
-    has_antigravity = any(a["agent_type"] == "antigravity" for a in agents)
-    require(("antigravity_policy" in request) == has_antigravity,
-            "Saved Antigravity launch requires its reviewed policy evidence.")
-    if has_antigravity:
-        validate_antigravity_policy(request["antigravity_policy"])
+    if "launch_policy" in request:
+        validate_launch_policy(request["launch_policy"], agents)
+    else:
+        # Preserve old receipts as historical evidence only. Recovery observes
+        # existing panes; it never executes or upgrades their launch policy.
+        has_antigravity = any(a["agent_type"] == "antigravity" for a in agents)
+        require(("antigravity_policy" in request) == has_antigravity,
+                "Saved Antigravity launch requires its reviewed policy evidence.")
+        if has_antigravity:
+            validate_launch_policy(request["antigravity_policy"])
     return request
 
 

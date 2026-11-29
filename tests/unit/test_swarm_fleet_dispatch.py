@@ -11,6 +11,8 @@ import sys
 import tempfile
 import unittest
 
+from test_swarm_fleet_launch import bound_plan
+
 ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location("dispatch", ROOT / "scripts/swarm-fleet-dispatch.py")
 dispatch = importlib.util.module_from_spec(spec)
@@ -78,7 +80,9 @@ class DispatchTests(unittest.TestCase):
                        "agents": [{"agent_name": f"Agent{number}a", "agent_type": "claude"},
                                   {"agent_name": f"Agent{number}b", "agent_type": "codex"}]}
             hosts.append({"id": ident, "host": f"worker{number}.example.com", "user": "ubuntu", "port": 22, "request": request})
-        self.launch = fleet.build_plan({"schema": fleet.SPEC_SCHEMA, "hosts": hosts}, self.known, self.identity, self.launch_dir, 360)
+        self.launch = bound_plan(fleet.build_plan(
+            {"schema": fleet.SPEC_SCHEMA, "hosts": hosts}, self.known, self.identity, self.launch_dir, 360))
+        hosts = self.launch["spec"]["hosts"]
         self.targets = {}
         with fleet.new_state(self.launch) as fd:
             for index, host in enumerate(hosts):

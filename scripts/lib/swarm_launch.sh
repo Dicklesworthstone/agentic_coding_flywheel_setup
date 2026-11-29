@@ -155,38 +155,49 @@ def publish(fd, name, value):
     os.fsync(fd)
 
 
-def validate_antigravity_policy(value):
+def validate_launch_policy(value, agents=None):
     """Validate saved evidence without reopening mutable launch dependencies."""
     require(isinstance(value, dict) and set(value) == {
         "schema", "sha256", "config_path", "preview_config_path", "policy"}
         and value["schema"] == POLICY_SCHEMA and isinstance(value["policy"], dict)
         and isinstance(value["sha256"], str) and re.fullmatch(r"[0-9a-f]{64}", value["sha256"]),
-        "Invalid saved Antigravity launch policy.")
+        "Invalid saved agent launch policy.")
     for key in ("config_path", "preview_config_path"):
         path = value[key]
         require(key == "preview_config_path" and path is None or
                 isinstance(path, str) and os.path.isabs(path)
                 and os.path.abspath(path) == path and not any(ord(c) < 32 or ord(c) == 127 for c in path),
-                "Invalid Antigravity configuration path.")
+                "Invalid agent configuration path.")
     require(Path(value["config_path"]).name == ".acfs-swarm-" + value["sha256"] + ".toml",
-            "Antigravity configuration is not bound to its reviewed policy.")
+            "Agent configuration is not bound to its reviewed policy.")
     encoded = json.dumps({"schema": POLICY_SCHEMA, "policy": value["policy"]},
                          sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False).encode("utf-8")
     require(hashlib.sha256(encoded).hexdigest() == value["sha256"],
-            "Antigravity policy digest does not match its evidence.")
+            "Agent policy digest does not match its evidence.")
+    if agents is not None:
+        providers = sorted({"agy" if agent["agent_type"] == "antigravity" else agent["agent_type"]
+                            for agent in agents})
+        policy = value["policy"]
+        require(policy.get("providers") == providers and policy.get("mode") in ("safe", "vibe")
+                and isinstance(policy.get("bindings"), dict) and sorted(policy["bindings"]) == providers
+                and isinstance(policy.get("binaries"), dict) and sorted(policy["binaries"]) == providers,
+                "Launch policy does not cover exactly the requested native providers.")
     return value
 
 
-def antigravity_policy(operation, request, ntm, expected=None):
+def launch_policy(operation, request, ntm, expected=None):
     helper = RUNTIME.with_name("ntm_policy.py")
     require(helper.is_file() and not helper.is_symlink(), "The installed NTM policy helper is unavailable.")
     argv = [sys.executable, "-I", str(helper), operation, "--project", request["repo"], "--ntm-binary", ntm]
+    for provider in sorted({"agy" if agent["agent_type"] == "antigravity" else agent["agent_type"]
+                            for agent in request["agents"]}):
+        argv.extend(("--agent", provider))
     if expected is not None:
         argv.extend(("--expect-sha256", expected["sha256"]))
     code, data = run(argv, request["repo"], timeout=30)
-    require(code == 0, "Antigravity launch policy could not be verified; inspect acfs doctor and the selected NTM configuration.")
-    policy = validate_antigravity_policy(parse(data))
-    require(expected is None or policy == expected, "Antigravity launch policy changed; preview again.")
+    require(code == 0, "Agent launch policy could not be verified; inspect acfs doctor and the selected NTM configuration.")
+    policy = validate_launch_policy(parse(data), request["agents"])
+    require(expected is None or policy == expected, "Agent launch policy changed; preview again.")
     return policy
 
 
@@ -221,7 +232,7 @@ def admission(request):
 
 def spawn_argv(request, preview=False):
     counts = Counter(a["agent_type"] for a in request["agents"])
-    policy = request.get("antigravity_policy")
+    policy = request.get("launch_policy") or request.get("antigravity_policy")
     config = policy["preview_config_path" if preview else "config_path"] if policy else None
     return ["ntm", *(["--config", config] if config is not None else []),
             "--robot-spawn=" + request["session"], "--spawn-dir=" + request["repo"],
@@ -319,8 +330,8 @@ def saved_request(fd, receipt):
             "A private launch intent and complete result are required; launch will not be retried.")
     request = saved.get("request")
     fields = {"repo", "session", "agents", "receipt", "profile", "workload", "accept_warnings"}
-    require(isinstance(request, dict) and set(request) in (fields, fields | {"antigravity_policy"}),
-        "Invalid saved launch request.")
+    require(isinstance(request, dict) and set(request) in (
+        fields, fields | {"antigravity_policy"}, fields | {"launch_policy"}), "Invalid saved launch request.")
     require(isinstance(request["repo"], str) and os.path.isabs(request["repo"])
             and request["receipt"] == str(receipt)
             and isinstance(request["session"], str)
@@ -339,11 +350,16 @@ def saved_request(fd, receipt):
                     and a["agent_type"] in AGENT_TYPES for a in agents)
             and len({a["agent_name"].lower() for a in agents}) == len(agents),
             "Saved launch agent identities are invalid.")
-    has_antigravity = any(a["agent_type"] == "antigravity" for a in agents)
-    require(("antigravity_policy" in request) == has_antigravity,
-            "Saved Antigravity launch requires its reviewed policy evidence.")
-    if has_antigravity:
-        validate_antigravity_policy(request["antigravity_policy"])
+    if "launch_policy" in request:
+        validate_launch_policy(request["launch_policy"], agents)
+    else:
+        # Older receipts remain usable only to inspect an existing launch.
+        # They never enter the fresh-launch branch or gain invented evidence.
+        has_antigravity = any(a["agent_type"] == "antigravity" for a in agents)
+        require(("antigravity_policy" in request) == has_antigravity,
+                "Saved Antigravity launch requires its reviewed policy evidence.")
+        if has_antigravity:
+            validate_launch_policy(request["antigravity_policy"])
     return request
 
 
@@ -705,17 +721,17 @@ def main():
         saved = read_receipt(fd, receipt.name)
         if saved is not None:
             previous = saved_request(fd, receipt)
-            require({key: value for key, value in previous.items() if key != "antigravity_policy"} == request,
+            require({key: value for key, value in previous.items() if key not in ("antigravity_policy", "launch_policy")} == request,
                     "Receipt belongs to another launch; it was not changed.")
             # The recorded policy is evidence, never authority to refresh or
             # relaunch. Reconciliation must work after config/helper removal.
             request = previous
-        elif any(a["agent_type"] == "antigravity" for a in agents):
-            request["antigravity_policy"] = antigravity_policy("swarm-plan", request, binary("ntm"))
+        else:
+            request["launch_policy"] = launch_policy("swarm-plan", request, binary("ntm"))
         review_hash = hashlib.sha256(encode({"schema": SCHEMA, "request": request})).hexdigest()
         require(args.expect_sha256 is None or args.expect_sha256 == review_hash, "Launch request changed; preview again.")
         require(not args.launch or args.expect_sha256 == review_hash, "Preview first and supply --expect-sha256 with --launch.")
-        policy = request.get("antigravity_policy")
+        policy = request.get("launch_policy")
         report = {"schema": SCHEMA, "status": "preview", "request": request, "review_sha256": review_hash,
                   "starts_agents": False, "work_dispatched": False, "authentication_verified": False,
                   "agent_mail_registered": False,
@@ -736,7 +752,7 @@ def main():
             ntm = binary("ntm")
             binary("tmux")
             if policy and args.launch:
-                antigravity_policy("swarm-materialize", request, ntm, policy)
+                launch_policy("swarm-materialize", request, ntm, policy)
             preview_argv = argv if args.launch else spawn_argv(request, preview=True)
             code, data = run([ntm, *preview_argv[1:], "--dry-run"], repo, timeout=90)
             require(code == 0, "NTM launch preview failed; no launch receipt was created.")
@@ -755,7 +771,7 @@ def main():
                 report["launch_command"] = shlex.join([*command, "--expect-sha256", review_hash, "--launch"])
             else:
                 if policy:
-                    antigravity_policy("swarm-verify", request, ntm, policy)
+                    launch_policy("swarm-verify", request, ntm, policy)
                 # Durable create-only intent precedes the FIRST lifecycle mutation.
                 # A lost response, interruption or malformed result never permits retrying spawn.
                 publish(fd, receipt.name, {"schema": SCHEMA, "request": request})
