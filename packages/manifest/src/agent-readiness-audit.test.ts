@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { chownSync, chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chownSync, chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir, userInfo } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -276,12 +276,15 @@ function runAuditCli(
   fixture: ReturnType<typeof createCliFixture>,
   args: string[],
   env: Record<string, string | undefined> = {},
+  timeoutMs?: number,
 ) {
   return spawnSync(
     process.execPath,
     [AUDIT_SCRIPT, ...args, "--home", fixture.home, "--path", fixture.bin],
     {
       encoding: "utf8",
+      timeout: timeoutMs,
+      killSignal: "SIGKILL",
       env: {
         HOME: fixture.home,
         PATH: fixture.bin,
@@ -351,6 +354,125 @@ describe("agent readiness audit", () => {
     expect(humanRun.stdout).not.toContain(fixture.secret);
     expect(humanRun.stdout).not.toContain(envSecret);
     expect(fixture.root).toContain("acfs-agent-readiness-");
+  });
+
+  for (const [name, relativePath, toolId, component] of [
+    ["auth", ".claude/.credentials.json", "claude", "auth"],
+    ["config", ".claude/settings.json", "claude", "config"],
+    ["CAAM profile", ".local/share/caam/profiles/claude/work/profile.json", "caam", "profiles"],
+  ] as const) {
+    const fifoTest = process.platform === "win32" ? test.skip : test;
+    fifoTest("rejects a FIFO " + name + " file without waiting for a writer", () => {
+      const fixture = createCliFixture();
+      const path = join(fixture.home, relativePath);
+      if (existsSync(path)) renameSync(path, path + ".regular");
+      const fifo = spawnSync("/usr/bin/mkfifo", [path], { encoding: "utf8" });
+      expect(fifo.status).toBe(0);
+      // An external deadline makes a regression fail instead of hanging the
+      // suite. --no-version must also finish: this is file inspection only.
+      const result = runAuditCli(fixture, ["--json", "--no-version"], {}, 3000);
+      expect(result.error).toBeUndefined();
+      expect(result.signal).toBeNull();
+      const tool = parseCliJsonReport(result.stdout).tools.find((item) => item.id === toolId);
+      const probe = component === "profiles" ? tool?.caam?.profiles : tool?.[component];
+      expect(probe?.status).toBe("unknown");
+      expect(probe?.detail).toContain("expected a regular file");
+      expect(result.stdout).not.toContain(fixture.secret);
+      expect(statSync(path).isFIFO()).toBe(true);
+    });
+  }
+
+  test("accepts a complete config at the byte limit and refuses one byte more", () => {
+    const fixture = createCliFixture();
+    const path = join(fixture.home, ".claude.json");
+    const limit = 4 * 1024 * 1024;
+    const json = JSON.stringify({ privateSessionValue: fixture.secret });
+    const atLimit = json + " ".repeat(limit - Buffer.byteLength(json));
+    writeRealFile(path, atLimit);
+    const accepted = runAuditCli(fixture, ["--json", "--no-version"], {}, 3000);
+    expect(accepted.error).toBeUndefined();
+    expect(parseCliJsonReport(accepted.stdout).tools.find((tool) => tool.id === "claude")?.config?.status).toBe("pass");
+    expect(accepted.stdout).not.toContain(fixture.secret);
+
+    writeFileSync(path, atLimit + " ");
+    const refused = runAuditCli(fixture, ["--json", "--no-version"], {}, 3000);
+    expect(refused.error).toBeUndefined();
+    const config = parseCliJsonReport(refused.stdout).tools.find((tool) => tool.id === "claude")?.config;
+    expect(config?.status).toBe("unknown");
+    expect(config?.detail).toContain("4194304-byte readiness limit");
+    expect(refused.stdout).not.toContain(fixture.secret);
+    expect(statSync(path).size).toBe(limit + 1);
+  }, 10000);
+
+  test("preserves ordinary symlinked credentials and settings without revealing their values", () => {
+    const fixture = createCliFixture();
+    const credentials = join(fixture.home, ".claude/.credentials.json");
+    const shared = join(fixture.home, "shared-credentials.json");
+    renameSync(credentials, shared);
+    symlinkSync(shared, credentials);
+    const settings = join(fixture.home, ".claude/settings.json");
+    const sharedSettings = join(fixture.home, "shared-settings.json");
+    writeRealFile(sharedSettings, JSON.stringify({ privateSetting: fixture.secret }));
+    symlinkSync(sharedSettings, settings);
+    const before = readFileSync(shared, "utf8");
+    const result = runAuditCli(fixture, ["--json", "--no-version"], {}, 3000);
+    expect(result.error).toBeUndefined();
+    const claude = parseCliJsonReport(result.stdout).tools.find((tool) => tool.id === "claude");
+    expect(claude?.auth?.status).toBe("pass");
+    expect(claude?.config?.status).toBe("pass");
+    expect(readFileSync(shared, "utf8")).toBe(before);
+    expect(result.stdout).not.toContain(fixture.secret);
+  });
+
+  test("refuses directories as config files without including raw filesystem errors", () => {
+    const fixture = createCliFixture();
+    mkdirSync(join(fixture.home, ".claude/settings.json"));
+    const result = runAuditCli(fixture, ["--json", "--no-version"], {}, 3000);
+    expect(result.error).toBeUndefined();
+    const config = parseCliJsonReport(result.stdout).tools.find((tool) => tool.id === "claude")?.config;
+    expect(config?.status).toBe("unknown");
+    expect(config?.detail).toContain("expected a regular file");
+    expect(config?.detail).not.toContain(fixture.home);
+    expect(result.stdout).not.toContain(fixture.secret);
+  });
+
+  (process.platform === "win32" ? test.skip : test)("refuses a symlink to a device instead of interpreting its bytes as config", () => {
+    const fixture = createCliFixture();
+    symlinkSync("/dev/null", join(fixture.home, ".claude/settings.json"));
+    const result = runAuditCli(fixture, ["--json", "--no-version"], {}, 3000);
+    expect(result.error).toBeUndefined();
+    const config = parseCliJsonReport(result.stdout).tools.find((tool) => tool.id === "claude")?.config;
+    expect(config?.status).toBe("unknown");
+    expect(config?.detail).toContain("expected a regular file");
+  });
+
+  test("launcher capability inspection reads a bounded prefix of a large regular file", () => {
+    const fixture = createCliFixture();
+    const launcher = join(fixture.home, ".local/bin/agy-locked");
+    const header = "#!/bin/sh\nPRINT_MODEL_CONFIG_FLAG='--acfs-print-config'\n";
+    writeRealFile(launcher, header + "#".repeat(4 * 1024 * 1024), true);
+    const settings = antigravitySettings({ effort: "high" });
+    writeRealFile(join(fixture.home, ".gemini/antigravity-cli/settings.json"), JSON.stringify(settings));
+    const calls: string[] = [];
+    const report = buildAgentReadinessReport({
+      home: fixture.home,
+      env: {},
+      pathEntries: [fixture.bin],
+      collectVersions: false,
+      commandRunner: {
+        run(path, args) {
+          calls.push(path);
+          expect(path).toBe(launcher);
+          expect(args).toEqual(["--acfs-print-config"]);
+          return { status: 0, stderr: "", stdout: JSON.stringify({
+            model: settings.model, effort: "high", allowCallerModel: false,
+            settingsByMode: { vibe: settings },
+          }) };
+        },
+      },
+    });
+    expect(report.tools.find((tool) => tool.id === "agy")?.config?.status).toBe("pass");
+    expect(calls).toEqual([launcher]);
   });
 
   test("warns when a CLI is present but auth is missing", () => {

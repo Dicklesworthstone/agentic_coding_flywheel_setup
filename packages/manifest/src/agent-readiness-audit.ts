@@ -5,7 +5,7 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { accessSync, closeSync, constants, lstatSync, openSync, readdirSync, readFileSync, readSync, statSync } from "node:fs";
+import { accessSync, closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readSync, statSync } from "node:fs";
 import { userInfo } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -196,6 +196,44 @@ const READINESS_MODULES = {
 } as const;
 
 const LEGACY_POLICY: InstallationPolicy = { mode: "vibe", checkpoint: false };
+const MAX_READINESS_FILE_BYTES = 4 * 1024 * 1024;
+const MAX_LAUNCHER_HEADER_BYTES = 4096;
+
+class UnsafeReadinessFile extends Error {}
+
+/** Read one bounded snapshot without opening a FIFO/device as a blocking stream. */
+function readBoundedRegularFile(path: string, limit: number, complete: boolean): string {
+  // Shared profiles may use ordinary symlinks. Validate the opened descriptor,
+  // rather than trusting a separate path stat that can race a replacement.
+  const fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK);
+  try {
+    const before = fstatSync(fd);
+    if (!before.isFile()) throw new UnsafeReadinessFile("expected a regular file");
+    if (complete && before.size > limit) {
+      throw new UnsafeReadinessFile(`file exceeds the ${limit}-byte readiness limit`);
+    }
+    // One extra byte detects growth without an unbounded read or allocation.
+    // Launcher inspection intentionally reads only a prefix of large files.
+    const bytes = Buffer.alloc(Math.min(before.size, limit) + (complete ? 1 : 0));
+    let count = 0;
+    while (count < bytes.length) {
+      const read = readSync(fd, bytes, count, bytes.length - count, count);
+      if (read === 0) break;
+      count += read;
+    }
+    if (complete && count > limit) {
+      throw new UnsafeReadinessFile(`file exceeds the ${limit}-byte readiness limit`);
+    }
+    const after = fstatSync(fd);
+    if (before.size !== after.size || before.mtimeMs !== after.mtimeMs || before.ctimeMs !== after.ctimeMs
+        || (complete && count !== after.size)) {
+      throw new UnsafeReadinessFile("file changed during inspection; retry the readiness audit");
+    }
+    return bytes.toString("utf8", 0, count);
+  } finally {
+    closeSync(fd);
+  }
+}
 
 function directoryEntryKind(entry: {
   isDirectory(): boolean;
@@ -300,23 +338,17 @@ class NodeReadinessFileSystem implements AgentReadinessFileSystem {
   readLauncherHeader(path: string): string {
     // The private capability declarations are in the launcher's header. The
     // path may instead be a large native binary or an unrelated wrapper.
-    const fd = openSync(path, "r");
-    try {
-      const bytes = Buffer.alloc(4096);
-      const count = readSync(fd, bytes, 0, bytes.length, 0);
-      return bytes.toString("utf8", 0, count);
-    } finally {
-      closeSync(fd);
-    }
+    return readBoundedRegularFile(path, MAX_LAUNCHER_HEADER_BYTES, false);
   }
 
   readFile(path: string): ReadFileResult {
     try {
-      return { kind: "ok", content: readFileSync(path, "utf8") };
+      return { kind: "ok", content: readBoundedRegularFile(path, MAX_READINESS_FILE_BYTES, true) };
     } catch (error) {
       return errorCode(error) === "ENOENT"
         ? { kind: "missing" }
-        : { kind: "unreadable", detail: errorMessage(error) };
+        : { kind: "unreadable", detail: error instanceof UnsafeReadinessFile
+          ? error.message : "file could not be read safely" };
     }
   }
 
