@@ -7961,6 +7961,7 @@ ensure_base_deps() {
 
         log_detail "dry-run: would run: ${sudo_prefix}apt-get -o DPkg::Lock::Timeout=120 update -y"
         log_detail "dry-run: would install: curl git ca-certificates unzip tar xz-utils jq python3 build-essential sudo gnupg libssl-dev pkg-config"
+        log_detail "dry-run: would install python3-tomli only if isolated system Python cannot parse TOML"
         return 0
     fi
 
@@ -7984,6 +7985,7 @@ ensure_base_deps() {
 
     log_detail "Installing base packages"
     try_step "Installing base packages" "${sudo_cmd[@]}" "$apt_get_bin" -o DPkg::Lock::Timeout=120 install -y curl git ca-certificates unzip tar xz-utils jq python3 build-essential sudo gnupg libssl-dev pkg-config || return 1
+    try_step "Installing the system Python TOML parser" acfs_ensure_system_toml_parser || return 1
 }
 
 # ============================================================

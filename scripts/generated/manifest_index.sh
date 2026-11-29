@@ -6,7 +6,7 @@
 # ============================================================
 # Data-only manifest index. Safe to source.
 
-ACFS_MANIFEST_SHA256="2bb01e0dbb760e2b1e14666b77d9fdcafdac6eb5ce00f007e67e513313ce6242"
+ACFS_MANIFEST_SHA256="e96e7802a38b17fde83c3225d1f10f6e88c917a5bdd3363666539c30263baefd"
 
 ACFS_MODULES_IN_ORDER=(
   "base.system"
@@ -726,7 +726,7 @@ declare -gA ACFS_MODULE_DESC=(
 )
 
 declare -gA ACFS_MODULE_INSTALLED_CHECK=(
-  ['base.system']='command -v curl && command -v git && command -v jq && test -x /usr/bin/python3'
+  ['base.system']='command -v curl && command -v git && command -v jq && /usr/bin/python3 -I -c '\''import importlib.util; parser = __import__("tomllib" if importlib.util.find_spec("tomllib") else "tomli"); assert parser.loads("acfs = true")["acfs"] is True'\'''
   ['base.filesystem']='test -d /data/projects && test -d ~/.acfs'
   ['shell.zsh']='command -v zsh'
   ['shell.login']='source "${ACFS_LIB_DIR:-$HOME/.acfs/scripts/lib}/user.sh" &&
@@ -1062,7 +1062,7 @@ declare -gA ACFS_MODULE_INSTALLED_CHECK_RUN_AS=(
 )
 
 declare -gA ACFS_MODULE_VERIFY_COUNT=(
-  ['base.system']="5"
+  ['base.system']="6"
   ['users.ubuntu']="3"
   ['base.filesystem']="2"
   ['shell.zsh']="1"
@@ -1148,6 +1148,7 @@ declare -gA ACFS_MODULE_VERIFY_COMMAND=(
   ['base.system.2']='jq --version'
   ['base.system.3']='gpg --version'
   ['base.system.4']='/usr/bin/python3 --version'
+  ['base.system.5']='/usr/bin/python3 -I -c '\''import importlib.util; parser = __import__("tomllib" if importlib.util.find_spec("tomllib") else "tomli"); assert parser.loads("acfs = true")["acfs"] is True'\'''
   ['users.ubuntu.0']='id "${TARGET_USER:-ubuntu}"'
   ['users.ubuntu.1']='[[ "${MODE:-vibe}" != "vibe" ]] || runuser -u "${TARGET_USER:-ubuntu}" -- sudo -n true'
   ['users.ubuntu.2']='# A completed vibe installation must re-enter user setup when safe

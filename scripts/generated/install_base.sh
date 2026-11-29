@@ -409,6 +409,20 @@ INSTALL_BASE_SYSTEM
             return 1
         fi
     fi
+    if [[ "${DRY_RUN:-false}" = "true" ]]; then
+        log_info "dry-run: install: source \"\${ACFS_LIB_DIR:?}/install_helpers.sh\" (root)"
+    else
+        if ! run_as_root_shell <<'INSTALL_BASE_SYSTEM'
+# Python 3.10 on Ubuntu 22.04 needs the distribution TOML parser.
+# Newer Python versions already provide tomllib.
+source "${ACFS_LIB_DIR:?}/install_helpers.sh"
+acfs_ensure_system_toml_parser
+INSTALL_BASE_SYSTEM
+        then
+            log_error "base.system: install command failed: source \"\${ACFS_LIB_DIR:?}/install_helpers.sh\""
+            return 1
+        fi
+    fi
 
     # Verify
     if [[ "${DRY_RUN:-false}" = "true" ]]; then
@@ -463,6 +477,17 @@ INSTALL_BASE_SYSTEM
 INSTALL_BASE_SYSTEM
         then
             log_error "base.system: verify failed: /usr/bin/python3 --version"
+            return 1
+        fi
+    fi
+    if [[ "${DRY_RUN:-false}" = "true" ]]; then
+        log_info "dry-run: verify: /usr/bin/python3 -I -c 'import importlib.util; parser = __import__(\"tomllib\" if importlib.util.find_spec(\"tomllib\") else \"tomli\"); assert parser.loads(\"acfs = true\")[\"acfs\"] is True' (root)"
+    else
+        if ! acfs_run_verification_heredoc root <<'INSTALL_BASE_SYSTEM'
+/usr/bin/python3 -I -c 'import importlib.util; parser = __import__("tomllib" if importlib.util.find_spec("tomllib") else "tomli"); assert parser.loads("acfs = true")["acfs"] is True'
+INSTALL_BASE_SYSTEM
+        then
+            log_error "base.system: verify failed: /usr/bin/python3 -I -c 'import importlib.util; parser = __import__(\"tomllib\" if importlib.util.find_spec(\"tomllib\") else \"tomli\"); assert parser.loads(\"acfs = true\")[\"acfs\"] is True'"
             return 1
         fi
     fi

@@ -1366,6 +1366,70 @@ describe("Generated verified installer args", () => {
   });
 });
 
+describe("System Python TOML dependency", () => {
+  const parsed = parseManifestFile(MANIFEST_PATH);
+  if (!parsed.success || !parsed.data) throw new Error("Unable to parse base dependency manifest");
+  const base = parsed.data.modules.find((module) => module.id === "base.system")!;
+
+  function runCheck(command: string, missingParser: boolean) {
+    // Exercise the exact manifest predicate with real isolated Python. Only
+    // TOML import availability is changed, modeling a bare Python 3.10 host.
+    const unavailableImports = [
+      "import builtins, importlib.util",
+      "real_import = builtins.__import__",
+      "real_spec = importlib.util.find_spec",
+      "def unavailable_import(name, *args, **kwargs):",
+      "    if name == 'tomli': raise ModuleNotFoundError('fixture: parser unavailable')",
+      "    return real_import(name, *args, **kwargs)",
+      "builtins.__import__ = unavailable_import",
+      "importlib.util.find_spec = lambda name, *a, **k: None if name == 'tomllib' else real_spec(name, *a, **k)",
+    ].join("\n");
+    const interpreter = String.raw`
+function /usr/bin/python3 {
+    if [[ "$FIXTURE_MISSING_PARSER" == true && $# == 3 && "$1" == -I && "$2" == -c ]]; then
+        command /usr/bin/python3 -I -c "$FIXTURE_IMPORT_FILTER"$'\n'"$3"
+    else
+        command /usr/bin/python3 "$@"
+    fi
+}
+`;
+    return spawnSync("/bin/bash", ["--noprofile", "--norc", "-euo", "pipefail", "-c", interpreter + command], {
+      encoding: "utf8",
+      timeout: 10000,
+      env: { ...process.env, FIXTURE_MISSING_PARSER: String(missingParser),
+        FIXTURE_IMPORT_FILTER: unavailableImports },
+    });
+  }
+
+  test("installed_check refuses Python without a usable system TOML parser", () => {
+    const check = base.installed_check!.command;
+    const available = runCheck(check, false);
+    expect(available.status).toBe(0);
+    const absent = runCheck(check, true);
+    expect(absent.status).not.toBe(0);
+  });
+
+  test("required verification rejects missing TOML even after package success", () => {
+    const check = base.verify.find((command) => command.includes("tomllib"));
+    expect(check).toBeDefined();
+    if (!check) throw new Error("The base module must verify isolated system TOML parsing");
+    expect(runCheck(check, false).status).toBe(0);
+    expect(runCheck(check, true).status).not.toBe(0);
+  });
+
+  test("the generated base installer invokes parser repair after installing Python", () => {
+    const generated = generateCategoryScript(parsed.data!, "base");
+    const packageAt = generated.indexOf("\napt-get -o DPkg::Lock::Timeout=120 install -y ");
+    const repairAt = generated.indexOf("\nacfs_ensure_system_toml_parser\n");
+    expect(packageAt).toBeGreaterThan(0);
+    expect(repairAt).toBeGreaterThan(packageAt);
+    expect(generated.slice(packageAt, repairAt)).toContain("python3");
+    expect(generated.slice(packageAt, repairAt)).toContain(
+      'source "${ACFS_LIB_DIR:?}/install_helpers.sh"',
+    );
+  });
+});
+
 describe("Generated filesystem script hardening", () => {
   let filesystemContent: string;
 

@@ -24,7 +24,9 @@ modules:
     tags: [critical]
     installed_check:
       run_as: current
-      command: "command -v curl && command -v git && command -v jq && test -x /usr/bin/python3"
+      command: >-
+        command -v curl && command -v git && command -v jq &&
+        /usr/bin/python3 -I -c 'import importlib.util; parser = __import__("tomllib" if importlib.util.find_spec("tomllib") else "tomli"); assert parser.loads("acfs = true")["acfs"] is True'
     # apt is the only install path: refuse non-apt systems before any change (#477).
     pre_install_check:
       run_as: current
@@ -33,12 +35,18 @@ modules:
     install:
       - apt-get -o DPkg::Lock::Timeout=120 update -y
       - apt-get -o DPkg::Lock::Timeout=120 install -y curl git ca-certificates unzip tar xz-utils jq python3 build-essential gnupg lsb-release
+      - |
+          # Python 3.10 on Ubuntu 22.04 needs the distribution TOML parser.
+          # Newer Python versions already provide tomllib.
+          source "${ACFS_LIB_DIR:?}/install_helpers.sh"
+          acfs_ensure_system_toml_parser
     verify:
       - curl --version
       - git --version
       - jq --version
       - gpg --version
       - /usr/bin/python3 --version
+      - /usr/bin/python3 -I -c 'import importlib.util; parser = __import__("tomllib" if importlib.util.find_spec("tomllib") else "tomli"); assert parser.loads("acfs = true")["acfs"] is True'
 
   # ============================================================
   # PHASE 2: User normalization (ORCHESTRATION-ONLY)

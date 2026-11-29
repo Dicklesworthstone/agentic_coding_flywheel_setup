@@ -21,6 +21,7 @@ import shlex
 import shutil
 import signal
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -1814,6 +1815,143 @@ _ACFS_SIGNAL_RECEIVED=TERM
                 self.assert_unchanged(folder)
 
 
+
+class SystemTomlDependencyTests(unittest.TestCase):
+    """Exercise parser detection and package repair without touching host apt.
+
+    The interpreter fixture runs the production Python predicate with the real
+    TOML parser but controls whether stdlib/system imports are available. Apt
+    only records argv and makes the parser available for the next real probe.
+    """
+
+    def run_bootstrap(self, *, availability="missing", install_status=0,
+                      repair=True, apt_available=True, operation="bootstrap"):
+        folder = Path(tempfile.mkdtemp(prefix="acfs-system-toml-"))
+        helpers = Path(os.environ.get(
+            "ACFS_INSTALL_HELPERS_TEST_SOURCE", ROOT / "scripts/lib/install_helpers.sh"))
+        script = r'''
+set -euo pipefail
+source "$FIXTURE_HELPERS"
+log_detail() { printf 'DETAIL:%s\n' "$*" >&2; }
+log_error() { printf 'ERROR:%s\n' "$*" >&2; }
+_acfs_system_binary_path() {
+    case "$1" in
+        python3) printf '/acfs-fixture/python3\n' ;;
+        apt-get) [[ "$FIXTURE_APT_AVAILABLE" == true ]] && printf '/acfs-fixture/apt-get\n' ;;
+        *) return 1 ;;
+    esac
+}
+# Absolute function names preserve the production root-runner's argv shape.
+# Host privilege elevation and apt are the only mutation boundaries replaced.
+_acfs_run_root_bin_command() { "$@"; }
+function /acfs-fixture/apt-get {
+    printf 'apt:%s\n' "$*" >> "$TEST_ROOT/events"
+    [[ "$FIXTURE_INSTALL_STATUS" == 0 ]] || return "$FIXTURE_INSTALL_STATUS"
+    [[ "$FIXTURE_REPAIR" != true ]] || : > "$TEST_ROOT/parser-installed"
+}
+function /acfs-fixture/python3 {
+    printf 'probe:%s\n' "$1 $2" >> "$TEST_ROOT/events"
+    [[ $# == 3 && "$1" == -I && "$2" == -c ]] || return 93
+    command "$FIXTURE_REAL_PYTHON" -I - "$TEST_ROOT/parser-installed" "$3" <<'PY'
+import builtins
+import importlib.util
+import os
+from pathlib import Path
+import sys
+
+mode = os.environ["FIXTURE_AVAILABILITY"]
+available = mode == "tomli" or Path(sys.argv[1]).exists()
+real_import = builtins.__import__
+real_find = importlib.util.find_spec
+if mode != "stdlib":
+    parser = None
+    if available:
+        try:
+            import tomllib as parser
+        except ImportError:
+            import tomli as parser
+
+    def available_spec(name, *args, **kwargs):
+        if name == "tomllib":
+            return None
+        return real_find(name, *args, **kwargs)
+
+    def available_import(name, *args, **kwargs):
+        if name == "tomli":
+            if parser is None:
+                raise ModuleNotFoundError("fixture: system TOML parser absent")
+            return parser
+        return real_import(name, *args, **kwargs)
+
+    importlib.util.find_spec = available_spec
+    builtins.__import__ = available_import
+exec(sys.argv[2], {"__name__": "__main__"})
+PY
+}
+case "$FIXTURE_OPERATION" in
+    probe) acfs_system_python_toml_ready ;;
+    bootstrap) acfs_ensure_system_toml_parser ;;
+    *) exit 94 ;;
+esac
+'''
+        environment = clean_environment(folder)
+        environment.update({
+            "FIXTURE_HELPERS": str(helpers),
+            "FIXTURE_REAL_PYTHON": sys.executable,
+            "FIXTURE_AVAILABILITY": availability,
+            "FIXTURE_INSTALL_STATUS": str(install_status),
+            "FIXTURE_APT_AVAILABLE": "true" if apt_available else "false",
+            "FIXTURE_REPAIR": "true" if repair else "false",
+            "FIXTURE_OPERATION": operation,
+            "TEST_ROOT": str(folder),
+        })
+        result = subprocess.run(["/bin/bash", "-c", script], env=environment,
+                                capture_output=True, text=True, timeout=20)
+        events_file = folder / "events"
+        events = events_file.read_text().splitlines() if events_file.exists() else []
+        return result, events
+
+    def test_missing_toml_parser_does_not_pass_the_live_probe(self):
+        result, events = self.run_bootstrap(operation="probe")
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(events, ["probe:-I -c"])
+
+    def test_existing_stdlib_or_system_parser_never_invokes_apt(self):
+        for availability in ("stdlib", "tomli"):
+            with self.subTest(availability=availability):
+                result, events = self.run_bootstrap(availability=availability)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual(events, ["probe:-I -c"])
+
+    def test_missing_parser_is_installed_and_functionally_rechecked(self):
+        result, events = self.run_bootstrap()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(events, [
+            "probe:-I -c",
+            "apt:-o DPkg::Lock::Timeout=120 install -y python3-tomli",
+            "probe:-I -c",
+        ])
+
+    def test_package_failure_is_fatal_and_explains_the_ubuntu_repository(self):
+        result, events = self.run_bootstrap(install_status=42)
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("official universe repository", result.stderr)
+        self.assertEqual(len([event for event in events if event.startswith("apt:")]), 1)
+        self.assertEqual(events.count("probe:-I -c"), 1)
+
+    def test_successful_package_exit_cannot_hide_a_broken_parser(self):
+        result, events = self.run_bootstrap(repair=False)
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("still cannot parse TOML", result.stderr)
+        self.assertEqual(events.count("probe:-I -c"), 2)
+
+    def test_missing_package_manager_fails_without_unrelated_commands(self):
+        result, events = self.run_bootstrap(apt_available=False)
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("python3-tomli", result.stderr)
+        self.assertEqual(events, ["probe:-I -c"])
+
+
 class BaseDependencySelectionTests(unittest.TestCase):
     """Authored base installers must honor the same scope as generated ones."""
 
@@ -1830,7 +1968,8 @@ class BaseDependencySelectionTests(unittest.TestCase):
     scope_event = ScopedInstallerResumeTests.scope_event
 
     def run_base_install(self, family, arguments=(), *, modules=None,
-                         alter="", packages_present=False, install_status=0):
+                         alter="", packages_present=False, install_status=0,
+                         toml_status=0):
         # Run the real main, checkpoint policy, selector and authored base
         # installer. Only host privileges, package queries and package writes
         # are replaced, so this never invokes the machine's package manager.
@@ -1849,6 +1988,10 @@ fixture_apt() {
     trace "mut:apt:$*"
     return "$FIXTURE_INSTALL_STATUS"
 }
+acfs_ensure_system_toml_parser() {
+    trace "mut:toml"
+    return "$FIXTURE_TOML_STATUS"
+}
 acfs_arch_pkg_install() {
     trace "mut:pacman:$*"
     return "$FIXTURE_INSTALL_STATUS"
@@ -1856,6 +1999,7 @@ acfs_arch_pkg_install() {
 '''
         execution += f"\nFIXTURE_PACKAGES_PRESENT={'true' if packages_present else 'false'}"
         execution += f"\nFIXTURE_INSTALL_STATUS={install_status}"
+        execution += f"\nFIXTURE_TOML_STATUS={toml_status}"
         return self.run_scoped(
             arguments, modules=modules, requested=(), alter=alter,
             options={"ACFS_DISTRO_FAMILY": family}, execution=execution)
@@ -1902,6 +2046,28 @@ acfs_arch_pkg_install() {
                 prefix = "mut:pacman:" if family == "arch" else "mut:apt:"
                 self.assertTrue(any(event.startswith(prefix) for event in events), events)
                 self.assertFalse(any(event.startswith("resolved:") for event in events), events)
+
+    def test_authored_ubuntu_base_installs_the_toml_dependency_before_continuing(self):
+        result, events, _ = self.run_base_install("ubuntu", ("--only", "lang.bun"))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(events.count("mut:toml"), 1, events)
+        package_steps = [index for index, event in enumerate(events)
+                         if event.startswith("mut:apt:") and "install -y" in event]
+        self.assertTrue(package_steps, events)
+        self.assertLess(package_steps[-1], events.index("mut:toml"))
+
+    def test_authored_ubuntu_base_cannot_continue_without_a_working_toml_parser(self):
+        result, events, _ = self.run_base_install(
+            "ubuntu", ("--only", "lang.bun"), toml_status=42)
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("mut:toml", events)
+        self.assertFalse(any(event.startswith("resolved:") for event in events), events)
+
+    def test_unselected_base_never_repairs_the_system_parser(self):
+        result, events, _ = self.run_base_install(
+            "ubuntu", ("--only", "lang.bun", "--no-deps"), toml_status=42)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn("mut:toml", events)
 
     def test_existing_arch_base_packages_do_not_trigger_an_upgrade(self):
         result, events, _ = self.run_base_install(

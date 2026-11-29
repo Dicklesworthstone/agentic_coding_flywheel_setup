@@ -1508,6 +1508,39 @@ _acfs_run_root_bin_command() {
     return 1
 }
 
+
+# NTM's launch-policy helper parses TOML with isolated system Python. A
+# user-site/pip environment must not make a bare system Python look ready.
+acfs_system_python_toml_ready() {
+    local python_bin=""
+    python_bin="$(_acfs_system_binary_path python3 2>/dev/null)" || return 1
+    "$python_bin" -I -c 'import importlib.util; parser = __import__("tomllib" if importlib.util.find_spec("tomllib") else "tomli"); assert parser.loads("acfs = true")["acfs"] is True'
+}
+
+# Run after base packages and the apt index are available. Supported Ubuntu
+# 22.04 uses Python 3.10, whose standard library does not include tomllib.
+# Keep modern hosts unchanged and install only the distribution-owned parser.
+acfs_ensure_system_toml_parser() {
+    if acfs_system_python_toml_ready >/dev/null 2>&1; then
+        return 0
+    fi
+
+    local apt_get_bin=""
+    apt_get_bin="$(_acfs_system_binary_path apt-get 2>/dev/null)" || {
+        log_error "System Python cannot parse TOML. Install the distribution's python3-tomli package (or use system Python 3.11+) before launching NTM."
+        return 1
+    }
+    log_detail "Installing the system Python TOML parser (python3-tomli)"
+    if ! _acfs_run_root_bin_command "$apt_get_bin" -o DPkg::Lock::Timeout=120 install -y python3-tomli; then
+        log_error "Unable to install python3-tomli. On Ubuntu 22.04, enable the official universe repository, refresh the apt index, and re-run ACFS."
+        return 1
+    fi
+    if ! acfs_system_python_toml_ready >/dev/null 2>&1; then
+        log_error "python3-tomli was installed, but isolated system Python still cannot parse TOML. Check the system Python installation before re-running ACFS."
+        return 1
+    fi
+}
+
 _acfs_primary_bin_tool_path() {
     local name="${1:-}"
     local tool_path=""
