@@ -2697,6 +2697,28 @@ arm_monitor_exit_handlers() {
 # scratch. Move such a clone back to the observed base (reset --keep refuses to
 # touch local modifications). A publication that consumed an external
 # authorization keeps its commit, approval and evidence for review.
+# master only mirrors main for old raw URLs, and agents are meant to push
+# main:master right after main. When one pushes main alone, master lags and every
+# run failed closed here until someone pushed master by hand (six runs on
+# 2026-11-27/28), so trusted pins went unpublished in the meantime. When master
+# is a strict ancestor of main, fast-forward it to main: the push is not forced,
+# so the remote rejects it if master moved meanwhile, and it publishes no commit
+# that main does not already serve. A master that is not an ancestor of main has
+# diverged; that still fails closed.
+sync_lagging_legacy_mirror() {
+    local lagging_master="$REMOTE_MASTER_HEAD" main_head="$REMOTE_MAIN_HEAD"
+    [[ "$(git --no-replace-objects rev-parse --verify --quiet "refs/remotes/origin/main^{commit}" 2>/dev/null || true)" == "$main_head" \
+        && "$(git --no-replace-objects rev-parse --verify --quiet "refs/remotes/origin/master^{commit}" 2>/dev/null || true)" == "$lagging_master" ]] \
+        || return 1
+    git --no-replace-objects merge-base --is-ancestor "$lagging_master" "$main_head" 2>&"$MONITOR_LOG_FD" || return 1
+    run_bounded 60 git -c core.hooksPath=/dev/null push --quiet origin \
+        "$main_head:refs/heads/master" >&"$MONITOR_LOG_FD" 2>&1 || return 1
+    read_remote_heads || return 1
+    [[ "$REMOTE_MAIN_HEAD" == "$main_head" && "$REMOTE_MASTER_HEAD" == "$main_head" ]] || return 1
+    run_bounded 60 git fetch --quiet origin main master 2>&"$MONITOR_LOG_FD" || return 1
+    log "fast-forwarded the lagging legacy mirror master from $lagging_master to main $main_head" || true
+}
+
 abandon_unaccepted_trusted_publication() {
     [[ "${committed:-false}" == "true" && "${authorization_consumed:-true}" == "false" ]] || return 0
     [[ "$REMOTE_MAIN_HEAD" != "$PUBLISH_HEAD" && "$REMOTE_MASTER_HEAD" != "$PUBLISH_HEAD" ]] || return 0
@@ -2853,8 +2875,10 @@ require_clean_tree \
 run_bounded 60 git fetch --quiet origin main master 2>&"$MONITOR_LOG_FD" \
     || fail_closed "fetch of main and legacy mirror failed"
 read_remote_heads || fail_closed "could not resolve exactly one remote main and mirror ref"
-[[ "$REMOTE_MAIN_HEAD" == "$REMOTE_MASTER_HEAD" ]] \
-    || fail_closed "remote main and legacy mirror differ before observation"
+if [[ "$REMOTE_MAIN_HEAD" != "$REMOTE_MASTER_HEAD" ]]; then
+    sync_lagging_legacy_mirror \
+        || fail_closed "remote main and legacy mirror differ before observation"
+fi
 if ! git -c core.hooksPath=/dev/null merge --ff-only --quiet \
     refs/remotes/origin/main 2>&"$MONITOR_LOG_FD"; then
     fail_closed "local main is not an exact fast-forward of origin/main"

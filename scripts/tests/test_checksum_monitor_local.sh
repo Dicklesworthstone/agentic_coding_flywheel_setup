@@ -2763,7 +2763,7 @@ RETAIN
         git repack -a -d -q
     ) || fail 'could not prepare clean integration base'
     integration_cases=(pending external-only approved review-unavailable approved-review-unavailable push-rejected push-ambiguous-accepted fetch-error
-        trusted-push-raced authorization-revoked-before-commit authorization-revoked-before-push evidence-changed-before-push evidence-changed-after-push
+        trusted-push-raced mirror-lagging mirror-diverged authorization-revoked-before-commit authorization-revoked-before-push evidence-changed-before-push evidence-changed-after-push
         subset-approved subset-review-unavailable subset-stale subset-malformed subset-push-rejected
         subset-grant-replaced-before-push subset-mode-changed-before-push subset-grant-replaced-before-consumption)
     if [[ -n "${ACFS_MONITOR_TEST_CASE:-}" ]]; then
@@ -2783,6 +2783,21 @@ RETAIN
             git -C "$case_root/repo" remote set-url origin git@github.com:Dicklesworthstone/agentic_coding_flywheel_setup.git
             git -C "$case_root/repo" config core.sshCommand "bash '$integration_root/transport.sh' '$case_root/remote.git'"
             git -C "$case_root/repo" config ssh.variant ssh
+            mirror_base="$(git --git-dir="$case_root/remote.git" rev-parse main)"
+            if [[ "$integration_case" == mirror-lagging || "$integration_case" == mirror-diverged ]]; then
+                mirror_commit="$(GIT_AUTHOR_NAME=Mirror GIT_AUTHOR_EMAIL=mirror@example.invalid \
+                    GIT_COMMITTER_NAME=Mirror GIT_COMMITTER_EMAIL=mirror@example.invalid \
+                    git --git-dir="$case_root/remote.git" commit-tree "main^{tree}" -p main -m "$integration_case")"
+                if [[ "$integration_case" == mirror-lagging ]]; then
+                    # Another agent pushed main without main:master.
+                    mirror_main="$mirror_commit"
+                    git --git-dir="$case_root/remote.git" update-ref refs/heads/main "$mirror_main" "$mirror_base"
+                else
+                    # master holds a commit main never had.
+                    mirror_master="$mirror_commit"
+                    git --git-dir="$case_root/remote.git" update-ref refs/heads/master "$mirror_master" "$mirror_base"
+                fi
+            fi
             export ACFS_MONITOR_REPO="$case_root/repo" ACFS_MONITOR_STATE="$case_root/state"
             HOME="$integration_root/home"
             export HOME
@@ -3046,6 +3061,15 @@ RETAIN
             bash "$case_root/state/runner.sh" > "$case_root/state/full-run.log" 2>&1 || monitor_exit=$?
             remote_main="$(git --git-dir="$case_root/remote.git" rev-parse main)"
             remote_master="$(git --git-dir="$case_root/remote.git" rev-parse master)"
+            if [[ "$integration_case" == mirror-diverged ]]; then
+                [[ "$monitor_exit" -ne 0 && "$remote_main" == "$mirror_base" && "$remote_master" == "$mirror_master" ]] \
+                    || fail 'a diverged legacy mirror was moved or did not fail closed'
+                grep -qF 'remote main and legacy mirror differ before observation' "$case_root/state/full-run.log" \
+                    || fail 'a diverged legacy mirror failed closed for a different reason'
+                [[ ! -e "$case_root/state/network-calls" ]] || fail 'a diverged legacy mirror still observed installers'
+                printf 'PASS: full publication state machine: %s\n' "$integration_case"
+                exit 0
+            fi
             [[ "$remote_main" == "$remote_master" ]] || fail "$integration_case published mixed refs"
             if [[ ! -f "$case_root/state/network-calls" ]]; then
                 tail -15 "$case_root/state/full-run.log" >&2
@@ -3270,6 +3294,13 @@ RETAIN
                         || fail "$integration_case accepted a dirty clone"
                     ;;
             esac
+            if [[ "$integration_case" == mirror-lagging ]]; then
+                grep -qF "fast-forwarded the lagging legacy mirror master from $mirror_base to main $mirror_main" \
+                    "$case_root/state/full-run.log" || fail 'a lagging legacy mirror was not fast-forwarded to main'
+                [[ "$(git --git-dir="$case_root/remote.git" rev-parse "$remote_main^")" == "$mirror_main" ]] \
+                    || fail 'the run after syncing the legacy mirror did not publish on top of main'
+                printf 'PASS: a lagging legacy mirror is fast-forwarded to main and the run publishes\n'
+            fi
             if [[ "$integration_case" == push-ambiguous-accepted ]]; then
                 [[ "$(wc -l < "$case_root/state/ambiguous-push")" == 1 ]] \
                     || fail 'ambiguous accepted publication repeated the atomic push'
