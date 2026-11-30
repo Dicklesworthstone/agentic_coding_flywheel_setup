@@ -775,6 +775,60 @@ describe("agent readiness audit", () => {
     expect(codexState?.detail).toContain("stale");
   });
 
+  test.each([
+    ["null", null],
+    ["array", []],
+    ["string", "CaamConfigSecret"],
+    ["number", 7],
+    ["boolean", false],
+  ] as const)("reports a %s CAAM config root as a structured failure", (_name, value) => {
+    const fixture = createCliFixture();
+    const path = join(fixture.home, ".config/caam/config.json");
+    const contents = JSON.stringify(value);
+    writeRealFile(path, contents);
+
+    const result = runAuditCli(fixture, ["--json", "--no-version"], {}, 3000);
+    expect(result.error).toBeUndefined();
+    expect(result.status).toBe(1);
+    const report = parseCliJsonReport(result.stdout);
+    expect(report.ok).toBe(false);
+    expect(report.tools).toHaveLength(4);
+    const caam = report.tools.find((tool) => tool.id === "caam");
+    expect(caam?.caam?.config.status).toBe("fail");
+    expect(caam?.caam?.config.detail).toContain("root must be a JSON object");
+    expect(report.tools.filter((tool) => tool.id !== "caam").every((tool) => tool.status === "pass")).toBe(true);
+    expect(result.stdout + result.stderr).not.toContain("CaamConfigSecret");
+    expect(readFileSync(path, "utf8")).toBe(contents);
+  });
+
+  test.each([
+    ["isolated", ".local/share/caam/profiles/claude/work/profile.json"],
+    ["vault", ".local/share/caam/vault/claude/work/meta.json"],
+  ])("withholds malformed CAAM %s metadata from JSON and human reports", (_name, relativePath) => {
+    const fixture = createCliFixture();
+    const path = join(fixture.home, relativePath);
+    // JSON engines can quote an offending identifier in their syntax error.
+    // Keep this synthetic secret short enough to also catch truncated excerpts.
+    const secret = "CaamSecret";
+    writeRealFile(path, secret);
+
+    const result = runAuditCli(fixture, ["--json", "--no-version"], {}, 3000);
+    expect(result.error).toBeUndefined();
+    expect(result.status).toBe(1);
+    const report = parseCliJsonReport(result.stdout);
+    expect(report.ok).toBe(false);
+    expect(report.tools.find((tool) => tool.id === "caam")?.caam?.profiles.status).toBe("fail");
+    expect(result.stdout + result.stderr).not.toContain(secret);
+    expect(report.tools.find((tool) => tool.id === "caam")?.caam?.profiles.detail).toContain("malformed JSON");
+
+    const human = runAuditCli(fixture, ["--no-version"], {}, 3000);
+    expect(human.error).toBeUndefined();
+    expect(human.status).toBe(1);
+    expect(human.stdout).toContain("[FAIL] Coding Agent Account Manager (caam)");
+    expect(human.stdout + human.stderr).not.toContain(secret);
+    expect(readFileSync(path, "utf8")).toBe(secret);
+  });
+
   test("reports unreadable config as unknown without exposing contents", () => {
     const entries = baseEntries();
     entries[`${HOME}/.gemini/antigravity-cli/settings.json`] = {

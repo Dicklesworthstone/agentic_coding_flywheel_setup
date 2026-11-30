@@ -1057,8 +1057,10 @@ function listProfiles(
     if (read.kind === "ok") {
       try {
         JSON.parse(read.content ?? "");
-      } catch (error) {
-        failures.push(`${profileName}: ${errorMessage(error)}`);
+      } catch {
+        // Profile metadata can contain credentials too. JSON parser messages
+        // may quote its contents, just as they do for direct auth files.
+        failures.push(`${profileName}: malformed JSON (parser message withheld)`);
       }
     }
   }
@@ -1096,12 +1098,13 @@ function parseDefaultProfiles(
   if (!isStatus(config.status, "pass")) return {};
   const read = fs.readFile(configPath);
   if (read.kind !== "ok") return {};
-  let parsed: { default_profiles?: unknown };
+  let parsed: unknown;
   try {
-    parsed = JSON.parse(read.content ?? "{}") as { default_profiles?: unknown };
+    parsed = JSON.parse(read.content ?? "{}");
   } catch {
     return {};
   }
+  if (!isJsonObject(parsed)) return {};
   const defaults = parsed.default_profiles;
   if (defaults === null || typeof defaults !== "object" || Array.isArray(defaults)) return {};
 
@@ -1117,7 +1120,10 @@ function parseDefaultProfiles(
 function evaluateCaamConfig(context: PathContext, fs: AgentReadinessFileSystem): ComponentResult {
   const configPath = caamConfigPath(context);
   const probe = parseJsonProbe(
-    { label: "CAAM config", path: configPath, json: true },
+    {
+      label: "CAAM config", path: configPath, json: true,
+      validateJson: (value) => isJsonObject(value) ? null : "config root must be a JSON object",
+    },
     fs,
     context.home,
   );
