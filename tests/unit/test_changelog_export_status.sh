@@ -12259,7 +12259,7 @@ test_status_recovery_checkpoints_across_formats() {
 }
 
 test_status_scoped_tool_health() {
-    local state="" output="" expected="" actual=0 scenario=""
+    local state="" output="" expected="" actual=0 scenario="" family=""
     status_protocol_setup scoped-tools
     state="$PROTOCOL_HOME/.acfs/state.json"
     # Limit the tool inventory to the fixture, even on developer machines with
@@ -12268,10 +12268,18 @@ test_status_scoped_tool_health() {
     local -a run_status=(env TARGET_USER=acfs_proto_fixture TARGET_HOME="$PROTOCOL_HOME"
         ACFS_HOME="$PROTOCOL_HOME/.acfs" ACFS_SYSTEM_STATE_FILE="$PROTOCOL_HOME/missing-system-state.json"
         bash -c 'source "$1"; shift; _status_binary_exists() { [[ -x "$TARGET_HOME/.local/bin/$1" ]]; }; status_main "$@"' _ "$STATUS_SH")
-    for scenario in subset selected unknown malformed foreign legacy; do
+    for scenario in subset selected flywheel agents utilities arch-srps ubuntu-srps unknown malformed foreign legacy; do
+        family=ubuntu
         case "$scenario" in
             subset) expected=0; output='{"module_selection":{"schema_version":1,"selected_modules":["base.system"]}}' ;;
             selected) expected=1; output='{"module_selection":{"schema_version":1,"selected_modules":["agents.codex","agents.antigravity"]}}' ;;
+            flywheel) expected=1; output='{"module_selection":{"schema_version":1,"selected_modules":["stack.ntm","stack.mcp_agent_mail","stack.caam","stack.beads_rust"]}}' ;;
+            agents) expected=1; output='{"module_selection":{"schema_version":1,"selected_modules":["agents.gemini","agents.opencode","agents.omp","agents.grok"]}}' ;;
+            utilities) expected=1; output='{"module_selection":{"schema_version":1,"selected_modules":["utils.toon_rust","cloud.wrangler","lang.uv"]}}' ;;
+            arch-srps|ubuntu-srps)
+                family="${scenario%%-*}"
+                expected=1; [[ "$family" != arch ]] || expected=0
+                output='{"module_selection":{"schema_version":1,"selected_modules":["stack.srps"]}}' ;;
             unknown) expected=2; output='{"module_selection":{"schema_version":1,"selected_modules":["fake.module"]}}' ;;
             malformed) expected=2; output='{"module_selection":null}' ;;
             foreign) expected=2; output='{"target_user":"foreign_fixture","module_selection":{"schema_version":1,"selected_modules":["base.system"]}}' ;;
@@ -12280,14 +12288,19 @@ test_status_scoped_tool_health() {
         jq '.completed_phases=["finalize"]' <<< "$output" > "$state"
         actual=0
         PROTOCOL_OUTPUT="$PROTOCOL_HOME/$scenario.json"
-        "${run_status[@]}" --json > "$PROTOCOL_OUTPUT" || actual=$?
+        ACFS_DISTRO_FAMILY="$family" "${run_status[@]}" --json > "$PROTOCOL_OUTPUT" || actual=$?
         if [[ "$actual" == "$expected" ]] &&
            jq -e --arg scenario "$scenario" '
              if $scenario == "subset" then .warnings == [] and .status == "ok"
              elif $scenario == "selected" then (.warnings | sort) == ["missing: agy","missing: codex"]
+             elif $scenario == "flywheel" then .warnings == ["missing: caam"]
+             elif $scenario == "agents" then (.warnings | sort) == ["missing: gemini","missing: grok","missing: omp","missing: opencode"]
+             elif $scenario == "utilities" then (.warnings | sort) == ["missing: toon","missing: wrangler"]
+             elif $scenario == "arch-srps" then .status == "ok" and .warnings == []
+             elif $scenario == "ubuntu-srps" then .warnings == ["missing: sysmoni"]
              elif $scenario == "legacy" then .warnings == ["missing: claude"]
              else .errors == ["invalid installation module selection"] end' "$PROTOCOL_OUTPUT" >/dev/null &&
-           { actual=0; "${run_status[@]}" --ide > "$PROTOCOL_OUTPUT.ide" || actual=$?; } &&
+           { actual=0; ACFS_DISTRO_FAMILY="$family" "${run_status[@]}" --ide > "$PROTOCOL_OUTPUT.ide" || actual=$?; } &&
            [[ "$actual" == "$expected" ]] &&
            jq -e --argjson rc "$expected" '.status == ["ok","warn","error"][$rc]' "$PROTOCOL_OUTPUT.ide" >/dev/null; then
             harness_pass "status uses $scenario tool expectations in JSON and editor output"
@@ -12298,6 +12311,27 @@ test_status_scoped_tool_health() {
     [[ "$actual" == 1 && "$(< "$PROTOCOL_HOME/short")" == WARN && ! -e "$PROTOCOL_HOME/tool-called" ]] &&
         harness_pass "short status preserves legacy warnings without invoking tools" ||
         harness_fail "short status preserves legacy warnings without invoking tools"
+}
+
+test_status_installed_selected_commands() {
+    status_protocol_setup installed-scoped
+    local runtime="$PROTOCOL_HOME/.acfs" bindir="$PROTOCOL_HOME/custom-bin" output="" tool=""
+    mkdir -p "$runtime/bin" "$runtime/scripts/lib" "$runtime/scripts/generated" "$bindir"
+    cp "$DOCTOR_SH" "$runtime/bin/acfs"
+    cp "$STATUS_SH" "$STATE_SH" "$runtime/scripts/lib/"
+    cp "$REPO_ROOT/scripts/generated/manifest_index.sh" "$runtime/scripts/generated/"
+    chmod +x "$runtime/bin/acfs"
+    for tool in caam toon; do cp "$PROTOCOL_HOME/.local/bin/ntm" "$bindir/$tool"; done
+    jq -n --arg bin "$bindir" '{bin_dir:$bin,completed_phases:["finalize"],
+        module_selection:{schema_version:1,selected_modules:["stack.ntm","stack.caam","utils.toon_rust"]}}' > "$runtime/state.json"
+    if output="$(env TARGET_USER=acfs_proto_fixture TARGET_HOME="$PROTOCOL_HOME" ACFS_HOME="$runtime" \
+        ACFS_PROTOCOL_POISON_MARKER="$PROTOCOL_HOME/tool-called" "$runtime/bin/acfs" status --ide)" &&
+        jq -e '.status == "ok" and .install.tools_present == 27' <<< "$output" >/dev/null &&
+        [[ ! -e "$PROTOCOL_HOME/tool-called" ]]; then
+        harness_pass "installed acfs counts selected commands in a custom bin directory once without launching them"
+    else
+        harness_fail "installed acfs counts selected commands in a custom bin directory once without launching them" "$output"
+    fi
 }
 
 test_continue_recovery_checkpoints() {
@@ -12479,6 +12513,7 @@ run_status_protocol_tests() {
     test_status_editor_active_phase_beats_prior_completion
     test_status_recovery_checkpoints_across_formats
     test_status_scoped_tool_health
+    test_status_installed_selected_commands
     test_continue_recovery_checkpoints
     test_status_editor_live_counts_skip_unrelated_tools
     test_status_editor_advice_is_constant_and_not_executed

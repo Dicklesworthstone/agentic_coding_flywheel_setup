@@ -432,7 +432,7 @@ _status_binary_path() {
             "$base_home/go/bin/$name" \
             "$base_home/google-cloud-sdk/bin/$name" \
             "$base_home/bin/$name"; do
-            [[ -x "$candidate" ]] || continue
+            [[ -f "$candidate" && -x "$candidate" ]] || continue
             printf '%s\n' "$candidate"
             return 0
         done
@@ -444,7 +444,7 @@ _status_binary_path() {
         "/usr/bin/$name" \
         "/bin/$name" \
         "/snap/bin/$name"; do
-        [[ -x "$candidate" ]] || continue
+        [[ -f "$candidate" && -x "$candidate" ]] || continue
         printf '%s\n' "$candidate"
         return 0
     done
@@ -481,9 +481,7 @@ _status_prime_bin_dir_cache() {
 }
 
 _status_binary_exists() {
-    local resolved=""
-    resolved="$(_status_binary_path "$1" 2>/dev/null || true)"
-    [[ -n "$resolved" ]]
+    _status_binary_path "$1" >/dev/null 2>&1
 }
 
 _status_home_for_user() {
@@ -1356,30 +1354,43 @@ _status_read_nightly_health() {
     done
 }
 
-# Print the core commands expected on a scoped installation. The overall tool
-# count remains an inventory of what's present, including independently
-# installed tools. Never execute a binary to decide whether it's present.
-_status_scoped_core_tools() (
-    local file="$1" allow_legacy_identity=false module=""
+# Read the generated presence table as data. The rest of the manifest index
+# contains install/verify commands, which passive status must never evaluate.
+_status_scoped_tools() (
+    local file="$1" allow_legacy_identity=false module="" line="" family="${ACFS_DISTRO_FAMILY:-}"
     local PATH=/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin
+    local catalog="$_STATUS_SCRIPT_DIR/../generated/manifest_index.sh"
+    local inside=false complete=false
+    local row='^  "([a-z][a-z0-9_.-]*)\|([a-z]+( [a-z]+)*)\|([a-zA-Z0-9._+ -]*)"$'
+    local -A wanted=()
+    local -a commands=()
     [[ ! -L "$file" && -n "${TARGET_USER:-}" && "${TARGET_HOME:-}" == /* && "$TARGET_HOME" != / ]] || return 1
     [[ "$file" != "$TARGET_HOME/.acfs/state.json" ]] || allow_legacy_identity=true
     source "$_STATUS_SCRIPT_DIR/state.sh" --selection-only || return 1
     _state_decode_module_selection /dev/fd/3 "$TARGET_HOME" "$TARGET_USER" true "$allow_legacy_identity" 3<&0 || return 1
-    state_validate_module_selection_catalog_file "$_STATUS_SCRIPT_DIR/../generated/manifest_index.sh" || return 1
-    for module in "${ACFS_STATE_SELECTED_MODULES[@]}"; do
-        case "$module" in
-            base.system) echo git ;;
-            shell.zsh) echo zsh ;;
-            cli.modern) printf '%s\n' tmux rg ;;
-            lang.bun) echo bun ;;
-            lang.rust) echo cargo ;;
-            lang.go) echo go ;;
-            agents.claude) echo claude ;;
-            agents.codex) echo codex ;;
-            agents.antigravity) echo agy ;;
-        esac
-    done
+    state_validate_module_selection_catalog_file "$catalog" || return 1
+    for module in "${ACFS_STATE_SELECTED_MODULES[@]}"; do wanted["$module"]=1; done
+    if [[ -z "$family" ]]; then
+        family=ubuntu
+        if [[ -r /etc/os-release ]] && grep -Eq '^(ID_LIKE=.*arch|ID="?(arch|omarchy)"?$)' /etc/os-release; then
+            family=arch
+        fi
+    fi
+    while IFS= read -r line; do
+        if [[ "$inside" == false ]]; then
+            [[ "$line" != 'ACFS_STATUS_COMMANDS=(' ]] || inside=true
+            continue
+        fi
+        if [[ "$line" == ')' ]]; then complete=true; break; fi
+        [[ "$line" =~ $row ]] || return 1
+        module="${BASH_REMATCH[1]}"
+        [[ -n "${wanted[$module]:-}" ]] || continue
+        unset 'wanted[$module]'
+        [[ "${BASH_REMATCH[2]}" == all || " ${BASH_REMATCH[2]} " == *" $family "* ]] || continue
+        read -r -a commands <<< "${BASH_REMATCH[4]}"
+        if (( ${#commands[@]} )); then printf '%s\n' "${commands[@]}"; fi
+    done < "$catalog"
+    [[ "$complete" == true && ${#wanted[@]} == 0 ]]
 )
 
 status_main() {
@@ -1398,7 +1409,9 @@ _status_main_body() {
     local -a _errors=()
     local -a _CORE_TOOLS=(zsh git tmux bun cargo go rg claude)
     local -a _OPTIONAL_TOOLS=(codex agy gh uv fzf zoxide atuin bat lsd ntm bv br cass cm slb ubs dcg)
+    local -a _selected_tools=()
     local -A _required=()
+    local -A _counted=()
     local _tool_count=0
     local _last_update_ts=""
     local _update_run_ts=""
@@ -1468,9 +1481,11 @@ _status_main_body() {
                 else "unknown" end), has("module_selection")] | @tsv' <<< "$_state_json")"
             IFS=$'\t' read -r _install_status _scoped <<< "$_state_summary"
             if [[ "$_scoped" == true ]]; then
-                if _expected="$(_status_scoped_core_tools "$_state_file" <<< "$_state_json" 2>/dev/null)"; then
+                if _expected="$(_status_scoped_tools "$_state_file" <<< "$_state_json" 2>/dev/null)"; then
                     while IFS= read -r cmd; do
-                        [[ -z "$cmd" ]] || _required["$cmd"]=1
+                        [[ -n "$cmd" ]] || continue
+                        _required["$cmd"]=1
+                        _selected_tools+=("$cmd")
                     done <<< "$_expected"
                 else
                     _errors+=("invalid installation module selection")
@@ -1492,7 +1507,9 @@ _status_main_body() {
         for cmd in "${_CORE_TOOLS[@]}"; do _required["$cmd"]=1; done
     fi
     _status_prime_bin_dir_cache
-    for cmd in "${_CORE_TOOLS[@]}" "${_OPTIONAL_TOOLS[@]}"; do
+    for cmd in "${_CORE_TOOLS[@]}" "${_OPTIONAL_TOOLS[@]}" "${_selected_tools[@]}"; do
+        [[ -z "${_counted[$cmd]:-}" ]] || continue
+        _counted["$cmd"]=1
         if _status_binary_exists "$cmd"; then
             _tool_count=$((_tool_count + 1))
         elif [[ -n "${_required[$cmd]:-}" ]]; then

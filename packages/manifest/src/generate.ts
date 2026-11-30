@@ -2150,6 +2150,31 @@ export function generateManifestIndex(manifest: Manifest, manifestSha256: string
   lines.push(")");
   lines.push("");
 
+  // Passive status checks only inspect executable paths. Never expose a shell
+  // expression to that reader. Some core modules use compound install checks
+  // for which a command name alone cannot describe the whole installation.
+  const coreCommands: Record<string, string[]> = {
+    "base.system": ["git"],
+    "lang.bun": ["bun"],
+    "lang.uv": ["uv"],
+    "lang.rust": ["cargo"],
+    "tools.atuin": ["atuin"],
+  };
+  lines.push("ACFS_STATUS_COMMANDS=(");
+  for (const module of orderedModules) {
+    const cli = module.agent?.cli ?? module.web?.cli_name;
+    const check = module.installed_check?.command ?? "";
+    const simpleChecks = check.split(" && ").map((part) => /^command -v ([a-zA-Z0-9][a-zA-Z0-9._+-]*)$/.exec(part)?.[1]);
+    const commands = cli ? [cli] : coreCommands[module.id] ??
+      (simpleChecks.every((cmd): cmd is string => !!cmd) ? simpleChecks : []);
+    if (!commands.every((cmd) => /^[a-zA-Z0-9][a-zA-Z0-9._+-]*$/.test(cmd))) {
+      throw new Error(`Invalid executable name for passive status in ${module.id}`);
+    }
+    lines.push(`  "${module.id}|${module.families?.join(" ") || "all"}|${commands.join(" ")}"`);
+  }
+  lines.push(")");
+  lines.push("");
+
   // Note: Associative array keys must NOT use double quotes inside [] with set -u
   // Using ["key"] causes bash to try variable expansion on $key, failing with "unbound variable"
   // Correct: [key]="value" or ['key']="value"
