@@ -410,6 +410,92 @@ TEXT
     pass "context_credential_aliases_preserve_public_metadata"
 }
 
+test_nonstring_credential_values_are_redacted_in_actual_packets() {
+    python3 - "$SWARM_PACKET_SH" "$ARTIFACT_DIR" <<'PY'
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+script = Path(sys.argv[1])
+root = Path(sys.argv[2]) / "nonstring-credentials"
+root.mkdir()
+cm = r'''{"password":18472935,"apiKey":93178452,"token":["fixtureShapeArray",123456789,{"opaque":"fixtureShapeNestedArray"}],"refresh_token":{"primary":"fixtureShapeObject","nested":[null,0,false,"fixtureShapeObjectTail"]},"Authorization":{"opaque":"fixtureShapeHeader"},"Cookie":["sid=fixtureShapeCookie",3],"client_secret":true,"private_key":-3.1459e+24,"stringList":{"Set-Cookie":["sid=fixtureShapeFirst","","sid=fixtureShapeSecond"]},"document":"{\"access_\\u0074oken\":{\"opaque\":\"fixtureShapeEncoded\"},\"publicId\":9007199254740993,\"scale\":1.2300e+004}","publicId":9007199254740993,"scale":1.2300e+004,"publicCount":3.00,"public":{"tokenCount":17,"passwordPolicy":"retain public guidance","text":"quoted \\\"{ } [ ]\\\" punctuation"},"unconfigured":{"password":"","refreshToken":null,"clientSecret":false,"token":0,"api_key":-0.00e+08,"Authorization":[],"Cookie":{}}}'''
+cass = r'''Public context before the JSON excerpt.
+{"client_secret":{"opaque":"fixtureShapeExcerpt","nested":[{"tail":"fixtureShapeExcerptTail"}]},"token":["fixtureShapeMixed",false],"publicId":9007199254740993,"scale":1.2300e+004}
+Public context after the JSON excerpt.
+'''
+inputs = {
+    "bead.json": json.dumps({"id": "bd-shapes", "title": "Protect context credentials",
+                             "description": 'Review {"private_key":{"opaque":"fixtureShapeTask"}} safely.'}),
+    "AGENTS.md": 'Keep git reset --hard, git clean -fd, rm -rf and cargo test as literal instructions.\n'
+                 'Configuration excerpt: {"password":18472935,"apiKey":{"opaque":"fixtureShapeSource"}}\n',
+    "README.md": "Public project guide.\n",
+    "cm.json": cm,
+    "cass.txt": cass,
+}
+for name, data in inputs.items():
+    (root / name).write_text(data)
+original = {name: (root / name).read_bytes() for name in inputs}
+base = ["bash", str(script), "--repo", str(root), "--bead-file", str(root / "bead.json"),
+        "--cm-file", str(root / "cm.json"), "--cass-file", str(root / "cass.txt"),
+        "--no-live-context", "--max-chars", "24000"]
+for format in ("--json", "--markdown"):
+    result = subprocess.run([*base, format], capture_output=True, text=True, timeout=30)
+    (root / (format[2:] + ".output")).write_text(result.stdout)
+    assert result.returncode == 0 and not result.stderr, result.stderr
+    for secret in ("fixtureShape", "18472935", "93178452", "123456789", "-3.1459e+24"):
+        assert secret not in result.stdout, (format, secret)
+    for public in ("git reset --hard", "git clean -fd", "rm -rf", "cargo test",
+                   "Public context before", "Public context after", "retain public guidance"):
+        assert public in result.stdout, (format, public)
+    if format == "--json":
+        report = json.loads(result.stdout)
+        assert report["status"] == "pass" and not report["output"]["truncated"]
+        safe = json.loads(report["context"]["cm"]["text"])
+        for field in ("password", "apiKey", "token", "refresh_token", "Authorization", "Cookie", "client_secret", "private_key"):
+            assert safe[field] == "[redacted]", (field, safe[field])
+        assert safe["stringList"]["Set-Cookie"] == ["[redacted]", "", "[redacted]"]
+        assert safe["unconfigured"] == json.loads(cm)["unconfigured"]
+        assert safe["public"] == json.loads(cm)["public"]
+        assert json.loads(safe["document"])["access_token"] == "[redacted]"
+        for text in (report["context"]["cm"]["text"], report["context"]["cass"]["text"], safe["document"]):
+            assert '"publicId":9007199254740993' in text
+            assert '"scale":1.2300e+004' in text
+        assert '"publicCount":3.00' in report["context"]["cm"]["text"]
+        assert '"api_key":-0.00e+08' in report["context"]["cm"]["text"]
+assert all((root / name).read_bytes() == data for name, data in original.items())
+driver = 'source "$1" --help >/dev/null; swarm_packet_sanitize_context_text "$2" source'
+cases = (
+    ('Public unmatched "quote and {brackets] remain.\nPublic second line.',
+     'Public unmatched "quote and {brackets] remain.\nPublic second line.'),
+    ('Captured {"token":["fixtureShapeTruncated",{"opaque":"fixtureShapeTail"}',
+     'Captured {"token":"[redacted]"'),
+    ('Public "unmatched quote. {"token":"fixtureShapeAfterQuote"}',
+     'Public "unmatched quote. {"token":"[redacted]"}'),
+    ('Public "unmatched quote. {"password":{"opaque":"fixtureShapeAfterQuoteObject"}}',
+     'Public "unmatched quote. {"password":"[redacted]"}'),
+    ('{"token":[} "fixtureShapeMismatched"]}',
+     '{"token":"[redacted]"'),
+    ('{"token":"fixtureShapeUnterminated',
+     '{"token":"[redacted]"'),
+    ('{"token":fixtureShapeBare,"public":"remaining untrusted tail"}',
+     '{"token":"[redacted]"'),
+    ('{"token":\u0027fixtureShapeSingleQuote\u0027}',
+     '{"token":"[redacted]"'),
+    ('{"token":1e-2000,"public":1e-2000,"password":0.00e+8}',
+     '{"token":"[redacted]","public":1e-2000,"password":0.00e+8}'),
+)
+for raw, expected in cases:
+    result = subprocess.run(["bash", "-c", driver, "_", str(script), raw],
+                            capture_output=True, text=True, timeout=10)
+    assert result.returncode == 0 and not result.stderr, result.stderr
+    assert result.stdout == expected + "\n", (raw, result.stdout)
+PY
+    [[ $? -eq 0 ]] || return 1
+    pass "nonstring_credential_values_are_redacted_in_actual_packets"
+}
+
 test_quoted_credential_families_are_redacted() {
     local bead agents readme cm cass output markdown_output
     bead="$(bead_fixture)"
@@ -1418,6 +1504,7 @@ main() {
     run_test test_repository_quotations_keep_commands_and_remove_credentials
     run_test test_context_service_credentials_are_redacted_before_packet_output
     run_test test_context_credential_aliases_preserve_public_metadata
+    run_test test_nonstring_credential_values_are_redacted_in_actual_packets
     run_test test_quoted_credential_families_are_redacted
     run_test test_oauth_credentials_are_redacted_in_actual_packets
     run_test test_authorization_credentials_are_redacted_in_actual_packets

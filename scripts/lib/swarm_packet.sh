@@ -299,13 +299,58 @@ swarm_packet_sanitize_context_text() {
       # Mask its string tokens in place, preserving empty entries and spacing.
       def string_list:
         "\\[\\s*(?:" + string_token + "(?:\\s*,\\s*" + string_token + ")*)?\\s*\\]";
+      def mask_field_value:
+        if . == "\"\"" or . == "null" or . == "false"
+          or test("^-?0(?:[.]0+)?(?:[eE][+-]?[0-9]+)?$")
+          or test("^(?:\\[\\s*\\]|\\{\\s*\\})$") then .
+        elif test("^" + string_list + "$") then
+          gsub("(?<item>" + string_token + ")";
+            if .item == "\"\"" then .item else "\"[redacted]\"" end)
+        else "\"[redacted]\"" end;
+      def field_value_length:
+        . as $tail
+        | if startswith("\"") then
+            ([match("^" + string_token)][0].length // ($tail | length))
+          elif startswith("{") or startswith("[") then
+            (first(foreach (match(string_token + "|[{}\\[\\]]|[^\"{}\\[\\]]+|."; "g")) as $token
+              ({closers:[], end:null};
+                if $token.string == "\"" then .end = ($tail | length)
+                elif $token.string == "{" then .closers += ["}"]
+                elif $token.string == "[" then .closers += ["]"]
+                elif $token.string == "}" or $token.string == "]" then
+                  if .closers[-1] != $token.string then .end = ($tail | length)
+                  else .closers = .closers[:-1]
+                    | if (.closers | length) == 0 then .end = ($token.offset + $token.length) else . end
+                  end
+                else . end;
+                if .end != null then .end else empty end)) // ($tail | length)) as $length
+            # Malformed or truncated containers have no trustworthy end.
+            # Keep their entire remaining tail out of the resulting packet.
+            | if (try ($tail[:$length] | fromjson | true) catch false)
+              then $length else ($tail | length) end
+          else
+            ([match("^(?:-?(?:0|[1-9][0-9]*)(?:[.][0-9]+)?(?:[eE][+-]?[0-9]+)?|true|false|null)(?=[\\s,}\\]]|$)")][0].length
+              // ($tail | length))
+          end;
       def redact_fields:
-        gsub("(?<field>" + string_token + ")(?<separator>\\s*:\\s*)(?<value>" + string_token + "|" + string_list + ")";
-          . as $match | (try (.field | fromjson) catch null) as $key
-          | if ($key != null and ($key | test("^(" + credential_name + "|" + header_name + ")$")))
-            then .field + .separator + (.value | gsub("(?<item>" + string_token + ")";
-              if .item == "\"\"" then .item else "\"[redacted]\"" end))
-            else $match.field + $match.separator + $match.value end);
+        # Find complete field names before examining their values. Tokenizing
+        # arbitrary prose as JSON strings can swallow the opening quote of a
+        # credential field after an earlier unmatched quote.
+        . as $text
+        | reduce (match(string_token + "\\s*:\\s*"; "g")) as $field
+          ({parts:[], end:0};
+            if $field.offset < .end then .
+            else (try ($field.string | match("^" + string_token).string | fromjson) catch null) as $key
+              | if ($key != null and ($key | test("^(" + credential_name + "|" + header_name + ")$"))) then
+                  ($field.offset + $field.length) as $start
+                  | ($text[$start:] | field_value_length) as $length
+                  | .parts += [$text[.end:$start], ($text[$start:($start + $length)] | mask_field_value)]
+                  | .end = ($start + $length)
+                else . end
+            end)
+        # Splice original slices rather than re-serializing JSON: public large
+        # integers, exponent notation, spacing and source quotations stay exact.
+        | (.parts + [$text[.end:]] | join(""));
       # Authorization schemes and cookie headers can carry several credentials
       # and quoted parameters. Keep them out of the scalar
       # assignment matcher, which would mask only Bearer/Basic and leak its tail.
