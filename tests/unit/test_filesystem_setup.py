@@ -231,15 +231,18 @@ install_asset() {
         modules = plan("base.filesystem")
         self.assertEqual(modules, ["base.system", "users.ubuntu", "base.filesystem"])
         self.assertEqual(plan("base.filesystem", "--no-deps"), ["base.filesystem"])
-        self.assertEqual(plan("users.ubuntu"), ["users.ubuntu"])
+        self.assertEqual(plan("users.ubuntu"), ["base.system", "users.ubuntu"])
+        self.assertEqual(plan("users.ubuntu", "--no-deps"), ["users.ubuntu"])
         self.assert_installed(self.invoke(phase=True, selected_modules=modules))
         self.assertEqual(self.instructions.read_bytes(), self.template.read_bytes())
         self.verify()
 
-    def test_base_packages_provide_python_before_workspace_publication(self):
-        # The package manager makes the interpreter visible only when the
-        # selected installation path actually requests the distro's package.
-        # All path validation, template verification, and file copies are real.
+    def test_base_packages_provide_python_and_sudo_before_workspace_publication(self):
+        # The package manager exposes Python and visudo only when the selected
+        # path requests their packages. The real account-policy writer must
+        # stage, validate, and publish its policy before workspace setup works.
+        # Only the fixed /etc prefix and privilege/package boundaries are inert;
+        # candidate contents/mode, rename, and template publication are real.
         body = function("acfs_early_sudo_binary_path") + "\n" + function("ensure_base_deps") + "\n" + function(
             "acfs_generated_install_base_system", ROOT / "scripts/generated/install_base.sh")
         body += r'''
@@ -252,39 +255,76 @@ acfs_run_generated_category_phase() { acfs_generated_install_base_system; }
 acfs_require_contract() { :; }
 acfs_generated_ensure_selection() { :; }
 should_run_module() { [[ "$1" == base.system ]]; }
-run_as_current_shell() { source /dev/stdin; }
-run_as_root_shell() { source /dev/stdin; }
-acfs_run_verification_heredoc() { source /dev/stdin; }
+# Production runners isolate each command in a child shell. Re-sourcing the
+# helper for TOML installation must not replace these fixture boundaries in
+# the caller before later verification and sudoers publication.
+run_as_current_shell() { ( source /dev/stdin; ); }
+run_as_root_shell() { ( source /dev/stdin; ); }
+acfs_run_verification_heredoc() { ( source /dev/stdin; ); }
 try_step() { shift; "$@"; }
 acfs_early_system_binary_path() {
     case "$1" in
         apt-get|pacman) printf '%s\n' "$1" ;;
         sudo) printf '%s\n' fixture_sudo ;;
+        visudo)
+            [[ -f "$TARGET_HOME/sudo-ready" ]] || return 1
+            printf '%s\n' fixture_visudo ;;
+        *) command -v "$1" ;;
     esac
 }
 fixture_sudo() { "$@"; }
+# These are the distro-owned version probes in base.system. No host sudo is
+# needed or consulted: the fixture package manager must provide the package.
+function /usr/bin/sudo { [[ "$*" == --version && -f "$TARGET_HOME/sudo-ready" ]]; }
+function /usr/sbin/visudo { [[ "$*" == --version && -f "$TARGET_HOME/sudo-ready" ]]; }
+fixture_visudo() {
+    [[ "$*" == '-c -f '* ]] || return 91
+    [[ "$(cat -- "$3")" == "$TARGET_USER ALL=(ALL) NOPASSWD:ALL" ]] || return 92
+    [[ "$(stat -c %a -- "$3")" == 440 ]] || return 93
+    [[ ! -e "$POLICY" ]] || return 94
+    printf 'validated\n' > "$TARGET_HOME/policy-validated"
+}
 apt-get() {
     if [[ " $* " == *" install "* && " $* " == *" python3 "* ]]; then
         touch "$TARGET_HOME/python-ready"
     fi
+    if [[ " $* " == *" install "* && " $* " == *" sudo "* ]]; then
+        mkdir -p "${POLICY%/*}"
+        touch "$TARGET_HOME/sudo-ready"
+    fi
 }
 pacman() { return 1; }  # -Qq / -Qg queries on the fresh host
 acfs_arch_pkg_install() {
-    [[ " $* " == *" python "* ]] && touch "$TARGET_HOME/python-ready"
+    if [[ " $* " == *" python "* ]]; then
+        touch "$TARGET_HOME/python-ready"
+    fi
+    if [[ " $* " == *" sudo "* ]]; then
+        mkdir -p "${POLICY%/*}"
+        touch "$TARGET_HOME/sudo-ready"
+    fi
 }
 _acfs_system_binary_path() {
     [[ "$1" != python3 || -f "$TARGET_HOME/python-ready" ]] || return 1
     [[ -x "/usr/bin/$1" ]] && printf '%s\n' "/usr/bin/$1"
 }
-ensure_base_deps
-acfs_install_workspace_template "$TARGET_HOME" "$WORKSPACE"
 '''
         for family, generated in (("ubuntu", "false"), ("ubuntu", "true"), ("arch", "false")):
             with self.subTest(family=family, generated=generated):
                 self.setUp()
-                self.assert_installed(self.invoke(body, ACFS_DISTRO_FAMILY=family,
+                policy = self.root / "etc/sudoers.d/90-ubuntu-acfs"
+                program = body + function("acfs_install_sudoers_dropin").replace(
+                    "/etc/sudoers.d", str(policy.parent))
+                program += r'''
+ensure_base_deps
+acfs_install_sudoers_dropin 'Applying vibe sudo policy' "$TARGET_USER ALL=(ALL) NOPASSWD:ALL" "$POLICY"
+acfs_install_workspace_template "$TARGET_HOME" "$WORKSPACE"
+'''
+                self.assert_installed(self.invoke(program, ACFS_DISTRO_FAMILY=family,
                                                   GENERATED=generated, DRY_RUN="false",
-                                                  WORKSPACE=str(self.workspace)))
+                                                  WORKSPACE=str(self.workspace), POLICY=str(policy)))
+                self.assertEqual(policy.read_text(), f"{self.user} ALL=(ALL) NOPASSWD:ALL\n")
+                self.assertEqual(stat.S_IMODE(policy.stat().st_mode), 0o440)
+                self.assertEqual((self.home / "policy-validated").read_text(), "validated\n")
                 self.assertEqual(self.instructions.read_bytes(), self.template.read_bytes())
 
     def test_missing_python_explains_workspace_prerequisite(self):

@@ -383,7 +383,7 @@ acfs_generated_install_base_system() {
 command -v apt-get >/dev/null 2>&1 && [[ "${ACFS_DISTRO_FAMILY:-ubuntu}" != arch ]]
 INSTALL_BASE_SYSTEM_PRE_INSTALL_CHECK
         then
-            log_error "base.system: installs with apt-get on Debian/Ubuntu only. Install the base packages with your package manager instead (Arch: sudo pacman -S --needed curl git ca-certificates unzip tar xz jq python base-devel gnupg), then re-run"
+            log_error "base.system: installs with apt-get on Debian/Ubuntu only. Install the base packages with your package manager instead (Arch: sudo pacman -S --needed curl git ca-certificates unzip tar xz jq python base-devel sudo gnupg openssl pkgconf), then re-run"
             return 1
         fi
     fi
@@ -399,13 +399,13 @@ INSTALL_BASE_SYSTEM
         fi
     fi
     if [[ "${DRY_RUN:-false}" = "true" ]]; then
-        log_info "dry-run: install: apt-get -o DPkg::Lock::Timeout=120 install -y curl git ca-certificates unzip tar xz-utils jq python3 build-essential gnupg lsb-release (root)"
+        log_info "dry-run: install: apt-get -o DPkg::Lock::Timeout=120 install -y curl git ca-certificates unzip tar xz-utils jq python3 build-essential sudo gnupg lsb-release libssl-dev pkg-config (root)"
     else
         if ! run_as_root_shell <<'INSTALL_BASE_SYSTEM'
-apt-get -o DPkg::Lock::Timeout=120 install -y curl git ca-certificates unzip tar xz-utils jq python3 build-essential gnupg lsb-release
+apt-get -o DPkg::Lock::Timeout=120 install -y curl git ca-certificates unzip tar xz-utils jq python3 build-essential sudo gnupg lsb-release libssl-dev pkg-config
 INSTALL_BASE_SYSTEM
         then
-            log_error "base.system: install command failed: apt-get -o DPkg::Lock::Timeout=120 install -y curl git ca-certificates unzip tar xz-utils jq python3 build-essential gnupg lsb-release"
+            log_error "base.system: install command failed: apt-get -o DPkg::Lock::Timeout=120 install -y curl git ca-certificates unzip tar xz-utils jq python3 build-essential sudo gnupg lsb-release libssl-dev pkg-config"
             return 1
         fi
     fi
@@ -466,6 +466,28 @@ gpg --version
 INSTALL_BASE_SYSTEM
         then
             log_error "base.system: verify failed: gpg --version"
+            return 1
+        fi
+    fi
+    if [[ "${DRY_RUN:-false}" = "true" ]]; then
+        log_info "dry-run: verify: /usr/bin/sudo --version (root)"
+    else
+        if ! acfs_run_verification_heredoc root <<'INSTALL_BASE_SYSTEM'
+/usr/bin/sudo --version
+INSTALL_BASE_SYSTEM
+        then
+            log_error "base.system: verify failed: /usr/bin/sudo --version"
+            return 1
+        fi
+    fi
+    if [[ "${DRY_RUN:-false}" = "true" ]]; then
+        log_info "dry-run: verify: /usr/sbin/visudo --version (root)"
+    else
+        if ! acfs_run_verification_heredoc root <<'INSTALL_BASE_SYSTEM'
+/usr/sbin/visudo --version
+INSTALL_BASE_SYSTEM
+        then
+            log_error "base.system: verify failed: /usr/sbin/visudo --version"
             return 1
         fi
     fi

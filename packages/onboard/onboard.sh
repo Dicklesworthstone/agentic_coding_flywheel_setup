@@ -2927,28 +2927,32 @@ show_menu_gum() {
 
 # Show lesson menu with basic bash
 show_menu_basic() {
-    local i
-    if (( NUM_LESSONS == 0 )); then
-        show_no_lessons_notice
-    fi
+    local i choice=""
+    # main_menu captures stdout as the answer. Keep the menu visible while
+    # reserving stdout for the selected lesson or action only.
+    {
+        if (( NUM_LESSONS == 0 )); then
+            show_no_lessons_notice
+        fi
 
-    echo -e "${BOLD}Choose a lesson:${NC}"
-    echo ""
+        echo -e "${BOLD}Choose a lesson:${NC}"
+        echo ""
 
-    for (( i = 0; i < NUM_LESSONS; i++ )); do
-        echo -e "  $(format_lesson "$i")"
-    done
+        for (( i = 0; i < NUM_LESSONS; i++ )); do
+            echo -e "  $(format_lesson "$i")"
+        done
 
-    echo ""
-    echo -e "  ${DIM}[a] Authenticate Services${NC}"
-    echo -e "  ${DIM}[r] Restart from beginning${NC}"
-    echo -e "  ${DIM}[s] Show status${NC}"
-    # Show certificate option only when all lessons complete
-    if all_lessons_complete; then
-        echo -e "  ${GREEN}[t] View Certificate${NC}"
-    fi
-    echo -e "  ${DIM}[q] Quit${NC}"
-    echo ""
+        echo ""
+        echo -e "  ${DIM}[a] Authenticate Services${NC}"
+        echo -e "  ${DIM}[r] Restart from beginning${NC}"
+        echo -e "  ${DIM}[s] Show status${NC}"
+        # Show certificate option only when all lessons complete
+        if all_lessons_complete; then
+            echo -e "  ${GREEN}[t] View Certificate${NC}"
+        fi
+        echo -e "  ${DIM}[q] Quit${NC}"
+        echo ""
+    } >&2
 
     local prompt_opts="a, r, s, q"
     if (( NUM_LESSONS > 0 )); then
@@ -2961,7 +2965,11 @@ show_menu_basic() {
             prompt_opts="a, r, s, t, q"
         fi
     fi
-    read -rp "$(echo -e "${CYAN}Choose [$prompt_opts]:${NC} ")" choice
+    if ! read -rp "$(echo -e "${CYAN}Choose [$prompt_opts]:${NC} ")" choice; then
+        # Ctrl-D follows the normal quit path, including under errexit.
+        printf '%s\n' q
+        return 0
+    fi
 
     # Validate numeric choices against actual lesson count
     # Use 10# to force decimal interpretation (avoids octal error for '08', '09')

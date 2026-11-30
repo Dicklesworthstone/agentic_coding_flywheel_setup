@@ -41,7 +41,7 @@ export interface ManifestProvenanceMetadata {
 
 export const manifestProvenance = {
   acfsVersion: "0.11.6",
-  manifestSha256: "e96e7802a38b17fde83c3225d1f10f6e88c917a5bdd3363666539c30263baefd",
+  manifestSha256: "ca1d18e71b2b5b0e0a9ed8731b6f8252f399a24fd22d84538294542d6a8a4e59",
   checksumsYamlSha256: "e8a9337c6d399171ee5dc0e8ec4b579a66ee03b76601e11bc25bb5e5d3169db1",
 } as const satisfies ManifestProvenanceMetadata;
 
@@ -63,7 +63,9 @@ export const manifestModules: ManifestModuleMetadata[] = [
     description: "Ensure target user + passwordless sudo + ssh keys",
     category: "users",
     phase: 2,
-    dependencies: [],
+    dependencies: [
+      "base.system",
+    ],
     tags: [
       "orchestration",
       "critical",

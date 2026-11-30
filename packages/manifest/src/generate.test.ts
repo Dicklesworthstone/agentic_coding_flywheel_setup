@@ -1366,14 +1366,15 @@ describe("Generated verified installer args", () => {
   });
 });
 
-describe("System Python TOML dependency", () => {
+describe("Base system prerequisites", () => {
   const parsed = parseManifestFile(MANIFEST_PATH);
   if (!parsed.success || !parsed.data) throw new Error("Unable to parse base dependency manifest");
   const base = parsed.data.modules.find((module) => module.id === "base.system")!;
 
-  function runCheck(command: string, missingParser: boolean) {
-    // Exercise the exact manifest predicate with real isolated Python. Only
-    // TOML import availability is changed, modeling a bare Python 3.10 host.
+  function runCheck(command: string, missingParser: boolean, missingPrivilegeTool = "") {
+    // Exercise the exact predicates with isolated Python, modeling a bare
+    // Python 3.10 host. Privilege tools expose only their harmless version
+    // probes, independently of whether this test machine has sudo installed.
     const unavailableImports = [
       "import builtins, importlib.util",
       "real_import = builtins.__import__",
@@ -1392,12 +1393,19 @@ function /usr/bin/python3 {
         command /usr/bin/python3 "$@"
     fi
 }
+function /usr/bin/sudo {
+    [[ "$*" == --version && "$FIXTURE_MISSING_PRIVILEGE_TOOL" != sudo ]]
+}
+function /usr/sbin/visudo {
+    [[ "$*" == --version && "$FIXTURE_MISSING_PRIVILEGE_TOOL" != visudo ]]
+}
 `;
     return spawnSync("/bin/bash", ["--noprofile", "--norc", "-euo", "pipefail", "-c", interpreter + command], {
       encoding: "utf8",
       timeout: 10000,
       env: { ...process.env, FIXTURE_MISSING_PARSER: String(missingParser),
-        FIXTURE_IMPORT_FILTER: unavailableImports },
+        FIXTURE_IMPORT_FILTER: unavailableImports,
+        FIXTURE_MISSING_PRIVILEGE_TOOL: missingPrivilegeTool },
     });
   }
 
@@ -1415,6 +1423,25 @@ function /usr/bin/python3 {
     if (!check) throw new Error("The base module must verify isolated system TOML parsing");
     expect(runCheck(check, false).status).toBe(0);
     expect(runCheck(check, true).status).not.toBe(0);
+  });
+
+  test("installed_check refuses missing sudo or its policy validator", () => {
+    const check = base.installed_check!.command;
+    expect(runCheck(check, false).status).toBe(0);
+    for (const tool of ["sudo", "visudo"]) {
+      expect(runCheck(check, false, tool).status).not.toBe(0);
+    }
+  });
+
+  test("required verification checks both privilege executables after package success", () => {
+    for (const tool of ["sudo", "visudo"]) {
+      const executable = tool === "sudo" ? "/usr/bin/sudo" : "/usr/sbin/visudo";
+      const check = base.verify.find((command) => command.startsWith(executable));
+      expect(check).toBeDefined();
+      if (!check) throw new Error(`The base module must verify ${executable}`);
+      expect(runCheck(check, false).status).toBe(0);
+      expect(runCheck(check, false, tool).status).not.toBe(0);
+    }
   });
 
   test("the generated base installer invokes parser repair after installing Python", () => {

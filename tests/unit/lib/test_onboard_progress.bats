@@ -566,6 +566,151 @@ helper_run_selection_onboard() {
         "$@"
 }
 
+helper_run_basic_onboard_terminal() {
+    helper_run_selection_onboard python3 - "$ONBOARD_SELECTION_TEST_ACFS/onboard/onboard.sh" "$1" <<'PY'
+import errno
+import os
+import pty
+import select
+import signal
+import subprocess
+import sys
+import time
+
+terminal, child_terminal = pty.openpty()
+command = '''
+source "$1"
+set -euo pipefail
+# Exercise the supported fallback even on development machines with gum/glow.
+has_gum() { return 1; }
+has_glow() { return 1; }
+clear() { :; }
+onboard_main
+'''
+process = subprocess.Popen(["bash", "-c", command, "onboard-terminal-test", sys.argv[1]],
+                           stdin=child_terminal, stdout=child_terminal, stderr=child_terminal,
+                           start_new_session=True)
+os.close(child_terminal)
+transcript = bytearray()
+position = 0
+
+def expect(text):
+    global position
+    expected = text.encode()
+    deadline = time.monotonic() + 10
+    while True:
+        match = transcript.find(expected, position)
+        if match != -1:
+            position = match + len(expected)
+            return
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise AssertionError("terminal never displayed " + repr(text))
+        if not select.select([terminal], [], [], remaining)[0]:
+            continue
+        try:
+            chunk = os.read(terminal, 65536)
+        except OSError as error:
+            if error.errno != errno.EIO:
+                raise
+            chunk = b""
+        if not chunk:
+            raise AssertionError("onboard exited before displaying " + repr(text))
+        transcript.extend(chunk)
+        if len(transcript) > 1024 * 1024:
+            raise AssertionError("onboard repeated its terminal output without consuming input")
+
+try:
+    expect("Choose a lesson:")
+    expect("[23] SRPS")
+    expect("Choose [")
+    if sys.argv[2] == "eof":
+        os.write(terminal, b"\x04")
+    else:
+        os.write(terminal, b"invalid\n")
+        expect("Invalid choice. Please try again.")
+        expect("Choose [")
+        os.write(terminal, b"23\n")
+        expect("SRPS content.")
+        expect("Action:")
+        os.write(terminal, b"m\n")
+        expect("Choose [")
+        os.write(terminal, b"a\n")
+        expect("No installed services currently need authentication.")
+        expect("Choose:")
+        os.write(terminal, b"m\n")
+        expect("Choose [")
+        os.write(terminal, b"s\n")
+        expect("Progress: 0/4 lessons completed")
+        expect("Press Enter to continue...")
+        os.write(terminal, b"\n")
+        expect("Choose [")
+        os.write(terminal, b"q\n")
+    expect("Happy coding!")
+    assert process.wait(timeout=5) == 0, "onboard returned an error"
+    print("TERMINAL_FLOW_OK:" + sys.argv[2])
+except Exception:
+    print(transcript.decode(errors="replace"))
+    raise
+finally:
+    if process.poll() is None:
+        os.killpg(process.pid, signal.SIGKILL)
+        process.wait(timeout=5)
+    os.close(terminal)
+PY
+}
+
+@test "onboard: basic menu keeps its display out of the selected answer" {
+    helper_create_selection_runtime
+    helper_write_selection_checkpoint '["acfs.onboard"]'
+    helper_run_selection_onboard bash -c '
+        source "$1"
+        has_gum() { return 1; }
+        init_progress
+        choice="$(show_menu_basic <<< 23 2>"$2")"
+        [[ "$choice" == 23 ]] || { printf "Unexpected answer: %s\n" "$choice"; exit 1; }
+        grep -Fq "Choose a lesson:" "$2" || exit 1
+        grep -Fq "[23] SRPS" "$2" || exit 1
+        [[ "$(show_menu_basic <<< q 2>/dev/null)" == q ]] || exit 1
+        [[ "$(show_menu_basic <<< invalid 2>/dev/null)" == invalid ]] || exit 1
+        [[ "$(show_menu_basic </dev/null 2>/dev/null)" == q ]]
+    ' _ "$ONBOARD_SELECTION_TEST_ACFS/onboard/onboard.sh" "$BATS_TEST_TMPDIR/menu.txt"
+    assert_success
+}
+
+@test "onboard: basic menu routes lessons authentication status and quit in a terminal" {
+    helper_create_selection_runtime
+    helper_write_selection_checkpoint '["acfs.onboard"]'
+    helper_run_basic_onboard_terminal flow
+    assert_success
+    assert_output --partial 'TERMINAL_FLOW_OK:flow'
+    run jq -e '.current == 23 and .completed == []' "$ONBOARD_SELECTION_TEST_ACFS/onboard_progress.json"
+    assert_success
+}
+
+@test "onboard: basic menu exits cleanly on terminal EOF" {
+    helper_create_selection_runtime
+    helper_write_selection_checkpoint '["acfs.onboard"]'
+    helper_run_basic_onboard_terminal eof
+    assert_success
+    assert_output --partial 'TERMINAL_FLOW_OK:eof'
+}
+
+@test "onboard: basic menu remains usable with no lessons" {
+    helper_create_selection_runtime
+    helper_write_selection_checkpoint '["acfs.onboard"]'
+    helper_run_selection_onboard bash -c '
+        source "$1"
+        has_gum() { return 1; }
+        NUM_LESSONS=0
+        choice="$(show_menu_basic <<< q 2>"$2")"
+        [[ "$choice" == q ]] || { printf "Unexpected answer: %s\n" "$choice"; exit 1; }
+        grep -Fq "No lessons available" "$2" || exit 1
+        grep -Fq "[q] Quit" "$2"
+    ' _ "$ONBOARD_SELECTION_TEST_ACFS/onboard/onboard.sh" "$BATS_TEST_TMPDIR/menu.txt"
+    assert_success
+}
+
 @test "onboard: selected auth screen omits excluded probes and credential rows" {
     helper_create_selection_runtime
     helper_write_selection_checkpoint '["agents.codex","acfs.onboard"]'
