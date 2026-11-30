@@ -4,6 +4,7 @@ import { chownSync, chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync,
 import { tmpdir, userInfo } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { manifestAgents } from "../../../apps/web/lib/generated/manifest-agents.ts";
 import {
   type AgentReadinessCommandRunner,
   type AgentReadinessFileSystem,
@@ -207,6 +208,12 @@ function reportFor(entries: Record<string, FixtureEntry>) {
     fileSystem: new FixtureFileSystem(entries),
     commandRunner: new FixtureCommandRunner(),
     generatedAt: "2026-01-01T00:00:00Z",
+  });
+}
+
+function scopedFileSystem(entries: Record<string, FixtureEntry>, selectedModules: string[]) {
+  return Object.assign(new FixtureFileSystem(entries), {
+    loadInstallationPolicy: () => ({ mode: "safe" as const, checkpoint: true, selectedModules: new Set(selectedModules) }),
   });
 }
 
@@ -581,7 +588,7 @@ describe("agent readiness audit", () => {
     expect(audit.status).toBe(0);
     const report = parseCliJsonReport(audit.stdout);
     expect(report.installationMode).toBe("safe");
-    expect(report.omittedTools).toEqual(["claude", "codex"]);
+    expect(report.omittedTools).toEqual(["claude", "codex", "gemini", "opencode", "omp", "grok"]);
     expect(report.tools.map((tool) => tool.id)).toEqual(["agy", "caam"]);
     expect(report.tools[0]?.cli.version).toBe("AGY-fixture");
     expect(report.tools[0]?.config?.status).toBe("pass");
@@ -615,6 +622,176 @@ describe("agent readiness audit", () => {
     expect(readFileSync(alternateSettings, "utf8")).toBe(drift);
   }, 30000);
 
+  test("every selected manifest agent is audited instead of silently passing an empty report", () => {
+    for (const agent of manifestAgents) {
+      const report = buildAgentReadinessReport({
+        home: HOME, env: { HOME, PATH }, pathEntries: [PATH],
+        fileSystem: scopedFileSystem({}, [agent.moduleId]),
+        commandRunner: { run() { throw new Error("A missing executable must never be probed"); } },
+      });
+      expect(report.tools.map((tool) => tool.command)).toEqual([agent.cli]);
+      expect(report.tools[0]?.cli.status).toBe("fail");
+      expect(report.summary.fail).toBe(1);
+      expect(report.ok).toBe(false);
+    }
+  });
+
+  test("optional agent probes honor scope and propagate startup failures without claiming authentication", () => {
+    for (const id of ["gemini", "opencode", "omp", "grok"] as const) {
+      const entries = { ...baseEntries(), [`/bin/${id}`]: executable(id) };
+      const fs = Object.assign(scopedFileSystem(entries, [`agents.${id}`]), {
+        inspectGrokBinding: () => ({ status: "pass" as const, detail: "fixture-owned payload" }),
+      });
+      const calls: string[] = [];
+      let exitCode = 0;
+      const inspect = () => buildAgentReadinessReport({
+        home: HOME, env: { HOME, PATH }, pathEntries: [PATH], fileSystem: fs,
+        commandRunner: { run(path, args, timeout) {
+          calls.push(path);
+          expect(args).toEqual(["--version"]);
+          expect(timeout).toBe(4000);
+          return { status: exitCode, stdout: `${id} 1.2.3`, stderr: exitCode ? REDACTION_SAMPLE : "" };
+        } },
+      });
+      const ready = inspect();
+      expect(ready.tools.map((tool) => tool.id)).toEqual([id]);
+      expect(calls).toEqual([`/bin/${id}`]);
+      expect(ready.tools[0]?.cli.status).toBe("pass");
+      expect(ready.tools[0]?.auth?.status).toBe(id === "gemini" ? "warn" : "unknown");
+      expect(ready.tools[0]?.status).not.toBe("pass");
+      expect(ready.tools[0]?.nextActions.length).toBeGreaterThan(0);
+      exitCode = 23;
+      const failed = inspect();
+      expect(failed.ok).toBe(false);
+      expect(failed.tools[0]?.cli.versionProbe).toEqual({ status: "failed", exitCode: 23 });
+      expect(JSON.stringify(failed)).not.toContain(REDACTION_SAMPLE);
+    }
+  });
+
+  test("optional agents do not demand unsupported CAAM profiles or affect legacy default scope", () => {
+    const entries = { ...baseEntries(), "/bin/opencode": executable("opencode") };
+    const report = buildAgentReadinessReport({
+      home: HOME, env: { HOME, PATH }, pathEntries: [PATH],
+      fileSystem: scopedFileSystem(entries, ["agents.opencode", "stack.caam"]),
+      commandRunner: new FixtureCommandRunner(),
+    });
+    expect(report.tools.map((tool) => tool.id)).toEqual(["opencode", "caam"]);
+    expect(report.tools[1]?.caam?.providers).toEqual([]);
+    expect(report.tools[1]?.status).toBe("pass");
+    expect(report.ok).toBe(true);
+    const legacy = reportFor(entries);
+    expect(legacy.tools.map((tool) => tool.id)).toEqual(["claude", "codex", "agy", "caam"]);
+    expect(legacy.omittedTools).toEqual([]);
+  });
+
+  test("real optional-agent checkpoints gate missing and failed binaries without launching excluded tools", () => {
+    const fixture = createCliFixture();
+    const checkpoint = join(fixture.home, ".acfs", "state.json");
+    const managedBin = join(fixture.home, ".local", "bin");
+    const marker = join(fixture.home, "excluded-probe");
+    for (const id of ["claude", "codex", "agy", "caam"]) {
+      writeRealFile(join(managedBin, id), `#!/bin/sh\necho probed >> "${marker}"\n`, true);
+    }
+    for (const id of ["gemini", "opencode", "omp"]) {
+      writeRealFile(checkpoint, JSON.stringify({ mode: "safe", module_selection: {
+        schema_version: 1, selected_modules: [`agents.${id}`],
+      } }));
+      const missing = runAuditCli(fixture, ["--json", "--no-version"]);
+      expect(missing.status).toBe(1);
+      expect(parseCliJsonReport(missing.stdout).tools.map((tool) => tool.id)).toEqual([id]);
+      writeRealFile(join(managedBin, id), `#!/bin/sh\n[ "$#" = 1 ] && [ "$1" = --version ] || exit 27\necho ${id}-fixture\n`, true);
+      const present = runAuditCli(fixture, ["--json"]);
+      expect(present.status).toBe(0);
+      expect(parseCliJsonReport(present.stdout).tools[0]?.cli.version).toBe(`${id}-fixture`);
+      writeRealFile(join(managedBin, id), `#!/bin/sh\nprintf '%s' '${REDACTION_SAMPLE}' >&2\nexit 23\n`, true);
+      const failed = runAuditCli(fixture, ["--json"]);
+      expect(failed.status).toBe(1);
+      expect(parseCliJsonReport(failed.stdout).tools[0]?.cli.versionProbe?.exitCode).toBe(23);
+      expect(failed.stdout).not.toContain(REDACTION_SAMPLE);
+      expect(existsSync(marker)).toBe(false);
+    }
+  }, 30000);
+
+  test("selected Gemini inspects GEMINI_CLI_HOME without modifying it or probing excluded agents", () => {
+    const fixture = createCliFixture();
+    const alternate = join(fixture.home, "alternate-gemini");
+    const activeAuth = join(alternate, ".gemini", "oauth_creds.json");
+    const activeSettings = join(alternate, ".gemini", "settings.json");
+    const staleAuth = join(fixture.home, ".gemini", "oauth_creds.json");
+    const staleSettings = join(fixture.home, ".gemini", "settings.json");
+    const marker = join(fixture.root, "unexpected-probe");
+    writeRealFile(join(fixture.home, ".acfs", "state.json"), JSON.stringify({ mode: "safe", module_selection: {
+      schema_version: 1, selected_modules: ["agents.gemini"],
+    } }));
+    for (const id of ["gemini", "claude", "codex", "agy", "caam"]) {
+      writeRealFile(join(fixture.home, ".local", "bin", id), `#!/bin/sh\necho ran > "${marker}"\n`, true);
+    }
+    writeRealFile(staleAuth, `malformed ${REDACTION_SAMPLE}`);
+    writeRealFile(staleSettings, `malformed ${REDACTION_SAMPLE}`);
+    writeRealFile(activeAuth, JSON.stringify({ access_token: REDACTION_SAMPLE }));
+    writeRealFile(activeSettings, '{"selectedAuthType":"oauth-personal"}\n');
+    const original = new Map([activeAuth, activeSettings, staleAuth, staleSettings].map((path) => [path, readFileSync(path, "utf8")]));
+    const inspect = () => runAuditCli(fixture, ["--json", "--no-version"], { GEMINI_CLI_HOME: alternate });
+    const ready = inspect();
+    expect(ready.status).toBe(0);
+    const report = parseCliJsonReport(ready.stdout);
+    expect(report.tools.map((tool) => tool.id)).toEqual(["gemini"]);
+    expect(report.tools[0]?.auth?.status).toBe("pass");
+    expect(report.tools[0]?.config?.status).toBe("pass");
+    expect(report.tools[0]?.auth?.paths).toEqual([activeAuth]);
+    expect(report.tools[0]?.config?.paths).toEqual([activeSettings]);
+    for (const [path, bytes] of original) expect(readFileSync(path, "utf8")).toBe(bytes);
+    for (const path of [activeAuth, activeSettings]) {
+      const malformed = `malformed ${REDACTION_SAMPLE}`;
+      writeFileSync(path, malformed);
+      const failed = inspect();
+      expect(failed.status).toBe(1);
+      expect(failed.stdout).not.toContain(REDACTION_SAMPLE);
+      expect(readFileSync(path, "utf8")).toBe(malformed);
+      writeFileSync(path, original.get(path)!);
+    }
+    expect(existsSync(marker)).toBe(false);
+  });
+
+  test("Grok ownership is checked before executing its version, including --no-version audits", () => {
+    if (process.platform !== "linux" || !["x64", "arm64"].includes(process.arch)) return;
+    const fixture = createCliFixture();
+    const managedBin = join(fixture.home, ".local", "bin");
+    const payload = join(fixture.home, ".grok", "downloads", `grok-linux-${process.arch === "x64" ? "x86_64" : "aarch64"}`);
+    mkdirSync(dirname(payload), { recursive: true });
+    mkdirSync(managedBin, { recursive: true });
+    copyFileSync("/bin/true", payload);
+    chmodSync(payload, 0o755);
+    symlinkSync(payload, join(managedBin, "grok"));
+    writeRealFile(join(fixture.home, ".acfs", "state.json"), JSON.stringify({ mode: "safe", module_selection: {
+      schema_version: 1, selected_modules: ["agents.grok"],
+    } }));
+    const calls: string[] = [];
+    const inspect = (collectVersions: boolean) => buildAgentReadinessReport({
+      home: fixture.home, env: { HOME: fixture.home }, pathEntries: [], collectVersions,
+      commandRunner: { run(path) {
+        calls.push(path);
+        return { status: 0, stdout: "Grok fixture 1.2.3", stderr: "" };
+      } },
+    });
+    const ready = inspect(true);
+    expect(ready.tools[0]?.cli.status).toBe("pass");
+    expect(ready.tools[0]?.cli.detail).toContain("bound to its installed payload");
+    expect(calls).toEqual([join(managedBin, "grok")]);
+    calls.length = 0;
+    const marker = join(fixture.root, "must-not-run");
+    writeRealFile(join(managedBin, "agent"), `#!/bin/sh\necho ran > "${marker}"\n`, true);
+    for (const collectVersions of [true, false]) {
+      const failed = inspect(collectVersions);
+      expect(failed.ok).toBe(false);
+      expect(failed.tools[0]?.cli.status).toBe("fail");
+      expect(failed.tools[0]?.cli.detail).toContain("command ownership");
+      expect(failed.tools[0]?.cli.versionProbe).toBeUndefined();
+    }
+    expect(calls).toEqual([]);
+    expect(existsSync(marker)).toBe(false);
+  });
+
   test("rejects invalid or foreign policy before running any provider", () => {
     const fixture = createCliFixture();
     const checkpoint = join(fixture.root, "explicit.json");
@@ -640,7 +817,7 @@ describe("agent readiness audit", () => {
     writeRealFile(checkpoint, JSON.stringify({ ...identity, module_selection: selection(["base.system"]) }));
     const empty = runAuditCli(fixture, ["--json"], env);
     expect(empty.status).toBe(0);
-    expect(parseCliJsonReport(empty.stdout).omittedTools).toEqual(["claude", "codex", "agy", "caam"]);
+    expect(parseCliJsonReport(empty.stdout).omittedTools).toEqual(["claude", "codex", "agy", "caam", "gemini", "opencode", "omp", "grok"]);
     expect(existsSync(marker)).toBe(false);
   }, 30000);
 

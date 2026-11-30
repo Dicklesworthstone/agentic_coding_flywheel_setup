@@ -12,6 +12,8 @@ import { fileURLToPath } from "node:url";
 import { inspectBinary, normalizeArchitecture, type BinaryArchitectureResult } from "./binary-architecture.js";
 
 export type ReadinessStatus = "pass" | "warn" | "fail" | "unknown";
+type CaamProvider = "claude" | "codex" | "agy";
+type AgentProvider = CaamProvider | "gemini" | "opencode" | "omp" | "grok";
 
 export interface PathStatResult {
   kind: "missing" | "file" | "directory" | "other" | "unreadable";
@@ -44,6 +46,10 @@ export interface AgentReadinessFileSystem {
   readDir(path: string): ReadDirResult;
   /** Optional for virtual filesystems; the real Linux adapter inspects ELF bytes. */
   inspectExecutable?(path: string): BinaryArchitectureResult | undefined;
+  inspectGrokBinding?(path: string, context: PathContext, binDir?: string): {
+    status: "pass" | "fail";
+    detail: string;
+  };
 }
 
 export interface CommandRunResult {
@@ -75,7 +81,7 @@ export interface ComponentResult {
 }
 
 export interface CaamProviderState {
-  provider: "claude" | "codex" | "agy";
+  provider: CaamProvider;
   defaultProfile?: string;
   profileCount: number;
   vaultProfileCount: number;
@@ -85,7 +91,7 @@ export interface CaamProviderState {
 }
 
 export interface AgentToolReport {
-  id: "claude" | "codex" | "agy" | "caam";
+  id: AgentProvider | "caam";
   displayName: string;
   status: ReadinessStatus;
   docsUrl: string;
@@ -136,7 +142,7 @@ interface AuthFileCandidate {
 }
 
 interface ProviderDefinition {
-  id: "claude" | "codex" | "agy";
+  id: AgentProvider;
   displayName: string;
   command: string;
   aliases: string[];
@@ -144,6 +150,8 @@ interface ProviderDefinition {
   authFiles: (context: PathContext) => AuthFileCandidate[];
   configFiles: (context: PathContext) => AuthFileCandidate[];
   envCredentials: string[];
+  unverifiedAuthDetail?: string;
+  unverifiedConfigDetail?: string;
   nextActions: string[];
 }
 
@@ -193,7 +201,13 @@ const READINESS_MODULES = {
   codex: "agents.codex",
   agy: "agents.antigravity",
   caam: "stack.caam",
+  gemini: "agents.gemini",
+  opencode: "agents.opencode",
+  omp: "agents.omp",
+  grok: "agents.grok",
 } as const;
+const LEGACY_READINESS_TOOLS: ReadonlySet<AgentToolReport["id"]> = new Set(["claude", "codex", "agy", "caam"]);
+const CAAM_PROVIDERS: ReadonlySet<AgentProvider> = new Set(["claude", "codex", "agy"]);
 
 const LEGACY_POLICY: InstallationPolicy = { mode: "vibe", checkpoint: false };
 const MAX_READINESS_FILE_BYTES = 4 * 1024 * 1024;
@@ -307,6 +321,42 @@ class NodeReadinessFileSystem implements AgentReadinessFileSystem {
   inspectExecutable(path: string): BinaryArchitectureResult | undefined {
     const target = process.platform === "linux" ? normalizeArchitecture(process.arch) : undefined;
     return target ? inspectBinary(path, { target, checkHostInterpreter: true }) : undefined;
+  }
+
+  inspectGrokBinding(path: string, context: PathContext, binDir?: string): { status: "pass" | "fail"; detail: string } {
+    const failure = { status: "fail" as const,
+      detail: "Grok command ownership could not be verified; resolve Cursor switch or command conflicts before running Grok" };
+    try {
+      // Use the same side-effect-free ownership check as installation and
+      // update. Do not execute a foreign `grok` (for example Cursor's command)
+      // just because it is executable and answers --version.
+      const security = readBoundedRegularFile(join(DEFAULT_ROOT, "scripts/lib/security.sh"), MAX_READINESS_FILE_BYTES, true);
+      const begin = security.indexOf("# BEGIN ACFS GROK COMMAND HELPERS\n");
+      const end = security.indexOf("# END ACFS GROK COMMAND HELPERS", begin);
+      if (begin < 0 || end < begin) return failure;
+      const script = security.slice(begin, end) + [
+        'ACFS_BIN_DIR="$2"',
+        'PATH="${1%/*}:/usr/bin:/bin"',
+        'acfs_grok_check ready >/dev/null 2>&1 || exit 1',
+        'resolved="$(command -v grok)" || exit 1',
+        '[[ "$resolved" -ef "$1" ]]',
+      ].join("\n");
+      const result = spawnSync("/bin/bash", [
+        "--noprofile", "--norc", "-p", "-c", script, "acfs-readiness-grok", path,
+        binDir ?? context.env.ACFS_BIN_DIR ?? join(context.home, ".local/bin"),
+      ], {
+        encoding: "utf8", timeout: 4000, killSignal: "SIGKILL", maxBuffer: 1024 * 1024,
+        stdio: ["ignore", "pipe", "pipe"], env: {
+          HOME: context.home, PATH: "/usr/bin:/bin",
+          ...(context.env.CURSOR_CONFIG_DIR ? { CURSOR_CONFIG_DIR: context.env.CURSOR_CONFIG_DIR } : {}),
+          ...(context.env.XDG_CONFIG_HOME ? { XDG_CONFIG_HOME: context.env.XDG_CONFIG_HOME } : {}),
+        },
+      });
+      return result.status === 0 && !result.error
+        ? { status: "pass", detail: "Grok command is bound to its installed payload" } : failure;
+    } catch {
+      return failure;
+    }
   }
 
   stat(path: string): PathStatResult {
@@ -601,6 +651,66 @@ function providerDefinitions(): ProviderDefinition[] {
         "Use the Google account tied to eligible Gemini access for Antigravity.",
       ],
     },
+    {
+      id: "gemini",
+      displayName: "Gemini CLI",
+      command: "gemini",
+      aliases: [],
+      docsUrl: "https://github.com/google-gemini/gemini-cli",
+      authFiles: (context) => [{
+        label: "Gemini OAuth credentials",
+        path: join(resolve(context.env.GEMINI_CLI_HOME || context.home), ".gemini", "oauth_creds.json"), json: true,
+      }],
+      configFiles: (context) => [{
+        label: "Gemini settings",
+        path: join(resolve(context.env.GEMINI_CLI_HOME || context.home), ".gemini", "settings.json"), json: true,
+      }],
+      envCredentials: ["GEMINI_API_KEY", "GOOGLE_API_KEY"],
+      nextActions: ["Run `gemini` and complete authentication for this explicitly selected legacy agent."],
+    },
+    {
+      id: "opencode",
+      displayName: "OpenCode",
+      command: "opencode",
+      aliases: [],
+      docsUrl: "https://opencode.ai/docs/cli/providers/",
+      authFiles: () => [],
+      configFiles: () => [],
+      envCredentials: [],
+      // Current OpenCode stores accounts in SQLite, potentially on a remote
+      // server. The presence of an old auth.json cannot prove active auth.
+      unverifiedAuthDetail: "OpenCode provider authentication is unverified; its account database and active provider were not inspected",
+      unverifiedConfigDetail: "OpenCode server, project and model configuration were not inspected",
+      nextActions: ["Run `opencode auth list` to inspect active accounts; use `opencode auth login` when needed."],
+    },
+    {
+      id: "omp",
+      displayName: "oh-my-pi",
+      command: "omp",
+      aliases: [],
+      docsUrl: "https://omp.sh",
+      authFiles: () => [],
+      configFiles: () => [],
+      envCredentials: [],
+      // A local database or auth broker may provide credentials for multiple
+      // providers. Do not claim the chosen model is ready from file presence.
+      unverifiedAuthDetail: "oh-my-pi provider authentication is unverified; its credential store or auth broker was not inspected",
+      unverifiedConfigDetail: "oh-my-pi profile and model configuration were not inspected",
+      nextActions: ["Use `omp` to select and authenticate the intended provider; broker setups can use `omp auth-broker login <provider>`."],
+    },
+    {
+      id: "grok",
+      displayName: "Grok CLI",
+      command: "grok",
+      aliases: [],
+      docsUrl: "https://docs.x.ai/build/overview",
+      authFiles: () => [],
+      configFiles: () => [],
+      envCredentials: ["GROK_DEPLOYMENT_KEY", "XAI_API_KEY"],
+      unverifiedAuthDetail: "Grok session authentication is unverified; cached sign-in and external credential providers were not inspected",
+      unverifiedConfigDetail: "Grok model configuration and authentication requirements were not inspected",
+      nextActions: ["Run `grok login` to authenticate, or `grok login --device-auth` on a headless server."],
+    },
   ];
 }
 
@@ -826,6 +936,9 @@ function evaluateAuth(
       paths,
     };
   }
+  if (definition.unverifiedAuthDetail) {
+    return { status: "unknown", detail: definition.unverifiedAuthDetail, paths };
+  }
   return {
     status: "warn",
     detail: `no ${definition.displayName} auth artifact was found`,
@@ -838,6 +951,9 @@ function evaluateConfig(
   context: PathContext,
   fs: AgentReadinessFileSystem,
 ): ComponentResult {
+  if (definition.unverifiedConfigDetail) {
+    return { status: "unknown", detail: definition.unverifiedConfigDetail, paths: [] };
+  }
   const probes = definition
     .configFiles(context)
     .map((candidate) => parseJsonProbe(candidate, fs, context.home));
@@ -887,7 +1003,14 @@ function evaluateProvider(
   runner: AgentReadinessCommandRunner,
   policy: InstallationPolicy,
 ): AgentToolReport {
-  const found = findExecutable(definition.command, definition.aliases, options, fs);
+  let found = findExecutable(definition.command, definition.aliases, options, fs);
+  if (definition.id === "grok" && found.path && found.status !== "fail") {
+    const binding = fs.inspectGrokBinding?.(found.path, context, options.acfsBinDir);
+    found = { ...found,
+      status: binding?.status === "pass" ? found.status : "fail",
+      detail: `${found.detail}; ${binding?.detail ?? "Grok command ownership could not be verified"}`,
+    };
+  }
   let cli = found;
   if (options.collectVersions !== false && found.path && found.status !== "fail") {
     const inspectLauncher = definition.id === "agy" && (found.architecture?.format === "script"
@@ -1183,7 +1306,7 @@ function evaluateCaamProviders(
   context: PathContext,
   fs: AgentReadinessFileSystem,
   config: ComponentResult,
-  selectedProviders: ProviderDefinition["id"][],
+  selectedProviders: CaamProvider[],
 ): { profiles: ComponentResult; providers: CaamProviderState[] } {
   const defaults = parseDefaultProfiles(config, caamConfigPath(context), fs);
   const storeRoot = caamProfileStorePath(context);
@@ -1246,7 +1369,7 @@ function evaluateCaam(
   options: BuildAgentReadinessOptions,
   fs: AgentReadinessFileSystem,
   runner: AgentReadinessCommandRunner,
-  selectedProviders: ProviderDefinition["id"][],
+  selectedProviders: CaamProvider[],
 ): AgentToolReport {
   const cli = attachVersion(
     findExecutable("caam", [], options, fs),
@@ -1317,16 +1440,19 @@ export function buildAgentReadinessReport(
   const omittedTools: AgentToolReport["id"][] = [];
   if (policy) {
     const { selectedModules } = policy;
-    const selected = (id: AgentToolReport["id"]) => !selectedModules || selectedModules.has(READINESS_MODULES[id]);
+    const selected = (id: AgentToolReport["id"]) => selectedModules
+      ? selectedModules.has(READINESS_MODULES[id]) : LEGACY_READINESS_TOOLS.has(id);
     const providers = providerDefinitions().filter((provider) => selected(provider.id));
     for (const provider of providers) {
       tools.push(evaluateProvider(provider, context, { ...options, home }, fs, runner, policy));
     }
     if (selected("caam")) {
-      tools.push(evaluateCaam(context, { ...options, home }, fs, runner, providers.map((provider) => provider.id)));
+      const caamProviders = providers.map((provider) => provider.id)
+        .filter((id): id is CaamProvider => CAAM_PROVIDERS.has(id));
+      tools.push(evaluateCaam(context, { ...options, home }, fs, runner, caamProviders));
     }
     for (const id of Object.keys(READINESS_MODULES) as AgentToolReport["id"][]) {
-      if (!selected(id)) omittedTools.push(id);
+      if (!selected(id) && (selectedModules || LEGACY_READINESS_TOOLS.has(id))) omittedTools.push(id);
     }
   }
   const summary = summarize(tools);
@@ -1387,8 +1513,11 @@ function parseArgs(args: string[]): CliOptions {
 function printUsage(): void {
   console.log(`Usage: scripts/agent-readiness-audit.sh [--json] [--quiet] [--no-version] [--home PATH] [--path PATH]
 
-Audits Claude Code, Codex CLI, Antigravity CLI, and CAAM account readiness without
-printing token values or auth file contents.
+Audits selected agent CLIs and CAAM account readiness without printing token
+values or auth file contents. Saved selections include optional Gemini, OpenCode,
+oh-my-pi, and Grok installs. Without a checkpoint, checks Claude, Codex, AGY and CAAM.
+Provider authentication or configuration that cannot be inspected read-only is
+reported as unknown; a successful version probe does not prove live access.
 
 Options:
   --json        Emit machine-readable JSON.
