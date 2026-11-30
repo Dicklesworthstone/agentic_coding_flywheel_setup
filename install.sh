@@ -12259,6 +12259,7 @@ acfs_smoke_install_fix_command() {
 }
 
 run_smoke_test() {
+    ACFS_SMOKE_FAILED_MODULES=()
     local critical_total=8
     local critical_passed=0
     local critical_failed=0
@@ -12281,6 +12282,7 @@ run_smoke_test() {
     else
         echo "✖ User: missing (TARGET_USER=$TARGET_USER)" >&2
         echo "    Fix: set TARGET_USER=<user> and ensure the user exists" >&2
+        ACFS_SMOKE_FAILED_MODULES+=(users.ubuntu)
         ((critical_failed += 1))
     fi
 
@@ -12308,6 +12310,7 @@ run_smoke_test() {
             echo "    No executable zsh path is approved by /etc/shells; repair the host shell configuration first." >&2
         fi
         echo "    For externally managed accounts, configure the identity provider's login shell." >&2
+        ACFS_SMOKE_FAILED_MODULES+=(shell.login)
         ((critical_failed += 1))
     fi
 
@@ -12324,6 +12327,7 @@ run_smoke_test() {
         else
             echo "✖ Sudo: passwordless (vibe mode)" >&2
             echo "    Fix: re-run installer with --mode vibe (or configure NOPASSWD for $TARGET_USER)" >&2
+            ACFS_SMOKE_FAILED_MODULES+=(users.ubuntu)
             ((critical_failed += 1))
         fi
     else
@@ -12341,6 +12345,7 @@ run_smoke_test() {
         else
             echo "✖ Sudo: available (safe mode)" >&2
             echo "    Fix: ensure sudo is installed and $TARGET_USER is in the sudo group" >&2
+            ACFS_SMOKE_FAILED_MODULES+=(users.ubuntu)
             ((critical_failed += 1))
         fi
     fi
@@ -12355,16 +12360,18 @@ run_smoke_test() {
     else
         echo "✖ Workspace: $TARGET_USER cannot write to or enter /data/projects" >&2
         echo "    Inspect: ls -ld /data /data/projects. Check directory permissions for $TARGET_USER." >&2
+        ACFS_SMOKE_FAILED_MODULES+=(base.filesystem)
         ((critical_failed += 1))
     fi
 
     # 5) bun, uv, cargo, go available
     local missing_lang=()
     local selected_lang=() selected_lang_modules=()
-    local module_id=""
+    local module_id="" missing_before
     for module_id in lang.bun lang.uv lang.rust lang.go; do
         acfs_legacy_module_selected "$module_id" || continue
         selected_lang_modules+=("$module_id")
+        missing_before=${#missing_lang[@]}
         case "$module_id" in
             lang.bun)
                 selected_lang+=(bun)
@@ -12383,6 +12390,9 @@ run_smoke_test() {
                 binary_installed go || missing_lang+=(go)
                 ;;
         esac
+        if (( ${#missing_lang[@]} > missing_before )); then
+            ACFS_SMOKE_FAILED_MODULES+=("$module_id")
+        fi
     done
     if [[ ${#selected_lang[@]} -eq 0 ]]; then
         echo "Languages: not selected" >&2
@@ -12402,6 +12412,7 @@ run_smoke_test() {
     for module_id in agents.claude agents.codex agents.antigravity; do
         acfs_legacy_module_selected "$module_id" || continue
         selected_agent_modules+=("$module_id")
+        missing_before=${#missing_agents[@]}
         case "$module_id" in
             agents.claude)
                 selected_agents+=(claude)
@@ -12418,6 +12429,9 @@ run_smoke_test() {
                 [[ -x "$ACFS_BIN_DIR/agy-real" || -x "$TARGET_HOME/.local/bin/agy-real" ]] || missing_agents+=(agy-real)
                 ;;
         esac
+        if (( ${#missing_agents[@]} > missing_before )); then
+            ACFS_SMOKE_FAILED_MODULES+=("$module_id")
+        fi
     done
     if [[ ${#selected_agents[@]} -eq 0 ]]; then
         echo "Agents: not selected" >&2
@@ -12441,6 +12455,7 @@ run_smoke_test() {
     else
         echo "✖ NTM: not working" >&2
         echo "    Fix: $(acfs_smoke_install_fix_command stack.ntm)" >&2
+        ACFS_SMOKE_FAILED_MODULES+=(stack.ntm)
         ((critical_failed += 1))
     fi
 
@@ -12454,6 +12469,7 @@ run_smoke_test() {
     else
         echo "✖ Onboard: missing" >&2
         echo "    Fix: $(acfs_smoke_install_fix_command acfs.onboard)" >&2
+        ACFS_SMOKE_FAILED_MODULES+=(acfs.onboard)
         ((critical_failed += 1))
     fi
 
@@ -12537,6 +12553,7 @@ ACFS_SMOKE_AGENT_MAIL
             ((critical_passed += 1))
         else
             echo "✖ Required CLI missing: $essential_cli" >&2
+            ACFS_SMOKE_FAILED_MODULES+=(cli.modern)
             ((critical_failed += 1))
         fi
     done
@@ -12553,6 +12570,7 @@ ACFS_SMOKE_AGENT_MAIL
         fi
     elif acfs_legacy_module_is_required "db.postgres18"; then
         echo "✖ PostgreSQL: required server is not functional" >&2
+        ACFS_SMOKE_FAILED_MODULES+=(db.postgres18)
         ((critical_total += 1))
         ((critical_failed += 1))
     else
@@ -13519,6 +13537,28 @@ main() {
     ACFS_INSTALL_RUN_CONFIRMED=1
 
     if [[ "$DRY_RUN" != "true" ]]; then
+        # Reserve the actual terminal checks before any resumable phase can
+        # publish completion. Interruption leaves these modules pending.
+        local -a smoke_modules=() ACFS_SMOKE_FAILED_MODULES=()
+        local smoke_module
+        if type -t state_update_smoke_pending >/dev/null; then
+            for smoke_module in users.ubuntu shell.login base.filesystem \
+                    lang.bun lang.uv lang.rust lang.go agents.claude agents.codex \
+                    agents.antigravity stack.ntm acfs.onboard cli.modern; do
+                if acfs_legacy_module_selected "$smoke_module"; then
+                    smoke_modules+=("$smoke_module")
+                fi
+            done
+            if [[ "$SKIP_POSTGRES" != true ]] && acfs_legacy_module_selected db.postgres18 && \
+                    acfs_legacy_module_is_required db.postgres18; then
+                smoke_modules+=(db.postgres18)
+            fi
+            if (( ${#smoke_modules[@]} )) && ! state_update_smoke_pending "" "${smoke_modules[*]}"; then
+                log_error "Could not record the pending post-install checks. Installation has stopped."
+                return 1
+            fi
+        fi
+
         # Execute phases with state tracking (mjt.5.8)
         # A historical completion record can skip work only after live
         # verification. Partial phases rerun their idempotent module checks.
@@ -13614,6 +13654,15 @@ main() {
         # A successful manifest check alone does not establish target-user access.
         SMOKE_TEST_FAILED=false
         run_smoke_test || SMOKE_TEST_FAILED=true
+        if (( ${#smoke_modules[@]} )); then
+            # An unclassified failure leaves the whole reservation in place.
+            if [[ "$SMOKE_TEST_FAILED" != true ]] || (( ${#ACFS_SMOKE_FAILED_MODULES[@]} )); then
+                if ! state_update_smoke_pending "${smoke_modules[*]}" "${ACFS_SMOKE_FAILED_MODULES[*]}"; then
+                    log_error "Could not save the post-install check results. Resume to verify them again."
+                    SMOKE_TEST_FAILED=true
+                fi
+            fi
+        fi
 
         # Decide terminal status before emitting any completion UI, success
         # artifact, webhook, or notification. This includes smoke-test failure,

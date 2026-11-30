@@ -2873,6 +2873,29 @@ state_phase_reconcile() {
     ' --arg phase "$phase_id" --arg scope "$scope"
 }
 
+# Ledger for terminal checks that normal phase/version verification cannot
+# resolve. The partial phase also makes existing status and rescue readers
+# treat this checkpoint as incomplete, even across process interruption.
+# Both arguments are space-separated module IDs from the resolved smoke plan.
+state_update_smoke_pending() {
+    _state_update_with_jq '
+        def ids: split(" ") | map(select(length > 0));
+        (if has("pending_smoke_modules") then .pending_smoke_modules else [] end) as $prior |
+        if ($prior | type) != "array" or
+           ($prior | any(.[]; type != "string" or length == 0)) or
+           (((.partial_phases // []) | index("post_install")) != null and ($prior | length) == 0)
+        then error("invalid pending post-install checks") else . end |
+        (($prior - ($checked | ids)) + ($pending | ids) | unique) as $remaining |
+        if ($remaining | length) > 0 then
+            .pending_smoke_modules = $remaining |
+            .partial_phases = ((.partial_phases // []) + ["post_install"] | unique)
+        else
+            del(.pending_smoke_modules) |
+            .partial_phases = ((.partial_phases // []) - ["post_install"])
+        end
+    ' --arg checked "$1" --arg pending "$2"
+}
+
 # Return true when any required result remains unresolved, including legacy
 # failed_* records. Incomplete phases are also unsafe, except base_deps which
 # is tracked outside the checkpointed phase runner and always re-executes.

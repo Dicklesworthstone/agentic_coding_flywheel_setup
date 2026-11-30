@@ -215,7 +215,8 @@ ACFS_PHASE_FAILURES=() ACFS_MODULE_FAILURES=()
 MODE=safe SUDO="" SKIP_POSTGRES=false SKIP_CLOUD=false SKIP_VAULT=false
 confirm_resume() { return 0; }
 acfs_verify_phase() { :; }
-run_phase() { :; }
+run_phase() { trace "phase:$1"; }
+state_update_smoke_pending() { trace "smoke-state:$1/$2"; }
 acfs_verify_installation() { :; }
 acfs_summary_emit() { trace "$1"; }
 acfs_record_continue_outcome() { trace "outcome:$1"; }
@@ -242,8 +243,44 @@ _smoke_run_as_target() {
                     self.assertIn('/data/projects', probes[0])
                     self.assertIn('Agents: not selected', result.stderr)
                     self.assertIn('1/1 critical passed' if status == 0 else '1 critical failed', result.stderr)
+                    pending = 'smoke-state:/base.filesystem'
+                    saved = 'smoke-state:base.filesystem/' + ('base.filesystem' if status else '')
+                    self.assertLess(events.index(pending), events.index('phase:user_setup'))
+                    self.assertLess(events.index(probes[0]), events.index(saved))
                     self.assertEqual('success' in events, status == 0, events)
                     self.assertEqual('outcome:completed' in events, status == 0, events)
+
+    def test_smoke_checkpoint_write_errors_block_completion(self):
+        installer = MAIN.read_text()
+        extra = definitions(installer, [
+            'acfs_install_run_has_failures', 'acfs_report_success_if_clean',
+            'acfs_install_terminal_exit_status']) + r'''
+ACFS_PHASE_FAILURES=() ACFS_MODULE_FAILURES=()
+SKIP_POSTGRES=true SUDO=""
+confirm_resume() { return 0; }
+acfs_verify_phase() { :; }
+acfs_legacy_module_selected() { [[ "$1" == base.filesystem ]]; }
+state_update_smoke_pending() {
+    if [[ -z "$1" ]]; then trace reserve; [[ "$TEST_FAIL_WRITE" != reserve ]]
+    else trace save; [[ "$TEST_FAIL_WRITE" != save ]]; fi
+}
+run_phase() { trace "phase:$1"; }
+acfs_verify_installation() { :; }
+run_smoke_test() { trace smoke; }
+acfs_summary_emit() { trace "$1"; }
+acfs_record_continue_outcome() { trace "outcome:$1"; }
+'''
+        for failure in ('reserve', 'save'):
+            with self.subTest(failure=failure):
+                result, events, _ = self.run_main(
+                    overrides={'TEST_MISSING_TOOLS': 'false', 'TEST_FAIL_WRITE': failure},
+                    extra=extra)
+                self.assertNotEqual(result.returncode, 0, result.stderr)
+                self.assertIn('reserve', events)
+                self.assertEqual('phase:finalize' in events, failure == 'save', events)
+                self.assertEqual('smoke' in events, failure == 'save', events)
+                self.assertNotIn('success', events)
+                self.assertNotIn('outcome:completed', events)
 
     def test_declined_fresh_install_never_reaches_base_dependencies(self):
         # On Arch, ensure_base_deps' first package install is a full

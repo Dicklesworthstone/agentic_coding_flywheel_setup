@@ -1257,6 +1257,43 @@ printf 'status:%s remaining:%s\n' "$status" "$remaining"
         self.assertEqual((self.root / "presence-probes").read_text(), "vercel\n")
         self.assertFalse((self.root / "deadlines").exists(), "deselected tools must not run")
 
+    def test_smoke_records_only_failed_members_of_grouped_checks(self):
+        self.binary("codex")
+        self.binary("uv")
+        result = self.runner(r'''
+if run_smoke_test; then exit 10; fi
+printf '%s\n' "${ACFS_SMOKE_FAILED_MODULES[@]}"
+''', selected=("agents.claude", "agents.codex", "agents.antigravity", "lang.bun", "lang.uv"))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertCountEqual(result.stdout.splitlines(), ["agents.claude", "agents.antigravity", "lang.bun"])
+
+    def test_checkpoint_retains_smoke_obligations_across_narrow_repairs(self):
+        state = ROOT / "scripts/lib/state.sh"
+        result = self.runner("source " + shlex.quote(str(state)) + " --selection-only\n" + r'''
+TARGET_USER="$(id -un)"
+ACFS_STATE_FILE="$TEST_SMOKE_ROOT/state.json"
+printf '%s\n' '{"completed_phases":["agents","finalize"],"partial_phases":[]}' > "$ACFS_STATE_FILE"
+state_update_smoke_pending "" "agents.codex agents.claude lang.uv"
+state_has_required_failures
+# The phase's own verifier can complete while a terminal obligation survives.
+state_phase_reconcile agents previous
+state_has_required_failures
+# A verified language cannot clear either untested agent in an interrupted run.
+state_update_smoke_pending "lang.uv" ""
+jq -e '.pending_smoke_modules == ["agents.claude","agents.codex"]' "$ACFS_STATE_FILE"
+# Repeat the failed check, then successfully repair only that agent.
+state_update_smoke_pending "agents.claude agents.codex" "agents.claude agents.codex"
+state_update_smoke_pending "agents.codex" ""
+jq -e '.pending_smoke_modules == ["agents.claude"] and .partial_phases == ["post_install"]' "$ACFS_STATE_FILE"
+state_has_required_failures
+# An unrelated failed phase must outlive the final successful smoke.
+state_update '.partial_phases += ["filesystem"]'
+state_update_smoke_pending "agents.claude" ""
+jq -e 'has("pending_smoke_modules") == false and .partial_phases == ["filesystem"]' "$ACFS_STATE_FILE"
+state_has_required_failures
+''')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
     def test_smoke_selected_missing_agent_still_fails_with_selected_repair_only(self):
         result = self.runner("run_smoke_test", selected=("agents.claude",))
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
