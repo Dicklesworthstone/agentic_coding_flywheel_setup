@@ -5779,8 +5779,7 @@ acfs_verify_phase() {
     return 0
 }
 
-# Recheck selected essentials after all phases, including targeted installs
-# where the full-stack smoke test is intentionally omitted.
+# Recheck selected essentials after all phases, before the target-user smoke test.
 acfs_verify_installation() {
     local phase_id=""
     local failed=false
@@ -12350,12 +12349,12 @@ run_smoke_test() {
     if ! acfs_legacy_module_selected "base.filesystem"; then
         echo "Workspace: not selected" >&2
         critical_total=$((critical_total - 1))
-    elif _smoke_run_as_target "[[ -d /data/projects && -w /data/projects ]]" &>/dev/null; then
-        echo "✅ Workspace: /data/projects exists" >&2
+    elif _smoke_run_as_target "[[ -d /data/projects && -w /data/projects && -x /data/projects ]]" &>/dev/null; then
+        echo "✅ Workspace: $TARGET_USER can work in /data/projects" >&2
         ((critical_passed += 1))
     else
-        echo "✖ Workspace: /data/projects exists" >&2
-        echo "    Fix: sudo mkdir -p /data/projects && sudo chown -R \"$TARGET_USER:$TARGET_USER\" /data/projects" >&2
+        echo "✖ Workspace: $TARGET_USER cannot write to or enter /data/projects" >&2
+        echo "    Inspect: ls -ld /data /data/projects. Check directory permissions for $TARGET_USER." >&2
         ((critical_failed += 1))
     fi
 
@@ -12373,7 +12372,7 @@ run_smoke_test() {
                 ;;
             lang.uv)
                 selected_lang+=(uv)
-                [[ -x "$ACFS_BIN_DIR/uv" || -x "$TARGET_HOME/.cargo/bin/uv" ]] || missing_lang+=(uv)
+                [[ -x "$ACFS_BIN_DIR/uv" || -x "$TARGET_HOME/.local/bin/uv" || -x "$TARGET_HOME/.cargo/bin/uv" ]] || missing_lang+=(uv)
                 ;;
             lang.rust)
                 selected_lang+=(cargo)
@@ -13611,18 +13610,10 @@ main() {
             fi
         fi
 
-        # Skip the post-install smoke test when --only / --only-phase was
-        # used: the user asked for a targeted subset, so the full-stack
-        # checks (agents, ntm, onboard, languages, …) will fail by design.
-        # They can still run `acfs doctor` if they want a broader health check.
+        # Smoke probes honor the resolved selection, including targeted repairs.
+        # A successful manifest check alone does not establish target-user access.
         SMOKE_TEST_FAILED=false
-        if [[ ${#ONLY_MODULES[@]} -eq 0 ]] && [[ ${#ONLY_PHASES[@]} -eq 0 ]]; then
-            if ! run_smoke_test; then
-                SMOKE_TEST_FAILED=true
-            fi
-        else
-            log_debug "Skipping post-install smoke test (--only/--only-phase mode)"
-        fi
+        run_smoke_test || SMOKE_TEST_FAILED=true
 
         # Decide terminal status before emitting any completion UI, success
         # artifact, webhook, or notification. This includes smoke-test failure,

@@ -1266,6 +1266,19 @@ printf 'status:%s remaining:%s\n' "$status" "$remaining"
         self.assertNotIn("--only agents.codex", result.stderr)
         self.assertNotIn("--only agents.antigravity", result.stderr)
 
+    def test_smoke_accepts_uv_in_its_default_directory_with_custom_primary_bin(self):
+        standard_bin = self.target / ".local/bin"
+        standard_bin.mkdir(parents=True, exist_ok=True)
+        uv = standard_bin / "uv"
+        uv.write_text("#!/bin/bash\nexit 0\n")
+        uv.chmod(0o755)
+        custom_bin = self.target / "custom-bin"
+        custom_bin.mkdir()
+        self.environment["ACFS_BIN_DIR"] = str(custom_bin)
+        result = self.runner("run_smoke_test", selected=("lang.uv",))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("1/1 critical passed, 0 warnings", result.stderr)
+
     def test_smoke_selected_optional_cloud_failure_remains_a_warning(self):
         result = self.runner("run_smoke_test", selected=("cloud.vercel",))
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

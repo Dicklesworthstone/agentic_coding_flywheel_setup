@@ -182,6 +182,7 @@ confirm_resume() { return "$TEST_RESUME"; }
 acfs_verify_phase() { :; }
 run_phase() { :; }
 acfs_verify_installation() { :; }
+run_smoke_test() { :; }
 acfs_report_success_if_clean() { :; }
 acfs_install_terminal_exit_status() { return "$TEST_TERMINAL"; }
 acfs_record_continue_outcome() { trace "outcome:$1"; }
@@ -198,6 +199,51 @@ acfs_record_continue_outcome() { trace "outcome:$1"; }
                     'TEST_MISSING_TOOLS': 'false'}, extra=extra)
                 self.assertEqual(result.returncode, status, result.stderr)
                 self.assertEqual([e for e in events if e.startswith('outcome:')], outcomes)
+
+    def test_targeted_workspace_smoke_gates_completion_on_target_access(self):
+        installer = MAIN.read_text()
+        extra = '\n'.join([
+            'builtin source ' + shlex.quote(str(ROOT / 'scripts/lib/install_helpers.sh')),
+            'builtin source ' + shlex.quote(str(ROOT / 'scripts/generated/manifest_index.sh')),
+            definitions(installer, [
+                'parse_args', 'append_comma_or_space_separated', 'run_smoke_test',
+                'acfs_legacy_module_selected', 'acfs_install_run_has_failures',
+                'acfs_report_success_if_clean', 'acfs_install_terminal_exit_status']),
+            r'''
+ACFS_MANIFEST_INDEX_LOADED=true
+ACFS_PHASE_FAILURES=() ACFS_MODULE_FAILURES=()
+MODE=safe SUDO="" SKIP_POSTGRES=false SKIP_CLOUD=false SKIP_VAULT=false
+confirm_resume() { return 0; }
+acfs_verify_phase() { :; }
+run_phase() { :; }
+acfs_verify_installation() { :; }
+acfs_summary_emit() { trace "$1"; }
+acfs_record_continue_outcome() { trace "outcome:$1"; }
+mkdir "$TARGET_HOME/projects"
+chmod "$TEST_WORKSPACE_MODE" "$TARGET_HOME/projects"
+_smoke_run_as_target() {
+    trace "probe:$1"
+    # Rebase the real permission test into a directory owned by this unprivileged user.
+    [[ "$1" == *'/data/projects'* ]] || return 1
+    (cd "$TARGET_HOME" && /bin/bash -c "${1//\/data\/projects/projects}")
+}
+''',
+        ])
+        for selector in (('--only', 'base.filesystem'), ('--only-phase', '3')):
+            for permissions, status in (('0500', 1), ('0600', 1), ('0700', 0)):
+                with self.subTest(selector=selector, permissions=permissions):
+                    result, events, _ = self.run_main(
+                        arguments=(*selector, '--no-deps'),
+                        overrides={'TEST_MISSING_TOOLS': 'false', 'TEST_WORKSPACE_MODE': permissions},
+                        extra=extra, uid=65534 if os.geteuid() == 0 else None)
+                    self.assertEqual(result.returncode, status, result.stderr)
+                    probes = [e for e in events if e.startswith('probe:')]
+                    self.assertEqual(len(probes), 1, events)
+                    self.assertIn('/data/projects', probes[0])
+                    self.assertIn('Agents: not selected', result.stderr)
+                    self.assertIn('1/1 critical passed' if status == 0 else '1 critical failed', result.stderr)
+                    self.assertEqual('success' in events, status == 0, events)
+                    self.assertEqual('outcome:completed' in events, status == 0, events)
 
     def test_declined_fresh_install_never_reaches_base_dependencies(self):
         # On Arch, ensure_base_deps' first package install is a full
