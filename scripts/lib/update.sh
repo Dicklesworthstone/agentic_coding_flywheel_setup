@@ -10261,6 +10261,114 @@ update_cloud() {
     fi
 }
 
+# A failed `rustup update nightly` normally rolls back to the previous
+# toolchain. When the rollback itself fails (seen twice on one host: "detected
+# conflict" on a leftover rust-std file, then "could not rename ... Directory not
+# empty"), rustup leaves the channel toolchain registered with only rustc. There
+# is no cargo and no host std, so every later cargo call in that account fails
+# until someone notices. This repairs exactly that state:
+# - keep the stranded copy, moved inside RUSTUP_HOME and never deleted;
+# - reinstall the channel with the targets and components that
+#   multirust-config.toml still records;
+# - re-wrap cargo if a shim had wrapped it before (rch keeps the real binary as
+#   bin/cargo-rch-real);
+# - put the stranded copy back if the reinstall fails.
+update_rust_nightly_repair_script() {
+    cat <<'EOF'
+set -uo pipefail
+rustup="$1" rch="${2:-}"
+home="$("$rustup" show home 2>/dev/null)" || home=""
+if [[ "$home" != /* || ! -d "$home/toolchains" ]]; then
+    echo "Cannot locate RUSTUP_HOME for the nightly repair" >&2
+    exit 1
+fi
+name=""
+while read -r candidate _; do
+    case "$candidate" in
+        nightly-[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-*) ;;
+        nightly-?*) name="$candidate"; break ;;
+    esac
+done < <("$rustup" toolchain list 2>/dev/null)
+if [[ -z "$name" ]]; then
+    echo "No nightly channel toolchain to repair" >&2
+    exit 1
+fi
+dir="$home/toolchains/$name"
+if [[ ! -d "$dir" || -L "$dir" ]]; then
+    echo "Cannot repair $name: $dir is not a toolchain directory" >&2
+    exit 1
+fi
+host="${name#nightly-}"
+targets=() components=()
+config="$dir/lib/rustlib/multirust-config.toml"
+if [[ -f "$config" ]]; then
+    pkg=""
+    while IFS= read -r line; do
+        case "$line" in
+            'pkg = "'*'"') pkg="${line#pkg = \"}"; pkg="${pkg%\"}" ;;
+            'target = "'*'"')
+                target="${line#target = \"}"; target="${target%\"}"
+                case "$pkg" in
+                    "") ;;
+                    rust-std) [[ "$target" == "$host" || "$target" == '*' ]] || targets+=("$target") ;;
+                    rustc|cargo) ;;
+                    *) components+=("${pkg%-preview}") ;;
+                esac
+                pkg="" ;;
+        esac
+    done < "$config"
+fi
+mapfile -t components < <(printf '%s\n' ${components[@]+"${components[@]}"} | awk 'NF && !seen[$0]++')
+wrapped=false
+[[ -e "$dir/bin/cargo-rch-real" ]] && wrapped=true
+aside="$home/stranded-toolchains/$name-$(date -u +%Y%m%dT%H%M%SZ)"
+if ! mkdir -p "$home/stranded-toolchains" || ! mv -- "$dir" "$aside"; then
+    echo "Cannot move the stranded $name aside" >&2
+    exit 1
+fi
+echo "Moved the stranded $name (no runnable cargo) to $aside"
+target_list="$(IFS=,; printf '%s' "${targets[*]-}")"
+if ! "$rustup" toolchain install "$name" --profile minimal --no-self-update ${target_list:+--target "$target_list"}; then
+    # Keep whatever the failed install left and put the stranded copy back.
+    [[ ! -e "$dir" ]] || mv -- "$dir" "$aside.partial" || true
+    mv -- "$aside" "$dir" && echo "Reinstall failed; restored the stranded $name" >&2
+    exit 1
+fi
+unavailable=()
+for component in ${components[@]+"${components[@]}"}; do
+    "$rustup" component add --toolchain "$name" "$component" || unavailable+=("$component")
+done
+if ! RUSTUP_AUTO_INSTALL=0 "$rustup" run "$name" cargo --version; then
+    echo "Reinstalled $name still cannot run cargo" >&2
+    exit 1
+fi
+if [[ "$wrapped" == true ]]; then
+    if [[ -n "$rch" && -x "$rch" ]]; then
+        "$rch" shim install </dev/null || echo "Warning: cargo shim reinstall failed; run: rch shim install" >&2
+    else
+        echo "Warning: $name had a cargo shim but rch is unavailable; cargo is unwrapped" >&2
+    fi
+fi
+echo "Reinstalled $name: targets=[${target_list}] components=[${components[*]-}] unavailable=[${unavailable[*]-}]"
+EOF
+}
+
+update_rust_repair_stranded_nightly() {
+    local rustup_bin="$1" env_bin="" bash_bin="" rch_bin=""
+    env_bin="$(update_system_binary_path env 2>/dev/null || true)"
+    bash_bin="$(update_system_binary_path bash 2>/dev/null || true)"
+    [[ -n "$env_bin" && -n "$bash_bin" ]] || return 0
+    # A clean rollback leaves nightly runnable: nothing to repair.
+    if update_run_rust_in_target_context "$env_bin" RUSTUP_AUTO_INSTALL=0 \
+            "$rustup_bin" run nightly cargo --version >/dev/null 2>&1; then
+        return 0
+    fi
+    rch_bin="$(update_binary_path rch 2>/dev/null || true)"
+    run_cmd "Rust nightly (repair stranded toolchain)" \
+        update_run_rust_in_target_context "$bash_bin" -c "$(update_rust_nightly_repair_script)" \
+        acfs-rust-nightly-repair "$rustup_bin" "$rch_bin"
+}
+
 update_rust() {
     if [[ "$UPDATE_RUNTIME" != "true" ]]; then
         return 0
@@ -10300,7 +10408,12 @@ update_rust() {
     # partial first install left only rustup or stable behind.
     if [[ "$FORCE_MODE" == "true" ]] \
         || update_run_rust_in_target_context "$rustup_bin" toolchain list 2>/dev/null | grep "^nightly" >/dev/null; then
+        local nightly_failures_before="$FAIL_COUNT"
         run_cmd "Rust nightly" update_run_rust_in_target_context "$rustup_bin" update nightly
+        # run_cmd reports a failed step but returns 0; the failure count is the signal.
+        if (( FAIL_COUNT > nightly_failures_before )); then
+            update_rust_repair_stranded_nightly "$rustup_bin"
+        fi
     fi
 
     # Update rustup itself

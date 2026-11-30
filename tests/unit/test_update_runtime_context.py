@@ -176,9 +176,9 @@ class RustRuntimeContextTests(unittest.TestCase):
             listing += "nightly-x86_64-unknown-linux-gnu\n"
         self.write_input(rust_home / "toolchains.txt", listing)
 
-    def write_tools(self, directory, origin):
+    def write_tools(self, directory, origin, tools=("rustup", "rustc", "cargo")):
         self.owned_dir(directory)
-        for tool in ("rustup", "rustc", "cargo"):
+        for tool in tools:
             script = "#!/bin/bash\nset -euo pipefail\n"
             script += "fixture=" + shlex.quote(str(self.base)) + "\n"
             script += "tool=" + shlex.quote(tool) + "\norigin=" + shlex.quote(origin) + "\n"
@@ -198,6 +198,27 @@ case "$tool:$*" in
         mkdir -p "$rust_home"
         printf '%s\n' "$EUID" > "$rust_home/updated-$2"
         if [[ "$2" == stable && -f "$fixture/fail-stable" ]]; then exit 17; fi
+        if [[ "$2" == nightly && -f "$fixture/fail-nightly" ]]; then exit 1; fi
+        ;;
+    'rustup:show home')
+        printf '%s\n' "$rust_home"
+        ;;
+    'rustup:run nightly cargo --version'|'rustup:run nightly-x86_64-unknown-linux-gnu cargo --version')
+        [[ -x "$rust_home/toolchains/nightly-x86_64-unknown-linux-gnu/bin/cargo" ]] || exit 1
+        printf 'cargo 1.99.0-nightly\n'
+        ;;
+    'rustup:toolchain install '*)
+        nightly="$rust_home/toolchains/nightly-x86_64-unknown-linux-gnu"
+        if [[ -f "$fixture/fail-install" ]]; then
+            mkdir -p "$nightly"; printf 'partial\n' > "$nightly/partial"; exit 1
+        fi
+        mkdir -p "$nightly/bin"
+        printf '#!/bin/sh\n' > "$nightly/bin/cargo"; chmod 755 "$nightly/bin/cargo"
+        ;;
+    'rustup:component add '*)
+        [[ "$*" != *miri* || ! -f "$fixture/no-miri" ]] || exit 1
+        ;;
+    'rch:shim install')
         ;;
     'rustup:self update')
         mkdir -p "$cargo_home"
@@ -290,6 +311,80 @@ printf 'COUNTS=%s,%s,%s\n' "$SUCCESS_COUNT" "$SKIP_COUNT" "$FAIL_COUNT"
             command='update_check_cargo_binary_shadow ast-grep "$TEST_HOME/.cargo/bin/cargo"')
         self.assertIn("COUNTS=0,0,0", output)
         self.assertNotIn("shadows", output)
+
+    NIGHTLY = "nightly-x86_64-unknown-linux-gnu"
+
+    def stranded_nightly(self, *, runnable=False):
+        """A channel toolchain as a failed rollback leaves it: only rustc registered, no cargo."""
+        toolchain = self.rust_home / "toolchains" / self.NIGHTLY
+        rustlib = toolchain / "lib" / "rustlib"
+        self.owned_dir(rustlib)
+        self.owned_dir(toolchain / "bin")
+        self.write_input(rustlib / "components", "rustc-x86_64-unknown-linux-gnu\n")
+        config = 'config_version = "1"\n'
+        for pkg, target in (("rust-src", "*"), ("miri-preview", "x86_64-unknown-linux-gnu"),
+                            ("rustfmt-preview", "x86_64-unknown-linux-gnu"),
+                            ("rust-std", "x86_64-unknown-linux-gnu"),
+                            ("rust-std", "aarch64-unknown-linux-gnu"),
+                            ("rust-std", "wasm32-unknown-unknown"),
+                            ("cargo", "x86_64-unknown-linux-gnu")):
+            config += f'\n[[components]]\npkg = "{pkg}"\ntarget = "{target}"\nis_extension = false\n'
+        self.write_input(rustlib / "multirust-config.toml", config)
+        self.write_input(toolchain / "bin" / "cargo-rch-real", "real cargo kept by a shim\n")
+        if runnable:
+            self.write_input(toolchain / "bin" / "cargo", "#!/bin/sh\n")
+            (toolchain / "bin" / "cargo").chmod(0o755)
+        self.write_tools(self.home / ".local" / "bin", "default", tools=("rch",))
+        (self.base / "fail-nightly").write_text("")
+        return toolchain
+
+    def test_failed_nightly_update_that_rolled_back_is_not_repaired(self):
+        self.stranded_nightly(runnable=True)
+        output = self.run_update()
+        commands = [e[-1] for e in self.events()]
+        self.assertIn("COUNTS=2,0,1", output)
+        probe = [e for e in self.events() if e[-1] == "run nightly cargo --version"]
+        self.assertEqual(len(probe), 1, commands)
+        self.assertEqual(probe[0][7], "0", "the probe must not let rustup auto-install")
+        self.assertFalse(any(c.startswith("toolchain install") for c in commands), commands)
+        self.assertFalse((self.rust_home / "stranded-toolchains").exists())
+
+    def test_stranded_nightly_is_set_aside_and_reinstalled_with_its_recorded_choices(self):
+        toolchain = self.stranded_nightly()
+        (self.base / "no-miri").write_text("")
+        output = self.run_update()
+        commands = [e[-1] for e in self.events()]
+        # stable, the repair and rustup self-update succeed; the nightly update itself still failed.
+        self.assertIn("COUNTS=3,0,1", output)
+        self.assertIn(f"toolchain install {self.NIGHTLY} --profile minimal --no-self-update "
+                      "--target aarch64-unknown-linux-gnu,wasm32-unknown-unknown", commands)
+        for component in ("rust-src", "miri", "rustfmt"):
+            self.assertIn(f"component add --toolchain {self.NIGHTLY} {component}", commands)
+        self.assertFalse(any(c.startswith("component add") and c.endswith(" cargo") for c in commands))
+        self.assertIn("shim install", commands)
+        self.assert_target_events(self.events())
+        aside = list((self.rust_home / "stranded-toolchains").iterdir())
+        self.assertEqual(len(aside), 1, aside)
+        self.assertTrue(aside[0].name.startswith(self.NIGHTLY + "-"))
+        self.assertTrue((aside[0] / "bin" / "cargo-rch-real").is_file(), "stranded copy is kept")
+        self.assertTrue((toolchain / "bin" / "cargo").is_file())
+        log = (self.base / "update.log").read_text()
+        self.assertIn("unavailable=[miri]", log)
+
+    def test_failed_reinstall_restores_the_stranded_toolchain(self):
+        toolchain = self.stranded_nightly()
+        (self.base / "fail-install").write_text("")
+        output = self.run_update()
+        commands = [e[-1] for e in self.events()]
+        self.assertIn("COUNTS=2,0,2", output)
+        self.assertFalse(any(c.startswith("component add") for c in commands), commands)
+        self.assertNotIn("shim install", commands)
+        self.assertEqual((toolchain / "lib" / "rustlib" / "components").read_text(),
+                         "rustc-x86_64-unknown-linux-gnu\n")
+        self.assertTrue((toolchain / "bin" / "cargo-rch-real").is_file())
+        partial = list((self.rust_home / "stranded-toolchains").glob("*.partial"))
+        self.assertEqual(len(partial), 1, partial)
+        self.assertTrue((partial[0] / "partial").is_file())
 
     def test_cross_account_probes_and_mutations_use_target_home(self):
         output = self.run_update(cross=True)
