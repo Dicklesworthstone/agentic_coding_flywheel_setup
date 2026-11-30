@@ -1,6 +1,33 @@
 import { expect, type Page, test } from "@playwright/test";
 
 const STORAGE_KEY = "agent-flywheel-vps-readiness-selection";
+
+test("local VM setup uses the guest console without advancing the VPS wizard", async ({ page }) => {
+  await page.goto("/wizard/os-selection");
+  const saved = () => page.evaluate(() => localStorage.getItem("agent-flywheel-wizard-completed-steps"));
+  const original = await saved();
+  await page.getByRole("link", { name: "Set up a local Ubuntu virtual machine" }).click();
+  await expect(page).toHaveURL(/\/local-vm$/);
+  const install = page.getByRole("heading", { name: "3. Install the Minimal profile in safe mode" });
+  await expect(install).toHaveCount(0);
+  const output = page.getByLabel("Paste the single line printed by the guest check");
+  await output.fill("ubuntu 24.04 x86_64 root");
+  await expect(page.getByText("Use a supported Ubuntu guest", { exact: false })).toBeVisible();
+  await expect(page.getByRole("checkbox")).toHaveCount(0);
+  await output.fill("ubuntu 24.04 x86_64 dev");
+  await expect(install).toHaveCount(0);
+  await page.getByRole("checkbox").check();
+  await expect(install).toBeVisible();
+  await expect(page.locator("code").filter({ hasText: "--skip-ubuntu-upgrade" })).toContainText('--mode safe --skip-ubuntu-upgrade --profile "minimal"');
+  await expect(page.getByText("acfs doctor", { exact: true })).toBeVisible();
+  await expect(page.getByText("onboard", { exact: true })).toBeVisible();
+  await output.fill("ubuntu 26.04 aarch64 ubuntu");
+  await expect(page.getByRole("checkbox")).not.toBeChecked();
+  await expect(install).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Back to VPS setup" })).toHaveAttribute("href", "/wizard/os-selection");
+  expect(await saved()).toBe(original);
+});
+
 const host = {
   providerId: "contabo",
   planName: "Cloud VPS 16",

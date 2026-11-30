@@ -1,6 +1,7 @@
 "use client";
 
 import { Apple, ChevronRight, Laptop, Monitor, Sparkles, Terminal } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useState } from "react";
 import { GuideExplain, GuideSection, GuideTip, SimplerGuide } from "@/components/simpler-guide";
@@ -208,6 +209,15 @@ export default function OSSelectionPage() {
           detected={detectedOS === "linux"}
           onClick={() => handleSelectOS("linux")}
         />
+      </div>
+
+      <div className="rounded-xl border border-border/50 bg-card/50 p-4">
+        <Link href="/local-vm" className="font-medium text-primary underline underline-offset-4">
+          Set up a local Ubuntu virtual machine
+        </Link>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Use a fresh VM on your computer and follow the installation in its console. No VPS rental or SSH connection is needed.
+        </p>
       </div>
 
       {/* Tip */}

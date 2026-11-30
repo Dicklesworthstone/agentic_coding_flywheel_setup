@@ -4226,6 +4226,9 @@ ACFS is designed for fresh Ubuntu VPS instances. While you *could* run it locall
 
 For local development, use the individual tools directly.
 
+To try the installer locally, use the [local Ubuntu VM guide](https://agent-flywheel.com/local-vm).
+It walks you through running preflight, installing the Minimal profile in safe mode on the guest's current Ubuntu release, and using Doctor and `onboard` from the VM console.
+
 ### What if the installer fails?
 
 The installer is **checkpointed**. Simply re-run it:

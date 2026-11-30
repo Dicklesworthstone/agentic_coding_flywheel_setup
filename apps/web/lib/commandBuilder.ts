@@ -30,6 +30,14 @@ import { ACFS_RECOMMENDED_UBUNTU, VPS_UBUNTU_IMAGE_OPTIONS } from "./vpsProvider
 const INSTALL_SCRIPT_BASE_URL =
   "https://raw.githubusercontent.com/Dicklesworthstone/agentic_coding_flywheel_setup";
 const DEFAULT_INSTALL_REF = "main";
+export function buildPreflightCommand(ref: string | null): string {
+  const source = normalizeGitRef(ref) ?? DEFAULT_INSTALL_REF;
+  return `curl -fsSL "${INSTALL_SCRIPT_BASE_URL}/${source}/scripts/preflight.sh" | bash`;
+}
+
+// Each value comes from inside the guest. The local flow never needs its IP.
+export const LOCAL_VM_GUEST_PROBE =
+  '(systemd-detect-virt --vm --quiet && ! systemd-detect-virt --container --quiet && . /etc/os-release && printf "%s %s %s %s\\n" "$ID" "$VERSION_ID" "$(uname -m)" "$(id -un)")';
 export const SSH_KEY_PATH_UNIX = "~/.ssh/acfs_ed25519";
 export const SSH_PUBLIC_KEY_PATH_UNIX = `${SSH_KEY_PATH_UNIX}.pub`;
 // Two Windows spellings of the same key path, because the two places we show
@@ -767,6 +775,22 @@ export function buildInstallCommand(
   moduleSelection?: ModuleSelectionInput,
 ): string {
   return buildInstallCommandDetails(mode, ref, username, moduleSelection).command;
+}
+
+/** Interpret only the four fields printed by LOCAL_VM_GUEST_PROBE. */
+export function getLocalVmInstallation(output: string) {
+  const fields = output.trim().split(/[ \t]+/);
+  const [distribution, release, architecture, user] = fields;
+  if (fields.length !== 4 || distribution !== "ubuntu" ||
+      !VPS_UBUNTU_IMAGE_OPTIONS.some((version) => version === release) ||
+      !["x86_64", "aarch64"].includes(architecture) ||
+      !user || normalizeSSHUsername(user) !== user) return null;
+
+  const installer = buildInstallCommandDetails("safe", null, user, { profile: "minimal" }, release);
+  // Recheck the guest because a copied command can land in a host or root shell.
+  const expected = [distribution, release, architecture, user].join(" ");
+  const command = `if [ "$( ${LOCAL_VM_GUEST_PROBE} )" = "${expected}" ]; then ${installer.command}; else echo "Open the reviewed VM console as ${user}." >&2; false; fi`;
+  return { release, architecture, user, command };
 }
 
 /**

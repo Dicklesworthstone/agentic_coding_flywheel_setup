@@ -10,6 +10,7 @@ import {
   buildTeamProfileImportDiff,
   formatHandoffRunbookMarkdown,
   formatTeamProfileReviewMarkdown,
+  getLocalVmInstallation,
 } from "./commandBuilder";
 import type { ModuleSelectionInput } from "./moduleSelection";
 import { ACFS_RECOMMENDED_UBUNTU } from "./vpsProviders";
@@ -19,7 +20,7 @@ import { ACFS_RECOMMENDED_UBUNTU } from "./vpsProviders";
  * The harmless fixture has the legacy installer default and the real
  * --target-ubuntu= argument shape. It does not install or modify the host.
  */
-function observeInstaller(command: string) {
+function observeInstaller(command: string, shellSetup = "") {
   const fixture = [
     'TARGET_UBUNTU_VERSION="25.10"',
     "TARGET_UBUNTU_VERSION_EXPLICIT=false",
@@ -37,7 +38,7 @@ function observeInstaller(command: string) {
       "--norc",
       "-p",
       "-c",
-      ["curl() { printf '%s\\n' \"$ACFS_TEST_INSTALLER\"; }", command].join("\n"),
+      [shellSetup, "curl() { printf '%s\\n' \"$ACFS_TEST_INSTALLER\"; }", command].join("\n"),
     ],
     {
       env: {
@@ -55,6 +56,42 @@ function observeInstaller(command: string) {
   assert.equal(fields.pop(), "");
   return { target: fields[0], explicit: fields[1], user: fields[2], args: fields.slice(3) };
 }
+
+test("local guest output produces an in-place Minimal installation only for supported VMs and users", () => {
+  for (const output of ["", "debian 24.04 x86_64 dev", "ubuntu 25.10 x86_64 dev",
+    "ubuntu 24.04 armv7l dev", "ubuntu 24.04 x86_64 root", "ubuntu 24.04 x86_64 dev;pwd",
+    "ubuntu 24.04 x86_64 dev extra"]) assert.equal(getLocalVmInstallation(output), null);
+
+  for (const release of ["22.04", "24.04", "26.04"]) {
+    for (const architecture of ["x86_64", "aarch64"]) {
+      const install = getLocalVmInstallation(`ubuntu ${release} ${architecture} dev-user\n`);
+      assert.ok(install);
+      const shellSetup = [
+        'systemd-detect-virt() { [[ "$1" == --vm ]]; }',
+        `function . { [[ "$1" == /etc/os-release ]] && ID=ubuntu && VERSION_ID=${release}; }`,
+        `uname() { echo ${architecture}; }`,
+        'id() { echo dev-user; }',
+      ].join("\n");
+      const result = observeInstaller(install.command, shellSetup);
+      assert.equal(result.user, "dev-user");
+      assert.equal(result.explicit, "false");
+      assert.deepEqual(result.args, ["--yes", "--mode", "safe", "--skip-ubuntu-upgrade", "--profile", "minimal"]);
+
+      for (const wrongConsole of [
+        "systemd-detect-virt() { return 1; }", // Bare metal
+        "systemd-detect-virt() { return 0; }", // Container nested in a VM
+        "id() { echo root; }",
+      ]) {
+        const refused = spawnSync("bash", ["-c", [
+          shellSetup, wrongConsole, "curl() { echo UNEXPECTED_DOWNLOAD >&2; }", install.command,
+        ].join("\n")], { encoding: "utf8" });
+        assert.equal(refused.status, 1);
+        assert.match(refused.stderr, /reviewed VM console/);
+        assert.doesNotMatch(refused.stderr, /UNEXPECTED_DOWNLOAD/);
+      }
+    }
+  }
+});
 
 for (const mode of ["vibe", "safe"] as const) {
   for (const ref of [null, "release/lts", "v0.9.0", "a1b6c2f34aac7596e676688c36cb57cbbb869f3c"]) {
