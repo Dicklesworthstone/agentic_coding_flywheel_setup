@@ -688,21 +688,44 @@ get_resume_hint() {
     fi
 }
 
-# Get installation status
+# Read the verdict and terminal obligations in one checkpoint snapshot. A
+# concurrently finishing repair must not produce conflicting status and advice.
+get_install_recovery_summary() {
+    local summary
+    summary=$(get_state_value '
+        def verdict:
+            if .failed_phase != null and .failed_phase != "" then "failed"
+            elif .current_phase != null and .current_phase != "" then "running"
+            elif .interrupted == true or has("pending_smoke_modules") or
+                 (.partial_phases | (type == "array" or type == "object") and length > 0) then "partial"
+            elif (.completed_phases | type) != "array" then "unknown"
+            elif (.completed_phases | index("finalize") != null) or
+                 ((.schema_version // 1) == 1 and (.completed_phases | index(9) != null)) then "complete"
+            elif (.completed_phases | length) > 0 then "partial"
+            else "unknown" end;
+        # Only canonical critical probe IDs may reach terminal output.
+        def pending:
+            ["users.ubuntu","shell.login","base.filesystem","lang.bun","lang.uv",
+             "lang.rust","lang.go","agents.claude","agents.codex","agents.antigravity",
+             "stack.ntm","acfs.onboard","cli.modern","db.postgres18"] as $allowed |
+            (.partial_phases | if type == "array" then index("post_install") != null
+                               elif type == "object" then has("post_install") else false end) as $marked |
+            if (has("pending_smoke_modules") | not) then
+                if $marked then "invalid" else "" end
+            else
+                .pending_smoke_modules |
+                if type != "array" or length == 0 or length > ($allowed | length) then "invalid"
+                elif (unique | length) != length or (. - $allowed | length) != 0 then "invalid"
+                else sort | join(", ") end
+            end;
+        [verdict, pending] | @tsv')
+    printf '%s\n' "${summary:-unknown}"
+}
+
 get_install_status() {
-    local status
-    # Decide from one checkpoint. Finalization from a previous run can
-    # coexist with an active or unfinished targeted repair.
-    status=$(get_state_value '
-        if .failed_phase != null and .failed_phase != "" then "failed"
-        elif .current_phase != null and .current_phase != "" then "running"
-        elif .interrupted == true or (.partial_phases | (type == "array" or type == "object") and length > 0) then "partial"
-        elif (.completed_phases | type) != "array" then "unknown"
-        elif (.completed_phases | index("finalize") != null) or
-             ((.schema_version // 1) == 1 and (.completed_phases | index(9) != null)) then "complete"
-        elif (.completed_phases | length) > 0 then "partial"
-        else "unknown" end')
-    printf '%s\n' "${status:-unknown}"
+    local summary
+    summary=$(get_install_recovery_summary)
+    printf '%s\n' "${summary%%$'\t'*}"
 }
 
 # Get Ubuntu upgrade status
@@ -824,8 +847,11 @@ show_status() {
 
     local is_running=false
     local status_msg=""
-    local install_status
-    install_status=$(get_install_status)
+    local install_status="${1:-}" pending_smoke="${2:-}" summary
+    if [[ -z "$install_status" ]]; then
+        summary=$(get_install_recovery_summary)
+        IFS=$'\t' read -r install_status pending_smoke <<< "$summary"
+    fi
 
     # Persisted failure should win over loose runtime probes to avoid
     # contradictory output such as "in progress" with failure details below.
@@ -856,6 +882,12 @@ show_status() {
     fi
 
     echo -e "  ${_CONTINUE_BOLD}Status:${_CONTINUE_NC} $status_msg"
+
+    if [[ "$pending_smoke" == invalid ]]; then
+        printf '  Pending post-install checks: module list is invalid or missing.\n'
+    elif [[ -n "$pending_smoke" ]]; then
+        printf '  Pending post-install checks: %s\n' "$pending_smoke"
+    fi
 
     if [[ "$is_running" == "true" ]]; then
         # Show current phase only when installation is actually active.
@@ -980,16 +1012,16 @@ main() {
         esac
     done
 
-    # Show status
-    if show_status; then
+    local summary status pending_smoke
+    summary=$(get_install_recovery_summary)
+    IFS=$'\t' read -r status pending_smoke <<< "$summary"
+    if show_status "$status" "$pending_smoke"; then
         # Installation is running
         if ! $status_only; then
             show_live_log
         fi
     else
         # Installation is not running - check if it was completed
-        local status
-        status=$(get_install_status)
         if [[ "$status" == "complete" ]]; then
             echo -e "${_CONTINUE_GREEN}${_CONTINUE_BOLD}Installation completed successfully!${_CONTINUE_NC}"
             echo ""
@@ -1009,7 +1041,16 @@ main() {
                 [[ -z "$failed_step" ]] || echo "Failed step:  $failed_step"
             fi
             echo ""
-            if [[ -n "$resume_hint" ]]; then
+            if [[ "$pending_smoke" == invalid ]]; then
+                echo "Review the installation checkpoint and logs before choosing which modules to retry."
+            elif [[ -n "$pending_smoke" ]]; then
+                echo "Resume with the original installer source, target and mode, using --resume."
+                echo "Include every module listed under pending post-install checks. A previous --only or --only-phase selection may cover only part of that list."
+                if [[ -n "$resume_hint" ]]; then
+                    echo "Saved command from the last attempt (review its selection):"
+                    printf '  %s\n' "$resume_hint"
+                fi
+            elif [[ -n "$resume_hint" ]]; then
                 echo "To resume:"
                 printf '  %s\n' "$resume_hint"
             elif [[ "$status" == "failed" ]]; then

@@ -12341,7 +12341,8 @@ test_continue_recovery_checkpoints() {
     local -a run_continue=(env TARGET_USER=acfs_proto_fixture TARGET_HOME="$PROTOCOL_HOME"
         ACFS_HOME="$PROTOCOL_HOME/.acfs" ACFS_SYSTEM_STATE_FILE="$PROTOCOL_HOME/missing-system-state.json"
         bash -c 'source "$1"; is_upgrade_service_running() { return 1; }; is_installer_running() { return 1; }; main --status' _ "$CONTINUE_SH")
-    for phase in running partial legacy-partial interrupted first-run complete legacy-complete; do
+    for phase in running partial legacy-partial interrupted first-run complete legacy-complete \
+            smoke-running smoke-retry smoke-failed smoke-interrupted smoke-invalid smoke-missing smoke-oversize; do
         case "$phase" in
             running) snapshot='{"completed_phases":["finalize"],"current_phase":{"id":"agents"}}' ;;
             partial) snapshot='{"completed_phases":["finalize"],"partial_phases":["agents"],"resume_hint":"saved retry command"}' ;;
@@ -12350,6 +12351,13 @@ test_continue_recovery_checkpoints() {
             first-run) snapshot='{"completed_phases":["filesystem"]}' ;;
             complete) snapshot='{"completed_phases":["finalize"],"current_phase":null,"partial_phases":[]}' ;;
             legacy-complete) snapshot='{"schema_version":1,"completed_phases":[1,2,3,4,5,6,7,8,9]}' ;;
+            smoke-running) snapshot='{"current_phase":"agents","partial_phases":["post_install"],"pending_smoke_modules":["agents.codex"]}' ;;
+            smoke-retry) snapshot='{"completed_phases":["finalize"],"partial_phases":["post_install"],"pending_smoke_modules":["lang.uv","agents.claude"],"resume_hint":"bash ./install.sh --only agents.codex --resume"}' ;;
+            smoke-failed) snapshot='{"failed_phase":"languages","partial_phases":["post_install"],"pending_smoke_modules":["lang.go"]}' ;;
+            smoke-interrupted) snapshot='{"interrupted":true,"pending_smoke_modules":["base.filesystem"]}' ;;
+            smoke-invalid) snapshot='{"completed_phases":["finalize"],"pending_smoke_modules":["lang.uv","fixture-private-invalid\nmodule"]}' ;;
+            smoke-missing) snapshot='{"completed_phases":["finalize"],"partial_phases":["post_install"]}' ;;
+            smoke-oversize) snapshot="$(jq -nc '{completed_phases:["finalize"],pending_smoke_modules:[range(15) | "lang.uv"]}')" ;;
         esac
         printf '%s\n' "$snapshot" > "$state"
         output="$("${run_continue[@]}")"
@@ -12357,7 +12365,14 @@ test_continue_recovery_checkpoints() {
             running) [[ "$output" == *"Installation in progress"* && "$output" == *"agents"* ]] ;;
             partial) [[ "$output" == *"Installation incomplete"* && "$output" == *"saved retry command"* && "$output" != *"completed successfully"* ]] ;;
             first-run|legacy-partial|interrupted) [[ "$output" == *"Installation incomplete"* && "$output" == *"--resume"* && "$output" != *"completed successfully"* ]] ;;
-            complete|legacy-complete) [[ "$output" == *"Installation completed successfully!"* ]] ;;
+            complete|legacy-complete) [[ "$output" == *"Installation completed successfully!"* && "$output" != *"Pending post-install checks"* ]] ;;
+            smoke-running) [[ "$output" == *"Installation in progress"* && "$output" == *"Pending post-install checks: agents.codex"* && "$output" != *"Resume with"* ]] ;;
+            smoke-retry) [[ "$output" == *"Installation incomplete"* && "$output" == *"Pending post-install checks: agents.claude, lang.uv"* &&
+                "$output" == *"Include every module"* && "$output" == *"review its selection"* && "$output" == *"--only agents.codex --resume"* ]] ;;
+            smoke-failed) [[ "$output" == *"Installation failed"* && "$output" == *"Pending post-install checks: lang.go"* && "$output" == *"using --resume"* ]] ;;
+            smoke-interrupted) [[ "$output" == *"Installation incomplete"* && "$output" == *"Pending post-install checks: base.filesystem"* && "$output" == *"using --resume"* ]] ;;
+            smoke-invalid|smoke-missing|smoke-oversize) [[ "$output" == *"Installation incomplete"* && "$output" == *"module list is invalid or missing"* &&
+                "$output" != *"completed successfully"* && "$output" != *"fixture-private-invalid"* && "$output" != *"lang.uv"* ]] ;;
         esac && harness_pass "continue handles $phase checkpoints after reconnect" ||
             harness_fail "continue handles $phase checkpoints after reconnect" "$output"
     done
