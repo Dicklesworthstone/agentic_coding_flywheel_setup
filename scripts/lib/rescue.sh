@@ -503,10 +503,16 @@ rescue_validate_timing() {
 }
 
 rescue_state_snapshot() {
-    local jq_bin=""
+    local jq_bin="" scoped_filter="" source_dir="${BASH_SOURCE[0]%/*}"
+    [[ "$source_dir" != "${BASH_SOURCE[0]}" ]] || source_dir=.
+    if [[ -f "$source_dir/state.sh" && ! -L "$source_dir/state.sh" ]] &&
+        /bin/grep -Fxq '# ACFS_SCOPED_VERIFICATION_FILTER=1' -- "$source_dir/state.sh"; then
+        scoped_filter="$(/bin/bash -p "$source_dir/state.sh" --print-scoped-verification-filter 2>/dev/null)" || scoped_filter=""
+    fi
+    [[ -n "$scoped_filter" ]] || scoped_filter='def scoped_complete: false;'
     jq_bin="$(rescue_jq 2>/dev/null || true)"
     [[ -n "$jq_bin" ]] || return 1
-    "$jq_bin" -ces '
+    "$jq_bin" -ces "$scoped_filter"'
         select(length == 1 and (.[0] | type == "object")) | .[0] |
         if (.schema_version // 1) == 1 and (.completed_phases | type) == "array" then
             [null,"user_setup","filesystem","shell_setup","cli_tools","languages","agents","cloud_db","stack","finalize"] as $phases |
@@ -521,7 +527,14 @@ rescue_state_snapshot() {
             (type == "object" and all(to_entries[]; (.key | length > 0) and (.value | type == "object")))) and
         (.current_phase | . == null or type == "string" or (type == "object" and (.id | type == "string"))) and
         all([.failed_phase,.failed_step,.failed_error,.resume_hint,.current_step][]; . == null or type == "string")) |
+        scoped_complete as $verified |
         {schema_version,completed_phases,current_phase,current_step,failed_phase,failed_step,resume_hint,
+            scoped_verified:$verified,
+            scope_unverified:(has("scoped_install_verified") and ($verified | not) and
+                ((.completed_phases // []) | index("finalize") == null)),
+            pending_smoke:has("pending_smoke_modules"),
+            unresolved_steps:any((.phase_steps | objects | .[] | objects | .[] | objects);
+                .required != false and (.status == "failed" or .status == "running")),
             interrupted,partial_count:(.partial_phases | length),
             failed_error:(if (.failed_error // "") == "" then null else "recorded" end),
             last_updated:(.last_updated // .updated_at // .last_update)}
@@ -651,7 +664,7 @@ rescue_analyze_state() {
     local resume_hint=""
     local current_phase=""
     local current_step=""
-    local completed_finalize=""
+    local completed_finalize="" scoped_verified=""
     local completed_count=""
     local unfinished_reason=""
     local last_completed_phase=""
@@ -698,12 +711,18 @@ rescue_analyze_state() {
     current_step="$(rescue_json_value "$state_snapshot" '.current_step // empty')"
     completed_finalize="$(rescue_json_value "$state_snapshot" '(.completed_phases // []) | index("finalize") != null')"
     completed_count="$(rescue_json_value "$state_snapshot" '(.completed_phases // []) | length')"
+    scoped_verified="$(rescue_json_value "$state_snapshot" '.scoped_verified')"
     unfinished_reason="$(rescue_json_value "$state_snapshot" '
         if .interrupted == true then "The installer recorded an interruption."
         elif .partial_count > 0 then "Unfinished phase checkpoints: \(.partial_count)"
+        elif .pending_smoke then "Post-install checks are outstanding."
+        elif .unresolved_steps then "A required installation step is unfinished."
+        elif .scope_unverified then "The saved module selection has not been verified."
         else empty end')"
     last_completed_phase="$(rescue_json_value "$state_snapshot" '(.completed_phases // [] | map(select(type == "string")) | .[-1]) // empty')"
-    next_phase="$(rescue_next_phase_after "$last_completed_phase")"
+    if [[ "$scoped_verified" != true ]]; then
+        next_phase="$(rescue_next_phase_after "$last_completed_phase")"
+    fi
     last_updated="$(rescue_json_value "$state_snapshot" '.last_updated // empty')"
 
     RESCUE_CHECKPOINT_SCHEMA_VERSION="$schema_version"
@@ -789,6 +808,9 @@ rescue_analyze_state() {
         RESCUE_INSTALL_STATUS="healthy"
         rescue_add_evidence "Finalize phase is marked complete."
         rescue_set_decision "pass" "healthy" "ACFS appears installed; continue with onboarding." "onboard"
+    elif [[ "$scoped_verified" == true ]]; then
+        RESCUE_INSTALL_STATUS="healthy"
+        rescue_set_decision "pass" "healthy" "The installer verified the saved module selection." "acfs status --json"
     fi
 }
 

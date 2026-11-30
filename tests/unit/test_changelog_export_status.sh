@@ -12335,6 +12335,53 @@ test_status_installed_selected_commands() {
     fi
 }
 
+test_saved_scope_verification() {
+    status_protocol_setup verified-scope
+    local state="$PROTOCOL_HOME/.acfs/state.json" scenario="" change="" expected="" code=0
+    local report="" progress="" message="" actual=0
+    local -a context=(env TARGET_USER=acfs_proto_fixture TARGET_HOME="$PROTOCOL_HOME"
+        ACFS_HOME="$PROTOCOL_HOME/.acfs" ACFS_SYSTEM_STATE_FILE="$PROTOCOL_HOME/missing-system-state.json")
+    local base
+    base="$(jq -n --arg home "$PROTOCOL_HOME" '{
+        schema_version:3, mode:"safe", target_user:"acfs_proto_fixture", target_home:$home,
+        completed_phases:[], partial_phases:[], phase_steps:{},
+        scoped_install_attempt:(("a"*64) + ":11111111-2222-4333-8444-555555555555"),
+        scoped_install_verified:true,
+        module_selection:{schema_version:1,selected_modules:["base.system"],requested_modules:["base.system"]}
+    } | .scoped_verified_policy={attempt:.scoped_install_attempt,mode,target_user,target_home,
+        selected_modules:["base.system"],requested_modules:["base.system"],phase_attempts:{},
+        pinned_ref,pinned_ref_ledger_sha256,source_ledger_sha256}')"
+    for scenario in verified unfinished invalidated missing-attempt bad-attempt old-scope old-mode old-phases pending failed-step active; do
+        expected=partial; code=1; message="Installation incomplete"
+        case "$scenario" in
+            verified) change='.'; expected=complete; code=0; message="completed successfully for the saved module selection" ;;
+            unfinished) change='.partial_phases=["filesystem"]' ;;
+            invalidated) change='.scoped_install_verified=false' ;;
+            missing-attempt) change='del(.scoped_install_attempt)' ;;
+            bad-attempt) change='.scoped_install_attempt="fixture-private-stale"' ;;
+            old-scope) change='.module_selection.requested_modules=[]' ;;
+            old-mode) change='.mode="vibe"' ;;
+            old-phases) change='.phase_attempts.base_deps=2' ;;
+            pending) change='.pending_smoke_modules=["base.filesystem"]' ;;
+            failed-step) change='.phase_steps.languages.build={status:"failed",required:true,error:"fixture-private-step"}' ;;
+            active) change='.current_phase="filesystem"'; message="Installation in progress" ;;
+        esac
+        jq "$change" <<< "$base" > "$state" || return 1
+        actual=0
+        report="$("${context[@]}" bash "$STATUS_SH" --json)" || actual=$?
+        progress="$("${context[@]}" bash -c 'source "$1"; is_upgrade_service_running() { return 1; }
+            is_installer_running() { return 1; }; main --status' _ "$CONTINUE_SH")" || return 1
+        if [[ "$actual" == "$code" ]] &&
+            jq -e --argjson code "$code" '.status == ["ok","warn","error"][$code]' <<< "$report" >/dev/null &&
+            status_protocol_run "$code" "scoped-$scenario" --ide &&
+            jq -e --arg expected "$expected" '.install.status == $expected' "$PROTOCOL_OUTPUT" >/dev/null &&
+            [[ "$progress" == *"$message"* && "$progress" != *"Run: onboard"* &&
+               "$progress" != *fixture-private* && "$report" != *fixture-private* ]]; then
+            harness_pass "status and continue honor $scenario scoped verification"
+        else harness_fail "status and continue honor $scenario scoped verification" "$progress"; fi
+    done
+}
+
 test_continue_recovery_checkpoints() {
     status_protocol_setup continue-recovery
     local state="$PROTOCOL_HOME/.acfs/state.json" snapshot="" output="" phase=""
@@ -12529,6 +12576,7 @@ run_status_protocol_tests() {
     test_status_editor_missing_and_invalid_state
     test_status_editor_active_phase_beats_prior_completion
     test_status_recovery_checkpoints_across_formats
+    test_saved_scope_verification
     test_status_scoped_tool_health
     test_status_installed_selected_commands
     test_continue_recovery_checkpoints

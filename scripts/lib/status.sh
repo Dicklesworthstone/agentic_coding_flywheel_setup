@@ -1471,13 +1471,21 @@ _status_main_body() {
                 [null,"user_setup","filesystem","shell_setup","cli_tools","languages","agents","cloud_db","stack","finalize"] as $phases |
                 .completed_phases |= map(if type == "number" and . == floor and . >= 1 and . <= 9 then $phases[.] else . end)
             else . end' -- "$_state_file" 2>/dev/null)"; then
-            _state_summary="$("$_jq_bin" -r '
+            local scoped_filter=""
+            if [[ -f "$_STATUS_SCRIPT_DIR/state.sh" && ! -L "$_STATUS_SCRIPT_DIR/state.sh" ]] &&
+                /bin/grep -Fxq '# ACFS_SCOPED_VERIFICATION_FILTER=1' "$_STATUS_SCRIPT_DIR/state.sh"; then
+                scoped_filter="$(/bin/bash -p "$_STATUS_SCRIPT_DIR/state.sh" --print-scoped-verification-filter 2>/dev/null)" || scoped_filter=""
+            fi
+            [[ -n "$scoped_filter" ]] || scoped_filter='def scoped_complete: false;'
+            _state_summary="$("$_jq_bin" -r "$scoped_filter"'
                 [(if .failed_phase != null and .failed_phase != "" then "failed"
-                elif .current_phase != null then "partial"
-                elif .interrupted == true or (.partial_phases | (type == "array" or type == "object") and length > 0) then "partial"
+                elif .current_phase != null and .current_phase != "" then "partial"
+                elif .interrupted == true or has("pending_smoke_modules") or (.partial_phases | (type == "array" or type == "object") and length > 0) then "partial"
+                elif scoped_complete then "complete"
+                elif .scoped_install_verified == true then "partial"
                 elif (.completed_phases | type) != "array" then "unknown"
                 elif (.completed_phases | index("finalize")) != null then "complete"
-                elif (.completed_phases | length) > 0 then "partial"
+                elif has("scoped_install_verified") or (.completed_phases | length) > 0 then "partial"
                 else "unknown" end), has("module_selection")] | @tsv' <<< "$_state_json")"
             IFS=$'\t' read -r _install_status _scoped <<< "$_state_summary"
             if [[ "$_scoped" == true ]]; then

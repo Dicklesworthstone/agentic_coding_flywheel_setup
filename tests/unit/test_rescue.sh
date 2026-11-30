@@ -570,6 +570,48 @@ JSON
     pass "a successful targeted install can omit the finalize phase"
 }
 
+test_scoped_proof_is_independent_of_previous_summary() {
+    local home="$ARTIFACT_DIR/scoped-checkpoint/.acfs" name="" patch="" output="" expected="" status=""
+    local base='{"schema_version":3,"completed_phases":[],"mode":"safe","target_user":"ubuntu","target_home":"/home/ubuntu","scoped_install_attempt":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:12345678-1234-4123-b456-123456789abc","module_selection":{"schema_version":1,"selected_modules":["base.system"]},"scoped_install_verified":true,"scoped_verified_policy":{"attempt":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:12345678-1234-4123-b456-123456789abc","mode":"safe","target_user":"ubuntu","target_home":"/home/ubuntu","selected_modules":["base.system"],"requested_modules":[],"phase_attempts":{},"pinned_ref":null,"pinned_ref_ledger_sha256":null,"source_ledger_sha256":null}}'
+    write_json "$home/summary.json" <<'JSON'
+{"status":"success"}
+JSON
+    while IFS='|' read -r name expected patch; do
+        jq -cn --argjson base "$base" --argjson patch "$patch" '($base + $patch) | with_entries(select(.value != null))' > "$home/state.json"
+        output="$(run_rescue_json "proof_$name" --acfs-home "$home" --summary-file "$home/summary.json")"
+        status="$(cat "$ARTIFACT_DIR/proof_$name.exit")"
+        if [[ "$expected" == healthy ]]; then
+            [[ "$status" == 0 ]] && jq -e '.install_status == "healthy" and .next_command == "acfs status --json" and .checkpoint.next_phase == null' <<< "$output" >/dev/null || return 1
+        else
+            [[ "$status" != 0 ]] && jq -e --arg expected "$expected" '.install_status == $expected' <<< "$output" >/dev/null || return 1
+        fi
+        [[ "$output" != *fixture-private* ]] || return 1
+    done <<'JSON'
+base_only|healthy|{}
+prior_steps_verified|healthy|{"phase_steps":{"filesystem":{"file":{"status":"verified","required":true},"optional":{"status":"failed","required":false}}}}
+bad_attempt|partial|{"scoped_install_attempt":"garbled"}
+missing_attempt|partial|{"scoped_install_attempt":null}
+revoked|partial|{"scoped_install_verified":false}
+old_writer_changed_mode|partial|{"mode":"vibe"}
+old_writer_changed_roots|partial|{"module_selection":{"schema_version":1,"selected_modules":["base.system"],"requested_modules":["base.system"]}}
+later_phase_attempt|partial|{"phase_attempts":{"filesystem":2}}
+new_source|partial|{"source_ledger_sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}
+missing_bound_policy|partial|{"scoped_verified_policy":null}
+malformed_mode|partial|{"mode":"other"}
+malformed_home|partial|{"target_home":"relative"}
+malformed_policy|partial|{"module_selection":{"schema_version":1,"selected_modules":["fixture-private\n"]}}
+wrong_root|partial|{"module_selection":{"schema_version":1,"selected_modules":["base.system"],"requested_modules":["lang.uv"]}}
+pending|partial|{"pending_smoke_modules":["fixture-private"]}
+interrupted|partial|{"interrupted":true}
+partial|partial|{"partial_phases":["filesystem"]}
+old_step|partial|{"phase_steps":{"filesystem":{"fixture-private":{"status":"failed","error":"fixture-private"}}}}
+running_step|partial|{"phase_steps":{"filesystem":{"fixture-private":{"status":"running"}}}}
+active|running|{"current_phase":"filesystem"}
+failed|failed|{"failed_phase":"filesystem"}
+JSON
+    pass "scoped checkpoints use verified saved policies and conceal step and policy data"
+}
+
 test_legacy_numeric_finalize() {
     local home="$ARTIFACT_DIR/numeric-finalize/.acfs" name="" state="" output=""
     mkdir -p "$home"
@@ -613,6 +655,7 @@ main() {
     run_test test_active_phase_beats_previous_finalize
     run_test test_unfinished_state_beats_success_summary
     run_test test_scoped_success_without_finalize
+    run_test test_scoped_proof_is_independent_of_previous_summary
     run_test test_legacy_numeric_finalize
 
     echo

@@ -563,6 +563,45 @@ class ResumeSourceDeploymentTests(unittest.TestCase):
         (folder / "deployment-output.log").write_text(result.stdout + result.stderr)
         return result
 
+    def test_scoped_verification_belongs_to_the_accepted_attempt_and_full_requested_plan(self):
+        policy = {"schema_version": 1, "selected_modules": ["lang.uv", "agents.codex"],
+                  "requested_modules": ["agents.codex"]}
+        state = {**json.loads(checkpoint_bytes()), "completed_phases": [],
+                 "module_selection": policy, "target_user": "tester", "target_home": "/home/tester"}
+        folder = self.fixture("scoped-verification", content=json.dumps(state).encode())
+        result = self.run_steps(folder, r'''
+MODE=safe TARGET_USER=tester TARGET_HOME=/home/tester
+declare -A ACFS_PLAN_REASON=([agents.codex]="explicitly requested")
+state_record_module_selection --begin-install lang.uv agents.codex
+state_record_scoped_install_verified agents.codex
+jq -e '.scoped_install_verified == false' "$ACFS_STATE_FILE"
+unset 'ACFS_PLAN_REASON[agents.codex]'
+state_record_scoped_install_verified agents.codex lang.uv
+jq -e '.scoped_install_verified == false' "$ACFS_STATE_FILE"
+ACFS_PLAN_REASON[agents.codex]="explicitly requested"
+state_phase_start base_deps
+state_record_scoped_install_verified agents.codex lang.uv
+jq -e '.scoped_install_verified == true and .current_phase == null and .partial_phases == []' "$ACFS_STATE_FILE"
+jq -e '.scoped_verified_policy == {attempt:.scoped_install_attempt, mode:"safe", target_user:"tester",
+    target_home:"/home/tester", selected_modules:["agents.codex","lang.uv"], requested_modules:["agents.codex"],
+    phase_attempts:{base_deps:1}, pinned_ref:null, pinned_ref_ledger_sha256:null, source_ledger_sha256:null}' "$ACFS_STATE_FILE"
+# A maintenance read/update with unchanged policy preserves the receipt.
+state_record_module_selection lang.uv agents.codex
+jq -e '.scoped_install_verified == true' "$ACFS_STATE_FILE"
+previous="$_ACFS_STATE_SCOPED_ATTEMPT"
+state_record_module_selection --begin-install lang.uv agents.codex
+[[ "$previous" != "$_ACFS_STATE_SCOPED_ATTEMPT" ]]
+jq -e '.scoped_install_verified == false and (has("scoped_verified_policy") | not)' "$ACFS_STATE_FILE"
+if _ACFS_STATE_SCOPED_ATTEMPT="$previous" state_record_scoped_install_verified agents.codex lang.uv; then exit 21; fi
+jq -e '.scoped_install_verified == false' "$ACFS_STATE_FILE"
+if MODE=vibe state_record_scoped_install_verified agents.codex lang.uv; then exit 22; fi
+if TARGET_HOME=/home/other state_record_scoped_install_verified agents.codex lang.uv; then exit 23; fi
+state_step_result agents agents.codex failed true "unresolved failure"
+state_record_scoped_install_verified agents.codex lang.uv
+jq -e '.scoped_install_verified == false' "$ACFS_STATE_FILE"
+''')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
     def test_targeted_resume_defers_refresh_then_full_resume_deploys_once(self):
         folder = self.fixture("targeted-then-full", content=source_checkpoint())
         (folder / "runtime").write_text(SOURCE_A + "\n")
@@ -1730,6 +1769,55 @@ _ACFS_SIGNAL_RECEIVED=TERM
                 self.assertEqual(set(selection["requested_modules"]),
                                  {"lang.bun", "agents.grok"})
                 self.assertEqual(checkpoint["mode"], "vibe")
+
+    def test_accepted_identical_scope_clears_terminal_proof_before_base_with_or_without_jq(self):
+        for without_jq in (False, True):
+            with self.subTest(without_jq=without_jq):
+                result, events, folder = self.run_scoped(
+                    ("--yes", "--resume"),
+                    alter="state_update '.scoped_install_verified = true | .scoped_verified_policy = {}'",
+                    execution=(WITHOUT_JQ if without_jq else "") +
+                    '\nensure_base_deps() { trace mut:base; exit 42; }')
+                self.assertEqual(result.returncode, 42, result.stderr)
+                self.assertIn("mut:base", events)
+                self.assertNotIn("unexpected_jq", events)
+                state = json.loads((folder / "home/.acfs/state.json").read_text())
+                self.assertIs(state["scoped_install_verified"], False)
+                self.assertNotIn("scoped_verified_policy", state)
+
+    def test_terminal_receipt_write_failure_blocks_success_and_optional_skips_remain_unverified(self):
+        installer = (ROOT / "install.sh").read_text()
+        terminal = _main_fixture.definitions(installer, [
+            "acfs_install_run_has_failures", "acfs_install_terminal_exit_status",
+            "acfs_report_success_if_clean", "acfs_legacy_module_selected"]) + r'''
+ACFS_PHASE_FAILURES=() ACFS_MODULE_FAILURES=() ACFS_OPTIONAL_MODULE_SKIPS=()
+SUDO=""
+acfs_verify_phase() { :; }
+run_phase() { :; }
+acfs_verify_installation() { trace final_verification; }
+acfs_summary_emit() { trace "$1"; }
+run_smoke_test() {
+    trace smoke
+    case "$TEST_RESULT" in
+        write-error) state_write_atomic() { return 73; } ;;
+        optional-skip) ACFS_OPTIONAL_MODULE_SKIPS+=("lang.uv (fixture)") ;;
+    esac
+}
+'''
+        for scenario, exit_code, verified in (
+                ("success", 0, True), ("saved-retry", 0, True), ("optional-skip", 0, False), ("write-error", 1, False)):
+            with self.subTest(scenario=scenario):
+                arguments = ("--resume",) if scenario == "saved-retry" else ("--only", "base.system", "--no-deps")
+                result, events, folder = self.run_scoped(
+                    arguments, modules=("base.system",),
+                    requested=("base.system",), completed=False,
+                    alter=f"state_bind_installer_source {SOURCE_B}",
+                    options={"TEST_RESULT": scenario}, execution=terminal)
+                self.assertEqual(result.returncode, exit_code, result.stdout + result.stderr)
+                self.assertIn("smoke", events)
+                self.assertEqual("success" in events, exit_code == 0, events)
+                state = json.loads((folder / "home/.acfs/state.json").read_text())
+                self.assertIs(state["scoped_install_verified"], verified)
 
     def test_failed_selection_write_stops_before_base_dependencies(self):
         result, events, folder = self.run_scoped(

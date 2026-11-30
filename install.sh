@@ -13501,7 +13501,7 @@ main() {
     # selections for the next resume, and a failed checkpoint write must stop
     # before package mutation. Targeted repairs union with the existing scope.
     if [[ "$DRY_RUN" != true ]] && type -t state_record_module_selection >/dev/null; then
-        if ! state_record_module_selection "${ACFS_EFFECTIVE_PLAN[@]}"; then
+        if ! state_record_module_selection --begin-install "${ACFS_EFFECTIVE_PLAN[@]}"; then
             log_error "Could not record the selected modules; installation has stopped before module execution."
             return 1
         fi
@@ -13670,6 +13670,13 @@ main() {
         local installation_end_time total_seconds
         installation_end_time=$(date +%s)
         total_seconds=$((installation_end_time - installation_start_time))
+        if type -t state_record_scoped_install_verified >/dev/null && ! acfs_install_run_has_failures && \
+                [[ -z "${ACFS_OPTIONAL_MODULE_SKIPS[*]:-}" ]]; then
+            if ! state_record_scoped_install_verified "${ACFS_EFFECTIVE_PLAN[@]}"; then
+                log_error "Could not save the verified installation result. Resume to verify it again."
+                ACFS_PHASE_FAILURES+=("could not save the verified installation result")
+            fi
+        fi
         acfs_report_success_if_clean "$total_seconds"
     fi
 

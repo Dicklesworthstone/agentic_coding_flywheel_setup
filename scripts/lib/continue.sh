@@ -692,16 +692,24 @@ get_resume_hint() {
 # concurrently finishing repair must not produce conflicting status and advice.
 get_install_recovery_summary() {
     local summary
-    summary=$(get_state_value '
+    local scoped_filter=""
+    if [[ -f "$_CONTINUE_SCRIPT_DIR/state.sh" && ! -L "$_CONTINUE_SCRIPT_DIR/state.sh" ]] &&
+        /bin/grep -Fxq '# ACFS_SCOPED_VERIFICATION_FILTER=1' "$_CONTINUE_SCRIPT_DIR/state.sh"; then
+        scoped_filter="$(/bin/bash -p "$_CONTINUE_SCRIPT_DIR/state.sh" --print-scoped-verification-filter 2>/dev/null)" || scoped_filter=""
+    fi
+    [[ -n "$scoped_filter" ]] || scoped_filter='def scoped_complete: false;'
+    summary=$(get_state_value "$scoped_filter"'
         def verdict:
             if .failed_phase != null and .failed_phase != "" then "failed"
             elif .current_phase != null and .current_phase != "" then "running"
             elif .interrupted == true or has("pending_smoke_modules") or
                  (.partial_phases | (type == "array" or type == "object") and length > 0) then "partial"
+            elif scoped_complete then "scoped_complete"
+            elif .scoped_install_verified == true then "partial"
             elif (.completed_phases | type) != "array" then "unknown"
             elif (.completed_phases | index("finalize") != null) or
                  ((.schema_version // 1) == 1 and (.completed_phases | index(9) != null)) then "complete"
-            elif (.completed_phases | length) > 0 then "partial"
+            elif has("scoped_install_verified") or (.completed_phases | length) > 0 then "partial"
             else "unknown" end;
         # Only canonical critical probe IDs may reach terminal output.
         def pending:
@@ -725,7 +733,9 @@ get_install_recovery_summary() {
 get_install_status() {
     local summary
     summary=$(get_install_recovery_summary)
-    printf '%s\n' "${summary%%$'\t'*}"
+    summary="${summary%%$'\t'*}"
+    [[ "$summary" != scoped_complete ]] || summary=complete
+    printf '%s\n' "$summary"
 }
 
 # Get Ubuntu upgrade status
@@ -872,7 +882,7 @@ show_status() {
             partial)
                 status_msg="${_CONTINUE_YELLOW}Installation incomplete${_CONTINUE_NC}"
                 ;;
-            complete)
+            complete|scoped_complete)
                 status_msg="${_CONTINUE_GREEN}Installation complete${_CONTINUE_NC}"
                 ;;
             *)
@@ -1022,7 +1032,9 @@ main() {
         fi
     else
         # Installation is not running - check if it was completed
-        if [[ "$status" == "complete" ]]; then
+        if [[ "$status" == scoped_complete ]]; then
+            echo "Installation completed successfully for the saved module selection."
+        elif [[ "$status" == "complete" ]]; then
             echo -e "${_CONTINUE_GREEN}${_CONTINUE_BOLD}Installation completed successfully!${_CONTINUE_NC}"
             echo ""
             echo "Next steps:"

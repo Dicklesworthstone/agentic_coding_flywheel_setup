@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# ACFS_SCOPED_VERIFICATION_FILTER=1
 # ============================================================
 # ACFS State Management Library
 #
@@ -15,6 +16,50 @@
 #   - agentic_coding_flywheel_setup-uxc: Implement init_state() and save_state()
 #   - agentic_coding_flywheel_setup-aa1: Implement atomic state file writes
 # ============================================================
+
+# The terminal writer and read-only commands interpret the same proof. Emit
+# the filter before initializing state so inspection cannot run progress hooks.
+state_scoped_verification_filter() {
+    /bin/cat <<'ACFS_SCOPED_VERIFICATION_JQ'
+        def valid_scope:
+            def ids: type == "array" and length == (unique | length) and
+                all(.[]; type == "string" and test("\\A[a-z][a-z0-9_-]*(\\.[a-z][a-z0-9_-]*)+\\z"));
+            .module_selection | type == "object" and .schema_version == 1 and
+            (.selected_modules | ids and length > 0) and
+            ((has("requested_modules") | not) or (.requested_modules | ids)) and
+            (((.requested_modules // []) - .selected_modules) | length == 0);
+        def clean_steps:
+            if .phase_steps == null then true
+            else .phase_steps | type == "object" and all(.[]; type == "object" and
+                all(.[]; type == "object" and
+                    ((.required == null or (.required | type == "boolean")) and
+                     (.required == false or .status == "success" or .status == "verified"))))
+            end;
+        def scoped_policy:
+            {attempt:.scoped_install_attempt, mode, target_user, target_home,
+             selected_modules:(.module_selection.selected_modules | sort),
+             requested_modules:((.module_selection.requested_modules // []) | sort),
+             phase_attempts:(.phase_attempts // {}), pinned_ref, pinned_ref_ledger_sha256, source_ledger_sha256};
+        def scoped_complete:
+            .scoped_install_verified == true and valid_scope and
+            (.scoped_verified_policy == scoped_policy) and
+            (.scoped_install_attempt | type == "string" and
+                test("\\A[0-9a-f]{64}:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\z")) and
+            (.mode == "safe" or .mode == "vibe") and
+            (.target_user | type == "string" and length > 0 and (test("[[:cntrl:]]") | not)) and
+            (.target_home | type == "string" and startswith("/") and . != "/" and (test("[[:cntrl:]]") | not)) and
+            (.completed_phases | type == "array" and all(.[]; type == "string" and length > 0)) and
+            (.interrupted == null or .interrupted == false) and
+            (.partial_phases | . == null or ((type == "array" or type == "object") and length == 0)) and
+            (has("pending_smoke_modules") | not) and clean_steps and
+            all([.failed_phase,.failed_step,.failed_error,.current_phase,.current_step][]; . == null or . == "");
+ACFS_SCOPED_VERIFICATION_JQ
+}
+
+if [[ "${BASH_SOURCE[0]}" == "$0" && "${1:-}" == --print-scoped-verification-filter ]]; then
+    state_scoped_verification_filter
+    exit $?
+fi
 
 # Only a locally initialized library may skip loading. An exported marker in a
 # fresh shell does not carry the functions or ownership of an open lock.
@@ -38,6 +83,7 @@ _ACFS_STATE_LOCK_OWNER_PID=""
 _ACFS_STATE_SOURCE_LEDGER_SHA256=""
 _ACFS_STATE_REPAIR_PIN=""
 _ACFS_STATE_REPAIR_CANDIDATE=""
+_ACFS_STATE_SCOPED_ATTEMPT=""
 _ACFS_STATE_SAVED_REPAIR_BINDING=""
 _ACFS_STATE_REINSTALL_REPAIR_BINDING=""
 _ACFS_STATE_REINSTALL_SELECTION_MODE=""
@@ -52,7 +98,7 @@ declare -ga ACFS_STATE_SELECTED_MODULES=()
 declare -ga ACFS_STATE_REQUESTED_MODULES=()
 export -n _ACFS_STATE_SH_LOADED _ACFS_STATE_LOCKED _ACFS_STATE_LOCK_DEPTH \
     _ACFS_STATE_LOCK_FILE _ACFS_STATE_LOCK_OWNER_PID _ACFS_STATE_SOURCE_LEDGER_SHA256 _ACFS_STATE_REPAIR_PIN \
-    _ACFS_STATE_REPAIR_CANDIDATE _ACFS_STATE_SAVED_REPAIR_BINDING _ACFS_STATE_REINSTALL_REPAIR_BINDING \
+    _ACFS_STATE_SCOPED_ATTEMPT _ACFS_STATE_REPAIR_CANDIDATE _ACFS_STATE_SAVED_REPAIR_BINDING _ACFS_STATE_REINSTALL_REPAIR_BINDING \
     _ACFS_STATE_REINSTALL_SELECTION_MODE _ACFS_STATE_REINSTALL_SELECTION_FILE _ACFS_PENDING_REINSTALL_FILE \
     ACFS_STATE_SELECTION_MODE ACFS_STATE_INSTALL_MODE ACFS_STATE_REPAIR_REF
 
@@ -842,7 +888,13 @@ state_validate_module_selection_catalog_file() {
 state_record_module_selection() {
     local state_file="" merged="" previous="" status=0
     local install_mode="${MODE:-}" update_mode=false
+    local begin_install=false attempt=""
     local -a requested_modules=()
+    if [[ "${1:-}" == --begin-install ]]; then
+        shift
+        begin_install=true
+        _ACFS_STATE_SCOPED_ATTEMPT=""
+    fi
     state_module_selection_json "$@" >/dev/null || return 1
     case "$install_mode" in
         ""|safe|vibe) ;;
@@ -879,9 +931,28 @@ state_record_module_selection() {
         merged=$(state_module_selection_json --requested "${ACFS_STATE_REQUESTED_MODULES[@]}" \
             "${requested_modules[@]}" -- "${ACFS_STATE_SELECTED_MODULES[@]}" "$@") || status=1
     fi
-    if [[ "$status" -eq 0 && ( "$merged" != "$previous" || "$update_mode" == true || "$update_pin" == true ) ]]; then
+    # Bind this invocation to the verified source and this checkpoint generation.
+    # Distinct ACFS_HOME install locks may still point at the same custom state.
+    if [[ "$begin_install" == true && "$ACFS_STATE_SELECTION_MODE" == scoped &&
+          -n "$_ACFS_STATE_SOURCE_LEDGER_SHA256" ]]; then
+        local uuid=""
+        if state_load_module_selection "$state_file" "$TARGET_HOME" "$TARGET_USER" 2>/dev/null; then
+            if IFS= read -r uuid < /proc/sys/kernel/random/uuid && [[ "$uuid" =~ ^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$ ]]; then
+                attempt="$_ACFS_STATE_SOURCE_LEDGER_SHA256:$uuid"
+            else
+                status=1
+            fi
+        elif [[ "$state_file" != "$TARGET_HOME/.acfs/state.json" ]] ||
+                ! state_load_module_selection "$state_file" "$TARGET_HOME" "$TARGET_USER" allow-legacy-identity; then
+            status=1
+        fi
+    fi
+    if [[ "$status" -eq 0 && ( "$begin_install" == true || "$merged" != "$previous" || "$update_mode" == true || "$update_pin" == true ) ]]; then
         if command -v jq >/dev/null 2>&1; then
             state_update_with_args '
+                del(.scoped_install_attempt, .scoped_verified_policy) |
+                if $selection != null then .scoped_install_verified = false else del(.scoped_install_verified) end |
+                if $attempt != "" then .scoped_install_attempt = $attempt else . end |
                 if $selection != null then
                     .module_selection.selected_modules = $selection.selected_modules |
                     .module_selection.requested_modules = $selection.requested_modules
@@ -891,22 +962,29 @@ state_record_module_selection() {
                     if $pin == "" then del(.pinned_ref, .pinned_ref_ledger_sha256)
                     else .pinned_ref = $pin | .pinned_ref_ledger_sha256 = $digest end
                 else . end' \
-                --argjson selection "${merged:-null}" --arg mode "$install_mode" \
+                --arg attempt "$attempt" --argjson selection "${merged:-null}" --arg mode "$install_mode" \
                 --argjson update_pin "$update_pin" --arg pin "$pin" --arg digest "$_ACFS_STATE_SOURCE_LEDGER_SHA256" || status=1
         else
             # An interrupted base-deps phase may still lack jq. The selection
             # loader validated this checkpoint with Python under the same lock.
             local updated=""
             if updated=$(python3 - "$state_file" "${merged:-null}" "$install_mode" "$update_pin" \
-                "$pin" "$_ACFS_STATE_SOURCE_LEDGER_SHA256" <<'ACFS_ACCEPTED_POLICY_PY'
+                "$pin" "$_ACFS_STATE_SOURCE_LEDGER_SHA256" "$attempt" <<'ACFS_ACCEPTED_POLICY_PY'
 import json
 import sys
 
-file, selection, mode, update_pin, pin, digest = sys.argv[1:]
+file, selection, mode, update_pin, pin, digest, attempt = sys.argv[1:]
 with open(file, encoding="utf-8") as stream:
     state = json.load(stream)
+state.pop("scoped_install_attempt", None)
+state.pop("scoped_verified_policy", None)
+if attempt:
+    state["scoped_install_attempt"] = attempt
 if selection != "null":
+    state["scoped_install_verified"] = False
     state["module_selection"].update(json.loads(selection))
+else:
+    state.pop("scoped_install_verified", None)
 if mode:
     state["mode"] = mode
 if update_pin == "true":
@@ -925,6 +1003,9 @@ ACFS_ACCEPTED_POLICY_PY
         fi
         if [[ "$status" -eq 0 ]]; then
             state_load_module_selection "$state_file" || status=1
+            if [[ "$begin_install" == true && "$status" -eq 0 ]]; then
+                _ACFS_STATE_SCOPED_ATTEMPT="$attempt"
+            fi
         fi
     fi
     _state_release_lock
@@ -2871,6 +2952,57 @@ state_phase_reconcile() {
             .failed_error = ($remaining.error // null)
         else . end
     ' --arg phase "$phase_id" --arg scope "$scope"
+}
+
+# Publish terminal proof only for this accepted source/attempt and the entire
+# saved policy. A narrow repair is still allowed to finish without certifying
+# modules or requested optional roots that it never checked.
+state_record_scoped_install_verified() {
+    local attempt="${_ACFS_STATE_SCOPED_ATTEMPT:-}"
+    [[ -n "$attempt" ]] || return 0
+    local state_file="" state="" updated="" plan="" status=0
+    local -a requested=()
+    mapfile -t requested < <(state_requested_modules_for_plan "$@")
+    plan=$(state_module_selection_json --requested "${requested[@]}" -- "$@") || return 1
+    state_file=$(state_get_file) || return 1
+    _state_acquire_lock || return 1
+    if ! state=$(state_load); then
+        status=1
+    elif ! updated=$(printf '%s' "$state" | jq -c --argjson plan "$plan" --arg attempt "$attempt" \
+            --arg user "${TARGET_USER:-}" --arg home "${TARGET_HOME:-}" --arg mode "${MODE:-}" \
+            "$(state_scoped_verification_filter)"'
+        if .scoped_install_attempt != $attempt then error("installation checkpoint changed during verification")
+        elif .target_user != $user or .target_home != $home or .mode != $mode then
+            error("installation target or mode changed during verification")
+        elif .module_selection.schema_version != 1 or
+             (.module_selection.selected_modules | sort) != ($plan.selected_modules | sort) or
+             ((.module_selection.requested_modules // []) | sort) != ($plan.requested_modules | sort) or
+             (.completed_phases | type != "array" or index("finalize") != null) or
+             ((.current_phase // "") != "" and .current_phase != "base_deps") or
+             (.failed_phase // "") != "" or .interrupted == true or
+             has("pending_smoke_modules") or
+             ((.partial_phases // []) | any(.[]; . != "base_deps")) or
+             ((.phase_steps // {}) | any(.[] | .[]; .required != false and (.status == "failed" or .status == "running")))
+        then null else
+            # Base dependencies run outside run_phase. Both base verification
+            # passes succeeded before this terminal transaction.
+            .partial_phases = ((.partial_phases // []) - ["base_deps"]) |
+            if .current_phase == "base_deps" then
+                .current_phase = null | .current_step = null | del(.phase_start_time)
+            else . end |
+            .scoped_install_verified = true |
+            # Older writers may preserve unfamiliar fields while changing
+            # the scope, source or phase generation. Readers compare this
+            # projection against the same checkpoint before accepting true.
+            .scoped_verified_policy = scoped_policy |
+            if scoped_complete then . else error("invalid scoped verification checkpoint") end
+        end'); then
+        status=1
+    elif [[ "$updated" != null ]]; then
+        state_write_atomic "$state_file" "$updated" || status=1
+    fi
+    _state_release_lock
+    return "$status"
 }
 
 # Ledger for terminal checks that normal phase/version verification cannot
