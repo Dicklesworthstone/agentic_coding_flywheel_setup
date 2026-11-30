@@ -741,6 +741,39 @@ PY
     cmp -s "$ONBOARD_SELECTION_TEST_HOME/state.before" "$ONBOARD_SELECTION_TEST_ACFS/state.json"
 }
 
+@test "onboard: agent login choices follow the displayed credential snapshot and installed executables" {
+    helper_create_selection_runtime
+    helper_write_selection_checkpoint '["agents.claude","agents.codex","agents.antigravity","acfs.onboard"]'
+    mkdir -p "$ONBOARD_SELECTION_TEST_HOME/.claude" "$ONBOARD_SELECTION_TEST_HOME/.gemini/antigravity-cli" \
+        "$ONBOARD_SELECTION_TEST_HOME/.local/bin"
+    printf '%s\n' '{"claudeAiOauth":{"accessToken":"private-fixture-stale-claude"}}' \
+        > "$ONBOARD_SELECTION_TEST_HOME/.claude/.credentials.json"
+    printf '%s\n' 'private-fixture-agy' > "$ONBOARD_SELECTION_TEST_HOME/.gemini/antigravity-cli/antigravity-oauth-token"
+    local cli
+    for cli in claude codex; do
+        printf '%s\n' '#!/bin/bash' 'touch "$TARGET_HOME/provider-invoked"' 'exit 1' > "$ONBOARD_SELECTION_TEST_HOME/.local/bin/$cli"
+        chmod +x "$ONBOARD_SELECTION_TEST_HOME/.local/bin/$cli"
+    done
+
+    helper_run_selection_onboard env ANTHROPIC_API_KEY=your-token-here OPENAI_API_KEY=private-fixture-codex bash -c '
+        source "$1"
+        has_gum() { return 1; }
+        clear() { :; }
+        onboard_runtime_binary_path() { printf "%s/.local/bin/%s\n" "$TARGET_HOME" "$1"; }
+        show_auth_flow </dev/null
+    ' _ "$ONBOARD_SELECTION_TEST_ACFS/onboard/onboard.sh"
+    assert_success
+    assert_output --partial 'claude: state=placeholder'
+    assert_output --partial 'codex: state=shell_configured'
+    assert_output --partial 'antigravity: state=file_configured'
+    assert_output --partial 'Progress: 1/2 services configured or checked'
+    assert_output --partial '[1] Claude Code'
+    refute_output --partial '[1] Codex CLI'
+    refute_output --partial '[2] '
+    refute_output --partial 'private-fixture'
+    [[ ! -e "$ONBOARD_SELECTION_TEST_HOME/provider-invoked" ]]
+}
+
 @test "onboard: scoped credential JSON contains only selected optional services" {
     helper_create_selection_runtime
     helper_write_selection_checkpoint '["agents.codex","cloud.wrangler","acfs.onboard"]'

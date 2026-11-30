@@ -2255,6 +2255,25 @@ check_auth_status() {
 
     onboard_ensure_module_selection || return 4
     onboard_service_is_selected "$service" || return 3
+
+    case "$service" in
+        claude|codex|antigravity)
+            local agent_cli="$service" agent_bin=""
+            [[ "$service" != antigravity ]] || agent_cli=agy
+            agent_bin="$(onboard_runtime_binary_path "$agent_cli" 2>/dev/null || true)"
+            [[ -n "$agent_bin" && -x "$agent_bin" ]] || return 2
+
+            # The menu passes the same passive state it displayed. Do not read
+            # token files again or let a stale file override an active export.
+            if (( $# > 1 )); then
+                case "$2" in
+                    file_configured|shell_configured) return 0 ;;
+                    *) return 1 ;;
+                esac
+            fi
+            ;;
+    esac
+
     runtime_home="$(onboard_effective_runtime_home 2>/dev/null || true)"
     if [[ -n "$runtime_home" ]]; then
         shell_config_files=(
@@ -2284,11 +2303,6 @@ check_auth_status() {
             [[ "$status" == "Running" ]] && return 0 || return 1
             ;;
         claude)
-            local claude_bin=""
-            claude_bin="$(onboard_runtime_binary_path "claude" 2>/dev/null || true)"
-            if [[ -z "$claude_bin" || ! -x "$claude_bin" ]]; then
-                return 2
-            fi
             # Claude Code stores OAuth credentials in ~/.claude/.credentials.json.
             local creds_file="$runtime_home/.claude/.credentials.json"
             [[ -s "$creds_file" ]] || return 1
@@ -2300,11 +2314,6 @@ check_auth_status() {
             json_file_has_usable_string_key "$creds_file" "accessToken" && return 0 || return 1
             ;;
         codex)
-            local codex_bin=""
-            codex_bin="$(onboard_runtime_binary_path "codex" 2>/dev/null || true)"
-            if [[ -z "$codex_bin" || ! -x "$codex_bin" ]]; then
-                return 2
-            fi
             # Codex stores auth in ~/.codex/auth.json (or $CODEX_HOME/auth.json).
             # File existence alone isn't enough; check for an access token field.
             local codex_home="${CODEX_HOME:-$runtime_home/.codex}"
@@ -2318,11 +2327,6 @@ check_auth_status() {
             json_file_has_usable_string_key "$auth_file" "access_token" "accessToken" "OPENAI_API_KEY" && return 0 || return 1
             ;;
         antigravity)
-            local agy_bin=""
-            agy_bin="$(onboard_runtime_binary_path "agy" 2>/dev/null || true)"
-            if [[ -z "$agy_bin" || ! -x "$agy_bin" ]]; then
-                return 2
-            fi
             local antigravity_home="${ANTIGRAVITY_HOME:-$runtime_home/.gemini/antigravity-cli}"
             local token_file="$antigravity_home/antigravity-oauth-token"
             [[ -s "$token_file" ]] || return 1
@@ -2411,10 +2415,9 @@ check_auth_status() {
 # Fetch auth status without tripping `set -e`
 # Echoes: 0 (configured or checked), 1 (needs attention), 2 (not installed)
 get_auth_status_code() {
-    local service=$1
     local status
     # Capture exit code safely under set -e
-    check_auth_status "$service" && status=0 || status=$?
+    check_auth_status "$@" && status=0 || status=$?
     echo "$status"
 }
 
@@ -2575,9 +2578,9 @@ show_auth_flow() {
             local name="${AUTH_SERVICE_NAMES[$service]}"
             local desc="${AUTH_SERVICE_DESCRIPTIONS[$service]}"
             local status
-            status=$(get_auth_status_code "$service")
             local credential_service="$service"
             [[ "$credential_service" != cloudflare ]] || credential_service=wrangler
+            status=$(get_auth_status_code "$service" "${_ONBOARD_CREDENTIAL_STATES[$credential_service]:-unavailable}")
             if [[ "$status" != 2 ]]; then
                 case "${_ONBOARD_CREDENTIAL_STATES[$credential_service]:-}" in
                     expired|refresh_required|vault_backed) status=1 ;;
