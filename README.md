@@ -1259,7 +1259,9 @@ acfs newproj --apply myapp-plan.json --yes --resume      # continue an interrupt
   initialization. The directory defaults to `$ACFS_PROJECTS_DIR/<name>` (`/data/projects/<name>`).
 - `--agent-mail URL` also registers the project with that Agent Mail service and configures project-local
   Claude MCP; `--agent-mail-token-env NAME` reads the token from that variable without storing it, and
-  `--agent-mail-clients claude,codex,gemini` chooses which clients to configure.
+  `--agent-mail-clients claude,codex,agy,gemini` chooses which clients to configure. Antigravity uses
+  workspace MCP configuration; authenticated connections read the token at runtime through a
+  project-local Python transport, without embedding credentials in configuration or publishing them.
 - `--apply` regenerates the plan and refuses one that was edited or that this ACFS version would generate
   differently. It never overwrites existing files.
 

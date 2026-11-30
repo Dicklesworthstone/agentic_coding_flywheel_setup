@@ -216,7 +216,271 @@ def ensure_mail_project(command, token):
         connection.close()
 
 
-MAIL_CLIENTS = ("claude", "codex", "gemini")
+def mail_bridge_source():
+    """A project-local transport for clients without bearer-env interpolation."""
+    return r'''#!/usr/bin/env python3
+"""Forward Agent Mail MCP over stdio without storing bearer credentials.
+
+Supports JSON and POST-response SSE notifications/results, with no redirects,
+proxies, automatic replay, server-initiated requests, or background GET streams.
+Launch with Python isolated mode; credentials are read only at process startup.
+"""
+import argparse
+import http.client
+import ipaddress
+import json
+import math
+import os
+import re
+import signal
+import ssl
+import sys
+from urllib.parse import urlsplit
+
+MAX_BYTES = 8 * 1024 * 1024
+
+
+class TransportError(Exception):
+    pass
+
+
+def unique_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise TransportError("invalid JSON-RPC message")
+        result[key] = value
+    return result
+
+
+def invalid_constant(value):
+    raise TransportError("invalid JSON-RPC message")
+
+
+def finite_number(value):
+    number = float(value)
+    if not math.isfinite(number):
+        raise TransportError("invalid JSON-RPC number")
+    return number
+
+
+def message_from(data):
+    try:
+        message = json.loads(data, object_pairs_hook=unique_object,
+                             parse_constant=invalid_constant, parse_float=finite_number)
+    except (ValueError, UnicodeError, RecursionError):
+        raise TransportError("invalid JSON-RPC message") from None
+    if type(message) is not dict or message.get("jsonrpc") != "2.0":
+        raise TransportError("invalid JSON-RPC message")
+    if "id" in message and type(message["id"]) not in (int, str):
+        raise TransportError("invalid JSON-RPC request ID")
+    if "method" in message:
+        if (type(message["method"]) is not str or not message["method"]
+                or "result" in message or "error" in message
+                or ("params" in message and type(message["params"]) not in (dict, list))):
+            raise TransportError("invalid JSON-RPC request")
+    elif "id" not in message or ("result" in message) == ("error" in message):
+        raise TransportError("invalid JSON-RPC response")
+    if "error" in message:
+        error = message["error"]
+        if (type(error) is not dict or type(error.get("code")) is not int
+                or type(error.get("message")) is not str):
+            raise TransportError("invalid JSON-RPC error")
+    return message
+
+
+def emit(message):
+    sys.stdout.write(json.dumps(message, ensure_ascii=True, allow_nan=False,
+                                separators=(",", ":")) + "\n")
+    sys.stdout.flush()
+
+
+def connection_settings(url, token_env):
+    # Keep this boundary aligned with newproj's mail_settings/mail_token.
+    if not url.isascii() or any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in url):
+        raise TransportError("invalid Agent Mail endpoint")
+    try:
+        parsed = urlsplit(url)
+        if (parsed.scheme not in ("http", "https") or not parsed.hostname
+                or parsed.username is not None or parsed.password is not None
+                or parsed.query or parsed.fragment or "?" in url or "#" in url
+                or any(c in url for c in ('\\', '$', '{', '}', '"', "'", '`'))
+                or not re.fullmatch(r"/[A-Za-z0-9_./-]*/", parsed.path)
+                or (parsed.port is not None and not 1 <= parsed.port <= 65535)):
+            raise ValueError()
+    except ValueError:
+        raise TransportError("invalid Agent Mail endpoint") from None
+    try:
+        loopback = ipaddress.ip_address(parsed.hostname).is_loopback
+    except ValueError:
+        loopback = False
+    if parsed.scheme == "http" and not loopback:
+        raise TransportError("Agent Mail requires HTTPS outside literal loopback addresses")
+    if token_env is not None and not re.fullmatch(r"[A-Z_][A-Z0-9_]{0,127}", token_env):
+        raise TransportError("invalid Agent Mail token environment name")
+    if not loopback and token_env is None:
+        raise TransportError("remote Agent Mail requires an explicit token environment name")
+    token = os.environ.get(token_env, "") if token_env else None
+    if token is not None and (not token or len(token) > 8192 or not re.fullmatch(r"[!-~]+", token)):
+        raise TransportError("Agent Mail token environment variable is missing or invalid")
+    return parsed, token
+
+
+class Bridge:
+    def __init__(self, endpoint, token, timeout):
+        self.endpoint = endpoint
+        self.token = token
+        self.timeout = timeout
+        self.session = None
+        self.protocol = None
+
+    def accept_response(self, message, request, session):
+        if ("method" in message or "id" not in message
+                or type(message["id"]) is not type(request["id"])
+                or message["id"] != request["id"]):
+            raise TransportError("Agent Mail returned a mismatched response")
+        if request["method"] == "initialize" and "result" in message:
+            result = message["result"]
+            version = result.get("protocolVersion") if type(result) is dict else None
+            if type(version) is not str or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", version):
+                raise TransportError("Agent Mail returned an invalid protocol version")
+            if session is not None and (not session or len(session) > 1024
+                                        or not re.fullmatch(r"[!-~]+", session)):
+                raise TransportError("Agent Mail returned an invalid session ID")
+            self.protocol = version
+            self.session = session
+        emit(message)
+
+    def read_sse(self, response, request, session):
+        total, data, event = 0, [], ""
+        while True:
+            line = response.readline(MAX_BYTES - total + 1)
+            total += len(line)
+            if total > MAX_BYTES:
+                raise TransportError("Agent Mail response exceeds 8 MiB")
+            if not line:
+                raise TransportError("Agent Mail response stream ended before its result; reconnect before retrying")
+            try:
+                line = line.decode("utf-8").rstrip("\r\n")
+            except UnicodeError:
+                raise TransportError("invalid Agent Mail event stream") from None
+            if not line:
+                payload = "\n".join(data)
+                if payload:
+                    if event not in ("", "message"):
+                        raise TransportError("unsupported Agent Mail event stream")
+                    message = message_from(payload)
+                    if "method" in message:
+                        if "id" in message:
+                            raise TransportError("Agent Mail bridge does not support server-initiated requests")
+                        emit(message)
+                    else:
+                        self.accept_response(message, request, session)
+                        return
+                data, event = [], ""
+            elif not line.startswith(":"):
+                field, _, value = line.partition(":")
+                if value.startswith(" "):
+                    value = value[1:]
+                if field == "data":
+                    data.append(value)
+                elif field == "event":
+                    event = value
+
+    def exchange(self, message):
+        def expired(signum, frame):
+            raise TransportError("Agent Mail request deadline exceeded; reconnect before retrying")
+
+        request = "method" in message and "id" in message
+        if message.get("method") == "initialize":
+            self.session, self.protocol = None, None
+        headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
+        if self.token is not None:
+            headers["Authorization"] = "Bearer " + self.token
+        if self.session is not None:
+            headers["MCP-Session-Id"] = self.session
+        if self.protocol is not None:
+            headers["MCP-Protocol-Version"] = self.protocol
+        endpoint = self.endpoint
+        connection = None
+        previous = signal.signal(signal.SIGALRM, expired)
+        signal.setitimer(signal.ITIMER_REAL, self.timeout)
+        try:
+            # Trust-store loading can block too, so it belongs inside the same
+            # absolute deadline as DNS, connect, headers and response reads.
+            connection = (http.client.HTTPSConnection(endpoint.hostname, endpoint.port,
+                          timeout=min(self.timeout, 10), context=ssl.create_default_context())
+                          if endpoint.scheme == "https" else http.client.HTTPConnection(
+                              endpoint.hostname, endpoint.port, timeout=min(self.timeout, 10)))
+            body = json.dumps(message, ensure_ascii=True, allow_nan=False,
+                              separators=(",", ":")).encode("utf-8")
+            connection.request("POST", endpoint.path, body, headers)
+            response = connection.getresponse()
+            if not request and response.status == 202:
+                return
+            if response.status != 200 or not request:
+                raise TransportError("Agent Mail HTTP request failed (status " + str(response.status)
+                                     + "); check the endpoint, session and authentication")
+            content_type = response.getheader("Content-Type", "").split(";", 1)[0].strip().lower()
+            session = response.getheader("MCP-Session-Id")
+            if content_type == "application/json":
+                data = response.read(MAX_BYTES + 1)
+                if len(data) > MAX_BYTES:
+                    raise TransportError("Agent Mail response exceeds 8 MiB")
+                self.accept_response(message_from(data), message, session)
+            elif content_type == "text/event-stream":
+                self.read_sse(response, message, session)
+            else:
+                raise TransportError("Agent Mail returned an unsupported response type")
+        except (OSError, http.client.HTTPException):
+            raise TransportError("Agent Mail connection failed; check the service, TLS and authentication") from None
+        finally:
+            signal.setitimer(signal.ITIMER_REAL, 0)
+            signal.signal(signal.SIGALRM, previous)
+            if connection is not None:
+                connection.close()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--url", required=True)
+    parser.add_argument("--token-env")
+    parser.add_argument("--timeout-seconds", type=float, default=30,
+                        help="absolute deadline per HTTP request (default: 30; maximum: 120)")
+    args = parser.parse_args()
+    try:
+        if not math.isfinite(args.timeout_seconds) or not 0 < args.timeout_seconds <= 120:
+            raise TransportError("invalid Agent Mail request deadline")
+        endpoint, token = connection_settings(args.url, args.token_env)
+        bridge = Bridge(endpoint, token, args.timeout_seconds)
+        while True:
+            raw = sys.stdin.buffer.readline(MAX_BYTES + 1)
+            if not raw:
+                return 0
+            if len(raw) > MAX_BYTES:
+                raise TransportError("Agent Mail input exceeds 8 MiB")
+            message = message_from(raw)
+            try:
+                bridge.exchange(message)
+            except TransportError as error:
+                if "method" in message and "id" in message:
+                    emit({"jsonrpc": "2.0", "id": message["id"],
+                          "error": {"code": -32000, "message": str(error)}})
+                raise
+    except TransportError as error:
+        print("Agent Mail bridge: " + str(error), file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except (BrokenPipeError, KeyboardInterrupt):
+        sys.exit(1)
+'''
+
+
+MAIL_CLIENTS = ("claude", "codex", "agy", "gemini")
 
 
 def mail_clients(value):
@@ -224,11 +488,11 @@ def mail_clients(value):
     if (type(value) is not list or not value
             or any(type(client) is not str or client not in MAIL_CLIENTS for client in value)
             or len(set(value)) != len(value)):
-        raise ValueError("Agent Mail clients must be a non-empty, unique selection of claude,codex,gemini")
+        raise ValueError("Agent Mail clients must be a non-empty, unique selection of claude,codex,agy,gemini")
     return [client for client in MAIL_CLIENTS if client in value]
 
 
-def mail_client_files(settings, clients, has_policy):
+def mail_client_files(settings, clients, has_policy, directory):
     """Render native project configuration, not global activation or shell commands."""
     files = {}
     connection_files = []
@@ -261,6 +525,28 @@ def mail_client_files(settings, clients, has_policy):
         if has_policy:
             instructions.append("Codex reads the shared `AGENTS.md` from the project.\n")
         instructions.append("Do not use `codex mcp add` for this setup: it can change user configuration.\n\n")
+    if "agy" in clients:
+        # Antigravity uses workspace MCP configuration, not Gemini settings.
+        # Its native HTTP headers do not expand ambient environment variables.
+        # Keep credentials in the launching process and bridge only when needed.
+        if settings["token_env"]:
+            bridge = ".agents/agent_mail_mcp.py"
+            files[bridge] = mail_bridge_source()
+            connection_files.append(bridge)
+            server = {"command": "python3", "args": [
+                "-I", str(Path(directory) / bridge), "--url", settings["url"],
+                "--token-env", settings["token_env"]]}
+        else:
+            server = {"serverUrl": settings["url"]}
+        files[".agents/mcp_config.json"] = json.dumps(
+            {"mcpServers": {"mcp-agent-mail": server}}, indent=2) + "\n"
+        connection_files.append(".agents/mcp_config.json")
+        instructions.append("### Antigravity CLI\n\nRun `command agy` from this project root, review the workspace connection\nfrom `.agents/mcp_config.json`, and use `/mcp` to check `mcp-agent-mail`.\nBootstrap does not grant MCP permissions or launch Antigravity.\n")
+        if settings["token_env"]:
+            instructions.append("The project-local Python 3 transport reads the selected token variable\nonly when Antigravity starts it. It connects to the existing HTTP service;\nit does not start another Agent Mail server or write credentials to disk.\n")
+        if has_policy:
+            instructions.append("Read the shared `AGENTS.md` and `AGENT_MAIL.md` before starting work.\n")
+        instructions.append("Antigravity must already be installed; selecting it does not install it.\n\n")
     if "gemini" in clients:
         server = {"httpUrl": settings["url"], "trust": False}
         if headers:
@@ -373,7 +659,7 @@ def make_plan(name, directory, stack, features, target, agent_mail=None, agent_m
                 "server prompt. Other clients need their own reviewed connection configuration.\n\n")
         else:
             client_files, connection_files, connection_instructions = mail_client_files(
-                agent_mail, agent_mail_clients, "AGENTS.md" in files)
+                agent_mail, agent_mail_clients, "AGENTS.md" in files, directory)
             files.update(client_files)
             files[".gitignore"] = files.get(".gitignore", "") + "".join(
                 "/" + path + "\n" for path in connection_files)
@@ -438,7 +724,8 @@ def make_plan(name, directory, stack, features, target, agent_mail=None, agent_m
     if github is not None:
         plan["github"] = github
         private_files = {".mcp.json", ".claude/settings.json", ".claude/settings.local.json",
-                         ".codex/config.toml", ".gemini/settings.json"}
+                         ".codex/config.toml", ".gemini/settings.json",
+                         ".agents/mcp_config.json", ".agents/agent_mail_mcp.py"}
         publication_files = sorted(set(files) - private_files)
         plan["publication"] = {
             "url": url, "remote": "origin", "branch": "main", "files": publication_files,
@@ -1238,7 +1525,7 @@ def guided():
             show("Enter only an environment variable NAME, never the credential value.")
             token_env = ask("Token variable (or none for unauthenticated loopback)", "AGENT_MAIL_TOKEN")
             settings = mail_settings({"url": url, "token_env": None if token_env == "none" else token_env})
-            clients = mail_clients(ask("Clients: comma-separated claude,codex,gemini", "claude,codex").split(","))
+            clients = mail_clients(ask("Clients: comma-separated claude,codex,agy,gemini", "claude,codex").split(","))
             features.append("agent-mail")
         github = repo_updater = None
         visibility = ask("GitHub publication: none/private/public", "none", ("none", "private", "public"))
@@ -1348,7 +1635,7 @@ def main():
     parser.add_argument("--beads", action="store_true", help="also select local Beads initialization (requires git)")
     parser.add_argument("--agent-mail", metavar="URL", help="also register the project on this Agent Mail service and configure project-local Claude MCP")
     parser.add_argument("--agent-mail-token-env", metavar="NAME", help="read authentication only from this environment variable at apply/client launch")
-    parser.add_argument("--agent-mail-clients", metavar="claude,codex,gemini", help="explicit project-local client selection; omitted preserves the existing Claude-only plan")
+    parser.add_argument("--agent-mail-clients", metavar="claude,codex,agy,gemini", help="explicit project-local client selection; omitted preserves the existing Claude-only plan")
     parser.add_argument("--github", choices=("private", "public"), help="explicitly authorize a new GitHub repository and initial publication in this plan")
     parser.add_argument("--github-repo", metavar="OWNER/REPO", help="exact new repository destination on github.com (required with --github)")
     parser.add_argument("--ru", action="store_true", help="register the published repository with repo_updater (requires --github)")
@@ -1604,7 +1891,7 @@ print_help() {
     echo "  --apply PLAN.json --yes --resume  Continue an interrupted bootstrap"
     echo "  --agent-mail URL        Opt into project registration and Claude MCP setup"
     echo "  --agent-mail-token-env NAME  Read authentication from this variable, never store it"
-    echo "  --agent-mail-clients claude,codex,gemini  Configure only the selected clients"
+    echo "  --agent-mail-clients claude,codex,agy,gemini  Configure only the selected clients"
     echo "  --github private|public --github-repo OWNER/REPO"
     echo "                        Plan creation of a new GitHub repository and initial push"
     echo "  --ru                  Also register the published repository with repo_updater"

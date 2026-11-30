@@ -95,6 +95,43 @@ class ClientBootstrapTests(unittest.TestCase):
         self.assertNotIn(".codex/config.toml", files)
         self.assertIn("/memory show", files["AGENT_MAIL.md"])
 
+    def test_agy_uses_native_workspace_http_configuration_without_a_token(self):
+        files = self.files(self.client_plan("agy"))
+        self.assertEqual(json.loads(files[".agents/mcp_config.json"]), {
+            "mcpServers": {"mcp-agent-mail": {"serverUrl": "http://127.0.0.1:8765/api/"}}})
+        self.assertNotIn(".agents/agent_mail_mcp.py", files)
+        self.assertNotIn(".gemini/settings.json", files)
+        self.assertNotIn(".mcp.json", files)
+        self.assertIn("command agy", files["AGENT_MAIL.md"])
+        self.assertIn("AGENTS.md", files["AGENT_MAIL.md"])
+        self.assertFalse(self.target.exists())
+
+    def test_agy_token_transport_contains_only_the_environment_name(self):
+        self.env["MAIL_TEST_TOKEN"] = "credential-must-not-appear"
+        self.target = self.base / "project with spaces"
+        files = self.files(self.client_plan("agy", "--agent-mail-token-env", "MAIL_TEST_TOKEN"))
+        self.assertEqual(json.loads(files[".agents/mcp_config.json"]), {
+            "mcpServers": {"mcp-agent-mail": {"command": "python3", "args": [
+                "-I", str(self.target / ".agents/agent_mail_mcp.py"), "--url",
+                "http://127.0.0.1:8765/api/", "--token-env", "MAIL_TEST_TOKEN"]}}})
+        self.assertNotIn("credential-must-not-appear", json.dumps(files))
+        self.assertNotIn("${MAIL_TEST_TOKEN}", files[".agents/mcp_config.json"])
+        compile(files[".agents/agent_mail_mcp.py"], "agent_mail_mcp.py", "exec")
+        for path in (".agents/mcp_config.json", ".agents/agent_mail_mcp.py"):
+            self.assertIn("/" + path, files[".gitignore"].splitlines())
+        self.assertFalse(self.target.exists())
+
+    def test_all_four_clients_have_canonical_selection_and_separate_configs(self):
+        plan = self.client_plan("gemini,agy,codex,claude")
+        self.assertEqual(plan, self.client_plan("claude,codex,agy,gemini"))
+        self.assertEqual(plan["agent_mail_clients"], ["claude", "codex", "agy", "gemini"])
+        files = self.files(plan)
+        for path in (".mcp.json", ".codex/config.toml", ".agents/mcp_config.json", ".gemini/settings.json"):
+            self.assertIn(path, files)
+        self.assertEqual(len(plan["commands"]), 1)
+        self.assertFalse(plan["effects"]["model_calls"])
+        self.assertFalse(plan["effects"]["global_settings"])
+
     def test_claude_imports_shared_policy_without_copying_it(self):
         files = self.files(self.client_plan("claude"))
         self.assertEqual(files["CLAUDE.md"], "@AGENTS.md\n")
@@ -105,15 +142,15 @@ class ClientBootstrapTests(unittest.TestCase):
 
     def test_no_dangling_policy_import_when_policy_feature_is_not_selected(self):
         files = self.files(self.plan("--with", "readme", "--agent-mail", "http://127.0.0.1:8765/api/",
-                                     "--agent-mail-clients", "claude,codex,gemini"))
+                                     "--agent-mail-clients", "claude,codex,agy,gemini"))
         self.assertNotIn("AGENTS.md", files)
         self.assertNotIn("CLAUDE.md", files)
         self.assertNotIn("context", json.loads(files[".gemini/settings.json"]))
 
     def test_unauthenticated_configs_do_not_import_ambient_tokens(self):
         self.env["AGENT_MAIL_TOKEN"] = "ambient-secret"
-        files = self.files(self.client_plan("claude,codex,gemini"))
-        for name in (".mcp.json", ".gemini/settings.json"):
+        files = self.files(self.client_plan("claude,codex,agy,gemini"))
+        for name in (".mcp.json", ".agents/mcp_config.json", ".gemini/settings.json"):
             self.assertNotIn("Authorization", files[name])
         self.assertNotIn("bearer_token_env_var", files[".codex/config.toml"])
         self.assertNotIn("ambient-secret", json.dumps(files))
@@ -145,7 +182,7 @@ class ClientBootstrapTests(unittest.TestCase):
             home.mkdir()
             self.env.update({"HOME": str(home), "MAIL_TEST_TOKEN": "private-test-token"})
             plan = self.plan("--preset", "first-project", "--agent-mail", url,
-                             "--agent-mail-clients", "claude,codex,gemini",
+                             "--agent-mail-clients", "claude,codex,agy,gemini",
                              "--agent-mail-token-env", "MAIL_TEST_TOKEN")
             self.assertEqual(calls, [])
             path = self.save(plan)
@@ -158,7 +195,8 @@ class ClientBootstrapTests(unittest.TestCase):
             for entry in plan["files"]:
                 self.assertEqual((self.target / entry["path"]).read_text(), entry["content"])
                 self.assertNotIn("private-test-token", entry["content"])
-            for name in (".mcp.json", ".codex/config.toml", ".gemini/settings.json"):
+            for name in (".mcp.json", ".codex/config.toml", ".agents/mcp_config.json",
+                         ".agents/agent_mail_mcp.py", ".gemini/settings.json"):
                 check = subprocess.run(["git", "-C", str(self.target), "check-ignore", "--", name], capture_output=True)
                 self.assertEqual(check.returncode, 0, name)
             self.env.pop("MAIL_TEST_TOKEN")
@@ -201,6 +239,18 @@ class ClientBootstrapTests(unittest.TestCase):
             self.run_cli("--apply", path, "--yes", "--resume", ok=False)
             self.assertEqual(len(calls), 1)
             self.assertEqual((moved / "config.toml").read_bytes(), before)
+
+    def test_edited_agy_transport_blocks_resume_before_registration(self):
+        with self.service(fail_first=True) as (url, calls):
+            self.env["MAIL_TEST_TOKEN"] = "runtime-token"
+            path = self.save(self.plan("--with", "readme", "--agent-mail", url,
+                                      "--agent-mail-clients", "agy", "--agent-mail-token-env", "MAIL_TEST_TOKEN"))
+            self.run_cli("--apply", path, "--yes", ok=False)
+            bridge = self.target / ".agents/agent_mail_mcp.py"
+            bridge.write_text("human edits")
+            self.run_cli("--apply", path, "--yes", "--resume", ok=False)
+            self.assertEqual(len(calls), 1)
+            self.assertEqual(bridge.read_text(), "human edits")
 
     def test_default_remains_claude_only_and_does_not_change_plan_shape(self):
         plan = self.plan("--with", "readme", "--agent-mail", "http://127.0.0.1:8765/api/")

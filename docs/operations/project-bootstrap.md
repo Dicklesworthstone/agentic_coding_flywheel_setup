@@ -181,12 +181,12 @@ Select the clients explicitly when creating the plan:
 acfs newproj --plan myapp /data/projects/myapp --preset first-project --beads \
   --agent-mail http://127.0.0.1:8765/api/ \
   --agent-mail-token-env AGENT_MAIL_TOKEN \
-  --agent-mail-clients claude,codex > /tmp/myapp-plan.json
+  --agent-mail-clients claude,codex,agy > /tmp/myapp-plan.json
 cat /tmp/myapp-plan.json
 acfs newproj --apply /tmp/myapp-plan.json --yes
 ```
 
-Any non-empty subset of `claude,codex,gemini` is supported. Gemini remains an
+Any non-empty subset of `claude,codex,agy,gemini` is supported. Gemini remains an
 optional client: selecting it here does not install or promote it to a default
 ACFS agent. Unknown, duplicate, or empty selections fail before mutation. The
 selection requires `--agent-mail URL`, belongs to the reviewed plan, and cannot
@@ -196,6 +196,7 @@ be overridden at apply time. Configuration is created only for selected clients:
 | --- | --- | --- | --- |
 | Claude Code | `.mcp.json` | `Authorization: Bearer ${NAME}` | `CLAUDE.md` imports `AGENTS.md` |
 | Codex | `.codex/config.toml` | `bearer_token_env_var = "NAME"` | Native `AGENTS.md` discovery |
+| Antigravity CLI | `.agents/mcp_config.json` | Project-local Python transport reads `NAME` from the launching environment | Read shared `AGENTS.md` before work |
 | Gemini CLI | `.gemini/settings.json` | HTTP `headers.Authorization` environment reference | `context.fileName` includes `AGENTS.md` and `GEMINI.md` |
 
 Policy integration is emitted only when the `agents` feature is selected; a
@@ -204,6 +205,25 @@ import supports sessions without native AGENTS discovery and does not copy the
 policy. Gemini retains its native GEMINI.md discovery alongside the shared policy.
 All connection files are ignored by Git. No credential values are stored, and
 unauthenticated loopback configurations do not import ambient token variables.
+
+Antigravity uses its native `serverUrl` transport for unauthenticated loopback
+connections. Its HTTP header configuration does not expand ambient token
+variables. When `--agent-mail-token-env` is selected, bootstrap therefore also
+creates `.agents/agent_mail_mcp.py` and configures Antigravity to run it with
+Python 3 in isolated mode. This small stdio transport connects to the **existing**
+Agent Mail HTTP service; it does not start another server or open its database.
+Only the variable name appears in the plan and configuration. The token is read
+when Antigravity starts the transport, kept in memory, and sent to the reviewed
+endpoint. Both Antigravity files are ignored by Git and excluded from initial
+publication. No packages are installed for this transport.
+
+The transport supports Agent Mail's JSON responses and POST response SSE,
+preserves session and protocol headers, and bounds each request and response.
+It never follows redirects or retries a tool call after an uncertain response.
+General MCP server-initiated sampling, elicitation, and background GET streams
+are outside this Agent Mail transport. Use `/mcp` to inspect connection failures;
+do not replace the token variable with a literal credential in the config.
+See the [Antigravity MCP configuration documentation](https://antigravity.google/docs/mcp/).
 
 The project is registered **once**, not once per client. An interrupted apply
 can resume the same plan without rewriting matching client files or repeating

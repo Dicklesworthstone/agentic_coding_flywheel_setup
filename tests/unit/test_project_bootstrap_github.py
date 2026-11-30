@@ -469,15 +469,17 @@ class GitHubBootstrapTests(unittest.TestCase):
         with mail.MailBootstrapTests.service(self) as (url, requests):
             plan = self.publication_plan("--agent-mail", url,
                                          "--agent-mail-token-env", "ACFS_MAIL_TEST_TOKEN",
-                                         "--agent-mail-clients", "claude,codex,gemini")
+                                         "--agent-mail-clients", "claude,codex,agy,gemini")
             self.run_cli("--apply", self.save(plan), "--yes")
             self.assertEqual(len(requests), 1)
             self.assertEqual(requests[0]["authorization"], "Bearer private-runtime-token-never-publish")
-            private_paths = {".mcp.json", ".codex/config.toml", ".gemini/settings.json"}
+            private_paths = {".mcp.json", ".codex/config.toml", ".gemini/settings.json",
+                             ".agents/mcp_config.json", ".agents/agent_mail_mcp.py"}
             self.assertTrue(private_paths.issubset(set(plan["publication"]["excluded_files"])))
             for path in private_paths:
                 self.assertTrue((self.target / path).is_file(), path)
-                self.assertIn(url, (self.target / path).read_text())
+                if path != ".agents/agent_mail_mcp.py":
+                    self.assertIn(url, (self.target / path).read_text())
             published = self.git("--git-dir", self.remote, "ls-tree", "--name-only", "-r", "refs/heads/main").stdout.splitlines()
             self.assertEqual(set(published), set(plan["publication"]["files"]))
             self.assertTrue(private_paths.isdisjoint(published))

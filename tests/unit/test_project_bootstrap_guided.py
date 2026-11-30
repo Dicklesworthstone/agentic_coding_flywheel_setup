@@ -97,7 +97,7 @@ class GuidedBootstrapTests(unittest.TestCase):
         if mail:
             terminal.answer("Agent Mail URL: ", "https://mail.example/api/")
             terminal.answer("Token variable (or none for unauthenticated loopback) [AGENT_MAIL_TOKEN]: ", "GUIDED_TEST_TOKEN")
-            terminal.answer("Clients: comma-separated claude,codex,gemini [claude,codex]: ", "claude,codex")
+            terminal.answer("Clients: comma-separated claude,codex,agy,gemini [claude,codex]: ", "claude,codex")
         terminal.answer("GitHub publication: none/private/public [none]: ", github)
         if github and github != "none":
             terminal.answer("GitHub destination OWNER/REPO: ", "test-owner/demo")
