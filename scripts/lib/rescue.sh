@@ -508,12 +508,21 @@ rescue_state_snapshot() {
     [[ -n "$jq_bin" ]] || return 1
     "$jq_bin" -ces '
         select(length == 1 and (.[0] | type == "object")) | .[0] |
+        if (.schema_version // 1) == 1 and (.completed_phases | type) == "array" then
+            [null,"user_setup","filesystem","shell_setup","cli_tools","languages","agents","cloud_db","stack","finalize"] as $phases |
+            .completed_phases |= map(if type == "number" and . == floor and . >= 1 and . <= 9 then $phases[.] else . end)
+        else . end |
         select(
         (if has("schema_version") then (.schema_version | type == "number" and . == floor and . >= 1 and . <= 2147483647) else true end) and
         (.completed_phases | . == null or (type == "array" and all(.[]; type == "string"))) and
+        (.interrupted | . == null or type == "boolean") and
+        (.partial_phases | . == null or
+            (type == "array" and all(.[]; type == "string" and length > 0)) or
+            (type == "object" and all(to_entries[]; (.key | length > 0) and (.value | type == "object")))) and
         (.current_phase | . == null or type == "string" or (type == "object" and (.id | type == "string"))) and
         all([.failed_phase,.failed_step,.failed_error,.resume_hint,.current_step][]; . == null or type == "string")) |
         {schema_version,completed_phases,current_phase,current_step,failed_phase,failed_step,resume_hint,
+            interrupted,partial_count:(.partial_phases | length),
             failed_error:(if (.failed_error // "") == "" then null else "recorded" end),
             last_updated:(.last_updated // .updated_at // .last_update)}
     ' -- "$1" 2>/dev/null
@@ -644,6 +653,7 @@ rescue_analyze_state() {
     local current_step=""
     local completed_finalize=""
     local completed_count=""
+    local unfinished_reason=""
     local last_completed_phase=""
     local next_phase=""
     local last_updated=""
@@ -688,6 +698,10 @@ rescue_analyze_state() {
     current_step="$(rescue_json_value "$state_snapshot" '.current_step // empty')"
     completed_finalize="$(rescue_json_value "$state_snapshot" '(.completed_phases // []) | index("finalize") != null')"
     completed_count="$(rescue_json_value "$state_snapshot" '(.completed_phases // []) | length')"
+    unfinished_reason="$(rescue_json_value "$state_snapshot" '
+        if .interrupted == true then "The installer recorded an interruption."
+        elif .partial_count > 0 then "Unfinished phase checkpoints: \(.partial_count)"
+        else empty end')"
     last_completed_phase="$(rescue_json_value "$state_snapshot" '(.completed_phases // [] | map(select(type == "string")) | .[-1]) // empty')"
     next_phase="$(rescue_next_phase_after "$last_completed_phase")"
     last_updated="$(rescue_json_value "$state_snapshot" '.last_updated // empty')"
@@ -737,13 +751,6 @@ rescue_analyze_state() {
         return 0
     fi
 
-    if [[ "$completed_finalize" == "true" && ( -z "$current_phase" || "$current_phase" == "null" ) ]]; then
-        RESCUE_INSTALL_STATUS="healthy"
-        rescue_add_evidence "Finalize phase is marked complete."
-        rescue_set_decision "pass" "healthy" "ACFS appears installed; continue with onboarding." "onboard"
-        return 0
-    fi
-
     if [[ -n "$current_phase" && "$current_phase" != "null" ]]; then
         RESCUE_INSTALL_STATUS="running"
         rescue_add_evidence "Current phase recorded: $current_phase"
@@ -769,6 +776,19 @@ rescue_analyze_state() {
 
         rescue_set_decision "warn" "install_running" "The installer appears to be in progress; watch progress before taking other action." "acfs continue"
         return 0
+    fi
+
+    if [[ -n "$unfinished_reason" ]]; then
+        RESCUE_INSTALL_STATUS="partial"
+        rescue_add_evidence "$unfinished_reason"
+        rescue_set_decision "warn" "incomplete_install" "The installation checkpoint shows unfinished work. Inspect its status before resuming." "acfs continue --status"
+        return 0
+    fi
+
+    if [[ "$completed_finalize" == true ]]; then
+        RESCUE_INSTALL_STATUS="healthy"
+        rescue_add_evidence "Finalize phase is marked complete."
+        rescue_set_decision "pass" "healthy" "ACFS appears installed; continue with onboarding." "onboard"
     fi
 }
 

@@ -696,7 +696,7 @@ get_install_status() {
     status=$(get_state_value '
         if .failed_phase != null and .failed_phase != "" then "failed"
         elif .current_phase != null and .current_phase != "" then "running"
-        elif (.partial_phases | (type == "array" or type == "object") and length > 0) then "partial"
+        elif .interrupted == true or (.partial_phases | (type == "array" or type == "object") and length > 0) then "partial"
         elif (.completed_phases | type) != "array" then "unknown"
         elif (.completed_phases | index("finalize") != null) or
              ((.schema_version // 1) == 1 and (.completed_phases | index(9) != null)) then "complete"

@@ -96,6 +96,9 @@ test_failed_phase_uses_recorded_resume_hint() {
   "completed_phases": ["bootstrap"],
   "failed_phase": "cli_tools",
   "failed_step": "install rch",
+  "current_phase": "cli_tools",
+  "interrupted": true,
+  "partial_phases": ["cli_tools"],
   "failed_error": "installer exited 1",
   "resume_hint": "bash /tmp/acfs-rescue-install.sh --resume --yes"
 }
@@ -219,6 +222,8 @@ test_healthy_state_points_to_onboard() {
   "version": "1.0",
   "mode": "vibe",
   "completed_phases": ["bootstrap", "languages", "finalize"],
+  "partial_phases": {},
+  "interrupted": false,
   "current_phase": null,
   "failed_phase": null,
   "failed_step": null,
@@ -342,6 +347,14 @@ schema_wrap|{"schema_version":"18446744073709551619","completed_phases":["finali
 schema_fraction|{"schema_version":3.5,"completed_phases":["finalize"]}
 schema_boolean|{"schema_version":true,"completed_phases":["finalize"]}
 current_boolean|{"schema_version":3,"completed_phases":["finalize"],"current_phase":false}
+partial_scalar|{"completed_phases":["finalize"],"partial_phases":"agents"}
+partial_member|{"completed_phases":["finalize"],"partial_phases":[42]}
+partial_record|{"completed_phases":["finalize"],"partial_phases":{"agents":false}}
+interrupted_string|{"completed_phases":["finalize"],"interrupted":"true"}
+legacy_phase_zero|{"schema_version":1,"completed_phases":[0,9]}
+legacy_phase_out_of_range|{"completed_phases":["filesystem",10]}
+legacy_phase_fraction|{"completed_phases":[1.5,9]}
+modern_numeric_phase|{"schema_version":3,"completed_phases":["filesystem",9]}
 phase_object|{"schema_version":3,"completed_phases":[{"phase":"finalize"}]}
 array_root|[{"schema_version":3,"completed_phases":["finalize"]}]
 two_documents|{"schema_version":3,"completed_phases":["finalize"]} {"schema_version":3,"completed_phases":[]}
@@ -510,7 +523,7 @@ SCRIPT
 test_active_phase_beats_previous_finalize() {
     local home="$ARTIFACT_DIR/active-after-finalize/.acfs" output=""
     write_json "$home/state.json" <<'JSON'
-{"schema_version":3,"completed_phases":["user_setup","finalize"],"current_phase":{"id":"agents"},"last_updated":1000}
+{"schema_version":3,"completed_phases":["user_setup","finalize"],"current_phase":{"id":"agents"},"partial_phases":["agents"],"interrupted":true,"last_updated":1000}
 JSON
     output="$(run_rescue_json active_after_finalize --acfs-home "$home" --now-epoch 5000 --stale-seconds 60)"
     if [[ "$(cat "$ARTIFACT_DIR/active_after_finalize.exit")" == 1 ]] &&
@@ -518,6 +531,60 @@ JSON
             .checkpoint.current_phase == "agents" and .next_command == "acfs continue --status"' <<< "$output" >/dev/null; then
         pass "active checkpoint takes precedence over finalize from a previous run"
     else fail "active checkpoint takes precedence over finalize from a previous run"; fi
+}
+
+test_unfinished_state_beats_success_summary() {
+    local home="$ARTIFACT_DIR/unfinished/.acfs" name="" state="" output=""
+    write_json "$home/summary.json" <<'JSON'
+{"status":"success"}
+JSON
+    while IFS='|' read -r name state; do
+        printf '%s\n' "$state" > "$home/state.json"
+        output="$(run_rescue_json "$name" --acfs-home "$home" --summary-file "$home/summary.json")"
+        if [[ "$(cat "$ARTIFACT_DIR/$name.exit")" == 1 ]] && jq -e '
+            .status == "warn" and .install_status == "partial" and .sources.summary.status == "valid" and
+            .next_command == "acfs continue --status"' <<< "$output" >/dev/null &&
+            ! grep -Fq 'fixture-private-error' <<< "$output"; then
+            pass "rescue preserves unfinished $name checkpoint over older success"
+        else fail "rescue preserves unfinished $name checkpoint over older success" "$output"; fi
+    done <<'JSON'
+interrupted|{"completed_phases":["finalize"],"interrupted":true}
+partial_array|{"completed_phases":["finalize"],"partial_phases":["agents"]}
+partial_object|{"completed_phases":["finalize"],"partial_phases":{"agents":{"failures":[{"error":"fixture-private-error"}]}}}
+legacy_interrupted|{"schema_version":1,"completed_phases":[1,9],"interrupted":true}
+JSON
+}
+
+test_scoped_success_without_finalize() {
+    local home="$ARTIFACT_DIR/scoped-success/.acfs" output=""
+    write_json "$home/state.json" <<'JSON'
+{"schema_version":3,"module_selection":{"schema_version":1,"selected_modules":["base.system","base.filesystem"]},"completed_phases":["filesystem"],"partial_phases":[],"interrupted":false}
+JSON
+    write_json "$home/summary.json" <<'JSON'
+{"status":"success"}
+JSON
+    output="$(run_rescue_json scoped_success --acfs-home "$home" --summary-file "$home/summary.json")"
+    [[ "$(cat "$ARTIFACT_DIR/scoped_success.exit")" == 0 ]] || return 1
+    jq -e '.status == "pass" and .install_status == "healthy" and .sources.summary.status == "valid" and
+        .checkpoint.last_completed_phase == "filesystem"' <<< "$output" >/dev/null || return 1
+    pass "a successful targeted install can omit the finalize phase"
+}
+
+test_legacy_numeric_finalize() {
+    local home="$ARTIFACT_DIR/numeric-finalize/.acfs" name="" state="" output=""
+    mkdir -p "$home"
+    while IFS='|' read -r name state; do
+        printf '%s\n' "$state" > "$home/state.json"
+        output="$(run_rescue_json "$name" --acfs-home "$home")"
+        [[ "$(cat "$ARTIFACT_DIR/$name.exit")" == 0 ]] || return 1
+        jq -e '.status == "pass" and .install_status == "healthy" and .sources.summary.status == "missing" and
+            .checkpoint.last_completed_phase == "finalize"' <<< "$output" >/dev/null || return 1
+        [[ "$(cat "$home/state.json")" == "$state" ]] || return 1
+    done <<'JSON'
+legacy_numeric_finalize|{"schema_version":1,"completed_phases":[1,2,3,4,5,6,7,8,9]}
+unversioned_numeric_finalize|{"completed_phases":[1,9]}
+JSON
+    pass "legacy numbered phases are interpreted without rewriting the checkpoint"
 }
 
 main() {
@@ -544,6 +611,9 @@ main() {
     run_test test_integer_json_notation_and_failure_precedence
     run_test test_doctor_decision_uses_validated_snapshot
     run_test test_active_phase_beats_previous_finalize
+    run_test test_unfinished_state_beats_success_summary
+    run_test test_scoped_success_without_finalize
+    run_test test_legacy_numeric_finalize
 
     echo
     echo "Passed: $TESTS_PASSED"

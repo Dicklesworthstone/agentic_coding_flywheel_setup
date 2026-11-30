@@ -12237,10 +12237,11 @@ test_status_editor_active_phase_beats_prior_completion() {
 test_status_recovery_checkpoints_across_formats() {
     status_protocol_setup recovery
     local state="$PROTOCOL_HOME/.acfs/state.json" kind="" status="" expected="" actual="" output=""
-    for kind in partial legacy-partial failed complete legacy-complete; do
+    for kind in partial legacy-partial interrupted failed complete legacy-complete; do
         case "$kind" in
             partial) status=partial; expected=1; printf '%s\n' '{"completed_phases":["finalize"],"partial_phases":["agents"]}' > "$state" ;;
             legacy-partial) status=partial; expected=1; printf '%s\n' '{"completed_phases":["finalize"],"partial_phases":{"agents":{"error":"fixture-private"}}}' > "$state" ;;
+            interrupted) status=partial; expected=1; printf '%s\n' '{"completed_phases":["finalize"],"interrupted":true}' > "$state" ;;
             failed) status=failed; expected=2; printf '%s\n' '{"completed_phases":["finalize"],"failed_phase":"agents","partial_phases":["agents"]}' > "$state" ;;
             complete) status=complete; expected=0; jq -n '{completed_phases:["finalize"],partial_phases:[],details:("x"*160000)}' > "$state" ;;
             legacy-complete) status=complete; expected=0; printf '%s\n' '{"schema_version":1,"completed_phases":[1,2,3,4,5,6,7,8,9]}' > "$state" ;;
@@ -12340,11 +12341,12 @@ test_continue_recovery_checkpoints() {
     local -a run_continue=(env TARGET_USER=acfs_proto_fixture TARGET_HOME="$PROTOCOL_HOME"
         ACFS_HOME="$PROTOCOL_HOME/.acfs" ACFS_SYSTEM_STATE_FILE="$PROTOCOL_HOME/missing-system-state.json"
         bash -c 'source "$1"; is_upgrade_service_running() { return 1; }; is_installer_running() { return 1; }; main --status' _ "$CONTINUE_SH")
-    for phase in running partial legacy-partial first-run complete legacy-complete; do
+    for phase in running partial legacy-partial interrupted first-run complete legacy-complete; do
         case "$phase" in
             running) snapshot='{"completed_phases":["finalize"],"current_phase":{"id":"agents"}}' ;;
             partial) snapshot='{"completed_phases":["finalize"],"partial_phases":["agents"],"resume_hint":"saved retry command"}' ;;
             legacy-partial) snapshot='{"completed_phases":[9],"partial_phases":{"agents":{}}}' ;;
+            interrupted) snapshot='{"completed_phases":["finalize"],"interrupted":true}' ;;
             first-run) snapshot='{"completed_phases":["filesystem"]}' ;;
             complete) snapshot='{"completed_phases":["finalize"],"current_phase":null,"partial_phases":[]}' ;;
             legacy-complete) snapshot='{"schema_version":1,"completed_phases":[1,2,3,4,5,6,7,8,9]}' ;;
@@ -12354,7 +12356,7 @@ test_continue_recovery_checkpoints() {
         case "$phase" in
             running) [[ "$output" == *"Installation in progress"* && "$output" == *"agents"* ]] ;;
             partial) [[ "$output" == *"Installation incomplete"* && "$output" == *"saved retry command"* && "$output" != *"completed successfully"* ]] ;;
-            first-run|legacy-partial) [[ "$output" == *"Installation incomplete"* && "$output" == *"--resume"* && "$output" != *"completed successfully"* ]] ;;
+            first-run|legacy-partial|interrupted) [[ "$output" == *"Installation incomplete"* && "$output" == *"--resume"* && "$output" != *"completed successfully"* ]] ;;
             complete|legacy-complete) [[ "$output" == *"Installation completed successfully!"* ]] ;;
         esac && harness_pass "continue handles $phase checkpoints after reconnect" ||
             harness_fail "continue handles $phase checkpoints after reconnect" "$output"

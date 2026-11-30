@@ -1474,7 +1474,7 @@ _status_main_body() {
             _state_summary="$("$_jq_bin" -r '
                 [(if .failed_phase != null and .failed_phase != "" then "failed"
                 elif .current_phase != null then "partial"
-                elif (.partial_phases | (type == "array" or type == "object") and length > 0) then "partial"
+                elif .interrupted == true or (.partial_phases | (type == "array" or type == "object") and length > 0) then "partial"
                 elif (.completed_phases | type) != "array" then "unknown"
                 elif (.completed_phases | index("finalize")) != null then "complete"
                 elif (.completed_phases | length) > 0 then "partial"
