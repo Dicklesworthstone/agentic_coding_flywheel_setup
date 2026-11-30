@@ -6,6 +6,7 @@ from pathlib import Path
 import shutil
 import signal
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -418,6 +419,123 @@ os.execv(os.environ["BOOTSTRAP_REAL_GIT"], [os.environ["BOOTSTRAP_REAL_GIT"], *s
     def test_pid_interrupt_cancels_without_running_later_bootstrap_commands(self):
         self.assert_tool_cancellation(signal.SIGINT)
 
+    def assert_tool_capture_failure(self, *, overflow):
+        """Output bounds and deadlines must stop the whole mutating tool group."""
+        log = self.br_fixture()
+        original_path = self.env["PATH"]
+        tools = self.base / "capture-tools"
+        tools.mkdir()
+        script = tools / "git"
+        script.write_text("#!" + shutil.which("python3") + "\n" + '''import json, os, pathlib, signal, subprocess, sys, time
+base = pathlib.Path(os.environ["BOOTSTRAP_CAPTURE_FIXTURE"])
+for signum in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM):
+    signal.signal(signum, signal.SIG_IGN)
+def wait_for(path):
+    deadline = time.monotonic() + 45
+    while not path.exists():
+        if time.monotonic() >= deadline:
+            sys.exit(97)
+        time.sleep(0.01)
+if sys.argv[1:] == ["--fixture-child"]:
+    (base / "child-ready").touch()
+    wait_for(base / "release")
+    (base / "late-child-write").write_text("descendant survived the capture failure")
+    sys.exit(0)
+child = subprocess.Popen([sys.executable, __file__, "--fixture-child"])
+wait_for(base / "child-ready")
+(base / "identities.json").write_text(json.dumps({"parent": os.getpid(), "child": child.pid, "group": os.getpgrp()}))
+(base / "ready").touch()
+if os.environ["BOOTSTRAP_CAPTURE_MODE"] == "overflow":
+    # stderr stays private and must never backpressure the stdout reader.
+    for _ in range(17):
+        os.write(2, b"SECRET_FROM_TOOL_DIAGNOSTIC" * 4096)
+        chunk = memoryview(b"x" * 65536)
+        while chunk:
+            chunk = chunk[os.write(1, chunk):]
+else:
+    # A resistant descendant keeps the output pipe open after its leader exits.
+    # The original 30-second deadline must still cover this inherited writer.
+    sys.exit(0)
+wait_for(base / "release")
+child.wait()
+(base / "late-tool-write").write_text("tool survived the capture failure")
+''')
+        script.chmod(0o755)
+        self.env.update({"PATH": str(tools) + os.pathsep + original_path,
+                         "BOOTSTRAP_CAPTURE_FIXTURE": str(tools),
+                         "BOOTSTRAP_CAPTURE_MODE": "overflow" if overflow else "deadline"})
+        plan = self.plan("--with", "git,beads,readme")
+        path = self.save(plan)
+        started = time.monotonic()
+        process = subprocess.Popen([BASH, str(SCRIPT), "--apply", str(path), "--yes"],
+                                   env=self.env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                   text=True, start_new_session=True)
+        identities = None
+        try:
+            deadline = time.monotonic() + 5
+            while not (tools / "ready").exists() and time.monotonic() < deadline:
+                time.sleep(0.01)
+            self.assertTrue((tools / "ready").exists(), "detached tool did not start")
+            identities = json.loads((tools / "identities.json").read_text())
+            files = {entry["path"]: ((self.target / entry["path"]).read_bytes(),
+                                    (self.target / entry["path"]).stat().st_ino) for entry in plan["files"]}
+            # Overflow must fail as bytes arrive, before the tool exits or its
+            # deadline elapses. The deadline case uses the real production 30s.
+            process.wait(timeout=5 if overflow else 35)
+            elapsed = time.monotonic() - started
+            (tools / "release").touch()
+            output, errors = process.communicate(timeout=5)
+            self.assertEqual(process.returncode, 1, output + errors)
+            self.assertIn("response exceeds 1 MiB" if overflow else "timed out after 30", errors)
+            self.assertNotIn("SECRET_FROM_TOOL_DIAGNOSTIC", output + errors)
+            if not overflow:
+                self.assertGreaterEqual(elapsed, 29)
+                self.assertLess(elapsed, 35)
+
+            def running(pid):
+                result = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)],
+                                        capture_output=True, text=True, timeout=2)
+                status = result.stdout.strip()
+                return bool(status) and not status.startswith("Z")
+
+            deadline = time.monotonic() + 3
+            while any(running(identities[key]) for key in ("parent", "child")) and time.monotonic() < deadline:
+                time.sleep(0.01)
+            self.assertFalse(any(running(identities[key]) for key in ("parent", "child")))
+            self.assertFalse((tools / "late-child-write").exists())
+            self.assertFalse((tools / "late-tool-write").exists())
+            self.assertFalse(log.exists(), "capture failure must prevent the later Beads command")
+            self.assertIn("--resume", errors)
+            state = json.loads((self.target / plan["state_file"]).read_text())
+            self.assertEqual(state["status"], "failed")
+            self.assertEqual(state["completed_commands"], [])
+            self.assertEqual(state["completed_files"], [entry["path"] for entry in plan["files"]])
+
+            self.env["PATH"] = original_path
+            resumed = json.loads(self.run_cli("--apply", path, "--yes", "--resume").stdout)
+            self.assertEqual(resumed["completed_commands"], ["git-init", "beads-init"])
+            self.assertEqual(files, {name: ((self.target / name).read_bytes(), (self.target / name).stat().st_ino)
+                                     for name in files})
+            self.assertEqual(json.loads((self.target / plan["state_file"]).read_text())["status"], "complete")
+        finally:
+            (tools / "release").touch()
+            if identities is None and (tools / "ready").exists():
+                identities = json.loads((tools / "identities.json").read_text())
+            if process.poll() is None:
+                os.killpg(process.pid, signal.SIGKILL)
+            if identities is not None:
+                try:
+                    os.killpg(identities["group"], signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+            process.communicate(timeout=5)
+
+    def test_tool_output_overflow_stops_before_exit_and_preserves_resume(self):
+        self.assert_tool_capture_failure(overflow=True)
+
+    def test_tool_deadline_kills_resistant_descendants_and_preserves_resume(self):
+        self.assert_tool_capture_failure(overflow=False)
+
     def test_beads_is_opt_in_and_all_tool_effects_are_reviewable(self):
         log = self.br_fixture()
         plan = self.plan("--preset", "first-project", "--beads")
@@ -527,6 +645,110 @@ os.execv(os.environ["BOOTSTRAP_REAL_GIT"], [os.environ["BOOTSTRAP_REAL_GIT"], *s
         (self.target / "important.txt").write_text("existing work")
         self.run_cli("--apply", path, "--yes", "--resume", ok=False)
         self.assertEqual(sorted(p.name for p in self.target.iterdir()), ["important.txt"])
+
+
+class ToolCaptureTests(unittest.TestCase):
+    """Exercise the shipped capture function with real pipe-producing children."""
+
+    def setUp(self):
+        source = SCRIPT.read_text().split("<<'ACFS_BOOTSTRAP_PY'\n", 1)[1].split("\nACFS_BOOTSTRAP_PY\n", 1)[0]
+        # Load the CLI's definitions without its entrypoint or signal handlers.
+        # This also checks the actual imports used by the standalone program.
+        definitions = source.rsplit("\nfor cancellation_signal in CANCELLATION_SIGNALS:", 1)[0]
+        self.runtime = {"__name__": "newproj_capture_test"}
+        exec(compile(definitions, str(SCRIPT), "exec"), self.runtime)
+
+    def capture(self, program, **options):
+        return self.runtime["capture_tool"](sys.executable, ["-I", "-c", program],
+                                            os.environ.copy(), **options)
+
+    def test_exact_response_limit_preserves_binary_output_and_exit_status(self):
+        # Large private stderr must never be retained or block stdout; its size
+        # is not part of the public-response limit because it goes to /dev/null.
+        program = """import os, sys
+sys.stderr.buffer.write(b'PRIVATE_TOOL_DIAGNOSTIC' * 100000)
+sys.stdout.buffer.write(bytes(range(256)) * 4096)
+sys.exit(17)
+"""
+        status, output = self.capture(program, check=False)
+        self.assertEqual(status, 17)
+        self.assertEqual(output, bytes(range(256)) * 4096)
+        with self.assertRaisesRegex(ValueError, r"failed \(exit 17\)"):
+            self.capture(program)
+
+    def test_response_limit_is_enforced_even_when_exit_status_is_unchecked(self):
+        with self.assertRaisesRegex(ValueError, "response exceeds 1 MiB"):
+            self.capture("import sys; sys.stdout.buffer.write(b'x' * (1024 * 1024 + 1))", check=False)
+
+    def test_failed_exit_kills_descendants_even_when_they_close_captured_pipes(self):
+        base = Path(tempfile.mkdtemp(prefix="acfs-newproj-exit-failure-"))
+        child = f"""import pathlib, signal, time
+base = pathlib.Path({str(base)!r})
+signal.signal(signal.SIGTERM, signal.SIG_IGN)
+(base / 'ready').touch()
+deadline = time.monotonic() + 10
+while not (base / 'release').exists():
+    if time.monotonic() >= deadline:
+        raise SystemExit(97)
+    time.sleep(0.01)
+(base / 'late-write').write_text('mutation after failed command')
+"""
+        parent = f"""import json, os, pathlib, subprocess, sys, time
+base = pathlib.Path({str(base)!r})
+child = subprocess.Popen([sys.executable, '-I', '-c', {child!r}],
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+(base / 'identities.json').write_text(json.dumps({{'child': child.pid, 'group': os.getpgrp()}}))
+deadline = time.monotonic() + 5
+while not (base / 'ready').exists():
+    if time.monotonic() >= deadline:
+        raise SystemExit(98)
+    time.sleep(0.01)
+raise SystemExit(17)
+"""
+        identities = None
+        try:
+            with self.assertRaisesRegex(ValueError, r"failed \(exit 17\)"):
+                self.capture(parent)
+            identities = json.loads((base / "identities.json").read_text())
+            (base / "release").touch()
+
+            def running():
+                result = subprocess.run(["ps", "-o", "stat=", "-p", str(identities["child"])],
+                                        capture_output=True, text=True, timeout=2)
+                status = result.stdout.strip()
+                return bool(status) and not status.startswith("Z")
+
+            deadline = time.monotonic() + 3
+            while running() and time.monotonic() < deadline:
+                time.sleep(0.01)
+            self.assertFalse(running(), "descendant survived its failed leader")
+            self.assertFalse((base / "late-write").exists(), "descendant mutated the partial project after failure")
+        finally:
+            (base / "release").touch()
+            if identities is None and (base / "identities.json").exists():
+                identities = json.loads((base / "identities.json").read_text())
+            if identities is not None:
+                try:
+                    os.killpg(identities["group"], signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+
+    def test_input_and_output_are_pumped_concurrently_without_losing_bytes(self):
+        data = bytes(range(256)) * 8192
+        status, output = self.capture("""import hashlib, sys
+sys.stdout.buffer.write(b'x' * (512 * 1024))
+sys.stdout.buffer.flush()
+data = sys.stdin.buffer.read()
+sys.stdout.buffer.write(hashlib.sha256(data).hexdigest().encode())
+""", data=data)
+        self.assertEqual(status, 0)
+        self.assertEqual(output, b"x" * (512 * 1024) + hashlib.sha256(data).hexdigest().encode())
+
+    def test_empty_or_early_closed_stdin_does_not_replace_the_tool_result(self):
+        for data in (None, b"", b"input" * 100000):
+            with self.subTest(input_size=None if data is None else len(data)):
+                status, output = self.capture("import os; os.close(0); print('ready')", data=data)
+                self.assertEqual((status, output), (0, b"ready\n"))
 
 
 if __name__ == "__main__":

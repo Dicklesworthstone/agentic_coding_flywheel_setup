@@ -24,11 +24,13 @@ import json
 import os
 from pathlib import Path
 import re
+import selectors
 import shutil
 import signal
 import stat
 import subprocess
 import sys
+import time
 
 SCHEMA = "acfs.project-bootstrap.v1"
 FEATURES = ("git", "beads", "readme", "gitignore", "agents", "starter", "ci", "prompt", "agent-mail")
@@ -946,7 +948,65 @@ def capture_tool(executable, arguments, env, *, data=None, cwd=None, check=True)
             starting_tool = False
         if pending_signal is not None:
             raise BootstrapCancelled(pending_signal)
-        output, _ = process.communicate(input=data, timeout=30)
+        # communicate() buffers everything before returning, so a noisy tool
+        # could exhaust the VPS before its response-size check or deadline.
+        # Pump input and output together: Git can write before reading all its
+        # input, and either pipe can otherwise deadlock a sequential writer.
+        # stderr deliberately remains a non-buffering private sink.
+        output = bytearray()
+        response_limit = 1024 * 1024
+        deadline = time.monotonic() + 30
+        pending_input = memoryview(data if data is not None else b"")
+        with selectors.DefaultSelector() as streams:
+            os.set_blocking(process.stdout.fileno(), False)
+            streams.register(process.stdout, selectors.EVENT_READ)
+            if process.stdin is not None:
+                if pending_input:
+                    os.set_blocking(process.stdin.fileno(), False)
+                    streams.register(process.stdin, selectors.EVENT_WRITE)
+                else:
+                    process.stdin.close()
+            while streams.get_map():
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise subprocess.TimeoutExpired(process.args, 30)
+                for key, _ in streams.select(remaining):
+                    if key.fileobj is process.stdin:
+                        try:
+                            written = os.write(key.fd, pending_input[:65536])
+                            pending_input = pending_input[written:]
+                        except BlockingIOError:
+                            continue
+                        except BrokenPipeError:
+                            # Match communicate(): an early stdin close is
+                            # judged by the tool's exit status and response.
+                            pending_input = pending_input[:0]
+                        if not pending_input:
+                            streams.unregister(key.fileobj)
+                            key.fileobj.close()
+                    else:
+                        try:
+                            chunk = os.read(key.fd, min(65536, response_limit + 1 - len(output)))
+                        except BlockingIOError:
+                            continue
+                        if not chunk:
+                            streams.unregister(key.fileobj)
+                            key.fileobj.close()
+                            continue
+                        output.extend(chunk)
+                        if len(output) > response_limit:
+                            raise ValueError(Path(executable).name + " response exceeds 1 MiB")
+            # Closing stdout is not completion: the same absolute deadline
+            # also bounds a tool that keeps running after closing its pipes.
+            try:
+                process.wait(timeout=max(0, deadline - time.monotonic()))
+            except subprocess.TimeoutExpired:
+                raise subprocess.TimeoutExpired(process.args, 30) from None
+        # A failed leader can leave descendants whose stdio is redirected.
+        # Raise inside the cleanup boundary so they cannot keep mutating the
+        # retained project after the failure checkpoint is published.
+        if check and process.returncode:
+            raise ValueError(f"{Path(executable).name} failed (exit {process.returncode}); partial project retained")
     except BaseException:
         if process is not None:
             try:
@@ -957,11 +1017,12 @@ def capture_tool(executable, arguments, env, *, data=None, cwd=None, check=True)
         if pending_signal is not None:
             raise BootstrapCancelled(pending_signal) from None
         raise
-    if check and process.returncode:
-        raise ValueError(f"{Path(executable).name} failed (exit {process.returncode}); partial project retained")
-    if len(output) > 1024 * 1024:
-        raise ValueError(Path(executable).name + " response exceeds 1 MiB")
-    return process.returncode, output
+    finally:
+        if process is not None:
+            for stream in (process.stdin, process.stdout):
+                if stream is not None:
+                    stream.close()
+    return process.returncode, bytes(output)
 
 
 def run_tool(executable, arguments, env):
