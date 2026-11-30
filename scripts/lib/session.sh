@@ -432,12 +432,80 @@ acfs_session_sanitize_stream() {
         --argjson redact_optional "$redact_optional" '
       def string_token: "\"(?:\\\\.|[^\"\\\\])*\"";
       def secret_names: "password|secret|api_key|apikey|auth_token|access_token|private_key|secret_key";
-      def is_secret_key: test(secret_names; "i");
+      # Opaque OAuth credentials and HTTP headers need name-based redaction;
+      # provider token patterns cannot recognize arbitrary bearer/cookie values.
+      # New names are exact so tokenCount and authorizationPolicy stay useful.
+      def oauth_name:
+        "(?i:(?:[a-z0-9]+[._-])*(?:(?:access|refresh|id|auth)_?token|client_?secret))";
+      def header_name: "(?i:(?:proxy[-_]?)?authorization|(?:set[-_]?)?cookie)";
+      def exact_secret_names: oauth_name + "|(?i:token)|" + header_name;
+      def is_secret_key:
+        test(secret_names; "i") or test("^(?:" + exact_secret_names + ")$");
       def redact_private_keys:
         gsub("(?is)-----BEGIN ([A-Z0-9][A-Z0-9 -]* )?PRIVATE KEY( BLOCK)?-----.*?-----END ([A-Z0-9][A-Z0-9 -]* )?PRIVATE KEY( BLOCK)?-----"; "[PRIVATE_KEY_REDACTED]") |
         gsub("(?is)-----BEGIN ([A-Z0-9][A-Z0-9 -]* )?PRIVATE KEY( BLOCK)?-----.*$"; "[PRIVATE_KEY_REDACTED]");
+      def field_value_length:
+        . as $tail
+        | if startswith("\"") then
+            ([match("^" + string_token)][0].length // ($tail | length))
+          elif startswith("{") or startswith("[") then
+            (first(foreach (match(string_token + "|[{}\\[\\]]|[^\"{}\\[\\]]+|."; "g")) as $token
+              ({closers:[], end:null};
+                if $token.string == "\"" then .end = ($tail | length)
+                elif $token.string == "{" then .closers += ["}"]
+                elif $token.string == "[" then .closers += ["]"]
+                elif $token.string == "}" or $token.string == "]" then
+                  if .closers[-1] != $token.string then .end = ($tail | length)
+                  else .closers = .closers[:-1]
+                    | if (.closers | length) == 0 then .end = ($token.offset + $token.length) else . end
+                  end
+                else . end;
+                if .end != null then .end else empty end)) // ($tail | length)) as $length
+            # A malformed container has no trustworthy end. Mask the entire
+            # remaining tail rather than publishing part of a credential.
+            | if (try ($tail[:$length] | fromjson | true) catch false)
+              then $length else ($tail | length) end
+          else
+            ([match("^(?:-?(?:0|[1-9][0-9]*)(?:[.][0-9]+)?(?:[eE][+-]?[0-9]+)?|true|false|null)(?=[\\s,}\\]]|$)")][0].length
+              // ($tail | length))
+          end;
+      def redact_fields:
+        # Transcript prose can contain JSON fragments without itself being
+        # JSON. Find field names first so earlier unmatched prose quotes cannot
+        # hide credentials, and splice original slices to retain public numbers.
+        . as $text
+        | reduce (match(string_token + "\\s*:\\s*"; "g")) as $field
+          ({parts:[], end:0};
+            if $field.offset < .end then .
+            else (try ($field.string | match("^" + string_token).string | fromjson) catch null) as $key
+              | if ($key != null and ($key | is_secret_key)) then
+                  ($field.offset + $field.length) as $start
+                  | ($text[$start:] | field_value_length) as $length
+                  | .parts += [$text[.end:$start], "\"[REDACTED]\""]
+                  | .end = ($start + $length)
+                else . end
+            end)
+        | (.parts + [$text[.end:]] | join(""));
+      # Mask complete header values, including Digest parameters and multiple
+      # cookies. A scalar assignment match would leave the bearer token behind.
+      # Use one pass so re-matching a quoted curl header cannot consume its URL.
+      def redact_headers:
+        ("\\b(?:" + header_name + ")[ \\t]*:[ \\t]*") as $header
+        # Indented HTTP continuation lines remain part of the sensitive value.
+        | "[^\\r\\n]*(?:\\r?\\n[ \\t]+[^\\r\\n]*)*" as $line_tail
+        | gsub(
+            "\u0027(?<single_prefix>[ \\t]*" + $header + ")(?:\\\\.|[^\u0027\\\\])+(?<single_tail>\u0027|$)"
+            + "|\"(?<double_prefix>[ \\t]*" + $header + ")(?:\\\\.|[^\"\\\\])+(?<double_tail>\"|$)"
+            + "|(?<double_value_prefix>" + $header + ")\"(?:\\\\.|[^\"\\\\])+(?<double_value_tail>\"|$)" + $line_tail
+            + "|(?<single_value_prefix>" + $header + ")\u0027(?:\\\\.|[^\u0027\\\\])+(?<single_value_tail>\u0027|$)" + $line_tail
+            + "|(?<line_prefix>" + $header + ")" + $line_tail;
+            if .single_prefix != null then "\u0027\(.single_prefix)[SECRET_REDACTED]\(.single_tail)"
+            elif .double_prefix != null then "\"\(.double_prefix)[SECRET_REDACTED]\(.double_tail)"
+            elif .double_value_prefix != null then "\(.double_value_prefix)\"[SECRET_REDACTED]\(.double_value_tail)"
+            elif .single_value_prefix != null then "\(.single_value_prefix)\u0027[SECRET_REDACTED]\(.single_value_tail)"
+            else "\(.line_prefix)[SECRET_REDACTED]" end);
       def redact_inline:
-        ("(?<prefix>(?i:" + secret_names + ")[\"\u0027]?\\s*[:=]\\s*)") as $prefix
+        ("(?<prefix>(?:(?i:" + secret_names + ")|\\b(?:" + exact_secret_names + ")\\b)[\"\u0027]?\\s*[:=]\\s*)") as $prefix
         | gsub($prefix + "(?<opening>\\\\[\"\u0027])[^\\r\\n]*";
             "\(.prefix)\(.opening)[SECRET_REDACTED]\(.opening)")
         | gsub($prefix + "\"(?<value>(?:\\\\.|[^\"\\\\])+)(?<tail>\"|$)";
@@ -473,7 +541,7 @@ acfs_session_sanitize_stream() {
                 else .text += $token end)
             | .text
           else
-            redact_private_keys | redact_inline
+            redact_private_keys | redact_fields | redact_headers | redact_inline
             | gsub($core_pattern; "[REDACTED]"; "i")
             | if $redact_optional then gsub($optional_pattern; "[REDACTED]"; "i") else . end
           end;

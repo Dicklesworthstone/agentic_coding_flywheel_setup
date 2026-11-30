@@ -140,6 +140,123 @@ JSON
     [[ "$output" == *'"requestId":9007199254740993'* ]] || return 1
 }
 
+test_json_export_redacts_http_and_oauth_credentials() {
+    local fixture="$ARTIFACT_DIR/http-oauth.json" output
+    cat > "$fixture" <<'JSON'
+{"schema_version":1,"session_id":"http-oauth-fixture","agent":"claude-code","headers":{"Authorization":"Bearer fixtureSessionBearer","pRoXy_Authorization":{"opaque":"fixtureSessionProxy"},"Cookie":"sid=fixtureSessionCookie; other=fixtureSessionCookieTail","Set-Cookie":["sid=fixtureSessionFirst","other=fixtureSessionSecond"]},"credentials":{"refresh_token":"fixtureSessionRefresh","refreshToken":"fixtureSessionCamelRefresh","accessToken":"fixtureSessionCamelAccess","idToken":"fixtureSessionId","authToken":"fixtureSessionAuth","token":"fixtureSessionGeneric","oauth.refreshToken":{"opaque":"fixtureSessionQualified"},"clientSecret":"fixtureSessionClient"},"public":{"authorizationCount":4,"authorizationPolicy":"public header policy","Cookie-Policy":"public cookie policy","tokenCount":5,"refreshTokenCount":7,"accessTokenCount":8,"token_type":"Bearer","client_id":"public-client","scope":"read write"},"document":"{\"refresh_\\u0074oken\":\"fixtureSessionEncoded\",\"Co\\u006fkie\":\"sid=fixtureSessionEncodedCookie\",\"publicId\":9007199254740993}","sanitized_transcript":[{"role":"user","content":"Authorization: Digest username=\"fixtureSessionUser\", response=\"fixtureSessionDigest\"\nX-Public-Header: visible"},{"role":"assistant","content":"curl -H \"Authorization: Bearer fixtureSessionQuoted\" https://example.invalid/public"}],"publicId":9007199254740993}
+JSON
+    cp "$fixture" "$fixture.before" || return 1
+    run_export http-oauth-json json "$fixture" || return 1
+    output="$(cat "$ARTIFACT_DIR/http-oauth-json.output")"
+    [[ "$output" != *fixtureSession* ]] || return 1
+    jq -e '.headers == {"Authorization":"[REDACTED]","pRoXy_Authorization":"[REDACTED]",
+        "Cookie":"[REDACTED]","Set-Cookie":"[REDACTED]"} and
+      (.credentials | all(. == "[REDACTED]")) and
+      .public == {"authorizationCount":4,"authorizationPolicy":"public header policy",
+        "Cookie-Policy":"public cookie policy","tokenCount":5,"refreshTokenCount":7,
+        "accessTokenCount":8,"token_type":"Bearer","client_id":"public-client","scope":"read write"} and
+      (.document | fromjson | .refresh_token == "[REDACTED]" and .Cookie == "[REDACTED]") and
+      (.document | contains("\"publicId\":9007199254740993")) and
+      (.sanitized_transcript[0].content | contains("X-Public-Header: visible")) and
+      (.sanitized_transcript[1].content | contains("https://example.invalid/public"))' <<< "$output" >/dev/null || return 1
+    [[ "$output" == *'"publicId":9007199254740993'* ]] || return 1
+    cmp -s "$fixture" "$fixture.before"
+}
+
+test_markdown_export_redacts_complete_http_and_oauth_values() {
+    local fixture="$ARTIFACT_DIR/http-oauth.txt" output public
+    cat > "$fixture" <<'TEXT'
+# A useful session
+Authorization: Bearer fixtureSessionPlainBearer
+Proxy-Authorization: Digest username="fixtureSessionUser", response="fixtureSessionResponse"
+Cookie: sid=fixtureSessionPlainCookie; other=fixtureSessionCookieTail
+Set-Cookie: sid=fixtureSessionResponseCookie; Path=/; Secure; HttpOnly
+curl -H 'Authorization: Digest username="fixtureSessionQuotedUser", response="fixtureSessionQuotedResponse"' https://example.invalid/one
+curl -H "Proxy-Authorization: Basic fixtureSessionBasic" https://example.invalid/two
+curl -H 'Cookie: sid=fixtureSessionQuotedCookie; other="fixtureSessionQuotedCookieTail"' https://example.invalid/three
+refresh_token="fixtureSessionRefreshFirst fixtureSessionRefreshTail"
+REFRESH_TOKEN='fixtureSessionUpperFirst fixtureSessionUpperTail'
+oauth.refreshToken="fixtureSessionQualifiedFirst fixtureSessionQualifiedTail"
+accessToken=fixtureSessionAccess
+idToken=fixtureSessionId
+authToken=fixtureSessionAuth
+token=fixtureSessionGeneric
+Snippet: {"refreshToken":"fixtureSessionJsonRefresh","Authorization":"Bearer fixtureSessionJsonBearer"}
+authorizationCount=4
+Authorization-Policy: preserve this public instruction
+Cookie-Policy: preserve this public instruction
+token_type=Bearer
+refreshTokenCount=7
+Public guidance remains readable.
+Authorization: "fixtureSessionUnterminatedFirst fixtureSessionUnterminatedTail
+TEXT
+    cp "$fixture" "$fixture.before" || return 1
+    run_export http-oauth-markdown markdown "$fixture" || return 1
+    output="$(cat "$ARTIFACT_DIR/http-oauth-markdown.output")"
+    [[ "$output" != *fixtureSession* ]] || return 1
+    for public in '# A useful session' 'https://example.invalid/one' 'https://example.invalid/two' \
+        'https://example.invalid/three' 'authorizationCount=4' \
+        'Authorization-Policy: preserve this public instruction' 'Cookie-Policy: preserve this public instruction' \
+        'token_type=Bearer' 'refreshTokenCount=7' 'Public guidance remains readable.'; do
+        [[ "$output" == *"$public"* ]] || return 1
+    done
+    cmp -s "$fixture" "$fixture.before"
+}
+
+test_exports_redact_structured_credentials_in_prose() {
+    local fixture="$ARTIFACT_DIR/structured-prose.txt" export_fixture format output text index=0
+    cat > "$fixture" <<'TEXT'
+Headers: {"Set-Cookie":["sid=fixtureSessionFirst","other=fixtureSessionSecond"],"publicId":9007199254740993}
+Snippet: {"refreshToken":{"opaque":["fixtureSessionRefresh",12]},"publicRate":1.2300e+004}
+Snippet: {"Authorization":{"opaque":"fixtureSessionNested"},"publicCount":3.00}
+Public "unmatched quote. {"token":["fixtureSessionAfterQuote"],"public":"preserved public snippet"}
+Authorization: Digest username="fixtureSessionUser",
+ response="fixtureSessionResponse"
+Cookie: sid=fixtureSessionFoldedCookie;
+	other=fixtureSessionFoldedCookieTail
+Authorization: "fixtureSessionQuotedInitial", response="fixtureSessionQuotedTail"
+ response2="fixtureSessionQuotedContinuation"
+X-Public-Header: visible
+TEXT
+    cp "$fixture" "$fixture.before" || return 1
+    for format in json markdown; do
+        export_fixture="$fixture"
+        if [[ "$format" == json ]]; then
+            export_fixture="$ARTIFACT_DIR/structured-prose.json"
+            jq -Rs '{schema_version:1,session_id:"structured-prose",agent:"claude-code",
+                sanitized_transcript:[{role:"assistant",content:.}]}' "$fixture" > "$export_fixture" || return 1
+        fi
+        run_export "structured-prose-$format" "$format" "$export_fixture" || return 1
+        output="$(cat "$ARTIFACT_DIR/structured-prose-$format.output")"
+        [[ "$output" != *fixtureSession* ]] || return 1
+        if [[ "$format" == json ]]; then
+            text="$(jq -r '.sanitized_transcript[0].content' <<< "$output")" || return 1
+        else
+            text="$output"
+        fi
+        [[ "$text" == *'"publicId":9007199254740993'* &&
+           "$text" == *'"publicRate":1.2300e+004'* && "$text" == *'"publicCount":3.00'* &&
+           "$text" == *'preserved public snippet'* && "$text" == *'X-Public-Header: visible'* ]] || return 1
+    done
+    cmp -s "$fixture" "$fixture.before" || return 1
+
+    # An incomplete credential has no trustworthy end. Sanitization must not
+    # resume inside the secret after a mismatched bracket or an unmatched quote.
+    for text in \
+        'Snippet: {"refreshToken":[} "fixtureSessionMismatched"]}' \
+        'Snippet: {"Set-Cookie":["fixtureSessionTruncated"' \
+        'Snippet: {"Authorization":{"opaque":"fixtureSessionTruncated"' \
+        'Snippet: {"token":"fixtureSessionUnterminated' \
+        'Snippet: {"token":fixtureSessionBare}' \
+        "Snippet: {\"token\":'fixtureSessionSingleQuoted'}"; do
+        index=$((index + 1))
+        printf '%s\n' "$text" > "$ARTIFACT_DIR/structured-malformed-$index.txt"
+        run_export "structured-malformed-$index" markdown "$ARTIFACT_DIR/structured-malformed-$index.txt" || return 1
+        output="$(cat "$ARTIFACT_DIR/structured-malformed-$index.output")"
+        [[ "$output" != *fixtureSession* && "$output" == 'Snippet: '* ]] || return 1
+    done
+}
+
 test_export_optional_redaction_and_opt_out() {
     local fixture="$ARTIFACT_DIR/optional.json" format output
     for format in json markdown; do
@@ -304,6 +421,8 @@ test_failed_export_publication_preserves_previous_output() (
 )
 
 for test_case in test_quoted_markdown_export test_json_export_preserves_public_values \
+    test_json_export_redacts_http_and_oauth_credentials test_markdown_export_redacts_complete_http_and_oauth_values \
+    test_exports_redact_structured_credentials_in_prose \
     test_export_optional_redaction_and_opt_out test_private_key_postcondition_with_opt_out \
     test_failed_redactor_never_publishes test_json_export_rejects_multiple_documents \
     test_export_preserves_source_history_and_aliases test_export_refuses_directories_and_links \
