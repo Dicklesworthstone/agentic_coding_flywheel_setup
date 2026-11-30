@@ -11,7 +11,7 @@ export interface AuthStatus {
   credential?: CredentialMetadata;
 }
 
-export type CredentialService = "claude" | "codex" | "gemini" | "vercel" | "supabase" | "wrangler";
+export type CredentialService = "claude" | "codex" | "antigravity" | "gemini" | "vercel" | "supabase" | "wrangler";
 export type CredentialState = "missing" | "placeholder" | "shell_configured" | "file_configured" |
   "expired" | "refresh_required" | "vault_backed" | "unknown";
 export interface CredentialMetadata {
@@ -33,7 +33,7 @@ export interface CredentialReport {
   safety: { raw_secret_values_printed: false; files_mutated: false; provider_validation_performed: false };
 }
 
-const CREDENTIAL_SERVICES: readonly CredentialService[] = ["claude", "codex", "gemini", "vercel", "supabase", "wrangler"];
+const CREDENTIAL_SERVICES: readonly CredentialService[] = ["claude", "codex", "antigravity", "gemini", "vercel", "supabase", "wrangler"];
 const CREDENTIAL_BYTE_LIMIT = 1048576;
 const READY_CREDENTIAL_STATES: ReadonlySet<CredentialState> = new Set(["shell_configured", "file_configured"]);
 const FINAL_FILE_STATES: ReadonlySet<CredentialState> = new Set(["file_configured", "vault_backed", "unknown"]);
@@ -400,7 +400,7 @@ export function createAuthChecks(overrides: Partial<AuthCheckDeps> = {}) {
     path.join(homedir, ".profile"),
   ];
   const antigravityHome =
-    deps.env.ANTIGRAVITY_HOME ?? path.join(homedir, ".gemini", "antigravity-cli");
+    deps.env.ANTIGRAVITY_HOME || path.join(homedir, ".gemini", "antigravity-cli");
   const dataHome = deps.env.XDG_DATA_HOME && path.isAbsolute(deps.env.XDG_DATA_HOME) && deps.env.XDG_DATA_HOME !== "/" ?
     deps.env.XDG_DATA_HOME : path.join(homedir, ".local", "share");
   const vercelAuthPaths = [
@@ -418,7 +418,7 @@ export function createAuthChecks(overrides: Partial<AuthCheckDeps> = {}) {
       const contents = deps.readCredentialSnapshot(filePath);
       if (contents.includes("\0") || Buffer.byteLength(contents, "utf8") > CREDENTIAL_BYTE_LIMIT) return "unknown";
       if (!contents) return "missing";
-      if (format === "supabase") return candidateState(contents);
+      if (format === "antigravity" || format === "supabase") return candidateState(contents);
       let document: unknown;
       switch (format) { case "wrangler": document = deps.parseWranglerCredentials(contents); break; default: document = JSON.parse(contents); }
       if (!isCredentialObject(document)) return "unknown";
@@ -483,12 +483,13 @@ export function createAuthChecks(overrides: Partial<AuthCheckDeps> = {}) {
     const captured = metadataSnapshot?.get(service);
     if (captured) return { ...captured, requirement: required ? "required" : "optional" };
     const envNames: Record<CredentialService, string[]> = {
-      claude: ["ANTHROPIC_API_KEY"], codex: ["OPENAI_API_KEY"], gemini: ["GEMINI_API_KEY", "GOOGLE_API_KEY"],
+      claude: ["ANTHROPIC_API_KEY"], codex: ["OPENAI_API_KEY"], antigravity: [], gemini: ["GEMINI_API_KEY", "GOOGLE_API_KEY"],
       vercel: ["VERCEL_TOKEN"], supabase: ["SUPABASE_ACCESS_TOKEN"], wrangler: ["CLOUDFLARE_API_TOKEN"],
     };
     const files: Record<CredentialService, string[]> = {
       claude: [path.join(homedir, ".claude", ".credentials.json")],
       codex: [path.join(deps.env.CODEX_HOME || path.join(homedir, ".codex"), "auth.json")],
+      antigravity: [path.join(antigravityHome, "antigravity-oauth-token")],
       gemini: [path.join(homedir, ".gemini", "oauth_creds.json")],
       vercel: vercelAuthPaths,
       supabase: [path.join(homedir, ".supabase", "access-token"), path.join(homedir, ".config", "supabase", "access-token")],
@@ -645,26 +646,7 @@ export function createAuthChecks(overrides: Partial<AuthCheckDeps> = {}) {
 
   const checkGemini = (): AuthStatus => deps.commandExists("gemini") ? configuredStatus("gemini") : { authenticated: false };
 
-  const checkAntigravity = (): AuthStatus => {
-    if (!deps.commandExists("agy")) {
-      return { authenticated: false };
-    }
-
-    const tokenPath = path.join(antigravityHome, "antigravity-oauth-token");
-    if (!deps.existsSync(tokenPath)) {
-      return { authenticated: false };
-    }
-    try {
-      const token = deps.readFileSync(tokenPath, "utf-8");
-      if (hasUsableSecret(token)) {
-        return { authenticated: false, configured: true };
-      }
-    } catch {
-      return { authenticated: false };
-    }
-
-    return { authenticated: false };
-  };
+  const checkAntigravity = (): AuthStatus => deps.commandExists("agy") ? configuredStatus("antigravity") : { authenticated: false };
 
   const checkGitHub = (): AuthStatus => {
     if (deps.commandExists("gh")) {
@@ -809,7 +791,7 @@ export function createAuthChecks(overrides: Partial<AuthCheckDeps> = {}) {
     } finally {
       metadataSnapshot = null;
     }
-    const ids: Record<CredentialService, string> = { claude: "claude-code", codex: "codex-cli", gemini: "gemini-cli",
+    const ids: Record<CredentialService, string> = { claude: "claude-code", codex: "codex-cli", antigravity: "antigravity-cli", gemini: "gemini-cli",
       vercel: "vercel", supabase: "supabase", wrangler: "cloudflare" };
     for (const credential of report.services) {
       results[ids[credential.service]].credential = credential;

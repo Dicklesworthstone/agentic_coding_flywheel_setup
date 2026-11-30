@@ -3,7 +3,7 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import * as childProcess from "child_process";
-import { createAuthChecks, PLACEHOLDER_SECRETS } from "../authChecks";
+import { createAuthChecks, PLACEHOLDER_SECRETS, type CredentialService } from "../authChecks";
 
 const HOME = "/home/tester";
 
@@ -245,6 +245,8 @@ describe("authChecks", () => {
     );
 
     expect(checks.checkAntigravity()).toEqual({ authenticated: false, configured: true });
+    expect(checks.checkAllServices()["antigravity-cli"]).toEqual({ authenticated: false, configured: true,
+      credential: { service: "antigravity", state: "file_configured", source: "file", requirement: "optional", authentication: "unverified", remediation: "validate_before_use" } });
   });
 
   test("checkAntigravity rejects placeholder Antigravity token values", () => {
@@ -648,10 +650,10 @@ describe("passive credential lifecycle parity", () => {
   const repoRoot = path.resolve(import.meta.dir, "../../../../..");
   const vaultRef = "vault://secret/fixture-private-path#fixture-private-field";
   const knownEnv = ["ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "VERCEL_TOKEN",
-    "SUPABASE_ACCESS_TOKEN", "CLOUDFLARE_API_TOKEN", "CODEX_HOME", "XDG_DATA_HOME", "XDG_CONFIG_HOME", ...["CLAUDE", "CODEX", "GEMINI", "VERCEL", "SUPABASE", "WRANGLER"].map((id) => `ACFS_${id}_VAULT_REF`)];
+    "SUPABASE_ACCESS_TOKEN", "CLOUDFLARE_API_TOKEN", "CODEX_HOME", "ANTIGRAVITY_HOME", "XDG_DATA_HOME", "XDG_CONFIG_HOME", ...["CLAUDE", "CODEX", "ANTIGRAVITY", "GEMINI", "VERCEL", "SUPABASE", "WRANGLER"].map((id) => `ACFS_${id}_VAULT_REF`)];
   const jwt = (claims: unknown) => `e30.${Buffer.from(JSON.stringify(claims)).toString("base64url")}.fixture`;
   const scenarios: { name: string; file?: string; contents?: string; env?: NodeJS.ProcessEnv;
-    service: "claude" | "codex" | "gemini" | "vercel" | "supabase" | "wrangler"; state: string; additionalFiles?: Record<string, string> }[] = [
+    service: CredentialService; state: string; additionalFiles?: Record<string, string> }[] = [
     { name: "optional missing", service: "claude", state: "missing" },
     { name: "empty credential file", service: "supabase", state: "missing", file: ".supabase/access-token", contents: "" },
     { name: "exported key", service: "claude", state: "shell_configured", env: { ANTHROPIC_API_KEY: "fixture-private-key" } },
@@ -660,6 +662,10 @@ describe("passive credential lifecycle parity", () => {
     { name: "expired Claude", service: "claude", state: "expired", file: ".claude/.credentials.json", contents: '{"claudeAiOauth":{"accessToken":"fixture-private-key","expiresAt":0}}' },
     { name: "future Claude", service: "claude", state: "file_configured", file: ".claude/.credentials.json", contents: '{"claudeAiOauth":{"accessToken":"fixture-private-key","expiresAt":4102444800000}}' },
     { name: "refresh-only Claude", service: "claude", state: "refresh_required", file: ".claude/.credentials.json", contents: '{"claudeAiOauth":{"refreshToken":"fixture-private-key"}}' },
+    { name: "Antigravity ignores legacy Gemini credentials", service: "antigravity", state: "missing", env: { GOOGLE_API_KEY: "fixture-private-key" }, file: ".gemini/oauth_creds.json", contents: '{"access_token":"fixture-private-key"}' },
+    { name: "Antigravity OAuth in default profile", service: "antigravity", state: "file_configured", env: { ANTIGRAVITY_HOME: "" }, file: ".gemini/antigravity-cli/antigravity-oauth-token", contents: "fixture-private-key\n" },
+    { name: "Antigravity placeholder", service: "antigravity", state: "placeholder", file: ".gemini/antigravity-cli/antigravity-oauth-token", contents: "your-token-here" },
+    { name: "Antigravity Vault annotation shadows local token", service: "antigravity", state: "vault_backed", env: { ACFS_ANTIGRAVITY_VAULT_REF: vaultRef }, file: ".gemini/antigravity-cli/antigravity-oauth-token", contents: "fixture-private-key" },
     { name: "expired Gemini", service: "gemini", state: "expired", file: ".gemini/oauth_creds.json", contents: '{"access_token":"fixture-private-key","expiry_date":0}' },
     { name: "refresh-only Gemini", service: "gemini", state: "refresh_required", file: ".gemini/oauth_creds.json", contents: '{"refresh_token":"fixture-private-key"}' },
     { name: "invalid expiry", service: "gemini", state: "unknown", file: ".gemini/oauth_creds.json", contents: '{"access_token":"fixture-private-key","expiry_date":"4102444800000"}' },
