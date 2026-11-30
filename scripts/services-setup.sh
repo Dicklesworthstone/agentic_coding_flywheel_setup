@@ -742,19 +742,21 @@ file_has_usable_secret() {
 }
 
 # Parse the actual TOML document, not shell assignments or partial regexes.
-# Python's isolated stdlib parser reads only stdin; tokens never enter argv.
+# Match base.system's isolated system TOML parser (tomli on Ubuntu 22.04).
+# Tokens enter the parser only through stdin.
 services_setup_wrangler_credentials_json() {
     local python_bin=""
     local candidate=""
+    local parser_import='import importlib.util; parser = __import__("tomllib" if importlib.util.find_spec("tomllib") else "tomli")'
     for candidate in /usr/bin/python3 /usr/local/bin/python3 /opt/homebrew/bin/python3; do
-        if [[ -f "$candidate" && -x "$candidate" ]] && "$candidate" -I -c 'import tomllib' >/dev/null 2>&1; then
+        if [[ -f "$candidate" && -x "$candidate" ]] && "$candidate" -I -c "$parser_import" >/dev/null 2>&1; then
             python_bin="$candidate"; break
         fi
     done
     [[ -n "$python_bin" ]] || return 1
-    "$python_bin" -I -c '
-import datetime, json, re, sys, tomllib
-data = tomllib.loads(sys.stdin.read())
+    "$python_bin" -I -c "$parser_import"'
+import datetime, json, re, sys
+data = parser.loads(sys.stdin.read())
 def reject_nul(value):
     if isinstance(value, str) and "\x00" in value:
         raise ValueError("invalid credential bytes")

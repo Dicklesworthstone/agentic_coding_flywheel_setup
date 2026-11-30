@@ -132,6 +132,9 @@ failed_checks=0
 run_check "doctor" "zsh -ic 'acfs doctor'" || failed_checks=$((failed_checks + 1))
 run_check "state_file" "test -f ~/.acfs/VERSION" || failed_checks=$((failed_checks + 1))
 run_check "onboard" "zsh -ic 'onboard --help >/dev/null'" || failed_checks=$((failed_checks + 1))
+# Jammy uses the packaged Tomli backport, newer Ubuntu versions use tomllib.
+# Exercise both status commands with real credential files on each VM image.
+run_check "wrangler_credential_parity" 'cd /repo && "$HOME/.bun/bin/bun" test --test-name-pattern="Wrangler (expiry|duplicate TOML key|escaped NUL|refresh-only)" packages/onboard/src/lib/__tests__/authChecks.test.ts' || failed_checks=$((failed_checks + 1))
 run_check "onboard_noninteractive_lesson" "zsh -ic 'progress=\$(mktemp); exec </dev/null; ACFS_PROGRESS_FILE=\"\$progress\" onboard 1 >/dev/null'" || failed_checks=$((failed_checks + 1))
 run_check "onboard_noninteractive_menu" "zsh -ic 'out=\$(mktemp); if timeout 5s onboard </dev/null >\"\$out\" 2>&1; then false; else menu_status=\$?; command grep -q \"Interactive menu requires a TTY\" \"\$out\" && [ \"\$menu_status\" -eq 1 ]; fi'" || failed_checks=$((failed_checks + 1))
 run_check "ntm" "zsh -ic 'ntm --help >/dev/null'" || failed_checks=$((failed_checks + 1))

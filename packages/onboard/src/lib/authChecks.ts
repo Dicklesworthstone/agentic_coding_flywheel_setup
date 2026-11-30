@@ -47,19 +47,21 @@ const REMEDIATION_BY_STATE: Record<CredentialState, CredentialMetadata["remediat
   vault_backed: "resolve_vault_reference", unknown: "inspect_local_config",
 };
 
-// Isolated stdlib TOML parser. Credentials travel over stdin, never argv.
+// Match base.system's isolated system TOML parser (tomli on Ubuntu 22.04).
+// Credentials travel over stdin, never argv.
 function parseWranglerCredentials(contents: string): unknown {
+  const parserImport = 'import importlib.util; parser = __import__("tomllib" if importlib.util.find_spec("tomllib") else "tomli")';
   const python = ["/usr/bin/python3", "/usr/local/bin/python3", "/opt/homebrew/bin/python3"].find((candidate) => {
     if (!isExecutable(candidate)) return false;
     try {
-      childProcess.execFileSync(candidate, ["-I", "-c", "import tomllib"], { timeout: 2000, stdio: "ignore" });
+      childProcess.execFileSync(candidate, ["-I", "-c", parserImport], { timeout: 2000, stdio: "ignore" });
       return true;
     } catch { return false; }
   });
   if (!python) throw new Error("credential TOML parser unavailable");
-  const output = childProcess.execFileSync(python, ["-I", "-c", String.raw`
-import datetime, json, re, sys, tomllib
-data = tomllib.loads(sys.stdin.read())
+  const output = childProcess.execFileSync(python, ["-I", "-c", String.raw`${parserImport}
+import datetime, json, re, sys
+data = parser.loads(sys.stdin.read())
 def reject_nul(value):
     if isinstance(value, str) and "\x00" in value:
         raise ValueError("invalid credential bytes")
