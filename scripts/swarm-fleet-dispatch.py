@@ -237,7 +237,7 @@ def remote_command(entry, mode):
         operation = entry["delivery"]["request"]["operation_id"]
         require(fleet.matches(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", operation), "invalid_operation_id")
         # This branch has no --robot-send, batch, packet payload or fallback.
-        return "exec /bin/bash --noprofile --norc -p -c " + shlex.quote('exec ntm "$@"') + " " + shlex.join([
+        return fleet.remote_path_prefix() + "exec /bin/bash --noprofile --norc -p -c " + shlex.quote('exec ntm "$@"') + " " + shlex.join([
             "acfs-fleet-receipt", "--robot-send-receipt=" + operation, "--robot-format=json"])
     request = entry["host"]["request"]
     args = ["--reconcile", "--receipt", request["receipt"]] if mode == "launch-status" else [
@@ -245,7 +245,7 @@ def remote_command(entry, mode):
     if mode == "send":
         args += ["--expect-sha256", entry["review_sha256"], "--send"]
     launcher = '"$HOME/.acfs/scripts/lib/swarm_launch.sh"'
-    return ('test "$(/usr/bin/id -u)" -gt 0 && test -f ' + launcher + ' && test ! -L ' + launcher
+    return (fleet.remote_path_prefix() + 'test "$(/usr/bin/id -u)" -gt 0 && test -f ' + launcher + ' && test ! -L ' + launcher
             + ' && exec /bin/bash --noprofile --norc -p ' + launcher + " " + shlex.join(args))
 
 

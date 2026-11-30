@@ -6,6 +6,9 @@ import ipaddress
 import json
 import os
 from pathlib import Path
+import pwd
+import shlex
+import shutil
 import signal
 import stat
 import subprocess
@@ -96,6 +99,41 @@ class FixtureTransport:
         if isinstance(result, tuple):
             return result
         return 0, fleet.encoded(result)
+
+
+class RemoteShellFixture:
+    """Execute generated SSH command bodies with an ordinary non-login PATH."""
+    def __init__(self, root):
+        self.root = root
+        self.home = root / "home with spaces ' $(touch SHOULD_NOT_RUN)"
+        self.lib = self.home / ".acfs/scripts/lib"
+        self.lib.mkdir(parents=True)
+        self.bins = {name: self.home / directory for name, directory in
+                     (("ntm", ".local/bin"), ("codex", ".bun/bin"), ("br", ".cargo/bin"))}
+        for name, directory in self.bins.items():
+            directory.mkdir(parents=True, exist_ok=True)
+            path = directory / name
+            path.write_text("#!/usr/bin/python3 -I\nimport json,os,shutil,sys\n"
+                            "print(json.dumps({'argv':sys.argv[1:],'path':os.environ['PATH'],"
+                            "'tools':{name:shutil.which(name) for name in ('ntm','codex','br')}}))\n")
+            path.chmod(0o755)
+        (self.lib / "swarm_launch.sh").write_text('#!/bin/bash\nexec ntm "$@"\n')
+        # Loading a login profile is not an acceptable way to find installed tools.
+        for name in (".profile", ".bash_profile", ".bashrc", ".zprofile", ".zshrc", "poison-env"):
+            (self.home / name).write_text('printf touched > "$HOME/profile-loaded"\nexit 93\n')
+        self.env = {"HOME": str(self.home), "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8",
+                    "BASH_ENV": str(self.home / "poison-env")}
+        self.identity = {}
+        if os.geteuid() == 0:
+            account = pwd.getpwnam("nobody")
+            self.identity = {"user": account.pw_uid, "group": account.pw_gid, "extra_groups": []}
+            for path in [root, *root.rglob("*")]:
+                os.chown(path, account.pw_uid, account.pw_gid)
+
+    def run(self, command):
+        return subprocess.run(["/bin/bash", "--noprofile", "--norc", "-p", "-c", command],
+                              cwd=self.root, env=self.env, capture_output=True, text=True,
+                              timeout=15, **self.identity)
 
 
 class FleetTests(unittest.TestCase):
@@ -700,6 +738,74 @@ class FilesAndProcessTests(unittest.TestCase):
         tail = args[-1].split('"$HOME/.acfs/scripts/lib/swarm_launch.sh" ', 3)[-1]
         self.assertEqual(shlex.split(tail), fleet.native_argv(selected["request"], "launch"))
         self.assertNotIn("--launch", fleet.native_argv(selected["request"], "reconcile"))
+
+    def test_remote_launch_routes_find_managed_tools_without_loading_profiles(self):
+        remote = RemoteShellFixture(self.directory)
+        selected = host()
+        selected["request"]["repo"] = "/data/project with 'quotes' $(touch NEVER)"
+        selected = bound_host(selected)
+        for mode in ("preview", "launch", "reconcile"):
+            with self.subTest(mode=mode), tempfile.TemporaryFile() as known, tempfile.TemporaryFile() as identity:
+                command = fleet.ssh_argv(selected, mode, known.fileno(), identity.fileno())[-1]
+                result = remote.run(command)
+                self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+                value = json.loads(result.stdout)
+                self.assertEqual(value["argv"], fleet.native_argv(selected["request"], mode))
+                self.assertEqual(value["tools"], {name: str(path / name) for name, path in remote.bins.items()})
+                self.assertEqual(value["path"].split(":"),
+                                 [str(remote.bins[name]) for name in ("ntm", "codex", "br")]
+                                 + ["/usr/local/bin", "/usr/bin", "/bin"])
+        self.assertFalse((remote.home / "profile-loaded").exists())
+        self.assertFalse((remote.root / "SHOULD_NOT_RUN").exists())
+        self.assertFalse((remote.root / "NEVER").exists())
+
+    def test_real_native_preview_launch_and_reconcile_with_nonlogin_path(self):
+        from test_swarm_launch import FIXTURE, SCRIPT as native_script, install_launch_policy
+        root, repo, lib = self.directory, self.directory / "repo", self.directory / "lib"
+        repo.mkdir()
+        lib.mkdir()
+        bin_dir = root / "home/.local/bin"
+        bin_dir.mkdir(parents=True)
+        environment = {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "LAUNCH_TEST_ROOT": str(root)}
+        for name in ("ntm", "tmux", "swarm_plan.sh"):
+            path = bin_dir / name
+            path.write_text(FIXTURE)
+            path.chmod(0o755)
+        (lib / "swarm_plan.sh").write_text("#!/bin/bash\nexec " + shlex.quote(str(bin_dir / "swarm_plan.sh")) + ' "$@"\n')
+        _, state = install_launch_policy(root, lib, bin_dir, environment)
+        shutil.copyfile(native_script, lib / "swarm_launch.sh")
+        installed = root / "home/.acfs/scripts/lib"
+        shutil.copytree(lib, installed)
+        shutil.copytree(root / "generated", installed.parent / "generated")
+        identity = {}
+        if os.geteuid() == 0:
+            account = pwd.getpwnam("nobody")
+            identity = {"user": account.pw_uid, "group": account.pw_gid, "extra_groups": []}
+            saved = json.loads(state.read_text())
+            saved["target_user"] = environment["TARGET_USER"] = account.pw_name
+            state.write_text(json.dumps(saved))
+            for path in [root, *root.rglob("*")]:
+                os.chown(path, account.pw_uid, account.pw_gid)
+        selected = host()
+        selected["request"].update(repo=str(repo), session="project", receipt=str(root / "intent.json"))
+        for mode in ("preview", "launch", "reconcile"):
+            with tempfile.TemporaryFile() as known, tempfile.TemporaryFile() as key:
+                command = fleet.ssh_argv(selected, mode, known.fileno(), key.fileno())[-1]
+                result = subprocess.run(["/bin/bash", "--noprofile", "--norc", "-p", "-c", command],
+                                        cwd=root, env=environment, capture_output=True, text=True,
+                                        timeout=30, **identity)
+                self.assertEqual(result.returncode, 0, mode + ": " + result.stdout + result.stderr)
+                value = json.loads(result.stdout)
+                self.assertEqual(value["status"], "preview" if mode == "preview" else "ready")
+                if mode == "preview":
+                    selected["request"] = value["request"]
+                    self.assertFalse((root / "intent.json").exists())
+                    self.assertFalse((root / "spawned").exists())
+                else:
+                    self.assertEqual(value["targets"][0]["agent_type"], "claude")
+        calls = [json.loads(line) for line in (root / "calls").read_text().splitlines()]
+        self.assertEqual(sum(name == "ntm" and "--dry-run" not in args and
+                             any(arg.startswith("--robot-spawn=") for arg in args) for name, args in calls), 1)
 
     def test_transport_holds_private_snapshots_not_mutable_input_paths(self):
         def inspect(argv, timeout, env):

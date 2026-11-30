@@ -11,7 +11,7 @@ import sys
 import tempfile
 import unittest
 
-from test_swarm_fleet_launch import bound_plan
+from test_swarm_fleet_launch import RemoteShellFixture, bound_plan
 
 ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location("dispatch", ROOT / "scripts/swarm-fleet-dispatch.py")
@@ -337,6 +337,40 @@ class DispatchTests(unittest.TestCase):
             if mode != "launch-status":
                 self.assertEqual(parsed[2], entry["batch"])
             self.assertEqual("--send" in parsed, mode == "send")
+
+    def test_remote_dispatch_and_status_routes_find_managed_tools_without_profiles(self):
+        remote_root = self.root / "remote"
+        remote_root.mkdir()
+        remote = RemoteShellFixture(remote_root)
+        # The unprivileged remote process must be able to reach its fixture root.
+        if os.geteuid() == 0:
+            os.chown(self.root, remote.identity["user"], remote.identity["group"])
+        entry = {"host": self.launch["spec"]["hosts"][0],
+                 "batch": "/home/ubuntu/packets with 'quotes'/batch.json", "review_sha256": "a" * 64,
+                 "delivery": {"request": {"operation_id": "original-operation"}}}
+        for mode in ("launch-status", "preview", "send", "query-receipt"):
+            with self.subTest(mode=mode):
+                result = remote.run(dispatch.remote_command(entry, mode))
+                self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+                value = json.loads(result.stdout)
+                self.assertEqual(value["tools"], {name: str(path / name) for name, path in remote.bins.items()})
+                if mode == "query-receipt":
+                    self.assertEqual(value["argv"], ["--robot-send-receipt=original-operation", "--robot-format=json"])
+                elif mode == "launch-status":
+                    self.assertEqual(value["argv"], ["--reconcile", "--receipt", entry["host"]["request"]["receipt"]])
+                else:
+                    self.assertEqual(value["argv"][:2], ["--dispatch-batch", entry["batch"]])
+                    self.assertEqual("--send" in value["argv"], mode == "send")
+        status_spec = importlib.util.spec_from_file_location("managed_path_status", ROOT / "scripts/swarm-fleet-status.py")
+        observer = importlib.util.module_from_spec(status_spec)
+        status_spec.loader.exec_module(observer)
+        for mode in ("launch-status", "query-receipt"):
+            with self.subTest(observer=mode):
+                result = remote.run(observer.remote_command(entry, mode))
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual(json.loads(result.stdout)["tools"]["ntm"], str(remote.bins["ntm"] / "ntm"))
+        self.assertFalse((remote.home / "profile-loaded").exists())
+        self.assertFalse((remote.root / "SHOULD_NOT_RUN").exists())
 
     def test_cli_help_and_invalid_arguments_are_available_without_network(self):
         path = ROOT / "scripts/swarm-fleet-dispatch.py"

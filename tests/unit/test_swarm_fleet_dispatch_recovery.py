@@ -363,8 +363,8 @@ sys.exit(99)
                 + shlex.quote("import json,sys;print(json.dumps(sys.argv[1:]))") + ' "$@"\n')
         native.write_text(body)
         native.chmod(0o755)
-        bin_dir = root / "bin"
-        bin_dir.mkdir()
+        bin_dir = root / ".local/bin"
+        bin_dir.mkdir(parents=True)
         ntm = bin_dir / "ntm"
         ntm.write_text(body)
         ntm.chmod(0o755)
@@ -381,7 +381,7 @@ sys.exit(99)
         for mode, argv in expected.items():
             with self.subTest(mode=mode):
                 result = subprocess.run(["/bin/bash", "--noprofile", "--norc", "-p", "-c", dispatch.remote_command(entry, mode)],
-                    cwd=root, env={"HOME": str(root), "PATH": f"{bin_dir}:/usr/bin:/bin"},
+                    cwd=root, env={"HOME": str(root), "PATH": "/usr/bin:/bin"},
                     capture_output=True, timeout=5, **identity)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(json.loads(result.stdout), argv)

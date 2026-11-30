@@ -323,11 +323,18 @@ def private_snapshot_path(fd):
         raise Refused("procfs_snapshot_unavailable") from None
 
 
+def remote_path_prefix():
+    # Non-login SSH shells do not read ACFS's interactive/login PATH setup.
+    # Match preparation's fixed managed directories without sourcing profiles
+    # or forwarding the controller's PATH. HOME expands only on the remote.
+    return 'export PATH="$HOME/.local/bin:$HOME/.bun/bin:$HOME/.cargo/bin:/usr/local/bin:/usr/bin:/bin"; '
+
+
 def ssh_argv(host, mode, known_fd, identity_fd, ssh="/usr/bin/ssh"):
     launcher = '"$HOME/.acfs/scripts/lib/swarm_launch.sh"'
     # The remote installed launcher is fixed. Never execute a command returned
     # by a preview or permit a spec to supply an executable/SSH option.
-    command = ('test "$(/usr/bin/id -u)" -gt 0 && test -f ' + launcher +
+    command = (remote_path_prefix() + 'test "$(/usr/bin/id -u)" -gt 0 && test -f ' + launcher +
                ' && test ! -L ' + launcher + ' && exec /bin/bash --noprofile --norc -p ' +
                launcher + " " + shlex.join(native_argv(host["request"], mode)))
     options = ["BatchMode=yes", "StrictHostKeyChecking=yes", "GlobalKnownHostsFile=/dev/null",
