@@ -2178,7 +2178,7 @@ doctor_check_module_id() {
         agent.antigravity|agent.alias.agy|agent.alias.gmi|deep.agent.antigravity_auth)
             module=agents.antigravity ;;
         deep.agent.gemini_auth) module=agents.gemini ;;
-        credential.source.claude|credential.source.codex|credential.source.gemini)
+        credential.source.claude|credential.source.codex|credential.source.antigravity|credential.source.gemini)
             module="agents.${id##*.}" ;;
         credential.source.vercel|credential.source.supabase|credential.source.wrangler)
             module="cloud.${id##*.}" ;;
@@ -3845,7 +3845,7 @@ check_credential_sources() {
     local metadata="" raw="" service="" state="" source="" remediation="" status="" guidance=""
     local -a selected_services=()
     section "Credential sources (authentication unverified)"
-    for service in claude codex gemini vercel supabase wrangler; do
+    for service in claude codex antigravity gemini vercel supabase wrangler; do
         doctor_skip_unselected_check "credential.source.$service" "$service credential source" && continue
         selected_services+=("$service")
     done
@@ -4568,7 +4568,7 @@ check_service_binary_drift() {
         "$bash_bin" --noprofile --norc -p "$service_manager" drift --robot
     )
     printf -v drift_command '%q ' "${drift_argv[@]}"
-    drift_output="$(BASH_ENV= ENV= _doctor_run_manifest_check target_user "$drift_command" 2>/dev/null)" \
+    drift_output="$(BASH_ENV='' ENV='' _doctor_run_manifest_check target_user "$drift_command" 2>/dev/null)" \
         || drift_status=$?
 
     if [[ "$drift_status" -eq 124 || "$drift_status" -eq 137 || "$drift_status" -eq 143 ]]; then

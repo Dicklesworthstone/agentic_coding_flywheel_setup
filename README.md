@@ -1556,7 +1556,8 @@ acfs services-setup          # Run full setup wizard
 Guides you through:
 - **Claude Code**: Anthropic account OAuth login
 - **Codex CLI**: ChatGPT account login
-- **Gemini CLI** (legacy, only if installed): Google account authentication. The Antigravity CLI signs in the first time you run `agy`.
+- **Antigravity CLI**: Google sign-in through the installed `agy` launcher, preserving the ACFS model and permission policy. Sign-in remains interactive and is skipped by `--yes`.
+- **Gemini CLI** (legacy, only if installed): Google account authentication
 - **GitHub CLI**: `gh auth login`
 - **Cloud CLIs**: Wrangler, Supabase, Vercel authentication
 
@@ -5419,11 +5420,12 @@ or provider requests:
 ```bash
 acfs services-setup --credential-status
 acfs services-setup --credential-status --require vercel --require supabase
+acfs services-setup --credential-status --require antigravity
 onboard credential-status
 ```
 
-The version-1 `acfs.credential_status` JSON covers Claude, Codex, Gemini, Vercel,
-Supabase and Wrangler. Each entry reports `state`, `source`, `requirement`,
+The version-1 `acfs.credential_status` JSON covers Claude, Codex, Antigravity,
+legacy Gemini, Vercel, Supabase and Wrangler. Each entry reports `state`, `source`, `requirement`,
 `authentication` and a remediation ID. All services are optional unless named
 with repeatable `--require`; unmet presence requirements return exit 1. Exit 0
 means the declared **storage** requirements are met, not successful authentication.
@@ -5437,6 +5439,13 @@ unreadable or oversized files (over 1 MiB), invalid TOML and invalid expiry
 metadata report `unknown`. Every entry
 explicitly marks authentication `unverified`; a future expiry does not prove a
 token is accepted or has the permissions your project needs.
+
+Antigravity's ACFS profile checks the opaque OAuth token at
+`~/.gemini/antigravity-cli/antigravity-oauth-token`, or beneath an explicit
+`ANTIGRAVITY_HOME`. The token uses the same bounded, redacted file inspection as
+other stored credentials. Gemini's OAuth files and API-key exports retain their
+separate legacy row. `--require antigravity` checks for a usable stored candidate;
+complete Google sign-in yourself through `agy` when one is missing.
 
 For cached Claude OAuth credentials, `claudeAiOauth.expiresAt` is interpreted as
 milliseconds since the Unix epoch. Gemini OAuth uses `expiry_date` in the same
@@ -5461,6 +5470,7 @@ support bundles and onboarding.
 |---|---|---|
 | Claude OAuth | `claudeAiOauth.expiresAt`, epoch milliseconds | Past: `expired`; refresh-only: `refresh_required`; use Claude's sign-in/refresh flow |
 | Codex OAuth | Unverified JWT payload `exp`, epoch seconds, from the stored access token | Past: `expired`; refresh-only: `refresh_required`; use Codex's auth flow; `last_refresh` is not an expiry |
+| Antigravity OAuth | Opaque token file; no local expiry claim | Usable stored token: `file_configured`, authentication remains `unverified`; complete sign-in through `agy` |
 | Gemini OAuth | `expiry_date`, epoch milliseconds | Past: `expired`; refresh-only: `refresh_required`; use Gemini's sign-in/refresh flow |
 | Vercel OAuth | `expiresAt`, epoch **seconds**, with `token` and `refreshToken` | Past: `expired`; refresh-only: `refresh_required`; run Vercel's auth flow |
 | Wrangler OAuth | TOML `oauth_token`, `refresh_token`, RFC3339 string `expiration_time` | Past or absent OAuth expiry: `expired`, matching Wrangler; refresh-only: `refresh_required` |
@@ -5617,11 +5627,14 @@ warnings. Stored candidates are reported with authentication explicitly
 check performs no login, refresh, `whoami` or provider validation; `--deep`
 continues to request doctor's separate functional checks.
 
-The Bash onboarding authentication screen shows the same six source states,
+The Bash onboarding authentication screen shows the same source states,
 remediation IDs and next steps. Its existing service indicators mean configured
 or checked; stored tokens remain explicitly `unverified`. `onboard credential-status`
 returns the optional-service JSON without running provider commands or recording
-tutorial progress. It uses onboarding's resolved target home. Failed, invalid or
+tutorial progress. It uses onboarding's resolved target home and inspects only
+services included in the saved installation selection, including Antigravity.
+An installation with no selected authentication services returns an empty report.
+Failed, invalid or
 timed-out captures return a constant error record and exit 2; raw output is never
 shown. This command accepts no setup flags or `--require` options; use
 `acfs services-setup --credential-status --require SERVICE` for presence requirements.

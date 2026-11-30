@@ -278,6 +278,7 @@ const CHECK_MODULES: Readonly<Record<string, string>> = Object.freeze({
   "shell.atuin_daemon": "tools.atuin",
   "credential.source.claude": "agents.claude",
   "credential.source.codex": "agents.codex",
+  "credential.source.antigravity": "agents.antigravity",
   "credential.source.gemini": "agents.gemini",
   "credential.source.vercel": "cloud.vercel",
   "credential.source.supabase": "cloud.supabase",

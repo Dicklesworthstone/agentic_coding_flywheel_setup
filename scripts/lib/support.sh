@@ -2244,8 +2244,8 @@ capture_credential_status_json() (
         | select(.schema_version == 1 and .kind == "acfs.credential_status" and
             .read_only == true and .status == "pass" and .summary.required_unmet == 0 and
             .safety.provider_validation_performed == false and
-            (.services | type) == "array" and (.services | length) == 6)
-        | select(([.services[].service] | sort) == ["claude","codex","gemini","supabase","vercel","wrangler"])
+            (.services | type) == "array" and (.services | length) == 7)
+        | select(([.services[].service] | sort) == ["antigravity","claude","codex","gemini","supabase","vercel","wrangler"])
         | select(all(.services[];
             (.state | member(["missing","placeholder","shell_configured","file_configured","expired","refresh_required","vault_backed","unknown"])) and
             (.source | member(["none","environment","file","vault"])) and

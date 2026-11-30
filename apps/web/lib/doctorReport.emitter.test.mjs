@@ -57,7 +57,7 @@ test("maps actual Doctor check IDs to the same modules as the Bash producer", as
     // Service check IDs are assembled dynamically by the producer.
     "services.binary_drift.agent_mail",
     "services.binary_drift.cm",
-    ...["claude", "codex", "gemini", "vercel", "supabase", "wrangler"].map((service) => `credential.source.${service}`),
+    ...["claude", "codex", "antigravity", "gemini", "vercel", "supabase", "wrangler"].map((service) => `credential.source.${service}`),
     "services.binary_drift.cass",
   ])];
   const rows = execFileSync(productionBash, ["-p", "-s", "--", ...emittedIds], {
@@ -79,6 +79,7 @@ test("maps actual Doctor check IDs to the same modules as the Bash producer", as
     id === "identity.acfs_sudo_policy" && module === "users.ubuntu"),
   "the managed Safe-mode sudo check must belong to user setup");
   for (const [id, module] of [
+    ["credential.source.antigravity", "agents.antigravity"],
     ["services.binary_drift.agent_mail", "stack.mcp_agent_mail"],
     ["services.binary_drift.cm", "stack.cm"],
     ["services.binary_drift.cass", "stack.cass"],

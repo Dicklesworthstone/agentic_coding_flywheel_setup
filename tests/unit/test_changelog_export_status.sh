@@ -846,6 +846,7 @@ test_services_setup_setup_flows_tolerate_unset_status_keys() {
         run_as_user() { return 0; }
         check_claude_status() { SERVICE_STATUS[claude]=configured; }
         check_codex_status() { SERVICE_STATUS[codex]=configured; }
+        check_antigravity_status() { SERVICE_STATUS[antigravity]=configured; }
         check_gemini_status() { SERVICE_STATUS[gemini]=configured; }
         check_vercel_status() { SERVICE_STATUS[vercel]=configured; }
         check_supabase_status() { SERVICE_STATUS[supabase]=configured; }
@@ -853,11 +854,12 @@ test_services_setup_setup_flows_tolerate_unset_status_keys() {
         unset VERCEL_TOKEN SUPABASE_ACCESS_TOKEN CLOUDFLARE_API_TOKEN
         setup_claude <<< ""
         setup_codex <<< ""
+        setup_antigravity <<< ""
         setup_gemini <<< ""
         setup_vercel <<< ""
         setup_supabase <<< ""
         setup_wrangler <<< ""
-        for service in claude codex gemini vercel supabase wrangler; do
+        for service in claude codex antigravity gemini vercel supabase wrangler; do
             [[ "${SERVICE_STATUS[$service]:-unknown}" == configured ]] || exit 1
         done
         printf "setup-ok\n"
@@ -11273,7 +11275,9 @@ JSON
     write_fake_command "$TEST_TARGET_HOME/.local/bin/supabase" "supabase 2.99.0"
 
     local output=""
-    output=$(HOME="$TEST_ROOT_HOME" ACFS_HOME="$TEST_INSTALLED_ACFS" PATH="$TEST_FAKE_BIN:/usr/bin:/bin" bash -lc 'source "'"$ONBOARD_SH"'" help >/dev/null; for svc in claude codex antigravity vercel supabase; do check_auth_status "$svc" && rc=0 || rc=$?; printf "%s\n" "$svc=$rc"; done')
+    output=$(env -u CODEX_HOME -u ANTIGRAVITY_HOME -u ANTHROPIC_API_KEY -u OPENAI_API_KEY \
+        -u VERCEL_TOKEN -u SUPABASE_ACCESS_TOKEN HOME="$TEST_ROOT_HOME" ACFS_HOME="$TEST_INSTALLED_ACFS" \
+        PATH="$TEST_FAKE_BIN:/usr/bin:/bin" bash -lc 'source "'"$ONBOARD_SH"'" help >/dev/null; for svc in claude codex antigravity vercel supabase; do check_auth_status "$svc" && rc=0 || rc=$?; printf "%s\n" "$svc=$rc"; done')
 
     if [[ "$output" == *$'claude=1\n'* ]] \
         && [[ "$output" == *$'codex=1\n'* ]] \
@@ -12502,7 +12506,7 @@ credential_report_run() {
     local expected="$1" actual=0
     shift
     CREDENTIAL_REPORT_OUTPUT="$PROTOCOL_HOME/report.json"
-    env -u CODEX_HOME -u XDG_CONFIG_HOME -u XDG_DATA_HOME \
+    env -u CODEX_HOME -u ANTIGRAVITY_HOME -u ACFS_ANTIGRAVITY_VAULT_REF -u XDG_CONFIG_HOME -u XDG_DATA_HOME \
         -u ANTHROPIC_API_KEY -u OPENAI_API_KEY -u GEMINI_API_KEY -u GOOGLE_API_KEY \
         -u VERCEL_TOKEN -u SUPABASE_ACCESS_TOKEN -u CLOUDFLARE_API_TOKEN \
         TARGET_USER="$(id -un)" TARGET_HOME="$PROTOCOL_HOME" ACFS_HOME="$PROTOCOL_HOME/.acfs" \
@@ -12510,7 +12514,7 @@ credential_report_run() {
         "$@" bash "$SERVICES_SETUP_SH" --credential-status > "$CREDENTIAL_REPORT_OUTPUT" 2> "$CREDENTIAL_REPORT_OUTPUT.stderr" || actual=$?
     [[ "$actual" == "$expected" ]] || return 1
     jq -e '.kind == "acfs.credential_status" and .read_only == true and
-      .safety.provider_validation_performed == false and (.services | length) == 6 and
+      .safety.provider_validation_performed == false and (.services | length) == 7 and
       all(.services[]; .authentication == "unverified")' "$CREDENTIAL_REPORT_OUTPUT" >/dev/null
 }
 
@@ -12640,7 +12644,8 @@ credential_support_run() {
     shift 2
     CREDENTIAL_SUPPORT_BUNDLE="$PROTOCOL_HOME/bundle"
     mkdir -p "$CREDENTIAL_SUPPORT_BUNDLE"
-    env -u ANTHROPIC_API_KEY -u OPENAI_API_KEY -u GEMINI_API_KEY -u GOOGLE_API_KEY \
+    env -u CODEX_HOME -u ANTIGRAVITY_HOME -u ACFS_ANTIGRAVITY_VAULT_REF \
+        -u ANTHROPIC_API_KEY -u OPENAI_API_KEY -u GEMINI_API_KEY -u GOOGLE_API_KEY \
         -u VERCEL_TOKEN -u SUPABASE_ACCESS_TOKEN -u CLOUDFLARE_API_TOKEN \
         TARGET_USER="$(id -un)" TARGET_HOME="$PROTOCOL_HOME" ACFS_HOME="$acfs_home" \
         ACFS_PROTOCOL_POISON_MARKER="$PROTOCOL_HOME/tool-called" "$@" \
@@ -12667,8 +12672,9 @@ credential_support_run() {
 
 test_credential_support_preserves_states_without_values() {
     credential_report_setup credential-support-real
-    mkdir -p "$PROTOCOL_HOME/.codex"
+    mkdir -p "$PROTOCOL_HOME/.codex" "$PROTOCOL_HOME/.gemini/antigravity-cli"
     printf '%s\n' '{"tokens":{"access_token":"fixture-support-codex-secret"}}' > "$PROTOCOL_HOME/.codex/auth.json"
+    printf 'fixture-support-antigravity-secret\n' > "$PROTOCOL_HOME/.gemini/antigravity-cli/antigravity-oauth-token"
     cp "$PROTOCOL_HOME/.codex/auth.json" "$PROTOCOL_HOME/auth.before"
     if credential_report_run 0 VERCEL_TOKEN=your_vercel_token ANTHROPIC_API_KEY=fixture-support-env-secret &&
         credential_support_run 0 "$REPO_ROOT" VERCEL_TOKEN=your_vercel_token ANTHROPIC_API_KEY=fixture-support-env-secret \
@@ -12681,7 +12687,7 @@ test_credential_support_preserves_states_without_values() {
             .paths_redacted == true and .raw_paths_collected == false' "$CREDENTIAL_SUPPORT_BUNDLE/manifest.json" >/dev/null &&
         grep -Fq '[credential_status.json](credential_status.json)' "$CREDENTIAL_SUPPORT_BUNDLE/support-report.md" &&
         ! grep -RFq fixture-support- "$CREDENTIAL_SUPPORT_BUNDLE" &&
-        ! grep -Fq fixture-support-env-secret "$PROTOCOL_HOME/capture.stderr" &&
+        ! grep -Fq fixture-support- "$PROTOCOL_HOME/capture.stderr" &&
         ! grep -RFq "$PROTOCOL_HOME" "$CREDENTIAL_SUPPORT_BUNDLE" &&
         [[ ! -e "$PROTOCOL_HOME/tool-called" ]] && cmp -s "$PROTOCOL_HOME/auth.before" "$PROTOCOL_HOME/.codex/auth.json"; then
         harness_pass "support exports reuse actual credential metadata, with values/paths absent and authentication unverified"
@@ -12781,7 +12787,7 @@ credential_doctor_setup() {
 
 credential_doctor_run() {
     DOCTOR_CREDENTIAL_OUTPUT="$PROTOCOL_HOME/doctor-credentials.json"
-    env -u TARGET_USER -u CODEX_HOME -u XDG_CONFIG_HOME -u XDG_DATA_HOME \
+    env -u TARGET_USER -u CODEX_HOME -u ANTIGRAVITY_HOME -u ACFS_ANTIGRAVITY_VAULT_REF -u XDG_CONFIG_HOME -u XDG_DATA_HOME \
         -u ANTHROPIC_API_KEY -u OPENAI_API_KEY -u GEMINI_API_KEY -u GOOGLE_API_KEY \
         -u VERCEL_TOKEN -u SUPABASE_ACCESS_TOKEN -u CLOUDFLARE_API_TOKEN \
         HOME="$PROTOCOL_HOME" TARGET_HOME="$PROTOCOL_HOME" ACFS_HOME="$PROTOCOL_HOME/.acfs" \
@@ -12816,7 +12822,7 @@ test_credential_doctor_matches_canonical_source_states() {
     if credential_report_run 0 ANTHROPIC_API_KEY=fixture-doctor-private-env VERCEL_TOKEN=your_vercel_token &&
         credential_doctor_run ANTHROPIC_API_KEY=fixture-doctor-private-env VERCEL_TOKEN=your_vercel_token FIXTURE_CONTROL=trace &&
         jq -e --slurpfile canonical "$CREDENTIAL_REPORT_OUTPUT" '
-            .summary == {pass:2,skip:1,warn:3,fail:0} and (.checks | length) == 6 and
+            .summary == {pass:2,skip:2,warn:3,fail:0} and (.checks | length) == 7 and
             all(.checks[]; . as $check | ($canonical[0].services[] | select($check.id == ("credential.source."+.service))) as $source |
                 $check.details == ("state="+$source.state+"; source="+$source.source+"; requirement=optional; authentication=unverified; remediation="+$source.remediation)) and
             (.checks[] | select(.id == "credential.source.gemini") | .status == "skip") and
@@ -12832,7 +12838,7 @@ test_credential_doctor_matches_canonical_source_states() {
 
 test_credential_doctor_limits_probes_to_saved_scope() {
     local module="" expected_probes=""
-    for module in agents.codex acfs.update; do
+    for module in agents.codex agents.antigravity acfs.update; do
         credential_doctor_setup "credential-doctor-scope-$module"
         jq -n --arg module "$module" \
             '{module_selection:{schema_version:1,selected_modules:[$module]}}' \
@@ -12848,11 +12854,12 @@ EOF
         : > "$PROTOCOL_HOME/credential-probes"
         expected_probes=""
         [[ "$module" != agents.codex ]] || expected_probes="$PROTOCOL_HOME/.codex/auth.json"
+        [[ "$module" != agents.antigravity ]] || expected_probes="$PROTOCOL_HOME/.gemini/antigravity-cli/antigravity-oauth-token"
         if credential_doctor_run FIXTURE_CONTROL=scoped CODEX_HOME="$PROTOCOL_HOME/.codex" &&
             [[ "$(cat "$PROTOCOL_HOME/credential-probes")" == "$expected_probes" ]] &&
             jq -e --arg module "$module" '
-                (.checks | length) == 6 and
-                all(.checks[]; if $module == "agents.codex" and .id == "credential.source.codex"
+                (.checks | length) == 7 and
+                all(.checks[]; if (.id == ("credential.source." + ($module | sub("^agents\\."; ""))))
                     then .status == "warn" and (.details | contains("state=unknown"))
                     else .status == "skip" and (.details | contains("not selected")) end)
             ' "$DOCTOR_CREDENTIAL_OUTPUT" >/dev/null; then
@@ -12882,7 +12889,7 @@ EOF
         fi
         if credential_doctor_run FIXTURE_CONTROL="$mode" FIXTURE_MODE="$mode" \
             FIXTURE_REPORT="$CREDENTIAL_REPORT_OUTPUT" ACFS_DOCTOR_CREDENTIAL_TIMEOUT=1 &&
-            jq -e --arg mode "$mode" 'if $mode == "extra" then .summary.skip == 6 and (.checks|length)==6
+            jq -e --arg mode "$mode" 'if $mode == "extra" then .summary.skip == 7 and (.checks|length)==7
                 else .summary.warn == 1 and (.checks|length)==1 and .checks[0].id == "credential.sources" and
                     (.checks[0].details | contains("authentication=unverified")) end' "$DOCTOR_CREDENTIAL_OUTPUT" >/dev/null &&
             ! grep -Fq fixture-doctor-private-value "$DOCTOR_CREDENTIAL_OUTPUT" &&
@@ -12911,7 +12918,7 @@ test_credential_doctor_is_in_normal_cli_reports() {
         # assertions qualify credential collection, not installation health.
         if [[ "$actual" == 0 || "$actual" == 1 ]] && ! grep -Fq fixture-doctor-private- "$output"; then
             if [[ "$mode" == json ]] && jq -e '[.checks[] | select(.id | startswith("credential.source."))] |
-                length == 6 and any(.[]; .id == "credential.source.vercel" and .status == "warn" and
+                length == 7 and any(.[]; .id == "credential.source.vercel" and .status == "warn" and
                     (.details | contains("state=placeholder; source=environment; requirement=optional; authentication=unverified")))' "$output" >/dev/null; then
                 harness_pass "normal doctor JSON CLI includes credential-source checks"
                 continue
@@ -12979,6 +12986,119 @@ run_credential_report_tests() {
     test_credential_report_expression_errors_remain_unknown
     test_credential_report_tracing_does_not_expose_values
     test_credential_report_oversized_files_are_bounded
+}
+
+credential_antigravity_run() {
+    local expected="$1" actual=0
+    shift
+    CREDENTIAL_REPORT_OUTPUT="$PROTOCOL_HOME/antigravity.json"
+    env -u ANTIGRAVITY_HOME -u ACFS_ANTIGRAVITY_VAULT_REF \
+        -u ANTHROPIC_API_KEY -u OPENAI_API_KEY -u GEMINI_API_KEY -u GOOGLE_API_KEY \
+        -u VERCEL_TOKEN -u SUPABASE_ACCESS_TOKEN -u CLOUDFLARE_API_TOKEN \
+        TARGET_USER="$(id -un)" TARGET_HOME="$PROTOCOL_HOME" ACFS_HOME="$PROTOCOL_HOME/.acfs" \
+        ACFS_PROTOCOL_POISON_MARKER="$PROTOCOL_HOME/tool-called" \
+        "$@" bash -x "$SERVICES_SETUP_SH" --credential-status --require antigravity \
+        > "$CREDENTIAL_REPORT_OUTPUT" 2> "$CREDENTIAL_REPORT_OUTPUT.stderr" || actual=$?
+    [[ "$actual" == "$expected" ]] || return 1
+    jq -e '.kind == "acfs.credential_status" and .read_only == true and
+        (.services | length) == 7 and .safety.files_mutated == false and
+        .safety.provider_validation_performed == false and
+        any(.services[]; .service == "antigravity" and .requirement == "required" and
+            .authentication == "unverified")' "$CREDENTIAL_REPORT_OUTPUT" >/dev/null
+}
+
+test_credential_antigravity_plaintext_states_and_gemini_separation() {
+    local scenario="" state="" source="" expected=1
+    for scenario in missing empty placeholder valid legacy-gemini; do
+        credential_report_setup "credential-antigravity-$scenario"
+        local token="$PROTOCOL_HOME/.gemini/antigravity-cli/antigravity-oauth-token"
+        mkdir -p "$(dirname "$token")"
+        state=missing; source=none; expected=1
+        case "$scenario" in
+            empty) : > "$token" ;;
+            placeholder) printf 'your-token-here\n' > "$token"; state=placeholder; source="file" ;;
+            valid) printf 'fixture-antigravity-private-token\n' > "$token"; state=file_configured; source="file"; expected=0 ;;
+            legacy-gemini)
+                printf '%s\n' '{"access_token":"fixture-gemini-private-token","expiry_date":4102444800000}' \
+                    > "$PROTOCOL_HOME/.gemini/oauth_creds.json"
+                ;;
+        esac
+        [[ ! -e "$token" ]] || cp "$token" "$PROTOCOL_HOME/token.before"
+        if credential_antigravity_run "$expected" GEMINI_API_KEY=fixture-gemini-private-env GOOGLE_API_KEY=fixture-google-private-env &&
+            jq -e --arg state "$state" --arg source "$source" --argjson unmet "$expected" '
+                .summary.required_unmet == $unmet and
+                any(.services[]; .service == "antigravity" and .state == $state and .source == $source)' \
+                "$CREDENTIAL_REPORT_OUTPUT" >/dev/null &&
+            ! grep -Fq 'fixture-' "$CREDENTIAL_REPORT_OUTPUT" "$CREDENTIAL_REPORT_OUTPUT.stderr" &&
+            [[ ! -e "$PROTOCOL_HOME/tool-called" ]] &&
+            { [[ ! -e "$token" ]] || cmp -s "$token" "$PROTOCOL_HOME/token.before"; }; then
+            harness_pass "Antigravity $scenario credentials stay passive, private and separate from Gemini"
+        else harness_fail "Antigravity $scenario credentials stay passive, private and separate from Gemini"; fi
+    done
+}
+
+test_credential_antigravity_home_override_does_not_fall_back() {
+    local scenario="" state="" source="" expected=1
+    for scenario in missing placeholder valid; do
+        credential_report_setup "credential-antigravity-home-$scenario"
+        mkdir -p "$PROTOCOL_HOME/.gemini/antigravity-cli" "$PROTOCOL_HOME/custom-agy"
+        local default_token="$PROTOCOL_HOME/.gemini/antigravity-cli/antigravity-oauth-token"
+        local token="$PROTOCOL_HOME/custom-agy/antigravity-oauth-token"
+        printf 'fixture-default-antigravity-private-token\n' > "$default_token"
+        cp "$default_token" "$PROTOCOL_HOME/default.before"
+        state=missing; source=none; expected=1
+        case "$scenario" in
+            placeholder) printf 'your-token-here\n' > "$token"; state=placeholder; source="file" ;;
+            valid) printf 'fixture-override-antigravity-private-token\n' > "$token"; state=file_configured; source="file"; expected=0 ;;
+        esac
+        [[ ! -e "$token" ]] || cp "$token" "$PROTOCOL_HOME/token.before"
+        if credential_antigravity_run "$expected" ANTIGRAVITY_HOME="$PROTOCOL_HOME/custom-agy" &&
+            jq -e --arg state "$state" --arg source "$source" '
+                any(.services[]; .service == "antigravity" and .state == $state and .source == $source)' \
+                "$CREDENTIAL_REPORT_OUTPUT" >/dev/null &&
+            ! grep -Fq 'fixture-' "$CREDENTIAL_REPORT_OUTPUT" "$CREDENTIAL_REPORT_OUTPUT.stderr" &&
+            [[ ! -e "$PROTOCOL_HOME/tool-called" ]] &&
+            cmp -s "$default_token" "$PROTOCOL_HOME/default.before" &&
+            { [[ ! -e "$token" ]] || cmp -s "$token" "$PROTOCOL_HOME/token.before"; }; then
+            harness_pass "Antigravity $scenario override controls credential provenance without fallback"
+        else harness_fail "Antigravity $scenario override controls credential provenance without fallback"; fi
+    done
+}
+
+test_credential_antigravity_login_requires_interactive_input() {
+    credential_report_setup credential-antigravity-login
+    local output="$PROTOCOL_HOME/login.output" actual=0
+    env TARGET_HOME="$PROTOCOL_HOME" ANTIGRAVITY_HOME="$PROTOCOL_HOME/custom-agy" \
+        ACFS_PROTOCOL_POISON_MARKER="$PROTOCOL_HOME/tool-called" \
+        bash -c '
+            set -eu
+            source "$1"
+            TARGET_HOME="$2"
+            find_user_bin() { printf "%s/.local/bin/agy\n" "$TARGET_HOME"; }
+            gum_box() { :; }; gum_detail() { :; }; gum_error() { :; }
+            gum_warn() { :; }; gum_success() { :; }
+            run_as_user() { printf "%s\n" "$@" > "$TARGET_HOME/login-argv"; }
+            check_antigravity_status() { SERVICE_STATUS[antigravity]=configured; }
+            unset "SERVICE_STATUS[antigravity]"
+            SERVICES_SETUP_NONINTERACTIVE=true
+            setup_antigravity </dev/null || exit 1
+            [[ ! -e "$TARGET_HOME/login-argv" ]] || exit 1
+            SERVICES_SETUP_NONINTERACTIVE=false
+            if setup_antigravity </dev/null; then exit 1; fi
+            [[ ! -e "$TARGET_HOME/login-argv" ]] || exit 1
+            setup_antigravity <<< "" || exit 1
+            [[ "${SERVICE_STATUS[antigravity]}" == configured ]] || exit 1
+        ' _ "$SERVICES_SETUP_SH" "$PROTOCOL_HOME" > "$output" 2> "$output.stderr" || actual=$?
+    if [[ "$actual" == 0 && ! -e "$PROTOCOL_HOME/tool-called" ]] &&
+        [[ "$(cat "$PROTOCOL_HOME/login-argv")" == "$(printf 'env\nANTIGRAVITY_HOME=%s/custom-agy\n%s/.local/bin/agy' "$PROTOCOL_HOME" "$PROTOCOL_HOME")" ]]; then
+        harness_pass "Antigravity setup skips unattended login, refuses EOF and preserves the selected launcher/home"
+    else harness_fail "Antigravity setup skips unattended login, refuses EOF and preserves the selected launcher/home"; fi
+}
+
+run_credential_antigravity_tests() {
+    test_credential_antigravity_plaintext_states_and_gemini_separation
+    test_credential_antigravity_home_override_does_not_fall_back
+    test_credential_antigravity_login_requires_interactive_input
 }
 
 test_credential_report_rejects_multiple_json_documents() {
@@ -13068,7 +13188,8 @@ credential_onboard_run() {
     local expected="$1" name="$2" actual=0
     shift 2
     CREDENTIAL_ONBOARD_OUTPUT="$PROTOCOL_HOME/$name.json"
-    env -u ANTHROPIC_API_KEY -u OPENAI_API_KEY -u GEMINI_API_KEY -u GOOGLE_API_KEY \
+    env -u CODEX_HOME -u ANTIGRAVITY_HOME -u ACFS_ANTIGRAVITY_VAULT_REF \
+        -u ANTHROPIC_API_KEY -u OPENAI_API_KEY -u GEMINI_API_KEY -u GOOGLE_API_KEY \
         -u VERCEL_TOKEN -u SUPABASE_ACCESS_TOKEN -u CLOUDFLARE_API_TOKEN \
         HOME="$PROTOCOL_HOME" TARGET_USER=acfs_onboard_fixture TARGET_HOME="$PROTOCOL_HOME" \
         ACFS_HOME="$PROTOCOL_HOME/.acfs" ACFS_SYSTEM_STATE_FILE="$PROTOCOL_HOME/no-system-state.json" \
@@ -13087,7 +13208,7 @@ test_credential_onboard_cli_uses_real_collector_without_mutation() {
     cp "$PROTOCOL_HOME/.codex/auth.json" "$PROTOCOL_HOME/auth.before"
     cp "$PROTOCOL_HOME/.config/vercel/auth.json" "$PROTOCOL_HOME/vercel.before"
     if credential_onboard_run 0 candidate VERCEL_TOKEN=your_vercel_token SUPABASE_ACCESS_TOKEN=fixture-onboard-env-secret &&
-        jq -e '.kind == "acfs.credential_status" and .read_only == true and (.services | length) == 6 and
+        jq -e '.kind == "acfs.credential_status" and .read_only == true and (.services | length) == 7 and
           all(.services[]; .requirement == "optional" and .authentication == "unverified") and
           (.services[] | select(.service == "codex") | .state == "file_configured" and .source == "file" and .remediation == "validate_before_use") and
           (.services[] | select(.service == "supabase") | .state == "shell_configured" and .source == "environment") and
@@ -13592,7 +13713,7 @@ EOF
 
 test_credential_vault_annotations_and_required_presence() {
     local service="" output="" actual=0 vault_env=""
-    for service in claude codex gemini vercel supabase wrangler; do
+    for service in claude codex antigravity gemini vercel supabase wrangler; do
         credential_report_setup "credential-vault-$service"
         output="$PROTOCOL_HOME/vault-required.json"; actual=0
         vault_env="ACFS_${service^^}_VAULT_REF"
@@ -13655,7 +13776,7 @@ run_credential_vault_tests() {
 }
 
 main() {
-    if [[ ( "${1:-}" == "--status-protocol-only" || "${1:-}" == "--ubs-regressions-only" || "${1:-}" == "--credential-report-only" || "${1:-}" == "--credential-support-only" || "${1:-}" == "--credential-doctor-only" || "${1:-}" == "--fresh-input-only" || "${1:-}" == "--credential-onboard-only" || "${1:-}" == "--credential-expiry-only" || "${1:-}" == "--credential-vault-only" ) && -n "${ACFS_STATUS_PROTOCOL_TEST_ARTIFACTS_DIR:-}" ]]; then
+    if [[ ( "${1:-}" == "--status-protocol-only" || "${1:-}" == "--ubs-regressions-only" || "${1:-}" == "--credential-report-only" || "${1:-}" == "--credential-antigravity-only" || "${1:-}" == "--credential-support-only" || "${1:-}" == "--credential-doctor-only" || "${1:-}" == "--fresh-input-only" || "${1:-}" == "--credential-onboard-only" || "${1:-}" == "--credential-expiry-only" || "${1:-}" == "--credential-vault-only" ) && -n "${ACFS_STATUS_PROTOCOL_TEST_ARTIFACTS_DIR:-}" ]]; then
         HARNESS_ARTIFACT_DIR="$ACFS_STATUS_PROTOCOL_TEST_ARTIFACTS_DIR"
     fi
     harness_init "ACFS Changelog/Export/Status Tests"
@@ -13726,6 +13847,13 @@ main() {
         return
     fi
 
+    if [[ "${1:-}" == "--credential-antigravity-only" ]]; then
+        harness_section "Antigravity credential provenance"
+        run_credential_antigravity_tests
+        harness_summary
+        return
+    fi
+
     if [[ "${1:-}" == "--ubs-regressions-only" ]]; then
         harness_section "UBS finding regression coverage"
         test_services_setup_setup_flows_tolerate_unset_status_keys || true
@@ -13765,6 +13893,7 @@ main() {
 
     harness_section "Services Setup"
     run_credential_report_tests
+    run_credential_antigravity_tests
     run_credential_support_tests
     run_credential_doctor_tests
     run_fresh_input_tests

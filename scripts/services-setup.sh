@@ -918,8 +918,8 @@ services_setup_credential_status_json() (
     # A subshell preserves the caller's tracing options without tracing values.
     set +x
     local jq_bin="" service="" env_name="" value="" state="" source=""
-    local requirement="" file_state="" required="" vault_env="" codex_home="" vercel_home="" wrangler_home="" config_home_default="" uname_bin="" i=0 unmet=0
-    local -a services=(claude codex gemini vercel supabase wrangler) env_names=() candidates=() records=()
+    local requirement="" file_state="" required="" vault_env="" codex_home="" antigravity_home="" vercel_home="" wrangler_home="" config_home_default="" uname_bin="" i=0 unmet=0
+    local -a services=(claude codex antigravity gemini vercel supabase wrangler) env_names=() candidates=() records=()
     # Doctor passes only the services owned by this installation. The standalone
     # credential-status command keeps its complete inventory.
     if (( $# )); then
@@ -948,6 +948,13 @@ services_setup_credential_status_json() (
                 env_names=(OPENAI_API_KEY)
                 codex_home="${CODEX_HOME:-$TARGET_HOME/.codex}"
                 candidates=("$codex_home/auth.json" '[{value:.tokens.access_token,oauth:true},{value:.access_token,oauth:true},{value:.accessToken,oauth:true},{value:.OPENAI_API_KEY,oauth:false}] | .[] | select(.value | type == "string")' codex)
+                ;;
+            antigravity)
+                # The locked AGY profile uses its own opaque OAuth token, not
+                # Gemini CLI's OAuth JSON or a Gemini/OpenAI API-key export.
+                env_names=()
+                antigravity_home="${ANTIGRAVITY_HOME:-$TARGET_HOME/.gemini/antigravity-cli}"
+                candidates=("$antigravity_home/antigravity-oauth-token" plaintext none)
                 ;;
             gemini) env_names=(GEMINI_API_KEY GOOGLE_API_KEY); candidates=("$TARGET_HOME/.gemini/oauth_creds.json" '' gemini) ;;
             vercel) env_names=(VERCEL_TOKEN); candidates=("$vercel_home/auth.json" '' vercel "$TARGET_HOME/.config/vercel/auth.json" '' vercel "$TARGET_HOME/.vercel/auth.json" '' vercel "$TARGET_HOME/.now/auth.json" '' vercel) ;;
@@ -1317,6 +1324,25 @@ check_codex_status() {
     fi
 }
 
+check_antigravity_status() {
+    local agy_bin="" jq_bin="" metadata=""
+    agy_bin="$(find_user_bin "agy" 2>/dev/null || true)"
+    if [[ -z "$agy_bin" || ! -x "$agy_bin" ]]; then
+        SERVICE_STATUS[antigravity]="not_installed"
+        return
+    fi
+
+    SERVICE_STATUS[antigravity]="installed"
+    jq_bin="$(services_setup_system_binary_path jq 2>/dev/null || true)"
+    # Reuse the bounded, trace-safe snapshot instead of reading token bytes
+    # into this interactive caller. Presence is never provider acceptance.
+    if [[ -n "$jq_bin" ]] && metadata="$(services_setup_credential_status_json antigravity)" &&
+        printf '%s' "$metadata" | "$jq_bin" -e 'any(.services[];
+            .service == "antigravity" and .state == "file_configured")' >/dev/null; then
+        SERVICE_STATUS[antigravity]="configured"
+    fi
+}
+
 check_gemini_status() {
     local gemini_bin
     gemini_bin="$(find_user_bin "gemini" 2>/dev/null || true)"
@@ -1446,6 +1472,7 @@ check_dcg_status() {
 check_all_status() {
     check_claude_status
     check_codex_status
+    check_antigravity_status
     check_gemini_status
     check_vercel_status
     check_supabase_status
@@ -1495,9 +1522,9 @@ print_status_table() {
     gum_section "Service Status"
     echo ""
 
-    local services=("claude" "codex" "gemini" "vercel" "supabase" "wrangler" "postgres")
-    local labels=("Claude Code" "Codex CLI" "Gemini CLI" "Vercel" "Supabase" "Cloudflare" "PostgreSQL")
-    local categories=("AI Agent" "AI Agent" "AI Agent" "Cloud" "Cloud" "Cloud" "Database")
+    local services=("claude" "codex" "antigravity" "gemini" "vercel" "supabase" "wrangler" "postgres")
+    local labels=("Claude Code" "Codex CLI" "Antigravity CLI" "Gemini CLI (legacy)" "Vercel" "Supabase" "Cloudflare" "PostgreSQL")
+    local categories=("AI Agent" "AI Agent" "AI Agent" "AI Agent" "Cloud" "Cloud" "Cloud" "Database")
 
     if [[ "$HAS_GUM" == "true" ]]; then
         # Use gum table for beautiful display
@@ -1834,7 +1861,7 @@ maybe_run_cli_action() {
                 ;;
             --require)
                 case "${2:-}" in
-                    claude|codex|gemini|vercel|supabase|wrangler) SERVICES_SETUP_REQUIRED+=("$2"); shift ;;
+                    claude|codex|antigravity|gemini|vercel|supabase|wrangler) SERVICES_SETUP_REQUIRED+=("$2"); shift ;;
                     *) echo "Error: --require needs a supported service name" >&2; return 2 ;;
                 esac
                 ;;
@@ -1892,6 +1919,51 @@ run_cli_action() {
             return 1
             ;;
     esac
+}
+
+setup_antigravity() {
+    local agy_bin="" antigravity_home=""
+    agy_bin="$(find_user_bin "agy" 2>/dev/null || true)"
+    if [[ -z "$agy_bin" || ! -x "$agy_bin" ]]; then
+        gum_error "Antigravity CLI not installed. Run the main installer first."
+        return 1
+    fi
+    if [[ "$SERVICES_SETUP_NONINTERACTIVE" == "true" ]]; then
+        gum_warn "Antigravity CLI requires interactive Google sign-in; skipping in --yes mode."
+        gum_detail "Run 'agy' interactively to authenticate Antigravity CLI."
+        return 0
+    fi
+    if [[ "${SERVICE_STATUS[antigravity]:-unknown}" == configured ]]; then
+        if ! gum_confirm "Antigravity CLI has stored credentials. Reconfigure?"; then
+            return 0
+        fi
+    fi
+
+    gum_box "Antigravity CLI Setup" "Antigravity uses Google sign-in.
+The installed agy launcher preserves the ACFS model and permission policy.
+Complete the browser flow or the URL shown on a headless server.
+
+Press Enter to launch Antigravity..."
+    if ! read -r; then
+        gum_warn "Antigravity login cancelled because stdin reached EOF."
+        return 1
+    fi
+
+    antigravity_home="${ANTIGRAVITY_HOME:-$TARGET_HOME/.gemini/antigravity-cli}"
+    # run_as_user changes directory and may cross a sudo boundary. Carry only
+    # the selected configuration location, resolved before that transition.
+    [[ "$antigravity_home" == /* ]] || antigravity_home="$PWD/$antigravity_home"
+    if ! run_as_user env "ANTIGRAVITY_HOME=$antigravity_home" "$agy_bin"; then
+        gum_error "Antigravity CLI sign-in exited unsuccessfully."
+        return 1
+    fi
+    check_antigravity_status
+    if [[ "${SERVICE_STATUS[antigravity]:-unknown}" == configured ]]; then
+        gum_success "Antigravity OAuth credentials are stored; verify account access in agy."
+    else
+        gum_warn "Antigravity CLI did not leave a usable stored credential."
+        return 1
+    fi
 }
 
 setup_gemini() {
@@ -2198,9 +2270,9 @@ show_menu() {
     if [[ "$HAS_GUM" == "true" ]]; then
         # Build menu items with status indicators
         local -a items=()
-        local services=("claude" "codex" "gemini" "dcg" "vercel" "supabase" "wrangler" "postgres")
-        local labels=("Claude Code" "Codex CLI" "Gemini CLI" "DCG" "Vercel" "Supabase" "Cloudflare Wrangler" "PostgreSQL")
-        local descs=("AI coding assistant" "OpenAI assistant" "Google AI assistant" "Destructive command guard" "Deployment platform" "Database platform" "Edge platform" "Local database")
+        local services=("claude" "codex" "antigravity" "gemini" "dcg" "vercel" "supabase" "wrangler" "postgres")
+        local labels=("Claude Code" "Codex CLI" "Antigravity CLI" "Gemini CLI (legacy)" "DCG" "Vercel" "Supabase" "Cloudflare Wrangler" "PostgreSQL")
+        local descs=("AI coding assistant" "OpenAI assistant" "Google AI assistant" "Legacy Google assistant" "Destructive command guard" "Deployment platform" "Database platform" "Edge platform" "Local database")
 
         for i in "${!services[@]}"; do
             local svc="${services[$i]}"
@@ -2230,6 +2302,7 @@ show_menu() {
         case "$choice" in
             *"Claude"*)    setup_claude ;;
             *"Codex"*)     setup_codex ;;
+            *"Antigravity"*) setup_antigravity ;;
             *"Gemini"*)    setup_gemini ;;
             *"DCG"*)       configure_dcg ;;
             *"Vercel"*)    setup_vercel ;;
@@ -2246,19 +2319,21 @@ show_menu() {
         choice=$(gum_choose "What would you like to configure?" \
             "1. Claude Code (AI coding assistant)" \
             "2. Codex CLI (OpenAI coding assistant)" \
-            "3. Gemini CLI (Google AI assistant)" \
-            "4. DCG (destructive command guard)" \
-            "5. Vercel (deployment platform)" \
-            "6. Supabase (database platform)" \
-            "7. Cloudflare Wrangler (edge platform)" \
-            "8. PostgreSQL (check database)" \
-            "9. Configure ALL unconfigured services" \
-            "10. Refresh status" \
+            "3. Antigravity CLI (Google AI assistant)" \
+            "4. Gemini CLI (legacy Google assistant)" \
+            "5. DCG (destructive command guard)" \
+            "6. Vercel (deployment platform)" \
+            "7. Supabase (database platform)" \
+            "8. Cloudflare Wrangler (edge platform)" \
+            "9. PostgreSQL (check database)" \
+            "10. Configure ALL unconfigured services" \
+            "11. Refresh status" \
             "0. Exit")
 
         case "$choice" in
             *"Claude"*)    setup_claude ;;
             *"Codex"*)     setup_codex ;;
+            *"Antigravity"*) setup_antigravity ;;
             *"Gemini"*)    setup_gemini ;;
             *"DCG"*)       configure_dcg ;;
             *"Vercel"*)    setup_vercel ;;
@@ -2276,9 +2351,9 @@ show_menu() {
 setup_all_unconfigured() {
     gum_section "Configuring All Unconfigured Services"
 
-    local services=("claude" "codex" "gemini" "dcg" "vercel" "supabase" "wrangler")
-    local labels=("Claude Code" "Codex CLI" "Gemini CLI" "DCG (Destructive Command Guard)" "Vercel" "Supabase" "Cloudflare Wrangler")
-    local setup_funcs=("setup_claude" "setup_codex" "setup_gemini" "configure_dcg" "setup_vercel" "setup_supabase" "setup_wrangler")
+    local services=("claude" "codex" "antigravity" "gemini" "dcg" "vercel" "supabase" "wrangler")
+    local labels=("Claude Code" "Codex CLI" "Antigravity CLI" "Gemini CLI (legacy)" "DCG (Destructive Command Guard)" "Vercel" "Supabase" "Cloudflare Wrangler")
+    local setup_funcs=("setup_claude" "setup_codex" "setup_antigravity" "setup_gemini" "configure_dcg" "setup_vercel" "setup_supabase" "setup_wrangler")
     local had_failure=false
 
     # Count services needing setup

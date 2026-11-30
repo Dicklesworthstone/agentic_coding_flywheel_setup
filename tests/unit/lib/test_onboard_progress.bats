@@ -558,7 +558,8 @@ helper_write_selection_checkpoint() {
 }
 
 helper_run_selection_onboard() {
-    run env -u ACFS_STATE_FILE -u CODEX_HOME -u ANTHROPIC_API_KEY -u OPENAI_API_KEY \
+    run env -u ACFS_STATE_FILE -u CODEX_HOME -u ANTIGRAVITY_HOME -u ACFS_ANTIGRAVITY_VAULT_REF \
+        -u ANTHROPIC_API_KEY -u OPENAI_API_KEY \
         -u GEMINI_API_KEY -u GOOGLE_API_KEY -u VERCEL_TOKEN -u SUPABASE_ACCESS_TOKEN -u CLOUDFLARE_API_TOKEN \
         ACFS_HOME="$ONBOARD_SELECTION_TEST_ACFS" TARGET_HOME="$ONBOARD_SELECTION_TEST_HOME" \
         TARGET_USER="$(id -un)" ACFS_SYSTEM_STATE_FILE="$ONBOARD_SELECTION_TEST_HOME/no-system-state.json" \
@@ -751,6 +752,60 @@ PY
         ([.services[].service] | sort) == ["codex","wrangler"] and
         all(.services[]; .requirement == "optional" and .authentication == "unverified") and
         .safety.files_mutated == false and .safety.provider_validation_performed == false' >/dev/null
+    [[ ! -e "$ONBOARD_SELECTION_TEST_ACFS/onboard_progress.json" ]]
+}
+
+@test "onboard: Antigravity-only selection includes its own passive credential row" {
+    helper_create_selection_runtime
+    helper_write_selection_checkpoint '["agents.antigravity","acfs.onboard"]'
+    cp "$ONBOARD_SELECTION_TEST_ACFS/state.json" "$ONBOARD_SELECTION_TEST_HOME/state.before"
+    mkdir -p "$ONBOARD_SELECTION_TEST_HOME/.gemini/antigravity-cli" "$ONBOARD_SELECTION_TEST_HOME/.local/bin"
+    local token="$ONBOARD_SELECTION_TEST_HOME/.gemini/antigravity-cli/antigravity-oauth-token"
+    printf 'selection-antigravity-private-token\n' > "$token"
+    cp "$token" "$ONBOARD_SELECTION_TEST_HOME/token.before"
+    cat > "$ONBOARD_SELECTION_TEST_HOME/.local/bin/agy" <<'EOF'
+#!/bin/bash
+printf 'unexpected-provider-call\n' > "$TARGET_HOME/agy-called"
+exit 99
+EOF
+    chmod +x "$ONBOARD_SELECTION_TEST_HOME/.local/bin/agy"
+
+    helper_run_selection_onboard bash "$ONBOARD_SELECTION_TEST_ACFS/onboard/onboard.sh" credential-status
+    assert_success
+    printf '%s' "$output" | jq -e '
+        .status == "pass" and .read_only == true and
+        [.services[].service] == ["antigravity"] and
+        .services[0].state == "file_configured" and .services[0].source == "file" and
+        .services[0].requirement == "optional" and .services[0].authentication == "unverified" and
+        .safety.files_mutated == false and .safety.provider_validation_performed == false' >/dev/null
+    refute_output --partial selection-antigravity-private-token
+    [[ ! -e "$ONBOARD_SELECTION_TEST_HOME/agy-called" ]]
+    [[ ! -e "$ONBOARD_SELECTION_TEST_ACFS/onboard_progress.json" ]]
+    [[ ! -e "$ONBOARD_SELECTION_TEST_ACFS/local_progress.json" ]]
+    cmp -s "$ONBOARD_SELECTION_TEST_HOME/state.before" "$ONBOARD_SELECTION_TEST_ACFS/state.json"
+    cmp -s "$ONBOARD_SELECTION_TEST_HOME/token.before" "$token"
+}
+
+@test "onboard: Antigravity selection honors its home override without Gemini fallback" {
+    helper_create_selection_runtime
+    helper_write_selection_checkpoint '["agents.antigravity","acfs.onboard"]'
+    mkdir -p "$ONBOARD_SELECTION_TEST_HOME/.gemini/antigravity-cli" "$ONBOARD_SELECTION_TEST_HOME/custom-agy"
+    printf 'selection-default-antigravity-private-token\n' \
+        > "$ONBOARD_SELECTION_TEST_HOME/.gemini/antigravity-cli/antigravity-oauth-token"
+    printf '%s\n' '{"access_token":"selection-gemini-private-token","expiry_date":4102444800000}' \
+        > "$ONBOARD_SELECTION_TEST_HOME/.gemini/oauth_creds.json"
+
+    helper_run_selection_onboard env ANTIGRAVITY_HOME="$ONBOARD_SELECTION_TEST_HOME/custom-agy" \
+        GEMINI_API_KEY=selection-gemini-private-env GOOGLE_API_KEY=selection-google-private-env \
+        bash "$ONBOARD_SELECTION_TEST_ACFS/onboard/onboard.sh" credential-status
+    assert_success
+    printf '%s' "$output" | jq -e '
+        [.services[].service] == ["antigravity"] and
+        .services[0].state == "missing" and .services[0].source == "none" and
+        .services[0].authentication == "unverified"' >/dev/null
+    refute_output --partial private-token
+    refute_output --partial private-env
+    [[ ! -e "$ONBOARD_SELECTION_TEST_HOME/custom-agy/antigravity-oauth-token" ]]
     [[ ! -e "$ONBOARD_SELECTION_TEST_ACFS/onboard_progress.json" ]]
 }
 
@@ -1008,7 +1063,7 @@ EOF
     assert_success
     helper_run_selection_onboard bash "$ONBOARD_SELECTION_TEST_ACFS/onboard/onboard.sh" credential-status
     assert_success
-    printf '%s' "$output" | jq -e '(.services | length) == 6 and
+    printf '%s' "$output" | jq -e '(.services | length) == 7 and
         any(.services[]; .service == "codex" and .state == "file_configured")' >/dev/null
     cmp -s "$ONBOARD_SELECTION_TEST_ACFS/state.json" "$ONBOARD_SELECTION_TEST_HOME/relocated.json"
 

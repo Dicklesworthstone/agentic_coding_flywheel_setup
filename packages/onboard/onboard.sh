@@ -2440,18 +2440,24 @@ onboard_credential_status_json() (
     set +x
     local runtime_home="" collector="" candidate="" bash_bin="" jq_bin="" timeout_bin="" raw="" metadata=""
     local service="" selected_services="[" separator=""
+    local -a selected_service_args=()
     if ! onboard_load_module_selection; then
         printf '%s\n' '{"schema_version":1,"kind":"acfs.credential_status","status":"error","read_only":true,"error":"module_selection_unavailable"}'
         return 2
     fi
     runtime_home="$_ONBOARD_SELECTION_TARGET_HOME"
-    for service in claude codex gemini supabase vercel wrangler; do
+    for service in claude codex antigravity gemini vercel supabase wrangler; do
         if onboard_service_is_selected "$service"; then
             selected_services+="${separator}\"$service\""
+            selected_service_args+=("$service")
             separator=,
         fi
     done
     selected_services+="]"
+    if [[ ${#selected_service_args[@]} -eq 0 ]]; then
+        printf '%s\n' '{"schema_version":1,"kind":"acfs.credential_status","status":"pass","read_only":true,"services":[],"summary":{"required_unmet":0},"safety":{"raw_secret_values_printed":false,"files_mutated":false,"provider_validation_performed":false}}'
+        return 0
+    fi
     bash_bin="$(onboard_system_binary_path bash 2>/dev/null || true)"
     jq_bin="$(onboard_system_binary_path jq 2>/dev/null || true)"
     timeout_bin="$(onboard_system_binary_path timeout 2>/dev/null || true)"
@@ -2471,8 +2477,9 @@ onboard_credential_status_json() (
             source "$1" >/dev/null || exit 2
             TARGET_HOME="$2"
             SERVICES_SETUP_REQUIRED=()
-            services_setup_credential_status_json
-        ' _ "$collector" "$runtime_home" "$_ONBOARD_SELECTION_TARGET_USER" "$_ONBOARD_ACFS_HOME" "$_ONBOARD_SELECTION_FILE" 2>/dev/null)" &&
+            shift 5
+            services_setup_credential_status_json "$@"
+        ' _ "$collector" "$runtime_home" "$_ONBOARD_SELECTION_TARGET_USER" "$_ONBOARD_ACFS_HOME" "$_ONBOARD_SELECTION_FILE" "${selected_service_args[@]}" 2>/dev/null)" &&
         metadata="$(printf '%s' "$raw" | "$jq_bin" -ces --argjson selected "$selected_services" '
             def member($values): . as $value | $values | index($value) != null;
             select(length == 1) | .[0]
@@ -2481,7 +2488,7 @@ onboard_credential_status_json() (
                 .safety.raw_secret_values_printed == false and .safety.files_mutated == false and
                 .safety.provider_validation_performed == false and (.services | type == "array") and
                 ([.services[].service] | length) == ([.services[].service] | unique | length) and
-                all(.services[]; (.service | member(["claude","codex","gemini","supabase","vercel","wrangler"])) and
+                all(.services[]; (.service | member(["claude","codex","antigravity","gemini","supabase","vercel","wrangler"])) and
                     .requirement == "optional" and .authentication == "unverified" and
                     (.state | member(["missing","placeholder","shell_configured","file_configured","expired","refresh_required","vault_backed","unknown"])) and
                     (.source | member(["none","environment","file","vault"])) and
