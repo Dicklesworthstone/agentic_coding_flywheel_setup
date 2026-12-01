@@ -2913,5 +2913,254 @@ result
         self.assertIn("COUNTS=0,0,0,0", output)
         self.assertEqual(self.events(), [])
 
+class MissingShellFrameworkRepairTests(unittest.TestCase):
+    """Repair the selected shell through real pins, target runners and Git clones."""
+
+    COMMAND = MissingRuntimeRepairTests.COMMAND
+    SETUP = MissingRuntimeRepairTests.SETUP + r'''
+KNOWN_INSTALLERS[ohmyzsh]="https://fixture.invalid/ohmyzsh.sh"
+'''
+    ALL_RUNTIMES = r'''
+update_run_selected_module shell.omz update_omz
+update_run_selected_module shell.omz update_p10k
+update_run_selected_module shell.omz update_zsh_plugins
+result
+'''
+    INSTALLER = r'''#!/bin/bash
+set -eu
+printf 'install:ohmyzsh\n' >> "$TEST_ROOT/events"
+printf '%s\n' "$@" > "$TEST_ROOT/args-ohmyzsh"
+for name in HOME ZSH ZSH_CUSTOM ZDOTDIR CHSH RUNZSH KEEP_ZSHRC REPO REMOTE BRANCH GIT_DIR GH_TOKEN; do
+    printf '%s=%s\n' "$name" "${!name:-}"
+done > "$TEST_ROOT/context-ohmyzsh"
+[[ "${TEST_INSTALLER_EXIT:-0}" == 0 ]] || exit "$TEST_INSTALLER_EXIT"
+[[ "${TEST_PAYLOAD:-good}" != missing ]] || exit 0
+mkdir -p "$ZSH/lib"
+printf '# fixture Oh-My-Zsh startup\n' > "$ZSH/oh-my-zsh.sh"
+[[ "${TEST_PAYLOAD:-good}" != unreadable ]] || chmod 000 "$ZSH/oh-my-zsh.sh"
+# Match the upstream keep-zshrc contract: preserve existing configuration,
+# including at ZDOTDIR, and only seed a missing file.
+dotdir="${ZDOTDIR:-$HOME}"
+mkdir -p "$dotdir"
+if [[ ! -e "$dotdir/.zshrc" || "$KEEP_ZSHRC" != yes ]]; then
+    printf 'export ZSH=%s\n' "$ZSH" > "$dotdir/.zshrc"
+fi
+'''
+    selection = MissingRuntimeRepairTests.selection
+    shell = MissingRuntimeRepairTests.shell
+    events = MissingRuntimeRepairTests.events
+    context = MissingRuntimeRepairTests.context
+
+    def setUp(self):
+        MissingRuntimeRepairTests.setUp(self)
+        self.selection("shell.omz")
+        self.omz = self.home / ".oh-my-zsh"
+        self.custom = self.omz / "custom"
+        self.repositories = self.base / "repositories"
+        self.publishers = {
+            "romkatv/powerlevel10k.git": "powerlevel10k.zsh-theme",
+            "zsh-users/zsh-autosuggestions.git": "zsh-autosuggestions.zsh",
+            "zsh-users/zsh-syntax-highlighting.git": "zsh-syntax-highlighting.zsh",
+        }
+        for repository, payload in self.publishers.items():
+            self.publish(repository, payload)
+        self.git_config()
+        self.original_rc = "# user's shell configuration\nexport USER_CHOICE=preserve\n"
+        (self.home / ".zshrc").write_text(self.original_rc)
+
+    def publish(self, repository, payload):
+        path = self.repositories / repository
+        path.mkdir(parents=True)
+        (path / payload).write_text("# fixture shell payload\n")
+        for arguments in (("init", "-q", "--initial-branch=main"), ("add", "."),
+                          ("commit", "-q", "-m", "Fixture shell payload")):
+            result = subprocess.run(
+                ["/usr/bin/git", "-c", "user.name=ACFS Fixture", "-c",
+                 "user.email=fixture@example.invalid", *arguments],
+                cwd=path, env={"PATH": "/usr/bin:/bin", "HOME": str(self.home),
+                               "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null"},
+                text=True, capture_output=True, timeout=10,
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        return path
+
+    def git_config(self, extra=""):
+        # Only acquisition is redirected. The real Git binary, clone validation,
+        # target cwd/environment and atomic publication all run unchanged.
+        (self.home / ".gitconfig").write_text(
+            f'[url "{self.repositories.as_uri()}/"]\n'
+            '    insteadOf = https://github.com/\n'
+            '[protocol "file"]\n    allow = always\n' + extra)
+
+    def ready_omz(self):
+        (self.omz / "lib").mkdir(parents=True)
+        (self.omz / "oh-my-zsh.sh").write_text("# existing shell framework\n")
+
+    def test_force_repairs_framework_theme_and_only_manifest_plugins(self):
+        output = self.shell()
+        self.assertIn("COUNTS=4,0,0,0", output)
+        self.assertEqual(self.events().count("download"), 1)
+        self.assertEqual(self.events().count("install:ohmyzsh"), 1)
+        self.assertTrue((self.omz / "oh-my-zsh.sh").is_file())
+        self.assertTrue((self.custom / "themes/powerlevel10k/powerlevel10k.zsh-theme").is_file())
+        for plugin in ("zsh-autosuggestions", "zsh-syntax-highlighting"):
+            self.assertTrue((self.custom / f"plugins/{plugin}/{plugin}.zsh").is_file())
+        for plugin in ("zsh-completions", "zsh-history-substring-search"):
+            self.assertFalse((self.custom / "plugins" / plugin).exists())
+        self.assertEqual((self.home / ".zshrc").read_text(), self.original_rc)
+        self.assertFalse((self.home / ".zshrc.pre-oh-my-zsh").exists())
+        self.assertEqual((self.base / "args-ohmyzsh").read_text().splitlines(),
+                         ["--unattended", "--keep-zshrc"])
+        context = self.context("ohmyzsh")
+        self.assertEqual((context["CHSH"], context["RUNZSH"], context["KEEP_ZSHRC"]),
+                         ("no", "no", "yes"))
+        self.assertEqual(list(self.custom.glob("*/.acfs-shell.*")), [])
+
+    def test_normal_update_and_dry_run_do_not_provision_missing_shell(self):
+        for flags in ({"TEST_FORCE": "false"}, {"TEST_DRY_RUN": "true"}):
+            with self.subTest(flags=flags):
+                self.assertIn("COUNTS=0,3,0,0", self.shell(**flags))
+                self.assertEqual(self.events(), [])
+                self.assertFalse(self.omz.exists())
+
+    def test_saved_selection_and_category_disable_forced_shell_provisioning(self):
+        self.selection("tools.zoxide")
+        self.assertIn("COUNTS=0,3,0,0", self.shell())
+        self.selection("shell.omz")
+        self.assertIn("COUNTS=0,0,0,0", self.shell('UPDATE_SHELL=false\nupdate_shell\nresult'))
+        self.assertEqual(self.events(), [])
+        self.assertFalse(self.omz.exists())
+
+    def test_full_shell_dispatch_repairs_selected_framework(self):
+        output = self.shell("update_shell\nresult")
+        # The full dispatcher also repairs profile/loader files; their success
+        # count is independent of the four missing framework components.
+        self.assertRegex(output, r"COUNTS=\d+,2,0,0")
+        self.assertTrue((self.omz / "oh-my-zsh.sh").is_file())
+        self.assertTrue((self.custom / "themes/powerlevel10k/powerlevel10k.zsh-theme").is_file())
+        for plugin in ("zsh-autosuggestions", "zsh-syntax-highlighting"):
+            self.assertTrue((self.custom / f"plugins/{plugin}/{plugin}.zsh").is_file())
+
+    def test_both_framework_hold_names_block_install_and_dependent_directories(self):
+        for held in ("omz", "ohmyzsh"):
+            with self.subTest(held=held):
+                output = self.shell(r'''
+update_tool_hold_details() {
+    [[ "$1" == "$TEST_HELD" ]] || return 1
+    UPDATE_LAST_HOLD_TOOL="$1"
+    UPDATE_LAST_HOLD_DETAILS='owner=fixture reason=maintenance'
+}
+''' + self.ALL_RUNTIMES + 'printf "HELD=%s\\n" "$HELD_COUNT"\n', TEST_HELD=held)
+                self.assertIn("HELD=1", output)
+                self.assertIn("COUNTS=0,4,0,0", output)
+                self.assertEqual(self.events(), [])
+                self.assertFalse(self.omz.exists())
+
+    def test_component_holds_preserve_other_selected_repairs(self):
+        self.ready_omz()
+        output = self.shell(r'''
+update_tool_hold_details() {
+    case "$1" in p10k|zsh-autosuggestions) ;; *) return 1 ;; esac
+    UPDATE_LAST_HOLD_TOOL="$1"
+    UPDATE_LAST_HOLD_DETAILS='owner=fixture reason=maintenance'
+}
+''' + self.ALL_RUNTIMES)
+        self.assertIn("COUNTS=1,3,0,0", output)
+        self.assertFalse((self.custom / "themes/powerlevel10k").exists())
+        self.assertFalse((self.custom / "plugins/zsh-autosuggestions").exists())
+        self.assertTrue((self.custom / "plugins/zsh-syntax-highlighting/.git").is_dir())
+
+    def test_checksum_refusal_blocks_framework_and_dependent_clones(self):
+        output = self.shell(TEST_PIN="1" * 64)
+        self.assertIn("COUNTS=0,3,1,1", output)
+        self.assertEqual(self.events(), ["download", "refresh"])
+        self.assertFalse(self.omz.exists())
+
+    def test_empty_successful_installer_is_failure_and_cannot_block_later_repair(self):
+        output = self.shell(TEST_PAYLOAD="missing")
+        self.assertIn("COUNTS=0,3,1,0", output)
+        self.assertFalse(self.omz.exists())
+        self.assertIn("COUNTS=4,0,0,0", self.shell())
+
+    @unittest.skipIf(os.geteuid() == 0, "root can read mode-000 fixtures; covered as ordinary user")
+    def test_unreadable_framework_payload_fails_before_dependent_clones(self):
+        self.assertIn("COUNTS=0,3,1,0", self.shell(TEST_PAYLOAD="unreadable"))
+        self.assertFalse(self.custom.exists())
+
+    def test_installer_native_exit_95_remains_ordinary_failure(self):
+        self.assertIn("COUNTS=0,3,1,0", self.shell(TEST_INSTALLER_EXIT="95"))
+        self.assertFalse(self.omz.exists())
+
+    def test_framework_path_collision_is_preserved_without_download(self):
+        self.omz.symlink_to(self.base / "uncreated-user-directory", target_is_directory=True)
+        output = self.shell()
+        self.assertIn("COUNTS=0,3,1,0", output)
+        self.assertTrue(self.omz.is_symlink())
+        self.assertEqual(self.events(), [])
+
+    def test_component_file_collision_is_preserved_while_other_repairs_continue(self):
+        self.ready_omz()
+        theme = self.custom / "themes/powerlevel10k"
+        theme.parent.mkdir(parents=True)
+        theme.write_text("preserve user data\n")
+        self.assertIn("COUNTS=2,1,1,0", self.shell())
+        self.assertEqual(theme.read_text(), "preserve user data\n")
+        self.assertTrue((self.custom / "plugins/zsh-autosuggestions/.git").is_dir())
+
+    def test_invalid_clone_stays_staged_and_force_can_retry(self):
+        self.ready_omz()
+        invalid = self.publish("invalid-theme.git", "README.md")
+        self.git_config(f'[url "{invalid.as_uri()}"]\n'
+                        '    insteadOf = https://github.com/romkatv/powerlevel10k.git\n')
+        output = self.shell("update_p10k\nresult")
+        self.assertIn("COUNTS=0,0,1,0", output)
+        self.assertFalse((self.custom / "themes/powerlevel10k").exists())
+        stages = list((self.custom / "themes").glob(".acfs-shell.*/tree/README.md"))
+        self.assertEqual(len(stages), 1)
+        self.git_config()
+        self.assertIn("COUNTS=1,0,0,0", self.shell("update_p10k\nresult"))
+        self.assertTrue(stages[0].exists())
+
+    def test_same_account_relative_shell_paths_are_resolved_before_changing_cwd(self):
+        config = self.base / "custom dotfiles"
+        config.mkdir()
+        (config / ".zshrc").write_text(self.original_rc)
+        output = self.shell(ZSH="custom omz", ZSH_CUSTOM="custom plugins", ZDOTDIR="custom dotfiles")
+        self.assertIn("COUNTS=4,0,0,0", output)
+        self.assertEqual(self.context("ohmyzsh")["ZSH"], str(self.base / "custom omz"))
+        self.assertEqual(self.context("ohmyzsh")["ZDOTDIR"], str(config))
+        self.assertTrue((self.base / "custom plugins/themes/powerlevel10k/.git").is_dir())
+        self.assertFalse(self.omz.exists())
+        self.assertEqual((config / ".zshrc").read_text(), self.original_rc)
+
+    def test_cross_account_repair_ignores_operator_shell_and_git_selectors(self):
+        output = self.shell(
+            TEST_CURRENT_USER="operator", ZSH=str(self.base / "operator omz"),
+            ZSH_CUSTOM=str(self.base / "operator plugins"), ZDOTDIR=str(self.base / "operator dotfiles"),
+            GIT_DIR=str(self.base / "operator git"), GIT_CONFIG_GLOBAL="/dev/null", GH_TOKEN="operator-token",  # ubs:ignore[py.security.hardcoded-secrets] Synthetic token tests cross-account environment isolation.
+        )
+        self.assertIn("COUNTS=4,0,0,0", output)
+        context = self.context("ohmyzsh")
+        self.assertEqual(context["HOME"], str(self.home))
+        self.assertEqual(context["ZSH"], str(self.omz))
+        self.assertEqual((context["ZDOTDIR"], context["GIT_DIR"], context["GH_TOKEN"]), ("", "", ""))
+        for name in ("operator omz", "operator plugins", "operator dotfiles", "operator git"):
+            self.assertFalse((self.base / name).exists())
+
+    def test_installer_cannot_inherit_source_redirection_or_shell_startup_hooks(self):
+        hook = self.base / "operator startup.sh"
+        hook.write_text('printf "startup-hook\\n" >> "$TEST_ROOT/events"\n')
+        output = self.shell(r'''
+export BASH_ENV="$TEST_ROOT/operator startup.sh"
+export REPO=operator/other REMOTE=https://fixture.invalid/other.git BRANCH=other
+export GIT_DIR="$TEST_ROOT/operator repository"
+''' + self.ALL_RUNTIMES)
+        self.assertIn("COUNTS=4,0,0,0", output)
+        self.assertNotIn("startup-hook", self.events())
+        context = self.context("ohmyzsh")
+        self.assertEqual((context["REPO"], context["REMOTE"], context["BRANCH"], context["GIT_DIR"]),
+                         ("", "", "", ""))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

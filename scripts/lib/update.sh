@@ -1672,7 +1672,7 @@ update_finish_cmd_skip() {
 update_is_pin_failure() {
     [[ "${1:-}" == "$UPDATE_EXIT_CHECKSUM" ]] || return 1
     case "${2:-}" in
-        update_run_verified_installer|update_run_verified_installer_with_env|update_install_missing_runtime|update_nvm_and_node) return 0 ;;
+        update_run_verified_installer|update_run_verified_installer_with_env|update_install_missing_runtime|update_nvm_and_node|update_install_missing_omz) return 0 ;;
         update_run_verified_installer_with_target_tmpdir|_run_claude_installer_with_timeout) return 0 ;;
         update_run_pcr_installer_and_verify|update_run_slb_verified_install|update_migrate_bun_claude|update_run_asb_installer|update_run_aadc_installer) return 0 ;;
         *) return 1 ;;
@@ -6360,6 +6360,7 @@ update_tool_rollback_binary_name() {
     case "$tool" in
         nvm) printf '%s\n' "" ;;                     # shell function, not a binary
         rust) printf '%s\n' "" ;;                    # toolchain tree; runtime repair verifies nightly cargo/rustc
+        ohmyzsh) printf '%s\n' "" ;;                 # shell tree; repair verifies the startup payload
         pcr) printf '%s\n' "claude-post-compact-reminder" ;;
         brenner_bot) printf '%s\n' "brenner" ;;
         antigravity) printf '%s\n' "agy" ;;
@@ -7056,8 +7057,28 @@ update_run_verified_installer_with_env() {
     update_snapshot_tool_binary "$tool"
 
     local exit_code=0
-    update_run_in_target_context "$installer_env" "${installer_runner[@]}" \
-        "$tmp_install" "$@" </dev/null || exit_code=$?
+    if [[ "$tool" == ohmyzsh ]]; then
+        # Reuse the shell maintenance account/environment policy. In particular,
+        # a caller's Git selectors cannot redirect the install into another repo,
+        # and cross-account ZDOTDIR must not replace the operator's shell config.
+        local omz_env_bin="" omz_assignment=""
+        local -a omz_env=()
+        omz_env_bin="$(update_system_binary_path env 2>/dev/null || true)"
+        while IFS= read -r omz_assignment || [[ -n "$omz_assignment" ]]; do
+            [[ -z "$omz_assignment" ]] || omz_env+=("$omz_assignment")
+        done <<< "$installer_env"
+        if [[ -z "$omz_env_bin" ]]; then
+            exit_code=1
+        else
+            update_run_maintenance_in_target_context shell "$omz_env_bin" \
+                -u BASH_ENV -u ENV -u REPO -u REMOTE -u BRANCH \
+                "${omz_env[@]}" "${installer_runner[@]}" -p \
+                "$tmp_install" "$@" </dev/null || exit_code=$?
+        fi
+    else
+        update_run_in_target_context "$installer_env" "${installer_runner[@]}" \
+            "$tmp_install" "$@" </dev/null || exit_code=$?
+    fi
     rm -f "$tmp_install" 2>/dev/null || true
     if [[ -n "$installer_tmpdir" ]]; then
         update_remove_target_installer_tmpdir "$tool" "$installer_tmpdir" || true
@@ -11936,14 +11957,98 @@ update_root_agents_md() {
 # Related: bead db0
 # ============================================================
 
+# The verified installer has no standalone binary for the shared smoke check.
+# Check the startup payload as the target account before reporting a repair.
+update_install_missing_omz() {
+    local omz_dir="$1" bash_bin="" installer_env=""
+    if [[ -e "$omz_dir" || -L "$omz_dir" ]]; then
+        printf 'Refusing to replace the existing shell path: %s\n' "$omz_dir" >&2
+        return 1
+    fi
+    bash_bin="$(update_system_binary_path bash 2>/dev/null || true)"
+    [[ -n "$bash_bin" ]] || return 1
+    installer_env="ZSH=$omz_dir"$'\nRUNZSH=no\nCHSH=no\nKEEP_ZSHRC=yes\nPATH=/usr/sbin:/usr/bin:/sbin:/bin'
+    update_run_verified_installer_with_env ohmyzsh "$installer_env" \
+        --unattended --keep-zshrc || return $?
+    if ! update_run_shell_command 10 "$bash_bin" --noprofile --norc -p -c \
+        '[[ -r "$1/oh-my-zsh.sh" && -s "$1/oh-my-zsh.sh" && -d "$1/lib" ]]' bash "$omz_dir"; then
+        printf 'Oh-My-Zsh installer returned without a readable startup payload: %s\n' "$omz_dir" >&2
+        return 1
+    fi
+}
+
+# Clone into an adjacent private staging directory, then publish only a complete
+# payload. An interrupted or invalid clone must leave the requested install path
+# available for a later --force retry, without replacing a concurrent install.
+update_install_shell_repository() {
+    local destination="$1" repository="$2" payload="$3" utility=""
+    local -A shell_bins=()
+    for utility in bash git mkdir mktemp mv rmdir; do
+        shell_bins["$utility"]="$(update_system_binary_path "$utility" 2>/dev/null || true)"
+        [[ -n "${shell_bins[$utility]}" ]] || return 1
+    done
+    update_run_shell_command 120 "${shell_bins[bash]}" --noprofile --norc -p -c '
+        set -eu
+        destination=$1 repository=$2 payload=$3
+        git_bin=$4 mkdir_bin=$5 mktemp_bin=$6 mv_bin=$7 rmdir_bin=$8
+        [[ "$destination" == /* && "$destination" != / ]] || exit 1
+        if [[ -e "$destination" || -L "$destination" ]]; then
+            printf "Refusing to replace the existing shell path: %s\n" "$destination" >&2
+            exit 1
+        fi
+        umask 077
+        parent=${destination%/*}
+        "$mkdir_bin" -p -- "$parent"
+        stage=$("$mktemp_bin" -d "$parent/.acfs-shell.XXXXXX")
+        if ! "$git_bin" clone --depth=1 -- "$repository" "$stage/tree"; then
+            printf "Shell clone failed; diagnostic files retained at %s\n" "$stage" >&2
+            exit 1
+        fi
+        if [[ ! -r "$stage/tree/$payload" || ! -s "$stage/tree/$payload" || ! -d "$stage/tree/.git" ]]; then
+            printf "Shell clone is missing %s; retained at %s\n" "$payload" "$stage" >&2
+            exit 1
+        fi
+        # -n never replaces a path installed concurrently. GNU mv returns zero
+        # on that no-op, so explicitly check that the staged tree was moved.
+        "$mv_bin" -nT -- "$stage/tree" "$destination"
+        if [[ -e "$stage/tree" ]]; then
+            printf "Shell destination appeared during repair; retained clone at %s\n" "$stage" >&2
+            exit 1
+        fi
+        "$rmdir_bin" -- "$stage"
+    ' bash "$destination" "$repository" "$payload" "${shell_bins[git]}" \
+        "${shell_bins[mkdir]}" "${shell_bins[mktemp]}" "${shell_bins[mv]}" "${shell_bins[rmdir]}"
+}
+
+# Do not create theme/plugin directories inside an absent OMZ install: doing so
+# makes its installer refuse the next repair because the destination now exists.
+update_can_repair_shell_component() {
+    update_is_read_only_mode && return 0
+    local omz_dir="" bash_bin=""
+    omz_dir="$(update_shell_install_dir omz 2>/dev/null || true)"
+    bash_bin="$(update_system_binary_path bash 2>/dev/null || true)"
+    [[ -n "$omz_dir" && -n "$bash_bin" ]] || return 1
+    update_run_shell_command 10 "$bash_bin" --noprofile --norc -p -c \
+        '[[ -r "$1/oh-my-zsh.sh" && -s "$1/oh-my-zsh.sh" && -d "$1/lib" ]]' bash "$omz_dir"
+}
+
 # Update Oh-My-Zsh via its built-in upgrade script
 update_omz() {
     update_skip_held_tool omz "Oh-My-Zsh" && return 0
+    update_skip_held_tool ohmyzsh "Oh-My-Zsh" && return 0
     local omz_dir=""
     omz_dir="$(update_shell_install_dir omz 2>/dev/null || true)"
 
-    if [[ -z "$omz_dir" || ! -d "$omz_dir" ]]; then
-        log_item "skip" "Oh-My-Zsh" "not installed"
+    if [[ -z "$omz_dir" ]]; then
+        log_item "fail" "Oh-My-Zsh" "unable to resolve target shell directory"
+        return 1
+    fi
+    if [[ ! -d "$omz_dir" ]]; then
+        if [[ "$FORCE_MODE" == true ]]; then
+            run_cmd "Oh-My-Zsh (install)" update_install_missing_omz "$omz_dir"
+        else
+            log_item "skip" "Oh-My-Zsh" "not installed"
+        fi
         return 0
     fi
 
@@ -11986,8 +12091,19 @@ update_p10k() {
     p10k_dir="$(update_shell_install_dir custom 2>/dev/null || true)"
     [[ -z "$p10k_dir" ]] || p10k_dir+="/themes/powerlevel10k"
 
-    if [[ -z "$p10k_dir" || ! -d "$p10k_dir" ]]; then
-        log_item "skip" "Powerlevel10k" "not installed"
+    if [[ -z "$p10k_dir" ]]; then
+        log_item "fail" "Powerlevel10k" "unable to resolve target shell directory"
+        return 1
+    fi
+    if [[ ! -d "$p10k_dir" ]]; then
+        if [[ "$FORCE_MODE" != true ]]; then
+            log_item "skip" "Powerlevel10k" "not installed"
+        elif ! update_can_repair_shell_component; then
+            log_item "skip" "Powerlevel10k" "Oh-My-Zsh must be repaired first"
+        else
+            run_cmd "Powerlevel10k (install)" update_install_shell_repository "$p10k_dir" \
+                https://github.com/romkatv/powerlevel10k.git powerlevel10k.zsh-theme
+        fi
         return 0
     fi
 
@@ -12042,7 +12158,9 @@ update_zsh_plugins() {
     local plugins_dir="$zsh_custom/plugins"
 
     if update_is_read_only_mode; then
-        log_item "skip" "zsh plugins" "dry-run: git pull --ff-only"
+        local preview="dry-run: git pull --ff-only"
+        [[ "$FORCE_MODE" != true ]] || preview+="; install missing manifest plugins"
+        log_item "skip" "zsh plugins" "$preview"
         return 0
     fi
 
@@ -12056,14 +12174,32 @@ update_zsh_plugins() {
 
     local updated=0
     local skipped=0
+    local attempted=0
+    local plugin=""
 
     for plugin in "${plugins[@]}"; do
         local plugin_dir="$plugins_dir/$plugin"
 
         if [[ ! -d "$plugin_dir" ]]; then
+            [[ "$FORCE_MODE" == true ]] || continue
+            # Only the two plugins provided by shell.omz in the manifest are
+            # repairable. Other known plugins remain opt-in, update-only tools.
+            case "$plugin" in
+                zsh-autosuggestions|zsh-syntax-highlighting) ;;
+                *) continue ;;
+            esac
+            ((attempted += 1))
+            update_skip_held_tool "$plugin" "$plugin" && continue
+            if ! update_can_repair_shell_component; then
+                log_item "skip" "$plugin" "Oh-My-Zsh must be repaired first"
+                continue
+            fi
+            run_cmd "$plugin (install)" update_install_shell_repository "$plugin_dir" \
+                "https://github.com/zsh-users/$plugin.git" "$plugin.zsh"
             continue
         fi
 
+        ((attempted += 1))
         update_skip_held_tool "$plugin" "$plugin" && continue
 
         if [[ ! -d "$plugin_dir/.git" ]]; then
@@ -12095,7 +12231,7 @@ update_zsh_plugins() {
 
     if [[ $updated -eq 0 && $skipped -gt 0 ]]; then
         log_item "ok" "zsh plugins" "$skipped plugins already up to date"
-    elif [[ $updated -eq 0 && $skipped -eq 0 ]]; then
+    elif [[ $attempted -eq 0 ]]; then
         log_item "skip" "zsh plugins" "no plugins installed"
     fi
 }
