@@ -1953,6 +1953,7 @@ acfs_early_system_binary_path() {
 acfs_early_sudo_binary_path() { printf 'fixture_sudo\n'; }
 fixture_sudo() { "$@"; }
 fixture_apt() {
+    [[ " $* " != *" --no-download "* ]] || return 100
     if [[ " $* " == *" install "* ]]; then
         trace acquired_jq
         : > "$TEST_ROOT/acquired-jq"

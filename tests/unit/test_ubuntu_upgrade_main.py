@@ -43,7 +43,7 @@ class MainUpgradeOrderTests(unittest.TestCase):
             'acfs_record_continue_outcome',
             'acfs_validate_ubuntu_target', 'acfs_ubuntu_upgrade_requested',
             'acfs_guard_ubuntu_install_checkpoint', 'acfs_load_installation_selection',
-            'acfs_checkpoint_jq_ready', 'acfs_install_checkpoint_jq',
+            'acfs_checkpoint_jq_ready', 'acfs_install_checkpoint_jq', 'acfs_print_checkpoint_jq_recovery',
             'acfs_apply_saved_installation_selection', 'acfs_preview_installation_selection'])
 
     def run_main(self, *, overrides=None, arguments=(), extra='', uid=None):
@@ -183,35 +183,59 @@ acfs_early_system_binary_path() {
 acfs_early_sudo_binary_path() { printf 'fixture_sudo\n'; }
 fixture_sudo() { "$@"; }
 fixture_apt() {
-    trace "apt:$*"
+    [[ -f "$TEST_ROOT/approved" ]] || return 91
+    # The cache probe captures command output. Keep the invocation trace in a
+    # separate file so the test can also check that a cache hit skips update.
+    printf '%s\n' "$*" >> "$TEST_ROOT/apt-calls"
+    if [[ " $* " == *" --no-download "* ]]; then
+        if [[ "$TEST_ACQUIRE" == cached_ok ]]; then
+            touch "$TEST_ROOT/acquired"
+            return 0
+        fi
+        printf 'required archive is missing\n' >&2
+        return 100
+    fi
+    if [[ " $* " == *" update "* && "$TEST_ACQUIRE" == cached_empty ]]; then
+        echo "mirror refresh failed" >&2
+        return 42
+    fi
     if [[ " $* " == *" install "* ]]; then
         if [[ "$TEST_ACQUIRE" == failed ]]; then echo "package mirror unavailable" >&2; return 42; fi
         [[ "$TEST_ACQUIRE" != ok ]] || touch "$TEST_ROOT/acquired"
     fi
 }
-confirm_or_exit() { trace approved; }
+confirm_or_exit() { trace approved; touch "$TEST_ROOT/approved"; }
 confirm_resume() { return 1; }
 state_init() { trace state_init; printf 'approved\n' > "$ACFS_STATE_FILE"; }
 ensure_base_deps() { trace base; exit 0; }
 '''
-        for outcome in ("ok", "failed", "no_binary"):
+        for outcome in ("ok", "failed", "no_binary", "cached_ok", "cached_empty"):
             with self.subTest(outcome=outcome):
                 result, events, root = self.run_main(overrides={"TEST_ACQUIRE": outcome}, extra=fixture)
-                installs = [event for event in events if event.startswith("apt:") and " install " in event]
-                self.assertEqual(len(installs), 1, events)
-                self.assertTrue(installs[0].endswith(" jq"), events)
+                calls = (root / "apt-calls").read_text().splitlines()
+                self.assertIn("--no-download --reinstall install", calls[0])
+                self.assertTrue(calls[0].endswith(" jq"))
+                expected_calls = {"cached_ok": 1, "cached_empty": 2}.get(outcome, 3)
+                self.assertEqual(len(calls), expected_calls, calls)
+                if len(calls) > 1:
+                    self.assertIn(" update ", calls[1])
+                if len(calls) > 2:
+                    self.assertIn("--reinstall install", calls[2])
+                    self.assertNotIn("--no-download", calls[2])
                 self.assertEqual(events.count("approved"), 1, events)
-                self.assertLess(events.index("approved"), events.index(installs[0]), events)
                 checkpoint = root / "home/.acfs/state.json"
-                if outcome == "ok":
+                if outcome in ("ok", "cached_ok"):
                     self.assertEqual(result.returncode, 0, result.stderr)
-                    self.assertLess(events.index(installs[0]), events.index("normal_state"), events)
+                    self.assertLess(events.index("approved"), events.index("normal_state"), events)
                     self.assertEqual(checkpoint.read_text(), "approved\n")
                 else:
                     self.assertNotEqual(result.returncode, 0)
                     self.assertFalse(checkpoint.exists())
                     self.assertNotIn("normal_state", events)
                     self.assertNotIn("base", events)
+                    self.assertIn("  apt-get update && apt-get install --reinstall jq", result.stderr.splitlines())
+                    if outcome == "cached_empty":
+                        self.assertIn("required archive is missing", result.stderr)
                     if outcome == "failed":
                         self.assertIn("package mirror unavailable", result.stderr)
 
@@ -222,11 +246,16 @@ mkdir -p "$ACFS_HOME"
 printf '%s\n' '{"evidence":"keep"}' > "$ACFS_HOME/state.json"
 state_load_module_selection() { trace unexpected_decode; return 1; }
 '''
-        result, events, root = self.run_main(overrides={"TEST_MISSING_TOOLS": "true"}, extra=extra)
-        self.assert_no_mutation(result, events)
-        self.assertNotIn("unexpected_decode", events)
-        self.assertIn("sudo apt-get update && sudo apt-get install jq", result.stderr)
-        self.assertEqual((root / "home/.acfs/state.json").read_text(), '{"evidence":"keep"}\n')
+        for family, repair in (("ubuntu", "apt-get update && apt-get install --reinstall jq"),
+                               ("arch", "pacman -S jq")):
+            with self.subTest(family=family):
+                result, events, root = self.run_main(
+                    overrides={"TEST_MISSING_TOOLS": "true", "TEST_OS": family, "ACFS_DISTRO_FAMILY": family},
+                    extra=extra)
+                self.assert_no_mutation(result, events)
+                self.assertNotIn("unexpected_decode", events)
+                self.assertIn("  " + repair, result.stderr.splitlines())
+                self.assertEqual((root / "home/.acfs/state.json").read_text(), '{"evidence":"keep"}\n')
 
     def test_only_terminal_decisions_report_continuation_outcomes(self):
         # Exercise the actual main branches, replacing package work and the
@@ -632,7 +661,7 @@ class IntegratedUpgradeFlowTests(unittest.TestCase):
         cls.source = definitions(MAIN.read_text(), ['main'], [
             'acfs_validate_ubuntu_target', 'acfs_ubuntu_upgrade_requested',
             'acfs_guard_ubuntu_install_checkpoint', 'acfs_load_installation_selection',
-            'acfs_checkpoint_jq_ready', 'acfs_install_checkpoint_jq',
+            'acfs_checkpoint_jq_ready', 'acfs_install_checkpoint_jq', 'acfs_print_checkpoint_jq_recovery',
             'acfs_apply_saved_installation_selection', 'acfs_preview_installation_selection'])
         source = PHASE.read_text()
         cls.phase = definitions(source, ['run_ubuntu_upgrade_phase',

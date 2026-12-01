@@ -12999,6 +12999,17 @@ acfs_checkpoint_jq_ready() {
         [[ "$result" == ready ]]
 }
 
+# A minimal Ubuntu image may have neither jq nor sudo. Print a command
+# usable from the same root shell even when informational logging is quiet.
+acfs_print_checkpoint_jq_recovery() {
+    printf '%s\n' 'Run the following command as root, then retry the installer.' >&2
+    if [[ "${ACFS_DISTRO_FAMILY:-ubuntu}" == arch ]]; then
+        printf '  %s\n' 'pacman -S jq' >&2
+    else
+        printf '  %s\n' 'apt-get update && apt-get install --reinstall jq' >&2
+    fi
+}
+
 acfs_install_checkpoint_jq() {
     local manager="" sudo_bin=""
     local -a runner=()
@@ -13012,11 +13023,22 @@ acfs_install_checkpoint_jq() {
     log_info "Installing jq to validate and save the installation checkpoint."
     if [[ "$ACFS_DISTRO_FAMILY" == arch ]]; then
         manager="$(acfs_early_system_binary_path pacman)" &&
-            "${runner[@]}" "$manager" -S --needed --noconfirm jq || return 1
+            "${runner[@]}" "$manager" -S --noconfirm jq || return 1
     else
-        manager="$(acfs_early_system_binary_path apt-get)" &&
-            "${runner[@]}" "$manager" -o DPkg::Lock::Timeout=120 -o APT::Update::Error-Mode=any update -qq &&
-            "${runner[@]}" "$manager" -o DPkg::Lock::Timeout=120 install -y --no-install-recommends jq || return 1
+        manager="$(acfs_early_system_binary_path apt-get)" || return 1
+        local -a apt=("${runner[@]}" "$manager" -o DPkg::Lock::Timeout=120)
+        # Try authenticated local archives before refreshing. Ubuntu container
+        # images can purge cached debs in an update hook even if the mirror fails.
+        local cached_output=""
+        if cached_output=$("${apt[@]}" --no-download --reinstall install -y --no-install-recommends jq 2>&1) &&
+            acfs_checkpoint_jq_ready; then
+            return 0
+        fi
+        if ! "${apt[@]}" -o APT::Update::Error-Mode=any update -qq; then
+            [[ -z "$cached_output" ]] || printf '%s\n' "$cached_output" >&2
+            return 1
+        fi
+        "${apt[@]}" --reinstall install -y --no-install-recommends jq || return 1
     fi
     acfs_checkpoint_jq_ready
 }
@@ -13034,11 +13056,7 @@ acfs_load_installation_selection() {
     if [[ -f "$state_file" && ! -L "$state_file" ]] &&
         ! acfs_checkpoint_jq_ready && ! acfs_early_system_binary_path python3 >/dev/null 2>&1; then
         log_error "Cannot inspect the saved checkpoint without a system JSON parser. Install jq and rerun the same command."
-        if [[ "${ACFS_DISTRO_FAMILY:-ubuntu}" == arch ]]; then
-            log_info "  sudo pacman -S --needed jq"
-        else
-            log_info "  sudo apt-get update && sudo apt-get install jq"
-        fi
+        acfs_print_checkpoint_jq_recovery
         return 1
     fi
     if [[ "$state_file" != "$TARGET_HOME/.acfs/state.json" ]] \
@@ -13441,6 +13459,7 @@ main() {
         install_confirmed=true
         if ! acfs_install_checkpoint_jq; then
             log_error "A working system jq is required. Resolve the package error, install jq, and retry; the checkpoint has been preserved."
+            acfs_print_checkpoint_jq_recovery
             return 1
         fi
     fi
