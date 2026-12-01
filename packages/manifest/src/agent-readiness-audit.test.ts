@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { chownSync, chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir, userInfo } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { manifestAgents } from "../../../apps/web/lib/generated/manifest-agents.ts";
 import {
@@ -431,6 +431,160 @@ describe("agent readiness audit", () => {
     expect(result.stdout).not.toContain(fixture.secret);
   });
 
+  test("audits the active Claude profile without using or rejecting dormant default files", () => {
+    const fixture = createCliFixture();
+    const profile = join(fixture.home, "Claude profiles", "work");
+    const credentials = join(profile, ".credentials.json");
+    const settings = join(profile, "settings.json");
+    const session = join(profile, ".claude.json");
+    const files = new Map<string, string>([
+      [credentials, JSON.stringify({ claudeAiOauth: { accessToken: fixture.secret } })],
+      [settings, JSON.stringify({ privateSetting: fixture.secret })],
+      [session, JSON.stringify({ privateSessionValue: fixture.secret })],
+      ...[".claude/.credentials.json", ".claude/settings.json", ".claude.json",
+        ".config/claude/settings.json", ".config/claude-code/settings.json",
+        ".config/claude-code/auth.json"].map((path): [string, string] =>
+        [join(fixture.home, path), `{broken-${fixture.secret}`]),
+    ]);
+    for (const [path, value] of files) writeRealFile(path, value);
+    const before = new Map([...files].map(([path, value]) => [path, { value, mtime: statSync(path).mtimeMs }]));
+    // An explicit profile remains authoritative for both absolute and
+    // caller-relative paths; spaces must not split the selector.
+    for (const selector of [profile, relative(process.cwd(), profile), "~/Claude profiles/work"]) {
+      const result = runAuditCli(fixture, ["--json", "--no-version"], { CLAUDE_CONFIG_DIR: selector });
+      expect(result.status).toBe(0);
+      const claude = parseCliJsonReport(result.stdout).tools.find((tool) => tool.id === "claude");
+      expect(claude?.auth?.status).toBe("pass");
+      expect(claude?.auth?.paths).toEqual([credentials, join(profile, "auth.json")]);
+      expect(claude?.config?.status).toBe("pass");
+      expect(claude?.config?.paths).toEqual([session, settings]);
+      expect(result.stdout).not.toContain(fixture.secret);
+    }
+    for (const [path, snapshot] of before) {
+      expect(readFileSync(path, "utf8")).toBe(snapshot.value);
+      expect(statSync(path).mtimeMs).toBe(snapshot.mtime);
+    }
+  });
+
+  for (const [name, component] of [
+    [".credentials.json", "auth"], ["auth.json", "auth"],
+    ["settings.json", "config"], [".claude.json", "config"],
+  ] as const) {
+    test(`rejects malformed active Claude ${name} despite healthy default files`, () => {
+      const fixture = createCliFixture();
+      const profile = join(fixture.home, "active Claude profile");
+      const path = join(profile, name);
+      const malformed = `{broken-${fixture.secret}`;
+      writeRealFile(join(profile, ".credentials.json"), JSON.stringify({
+        claudeAiOauth: { accessToken: fixture.secret },
+      }));
+      writeRealFile(path, malformed);
+      const result = runAuditCli(fixture, ["--json", "--no-version"], { CLAUDE_CONFIG_DIR: profile });
+      expect(result.status).toBe(1);
+      const claude = parseCliJsonReport(result.stdout).tools.find((tool) => tool.id === "claude");
+      expect(claude?.[component]?.status).toBe("fail");
+      expect(claude?.[component]?.detail).toContain("malformed JSON");
+      expect(claude?.[component]?.detail).toContain(`$HOME/active Claude profile/${name}`);
+      expect(result.stdout).not.toContain(fixture.secret);
+      expect(readFileSync(path, "utf8")).toBe(malformed);
+    });
+  }
+
+  test("missing active Claude credentials never borrow the default account's authentication", () => {
+    const fixture = createCliFixture();
+    const profile = join(fixture.home, "new Claude profile");
+    const result = runAuditCli(fixture, ["--json", "--no-version"], { CLAUDE_CONFIG_DIR: profile });
+    expect(result.status).toBe(0);
+    const claude = parseCliJsonReport(result.stdout).tools.find((tool) => tool.id === "claude");
+    expect(claude?.auth?.status).toBe("warn");
+    expect(claude?.auth?.paths).toEqual([join(profile, ".credentials.json"), join(profile, "auth.json")]);
+    expect(existsSync(profile)).toBe(false);
+    // An empty selector still means the normal account configuration.
+    const defaultRun = runAuditCli(fixture, ["--json", "--no-version"], { CLAUDE_CONFIG_DIR: "" });
+    expect(defaultRun.status).toBe(0);
+    expect(parseCliJsonReport(defaultRun.stdout).tools.find((tool) => tool.id === "claude")?.auth?.status).toBe("pass");
+  });
+
+  test("public audit wrapper resolves active Claude profiles relative to the caller's project", () => {
+    const fixture = createCliFixture();
+    const caller = join(fixture.root, "caller project");
+    const profile = join(caller, "Claude profile");
+    const credentials = join(profile, ".credentials.json");
+    const settings = join(profile, "settings.json");
+    writeRealFile(credentials, JSON.stringify({ claudeAiOauth: { accessToken: fixture.secret } }));
+    writeRealFile(settings, JSON.stringify({ privateSetting: fixture.secret }));
+    const wrapper = resolve(dirname(AUDIT_SCRIPT), "../../../scripts/agent-readiness-audit.sh");
+    const inspect = () => spawnSync("/bin/bash", [wrapper, "--json", "--no-version",
+      "--home", fixture.home, "--path", fixture.bin], {
+      encoding: "utf8", cwd: caller, timeout: 4000, killSignal: "SIGKILL",
+      env: { HOME: fixture.home, PATH: `${dirname(process.execPath)}:/usr/bin:/bin`,
+        CLAUDE_CONFIG_DIR: "Claude profile" },
+    });
+    const accepted = inspect();
+    expect(accepted.status).toBe(0);
+    const claude = parseCliJsonReport(accepted.stdout).tools.find((tool) => tool.id === "claude");
+    expect(claude?.auth?.status).toBe("pass");
+    expect(claude?.auth?.paths).toEqual([credentials, join(profile, "auth.json")]);
+    expect(claude?.config?.paths).toContain(settings);
+    const malformed = `{broken-${fixture.secret}`;
+    writeFileSync(settings, malformed);
+    const rejected = inspect();
+    expect(rejected.status).toBe(1);
+    expect(parseCliJsonReport(rejected.stdout).tools.find((tool) => tool.id === "claude")?.config?.status).toBe("fail");
+    expect(rejected.stdout).not.toContain(fixture.secret);
+    expect(readFileSync(settings, "utf8")).toBe(malformed);
+  });
+
+  test("public audit and rehearsal wrappers ignore caller Bun preloads and environment files", () => {
+    const fixture = createCliFixture();
+    const caller = join(fixture.root, "caller project");
+    const marker = join(caller, "unexpected-preload");
+    writeRealFile(join(caller, "bunfig.toml"), 'preload = ["./preload.ts"]\n');
+    writeRealFile(join(caller, "preload.ts"),
+      `import { writeFileSync } from "node:fs"; writeFileSync(${JSON.stringify(marker)}, "preloaded");\n`);
+    // A project .env must not replace the account checkpoint during audit.
+    writeRealFile(join(caller, ".env"), `ACFS_STATE_FILE=${JSON.stringify(join(caller, "missing-checkpoint.json"))}\n`);
+    const wrapper = resolve(dirname(AUDIT_SCRIPT), "../../../scripts/agent-readiness-audit.sh");
+    const invoke = (args: string[]) => spawnSync("/bin/bash", [wrapper, ...args], {
+      encoding: "utf8", cwd: caller, timeout: 4000, killSignal: "SIGKILL",
+      env: { HOME: fixture.home, PATH: `${dirname(process.execPath)}:/usr/bin:/bin` },
+    });
+    const audit = invoke(["--json", "--no-version", "--home", fixture.home, "--path", fixture.bin]);
+    expect(existsSync(marker)).toBe(false);
+    expect(audit.status).toBe(0);
+    expect(parseCliJsonReport(audit.stdout).policyError).toBeUndefined();
+    expect(parseCliJsonReport(audit.stdout).tools.find((tool) => tool.id === "claude")?.auth?.status).toBe("pass");
+    const rehearsal = invoke(["--rehearse", "--profile", "claude:work", "--json", "--output", "evidence.json"]);
+    expect(existsSync(marker)).toBe(false);
+    expect(rehearsal.status).toBe(0);
+    expect(JSON.parse(rehearsal.stdout).executed).toBe(false);
+    expect(JSON.parse(readFileSync(join(caller, "evidence.json"), "utf8")).executed).toBe(false);
+  });
+
+  test("rejects invalid active Claude profile selectors before running provider probes", () => {
+    const fs = scopedFileSystem(baseEntries(), ["agents.claude"]);
+    let calls = 0;
+    for (const selector of ["/", "private\nprofile", "private\rprofile", "private\u001bprofile", "private\0profile"]) {
+      const report = buildAgentReadinessReport({
+        home: HOME, env: { CLAUDE_CONFIG_DIR: selector }, pathEntries: [PATH], fileSystem: fs,
+        commandRunner: { run() { calls += 1; throw new Error("unexpected provider probe"); } },
+      });
+      expect(report.ok).toBe(false);
+      expect(report.tools).toEqual([]);
+      expect(report.policyError).toContain("CLAUDE_CONFIG_DIR");
+      if (selector !== "/") expect(JSON.stringify(report)).not.toContain(JSON.stringify(selector).slice(1, -1));
+    }
+    expect(calls).toBe(0);
+    // An intentionally omitted agent's unused selector cannot block the
+    // selected installation's readiness audit.
+    const omitted = buildAgentReadinessReport({
+      home: HOME, env: { CLAUDE_CONFIG_DIR: "private\nprofile" },
+      fileSystem: scopedFileSystem(baseEntries(), ["base.system"]),
+    });
+    expect(omitted.ok).toBe(true);
+    expect(omitted.tools).toEqual([]);
+  });
+
   test("refuses directories as config files without including raw filesystem errors", () => {
     const fixture = createCliFixture();
     mkdirSync(join(fixture.home, ".claude/settings.json"));
@@ -818,7 +972,7 @@ describe("agent readiness audit", () => {
     const marker = join(fixture.root, "probed");
     writeRealFile(join(fixture.home, ".local/bin/claude"), `#!/bin/sh\necho probed > "${marker}"\n`, true);
     const identity = { target_home: fixture.home, target_user: userInfo().username, mode: "safe" };
-    const env = { ACFS_STATE_FILE: checkpoint };
+    const env = { ACFS_STATE_FILE: checkpoint, CLAUDE_CONFIG_DIR: join(fixture.home, "healthy profile") };
     const selection = (ids: string[]) => ({ schema_version: 1, selected_modules: ids });
     for (const invalid of [
       "{broken", JSON.stringify({ ...identity, mode: "invalid" }),
@@ -1006,7 +1160,7 @@ describe("agent readiness audit", () => {
     const path = join(fixture.home, relativePath);
     // JSON engines can quote an offending identifier in their syntax error.
     // Keep this synthetic secret short enough to also catch truncated excerpts.
-    const secret = "CaamSecret";
+    const secret = "CaamSecret"; // ubs:ignore[js.security.hardcoded-secrets] Synthetic credential used only to test redaction.
     writeRealFile(path, secret);
 
     const result = runAuditCli(fixture, ["--json", "--no-version"], {}, 3000);

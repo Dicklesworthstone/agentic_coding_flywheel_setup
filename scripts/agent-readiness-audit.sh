@@ -17,11 +17,15 @@ if [[ -z "$BUN_BIN" ]]; then
     exit 127
 fi
 
-cd "$REPO_ROOT/packages/manifest"
+# Keep the caller's working directory: profile selectors, --home/--path and
+# rehearsal evidence paths may be relative to the project being audited.
+# Bun resolves the sources' imports from their own locations. Disable project
+# preloads and .env loading so a read-only audit cannot execute project startup
+# code or replace the selected account's checkpoint with project configuration.
 # Keep the existing audit read-only by default. Rehearsal has a separate explicit
 # selection/consent parser; --run alone never enables it on the ordinary audit.
 if [[ "${1:-}" == "--rehearse" ]]; then
     shift
-    exec "$BUN_BIN" run src/agent-profile-rehearsal.ts "$@"
+    exec "$BUN_BIN" --no-env-file --config=/dev/null run "$REPO_ROOT/packages/manifest/src/agent-profile-rehearsal.ts" "$@"
 fi
-exec "$BUN_BIN" run src/agent-readiness-audit.ts "$@"
+exec "$BUN_BIN" --no-env-file --config=/dev/null run "$REPO_ROOT/packages/manifest/src/agent-readiness-audit.ts" "$@"

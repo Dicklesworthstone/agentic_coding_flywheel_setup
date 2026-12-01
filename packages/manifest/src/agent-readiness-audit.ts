@@ -263,6 +263,7 @@ function directoryEntryKind(entry: {
 }
 
 class ForeignAuditHome extends Error {}
+class InvalidClaudeConfigDirectory extends Error {}
 
 class NodeReadinessFileSystem implements AgentReadinessFileSystem {
   loadInstallationPolicy(context: PathContext): InstallationPolicy {
@@ -504,6 +505,19 @@ function xdgDataHome(context: PathContext): string {
     : join(context.home, ".local", "share");
 }
 
+function resolveClaudeConfigDirectory(context: PathContext): string | undefined {
+  const selected = context.env.CLAUDE_CONFIG_DIR;
+  if (!selected) return undefined;
+  if (/[\u0000-\u001f\u007f]/.test(selected)) throw new InvalidClaudeConfigDirectory();
+  // Match the same-account profile handling in doctor/doctor-fix. Resolve
+  // relative selectors before any probe, and give the CLI the same directory
+  // that file inspection uses. Never interpolate a selector into shell code.
+  const path = selected === "~" ? context.home
+    : selected.startsWith("~/") ? resolve(context.home, selected.slice(2)) : resolve(selected);
+  if (dirname(path) === path) throw new InvalidClaudeConfigDirectory();
+  return path;
+}
+
 function credentialEnvPresent(env: Record<string, string | undefined>, names: string[]): string[] {
   return names.filter((name) => Boolean(env[name]?.trim()));
 }
@@ -556,19 +570,31 @@ function providerDefinitions(): ProviderDefinition[] {
       aliases: ["cc"],
       docsUrl: "https://code.claude.com/docs/en/authentication",
       authFiles: (context) => {
-        const claudeConfigDir = context.env.CLAUDE_CONFIG_DIR
-          ? resolve(context.env.CLAUDE_CONFIG_DIR)
-          : join(xdgConfigHome(context), "claude-code");
+        const profile = context.env.CLAUDE_CONFIG_DIR;
+        // An explicit profile owns both OAuth and API-key artifacts. A
+        // dormant default account must neither attest to it nor block it.
         return [
           {
             label: "Claude OAuth credentials",
-            path: join(context.home, ".claude", ".credentials.json"),
+            path: join(profile || join(context.home, ".claude"), ".credentials.json"),
             json: true,
           },
-          { label: "Claude Code auth file", path: join(claudeConfigDir, "auth.json"), json: true },
+          { label: "Claude Code auth file",
+            path: join(profile || join(xdgConfigHome(context), "claude-code"), "auth.json"), json: true },
         ];
       },
-      configFiles: (context) => [
+      configFiles: (context) => context.env.CLAUDE_CONFIG_DIR ? [
+        {
+          label: "Claude session state",
+          path: join(context.env.CLAUDE_CONFIG_DIR, ".claude.json"),
+          json: true,
+        },
+        {
+          label: "Claude user settings",
+          path: join(context.env.CLAUDE_CONFIG_DIR, "settings.json"),
+          json: true,
+        },
+      ] : [
         { label: "Claude session state", path: join(context.home, ".claude.json"), json: true },
         {
           label: "Claude user settings",
@@ -1429,16 +1455,25 @@ export function buildAgentReadinessReport(
   const env = options.env ?? process.env;
   const context = pathContext(home, env);
   const fs = options.fileSystem ?? new NodeReadinessFileSystem();
-  const runner = options.commandRunner ?? new SpawnCommandRunner({ ...env, HOME: home });
   let policy: InstallationPolicy | undefined;
   let policyError: string | undefined;
   try {
     policy = fs.loadInstallationPolicy ? fs.loadInstallationPolicy(context) : LEGACY_POLICY;
+    // Validate saved identity/scope first. Profile selection only changes
+    // Claude's artifacts and must not replace the audited ACFS checkpoint.
+    if (!policy.selectedModules || policy.selectedModules.has(READINESS_MODULES.claude)) {
+      const profile = resolveClaudeConfigDirectory(context);
+      if (profile) context.env = { ...env, CLAUDE_CONFIG_DIR: profile };
+    }
   } catch (error) {
+    policy = undefined;
     policyError = error instanceof ForeignAuditHome
       ? "Run agent-readiness as the owner of the audited home. From root, set TARGET_USER to the target account when running acfs agent-readiness."
+      : error instanceof InvalidClaudeConfigDirectory
+      ? "CLAUDE_CONFIG_DIR must resolve to a non-root directory without control characters."
       : "Cannot validate the saved installation mode, module selection or target identity. Restore a valid ACFS checkpoint and matching runtime.";
   }
+  const runner = options.commandRunner ?? new SpawnCommandRunner({ ...context.env, HOME: home });
   const tools: AgentToolReport[] = [];
   const omittedTools: AgentToolReport["id"][] = [];
   if (policy) {

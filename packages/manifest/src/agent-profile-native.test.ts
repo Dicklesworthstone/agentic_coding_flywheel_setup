@@ -211,13 +211,14 @@ test("wrapper preserves ordinary audit routing and forwards rehearsal arguments 
   const bun = join(directory, "bun");
   writeFileSync(bun, `#!${process.execPath}\nconsole.log(JSON.stringify({args:process.argv.slice(2),cwd:process.cwd()}))\n`, { mode: 0o755 });
   const env = { ...process.env, PATH: `${directory}:/usr/bin:/bin`, ACFS_AGENT_READINESS_REPO_ROOT: repo };
-  const ordinary = spawnSync("/bin/bash", [wrapper, "--no-version", "--json"], { env, encoding: "utf8" });
+  const ordinary = spawnSync("/bin/bash", [wrapper, "--no-version", "--json"], { env, encoding: "utf8", cwd: directory });
   assert.equal(ordinary.status, 0, ordinary.stderr);
-  assert.deepEqual(JSON.parse(ordinary.stdout).args, ["run", "src/agent-readiness-audit.ts", "--no-version", "--json"]);
-  const rehearsal = spawnSync("/bin/bash", [wrapper, "--rehearse", "--profile", "claude:work+1@example.com", "--native-auth"], { env, encoding: "utf8" });
+  assert.deepEqual(JSON.parse(ordinary.stdout).args, ["--no-env-file", "--config=/dev/null", "run", join(repo, "packages/manifest/src/agent-readiness-audit.ts"), "--no-version", "--json"]);
+  assert.equal(JSON.parse(ordinary.stdout).cwd, directory);
+  const rehearsal = spawnSync("/bin/bash", [wrapper, "--rehearse", "--profile", "claude:work+1@example.com", "--native-auth"], { env, encoding: "utf8", cwd: directory });
   assert.equal(rehearsal.status, 0, rehearsal.stderr);
-  assert.deepEqual(JSON.parse(rehearsal.stdout).args, ["run", "src/agent-profile-rehearsal.ts", "--profile", "claude:work+1@example.com", "--native-auth"]);
-  assert.equal(JSON.parse(rehearsal.stdout).cwd, join(repo, "packages/manifest"));
+  assert.deepEqual(JSON.parse(rehearsal.stdout).args, ["--no-env-file", "--config=/dev/null", "run", join(repo, "packages/manifest/src/agent-profile-rehearsal.ts"), "--profile", "claude:work+1@example.com", "--native-auth"]);
+  assert.equal(JSON.parse(rehearsal.stdout).cwd, directory);
 });
 
 test("native-auth execution and private export work together through the real unprivileged CLI", () => {
