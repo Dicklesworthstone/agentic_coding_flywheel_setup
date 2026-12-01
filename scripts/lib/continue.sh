@@ -284,8 +284,51 @@ is_installer_running() {
 }
 
 is_continuation_running() {
-    pgrep -f "bash.*/var/lib/acfs/continue_install.sh" &>/dev/null || \
-    pgrep -f "acfs-continue-install" &>/dev/null
+    # A journalctl reader can mention this unit for hours after it exits.
+    systemctl is-active --quiet acfs-continue-install.service 2>/dev/null ||
+        pgrep -f '^([^[:space:]]*/)?bash[[:space:]]+(-p[[:space:]]+)?/var/lib/acfs/continue_install\.sh([[:space:]]|$)' &>/dev/null
+}
+
+# install.sh locks ACFS_HOME even when ACFS_STATE_FILE points elsewhere.
+get_install_lock_file() {
+    local state_file target_home
+    state_file=$(get_install_state_file 2>/dev/null || true)
+    if [[ -n "$_CONTINUE_EXPLICIT_ACFS_HOME" ]] &&
+        [[ -z "$state_file" || "$state_file" == "$_CONTINUE_STATE_FILE" || "$state_file" == "$_CONTINUE_EXPLICIT_ACFS_HOME/state.json" ]]; then
+        printf '%s/.install.lock\n' "$_CONTINUE_EXPLICIT_ACFS_HOME"
+    elif [[ "$state_file" == */.acfs/state.json ]]; then
+        printf '%s/.install.lock\n' "${state_file%/state.json}"
+    elif [[ -z "$state_file" || "$state_file" == "$_CONTINUE_STATE_FILE" ]]; then
+        target_home=$(continue_resolve_explicit_target_home 2>/dev/null || true)
+        if [[ -n "$target_home" ]]; then
+            printf '%s/.acfs/.install.lock\n' "$target_home"
+        elif [[ -z "$state_file$_CONTINUE_STATE_FILE$_CONTINUE_EXPLICIT_TARGET_HOME_RAW$_CONTINUE_EXPLICIT_TARGET_USER_RAW" && -n "$_CONTINUE_DEFAULT_ACFS_HOME" ]]; then
+            printf '%s/.install.lock\n' "$_CONTINUE_DEFAULT_ACFS_HOME"
+        else
+            return 1
+        fi
+    else
+        return 1
+    fi
+}
+
+# Probe without creating or truncating anything. Only the conflict exit code
+# proves an exclusive owner. An inaccessible or legacy lock is unknown.
+get_install_lock_status() {
+    local file="${1:-}" result
+    if [[ -f "$file" && ! -L "$file" && -x /usr/bin/flock ]]; then
+        if /usr/bin/flock -s -n -E 75 9 2>/dev/null 9<"$file"; then
+            printf 'free\n'
+            return
+        else
+            result=$?
+            if [[ "$result" == 75 ]]; then
+                printf 'held\n'
+                return
+            fi
+        fi
+    fi
+    printf 'unknown\n'
 }
 
 home_for_user() {
@@ -755,8 +798,14 @@ get_latest_install_log() {
     local latest_log=""
 
     install_state_file=$(get_install_state_file || true)
-    if [[ -n "$install_state_file" ]]; then
+    local lock_file
+    lock_file=$(get_install_lock_file || true)
+    if [[ -n "$lock_file" ]]; then
+        install_root="${lock_file%/*}"
+    elif [[ -n "$install_state_file" ]]; then
         install_root="$(dirname "$install_state_file")"
+    fi
+    if [[ -n "$install_root" ]]; then
         latest_log=$(
             find "$install_root/logs" -maxdepth 1 -type f -name 'install-*.log' -printf '%T@ %p\n' 2>/dev/null \
                 | sort -nr \
@@ -857,7 +906,10 @@ show_status() {
 
     local is_running=false
     local status_msg=""
-    local install_status="${1:-}" pending_smoke="${2:-}" summary
+    local install_status="${1:-}" pending_smoke="${2:-}" lock_status="${3:-}" summary
+    if [[ -z "$lock_status" ]]; then
+        lock_status=$(get_install_lock_status "$(get_install_lock_file || true)")
+    fi
     if [[ -z "$install_status" ]]; then
         summary=$(get_install_recovery_summary)
         IFS=$'\t' read -r install_status pending_smoke <<< "$summary"
@@ -870,14 +922,17 @@ show_status() {
         status_msg="${_CONTINUE_YELLOW}Ubuntu upgrade in progress${_CONTINUE_NC}"
     elif [[ "$install_status" == "failed" ]]; then
         status_msg="${_CONTINUE_RED}Installation failed${_CONTINUE_NC}"
-    elif is_installer_running; then
+    elif [[ "$lock_status" == held ]] || is_installer_running; then
         is_running=true
         status_msg="${_CONTINUE_BLUE}Installation in progress${_CONTINUE_NC}"
     else
         case "$install_status" in
             running)
-                is_running=true
-                status_msg="${_CONTINUE_BLUE}Installation in progress${_CONTINUE_NC}"
+                if [[ "$lock_status" == free ]]; then
+                    status_msg="${_CONTINUE_YELLOW}Installation interrupted${_CONTINUE_NC}"
+                else
+                    status_msg="${_CONTINUE_YELLOW}Last checkpoint: Installation in progress (live activity unconfirmed)${_CONTINUE_NC}"
+                fi
                 ;;
             partial)
                 status_msg="${_CONTINUE_YELLOW}Installation incomplete${_CONTINUE_NC}"
@@ -899,15 +954,14 @@ show_status() {
         printf '  Pending post-install checks: %s\n' "$pending_smoke"
     fi
 
-    if [[ "$is_running" == "true" ]]; then
-        # Show current phase only when installation is actually active.
+    if [[ "$is_running" == "true" || "$install_status" == running ]]; then
+        # An interrupted checkpoint identifies the last phase and step.
         local phase
         phase=$(get_current_phase)
         if [[ "$phase" != "unknown" ]]; then
             echo -e "  ${_CONTINUE_BOLD}Phase:${_CONTINUE_NC}  $phase"
         fi
 
-        # Show current step only when installation is actually active.
         local step
         step=$(get_current_step)
         if [[ -n "$step" ]]; then
@@ -947,7 +1001,8 @@ show_status() {
 # Live Log Viewing
 # ============================================================
 
-show_live_log() {
+show_live_log() (
+    local lock_file="${1:-}" watcher
     local log_file
     local log_root_hint=""
     log_file=$(get_active_log) || {
@@ -962,14 +1017,22 @@ show_live_log() {
     echo ""
     echo "────────────────────────────────────────────────────────────────"
 
-    # Use tail -f to show live output
-    # Show last 20 lines first, then follow
-    tail -n 20 -f "$log_file" 2>/dev/null || {
+    # GNU tail drains the last writes and exits once the watcher exits.
+    # Stop the watcher as well when the user detaches before completion.
+    (
+        while [[ "$(get_install_lock_status "$lock_file")" == held ]] ||
+            is_upgrade_service_running || is_installer_running; do
+            sleep 1
+        done
+    ) &
+    watcher=$!
+    trap 'kill "$watcher" 2>/dev/null || true; wait "$watcher" 2>/dev/null || true' EXIT
+    tail --pid="$watcher" -n 20 -f -- "$log_file" 2>/dev/null || {
         echo -e "${_CONTINUE_RED}Unable to read log file${_CONTINUE_NC}"
         echo -e "${_CONTINUE_DIM}You may need to run with sudo: sudo acfs continue${_CONTINUE_NC}"
         return 1
     }
-}
+)
 
 # ============================================================
 # Help
@@ -1022,13 +1085,16 @@ main() {
         esac
     done
 
-    local summary status pending_smoke
+    local summary status pending_smoke lock_file lock_status
     summary=$(get_install_recovery_summary)
     IFS=$'\t' read -r status pending_smoke <<< "$summary"
-    if show_status "$status" "$pending_smoke"; then
+    lock_file=$(get_install_lock_file || true)
+    lock_status=$(get_install_lock_status "$lock_file")
+    if show_status "$status" "$pending_smoke" "$lock_status"; then
         # Installation is running
         if ! $status_only; then
-            show_live_log
+            show_live_log "$lock_file" || return 1
+            main --status
         fi
     else
         # Installation is not running - check if it was completed
@@ -1041,7 +1107,7 @@ main() {
             echo "  1. Log out and back in (or run: source ~/.zshrc)"
             echo "  2. Run: onboard"
             echo "  3. Start coding with: cc, cod, or agy"
-        elif [[ "$status" == "failed" || "$status" == "partial" ]]; then
+        elif [[ "$status" == "failed" || "$status" == "partial" || "$status" == "running" ]]; then
             local failed_phase failed_step resume_hint
             resume_hint=$(get_resume_hint)
 
@@ -1053,7 +1119,10 @@ main() {
                 [[ -z "$failed_step" ]] || echo "Failed step:  $failed_step"
             fi
             echo ""
-            if [[ "$pending_smoke" == invalid ]]; then
+            if [[ "$status" == running && "$lock_status" == unknown ]]; then
+                echo "Confirm the original installer has stopped before resuming from this checkpoint."
+                [[ -z "$resume_hint" ]] || printf '  %s\n' "$resume_hint"
+            elif [[ "$pending_smoke" == invalid ]]; then
                 echo "Review the installation checkpoint and logs before choosing which modules to retry."
             elif [[ -n "$pending_smoke" ]]; then
                 echo "Resume with the original installer source, target and mode, using --resume."

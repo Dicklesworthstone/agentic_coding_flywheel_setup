@@ -231,6 +231,57 @@ class InstallerTerminalTests(unittest.TestCase):
         self.assertEqual(holder.stdout.readline(), b"locked\n")
         return holder
 
+    def prepare_continue(self):
+        state = self.root / "state.json"
+        state.write_text(json.dumps({"current_phase": "agents", "current_step": "install Codex"}))
+        logs = self.root / "logs"
+        logs.mkdir()
+        log = logs / "install-current.log"
+        log.write_text("initial installer output\n")
+        lock = self.root / ".install.lock"
+        lock.write_text("lock evidence\n")
+        command = "\n".join([
+            f"export ACFS_HOME={shlex.quote(str(self.root))}",
+            f"export ACFS_STATE_FILE={shlex.quote(str(state))}",
+            f'source {shlex.quote(str(ROOT / "scripts/lib/continue.sh"))}',
+            "is_upgrade_service_running() { return 1; }",
+            "is_installer_running() { return 1; }",
+            "main",
+        ])
+        return state, log, lock, command
+
+    def test_continue_after_crash_offers_resume_without_following_dead_log(self):
+        _, _, lock, command = self.prepare_continue()
+        holder = self.hold_install_lock(lock)
+        holder.kill()
+        holder.wait(timeout=5)
+        self.start(command)
+        status, output = self.finish(timeout=15)
+        self.assertEqual(status, 0, output)
+        self.assertIn("Installation interrupted", output)
+        self.assertIn("agents", output)
+        self.assertIn("--resume", output)
+        self.assertNotIn("Showing live output", output)
+        self.assertEqual(lock.read_text(), "lock evidence\n")
+
+    def test_continue_drains_live_log_then_reports_terminal_checkpoint(self):
+        state, log, lock, command = self.prepare_continue()
+        holder = self.hold_install_lock(lock)
+        self.start(command)
+        deadline = time.monotonic() + 15
+        while b"initial installer output" not in self.output and time.monotonic() < deadline:
+            self.drain()
+        self.assertIn(b"initial installer output", self.output)
+        with log.open("a") as stream:
+            stream.write("last installer output\n")
+        state.write_text(json.dumps({"completed_phases": ["finalize"]}))
+        holder.terminate()
+        holder.wait(timeout=5)
+        status, output = self.finish(timeout=15)
+        self.assertEqual(status, 0, output)
+        self.assertIn("last installer output", output)
+        self.assertIn("Installation completed successfully!", output)
+
     def test_attach_finishes_after_interrupted_installer_releases_lock(self):
         lock_path = self.root / "install.lock"
         lock_path.write_text("lock evidence\n")

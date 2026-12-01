@@ -13217,7 +13217,9 @@ main() {
                 log_error "flock is required to serialize installations. Install util-linux and retry."
                 exit 1
             fi
-            if ! flock -n "$_acfs_lock_fd"; then
+            # A read-only status probe can briefly hold a shared lock.
+            # Give it time to exit before declaring another installer active.
+            if ! flock -w 1 "$_acfs_lock_fd"; then
                 # A second invocation only watches the lock holder. Its EXIT
                 # trap must never update that installation's checkpoint.
                 if acfs_attach_to_running_install "$_acfs_lock_file" "$_acfs_lock_dir/logs"; then
