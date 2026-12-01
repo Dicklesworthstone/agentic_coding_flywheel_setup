@@ -675,51 +675,61 @@ acfs() {
   esac
 }
 
-# --- Agent aliases (permissions follow the saved installation mode) ---
-# Read on each launch so an existing tmux pane observes a later mode change.
+# --- Agent aliases (saved module selection and installation mode) ---
+# Read on each launch so an existing tmux pane observes later policy changes.
 # An ambient MODE from an older installer must never override saved policy.
 _acfs_agent_installation_mode() {
-  local default_state="${HOME%/}/.acfs/state.json"
-  local acfs_home="${ACFS_HOME:-${HOME%/}/.acfs}"
+  local provider_module="${1:-}" home_dir="${HOME%/}"
+  local acfs_home="${ACFS_HOME:-$home_dir/.acfs}"
   local state_file="${ACFS_STATE_FILE:-}"
   local state_lib="$acfs_home/scripts/lib/state.sh"
-  local install_mode="" current_user=""
+  local install_mode="" policy_rc=0
   # Use the same account/runtime/system checkpoint precedence as new projects
   # and swarm panes. Run the Bash library in an isolated process so it neither
   # mutates this Zsh session nor loads installer progress hooks or BASH_ENV.
-  if ! state_file="$(/usr/bin/env -i HOME="$HOME" PATH=/usr/sbin:/usr/bin:/sbin:/bin \
+  install_mode="$(/usr/bin/env -i HOME="$home_dir" PATH=/usr/sbin:/usr/bin:/sbin:/bin \
       ACFS_HOME="$acfs_home" ACFS_SYSTEM_STATE_FILE="${ACFS_SYSTEM_STATE_FILE:-/var/lib/acfs/state.json}" \
       /bin/bash --noprofile --norc -p -c \
-      'source "$1" --selection-only >/dev/null && state_get_launch_file "$2" "$3"' \
-      acfs-agent-policy "$state_lib" "$HOME" "$state_file" 2>/dev/null)"; then
-    printf 'ACFS: cannot resolve the installation checkpoint; using safe agent permissions.\n' >&2
-    printf 'safe\n'
-    return 0
+      '[[ "$2" == /* && "$2" != / && "$2" != *[[:cntrl:]]* ]] || exit 1
+       case "$4" in agents.claude|agents.codex) ;; *) exit 1 ;; esac
+       source "$1" --selection-only >/dev/null || exit 1
+       state_file="$(state_get_launch_file "$2" "$3")" || exit 1
+       default_state="$2/.acfs/state.json"
+       if [[ "$state_file" == "$default_state" && ! -e "$state_file" && ! -L "$state_file" ]]; then
+         printf "vibe\n"
+         exit 0
+       fi
+       current_user="$(/usr/bin/id -un)" || exit 1
+       if [[ "$state_file" == "$default_state" ]]; then
+         state_load_module_selection "$state_file" "$2" "$current_user" allow-legacy-identity || exit 1
+       else
+         state_load_module_selection "$state_file" "$2" "$current_user" || exit 1
+       fi
+       state_validate_module_selection_catalog_file "$5" || exit 1
+       state_module_is_selected "$4" || {
+         selection_rc=$?
+         [[ "$selection_rc" != 1 ]] || exit 3
+         exit 1
+       }
+       case "$ACFS_STATE_INSTALL_MODE" in safe|vibe) ;; *) exit 1 ;; esac
+       printf "%s\n" "$ACFS_STATE_INSTALL_MODE"' \
+      acfs-agent-policy "$state_lib" "$home_dir" "$state_file" "$provider_module" \
+      "$acfs_home/scripts/generated/manifest_index.sh" 2>/dev/null)" || policy_rc=$?
+  if (( policy_rc == 3 )); then
+    printf 'ACFS: %s is outside the saved module selection; refusing agent launch.\n' "$provider_module" >&2
+    return 1
+  elif (( policy_rc != 0 )) || [[ "$install_mode" != safe && "$install_mode" != vibe ]]; then
+    printf 'ACFS: cannot validate the saved installation policy; refusing agent launch. Restore a valid checkpoint and ACFS runtime.\n' >&2
+    return 1
   fi
-  if [[ "$state_file" == "$default_state" && ! -e "$state_file" && ! -L "$state_file" ]]; then
-    printf 'vibe\n'  # Legacy installations predate the checkpoint.
-    return 0
-  fi
-  if [[ "$state_file" == /* && -f "$state_file" && ! -L "$state_file" && -r "$state_file" ]] \
-      && command -v jq >/dev/null 2>&1 \
-      && current_user="$(/usr/bin/id -un 2>/dev/null)" \
-      && install_mode="$(command jq -er --arg home "$HOME" --arg user "$current_user" \
-          --arg file "$state_file" --arg default "$default_state" '
-          if type != "object" then error("invalid checkpoint")
-          elif (has("target_home") or $file != $default) and .target_home != $home then error("wrong home")
-          elif (has("target_user") or $file != $default) and .target_user != $user then error("wrong user")
-          elif .mode == "safe" or .mode == "vibe" then .mode
-          else error("invalid installation mode") end' -- "$state_file" 2>/dev/null)"; then
-    printf '%s\n' "$install_mode"
-    return 0
-  fi
-  printf 'ACFS: cannot validate %s; using safe agent permissions.\n' "$state_file" >&2
-  printf 'safe\n'
+  printf '%s\n' "$install_mode"
 }
 
 _acfs_launch_claude() {
+  local install_mode=""
   local -a permission_args=()
-  [[ "$(_acfs_agent_installation_mode)" != vibe ]] || permission_args=(--dangerously-skip-permissions)
+  install_mode="$(_acfs_agent_installation_mode agents.claude)" || return $?
+  [[ "$install_mode" != vibe ]] || permission_args=(--dangerously-skip-permissions)
   NODE_OPTIONS="--max-old-space-size=32768" "$HOME/.local/bin/claude" "${permission_args[@]}" "$@"
 }
 alias cc='_acfs_launch_claude'
@@ -727,8 +737,10 @@ alias cc='_acfs_launch_claude'
 # ~/.codex/config.toml from its own model picker, so a bare alias silently
 # drifts to whatever effort was last selected. Flags beat config.toml.
 _acfs_launch_codex() {
+  local install_mode=""
   local -a permission_args=()
-  [[ "$(_acfs_agent_installation_mode)" != vibe ]] || permission_args=(--dangerously-bypass-approvals-and-sandbox)
+  install_mode="$(_acfs_agent_installation_mode agents.codex)" || return $?
+  [[ "$install_mode" != vibe ]] || permission_args=(--dangerously-bypass-approvals-and-sandbox)
   command codex "${permission_args[@]}" --search -m gpt-6.2-sol -c model_reasoning_effort=xhigh -c model_reasoning_summary_format=experimental "$@"
 }
 alias cod='_acfs_launch_codex'

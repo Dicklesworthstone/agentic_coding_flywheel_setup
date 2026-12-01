@@ -229,7 +229,7 @@ class AgentAliasModeTests(unittest.TestCase):
 
     def invoke(self, state=None, *, custom=False, commands=None, env=None, jq=True,
                status=0, system_state=None, runtime=False, runtime_state=None,
-               state_helper=True):
+               state_helper=True, catalog=True):
         if ZSH is None:
             raise RuntimeError("zsh is required for agent alias regressions")
         root = Path(tempfile.mkdtemp(prefix="acfs-alias-mode-"))
@@ -260,6 +260,13 @@ class AgentAliasModeTests(unittest.TestCase):
             library = runtime_home / "scripts/lib/state.sh"
             library.parent.mkdir(parents=True)
             shutil.copy2(ROOT / "scripts/lib/state.sh", library)
+        if catalog is not False:
+            catalog_file = runtime_home / "scripts/generated/manifest_index.sh"
+            catalog_file.parent.mkdir(parents=True)
+            if catalog is True:
+                shutil.copy2(ROOT / "scripts/generated/manifest_index.sh", catalog_file)
+            else:
+                catalog_file.write_text(catalog)
         for provider in ("claude", "codex"):
             executable = home / ".local/bin" / provider
             executable.write_text('''#!/usr/bin/python3
@@ -285,6 +292,13 @@ raise SystemExit(int(os.environ.get("ACFS_AGENT_EXIT", "0")))
                               timeout=15)
         self.assertEqual(proc.returncode, status, f"{root}\n{proc.stdout}\n{proc.stderr}")
         return [json.loads(line) for line in proc.stdout.splitlines()], proc.stderr
+
+    @staticmethod
+    def scoped_state(*modules, mode="vibe"):
+        return {"mode": mode, "module_selection": {
+            "schema_version": 1, "selected_modules": list(modules),
+            "requested_modules": list(modules),
+        }}
 
     def assert_modes(self, records, modes):
         self.assertEqual(len(records), len(modes))
@@ -348,14 +362,14 @@ raise SystemExit(int(os.environ.get("ACFS_AGENT_EXIT", "0")))
                       {"mode": "vibe", "target_user": "someone_else"},
                       '{"mode":"vibe"}'):
             with self.subTest(state=state):
-                records, stderr = self.invoke(system_state=state)
-                self.assert_modes(records, ["safe", "safe"])
-                self.assertIn("safe agent permissions", stderr)
+                records, stderr = self.invoke(system_state=state, status=1)
+                self.assertEqual(records, [])
+                self.assertIn("refusing agent launch", stderr)
 
     def test_present_invalid_account_policy_blocks_system_fallback(self):
-        records, stderr = self.invoke("{", system_state={"mode": "vibe"})
-        self.assert_modes(records, ["safe", "safe"])
-        self.assertIn("safe agent permissions", stderr)
+        records, stderr = self.invoke("{", system_state={"mode": "vibe"}, status=1)
+        self.assertEqual(records, [])
+        self.assertIn("refusing agent launch", stderr)
 
     def test_existing_shell_observes_system_policy_changes(self):
         commands = "cc first\ncod first\n"
@@ -367,40 +381,154 @@ raise SystemExit(int(os.environ.get("ACFS_AGENT_EXIT", "0")))
 
     def test_missing_selector_cannot_enable_bypass(self):
         records, stderr = self.invoke(state_helper=False,
-                                     system_state={"mode": "vibe"})
-        self.assert_modes(records, ["safe", "safe"])
-        self.assertIn("safe agent permissions", stderr)
+                                     system_state={"mode": "vibe"}, status=1)
+        self.assertEqual(records, [])
+        self.assertIn("refusing agent launch", stderr)
 
-    def test_invalid_present_state_keeps_confirmations(self):
+    def test_invalid_present_state_refuses_agent_launch(self):
         for state in ("{", [], {}, {"mode": "unknown"},
                       {"mode": "vibe", "target_home": "/someone/else"},
                       {"mode": "vibe", "target_user": "someone_else"}):
             with self.subTest(state=state):
-                records, stderr = self.invoke(state)
-                self.assert_modes(records, ["safe", "safe"])
-                self.assertIn("safe agent permissions", stderr)
+                records, stderr = self.invoke(state, status=1)
+                self.assertEqual(records, [])
+                self.assertIn("refusing agent launch", stderr)
 
     def test_custom_checkpoint_requires_identity_and_existence(self):
-        for state, expected in ((None, "safe"), ('{"mode":"vibe"}', "safe"),
-                                ({"mode": "vibe"}, "vibe"), ({"mode": "safe"}, "safe")):
+        for state in (None, '{"mode":"vibe"}'):
             with self.subTest(state=state):
-                records, _ = self.invoke(state, custom=True)
-                self.assert_modes(records, [expected, expected])
+                records, stderr = self.invoke(state, custom=True, status=1)
+                self.assertEqual(records, [])
+                self.assertIn("refusing agent launch", stderr)
+        for mode in ("safe", "vibe"):
+            with self.subTest(mode=mode):
+                records, _ = self.invoke({"mode": mode}, custom=True)
+                self.assert_modes(records, [mode, mode])
 
     def test_explicit_arguments_and_provider_exit_are_preserved(self):
         args = ["--model", "caller-choice", "literal $(prompt) 'quoted' text"]
         for alias in ("cc", "cod"):
             with self.subTest(alias=alias):
-                records, _ = self.invoke({"mode": "safe"},
+                records, _ = self.invoke(self.scoped_state("agents.claude", "agents.codex", mode="safe"),
                                          commands=shlex.join([alias, *args]) + "\n",
                                          env={"ACFS_AGENT_EXIT": "17"}, status=17)
                 self.assert_modes(records, ["safe"])
                 self.assertEqual(records[0]["argv"][-len(args):], args)
 
-    def test_missing_parser_does_not_enable_bypass(self):
-        records, stderr = self.invoke({"mode": "vibe"}, jq=False)
-        self.assert_modes(records, ["safe", "safe"])
-        self.assertIn("safe agent permissions", stderr)
+    def test_caller_path_does_not_control_the_policy_parser(self):
+        records, _ = self.invoke(self.scoped_state("agents.claude", "agents.codex"), jq=False)
+        self.assert_modes(records, ["vibe", "vibe"])
+        records, stderr = self.invoke(self.scoped_state(), jq=False, status=1)
+        self.assertEqual(records, [])
+        self.assertIn("refusing agent launch", stderr)
+
+    def test_scoped_safe_and_vibe_keep_saved_permissions(self):
+        for mode in ("safe", "vibe"):
+            with self.subTest(mode=mode):
+                records, _ = self.invoke(self.scoped_state("agents.claude", "agents.codex", mode=mode))
+                self.assert_modes(records, [mode, mode])
+
+    def test_saved_scope_allows_only_the_selected_installed_provider(self):
+        for selected, allowed, omitted in (("agents.claude", "cc", "cod"),
+                                            ("agents.codex", "cod", "cc")):
+            for mode in ("safe", "vibe"):
+                with self.subTest(selected=selected, mode=mode):
+                    records, stderr = self.invoke(
+                        self.scoped_state(selected, mode=mode),
+                        commands=f"{allowed} allowed\n{omitted} omitted\n", status=1)
+                    self.assert_modes(records, [mode])
+                    self.assertEqual(records[0]["provider"], selected.split(".")[1])
+                    self.assertIn("outside the saved module selection", stderr)
+
+    def test_scope_omitting_both_agents_refuses_both_installed_binaries(self):
+        for mode in ("safe", "vibe"):
+            with self.subTest(mode=mode):
+                records, stderr = self.invoke(self.scoped_state("base.system", mode=mode), status=1)
+                self.assertEqual(records, [])
+                self.assertEqual(stderr.count("outside the saved module selection"), 2)
+
+    def test_invalid_module_selection_never_launches_an_agent(self):
+        selections = [
+            None, {},
+            {"schema_version": 1, "selected_modules": []},
+            {"schema_version": 2, "selected_modules": ["agents.claude"]},
+            {"schema_version": 1, "selected_modules": ["agents.claude", "agents.claude"]},
+            {"schema_version": 1, "selected_modules": ["agents.claude", "agents.unknown"]},
+            {"schema_version": 1, "selected_modules": ["agents.claude", 1]},
+            {"schema_version": 1, "selected_modules": ["agents.claude"],
+             "requested_modules": ["agents.codex"]},
+        ]
+        for selection in selections:
+            with self.subTest(selection=selection):
+                records, stderr = self.invoke({"mode": "vibe", "module_selection": selection}, status=1)
+                self.assertEqual(records, [])
+                self.assertIn("cannot validate the saved installation policy", stderr)
+
+    def test_existing_shell_observes_scope_narrowing(self):
+        for alias, remaining in (("cc", "agents.codex"), ("cod", "agents.claude")):
+            with self.subTest(alias=alias):
+                commands = f"{alias} before\n"
+                update = f'.module_selection = {json.dumps({"schema_version": 1, "selected_modules": [remaining]})}'
+                commands += f"jq {shlex.quote(update)} \"$HOME/.acfs/state.json\" > \"$HOME/updated.json\"\n"
+                commands += "mv \"$HOME/updated.json\" \"$HOME/.acfs/state.json\"\n"
+                commands += f"{alias} after\n"
+                records, stderr = self.invoke(self.scoped_state("agents.claude", "agents.codex"),
+                                              commands=commands, status=1)
+                self.assert_modes(records, ["vibe"])
+                self.assertIn("outside the saved module selection", stderr)
+
+    def test_scoped_custom_runtime_and_system_precedence(self):
+        selected = self.scoped_state("agents.claude")
+        both = self.scoped_state("agents.claude", "agents.codex")
+        cases = [
+            {"state": selected, "custom": True, "system_state": both},
+            {"state": selected, "runtime": True, "runtime_state": both, "system_state": both},
+            {"runtime": True, "runtime_state": selected, "system_state": both},
+            {"system_state": selected},
+        ]
+        for policy in cases:
+            with self.subTest(policy=policy):
+                records, stderr = self.invoke(**policy, status=1)
+                self.assert_modes(records, ["vibe"])
+                self.assertEqual(records[0]["provider"], "claude")
+                self.assertIn("outside the saved module selection", stderr)
+
+    def test_scoped_policy_requires_a_complete_catalogue(self):
+        for catalog in (False, 'ACFS_MODULES_IN_ORDER=(\n  "agents.claude"\n'):
+            with self.subTest(catalog=catalog):
+                records, stderr = self.invoke(self.scoped_state("agents.claude"),
+                                              catalog=catalog, status=1)
+                self.assertEqual(records, [])
+                self.assertIn("cannot validate the saved installation policy", stderr)
+
+    def test_catalogue_is_read_as_data_without_running_shell_content(self):
+        catalog = 'printf "UNEXPECTED CATALOGUE EXECUTION\\n"\n'
+        catalog += 'ACFS_MODULES_IN_ORDER=(\n  "agents.claude"\n  "agents.codex"\n)\n'
+        records, _ = self.invoke(self.scoped_state("agents.claude", "agents.codex"), catalog=catalog)
+        self.assert_modes(records, ["vibe", "vibe"])
+
+    def test_legacy_policy_does_not_require_a_scoped_catalogue(self):
+        for state, mode in ((None, "vibe"), ({"mode": "safe"}, "safe")):
+            with self.subTest(state=state):
+                records, _ = self.invoke(state, catalog=False)
+                self.assert_modes(records, [mode, mode])
+
+    def test_missing_custom_runtime_checkpoint_does_not_become_legacy_vibe(self):
+        records, stderr = self.invoke(runtime=True, status=1)
+        self.assertEqual(records, [])
+        self.assertIn("refusing agent launch", stderr)
+
+    def test_linked_and_fifo_checkpoints_refuse_without_launching(self):
+        cases = [
+            ({"mode": "vibe"}, 'mv "$HOME/.acfs/state.json" "$HOME/linked.json"\n'
+             '/usr/bin/ln -s "$HOME/linked.json" "$HOME/.acfs/state.json"\n'),
+            (None, '/usr/bin/mkfifo "$HOME/.acfs/state.json"\n'),
+        ]
+        for state, prepare in cases:
+            with self.subTest(prepare=prepare):
+                records, stderr = self.invoke(state, commands=prepare + "cc\ncod\n", status=1)
+                self.assertEqual(records, [])
+                self.assertIn("refusing agent launch", stderr)
 
 
 if __name__ == "__main__":
