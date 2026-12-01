@@ -2536,6 +2536,8 @@ result
 source "$UPDATE_TEST_LIBRARY"
 runtime_target_runner="$(declare -f update_run_in_target_context)"
 runtime_shared_verifier="$(declare -f update_verify_tool_or_rollback)"
+runtime_binary_lookup="$(declare -f update_binary_path)"
+runtime_tool_lookup="$(declare -f update_tool_binary_path)"
 ''' + COMMON + self.SETUP
         result = subprocess.run(
             ["/bin/bash", "--noprofile", "--norc", "-c", prefix + (body or self.ALL_RUNTIMES)],
@@ -2562,6 +2564,42 @@ runtime_shared_verifier="$(declare -f update_verify_tool_or_rollback)"
             self.assertIn(f"command:{tool}:--version", self.events())
         self.assertEqual((self.base / "args-rust").read_text().splitlines(),
                          ["-y", "--default-toolchain", "nightly", "--no-modify-path"])
+
+    def test_scoped_repairs_ignore_external_bun_and_uv(self):
+        self.selection("lang.bun", "lang.uv")
+        marker = self.base / "external-probe"
+        for directory, tool in ((".local/bin", "bun"), (".cargo/bin", "uv")):
+            binary = self.home / directory / tool
+            binary.parent.mkdir(parents=True, exist_ok=True)
+            binary.write_text("#!/bin/sh\necho called >> \"$TEST_ROOT/external-probe\"\n")
+            binary.chmod(0o755)
+
+        def verify_manifest(expected):
+            check = r'''
+source "$REPO_ROOT/scripts/generated/manifest_index.sh"
+export PATH="$TARGET_HOME/.bun/bin:${ACFS_BIN_DIR:-$TARGET_HOME/.local/bin}:$TARGET_HOME/.cargo/bin:$PATH"
+for module in lang.bun lang.uv; do
+    if eval "${ACFS_MODULE_INSTALLED_CHECK[$module]}"; then
+        printf 'PRESENT:%s\n' "$module"
+        eval "${ACFS_MODULE_VERIFY_COMMAND[$module.0]}" || exit 8
+    fi
+done
+'''
+            output = self.shell(check)
+            self.assertEqual([line for line in output.splitlines() if line.startswith("PRESENT:")], expected)
+
+        verify_manifest([])
+        body = 'eval "$runtime_binary_lookup"; eval "$runtime_tool_lookup"; eval "$runtime_shared_verifier"\n' + self.ALL_RUNTIMES
+        self.assertIn("COUNTS=0,2,0,0", self.shell(body, TEST_FORCE="false"))
+        self.assertIn("COUNTS=0,2,0,0", self.shell(body, TEST_DRY_RUN="true"))
+        self.assertEqual(self.events(), [])
+        self.assertIn("COUNTS=0,0,2,0", self.shell(body, TEST_PAYLOAD="missing"))
+        self.assertIn("COUNTS=2,0,0,0", self.shell(body))
+        self.assertTrue((self.home / ".bun/bin/bun").is_file())
+        self.assertTrue((self.home / ".local/bin/uv").is_file())
+        self.assertIn("COUNTS=2,0,0,0", self.shell(body, TEST_FORCE="false"))
+        verify_manifest(["PRESENT:lang.bun", "PRESENT:lang.uv"])
+        self.assertFalse(marker.exists())
 
     def test_shared_verifier_preserves_fresh_rust_toolchain_readiness(self):
         self.selection("lang.rust")

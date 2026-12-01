@@ -657,7 +657,7 @@ printf 'COUNTS=%s,%s,%s\n' "$SUCCESS_COUNT" "$SKIP_COUNT" "$FAIL_COUNT"
         self.assertFalse((foreign_cargo / "cargo-install").exists())
 
     def write_native_tool(self, tool, *, directory=None, origin="native"):
-        directory = directory or self.home / ".local/bin"
+        directory = directory or self.home / (".bun/bin" if tool == "bun" else ".local/bin")
         self.owned_dir(directory)
         script = "#!/bin/bash\nset -euo pipefail\n"
         script += "fixture=" + shlex.quote(str(self.base)) + "\n"

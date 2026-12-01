@@ -3198,6 +3198,23 @@ update_binary_path() {
         primary_bin="${configured_bin:-$target_home/.local/bin}"
     fi
 
+    # A selected runtime has a manifest-owned installation location. An
+    # unrelated PATH copy cannot satisfy its repair or become the binary
+    # that a scoped update upgrades, snapshots or uses for its packages.
+    if [[ "${ACFS_STATE_SELECTION_MODE:-}" == scoped && ( "$tool" == bun || "$tool" == uv ) ]] \
+        && update_module_is_selected "lang.$tool"; then
+        local -a runtime_paths=("$target_home/.bun/bin/bun")
+        if [[ "$tool" == uv ]]; then
+            runtime_paths=("$primary_bin/uv" "$target_home/.local/bin/uv")
+        fi
+        for candidate in "${runtime_paths[@]}"; do
+            [[ -f "$candidate" && -x "$candidate" ]] || continue
+            printf '%s\n' "$candidate"
+            return 0
+        done
+        return 1
+    fi
+
     for candidate in \
         "$primary_bin/$tool" \
         "$target_home/.local/bin/$tool" \

@@ -422,6 +422,41 @@ doctor_selection_fixture() {
     doctor_load_module_selection
 }
 
+@test "Doctor checks scoped Bun and uv in their manifest locations" {
+    load_doctor_functions
+    source "$PROJECT_ROOT/scripts/lib/state.sh"
+    ACFS_STATE_SELECTION_MODE=scoped
+    ACFS_STATE_SELECTED_MODULES=(lang.bun lang.uv)
+    local home="$BATS_TEST_TMPDIR/runtime-home"
+    mkdir -p "$home/.local/bin" "$home/.bun/bin" "$home/.cargo/bin"
+    doctor_runtime_home() { printf '%s\n' "$home"; }
+    ACFS_BIN_DIR="$home/.local/bin"
+    ln -s /bin/true "$home/.local/bin/bun"
+    ln -s /bin/true "$home/.cargo/bin/uv"
+    run doctor_binary_path bun
+    assert_failure
+    run doctor_binary_path uv
+    assert_failure
+    ln -s /bin/true "$home/.bun/bin/bun"
+    ln -s /bin/true "$home/.local/bin/uv"
+    run doctor_binary_path bun
+    assert_success
+    assert_output "$home/.bun/bin/bun"
+    run doctor_binary_path uv
+    assert_success
+    assert_output "$home/.local/bin/uv"
+    ACFS_BIN_DIR="$home/tools bin"
+    mkdir -p "$ACFS_BIN_DIR"
+    ln -s /bin/true "$ACFS_BIN_DIR/uv"
+    run doctor_binary_path uv
+    assert_success
+    assert_output "$ACFS_BIN_DIR/uv"
+    ACFS_STATE_SELECTION_MODE=legacy
+    run doctor_binary_path bun
+    assert_success
+    assert_output "$home/.local/bin/bun"
+}
+
 doctor_selection_binary() {
     cat > "$DOCTOR_TEST_BIN/$1" <<'EOF'
 #!/usr/bin/env bash

@@ -2529,6 +2529,22 @@ doctor_binary_path() {
 
     primary_bin_dir="$(_acfs_doctor_validate_bin_dir_for_home "${ACFS_BIN_DIR:-}" "$runtime_home" 2>/dev/null || true)"
     [[ -n "$primary_bin_dir" ]] || primary_bin_dir="$runtime_home/.local/bin"
+    # Match the selected module's installed_check, including its target
+    # account. A runnable system binary cannot attest to a missing runtime.
+    if [[ "${ACFS_STATE_SELECTION_MODE:-}" == scoped && ( "$name" == bun || "$name" == uv ) ]] \
+        && state_module_is_selected "lang.$name"; then
+        local -a runtime_paths=("$runtime_home/.bun/bin/bun")
+        if [[ "$name" == uv ]]; then
+            runtime_paths=("$primary_bin_dir/uv" "$runtime_home/.local/bin/uv")
+        fi
+        for candidate in "${runtime_paths[@]}"; do
+            [[ -f "$candidate" && -x "$candidate" ]] || continue
+            printf '%s\n' "$candidate"
+            return 0
+        done
+        return 1
+    fi
+
     if [[ -n "${ACFS_HOME:-}" ]]; then
         candidates+=("$ACFS_HOME/bin/$name")
     fi
