@@ -1941,14 +1941,34 @@ run_smoke_test() {
         self.assertNotIn("module_selection", checkpoint)
         self.assertEqual(checkpoint["mode"], "vibe")
 
-    def test_fresh_selection_without_jq_can_reach_base_dependency_repair(self):
+    def test_fresh_selection_survives_checkpoint_parser_bootstrap(self):
+        acquire = r'''
+acfs_early_system_binary_path() {
+    case "$1" in
+        jq) [[ -f "$TEST_ROOT/acquired-jq" ]] && printf '/usr/bin/jq\n' ;;
+        apt-get) printf 'fixture_apt\n' ;;
+        *) return 1 ;;
+    esac
+}
+acfs_early_sudo_binary_path() { printf 'fixture_sudo\n'; }
+fixture_sudo() { "$@"; }
+fixture_apt() {
+    if [[ " $* " == *" install "* ]]; then
+        trace acquired_jq
+        : > "$TEST_ROOT/acquired-jq"
+        unset -f command jq
+    fi
+}
+ensure_base_deps() { trace mut:base; exit 42; }
+'''
         result, events, folder = self.run_scoped(
             ("--yes", "--only", "agents.grok", "--mode", "safe"),
             options={"TEST_MISSING_TOOLS": "true"},
             execution='mv -- "$ACFS_STATE_FILE" "$TEST_ROOT/fixture-checkpoint.json"\n'
-            + WITHOUT_JQ + '\nensure_base_deps() { trace mut:base; exit 42; }')
+            + WITHOUT_JQ + acquire)
         self.assertEqual(result.returncode, 42, result.stdout + result.stderr)
-        self.assertIn("mut:base", events)
+        self.assertLess(events.index("approved"), events.index("acquired_jq"), events)
+        self.assertLess(events.index("acquired_jq"), events.index("mut:base"), events)
         self.assertNotIn("unexpected_jq", events)
         checkpoint = json.loads((folder / "home/.acfs/state.json").read_text())
         self.assertIn("agents.grok", checkpoint["module_selection"]["selected_modules"])
@@ -1963,7 +1983,7 @@ run_smoke_test() {
                     alter="state_update '.partial_phases = [\"agents\"] | .failed_phase = \"agents\"'",
                     execution=WITHOUT_JQ)
                 self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
-                self.assertIn("Cannot validate state safely without jq", result.stderr)
+                self.assertIn("Install jq and rerun the same command", result.stderr)
                 self.assertNotIn("mut:base", events)
                 self.assertNotIn("unexpected_jq", events)
                 self.assert_unchanged(folder)
@@ -1973,7 +1993,7 @@ run_smoke_test() {
             ("--resume", "--only", "agents.grok"),
             options={"YES_MODE": "false", "TEST_MISSING_TOOLS": "true"}, execution=WITHOUT_JQ)
         self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("Cannot validate state safely without jq", result.stderr)
+        self.assertIn("Install jq and rerun the same command", result.stderr)
         self.assertNotIn("mut:base", events)
         self.assert_unchanged(folder)
 
