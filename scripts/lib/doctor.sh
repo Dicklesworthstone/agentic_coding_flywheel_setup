@@ -953,7 +953,15 @@ _acfs_doctor_reexec_as_target_if_root() {
     unset CLAUDE_CONFIG_DIR DATABASE_URL STORAGE_ROOT XDG_CONFIG_HOME XDG_DATA_HOME \
         ACFS_AGY_MODEL ACFS_AGY_EFFORT
 
-    exec "$runuser_bin" -u "$TARGET_USER" -- "$env_bin" \
+    # A root caller's API keys, account stores and launcher overrides cannot
+    # establish whether the target account is ready. Rebuild its probe context
+    # from the resolved identity and checkpoint, including on direct dispatch.
+    local -a readiness_env=()
+    if [[ "$_acfs_doctor_readiness_dispatch" == true ]]; then
+        readiness_env=(-i ACFS_READINESS_ACCOUNT_HANDOFF=1 "USER=$TARGET_USER" "LOGNAME=$TARGET_USER")
+    fi
+
+    exec "$runuser_bin" -u "$TARGET_USER" -- "$env_bin" "${readiness_env[@]}" \
         HOME="$TARGET_HOME" \
         TARGET_USER="$TARGET_USER" \
         TARGET_HOME="$TARGET_HOME" \

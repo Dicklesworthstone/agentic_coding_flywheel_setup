@@ -74,6 +74,14 @@ test("sudo context is refused without a bypass switch", async () => {
     /run_as_target_user_without_sudo/);
   assert.equal(calls.length, 0);
 });
+test("handed-off accounts may plan profiles but must run rehearsals from their own session", async () => {
+  const { deps, calls } = harness();
+  const env = { ...ENV, ACFS_READINESS_ACCOUNT_HANDOFF: "1" };
+  assert.equal((await rehearseProfiles(plan(), { env }, deps)).status, "planned");
+  await assert.rejects(rehearseProfiles(plan(), { execute: true, env }, deps),
+    /run_as_target_user_without_sudo/);
+  assert.equal(calls.length, 0);
+});
 test("profile homes, credentials and runtime hooks are not inherited", () => {
   const original = {
     PATH: ".:relative:/usr/bin::/bin", HOME: "/wrong", CAAM_HOME: "/home/test/.caam",

@@ -498,7 +498,8 @@ export async function rehearseProfiles(plan: RehearsalPlan, options: RehearsalOp
   if (!options.execute) return report;
   if ((process.platform !== "linux" && process.platform !== "darwin") || !process.getuid)
     refuse("posix_host_required");
-  if (deps.uid() === 0 || deps.euid() !== deps.uid() || options.env?.SUDO_USER || process.env.SUDO_USER)
+  if (deps.uid() === 0 || deps.euid() !== deps.uid() || options.env?.SUDO_USER || process.env.SUDO_USER
+      || options.env?.ACFS_READINESS_ACCOUNT_HANDOFF || process.env.ACFS_READINESS_ACCOUNT_HANDOFF)
     refuse("run_as_target_user_without_sudo");
   const env = rehearsalEnvironment(options.env ?? process.env, deps.home());
   const binary = deps.findCaam(env);

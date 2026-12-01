@@ -4135,6 +4135,11 @@ class PublicMaintenanceHandoffTests(unittest.TestCase):
 
     SELECTORS = ("CLAUDE_CONFIG_DIR", "DATABASE_URL", "STORAGE_ROOT",
                  "XDG_CONFIG_HOME", "XDG_DATA_HOME", "ACFS_AGY_MODEL", "ACFS_AGY_EFFORT")
+    READINESS_SELECTORS = SELECTORS + (
+        "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN", "OPENAI_API_KEY",
+        "GEMINI_API_KEY", "GOOGLE_API_KEY", "XAI_API_KEY", "GROK_DEPLOYMENT_KEY", "CODEX_HOME",
+        "ANTIGRAVITY_HOME", "GEMINI_CLI_HOME", "CAAM_HOME", "ACFS_AGENT_READINESS_REPO_ROOT",
+    )
     UPDATE_SELECTORS = UPDATE_ACCOUNT_ENV_NAMES + (
         "CARGO_HOME", "RUSTUP_HOME", "RUSTUP_TOOLCHAIN",
         "NVM_DIR", "NVM_BIN", "NVM_INC", "NVM_CD_FLAGS",
@@ -4158,12 +4163,13 @@ class PublicMaintenanceHandoffTests(unittest.TestCase):
         self.capture = self.base / "capture.py"
         self.capture.write_text(
             "import json, os, pathlib, sys\n"
-            "pathlib.Path(os.environ['TEST_ROOT'], 'captured.json').write_text(\n"
+            f"pathlib.Path({str(self.base / 'captured.json')!r}).write_text(\n"
             "    json.dumps({'env': dict(os.environ), 'args': sys.argv[1:]}))\n")
         capture_shell = "#!/bin/bash\nexec /usr/bin/python3 " + shlex.quote(str(self.capture)) + ' "$@"\n'
         # Stop at the first repair-helper load, after the actual Doctor
         # bootstrap and public wrapper have resolved the runtime context.
         (self.library / "doctor_fix.sh").write_text(capture_shell)
+        (self.acfs_home / "scripts/agent-readiness-audit.sh").write_text(capture_shell)
         self.doctor = self.library / "doctor.sh"
         self.doctor.write_text((ROOT / "scripts/lib/doctor.sh").read_text())
         (self.library / "update.sh").write_text(capture_shell)
@@ -4201,7 +4207,8 @@ exec "$env_binary" "${env_arguments[@]}" /usr/bin/python3 "$TEST_ROOT/capture.py
 
     def run_public(self, entrypoint, *, cross):
         updating = entrypoint in ("update", "global-update")
-        selector_names = self.UPDATE_SELECTORS if updating else self.SELECTORS
+        readiness = entrypoint in ("global-readiness", "direct-readiness")
+        selector_names = self.READINESS_SELECTORS if readiness else self.UPDATE_SELECTORS if updating else self.SELECTORS
         account = "handoffowner" if cross else pwd.getpwuid(os.geteuid()).pw_name
         state_file = self.acfs_home / "state.json"
         state_file.write_text(json.dumps({
@@ -4218,13 +4225,13 @@ exec "$env_binary" "${env_arguments[@]}" /usr/bin/python3 "$TEST_ROOT/capture.py
             "ACFS_RAW": "https://example.invalid/acfs", "ACFS_OFFLINE": "1",
             "NO_COLOR": "1", **selectors,
         }
-        if entrypoint in ("global", "global-update"):
+        if entrypoint in ("global", "global-update", "global-readiness"):
             script = self.wrapper
-            args = ["update" if updating else "doctor"]
+            args = ["readiness" if readiness else "update" if updating else "doctor"]
         else:
             script = self.updater if updating else self.doctor
-            args = []
-        args.extend(["--stack-only", "--yes"] if updating else ["--fix", "--yes"])
+            args = ["agent-readiness"] if readiness else []
+        args.extend(["--json", "--no-version"] if readiness else ["--stack-only", "--yes"] if updating else ["--fix", "--yes"])
         command = ["/bin/bash", str(script), *args]
         if cross:
             unshare = shutil.which("unshare")
@@ -4249,9 +4256,17 @@ exec "$@"
         (self.base / "stderr").write_text(result.stderr)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr + "\nArtifacts: " + str(self.base))
         capture = json.loads((self.base / "captured.json").read_text())
-        for name in ("ACFS_STATE_FILE", "ACFS_SYSTEM_STATE_FILE", "ACFS_HOME", "ACFS_MODE",
-                     "ACFS_REF", "ACFS_RAW", "ACFS_OFFLINE"):
+        controls = ["ACFS_STATE_FILE", "ACFS_SYSTEM_STATE_FILE", "ACFS_HOME"]
+        if not (cross and readiness):
+            controls.extend(["ACFS_MODE", "ACFS_REF", "ACFS_RAW", "ACFS_OFFLINE"])
+        for name in controls:
             self.assertEqual(capture["env"].get(name), env[name], name)
+        if cross and readiness:
+            self.assertEqual(capture["env"]["USER"], account)
+            self.assertEqual(capture["env"]["LOGNAME"], account)
+            self.assertEqual(capture["env"]["ACFS_READINESS_ACCOUNT_HANDOFF"], "1")
+            self.assertNotIn("TEST_ROOT", capture["env"])
+            self.assertIn(str(self.home / ".bun/bin"), capture["env"]["PATH"].split(":"))
         if cross:
             self.assertEqual((self.base / "transport-user").read_text(), "handoffowner\n")
             self.assertEqual(capture["env"]["HOME"], str(self.home))
@@ -4263,6 +4278,16 @@ exec "$@"
             self.assertFalse((self.base / "transport-user").exists())
             for name, value in selectors.items():
                 self.assertEqual(capture["env"].get(name), value, name)
+
+    def test_readiness_handoffs_only_use_target_account_credentials(self):
+        for entrypoint in ("global-readiness", "direct-readiness"):
+            with self.subTest(entrypoint=entrypoint):
+                self.run_public(entrypoint, cross=True)
+
+    def test_readiness_keeps_same_account_profiles_and_credentials(self):
+        for entrypoint in ("global-readiness", "direct-readiness"):
+            with self.subTest(entrypoint=entrypoint):
+                self.run_public(entrypoint, cross=False)
 
     def test_global_wrapper_clears_foreign_repair_selectors(self):
         self.run_public("global", cross=True)

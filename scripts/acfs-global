@@ -1135,6 +1135,17 @@ main() {
 
         validate_target_user_or_die "$user"
 
+        case "$requested_command" in
+            agent-readiness|agent_readiness|readiness)
+                # Resolve the owner before clearing the invoking account's
+                # environment. Credentials and provider homes are account-local.
+                sanitized_target_home="$(resolve_home_for_user "$user")" || return 1
+                sanitized_target_home="$(sanitize_abs_nonroot_path "$sanitized_target_home")" || return 1
+                env_args=(-i ACFS_READINESS_ACCOUNT_HANDOFF=1 "USER=$user" "LOGNAME=$user" "TARGET_USER=$user"
+                    "PATH=$sanitized_target_home/.local/bin:$sanitized_target_home/.bun/bin:$sanitized_target_home/.cargo/bin:/usr/local/bin:/usr/bin:/bin")
+                ;;
+        esac
+
         if [[ -n "$sanitized_target_home" ]]; then
             if [[ -z "${_acfs_explicit_state_file:-}" && -n "$sanitized_state_file" ]] && ! state_file_matches_target_home "$sanitized_state_file" "$sanitized_target_home"; then
                 sanitized_state_file=""
