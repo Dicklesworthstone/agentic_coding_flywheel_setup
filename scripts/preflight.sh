@@ -1179,17 +1179,21 @@ check_shell() {
 }
 
 check_sudo() {
-    local sudo_bin=""
-    sudo_bin="$(preflight_system_binary_path sudo 2>/dev/null || true)"
-    if [[ -z "$sudo_bin" ]]; then
-        fail "sudo not installed" "sudo is required for system package installation"
+    # Minimal images may ship without sudo. Root can install base.system,
+    # which provisions sudo and visudo for the eventual target account.
+    if (( EUID == 0 )); then
+        pass "Privileges: Running as root"
         return
     fi
 
-    # Check if user can sudo
-    if [[ "$EUID" -eq 0 ]]; then
-        pass "Privileges: Running as root"
-    elif "$sudo_bin" -n true 2>/dev/null; then
+    local sudo_bin=""
+    sudo_bin="$(preflight_system_binary_path sudo 2>/dev/null || true)"
+    if [[ -z "$sudo_bin" ]]; then
+        fail "sudo not installed" "Run ACFS as root or ask an administrator to install sudo and grant your account access"
+        return
+    fi
+
+    if "$sudo_bin" -n true 2>/dev/null; then
         pass "Privileges: Passwordless sudo available"
     else
         # Without passwordless sudo the rights cannot be probed non-interactively;

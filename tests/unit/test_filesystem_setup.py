@@ -237,6 +237,22 @@ install_asset() {
         self.assertEqual(self.instructions.read_bytes(), self.template.read_bytes())
         self.verify()
 
+    def test_preflight_handles_missing_sudo_before_base_packages(self):
+        # Exercise the actual effective UID. Also run this case in a root
+        # namespace to cover the fresh-image side of the privilege boundary.
+        preflight = ROOT / "scripts/preflight.sh"
+        program = function("check_sudo", preflight) + r'''
+preflight_system_binary_path() { return 1; }
+pass() { printf 'pass: %s\n' "$1"; }
+fail() { printf 'fail: %s\n' "$1"; }
+check_sudo
+'''
+        result = self.invoke(program)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        expected = ("pass: Privileges: Running as root" if os.geteuid() == 0
+                    else "fail: sudo not installed")
+        self.assertEqual(result.stdout.strip(), expected)
+
     def test_base_packages_provide_python_and_sudo_before_workspace_publication(self):
         # The package manager exposes Python and visudo only when the selected
         # path requests their packages. The real account-policy writer must
