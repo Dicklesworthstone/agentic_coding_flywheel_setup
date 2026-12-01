@@ -140,7 +140,7 @@ run_check "onboard_noninteractive_menu" "zsh -ic 'out=\$(mktemp); if timeout 5s 
 run_check "ntm" "zsh -ic 'ntm --help >/dev/null'" || failed_checks=$((failed_checks + 1))
 run_check "gh" "zsh -ic 'gh --version >/dev/null'" || failed_checks=$((failed_checks + 1))
 run_check "jq" "zsh -ic 'jq --version >/dev/null'" || failed_checks=$((failed_checks + 1))
-run_check "sg" "zsh -ic 'sg --version >/dev/null'" || failed_checks=$((failed_checks + 1))
+run_check "ast-grep" "zsh -ic 'ast-grep --version >/dev/null'" || failed_checks=$((failed_checks + 1))
 run_check "codex" "zsh -ic 'codex --version >/dev/null'" || failed_checks=$((failed_checks + 1))
 # Gemini CLI retired 2026-06-18; its successor is Antigravity (agy), with the
 # legacy gmi alias routing to the locked agy launcher.

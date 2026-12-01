@@ -823,13 +823,13 @@ INSTALL_TOOLS_AST_GREP
 
     # Verify
     if [[ "${DRY_RUN:-false}" = "true" ]]; then
-        log_info "dry-run: verify: sg --version (target_user)"
+        log_info "dry-run: verify: ast-grep --version (target_user)"
     else
         if ! acfs_run_verification_heredoc target_user <<'INSTALL_TOOLS_AST_GREP'
-sg --version
+ast-grep --version
 INSTALL_TOOLS_AST_GREP
         then
-            log_error "tools.ast_grep: verify failed: sg --version"
+            log_error "tools.ast_grep: verify failed: ast-grep --version"
             return 1
         fi
     fi

@@ -1615,7 +1615,7 @@ The [Command Reference](https://agent-flywheel.com/learn/commands) documents eve
 | Category | Commands |
 |----------|----------|
 | **Agents** | `cc`, `cod`, `agy` |
-| **Search** | `rg`, `fd`, `sg`, `fzf` |
+| **Search** | `rg`, `fd`, `ast-grep`, `fzf` |
 | **Git** | `lg`, `gh`, `git-lfs` |
 | **System** | `z`, `bat`, `lsd`, `atuin`, `tmux` |
 | **Stack** | `ntm`, `am`, `br`, `bv`, `cass`, `cm`, `ubs`, `dcg`, `ru`, `rch`, `slb`, `caam` |
@@ -1834,7 +1834,7 @@ ACFS installs a comprehensive suite of **30+ tools** organized into categories:
 |------|---------|-------------|
 | **tmux** | `tmux` | Terminal multiplexer |
 | **ripgrep** | `rg` | Fast recursive grep |
-| **ast-grep** | `sg` | Structural code search |
+| **ast-grep** | `ast-grep` | Structural code search |
 | **lazygit** | `lg` (aliased) | Git TUI |
 | **GitHub CLI** | `gh` | GitHub auth, issues, PRs |
 | **Git LFS** | `git-lfs` | Large file support for Git |

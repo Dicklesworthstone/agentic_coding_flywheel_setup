@@ -6,7 +6,7 @@
 # ============================================================
 # Data-only manifest index. Safe to source.
 
-ACFS_MANIFEST_SHA256="ca1d18e71b2b5b0e0a9ed8731b6f8252f399a24fd22d84538294542d6a8a4e59"
+ACFS_MANIFEST_SHA256="b1be6c91039b8ff78a5481e988e0772b38e876d58052cee3f01da24870568c36"
 
 ACFS_MODULES_IN_ORDER=(
   "base.system"
@@ -121,7 +121,7 @@ ACFS_STATUS_COMMANDS=(
   "lang.nvm|all|"
   "tools.atuin|all|atuin"
   "tools.zoxide|all|zoxide"
-  "tools.ast_grep|all|sg"
+  "tools.ast_grep|all|ast-grep"
   "agents.claude|all|claude"
   "agents.codex|all|codex"
   "agents.gemini|all|gemini"
@@ -828,7 +828,7 @@ grep -qE '\''^ClientAliveInterval[[:space:]]+[1-9]'\'' /etc/ssh/sshd_config 2>/d
   ['lang.nvm']='test -d ~/.nvm && ls ~/.nvm/versions/node/ 2>/dev/null | grep -q .'
   ['tools.atuin']='test -x ~/.atuin/bin/atuin && test -x "${ACFS_BIN_DIR:-$HOME/.local/bin}/atuin" && grep -Fq "agent hook integration disabled by ACFS" "${ACFS_BIN_DIR:-$HOME/.local/bin}/atuin"'
   ['tools.zoxide']='command -v zoxide'
-  ['tools.ast_grep']='command -v sg'
+  ['tools.ast_grep']='command -v ast-grep'
   ['agents.claude']='test -x "${ACFS_BIN_DIR:-$HOME/.local/bin}/claude" || test -x "$HOME/.local/bin/claude"'
   ['agents.codex']='test -x "${ACFS_BIN_DIR:-$HOME/.local/bin}/codex" || test -x "$HOME/.local/bin/codex"'
   ['agents.gemini']='test -x "${ACFS_BIN_DIR:-$HOME/.local/bin}/gemini" || test -x "$HOME/.local/bin/gemini"'
@@ -1463,7 +1463,7 @@ user_login_shell_configured'
 node --version'
   ['tools.atuin.0']='~/.atuin/bin/atuin --version'
   ['tools.zoxide.0']='command -v zoxide'
-  ['tools.ast_grep.0']='sg --version'
+  ['tools.ast_grep.0']='ast-grep --version'
   ['agents.claude.0']='target_bin="${ACFS_BIN_DIR:-$HOME/.local/bin}"
 "$target_bin/claude" --version || "$target_bin/claude" --help'
   ['agents.codex.0']='target_bin="${ACFS_BIN_DIR:-$HOME/.local/bin}"

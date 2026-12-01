@@ -2008,7 +2008,7 @@ printf 'COUNTS:%s:%s\n' "$SUCCESS_COUNT" "$FAIL_COUNT"
             "update_rust\nupdate_cargo_tools\nupdate_uv\nupdate_go\nupdate_shell\n",
             TEST_FORCE="true",
             TEST_PRESENT="claude,codex,agy-real,omp,opencode,grok,bun,uv,rustup,cargo,"
-                         "go,sg,lsd,dust,tldr,wrangler,vercel,supabase,gh,gcloud,atuin,zoxide",
+                         "go,ast-grep,lsd,dust,tldr,wrangler,vercel,supabase,gh,gcloud,atuin,zoxide",
         )
         self.assertEqual(self.events(), [])
         self.assertTrue((self.acfs / "bin/acfs-update").is_file())
@@ -2061,9 +2061,9 @@ printf 'COUNTS:%s:%s\n' "$SUCCESS_COUNT" "$FAIL_COUNT"
             for package in ("lsd", "du-dust", "tealdeer")
         ])
 
-    def test_missing_selected_cargo_tool_is_not_provisioned_without_force(self):
+    def test_unrelated_sg_does_not_trigger_ast_grep_install_without_force(self):
         self.selection("tools.ast_grep", "cli.modern")
-        self.shell("update_cargo_tools\n", TEST_PRESENT="cargo")
+        self.shell("update_cargo_tools\n", TEST_PRESENT="cargo,sg")
         self.assertEqual(self.events(), [])
 
     def test_force_cargo_repair_dry_run_does_not_execute_installs(self):

@@ -1269,6 +1269,28 @@ EOF
     assert_failure
 }
 
+@test "tools.ast_grep: an unrelated sg binary cannot satisfy the presence or version check" {
+    source "$PROJECT_ROOT/scripts/generated/manifest_index.sh"
+    local bin="$BATS_TEST_TMPDIR/group-tools"
+    mkdir -p "$bin"
+    ln -s /bin/true "$bin/sg"
+    # Probe only these commands, regardless of the developer's installed tools.
+    acfs_run_verification_shell() {
+        [[ "$1" == target_user ]] || return 1
+        PATH="$bin" /bin/bash --noprofile --norc -c "$2"
+    }
+
+    run acfs_module_is_installed tools.ast_grep
+    assert_failure
+    run acfs_verify_module_commands tools.ast_grep
+    assert_failure
+    ln -s /bin/true "$bin/ast-grep"
+    run acfs_module_is_installed tools.ast_grep
+    assert_success
+    run acfs_verify_module_commands tools.ast_grep
+    assert_success
+}
+
 @test "acfs_should_skip_module: skips installed modules" {
     unset ACFS_MODULE_INSTALLED_CHECK ACFS_MODULE_INSTALLED_CHECK_RUN_AS
     declare -gA ACFS_MODULE_INSTALLED_CHECK=( ["mod1"]="true" )
@@ -1670,7 +1692,7 @@ assert_verification_fixture_stopped() {
     # Module selection, the generated functions and their verify shells are real.
     ln -s /bin/true "$home/.cargo/bin/cargo"
     ln -s /bin/true "$home/.bun/bin/bun"
-    ln -s "$ACFS_VERIFY_FIXTURE_ROOT/hanging-tool" "$home/.local/bin/sg"
+    ln -s "$ACFS_VERIFY_FIXTURE_ROOT/hanging-tool" "$home/.local/bin/ast-grep"
     ln -s "$ACFS_VERIFY_FIXTURE_ROOT/hanging-tool" "$home/.local/bin/vercel"
 
     local -a runner=("$ACFS_VERIFY_REAL_TIMEOUT" --kill-after=0.2s 8s "$ACFS_VERIFY_FIXTURE_ROOT/runner" generated)
@@ -1679,12 +1701,12 @@ assert_verification_fixture_stopped() {
     assert_output --partial 'Skipping tools.ast_grep (not selected)'
     DRY_RUN=true run "${runner[@]}" tools.ast_grep selected
     assert_success
-    assert_output --partial 'dry-run: verify: sg --version'
+    assert_output --partial 'dry-run: verify: ast-grep --version'
     [[ ! -e "$ACFS_VERIFY_FIXTURE_ROOT/timeouts" && ! -e "$ACFS_VERIFY_FIXTURE_ROOT/started" ]]
 
     run "${runner[@]}" tools.ast_grep selected
     assert_equal "$status" 1
-    assert_output --partial 'tools.ast_grep: verify failed: sg --version'
+    assert_output --partial 'tools.ast_grep: verify failed: ast-grep --version'
     assert_verification_fixture_stopped
 
     run "${runner[@]}" cloud.vercel selected

@@ -1352,18 +1352,18 @@ EOF
     chmod +x "$HOME/.cargo/bin/cargo"
     
     # Mock existing tools so update_cargo_tools attempts update
-    # sg needs to exist in PATH or .cargo/bin
-    touch "$HOME/.cargo/bin/sg"
-    chmod +x "$HOME/.cargo/bin/sg"
+    # ast-grep needs to exist in PATH or .cargo/bin
+    touch "$HOME/.cargo/bin/ast-grep"
+    chmod +x "$HOME/.cargo/bin/ast-grep"
     
-    # Mock get_version for sg
-    # We need sg in PATH for get_version
+    # Mock get_version for ast-grep
+    # We need ast-grep in PATH for get_version
     export PATH="$HOME/.cargo/bin:$PATH"
-    cat > "$HOME/.cargo/bin/sg" <<EOF
+    cat > "$HOME/.cargo/bin/ast-grep" <<EOF
 #!/bin/bash
 echo "0.1.0"
 EOF
-    chmod +x "$HOME/.cargo/bin/sg"
+    chmod +x "$HOME/.cargo/bin/ast-grep"
     
     # Run update
     UPDATE_RUNTIME=true

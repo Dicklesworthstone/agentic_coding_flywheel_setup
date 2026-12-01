@@ -589,7 +589,7 @@ printf 'COUNTS=%s,%s,%s\n' "$SUCCESS_COUNT" "$SKIP_COUNT" "$FAIL_COUNT"
 
     def test_missing_account_transport_never_falls_back_to_caller_for_cargo(self):
         output = self.run_update(cross=True, transport="none",
-                                 command='update_binary_exists() { [[ "$1" == sg ]]; }; update_cargo_tools')
+                                 command='update_binary_exists() { [[ "$1" == ast-grep ]]; }; update_cargo_tools')
         self.assertIn("COUNTS=0,0,1", output)
         self.assertEqual(self.events(), [])
         self.assertEqual(list(self.caller.iterdir()), [])
@@ -641,11 +641,11 @@ printf 'COUNTS=%s,%s,%s\n' "$SUCCESS_COUNT" "$SKIP_COUNT" "$FAIL_COUNT"
     def test_cargo_update_uses_target_stores_despite_caller_overrides(self):
         foreign_rust, foreign_cargo = self.caller / "foreign-rust", self.caller / "foreign-cargo"
         self.prepare_rust_homes(foreign_rust, foreign_cargo)
-        sg = self.cargo_home / "bin/sg"
-        sg.write_text("#!/bin/sh\nprintf 'ast-grep 0.0.0-fixture\\n'\n")
-        sg.chmod(0o755)
+        ast_grep = self.cargo_home / "bin/ast-grep"
+        ast_grep.write_text("#!/bin/sh\nprintf 'ast-grep 0.0.0-fixture\\n'\n")
+        ast_grep.chmod(0o755)
         output = self.run_update(cross=True, transport="runuser",
-                                 command='update_binary_exists() { [[ "$1" == sg ]]; }; update_cargo_tools',
+                                 command='update_binary_exists() { [[ "$1" == ast-grep ]]; }; update_cargo_tools',
                                  overrides={"RUSTUP_HOME": str(foreign_rust), "CARGO_HOME": str(foreign_cargo),
                                             "RUSTUP_TOOLCHAIN": "foreign-override"})
         self.assertIn("COUNTS=1,0,0", output)
@@ -738,7 +738,7 @@ esac
             "claude", "codex", "agy", "gemini", "opencode", "omp", "grok", "wrangler", "supabase", "vercel",
             "ubs", "bv", "cass", "cm", "caam", "slb", "ru", "dcg", "apr", "pt", "xf", "jfp", "ms", "br",
             "rch", "giil", "csctf", "srps", "tru", "rano", "mdwb", "s2p", "brenner", "fsfs", "sbh", "casr",
-            "dsr", "asb", "aadc", "rust_proxy", "ee", "fmd", "pi", "sg", "lsd", "dust", "tldr",
+            "dsr", "asb", "aadc", "rust_proxy", "ee", "fmd", "pi", "ast-grep", "lsd", "dust", "tldr",
         )
         special = {"bun": "bun", "uv": "uv", "atuin": "atuin", "zoxide": "zoxide",
                    "ntm": "ntm", "pcr": "claude-post-compact-reminder", "pfr": "pfr"}
@@ -1663,7 +1663,7 @@ update_atuin
         cargo_home = self.work / "custom packages"
         self.owned_dir(cargo_home)
         self.write_tools(cargo_home / "bin", "custom-cargo")
-        for tool in ("sg", "lsd", "dust", "tldr"):
+        for tool in ("ast-grep", "lsd", "dust", "tldr"):
             self.write_native_tool(tool, directory=cargo_home / "bin", origin="custom-package")
         output = self.run_update(overrides={"CARGO_HOME": "custom packages"}, command="update_cargo_tools")
         self.assert_target_events(self.events())
@@ -1671,14 +1671,14 @@ update_atuin
         self.assertEqual([e[-1] for e in self.events() if e[0] == "cargo"],
                          [f"install {name} --locked --force" for name in ("ast-grep", "lsd", "du-dust", "tealdeer")])
         self.assertEqual([e[0] for e in self.events() if e[0] != "cargo"],
-                         [name for name in ("sg", "lsd", "dust", "tldr") for _ in range(2)])
+                         [name for name in ("ast-grep", "lsd", "dust", "tldr") for _ in range(2)])
         for event in self.events():
             self.assertEqual(event[5], str(cargo_home), event)
 
     def test_cross_account_cargo_package_discovery_ignores_callers_custom_home(self):
         foreign_cargo = self.caller / "foreign-cargo"
         self.owned_dir(foreign_cargo)
-        for tool in ("sg", "lsd", "dust", "tldr"):
+        for tool in ("ast-grep", "lsd", "dust", "tldr"):
             self.write_native_tool(tool, directory=self.cargo_home / "bin", origin="target-package")
             self.write_native_tool(tool, directory=foreign_cargo / "bin", origin="foreign-package")
         output = self.run_update(cross=True, transport="runuser", command="update_cargo_tools",
@@ -2815,7 +2815,7 @@ printf 'HELD=%s:%s\n' "$HELD_COUNT" "${UPDATE_HELD_TOOLS[*]}"
         self.write_selection(["tools.ast_grep"])
         self.write_holds(["ast-grep"])
         self.write_tools(self.home / ".cargo/bin", "target-cargo")
-        self.write_native_tool("sg")
+        self.write_native_tool("ast-grep")
         output = self.run_update(command=r'''
 FORCE_MODE=true
 update_cargo_tools
@@ -2830,12 +2830,12 @@ printf 'HELD=%s:%s\n' "$HELD_COUNT" "${UPDATE_HELD_TOOLS[*]}"
     def test_legacy_cargo_hold_keeps_other_packages_updating(self):
         self.write_holds(["ast-grep", "du-dust"])
         self.write_tools(self.home / ".cargo/bin", "target-cargo")
-        for tool in ("sg", "lsd", "dust", "tldr"):
+        for tool in ("ast-grep", "lsd", "dust", "tldr"):
             self.write_native_tool(tool)
         output = self.run_update(command="update_cargo_tools")
         self.assertEqual([event[-1] for event in self.events() if event[0] == "cargo"],
                          ["install lsd --locked --force", "install tealdeer --locked --force"])
-        self.assertFalse(any(event[0] in ("sg", "dust") for event in self.events()))
+        self.assertFalse(any(event[0] in ("ast-grep", "dust") for event in self.events()))
         self.assertIn("COUNTS=2,2,0", output)
 
     def test_held_shell_components_do_not_block_unheld_plugin(self):

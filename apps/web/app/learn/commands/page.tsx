@@ -280,10 +280,10 @@ const COMMANDS: CommandEntry[] = [
     category: "search",
   },
   {
-    name: "sg",
+    name: "ast-grep",
     fullName: "ast-grep",
     description: "Structural search/replace",
-    example: "sg --help",
+    example: "ast-grep --help",
     category: "search",
   },
   {

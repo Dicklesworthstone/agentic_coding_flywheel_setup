@@ -1071,7 +1071,7 @@ update_deployed_asset_is_selected() {
 update_binary_exists() {
     local resolved=""
     case "$1" in
-        sg|lsd|dust|tldr|rust_proxy|caut) resolved="$(update_rust_binary_path "$1" 2>/dev/null || true)" ;;
+        ast-grep|lsd|dust|tldr|rust_proxy|caut) resolved="$(update_rust_binary_path "$1" 2>/dev/null || true)" ;;
         *) resolved="$(update_binary_path "$1" 2>/dev/null || true)" ;;
     esac
     [[ -n "$resolved" ]]
@@ -1470,7 +1470,7 @@ get_version() {
                 version="unknown"
             fi
             ;;
-        sg|lsd|dust|tldr|rust_proxy|caut)
+        ast-grep|lsd|dust|tldr|rust_proxy|caut)
             tool_bin="$(update_rust_binary_path "$tool" 2>/dev/null || true)"
             if [[ -n "$tool_bin" ]]; then
                 version=$(update_run_rust_in_target_context "$tool_bin" --version 2>/dev/null | awk 'NR == 1 { print }' || echo "unknown")
@@ -3380,7 +3380,7 @@ update_native_agent_and_verify() {
 # Resolve relative overrides before the target runner changes directory.
 update_rust_binary_path() {
     local tool="${1:-}" target_user="" current_user="" cargo_home=""
-    case "$tool" in rustup|rustc|cargo|sg|lsd|dust|tldr|aadc|rust_proxy|caut) ;; *) return 1 ;; esac
+    case "$tool" in rustup|rustc|cargo|ast-grep|lsd|dust|tldr|aadc|rust_proxy|caut) ;; *) return 1 ;; esac
     target_user="$(update_target_user)" || return 1
     current_user="$(update_current_user)" || return 1
     if [[ "$target_user" == "$current_user" && -n "${CARGO_HOME:-}" ]]; then
@@ -10462,8 +10462,7 @@ update_check_cargo_binary_shadow() {
     installed="${cargo_bin%/*}/$name"
     [[ -x "$installed" && ! -d "$installed" ]] || return 0
     # Only the default Cargo home is part of update_binary_path's search order;
-    # against a custom CARGO_HOME an unrelated system binary (util-linux sg)
-    # would look like a shadow.
+    # a binary outside a custom CARGO_HOME may have a different search order.
     target_home="$(update_target_home "$(update_target_user)" 2>/dev/null)" || return 0
     [[ -n "$target_home" && "${installed%/*}" == "${target_home%/}/.cargo/bin" ]] || return 0
     effective="$(update_binary_path "$name" 2>/dev/null)" || return 0
@@ -10505,7 +10504,7 @@ update_cargo_tools() {
 
     # Tools to update via cargo install
     # Format: package_name|binary_name
-    local tools=("ast-grep|sg" "lsd|lsd" "du-dust|dust" "tealdeer|tldr")
+    local tools=("ast-grep|ast-grep" "lsd|lsd" "du-dust|dust" "tealdeer|tldr")
 
     for entry in "${tools[@]}"; do
         local tool="${entry%|*}"
@@ -10534,8 +10533,6 @@ update_cargo_tools() {
              update_say "       ${DIM}%s → %s${NC}\n" "${VERSION_BEFORE[$binary_name]}" "${VERSION_AFTER[$binary_name]}"
         fi
         update_check_cargo_binary_shadow "$binary_name" "$cargo_bin"
-        # sg only launches the first ast-grep on PATH; UBS calls ast-grep.
-        [[ "$tool" != ast-grep ]] || update_check_cargo_binary_shadow ast-grep "$cargo_bin"
     done
 }
 

@@ -164,11 +164,11 @@ export const COMMANDS: CommandRef[] = [
     example: "fzf",
   },
   {
-    name: "sg",
+    name: "ast-grep",
     fullName: "ast-grep",
     description: "Structural code search and replace.",
     category: "search",
-    example: 'sg -p "foo($A)" -r "bar($A)"',
+    example: "ast-grep -p 'foo($A)' -r 'bar($A)'",
   },
   {
     name: "git",
