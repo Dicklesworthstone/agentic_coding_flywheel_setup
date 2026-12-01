@@ -384,6 +384,9 @@ init_target_context() {
     ACFS_BIN_DIR="$(services_setup_validate_bin_dir_for_home "${ACFS_BIN_DIR:-}" "$TARGET_HOME" 2>/dev/null || true)"
     export ACFS_BIN_DIR
 
+    # Validate saved intent before looking up or invoking any target-user tool.
+    services_setup_load_module_selection || return 1
+
     if [[ -n "${BUN_BIN:-}" && -x "${BUN_BIN:-}" ]]; then
         bun_bin_dir="$(services_setup_validate_bin_dir_for_home "${BUN_BIN%/*}" "$TARGET_HOME" 2>/dev/null || true)"
         [[ -n "$bun_bin_dir" ]] || BUN_BIN=""
@@ -396,6 +399,104 @@ init_target_context() {
 
 # Service status tracking
 declare -gA SERVICE_STATUS=()
+
+_SERVICES_SETUP_SELECTION_MODE=invalid
+_SERVICES_SETUP_SELECTION_FILE=""
+declare -ga _SERVICES_SETUP_SELECTED_MODULES=()
+
+# Read the same target-bound checkpoint and catalogue as doctor/update. Loading
+# the parser in a separate shell keeps its mutable installer globals out of this
+# wizard. A corrupt/custom checkpoint must never become a legacy full install.
+services_setup_load_module_selection() {
+    _SERVICES_SETUP_SELECTION_MODE=invalid
+    _SERVICES_SETUP_SELECTION_FILE=""
+    _SERVICES_SETUP_SELECTED_MODULES=()
+    local library="" catalog="" bash_bin="" parsed="" target_home=""
+    local -a records=()
+
+    services_setup_validate_target_user "${TARGET_USER:-}" || return 1
+    target_home="$(services_setup_sanitize_abs_nonroot_path "${TARGET_HOME:-}" 2>/dev/null || true)"
+    [[ -n "$target_home" && "$target_home" != *[[:cntrl:]]* ]] || {
+        log_error "Cannot resolve the services setup installation owner."
+        return 1
+    }
+    library="${ACFS_LIB_DIR:-$SCRIPT_DIR/lib}/state.sh"
+    catalog="${library%/lib/state.sh}/generated/manifest_index.sh"
+    bash_bin="$(services_setup_system_binary_path bash 2>/dev/null || true)"
+    if [[ ! -r "$library" || -z "$bash_bin" ]]; then
+        log_error "Cannot validate services setup selection; restore the complete ACFS runtime."
+        return 1
+    fi
+    if ! parsed="$(PATH=/usr/bin:/bin "$bash_bin" --noprofile --norc -p -c '
+        source "$1" --selection-only >/dev/null || exit 1
+        declare -F state_get_launch_file >/dev/null &&
+            declare -F state_load_module_selection >/dev/null &&
+            declare -F state_validate_module_selection_catalog_file >/dev/null || exit 1
+        ACFS_HOME="$5"
+        ACFS_SYSTEM_STATE_FILE="$6"
+        checkpoint="$(state_get_launch_file "$2" "$4")" || exit 1
+        if [[ "$checkpoint" == "$2/.acfs/state.json" ]]; then
+            state_load_module_selection "$checkpoint" "$2" "$3" allow-legacy-identity || exit 1
+        else
+            state_load_module_selection "$checkpoint" "$2" "$3" || exit 1
+        fi
+        state_validate_module_selection_catalog_file "$7" || exit 1
+        # Keep the historical no-checkpoint launch behavior, without turning a
+        # missing canonical file into an explicit custom policy for children.
+        [[ -e "$checkpoint" ]] || checkpoint=""
+        printf "%s\n" "$ACFS_STATE_SELECTION_MODE" "$checkpoint"
+        if [[ "$ACFS_STATE_SELECTION_MODE" == scoped ]]; then
+            printf "%s\n" "${ACFS_STATE_SELECTED_MODULES[@]}"
+        fi
+    ' _ "$library" "$target_home" "$TARGET_USER" "${ACFS_STATE_FILE:-}" \
+        "${ACFS_HOME:-}" "${ACFS_SYSTEM_STATE_FILE:-}" "$catalog")"; then
+        log_error "Saved services setup selection is invalid or belongs to another installation; no service probes or configuration changes were made."
+        return 1
+    fi
+    mapfile -t records <<< "$parsed"
+    case "${records[0]:-}" in
+        legacy|scoped) _SERVICES_SETUP_SELECTION_MODE="${records[0]}" ;;
+        *) return 1 ;;
+    esac
+    _SERVICES_SETUP_SELECTION_FILE="${records[1]:-}"
+    _SERVICES_SETUP_SELECTED_MODULES=("${records[@]:2}")
+}
+
+services_setup_service_module() {
+    case "${1:-}" in
+        claude|codex|antigravity|gemini) printf 'agents.%s\n' "$1" ;;
+        vercel|supabase|wrangler) printf 'cloud.%s\n' "$1" ;;
+        postgres) printf '%s\n' db.postgres18 ;;
+        dcg) printf '%s\n' stack.dcg ;;
+        *) return 2 ;;
+    esac
+}
+
+services_setup_service_is_selected() {
+    local wanted="" module=""
+    wanted="$(services_setup_service_module "${1:-}")" || return 2
+    case "$_SERVICES_SETUP_SELECTION_MODE" in
+        legacy) return 0 ;;
+        scoped)
+            for module in "${_SERVICES_SETUP_SELECTED_MODULES[@]}"; do
+                [[ "$module" != "$wanted" ]] || return 0
+            done
+            return 1
+            ;;
+        *) return 2 ;;
+    esac
+}
+
+# Re-read before each configuration action: a menu/status snapshot is advisory,
+# not permission to configure a module removed from the saved scope meanwhile.
+services_setup_require_selected_service() {
+    local service="${1:-}"
+    services_setup_load_module_selection || return 1
+    if ! services_setup_service_is_selected "$service"; then
+        log_error "Service '$service' is outside the saved installation selection; no configuration changes were made."
+        return 1
+    fi
+}
 
 # ============================================================
 # Helper Functions
@@ -442,6 +543,10 @@ run_as_user() {
     [[ -n "${TARGET_HOME:-}" ]] && env_cmd+=("TARGET_HOME=$TARGET_HOME" "HOME=$TARGET_HOME")
     [[ -n "${ACFS_HOME:-}" ]] && env_cmd+=("ACFS_HOME=$ACFS_HOME")
     [[ -n "$primary_bin_dir" ]] && env_cmd+=("ACFS_BIN_DIR=$primary_bin_dir")
+    # Carry the validated policy through sudo/runuser as well as same-user
+    # launches; an explicit safe checkpoint must not fall back to a vibe file.
+    [[ -z "${_SERVICES_SETUP_SELECTION_FILE:-}" ]] ||
+        env_cmd+=("ACFS_STATE_FILE=$_SERVICES_SETUP_SELECTION_FILE")
 
     command_argv=("$@")
     if [[ ${#command_argv[@]} -gt 0 ]]; then
@@ -922,11 +1027,33 @@ services_setup_credential_status_json() (
     local jq_bin="" service="" env_name="" value="" state="" source=""
     local requirement="" file_state="" required="" vault_env="" codex_home="" antigravity_home="" vercel_home="" wrangler_home="" config_home_default="" uname_bin="" i=0 unmet=0
     local -a services=(claude codex antigravity gemini vercel supabase wrangler) env_names=() candidates=() records=()
-    # Doctor passes only the services owned by this installation. The standalone
-    # credential-status command keeps its complete inventory.
+    # Doctor may further narrow this inventory. Explicit requirements never
+    # authorize reading credentials for a service outside the saved selection.
     if (( $# )); then
         services=("$@")
     fi
+    if ! services_setup_load_module_selection; then
+        printf '%s\n' '{"schema_version":1,"kind":"acfs.credential_status","status":"error","error":"module_selection_unavailable","read_only":true}'
+        return 2
+    fi
+    for required in "${SERVICES_SETUP_REQUIRED[@]}"; do
+        if ! services_setup_service_is_selected "$required"; then
+            printf '%s\n' '{"schema_version":1,"kind":"acfs.credential_status","status":"error","error":"required_service_outside_selection","read_only":true}'
+            return 2
+        fi
+    done
+    local -a selected_services=()
+    local selection_status=0
+    for service in "${services[@]}"; do
+        selection_status=0
+        services_setup_service_is_selected "$service" || selection_status=$?
+        case "$selection_status" in
+            0) selected_services+=("$service") ;;
+            1) ;;
+            *) return 2 ;;
+        esac
+    done
+    services=("${selected_services[@]}")
     jq_bin="$(services_setup_system_binary_path jq 2>/dev/null || true)"
     if [[ -z "$jq_bin" ]]; then
         printf '%s\n' '{"schema_version":1,"kind":"acfs.credential_status","status":"error","error":"jq_unavailable","read_only":true}'
@@ -1459,7 +1586,7 @@ check_dcg_status() {
         return
     fi
 
-    if ! user_command_exists claude; then
+    if ! services_setup_service_is_selected claude || ! user_command_exists claude; then
         SERVICE_STATUS[dcg]="installed"
         return
     fi
@@ -1472,20 +1599,30 @@ check_dcg_status() {
 }
 
 check_all_status() {
-    check_claude_status
-    check_codex_status
-    check_antigravity_status
-    check_gemini_status
-    check_vercel_status
-    check_supabase_status
-    check_wrangler_status
-    check_postgres_status
-    check_dcg_status
+    services_setup_load_module_selection || return 1
+    local service="" checker="" selection_status=0
+    for service in claude codex antigravity gemini vercel supabase wrangler postgres dcg; do
+        selection_status=0
+        services_setup_service_is_selected "$service" || selection_status=$?
+        case "$selection_status" in
+            0)
+                checker="check_${service}_status"
+                "$checker" || return 1
+                ;;
+            1) SERVICE_STATUS["$service"]=not_selected ;;
+            *) return 1 ;;
+        esac
+    done
     # The interactive CLI's legacy configured indicator is storage readiness,
     # never an exemption from the shared lifecycle model.
-    local metadata="" jq_bin="" service="" state=""
+    local metadata="" jq_bin="" state="" metadata_status=0
     jq_bin="$(services_setup_system_binary_path jq 2>/dev/null || true)"
-    if [[ -n "$jq_bin" ]] && metadata="$(services_setup_credential_status_json)"; then
+    if [[ -n "$jq_bin" ]]; then
+        metadata="$(services_setup_credential_status_json)" || metadata_status=$?
+        # Exit 1 is a valid inventory with unmet explicit requirements. Parser,
+        # policy and schema failures must stop the screen instead of vanishing.
+        [[ "$metadata_status" -le 1 ]] || return 1
+        printf '%s' "$metadata" | "$jq_bin" -e '.status != "error" and (.services | type == "array")' >/dev/null || return 1
         while IFS=$'\t' read -r service state; do
             case "$state" in
                 shell_configured|file_configured) [[ "${SERVICE_STATUS[$service]:-}" != installed ]] || SERVICE_STATUS[$service]=configured ;;
@@ -1505,6 +1642,7 @@ get_status_icon() {
         configured) echo "✓" ;;
         running)    echo "●" ;;
         installed)  echo "○" ;;
+        not_selected) echo "–" ;;
         *)          echo "✗" ;;
     esac
 }
@@ -1515,6 +1653,7 @@ get_status_color() {
         configured) echo "$ACFS_SUCCESS" ;;
         running)    echo "$ACFS_WARNING" ;;
         installed)  echo "$ACFS_WARNING" ;;
+        not_selected) echo "$ACFS_MUTED" ;;
         *)          echo "$ACFS_ERROR" ;;
     esac
 }
@@ -1543,6 +1682,7 @@ print_status_table() {
                 configured) action="Ready" ;;
                 running|installed) action="Needs setup" ;;
                 not_installed) action="Install first" ;;
+                not_selected) action="Outside saved selection" ;;
                 *) action="Check" ;;
             esac
             table_data+="$icon $label,$category,$status,$action\n"
@@ -1556,6 +1696,7 @@ print_status_table() {
             configured) dcg_action="Ready" ;;
             installed) dcg_action="Needs setup" ;;
             not_installed) dcg_action="Install first" ;;
+            not_selected) dcg_action="Outside saved selection" ;;
             *) dcg_action="Check" ;;
         esac
         table_data+="$dcg_icon DCG (Destructive Command Guard),Safety,$dcg_status,$dcg_action\n"
@@ -1575,6 +1716,7 @@ print_status_table() {
             case "$status" in
                 configured) printf "%b\n" "\033[32m  $icon $label: $status\033[0m" ;;
                 running|installed) printf "%b\n" "\033[33m  $icon $label: $status\033[0m" ;;
+                not_selected) printf '  %s %s: outside saved selection\n' "$icon" "$label" ;;
                 *) printf "%b\n" "\033[31m  $icon $label: $status\033[0m" ;;
             esac
         done
@@ -1585,6 +1727,7 @@ print_status_table() {
         case "$dcg_status" in
             configured) printf "%b\n" "\033[32m  $dcg_icon DCG (Destructive Command Guard): $dcg_status\033[0m" ;;
             running|installed) printf "%b\n" "\033[33m  $dcg_icon DCG (Destructive Command Guard): $dcg_status\033[0m" ;;
+            not_selected) printf '  %s DCG (Destructive Command Guard): outside saved selection\n' "$dcg_icon" ;;
             *) printf "%b\n" "\033[31m  $dcg_icon DCG (Destructive Command Guard): $dcg_status\033[0m" ;;
         esac
     fi
@@ -1596,6 +1739,7 @@ print_status_table() {
 # ============================================================
 
 setup_claude() {
+    services_setup_require_selected_service claude || return 1
     local claude_bin
     claude_bin="$(find_user_bin "claude" 2>/dev/null || true)"
 
@@ -1647,6 +1791,7 @@ Press Enter to launch Claude Code login..."
 }
 
 setup_codex() {
+    services_setup_require_selected_service codex || return 1
     local codex_bin
     codex_bin="$(find_user_bin "codex" 2>/dev/null || true)"
 
@@ -1688,7 +1833,12 @@ that flow now. If not, use the SSH tunnel fallback from the website wizard."
 }
 
 configure_dcg() {
-    cleanup_stale_dcg_hook
+    services_setup_require_selected_service dcg || return 1
+    local configure_claude=false
+    if services_setup_service_is_selected claude; then
+        configure_claude=true
+        cleanup_stale_dcg_hook
+    fi
 
     local dcg_bin
     dcg_bin="$(find_user_bin "dcg" 2>/dev/null || true)"
@@ -1722,7 +1872,7 @@ Try it:
 It also supports optional protection packs (database, Kubernetes, cloud)."
     fi
 
-    if user_command_exists claude; then
+    if [[ "$configure_claude" == true ]] && user_command_exists claude; then
         if dcg_hook_registered; then
             gum_success "DCG hook already registered with Claude Code"
         else
@@ -1738,12 +1888,15 @@ It also supports optional protection packs (database, Kubernetes, cloud)."
                 fi
             fi
         fi
-    else
+    elif [[ "$configure_claude" == true ]]; then
         gum_warn "Claude Code not detected; skipping hook registration"
         gum_detail "Install Claude Code, then run: dcg install"
+    else
+        gum_detail "Claude Code is outside the saved selection; skipping its hooks."
     fi
 
-    if user_command_exists claude && ! run_as_user "$dcg_bin" doctor &>/dev/null; then
+    if [[ "$configure_claude" == true ]] && user_command_exists claude &&
+        ! run_as_user "$dcg_bin" doctor &>/dev/null; then
         gum_warn "DCG doctor reported issues"
         if [[ "$SERVICES_SETUP_NONINTERACTIVE" == "true" ]]; then
             gum_detail "Attempting DCG repair (noninteractive)"
@@ -1797,7 +1950,10 @@ It also supports optional protection packs (database, Kubernetes, cloud)."
         return 1
     fi
 
-    run_as_user "$mkdir_bin" -p "$config_dir"
+    if ! run_as_user "$mkdir_bin" -p "$config_dir"; then
+        gum_error "Could not create DCG config directory"
+        return 1
+    fi
 
     {
         echo "[packs]"
@@ -1806,7 +1962,10 @@ It also supports optional protection packs (database, Kubernetes, cloud)."
             echo "    \"${pack}\","
         done
         echo "]"
-    } | run_as_user "$tee_bin" "$config_file" >/dev/null
+    } | run_as_user "$tee_bin" "$config_file" >/dev/null || {
+        gum_error "Could not write DCG config"
+        return 1
+    }
 
     gum_success "DCG config written to $config_file"
 }
@@ -1820,7 +1979,7 @@ Interactive:
   acfs services-setup
 
 Options:
-  --yes, -y    Configure all services that have non-interactive credentials
+  --yes, -y    Configure selected services that have non-interactive credentials
   --install-claude-guard  Install DCG hook for Claude Code (non-interactive)
   --credential-status   Offline credential-source JSON; no login/provider probes
   --require SERVICE     Require usable stored candidates for a service (repeatable)
@@ -1906,6 +2065,7 @@ run_cli_action() {
             if ! init_target_context; then
                 return 1
             fi
+            services_setup_require_selected_service claude || return 1
             configure_dcg
             return $?
             ;;
@@ -1913,7 +2073,6 @@ run_cli_action() {
             if ! init_target_context; then
                 return 1
             fi
-            check_all_status
             setup_all_unconfigured
             return $?
             ;;
@@ -1924,6 +2083,7 @@ run_cli_action() {
 }
 
 setup_antigravity() {
+    services_setup_require_selected_service antigravity || return 1
     local agy_bin="" antigravity_home=""
     agy_bin="$(find_user_bin "agy" 2>/dev/null || true)"
     if [[ -z "$agy_bin" || ! -x "$agy_bin" ]]; then
@@ -1969,6 +2129,7 @@ Press Enter to launch Antigravity..."
 }
 
 setup_gemini() {
+    services_setup_require_selected_service gemini || return 1
     local gemini_bin
     gemini_bin="$(find_user_bin "gemini" 2>/dev/null || true)"
 
@@ -2018,6 +2179,7 @@ Press Enter to launch Gemini login..."
 }
 
 setup_vercel() {
+    services_setup_require_selected_service vercel || return 1
     local vercel_bin
     local bash_bin
     vercel_bin="$(find_user_bin "vercel" 2>/dev/null || true)"
@@ -2085,6 +2247,7 @@ Press Enter to continue with Vercel login..."
 }
 
 setup_supabase() {
+    services_setup_require_selected_service supabase || return 1
     local supabase_bin
     supabase_bin="$(find_user_bin "supabase" 2>/dev/null || true)"
 
@@ -2145,6 +2308,7 @@ Press Enter to continue with Supabase login..."
 }
 
 setup_wrangler() {
+    services_setup_require_selected_service wrangler || return 1
     local wrangler_bin
     wrangler_bin="$(find_user_bin "wrangler" 2>/dev/null || true)"
 
@@ -2201,6 +2365,7 @@ You can still try browser-based login if you have a browser-capable session or S
 }
 
 setup_postgres() {
+    services_setup_require_selected_service postgres || return 1
     if ! user_command_exists psql; then
         gum_error "PostgreSQL not installed. Run the main installer first."
         return 1
@@ -2264,110 +2429,95 @@ setup_postgres() {
 # ============================================================
 
 show_menu() {
-    check_all_status
+    check_all_status || return 1
     print_status_table
 
     echo ""
+    local -a items=()
+    local services=("claude" "codex" "antigravity" "gemini" "dcg" "vercel" "supabase" "wrangler" "postgres")
+    local labels=("Claude Code" "Codex CLI" "Antigravity CLI" "Gemini CLI (legacy)" "DCG" "Vercel" "Supabase" "Cloudflare Wrangler" "PostgreSQL")
+    local descs=("AI coding assistant" "OpenAI assistant" "Google AI assistant" "Legacy Google assistant" "Destructive command guard" "Deployment platform" "Database platform" "Edge platform" "Local database")
+    local i=0 choice=""
+    for i in "${!services[@]}"; do
+        local svc="${services[$i]}"
+        local status="${SERVICE_STATUS[$svc]:-unknown}"
+        [[ "$status" != not_selected ]] || continue
+        local icon
+        icon="$(get_status_icon "$status")"
+        items+=("$icon ${labels[$i]} - ${descs[$i]} [$status]")
+    done
 
     if [[ "$HAS_GUM" == "true" ]]; then
-        # Build menu items with status indicators
-        local -a items=()
-        local services=("claude" "codex" "antigravity" "gemini" "dcg" "vercel" "supabase" "wrangler" "postgres")
-        local labels=("Claude Code" "Codex CLI" "Antigravity CLI" "Gemini CLI (legacy)" "DCG" "Vercel" "Supabase" "Cloudflare Wrangler" "PostgreSQL")
-        local descs=("AI coding assistant" "OpenAI assistant" "Google AI assistant" "Legacy Google assistant" "Destructive command guard" "Deployment platform" "Database platform" "Edge platform" "Local database")
-
-        for i in "${!services[@]}"; do
-            local svc="${services[$i]}"
-            local label="${labels[$i]}"
-            local desc="${descs[$i]}"
-            local status="${SERVICE_STATUS[$svc]:-unknown}"
-            local icon
-            icon=$(get_status_icon "$status")
-            items+=("$icon $label - $desc [$status]")
-        done
-
         items+=("─────────────────────────────────────────")
         items+=("⚡ Configure ALL unconfigured services")
         items+=("🔄 Refresh status")
         items+=("👋 Exit")
 
-        # Use gum filter for fuzzy search
         gum style --foreground "$ACFS_PRIMARY" --bold "What would you like to configure?"
         echo ""
-        local choice
         choice=$(printf '%s\n' "${items[@]}" | gum filter \
             --indicator.foreground "$ACFS_ACCENT" \
             --match.foreground "$ACFS_SUCCESS" \
             --placeholder "Type to filter services..." \
-            --height 12)
-
-        case "$choice" in
-            *"Claude"*)    setup_claude ;;
-            *"Codex"*)     setup_codex ;;
-            *"Antigravity"*) setup_antigravity ;;
-            *"Gemini"*)    setup_gemini ;;
-            *"DCG"*)       configure_dcg ;;
-            *"Vercel"*)    setup_vercel ;;
-            *"Supabase"*)  setup_supabase ;;
-            *"Wrangler"*)  setup_wrangler ;;
-            *"PostgreSQL"*) setup_postgres ;;
-            *"ALL"*)       setup_all_unconfigured ;;
-            *"Refresh"*)   return 0 ;;
-            *"Exit"*)      exit 0 ;;
-            *)             return 0 ;;
-        esac
+            --height 12) || return 1
     else
-        local choice
-        choice=$(gum_choose "What would you like to configure?" \
-            "1. Claude Code (AI coding assistant)" \
-            "2. Codex CLI (OpenAI coding assistant)" \
-            "3. Antigravity CLI (Google AI assistant)" \
-            "4. Gemini CLI (legacy Google assistant)" \
-            "5. DCG (destructive command guard)" \
-            "6. Vercel (deployment platform)" \
-            "7. Supabase (database platform)" \
-            "8. Cloudflare Wrangler (edge platform)" \
-            "9. PostgreSQL (check database)" \
-            "10. Configure ALL unconfigured services" \
-            "11. Refresh status" \
-            "0. Exit")
-
-        case "$choice" in
-            *"Claude"*)    setup_claude ;;
-            *"Codex"*)     setup_codex ;;
-            *"Antigravity"*) setup_antigravity ;;
-            *"Gemini"*)    setup_gemini ;;
-            *"DCG"*)       configure_dcg ;;
-            *"Vercel"*)    setup_vercel ;;
-            *"Supabase"*)  setup_supabase ;;
-            *"Cloudflare"*) setup_wrangler ;;
-            *"PostgreSQL"*) setup_postgres ;;
-            *"ALL"*)       setup_all_unconfigured ;;
-            *"Refresh"*)   return 0 ;;
-            *"Exit"*)      exit 0 ;;
-            *)             return 0 ;;
-        esac
+        items+=("Configure ALL unconfigured services" "Refresh status" "Exit")
+        choice="$(gum_choose "What would you like to configure?" "${items[@]}")" || return 1
     fi
+
+    case "$choice" in
+        *"Claude"*)      setup_claude ;;
+        *"Codex"*)       setup_codex ;;
+        *"Antigravity"*) setup_antigravity ;;
+        *"Gemini"*)      setup_gemini ;;
+        *"DCG"*)         configure_dcg ;;
+        *"Vercel"*)      setup_vercel ;;
+        *"Supabase"*)    setup_supabase ;;
+        *"Wrangler"*)   setup_wrangler ;;
+        *"PostgreSQL"*)  setup_postgres ;;
+        *"ALL"*)         setup_all_unconfigured ;;
+        *"Refresh"*)     return 0 ;;
+        *"Exit"*)        exit 0 ;;
+        *)              return 0 ;;
+    esac
 }
 
 setup_all_unconfigured() {
+    check_all_status || return 1
     gum_section "Configuring All Unconfigured Services"
 
     local services=("claude" "codex" "antigravity" "gemini" "dcg" "vercel" "supabase" "wrangler")
     local labels=("Claude Code" "Codex CLI" "Antigravity CLI" "Gemini CLI (legacy)" "DCG (Destructive Command Guard)" "Vercel" "Supabase" "Cloudflare Wrangler")
     local setup_funcs=("setup_claude" "setup_codex" "setup_antigravity" "setup_gemini" "configure_dcg" "setup_vercel" "setup_supabase" "setup_wrangler")
     local had_failure=false
+    local needs_postgres=false
+    local i=0 j=0
 
-    # Count services needing setup
+    # Intentionally omitted tools are not configuration failures. A selected
+    # but missing binary is still a failed installation and must stay visible.
     local needs_setup=0
     for i in "${!services[@]}"; do
         local status="${SERVICE_STATUS[${services[$i]}]:-unknown}"
-        if [[ "$status" != "configured" && "$status" != "not_installed" ]]; then
+        if [[ "$status" == not_installed && "$_SERVICES_SETUP_SELECTION_MODE" == scoped ]]; then
+            had_failure=true
+            gum_warn "${labels[$i]} was selected but is not installed; repair it with the ACFS installer before configuring it."
+        elif [[ "$status" != configured && "$status" != not_installed && "$status" != not_selected ]]; then
             ((needs_setup += 1))
         fi
     done
+    if services_setup_service_is_selected postgres; then
+        if [[ "${SERVICE_STATUS[postgres]:-unknown}" != not_installed ]]; then
+            needs_postgres=true
+        elif [[ "$_SERVICES_SETUP_SELECTION_MODE" == scoped ]]; then
+            had_failure=true
+            gum_warn "PostgreSQL was selected but is not installed; repair it with the ACFS installer before configuring it."
+        fi
+    fi
 
-    if [[ $needs_setup -eq 0 ]]; then
+    if [[ $needs_setup -eq 0 && "$needs_postgres" == false ]]; then
+        if [[ "$had_failure" == true ]]; then
+            return 1
+        fi
         if [[ "$HAS_GUM" == "true" ]]; then
             gum style \
                 --foreground "$ACFS_SUCCESS" \
@@ -2386,7 +2536,7 @@ setup_all_unconfigured() {
         local func="${setup_funcs[$i]}"
         local status="${SERVICE_STATUS[$svc]:-unknown}"
 
-        if [[ "$status" != "configured" && "$status" != "not_installed" ]]; then
+        if [[ "$status" != configured && "$status" != not_installed && "$status" != not_selected ]]; then
             ((current += 1))
             echo ""
 
@@ -2421,25 +2571,25 @@ $(gum style --foreground "$ACFS_PINK" --bold "Setting up $label...")"
         fi
     done
 
-    # Always check postgres
-    echo ""
-    if [[ "$HAS_GUM" == "true" ]]; then
-        gum style --foreground "$ACFS_MUTED" "Checking PostgreSQL status..."
-    fi
-    if ! setup_postgres; then
-        had_failure=true
-        gum_warn "PostgreSQL status check failed; continuing with final reporting."
+    if [[ "$needs_postgres" == true ]]; then
+        echo ""
+        if [[ "$HAS_GUM" == "true" ]]; then
+            gum style --foreground "$ACFS_MUTED" "Checking PostgreSQL status..."
+        fi
+        if ! setup_postgres; then
+            had_failure=true
+            gum_warn "PostgreSQL status check failed; continuing with final reporting."
+        fi
     fi
 
-    # Refresh the canonical agent guide (~/.acfs/docs/flywheel-agent-guide.md)
-    # with current tool versions. Deployment into instruction files stays an
-    # explicit user action (`acfs agents install ...`).
+    # Preserve legacy guide refreshes. The guide generator probes every tool,
+    # so scoped setup leaves that separate action to an explicit user request.
     local agents_script="$SCRIPT_DIR/generate-root-agents-md.sh"
-    if [[ -x "$agents_script" ]]; then
+    if [[ "$_SERVICES_SETUP_SELECTION_MODE" == legacy && -x "$agents_script" ]]; then
         "$agents_script" 2>/dev/null || true
     fi
 
-    check_all_status
+    check_all_status || return 1
     print_status_table
 
     echo ""
@@ -2468,6 +2618,9 @@ $(gum style --foreground "$ACFS_TEAL" "Available configuration steps have finish
 # ============================================================
 
 main() {
+    # Resolve identity and validate saved scope before rendering/probing tools.
+    init_target_context || return 1
+
     if [[ "$HAS_GUM" == "true" ]]; then
         # Styled header
         echo ""
@@ -2487,28 +2640,10 @@ $(gum style --foreground "$ACFS_MUTED" "Configure AI agents and cloud services")
     fi
     echo ""
 
-    if ! init_target_context; then
-        exit 1
-    fi
-
-    # Check if bun is available
-    if [[ ! -x "$BUN_BIN" ]]; then
-        if [[ "$HAS_GUM" == "true" ]]; then
-            gum style \
-                --foreground "$ACFS_ERROR" \
-                --bold \
-                "✖ Bun not found at $BUN_BIN"
-            gum style --foreground "$ACFS_ERROR" "  Run the main ACFS installer first!"
-        else
-            gum_error "Bun not found at $BUN_BIN"
-            gum_error "Run the main ACFS installer first!"
-        fi
-        exit 1
-    fi
-
+    # Native agent/database selections do not require Bun to configure them.
     # Main loop
     while true; do
-        show_menu
+        show_menu || return 1
         echo ""
         if [[ "$HAS_GUM" == "true" ]]; then
             if ! gum confirm \
@@ -2525,7 +2660,7 @@ $(gum style --foreground "$ACFS_MUTED" "Configure AI agents and cloud services")
     done
 
     # Final status
-    check_all_status
+    check_all_status || return 1
     print_status_table
 
     if [[ "$HAS_GUM" == "true" ]]; then

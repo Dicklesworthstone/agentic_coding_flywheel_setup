@@ -12751,15 +12751,24 @@ PY
     done
 }
 
+credential_support_setup() {
+    credential_report_setup "$1"
+    # The source checkout is a custom runtime location. Give support a real
+    # target-owned canonical checkpoint without narrowing the legacy scope.
+    jq -n --arg user "$(id -un)" --arg home "$PROTOCOL_HOME" \
+        '{target_user:$user,target_home:$home,mode:"safe"}' > "$PROTOCOL_HOME/.acfs/state.json"
+}
+
 credential_support_run() {
     local expected="$1" acfs_home="${2:-$REPO_ROOT}" actual=0
     shift 2
     CREDENTIAL_SUPPORT_BUNDLE="$PROTOCOL_HOME/bundle"
     mkdir -p "$CREDENTIAL_SUPPORT_BUNDLE"
-    env -u CODEX_HOME -u ANTIGRAVITY_HOME -u ACFS_ANTIGRAVITY_VAULT_REF \
+    env -u ACFS_STATE_FILE -u CODEX_HOME -u ANTIGRAVITY_HOME -u ACFS_ANTIGRAVITY_VAULT_REF \
         -u ANTHROPIC_API_KEY -u OPENAI_API_KEY -u GEMINI_API_KEY -u GOOGLE_API_KEY \
         -u VERCEL_TOKEN -u SUPABASE_ACCESS_TOKEN -u CLOUDFLARE_API_TOKEN \
         TARGET_USER="$(id -un)" TARGET_HOME="$PROTOCOL_HOME" ACFS_HOME="$acfs_home" \
+        ACFS_SYSTEM_STATE_FILE="$PROTOCOL_HOME/no-system-state.json" \
         ACFS_PROTOCOL_POISON_MARKER="$PROTOCOL_HOME/tool-called" "$@" \
         bash -c '
             source "$1"
@@ -12783,7 +12792,7 @@ credential_support_run() {
 }
 
 test_credential_support_preserves_states_without_values() {
-    credential_report_setup credential-support-real
+    credential_support_setup credential-support-real
     mkdir -p "$PROTOCOL_HOME/.codex" "$PROTOCOL_HOME/.gemini/antigravity-cli"
     printf '%s\n' '{"tokens":{"access_token":"fixture-support-codex-secret"}}' > "$PROTOCOL_HOME/.codex/auth.json"
     printf 'fixture-support-antigravity-secret\n' > "$PROTOCOL_HOME/.gemini/antigravity-cli/antigravity-oauth-token"
@@ -12809,7 +12818,7 @@ test_credential_support_preserves_states_without_values() {
 test_credential_support_context_and_dependency_controls() {
     local mode=""
     for mode in context dependency; do
-        credential_report_setup "credential-support-$mode"
+        credential_support_setup "credential-support-$mode"
         if credential_support_run 1 "$REPO_ROOT" FIXTURE_CONTROL="$mode" &&
             jq -e '.status == "warn" and .capture.status == "warn" and .services == null' \
                 "$CREDENTIAL_SUPPORT_BUNDLE/credential_status.json" >/dev/null &&
@@ -12820,24 +12829,35 @@ test_credential_support_context_and_dependency_controls() {
     done
 }
 
-test_credential_support_schema_and_failure_controls() {
-    local mode="" expected=1
-    for mode in extra invalid duplicate failed timeout; do
-        credential_report_setup "credential-support-$mode"
-        credential_report_run 0 || { harness_fail "prepare $mode credential source"; continue; }
-        mkdir -p "$PROTOCOL_HOME/installed/scripts"
-        cat > "$PROTOCOL_HOME/installed/scripts/services-setup.sh" <<'EOF'
-#!/usr/bin/env bash
+credential_support_override_reporter() {
+    mkdir -p "$PROTOCOL_HOME/installed/scripts"
+    {
+        printf '#!/usr/bin/env bash\nsource %q\n' "$SERVICES_SETUP_SH"
+        cat <<'EOF'
 services_setup_credential_status_json() {
+[[ -z "${FIXTURE_REPORTER_MARKER:-}" ]] || printf '%s\n' called >> "$FIXTURE_REPORTER_MARKER"
 case "$FIXTURE_MODE" in
     extra) jq --arg secret fixture-support-private-secret '.extra=$secret | .services[0].token=$secret' "$FIXTURE_REPORT" ;;
     invalid) jq '.services[0].state="fixture-support-private-secret"' "$FIXTURE_REPORT" ;;
     duplicate) cat "$FIXTURE_REPORT" "$FIXTURE_REPORT" ;;
     failed) printf 'fixture-support-private-secret\n' >&2; cat "$FIXTURE_REPORT"; exit 2 ;;
     timeout) sleep 3; cat "$FIXTURE_REPORT" ;;
+    missing-service) jq '.services |= map(select(.service == "codex"))' "$FIXTURE_REPORT" ;;
+    duplicate-service) jq '[.services[] | select(.service == "codex")] as $codex | .services=[$codex[0],$codex[0]]' "$FIXTURE_REPORT" ;;
+    empty-report) jq '.services=[]' "$FIXTURE_REPORT" ;;
+    unexpected-service|unexpected-empty|invalid-selection) cat "$FIXTURE_REPORT" ;;
 esac
 }
 EOF
+    } > "$PROTOCOL_HOME/installed/scripts/services-setup.sh"
+}
+
+test_credential_support_schema_and_failure_controls() {
+    local mode="" expected=1
+    for mode in extra invalid duplicate failed timeout; do
+        credential_support_setup "credential-support-$mode"
+        credential_report_run 0 || { harness_fail "prepare $mode credential source"; continue; }
+        credential_support_override_reporter
         expected=1
         [[ "$mode" != extra ]] || expected=0
         if credential_support_run "$expected" "$PROTOCOL_HOME/installed" FIXTURE_MODE="$mode" \
@@ -12850,6 +12870,75 @@ EOF
             [[ ! -e "$PROTOCOL_HOME/tool-called" ]]; then
             harness_pass "credential support $mode capture retains only trustworthy metadata"
         else harness_fail "credential support $mode capture retains only trustworthy metadata"; fi
+    done
+}
+
+test_credential_support_accepts_exact_saved_scope() {
+    local scope="" modules="" expected_services=""
+    for scope in partial empty; do
+        credential_support_setup "credential-support-scope-$scope"
+        modules='["agents.codex","cloud.wrangler"]'
+        expected_services='["codex","wrangler"]'
+        if [[ "$scope" == empty ]]; then
+            modules='["acfs.update"]'
+            expected_services='[]'
+        fi
+        jq -n --arg user "$(id -un)" --arg home "$PROTOCOL_HOME" --argjson modules "$modules" \
+            '{target_user:$user,target_home:$home,mode:"safe",module_selection:{schema_version:1,selected_modules:$modules}}' \
+            > "$PROTOCOL_HOME/.acfs/state.json"
+        mkdir -p "$PROTOCOL_HOME/.codex" "$PROTOCOL_HOME/.supabase"
+        printf '%s\n' '{"tokens":{"access_token":"fixture-support-scope-codex-secret"}}' > "$PROTOCOL_HOME/.codex/auth.json"
+        printf 'fixture-support-scope-omitted-secret\n' > "$PROTOCOL_HOME/.supabase/access-token"
+        cp "$PROTOCOL_HOME/.acfs/state.json" "$PROTOCOL_HOME/state.before"
+        cp "$PROTOCOL_HOME/.codex/auth.json" "$PROTOCOL_HOME/auth.before"
+        cp "$PROTOCOL_HOME/.supabase/access-token" "$PROTOCOL_HOME/omitted.before"
+        if credential_support_run 0 "$REPO_ROOT" FIXTURE_CONTROL=trace FIXTURE_NO_REDACT=true &&
+            jq -e --argjson expected "$expected_services" '.capture.status == "pass" and .read_only == true and
+                ([.services[].service] | sort) == $expected and all(.services[]; .authentication == "unverified")' \
+                "$CREDENTIAL_SUPPORT_BUNDLE/credential_status.json" >/dev/null &&
+            jq -e '.diagnostics.credential_status | .included == true and .source_status == "pass"' \
+                "$CREDENTIAL_SUPPORT_BUNDLE/manifest.json" >/dev/null &&
+            cmp -s "$PROTOCOL_HOME/state.before" "$PROTOCOL_HOME/.acfs/state.json" &&
+            cmp -s "$PROTOCOL_HOME/auth.before" "$PROTOCOL_HOME/.codex/auth.json" &&
+            cmp -s "$PROTOCOL_HOME/omitted.before" "$PROTOCOL_HOME/.supabase/access-token" &&
+            ! grep -RFq fixture-support-scope- "$CREDENTIAL_SUPPORT_BUNDLE" &&
+            ! grep -Fq fixture-support-scope- "$PROTOCOL_HOME/capture.stderr" &&
+            ! grep -RFq "$PROTOCOL_HOME" "$CREDENTIAL_SUPPORT_BUNDLE" && [[ ! -e "$PROTOCOL_HOME/tool-called" ]]; then
+            harness_pass "support accepts the exact $scope saved credential scope without mutations, secrets or provider calls"
+        else harness_fail "support accepts the exact $scope saved credential scope without mutations, secrets or provider calls"; fi
+    done
+}
+
+test_credential_support_rejects_scope_mismatches_before_export() {
+    local mode="" modules="" reason="" reporter_called=""
+    for mode in missing-service unexpected-service duplicate-service empty-report unexpected-empty invalid-selection; do
+        credential_support_setup "credential-support-$mode"
+        credential_report_run 0 || { harness_fail "prepare $mode credential source"; continue; }
+        credential_support_override_reporter
+        modules='["agents.codex","cloud.wrangler"]'
+        reason="credential report schema invalid"
+        reporter_called=called
+        if [[ "$mode" == unexpected-empty ]]; then
+            modules='["acfs.update"]'
+        elif [[ "$mode" == invalid-selection ]]; then
+            modules='[]'
+            reason="credential report failed or timed out"
+            reporter_called=""
+        fi
+        jq -n --arg user "$(id -un)" --arg home "$PROTOCOL_HOME" --argjson modules "$modules" \
+            '{target_user:$user,target_home:$home,mode:"safe",module_selection:{schema_version:1,selected_modules:$modules}}' \
+            > "$PROTOCOL_HOME/.acfs/state.json"
+        cp "$PROTOCOL_HOME/.acfs/state.json" "$PROTOCOL_HOME/state.before"
+        : > "$PROTOCOL_HOME/reporter-called"
+        if credential_support_run 1 "$PROTOCOL_HOME/installed" FIXTURE_MODE="$mode" \
+            FIXTURE_REPORT="$CREDENTIAL_REPORT_OUTPUT" FIXTURE_REPORTER_MARKER="$PROTOCOL_HOME/reporter-called" &&
+            jq -e --arg reason "$reason" '.status == "warn" and .capture.status == "warn" and
+                .capture.reason == $reason and .services == null' "$CREDENTIAL_SUPPORT_BUNDLE/credential_status.json" >/dev/null &&
+            [[ "$(cat "$PROTOCOL_HOME/reporter-called")" == "$reporter_called" ]] &&
+            cmp -s "$PROTOCOL_HOME/state.before" "$PROTOCOL_HOME/.acfs/state.json" &&
+            ! grep -RFq "$PROTOCOL_HOME" "$CREDENTIAL_SUPPORT_BUNDLE" && [[ ! -e "$PROTOCOL_HOME/tool-called" ]]; then
+            harness_pass "support rejects $mode using independent saved scope before exporting credential metadata"
+        else harness_fail "support rejects $mode using independent saved scope before exporting credential metadata"; fi
     done
 }
 
@@ -12884,11 +12973,12 @@ test_credential_support_is_collected_by_real_bundle_cli() {
 
 credential_doctor_setup() {
     credential_report_setup "$1"
-    local fixture_user="acfs_credential_fixture"
-    [[ "$EUID" -eq 0 ]] && fixture_user="root"
-    mkdir -p "$PROTOCOL_HOME/.acfs/bin" "$PROTOCOL_HOME/.acfs/scripts/lib"
+    local fixture_user="${2:-}"
+    [[ -n "$fixture_user" ]] || fixture_user="$(id -un)"
+    mkdir -p "$PROTOCOL_HOME/.acfs/bin" "$PROTOCOL_HOME/.acfs/scripts/lib" "$PROTOCOL_HOME/.acfs/scripts/generated"
     cp "$SERVICES_SETUP_SH" "$PROTOCOL_HOME/.acfs/scripts/services-setup.sh"
     cp "$REPO_ROOT/scripts/lib/logging.sh" "$REPO_ROOT/scripts/lib/gum_ui.sh" "$REPO_ROOT/scripts/lib/state.sh" "$PROTOCOL_HOME/.acfs/scripts/lib/"
+    cp "$REPO_ROOT/scripts/generated/manifest_index.sh" "$PROTOCOL_HOME/.acfs/scripts/generated/"
     cp "$DOCTOR_SH" "$PROTOCOL_HOME/.acfs/bin/acfs"
     # Existing doctor tests source its real definitions without the final main.
     sed '$d' "$DOCTOR_SH" > "$PROTOCOL_HOME/.acfs/scripts/lib/sourceable-doctor.sh"
@@ -12907,7 +12997,7 @@ credential_doctor_run() {
         ACFS_PROTOCOL_POISON_MARKER="$PROTOCOL_HOME/tool-called" "$@" \
         bash -c '
             source "$1"
-            TARGET_HOME="$2"; TARGET_USER=acfs_credential_fixture
+            TARGET_HOME="$2"; TARGET_USER="$3"
             JSON_MODE=true; PASS_COUNT=0; WARN_COUNT=0; FAIL_COUNT=0; SKIP_COUNT=0; JSON_CHECKS=()
             case "${FIXTURE_CONTROL:-}" in
                 context) TARGET_HOME="$2/missing-home" ;;
@@ -12920,7 +13010,7 @@ credential_doctor_run() {
             esac
             check_credential_sources
             print_json
-        ' _ "$PROTOCOL_HOME/.acfs/scripts/lib/sourceable-doctor.sh" "$PROTOCOL_HOME" \
+        ' _ "$PROTOCOL_HOME/.acfs/scripts/lib/sourceable-doctor.sh" "$PROTOCOL_HOME" "$(id -un)" \
         > "$DOCTOR_CREDENTIAL_OUTPUT" 2> "$DOCTOR_CREDENTIAL_OUTPUT.stderr"
 }
 
@@ -13015,7 +13105,9 @@ EOF
 test_credential_doctor_is_in_normal_cli_reports() {
     local mode="" actual=0 output=""
     for mode in json human; do
-        credential_doctor_setup "credential-doctor-cli-$mode"
+        # A real account resolves to its passwd home. Keep these complete CLI
+        # runs on the synthetic owner whose saved home is this isolated fixture.
+        credential_doctor_setup "credential-doctor-cli-$mode" acfs_credential_fixture
         output="$PROTOCOL_HOME/doctor-$mode.output"
         actual=0
         local -a args=(doctor)
@@ -13284,6 +13376,8 @@ run_credential_support_tests() {
     test_credential_support_preserves_states_without_values
     test_credential_support_context_and_dependency_controls
     test_credential_support_schema_and_failure_controls
+    test_credential_support_accepts_exact_saved_scope
+    test_credential_support_rejects_scope_mismatches_before_export
     test_credential_support_is_collected_by_real_bundle_cli
 }
 

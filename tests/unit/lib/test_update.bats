@@ -4893,6 +4893,8 @@ EOF
     eval "$(sed -n '/^services_setup_validate_bin_dir_for_home()/,/^}$/p' "$services_setup")"
     eval "$(sed -n '/^find_user_bin()/,/^}$/p' "$services_setup")"
     eval "$(sed -n '/^init_target_context()/,/^}$/p' "$services_setup")"
+    eval "$(sed -n '/^services_setup_load_module_selection()/,/^}$/p' "$services_setup")"
+    ACFS_SYSTEM_STATE_FILE="$BATS_TEST_TMPDIR/no-system-checkpoint"
     eval "$(sed -n '/^run_as_user()/,/^}$/p' "$services_setup")"
 
     log_error() {
@@ -4975,6 +4977,9 @@ EOF
     eval "$(sed -n '/^services_setup_validate_bin_dir_for_home()/,/^}$/p' "$services_setup")"
     eval "$(sed -n '/^find_user_bin()/,/^}$/p' "$services_setup")"
     eval "$(sed -n '/^init_target_context()/,/^}$/p' "$services_setup")"
+    eval "$(sed -n '/^services_setup_system_binary_path()/,/^}$/p' "$services_setup")"
+    eval "$(sed -n '/^services_setup_load_module_selection()/,/^}$/p' "$services_setup")"
+    ACFS_SYSTEM_STATE_FILE="$BATS_TEST_TMPDIR/no-system-checkpoint"
 
     log_error() {
         printf '%s\n' "$*" >&2
@@ -5036,6 +5041,9 @@ EOF
     eval "$(sed -n '/^services_setup_validate_bin_dir_for_home()/,/^}$/p' "$services_setup")"
     eval "$(sed -n '/^find_user_bin()/,/^}$/p' "$services_setup")"
     eval "$(sed -n '/^init_target_context()/,/^}$/p' "$services_setup")"
+    eval "$(sed -n '/^services_setup_system_binary_path()/,/^}$/p' "$services_setup")"
+    eval "$(sed -n '/^services_setup_load_module_selection()/,/^}$/p' "$services_setup")"
+    ACFS_SYSTEM_STATE_FILE="$BATS_TEST_TMPDIR/no-system-checkpoint"
 
     log_error() {
         printf '%s\n' "$*" >&2
@@ -5077,6 +5085,9 @@ EOF
     eval "$(sed -n '/^services_setup_validate_bin_dir_for_home()/,/^}$/p' "$services_setup")"
     eval "$(sed -n '/^find_user_bin()/,/^}$/p' "$services_setup")"
     eval "$(sed -n '/^init_target_context()/,/^}$/p' "$services_setup")"
+    eval "$(sed -n '/^services_setup_system_binary_path()/,/^}$/p' "$services_setup")"
+    eval "$(sed -n '/^services_setup_load_module_selection()/,/^}$/p' "$services_setup")"
+    ACFS_SYSTEM_STATE_FILE="$BATS_TEST_TMPDIR/no-system-checkpoint"
 
     log_error() {
         printf '%s\n' "$*" >&2
@@ -9393,6 +9404,9 @@ EOF
         export SUPABASE_ACCESS_TOKEN="supabase-secret-sentinel"
         export CLOUDFLARE_API_TOKEN="cloudflare-secret-sentinel"
         source "$SERVICES_SETUP_PATH"
+        ACFS_HOME="$TARGET_HOME/.acfs"
+        ACFS_SYSTEM_STATE_FILE="$TARGET_HOME/no-system-checkpoint"
+        unset ACFS_STATE_FILE
 
         HAS_GUM=false
         SERVICE_STATUS[vercel]="installed"
@@ -9489,6 +9503,339 @@ EOF
     assert_success
     run grep -F 'requires interactive device authentication; skipping in --yes mode' "$services_setup"
     assert_success
+}
+
+
+# Scope fixtures use real checkpoint parsing/status/setup functions with inert
+# provider executables and an isolated home. No live credentials or providers
+# are accessed, even when these tests run against the pre-scope implementation.
+services_setup_scope_fixture() {
+    command -v jq >/dev/null 2>&1 || skip "jq required for services scope fixtures"
+    SERVICES_SCOPE_HOME="$BATS_TEST_TMPDIR/services-scope"
+    mkdir -p "$SERVICES_SCOPE_HOME/.acfs" "$SERVICES_SCOPE_HOME/.local/bin"
+}
+
+services_setup_scope_select() {
+    jq -n --arg home "$SERVICES_SCOPE_HOME" --arg user "$(command id -un)" --args '
+        {target_home:$home,target_user:$user,mode:"safe",
+         module_selection:{schema_version:1,selected_modules:$ARGS.positional,requested_modules:[]}}
+    ' "$@" > "$SERVICES_SCOPE_HOME/.acfs/state.json"
+}
+
+services_setup_scope_binary() {
+    local name="$1"
+    cat > "$SERVICES_SCOPE_HOME/.local/bin/$name" <<'EOF_SCOPE_BINARY'
+#!/bin/bash
+printf '%s\n' "$0 $*" >> "$HOME/provider-executed"
+exit 0
+EOF_SCOPE_BINARY
+    chmod +x "$SERVICES_SCOPE_HOME/.local/bin/$name"
+}
+
+services_setup_scope_run() {
+    run env -i PATH=/usr/bin:/bin \
+        SERVICES_SETUP_PATH="$PROJECT_ROOT/scripts/services-setup.sh" \
+        SERVICES_SCOPE_HOME="$SERVICES_SCOPE_HOME" \
+        HOME="$SERVICES_SCOPE_HOME" \
+        /bin/bash -c '
+        source "$SERVICES_SETUP_PATH"
+        TARGET_USER="$(/usr/bin/id -un)"
+        TARGET_HOME="$SERVICES_SCOPE_HOME"
+        HOME="$TARGET_HOME"
+        ACFS_HOME="$TARGET_HOME/.acfs"
+        ACFS_BIN_DIR="$TARGET_HOME/.local/bin"
+        ACFS_SYSTEM_STATE_FILE="$TARGET_HOME/no-system-checkpoint"
+        unset ACFS_STATE_FILE
+        export TARGET_USER TARGET_HOME HOME ACFS_HOME ACFS_BIN_DIR ACFS_SYSTEM_STATE_FILE
+        HAS_GUM=false
+        SERVICES_SETUP_NONINTERACTIVE=true
+        services_setup_getent_passwd_entry() {
+            [[ -z "${1:-}" || "$1" == "$TARGET_USER" ]] || return 1
+            printf "%s:x:%s:%s::%s:/bin/bash\n" "$TARGET_USER" "$EUID" "$EUID" "$TARGET_HOME"
+        }
+        find_user_bin() {
+            printf "%s\n" "$1" >> "$TARGET_HOME/lookups"
+            [[ -x "$ACFS_BIN_DIR/$1" ]] || return 1
+            printf "%s\n" "$ACFS_BIN_DIR/$1"
+        }
+        user_command_exists() {
+            find_user_bin "$1" >/dev/null
+        }
+        source /dev/stdin
+    ' <<< "$1"
+}
+
+@test "services setup scope omits installed tools from status probes and credential reads" {
+    services_setup_scope_fixture
+    services_setup_scope_select agents.codex
+    local tool
+    for tool in codex claude agy gemini dcg vercel supabase wrangler psql; do
+        services_setup_scope_binary "$tool"
+    done
+
+    services_setup_scope_run '
+        check_all_status
+        [[ "${SERVICE_STATUS[codex]}" == installed ]]
+        for service in claude antigravity gemini dcg vercel supabase wrangler postgres; do
+            [[ "${SERVICE_STATUS[$service]}" == not_selected ]]
+        done
+        services_setup_credential_status_json |
+            /usr/bin/jq -e "[.services[].service] == [\"codex\"]" >/dev/null
+    '
+    assert_success
+    [[ ! -e "$SERVICES_SCOPE_HOME/provider-executed" ]]
+    [[ "$(cat "$SERVICES_SCOPE_HOME/lookups")" == codex ]]
+}
+
+@test "services setup scope rejects invalid and foreign checkpoints before any tool lookup" {
+    services_setup_scope_fixture
+    services_setup_scope_select agents.codex
+    local valid_state="$SERVICES_SCOPE_HOME/valid-state.json"
+    cp "$SERVICES_SCOPE_HOME/.acfs/state.json" "$valid_state"
+    local invalid
+    for invalid in malformed foreign_home foreign_user unknown empty duplicate bad_mode bad_requested; do
+        case "$invalid" in
+            malformed) printf '{invalid\n' > "$SERVICES_SCOPE_HOME/.acfs/state.json" ;;
+            foreign_home) jq '.target_home = "/home/not-this-installation"' "$valid_state" > "$SERVICES_SCOPE_HOME/.acfs/state.json" ;;
+            foreign_user) jq '.target_user = "anotheruser"' "$valid_state" > "$SERVICES_SCOPE_HOME/.acfs/state.json" ;;
+            unknown) jq '.module_selection.selected_modules = ["agents.unknown"]' "$valid_state" > "$SERVICES_SCOPE_HOME/.acfs/state.json" ;;
+            empty) jq '.module_selection.selected_modules = []' "$valid_state" > "$SERVICES_SCOPE_HOME/.acfs/state.json" ;;
+            duplicate) jq '.module_selection.selected_modules += ["agents.codex"]' "$valid_state" > "$SERVICES_SCOPE_HOME/.acfs/state.json" ;;
+            bad_mode) jq '.mode = "unsafe"' "$valid_state" > "$SERVICES_SCOPE_HOME/.acfs/state.json" ;;
+            bad_requested) jq '.module_selection.requested_modules = ["agents.claude"]' "$valid_state" > "$SERVICES_SCOPE_HOME/.acfs/state.json" ;;
+        esac
+        services_setup_scope_run 'init_target_context'
+        assert_failure
+        assert_output --partial "no service probes or configuration changes were made"
+        [[ ! -e "$SERVICES_SCOPE_HOME/lookups" ]] || fail "tool looked up for $invalid"
+        [[ ! -e "$SERVICES_SCOPE_HOME/provider-executed" ]]
+    done
+}
+
+@test "services setup scope keeps no-checkpoint legacy inventory but rejects missing custom policy" {
+    services_setup_scope_fixture
+    services_setup_scope_run '
+        services_setup_load_module_selection
+        [[ "$_SERVICES_SETUP_SELECTION_MODE" == legacy ]]
+        services_setup_credential_status_json |
+            /usr/bin/jq -e "[.services[].service] == [\"claude\",\"codex\",\"antigravity\",\"gemini\",\"vercel\",\"supabase\",\"wrangler\"]" >/dev/null
+        ACFS_STATE_FILE="$TARGET_HOME/missing-custom.json"
+        if check_all_status; then exit 91; fi
+        [[ "$_SERVICES_SETUP_SELECTION_MODE" == invalid ]]
+    '
+    assert_success
+    [[ ! -e "$SERVICES_SCOPE_HOME/lookups" ]]
+}
+
+@test "services setup scope configures a native agent subset without PostgreSQL or Bun" {
+    services_setup_scope_fixture
+    services_setup_scope_select agents.codex
+    services_setup_scope_binary codex
+    services_setup_scope_binary wrangler
+    services_setup_scope_binary psql
+    services_setup_scope_run '
+        maybe_run_cli_action --yes
+        run_cli_action
+        [[ -z "$BUN_BIN" ]]
+        [[ "${SERVICE_STATUS[postgres]}" == not_selected ]]
+    '
+    assert_success
+    assert_output --partial "requires interactive device authentication; skipping in --yes mode"
+    refute_output --partial "PostgreSQL not installed"
+    [[ ! -e "$SERVICES_SCOPE_HOME/provider-executed" ]]
+    run grep -E "^(psql|wrangler|claude|dcg)$" "$SERVICES_SCOPE_HOME/lookups"
+    assert_failure
+
+    # Selected-but-missing services must still make batch setup fail.
+    services_setup_scope_select cloud.vercel
+    services_setup_scope_run '
+        maybe_run_cli_action --yes
+        run_cli_action
+    '
+    assert_failure
+    assert_output --partial "Vercel was selected but is not installed"
+}
+
+@test "services setup scope blocks every omitted configuration action before lookup" {
+    services_setup_scope_fixture
+    services_setup_scope_select base.system
+    services_setup_scope_run '
+        for action in setup_claude setup_codex setup_antigravity setup_gemini setup_vercel setup_supabase setup_wrangler setup_postgres configure_dcg; do
+            if "$action"; then printf "unexpected success: %s\n" "$action"; exit 91; fi
+        done
+        services_setup_credential_status_json | /usr/bin/jq -e ".services == []" >/dev/null
+    '
+    assert_success
+    [[ ! -e "$SERVICES_SCOPE_HOME/lookups" ]]
+    [[ ! -e "$SERVICES_SCOPE_HOME/provider-executed" ]]
+}
+
+
+@test "services setup scope rereads narrowed policy before acting on a menu snapshot" {
+    services_setup_scope_fixture
+    services_setup_scope_select agents.codex
+    services_setup_scope_binary codex
+    services_setup_scope_run '
+        services_setup_load_module_selection
+        services_setup_service_is_selected codex
+        /usr/bin/jq ".module_selection.selected_modules = [\"base.system\"]" \
+            "$TARGET_HOME/.acfs/state.json" > "$TARGET_HOME/narrowed.json"
+        /usr/bin/cp "$TARGET_HOME/narrowed.json" "$TARGET_HOME/.acfs/state.json"
+        if setup_codex; then exit 91; fi
+    '
+    assert_success
+    assert_output --partial "outside the saved installation selection"
+    [[ ! -e "$SERVICES_SCOPE_HOME/lookups" ]]
+    [[ ! -e "$SERVICES_SCOPE_HOME/provider-executed" ]]
+}
+
+@test "services setup scope configures DCG packs without probing or changing omitted Claude" {
+    services_setup_scope_fixture
+    services_setup_scope_select stack.dcg
+    services_setup_scope_binary dcg
+    services_setup_scope_binary claude
+    mkdir -p "$SERVICES_SCOPE_HOME/.claude"
+    printf '%s\n' '{"hooks":{"PreToolUse":[{"type":"command","command":"dcg guard --source claude"}]}}' \
+        > "$SERVICES_SCOPE_HOME/.claude/settings.json"
+    cp "$SERVICES_SCOPE_HOME/.claude/settings.json" "$SERVICES_SCOPE_HOME/claude-before.json"
+
+    services_setup_scope_run '
+        SERVICES_SETUP_NONINTERACTIVE=false
+        gum_confirm() { return 0; }
+        select_dcg_packs() { printf "database cloud\n"; }
+        configure_dcg
+        check_dcg_status
+        [[ "${SERVICE_STATUS[dcg]}" == installed ]]
+    '
+    assert_success
+    cmp "$SERVICES_SCOPE_HOME/claude-before.json" "$SERVICES_SCOPE_HOME/.claude/settings.json"
+    [[ ! -e "$SERVICES_SCOPE_HOME/provider-executed" ]]
+    run grep -Fx claude "$SERVICES_SCOPE_HOME/lookups"
+    assert_failure
+    run grep -F '"database",' "$SERVICES_SCOPE_HOME/.config/dcg/config.toml"
+    assert_success
+    run grep -F '"cloud",' "$SERVICES_SCOPE_HOME/.config/dcg/config.toml"
+    assert_success
+}
+
+@test "services setup scope requires both modules for explicit Claude guard installation" {
+    services_setup_scope_fixture
+    services_setup_scope_binary dcg
+    services_setup_scope_binary claude
+    local module
+    for module in stack.dcg agents.claude; do
+        services_setup_scope_select "$module"
+        services_setup_scope_run '
+            maybe_run_cli_action --install-claude-guard
+            run_cli_action
+        '
+        assert_failure
+        assert_output --partial "outside the saved installation selection"
+        [[ ! -e "$SERVICES_SCOPE_HOME/provider-executed" ]]
+    done
+}
+
+@test "services setup scope filters both interactive menus and propagates metadata failure" {
+    services_setup_scope_fixture
+    services_setup_scope_select agents.codex
+    services_setup_scope_binary codex
+    services_setup_scope_run '
+        gum_choose() {
+            printf "%s\n" "$@" > "$TARGET_HOME/plain-menu"
+            printf "Refresh\n"
+        }
+        show_menu
+        HAS_GUM=true
+        gum() {
+            case "$1" in
+                filter) /usr/bin/cat > "$TARGET_HOME/gum-menu"; printf "Refresh\n" ;;
+                table) /usr/bin/cat >/dev/null ;;
+                *) : ;;
+            esac
+        }
+        show_menu
+        services_setup_credential_status_json() { return 2; }
+        if check_all_status; then exit 91; fi
+    '
+    assert_success
+    local menu
+    for menu in plain-menu gum-menu; do
+        run grep -F "Codex CLI" "$SERVICES_SCOPE_HOME/$menu"
+        assert_success
+        run grep -E "Claude Code|DCG|Vercel|Supabase|Wrangler|PostgreSQL|Gemini|Antigravity" "$SERVICES_SCOPE_HOME/$menu"
+        assert_failure
+    done
+}
+
+@test "services setup scope refuses omitted credential requirements before reading files" {
+    services_setup_scope_fixture
+    services_setup_scope_select agents.codex
+    services_setup_scope_run '
+        services_setup_credential_file_state() {
+            printf "read\n" >> "$TARGET_HOME/credential-read"
+            printf "missing\n"
+        }
+        maybe_run_cli_action --credential-status --require claude
+        services_setup_credential_status_json
+    '
+    assert_equal "$status" 2
+    assert_output --partial '"error":"required_service_outside_selection"'
+    [[ ! -e "$SERVICES_SCOPE_HOME/credential-read" ]]
+}
+
+@test "services setup scope carries custom checkpoint and explicit bin directory literally to children" {
+    services_setup_scope_fixture
+    services_setup_scope_select agents.codex
+    cp "$SERVICES_SCOPE_HOME/.acfs/state.json" "$SERVICES_SCOPE_HOME/custom safe.json"
+    mkdir -p "$SERVICES_SCOPE_HOME/custom bin"
+    cat > "$SERVICES_SCOPE_HOME/custom bin/context" <<'EOF_SCOPE_CONTEXT'
+#!/bin/bash
+printf '%s\n' "$ACFS_BIN_DIR" "$ACFS_STATE_FILE" "$HOME"
+EOF_SCOPE_CONTEXT
+    chmod +x "$SERVICES_SCOPE_HOME/custom bin/context"
+    services_setup_scope_run '
+        ACFS_BIN_DIR="$TARGET_HOME/custom bin"
+        ACFS_STATE_FILE="$TARGET_HOME/custom safe.json"
+        init_target_context
+        run_as_user "$ACFS_BIN_DIR/context"
+    '
+    assert_success
+    assert_output "$SERVICES_SCOPE_HOME/custom bin
+$SERVICES_SCOPE_HOME/custom safe.json
+$SERVICES_SCOPE_HOME"
+}
+
+@test "services setup scope reports DCG pack write failure through conditional dispatch" {
+    services_setup_scope_fixture
+    services_setup_scope_select stack.dcg
+    services_setup_scope_binary dcg
+    services_setup_scope_run '
+        SERVICES_SETUP_NONINTERACTIVE=false
+        gum_confirm() { return 0; }
+        select_dcg_packs() { printf "database\n"; }
+        # Use real filesystem failures for mkdir and tee, under the same
+        # conditional call pattern as menus and batch setup.
+        printf "blocked\n" > "$TARGET_HOME/.config"
+        if configure_dcg; then exit 91; fi
+    '
+    assert_success
+    assert_output --partial "Could not create DCG config directory"
+    refute_output --partial "DCG config written"
+
+    SERVICES_SCOPE_HOME="$BATS_TEST_TMPDIR/services-scope-tee"
+    mkdir -p "$SERVICES_SCOPE_HOME/.acfs" "$SERVICES_SCOPE_HOME/.local/bin" \
+        "$SERVICES_SCOPE_HOME/.config/dcg/config.toml"
+    services_setup_scope_select stack.dcg
+    services_setup_scope_binary dcg
+    services_setup_scope_run '
+        SERVICES_SETUP_NONINTERACTIVE=false
+        gum_confirm() { return 0; }
+        select_dcg_packs() { printf "database\n"; }
+        if configure_dcg; then exit 91; fi
+    '
+    assert_success
+    assert_output --partial "Could not write DCG config"
+    refute_output --partial "DCG config written"
 }
 
 @test "installer sudoers staging is argv-only and fail-closed on missing visudo" {
@@ -12737,12 +13084,16 @@ EOF
     done
 
     run env PATH="$fake_bin:/usr/bin:/bin" bash -s -- \
-        "$services_setup" "$target_home" "$marker" <<'EOF_DCG_CONFIG_TRUSTED_HELPERS'
+        "$services_setup" "$target_home" "$marker" "$PROJECT_ROOT/scripts/lib" <<'EOF_DCG_CONFIG_TRUSTED_HELPERS'
 set -euo pipefail
 
 services_setup="$1"
 target_home="$2"
 marker="$3"
+ACFS_LIB_DIR="$4"
+ACFS_HOME="$target_home/.acfs"
+ACFS_SYSTEM_STATE_FILE="$target_home/no-system-checkpoint"
+unset ACFS_STATE_FILE
 
 # shellcheck disable=SC1090
 eval "$(sed -n '/^services_setup_sanitize_abs_nonroot_path()/,/^}$/p' "$services_setup")"
@@ -12760,6 +13111,14 @@ eval "$(sed -n '/^services_setup_validate_bin_dir_for_home()/,/^}$/p' "$services
 eval "$(sed -n '/^services_setup_resolve_current_user()/,/^}$/p' "$services_setup")"
 # shellcheck disable=SC1090
 eval "$(sed -n '/^run_as_user()/,/^}$/p' "$services_setup")"
+# shellcheck disable=SC1090
+eval "$(sed -n '/^services_setup_load_module_selection()/,/^}$/p' "$services_setup")"
+# shellcheck disable=SC1090
+eval "$(sed -n '/^services_setup_service_module()/,/^}$/p' "$services_setup")"
+# shellcheck disable=SC1090
+eval "$(sed -n '/^services_setup_service_is_selected()/,/^}$/p' "$services_setup")"
+# shellcheck disable=SC1090
+eval "$(sed -n '/^services_setup_require_selected_service()/,/^}$/p' "$services_setup")"
 # shellcheck disable=SC1090
 eval "$(sed -n '/^configure_dcg()/,/^}$/p' "$services_setup")"
 

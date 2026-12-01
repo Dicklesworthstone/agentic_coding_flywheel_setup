@@ -2235,17 +2235,39 @@ capture_credential_status_json() (
             source "$1" >/dev/null || exit 2
             # Support has already resolved this home. Do not resolve it again.
             TARGET_HOME="$2"
-            services_setup_credential_status_json
+            # Bind completeness to the saved selection as well as validating
+            # the report vocabulary. Omitted services must not become either
+            # a schema failure or permission to accept a truncated report.
+            services_setup_load_module_selection || exit 2
+            printf "{\"expected_services\":["
+            separator=""
+            for service in claude codex antigravity gemini vercel supabase wrangler; do
+                selected=0
+                services_setup_service_is_selected "$service" || selected=$?
+                case "$selected" in
+                    0) printf "%s\"%s\"" "$separator" "$service"; separator=, ;;
+                    1) ;;
+                    *) exit 2 ;;
+                esac
+            done
+            printf "],\"report\":"
+            services_setup_credential_status_json || exit 2
+            printf "}\n"
         ' _ "$services_script" "$SUPPORT_TARGET_HOME")"; then
         reason="credential report failed or timed out"
     elif sanitized="$(printf '%s' "$output" | "$jq_bin" -ces '
         def member($allowed): . as $v | $allowed | index($v) != null;
         if length != 1 then error("invalid report count") else .[0] end
+        | .expected_services as $expected
+        | select(($expected | type) == "array" and
+            ($expected | unique | length) == ($expected | length) and
+            all($expected[]; member(["claude","codex","antigravity","gemini","vercel","supabase","wrangler"])))
+        | .report
         | select(.schema_version == 1 and .kind == "acfs.credential_status" and
             .read_only == true and .status == "pass" and .summary.required_unmet == 0 and
             .safety.provider_validation_performed == false and
-            (.services | type) == "array" and (.services | length) == 7)
-        | select(([.services[].service] | sort) == ["antigravity","claude","codex","gemini","supabase","vercel","wrangler"])
+            (.services | type) == "array")
+        | select(([.services[].service] | sort) == ($expected | sort))
         | select(all(.services[];
             (.state | member(["missing","placeholder","shell_configured","file_configured","expired","refresh_required","vault_backed","unknown"])) and
             (.source | member(["none","environment","file","vault"])) and
