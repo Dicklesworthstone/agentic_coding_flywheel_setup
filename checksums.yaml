@@ -1,4 +1,4 @@
-# checksums.yaml - Auto-generated 2026-12-01T05:45:34+00:00
+# checksums.yaml - Auto-generated 2026-12-01T06:16:17+00:00
 # Run: ./scripts/lib/security.sh --update-checksums
 
 installers:
@@ -68,7 +68,7 @@ installers:
 
   dsr:
     url: "https://raw.githubusercontent.com/Dicklesworthstone/doodlestein_self_releaser/main/install.sh"
-    sha256: "20cda1a52e85573082723a099a6210bdcb171be10748559b8b194660e1f7cb59"
+    sha256: "fa398c800db72eaa3a10d25c208ebce6bc4e3300633a6ac5c6b3ccdbd7c8de66"
 
   ee:
     url: "https://raw.githubusercontent.com/Dicklesworthstone/eidetic_engine_cli/main/install.sh"
