@@ -945,6 +945,107 @@ describe("Generated category scripts exist", () => {
 });
 
 describe("Generated verified installer args", () => {
+  test("Antigravity installs into the configured bin directory and keeps argument neighbors literal", () => {
+    const parsed = parseManifestFile(MANIFEST_PATH);
+    if (!parsed.success || !parsed.data) throw new Error("Unable to parse Antigravity manifest");
+    const manifest = parsed.data;
+    const extractCommand = (content: string) => {
+      const start = content.indexOf("acfs_generated_install_agents_antigravity() {\n");
+      const end = content.indexOf("\n}\n", start);
+      expect(start).toBeGreaterThanOrEqual(0);
+      expect(end).toBeGreaterThan(start);
+      const match = content.slice(start, end).match(/elif (run_as_target_runner [^\n]+); then/);
+      if (!match) throw new Error("Antigravity verified invocation not found");
+      return match[1];
+    };
+    const renderedCommand = (argument?: string) => {
+      const fixtureManifest = structuredClone(manifest);
+      const module = fixtureManifest.modules.find((entry) => entry.id === "agents.antigravity");
+      if (!module?.verified_installer) throw new Error("Antigravity installer missing");
+      if (argument !== undefined) module.verified_installer.args = ["--dir", argument];
+      return extractCommand(generateCategoryScript(fixtureManifest, "agents"));
+    };
+    const legacy = readFileSync(resolve(PROJECT_ROOT, "install.sh"), "utf8").match(
+      /if ! (try_step_optional "Installing Antigravity CLI" acfs_run_verified_upstream_script_as_target [^\n]+); then/,
+    );
+    if (!legacy) throw new Error("Legacy Antigravity verified invocation not found");
+    const commands = [
+      ["rendered", renderedCommand()],
+      ["committed", extractCommand(readFileSync(resolve(GENERATED_DIR, "install_agents.sh"), "utf8"))],
+      ["legacy", legacy[1]],
+    ];
+    const cases: Array<{
+      name: string; command: string; custom: boolean; suffix?: string; literal?: string;
+    }> = [];
+    for (const [name, command] of commands) {
+      cases.push({ name: name + " custom", command, custom: true });
+      cases.push({ name: name + " default", command, custom: false });
+    }
+    const neighbor = '$(touch "$INJECTION_SENTINEL")';
+    const unsupportedFallback = '${ACFS_BIN_DIR:-$(touch "$INJECTION_SENTINEL")}';
+    cases.push({
+      name: "literal neighbor", custom: true, suffix: neighbor,
+      command: renderedCommand("${ACFS_BIN_DIR:-$TARGET_HOME/.local/bin}" + neighbor),
+    });
+    cases.push({
+      name: "literal unsupported fallback", custom: false, literal: unsupportedFallback,
+      command: renderedCommand(unsupportedFallback),
+    });
+
+    for (const scenario of cases) {
+      const root = mkdtempSync(resolve(tmpdir(), "acfs-agy-bin-"));
+      const targetHome = resolve(root, "target home");
+      const callerHome = resolve(root, "caller home");
+      const customBin = resolve(targetHome, "custom bin");
+      mkdirSync(targetHome);
+      mkdirSync(callerHome);
+      const installer = resolve(root, "installer.sh");
+      const destinationFile = resolve(root, "destination");
+      const sentinel = resolve(root, "unexpected-evaluation");
+      writeFileSync(installer, [
+        "#!/bin/bash", "set -euo pipefail",
+        'destination="$HOME/.local/bin"',
+        "if (( $# > 0 )); then",
+        '  [[ $# == 2 && "$1" == --dir ]] || exit 92',
+        '  destination="$2"',
+        "fi",
+        'mkdir -p -- "$destination"',
+        'printf "%s\\n" "Antigravity fixture" > "$destination/agy"',
+        'printf "%s\\n" "$destination" > "$TEST_DESTINATION"',
+      ].join("\n") + "\n");
+      const env: Record<string, string | undefined> = {
+        ...process.env, HOME: callerHome, TARGET_HOME: targetHome,
+        TEST_INSTALLER: installer, TEST_DESTINATION: destinationFile,
+        INJECTION_SENTINEL: sentinel,
+      };
+      if (scenario.custom) env.ACFS_BIN_DIR = customBin;
+      else delete env.ACFS_BIN_DIR;
+      const harness = [
+        "set -euo pipefail",
+        'verified_installer_file="$TEST_INSTALLER"',
+        'run_as_target_runner() { HOME="$TARGET_HOME" "$@"; }',
+        'acfs_run_verified_upstream_script_as_target() {',
+        '  [[ "$1" == antigravity && "$2" == bash ]] || return 91',
+        "  shift 2",
+        '  HOME="$TARGET_HOME" /bin/bash "$verified_installer_file" "$@"',
+        "}",
+        'try_step_optional() { shift; "$@"; }',
+        scenario.command,
+      ].join("\n");
+      const result = spawnSync("/bin/bash", ["--noprofile", "--norc", "-c", harness], {
+        cwd: root, env, encoding: "utf8", timeout: 5000,
+      });
+      expect(result.status, scenario.name + ": " + result.stderr).toBe(0);
+      const expected = scenario.literal
+        ?? ((scenario.custom ? customBin : resolve(targetHome, ".local/bin")) + (scenario.suffix ?? ""));
+      expect(readFileSync(destinationFile, "utf8"), scenario.name).toBe(expected + "\n");
+      expect(existsSync(resolve(root, expected, "agy")), scenario.name).toBe(true);
+      expect(existsSync(resolve(callerHome, ".local/bin/agy")), scenario.name).toBe(false);
+      if (scenario.custom) expect(existsSync(resolve(targetHome, ".local/bin/agy")), scenario.name).toBe(false);
+      expect(existsSync(sentinel), scenario.name).toBe(false);
+    }
+  });
+
   test("legacy verified-installer calls have matching manifest producers", () => {
     const parseResult = parseManifestFile(MANIFEST_PATH);
     expect(parseResult.success).toBe(true);

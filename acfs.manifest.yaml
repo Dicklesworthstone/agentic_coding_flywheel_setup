@@ -1182,6 +1182,7 @@ modules:
     verified_installer:
       tool: antigravity
       runner: bash
+      args: ["--dir", "${ACFS_BIN_DIR:-$TARGET_HOME/.local/bin}"]
     install:
       - |
         # acfs-summary: install agy-locked launchers and prime settings

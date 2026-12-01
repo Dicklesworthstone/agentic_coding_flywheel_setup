@@ -9840,7 +9840,7 @@ install_agents_phase() {
         log_detail "Antigravity CLI already installed"
     else
         log_detail "Installing Antigravity CLI for $TARGET_USER"
-        if ! try_step_optional "Installing Antigravity CLI" acfs_run_verified_upstream_script_as_target "antigravity" "bash"; then
+        if ! try_step_optional "Installing Antigravity CLI" acfs_run_verified_upstream_script_as_target "antigravity" "bash" --dir "${ACFS_BIN_DIR:-$TARGET_HOME/.local/bin}"; then
             log_warn "Antigravity installer returned nonzero; verifying the required launcher postcondition"
         fi
     fi

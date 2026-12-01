@@ -1340,7 +1340,7 @@ acfs_generated_install_agents_antigravity() {
                         elif ! "$verified_installer_chmod_bin" 0444 "$verified_installer_file"; then
                             log_error "agents.antigravity: failed to make verified installer staging file read-only"
                             ACFS_LAST_MODULE_FAILURE_REASON="environment setup"
-                        elif run_as_target_runner 'bash' "$verified_installer_file"; then
+                        elif run_as_target_runner 'bash' "$verified_installer_file" '--dir' "${ACFS_BIN_DIR:-$TARGET_HOME/.local/bin}"; then
                             install_success=true
                         else
                             log_error "agents.antigravity: verified installer execution failed"

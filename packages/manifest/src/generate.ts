@@ -744,6 +744,7 @@ function shellQuote(str: string): string {
  * - TARGET_HOME
  * - TARGET_USER
  * - TARGET_USER with Ubuntu default fallback
+ * - ACFS_BIN_DIR with the target-home .local/bin fallback
  * - $$ for per-process temp directories
  *
  * SECURITY:
@@ -759,7 +760,7 @@ function shellQuoteVerifiedInstallerArg(str: string): string {
   // Order matters: match longest tokens first (${VAR} before $VAR).
   // capturing group () is included in split output.
   const variablePattern =
-    /(\$\{TARGET_USER:-ubuntu\}|\$\{TARGET_HOME\}|\$TARGET_HOME|\$\{TARGET_USER\}|\$TARGET_USER|\$\$)/g;
+    /(\$\{ACFS_BIN_DIR:-\$TARGET_HOME\/\.local\/bin\}|\$\{TARGET_USER:-ubuntu\}|\$\{TARGET_HOME\}|\$TARGET_HOME|\$\{TARGET_USER\}|\$TARGET_USER|\$\$)/g;
 
   const parts = str.split(variablePattern);
 
@@ -767,6 +768,7 @@ function shellQuoteVerifiedInstallerArg(str: string): string {
     .map((part) => {
       // If it's one of our allowed variables, wrap in double quotes to allow expansion
       if (
+        part === "${ACFS_BIN_DIR:-$TARGET_HOME/.local/bin}" ||
         part === "${TARGET_USER:-ubuntu}" ||
         part === "${TARGET_HOME}" ||
         part === "$TARGET_HOME" ||
