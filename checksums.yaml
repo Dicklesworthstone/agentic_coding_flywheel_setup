@@ -1,4 +1,4 @@
-# checksums.yaml - Auto-generated 2026-12-01T03:15:51+00:00
+# checksums.yaml - Auto-generated 2026-12-01T05:16:27+00:00
 # Run: ./scripts/lib/security.sh --update-checksums
 
 installers:
@@ -44,7 +44,7 @@ installers:
 
   casr:
     url: "https://raw.githubusercontent.com/Dicklesworthstone/cross_agent_session_resumer/main/install.sh"
-    sha256: "c00f4d7da4738c9b9e4614ff2f214a4a30bda7dc8f666474b77f829386e251c9"
+    sha256: "ae3867bf32335eaec4106c5a4627688f887cbf176179ea795c25639193b8313e"
 
   cass:
     url: "https://raw.githubusercontent.com/Dicklesworthstone/coding_agent_session_search/main/install.sh"
@@ -68,7 +68,7 @@ installers:
 
   dsr:
     url: "https://raw.githubusercontent.com/Dicklesworthstone/doodlestein_self_releaser/main/install.sh"
-    sha256: "6835ee3173fb03b70d08429782a2028153bfbb76f5fc4e3e6c9255d337bf1913"
+    sha256: "1db1503928b5398bcfb9a070f51686a9e3b3829f5992e40340a8c5d3a7f22bcd"
 
   ee:
     url: "https://raw.githubusercontent.com/Dicklesworthstone/eidetic_engine_cli/main/install.sh"
@@ -80,7 +80,7 @@ installers:
 
   fsfs:
     url: "https://raw.githubusercontent.com/Dicklesworthstone/frankensearch/refs/heads/main/install.sh"
-    sha256: "9a61486f4ca2ae747eed8c14ae53bfd97185c8360492e3f967fa45c303a8d098"
+    sha256: "462bb6adafdc266bb256415088bee32fbbd4b65f83b5055907ee008687101066"
 
   gemini_patch:
     url: "https://raw.githubusercontent.com/Dicklesworthstone/misc_coding_agent_tips_and_scripts/main/fix-gemini-cli-ebadf-crash.sh"
@@ -164,7 +164,7 @@ installers:
 
   s2p:
     url: "https://raw.githubusercontent.com/Dicklesworthstone/source_to_prompt_tui/main/install.sh"
-    sha256: "72f75e165256a7aaf901e2f6a71556fd088ac012c6652a390012d76f08ab0a05"
+    sha256: "468fb5bcef2f4f60d1cf1e3f019e31658c141110dc3b5834ccae517a853c3bb8"
 
   sbh:
     url: "https://raw.githubusercontent.com/Dicklesworthstone/storage_ballast_helper/main/scripts/install.sh"
