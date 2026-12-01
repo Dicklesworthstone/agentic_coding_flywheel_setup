@@ -43,6 +43,7 @@ class MainUpgradeOrderTests(unittest.TestCase):
             'acfs_record_continue_outcome',
             'acfs_validate_ubuntu_target', 'acfs_ubuntu_upgrade_requested',
             'acfs_guard_ubuntu_install_checkpoint', 'acfs_load_installation_selection',
+            'acfs_checkpoint_jq_ready', 'acfs_install_checkpoint_jq',
             'acfs_apply_saved_installation_selection', 'acfs_preview_installation_selection'])
 
     def run_main(self, *, overrides=None, arguments=(), extra='', uid=None):
@@ -141,7 +142,7 @@ confirm_resume() { trace normal_install_ready; exit 0; }
             TEST_OS='ubuntu', TEST_OS_STATUS='0', TEST_STAGE='not_started',
             TEST_CHECKPOINT_STATUS='0', TEST_UPGRADE_STATUS='0', TEST_UPGRADE_EXITS='false',
             TEST_SELECTION_STATUS='0', TEST_ROOT_STATUS='0', TEST_USER_STATUS='0',
-            TEST_MISSING_TOOLS='true', TEST_CHILD_STATUS='0')
+            TEST_MISSING_TOOLS='false', TEST_CHILD_STATUS='0')
         settings.update(overrides or {})
         if settings['RESET_STATE_ONLY'] == 'true':
             (home / '.acfs').mkdir(mode=0o700)
@@ -169,6 +170,63 @@ confirm_resume() { trace normal_install_ready; exit 0; }
             if event.startswith('mut:'):
                 self.assertLess(events.index('upgrade'), events.index(event), events)
         self.assertIn('normal_install_ready', events)
+
+    def test_checkpoint_parser_is_acquired_after_approval_and_checked_before_state(self):
+        fixture = r'''
+acfs_early_system_binary_path() {
+    case "$1" in
+        jq) [[ -f "$TEST_ROOT/acquired" ]] && printf '/usr/bin/jq\n' ;;
+        apt-get) printf 'fixture_apt\n' ;;
+        *) return 1 ;;
+    esac
+}
+acfs_early_sudo_binary_path() { printf 'fixture_sudo\n'; }
+fixture_sudo() { "$@"; }
+fixture_apt() {
+    trace "apt:$*"
+    if [[ " $* " == *" install "* ]]; then
+        if [[ "$TEST_ACQUIRE" == failed ]]; then echo "package mirror unavailable" >&2; return 42; fi
+        [[ "$TEST_ACQUIRE" != ok ]] || touch "$TEST_ROOT/acquired"
+    fi
+}
+confirm_or_exit() { trace approved; }
+confirm_resume() { return 1; }
+state_init() { trace state_init; printf 'approved\n' > "$ACFS_STATE_FILE"; }
+ensure_base_deps() { trace base; exit 0; }
+'''
+        for outcome in ("ok", "failed", "no_binary"):
+            with self.subTest(outcome=outcome):
+                result, events, root = self.run_main(overrides={"TEST_ACQUIRE": outcome}, extra=fixture)
+                installs = [event for event in events if event.startswith("apt:") and " install " in event]
+                self.assertEqual(len(installs), 1, events)
+                self.assertTrue(installs[0].endswith(" jq"), events)
+                self.assertEqual(events.count("approved"), 1, events)
+                self.assertLess(events.index("approved"), events.index(installs[0]), events)
+                checkpoint = root / "home/.acfs/state.json"
+                if outcome == "ok":
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertLess(events.index(installs[0]), events.index("normal_state"), events)
+                    self.assertEqual(checkpoint.read_text(), "approved\n")
+                else:
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertFalse(checkpoint.exists())
+                    self.assertNotIn("normal_state", events)
+                    self.assertNotIn("base", events)
+                    if outcome == "failed":
+                        self.assertIn("package mirror unavailable", result.stderr)
+
+    def test_saved_checkpoint_without_either_parser_is_preserved_before_package_changes(self):
+        extra = r'''
+log_info() { printf '%s\n' "$*" >&2; }
+mkdir -p "$ACFS_HOME"
+printf '%s\n' '{"evidence":"keep"}' > "$ACFS_HOME/state.json"
+state_load_module_selection() { trace unexpected_decode; return 1; }
+'''
+        result, events, root = self.run_main(overrides={"TEST_MISSING_TOOLS": "true"}, extra=extra)
+        self.assert_no_mutation(result, events)
+        self.assertNotIn("unexpected_decode", events)
+        self.assertIn("sudo apt-get update && sudo apt-get install jq", result.stderr)
+        self.assertEqual((root / "home/.acfs/state.json").read_text(), '{"evidence":"keep"}\n')
 
     def test_only_terminal_decisions_report_continuation_outcomes(self):
         # Exercise the actual main branches, replacing package work and the
@@ -442,7 +500,21 @@ unset ACFS_HOME ACFS_STATE_FILE
         self.assertIn('checkpoint:/var/lib/acfs/state.json:26.04', events)
 
     def test_nonubuntu_does_not_interpret_ubuntu_checkpoints(self):
-        result, events, _ = self.run_main(overrides={'TEST_OS': 'arch', 'ACFS_DISTRO_FAMILY': 'arch', 'TEST_CHECKPOINT_STATUS': '1'})
+        extra = r'''
+acfs_early_system_binary_path() {
+    case "$1" in
+        jq) [[ -f "$TEST_ROOT/jq-installed" ]] && printf '/usr/bin/jq\n' ;;
+        pacman) printf 'fixture_pacman\n' ;;
+        *) return 1 ;;
+    esac
+}
+acfs_early_sudo_binary_path() { printf 'fixture_sudo\n'; }
+fixture_sudo() { "$@"; }
+fixture_pacman() { trace "mut:pacman:$*"; touch "$TEST_ROOT/jq-installed"; }
+confirm_or_exit() { trace approved; }
+'''
+        result, events, _ = self.run_main(
+            overrides={'TEST_OS': 'arch', 'ACFS_DISTRO_FAMILY': 'arch', 'TEST_CHECKPOINT_STATUS': '1'}, extra=extra)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertFalse(any(e.startswith('checkpoint:') for e in events))
         self.assertTrue(any(e.startswith('mut:pacman:') for e in events))
@@ -560,6 +632,7 @@ class IntegratedUpgradeFlowTests(unittest.TestCase):
         cls.source = definitions(MAIN.read_text(), ['main'], [
             'acfs_validate_ubuntu_target', 'acfs_ubuntu_upgrade_requested',
             'acfs_guard_ubuntu_install_checkpoint', 'acfs_load_installation_selection',
+            'acfs_checkpoint_jq_ready', 'acfs_install_checkpoint_jq',
             'acfs_apply_saved_installation_selection', 'acfs_preview_installation_selection'])
         source = PHASE.read_text()
         cls.phase = definitions(source, ['run_ubuntu_upgrade_phase',

@@ -12990,6 +12990,37 @@ acfs_guard_ubuntu_install_checkpoint() {
     return 1
 }
 
+# jq is required to validate and update install checkpoints; Python can read
+# saved module selection but cannot replace jq for state validation.
+acfs_checkpoint_jq_ready() {
+    local jq_bin="" result=""
+    jq_bin="$(acfs_early_system_binary_path jq)" &&
+        result="$("$jq_bin" -er '.checkpoint' <<< '{"checkpoint":"ready"}' 2>/dev/null)" &&
+        [[ "$result" == ready ]]
+}
+
+acfs_install_checkpoint_jq() {
+    local manager="" sudo_bin=""
+    local -a runner=()
+    if (( EUID != 0 )); then
+        if ! sudo_bin="$(acfs_early_sudo_binary_path)"; then
+            log_error "Install jq as root and retry. The installer could not obtain system sudo."
+            return 1
+        fi
+        runner=("$sudo_bin")
+    fi
+    log_info "Installing jq to validate and save the installation checkpoint."
+    if [[ "$ACFS_DISTRO_FAMILY" == arch ]]; then
+        manager="$(acfs_early_system_binary_path pacman)" &&
+            "${runner[@]}" "$manager" -S --needed --noconfirm jq || return 1
+    else
+        manager="$(acfs_early_system_binary_path apt-get)" &&
+            "${runner[@]}" "$manager" -o DPkg::Lock::Timeout=120 -o APT::Update::Error-Mode=any update -qq &&
+            "${runner[@]}" "$manager" -o DPkg::Lock::Timeout=120 install -y --no-install-recommends jq || return 1
+    fi
+    acfs_checkpoint_jq_ready
+}
+
 # Validate persisted intent before any package or operating-system changes.
 # Existing custom checkpoints must identify the same target as this install.
 # Default legacy checkpoints can predate target identity and scope metadata.
@@ -12998,6 +13029,16 @@ acfs_load_installation_selection() {
     local state_file="${ACFS_STATE_FILE:-$ACFS_HOME/state.json}"
     if [[ "$state_file" != /* || "$state_file" == / ]]; then
         log_error "ACFS_STATE_FILE must be an absolute file path: $state_file"
+        return 1
+    fi
+    if [[ -f "$state_file" && ! -L "$state_file" ]] &&
+        ! acfs_checkpoint_jq_ready && ! acfs_early_system_binary_path python3 >/dev/null 2>&1; then
+        log_error "Cannot inspect the saved checkpoint without a system JSON parser. Install jq and rerun the same command."
+        if [[ "${ACFS_DISTRO_FAMILY:-ubuntu}" == arch ]]; then
+            log_info "  sudo pacman -S --needed jq"
+        else
+            log_info "  sudo apt-get update && sudo apt-get install jq"
+        fi
         return 1
     fi
     if [[ "$state_file" != "$TARGET_HOME/.acfs/state.json" ]] \
@@ -13391,51 +13432,16 @@ main() {
         exit 0
     fi
 
-    # Early dependency bootstrap (issue #152, #180): on a truly fresh Ubuntu,
-    # jq and curl may be missing. Install them before anything else so that
-    # later phases (state management, JSON parsing, gum install) don't fail.
-    # The privileged runner must come from the trusted system resolver; never
-    # treat an inherited SUDO value as evidence that elevation is available.
-    if [[ $EUID -eq 0 ]] || acfs_early_sudo_binary_path &>/dev/null; then
-        local _need_early_apt=false
-        acfs_early_system_binary_path curl &>/dev/null || _need_early_apt=true
-        acfs_early_system_binary_path jq &>/dev/null   || _need_early_apt=true
-        acfs_early_system_binary_path git &>/dev/null   || _need_early_apt=true
-        if [[ "$_need_early_apt" == "true" ]]; then
-            echo -e "${YELLOW}Installing minimal bootstrap dependencies (curl, jq, git)...${NC}" >&2
-            local -a _sudo_cmd=()
-            if [[ "$ACFS_DISTRO_FAMILY" == "arch" ]]; then
-                local pacman_bin=""
-                pacman_bin="$(acfs_early_system_binary_path pacman 2>/dev/null || true)"
-                if [[ -z "$pacman_bin" ]]; then
-                    log_warn "pacman not found; cannot install bootstrap dependencies"
-                else
-                    if [[ $EUID -ne 0 ]]; then
-                        local sudo_bin=""
-                        sudo_bin="$(acfs_early_sudo_binary_path 2>/dev/null || true)"
-                        [[ -n "$sudo_bin" ]] && _sudo_cmd=("$sudo_bin")
-                    fi
-                    if [[ $EUID -eq 0 || ${#_sudo_cmd[@]} -gt 0 ]]; then
-                        "${_sudo_cmd[@]}" "$pacman_bin" -S --needed --noconfirm curl jq git 2>/dev/null || true
-                    fi
-                fi
-            else
-                local apt_get_bin=""
-                apt_get_bin="$(acfs_early_system_binary_path apt-get 2>/dev/null || true)"
-                if [[ -z "$apt_get_bin" ]]; then
-                    log_warn "apt-get not found; cannot install bootstrap dependencies"
-                else
-                    if [[ $EUID -ne 0 ]]; then
-                        local sudo_bin=""
-                        sudo_bin="$(acfs_early_sudo_binary_path 2>/dev/null || true)"
-                        [[ -n "$sudo_bin" ]] && _sudo_cmd=("$sudo_bin")
-                    fi
-                    if [[ $EUID -eq 0 || ${#_sudo_cmd[@]} -gt 0 ]]; then
-                        "${_sudo_cmd[@]}" "$apt_get_bin" -o DPkg::Lock::Timeout=120 update -qq 2>/dev/null || true
-                        "${_sudo_cmd[@]}" "$apt_get_bin" -o DPkg::Lock::Timeout=120 install -y -qq curl jq git 2>/dev/null || true
-                    fi
-                fi
-            fi
+    # Plan inspection and OS recovery have finished. If this install needs a
+    # parser, obtain consent before changing packages and verify it before any
+    # checkpoint repair, archive, or write. Base dependencies install curl/git.
+    local install_confirmed=false
+    if ! acfs_checkpoint_jq_ready; then
+        confirm_or_exit
+        install_confirmed=true
+        if ! acfs_install_checkpoint_jq; then
+            log_error "A working system jq is required. Resolve the package error, install jq, and retry; the checkpoint has been preserved."
+            return 1
         fi
     fi
 
@@ -13477,7 +13483,7 @@ main() {
                 log_info "Resuming installation from last checkpoint..."
                 ;;
             1) # Fresh install - confirm before proceeding, then initialize state
-                confirm_or_exit
+                [[ "$install_confirmed" == true ]] || confirm_or_exit
                 if type -t state_init &>/dev/null; then
                     state_init || return 1
                 fi
@@ -13494,8 +13500,7 @@ main() {
                 ;;
         esac
     else
-        # Fallback: use original confirm_or_exit
-        confirm_or_exit
+        [[ "$install_confirmed" == true ]] || confirm_or_exit
     fi
 
     # Persist the approved plan before executing any modules, including base
