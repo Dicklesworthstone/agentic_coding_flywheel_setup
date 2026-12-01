@@ -1039,11 +1039,15 @@ state_init() {
     state_file=$(state_get_file) || return 1
     [[ "$state_file" == "$_ACFS_PENDING_REINSTALL_FILE" ]] || return 1
     _state_acquire_lock || return 1
-    if _state_archive_reinstall_checkpoint "$state_file"; then
+    local validation=0
+    state_validate || validation=$?
+    if [[ "$validation" -eq 6 ]]; then
+        status=1
+    elif _state_archive_reinstall_checkpoint "$state_file"; then
         # A filtered force repair reexecutes the selected modules. Replacing
         # the checkpoint here would erase failures in modules it cannot verify.
         if [[ "${ACFS_FORCE_REINSTALL:-false}" == true ]] && state_has_explicit_filters; then
-            state_validate || status=$?
+            status="$validation"
         else
             _state_init_checkpoint || status=$?
         fi
@@ -1085,6 +1089,21 @@ _state_archive_reinstall_checkpoint() {
     fi
     state_sync_path_if_enabled "$(dirname "$state_file")"
     printf 'Archived previous installation checkpoint: %s\n' "$backup_file" >&2
+}
+
+# Fresh machines can reach the initial checkpoint before any JSON parser is
+# installed. Encode bytes in the C locale so multibyte UTF-8 is kept intact.
+_state_bootstrap_json_string() {
+    local LC_ALL=C value="$1" char="" escaped="" result='"' i
+    for ((i=0; i<${#value}; i++)); do
+        char="${value:i:1}"
+        case "$char" in
+            '"'|'\') result+="\\$char" ;;
+            [[:cntrl:]]) printf -v escaped '\\u%04x' "'$char"; result+="$escaped" ;;
+            *) result+="$char" ;;
+        esac
+    done
+    printf '%s"' "$result"
 }
 
 _state_init_checkpoint() {
@@ -1171,6 +1190,9 @@ _state_init_checkpoint() {
     local -a previous_modules=() previous_requests=() current_requests=()
     local preserve_legacy_selection=false
     if [[ -e "$state_file" || -L "$state_file" ]]; then
+        local validation=0
+        state_validate || validation=$?
+        [[ "$validation" -ne 6 ]] || return 1
         state_load_module_selection "$state_file" || return 1
         saved_binding="$_ACFS_STATE_SAVED_REPAIR_BINDING"
         if [[ "$ACFS_STATE_SELECTION_MODE" == scoped ]]; then
@@ -1253,16 +1275,16 @@ _state_init_checkpoint() {
         initial_state=$(cat <<EOF
 {
   "schema_version": $ACFS_STATE_SCHEMA_VERSION,
-  "version": "$state_version",
+  "version": $(_state_bootstrap_json_string "$state_version"),
   "source_ledger_sha256": null,
   $(if [[ -n "$repair_pin" ]]; then printf '"pinned_ref": "%s", "pinned_ref_ledger_sha256": "%s",' "$repair_pin" "$_ACFS_STATE_SOURCE_LEDGER_SHA256"; fi)
   $(if [[ "$module_selection" != null ]]; then printf '"module_selection": %s,' "$module_selection"; fi)
-  "target_user": "$state_target_user",
-  "target_home": "$resolved_target_home",
-  "bin_dir": "${ACFS_BIN_DIR:-$resolved_target_home/.local/bin}",
-  "started_at": "$now",
-  "last_updated": "$now",
-  "mode": "${MODE:-${ACFS_MODE:-vibe}}",
+  "target_user": $(_state_bootstrap_json_string "$state_target_user"),
+  "target_home": $(_state_bootstrap_json_string "$resolved_target_home"),
+  "bin_dir": $(_state_bootstrap_json_string "${ACFS_BIN_DIR:-$resolved_target_home/.local/bin}"),
+  "started_at": $(_state_bootstrap_json_string "$now"),
+  "last_updated": $(_state_bootstrap_json_string "$now"),
+  "mode": $(_state_bootstrap_json_string "${MODE:-${ACFS_MODE:-vibe}}"),
   "completed_phases": [],
   "partial_phases": [],
   "phase_attempts": {},
@@ -1910,16 +1932,16 @@ confirm_resume() {
     _ACFS_STATE_REINSTALL_MODULES=("${ACFS_STATE_SELECTED_MODULES[@]}")
     _ACFS_STATE_REINSTALL_REQUESTED_MODULES=("${ACFS_STATE_REQUESTED_MODULES[@]}")
 
-    # Load state to extract resume info
+    # A parser may disappear between confirmation and initialization. Keep
+    # existing progress intact when checkpoint inspection cannot run.
+    if ! command -v jq >/dev/null 2>&1; then
+        _confirm_resume_log_warn "Cannot validate state safely without jq: $state_file"
+        return 3
+    fi
     local state
-    if ! state=$(state_load 2>/dev/null); then
-        # State file exists but can't be loaded (corrupted?)
-        _confirm_resume_log_warn "State file exists but is unreadable. Starting fresh."
-        if ! state_backup_and_remove; then
-            _confirm_resume_log_warn "Failed to move unreadable state file out of the way. Aborting."
-            return 3
-        fi
-        return 1
+    if ! state=$(state_load); then
+        _confirm_resume_log_warn "Cannot read the installation checkpoint. Refusing to reset or resume."
+        return 3
     fi
 
     # Extract all resume info in a single jq call (5→1 subprocess spawns)
@@ -3474,97 +3496,47 @@ state_get_failed_phase() {
 #   3 - Missing required fields
 #   4 - Unknown/future schema version
 #   5 - Legacy v1 schema (needs migration decision)
+#   6 - Checkpoint cannot be read or validated (preserve it for retry)
 state_validate() {
-    local state_file
-    state_file="$(state_get_file)"
-
-    # Case 1: No state file exists - fresh install
-    if [[ ! -f "$state_file" ]]; then
+    local state_file verdict
+    state_file="$(state_get_file)" || return 6
+    if [[ ! -e "$state_file" && ! -L "$state_file" ]]; then
         return 1
     fi
-
-    # Case 2: Check if file is empty or unreadable
-    if [[ ! -s "$state_file" ]] || [[ ! -r "$state_file" ]]; then
-        echo "State file is empty or unreadable: $state_file" >&2
-        return 2
+    if [[ ! -f "$state_file" || -L "$state_file" || ! -r "$state_file" ]]; then
+        printf 'Cannot read installation checkpoint: %s\n' "$state_file" >&2
+        return 6
+    fi
+    if ! command -v jq >/dev/null 2>&1; then
+        printf 'Cannot validate state safely without jq: %s\n' "$state_file" >&2
+        return 6
     fi
 
-    # Case 3: Check JSON syntax
-    local content
-    if ! content=$(cat "$state_file" 2>/dev/null); then
-        echo "Cannot read state file: $state_file" >&2
-        return 2
+    # Let a functioning parser distinguish malformed input from a failed read
+    # or validator. Never infer permission to archive from a process exit code.
+    if ! verdict=$(jq -Rsr --argjson supported "$ACFS_STATE_SCHEMA_VERSION" '
+        (try {state:fromjson} catch {malformed:true}) |
+        if .malformed then "malformed" else .state |
+            if type != "object" then "fields"
+            elif has("schema_version") | not then "legacy"
+            elif (.schema_version | type != "number" or . != floor or . < 1 or . > 2147483647) then "schema"
+            elif .schema_version == 1 then "legacy"
+            elif .schema_version > $supported then "future"
+            elif (has("version") and has("mode") and (.completed_phases | type == "array")) then "valid"
+            else "fields" end
+        end' < "$state_file"); then
+        printf 'Cannot validate installation checkpoint with jq: %s\n' "$state_file" >&2
+        return 6
     fi
-
-    # Basic JSON validation - check for proper structure
-    # (not just matching braces, but actual JSON parse if jq available)
-    if command -v jq &>/dev/null; then
-        if ! echo "$content" | jq empty 2>/dev/null; then
-            echo "Corrupted JSON in state file: $state_file" >&2
-            return 2
-        fi
-
-        # Missing schema_version is the legacy-v1 discriminator. If the field is
-        # present, prove it is a small integer before it reaches Bash arithmetic.
-        if ! echo "$content" | jq -e 'has("schema_version")' >/dev/null 2>&1; then
-            echo "Legacy v1 state file detected" >&2
-            return 5
-        fi
-        if ! echo "$content" | jq -e '
-            .schema_version
-            | type == "number" and . == floor and . >= 1 and . <= 2147483647
-        ' >/dev/null 2>&1; then
-            echo "State file has invalid schema_version (expected a bounded integer)" >&2
-            return 3
-        fi
-
-        local version
-        version=$(echo "$content" | jq -r '.schema_version')
-        if [[ ! "$version" =~ ^[0-9]+$ ]]; then
-            echo "State file has invalid schema_version (expected canonical decimal digits)" >&2
-            return 3
-        fi
-
-        # Case 5: Legacy v1
-        if [[ "$version" == "1" ]]; then
-            echo "Legacy v1 state file detected" >&2
-            return 5
-        fi
-
-        # Case 4: Future schema version
-        if [[ "$version" -gt "$ACFS_STATE_SCHEMA_VERSION" ]]; then
-            echo "State file has newer schema (v$version) than supported (v$ACFS_STATE_SCHEMA_VERSION)" >&2
-            return 4
-        fi
-
-        # v2 is acceptable (will be auto-upgraded to v3 on next write)
-        # v3 is current
-
-        # Case 3: Check required fields for v2
-        local has_version has_mode has_completed
-        has_version=$(echo "$content" | jq -r 'has("version")')
-        has_mode=$(echo "$content" | jq -r 'has("mode")')
-        has_completed=$(echo "$content" | jq -r 'has("completed_phases")')
-
-        if [[ "$has_version" != "true" ]] || [[ "$has_mode" != "true" ]] || [[ "$has_completed" != "true" ]]; then
-            echo "State file missing required fields (version, mode, completed_phases)" >&2
-            return 3
-        fi
-
-        # Validate completed_phases is an array
-        local is_array
-        is_array=$(echo "$content" | jq -r '.completed_phases | type == "array"')
-        if [[ "$is_array" != "true" ]]; then
-            echo "State file has invalid completed_phases (not an array)" >&2
-            return 3
-        fi
-
-    else
-        echo "Cannot validate state safely without jq: $state_file" >&2
-        return 2
-    fi
-
-    return 0
+    case "$verdict" in
+        valid) return 0 ;;
+        malformed) printf 'Corrupted JSON in state file: %s\n' "$state_file" >&2; return 2 ;;
+        fields) printf 'State file missing or invalid required fields (version, mode, completed_phases)\n' >&2; return 3 ;;
+        schema) printf 'State file has invalid schema_version (expected a bounded integer)\n' >&2; return 3 ;;
+        future) printf 'State file has newer schema than supported (v%s)\n' "$ACFS_STATE_SCHEMA_VERSION" >&2; return 4 ;;
+        legacy) printf 'Legacy v1 state file detected\n' >&2; return 5 ;;
+        *) printf 'Unexpected jq validation result for %s\n' "$state_file" >&2; return 6 ;;
+    esac
 }
 
 # Handle invalid state file with user interaction
@@ -3733,6 +3705,10 @@ state_handle_invalid() {
                 return 1
             fi
             return 0
+            ;;
+        6)
+            printf 'Checkpoint preserved. Restore read access and a working jq, then retry.\n' >&2
+            return 1
             ;;
         *)
             # Unknown code

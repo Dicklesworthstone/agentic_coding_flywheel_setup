@@ -609,6 +609,71 @@ jq -e '.scoped_install_verified == false' "$ACFS_STATE_FILE"
 ''')
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
+    def test_only_confirmed_invalid_content_can_enter_automatic_archival(self):
+        cases = [("broken-jq", 'jq() { return 127; }', 6),
+                 ("wrong-output", 'jq() { printf "unexpected\\n"; }', 6),
+                 ("malformed-json", 'printf "{broken" > "$ACFS_STATE_FILE"', 2)]
+        if os.geteuid() != 0:
+            cases.append(("unreadable", 'chmod 000 "$ACFS_STATE_FILE"', 6))
+        for label, fault, expected in cases:
+            with self.subTest(label=label):
+                folder = self.fixture(label)
+                result = self.run_steps(folder, fault + f"\nexpected={expected}\n" + r'''
+status=0
+state_validate || status=$?
+[[ "$status" == "$expected" ]]
+YES_MODE=true
+if [[ "$status" == 6 ]]; then
+    if state_handle_invalid "$status"; then exit 11; fi
+    [[ -f "$ACFS_STATE_FILE" ]]
+    ! compgen -G "$ACFS_STATE_FILE.backup.*"
+else
+    state_handle_invalid "$status"
+    [[ ! -e "$ACFS_STATE_FILE" ]]
+    compgen -G "$ACFS_STATE_FILE.backup.*" >/dev/null
+fi
+''')
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                if expected == 6:
+                    (folder / "state.json").chmod(0o600)
+                    self.assertEqual((folder / "state.json").read_bytes(), checkpoint_bytes())
+
+    def test_parserless_first_checkpoint_round_trips_target_paths_and_resumes(self):
+        folder = self.fixture("parserless-init")
+        home = folder / 'target "quoted" \\ café'
+        home.mkdir()
+        bin_dir = str(home / 'tools "live" \\ bin')
+        version = 'build "quoted"\\v\t\x01\n'
+        result = self.run_steps(folder, r'''
+TARGET_USER=tester MODE=safe
+ACFS_HOME="$TARGET_HOME/.acfs"
+ACFS_STATE_FILE="$ACFS_HOME/state.json"
+ACFS_VERSION="$TEST_VERSION"
+ACFS_EFFECTIVE_PLAN=(base.system)
+declare -A ACFS_PLAN_REASON=([base.system]="explicitly requested")
+state_getent_passwd_entry() { printf 'tester:x:1000:1000::%s:/bin/bash\n' "$TARGET_HOME"; }
+(
+    command() {
+        if [[ "$1" == -v && ( "$2" == jq || "$2" == python3 ) ]]; then return 1; fi
+        builtin command "$@"
+    }
+    jq() { return 127; }; python3() { return 127; }
+    state_init
+)
+# Reconnect with a parser after the fresh checkpoint was written.
+state_validate
+state_load_module_selection "$ACFS_STATE_FILE" "$TARGET_HOME" "$TARGET_USER"
+confirm_resume
+state_record_module_selection --begin-install base.system
+''', inherited={"TARGET_HOME": str(home), "ACFS_BIN_DIR": bin_dir, "TEST_VERSION": version})
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        saved = json.loads((home / ".acfs/state.json").read_text())
+        self.assertEqual(saved["target_home"], str(home))
+        self.assertEqual(saved["bin_dir"], bin_dir)
+        self.assertEqual(saved["version"], version)
+        self.assertEqual(saved["module_selection"]["requested_modules"], ["base.system"])
+        self.assertIn("module_verification", saved["partial_phases"])
+
     def test_pre_jq_scope_reservation_preserves_legacy_phase_failures(self):
         failure = {"failures": [{"step": "setup", "error": "missing tool"}]}
         for partial in ([], {"languages": failure}):
@@ -1802,7 +1867,9 @@ _ACFS_SIGNAL_RECEIVED=TERM
                 result, events, folder = self.run_scoped(
                     ("--yes", "--resume"),
                     alter="state_update '.scoped_install_verified = true | .scoped_verified_policy = {}'",
-                    execution=(WITHOUT_JQ if without_jq else "") +
+                    # Isolate a parser disappearing after the checkpoint was accepted.
+                    # Losing jq before validation is covered by the preservation tests.
+                    execution=(("confirm_resume() {\n" + WITHOUT_JQ + "\nreturn 0; }") if without_jq else "") +
                     '\nensure_base_deps() { trace mut:base; exit 42; }')
                 self.assertEqual(result.returncode, 42, result.stderr)
                 self.assertIn("mut:base", events)
@@ -1888,33 +1955,26 @@ run_smoke_test() {
         self.assertEqual(checkpoint["module_selection"]["requested_modules"], ["agents.grok"])
         self.assertEqual(checkpoint["mode"], "safe")
 
-    def test_approved_no_jq_recovery_preserves_scope_before_base_dependencies(self):
-        result, events, folder = self.run_scoped(
-            ("--yes", "--only", "agents.grok", "--mode", "vibe"),
-            options={"TEST_MISSING_TOOLS": "true"},
-            execution=WITHOUT_JQ + '\nensure_base_deps() { trace mut:base; exit 42; }')
-        self.assertEqual(result.returncode, 42, result.stdout + result.stderr)
-        self.assertIn("mut:base", events)
-        self.assertNotIn("unexpected_jq", events)
-        checkpoint = json.loads((folder / "home/.acfs/state.json").read_text())
-        selection = checkpoint["module_selection"]
-        self.assertTrue(set(self.BASE_SCOPE).issubset(selection["selected_modules"]))
-        self.assertIn("agents.grok", selection["selected_modules"])
-        self.assertEqual(set(selection["requested_modules"]), {"lang.bun", "agents.grok"})
-        self.assertEqual(checkpoint["mode"], "vibe")
-        backups = list((folder / "home/.acfs").glob("state.json.backup.*"))
-        self.assertEqual(len(backups), 1)
-        self.assertEqual(backups[0].read_bytes(), (folder / "checkpoint-before.json").read_bytes())
+    def test_unavailable_validator_preserves_progress_even_for_approved_force_reinstall(self):
+        for arguments in (("--yes", "--resume"), ("--yes", "--force-reinstall", "--only", "agents.grok")):
+            with self.subTest(arguments=arguments):
+                result, events, folder = self.run_scoped(
+                    arguments, options={"TEST_MISSING_TOOLS": "true"},
+                    alter="state_update '.partial_phases = [\"agents\"] | .failed_phase = \"agents\"'",
+                    execution=WITHOUT_JQ)
+                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn("Cannot validate state safely without jq", result.stderr)
+                self.assertNotIn("mut:base", events)
+                self.assertNotIn("unexpected_jq", events)
+                self.assert_unchanged(folder)
 
-    def test_no_jq_checkpoint_recovery_requires_readable_confirmation(self):
+    def test_no_jq_checkpoint_recovery_preserves_state_without_confirmation(self):
         result, events, folder = self.run_scoped(
             ("--resume", "--only", "agents.grok"),
-            options={"YES_MODE": "false", "TEST_MISSING_TOOLS": "true"},
-            execution=WITHOUT_JQ)
+            options={"YES_MODE": "false", "TEST_MISSING_TOOLS": "true"}, execution=WITHOUT_JQ)
         self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("Cannot validate state safely without jq", result.stderr)
         self.assertNotIn("mut:base", events)
-        self.assertNotIn("unexpected_jq", events)
         self.assert_unchanged(folder)
 
     def test_invalid_checkpoint_recovery_never_treats_missing_tty_as_consent(self):
