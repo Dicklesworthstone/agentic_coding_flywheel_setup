@@ -1070,6 +1070,19 @@ main() {
         fi
     fi
 
+    # Scope-aware commands validate the checkpoint against the target account.
+    # An inferred path to a missing account file must not override it.
+    case "${1:-}" in
+        agent-readiness|agent_readiness|readiness|doctor|update)
+            if [[ -z "$_acfs_explicit_state_file" && -n "${ACFS_STATE_FILE:-}" ]] &&
+                [[ ! -e "$ACFS_STATE_FILE" && ! -L "$ACFS_STATE_FILE" ]] &&
+                [[ -e "$ACFS_SYSTEM_STATE_FILE" || -L "$ACFS_SYSTEM_STATE_FILE" ]]; then
+                ACFS_STATE_FILE="$ACFS_SYSTEM_STATE_FILE"
+                export ACFS_STATE_FILE
+            fi
+            ;;
+    esac
+
     if [[ -n "$target_user" ]]; then
         validate_target_user_or_die "$target_user"
     fi

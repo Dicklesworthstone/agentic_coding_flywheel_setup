@@ -1476,13 +1476,13 @@ class ModuleSelectionUpdateTests(unittest.TestCase):
     def events(self):
         return self.events_file.read_text().splitlines() if self.events_file.exists() else []
 
-    def wrapper(self, checkpoint, *, code=0):
+    def wrapper(self, checkpoint, *, system=None, command=None, code=0):
         wrapper_path = self.write(
             self.acfs, "bin/acfs-update",
             Path(os.environ.get("ACFS_UPDATE_TEST_WRAPPER", ROOT / "scripts/acfs-update")).read_text(),
             0o755,
         )
-        self.write(self.acfs, "scripts/lib/update.sh", r'''#!/bin/bash
+        probe = self.write(self.acfs, "scripts/lib/update.sh", r'''#!/bin/bash
 source "$UPDATE_TEST_LIBRARY"
 # Root's production home is intentionally fixed to /root. Keep this read-only
 # checkpoint probe inside its fixture while exercising the complete wrapper.
@@ -1495,13 +1495,18 @@ if state_module_is_selected stack.caam; then printf 'CAAM:selected\n'; else prin
 printf 'checkpoint-accepted\n' >> "$TEST_EVENTS"
 ''', 0o755)
         env = self.env | {
-            "ACFS_HOME": str(self.acfs), "ACFS_STATE_FILE": str(checkpoint),
-            "ACFS_SYSTEM_STATE_FILE": str(self.base / "missing system checkpoint.json"),
+            "ACFS_HOME": str(self.acfs),
+            "ACFS_SYSTEM_STATE_FILE": str(system or self.base / "missing system checkpoint.json"),
         }
+        if checkpoint is not None:
+            env["ACFS_STATE_FILE"] = str(checkpoint)
+        if command:
+            wrapper_path = self.write(self.base, "public/acfs", (ROOT / "scripts/acfs-global").read_text(), 0o755)
+            self.write(self.acfs, "bin/acfs", probe.read_text(), 0o755)
         env.pop("TARGET_USER")
         # ubs:ignore[python.taint.command] - the trusted test harness chooses the wrapper under test, not external user input.
         result = subprocess.run(
-            ["/bin/bash", str(wrapper_path), "--stack-only"], env=env,
+            ["/bin/bash", str(wrapper_path), command or "--stack-only"], env=env,
             text=True, capture_output=True, timeout=20,
         )
         if code is not None:
@@ -2647,6 +2652,34 @@ esac
         self.assertIn("NTM:selected", result.stdout)
         self.assertIn("CAAM:omitted", result.stdout)
         self.assertEqual(self.events(), ["checkpoint-accepted"])
+
+    def test_public_wrappers_keep_system_only_scope_for_readiness_and_update(self):
+        system = self.base / "system checkpoint.json"
+        self.wrapper_selection(system, "stack.ntm")
+        for command in (None, "agent-readiness", "doctor", "update"):
+            with self.subTest(command=command):
+                result = self.wrapper(None, system=system, command=command)
+                self.assertIn("NTM:selected", result.stdout)
+                self.assertIn("CAAM:omitted", result.stdout)
+        self.wrapper_selection(self.state, "stack.caam")
+        for command in (None, "agent-readiness"):
+            result = self.wrapper(None, system=system, command=command)
+            self.assertIn("NTM:omitted", result.stdout)
+            self.assertIn("CAAM:selected", result.stdout)
+
+    def test_public_wrappers_refuse_invalid_fallbacks_without_widening_scope(self):
+        system = self.base / "system checkpoint.json"
+        self.wrapper_selection(system, "stack.ntm")
+        document = json.loads(system.read_text())
+        document["target_home"] = str(self.base / "foreign")
+        system.write_text(json.dumps(document))
+        for command in (None, "agent-readiness"):
+            self.assertNotEqual(self.wrapper(None, system=system, command=command, code=None).returncode, 0)
+        self.wrapper_selection(system, "stack.ntm")
+        self.state.symlink_to(self.base / "missing")
+        for command in (None, "agent-readiness"):
+            self.assertNotEqual(self.wrapper(None, system=system, command=command, code=None).returncode, 0)
+        self.assertEqual(self.events(), [])
 
     def test_public_update_wrapper_preserves_custom_checkpoint_after_context_repair(self):
         self.wrapper_selection(self.state, "stack.caam")

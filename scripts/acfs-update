@@ -1210,6 +1210,12 @@ main() {
   if [[ -n "$_acfs_update_explicit_state_file" ]]; then
     ACFS_STATE_FILE="$_acfs_update_explicit_state_file"
     export ACFS_STATE_FILE
+  elif [[ -n "${ACFS_STATE_FILE:-}" && ! -e "$ACFS_STATE_FILE" && ! -L "$ACFS_STATE_FILE" ]] &&
+       [[ -e "$ACFS_SYSTEM_STATE_FILE" || -L "$ACFS_SYSTEM_STATE_FILE" ]]; then
+    # The installed runtime may outlive its per-account checkpoint. Pass the
+    # real fallback to bootstrap and selection validation before any update.
+    ACFS_STATE_FILE="$ACFS_SYSTEM_STATE_FILE"
+    export ACFS_STATE_FILE
   fi
 
   if [[ -n "$target_user" ]]; then
