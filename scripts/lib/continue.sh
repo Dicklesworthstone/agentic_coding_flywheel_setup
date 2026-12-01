@@ -747,7 +747,12 @@ get_install_recovery_summary() {
             elif .current_phase != null and .current_phase != "" then "running"
             elif .interrupted == true or has("pending_smoke_modules") or
                  (.partial_phases | (type == "array" or type == "object") and length > 0) then "partial"
-            elif scoped_complete then "scoped_complete"
+            elif scoped_complete then
+                # Show the general next steps only when their commands belong to the verified plan.
+                if (.completed_phases | index("finalize") != null) and
+                    ((["shell.zsh", "shell.login", "acfs.onboard", "agents.claude", "agents.codex",
+                       "agents.antigravity"] - .module_selection.selected_modules) | length == 0)
+                then "complete" else "scoped_complete" end
             elif .scoped_install_verified == true then "partial"
             elif (.completed_phases | type) != "array" then "unknown"
             elif (.completed_phases | index("finalize") != null) or

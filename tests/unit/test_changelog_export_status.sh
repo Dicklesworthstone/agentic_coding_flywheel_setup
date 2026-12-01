@@ -12351,10 +12351,11 @@ test_saved_scope_verification() {
     } | .scoped_verified_policy={attempt:.scoped_install_attempt,mode,target_user,target_home,
         selected_modules:["base.system"],requested_modules:["base.system"],phase_attempts:{},
         pinned_ref,pinned_ref_ledger_sha256,source_ledger_sha256}')"
-    for scenario in verified unfinished invalidated missing-attempt bad-attempt old-scope old-mode old-phases pending failed-step active; do
+    for scenario in verified finalized-scope unfinished invalidated missing-attempt bad-attempt old-scope old-mode old-phases pending failed-step active; do
         expected=partial; code=1; message="Installation incomplete"
         case "$scenario" in
             verified) change='.'; expected=complete; code=0; message="completed successfully for the saved module selection" ;;
+            finalized-scope) change='.completed_phases=["finalize"]'; expected=complete; code=0; message="completed successfully for the saved module selection" ;;
             unfinished) change='.partial_phases=["filesystem"]' ;;
             invalidated) change='.scoped_install_verified=false' ;;
             missing-attempt) change='del(.scoped_install_attempt)' ;;
@@ -12380,6 +12381,17 @@ test_saved_scope_verification() {
             harness_pass "status and continue honor $scenario scoped verification"
         else harness_fail "status and continue honor $scenario scoped verification" "$progress"; fi
     done
+
+    jq '.completed_phases=["finalize"] |
+        .module_selection.selected_modules += ["shell.zsh","shell.login","acfs.onboard","agents.claude","agents.codex","agents.antigravity"] |
+        .scoped_verified_policy.selected_modules = (.module_selection.selected_modules | sort)' <<< "$base" > "$state" || return 1
+    progress="$("${context[@]}" bash -c 'source "$1"; is_upgrade_service_running() { return 1; }
+        is_installer_running() { return 1; }; main --status' _ "$CONTINUE_SH")" || return 1
+    if [[ "$progress" == *"Run: onboard"* && "$progress" == *"Start coding"* ]]; then
+        harness_pass "continue offers the installed onboarding and agents after full verification"
+    else
+        harness_fail "continue offers the installed onboarding and agents after full verification" "$progress"
+    fi
 }
 
 test_continue_recovery_checkpoints() {

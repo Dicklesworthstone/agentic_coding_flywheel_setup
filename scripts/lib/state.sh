@@ -952,7 +952,11 @@ state_record_module_selection() {
             state_update_with_args '
                 del(.scoped_install_attempt, .scoped_verified_policy) |
                 if $selection != null then .scoped_install_verified = false else del(.scoped_install_verified) end |
-                if $attempt != "" then .scoped_install_attempt = $attempt else . end |
+                if $attempt != "" then
+                    # The previous finalize phase does not verify this accepted plan.
+                    .scoped_install_attempt = $attempt |
+                    .partial_phases = ((.partial_phases // []) + ["module_verification"] | unique)
+                else . end |
                 if $selection != null then
                     .module_selection.selected_modules = $selection.selected_modules |
                     .module_selection.requested_modules = $selection.requested_modules
@@ -980,6 +984,14 @@ state.pop("scoped_install_attempt", None)
 state.pop("scoped_verified_policy", None)
 if attempt:
     state["scoped_install_attempt"] = attempt
+    partial = state.get("partial_phases")
+    if isinstance(partial, dict):
+        # jq imports these older per-phase failure records after bootstrap.
+        partial.setdefault("module_verification", {})
+    elif partial is None or isinstance(partial, list) and all(isinstance(phase, str) for phase in partial):
+        state["partial_phases"] = sorted(set((partial or []) + ["module_verification"]))
+    else:
+        raise ValueError("invalid partial phase checkpoint")
 if selection != "null":
     state["scoped_install_verified"] = False
     state["module_selection"].update(json.loads(selection))
@@ -2977,16 +2989,16 @@ state_record_scoped_install_verified() {
         elif .module_selection.schema_version != 1 or
              (.module_selection.selected_modules | sort) != ($plan.selected_modules | sort) or
              ((.module_selection.requested_modules // []) | sort) != ($plan.requested_modules | sort) or
-             (.completed_phases | type != "array" or index("finalize") != null) or
+             (.completed_phases | type != "array") or
              ((.current_phase // "") != "" and .current_phase != "base_deps") or
              (.failed_phase // "") != "" or .interrupted == true or
              has("pending_smoke_modules") or
-             ((.partial_phases // []) | any(.[]; . != "base_deps")) or
+             ((.partial_phases // []) | any(.[]; . != "base_deps" and . != "module_verification")) or
              ((.phase_steps // {}) | any(.[] | .[]; .required != false and (.status == "failed" or .status == "running")))
         then null else
             # Base dependencies run outside run_phase. Both base verification
             # passes succeeded before this terminal transaction.
-            .partial_phases = ((.partial_phases // []) - ["base_deps"]) |
+            .partial_phases = ((.partial_phases // []) - ["base_deps", "module_verification"]) |
             if .current_phase == "base_deps" then
                 .current_phase = null | .current_step = null | del(.phase_start_time)
             else . end |
@@ -3029,16 +3041,18 @@ state_update_smoke_pending() {
 }
 
 # Return true when any required result remains unresolved, including legacy
-# failed_* records. Incomplete phases are also unsafe, except base_deps which
-# is tracked outside the checkpointed phase runner and always re-executes.
+# failed_* records. Base dependencies always re-execute. Terminal verification
+# clears its own reservation after this failure check.
 state_has_required_failures() {
     local state
     local result=0
     command -v jq &>/dev/null || return 0
     state=$(state_load) || return 0
-    printf '%s' "$state" | jq -e '
+    printf '%s' "$state" | jq -e --arg attempt "${_ACFS_STATE_SCOPED_ATTEMPT:-}" '
+        ($attempt != "" and .scoped_install_attempt == $attempt) as $own_attempt |
         (.failed_phase // "") != "" or
-        ([.partial_phases // [] | .[] | select(. != "base_deps")] | length > 0) or
+        ([.partial_phases // [] | .[] |
+            select(. != "base_deps" and (. != "module_verification" or ($own_attempt | not)))] | length > 0) or
         ([.phase_steps // {} | .[] | .[] |
             select(.required != false and (.status == "failed" or .status == "running"))] | length > 0)
     ' >/dev/null 2>&1 || result=$?

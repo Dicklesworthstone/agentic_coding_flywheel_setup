@@ -566,14 +566,21 @@ class ResumeSourceDeploymentTests(unittest.TestCase):
     def test_scoped_verification_belongs_to_the_accepted_attempt_and_full_requested_plan(self):
         policy = {"schema_version": 1, "selected_modules": ["lang.uv", "agents.codex"],
                   "requested_modules": ["agents.codex"]}
-        state = {**json.loads(checkpoint_bytes()), "completed_phases": [],
+        state = {**json.loads(checkpoint_bytes()), "completed_phases": ["finalize"],
                  "module_selection": policy, "target_user": "tester", "target_home": "/home/tester"}
         folder = self.fixture("scoped-verification", content=json.dumps(state).encode())
         result = self.run_steps(folder, r'''
 MODE=safe TARGET_USER=tester TARGET_HOME=/home/tester
 declare -A ACFS_PLAN_REASON=([agents.codex]="explicitly requested")
 state_record_module_selection --begin-install lang.uv agents.codex
+# The earlier finalize phase cannot certify this accepted attempt. The
+# reservation must survive both interruption and a successful narrow repair.
+jq -e '.completed_phases == ["finalize"] and (.partial_phases | index("module_verification") != null)' "$ACFS_STATE_FILE"
+if state_has_required_failures; then exit 24; fi
+_ACFS_STATE_SCOPED_ATTEMPT="" state_has_required_failures
+_ACFS_STATE_SCOPED_ATTEMPT="another-attempt" state_has_required_failures
 state_record_scoped_install_verified agents.codex
+jq -e '.partial_phases | index("module_verification") != null' "$ACFS_STATE_FILE"
 jq -e '.scoped_install_verified == false' "$ACFS_STATE_FILE"
 unset 'ACFS_PLAN_REASON[agents.codex]'
 state_record_scoped_install_verified agents.codex lang.uv
@@ -601,6 +608,25 @@ state_record_scoped_install_verified agents.codex lang.uv
 jq -e '.scoped_install_verified == false' "$ACFS_STATE_FILE"
 ''')
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_pre_jq_scope_reservation_preserves_legacy_phase_failures(self):
+        failure = {"failures": [{"step": "setup", "error": "missing tool"}]}
+        for partial in ([], {"languages": failure}):
+            with self.subTest(partial=partial):
+                state = {**json.loads(checkpoint_bytes()), "completed_phases": ["finalize"],
+                         "partial_phases": partial, "target_user": "tester", "target_home": "/home/tester",
+                         "module_selection": {"schema_version": 1, "selected_modules": ["base.system"]}}
+                folder = self.fixture("pre-jq-verification", content=json.dumps(state).encode())
+                result = self.run_steps(folder, WITHOUT_JQ + r'''
+MODE=safe TARGET_USER=tester TARGET_HOME=/home/tester
+state_record_module_selection --begin-install base.system
+''')
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                saved = json.loads((folder / "state.json").read_text())
+                self.assertEqual(saved["completed_phases"], ["finalize"])
+                self.assertIn("module_verification", saved["partial_phases"])
+                if isinstance(partial, dict):
+                    self.assertEqual(saved["partial_phases"]["languages"], failure)
 
     def test_targeted_resume_defers_refresh_then_full_resume_deploys_once(self):
         folder = self.fixture("targeted-then-full", content=source_checkpoint())
