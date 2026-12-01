@@ -310,6 +310,248 @@ function parseCliJsonReport(stdout: string): AgentReadinessReport {
   }
 }
 
+describe("readiness probe lifecycle", () => {
+  function probeFixture(source: string) {
+    const fixture = createCliFixture();
+    writeRealFile(join(fixture.home, ".acfs", "state.json"), JSON.stringify({
+      mode: "safe",
+      module_selection: { schema_version: 1, selected_modules: ["agents.claude"] },
+    }));
+    writeRealFile(join(fixture.home, ".local", "bin", "claude"), source, true);
+    return fixture;
+  }
+
+  function processIsLive(pid: number): boolean {
+    try {
+      const state = readFileSync("/proc/" + pid + "/stat", "utf8");
+      // A killed orphan may briefly remain a zombie until its adopter reaps it.
+      return !["Z", "X"].includes(state.slice(state.lastIndexOf(")") + 2).split(" ")[0]!);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+      throw error;
+    }
+  }
+
+  function stopFixtureProcess(path: string): void {
+    if (!existsSync(path)) return;
+    const pid = Number(readFileSync(path, "utf8"));
+    if (!Number.isSafeInteger(pid) || pid <= 1) return;
+    try {
+      if (!processIsLive(pid)) return;
+      // A recorded PID can outlive its process. Never signal a reused PID
+      // unless its command line still names this unique fixture executable.
+      const command = readFileSync("/proc/" + pid + "/cmdline", "utf8").split("\0");
+      if (!command.includes(join(dirname(path), "home", ".local", "bin", "claude"))) return;
+      process.kill(pid, "SIGKILL");
+    } catch (error) {
+      if (!["ENOENT", "ESRCH"].includes((error as NodeJS.ErrnoException).code ?? "")) throw error;
+    }
+  }
+
+  // Exercise the runtime-version boundary while keeping the actual provider
+  // launch path real. Restore the process metadata before another test runs.
+  function withReportedBunVersion<T>(version: string, inspect: () => T): T {
+    const descriptor = Object.getOwnPropertyDescriptor(process, "versions");
+    if (!descriptor) throw new Error("Runtime versions descriptor is unavailable");
+    Object.defineProperty(process, "versions", {
+      configurable: true, enumerable: descriptor.enumerable,
+      value: { ...process.versions, bun: version },
+    });
+    try {
+      return inspect();
+    } finally {
+      Object.defineProperty(process, "versions", descriptor);
+    }
+  }
+
+  test("refuses unsupported Bun probes before providers run and preserves metadata and injected runners", () => {
+    if (process.platform !== "linux") return;
+    const source = "#!/bin/sh\necho ran >> \"$ACFS_READINESS_TEST_MARKER\"\necho probe-fixture-1.2.3\n";
+    const fixture = probeFixture(source);
+    const marker = join(fixture.root, "provider-called");
+    writeRealFile(join(fixture.home, ".local", "bin", "caam"), source, true);
+    writeRealFile(join(fixture.home, ".acfs", "state.json"), JSON.stringify({
+      mode: "safe", module_selection: { schema_version: 1, selected_modules: ["agents.claude", "stack.caam"] },
+    }));
+    const options = {
+      home: fixture.home, pathEntries: [fixture.bin],
+      env: { HOME: fixture.home, PATH: fixture.bin, ACFS_READINESS_TEST_MARKER: marker },
+    };
+    for (const version of ["0.9.0", "1.3.99", "1.4.0-canary", REDACTION_SAMPLE]) {
+      withReportedBunVersion(version, () => {
+        const report = buildAgentReadinessReport(options);
+        expect(report.ok).toBe(false);
+        expect(report.tools.map((tool) => tool.id)).toEqual(["claude", "caam"]);
+        for (const tool of report.tools) {
+          expect(tool.cli.status).toBe("fail");
+          expect(tool.cli.versionProbe).toEqual({ status: "failed", exitCode: null });
+          expect(tool.cli.detail).toContain("Bun 1.4 or newer");
+          expect(tool.cli.detail).toContain("upgrade Bun");
+          expect(tool.nextActions).toEqual([tool.cli.detail]);
+        }
+        expect(existsSync(marker)).toBe(false);
+        expect(JSON.stringify(report)).not.toContain(REDACTION_SAMPLE);
+      });
+    }
+    withReportedBunVersion("1.3.99", () => {
+      const metadata = buildAgentReadinessReport({ ...options, collectVersions: false });
+      expect(metadata.ok).toBe(true);
+      expect(metadata.tools.every((tool) => tool.cli.versionProbe === undefined)).toBe(true);
+      const calls: string[] = [];
+      const injected = buildAgentReadinessReport({
+        ...options, commandRunner: { run(path) {
+          calls.push(path);
+          return { status: 0, stdout: "probe-fixture-1.2.3", stderr: "" };
+        } },
+      });
+      expect(injected.ok).toBe(true);
+      expect(calls).toEqual([
+        join(fixture.home, ".local", "bin", "claude"), join(fixture.home, ".local", "bin", "caam"),
+      ]);
+      expect(existsSync(marker)).toBe(false);
+    });
+    const supported = withReportedBunVersion("1.4.0", () => buildAgentReadinessReport(options));
+    expect(supported.ok).toBe(true);
+    expect(supported.tools.every((tool) => tool.cli.versionProbe?.status === "passed")).toBe(true);
+    expect(readFileSync(marker, "utf8").trim().split("\n")).toEqual(["ran", "ran"]);
+  }, 30000);
+
+  test("unsupported Bun also refuses AGY configuration probes when version probes are disabled", () => {
+    if (process.platform !== "linux") return;
+    const fixture = createCliFixture();
+    const marker = join(fixture.root, "configuration-called");
+    const settings = join(fixture.home, ".gemini", "antigravity-cli", "settings.json");
+    const before = readFileSync(settings, "utf8");
+    writeRealFile(join(fixture.home, ".acfs", "state.json"), JSON.stringify({
+      mode: "safe", module_selection: { schema_version: 1, selected_modules: ["agents.antigravity"] },
+    }));
+    writeRealFile(join(fixture.home, ".local", "bin", "agy-locked"),
+      "#!/bin/sh\nPRINT_MODEL_CONFIG_FLAG='--acfs-print-config'\necho ran > \"$ACFS_READINESS_TEST_MARKER\"\n", true);
+    const report = withReportedBunVersion("1.3.99", () => buildAgentReadinessReport({
+      home: fixture.home, pathEntries: [fixture.bin], collectVersions: false,
+      env: { HOME: fixture.home, PATH: fixture.bin, ACFS_READINESS_TEST_MARKER: marker },
+    }));
+    expect(report.ok).toBe(false);
+    expect(report.tools).toHaveLength(1);
+    expect(report.tools[0]?.cli.versionProbe).toBeUndefined();
+    expect(report.tools[0]?.config?.status).toBe("fail");
+    expect(report.tools[0]?.config?.detail).toContain("upgrade Bun");
+    expect(report.tools[0]?.nextActions).toEqual([report.tools[0]?.config?.detail]);
+    expect(existsSync(marker)).toBe(false);
+    expect(readFileSync(settings, "utf8")).toBe(before);
+    expect(JSON.stringify(report)).not.toContain(REDACTION_SAMPLE);
+  }, 15000);
+
+  test("preserves successful, nonzero and failed-start probe contracts", () => {
+    if (process.platform !== "linux") return;
+    const scenarios = [
+      { source: "#!/bin/sh\necho probe-fixture-1.2.3\n", status: 0, exitCode: 0 },
+      { source: "#!/bin/sh\necho " + REDACTION_SAMPLE + " >&2\nexit 23\n", status: 1, exitCode: 23 },
+      { source: "#!/acfs-readiness-fixture/missing-interpreter\n", status: 1, exitCode: null },
+    ];
+    for (const scenario of scenarios) {
+      const fixture = probeFixture(scenario.source);
+      const audit = runAuditCli(fixture, ["--json"], {}, 8000);
+      expect(audit.status).toBe(scenario.status);
+      const report = parseCliJsonReport(audit.stdout);
+      expect(report.tools).toHaveLength(1);
+      expect(report.tools[0]?.cli.versionProbe?.exitCode).toBe(scenario.exitCode);
+      expect(report.ok).toBe(scenario.status === 0);
+      if (scenario.status === 0) {
+        expect(report.tools[0]?.cli.version).toBe("probe-fixture-1.2.3");
+      } else {
+        expect(report.tools[0]?.cli.status).toBe("fail");
+        expect(report.tools[0]?.cli.version).toBeUndefined();
+      }
+      expect(audit.stdout).not.toContain(REDACTION_SAMPLE);
+    }
+  }, 30000);
+
+  for (const scenario of [
+    "timeout", "exit-with-pipes", "exit-without-pipes", "nonzero-without-pipes", "output-limit",
+  ]) {
+    test("stops real probe descendants after " + scenario, async () => {
+      if (process.platform !== "linux") return;
+      const fixture = probeFixture(`#!/usr/bin/python3
+import os
+import signal
+import sys
+import time
+
+if sys.argv[1:] != ["--version"]:
+    sys.exit(97)
+scenario = os.environ["ACFS_READINESS_TEST_SCENARIO"]
+parent_file = os.environ["ACFS_READINESS_TEST_PARENT"]
+child_file = os.environ["ACFS_READINESS_TEST_CHILD"]
+with open(parent_file, "w") as stream:
+    stream.write(str(os.getpid()))
+signal.signal(signal.SIGTERM, signal.SIG_IGN)
+child = os.fork()
+if child == 0:
+    if scenario.endswith("without-pipes"):
+        sink = os.open(os.devnull, os.O_WRONLY)
+        os.dup2(sink, 1)
+        os.dup2(sink, 2)
+        os.close(sink)
+    with open(child_file, "w") as stream:
+        stream.write(str(os.getpid()))
+    while True:
+        time.sleep(10)
+while not os.path.exists(child_file) or os.stat(child_file).st_size == 0:
+    time.sleep(0.005)
+if scenario == "timeout":
+    while True:
+        time.sleep(10)
+if scenario == "output-limit":
+    chunk = os.environ["ACFS_READINESS_TEST_SECRET"].encode() * 10000
+    # Enough to exceed the 1 MiB cap, but bounded even if that cap regresses.
+    for _ in range(16):
+        os.write(1, chunk)
+    while True:
+        time.sleep(10)
+if scenario == "nonzero-without-pipes":
+    print(os.environ["ACFS_READINESS_TEST_SECRET"], file=sys.stderr, flush=True)
+    os._exit(23)
+print("probe-fixture-1.2.3", flush=True)
+os._exit(0)
+`);
+      const parentPath = join(fixture.root, "probe-parent.pid");
+      const childPath = join(fixture.root, "probe-child.pid");
+      try {
+        const start = Date.now();
+        // The independent audit-process deadline also catches a broken sync
+        // runtime that never returns while a descendant holds an output pipe.
+        const audit = runAuditCli(fixture, ["--json"], {
+          ACFS_READINESS_TEST_SCENARIO: scenario,
+          ACFS_READINESS_TEST_PARENT: parentPath,
+          ACFS_READINESS_TEST_CHILD: childPath,
+          ACFS_READINESS_TEST_SECRET: REDACTION_SAMPLE,
+        }, 8000);
+        expect(Date.now() - start).toBeLessThan(7000);
+        expect(audit.status).toBe(1);
+        const report = parseCliJsonReport(audit.stdout);
+        expect(report.ok).toBe(false);
+        expect(report.tools).toHaveLength(1);
+        expect(report.tools[0]?.cli.status).toBe("fail");
+        expect(report.tools[0]?.cli.version).toBeUndefined();
+        expect(audit.stdout).not.toContain(REDACTION_SAMPLE);
+        const parentPid = Number(readFileSync(parentPath, "utf8"));
+        const childPid = Number(readFileSync(childPath, "utf8"));
+        expect(Number.isSafeInteger(childPid) && childPid > 1).toBe(true);
+        for (let attempt = 0; attempt < 25 && processIsLive(childPid); attempt += 1) {
+          await Bun.sleep(20);
+        }
+        expect(processIsLive(parentPid)).toBe(false);
+        expect(processIsLive(childPid)).toBe(false);
+      } finally {
+        // A failing regression must not itself leave fixture processes alive.
+        stopFixtureProcess(childPath);
+        stopFixtureProcess(parentPath);
+      }
+    }, 15000);
+  }
+});
+
 describe("agent readiness audit", () => {
   test("passes authenticated fixture without leaking secret values", () => {
     const report = reportFor(baseEntries());

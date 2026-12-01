@@ -4,7 +4,7 @@
  * Safe local readiness audit for agent CLIs and CAAM account state.
  */
 
-import { spawnSync } from "node:child_process";
+import { spawnSync, type SpawnSyncOptionsWithStringEncoding } from "node:child_process";
 import { accessSync, closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readSync, statSync } from "node:fs";
 import { userInfo } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
@@ -212,6 +212,8 @@ const CAAM_PROVIDERS: ReadonlySet<AgentProvider> = new Set(["claude", "codex", "
 const LEGACY_POLICY: InstallationPolicy = { mode: "vibe", checkpoint: false };
 const MAX_READINESS_FILE_BYTES = 4 * 1024 * 1024;
 const MAX_LAUNCHER_HEADER_BYTES = 4096;
+const UNSUPPORTED_BUN_PROBE_RUNTIME = "ACFS_READINESS_UNSUPPORTED_BUN_PROBE_RUNTIME";
+const BUN_PROBE_REQUIREMENT = "Readiness command probes require Bun 1.4 or newer; upgrade Bun and rerun the audit.";
 
 class UnsafeReadinessFile extends Error {}
 
@@ -425,19 +427,49 @@ class SpawnCommandRunner implements AgentReadinessCommandRunner {
   constructor(private readonly env: Record<string, string | undefined>) {}
 
   run(commandPath: string, args: string[], timeoutMs: number): CommandRunResult {
-    const result = spawnSync(commandPath, args, {
+    // Killing the immediate CLI on timeout does not stop wrapper children.
+    // A separate session lets cleanup address only this probe's process group.
+    const isolatedProcessGroup = process.platform !== "win32";
+    // Bun 1.4 is a conservative supported floor, not the first fixed release.
+    // Older Bun may ignore detached: do not launch a provider without isolation.
+    const bunVersion = process.versions.bun;
+    const bunRelease = bunVersion?.match(/^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/);
+    if (isolatedProcessGroup && bunVersion !== undefined && (!bunRelease
+        || Number(bunRelease[1]) < 1
+        || (Number(bunRelease[1]) === 1 && Number(bunRelease[2]) < 4)
+        || (Number(bunRelease[1]) === 1 && Number(bunRelease[2]) === 4
+          && Number(bunRelease[3]) === 0 && bunRelease[4] !== undefined))) {
+      return { status: null, stdout: "", stderr: "", error: UNSUPPORTED_BUN_PROBE_RUNTIME };
+    }
+    // Node's declarations omit detached for spawnSync; the runtime supports it.
+    const options: SpawnSyncOptionsWithStringEncoding & { detached: boolean } = {
       encoding: "utf8",
       timeout: timeoutMs,
       killSignal: "SIGKILL",
       stdio: ["ignore", "pipe", "pipe"],
       maxBuffer: 1024 * 1024,
       env: this.env,
-    });
+      detached: isolatedProcessGroup,
+    };
+    const result = spawnSync(commandPath, args, options);
+    let error = result.error?.message;
+    if (isolatedProcessGroup && result.pid > 0) {
+      try {
+        // Do this after every outcome, including a successful parent exit:
+        // background children can close the pipes and continue running.
+        process.kill(-result.pid, "SIGKILL");
+        error ??= "Readiness probe left descendant processes running";
+      } catch (cleanupError) {
+        if (errorCode(cleanupError) !== "ESRCH") {
+          error ??= "Readiness probe process group could not be stopped";
+        }
+      }
+    }
     return {
       status: result.status,
       stdout: result.stdout ?? "",
       stderr: result.stderr ?? "",
-      error: result.error?.message,
+      error,
     };
   }
 }
@@ -833,6 +865,10 @@ function attachVersion(
     return { ...cli, status: "fail", versionProbe: { status: "failed", exitCode: null },
       detail: `${cli.detail}; version probe failed before completion (raw error withheld)` };
   }
+  if (result.error === UNSUPPORTED_BUN_PROBE_RUNTIME) {
+    return { ...cli, status: "fail", versionProbe: { status: "failed", exitCode: null },
+      detail: BUN_PROBE_REQUIREMENT };
+  }
   if (result.status === 0 && !result.error) {
     const version = firstOutputLine(result.stdout || result.stderr);
     return {
@@ -1057,7 +1093,8 @@ function evaluateProvider(
     ? evaluateAntigravityConfig(definition, context, fs, cli, runner, policy)
     : evaluateConfig(definition, context, fs);
   const status = statusMax([cli.status, auth.status, config.status]);
-  const nextActions = cli.status === "fail"
+  const runtimeUpgradeRequired = cli.detail === BUN_PROBE_REQUIREMENT || config.detail === BUN_PROBE_REQUIREMENT;
+  const nextActions = runtimeUpgradeRequired ? [BUN_PROBE_REQUIREMENT] : cli.status === "fail"
     ? [`Repair/reinstall ${definition.command} for this host before attempting authentication; rerun the readiness audit.`, ...definition.nextActions]
     : isStatus(status, "pass") ? [] : definition.nextActions;
 
@@ -1109,7 +1146,8 @@ function evaluateAntigravityConfig(
   try {
     const result = runner.run(launcher, ["--acfs-print-config"], 4000);
     if (result.status !== 0 || result.error) {
-      return fail("Antigravity model preferences could not be resolved (raw output/error withheld)");
+      return fail(result.error === UNSUPPORTED_BUN_PROBE_RUNTIME ? BUN_PROBE_REQUIREMENT
+        : "Antigravity model preferences could not be resolved (raw output/error withheld)");
     }
     modelConfig = JSON.parse(result.stdout);
   } catch {
@@ -1408,13 +1446,14 @@ function evaluateCaam(
   const config = evaluateCaamConfig(context, fs);
   const { profiles, providers } = evaluateCaamProviders(context, fs, config, selectedProviders);
   const status = statusMax([cli.status, config.status, profiles.status]);
-  const nextActions = isStatus(status, "pass")
+  const runtimeUpgradeRequired = cli.detail === BUN_PROBE_REQUIREMENT;
+  const nextActions = runtimeUpgradeRequired ? [BUN_PROBE_REQUIREMENT] : isStatus(status, "pass")
     ? []
     : [
         "Run `caam profile ls <provider>` and `caam ls <provider>` to inspect stored profiles.",
         "Run `caam use <provider> <profile>` to repair stale or missing defaults.",
       ];
-  if (cli.status === "fail") {
+  if (cli.status === "fail" && !runtimeUpgradeRequired) {
     nextActions.unshift("Repair/reinstall the CAAM executable for this host before changing account profiles; rerun the readiness audit.");
   }
 
