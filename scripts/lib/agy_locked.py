@@ -8,6 +8,7 @@ import pwd
 import re
 import signal
 import shlex
+import stat
 import subprocess
 import sys
 import tempfile
@@ -237,18 +238,38 @@ def installation_mode(*, priming=False):
         return mode
 
     default_state = HOME / ".acfs" / "state.json"
-    acfs_home = pathlib.Path(os.environ.get("ACFS_HOME") or str(HOME / ".acfs"))
-    state_path = pathlib.Path(os.environ.get("ACFS_STATE_FILE") or str(acfs_home / "state.json"))
+    explicit = os.environ.get("ACFS_STATE_FILE")
+    if explicit:
+        candidates = [pathlib.Path(explicit)]
+    else:
+        candidates = [default_state]
+        if os.environ.get("ACFS_HOME"):
+            candidates.append(pathlib.Path(os.environ["ACFS_HOME"]) / "state.json")
+        candidates.append(pathlib.Path(os.environ.get("ACFS_SYSTEM_STATE_FILE") or "/var/lib/acfs/state.json"))
     try:
-        if not state_path.is_absolute() or state_path.is_symlink():
-            raise ValueError("checkpoint must be an absolute, non-symlink file")
-        if not state_path.exists():
-            if state_path == default_state:
-                return "vibe"  # Pre-checkpoint installations used vibe mode.
-            raise ValueError("explicit checkpoint is missing")
-        if not state_path.is_file():
-            raise ValueError("checkpoint is not a regular file")
-        state = json.loads(state_path.read_text(encoding="utf-8"))
+        for state_path in dict.fromkeys(candidates):
+            if not state_path.is_absolute():
+                raise ValueError("checkpoint must be an absolute file")
+            try:
+                # Inspect the same file we read. A dangling link, FIFO or
+                # unreadable account checkpoint must never expose a lower-
+                # priority vibe policy or block a fresh login.
+                fd = os.open(state_path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+            except FileNotFoundError:
+                if explicit:
+                    raise ValueError("explicit checkpoint is missing") from None
+                continue
+            with os.fdopen(fd, encoding="utf-8") as source:
+                if not stat.S_ISREG(os.fstat(source.fileno()).st_mode):
+                    raise ValueError("checkpoint is not a regular file")
+                state = json.load(source)
+            break
+        else:
+            # Preserve conservative permissions for a noncanonical runtime
+            # whose checkpoint is missing. Unconfigured legacy homes used vibe.
+            if os.environ.get("ACFS_HOME") and pathlib.Path(os.environ["ACFS_HOME"]) != default_state.parent:
+                raise ValueError("configured runtime has no checkpoint")
+            return "vibe"
         if not isinstance(state, dict):
             raise ValueError("checkpoint is not an object")
         user = pwd.getpwuid(os.geteuid()).pw_name

@@ -280,7 +280,7 @@ class NodeReadinessFileSystem implements AgentReadinessFileSystem {
       const candidates = unique([
         canonical,
         context.env.ACFS_HOME && join(context.env.ACFS_HOME, "state.json"),
-        context.env.ACFS_SYSTEM_STATE_FILE,
+        context.env.ACFS_SYSTEM_STATE_FILE || "/var/lib/acfs/state.json",
       ]);
       checkpoint = candidates.find((candidate) => {
         try {
@@ -290,7 +290,10 @@ class NodeReadinessFileSystem implements AgentReadinessFileSystem {
           throw error;
         }
       });
-      if (!checkpoint) return LEGACY_POLICY;
+      if (!checkpoint) {
+        return context.env.ACFS_HOME && join(context.env.ACFS_HOME, "state.json") !== canonical
+          ? { mode: "safe", checkpoint: false } : LEGACY_POLICY;
+      }
     }
     if (!isAbsolute(checkpoint)) throw new Error("Invalid checkpoint path");
 

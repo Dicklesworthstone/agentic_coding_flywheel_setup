@@ -409,7 +409,9 @@ if os.environ.get("FIXTURE_REWRITE_SETTINGS") == "1":
 raise SystemExit(int(os.environ.get("FIXTURE_EXIT", "0")))
 ''')
         self.real.chmod(0o755)
-        self.env = {"HOME": str(self.home), "PATH": "/usr/bin:/bin", "MODE": "vibe"}
+        self.system_state = self.home.parent / "system state.json"
+        self.env = {"HOME": str(self.home), "PATH": "/usr/bin:/bin", "MODE": "vibe",
+                    "ACFS_SYSTEM_STATE_FILE": str(self.system_state)}
 
     def save_mode(self, mode, path=None, **changes):
         value = {"mode": mode, "target_home": str(self.home),
@@ -546,6 +548,27 @@ raise SystemExit(int(os.environ.get("FIXTURE_EXIT", "0")))
 
     def test_missing_legacy_checkpoint_keeps_vibe(self):
         self.assert_policy(json.loads(self.invoke("models").stdout), "vibe")
+
+    def test_account_then_runtime_then_system_checkpoint_controls_actual_launch(self):
+        runtime = self.home.parent / "deployed runtime"
+        runtime.mkdir()
+        env = {"ACFS_HOME": str(runtime)}
+        self.save_mode("safe", path=self.system_state)
+        self.assert_policy(json.loads(self.invoke("models").stdout), "safe")
+        self.save_mode("vibe", path=runtime / "state.json")
+        self.assert_policy(json.loads(self.invoke("models", env=env).stdout), "vibe")
+        self.save_mode("safe")
+        self.assert_policy(json.loads(self.invoke("models", env=env).stdout), "safe")
+
+    def test_invalid_higher_priority_checkpoint_never_enables_vibe_fallback(self):
+        self.save_mode("vibe", path=self.system_state)
+        self.state.symlink_to(self.home / "missing")
+        self.assert_policy(json.loads(self.invoke("models").stdout), "safe")
+
+    def test_system_checkpoint_requires_matching_identity(self):
+        for fields in ({}, {"target_user": "different", "target_home": str(self.home)}):
+            self.system_state.write_text(json.dumps({"mode": "vibe", **fields}))
+            self.assert_policy(json.loads(self.invoke("models").stdout), "safe")
 
     def test_present_invalid_checkpoint_uses_confirmations(self):
         for value in ("{", "[]", '{"mode":"unknown"}', '{}',

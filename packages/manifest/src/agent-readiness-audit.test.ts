@@ -792,6 +792,26 @@ describe("agent readiness audit", () => {
     expect(existsSync(marker)).toBe(false);
   });
 
+  test("account, runtime and system checkpoints govern pre-swarm scope in priority order", () => {
+    const fixture = createCliFixture();
+    const runtime = join(fixture.root, "runtime");
+    const system = join(fixture.root, "system.json");
+    const env = { ACFS_HOME: runtime, ACFS_SYSTEM_STATE_FILE: system };
+    const inspect = () => parseCliJsonReport(runAuditCli(fixture, ["--json", "--no-version"], env).stdout);
+    const save = (path: string, mode: string, modules: string[]) =>
+      writeRealFile(path, JSON.stringify({ target_home: fixture.home, target_user: userInfo().username,
+        mode, module_selection: { schema_version: 1, selected_modules: modules } }));
+    expect(inspect().installationMode).toBe("safe");
+    save(system, "safe", ["base.system"]);
+    expect(inspect().tools).toEqual([]);
+    save(join(runtime, "state.json"), "vibe", ["agents.codex"]);
+    expect(inspect().tools.map((tool) => tool.id)).toEqual(["codex"]);
+    save(join(fixture.home, ".acfs/state.json"), "safe", ["agents.claude"]);
+    const account = inspect();
+    expect(account.installationMode).toBe("safe");
+    expect(account.tools.map((tool) => tool.id)).toEqual(["claude"]);
+  }, 30000);
+
   test("rejects invalid or foreign policy before running any provider", () => {
     const fixture = createCliFixture();
     const checkpoint = join(fixture.root, "explicit.json");
