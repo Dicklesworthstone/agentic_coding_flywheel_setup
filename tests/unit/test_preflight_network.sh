@@ -660,6 +660,7 @@ test_preflight_dns_failure_reports_host() {
 
     local mock_dir=""
     mock_dir="$(create_mock_command host 1 "")"
+    create_mock_command curl 6 "000" >/dev/null
 
     local output=""
     local exit_code=0
@@ -674,6 +675,34 @@ test_preflight_dns_failure_reports_host() {
     fi
 
     harness_assert_eq "1" "$exit_code" "DNS failure should make preflight fail"
+}
+
+test_preflight_dns_failure_uses_http_connectivity() {
+    harness_section "Test: DNS failure requires a successful HTTP response"
+
+    local mock_dir="" output="" exit_code=0 status=""
+    mock_dir="$(create_mock_command host 1 "")"
+    create_mock_command curl 0 "200" >/dev/null
+    output=$(run_preflight_with_mocks "$mock_dir" "--json") || exit_code=$?
+    for destination in github.com raw.githubusercontent.com archive.ubuntu.com; do
+        status=$(get_check_status "$output" "Network: $destination reachable despite local DNS failure")
+        harness_assert_eq "pass" "$status" "$destination can be reached when the local resolver fails"
+    done
+    status=$(get_check_status "$output" "DNS: Cannot resolve")
+    harness_assert_eq "" "$status" "Working HTTP connectivity does not produce a fatal DNS result"
+
+    # A proxy authentication error, denial, or timeout cannot satisfy the
+    # fallback, including a curl failure that printed a successful HTTP code.
+    local fixture="" curl_status="" http_status=""
+    for fixture in "0 407" "0 403" "28 200" "6 000" "0 000"; do
+        read -r curl_status http_status <<< "$fixture"
+        create_mock_command curl "$curl_status" "$http_status" >/dev/null
+        output="" exit_code=0
+        output=$(run_preflight_with_mocks "$mock_dir" "--json") || exit_code=$?
+        status=$(get_check_status "$output" "DNS: Cannot resolve github.com")
+        harness_assert_eq "fail" "$status" "Unusable HTTP result ($fixture) preserves DNS failure"
+        harness_assert_eq "1" "$exit_code" "Unusable HTTP result ($fixture) stops preflight"
+    done
 }
 
 test_preflight_timeout_reports_retry_guidance() {
@@ -760,6 +789,7 @@ main() {
     test_preflight_network_skip_mode
     test_preflight_network_readiness_matrix
     test_preflight_dns_failure_reports_host
+    test_preflight_dns_failure_uses_http_connectivity
     test_preflight_timeout_reports_retry_guidance
     test_preflight_checksum_candidate_mismatch
 

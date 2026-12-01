@@ -903,8 +903,26 @@ check_dns() {
     if [[ "$dns_ok" == "true" ]]; then
         pass "DNS: All hosts resolved"
     else
+        # HTTP(S) proxies resolve destination names themselves. A failed
+        # local lookup is not proof that the installer cannot reach a host.
+        # Let curl apply its proxy/NO_PROXY policy and require a successful
+        # response, rather than accepting the presence of a proxy variable.
+        local url="" http_status="" curl_exit=0
         for host in "${failed_hosts[@]}"; do
-            fail "DNS: Cannot resolve $host" "Check /etc/resolv.conf or network configuration"
+            url="https://$host/"
+            [[ "$host" != archive.ubuntu.com ]] || url="http://archive.ubuntu.com/ubuntu/dists/"
+            http_status=""
+            curl_exit=0
+            if command -v curl >/dev/null 2>&1; then
+                http_status=$(curl -q -sL --max-time 10 --connect-timeout 5 \
+                    --user-agent 'agentic_coding_flywheel_setup-agent (+https://github.com/Dicklesworthstone/agentic_coding_flywheel_setup)' \
+                    -o /dev/null -w "%{http_code}" "$url" 2>/dev/null) || curl_exit=$?
+            fi
+            if [[ "$curl_exit" -eq 0 && "$http_status" =~ ^[23][0-9]{2}$ ]]; then
+                pass "Network: $host reachable despite local DNS failure" "HTTP connectivity verified with the current proxy and NO_PROXY settings"
+            else
+                fail "DNS: Cannot resolve $host" "Local lookup and HTTP connectivity failed; check DNS and proxy configuration"
+            fi
         done
     fi
 }
