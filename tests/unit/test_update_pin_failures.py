@@ -3200,5 +3200,274 @@ export GIT_DIR="$TEST_ROOT/operator repository"
                          ("", "", "", ""))
 
 
+
+class AntigravityRepairTests(unittest.TestCase):
+    """Exercise forced native repair, real pins, staging, guards and recovery."""
+
+    INSTALLER = r'''#!/bin/bash
+set -eu
+printf 'installer\n' >> "$TEST_ROOT/events"
+[[ $# == 2 && "$1" == --dir ]] || exit 31
+target_bin="$2"
+printf '%s\n' "$target_bin" > "$TEST_ROOT/vendor-dir"
+printf '%s\n' "$HOME" > "$TEST_ROOT/vendor-home"
+# Match the pinned vendor's existing-file no-op and native install handoff.
+if [[ -f "$target_bin/agy" ]]; then
+    printf 'vendor-noop\n' >> "$TEST_ROOT/events"
+    exit 0
+fi
+if [[ -f "$TEST_LIVE_BIN/agy" ]]; then
+    printf 'live-command-retained\n' >> "$TEST_ROOT/events"
+fi
+mkdir -p "$target_bin"
+case "${TEST_INSTALLER_MODE:-good}" in
+    missing) exit 0 ;;
+    wrapper) cp "$TEST_ROOT/launcher" "$target_bin/agy" ;;
+    symlink) ln -s "$TEST_ROOT/payload" "$target_bin/agy"; exit 0 ;;
+    broken) printf '#!/bin/sh\nexit 127\n' > "$target_bin/agy" ;;
+    empty) printf '#!/bin/sh\nexit 0\n' > "$target_bin/agy" ;;
+    *) cp "$TEST_ROOT/payload" "$target_bin/agy" ;;
+esac
+chmod 0755 "$target_bin/agy"
+[[ "${TEST_INSTALLER_MODE:-good}" != partial-failure ]] || exit 42
+"$target_bin/agy" install --dir "$target_bin" || true
+'''
+
+    PAYLOAD = r'''#!/bin/sh
+printf 'payload:%s:%s\n' "$HOME" "$*" >> "$TEST_ROOT/events"
+if [ "${TEST_PROBE_PIN_STATUS:-false}" = true ] && [ "$0" = "$TEST_LIVE_BIN/agy-real" ]; then
+    exit 95
+fi
+case " $* " in
+    *" --version "*) printf 'agy-native-repaired 2.0.0\n'; exit 0 ;;
+    *) exit 29 ;;
+esac
+'''
+
+    SETUP = r'''
+eval "$agy_target_runner"
+eval "$agy_shared_verifier"
+eval "$agy_snapshot"
+eval "$agy_hold_lookup"
+source "$REPO_ROOT/scripts/lib/state.sh"
+ACFS_REPO_ROOT="$REPO_ROOT"
+_UPDATE_STATE_LIBRARY="$REPO_ROOT/scripts/lib/state.sh"
+_UPDATE_MANIFEST_INDEX="$REPO_ROOT/scripts/generated/manifest_index.sh"
+FORCE_MODE="${TEST_FORCE:-true}"
+DRY_RUN="${TEST_DRY_RUN:-false}"
+UPDATE_CMD_TIMEOUT=3
+UPDATE_SMOKE_TIMEOUT=2
+update_current_user() { printf 'fixture\n'; }
+update_getent_passwd_entry() {
+    [[ "$1" == fixture ]] || return 1
+    printf 'fixture:x:2001:2001:Fixture:%s:/bin/bash\n' "$TARGET_HOME"
+}
+capture_version_before() { VERSION_BEFORE["$1"]=fixture; }
+capture_version_after() { return 1; }
+update_remove_target_installer_tmpdir() { :; }
+KNOWN_INSTALLERS[antigravity]="https://fixture.invalid/antigravity.sh"
+if [[ "${TEST_PRIME_FAILURE:-false}" == true || "${TEST_TAMPER_BACKUP:-false}" == true ]]; then
+    update_run_bounded_in_target_context() {
+        if [[ " $* " == *" --acfs-prime-settings "* ]]; then
+            if [[ "${TEST_TAMPER_BACKUP:-false}" == true ]]; then
+                mv "$recovery_dir/original/agy-real" "$recovery_dir/original/saved-agy-real"
+                ln -s "$TEST_ROOT/payload" "$recovery_dir/original/agy-real"
+            fi
+            return 47
+        fi
+        ( eval "$agy_bounded_runner"; update_run_bounded_in_target_context "$@" )
+    }
+fi
+update_agents
+result
+if [[ "${TEST_VERIFY_MANIFEST:-false}" == true ]]; then
+    source "$REPO_ROOT/scripts/generated/manifest_index.sh"
+    export ACFS_BIN_DIR="$TEST_LIVE_BIN"
+    eval "${ACFS_MODULE_INSTALLED_CHECK[agents.antigravity]}" || exit 11
+    eval "${ACFS_MODULE_VERIFY_COMMAND[agents.antigravity.0]}" || exit 12
+    printf 'MANIFEST_READY\n'
+fi
+'''
+
+    def setUp(self):
+        self.base = Path(tempfile.mkdtemp(prefix="acfs-agy-repair-"))
+        self.home = self.base / "target home"
+        self.acfs = self.home / ".acfs"
+        self.acfs.mkdir(parents=True)
+        self.bin = self.home / ".local/bin"
+        self.launcher = (ROOT / "scripts/lib/agy_locked.py").read_bytes()
+        (self.base / "launcher").write_bytes(self.launcher)
+        (self.base / "installer.sh").write_text(self.INSTALLER)
+        (self.base / "payload").write_text(self.PAYLOAD)
+        (self.base / "payload").chmod(0o755)
+        self.select("agents.antigravity")
+        digest = hashlib.sha256(self.INSTALLER.encode()).hexdigest()
+        self.env = {
+            "PATH": "/usr/bin:/bin", "HOME": str(self.home),
+            "TARGET_USER": "fixture", "TARGET_HOME": str(self.home),
+            "TEST_ROOT": str(self.base), "REPO_ROOT": str(ROOT),
+            "TMPDIR": str(self.base), "TEST_PIN": digest, "TEST_ACTUAL": digest,
+            "TEST_NEW_ACTUAL": digest, "NO_COLOR": "1", "ACFS_INTERACTIVE": "false",
+            "UPDATE_TEST_LIBRARY": os.environ.get(
+                "ACFS_UPDATE_TEST_LIBRARY", str(ROOT / "scripts/lib/update.sh")),
+        }
+
+    def select(self, *modules):
+        (self.acfs / "state.json").write_text(json.dumps({
+            "schema_version": 3, "mode": "safe", "target_user": "fixture",
+            "target_home": str(self.home), "bin_dir": str(self.bin),
+            "module_selection": {"schema_version": 1, "selected_modules": list(modules)},
+        }))
+
+    def seed(self, *, native=None, raw=False):
+        self.bin.mkdir(parents=True, exist_ok=True)
+        if raw:
+            (self.bin / "agy").write_text("#!/bin/sh\nprintf 'old-native 1.0.0\\n'\n")
+            (self.bin / "agy").chmod(0o755)
+        else:
+            for name in ("agy", "agy-locked", "gmi"):
+                (self.bin / name).write_bytes(self.launcher + b"\n# retained previous launcher\n")
+                (self.bin / name).chmod(0o755)
+        if native is not None:
+            (self.bin / "agy-real").write_text(native)
+            (self.bin / "agy-real").chmod(0o755)
+
+    def snapshot(self):
+        return {name: ((self.bin / name).read_bytes(), (self.bin / name).stat().st_mode)
+                if (self.bin / name).is_file() else None
+                for name in ("agy", "agy-real", "agy-locked", "gmi")}
+
+    def events(self):
+        path = self.base / "events"
+        return path.read_text().splitlines() if path.exists() else []
+
+    def shell(self, **env):
+        prefix = r'''
+source "$UPDATE_TEST_LIBRARY"
+agy_target_runner="$(declare -f update_run_in_target_context)"
+agy_shared_verifier="$(declare -f update_verify_tool_or_rollback)"
+agy_snapshot="$(declare -f update_snapshot_tool_binary)"
+agy_hold_lookup="$(declare -f update_tool_hold_details)"
+agy_bounded_runner="$(declare -f update_run_bounded_in_target_context)"
+'''
+        result = subprocess.run(
+            ["/bin/bash", "--noprofile", "--norc", "-c", prefix + COMMON + self.SETUP],
+            env=self.env | {"TEST_LIVE_BIN": str(self.bin)} | env,
+            cwd=self.base, text=True, capture_output=True, timeout=30,
+        )
+        output = result.stdout + result.stderr
+        self.assertEqual(result.returncode, 0, output + "\nArtifacts: " + str(self.base))
+        return output
+
+    def assert_repaired(self):
+        output = self.shell(TEST_VERIFY_MANIFEST="true")
+        self.assertIn("COUNTS=1,5,0,0", output)
+        self.assertIn("MANIFEST_READY", output)
+        self.assertEqual((self.bin / "agy-real").read_text(), self.PAYLOAD)
+        for name in ("agy", "agy-locked", "gmi"):
+            self.assertEqual((self.bin / name).read_bytes(), self.launcher)
+        self.assertIn("live-command-retained", self.events())
+        self.assertNotIn("vendor-noop", self.events())
+        vendor_dir = Path((self.base / "vendor-dir").read_text().strip())
+        vendor_home = Path((self.base / "vendor-home").read_text().strip())
+        self.assertEqual(vendor_dir.parent, vendor_home.parent)
+        self.assertEqual(vendor_dir.name, "candidate")
+        self.assertEqual(vendor_home.name, "vendor-home")
+        self.assertTrue(vendor_home.is_relative_to(self.home / ".cache/acfs/installer-tmp"))
+        self.assertTrue(any(event.startswith(f"payload:{self.home}:")
+                            and "--version" in event for event in self.events()))
+        self.assertFalse((self.home / ".bashrc").exists())
+        self.assertFalse((self.home / ".zshrc").exists())
+
+    def test_force_repairs_missing_native_beside_surviving_guarded_commands(self):
+        self.seed()
+        self.assert_repaired()
+
+    def test_force_repairs_broken_native_in_checkpoint_custom_bin(self):
+        self.bin = self.home / "custom commands"
+        self.select("agents.antigravity")
+        self.seed(native="#!/bin/sh\nexit 127\n")
+        unrelated = self.home / ".local/bin"
+        unrelated.mkdir(parents=True)
+        for name in ("agy", "agy-real"):
+            path = unrelated / name
+            path.write_text("#!/bin/sh\necho foreign >> \"$TEST_ROOT/events\"\n")
+            path.chmod(0o755)
+        previous = {path: path.read_bytes() for path in unrelated.iterdir()}
+        self.assert_repaired()
+        self.assertEqual({path: path.read_bytes() for path in unrelated.iterdir()}, previous)
+        self.assertNotIn("foreign", self.events())
+
+    def test_force_does_not_migrate_old_raw_agy_over_the_repaired_native(self):
+        self.seed(raw=True)
+        self.assert_repaired()
+
+    def test_rejected_candidates_leave_existing_command_files_untouched(self):
+        for mode in ("missing", "broken", "empty", "wrapper", "symlink", "partial-failure"):
+            with self.subTest(mode=mode):
+                self.setUp()
+                self.seed(native="#!/bin/sh\nprintf 'old-native 1.0.0\\n'\n")
+                previous = self.snapshot()
+                output = self.shell(TEST_INSTALLER_MODE=mode)
+                self.assertIn("COUNTS=0,5,1,0", output)
+                self.assertEqual(self.snapshot(), previous)
+                self.assertIn("live-command-retained", self.events())
+
+    def test_checksum_refusal_preserves_commands_and_is_reported_as_a_pin_failure(self):
+        self.seed(native="#!/bin/sh\nprintf 'old-native 1.0.0\\n'\n")
+        previous = self.snapshot()
+        output = self.shell(TEST_PIN="1" * 64)
+        self.assertIn("COUNTS=0,5,1,1", output)
+        self.assertEqual(self.snapshot(), previous)
+        self.assertNotIn("installer", self.events())
+        self.assertFalse(any(event.startswith("payload:") for event in self.events()))
+
+    def test_failed_guard_refresh_restores_prior_present_and_absent_commands(self):
+        for native in (None, "#!/bin/sh\nprintf 'old-native 1.0.0\\n'\n"):
+            with self.subTest(had_native=native is not None):
+                self.setUp()
+                self.seed(native=native)
+                previous = self.snapshot()
+                output = self.shell(TEST_PRIME_FAILURE="true")
+                self.assertIn("COUNTS=0,5,1,0", output)
+                self.assertEqual(self.snapshot(), previous)
+                self.assertIn("prior command files restored", (self.base / "update.log").read_text())
+
+    def test_native_probe_exit_95_is_an_ordinary_repair_failure(self):
+        self.seed(native="#!/bin/sh\nprintf 'old-native 1.0.0\\n'\n")
+        previous = self.snapshot()
+        output = self.shell(TEST_PROBE_PIN_STATUS="true")
+        self.assertIn("COUNTS=0,5,1,0", output)
+        self.assertEqual(self.snapshot(), previous)
+
+    def test_changed_retained_backup_is_never_followed_or_published(self):
+        self.seed(native="#!/bin/sh\nprintf 'old-native 1.0.0\\n'\n")
+        output = self.shell(TEST_TAMPER_BACKUP="true")
+        self.assertIn("COUNTS=0,5,1,0", output)
+        self.assertFalse((self.bin / "agy-real").is_symlink())
+        self.assertIn("recovery refuses changed retained file", (self.base / "update.log").read_text())
+        self.assertIn("command recovery was incomplete", (self.base / "update.log").read_text())
+
+    def test_force_repair_honors_scope_hold_and_dry_run_before_acquisition(self):
+        for policy in ("excluded", "held", "dry-run"):
+            with self.subTest(policy=policy):
+                self.setUp()
+                self.seed(native="#!/bin/sh\nexit 127\n")
+                previous = self.snapshot()
+                if policy == "excluded":
+                    self.select("acfs.update")
+                elif policy == "held":
+                    (self.acfs / "holds.yaml").write_text(
+                        'holds:\n  antigravity:\n    held_version: "current"\n'
+                        '    owner: "operator"\n    reason: "keep version"\n'
+                        '    expiry: "2999-12-31"\n')
+                output = self.shell(TEST_DRY_RUN=str(policy == "dry-run").lower())
+                expected_skips = 0 if policy == "excluded" else 6
+                self.assertIn(f"COUNTS=0,{expected_skips},0,0", output)
+                self.assertEqual(self.snapshot(), previous)
+                self.assertEqual(self.events(), [])
+                self.assertFalse((self.home / ".cache/acfs/installer-tmp").exists())
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

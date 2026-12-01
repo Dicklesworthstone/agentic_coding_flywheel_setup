@@ -1384,6 +1384,11 @@ update_run_rust_in_target_context() {
 update_run_maintenance_in_target_context() { fixture_record "maintenance:$*"; }
 update_reconcile_bun_launcher() { fixture_record "launcher:$2"; }
 update_install_agy_locked_launchers() { fixture_record "launchers:agy"; }
+update_reinstall_omp() { update_run_verified_installer_with_env omp "PI_INSTALL_DIR=$TEST_BIN" --binary; }
+# The real Antigravity transaction is exercised by AntigravityRepairTests.
+update_reinstall_antigravity() {
+    update_run_verified_installer antigravity && update_install_agy_locked_launchers true
+}
 update_omz() { fixture_record "shell:omz"; }
 update_p10k() { fixture_record "shell:p10k"; }
 update_zsh_plugins() { fixture_record "shell:plugins"; }
@@ -1887,6 +1892,134 @@ main --yes --apt-only --force --no-self-update
                 self.assertEqual(self.installers(), [tool])
                 self.assertEqual("provision:minisign" in self.events(), needs_minisign)
 
+    def omp_repair(self, *, payload=None, **environment):
+        """Keep real dispatch, target execution and bounded probes; fake download."""
+        installer = self.write(self.base, "omp-installer.sh", r'''#!/bin/bash
+set -eu
+[[ "$1" == --binary ]] || exit 95
+[[ "$TEST_OMP_INSTALL_MODE" != noop ]] || exit 0
+mkdir -p "$PI_INSTALL_DIR"
+cp "$TEST_OMP_PAYLOAD" "$PI_INSTALL_DIR/.omp.fixture"
+chmod 755 "$PI_INSTALL_DIR/.omp.fixture"
+mv -f "$PI_INSTALL_DIR/.omp.fixture" "$PI_INSTALL_DIR/omp"
+''', 0o755)
+        if payload is None:
+            payload = r'''printf 'omp-probe:%s:%s:%s\n' "$0" "$HOME" "$*" >> "$TEST_EVENTS"
+printf 'omp 1.0-fixture\n'
+'''
+        replacement = self.write(self.base, "omp-payload", "#!/bin/bash\n" + payload, 0o755)
+        return self.shell(r'''
+update_require_security() { return 0; }
+capture_version_before() { VERSION_BEFORE["$1"]="fixture"; }
+capture_version_after() { return 1; }
+export TEST_OMP_NATIVE_PIN_STATUS="$UPDATE_EXIT_CHECKSUM"
+update_run_verified_installer_with_env() {
+    printf 'verified:%s\n' "$*" >> "$TEST_EVENTS"
+    [[ "$#" == 3 && "$1" == omp && "$3" == --binary ]] || return 95
+    [[ "$TEST_OMP_INSTALL_EXIT" != pin ]] || return "$UPDATE_EXIT_CHECKSUM"
+    [[ "$TEST_OMP_INSTALL_EXIT" == 0 ]] || return "$TEST_OMP_INSTALL_EXIT"
+    update_run_in_target_context "$2" /bin/bash "$TEST_OMP_INSTALLER" "$3"
+}
+update_agents
+printf 'COUNTS:%s:%s PINS:%s\n' "$SUCCESS_COUNT" "$FAIL_COUNT" "${#UPDATE_PIN_FAILURES[@]}"
+''', dispatch=False, **({
+            "TEST_FORCE": "true", "TEST_OMP_INSTALL_MODE": "replace",
+            "TEST_OMP_INSTALL_EXIT": "0", "TEST_OMP_INSTALLER": str(installer),
+            "TEST_OMP_PAYLOAD": str(replacement),
+        } | environment))
+
+    def test_force_repairs_existing_omp_in_the_configured_bin_directory(self):
+        self.selection("agents.omp")
+        configured = self.home / "custom commands"
+        old = self.write(configured, "omp", "#!/bin/sh\nexit 71\n", 0o755)
+        result = self.omp_repair(ACFS_BIN_DIR=str(configured))
+        self.assertIn("COUNTS:1:0 PINS:0", result.stdout)
+        self.assertEqual(self.events(), [
+            f"verified:omp PI_INSTALL_DIR={configured} --binary",
+            f"omp-probe:{old}:{self.home}:--version",
+        ])
+        self.assertEqual(old.read_bytes(), (self.base / "omp-payload").read_bytes())
+        self.assertFalse((self.bin / "omp").exists())
+
+    def test_force_omp_repair_cannot_succeed_from_an_unrelated_command(self):
+        self.selection("agents.omp")
+        other = self.write(self.home, "bin/omp",
+                           "#!/bin/sh\nprintf 'unrelated omp\\n'\n", 0o755)
+        original = other.read_bytes()
+        for kind in ("missing", "symlink"):
+            with self.subTest(kind=kind):
+                configured = self.home / ("commands-" + kind)
+                configured.mkdir()
+                if kind == "symlink":
+                    (configured / "omp").symlink_to(other)
+                self.events_file.write_text("")
+                result = self.omp_repair(
+                    ACFS_BIN_DIR=str(configured), TEST_OMP_INSTALL_MODE="noop")
+                self.assertIn("COUNTS:0:1 PINS:0", result.stdout)
+                self.assertEqual(self.events(), [
+                    f"verified:omp PI_INSTALL_DIR={configured} --binary",
+                ])
+                self.assertEqual(other.read_bytes(), original)
+
+    def test_force_omp_repair_requires_a_nonempty_bounded_version_probe(self):
+        self.selection("agents.omp")
+        for name, payload in (
+            ("failed", "exit 71\n"),
+            ("pin-like", 'exit "$TEST_OMP_NATIVE_PIN_STATUS"\n'),
+            ("empty", "exit 0\n"),
+            ("hung", "exec /bin/sleep 60\n"),
+        ):
+            with self.subTest(name=name):
+                self.events_file.write_text("")
+                result = self.omp_repair(
+                    payload=payload, UPDATE_SMOKE_TIMEOUT="0.2s")
+                self.assertIn("COUNTS:0:1 PINS:0", result.stdout)
+                self.assertEqual(self.events(), [
+                    f"verified:omp PI_INSTALL_DIR={self.bin} --binary",
+                ])
+
+    def test_force_omp_repair_stops_after_installer_or_checksum_refusal(self):
+        self.selection("agents.omp")
+        existing = self.write(self.bin, "omp", "#!/bin/sh\nexit 71\n", 0o755)
+        before = existing.read_bytes()
+        for status, pins in (("41", 0), ("pin", 1)):
+            with self.subTest(status=status):
+                self.events_file.write_text("")
+                result = self.omp_repair(TEST_OMP_INSTALL_EXIT=status)
+                self.assertIn(f"COUNTS:0:1 PINS:{pins}", result.stdout)
+                self.assertEqual(self.events(), [
+                    f"verified:omp PI_INSTALL_DIR={self.bin} --binary",
+                ])
+                self.assertEqual(existing.read_bytes(), before)
+
+    def test_force_omp_repair_keeps_scope_holds_and_dry_run(self):
+        self.write(self.bin, "omp", "#!/bin/sh\nexit 71\n", 0o755)
+        holds = self.write(self.base, "omp-holds.yaml",
+                           'holds:\n  omp:\n    held_version: "current"\n'
+                           '    owner: "operator"\n    reason: "maintenance freeze"\n'
+                           '    expiry: "2999-12-31"\n')
+        for name in ("omitted", "held", "dry-run"):
+            with self.subTest(name=name):
+                self.selection("lang.uv" if name == "omitted" else "agents.omp")
+                self.events_file.write_text("")
+                result = self.omp_repair(
+                    ACFS_HOLDS_FILE=str(holds if name == "held" else self.base / "no-holds"),
+                    TEST_DRY_RUN="true" if name == "dry-run" else "false")
+                self.assertIn("COUNTS:0:0 PINS:0", result.stdout)
+                self.assertEqual(self.events(), [])
+
+    def test_omp_without_force_keeps_the_native_update(self):
+        self.selection("agents.omp")
+        existing = self.write(self.bin, "omp", r'''#!/bin/bash
+printf 'native:%s\n' "$*" >> "$TEST_EVENTS"
+if [[ "$1" == --version ]]; then printf 'omp 1.0-fixture\n'; fi
+''', 0o755)
+        before = existing.read_bytes()
+        result = self.omp_repair(TEST_FORCE="false")
+        self.assertIn("COUNTS:1:0 PINS:0", result.stdout)
+        self.assertEqual(self.events(), ["native:update", "native:--version"])
+        self.assertEqual(existing.read_bytes(), before)
+
     def test_force_installs_selected_missing_agents_without_expanding_scope(self):
         self.selection("agents.omp", "cloud.vercel", "lang.uv")
         self.shell(
@@ -1929,11 +2062,14 @@ update_install_agy_locked_launchers() { fixture_record "launchers:agy"; return 4
 update_agents
 printf 'COUNTS:%s:%s\n' "$SUCCESS_COUNT" "$FAIL_COUNT"
 ''', TEST_PRESENT=present, TEST_FORCE=force)
-                self.assertIn("COUNTS:2:1", result.stdout)
-                self.assertEqual(self.events(), [
-                    first_event, "launchers:agy", f"native:{self.bin}/omp update",
-                ])
-                self.assertIn("Failed: Antigravity locked launchers (exit code: 47)",
+                expected_successes = 1 if force == "true" else 2
+                omp_event = (f"installer:omp PI_INSTALL_DIR={self.bin} --binary" if force == "true"
+                             else f"native:{self.bin}/omp update")
+                self.assertIn(f"COUNTS:{expected_successes}:1", result.stdout)
+                self.assertEqual(self.events(), [first_event, "launchers:agy", omp_event])
+                failure_label = ("Antigravity CLI (reinstall)" if force == "true"
+                                 else "Antigravity locked launchers")
+                self.assertIn(f"Failed: {failure_label} (exit code: 47)",
                               (self.base / "update.log").read_text())
 
     def test_antigravity_launcher_failure_honors_abort_before_later_agents(self):

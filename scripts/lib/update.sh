@@ -354,6 +354,8 @@ _ACFS_RUNTIME_SOURCE_REF=""
 # selection marker. Keep the source revision through every later deployment.
 _ACFS_BOOTSTRAP_ROOT=""
 _ACFS_BOOTSTRAP_REF=""
+# Only the in-process forced repair may constrain Antigravity installer probes.
+_UPDATE_ANTIGRAVITY_REPAIR_BIN=""
 
 if [[ -f "$ACFS_REPO_ROOT/VERSION" ]]; then
     ACFS_VERSION="$(cat "$ACFS_REPO_ROOT/VERSION" 2>/dev/null || echo "$ACFS_VERSION")"
@@ -1079,6 +1081,12 @@ update_binary_exists() {
 
 update_tool_binary_path() {
     local tool="$1"
+    if [[ "$tool" == agy && -n "$_UPDATE_ANTIGRAVITY_REPAIR_BIN" ]]; then
+        local repair_command="$_UPDATE_ANTIGRAVITY_REPAIR_BIN/agy"
+        [[ -f "$repair_command" && -x "$repair_command" && ! -L "$repair_command" ]] || return 1
+        printf '%s\n' "$repair_command"
+        return 0
+    fi
     local primary_bin=""
     local user_bin=""
     local target_user=""
@@ -1674,7 +1682,7 @@ update_is_pin_failure() {
     case "${2:-}" in
         update_run_verified_installer|update_run_verified_installer_with_env|update_install_missing_runtime|update_nvm_and_node|update_install_missing_omz) return 0 ;;
         update_run_verified_installer_with_target_tmpdir|_run_claude_installer_with_timeout) return 0 ;;
-        update_run_pcr_installer_and_verify|update_run_slb_verified_install|update_migrate_bun_claude|update_run_asb_installer|update_run_aadc_installer) return 0 ;;
+        update_run_pcr_installer_and_verify|update_run_slb_verified_install|update_migrate_bun_claude|update_run_asb_installer|update_run_aadc_installer|update_reinstall_antigravity|update_reinstall_omp) return 0 ;;
         *) return 1 ;;
     esac
 }
@@ -9242,7 +9250,168 @@ update_bun() {
     fi
 }
 
+# Stage a forced native repair without removing a working guarded command.
+# The vendor installer treats any existing agy file as a completed install and
+# its final native handoff edits shell configuration, so give both a private
+# destination and a private configuration home until the payload is verified.
+update_reinstall_antigravity() {
+    local target_user="" target_home="" target_bin="" recovery_dir="" candidate_bin=""
+    local name="" utility="" output="" installer_env="" publish_path="" candidate_sha=""
+    local status=0 recovery_status=0 marker_status=0 retained_sha=""
+    local -a commands=(agy agy-real agy-locked gmi)
+    local -A repair_bins=() retained=()
+
+    target_user="$(update_target_user)" || return 1
+    target_home="$(update_target_home "$target_user")" || return 1
+    target_bin="$(update_runtime_primary_bin_dir)" || return 1
+    [[ -n "$target_bin" ]] || return 1
+    # Bind launcher refresh to the same validated destination, including when
+    # that directory was recovered from the installation checkpoint.
+    local ACFS_BIN_DIR="$target_bin"
+    for utility in mkdir cp cmp mv grep mktemp; do
+        repair_bins["$utility"]="$(update_system_binary_path "$utility")" || return 1
+    done
+    for name in "${commands[@]}"; do
+        if [[ -L "$target_bin/$name" || ( -e "$target_bin/$name" && ! -f "$target_bin/$name" ) ]]; then
+            printf 'Antigravity repair refuses unsafe command destination: %s\n' "$target_bin/$name" >&2
+            return 1
+        fi
+    done
+
+    recovery_dir="$(update_prepare_target_installer_tmpdir antigravity-repair "$target_home")" || return 1
+    candidate_bin="$recovery_dir/candidate"
+    update_run_in_target_context "" "${repair_bins[mkdir]}" -p -- \
+        "$candidate_bin" "$recovery_dir/vendor-home" "$recovery_dir/vendor-tmp" \
+        "$recovery_dir/original" "$recovery_dir/failed" || return 1
+    # Inline assignments follow the target runner's defaults. This changes only
+    # the vendor process, not the account used for installation or later probes.
+    installer_env="HOME=$recovery_dir/vendor-home
+TMPDIR=$recovery_dir/vendor-tmp
+ZDOTDIR=$recovery_dir/vendor-home
+XDG_CONFIG_HOME=$recovery_dir/vendor-home/.config
+XDG_DATA_HOME=$recovery_dir/vendor-home/.local/share
+XDG_CACHE_HOME=$recovery_dir/vendor-home/.cache
+XDG_STATE_HOME=$recovery_dir/vendor-home/.local/state
+XDG_RUNTIME_DIR=$recovery_dir/vendor-home/.run
+ACFS_BIN_DIR=$candidate_bin"
+    # A second installation on PATH must not certify an installer no-op or
+    # become the shared rollback layer's snapshot destination.
+    local _UPDATE_ANTIGRAVITY_REPAIR_BIN="$candidate_bin"
+    update_run_verified_installer_with_env antigravity "$installer_env" --dir "$candidate_bin" || status=$?
+    [[ "$status" -eq 0 ]] || return "$status"
+
+    if [[ -L "$candidate_bin/agy" || ! -f "$candidate_bin/agy" || ! -x "$candidate_bin/agy" ]]; then
+        printf 'Antigravity installer did not publish a regular native executable.\n' >&2
+        return 1
+    fi
+    update_run_in_target_context "" "${repair_bins[grep]}" -aFq \
+        -e 'Launch Antigravity CLI with ACFS pinned defaults' \
+        -e 'acfs-agy-locked-launcher-v1' -- "$candidate_bin/agy" || marker_status=$?
+    if [[ "$marker_status" -ne 1 ]]; then
+        printf 'Antigravity replacement is a launcher or could not be inspected.\n' >&2
+        return 1
+    fi
+    output="$(update_run_smoke_probe "$candidate_bin/agy" --version)" || status=$?
+    if [[ "$status" -ne 0 || -z "${output//[[:space:]]/}" ]]; then
+        printf 'Antigravity replacement did not return a working version.\n' >&2
+        # An executed probe cannot manufacture a checksum refusal.
+        [[ "$status" -ne 0 && "$status" -ne "$UPDATE_EXIT_CHECKSUM" ]] || status=1
+        return "$status"
+    fi
+    candidate_sha="$(update_target_file_sha256 "$candidate_bin/agy")" || return 1
+
+    update_run_in_target_context "" "${repair_bins[mkdir]}" -p -- "$target_bin" || return 1
+    for name in "${commands[@]}"; do
+        if [[ -L "$target_bin/$name" || ( -e "$target_bin/$name" && ! -f "$target_bin/$name" ) ]]; then
+            printf 'Antigravity command destination changed before publication: %s\n' "$target_bin/$name" >&2
+            return 1
+        fi
+        [[ -f "$target_bin/$name" ]] || continue
+        if ! update_run_in_target_context "" "${repair_bins[cp]}" -p --no-dereference -- \
+                "$target_bin/$name" "$recovery_dir/original/$name" \
+            || ! update_run_in_target_context "" "${repair_bins[cmp]}" -s -- \
+                "$target_bin/$name" "$recovery_dir/original/$name" \
+            || ! retained_sha="$(update_target_file_sha256 "$recovery_dir/original/$name")"; then
+            printf 'Cannot retain Antigravity command before repair: %s\n' "$target_bin/$name" >&2
+            return 1
+        fi
+        retained["$name"]="$retained_sha"
+    done
+
+    # Stage beside the final payload for an atomic rename even when the custom
+    # command directory and installer cache are on different filesystems. Never
+    # expose the raw native payload as agy: existing guarded entrypoints remain.
+    publish_path="$(update_run_in_target_context "" "${repair_bins[mktemp]}" -- \
+        "$target_bin/.agy-real.acfs.XXXXXX")" || return 1
+    if ! update_run_in_target_context "" "${repair_bins[cp]}" -p --no-dereference -- \
+            "$candidate_bin/agy" "$publish_path" \
+        || [[ -L "$publish_path" || ! -f "$publish_path" || ! -x "$publish_path" ]] \
+        || [[ "$(update_target_file_sha256 "$publish_path")" != "$candidate_sha" ]] \
+        || ! update_run_in_target_context "" "${repair_bins[mv]}" -fT -- "$publish_path" "$target_bin/agy-real"; then
+        printf 'Cannot publish verified Antigravity payload; retained files: %s\n' "$recovery_dir" >&2
+        return 1
+    fi
+
+    output="$(update_run_smoke_probe "$target_bin/agy-real" --version)" || status=$?
+    [[ "$status" -ne 0 || -n "${output//[[:space:]]/}" ]] || status=1
+    if [[ "$status" -eq 0 ]]; then
+        # The new native payload is already installed. Do not migrate an older
+        # unwrapped agy over it while rebuilding the guarded entrypoints.
+        update_install_agy_locked_launchers true || status=$?
+    fi
+    if [[ "$status" -eq 0 ]]; then
+        output="$(update_run_smoke_probe "$target_bin/agy" --version)" || status=$?
+        [[ "$status" -ne 0 || -n "${output//[[:space:]]/}" ]] || status=1
+    fi
+    if [[ "$status" -eq 0 ]]; then
+        update_remove_target_installer_tmpdir antigravity-repair "$recovery_dir" || true
+        return 0
+    fi
+    [[ "$status" -ne "$UPDATE_EXIT_CHECKSUM" ]] || status=1
+
+    # Restore the exact prior command set, including absent commands. Validate
+    # each retained payload before moving any current command out of the way;
+    # a changed backup must never be followed or published as a recovery.
+    for name in "${commands[@]}"; do
+        if [[ -n "${retained[$name]:-}" ]]; then
+            if [[ -L "$recovery_dir/original/$name" || ! -f "$recovery_dir/original/$name" ]] \
+                || ! retained_sha="$(update_target_file_sha256 "$recovery_dir/original/$name")" \
+                || [[ "$retained_sha" != "${retained[$name]}" ]]; then
+                printf 'Antigravity recovery refuses changed retained file: %s\n' "$recovery_dir/original/$name" >&2
+                recovery_status=1
+                continue
+            fi
+        fi
+        if [[ -e "$target_bin/$name" && ! -f "$target_bin/$name" && ! -L "$target_bin/$name" ]]; then
+            printf 'Antigravity recovery refuses changed command destination: %s\n' "$target_bin/$name" >&2
+            recovery_status=1
+            continue
+        fi
+        if [[ -f "$target_bin/$name" || -L "$target_bin/$name" ]] \
+            && ! update_run_in_target_context "" "${repair_bins[mv]}" -T -- \
+                "$target_bin/$name" "$recovery_dir/failed/$name"; then
+            recovery_status=1
+            continue
+        fi
+        if [[ -n "${retained[$name]:-}" ]]; then
+            if ! update_run_in_target_context "" "${repair_bins[cp]}" -p --no-dereference -- \
+                    "$recovery_dir/original/$name" "$target_bin/$name" \
+                || ! update_run_in_target_context "" "${repair_bins[cmp]}" -s -- \
+                    "$recovery_dir/original/$name" "$target_bin/$name"; then
+                recovery_status=1
+            fi
+        fi
+    done
+    if [[ "$recovery_status" -ne 0 ]]; then
+        printf 'Antigravity command recovery was incomplete; retained files: %s\n' "$recovery_dir" >&2
+        return 1
+    fi
+    printf 'Antigravity repair failed; prior command files restored. Retained diagnostics: %s\n' "$recovery_dir" >&2
+    return "$status"
+}
+
 update_install_agy_locked_launchers() {
+    local preserve_native="${1:-false}"
     local target_user=""
     local target_home=""
     local target_bin=""
@@ -9311,7 +9480,7 @@ update_install_agy_locked_launchers() {
             log_item "warn" "agy locked launchers" "unsafe Antigravity launcher path: $target_bin/agy"
             return 1
         fi
-        if [[ -f "$target_bin/agy" ]]; then
+        if [[ "$preserve_native" != true && -f "$target_bin/agy" ]]; then
             if "$grep_bin" -aFq 'Launch Antigravity CLI with ACFS pinned defaults' "$target_bin/agy"; then
                 agy_marker_rc=0
             else
@@ -9570,6 +9739,40 @@ BUN_LAUNCHER
         "$repair_script" _ "$bun_bin" "$primary_bin" "$FORCE_MODE" "${utility_paths[@]:1}" "$tool"
 }
 
+# A broken executable cannot repair itself. The verified OMP installer replaces
+# its destination even at the current version; bind it to the selected bin dir.
+update_reinstall_omp() {
+    local omp_dir="" omp_binary="" output="" status=0
+    omp_dir="$(update_runtime_primary_bin_dir)" || return 1
+    omp_binary="$omp_dir/omp"
+    if [[ -e "$omp_binary" && ! -f "$omp_binary" ]]; then
+        printf 'Cannot reinstall OMP over a non-file destination: %s\n' "$omp_binary" >&2
+        return 1
+    fi
+
+    update_run_verified_installer_with_env omp "PI_INSTALL_DIR=$omp_dir" --binary || return $?
+
+    # A different PATH copy cannot prove that this repair installed anything.
+    # Upstream publishes a regular executable, replacing any old launcher link.
+    if [[ ! -f "$omp_binary" || ! -x "$omp_binary" || -L "$omp_binary" ]]; then
+        printf 'OMP installer did not publish its executable at %s\n' "$omp_binary" >&2
+        return 1
+    fi
+    output="$(update_run_smoke_probe "$omp_binary" --version)" || status=$?
+    if [[ "$status" -ne 0 ]]; then
+        [[ -z "$output" ]] || printf '%s\n' "$output" >&2
+        printf 'OMP version verification failed (exit %s): %s\n' "$status" "$omp_binary" >&2
+        # A native exit cannot claim that checksum verification refused to run.
+        [[ "$status" != "$UPDATE_EXIT_CHECKSUM" ]] || status=1
+        return "$status"
+    fi
+    if [[ -z "${output//[[:space:]]/}" ]]; then
+        printf 'OMP version verification returned no version: %s\n' "$omp_binary" >&2
+        return 1
+    fi
+    printf '%s\n' "$output"
+}
+
 update_agents() {
     if [[ "$UPDATE_AGENTS" != "true" ]]; then
         return 0
@@ -9754,6 +9957,12 @@ update_agents() {
         log_item "skip" "Antigravity CLI" "$(update_module_skip_reason agents.antigravity)"
     elif update_skip_held_tool antigravity "Antigravity CLI"; then
         :
+    elif [[ "$FORCE_MODE" == "true" ]]; then
+        capture_version_before "agy"
+        run_cmd "Antigravity CLI (reinstall)" update_reinstall_antigravity
+        if capture_version_after "agy"; then
+            update_say "       ${DIM}%s → %s${NC}\n" "${VERSION_BEFORE[agy]}" "${VERSION_AFTER[agy]}"
+        fi
     elif [[ -n "$agy_bin" ]]; then
         capture_version_before "agy"
         run_cmd "Antigravity CLI" update_native_agent_and_verify "$agy_bin" "${UPDATE_CMD_TIMEOUT:-1800}" update
@@ -9761,28 +9970,17 @@ update_agents() {
             update_say "       ${DIM}%s → %s${NC}\n" "${VERSION_BEFORE[agy]}" "${VERSION_AFTER[agy]}"
         fi
         run_cmd "Antigravity locked launchers" update_install_agy_locked_launchers
-    elif [[ "$FORCE_MODE" == "true" ]]; then
-        capture_version_before "agy"
-        if update_require_security; then
-            run_cmd "Antigravity CLI (install)" update_run_verified_installer antigravity
-            if capture_version_after "agy"; then
-                update_say "       ${DIM}%s → %s${NC}\n" "${VERSION_BEFORE[agy]}" "${VERSION_AFTER[agy]}"
-            fi
-            run_cmd "Antigravity locked launchers" update_install_agy_locked_launchers
-        else
-            log_item "fail" "Antigravity CLI" "not installed and install unavailable (missing security.sh/checksums.yaml)"
-        fi
     else
         log_item "skip" "Antigravity CLI" "not installed (use --force to install)"
     fi
 
-    # oh-my-pi (omp) is a standalone self-updating native binary; prefer its
-    # native 'omp update', fall back to the verified installer for fresh installs.
+    # oh-my-pi (omp) normally uses its native updater. --force installs or
+    # repairs it through the verified installer even when a broken binary exists.
     if ! update_module_is_selected agents.omp; then
         log_item "skip" "oh-my-pi (omp)" "$(update_module_skip_reason agents.omp)"
     elif update_skip_held_tool omp "oh-my-pi (omp)"; then
         :
-    elif update_binary_exists omp; then
+    elif update_binary_exists omp && [[ "$FORCE_MODE" != "true" ]]; then
         local omp_bin=""
         omp_bin="$(update_binary_path omp 2>/dev/null || true)"
         capture_version_before "omp"
@@ -9793,8 +9991,7 @@ update_agents() {
     elif [[ "$FORCE_MODE" == "true" ]]; then
         capture_version_before "omp"
         if update_require_security; then
-            # --binary forces the prebuilt release binary (deterministic even when bun exists)
-            run_cmd "oh-my-pi (install)" update_run_verified_installer omp --binary
+            run_cmd "oh-my-pi (install/reinstall)" update_reinstall_omp
             if capture_version_after "omp"; then
                 update_say "       ${DIM}%s → %s${NC}\n" "${VERSION_BEFORE[omp]}" "${VERSION_AFTER[omp]}"
             fi
