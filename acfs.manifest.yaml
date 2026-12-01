@@ -50,6 +50,12 @@ modules:
       - /usr/sbin/visudo --version
       - /usr/bin/python3 --version
       - /usr/bin/python3 -I -c 'import importlib.util; parser = __import__("tomllib" if importlib.util.find_spec("tomllib") else "tomli"); assert parser.loads("acfs = true")["acfs"] is True'
+      # A cloud image can pass every probe above without the native toolchain
+      # used by later source installs. Include it in skip, resume and doctor.
+      - /usr/bin/cc --version && /usr/bin/c++ --version && /usr/bin/make --version
+      - /usr/bin/pkg-config --exists openssl && test -r /usr/include/openssl/ssl.h
+      - /usr/bin/unzip -v && /usr/bin/tar --version && /usr/bin/xz --version
+      - test -s /etc/ssl/certs/ca-certificates.crt
 
   # ============================================================
   # PHASE 2: User normalization (ORCHESTRATION-ONLY)

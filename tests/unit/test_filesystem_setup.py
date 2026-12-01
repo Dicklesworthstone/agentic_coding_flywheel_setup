@@ -327,6 +327,52 @@ acfs_install_workspace_template "$TARGET_HOME" "$WORKSPACE"
                 self.assertEqual((self.home / "policy-validated").read_text(), "validated\n")
                 self.assertEqual(self.instructions.read_bytes(), self.template.read_bytes())
 
+    def test_partial_cloud_base_is_not_skipped_or_marked_complete(self):
+        # Cloud images often already have Python, jq, git and sudo. Run the
+        # actual skip/resume decisions against the shipped verification index,
+        # redirecting their system paths into a simulated package filesystem.
+        system = self.root / "system"
+        bin_dir = system / "usr/bin"
+        bin_dir.mkdir(parents=True)
+        (system / "usr/sbin").mkdir()
+        for name in ("curl", "git", "jq", "gpg", "sudo", "python3", "cc", "c++",
+                     "make", "pkg-config", "unzip", "tar", "xz"):
+            (bin_dir / name).symlink_to("/bin/true")
+        (system / "usr/sbin/visudo").symlink_to("/bin/true")
+        for path in ("usr/include/openssl/ssl.h", "etc/ssl/certs/ca-certificates.crt"):
+            file = system / path
+            file.parent.mkdir(parents=True)
+            file.write_text("package data\n")
+        program = "source " + shlex.quote(str(ROOT / "scripts/generated/manifest_index.sh")) + r'''
+acfs_run_verification_shell() {
+    local cmd="$2"
+    cmd="${cmd//\/usr\//\$FIXTURE_SYSTEM\/usr\/}"
+    cmd="${cmd//\/etc\//\$FIXTURE_SYSTEM\/etc\/}"
+    PATH="$FIXTURE_SYSTEM/usr/bin" /bin/bash -eu -o pipefail -c "$cmd"
+}
+"$DECISION" base.system
+'''
+        def decide(decision):
+            return self.invoke(program, FIXTURE_SYSTEM=str(system), DECISION=decision)
+
+        decisions = ("acfs_should_skip_module", "acfs_verify_module")
+        for decision in decisions:
+            result = decide(decision)
+            self.assertEqual(result.returncode, 0, result.stderr)
+        for path in ("usr/bin/cc", "usr/bin/c++", "usr/bin/make", "usr/bin/pkg-config",
+                     "usr/include/openssl/ssl.h", "usr/bin/unzip", "usr/bin/tar", "usr/bin/xz",
+                     "etc/ssl/certs/ca-certificates.crt"):
+            with self.subTest(missing=path):
+                present = system / path
+                backup = present.with_suffix(".held")
+                present.rename(backup)
+                try:
+                    for decision in decisions:
+                        result = decide(decision)
+                        self.assertNotEqual(result.returncode, 0, decision)
+                finally:
+                    backup.rename(present)
+
     def test_missing_python_explains_workspace_prerequisite(self):
         result = self.invoke('_acfs_system_binary_path() { return 1; }\n'
                              'acfs_install_workspace_template "$TARGET_HOME" "$WORKSPACE"\n',

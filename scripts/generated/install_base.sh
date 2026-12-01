@@ -513,6 +513,50 @@ INSTALL_BASE_SYSTEM
             return 1
         fi
     fi
+    if [[ "${DRY_RUN:-false}" = "true" ]]; then
+        log_info "dry-run: verify: /usr/bin/cc --version && /usr/bin/c++ --version && /usr/bin/make --version (root)"
+    else
+        if ! acfs_run_verification_heredoc root <<'INSTALL_BASE_SYSTEM'
+/usr/bin/cc --version && /usr/bin/c++ --version && /usr/bin/make --version
+INSTALL_BASE_SYSTEM
+        then
+            log_error "base.system: verify failed: /usr/bin/cc --version && /usr/bin/c++ --version && /usr/bin/make --version"
+            return 1
+        fi
+    fi
+    if [[ "${DRY_RUN:-false}" = "true" ]]; then
+        log_info "dry-run: verify: /usr/bin/pkg-config --exists openssl && test -r /usr/include/openssl/ssl.h (root)"
+    else
+        if ! acfs_run_verification_heredoc root <<'INSTALL_BASE_SYSTEM'
+/usr/bin/pkg-config --exists openssl && test -r /usr/include/openssl/ssl.h
+INSTALL_BASE_SYSTEM
+        then
+            log_error "base.system: verify failed: /usr/bin/pkg-config --exists openssl && test -r /usr/include/openssl/ssl.h"
+            return 1
+        fi
+    fi
+    if [[ "${DRY_RUN:-false}" = "true" ]]; then
+        log_info "dry-run: verify: /usr/bin/unzip -v && /usr/bin/tar --version && /usr/bin/xz --version (root)"
+    else
+        if ! acfs_run_verification_heredoc root <<'INSTALL_BASE_SYSTEM'
+/usr/bin/unzip -v && /usr/bin/tar --version && /usr/bin/xz --version
+INSTALL_BASE_SYSTEM
+        then
+            log_error "base.system: verify failed: /usr/bin/unzip -v && /usr/bin/tar --version && /usr/bin/xz --version"
+            return 1
+        fi
+    fi
+    if [[ "${DRY_RUN:-false}" = "true" ]]; then
+        log_info "dry-run: verify: test -s /etc/ssl/certs/ca-certificates.crt (root)"
+    else
+        if ! acfs_run_verification_heredoc root <<'INSTALL_BASE_SYSTEM'
+test -s /etc/ssl/certs/ca-certificates.crt
+INSTALL_BASE_SYSTEM
+        then
+            log_error "base.system: verify failed: test -s /etc/ssl/certs/ca-certificates.crt"
+            return 1
+        fi
+    fi
 
     log_success "base.system installed"
 }

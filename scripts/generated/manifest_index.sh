@@ -6,7 +6,7 @@
 # ============================================================
 # Data-only manifest index. Safe to source.
 
-ACFS_MANIFEST_SHA256="b1be6c91039b8ff78a5481e988e0772b38e876d58052cee3f01da24870568c36"
+ACFS_MANIFEST_SHA256="d7b76d410ec4996cad991d108124297ec61d5a8b8d21f6adb728c7a568e2a0ff"
 
 ACFS_MODULES_IN_ORDER=(
   "base.system"
@@ -1140,7 +1140,7 @@ declare -gA ACFS_MODULE_INSTALLED_CHECK_RUN_AS=(
 )
 
 declare -gA ACFS_MODULE_VERIFY_COUNT=(
-  ['base.system']="8"
+  ['base.system']="12"
   ['users.ubuntu']="3"
   ['base.filesystem']="2"
   ['shell.zsh']="1"
@@ -1229,6 +1229,10 @@ declare -gA ACFS_MODULE_VERIFY_COMMAND=(
   ['base.system.5']='/usr/sbin/visudo --version'
   ['base.system.6']='/usr/bin/python3 --version'
   ['base.system.7']='/usr/bin/python3 -I -c '\''import importlib.util; parser = __import__("tomllib" if importlib.util.find_spec("tomllib") else "tomli"); assert parser.loads("acfs = true")["acfs"] is True'\'''
+  ['base.system.8']='/usr/bin/cc --version && /usr/bin/c++ --version && /usr/bin/make --version'
+  ['base.system.9']='/usr/bin/pkg-config --exists openssl && test -r /usr/include/openssl/ssl.h'
+  ['base.system.10']='/usr/bin/unzip -v && /usr/bin/tar --version && /usr/bin/xz --version'
+  ['base.system.11']='test -s /etc/ssl/certs/ca-certificates.crt'
   ['users.ubuntu.0']='id "${TARGET_USER:-ubuntu}"'
   ['users.ubuntu.1']='[[ "${MODE:-vibe}" != "vibe" ]] || runuser -u "${TARGET_USER:-ubuntu}" -- sudo -n true'
   ['users.ubuntu.2']='# A completed vibe installation must re-enter user setup when safe
