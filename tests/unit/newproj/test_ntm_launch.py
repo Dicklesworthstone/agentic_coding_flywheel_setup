@@ -455,6 +455,29 @@ with open(os.environ["EVENTS"], "a") as log:
         self.assertIn("--spawn-cod=2", args)
         self.assertFalse(any(arg.startswith(("--spawn-cc=", "--spawn-agy=")) for arg in args))
 
+    def test_system_only_checkpoint_controls_direct_agents_and_guided_workspace(self):
+        self.select_modules(["agents.codex", "stack.ntm"])
+        system = self.root / "system checkpoint.json"
+        (self.acfs / "state.json").rename(system)
+        self.env["ACFS_SYSTEM_STATE_FILE"] = str(system)
+        excluded = self.run_bash("open_in_agent claude")
+        self.assertNotEqual(excluded.returncode, 0)
+        self.assertIn("not selected", excluded.stderr)
+        self.assertFalse(self.events.exists())
+        result = self.run_bash("open_in_ntm", "\n\nyes\n")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        argv = self.invocations()[0]["argv"]
+        self.assertIn("--spawn-cod=2", argv)
+        self.assertFalse(any(arg.startswith(("--spawn-cc=", "--spawn-agy=")) for arg in argv))
+        self.assertFalse((self.acfs / "state.json").exists())
+        _, configuration, functions = self.policy_config()
+        binding = functions["existing_managed"](configuration["agents"]["codex"])
+        self.assertEqual(binding["state"], str(system))
+        self.select_modules(["agents.claude", "stack.ntm"])
+        delayed = self.execute_binding(binding, "--version", ACFS_STATE_FILE=str(system))
+        self.assertNotEqual(delayed.returncode, 0)
+        self.assertIn("checkpoint changed", delayed.stderr)
+
     def test_each_selected_provider_can_start_its_own_workspace(self):
         for binary, module, flag in PROVIDERS:
             with self.subTest(provider=binary):

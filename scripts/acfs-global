@@ -1073,6 +1073,12 @@ main() {
     # Scope-aware commands validate the checkpoint against the target account.
     # An inferred path to a missing account file must not override it.
     case "${1:-}" in
+        swarm|newproj|new-project|new)
+            # Discovery chose the runtime account. Leave checkpoint selection
+            # to the launcher so a delayed pane can recheck the same roots.
+            ACFS_STATE_FILE="$_acfs_explicit_state_file"
+            export ACFS_STATE_FILE
+            ;;
         agent-readiness|agent_readiness|readiness|doctor|update)
             if [[ -z "$_acfs_explicit_state_file" && -n "${ACFS_STATE_FILE:-}" ]] &&
                 [[ ! -e "$ACFS_STATE_FILE" && ! -L "$ACFS_STATE_FILE" ]] &&
@@ -1164,6 +1170,9 @@ main() {
             esac
         fi
 
+        case "$requested_command" in
+            swarm|newproj|new-project|new) sanitized_state_file="$_acfs_explicit_state_file" ;;
+        esac
         [[ -n "$sanitized_state_file" ]] && env_args+=("ACFS_STATE_FILE=$sanitized_state_file")
         [[ -n "$sanitized_system_state_file" ]] && env_args+=("ACFS_SYSTEM_STATE_FILE=$sanitized_system_state_file")
         [[ -n "$sanitized_target_home" ]] && env_args+=("HOME=$sanitized_target_home" "TARGET_HOME=$sanitized_target_home")

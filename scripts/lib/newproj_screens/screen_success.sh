@@ -62,11 +62,11 @@ newproj_load_launch_selection() {
     local lib_dir parsed
     lib_dir=$(CDPATH='' cd -- "${BASH_SOURCE[0]%/*}/.." && pwd -P) || return 1
     if ! parsed=$(PATH=/usr/sbin:/usr/bin:/sbin:/bin "$BASH" --noprofile --norc -p -c '
-        source "$1/state.sh" || exit 1
+        source "$1/state.sh" --selection-only || exit 1
         selection_home=$(state_resolve_target_home) || exit 1
         selection_user="${TARGET_USER:-$(state_resolve_current_user)}"
         state_is_valid_username "$selection_user" || exit 1
-        selection_file=$(state_get_file) || exit 1
+        selection_file=$(state_get_launch_file "$selection_home" "${ACFS_STATE_FILE:-}") || exit 1
         [[ "$selection_file" == /* && "$selection_file" != / && "$selection_file" != *[[:cntrl:]]* ]] || exit 1
         if [[ "$selection_file" == "$selection_home/.acfs/state.json" ]]; then
             state_load_module_selection "$selection_file" "$selection_home" "$selection_user" allow-legacy-identity || exit 1
@@ -449,6 +449,7 @@ newproj_ntm_policy() {
     ntm_binary=$(newproj_agent_binary ntm) || return 1
     arguments=("$operation" --project "$project_dir" --state-file "$_NEWPROJ_LAUNCH_STATE"
         --target-home "$_NEWPROJ_LAUNCH_HOME" --target-user "$_NEWPROJ_LAUNCH_USER" --ntm-binary "$ntm_binary")
+    [[ -n "${ACFS_STATE_FILE:-}" ]] || arguments+=(--discover-state)
     for index in "${!_NEWPROJ_AGENT_COMMANDS[@]}"; do
         agent="${_NEWPROJ_AGENT_COMMANDS[$index]}"
         binary=$(newproj_agent_binary "$agent" 2>/dev/null || true)

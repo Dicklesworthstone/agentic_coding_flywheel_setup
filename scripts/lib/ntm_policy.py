@@ -247,6 +247,13 @@ def shell_literal(value):
 
 def validate_binding(binding):
     expected = {"schema", "home", "user", "state", "runtime", "bin_dir", "legacy", "provider", "binary", "python", "helper", "style", "vibe"}
+    if isinstance(binding, dict) and "checkpoint_search" in binding:
+        expected.add("checkpoint_search")
+        search = binding["checkpoint_search"]
+        if not isinstance(search, dict) or set(search) != {"ACFS_HOME", "ACFS_SYSTEM_STATE_FILE"}:
+            raise PolicyError("invalid checkpoint search roots")
+        for path in search.values():
+            absolute(path, "checkpoint search root")
     strict = isinstance(binding, dict) and binding.get("style") == "agy-swarm"
     if strict:
         expected.add("swarm")
@@ -463,6 +470,11 @@ def configure(args):
         "binary": "", "python": str(Path(sys.executable).absolute()),
         "helper": str(Path(__file__).resolve()), "style": "claude", "vibe": True,
     }
+    if args.discover_state:
+        search = checkpoint_search(args.target_home)
+        if launch_checkpoint(args.target_home, None, search) != args.state_file:
+            raise PolicyError("installation checkpoint changed; select the workspace again")
+        binding["checkpoint_search"] = search
     validate_binding(binding)
     saved = read_regular(args.state_file, missing=args.state_file == str(Path(args.target_home) / ".acfs/state.json"))
     if saved:
@@ -611,6 +623,31 @@ def swarm_directory(path, create=False):
     finally:
         os.close(fd)
 
+def checkpoint_search(home):
+    return {
+        "ACFS_HOME": os.environ.get("ACFS_HOME") or str(Path(home) / ".acfs"),
+        "ACFS_SYSTEM_STATE_FILE": os.environ.get("ACFS_SYSTEM_STATE_FILE") or "/var/lib/acfs/state.json",
+    }
+
+
+def launch_checkpoint(home, explicit, search):
+    # The guided launcher and guarded swarm must bind the same account policy.
+    # Only return a path here; read_regular separately binds the inode and bytes.
+    state_lib = Path(__file__).resolve().with_name("state.sh")
+    script = 'source "$1" --selection-only >/dev/null && state_get_launch_file "$2" "$3"'
+    environment = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "HOME": home, **search}
+    try:
+        selected = subprocess.run(["/bin/bash", "--noprofile", "--norc", "-p", "-c", script,
+                                   "acfs-launch-policy", str(state_lib), home, explicit or ""],
+                                  env=environment, stdin=subprocess.DEVNULL,
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=5)
+    except subprocess.TimeoutExpired as error:
+        raise PolicyError("installation checkpoint discovery timed out") from error
+    if selected.returncode:
+        raise PolicyError("cannot resolve the installation checkpoint for this launch")
+    return absolute(os.fsdecode(selected.stdout).removesuffix("\n"), "checkpoint")
+
+
 def swarm_plan(args):
     providers = sorted(set(args.agent))
     if not providers or any(provider not in ("claude", "codex", "agy") for provider in providers):
@@ -619,9 +656,11 @@ def swarm_plan(args):
     home = absolute(args.target_home or os.environ.get("TARGET_HOME") or
                     os.environ.get("HOME") or account.pw_dir, "target home")
     user = args.target_user or os.environ.get("TARGET_USER") or account.pw_name
-    state = absolute(args.state_file or os.environ.get("ACFS_STATE_FILE") or
-                     str(Path(os.environ.get("ACFS_HOME") or str(Path(home) / ".acfs")) / "state.json"),
-                     "checkpoint")
+    specified_state = args.state_file or os.environ.get("ACFS_STATE_FILE")
+    # Explicit paths remain pinned even when the user's default changes.
+    # Automatic discovery retains its roots, never the future tmux environment.
+    search = checkpoint_search(home)
+    state = launch_checkpoint(home, specified_state, search)
     args.target_home = home
     original, explicit = config_path(args)
     target = Path(os.path.realpath(original))
@@ -662,6 +701,8 @@ def swarm_plan(args):
         "python": str(Path(sys.executable).absolute()), "helper": str(helper),
         "style": providers[0], "vibe": False,
     }
+    if not specified_state or checkpoint is None:
+        binding["checkpoint_search"] = search
     validate_binding(binding)
     mode, legacy = installation(binding)
     binding["legacy"] = legacy
@@ -746,7 +787,8 @@ def swarm_plan(args):
     # become a review of old bytes with a new policy or executable identity.
     if Path(os.path.realpath(original)) != target or not unchanged_file(current, read_regular(target, missing=current is None)):
         raise PolicyError("NTM config changed during swarm review")
-    if not unchanged_file(checkpoint, read_regular(state, missing=checkpoint is None)):
+    if (launch_checkpoint(home, specified_state, search) != state
+            or not unchanged_file(checkpoint, read_regular(state, missing=checkpoint is None))):
         raise PolicyError("installation checkpoint changed during swarm review")
     return report, rendered
 
@@ -789,6 +831,10 @@ def launch(args):
     binding = json.loads(args.binding)
     validate_binding(binding)
     provider = binding["provider"]
+    if "checkpoint_search" in binding:
+        current = launch_checkpoint(binding["home"], None, binding["checkpoint_search"])
+        if current != binding["state"]:
+            raise PolicyError("the active installation checkpoint changed; review the launch again")
     mode, _ = installation(binding, provider)
     binary = binding["binary"]
     if not binary or not Path(binary).is_file() or not os.access(binary, os.X_OK):
@@ -836,6 +882,7 @@ def main():
         command = commands.add_parser(operation)
         command.add_argument("--project", required=True)
         command.add_argument("--state-file", required=True)
+        command.add_argument("--discover-state", action="store_true")
         command.add_argument("--target-home", required=True)
         command.add_argument("--target-user", required=True)
         command.add_argument("--ntm-binary", required=True)

@@ -331,6 +331,84 @@ class LaunchTests(unittest.TestCase):
                                          ([flag] if mode == "vibe" else []) + ["--version"])
                     self.assertEqual(case.config.read_bytes(), original)
 
+    def test_system_only_checkpoint_governs_swarm_launch_and_pane_permissions(self):
+        system = self.root / "system checkpoint.json"
+        self.state.rename(system)
+        self.env.pop("ACFS_STATE_FILE")
+        self.env["ACFS_SYSTEM_STATE_FILE"] = str(system)
+        original = system.read_bytes()
+        state = json.loads(original)
+        state["module_selection"]["selected_modules"].remove("agents.codex")
+        system.write_text(json.dumps(state))
+        code, _ = self.invoke()
+        self.assertEqual(code, 2)
+        self.assertEqual(self.calls(), [])
+        self.assertFalse(self.receipt.exists())
+
+        system.write_bytes(original)
+        code, preview = self.invoke()
+        self.assertEqual(code, 0, preview)
+        policy = preview["request"]["launch_policy"]["policy"]
+        self.assertEqual(policy["mode"], "safe")
+        binding = policy["bindings"]["codex"]
+        self.assertEqual(binding["state"], str(system))
+        self.assertFalse(binding["legacy"])
+        code, launched = self.invoke_antigravity(approval=preview["review_sha256"])
+        self.assertEqual((code, launched["status"]), (0, "ready"), launched)
+        probe = subprocess.run([binding["python"], "-I", binding["helper"], "launch",
+            "--binding", json.dumps(binding), "--", "--version"], env=self.env, cwd=self.repo,
+            text=True, capture_output=True, timeout=10)
+        self.assertEqual(probe.returncode, 0, probe.stderr)
+        self.assertEqual(json.loads(probe.stdout), ["--version"])
+
+        # The pane may start after the operator writes a higher-priority
+        # account checkpoint. An old snapshot cannot override that choice.
+        self.state.write_text(json.dumps(state))
+        delayed = subprocess.run([binding["python"], "-I", binding["helper"], "launch",
+            "--binding", json.dumps(binding), "--", "--version"], env=dict(self.env,
+                ACFS_STATE_FILE=str(system), ACFS_SYSTEM_STATE_FILE=str(self.root / "stale pane override")),
+            cwd=self.repo, text=True, capture_output=True, timeout=10)
+        self.assertNotEqual(delayed.returncode, 0)
+        self.assertEqual(delayed.stdout, "")
+        self.assertIn("checkpoint changed", delayed.stderr)
+
+    def test_explicit_swarm_checkpoint_stays_pinned_when_a_default_exists(self):
+        explicit = self.root / "explicit.json"
+        explicit.write_bytes(self.state.read_bytes())
+        self.state.write_text("{broken")
+        self.env["ACFS_STATE_FILE"] = str(explicit)
+        code, preview = self.invoke()
+        self.assertEqual(code, 0, preview)
+        binding = preview["request"]["launch_policy"]["policy"]["bindings"]["codex"]
+        self.assertEqual(binding["state"], str(explicit))
+        probe = subprocess.run([binding["python"], "-I", binding["helper"], "launch",
+            "--binding", json.dumps(binding), "--", "--version"], env=self.env, cwd=self.repo,
+            text=True, capture_output=True, timeout=10)
+        self.assertEqual(probe.returncode, 0, probe.stderr)
+        self.assertEqual(json.loads(probe.stdout), ["--version"])
+
+    def test_swarm_prefers_account_checkpoint_without_falling_through_invalid_policy(self):
+        runtime = self.root / "separate runtime"
+        runtime.mkdir()
+        fallback = runtime / "state.json"
+        state = json.loads(self.state.read_bytes())
+        fallback.write_text(json.dumps(dict(state, mode="vibe")))
+        self.env.pop("ACFS_STATE_FILE")
+        self.env.update(ACFS_HOME=str(runtime), ACFS_SYSTEM_STATE_FILE=str(self.root / "no system state"))
+        code, preview = self.invoke()
+        self.assertEqual(code, 0, preview)
+        self.assertEqual(preview["request"]["launch_policy"]["policy"]["mode"], "safe")
+        previous_calls = self.calls()
+        self.state.write_text("{broken")
+        code, _ = self.invoke()
+        self.assertEqual(code, 2)
+        self.assertEqual(self.calls(), previous_calls)
+        self.state.rename(self.state.with_name("retained.json"))
+        self.state.symlink_to(self.root / "missing")
+        code, _ = self.invoke()
+        self.assertEqual(code, 2)
+        self.assertEqual(self.calls(), previous_calls)
+
     def test_missing_canonical_checkpoint_preserves_legacy_vibe(self):
         self.state.rename(self.state.with_name("state.retained.json"))
         code, report = self.invoke()

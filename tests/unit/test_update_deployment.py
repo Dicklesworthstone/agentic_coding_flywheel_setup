@@ -1483,20 +1483,34 @@ class ModuleSelectionUpdateTests(unittest.TestCase):
             0o755,
         )
         probe = self.write(self.acfs, "scripts/lib/update.sh", r'''#!/bin/bash
-source "$UPDATE_TEST_LIBRARY"
-# Root's production home is intentionally fixed to /root. Keep this read-only
-# checkpoint probe inside its fixture while exercising the complete wrapper.
-if [[ "$EUID" -eq 0 ]]; then
-    update_target_home() { printf '%s\n' "$TEST_HOME"; }
-fi
-update_load_module_selection || exit $?
-if state_module_is_selected stack.ntm; then printf 'NTM:selected\n'; else printf 'NTM:omitted\n'; fi
-if state_module_is_selected stack.caam; then printf 'CAAM:selected\n'; else printf 'CAAM:omitted\n'; fi
+case "${1:-}" in
+    swarm|newproj|new-project|new)
+        # Launch consumers must discover policy themselves; treating an inferred
+        # checkpoint as explicit would pin delayed panes to stale system policy.
+        source "$TEST_LAUNCH_SCREEN" || exit 1
+        newproj_load_launch_selection || exit 1
+        printf 'LAUNCH_STATE:%s\nEXPLICIT_STATE:%s\n' "$_NEWPROJ_LAUNCH_STATE" "${ACFS_STATE_FILE:-}"
+        if newproj_launch_module_selected stack.ntm; then printf 'NTM:selected\n'; else printf 'NTM:omitted\n'; fi
+        if newproj_launch_module_selected stack.caam; then printf 'CAAM:selected\n'; else printf 'CAAM:omitted\n'; fi
+        ;;
+    *)
+        source "$UPDATE_TEST_LIBRARY"
+        # Root's production home is intentionally fixed to /root. Keep this
+        # read-only checkpoint probe inside its fixture.
+        if [[ "$EUID" -eq 0 ]]; then
+            update_target_home() { printf '%s\n' "$TEST_HOME"; }
+        fi
+        update_load_module_selection || exit $?
+        if state_module_is_selected stack.ntm; then printf 'NTM:selected\n'; else printf 'NTM:omitted\n'; fi
+        if state_module_is_selected stack.caam; then printf 'CAAM:selected\n'; else printf 'CAAM:omitted\n'; fi
+        ;;
+esac
 printf 'checkpoint-accepted\n' >> "$TEST_EVENTS"
 ''', 0o755)
         env = self.env | {
             "ACFS_HOME": str(self.acfs),
             "ACFS_SYSTEM_STATE_FILE": str(system or self.base / "missing system checkpoint.json"),
+            "TEST_LAUNCH_SCREEN": str(ROOT / "scripts/lib/newproj_screens/screen_success.sh"),
         }
         if checkpoint is not None:
             env["ACFS_STATE_FILE"] = str(checkpoint)
@@ -2656,16 +2670,31 @@ esac
     def test_public_wrappers_keep_system_only_scope_for_readiness_and_update(self):
         system = self.base / "system checkpoint.json"
         self.wrapper_selection(system, "stack.ntm")
-        for command in (None, "agent-readiness", "doctor", "update"):
+        for command in (None, "agent-readiness", "doctor", "update", "swarm", "newproj", "new-project", "new"):
             with self.subTest(command=command):
                 result = self.wrapper(None, system=system, command=command)
                 self.assertIn("NTM:selected", result.stdout)
                 self.assertIn("CAAM:omitted", result.stdout)
+                if command in ("swarm", "newproj", "new-project", "new"):
+                    self.assertIn(f"LAUNCH_STATE:{system}\n", result.stdout)
+                    self.assertIn("EXPLICIT_STATE:\n", result.stdout)
         self.wrapper_selection(self.state, "stack.caam")
-        for command in (None, "agent-readiness"):
+        for command in (None, "agent-readiness", "swarm", "newproj", "new-project", "new"):
             result = self.wrapper(None, system=system, command=command)
             self.assertIn("NTM:omitted", result.stdout)
             self.assertIn("CAAM:selected", result.stdout)
+
+    def test_public_launch_wrappers_preserve_explicit_checkpoints(self):
+        self.wrapper_selection(self.state, "stack.caam")
+        custom = self.home / "explicit launch checkpoint.json"
+        self.wrapper_selection(custom, "stack.ntm")
+        for command in ("swarm", "newproj", "new-project", "new"):
+            with self.subTest(command=command):
+                result = self.wrapper(custom, command=command)
+                self.assertIn(f"LAUNCH_STATE:{custom}\n", result.stdout)
+                self.assertIn(f"EXPLICIT_STATE:{custom}\n", result.stdout)
+                self.assertIn("NTM:selected", result.stdout)
+                self.assertIn("CAAM:omitted", result.stdout)
 
     def test_public_wrappers_refuse_invalid_fallbacks_without_widening_scope(self):
         system = self.base / "system checkpoint.json"
