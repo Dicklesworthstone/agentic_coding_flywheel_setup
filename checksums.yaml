@@ -1,4 +1,4 @@
-# checksums.yaml - Auto-generated 2026-11-30T23:46:25+00:00
+# checksums.yaml - Auto-generated 2026-12-01T01:46:03+00:00
 # Run: ./scripts/lib/security.sh --update-checksums
 
 installers:
@@ -184,7 +184,7 @@ installers:
 
   ubs:
     url: "https://raw.githubusercontent.com/Dicklesworthstone/ultimate_bug_scanner/main/install.sh"
-    sha256: "f95f43b997778e1a1d75c5aec94ad232db431ff0078b9984358489404c711350"
+    sha256: "af08713cf6112cdf4d1fc371be226f0fcadc5adfce073be351095b2262ea9783"
 
   uv:
     url: "https://astral.sh/uv/0.13.9/install.sh"
