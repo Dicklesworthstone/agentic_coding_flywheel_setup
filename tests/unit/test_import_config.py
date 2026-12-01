@@ -182,6 +182,51 @@ class CommandTests(unittest.TestCase):
     def calls(self):
         return [json.loads(line) for line in self.trace.read_text().splitlines()] if self.trace.exists() else []
 
+    def test_recover_partial_install_on_replacement_host(self):
+        self.export.write_text(json.dumps({
+            "mode": "vibe", "target_home": "/lost-host", "target_user": "oldowner",
+            "installed_modules": ["lang.bun"], "failed_phase": "agents",
+            "resume_hint": "run-untrusted-command", "pinned_ref": "source-only",
+            "module_selection": {"schema_version": 1, "selected_modules": ["lang.bun", "agents.claude"],
+                                 "requested_modules": ["agents.claude"]},
+        }))
+        current = self.directory / "destination.modules"
+        current.write_text("lang.bun\nagents.codex\n")
+        result = self.run_cli("--from-checkpoint", "--against", str(current), "--json")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        report = json.loads(result.stdout)
+        self.assertEqual(report["source_format"], "checkpoint")
+        self.assertEqual(report["source_mode"], "vibe")
+        self.assertEqual(report["modules"], ["lang.bun", "agents.claude"])
+        self.assertEqual(report["comparison"]["extra"], ["agents.codex"])
+        expected = ["--mode", "safe", "--skip-ubuntu-upgrade", "--only", "agents.claude"]
+        self.assertEqual(self.calls(), [expected + ["--print-plan"]])
+        result = self.run_cli("--from-checkpoint", "--against", str(current), "--apply", INSTALL_EXIT="19")
+        self.assertEqual(result.returncode, 19, result.stderr)
+        self.assertEqual(self.calls()[-2:], [expected + ["--print-plan"], expected])
+
+    def test_checkpoint_requires_valid_nonempty_scope_before_any_destination_probe(self):
+        self.make_exporter()
+        valid = {"schema_version": 1, "selected_modules": ["lang.bun"]}
+        for scope in (None, {}, {**valid, "schema_version": True}, {**valid, "schema_version": 2},
+                      {**valid, "selected_modules": []}, {**valid, "selected_modules": ["--yes"]},
+                      {**valid, "selected_modules": ["lang.bun", "lang.bun"]},
+                      {**valid, "requested_modules": ["agents.claude"]},
+                      {**valid, "requested_modules": ["lang.bun", "lang.bun"]}):
+            with self.subTest(scope=scope):
+                self.export.write_text(json.dumps({"modules": ["agents.claude"], "module_selection": scope}))
+                result = self.run_cli("--from-checkpoint", "--against-current", "--apply")
+                self.assertEqual(result.returncode, 2)
+                self.assertEqual(self.calls(), [])
+
+    def test_checkpoint_is_never_used_as_destination_inventory(self):
+        current = self.directory / "state.json"
+        current.write_text(json.dumps({"modules": ["agents.claude", "lang.bun"],
+            "module_selection": {"schema_version": 1, "selected_modules": ["agents.claude"]}}))
+        result = self.run_cli("--against", str(current), "--check")
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(self.calls(), [])
+
     def test_default_preview_uses_resolver_and_safe_destination(self):
         result = self.run_cli("--json")
         self.assertEqual(result.returncode, 0, result.stderr)

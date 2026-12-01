@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Restore an ACFS module selection from a configuration export.
+"""Restore an ACFS module selection from an inventory export or a saved installer checkpoint.
 
 Run from a trusted ACFS checkout, including its normal install.sh. The export is
 inert data, not an installer or a source of download URLs. Dependency resolution,
@@ -21,6 +21,7 @@ import time
 LIMIT = 1024 * 1024
 MAX_MODULES = 1024
 MODULE_ID = re.compile(r"[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)*")
+CHECKPOINT_MODULE_ID = re.compile(r"[a-z][a-z0-9_-]*(?:\.[a-z][a-z0-9_-]*)+")
 SCHEMA = "acfs.config-import.v1"
 
 
@@ -127,6 +128,46 @@ def parse_yaml_export(text):
     return result
 
 
+def parse_json(text):
+    try:
+        return json.loads(text, object_pairs_hook=unique_object, parse_constant=invalid_number)
+    except (ValueError, RecursionError):
+        raise ImportConfigError("Invalid JSON configuration input.") from None
+
+
+def module_list(modules, *, allow_empty, checkpoint=False):
+    if not isinstance(modules, list):
+        raise ImportConfigError("A configuration input must contain a modules array.")
+    if not modules and not allow_empty:
+        raise ImportConfigError("The export contains no modules; refusing a full default install.")
+    if len(modules) > MAX_MODULES:
+        raise ImportConfigError("The export contains too many modules.")
+    pattern = CHECKPOINT_MODULE_ID if checkpoint else MODULE_ID
+    for module in modules:
+        if not isinstance(module, str) or len(module) > 128 or not pattern.fullmatch(module):
+            raise ImportConfigError("Invalid module ID in configuration input.")
+    unique = list(dict.fromkeys(modules))
+    if checkpoint and len(unique) != len(modules):
+        raise ImportConfigError("Duplicate module ID in checkpoint selection.")
+    return unique
+
+
+def parse_checkpoint(text):
+    """Read cumulative source intent, including modules that never finished."""
+    state = parse_json(text)
+    scope = state.get("module_selection") if isinstance(state, dict) else None
+    if (not isinstance(scope, dict) or type(scope.get("schema_version")) is not int
+            or scope["schema_version"] != 1):
+        raise ImportConfigError("A checkpoint with a version 1 module_selection is required.")
+    modules = module_list(scope.get("selected_modules"), allow_empty=False, checkpoint=True)
+    requested = module_list(scope.get("requested_modules", []), allow_empty=True, checkpoint=True)
+    if not set(requested).issubset(modules):
+        raise ImportConfigError("The checkpoint requests modules outside its saved selection.")
+    if "mode" in state and state["mode"] not in ("safe", "vibe"):
+        raise ImportConfigError("Invalid mode in source checkpoint.")
+    return {"modules": modules, "source_format": "checkpoint", "source_mode": state.get("mode")}
+
+
 def parse_export(text, *, allow_empty=False):
     """Return a canonical selection, never shell syntax from the export."""
     source_mode = None
@@ -135,11 +176,9 @@ def parse_export(text, *, allow_empty=False):
     content_lines = [line for line in text.splitlines()
                      if line.strip() and not line.lstrip().startswith("#")]
     if stripped.startswith(("{", "[")):
-        try:
-            data = json.loads(text, object_pairs_hook=unique_object,
-                              parse_constant=invalid_number)
-        except (ValueError, RecursionError):
-            raise ImportConfigError("Invalid JSON configuration export.") from None
+        data = parse_json(text)
+        if isinstance(data, dict) and "module_selection" in data:
+            raise ImportConfigError("Use --from-checkpoint for a desired selection. A destination needs an inventory export.")
         source_format = "json"
     elif content_lines and re.match(r"[a-z_][a-z0-9_]*:", content_lines[0]):
         data = parse_yaml_export(text)
@@ -154,16 +193,7 @@ def parse_export(text, *, allow_empty=False):
         settings = data.get("settings")
         if isinstance(settings, dict) and isinstance(settings.get("mode"), str):
             source_mode = settings["mode"]
-    if not isinstance(modules, list):
-        raise ImportConfigError("A configuration export must contain a modules array.")
-    if not modules and not allow_empty:
-        raise ImportConfigError("The export contains no modules; refusing a full default install.")
-    if len(modules) > MAX_MODULES:
-        raise ImportConfigError("The export contains too many modules.")
-    for module in modules:
-        if not isinstance(module, str) or len(module) > 128 or not MODULE_ID.fullmatch(module):
-            raise ImportConfigError("Invalid module ID. Use an export from acfs export-config.")
-    return {"modules": list(dict.fromkeys(modules)), "source_format": source_format,
+    return {"modules": module_list(modules, allow_empty=allow_empty), "source_format": source_format,
             "source_mode": source_mode}
 
 
@@ -274,7 +304,9 @@ def current_export(args):
 
 def main(arguments=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    parser.add_argument("export", help="YAML, JSON or minimal acfs export-config output; - reads stdin")
+    parser.add_argument("export", help="Inventory export or, with --from-checkpoint, source state.json; - reads stdin")
+    parser.add_argument("--from-checkpoint", action="store_true",
+                        help="Recover the desired module list from a source installer state.json")
     destination = parser.add_mutually_exclusive_group()
     destination.add_argument("--against", metavar="CURRENT_EXPORT",
                              help="Install only modules absent from this destination-host export; never remove extras")
@@ -302,7 +334,8 @@ def main(arguments=None):
         parser.error("The desired and destination exports cannot both read stdin")
     if args.apply and "-" in (args.export, args.against) and not args.yes:
         parser.error("--apply with stdin requires --yes, or save the export to a file for an interactive install")
-    selection = parse_export(read_export(args.export))
+    source = read_export(args.export)
+    selection = parse_checkpoint(source) if args.from_checkpoint else parse_export(source)
     comparison = None
     exporter_command, exporter_diagnostics = [], ""
     install_modules = selection["modules"]

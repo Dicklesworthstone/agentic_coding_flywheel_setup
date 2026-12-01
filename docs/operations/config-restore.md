@@ -45,6 +45,32 @@ for an intentional OS upgrade.
 
 ## Input and output contract
 
+### Recover from an installer checkpoint
+
+If a source installation was interrupted or its machine is unavailable, copy
+its saved `~/.acfs/state.json` from backup. From a trusted checkout on the
+replacement host, preview and then apply the saved module selection.
+
+```bash
+python3 scripts/import-config.py source-state.json --from-checkpoint --json
+python3 scripts/import-config.py source-state.json --from-checkpoint --apply
+```
+
+Recovery reads the complete `module_selection.selected_modules` list. This
+includes selected tools that failed before the source machine could install
+them. Each recovered module becomes an explicit destination selection, and the
+destination installer resolves its dependencies. The default destination mode
+is `safe`. The source account, paths, version pins, completed phases, and resume
+commands stay on the source machine. A legacy checkpoint without a recorded
+selection cannot supply this list.
+
+On an existing destination, add `--against-current` to preview or install only
+missing modules. A saved destination inventory also works with `--against`.
+To check the difference alone, add `--check` to either comparison. A checkpoint
+records what was selected, so a destination comparison requires an inventory.
+
+### Inventory exports
+
 All three exporter formats are accepted: default YAML, `--json`, and `--minimal`.
 For example, `acfs export-config --output acfs-export.yaml` can be restored with
 `python3 scripts/import-config.py acfs-export.yaml --apply`.
