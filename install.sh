@@ -11762,6 +11762,34 @@ acfs_merge_existing_json_config_as_target() {
     return 0
 }
 
+# Antigravity-only plans omit filesystem setup and finalization. Its installed
+# launcher still needs persistent policy readers after the source tree is gone.
+# Read cumulative intent so a later targeted repair cannot strand that launcher.
+acfs_install_agy_policy_runtime() (
+    [[ "${DRY_RUN:-false}" != true ]] || return 0
+    if type -t state_load_module_selection >/dev/null; then
+        local -a identity_args=()
+        [[ "$ACFS_STATE_FILE" != "$TARGET_HOME/.acfs/state.json" ]] \
+            || identity_args+=(allow-legacy-identity)
+        state_load_module_selection "$ACFS_STATE_FILE" "$TARGET_HOME" "$TARGET_USER" \
+            "${identity_args[@]}" || return 1
+        local selection_rc=0
+        state_module_is_selected agents.antigravity || selection_rc=$?
+        case "$selection_rc" in 0) ;; 1) return 0 ;; *) return 1 ;; esac
+    elif ! acfs_legacy_module_selected agents.antigravity; then
+        return 0
+    fi
+
+    local asset=""
+    log_detail "Installing Antigravity launch policy runtime"
+    for asset in scripts/lib/state.sh scripts/generated/manifest_index.sh; do
+        install_asset "$asset" "$ACFS_HOME/$asset" || return 1
+    done
+    $SUDO chown -h "$TARGET_USER:$TARGET_USER" "$ACFS_HOME/scripts" "$ACFS_HOME/scripts/lib" \
+        "$ACFS_HOME/scripts/generated" "$ACFS_HOME/scripts/lib/state.sh" \
+        "$ACFS_HOME/scripts/generated/manifest_index.sh" "$ACFS_STATE_FILE" || return 1
+)
+
 # Reconcile ordinary NTM launches against the accepted checkpoint. Targeted
 # installs can omit the finalize phase or add a provider to an installation
 # that already selected NTM, so consult cumulative saved scope here.
@@ -13719,6 +13747,13 @@ main() {
         _run_phase_with_report "cloud_db" "7/9 Cloud & DB" install_cloud_db || true
         _run_phase_with_report "stack" "8/9 Stack" install_stack_phase || true
         _run_phase_with_report "finalize" "9/9 Finalize" finalize || true
+
+        # Keep selected AGY launches usable even when this run deliberately
+        # omitted or resumed past finalization. A failure is retried next run.
+        if ! acfs_install_agy_policy_runtime; then
+            log_error "Antigravity launch policy runtime could not be installed; resolve the reported error and retry"
+            ACFS_PHASE_FAILURES+=("Antigravity launch policy runtime")
+        fi
 
         # Run after resumable phases, including narrow plans that deliberately
         # skip finalize. A policy failure must prevent a completion receipt;

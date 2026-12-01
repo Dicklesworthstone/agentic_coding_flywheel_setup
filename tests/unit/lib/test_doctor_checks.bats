@@ -1498,7 +1498,11 @@ doctor_antigravity_fixture() {
     export ACFS_BIN_DIR="$TARGET_HOME/.local/bin"
     export XDG_CONFIG_HOME="$TARGET_HOME/.config"
     unset ACFS_AGY_MODEL ACFS_AGY_EFFORT
-    mkdir -p "$ACFS_BIN_DIR"
+    mkdir -p "$ACFS_BIN_DIR" "$ACFS_HOME/scripts/lib" "$ACFS_HOME/scripts/generated"
+    # Model the deployed runtime used by ordinary launches and policy-based
+    # priming; keep the shared parser and catalogue validation real.
+    cp "$PROJECT_ROOT/scripts/lib/state.sh" "$ACFS_HOME/scripts/lib/state.sh"
+    cp "$PROJECT_ROOT/scripts/generated/manifest_index.sh" "$ACFS_HOME/scripts/generated/manifest_index.sh"
     local binary="" entry="" agy_check=""
     for binary in agy agy-locked gmi; do
         install -m 0755 "$PROJECT_ROOT/scripts/lib/agy_locked.py" "$ACFS_BIN_DIR/$binary"

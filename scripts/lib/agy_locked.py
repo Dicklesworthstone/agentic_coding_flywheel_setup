@@ -4,11 +4,9 @@
 import json
 import os
 import pathlib
-import pwd
 import re
 import signal
 import shlex
-import stat
 import subprocess
 import sys
 import tempfile
@@ -237,51 +235,56 @@ def installation_mode(*, priming=False):
             fail_config("invalid installation mode for settings priming")
         return mode
 
-    default_state = HOME / ".acfs" / "state.json"
-    explicit = os.environ.get("ACFS_STATE_FILE")
-    if explicit:
-        candidates = [pathlib.Path(explicit)]
-    else:
-        candidates = [default_state]
-        if os.environ.get("ACFS_HOME"):
-            candidates.append(pathlib.Path(os.environ["ACFS_HOME"]) / "state.json")
-        candidates.append(pathlib.Path(os.environ.get("ACFS_SYSTEM_STATE_FILE") or "/var/lib/acfs/state.json"))
+    # Use the same checkpoint, identity and module catalogue rules as the
+    # other launchers. A readable mode alone does not authorize a provider.
+    # The clean child cannot inherit stale selection or shell startup hooks.
+    acfs_home = os.environ.get("ACFS_HOME") or str(HOME / ".acfs")
+    environment = {
+        "HOME": str(HOME),
+        "PATH": "/usr/sbin:/usr/bin:/sbin:/bin",
+        "ACFS_HOME": acfs_home,
+        "ACFS_SYSTEM_STATE_FILE": os.environ.get("ACFS_SYSTEM_STATE_FILE") or "/var/lib/acfs/state.json",
+    }
+    script = r'''
+        [[ "$2" == /* && "$2" != / && "$2" != *[[:cntrl:]]* ]] || exit 1
+        source "$1" --selection-only >/dev/null || exit 1
+        state_file="$(state_get_launch_file "$2" "$3")" || exit 1
+        default_state="$2/.acfs/state.json"
+        if [[ "$state_file" == "$default_state" && ! -e "$state_file" && ! -L "$state_file" ]]; then
+            printf 'vibe\n'
+            exit 0
+        fi
+        current_user="$(/usr/bin/id -un)" || exit 1
+        if [[ "$state_file" == "$default_state" ]]; then
+            state_load_module_selection "$state_file" "$2" "$current_user" allow-legacy-identity || exit 1
+        else
+            state_load_module_selection "$state_file" "$2" "$current_user" || exit 1
+        fi
+        state_validate_module_selection_catalog_file "$4" || exit 1
+        state_module_is_selected agents.antigravity || {
+            selection_rc=$?
+            [[ "$selection_rc" != 1 ]] || exit 3
+            exit 1
+        }
+        case "$ACFS_STATE_INSTALL_MODE" in safe|vibe) ;; *) exit 1 ;; esac
+        printf '%s\n' "$ACFS_STATE_INSTALL_MODE"
+    '''
     try:
-        for state_path in dict.fromkeys(candidates):
-            if not state_path.is_absolute():
-                raise ValueError("checkpoint must be an absolute file")
-            try:
-                # Inspect the same file we read. A dangling link, FIFO or
-                # unreadable account checkpoint must never expose a lower-
-                # priority vibe policy or block a fresh login.
-                fd = os.open(state_path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-            except FileNotFoundError:
-                if explicit:
-                    raise ValueError("explicit checkpoint is missing") from None
-                continue
-            with os.fdopen(fd, encoding="utf-8") as source:
-                if not stat.S_ISREG(os.fstat(source.fileno()).st_mode):
-                    raise ValueError("checkpoint is not a regular file")
-                state = json.load(source)
-            break
-        else:
-            # Preserve conservative permissions for a noncanonical runtime
-            # whose checkpoint is missing. Unconfigured legacy homes used vibe.
-            if os.environ.get("ACFS_HOME") and pathlib.Path(os.environ["ACFS_HOME"]) != default_state.parent:
-                raise ValueError("configured runtime has no checkpoint")
-            return "vibe"
-        if not isinstance(state, dict):
-            raise ValueError("checkpoint is not an object")
-        user = pwd.getpwuid(os.geteuid()).pw_name
-        for key, expected in (("target_home", str(HOME)), ("target_user", user)):
-            if (key in state or state_path != default_state) and state.get(key) != expected:
-                raise ValueError("checkpoint does not belong to this account")
-        if state.get("mode") not in ("safe", "vibe"):
-            raise ValueError("checkpoint has no valid installation mode")
-        return state["mode"]
-    except (OSError, ValueError, KeyError) as exc:
-        print(f"agy-locked: cannot use {state_path}: {exc}; using safe agent permissions", file=sys.stderr)
-        return "safe"
+        policy = subprocess.run(
+            ["/bin/bash", "--noprofile", "--norc", "-p", "-c", script,
+             "acfs-agy-policy", str(pathlib.Path(acfs_home) / "scripts/lib/state.sh"),
+             str(HOME), os.environ.get("ACFS_STATE_FILE") or "",
+             str(pathlib.Path(acfs_home) / "scripts/generated/manifest_index.sh")],
+            env=environment, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL, text=True, timeout=5, check=False,
+        )
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        fail_config("cannot validate the saved installation policy; refusing Antigravity configuration or launch")
+    if policy.returncode == 3:
+        fail_config("agents.antigravity is outside the saved module selection; refusing Antigravity configuration or launch")
+    if policy.returncode or policy.stdout not in ("safe\n", "vibe\n"):
+        fail_config("cannot validate the saved installation policy; refusing Antigravity configuration or launch; restore a valid checkpoint and ACFS runtime")
+    return policy.stdout.rstrip("\n")
 
 
 def read_json(path, description):
@@ -869,8 +872,16 @@ def main():
     try:
         return run_real_agy(args)
     finally:
-        ensure_settings(installation_mode())
-        ensure_dcg_hook()
+        # A running provider may outlive a selection change. Recheck before
+        # any repair, retaining its exit status if ACFS no longer manages it.
+        try:
+            current_mode = installation_mode()
+        except SystemExit as exc:
+            if exc.code != 2:
+                raise
+        else:
+            ensure_settings(current_mode)
+            ensure_dcg_hook()
 
 
 if __name__ == "__main__":

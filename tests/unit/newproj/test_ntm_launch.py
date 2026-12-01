@@ -2031,7 +2031,7 @@ with open(os.environ["EVENTS"], "a") as output:
         checkpoint.write_text(json.dumps(state))
         library = self.root / "retained-runtime/scripts/lib"
         library.mkdir(parents=True)
-        for name in ("ntm_policy.py", "agy_model_guard.sh", "agy_locked.py"):
+        for name in ("ntm_policy.py", "agy_model_guard.sh", "agy_locked.py", "state.sh"):
             shutil.copyfile(REPO / "scripts/lib" / name, library / name)
         self.swarm_helper = library / "ntm_policy.py"
         self.env["POLICY_HELPER"] = str(self.swarm_helper)

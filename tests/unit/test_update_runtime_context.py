@@ -3267,6 +3267,12 @@ if update_bun; then printf 'UNEXPECTED-ACCEPT\n'; else printf 'PLATFORM-REFUSED\
         self.owned_dir(source_dir)
         self.write_input(source_dir / "agy_locked.py",
                          (ROOT / "scripts/lib/agy_locked.py").read_text())
+        # Installed runtimes supply the shared policy reader even when a
+        # refresh selects an explicit checkpoint without transporting MODE.
+        for relative in ("scripts/lib/state.sh", "scripts/generated/manifest_index.sh"):
+            destination = self.home / ".acfs" / relative
+            self.owned_dir(destination.parent)
+            self.write_input(destination, (ROOT / relative).read_text())
         self.write_native_tool("agy-real")
         settings = self.home / ".gemini/antigravity-cli/settings.json"
         # MODE is deliberately not exported and there is no default state.

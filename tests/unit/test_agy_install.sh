@@ -360,13 +360,14 @@ PY
 positional_prompt_launcher_end_to_end() {
   local sandbox
   sandbox="$(mktemp -d "${TMPDIR:-/tmp}/acfs-agy-parity.XXXXXX")" || return 1
-  mkdir -p "$sandbox/.local/bin" || return 1
+  mkdir -p "$sandbox/.local/bin" "$sandbox/.acfs/scripts/lib" || return 1
+  cp scripts/lib/state.sh "$sandbox/.acfs/scripts/lib/state.sh" || return 1
   printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$@"\n' > "$sandbox/.local/bin/agy-real" || return 1
   chmod +x "$sandbox/.local/bin/agy-real" || return 1
   local out
-  out="$(HOME="$sandbox" ACFS_BIN_DIR="$sandbox/.local/bin" python3 scripts/lib/agy_locked.py "Hello! Please confirm you're working." 2>/dev/null)" || return 1
+  out="$(HOME="$sandbox" ACFS_HOME="$sandbox/.acfs" ACFS_STATE_FILE="" ACFS_SYSTEM_STATE_FILE="$sandbox/no-system-state.json" ACFS_BIN_DIR="$sandbox/.local/bin" python3 scripts/lib/agy_locked.py "Hello! Please confirm you're working." 2>/dev/null)" || return 1
   [[ "$out" == *$'--print\nHello! Please confirm you'"'"'re working.' ]] || { echo "  launcher argv: $out"; return 1; }
-  out="$(HOME="$sandbox" ACFS_BIN_DIR="$sandbox/.local/bin" python3 scripts/lib/agy_locked.py models 2>/dev/null)" || return 1
+  out="$(HOME="$sandbox" ACFS_HOME="$sandbox/.acfs" ACFS_STATE_FILE="" ACFS_SYSTEM_STATE_FILE="$sandbox/no-system-state.json" ACFS_BIN_DIR="$sandbox/.local/bin" python3 scripts/lib/agy_locked.py models 2>/dev/null)" || return 1
   [[ "$out" != *"--print"* && "$out" == *$'\nmodels' ]] || { echo "  launcher argv: $out"; return 1; }
 }
 
@@ -376,6 +377,7 @@ import json
 import os
 import pathlib
 import pwd
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -392,6 +394,9 @@ class LauncherModeTests(unittest.TestCase):
         self.settings = self.home / ".gemini/antigravity-cli/settings.json"
         self.settings.parent.mkdir(parents=True)
         self.settings.write_text(json.dumps({"customPreference": "preserved", "agentMode": "auto"}))
+        self.hooks = self.home / ".gemini/config/hooks.json"
+        self.hook_script = self.home / ".gemini/config/hooks/dcg-antigravity-hook.py"
+        self.provider_marker = self.home / "provider-invoked"
         self.model_config = self.home / ".config/acfs/agy.json"
         self.real = self.home / ".local/bin/agy-real"
         self.real.parent.mkdir(parents=True)
@@ -400,24 +405,44 @@ import json, os, pathlib, sys
 if sys.argv[1:] == ["--version"]:
     print("Antigravity CLI 1.2.3")
     raise SystemExit(int(os.environ.get("FIXTURE_EXIT", "0")))
+pathlib.Path.home().joinpath("provider-invoked").write_text("invoked")
 settings = pathlib.Path.home() / ".gemini/antigravity-cli/settings.json"
 data = json.loads(settings.read_text())
 print(json.dumps({"argv": sys.argv[1:], "settings": data}))
 if os.environ.get("FIXTURE_REWRITE_SETTINGS") == "1":
     data.update({"toolPermission": "always-proceed", "agentMode": "auto"})
     settings.write_text(json.dumps(data))
+if "FIXTURE_AFTER_POLICY" in os.environ:
+    pathlib.Path.home().joinpath(".acfs/state.json").write_text(os.environ["FIXTURE_AFTER_POLICY"])
+    for name in (".gemini/antigravity-cli/settings.json", ".gemini/config/hooks.json"):
+        pathlib.Path.home().joinpath(name).write_text('{"providerExit":"preserve"}')
+    pathlib.Path.home().joinpath(".gemini/config/hooks/dcg-antigravity-hook.py").write_text("preserve hook script")
 raise SystemExit(int(os.environ.get("FIXTURE_EXIT", "0")))
 ''')
         self.real.chmod(0o755)
         self.system_state = self.home.parent / "system state.json"
         self.env = {"HOME": str(self.home), "PATH": "/usr/bin:/bin", "MODE": "vibe",
                     "ACFS_SYSTEM_STATE_FILE": str(self.system_state)}
+        self.install_runtime()
+
+    def install_runtime(self, path=None):
+        runtime = path or self.state.parent
+        for relative in ("scripts/lib/state.sh", "scripts/generated/manifest_index.sh"):
+            destination = runtime / relative
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(relative, destination)
+        return runtime
 
     def save_mode(self, mode, path=None, **changes):
         value = {"mode": mode, "target_home": str(self.home),
                  "target_user": pwd.getpwuid(os.geteuid()).pw_name}
         value.update(changes)
         (path or self.state).write_text(json.dumps(value))
+
+    def save_selection(self, modules, mode="safe", path=None):
+        self.save_mode(mode, path=path, module_selection={
+            "schema_version": 1, "selected_modules": modules,
+        })
 
     def save_model_config(self, value, path=None):
         path = path or self.model_config
@@ -429,6 +454,19 @@ raise SystemExit(int(os.environ.get("FIXTURE_EXIT", "0")))
                               env={**self.env, **(env or {})}, text=True,
                               capture_output=True, timeout=10)
         self.assertEqual(proc.returncode, status, f"{self.home}: {proc.stderr}")
+        return proc
+
+    def managed_snapshot(self):
+        return {str(path): (path.read_bytes(), path.stat().st_mtime_ns, path.stat().st_mode)
+                for path in (self.settings, self.hooks, self.hook_script, self.provider_marker)
+                if path.exists()}
+
+    def assert_refused(self, *args, env=None):
+        before = self.managed_snapshot()
+        proc = self.invoke(*(args or ("models",)), env=env, status=2)
+        self.assertEqual(proc.stdout, "")
+        self.assertIn("refusing Antigravity", proc.stderr)
+        self.assertEqual(self.managed_snapshot(), before)
         return proc
 
     def assert_policy(self, result, mode, model="Gemini 4 Neon (XHigh)"):
@@ -526,7 +564,7 @@ raise SystemExit(int(os.environ.get("FIXTURE_EXIT", "0")))
         before = self.settings.read_bytes()
         result = self.invoke("--mode=auto", "-p", "hi", status=2)
         self.assertEqual(result.stdout, "")
-        self.assertIn("safe installation", result.stderr)
+        self.assertIn("saved installation policy", result.stderr)
         self.assertEqual(self.settings.read_bytes(), before)
         self.assertFalse((self.home / ".gemini/config").exists())
 
@@ -549,9 +587,147 @@ raise SystemExit(int(os.environ.get("FIXTURE_EXIT", "0")))
     def test_missing_legacy_checkpoint_keeps_vibe(self):
         self.assert_policy(json.loads(self.invoke("models").stdout), "vibe")
 
+    def test_legacy_canonical_checkpoint_without_identity_keeps_saved_mode(self):
+        self.state.write_text('{"mode":"safe"}')
+        self.assert_policy(json.loads(self.invoke("models").stdout), "safe")
+
+    def test_scoped_checkpoint_launches_selected_agy_with_saved_permissions(self):
+        args = ["-p", "Review $(literal) 'quoted' input."]
+        for mode in ("safe", "vibe"):
+            with self.subTest(mode=mode):
+                self.save_selection(["agents.antigravity"], mode)
+                result = json.loads(self.invoke(*args, env={"FIXTURE_EXIT": "19"}, status=19).stdout)
+                self.assert_policy(result, mode)
+                self.assertEqual(result["argv"][3:], args)
+
+    def test_omitted_provider_refuses_normal_and_nonexact_diagnostic_invocations(self):
+        self.save_selection(["agents.codex"])
+        for args in (("models",), ("--version", "-p", "hi"),
+                     ("--acfs-print-config", "models"), ("--acfs-prime-settings", "models")):
+            with self.subTest(args=args):
+                proc = self.assert_refused(*args)
+                self.assertIn("outside the saved module selection", proc.stderr)
+
+    def test_saved_scope_is_reread_for_each_launch_despite_stale_environment(self):
+        self.save_selection(["agents.antigravity"], "vibe")
+        self.assert_policy(json.loads(self.invoke("models").stdout), "vibe")
+        self.save_selection(["agents.codex"], "vibe")
+        self.assert_refused(env={"ACFS_STATE_SELECTION_MODE": "legacy",
+                                 "ACFS_STATE_INSTALL_MODE": "vibe"})
+        self.save_selection(["agents.antigravity"], "safe")
+        self.assert_policy(json.loads(self.invoke("models").stdout), "safe")
+
+    def test_invalid_saved_selections_refuse_before_configuration_or_provider(self):
+        selections = (
+            None, {},
+            {"schema_version": 2, "selected_modules": ["agents.antigravity"]},
+            {"schema_version": 1, "selected_modules": []},
+            {"schema_version": 1, "selected_modules": "agents.antigravity"},
+            {"schema_version": 1, "selected_modules": ["agents.antigravity", "agents.antigravity"]},
+            {"schema_version": 1, "selected_modules": ["agents.antigravity", "agents.unknown"]},
+            {"schema_version": 1, "selected_modules": ["agents.antigravity"],
+             "requested_modules": ["agents.codex"]},
+        )
+        for selection in selections:
+            with self.subTest(selection=selection):
+                self.save_mode("safe", module_selection=selection)
+                self.assert_refused()
+
+    def test_missing_custom_runtime_cannot_be_treated_as_an_unconfigured_home(self):
+        runtime = self.install_runtime(self.home.parent / "runtime without checkpoint")
+        self.assert_refused(env={"ACFS_HOME": str(runtime)})
+
+    def test_scoped_policy_requires_readable_runtime_library_and_regular_catalogue(self):
+        self.save_selection(["agents.antigravity"])
+        for kind in ("missing-library", "missing-catalogue", "malformed-catalogue", "linked-catalogue"):
+            with self.subTest(kind=kind):
+                runtime = self.home.parent / kind
+                library = runtime / "scripts/lib/state.sh"
+                library.parent.mkdir(parents=True)
+                if kind != "missing-library":
+                    shutil.copyfile("scripts/lib/state.sh", library)
+                catalogue = runtime / "scripts/generated/manifest_index.sh"
+                catalogue.parent.mkdir(parents=True)
+                if kind == "malformed-catalogue":
+                    catalogue.write_text('ACFS_MODULES_IN_ORDER=(\n  "agents.antigravity"\n')
+                elif kind == "linked-catalogue":
+                    catalogue.symlink_to(pathlib.Path("scripts/generated/manifest_index.sh").resolve())
+                self.assert_refused(env={"ACFS_HOME": str(runtime)})
+
+    def test_custom_policy_paths_use_real_parser_without_executing_catalogue_or_startup_hooks(self):
+        runtime = self.install_runtime(self.home.parent / "custom runtime with spaces")
+        checkpoint = self.home.parent / "custom checkpoint with spaces.json"
+        self.save_selection(["agents.antigravity"], path=checkpoint)
+        checkpoint_before = checkpoint.read_bytes()
+        catalogue = runtime / "scripts/generated/manifest_index.sh"
+        with catalogue.open("a") as output:
+            output.write('\nprintf invoked > "$HOME/catalogue-executed"\n')
+        startup = self.home / "startup.sh"
+        startup.write_text('printf invoked > "$HOME/startup-executed"\n')
+        fake_bin = self.home / "caller-bin"
+        fake_bin.mkdir()
+        fake_jq = fake_bin / "jq"
+        fake_jq.write_text('#!/bin/sh\nprintf invoked > "$HOME/caller-jq-executed"\nexit 0\n')
+        fake_jq.chmod(0o755)
+        result = json.loads(self.invoke("models", env={
+            "ACFS_HOME": str(runtime), "ACFS_STATE_FILE": str(checkpoint),
+            "PATH": str(fake_bin), "BASH_ENV": str(startup),
+        }).stdout)
+        self.assert_policy(result, "safe")
+        self.assertEqual(checkpoint.read_bytes(), checkpoint_before)
+        for name in ("catalogue-executed", "startup-executed", "caller-jq-executed"):
+            self.assertFalse((self.home / name).exists())
+
+    def test_policy_change_during_provider_execution_skips_all_exit_repairs(self):
+        identity = {"mode": "safe", "target_home": str(self.home),
+                    "target_user": pwd.getpwuid(os.geteuid()).pw_name}
+        omitted = {**identity, "module_selection": {"schema_version": 1,
+                                                   "selected_modules": ["agents.codex"]}}
+        foreign = {**identity, "target_user": "different-account"}
+        for replacement in (json.dumps(omitted), "{", json.dumps(foreign)):
+            with self.subTest(replacement=replacement):
+                self.save_selection(["agents.antigravity"])
+                proc = self.invoke("models", env={
+                    "FIXTURE_AFTER_POLICY": replacement, "FIXTURE_EXIT": "19",
+                }, status=19)
+                self.assertIn("refusing Antigravity", proc.stderr)
+                self.assertEqual(self.state.read_text(), replacement)
+                self.assertEqual(self.settings.read_text(), '{"providerExit":"preserve"}')
+                self.assertEqual(self.hooks.read_text(), '{"providerExit":"preserve"}')
+                self.assertEqual(self.hook_script.read_text(), "preserve hook script")
+                self.assert_refused()
+
+    def test_selected_provider_exit_repairs_follow_newly_saved_safe_mode(self):
+        self.save_selection(["agents.antigravity"], "vibe")
+        updated = {"mode": "safe", "target_home": str(self.home),
+                   "target_user": pwd.getpwuid(os.geteuid()).pw_name,
+                   "module_selection": {"schema_version": 1,
+                                        "selected_modules": ["agents.antigravity"]}}
+        proc = self.invoke("models", env={
+            "FIXTURE_AFTER_POLICY": json.dumps(updated), "FIXTURE_EXIT": "19",
+        }, status=19)
+        self.assertIn("--dangerously-skip-permissions", json.loads(proc.stdout)["argv"])
+        settings = json.loads(self.settings.read_text())
+        self.assertEqual(settings["toolPermission"], "request-review")
+        self.assertTrue(settings["enableTerminalSandbox"])
+        self.assertTrue(json.loads(self.hooks.read_text())["dcg"]["enabled"])
+        self.assertIn("Antigravity PreToolUse adapter for dcg", self.hook_script.read_text())
+
+    def test_exact_read_only_diagnostics_ignore_omitted_or_invalid_checkpoint(self):
+        self.save_selection(["agents.codex"])
+        for state in (self.state.read_text(), "invalid checkpoint"):
+            with self.subTest(state=state):
+                self.state.write_text(state)
+                before = self.managed_snapshot()
+                config = json.loads(self.invoke("--acfs-print-config").stdout)
+                self.assertIn("settingsByMode", config)
+                proc = self.invoke("--version", env={"FIXTURE_EXIT": "17"}, status=17)
+                self.assertEqual(proc.stdout, "Antigravity CLI 1.2.3\n")
+                self.assertEqual(self.managed_snapshot(), before)
+
     def test_account_then_runtime_then_system_checkpoint_controls_actual_launch(self):
         runtime = self.home.parent / "deployed runtime"
-        runtime.mkdir()
+        self.install_runtime(runtime)
         env = {"ACFS_HOME": str(runtime)}
         self.save_mode("safe", path=self.system_state)
         self.assert_policy(json.loads(self.invoke("models").stdout), "safe")
@@ -563,30 +739,29 @@ raise SystemExit(int(os.environ.get("FIXTURE_EXIT", "0")))
     def test_invalid_higher_priority_checkpoint_never_enables_vibe_fallback(self):
         self.save_mode("vibe", path=self.system_state)
         self.state.symlink_to(self.home / "missing")
-        self.assert_policy(json.loads(self.invoke("models").stdout), "safe")
+        self.assert_refused()
 
     def test_system_checkpoint_requires_matching_identity(self):
         for fields in ({}, {"target_user": "different", "target_home": str(self.home)}):
             self.system_state.write_text(json.dumps({"mode": "vibe", **fields}))
-            self.assert_policy(json.loads(self.invoke("models").stdout), "safe")
+            self.assert_refused()
 
-    def test_present_invalid_checkpoint_uses_confirmations(self):
+    def test_present_invalid_checkpoint_refuses_launch_and_mutation(self):
         for value in ("{", "[]", '{"mode":"unknown"}', '{}',
+                      '{"mode":"vibe"}\n{"mode":"safe"}',
                       json.dumps({"mode": "vibe", "target_home": "/someone/else"}),
                       json.dumps({"mode": "vibe", "target_user": "someone_else"})):
             with self.subTest(value=value):
                 self.state.write_text(value)
-                result = self.invoke("models")
-                self.assertIn("safe", result.stderr)
-                self.assert_policy(json.loads(result.stdout), "safe")
+                self.assert_refused()
 
     def test_explicit_checkpoint_requires_matching_identity(self):
         custom = self.home / "custom checkpoint.json"
         env = {"ACFS_STATE_FILE": str(custom)}
         self.save_mode("vibe")  # A missing explicit checkpoint must not fall back.
-        self.assert_policy(json.loads(self.invoke("models", env=env).stdout), "safe")
+        self.assert_refused(env=env)
         custom.write_text('{"mode":"vibe"}')
-        self.assert_policy(json.loads(self.invoke("models", env=env).stdout), "safe")
+        self.assert_refused(env=env)
         self.save_mode("vibe", path=custom)
         self.assert_policy(json.loads(self.invoke("models", env=env).stdout), "vibe")
         self.save_mode("safe", path=custom)
@@ -596,17 +771,31 @@ raise SystemExit(int(os.environ.get("FIXTURE_EXIT", "0")))
         custom = self.home / "linked-target.json"
         self.save_mode("vibe", path=custom)
         self.state.symlink_to(custom)
-        self.assert_policy(json.loads(self.invoke("models").stdout), "safe")
+        self.assert_refused()
+
+    def test_nonregular_and_invalid_utf8_checkpoints_refuse_without_mutation(self):
+        self.state.write_bytes(b"\xff")
+        self.assert_refused()
+        for kind in ("directory", "fifo"):
+            with self.subTest(kind=kind):
+                checkpoint = self.home / kind
+                if kind == "directory":
+                    checkpoint.mkdir()
+                else:
+                    os.mkfifo(checkpoint)
+                self.assert_refused(env={"ACFS_STATE_FILE": str(checkpoint)})
 
     def test_priming_accepts_validated_mode_and_rejects_invalid_before_writes(self):
         before = self.settings.read_bytes()
         self.invoke("--acfs-prime-settings", env={"MODE": "invalid"}, status=2)
         self.assertEqual(self.settings.read_bytes(), before)
         self.assertFalse((self.home / ".gemini/config/hooks.json").exists())
+        self.state.write_text("invalid policy during installer priming")
         self.invoke("--acfs-prime-settings", env={"MODE": "safe"})
         settings = json.loads(self.settings.read_text())
         self.assertEqual(settings["toolPermission"], "request-review")
         self.assertEqual(settings["agentMode"], "")
+        self.assertFalse(self.provider_marker.exists())
 
     def test_print_config_is_read_only_and_preserves_existing_defaults(self):
         before = self.settings.read_bytes()
@@ -850,6 +1039,208 @@ unittest.main(verbosity=2)
 PY
 }
 
+agy_policy_runtime_deployment_contract() {
+  python3 - <<'PY'
+import json
+import os
+from pathlib import Path
+import pwd
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+ROOT = Path.cwd()
+INSTALLER = (ROOT / "install.sh").read_text()
+ASSETS = ("scripts/lib/state.sh", "scripts/generated/manifest_index.sh")
+
+
+def installer_function(name):
+    match = re.search(r"^" + re.escape(name) + r"\(\) ([{(])\n", INSTALLER, re.M)
+    if match is None:
+        raise AssertionError("installer function is missing: " + name)
+    closing = "}" if match[1] == "{" else ")"
+    end = re.search(r"^" + re.escape(closing) + r"$", INSTALLER[match.end():], re.M)
+    if end is None:
+        raise AssertionError("installer function is incomplete: " + name)
+    return INSTALLER[match.start():match.end() + end.end()] + "\n"
+
+
+class LauncherRuntimeDeploymentTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.definitions = "".join(installer_function(name) for name in (
+            "acfs_install_agy_policy_runtime", "install_asset", "acfs_calculate_file_sha256",
+            "_acfs_internal_asset_is_rendered_data", "_acfs_internal_asset_expected_sha256",
+            "_acfs_install_asset_has_symlink_component_under_prefix",
+            "acfs_install_run_has_failures", "acfs_install_terminal_exit_status",
+        ))
+        block = re.search(r"^        if ! acfs_install_agy_policy_runtime; then\n.*?^        fi$",
+                          INSTALLER, re.M | re.S)
+        if block is None:
+            raise AssertionError("installer does not account for AGY runtime deployment failure")
+        if not (INSTALLER.index('_run_phase_with_report "finalize"') < block.start()
+                < block.end() < INSTALLER.index("        acfs_verify_installation || true")):
+            raise AssertionError("AGY runtime deployment must retry after resumable phases and before verification")
+        cls.terminal_block = block[0]
+
+    def setUp(self):
+        self.base = Path(tempfile.mkdtemp(prefix="acfs-agy-runtime-"))
+        self.home = self.base / "target home"
+        self.runtime = self.home / ".acfs"
+        # Parent directories alone carry no installed policy assets. This
+        # permits the real install_asset to run without privilege in the test.
+        (self.runtime / "scripts").mkdir(parents=True)
+        self.state = self.runtime / "state.json"
+        self.source = self.base / "verified source"
+        for relative in (*ASSETS, "scripts/generated/internal_checksums.sh"):
+            destination = self.source / relative
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(ROOT / relative, destination)
+        self.account = pwd.getpwuid(os.geteuid()).pw_name
+        self.failures = self.base / "phase failures"
+        self.env = {
+            "PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "HOME": str(self.home),
+            "TARGET_HOME": str(self.home), "TARGET_USER": self.account,
+            "ACFS_HOME": str(self.runtime), "ACFS_STATE_FILE": str(self.state),
+            "ACFS_SYSTEM_STATE_FILE": str(self.base / "no system state"),
+            "SOURCE_ROOT": str(self.source), "FAILURES": str(self.failures),
+        }
+        self.save_selection(["base.system", "users.ubuntu", "agents.antigravity"])
+
+    def save_selection(self, modules):
+        self.state.write_text(json.dumps({
+            "mode": "safe", "target_home": str(self.home), "target_user": self.account,
+            "completed_phases": ["agents", "finalize"],
+            "module_selection": {"schema_version": 1, "selected_modules": modules},
+        }))
+
+    def snapshot(self):
+        return {str(path.relative_to(self.runtime)): (
+                    path.read_bytes() if path.is_file() else None,
+                    path.stat().st_mtime_ns, path.stat().st_ctime_ns,
+                    path.stat().st_uid, path.stat().st_gid,
+                ) for path in self.runtime.rglob("*")}
+
+    def invoke(self, status=0, **environment):
+        script = r'''
+set -euo pipefail
+source "$SOURCE_ROOT/scripts/lib/state.sh" --selection-only
+source "$SOURCE_ROOT/scripts/generated/internal_checksums.sh"
+SCRIPT_DIR="$SOURCE_ROOT"
+ACFS_TRUSTED_INTERNAL_SOURCE_ROOT="$SOURCE_ROOT"
+ACFS_PHASE_FAILURES=() ACFS_MODULE_FAILURES=()
+ACFS_EFFECTIVE_PLAN=(agents.codex)
+SUDO="${SUDO:-}"
+log_detail() { :; }
+log_error() { printf '%s\n' "$*" >&2; }
+acfs_legacy_module_selected() { return 1; }
+acfs_early_sudo_binary_path() { return 1; }
+acfs_early_system_binary_path() {
+    local candidate
+    for candidate in "/usr/bin/$1" "/bin/$1" "/usr/sbin/$1" "/sbin/$1"; do
+        [[ -x "$candidate" ]] || continue
+        printf '%s\n' "$candidate"
+        return 0
+    done
+    return 1
+}
+''' + self.definitions + self.terminal_block + r'''
+printf '%s\n' "${ACFS_PHASE_FAILURES[@]}" > "$FAILURES"
+acfs_install_terminal_exit_status
+'''
+        proc = subprocess.run(["/bin/bash", "--noprofile", "--norc", "-p", "-c", script],
+                              env={**self.env, **environment}, text=True, capture_output=True, timeout=10)
+        self.assertEqual(proc.returncode, status, proc.stdout + proc.stderr)
+        return proc
+
+    def assert_installed(self):
+        for relative in ASSETS:
+            path = self.runtime / relative
+            self.assertEqual(path.read_bytes(), (self.source / relative).read_bytes())
+            self.assertEqual(path.stat().st_uid, os.geteuid())
+        self.assertEqual(self.state.stat().st_uid, os.geteuid())
+        self.assertEqual(self.failures.read_text().strip(), "")
+
+    def test_narrow_cumulative_scope_deploys_persistent_assets_and_launches_without_source_tree(self):
+        state_before = self.state.read_bytes()
+        self.invoke()
+        self.assert_installed()
+        self.assertEqual(self.state.read_bytes(), state_before)
+        self.assertEqual(sorted(str(path.relative_to(self.runtime)) for path in self.runtime.rglob("*")
+                                if path.is_file()), [*sorted(ASSETS), "state.json"])
+        binary = self.home / ".local/bin/agy-locked"
+        binary.parent.mkdir(parents=True)
+        shutil.copyfile(ROOT / "scripts/lib/agy_locked.py", binary)
+        provider = binary.with_name("agy-real")
+        provider.write_text('#!/usr/bin/python3\nimport json, sys\nprint(json.dumps(sys.argv[1:]))\nraise SystemExit(23)\n')
+        provider.chmod(0o755)
+        self.source.rename(self.base / "source no longer available")
+        result = subprocess.run(["/usr/bin/python3", str(binary), "models"], env=self.env,
+                                text=True, capture_output=True, timeout=10)
+        self.assertEqual(result.returncode, 23, result.stderr)
+        self.assertEqual(json.loads(result.stdout),
+                         ["--model", "Gemini 4 Neon (XHigh)", "--sandbox", "models"])
+
+    def test_legacy_checkpoint_still_receives_policy_assets(self):
+        self.state.write_text('{"mode":"safe"}')
+        self.invoke()
+        self.assert_installed()
+        self.assertEqual(self.state.read_text(), '{"mode":"safe"}')
+
+    def test_omitted_scope_does_not_refresh_existing_assets_or_ownership(self):
+        self.save_selection(["agents.codex"])
+        for relative in ASSETS:
+            path = self.runtime / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("leave omitted provider runtime alone")
+        before = self.snapshot()
+        self.invoke()
+        self.assertEqual(self.snapshot(), before)
+
+    def test_dry_run_does_not_create_policy_assets(self):
+        before = self.snapshot()
+        self.invoke(DRY_RUN="true")
+        self.assertEqual(self.snapshot(), before)
+
+    def test_invalid_or_foreign_checkpoint_blocks_deployment_and_terminal_success(self):
+        foreign = json.loads(self.state.read_text())
+        foreign["target_user"] = "different-account"
+        for contents in ("{", json.dumps(foreign)):
+            with self.subTest(contents=contents):
+                self.state.write_text(contents)
+                before = self.snapshot()
+                self.invoke(status=1)
+                self.assertEqual(self.snapshot(), before)
+                self.assertEqual(self.failures.read_text().strip(), "Antigravity launch policy runtime")
+
+    def test_verified_asset_failure_blocks_completion_and_retries_after_skipped_finalize(self):
+        catalogue = self.source / "scripts/generated/manifest_index.sh"
+        verified = catalogue.read_bytes()
+        catalogue.write_bytes(verified + b"\n# changed after source verification\n")
+        state_before = self.state.read_bytes()
+        result = self.invoke(status=1)
+        self.assertIn("Source asset changed after source verification", result.stderr)
+        self.assertEqual(self.failures.read_text().strip(), "Antigravity launch policy runtime")
+        self.assertFalse((self.runtime / "scripts/generated/manifest_index.sh").exists())
+        self.assertEqual(self.state.read_bytes(), state_before)
+        catalogue.write_bytes(verified)
+        self.invoke()
+        self.assert_installed()
+        self.assertEqual(self.state.read_bytes(), state_before)
+
+    def test_ownership_failure_is_accounted_for_and_can_recover(self):
+        self.invoke(status=1, SUDO="/usr/bin/false")
+        self.assertEqual(self.failures.read_text().strip(), "Antigravity launch policy runtime")
+        self.invoke()
+        self.assert_installed()
+
+
+unittest.main(verbosity=2)
+PY
+}
+
 # Docs teach the form that works even without the wrapper.
 docs_use_print_flag_for_agy_prompts() {
   local f
@@ -954,8 +1345,10 @@ check "agy locked launcher forwards a bare positional prompt as --print (#390)" 
   "positional_prompt_parity_contract"
 check "agy locked launcher hands agy-real --print for the onboarding command and passes subcommands through" \
   "positional_prompt_launcher_end_to_end"
-check "agy locked launcher honors persisted safe mode, identity and trusted priming" \
+check "agy locked launcher enforces saved scope, mode, identity and trusted priming" \
   "mode_aware_launcher_contract"
+check "narrow Antigravity installs deploy verified launch policy and retry failures before completion" \
+  "agy_policy_runtime_deployment_contract"
 check "onboarding and web docs teach agy -p, the form that works without the wrapper" \
   "docs_use_print_flag_for_agy_prompts"
 check "agents-only update does not fail on missing Bun when Codex is absent" \

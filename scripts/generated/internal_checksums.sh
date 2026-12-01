@@ -10,7 +10,7 @@
 ACFS_INTERNAL_CHECKSUMS_SCHEMA=1
 
 declare -gA ACFS_INTERNAL_CHECKSUMS=(
-  [install.sh]="7f21b9e93570200af57cc85c6a5ef5f2b97d12de881216cb51b82a8fc7130545"
+  [install.sh]="e23224f722079f3050e0d9e0025722175610c70554ff9708125ea47257c36101"
   [checksums.yaml]="9ae8c42b3b02c74061d4b592cb7eeea313cee2295aa59d944099b08bb4c9e5d9"
   [scripts/preflight.sh]="2947a14de380cc9813165009e0bed626fd9f4fc4f725a4cb1e798d45a5643bf2"
   [scripts/lib/security.sh]="c186c614442527f4eb51623b29754ac234c04295ac943fd3dd89760eda8e3b4c"
@@ -65,7 +65,7 @@ declare -gA ACFS_INTERNAL_CHECKSUMS=(
   [scripts/completions/acfs.bash]="1290adb9ce630b07566501fb6917040cb499816c7956d79fb353230ba30c73aa"
   [scripts/generate-root-agents-md.sh]="5e1cf40f5988ba5fc8308f120cb662003746aee37adb6c81e07f077a0132e475"
   [scripts/lib/agy_e2e_harness.sh]="62efcee65a15b5b1b53142149966af0eaa8ea3caa80bd8630ba4429a1f730eb2"
-  [scripts/lib/agy_locked.py]="44a568fd71edaed25c966a357d1b7c5d1e473ced740553cc55d3f6c5d176bd6e"
+  [scripts/lib/agy_locked.py]="32e21c465bab57bc32abf76c2a5174c333964f19b99d0352f49938c60e5b1df7"
   [scripts/lib/agy_model_guard.sh]="8ede8c37a70fa7986b81b7b69f9928bbe893d687e14703447d8ac70cee5bf2ac"
   [scripts/lib/capacity.sh]="24a4cb910e5682d1cbcefa3bee0d2d36981daa9a55ea4b9bd07c8b69b83c82ae"
   [scripts/lib/changelog.sh]="a27decc0b84b50dc2a0b95fa521c25ab9dcfc40aea30a5d83f18bc5e441c5251"
