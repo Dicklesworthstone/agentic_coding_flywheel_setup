@@ -984,7 +984,7 @@ describe("agent readiness audit", () => {
     expect(audit.status).toBe(0);
     const report = parseCliJsonReport(audit.stdout);
     expect(report.installationMode).toBe("safe");
-    expect(report.omittedTools).toEqual(["claude", "codex", "gemini", "opencode", "omp", "grok"]);
+    expect(report.omittedTools).toEqual(["claude", "codex", "gemini", "opencode", "omp", "grok", "pi"]);
     expect(report.tools.map((tool) => tool.id)).toEqual(["agy", "caam"]);
     expect(report.tools[0]?.cli.version).toBe("AGY-fixture");
     expect(report.tools[0]?.config?.status).toBe("pass");
@@ -1033,9 +1033,10 @@ describe("agent readiness audit", () => {
   });
 
   test("optional agent probes honor scope and propagate startup failures without claiming authentication", () => {
-    for (const id of ["gemini", "opencode", "omp", "grok"] as const) {
+    for (const id of ["gemini", "opencode", "omp", "grok", "pi"] as const) {
       const entries = { ...baseEntries(), [`/bin/${id}`]: executable(id) };
-      const fs = Object.assign(scopedFileSystem(entries, [`agents.${id}`]), {
+      const moduleId = id === "pi" ? "stack.pi_agent_rust" : `agents.${id}`;
+      const fs = Object.assign(scopedFileSystem(entries, [moduleId]), {
         inspectGrokBinding: () => ({ status: "pass" as const, detail: "fixture-owned payload" }),
       });
       const calls: string[] = [];
@@ -1080,6 +1081,90 @@ describe("agent readiness audit", () => {
     expect(legacy.omittedTools).toEqual([]);
   });
 
+  test("selected Pi is audited independently of agent category and CAAM support", () => {
+    const missing = buildAgentReadinessReport({
+      home: HOME, env: { HOME, PATH }, pathEntries: [PATH],
+      fileSystem: scopedFileSystem({}, ["stack.pi_agent_rust"]),
+      commandRunner: { run() { throw new Error("A missing Pi executable must not be probed"); } },
+    });
+    expect(missing.tools.map((tool) => tool.id)).toEqual(["pi"]);
+    expect(missing.tools[0]?.cli.status).toBe("fail");
+    expect(missing.summary.fail).toBe(1);
+    expect(missing.ok).toBe(false);
+
+    const entries = { ...baseEntries(), "/bin/pi": executable("pi") };
+    const selected = buildAgentReadinessReport({
+      home: HOME, env: { HOME, PATH }, pathEntries: [PATH],
+      fileSystem: scopedFileSystem(entries, ["stack.pi_agent_rust", "stack.caam"]),
+      commandRunner: new FixtureCommandRunner(),
+    });
+    expect(selected.tools.map((tool) => tool.id)).toEqual(["pi", "caam"]);
+    expect(selected.tools[0]?.cli.status).toBe("pass");
+    expect(selected.tools[0]?.auth?.status).toBe("unknown");
+    expect(selected.tools[0]?.config?.status).toBe("unknown");
+    expect(selected.tools[0]?.status).toBe("unknown");
+    expect(selected.tools[1]?.caam?.providers).toEqual([]);
+    expect(selected.tools[1]?.status).toBe("pass");
+    expect(selected.ok).toBe(true);
+    expect(reportFor(entries).tools.map((tool) => tool.id)).toEqual(["claude", "codex", "agy", "caam"]);
+  });
+
+  test("Pi readiness preserves local-model configuration and never resolves credential commands", () => {
+    const fixture = createCliFixture();
+    const managedBin = join(fixture.home, ".local", "bin");
+    mkdirSync(managedBin, { recursive: true });
+    symlinkSync(process.execPath, join(managedBin, "pi"));
+    writeRealFile(join(fixture.home, ".acfs", "state.json"), JSON.stringify({
+      mode: "safe", module_selection: { schema_version: 1, selected_modules: ["stack.pi_agent_rust"] },
+    }));
+    const alternate = join(fixture.home, "active pi profile");
+    const explicitConfig = join(fixture.home, "pi-settings.json");
+    const marker = join(fixture.root, "credential-command-ran");
+    // This synthetic marker command must remain inert during the audit.
+    const markerCommand = '$CMD:printf invoked > "' + marker + '"';
+    const snapshots = new Map([
+      [join(fixture.home, ".pi", "agent", "auth.json"), JSON.stringify({ anthropic: { type: "api_key", key: REDACTION_SAMPLE } })],
+      [join(alternate, "auth.json"), JSON.stringify({ anthropic: { type: "api_key", key: markerCommand } })],
+      [join(alternate, "settings.json"), JSON.stringify({ default_provider: "ollama", default_model: "local-fixture" })],
+      [join(alternate, "models.json"), JSON.stringify({ providers: { local: { apiKey: markerCommand } } })],
+      [explicitConfig, JSON.stringify({ default_provider: "llamacpp", default_model: "local-fixture" })],
+    ]);
+    for (const [path, content] of snapshots) writeRealFile(path, content);
+    for (const credentialEnv of [{}, { ANTHROPIC_API_KEY: REDACTION_SAMPLE, OPENAI_API_KEY: REDACTION_SAMPLE }]) {
+      const result = runAuditCli(fixture, ["--json", "--no-version"], {
+        PI_CODING_AGENT_DIR: alternate, PI_CONFIG_PATH: explicitConfig, ...credentialEnv,
+      });
+      expect(result.status).toBe(0);
+      const report = parseCliJsonReport(result.stdout);
+      expect(report.tools.map((tool) => tool.id)).toEqual(["pi"]);
+      expect(report.tools[0]?.cli.status).toBe("pass");
+      expect(report.tools[0]?.auth?.status).toBe("unknown");
+      expect(report.tools[0]?.auth?.detail).toContain("local models may need no credentials");
+      expect(report.tools[0]?.config?.status).toBe("unknown");
+      expect(report.tools[0]?.status).toBe("unknown");
+      expect(report.tools[0]?.nextActions.join(" ")).toContain("/login");
+      expect(result.stdout).not.toContain(REDACTION_SAMPLE);
+      expect(result.stdout).not.toContain(markerCommand);
+      expect(existsSync(marker)).toBe(false);
+      for (const [path, content] of snapshots) expect(readFileSync(path, "utf8")).toBe(content);
+    }
+  });
+
+  test("an omitted Pi installation is never probed or used to attest selected agents", () => {
+    const fixture = createCliFixture();
+    const marker = join(fixture.root, "omitted-pi-probed");
+    writeRealFile(join(fixture.home, ".local", "bin", "pi"), `#!/bin/sh\necho probed > "${marker}"\nexit 31\n`, true);
+    writeRealFile(join(fixture.home, ".acfs", "state.json"), JSON.stringify({
+      mode: "safe", module_selection: { schema_version: 1, selected_modules: ["agents.codex"] },
+    }));
+    const result = runAuditCli(fixture, ["--json"], { PI_CODING_AGENT_DIR: "/unrelated-profile" });
+    expect(result.status).toBe(0);
+    const report = parseCliJsonReport(result.stdout);
+    expect(report.tools.map((tool) => tool.id)).toEqual(["codex"]);
+    expect(report.omittedTools).toContain("pi");
+    expect(existsSync(marker)).toBe(false);
+  });
+
   test("real optional-agent checkpoints gate missing and failed binaries without launching excluded tools", () => {
     const fixture = createCliFixture();
     const checkpoint = join(fixture.home, ".acfs", "state.json");
@@ -1088,9 +1173,10 @@ describe("agent readiness audit", () => {
     for (const id of ["claude", "codex", "agy", "caam"]) {
       writeRealFile(join(managedBin, id), `#!/bin/sh\necho probed >> "${marker}"\n`, true);
     }
-    for (const id of ["gemini", "opencode", "omp"]) {
+    for (const id of ["gemini", "opencode", "omp", "pi"]) {
+      const moduleId = id === "pi" ? "stack.pi_agent_rust" : `agents.${id}`;
       writeRealFile(checkpoint, JSON.stringify({ mode: "safe", module_selection: {
-        schema_version: 1, selected_modules: [`agents.${id}`],
+        schema_version: 1, selected_modules: [moduleId],
       } }));
       const missing = runAuditCli(fixture, ["--json", "--no-version"]);
       expect(missing.status).toBe(1);
@@ -1208,6 +1294,39 @@ describe("agent readiness audit", () => {
     expect(account.tools.map((tool) => tool.id)).toEqual(["claude"]);
   }, 30000);
 
+  test("rejects existing checkpoints without a saved mode before any provider probe", () => {
+    const fixture = createCliFixture();
+    const checkpoint = join(fixture.home, ".acfs", "state.json");
+    const marker = join(fixture.root, "missing-mode-probed");
+    for (const command of ["claude", "codex", "agy", "agy-locked", "caam", "pi"]) {
+      writeRealFile(join(fixture.home, ".local", "bin", command), `#!/bin/sh\necho probed >> "${marker}"\n`, true);
+    }
+    const hooks = join(fixture.home, ".gemini", "config", "hooks.json");
+    writeRealFile(hooks, '{"custom_hook":"preserve"}\n');
+    const preserved = new Map([
+      hooks,
+      join(fixture.home, ".gemini", "antigravity-cli", "settings.json"),
+      join(fixture.home, ".claude", ".credentials.json"),
+      join(fixture.home, ".codex", "auth.json"),
+    ].map((path) => [path, readFileSync(path, "utf8")]));
+    for (const state of [{}, { module_selection: {
+      schema_version: 1, selected_modules: ["agents.claude", "agents.antigravity", "stack.caam", "stack.pi_agent_rust"],
+    } }]) {
+      const saved = JSON.stringify(state);
+      writeRealFile(checkpoint, saved);
+      const result = runAuditCli(fixture, ["--json"]);
+      expect(result.status).toBe(1);
+      const report = parseCliJsonReport(result.stdout);
+      expect(report.ok).toBe(false);
+      expect(report.policyError).toContain("saved installation mode");
+      expect(report.tools).toEqual([]);
+      expect(report.summary.fail).toBe(1);
+      expect(existsSync(marker)).toBe(false);
+      expect(readFileSync(checkpoint, "utf8")).toBe(saved);
+      for (const [path, content] of preserved) expect(readFileSync(path, "utf8")).toBe(content);
+    }
+  });
+
   test("rejects invalid or foreign policy before running any provider", () => {
     const fixture = createCliFixture();
     const checkpoint = join(fixture.root, "explicit.json");
@@ -1233,7 +1352,7 @@ describe("agent readiness audit", () => {
     writeRealFile(checkpoint, JSON.stringify({ ...identity, module_selection: selection(["base.system"]) }));
     const empty = runAuditCli(fixture, ["--json"], env);
     expect(empty.status).toBe(0);
-    expect(parseCliJsonReport(empty.stdout).omittedTools).toEqual(["claude", "codex", "agy", "caam", "gemini", "opencode", "omp", "grok"]);
+    expect(parseCliJsonReport(empty.stdout).omittedTools).toEqual(["claude", "codex", "agy", "caam", "gemini", "opencode", "omp", "grok", "pi"]);
     expect(existsSync(marker)).toBe(false);
   }, 30000);
 

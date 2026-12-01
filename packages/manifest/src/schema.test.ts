@@ -977,7 +977,7 @@ describe("ModuleAgentMetadataSchema", () => {
     ).toBe(false);
   });
 
-  test("allows the agent block only on modules in the agents category", () => {
+  test("allows the agent block on agent categories and explicitly tagged stack agents", () => {
     const base = {
       description: "Example coding agent",
       install: ["echo agent"],
@@ -989,6 +989,20 @@ describe("ModuleAgentMetadataSchema", () => {
     expect(
       ModuleSchema.safeParse({ id: "tools.example", category: "agents", ...base }).success,
     ).toBe(true);
+    const taggedStack = ModuleSchema.safeParse({
+      id: "stack.native_agent", category: "stack", tags: ["recommended", "agent"], ...base,
+    });
+    expect(taggedStack.success).toBe(true);
+    if (taggedStack.success) {
+      expect(taggedStack.data.id).toBe("stack.native_agent");
+      expect(taggedStack.data.category).toBe("stack");
+      expect(taggedStack.data.agent).toEqual(validAgent);
+    }
+    expect(ModuleSchema.safeParse({ id: "stack.native_agent", tags: ["agent"], ...base }).success).toBe(true);
+
+    for (const tags of [[], ["agent-tools"], ["agents"], ["Agent"], ["multi-agent"]]) {
+      expect(ModuleSchema.safeParse({ id: "stack.unrelated", tags, ...base }).success).toBe(false);
+    }
 
     const wrongCategory = ModuleSchema.safeParse({ id: "tools.example", ...base });
     expect(wrongCategory.success).toBe(false);

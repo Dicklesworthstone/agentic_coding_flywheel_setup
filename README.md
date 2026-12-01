@@ -77,7 +77,7 @@ The installer is **idempotent**—if interrupted, simply re-run it. Resume revis
 - And 20+ more developer tools
 
 <!-- BEGIN GENERATED: compatible-agents-summary (source: acfs.manifest.yaml) -->
-**Coding agents:** 7 modules — 3 installed by default (Antigravity CLI, Claude Code, Codex CLI); 3 optional (Grok CLI, oh-my-pi, OpenCode); 1 legacy, off by default (Gemini CLI). Full roster in [Compatible AI Coding Agents](#compatible-ai-coding-agents).
+**Coding agents:** 8 modules — 3 installed by default (Antigravity CLI, Claude Code, Codex CLI); 4 optional (Grok CLI, oh-my-pi, OpenCode, Pi Agent (Rust)); 1 legacy, off by default (Gemini CLI). Full roster in [Compatible AI Coding Agents](#compatible-ai-coding-agents).
 <!-- END GENERATED: compatible-agents-summary -->
 
 ---
@@ -1883,7 +1883,7 @@ Benefits for agentic workflows:
 <!-- BEGIN GENERATED: compatible-agents (source: acfs.manifest.yaml) -->
 <!-- Regenerate with: bun run --cwd packages/manifest generate -->
 
-ACFS ships 7 coding-agent modules; 3 of them install by default.
+ACFS ships 8 coding-agent modules; 3 of them install by default.
 
 | Agent | CLI | ACFS aliases | Install | Module | Sign in | Docs |
 |-------|-----|--------------|---------|--------|---------|------|
@@ -1893,6 +1893,7 @@ ACFS ships 7 coding-agent modules; 3 of them install by default.
 | **Grok CLI** (xAI) | `grok` | — | Optional | `agents.grok` | `grok login` | [docs](https://x.ai/cli) |
 | **oh-my-pi** | `omp` | — | Optional | `agents.omp` | `omp auth-broker login <provider>` | [docs](https://omp.sh) |
 | **OpenCode** | `opencode` | — | Optional | `agents.opencode` | `opencode auth login` | [docs](https://opencode.ai/docs) |
+| **Pi Agent (Rust)** | `pi` | — | Optional | `stack.pi_agent_rust` | `pi` | [docs](https://github.com/Dicklesworthstone/pi_agent_rust) |
 | **Gemini CLI** (Google) | `gemini` | — | Legacy | `agents.gemini` | `gemini` | [docs](https://github.com/google-gemini/gemini-cli) |
 
 Turn any of them on or off at install time with the **Module** column above: `--only <module>` installs that agent plus its dependencies, `--skip <module>` leaves it out — for example `--only agents.grok` or `--skip agents.codex`. `--list-modules` prints every module id and `--print-plan` shows what a given selection would run.
@@ -1905,6 +1906,7 @@ Turn any of them on or off at install time with the **Module** column above: `--
 - **Grok CLI** — xAI's terminal agent; also accepts GROK_DEPLOYMENT_KEY for headless use.
 - **oh-my-pi** — Community fork of the Pi agent with its own model roster and credential broker.
 - **OpenCode** — Multi-provider harness; drives Claude, GPT, and Gemini models from one TUI.
+- **Pi Agent (Rust)** — Native multi-provider coding agent with local-model support; use /login when your provider requires authentication.
 - **Gemini CLI** — Retired upstream on 2026-06-18; kept installable for existing setups, use Antigravity instead.
 <!-- END GENERATED: compatible-agents -->
 

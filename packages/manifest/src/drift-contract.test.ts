@@ -208,21 +208,24 @@ const AGENT_MODULE_YAML = `  - id: agents.example
  * touches, so the roster checks are exercised against a manifest that actually
  * ships an agent.
  */
-function agentFixture(): string {
+function agentFixture(moduleId = "agents.example", tags: string[] = []): string {
   const root = cleanFixture();
 
   const manifestPath = join(root, "acfs.manifest.yaml");
   writeFixtureFile(
     root,
     "acfs.manifest.yaml",
-    `${readFileSync(manifestPath, "utf-8")}${AGENT_MODULE_YAML}`,
+    readFileSync(manifestPath, "utf-8") + AGENT_MODULE_YAML.replace(
+      "  - id: agents.example\n",
+      `  - id: ${moduleId}\n    tags: [${tags.join(", ")}]\n`,
+    ),
   );
 
   const indexPath = "scripts/generated/manifest_index.sh";
   writeFixtureFile(
     root,
     indexPath,
-    readFileSync(join(root, indexPath), "utf-8").replace("\n)\n", '\n    "agents.example"\n)\n'),
+    readFileSync(join(root, indexPath), "utf-8").replace("\n)\n", `\n    "${moduleId}"\n)\n`),
   );
 
   const doctorPath = "scripts/generated/doctor_checks.sh";
@@ -231,7 +234,7 @@ function agentFixture(): string {
     doctorPath,
     readFileSync(join(root, doctorPath), "utf-8").replace(
       "\n)\n",
-      '\n    "agents.example\tExample coding agent\texampleagent --version\trequired\ttarget_user"\n)\n',
+      `\n    "${moduleId}\tExample coding agent\texampleagent --version\trequired\ttarget_user"\n)\n`,
     ),
   );
 
@@ -241,14 +244,14 @@ function agentFixture(): string {
     modulesPath,
     readFileSync(join(root, modulesPath), "utf-8").replace(
       "\n];\n",
-      '\n  {\n    id: "agents.example",\n  },\n];\n',
+      `\n  {\n    id: "${moduleId}",\n  },\n];\n`,
     ),
   );
 
   writeFixtureFile(
     root,
     "apps/web/lib/generated/manifest-agents.ts",
-    'export const manifestAgents = [{ moduleId: "agents.example" }];\n',
+    `export const manifestAgents = [{ moduleId: "${moduleId}" }];\n`,
   );
 
   const readmePath = join(root, "README.md");
@@ -292,6 +295,30 @@ describe("manifest drift contract", () => {
     expect(result.mismatches).toEqual([]);
     expect(result.ok).toBe(true);
     expect(result.summary.agentRosterEntries).toBe(1);
+  });
+
+  test("accepts tagged stack agents without changing their module identity", () => {
+    const root = agentFixture("stack.native_agent", ["recommended", "agent"]);
+    const result = checkManifestDriftContract(root);
+    expect(result.ok).toBe(true);
+    expect(result.mismatches).toEqual([]);
+    expect(result.summary.agentRosterEntries).toBe(1);
+    expect(readFileSync(join(root, "README.md"), "utf8")).toContain("`stack.native_agent`");
+  });
+
+  test("requires roster metadata for exact agent tags outside the agents category", () => {
+    const root = cleanFixture();
+    const original = readFileSync(join(root, "acfs.manifest.yaml"), "utf8");
+    for (const tag of ["agent", "agent-tools", "agents", "multi-agent"]) {
+      writeFixtureFile(root, "acfs.manifest.yaml", original.replace(
+        "  - id: stack.example\n",
+        `  - id: stack.example\n    tags: [${tag}]\n`,
+      ));
+      const missingMetadata = checkManifestDriftContract(root).mismatches.filter(
+        (mismatch) => mismatch.code === "AGENT_ROSTER_METADATA_MISSING",
+      );
+      expect(missingMetadata.map((mismatch) => mismatch.moduleId)).toEqual(tag === "agent" ? ["stack.example"] : []);
+    }
   });
 
   test("flags an agents module with no roster metadata", () => {

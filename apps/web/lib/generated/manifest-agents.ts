@@ -90,6 +90,16 @@ export const manifestAgents: ManifestAgent[] = [
     status: "optional",
   },
   {
+    moduleId: "stack.pi_agent_rust",
+    displayName: "Pi Agent (Rust)",
+    cli: "pi",
+    aliases: [],
+    auth: "pi",
+    docsUrl: "https://github.com/Dicklesworthstone/pi_agent_rust",
+    summary: "Native multi-provider coding agent with local-model support; use /login when your provider requires authentication.",
+    status: "optional",
+  },
+  {
     moduleId: "agents.gemini",
     displayName: "Gemini CLI",
     vendor: "Google",

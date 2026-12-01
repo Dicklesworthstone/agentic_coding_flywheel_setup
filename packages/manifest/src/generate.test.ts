@@ -2726,9 +2726,9 @@ describe("Compatible agent roster (#392)", () => {
     manifest = parseResult.data;
   });
 
-  test("covers every agents module in the manifest", () => {
+  test("covers every agent-category and agent-tagged module in the manifest", () => {
     const agentModuleIds = manifest.modules
-      .filter((module) => resolveModuleCategory(module) === "agents")
+      .filter((module) => resolveModuleCategory(module) === "agents" || module.tags?.includes("agent"))
       .map((module) => module.id)
       .sort();
 

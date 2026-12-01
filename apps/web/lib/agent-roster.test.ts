@@ -13,6 +13,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { defaultManifestAgents, manifestAgents } from "./generated/manifest-web-index";
+import { manifestModules } from "./generated/manifest-modules";
 import { resolveModuleSelection } from "./moduleSelection";
 import { getSelectedAgentSignIns, getSelectedAuthServices } from "./services";
 
@@ -48,9 +49,19 @@ describe("manifest agent roster data", () => {
     expect(new Set(aliases).size).toBe(aliases.length);
   });
 
+  test("includes coding agents tagged outside the agents category", () => {
+    const agentModuleIds = manifestModules
+      .filter((module) => module.category === "agents" || module.tags.includes("agent"))
+      .map((module) => module.id)
+      .sort();
+    expect(manifestAgents.map((agent) => agent.moduleId).sort()).toEqual(agentModuleIds);
+  });
+
   test("every row carries the fields the table renders", () => {
     for (const agent of manifestAgents) {
-      expect(agent.moduleId.startsWith("agents.")).toBe(true);
+      const module = manifestModules.find((candidate) => candidate.id === agent.moduleId);
+      expect(module).toBeDefined();
+      expect(module?.category === "agents" || module?.tags.includes("agent")).toBe(true);
       expect(agent.displayName.length).toBeGreaterThan(0);
       expect(agent.summary.length).toBeGreaterThan(0);
       expect(agent.auth.length).toBeGreaterThan(0);

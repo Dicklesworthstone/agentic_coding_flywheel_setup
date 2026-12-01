@@ -380,8 +380,8 @@ function checkReadmeSnippets(readme: string | null, mismatches: DriftContractMis
 /**
  * The "Compatible Agents" roster is generated from `agent:` metadata into a
  * marked README region and into apps/web. Three ways it can rot are checked
- * here: an agents module with no roster metadata (the agent would silently
- * vanish from the table), a README region that no longer matches the manifest,
+ * here: a module in the agents category or tagged agent with no roster metadata
+ * (it would vanish from the table), a README region that no longer matches the manifest,
  * and a generated web file that lost a row.
  */
 function checkAgentRoster(
@@ -391,7 +391,7 @@ function checkAgentRoster(
   mismatches: DriftContractMismatch[],
 ): number {
   for (const module of manifest.modules) {
-    if (resolveModuleCategory(module) !== "agents") continue;
+    if (resolveModuleCategory(module) !== "agents" && !module.tags?.includes("agent")) continue;
     if (module.agent !== undefined) continue;
     mismatches.push({
       code: "AGENT_ROSTER_METADATA_MISSING",

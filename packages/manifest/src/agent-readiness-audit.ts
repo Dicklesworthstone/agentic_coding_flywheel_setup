@@ -13,7 +13,7 @@ import { inspectBinary, normalizeArchitecture, type BinaryArchitectureResult } f
 
 export type ReadinessStatus = "pass" | "warn" | "fail" | "unknown";
 type CaamProvider = "claude" | "codex" | "agy";
-type AgentProvider = CaamProvider | "gemini" | "opencode" | "omp" | "grok";
+type AgentProvider = CaamProvider | "gemini" | "opencode" | "omp" | "grok" | "pi";
 
 export interface PathStatResult {
   kind: "missing" | "file" | "directory" | "other" | "unreadable";
@@ -205,6 +205,7 @@ const READINESS_MODULES = {
   opencode: "agents.opencode",
   omp: "agents.omp",
   grok: "agents.grok",
+  pi: "stack.pi_agent_rust",
 } as const;
 const LEGACY_READINESS_TOOLS: ReadonlySet<AgentToolReport["id"]> = new Set(["claude", "codex", "agy", "caam"]);
 const CAAM_PROVIDERS: ReadonlySet<AgentProvider> = new Set(["claude", "codex", "agy"]);
@@ -317,10 +318,10 @@ class NodeReadinessFileSystem implements AgentReadinessFileSystem {
     });
     const [selection, mode, ...ids] = (result.stdout ?? "").trimEnd().split("\n");
     if (result.status !== 0 || result.error || !["legacy", "scoped"].includes(selection ?? "")
-        || (mode && mode !== "safe" && mode !== "vibe")) throw new Error("Invalid checkpoint");
-    // The launcher itself falls back to safe when an existing legacy file has
-    // no mode. Only a missing canonical checkpoint retains the old vibe default.
-    return { mode: mode === "vibe" ? "vibe" : "safe", checkpoint: true,
+        || (mode !== "safe" && mode !== "vibe")) throw new Error("Invalid checkpoint");
+    // Existing checkpoints must carry the same explicit mode required by
+    // managed launchers. Only an absent checkpoint retains legacy behavior.
+    return { mode, checkpoint: true,
       ...(selection === "scoped" ? { selectedModules: new Set(ids) } : {}) };
   }
 
@@ -771,6 +772,22 @@ function providerDefinitions(): ProviderDefinition[] {
       unverifiedAuthDetail: "Grok session authentication is unverified; cached sign-in and external credential providers were not inspected",
       unverifiedConfigDetail: "Grok model configuration and authentication requirements were not inspected",
       nextActions: ["Run `grok login` to authenticate, or `grok login --device-auth` on a headless server."],
+    },
+    {
+      id: "pi",
+      displayName: "Pi Agent (Rust)",
+      command: "pi",
+      aliases: [],
+      docsUrl: "https://github.com/Dicklesworthstone/pi_agent_rust",
+      authFiles: () => [],
+      configFiles: () => [],
+      envCredentials: [],
+      // Pi can use local models without credentials or resolve credentials
+      // through commands. Neither file presence nor an arbitrary provider key
+      // establishes access to the selected model; keep this audit passive.
+      unverifiedAuthDetail: "Pi provider authentication is unverified; its active provider and credential sources were not inspected, and local models may need no credentials",
+      unverifiedConfigDetail: "Pi provider, model and project configuration were not inspected",
+      nextActions: ["Run `pi` to select the intended provider and model; use `/login` inside Pi when that provider requires authentication."],
     },
   ];
 }
@@ -1592,7 +1609,7 @@ function printUsage(): void {
 
 Audits selected agent CLIs and CAAM account readiness without printing token
 values or auth file contents. Saved selections include optional Gemini, OpenCode,
-oh-my-pi, and Grok installs. Without a checkpoint, checks Claude, Codex, AGY and CAAM.
+oh-my-pi, Grok, and Pi installs. Without a checkpoint, checks Claude, Codex, AGY and CAAM.
 Provider authentication or configuration that cannot be inspected read-only is
 reported as unknown; a successful version probe does not prove live access.
 

@@ -283,7 +283,8 @@ export const ModuleWebMetadataSchema = z.strictObject({
 /**
  * Schema for coding-agent roster metadata (#392).
  * Required fields are the ones every roster row must render; the block is
- * optional on a module but only permitted on modules in the `agents` category.
+ * optional on a module but only permitted on modules in the `agents` category
+ * or explicitly tagged `agent` (such as the native Pi stack module).
  */
 export const ModuleAgentMetadataSchema = z.strictObject({
   display_name: z
@@ -486,11 +487,11 @@ export const ModuleSchema = z
       });
     }
     const resolvedCategory = module.category ?? idCategory;
-    if (module.agent !== undefined && resolvedCategory !== "agents") {
+    if (module.agent !== undefined && resolvedCategory !== "agents" && !module.tags?.includes("agent")) {
       context.addIssue({
         code: "custom",
         path: ["agent"],
-        message: `agent roster metadata is only allowed on modules in the "agents" category (got "${resolvedCategory}")`,
+        message: `agent roster metadata requires the "agents" category or an explicit "agent" tag (got "${resolvedCategory}")`,
       });
     }
   });

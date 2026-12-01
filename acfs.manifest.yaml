@@ -3637,6 +3637,12 @@ modules:
     optional: true
     enabled_by_default: true
     tags: [recommended, agent]
+    agent:
+      display_name: Pi Agent (Rust)
+      cli: pi
+      auth: pi
+      docs_url: https://github.com/Dicklesworthstone/pi_agent_rust
+      summary: Native multi-provider coding agent with local-model support; use /login when your provider requires authentication.
     web:
       display_name: "Pi Agent (Rust)"
       short_name: "PI"
