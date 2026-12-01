@@ -1,4 +1,4 @@
-# checksums.yaml - Auto-generated 2026-12-01T18:46:04+00:00
+# checksums.yaml - Auto-generated 2026-12-01T20:01:16+00:00
 # Run: ./scripts/lib/security.sh --update-checksums
 
 installers:
@@ -148,7 +148,7 @@ installers:
 
   rano:
     url: "https://raw.githubusercontent.com/Dicklesworthstone/rano/main/install.sh"
-    sha256: "e1a3d877f072c9046eaaf9eb165b79feefd728dd8a2ab95cbead589df73a350d"
+    sha256: "508aea686a75df0728067093bfcb4483fdb32ff168c3cb955bcc66b46364f43e"
 
   rch:
     url: "https://raw.githubusercontent.com/Dicklesworthstone/remote_compilation_helper/main/install.sh"
