@@ -3496,7 +3496,7 @@ update_run_maintenance_in_target_context() {
     local kind="${1:-}"
     shift
     [[ $# -gt 0 ]] || return 1
-    case "$kind" in cloud|shell|guide|hook) ;; *) return 1 ;; esac
+    case "$kind" in cloud|shell|guide|hook|ntm) ;; *) return 1 ;; esac
     local target_user="" current_user="" target_home="" env_bin="" name="" value=""
     local -a env_unsets=() env_values=() path_names=()
     target_user="$(update_target_user)" || return 1
@@ -3557,6 +3557,19 @@ update_run_maintenance_in_target_context() {
                     *) value="$(update_maintenance_absolute_path "$value")" || return 1 ;;
                 esac
                 env_values+=("CLAUDE_CONFIG_DIR=$value")
+            fi
+            ;;
+        ntm)
+            if [[ "$current_user" != "$target_user" ]]; then
+                env_unsets+=(-u NTM_CONFIG)
+            elif [[ -n "${NTM_CONFIG:-}" ]]; then
+                value="$NTM_CONFIG"
+                case "$value" in
+                    '~') value="$target_home" ;;
+                    \~/*) value="$target_home/${value#\~/}" ;;
+                    *) value="$(update_maintenance_absolute_path "$value")" || return 1 ;;
+                esac
+                env_values+=("NTM_CONFIG=$value")
             fi
             ;;
     esac
@@ -11830,6 +11843,40 @@ update_agent_mail_impl() {
     fi
 }
 
+# Use the deployed helper, so persistent NTM commands never point into an
+# updater's temporary checkout or staging directory. The helper recognizes
+# native/ACFS defaults and preserves unrelated settings and custom commands.
+update_configure_ntm_policy() {
+    update_load_module_selection || return 1
+    update_module_is_selected stack.ntm || return 0
+    [[ "$DRY_RUN" != true ]] || return 0
+    update_tool_hold_details ntm && return 0
+
+    local target_user="" target_home="" acfs_home="" helper="" python="" candidate=""
+    target_user="$(update_target_user)" || return 1
+    target_home="$(update_target_home "$target_user")" || return 1
+    acfs_home="$(update_runtime_acfs_home)" || return 1
+    helper="$acfs_home/scripts/lib/ntm_policy.py"
+    if [[ ! -f "$helper" ]]; then
+        printf 'NTM launch policy is missing; repair the ACFS runtime and retry: %s\n' "$helper" >&2
+        return 1
+    fi
+    for candidate in /usr/bin/python3 /usr/local/bin/python3 /opt/homebrew/bin/python3; do
+        [[ -x "$candidate" ]] || continue
+        if update_run_maintenance_in_target_context ntm "$candidate" -I "$helper" parser >/dev/null 2>&1; then
+            python="$candidate"
+            break
+        fi
+    done
+    if [[ -z "$python" ]]; then
+        printf 'NTM launch policy requires Python with TOML support; repair the ACFS runtime and retry\n' >&2
+        return 1
+    fi
+    update_run_maintenance_in_target_context ntm "$python" -I "$helper" configure \
+        --project "$target_home" --state-file "${ACFS_STATE_FILE:-$acfs_home/state.json}" \
+        --target-home "$target_home" --target-user "$target_user" --discover-binaries
+}
+
 update_stack() {
     if [[ "$UPDATE_STACK" != "true" ]]; then
         return 0
@@ -11859,7 +11906,14 @@ update_stack() {
     # Selected tools retain their existing install/update and failure handling.
     if update_module_is_selected stack.ntm; then
         capture_version_before "ntm"
-        update_run_verified_installer_or_existing_on_transient "NTM" ntm ntm ntm || true
+        if update_run_verified_installer_or_existing_on_transient "NTM" ntm ntm ntm; then
+            # Reconcile even after a transient download failure retained a
+            # working binary. Holds, rollback backoff and previews stay inert.
+            if [[ "$DRY_RUN" != true && -z "$UPDATE_LAST_BACKOFF_DETAILS" ]] \
+                && ! update_tool_hold_details ntm; then
+                run_cmd "NTM launch policy" update_configure_ntm_policy
+            fi
+        fi
         if capture_version_after "ntm"; then
             update_say "       ${DIM}%s → %s${NC}\n" "${VERSION_BEFORE[ntm]}" "${VERSION_AFTER[ntm]}"
         fi

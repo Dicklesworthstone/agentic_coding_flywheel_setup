@@ -10,14 +10,14 @@
 ACFS_INTERNAL_CHECKSUMS_SCHEMA=1
 
 declare -gA ACFS_INTERNAL_CHECKSUMS=(
-  [install.sh]="10204f13cf166499e454e16bc3aa47479278d0e8e71c891ced74a373b95a2c18"
+  [install.sh]="7f21b9e93570200af57cc85c6a5ef5f2b97d12de881216cb51b82a8fc7130545"
   [checksums.yaml]="9ae8c42b3b02c74061d4b592cb7eeea313cee2295aa59d944099b08bb4c9e5d9"
   [scripts/preflight.sh]="2947a14de380cc9813165009e0bed626fd9f4fc4f725a4cb1e798d45a5643bf2"
   [scripts/lib/security.sh]="c186c614442527f4eb51623b29754ac234c04295ac943fd3dd89760eda8e3b4c"
   [scripts/lib/holds.sh]="8f303cd51b5bfd75059ab1d01448e1c01bd31d3005dd6bb4352fc96dc3c29377"
   [scripts/lib/github_api.sh]="28e27710463a4c2183803aa2a3504763ad555a898ebca4691414c18fc3fe6ce3"
   [scripts/lib/contract.sh]="22c148f44ddbaccd559196196ef903f26f65fc77e3b1b6b4efc62b77d3b97aa3"
-  [scripts/lib/update.sh]="d4ae1ec4fae22e8f6d37d1ffe792d5bf4633d17a1a285ce02a3e6127336e6f3f"
+  [scripts/lib/update.sh]="eae4ebf8b942bc4241a0363f8a2da384b50c236e55f8fab39aecadd1e009e555"
   [scripts/lib/doctor.sh]="9e32119d947b5ae65e7d9ac611737c33321ce6f39275ccd4e1a409ae3f02bb50"
   [scripts/lib/acfs-services.sh]="dc2ab443bf4044d351a042e7021e67b629268f5693d6582f04a05b072f59fd33"
   [scripts/lib/doctor_fix.sh]="bedd4b71a9b6cf0b32aa08afbf9e76c3649707736b76a9c7d28af3025f8ab169"
@@ -92,7 +92,7 @@ declare -gA ACFS_INTERNAL_CHECKSUMS=(
   [scripts/lib/newproj_screens/screen_tech_stack.sh]="099cb89deb7d9e244d9566b58da5edc5f5e54f2bcf3e71a2d7518cc4b8cfe652"
   [scripts/lib/newproj_screens/screen_welcome.sh]="abfe9af1248c05ce13ab8e8525f2aebd2c65ce2aa26a17b4dcee07eeb8fccfe4"
   [scripts/lib/newproj_tui.sh]="d4a7bae902f9494101cfecd5a1ddea407d37a1d0305703a891127c50a73760e6"
-  [scripts/lib/ntm_policy.py]="b330f7054b8136122e356325c38eb5259c9dc680acc9eb0b212986b8924a2ae7"
+  [scripts/lib/ntm_policy.py]="559c060b20a1d9ddd1cf4aecc3d23cbcc28fe5864de3e2546f19a62669c53bee"
   [scripts/lib/notifications.sh]="d74ff3e2351669ae16877eaa8b2672d203a7f66983c3f7d1c776c71c9e5345bf"
   [scripts/lib/policy_lint.sh]="a0910b1d43cf2d306f7612f96e6e1064b5b7ff6ee2ebb7de653e18ef04567b1c"
   [scripts/lib/provenance.sh]="885f6ec7373d4d5961d5c8e3ebb04312547d80f3e5aa048eafb511c004593498"

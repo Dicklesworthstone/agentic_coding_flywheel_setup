@@ -451,6 +451,24 @@ def build_configuration(args, parser, source, binding):
         selected_pi_is_safe(args.config_path, parser, mode)
     return data
 
+def installed_binary(binding, command):
+    """Resolve target-account installs without consulting a caller's PATH."""
+    home = Path(binding["home"])
+    directories = [Path(binding["bin_dir"])]
+    directories.extend(home / path for path in (
+        ".local/bin", ".acfs/bin", ".bun/bin", ".cargo/bin", ".atuin/bin",
+        ".opencode/bin", ".grok/bin", "go/bin", "bin"))
+    directories.extend(Path(path) for path in (
+        "/usr/local/bin", "/usr/local/sbin", "/usr/bin", "/bin",
+        "/usr/sbin", "/sbin", "/snap/bin"))
+    for directory in directories:
+        candidate = directory / command
+        if candidate.is_file() and os.access(candidate, os.X_OK):
+            # Keep package-manager symlinks so a later native update does not
+            # strand the managed command on a removed versioned executable.
+            return str(candidate)
+    return ""
+
 def configure(args):
     parser = toml_parser()
     original, explicit = config_path(args)
@@ -481,6 +499,26 @@ def configure(args):
         state = json.loads(saved[0])
         if isinstance(state, dict) and state.get("bin_dir"):
             binding["bin_dir"] = absolute(state["bin_dir"], "saved executable directory")
+    if args.discover_binaries:
+        # Validate the saved scope and account before inspecting executables.
+        # This is also used during install/update, before any guided workspace
+        # has run. Ordinary `ntm spawn` must use the same saved launch policy.
+        installation(binding)
+        if not unchanged_file(saved, read_regular(args.state_file, missing=saved is None)):
+            raise PolicyError("installation checkpoint changed; retry NTM policy reconciliation")
+        selected = state.get("module_selection", {}).get("selected_modules") if saved else None
+        supplied = {entry.partition("=")[0] for entry in args.binary}
+        for provider in MODULES:
+            if provider not in supplied:
+                command = "agy-locked" if provider == "agy" else provider
+                # An independently installed, omitted provider is outside the
+                # maintenance scope. Its custom command/plugin stays intact;
+                # recognized defaults still receive an unbound scope guard.
+                binary = installed_binary(binding, command) if selected is None or MODULES[provider] in selected else ""
+                args.binary.append(provider + "=" + binary)
+        args.ntm_binary = args.ntm_binary or installed_binary(binding, "ntm")
+        if not args.ntm_binary:
+            raise PolicyError("NTM requires its installed executable; run acfs doctor")
     planned = build_configuration(args, parser, source, binding)
     ntm = absolute(args.ntm_binary, "NTM executable")
     bounded_validate(ntm, original, args.project, args.target_home)
@@ -885,7 +923,9 @@ def main():
         command.add_argument("--discover-state", action="store_true")
         command.add_argument("--target-home", required=True)
         command.add_argument("--target-user", required=True)
-        command.add_argument("--ntm-binary", required=True)
+        command.add_argument("--ntm-binary", default="")
+        command.add_argument("--discover-binaries", action="store_true",
+                             help="bind installed commands in the target account's tool directories")
         command.add_argument("--binary", action="append", default=[])
         command.add_argument("--agent", choices=tuple(MODULES), action="append", default=[])
     for operation in ("swarm-plan", "swarm-materialize", "swarm-verify"):

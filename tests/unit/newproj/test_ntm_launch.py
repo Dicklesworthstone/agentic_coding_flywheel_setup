@@ -1164,6 +1164,316 @@ with open(os.environ["EVENTS"], "a") as output:
                               cwd=self.project, text=True, capture_output=True,
                               env={**self.env, **environment}, timeout=10)
 
+    def maintenance_fixture(self, mode="safe", modules=None):
+        state_path = self.saved_policy(mode, modules)
+        for relative in ("scripts/lib/ntm_policy.py", "scripts/lib/state.sh", "scripts/generated/manifest_index.sh"):
+            destination = self.acfs / relative
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(REPO / relative, destination)
+        target_bin = self.home / ".local/bin"
+        target_bin.mkdir(parents=True, exist_ok=True)
+        for command in ("ntm", "claude", "codex", "agy-locked"):
+            (target_bin / command).symlink_to(self.bin / command)
+        self.env.update(ACFS_STATE_FILE=str(state_path),
+                        TARGET_USER=pwd.getpwuid(os.getuid()).pw_name,
+                        SOURCE_ROOT=str(REPO), OWNERSHIP_CALLS=str(self.root / "ownership"))
+        return state_path, target_bin
+
+    def reconcile_policy(self, **environment):
+        return subprocess.run([
+            sys.executable, "-I", str(self.acfs / "scripts/lib/ntm_policy.py"), "configure",
+            "--project", str(self.home), "--state-file", str(self.acfs / "state.json"),
+            "--target-home", str(self.home), "--target-user", pwd.getpwuid(os.getuid()).pw_name,
+            "--discover-binaries",
+        ], cwd=self.root, text=True, capture_output=True, timeout=10,
+            env={**self.env, **environment})
+
+    def maintenance_functions(self, source, *names):
+        text = (REPO / source).read_text()
+        definitions = []
+        for name in names:
+            match = re.search(r"^" + re.escape(name) + r"\(\) ([{(])\n", text, re.M)
+            self.assertIsNotNone(match, name)
+            closing = "}" if match[1] == "{" else ")"
+            end = re.search(r"^" + re.escape(closing) + r"$", text[match.end():], re.M)
+            self.assertIsNotNone(end, name)
+            definitions.append(text[match.start():match.end() + end.end()])
+        return "\n".join(definitions) + "\n"
+
+    def test_install_policy_binds_raw_ntm_before_any_guided_workspace(self):
+        state_path, target_bin = self.maintenance_fixture()
+        self.policy_provider("codex")
+        result = self.reconcile_policy(MODE="vibe")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(self.events.exists(), "configuration must never launch providers")
+        self.assertEqual(self.invocations(), [], "configuration must not create sessions")
+        _, config, functions = self.policy_config()
+        binding = functions["existing_managed"](config["agents"]["codex"])
+        self.assertEqual(binding["binary"], str(target_bin / "codex"))
+        self.assertEqual(binding["helper"], str(self.acfs / "scripts/lib/ntm_policy.py"))
+        for mode, bypass in (("safe", []), ("vibe", ["--dangerously-bypass-approvals-and-sandbox"]), ("safe", [])):
+            state = json.loads(state_path.read_text())
+            state["mode"] = mode
+            state_path.write_text(json.dumps(state))
+            result = self.execute_binding(binding, "--model", "operator choice", MODE="vibe")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            receipt = json.loads(self.events.read_text().splitlines()[-1])
+            self.assertEqual(receipt["argv"], bypass + ["--model", "operator choice"])
+        state["module_selection"]["selected_modules"].remove("agents.codex")
+        state_path.write_text(json.dumps(state))
+        count = len(self.events.read_text().splitlines())
+        result = self.execute_binding(binding)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("codex is no longer selected", result.stderr)
+        self.assertEqual(len(self.events.read_text().splitlines()), count)
+
+    def test_install_policy_discovers_saved_bin_and_provider_dirs_without_caller_path(self):
+        state_path, target_bin = self.maintenance_fixture(modules=[
+            "stack.ntm", "agents.claude", "agents.codex", "agents.antigravity", "agents.grok", "agents.opencode"])
+        chosen = self.home / "chosen tool bin"
+        chosen.mkdir()
+        (chosen / "codex").symlink_to(self.bin / "codex")
+        state = json.loads(state_path.read_text())
+        state["bin_dir"] = str(chosen)
+        state_path.write_text(json.dumps(state))
+        for provider, directory in (("grok", ".grok/bin"), ("opencode", ".opencode/bin")):
+            self.policy_provider(provider)
+            location = self.home / directory
+            location.mkdir(parents=True)
+            (location / provider).symlink_to(self.bin / provider)
+        self.policy_provider("gemini")  # Exists only on the invoking caller's PATH.
+        result = self.reconcile_policy()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        _, config, functions = self.policy_config()
+        for key, expected in (("codex", chosen / "codex"), ("claude", target_bin / "claude"),
+                              ("grok", self.home / ".grok/bin/grok"), ("oc", self.home / ".opencode/bin/opencode")):
+            self.assertEqual(functions["existing_managed"](config["agents"][key])["binary"], str(expected))
+        self.assertEqual(functions["existing_managed"](config["agents"]["gemini"])["binary"], "")
+
+    def test_install_policy_leaves_independently_installed_omitted_custom_providers_alone(self):
+        self.maintenance_fixture(modules=["stack.ntm", "agents.claude"])
+        path = self.home / ".config/ntm/config.toml"
+        path.parent.mkdir(parents=True)
+        path.write_text('[agents]\ncodex = "operator-codex --custom-policy"\n')
+        self.policy_provider("pi")
+        (self.home / ".local/bin/pi").symlink_to(self.bin / "pi")
+        plugin = path.parent / "agents/pi.toml"
+        plugin.parent.mkdir()
+        original = '[agent]\nname = "pi"\ncommand = "operator-pi --custom-policy"\n'
+        plugin.write_text(original)
+        result = self.reconcile_policy()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        _, config, functions = self.policy_config()
+        self.assertEqual(config["agents"]["codex"], "operator-codex --custom-policy")
+        self.assertEqual(plugin.read_text(), original)
+        binding = functions["existing_managed"](config["agents"]["antigravity"])
+        self.assertEqual(binding["binary"], "")
+        result = self.execute_binding(binding)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("agy is no longer selected", result.stderr)
+        self.assertFalse(self.events.exists())
+
+    def test_install_policy_reconciles_legacy_acfs_defaults_with_exact_backup(self):
+        self.maintenance_fixture()
+        source = (REPO / "install.sh").read_text()
+        legacy = re.search(r"^NTM_CONFIG_EOF$", source, re.M)
+        self.assertIsNotNone(legacy)
+        original = source[source.index("# NTM Configuration - created by ACFS"):legacy.start()].encode()
+        path = self.home / ".config/ntm/config.toml"
+        path.parent.mkdir(parents=True)
+        path.write_bytes(original)
+        result = self.reconcile_policy()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        _, config, functions = self.policy_config()
+        self.assertEqual(config["projects_base"], "/data/projects")
+        self.assertEqual(functions["existing_managed"](config["agents"]["codex"])["style"], "codex-acfs")
+        self.assertEqual(functions["existing_managed"](config["agents"]["gemini"])["provider"], "agy")
+        backups = list(path.parent.glob("config.toml.acfs-before-policy-*"))
+        self.assertEqual(len(backups), 1)
+        self.assertEqual(backups[0].read_bytes(), original)
+        before = path.read_bytes()
+        again = self.reconcile_policy()
+        self.assertEqual(again.returncode, 0, again.stderr)
+        self.assertEqual(path.read_bytes(), before)
+        self.assertEqual(list(path.parent.glob("config.toml.acfs-before-policy-*")), backups)
+
+    def test_install_policy_preserves_custom_commands_and_reports_safe_refusal(self):
+        self.maintenance_fixture()
+        path = self.home / ".config/ntm/config.toml"
+        path.parent.mkdir(parents=True)
+        original = b'[agents]\ncodex = "operator-codex --chosen-setting"\n'
+        path.write_bytes(original)
+        result = self.reconcile_policy()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("custom agents.codex is unchanged", result.stderr)
+        self.assertEqual(path.read_bytes(), original)
+        self.assertFalse(list(path.parent.glob("config.toml.acfs-before-policy-*")))
+        self.assertFalse(self.events.exists())
+        self.saved_policy("vibe")
+        result = self.reconcile_policy()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.policy_config()[1]["agents"]["codex"], "operator-codex --chosen-setting")
+
+    def installer_policy_script(self, action="acfs_configure_ntm_policy"):
+        functions = self.maintenance_functions("install.sh", "acfs_configure_ntm_policy")
+        return functions + r'''
+source "$ACFS_HOME/scripts/lib/state.sh"
+log_error() { printf '%s\n' "$*" >&2; }
+log_detail() { :; }
+SUDO=""
+install_asset() { /usr/bin/cp "$SOURCE_ROOT/$1" "$2"; }
+chown() { printf '%s\n' "$*" > "$OWNERSHIP_CALLS"; }
+acfs_legacy_module_selected() { return 1; }
+acfs_early_resolve_current_user() { printf '%s\n' "${CALLER_USER:-$TARGET_USER}"; }
+acfs_early_system_binary_path() { printf '/usr/bin/%s\n' "$1"; }
+run_as_target() { [[ -f "$OWNERSHIP_CALLS" ]] && (cd "$TARGET_HOME" && "$@"); }
+''' + action + "\n"
+
+    def test_installer_reconciles_cumulative_scope_and_preserves_config_identity(self):
+        self.maintenance_fixture()
+        script = self.installer_policy_script()
+        custom = self.root / "chosen settings/ntm.toml"
+        custom.parent.mkdir()
+        custom.write_text('[agents]\ncodex = "codex"\n')
+        result = self.run_bash(script, NTM_CONFIG="chosen settings/ntm.toml")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("ACFS agent policy", custom.read_text())
+        self.assertFalse((self.home / ".config/ntm/config.toml").exists())
+        self.select_modules(["agents.claude"])
+        before = custom.read_bytes()
+        result = self.run_bash(script, NTM_CONFIG="chosen settings/ntm.toml")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(custom.read_bytes(), before)
+
+    def test_installer_does_not_borrow_another_accounts_ntm_configuration(self):
+        self.maintenance_fixture()
+        script = self.installer_policy_script()
+        foreign = self.root / "foreign.toml"
+        foreign.write_text('projects_base = "/foreign account"\n')
+        original = foreign.read_bytes()
+        result = self.run_bash(script, CALLER_USER="other-account", NTM_CONFIG=str(foreign),
+                               XDG_CONFIG_HOME=str(self.root / "foreign-config"))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(foreign.read_bytes(), original)
+        self.assertIn("ACFS agent policy", (self.home / ".config/ntm/config.toml").read_text())
+
+    def test_terminal_install_policy_failure_blocks_completion_and_can_recover(self):
+        state_path, _ = self.maintenance_fixture()
+        path = self.home / ".config/ntm/config.toml"
+        path.parent.mkdir(parents=True)
+        path.write_text('[agents]\ncodex = "operator-codex --custom-policy"\n')
+        source = (REPO / "install.sh").read_text()
+        block = re.search(r"^        if ! acfs_configure_ntm_policy; then\n.*?^        fi$", source, re.M | re.S)
+        self.assertIsNotNone(block)
+        self.assertGreater(block.start(), source.index('_run_phase_with_report "finalize"'))
+        self.assertLess(block.end(), source.index("        acfs_verify_installation || true"))
+        action = self.maintenance_functions("install.sh", "acfs_install_run_has_failures", "acfs_install_terminal_exit_status")
+        action += 'ACFS_PHASE_FAILURES=() ACFS_MODULE_FAILURES=()\n' + block[0] + '\nacfs_install_terminal_exit_status\n'
+        script = self.installer_policy_script(action)
+        result = self.run_bash(script)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("NTM launch policy could not be reconciled", result.stderr)
+        self.assertNotIn("finalize", json.loads(state_path.read_text()).get("failed_phase", ""))
+        path.write_text('[agents]\ncodex = "codex"\n')
+        result = self.run_bash(script)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("ACFS agent policy", path.read_text())
+
+    def updater_policy_script(self):
+        return self.maintenance_functions("scripts/lib/update.sh", "update_configure_ntm_policy",
+            "update_run_maintenance_in_target_context", "update_maintenance_absolute_path") + r'''
+source "$ACFS_HOME/scripts/lib/state.sh"
+update_load_module_selection() { state_load_module_selection "$ACFS_STATE_FILE" "$TARGET_HOME" "$TARGET_USER"; }
+update_module_is_selected() { state_module_is_selected "$1"; }
+update_tool_hold_details() { [[ "${HELD:-false}" == true ]]; }
+update_target_user() { printf '%s\n' "$TARGET_USER"; }
+update_current_user() { printf '%s\n' "${CALLER_USER:-$TARGET_USER}"; }
+update_target_home() { printf '%s\n' "$TARGET_HOME"; }
+update_runtime_acfs_home() { printf '%s\n' "$ACFS_HOME"; }
+update_system_binary_path() { printf '/usr/bin/%s\n' "$1"; }
+update_run_bounded_in_target_context() { (cd "$TARGET_HOME" && "$@"); }
+DRY_RUN="${DRY_RUN:-false}"
+update_configure_ntm_policy
+'''
+
+    def test_update_policy_respects_scope_hold_preview_and_failure(self):
+        self.maintenance_fixture(modules=["agents.claude"])
+        script = self.updater_policy_script()
+        path = self.home / ".config/ntm/config.toml"
+        result = self.run_bash(script)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(path.exists())
+        self.saved_policy("safe")
+        for environment in ({"HELD": "true"}, {"DRY_RUN": "true"}):
+            result = self.run_bash(script, **environment)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertFalse(path.exists())
+        result = self.run_bash(script)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("ACFS agent policy", path.read_text())
+        original = b'[agents]\nclaude = "custom-claude --custom-policy"\n'
+        path.write_bytes(original)
+        result = self.run_bash(script)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("custom agents.claude is unchanged", result.stderr)
+        self.assertEqual(path.read_bytes(), original)
+
+    def test_update_policy_preserves_same_account_config_and_isolates_other_accounts(self):
+        self.maintenance_fixture()
+        script = self.updater_policy_script()
+        custom = self.root / "custom config.toml"
+        original = b'projects_base = "/operator projects"\n'
+        custom.write_bytes(original)
+        result = self.run_bash(script, NTM_CONFIG=custom.name)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("ACFS agent policy", custom.read_text())
+        self.assertFalse((self.home / ".config/ntm/config.toml").exists())
+        before = custom.read_bytes()
+        result = self.run_bash(script, CALLER_USER="different-account", NTM_CONFIG=str(custom),
+                               XDG_CONFIG_HOME=str(self.root / "foreign-config"))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(custom.read_bytes(), before)
+        self.assertIn("ACFS agent policy", (self.home / ".config/ntm/config.toml").read_text())
+
+    def test_stack_update_reconciles_ntm_only_after_an_authorized_success(self):
+        script = self.maintenance_functions("scripts/lib/update.sh", "update_stack") + r'''
+update_load_module_selection() { :; }
+update_selection_has_prefix() { [[ "$SELECTED" == true ]]; }
+update_module_is_selected() { [[ "$SELECTED" == true && "$1" == stack.ntm ]]; }
+update_require_security() { :; }
+log_section() { :; }
+log_item() { :; }
+capture_version_before() { :; }
+capture_version_after() { return 1; }
+update_module_skip_reason() { :; }
+update_runtime_primary_bin_dir() { printf '%s/.local/bin\n' "$TARGET_HOME"; }
+update_run_selected_module() { :; }
+update_tool_hold_details() { [[ "$HELD" == true ]]; }
+update_run_verified_installer_or_existing_on_transient() {
+    printf 'installer\n'
+    return "$INSTALL_STATUS"
+}
+run_cmd() { shift; "$@"; }
+update_configure_ntm_policy() { printf 'reconciled\n'; }
+UPDATE_STACK=true
+update_stack
+'''
+        cases = (
+            ({}, ["installer", "reconciled"]),
+            ({"INSTALL_STATUS": "1"}, ["installer"]),
+            ({"SELECTED": "false"}, []),
+            ({"HELD": "true"}, ["installer"]),
+            ({"DRY_RUN": "true"}, ["installer"]),
+            ({"UPDATE_LAST_BACKOFF_DETAILS": "retry later"}, ["installer"]),
+        )
+        for overrides, expected in cases:
+            with self.subTest(overrides=overrides):
+                environment = {"SELECTED": "true", "HELD": "false", "DRY_RUN": "false",
+                               "INSTALL_STATUS": "0", "UPDATE_LAST_BACKOFF_DETAILS": "", **overrides}
+                result = self.run_bash(script, **environment)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout.splitlines(), expected)
+
     def test_managed_defaults_follow_later_mode_changes_and_include_zero_count_providers(self):
         state_path = self.saved_policy("safe")
         self.policy_provider("codex")

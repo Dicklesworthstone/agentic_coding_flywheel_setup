@@ -11762,6 +11762,78 @@ acfs_merge_existing_json_config_as_target() {
     return 0
 }
 
+# Reconcile ordinary NTM launches against the accepted checkpoint. Targeted
+# installs can omit the finalize phase or add a provider to an installation
+# that already selected NTM, so consult cumulative saved scope here.
+acfs_configure_ntm_policy() (
+    [[ "${DRY_RUN:-false}" != true ]] || return 0
+    if type -t state_load_module_selection >/dev/null; then
+        local -a identity_args=()
+        [[ "$ACFS_STATE_FILE" != "$TARGET_HOME/.acfs/state.json" ]] \
+            || identity_args+=(allow-legacy-identity)
+        state_load_module_selection "$ACFS_STATE_FILE" "$TARGET_HOME" "$TARGET_USER" \
+            "${identity_args[@]}" || return 1
+        state_module_is_selected stack.ntm || return 0
+    elif ! acfs_legacy_module_selected stack.ntm; then
+        return 0
+    fi
+
+    # A fresh --only stack.ntm plan has no phase-10 modules. Deploy only the
+    # verified files its persistent launch binding needs, even when resumable
+    # finalization was skipped. Do not depend on a temporary source checkout.
+    local asset=""
+    local -a policy_assets=(scripts/lib/ntm_policy.py scripts/lib/state.sh scripts/generated/manifest_index.sh)
+    log_detail "Reconciling NTM launch policy"
+    for asset in "${policy_assets[@]}"; do
+        install_asset "$asset" "$ACFS_HOME/$asset" || return 1
+    done
+    $SUDO chown "$TARGET_USER:$TARGET_USER" "$ACFS_HOME/scripts" "$ACFS_HOME/scripts/lib" \
+        "$ACFS_HOME/scripts/generated" "$ACFS_HOME/scripts/lib/ntm_policy.py" \
+        "$ACFS_HOME/scripts/lib/state.sh" "$ACFS_HOME/scripts/generated/manifest_index.sh" \
+        "$ACFS_STATE_FILE" || return 1
+
+    local helper="$ACFS_HOME/scripts/lib/ntm_policy.py"
+    local current_user="" env_bin="" python="" candidate="" name="" value=""
+    local -a env_args=(-u NTM_CONFIG -u XDG_CONFIG_HOME)
+    [[ -f "$helper" ]] || { log_error "NTM launch policy is missing: $helper"; return 1; }
+    env_bin="$(acfs_early_system_binary_path env)" || return 1
+    current_user="$(acfs_early_resolve_current_user)" || return 1
+    if [[ "$current_user" == "$TARGET_USER" ]]; then
+        # run_as_target changes cwd. Keep the operator's selected config in
+        # the original directory, including NTM's documented ~/ expansion.
+        for name in NTM_CONFIG XDG_CONFIG_HOME; do
+            value="${!name:-}"
+            [[ -n "$value" ]] || continue
+            if [[ "$name" == NTM_CONFIG ]]; then
+                case "$value" in
+                    '~') value="$TARGET_HOME" ;;
+                    \~/*) value="$TARGET_HOME/${value#\~/}" ;;
+                esac
+            fi
+            [[ "$value" == /* ]] || value="$(builtin pwd -P)/$value"
+            env_args+=("$name=$value")
+        done
+    else
+        env_args+=(-u XDG_CACHE_HOME -u XDG_DATA_HOME -u XDG_STATE_HOME -u XDG_RUNTIME_DIR
+            "XDG_CONFIG_HOME=$TARGET_HOME/.config" "XDG_CACHE_HOME=$TARGET_HOME/.cache"
+            "XDG_DATA_HOME=$TARGET_HOME/.local/share" "XDG_STATE_HOME=$TARGET_HOME/.local/state")
+    fi
+    for candidate in /usr/bin/python3 /usr/local/bin/python3 /opt/homebrew/bin/python3; do
+        [[ -x "$candidate" ]] || continue
+        if run_as_target "$env_bin" "${env_args[@]}" "$candidate" -I "$helper" parser >/dev/null 2>&1; then
+            python="$candidate"
+            break
+        fi
+    done
+    if [[ -z "$python" ]]; then
+        log_error "NTM launch policy requires Python with TOML support; repair the ACFS runtime and retry"
+        return 1
+    fi
+    run_as_target "$env_bin" "${env_args[@]}" "$python" -I "$helper" configure \
+        --project "$TARGET_HOME" --state-file "$ACFS_STATE_FILE" \
+        --target-home "$TARGET_HOME" --target-user "$TARGET_USER" --discover-binaries
+)
+
 finalize() {
     set_phase "finalize" "Final Wiring"
     log_step "9/9" "Finalizing installation..."
@@ -13647,6 +13719,15 @@ main() {
         _run_phase_with_report "cloud_db" "7/9 Cloud & DB" install_cloud_db || true
         _run_phase_with_report "stack" "8/9 Stack" install_stack_phase || true
         _run_phase_with_report "finalize" "9/9 Finalize" finalize || true
+
+        # Run after resumable phases, including narrow plans that deliberately
+        # skip finalize. A policy failure must prevent a completion receipt;
+        # the next run retries this owned operation without clearing unrelated
+        # phase failures or leaving an unselected finalize phase failed.
+        if ! acfs_configure_ntm_policy; then
+            log_error "NTM launch policy could not be reconciled; resolve the reported error and retry"
+            ACFS_PHASE_FAILURES+=("NTM launch policy")
+        fi
 
         # Also check targeted installs, and detect a component that became
         # unavailable after its own phase completed.
