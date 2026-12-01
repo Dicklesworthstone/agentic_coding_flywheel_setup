@@ -40,7 +40,7 @@ class MainUpgradeOrderTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.source = definitions(MAIN.read_text(), ['main'], [
-            'acfs_record_continue_outcome',
+            'acfs_record_continue_outcome', 'acfs_legacy_module_selected',
             'acfs_validate_ubuntu_target', 'acfs_ubuntu_upgrade_requested',
             'acfs_guard_ubuntu_install_checkpoint', 'acfs_load_installation_selection',
             'acfs_checkpoint_jq_ready', 'acfs_install_checkpoint_jq', 'acfs_print_checkpoint_jq_recovery',
@@ -380,7 +380,38 @@ acfs_record_continue_outcome() { trace "outcome:$1"; }
                           'confirm_or_exit() { trace confirm_declined; exit 0; }')
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertIn('confirm_declined', events)
-                self.assertNotIn('mut:base', events)
+                for event in ('mut:needrestart', 'mut:gum', 'mut:base'):
+                    self.assertNotIn(event, events)
+
+    def test_package_setup_requires_approved_checkpoint(self):
+        scenarios = {
+            'failed preflight': 'run_preflight_checks() { return 1; }',
+            'aborted resume': 'confirm_resume() { return 2; }',
+            'failed scope write': 'confirm_resume() { return 0; }\n'
+                                  'state_record_module_selection() { return 1; }',
+        }
+        for scenario, failure in scenarios.items():
+            with self.subTest(scenario=scenario):
+                result, events, _ = self.run_main(extra=failure)
+                self.assertEqual(result.returncode, 0 if scenario == 'aborted resume' else 1,
+                                 result.stderr)
+                for event in ('mut:needrestart', 'mut:gum', 'mut:base'):
+                    self.assertNotIn(event, events)
+
+    def test_early_gum_install_respects_resolved_cli_selection(self):
+        selection = [
+            'builtin source ' + shlex.quote(str(ROOT / 'scripts/lib/install_helpers.sh')),
+            'builtin source ' + shlex.quote(str(ROOT / 'scripts/generated/manifest_index.sh')),
+            'confirm_resume() { return 0; }',
+            'ensure_base_deps() { trace mut:base; exit 0; }',
+        ]
+        for module in ('base.filesystem', 'cli.modern'):
+            with self.subTest(module=module):
+                result, events, _ = self.run_main(extra='\n'.join([
+                    *selection, f'ONLY_MODULES=({module})']))
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn('mut:base', events)
+                self.assertEqual('mut:gum' in events, module == 'cli.modern')
 
     def test_explicit_platform_mismatch_stops_before_install_mutations(self):
         # Use the real manifest and selection resolver: SRPS is Ubuntu-only.
@@ -412,7 +443,9 @@ acfs_record_continue_outcome() { trace "outcome:$1"; }
                           'ensure_base_deps() { trace mut:base; exit 0; }')
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertIn('mut:base', events)
-                self.assertLess(events.index(gate), events.index('mut:base'), events)
+                self.assertLess(events.index(gate), events.index('mut:needrestart'), events)
+                self.assertLess(events.index('mut:needrestart'), events.index('mut:gum'), events)
+                self.assertLess(events.index('mut:gum'), events.index('mut:base'), events)
 
     def test_failed_upgrade_never_reaches_package_helpers(self):
         for code in ('1', '2', '17'):

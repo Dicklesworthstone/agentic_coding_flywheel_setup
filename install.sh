@@ -13415,9 +13415,6 @@ main() {
         fi
     fi
 
-    # Optional presentation tooling must never precede Ubuntu recovery checks.
-    install_gum_early
-
     # Fetch commit SHA for version display
     fetch_commit_sha
 
@@ -13464,7 +13461,6 @@ main() {
         fi
     fi
 
-    disable_needrestart_apt_hook  # Prevent apt hangs on Ubuntu 22.04+ (issue #70)
     acfs_log_init   # Start capturing stderr to log file (uses ACFS_HOME/logs)
 
     # ============================================================
@@ -13538,6 +13534,12 @@ main() {
     # and after the user's go-ahead: on Arch the first package install is a
     # full `pacman -Syu`, which must not upgrade the whole system before an
     # interactive user has answered the confirmation prompt.
+    # Both helpers can change machine-wide APT policy. Keep even optional
+    # presentation setup behind preflight, consent and checkpoint persistence.
+    disable_needrestart_apt_hook  # Prevent interactive apt hooks on Ubuntu (#70)
+    if acfs_legacy_module_selected "cli.modern"; then
+        install_gum_early
+    fi
     ensure_base_deps
 
     # Base dependencies run before the resumable phase loop because state and
