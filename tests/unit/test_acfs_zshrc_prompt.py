@@ -228,7 +228,8 @@ class AgentAliasModeTests(unittest.TestCase):
     """Execute the real aliases against inert provider binaries in real Zsh."""
 
     def invoke(self, state=None, *, custom=False, commands=None, env=None, jq=True,
-               status=0):
+               status=0, system_state=None, runtime=False, runtime_state=None,
+               state_helper=True):
         if ZSH is None:
             raise RuntimeError("zsh is required for agent alias regressions")
         root = Path(tempfile.mkdtemp(prefix="acfs-alias-mode-"))
@@ -242,11 +243,23 @@ class AgentAliasModeTests(unittest.TestCase):
             if executable:
                 (bin_dir / name).symlink_to(executable)
         checkpoint = home / ("custom checkpoint.json" if custom else ".acfs/state.json")
-        if state is not None:
-            if isinstance(state, dict):
-                state = {"target_home": str(home),
-                         "target_user": pwd.getpwuid(os.geteuid()).pw_name, **state}
-            checkpoint.write_text(state if isinstance(state, str) else json.dumps(state))
+        runtime_home = root / "standalone runtime" if runtime else home / ".acfs"
+        runtime_home.mkdir(exist_ok=True)
+        system_checkpoint = root / "system state.json"
+        def write_state(path, value):
+            if value is not None:
+                if isinstance(value, dict):
+                    value = {"target_home": str(home),
+                             "target_user": pwd.getpwuid(os.geteuid()).pw_name, **value}
+                path.write_text(value if isinstance(value, str) else json.dumps(value))
+        write_state(checkpoint, state)
+        write_state(system_checkpoint, system_state)
+        if runtime:
+            write_state(runtime_home / "state.json", runtime_state)
+        if state_helper:
+            library = runtime_home / "scripts/lib/state.sh"
+            library.parent.mkdir(parents=True)
+            shutil.copy2(ROOT / "scripts/lib/state.sh", library)
         for provider in ("claude", "codex"):
             executable = home / ".local/bin" / provider
             executable.write_text('''#!/usr/bin/python3
@@ -259,7 +272,10 @@ raise SystemExit(int(os.environ.get("ACFS_AGENT_EXIT", "0")))
         command_file = root / "commands.zsh"
         command_file.write_text(commands or "cc 'Review the change.'\ncod 'Review the change.'\n")
         settings = {"HOME": str(home), "PATH": str(bin_dir), "TERM": "dumb",
-                    "LC_ALL": "C", "MODE": "vibe", "ACFS_MODE": "vibe"}
+                    "LC_ALL": "C", "MODE": "vibe", "ACFS_MODE": "vibe",
+                    "ACFS_SYSTEM_STATE_FILE": str(system_checkpoint)}
+        if runtime:
+            settings["ACFS_HOME"] = str(runtime_home)
         if custom:
             settings["ACFS_STATE_FILE"] = str(checkpoint)
         settings.update(env or {})
@@ -299,6 +315,61 @@ raise SystemExit(int(os.environ.get("ACFS_AGENT_EXIT", "0")))
         commands += "cc second\ncod second\n"
         records, _ = self.invoke({"mode": "vibe"}, commands=commands)
         self.assert_modes(records, ["vibe", "vibe", "safe", "safe"])
+
+    def test_system_only_checkpoint_controls_both_aliases(self):
+        for mode in ("safe", "vibe"):
+            with self.subTest(mode=mode):
+                records, _ = self.invoke(system_state={"mode": mode})
+                self.assert_modes(records, [mode, mode])
+
+    def test_account_checkpoint_precedes_runtime_and_system_policy(self):
+        records, _ = self.invoke({"mode": "safe"}, runtime=True,
+                                 runtime_state={"mode": "vibe"},
+                                 system_state={"mode": "vibe"})
+        self.assert_modes(records, ["safe", "safe"])
+
+    def test_standalone_runtime_policy_precedes_system_checkpoint(self):
+        records, _ = self.invoke(runtime=True, runtime_state={"mode": "safe"},
+                                 system_state={"mode": "vibe"})
+        self.assert_modes(records, ["safe", "safe"])
+
+    def test_missing_runtime_checkpoint_still_uses_system_policy(self):
+        records, _ = self.invoke(runtime=True, system_state={"mode": "vibe"})
+        self.assert_modes(records, ["vibe", "vibe"])
+
+    def test_custom_checkpoint_explicitly_overrides_other_policy(self):
+        records, _ = self.invoke({"mode": "safe"}, custom=True,
+                                 system_state={"mode": "vibe"})
+        self.assert_modes(records, ["safe", "safe"])
+
+    def test_invalid_system_policy_does_not_become_legacy_vibe(self):
+        for state in ("{", [], {}, {"mode": "unknown"},
+                      {"mode": "vibe", "target_home": "/someone/else"},
+                      {"mode": "vibe", "target_user": "someone_else"},
+                      '{"mode":"vibe"}'):
+            with self.subTest(state=state):
+                records, stderr = self.invoke(system_state=state)
+                self.assert_modes(records, ["safe", "safe"])
+                self.assertIn("safe agent permissions", stderr)
+
+    def test_present_invalid_account_policy_blocks_system_fallback(self):
+        records, stderr = self.invoke("{", system_state={"mode": "vibe"})
+        self.assert_modes(records, ["safe", "safe"])
+        self.assertIn("safe agent permissions", stderr)
+
+    def test_existing_shell_observes_system_policy_changes(self):
+        commands = "cc first\ncod first\n"
+        commands += "jq '.mode = \"safe\"' \"$ACFS_SYSTEM_STATE_FILE\" > \"$HOME/updated.json\"\n"
+        commands += "mv \"$HOME/updated.json\" \"$ACFS_SYSTEM_STATE_FILE\"\n"
+        commands += "cc second\ncod second\n"
+        records, _ = self.invoke(system_state={"mode": "vibe"}, commands=commands)
+        self.assert_modes(records, ["vibe", "vibe", "safe", "safe"])
+
+    def test_missing_selector_cannot_enable_bypass(self):
+        records, stderr = self.invoke(state_helper=False,
+                                     system_state={"mode": "vibe"})
+        self.assert_modes(records, ["safe", "safe"])
+        self.assertIn("safe agent permissions", stderr)
 
     def test_invalid_present_state_keeps_confirmations(self):
         for state in ("{", [], {}, {"mode": "unknown"},

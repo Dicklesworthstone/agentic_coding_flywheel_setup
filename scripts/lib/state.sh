@@ -468,6 +468,35 @@ state_resolve_target_home() {
     printf '%s\n' "$resolved_home"
 }
 
+# Resolve existing policy for a launch. The installer's state_get_file chooses
+# a write destination and cannot determine whether a system-only policy exists.
+state_get_launch_file() {
+    local target_home="${1%/}" explicit="${2:-}"
+    local canonical="$target_home/.acfs/state.json" runtime="${ACFS_HOME:-$target_home/.acfs}"
+    local path ancestor
+    runtime="${runtime%/}/state.json"
+    for path in "$explicit" "$canonical" "$runtime" "${ACFS_SYSTEM_STATE_FILE:-/var/lib/acfs/state.json}"; do
+        [[ -n "$path" ]] || continue
+        [[ "$path" == /* && "$path" != / && "$path" != *[[:cntrl:]]* ]] || return 1
+        if [[ -e "$path" || -L "$path" ]]; then
+            # A dangling link, FIFO or malformed file must be rejected by the
+            # reader. Its presence cannot authorize trying another checkpoint.
+            [[ -z "$explicit" || "$path" == "$explicit" ]] || return 1
+            printf '%s\n' "$path"
+            return 0
+        fi
+        # An inaccessible parent is not evidence that a checkpoint is absent.
+        ancestor="${path%/*}"
+        while [[ -n "$ancestor" && ! -e "$ancestor" && ! -L "$ancestor" ]]; do
+            ancestor="${ancestor%/*}"
+        done
+        [[ -d "${ancestor:-/}" && -x "${ancestor:-/}" ]] || return 1
+        [[ "$path" != "$explicit" || "$explicit" == "$canonical" ]] || return 1
+    done
+    [[ "$runtime" == "$canonical" || "$explicit" == "$canonical" ]] || return 1
+    printf '%s\n' "$canonical"
+}
+
 state_get_file() {
     if [[ -n "${ACFS_STATE_FILE:-}" ]]; then
         printf '%s\n' "$ACFS_STATE_FILE"

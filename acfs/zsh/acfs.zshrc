@@ -679,9 +679,23 @@ acfs() {
 # Read on each launch so an existing tmux pane observes a later mode change.
 # An ambient MODE from an older installer must never override saved policy.
 _acfs_agent_installation_mode() {
-  local default_state="$HOME/.acfs/state.json"
-  local state_file="${ACFS_STATE_FILE:-${ACFS_HOME:-$HOME/.acfs}/state.json}"
+  local default_state="${HOME%/}/.acfs/state.json"
+  local acfs_home="${ACFS_HOME:-${HOME%/}/.acfs}"
+  local state_file="${ACFS_STATE_FILE:-}"
+  local state_lib="$acfs_home/scripts/lib/state.sh"
   local install_mode="" current_user=""
+  # Use the same account/runtime/system checkpoint precedence as new projects
+  # and swarm panes. Run the Bash library in an isolated process so it neither
+  # mutates this Zsh session nor loads installer progress hooks or BASH_ENV.
+  if ! state_file="$(/usr/bin/env -i HOME="$HOME" PATH=/usr/sbin:/usr/bin:/sbin:/bin \
+      ACFS_HOME="$acfs_home" ACFS_SYSTEM_STATE_FILE="${ACFS_SYSTEM_STATE_FILE:-/var/lib/acfs/state.json}" \
+      /bin/bash --noprofile --norc -p -c \
+      'source "$1" --selection-only >/dev/null && state_get_launch_file "$2" "$3"' \
+      acfs-agent-policy "$state_lib" "$HOME" "$state_file" 2>/dev/null)"; then
+    printf 'ACFS: cannot resolve the installation checkpoint; using safe agent permissions.\n' >&2
+    printf 'safe\n'
+    return 0
+  fi
   if [[ "$state_file" == "$default_state" && ! -e "$state_file" && ! -L "$state_file" ]]; then
     printf 'vibe\n'  # Legacy installations predate the checkpoint.
     return 0
