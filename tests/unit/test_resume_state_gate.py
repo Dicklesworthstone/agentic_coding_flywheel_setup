@@ -534,6 +534,7 @@ class ResumeSourceDeploymentTests(unittest.TestCase):
     # Reuse fixture helpers without inheriting (and rerunning) their tests.
     setUp = ResumeCheckpointGateTests.setUp
     fixture = ResumeCheckpointGateTests.fixture
+    run_terminal = ResumeCheckpointGateTests.run_terminal
 
     @classmethod
     def setUpClass(cls):
@@ -637,6 +638,133 @@ fi
                 if expected == 6:
                     (folder / "state.json").chmod(0o600)
                     self.assertEqual((folder / "state.json").read_bytes(), checkpoint_bytes())
+
+    def test_failed_legacy_migration_blocks_resume_and_preserves_checkpoint(self):
+        for interactive in (False, True):
+            for failure in ("write", "conversion"):
+                with self.subTest(interactive=interactive, failure=failure):
+                    state = {**json.loads(checkpoint_bytes()), "schema_version": 1,
+                             "completed_phases": [1, 5] if failure == "write" else "invalid"}
+                    original = (json.dumps(state, indent=2) + "\n").encode()
+                    folder = self.fixture("legacy-migration-failure", content=original)
+                    script = "\n".join([
+                        "set -euo pipefail",
+                        f"source {shlex.quote(str(STATE))}",
+                        f"ACFS_HOME={shlex.quote(str(folder))}",
+                        'ACFS_STATE_FILE="$ACFS_HOME/state.json"',
+                        "ACFS_STATE_LOCK_TIMEOUT=1",
+                        f"YES_MODE={'false' if interactive else 'true'}",
+                        WRITE_FAILURE if failure == "write" else "",
+                        "status=0",
+                        # main invokes this in a conditional, so errexit
+                        # cannot substitute for propagating migration failure.
+                        "state_ensure_valid || status=$?",
+                        '[[ "$status" != 0 ]] || exit 91',
+                        '[[ "${_ACFS_STATE_LOCKED:-false}" == false ]]',
+                        '[[ -f "$ACFS_STATE_FILE" ]]',
+                        '! compgen -G "$ACFS_STATE_FILE.backup.*"',
+                    ])
+                    if interactive:
+                        status, output = self.run_terminal(
+                            folder, script, b"Migrate existing state? [Y/n] ", "y", None)
+                    else:
+                        result = subprocess.run(
+                            ["/bin/bash", "-p", "-c", script], text=True,
+                            capture_output=True, env=clean_environment(folder),
+                            start_new_session=True, timeout=8)
+                        status, output = result.returncode, result.stdout + result.stderr
+                    (folder / "migration-output.log").write_text(output)
+                    self.assertEqual(status, 0, output)
+                    self.assertEqual((folder / "state.json").read_bytes(), original)
+
+    def test_legacy_migration_success_preserves_installation_intent(self):
+        for explicit_schema in (False, True):
+            with self.subTest(explicit_schema=explicit_schema):
+                state = {**json.loads(checkpoint_bytes()), "schema_version": 1,
+                         "completed_phases": [1, 5, 9],
+                         "module_selection": {"schema_version": 1,
+                                              "selected_modules": ["agents.codex", "lang.uv"],
+                                              "requested_modules": ["agents.codex"]}}
+                if not explicit_schema:
+                    del state["schema_version"]
+                folder = self.fixture("legacy-migration-success", content=json.dumps(state).encode())
+                result = self.run_steps(folder, r'''
+YES_MODE=true
+state_ensure_valid
+state_validate
+state_load_module_selection "$ACFS_STATE_FILE"
+[[ "$ACFS_STATE_INSTALL_MODE" == safe ]]
+[[ "${_ACFS_STATE_LOCKED:-false}" == false ]]
+''')
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                migrated = json.loads((folder / "state.json").read_text())
+                self.assertEqual(migrated["schema_version"], 2)
+                self.assertEqual(migrated["completed_phases"], ["user_setup", "languages", "finalize"])
+                self.assertEqual(migrated["module_selection"], state["module_selection"])
+                self.assertEqual(migrated["sentinel"], state["sentinel"])
+
+    def test_legacy_migration_reads_the_checkpoint_after_acquiring_the_writer_lock(self):
+        original = {**json.loads(checkpoint_bytes()), "schema_version": 1,
+                    "completed_phases": [1, 5]}
+        folder = self.fixture("legacy-migration-contention", content=json.dumps(original).encode())
+        script = "\n".join([
+            "set -euo pipefail",
+            f"source {shlex.quote(str(STATE))}",
+            f"ACFS_HOME={shlex.quote(str(folder))}",
+            'ACFS_STATE_FILE="$ACFS_HOME/state.json"',
+            "ACFS_STATE_LOCK_TIMEOUT=5",
+            # The real flock still blocks. Its observation point guarantees
+            # the competing writer commits while migration is waiting.
+            r'''flock() {
+    if [[ "${1:-}" == -w ]]; then : > "$ACFS_HOME/lock-requested"; fi
+    command flock "$@"
+}''',
+            "state_migrate_v1_to_v2",
+            '[[ "${_ACFS_STATE_LOCKED:-false}" == false ]]',
+        ])
+        concurrent = {**original, "completed_phases": [1, 5, 9],
+                      "sentinel": "progress saved while migration waited",
+                      "module_selection": {"schema_version": 1,
+                                           "selected_modules": ["agents.codex", "lang.uv"]}}
+        with (folder / "state.json.lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            process = subprocess.Popen(
+                ["/bin/bash", "-p", "-c", script], text=True, stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE, env=clean_environment(folder), start_new_session=True)
+            try:
+                deadline = time.monotonic() + 3
+                while not (folder / "lock-requested").exists() and time.monotonic() < deadline:
+                    if process.poll() is not None:
+                        break
+                    time.sleep(0.01)
+                self.assertTrue((folder / "lock-requested").exists(), "migration did not request its lock")
+                (folder / "state.json").write_text(json.dumps(concurrent))
+                fcntl.flock(lock, fcntl.LOCK_UN)
+                stdout, stderr = process.communicate(timeout=5)
+            finally:
+                if process.poll() is None:
+                    os.killpg(process.pid, signal.SIGKILL)
+                    process.communicate(timeout=3)
+        (folder / "migration-output.log").write_text(stdout + stderr)
+        self.assertEqual(process.returncode, 0, stdout + stderr)
+        migrated = json.loads((folder / "state.json").read_text())
+        self.assertEqual(migrated["schema_version"], 2)
+        self.assertEqual(migrated["completed_phases"], ["user_setup", "languages", "finalize"])
+        self.assertEqual(migrated["sentinel"], concurrent["sentinel"])
+        self.assertEqual(migrated["module_selection"], concurrent["module_selection"])
+
+    def test_legacy_migration_refuses_to_downgrade_a_replaced_checkpoint(self):
+        for schema in (2, 3, 4):
+            with self.subTest(schema=schema):
+                state = {**json.loads(checkpoint_bytes()), "schema_version": schema}
+                original = (json.dumps(state, indent=2) + "\n").encode()
+                folder = self.fixture("legacy-migration-replaced", content=original)
+                result = self.run_steps(folder, r'''
+if state_migrate_v1_to_v2; then exit 92; fi
+[[ "${_ACFS_STATE_LOCKED:-false}" == false ]]
+''')
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual((folder / "state.json").read_bytes(), original)
 
     def test_parserless_first_checkpoint_round_trips_target_paths_and_resumes(self):
         folder = self.fixture("parserless-init")
@@ -1882,7 +2010,10 @@ _ACFS_SIGNAL_RECEIVED=TERM
         installer = (ROOT / "install.sh").read_text()
         terminal = _main_fixture.definitions(installer, [
             "acfs_install_run_has_failures", "acfs_install_terminal_exit_status",
-            "acfs_report_success_if_clean", "acfs_legacy_module_selected"]) + r'''
+            "acfs_report_success_if_clean", "acfs_legacy_module_selected",
+            # These post-phase calls run even when finalize is omitted. Use
+            # their actual saved-scope gates, not unconditional success stubs.
+            "acfs_install_agy_policy_runtime", "acfs_configure_ntm_policy"]) + r'''
 ACFS_PHASE_FAILURES=() ACFS_MODULE_FAILURES=() ACFS_OPTIONAL_MODULE_SKIPS=()
 SUDO=""
 acfs_verify_phase() { :; }

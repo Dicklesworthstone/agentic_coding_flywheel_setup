@@ -1127,7 +1127,7 @@ _state_bootstrap_json_string() {
     for ((i=0; i<${#value}; i++)); do
         char="${value:i:1}"
         case "$char" in
-            '"'|'\') result+="\\$char" ;;
+            '"'|\\) result+="\\$char" ;;
             [[:cntrl:]]) printf -v escaped '\\u%04x' "'$char"; result+="$escaped" ;;
             *) result+="$char" ;;
         esac
@@ -3709,7 +3709,7 @@ state_handle_invalid() {
                 if [[ "${YES_MODE:-false}" == "true" ]]; then
                     echo "Non-interactive mode: migrating to v2"
                     state_migrate_v1_to_v2
-                    return 0
+                    return $?
                 fi
 
                 local response=""
@@ -3727,7 +3727,7 @@ state_handle_invalid() {
                         return 1
                     fi
                 else
-                    state_migrate_v1_to_v2
+                    state_migrate_v1_to_v2 || return 1
                 fi
             else
                 echo "Error: jq is required for state migration" >&2
@@ -3899,15 +3899,14 @@ state_check_version() {
 # Usage: state_migrate_v1_to_v2
 # Returns: 0 on success
 state_migrate_v1_to_v2() {
-    local state
-    if ! state=$(state_load); then
-        return 1
-    fi
-
-    if command -v jq &>/dev/null; then
-        # Convert numeric array to string array
-        local new_state
-        if ! new_state=$(echo "$state" | jq '
+    # The prompt can outlive another checkpoint writer. Read, convert and
+    # publish under the same lock so migration cannot replace newer progress
+    # with its earlier snapshot. A checkpoint that has already moved to another
+    # schema must be revalidated instead of being downgraded by a stale prompt.
+    _state_update_with_jq '
+            if has("schema_version") and .schema_version != 1 then
+                error("checkpoint schema changed before legacy migration; retry")
+            else . end |
             .schema_version = 2 |
             .completed_phases = (
                 .completed_phases // [] |
@@ -3933,15 +3932,7 @@ state_migrate_v1_to_v2() {
             .skipped_tools = [] |
             .skipped_phases = [] |
             .phase_durations = {}
-        '); then
-            return 1
-        fi
-
-        state_save "$new_state"
-    else
-        echo "Error: jq is required for state migration" >&2
-        return 1
-    fi
+        '
 }
 
 # ============================================================

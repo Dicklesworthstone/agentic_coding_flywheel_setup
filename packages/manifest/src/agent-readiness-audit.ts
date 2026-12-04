@@ -951,7 +951,12 @@ function parseJsonProbe(
         exists: true,
       };
     }
-    const validationError = candidate.validateJson?.(parsed);
+    // Every provider auth/config document inspected here is an object. JSON
+    // syntax alone also accepts null, arrays and scalars, which cannot carry
+    // the settings or credentials the corresponding CLI expects.
+    const validationError = !isJsonObject(parsed)
+      ? "root must be a JSON object"
+      : candidate.validateJson?.(parsed);
     if (validationError) {
       return {
         status: "fail",
@@ -1263,7 +1268,10 @@ function listProfiles(
     }
     if (read.kind === "ok") {
       try {
-        JSON.parse(read.content ?? "");
+        const metadata: unknown = JSON.parse(read.content ?? "");
+        if (!isJsonObject(metadata)) {
+          failures.push(`${profileName}: metadata root must be a JSON object`);
+        }
       } catch {
         // Profile metadata can contain credentials too. JSON parser messages
         // may quote its contents, just as they do for direct auth files.

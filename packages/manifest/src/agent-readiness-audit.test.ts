@@ -903,6 +903,55 @@ describe("agent readiness audit", () => {
     expect(codex?.auth?.detail).toContain("malformed JSON");
   });
 
+  for (const [name, relativePath, toolId, component] of [
+    ["Claude OAuth", ".claude/.credentials.json", "claude", "auth"],
+    ["Claude settings", ".claude/settings.json", "claude", "config"],
+    ["Claude session", ".claude.json", "claude", "config"],
+    ["Codex auth", ".codex/auth.json", "codex", "auth"],
+    ["CAAM isolated profile", ".local/share/caam/profiles/claude/work/profile.json", "caam", "profiles"],
+    ["CAAM vault profile", ".local/share/caam/vault/claude/work/meta.json", "caam", "profiles"],
+  ] as const) {
+    test(`${name} rejects non-object JSON without exposing or changing its contents`, () => {
+      for (const value of [null, [], 42, true, REDACTION_SAMPLE]) {
+        const entries = baseEntries();
+        entries[`${HOME}/${relativePath}`] = jsonFile(value);
+        const report = reportFor(entries);
+        const tool = report.tools.find((item) => item.id === toolId);
+        const probe = component === "profiles" ? tool?.caam?.profiles : tool?.[component];
+        expect(report.ok).toBe(false);
+        expect(probe?.status).toBe("fail");
+        expect(probe?.detail).toContain("JSON object");
+        expect(JSON.stringify(report)).not.toContain(REDACTION_SAMPLE);
+      }
+
+      // Exercise the real CLI and filesystem too, including output redaction
+      // and byte preservation. The type matrix above does not need a process
+      // per value to establish the same document contract.
+      const fixture = createCliFixture();
+      const path = join(fixture.home, relativePath);
+      const contents = JSON.stringify(fixture.secret);
+      writeRealFile(path, contents);
+      const result = runAuditCli(fixture, ["--json", "--no-version"], {}, 3000);
+      expect(result.error).toBeUndefined();
+      expect(result.status).toBe(1);
+      const report = parseCliJsonReport(result.stdout);
+      const tool = report.tools.find((item) => item.id === toolId);
+      const probe = component === "profiles" ? tool?.caam?.profiles : tool?.[component];
+      expect(report.ok).toBe(false);
+      expect(probe?.status).toBe("fail");
+      expect(probe?.detail).toContain("JSON object");
+      expect(result.stdout + result.stderr).not.toContain(fixture.secret);
+      expect(readFileSync(path, "utf8")).toBe(contents);
+      // Empty objects remain valid for an audit of local document structure;
+      // this does not attest to live credentials or a complete provider schema.
+      writeRealFile(path, "{}\n");
+      const valid = runAuditCli(fixture, ["--json", "--no-version"], {}, 3000);
+      expect(valid.status).toBe(0);
+      expect(parseCliJsonReport(valid.stdout).ok).toBe(true);
+      expect(readFileSync(path, "utf8")).toBe("{}\n");
+    }, 15000);
+  }
+
   test("fails Antigravity config when policy settings are not pinned", () => {
     const entries = baseEntries();
     entries[`${HOME}/.gemini/antigravity-cli/settings.json`] = jsonFile(

@@ -25,10 +25,12 @@ POLICY = Path(os.environ.get('ACFS_UPGRADE_POLICY_TEST_SOURCE', ROOT / 'scripts/
 
 
 def definition(text, name):
-    found = re.search(r'^' + re.escape(name) + r'\(\) \{\n.*?^\}', text, re.M | re.S)
-    if not found:
-        raise ValueError('Missing actual installer function: ' + name)
-    return found[0]
+    for opening, closing in (('{', '}'), ('(', ')')):
+        found = re.search(r'^' + re.escape(name) + r'\(\) ' + re.escape(opening) +
+                          r'\n.*?^' + re.escape(closing), text, re.M | re.S)
+        if found:
+            return found[0]
+    raise ValueError('Missing actual installer function: ' + name)
 
 
 def definitions(text, required, optional=()):
