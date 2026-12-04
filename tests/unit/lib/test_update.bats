@@ -1504,6 +1504,85 @@ EOF
     [[ "$script" != *'shasum -a 256 "$tmp_tgz"'* ]]
 }
 
+setup_jfp_stack_selection() {
+    local module="${1:-stack.jeffreysprompts}"
+    source_lib "state"
+    mkdir -p "$HOME/.acfs" "$HOME/.local/bin"
+    jq -n --arg module "$module" '
+        {mode:"safe",module_selection:{schema_version:1,selected_modules:[$module]}}
+    ' > "$HOME/.acfs/state.json"
+    state_load_module_selection "$HOME/.acfs/state.json"
+    state_validate_module_selection_catalog_file "$PROJECT_ROOT/scripts/generated/manifest_index.sh"
+    UPDATE_MODULE_SELECTION_READY=true
+    UPDATE_DISTRO_FAMILY=ubuntu
+    UPDATE_STACK=true
+    UPDATE_LOG_FILE="$HOME/update.log"
+    QUIET=true VERBOSE=false DRY_RUN=false FORCE_MODE=false
+    ABORT_ON_FAILURE=false
+    update_target_user() { id -un; }
+    update_target_home() { printf '%s\n' "$HOME"; }
+    # This dispatcher fixture substitutes the verified download/install
+    # boundary; selection, holds, binary lookup and run_cmd remain real.
+    update_require_security() { return 0; }
+    update_run_verified_installer() { printf '%s\n' "$*" >> "$HOME/installer-calls"; }
+}
+
+@test "update_stack JFP: selected missing tool is repaired by force without adding other tools" {
+    setup_jfp_stack_selection
+    FORCE_MODE=true
+    run update_stack
+    assert_success
+    [[ -f "$HOME/installer-calls" ]]
+    [[ "$(cat "$HOME/installer-calls")" == jfp ]]
+}
+
+@test "update_stack JFP: ordinary missing tool reports how to repair it" {
+    setup_jfp_stack_selection
+    run update_stack
+    assert_success
+    [[ ! -e "$HOME/installer-calls" ]]
+    grep -F 'JeffreysPrompts' "$UPDATE_LOG_FILE"
+    grep -F 'not installed (use --force to install)' "$UPDATE_LOG_FILE"
+}
+
+@test "update_stack JFP: existing selected tool keeps its ordinary update path" {
+    setup_jfp_stack_selection
+    printf '#!/bin/bash\nexit 0\n' > "$HOME/.local/bin/jfp"
+    chmod +x "$HOME/.local/bin/jfp"
+    run update_stack
+    assert_success
+    [[ "$(cat "$HOME/installer-calls")" == jfp ]]
+}
+
+@test "update_stack JFP: force preserves omission even when the binary exists" {
+    setup_jfp_stack_selection stack.beads_rust
+    FORCE_MODE=true
+    printf '#!/bin/bash\nexit 0\n' > "$HOME/.local/bin/jfp"
+    chmod +x "$HOME/.local/bin/jfp"
+    run update_stack
+    assert_success
+    [[ "$(cat "$HOME/installer-calls")" == br ]]
+}
+
+@test "update_stack JFP: force honors a hold before repairing a missing tool" {
+    setup_jfp_stack_selection
+    write_active_hold jfp
+    FORCE_MODE=true
+    update_stack
+    [[ ! -e "$HOME/installer-calls" ]]
+    [[ "$HELD_COUNT" == 1 ]]
+    grep -F 'henry' "$UPDATE_LOG_FILE"
+}
+
+@test "update_stack JFP: forced preview reports the selected repair without executing it" {
+    setup_jfp_stack_selection
+    FORCE_MODE=true DRY_RUN=true
+    run update_stack
+    assert_success
+    [[ ! -e "$HOME/installer-calls" ]]
+    grep -F 'dry-run: update_run_verified_installer jfp' "$UPDATE_LOG_FILE"
+}
+
 @test "update_stack continues after Meta Skill retry exhaustion" {
     update_ensure_minisign() { return 0; }  # the minisign gate (#375) has its own tests
     QUIET=true

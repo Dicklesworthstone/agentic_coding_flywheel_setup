@@ -11945,10 +11945,17 @@ update_stack() {
     # xf (X Archive Search) - always install/update
     update_run_selected_module utils.xf run_cmd "xf" update_run_verified_installer xf --easy-mode
 
-    # JeffreysPrompts (jfp) - only update if already installed
-    # Note: JFP requires a paid subscription to jeffreysprompts.com
-    if update_module_is_selected stack.jeffreysprompts && update_binary_exists jfp; then
+    # Preserve the selected installation's repair policy: an interrupted first
+    # install can leave JFP absent, and --force must be able to restore it.
+    # A hold protects missing tools too and takes precedence over --force.
+    if ! update_module_is_selected stack.jeffreysprompts; then
+        log_item "skip" "JeffreysPrompts" "$(update_module_skip_reason stack.jeffreysprompts)"
+    elif update_skip_held_tool jfp "JeffreysPrompts"; then
+        :
+    elif update_binary_exists jfp || [[ "$FORCE_MODE" == "true" ]]; then
         run_cmd "JeffreysPrompts" update_run_verified_installer jfp
+    else
+        log_item "skip" "JeffreysPrompts" "not installed (use --force to install)"
     fi
 
     # UBS - always install/update (installer is idempotent). --skip-hooks: the
