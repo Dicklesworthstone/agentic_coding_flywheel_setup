@@ -2580,77 +2580,58 @@ export function generateDoctorChecks(manifest: Manifest): string {
   }
   lines.push(")");
   lines.push("");
-  lines.push("# Execute a manifest check in the requested context without prompting.");
-  lines.push("run_manifest_check_command() {");
-  lines.push('    local run_as="$1"');
-  lines.push('    local cmd="$2"');
-  lines.push('    local target_user="${TARGET_USER:-ubuntu}"');
-  lines.push('    local target_home="${TARGET_HOME:-}"');
-  lines.push('    local explicit_target_home=""');
-  lines.push('    local resolved_target_home=""');
-  lines.push('    local target_path=""');
-  lines.push('    local current_user=""');
-  lines.push('    local current_home=""');
-  lines.push(
-    '    local system_path_prefix="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin"',
-  );
-  lines.push("");
-  lines.push('    explicit_target_home="$target_home"');
-  lines.push('    if [[ -n "$explicit_target_home" ]]; then');
-  lines.push('        explicit_target_home="${explicit_target_home%/}"');
+  lines.push("# Use the installer's bounded verification and identity/path handling.");
+  lines.push("# A copied generated file without its runtime must fail closed, not run");
+  lines.push("# a second unbounded implementation. The subshell preserves caller state.");
+  lines.push("run_manifest_check_command() (");
+  lines.push('    local run_as="${1:-}" cmd="${2:-}" timeout_seconds="${3-120}"');
+  lines.push('    case "$run_as" in root|target_user|current) ;; *) return 2 ;; esac');
+  lines.push('    [[ -n "$cmd" ]] || return 2');
+  lines.push("    if ! builtin declare -F acfs_run_verification_shell >/dev/null; then");
+  lines.push('        log_error "Generated verification requires scripts/lib/install_helpers.sh"');
+  lines.push("        return 127");
   lines.push("    fi");
   lines.push("");
-  lines.push("    if declare -f _acfs_validate_target_user >/dev/null 2>&1; then");
-  lines.push('        _acfs_validate_target_user "$target_user" "TARGET_USER" || return 1');
-  lines.push(
-    '    elif [[ -z "$target_user" ]] || [[ ! "$target_user" =~ ^[a-z_][a-z0-9._-]*$ ]]; then',
-  );
-  lines.push(
-    "        log_error \"Invalid TARGET_USER '${target_user:-<empty>}' (expected: lowercase user name like 'ubuntu')\"",
-  );
-  lines.push("        return 1");
+  lines.push("    # Keep ambient startup hooks, loader controls, and exported functions out");
+  lines.push("    # of launched helper processes and the bounded child. Shell data remains");
+  lines.push("    # available to identity helpers; the authored context is re-exported.");
+  lines.push('    local names="" name=""');
+  lines.push('    names="$(builtin compgen -e || builtin true)"');
+  lines.push('    while IFS= builtin read -r name; do');
+  lines.push('        [[ -n "$name" ]] || continue');
+  lines.push('        builtin export -n "${name?}" 2>/dev/null || return 1');
+  lines.push('    done <<< "$names"');
+  lines.push('    names="$(builtin compgen -A function || builtin true)"');
+  lines.push('    while IFS= builtin read -r name; do');
+  lines.push('        [[ -n "$name" ]] || continue');
+  lines.push('        builtin export -n -f "${name?}" 2>/dev/null || return 1');
+  lines.push('    done <<< "$names"');
+  lines.push('    export HOME="${HOME:-}" PATH="/usr/sbin:/usr/bin:/sbin:/bin"');
+  lines.push('    export LANG=C.UTF-8 TERM="${TERM:-dumb}"');
+  lines.push('    export TARGET_USER="${TARGET_USER:-ubuntu}" TARGET_HOME="${TARGET_HOME:-}"');
+  lines.push('    _acfs_validate_target_user "$TARGET_USER" "TARGET_USER" || return 1');
+  lines.push('    export MODE="${MODE:-${ACFS_MODE:-vibe}}" ACFS_DISTRO_FAMILY="${ACFS_DISTRO_FAMILY:-ubuntu}"');
+  lines.push('    export ACFS_BIN_DIR="${ACFS_BIN_DIR:-}"');
+  lines.push('    if [[ "$run_as" == target_user && -n "$ACFS_BIN_DIR" ]]; then');
+  lines.push('        acfs_validate_primary_bin_dir || return 1');
   lines.push("    fi");
+  lines.push('    export ACFS_LIB_DIR="${ACFS_LIB_DIR:-$ACFS_GENERATED_SCRIPT_DIR/../lib}"');
+  lines.push('    export UV_NO_CONFIG=1');
   lines.push("");
-  lines.push("    if declare -f _acfs_resolve_target_home >/dev/null 2>&1; then");
-  lines.push(
-    '        resolved_target_home="$(_acfs_resolve_target_home "$target_user" "$explicit_target_home" || true)"',
-  );
-  lines.push('    elif [[ "$target_user" == "root" ]]; then');
-  lines.push('        resolved_target_home="/root"');
-  lines.push("    else");
-  lines.push('        local _acfs_passwd_entry=""');
-  lines.push(
-    '        _acfs_passwd_entry="$(acfs_generated_getent_passwd_entry "$target_user" 2>/dev/null || true)"',
-  );
-  lines.push('        if [[ -n "$_acfs_passwd_entry" ]]; then');
-  lines.push(
-    '            resolved_target_home="$(acfs_generated_passwd_home_from_entry "$_acfs_passwd_entry" 2>/dev/null || true)"',
-  );
-  lines.push("        else");
-  lines.push(
-    '            _acfs_current_user="$(acfs_generated_resolve_current_user 2>/dev/null || true)"',
-  );
-  lines.push('            current_home="${HOME:-}"');
-  lines.push('            if [[ -n "$current_home" ]]; then');
-  lines.push('                current_home="${current_home%/}"');
-  lines.push("            fi");
-  lines.push(
-    '            if [[ "${_acfs_current_user:-}" == "$target_user" ]] && [[ -n "$current_home" ]] && [[ "$current_home" == /* ]] && [[ "$current_home" != "/" ]] && { [[ -z "$explicit_target_home" ]] || [[ "$current_home" == "$explicit_target_home" ]]; }; then',
-  );
-  lines.push('                resolved_target_home="$current_home"');
-  lines.push("            fi");
-  lines.push("            unset _acfs_current_user");
-  lines.push("        fi");
-  lines.push("        unset _acfs_passwd_entry");
+  lines.push("    # Shared launchers resolve identity and protect their own executable path.");
+  lines.push("    # The probe retains Doctor's installed-tool search order, including the");
+  lines.push("    # target's gcloud SDK, without inheriting arbitrary caller PATH entries.");
+  lines.push('    local probe_path=\'export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin"\'');
+  lines.push('    if [[ "$run_as" == target_user || ( "$run_as" == current && "$EUID" -ne 0 ) ]]; then');
+  lines.push('        probe_path=\'export PATH="${ACFS_BIN_DIR:-$HOME/.local/bin}:$HOME/.local/bin:$HOME/.acfs/bin:$HOME/.bun/bin:$HOME/.cargo/bin:$HOME/.atuin/bin:$HOME/go/bin:$HOME/google-cloud-sdk/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin"\'');
   lines.push("    fi");
-  lines.push('    if [[ -n "$resolved_target_home" ]]; then');
-  lines.push('        target_home="${resolved_target_home%/}"');
-  lines.push("    fi");
+  lines.push("    # Set read-only probe policy in child source so sudo cannot discard it.");
+  lines.push('    cmd=\'export RUSTUP_AUTO_INSTALL=0 UV_NO_CONFIG=1; \'"$probe_path"$\'\\n\'"$cmd"');
   lines.push("");
   lines.push('    if [[ "$cmd" == *"acfs_generated_"* ]]; then');
   lines.push('        local helper_prelude=""');
   lines.push(
-    '        helper_prelude="$(declare -f acfs_generated_system_binary_path acfs_generated_resolve_current_user acfs_generated_getent_passwd_entry acfs_generated_passwd_home_from_entry 2>/dev/null || true)"',
+    '        helper_prelude="$(builtin declare -f acfs_generated_system_binary_path acfs_generated_resolve_current_user acfs_generated_getent_passwd_entry acfs_generated_passwd_home_from_entry 2>/dev/null || true)"',
   );
   lines.push('        if [[ -z "$helper_prelude" ]]; then');
   lines.push(
@@ -2661,144 +2642,8 @@ export function generateDoctorChecks(manifest: Manifest): string {
   lines.push('        cmd="${helper_prelude}"$\'\\n\'"${cmd}"');
   lines.push("    fi");
   lines.push("");
-  lines.push('    local env_bin=""');
-  lines.push('    local bash_bin=""');
-  lines.push('    env_bin="$(acfs_generated_system_binary_path env 2>/dev/null || true)"');
-  lines.push('    bash_bin="$(acfs_generated_system_binary_path bash 2>/dev/null || true)"');
-  lines.push('    if [[ -z "$env_bin" || -z "$bash_bin" ]]; then');
-  lines.push("        return 1");
-  lines.push("    fi");
-  lines.push("");
-  lines.push('    case "$run_as" in');
-  lines.push("        target_user)");
-  lines.push(
-    '            if [[ -z "$target_home" ]] || [[ "$target_home" != /* ]] || [[ "$target_home" == "/" ]]; then',
-  );
-  lines.push(
-    "                log_error \"Invalid TARGET_HOME for '$target_user': ${target_home:-<empty>} (must be an absolute path and cannot be '/')\"",
-  );
-  lines.push("                return 1");
-  lines.push("            fi");
-  lines.push('            local target_bin="${ACFS_BIN_DIR:-$target_home/.local/bin}"');
-  lines.push(
-    '            if [[ -z "$target_bin" ]] || [[ "$target_bin" != /* ]] || [[ "$target_bin" == "/" ]]; then',
-  );
-  lines.push(
-    "                log_error \"ACFS_BIN_DIR must be an absolute path and cannot be '/' (got: ${target_bin:-<empty>})\"",
-  );
-  lines.push("                return 1");
-  lines.push("            fi");
-  lines.push('            local dir=""');
-  lines.push('            local seen_path=":"');
-  lines.push('            local target_path_prefix=""');
-  lines.push("            local -a target_path_entries=()");
-  lines.push("            for dir in \\");
-  lines.push('                "$target_bin" \\');
-  lines.push('                "$target_home/.local/bin" \\');
-  lines.push('                "$target_home/.acfs/bin" \\');
-  lines.push('                "$target_home/.bun/bin" \\');
-  lines.push('                "$target_home/.cargo/bin" \\');
-  lines.push('                "$target_home/.atuin/bin" \\');
-  lines.push('                "$target_home/go/bin" \\');
-  lines.push('                "$target_home/google-cloud-sdk/bin" \\');
-  lines.push('                "/usr/local/sbin" \\');
-  lines.push('                "/usr/local/bin" \\');
-  lines.push('                "/usr/sbin" \\');
-  lines.push('                "/usr/bin" \\');
-  lines.push('                "/sbin" \\');
-  lines.push('                "/bin" \\');
-  lines.push('                "/snap/bin"; do');
-  lines.push('                case "$seen_path" in');
-  lines.push('                    *":$dir:"*) ;;');
-  lines.push("                    *)");
-  lines.push('                        target_path_entries+=("$dir")');
-  lines.push('                        seen_path="${seen_path}${dir}:"');
-  lines.push("                        ;;");
-  lines.push("                esac");
-  lines.push("            done");
-  lines.push('            target_path_prefix=$(IFS=:; echo "${target_path_entries[*]}")');
-  lines.push('            target_path="$target_path_prefix${PATH:+:$PATH}"');
-  lines.push(
-    '            current_user="$(acfs_generated_resolve_current_user 2>/dev/null || true)"',
-  );
-  lines.push('            if [[ "${current_user:-}" == "$target_user" ]]; then');
-  lines.push(
-    '                "$env_bin" TARGET_USER="$target_user" TARGET_HOME="$target_home" HOME="$target_home" PATH="$target_path" "$bash_bin" -o pipefail -c "$cmd"',
-  );
-  lines.push("                return $?");
-  lines.push("            fi");
-  lines.push('            local runuser_bin=""');
-  lines.push(
-    '            runuser_bin="$(acfs_generated_system_binary_path runuser 2>/dev/null || true)"',
-  );
-  lines.push('            if [[ $EUID -eq 0 && -n "$runuser_bin" ]]; then');
-  lines.push(
-    '                "$runuser_bin" -u "$target_user" -- "$env_bin" TARGET_USER="$target_user" TARGET_HOME="$target_home" HOME="$target_home" PATH="$target_path" "$bash_bin" -o pipefail -c "$cmd"',
-  );
-  lines.push("                return $?");
-  lines.push("            fi");
-  lines.push('            local sudo_bin=""');
-  lines.push(
-    '            sudo_bin="$(acfs_generated_system_binary_path sudo 2>/dev/null || true)"',
-  );
-  lines.push('            if [[ -n "$sudo_bin" ]]; then');
-  lines.push(
-    '                "$sudo_bin" -n -u "$target_user" "$env_bin" TARGET_USER="$target_user" TARGET_HOME="$target_home" HOME="$target_home" PATH="$target_path" "$bash_bin" -o pipefail -c "$cmd"',
-  );
-  lines.push("                return $?");
-  lines.push("            fi");
-  lines.push("            return 1");
-  lines.push("            ;;");
-  lines.push("        root)");
-  lines.push("            if [[ $EUID -eq 0 ]]; then");
-  lines.push(
-    '                if [[ -n "$target_home" ]] && [[ "$target_home" == /* ]] && [[ "$target_home" != "/" ]]; then',
-  );
-  lines.push(
-    '                    "$env_bin" TARGET_USER="$target_user" TARGET_HOME="$target_home" PATH="$system_path_prefix" "$bash_bin" -o pipefail -c "$cmd"',
-  );
-  lines.push("                else");
-  lines.push(
-    '                    "$env_bin" TARGET_USER="$target_user" PATH="$system_path_prefix" "$bash_bin" -o pipefail -c "$cmd"',
-  );
-  lines.push("                fi");
-  lines.push("                return $?");
-  lines.push("            fi");
-  lines.push('            local sudo_bin=""');
-  lines.push(
-    '            sudo_bin="$(acfs_generated_system_binary_path sudo 2>/dev/null || true)"',
-  );
-  lines.push('            if [[ -n "$sudo_bin" ]]; then');
-  lines.push(
-    '                if [[ -n "$target_home" ]] && [[ "$target_home" == /* ]] && [[ "$target_home" != "/" ]]; then',
-  );
-  lines.push(
-    '                    "$sudo_bin" -n "$env_bin" TARGET_USER="$target_user" TARGET_HOME="$target_home" PATH="$system_path_prefix" "$bash_bin" -o pipefail -c "$cmd"',
-  );
-  lines.push("                else");
-  lines.push(
-    '                    "$sudo_bin" -n "$env_bin" TARGET_USER="$target_user" PATH="$system_path_prefix" "$bash_bin" -o pipefail -c "$cmd"',
-  );
-  lines.push("                fi");
-  lines.push("                return $?");
-  lines.push("            fi");
-  lines.push("            return 1");
-  lines.push("            ;;");
-  lines.push("        current|*)");
-  lines.push(
-    '            if [[ -n "$target_home" ]] && [[ "$target_home" == /* ]] && [[ "$target_home" != "/" ]]; then',
-  );
-  lines.push(
-    '                "$env_bin" TARGET_USER="$target_user" TARGET_HOME="$target_home" "$bash_bin" -o pipefail -c "$cmd"',
-  );
-  lines.push("            else");
-  lines.push(
-    '                "$env_bin" TARGET_USER="$target_user" "$bash_bin" -o pipefail -c "$cmd"',
-  );
-  lines.push("            fi");
-  lines.push("            ;;");
-  lines.push("    esac");
-  lines.push("}");
+  lines.push('    acfs_run_verification_shell "$run_as" "$cmd" "$timeout_seconds" </dev/null');
+  lines.push(")");
   lines.push("");
 
   // Add helper function

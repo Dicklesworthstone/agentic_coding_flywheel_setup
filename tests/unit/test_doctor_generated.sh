@@ -449,7 +449,8 @@ test_root_checks_preserve_target_context() {
         harness_fail "doctor.sh does not preserve TARGET_USER and TARGET_HOME for root checks"
     fi
 
-    if grep -Fq 'TARGET_USER="$target_user"' "$checks_file" && grep -Fq 'TARGET_HOME="$target_home"' "$checks_file"; then
+    if grep -Fq 'export TARGET_USER="${TARGET_USER:-ubuntu}" TARGET_HOME="${TARGET_HOME:-}"' "$checks_file" \
+        && grep -Fq 'acfs_run_verification_shell "$run_as" "$cmd" "$timeout_seconds"' "$checks_file"; then
         harness_pass "generated doctor_checks.sh preserves TARGET_USER and TARGET_HOME for root checks"
     else
         harness_fail "generated doctor_checks.sh does not preserve TARGET_USER and TARGET_HOME for root checks"
@@ -460,14 +461,18 @@ test_generated_manifest_checks_use_hardened_target_path() {
     harness_section "Test: Generated manifest checks use hardened target PATH"
 
     local checks_file="$REPO_ROOT/scripts/generated/doctor_checks.sh"
+    local helpers_file="$REPO_ROOT/scripts/lib/install_helpers.sh"
 
-    if grep -Fq 'local system_path_prefix="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin"' "$checks_file"; then
+    if grep -Fq 'export HOME="${HOME:-}" PATH="/usr/sbin:/usr/bin:/sbin:/bin"' "$checks_file" \
+        && grep -Fq 'local system_path_prefix="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin"' "$helpers_file"; then
         harness_pass "generated doctor_checks.sh defines trusted system path prefix"
     else
         harness_fail "generated doctor_checks.sh does not define trusted system path prefix"
     fi
 
-    if grep -Fq 'local -a target_path_entries=()' "$checks_file"         && grep -Fq 'target_path_prefix=$(IFS=:; echo "${target_path_entries[*]}")' "$checks_file"         && grep -Fq 'target_path="$target_path_prefix${PATH:+:$PATH}"' "$checks_file"; then
+    if grep -Fq 'acfs_run_verification_shell "$run_as" "$cmd" "$timeout_seconds"' "$checks_file" \
+        && grep -Fq 'target_user|target) run_as_target_shell "$bounded_cmd" </dev/null' "$helpers_file" \
+        && grep -Fq 'local command_path="$target_path_prefix:$system_path_prefix${current_path:+:$current_path}"' "$helpers_file"; then
         harness_pass "generated doctor_checks.sh prefers trusted target PATH ordering"
     else
         harness_fail "generated doctor_checks.sh does not use hardened target PATH ordering"
@@ -506,7 +511,7 @@ EOF
         TARGET_HOME=""
         _acfs_resolve_target_home() { return 1; }
         log_error() { printf "%s\n" "$*" >&2; }
-        acfs_generated_system_binary_path() {
+        _acfs_system_binary_path() {
             case "$1" in
                 sudo) printf "%s/sudo\n" "$ACFS_TEST_FAKE_BIN" ;;
                 *) [[ -x "/usr/bin/$1" ]] && printf "/usr/bin/%s\n" "$1" ;;
@@ -527,7 +532,7 @@ EOF
         TARGET_HOME=""
         _acfs_resolve_target_home() { return 1; }
         log_error() { printf "%s\n" "$*" >&2; }
-        acfs_generated_system_binary_path() {
+        _acfs_system_binary_path() {
             case "$1" in
                 sudo) printf "%s/sudo\n" "$ACFS_TEST_FAKE_BIN" ;;
                 *) [[ -x "/usr/bin/$1" ]] && printf "/usr/bin/%s\n" "$1" ;;

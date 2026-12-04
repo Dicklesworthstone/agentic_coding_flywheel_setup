@@ -494,60 +494,57 @@ declare -gA ACFS_MODULE_FAMILIES=(
   ['stack.srps']="ubuntu"
 )
 
-# Execute a manifest check in the requested context without prompting.
-run_manifest_check_command() {
-    local run_as="$1"
-    local cmd="$2"
-    local target_user="${TARGET_USER:-ubuntu}"
-    local target_home="${TARGET_HOME:-}"
-    local explicit_target_home=""
-    local resolved_target_home=""
-    local target_path=""
-    local current_user=""
-    local current_home=""
-    local system_path_prefix="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin"
-
-    explicit_target_home="$target_home"
-    if [[ -n "$explicit_target_home" ]]; then
-        explicit_target_home="${explicit_target_home%/}"
+# Use the installer's bounded verification and identity/path handling.
+# A copied generated file without its runtime must fail closed, not run
+# a second unbounded implementation. The subshell preserves caller state.
+run_manifest_check_command() (
+    local run_as="${1:-}" cmd="${2:-}" timeout_seconds="${3-120}"
+    case "$run_as" in root|target_user|current) ;; *) return 2 ;; esac
+    [[ -n "$cmd" ]] || return 2
+    if ! builtin declare -F acfs_run_verification_shell >/dev/null; then
+        log_error "Generated verification requires scripts/lib/install_helpers.sh"
+        return 127
     fi
 
-    if declare -f _acfs_validate_target_user >/dev/null 2>&1; then
-        _acfs_validate_target_user "$target_user" "TARGET_USER" || return 1
-    elif [[ -z "$target_user" ]] || [[ ! "$target_user" =~ ^[a-z_][a-z0-9._-]*$ ]]; then
-        log_error "Invalid TARGET_USER '${target_user:-<empty>}' (expected: lowercase user name like 'ubuntu')"
-        return 1
+    # Keep ambient startup hooks, loader controls, and exported functions out
+    # of launched helper processes and the bounded child. Shell data remains
+    # available to identity helpers; the authored context is re-exported.
+    local names="" name=""
+    names="$(builtin compgen -e || builtin true)"
+    while IFS= builtin read -r name; do
+        [[ -n "$name" ]] || continue
+        builtin export -n "${name?}" 2>/dev/null || return 1
+    done <<< "$names"
+    names="$(builtin compgen -A function || builtin true)"
+    while IFS= builtin read -r name; do
+        [[ -n "$name" ]] || continue
+        builtin export -n -f "${name?}" 2>/dev/null || return 1
+    done <<< "$names"
+    export HOME="${HOME:-}" PATH="/usr/sbin:/usr/bin:/sbin:/bin"
+    export LANG=C.UTF-8 TERM="${TERM:-dumb}"
+    export TARGET_USER="${TARGET_USER:-ubuntu}" TARGET_HOME="${TARGET_HOME:-}"
+    _acfs_validate_target_user "$TARGET_USER" "TARGET_USER" || return 1
+    export MODE="${MODE:-${ACFS_MODE:-vibe}}" ACFS_DISTRO_FAMILY="${ACFS_DISTRO_FAMILY:-ubuntu}"
+    export ACFS_BIN_DIR="${ACFS_BIN_DIR:-}"
+    if [[ "$run_as" == target_user && -n "$ACFS_BIN_DIR" ]]; then
+        acfs_validate_primary_bin_dir || return 1
     fi
+    export ACFS_LIB_DIR="${ACFS_LIB_DIR:-$ACFS_GENERATED_SCRIPT_DIR/../lib}"
+    export UV_NO_CONFIG=1
 
-    if declare -f _acfs_resolve_target_home >/dev/null 2>&1; then
-        resolved_target_home="$(_acfs_resolve_target_home "$target_user" "$explicit_target_home" || true)"
-    elif [[ "$target_user" == "root" ]]; then
-        resolved_target_home="/root"
-    else
-        local _acfs_passwd_entry=""
-        _acfs_passwd_entry="$(acfs_generated_getent_passwd_entry "$target_user" 2>/dev/null || true)"
-        if [[ -n "$_acfs_passwd_entry" ]]; then
-            resolved_target_home="$(acfs_generated_passwd_home_from_entry "$_acfs_passwd_entry" 2>/dev/null || true)"
-        else
-            _acfs_current_user="$(acfs_generated_resolve_current_user 2>/dev/null || true)"
-            current_home="${HOME:-}"
-            if [[ -n "$current_home" ]]; then
-                current_home="${current_home%/}"
-            fi
-            if [[ "${_acfs_current_user:-}" == "$target_user" ]] && [[ -n "$current_home" ]] && [[ "$current_home" == /* ]] && [[ "$current_home" != "/" ]] && { [[ -z "$explicit_target_home" ]] || [[ "$current_home" == "$explicit_target_home" ]]; }; then
-                resolved_target_home="$current_home"
-            fi
-            unset _acfs_current_user
-        fi
-        unset _acfs_passwd_entry
+    # Shared launchers resolve identity and protect their own executable path.
+    # The probe retains Doctor's installed-tool search order, including the
+    # target's gcloud SDK, without inheriting arbitrary caller PATH entries.
+    local probe_path='export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin"'
+    if [[ "$run_as" == target_user || ( "$run_as" == current && "$EUID" -ne 0 ) ]]; then
+        probe_path='export PATH="${ACFS_BIN_DIR:-$HOME/.local/bin}:$HOME/.local/bin:$HOME/.acfs/bin:$HOME/.bun/bin:$HOME/.cargo/bin:$HOME/.atuin/bin:$HOME/go/bin:$HOME/google-cloud-sdk/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin"'
     fi
-    if [[ -n "$resolved_target_home" ]]; then
-        target_home="${resolved_target_home%/}"
-    fi
+    # Set read-only probe policy in child source so sudo cannot discard it.
+    cmd='export RUSTUP_AUTO_INSTALL=0 UV_NO_CONFIG=1; '"$probe_path"$'\n'"$cmd"
 
     if [[ "$cmd" == *"acfs_generated_"* ]]; then
         local helper_prelude=""
-        helper_prelude="$(declare -f acfs_generated_system_binary_path acfs_generated_resolve_current_user acfs_generated_getent_passwd_entry acfs_generated_passwd_home_from_entry 2>/dev/null || true)"
+        helper_prelude="$(builtin declare -f acfs_generated_system_binary_path acfs_generated_resolve_current_user acfs_generated_getent_passwd_entry acfs_generated_passwd_home_from_entry 2>/dev/null || true)"
         if [[ -z "$helper_prelude" ]]; then
             log_error "Generated helper functions are unavailable for manifest check command"
             return 1
@@ -555,104 +552,8 @@ run_manifest_check_command() {
         cmd="${helper_prelude}"$'\n'"${cmd}"
     fi
 
-    local env_bin=""
-    local bash_bin=""
-    env_bin="$(acfs_generated_system_binary_path env 2>/dev/null || true)"
-    bash_bin="$(acfs_generated_system_binary_path bash 2>/dev/null || true)"
-    if [[ -z "$env_bin" || -z "$bash_bin" ]]; then
-        return 1
-    fi
-
-    case "$run_as" in
-        target_user)
-            if [[ -z "$target_home" ]] || [[ "$target_home" != /* ]] || [[ "$target_home" == "/" ]]; then
-                log_error "Invalid TARGET_HOME for '$target_user': ${target_home:-<empty>} (must be an absolute path and cannot be '/')"
-                return 1
-            fi
-            local target_bin="${ACFS_BIN_DIR:-$target_home/.local/bin}"
-            if [[ -z "$target_bin" ]] || [[ "$target_bin" != /* ]] || [[ "$target_bin" == "/" ]]; then
-                log_error "ACFS_BIN_DIR must be an absolute path and cannot be '/' (got: ${target_bin:-<empty>})"
-                return 1
-            fi
-            local dir=""
-            local seen_path=":"
-            local target_path_prefix=""
-            local -a target_path_entries=()
-            for dir in \
-                "$target_bin" \
-                "$target_home/.local/bin" \
-                "$target_home/.acfs/bin" \
-                "$target_home/.bun/bin" \
-                "$target_home/.cargo/bin" \
-                "$target_home/.atuin/bin" \
-                "$target_home/go/bin" \
-                "$target_home/google-cloud-sdk/bin" \
-                "/usr/local/sbin" \
-                "/usr/local/bin" \
-                "/usr/sbin" \
-                "/usr/bin" \
-                "/sbin" \
-                "/bin" \
-                "/snap/bin"; do
-                case "$seen_path" in
-                    *":$dir:"*) ;;
-                    *)
-                        target_path_entries+=("$dir")
-                        seen_path="${seen_path}${dir}:"
-                        ;;
-                esac
-            done
-            target_path_prefix=$(IFS=:; echo "${target_path_entries[*]}")
-            target_path="$target_path_prefix${PATH:+:$PATH}"
-            current_user="$(acfs_generated_resolve_current_user 2>/dev/null || true)"
-            if [[ "${current_user:-}" == "$target_user" ]]; then
-                "$env_bin" TARGET_USER="$target_user" TARGET_HOME="$target_home" HOME="$target_home" PATH="$target_path" "$bash_bin" -o pipefail -c "$cmd"
-                return $?
-            fi
-            local runuser_bin=""
-            runuser_bin="$(acfs_generated_system_binary_path runuser 2>/dev/null || true)"
-            if [[ $EUID -eq 0 && -n "$runuser_bin" ]]; then
-                "$runuser_bin" -u "$target_user" -- "$env_bin" TARGET_USER="$target_user" TARGET_HOME="$target_home" HOME="$target_home" PATH="$target_path" "$bash_bin" -o pipefail -c "$cmd"
-                return $?
-            fi
-            local sudo_bin=""
-            sudo_bin="$(acfs_generated_system_binary_path sudo 2>/dev/null || true)"
-            if [[ -n "$sudo_bin" ]]; then
-                "$sudo_bin" -n -u "$target_user" "$env_bin" TARGET_USER="$target_user" TARGET_HOME="$target_home" HOME="$target_home" PATH="$target_path" "$bash_bin" -o pipefail -c "$cmd"
-                return $?
-            fi
-            return 1
-            ;;
-        root)
-            if [[ $EUID -eq 0 ]]; then
-                if [[ -n "$target_home" ]] && [[ "$target_home" == /* ]] && [[ "$target_home" != "/" ]]; then
-                    "$env_bin" TARGET_USER="$target_user" TARGET_HOME="$target_home" PATH="$system_path_prefix" "$bash_bin" -o pipefail -c "$cmd"
-                else
-                    "$env_bin" TARGET_USER="$target_user" PATH="$system_path_prefix" "$bash_bin" -o pipefail -c "$cmd"
-                fi
-                return $?
-            fi
-            local sudo_bin=""
-            sudo_bin="$(acfs_generated_system_binary_path sudo 2>/dev/null || true)"
-            if [[ -n "$sudo_bin" ]]; then
-                if [[ -n "$target_home" ]] && [[ "$target_home" == /* ]] && [[ "$target_home" != "/" ]]; then
-                    "$sudo_bin" -n "$env_bin" TARGET_USER="$target_user" TARGET_HOME="$target_home" PATH="$system_path_prefix" "$bash_bin" -o pipefail -c "$cmd"
-                else
-                    "$sudo_bin" -n "$env_bin" TARGET_USER="$target_user" PATH="$system_path_prefix" "$bash_bin" -o pipefail -c "$cmd"
-                fi
-                return $?
-            fi
-            return 1
-            ;;
-        current|*)
-            if [[ -n "$target_home" ]] && [[ "$target_home" == /* ]] && [[ "$target_home" != "/" ]]; then
-                "$env_bin" TARGET_USER="$target_user" TARGET_HOME="$target_home" "$bash_bin" -o pipefail -c "$cmd"
-            else
-                "$env_bin" TARGET_USER="$target_user" "$bash_bin" -o pipefail -c "$cmd"
-            fi
-            ;;
-    esac
-}
+    acfs_run_verification_shell "$run_as" "$cmd" "$timeout_seconds" </dev/null
+)
 
 # Run all manifest checks
 run_manifest_checks() {

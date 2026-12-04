@@ -1638,6 +1638,204 @@ describe("Generated filesystem script hardening", () => {
   });
 });
 
+describe("generated manifest verification runtime", () => {
+  let checksFile: string;
+  let standaloneFile: string;
+  let directChecksFile: string;
+  let fixtureRoot: string;
+
+  beforeAll(() => {
+    const result = parseManifestFile(MANIFEST_PATH);
+    if (!result.success || !result.data) throw new Error("Unable to parse verification manifest");
+    fixtureRoot = mkdtempSync(resolve(tmpdir(), "acfs-generated-verification-"));
+    const generatedDir = resolve(fixtureRoot, "scripts/generated");
+    mkdirSync(generatedDir, { recursive: true });
+    symlinkSync(resolve(PROJECT_ROOT, "scripts/lib"), resolve(fixtureRoot, "scripts/lib"));
+    checksFile = resolve(generatedDir, "doctor_checks.sh");
+    standaloneFile = resolve(fixtureRoot, "standalone/doctor_checks.sh");
+    mkdirSync(dirname(standaloneFile));
+    const rendered = generateDoctorChecks(result.data);
+    writeFileSync(checksFile, rendered);
+    writeFileSync(standaloneFile, rendered);
+    directChecksFile = resolve(generatedDir, "direct_checks.sh");
+    const fixtureModule = result.data.modules[0];
+    if (!fixtureModule) throw new Error("Verification manifest has no modules");
+    writeFileSync(directChecksFile, generateDoctorChecks({
+      ...result.data,
+      modules: [{ ...fixtureModule, run_as: "current", verify_run_as: "current", verify: ["true", "false; true"] }],
+    }));
+  });
+
+  function runCheck(command: string, options: {
+    context?: "root" | "current" | "target_user" | "invalid";
+    budget?: string;
+    setup?: string;
+    after?: string;
+    standalone?: boolean;
+  } = {}) {
+    const result = spawnSync("/bin/bash", ["--noprofile", "--norc", "-p", "-c", [
+      'source "$1"',
+      'TARGET_USER="$(/usr/bin/id -un)"',
+      'TARGET_HOME=""',
+      'MODE=vibe',
+      options.setup ?? "",
+      'status=0',
+      'run_manifest_check_command "$2" "$3" "$4" || status=$?',
+      options.after ?? "",
+      'exit "$status"',
+    ].join("\n"), "_", options.standalone ? standaloneFile : checksFile,
+    options.context ?? "current", command, options.budget ?? "1", fixtureRoot], {
+      encoding: "utf8", timeout: 5000, input: "unused installer input\n",
+      env: { PATH: "/usr/sbin:/usr/bin:/sbin:/bin", HOME: process.env.HOME, TERM: "dumb" },
+    });
+    expect(result.error, result.stderr).toBeUndefined();
+    return result;
+  }
+
+  test("standalone CLI loads its adjacent runtime and reports an earlier command failure", () => {
+    const result = spawnSync("/bin/bash", ["--noprofile", "--norc", "-p", directChecksFile], {
+      encoding: "utf8", timeout: 5000,
+      env: { PATH: "/usr/sbin:/usr/bin:/sbin:/bin", HOME: process.env.HOME, TERM: "dumb" },
+    });
+    expect(result.error, result.stderr).toBeUndefined();
+    expect(result.status, result.stderr).toBe(1);
+    expect(result.stdout).toContain("Passed: 1, Failed: 1, Skipped: 0");
+  });
+
+  for (const context of ["current", "target_user"] as const) {
+    test(`${context} verification preserves success and earlier command failures`, () => {
+      expect(runCheck("true", { context }).status).toBe(0);
+      expect(runCheck("false; true", { context }).status).toBe(1);
+      expect(runCheck("exit 17", { context }).status).toBe(17);
+    });
+  }
+
+  test("a native probe honors its explicit deadline", () => {
+    const result = runCheck("sleep 1", { budget: "0.1" });
+    expect([124, 137]).toContain(result.status);
+  });
+
+  test("probe stdin is EOF without consuming the caller's installer input", () => {
+    const result = runCheck("! read -r unexpected", {
+      after: 'IFS= read -r remaining; [[ "$remaining" == "unused installer input" ]] || exit 19',
+    });
+    expect(result.status, result.stderr).toBe(0);
+  });
+
+  test("startup hooks, exported functions and unrelated environment cannot alter a check", () => {
+    const hook = resolve(fixtureRoot, "startup.sh");
+    const marker = resolve(fixtureRoot, "startup-ran");
+    const readMarker = resolve(fixtureRoot, "read-hook-ran");
+    writeFileSync(hook, `printf corrupted > '${marker}'\n`);
+    for (const context of ["current", "target_user"] as const) {
+      const result = runCheck('[[ -z "${BASH_ENV:-}${ENV:-}${ACFS_TEST_SECRET:-}" ]] && ! declare -F inherited_probe', {
+        context,
+        setup: [
+          'export BASH_ENV="$5/startup.sh" ENV="$5/startup.sh" ACFS_TEST_SECRET=private',
+          'inherited_probe() { return 42; }; export -f inherited_probe',
+          'ACFS_TEST_READ_MARKER="$5/read-hook-ran"',
+          'read() { printf corrupted > "$ACFS_TEST_READ_MARKER"; builtin read "$@"; }; export -f read',
+        ].join("\n"),
+        after: '[[ "$BASH_ENV" == "$5/startup.sh" && "$ACFS_TEST_SECRET" == private ]] && declare -Fx inherited_probe >/dev/null || exit 21',
+      });
+      expect(result.status, `${context}: ${result.stderr}`).toBe(0);
+      expect(existsSync(marker)).toBe(false);
+      expect(existsSync(readMarker)).toBe(false);
+    }
+  });
+
+  test("target checks use the target bin path and preserve mode/distro without ambient PATH", () => {
+    const primaryBin = resolve(fixtureRoot, "primary bin");
+    const ambientBin = resolve(fixtureRoot, "ambient");
+    mkdirSync(primaryBin); mkdirSync(ambientBin);
+    writeFileSync(resolve(primaryBin, "acfs-fixture-probe"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+    writeFileSync(resolve(ambientBin, "acfs-fixture-probe"), "#!/bin/sh\nexit 19\n", { mode: 0o755 });
+    const result = runCheck('[[ "$MODE" == safe && "$ACFS_DISTRO_FAMILY" == arch && "$RUSTUP_AUTO_INSTALL" == 0 ]] && [[ "$HOME" == "$TARGET_HOME" ]] && acfs-fixture-probe', {
+      context: "target_user",
+      setup: 'MODE=safe; ACFS_DISTRO_FAMILY=arch; ACFS_BIN_DIR="$5/primary bin"; export PATH="$5/ambient:$PATH"',
+    });
+    expect(result.status, result.stderr).toBe(0);
+  });
+
+  test("current checks retain standard local system install paths without ambient PATH", () => {
+    const result = runCheck([
+      '[[ ":$PATH:" == *:/usr/local/bin:* && ":$PATH:" == *:/usr/local/sbin:* && ":$PATH:" == *:/snap/bin:* ]]',
+      '[[ ":$PATH:" == *:/usr/local/bin:*:/usr/bin:* ]]',
+      '[[ "$PATH" != *ambient-untrusted* ]]',
+    ].join("\n"), {
+      setup: 'export PATH="/ambient-untrusted:$PATH"',
+    });
+    expect(result.status, result.stderr).toBe(0);
+  });
+
+  test("target checks discover gcloud SDK tools in the resolved home without ambient PATH", () => {
+    const sdkBin = resolve(fixtureRoot, "cloud home/google-cloud-sdk/bin");
+    const ambientBin = resolve(fixtureRoot, "cloud ambient");
+    mkdirSync(sdkBin, { recursive: true }); mkdirSync(ambientBin);
+    writeFileSync(resolve(sdkBin, "acfs-cloud-fixture"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+    writeFileSync(resolve(ambientBin, "acfs-cloud-fixture"), "#!/bin/sh\nexit 19\n", { mode: 0o755 });
+    const result = runCheck([
+      '[[ "$(command -v acfs-cloud-fixture)" == "$HOME/google-cloud-sdk/bin/acfs-cloud-fixture" ]]',
+      'acfs-cloud-fixture',
+    ].join("\n"), {
+      context: "target_user",
+      setup: [
+        'ACFS_TEST_HOME="$5/cloud home"; TARGET_HOME="$5/wrong home"',
+        '_acfs_getent_passwd_entry() { printf "%s:x:1000:1000::%s:/bin/bash\\n" "$1" "$ACFS_TEST_HOME"; }',
+        'export PATH="$5/cloud ambient:$PATH"',
+      ].join("\n"),
+    });
+    expect(result.status, result.stderr).toBe(0);
+  });
+
+  test("probe policy survives a transport that clears the exported environment", () => {
+    const result = runCheck([
+      '[[ "$RUSTUP_AUTO_INSTALL" == 0 && "$UV_NO_CONFIG" == 1 && "$MODE" == safe && "$ACFS_DISTRO_FAMILY" == arch ]]',
+      '[[ ":$PATH:" == *:/usr/local/bin:* && ":$PATH:" == *:/snap/bin:* ]]',
+      '[[ ":$PATH:" == *:/usr/local/bin:*:/usr/bin:* ]]',
+    ].join("\n"), {
+      context: "root",
+      // Exercise sudo-like environment filtering without claiming a privilege transition.
+      setup: [
+        'MODE=safe; ACFS_DISTRO_FAMILY=arch; export RUSTUP_AUTO_INSTALL=1',
+        'run_as_root_shell() { /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin /bin/bash --noprofile --norc -p -c "$1"; }',
+      ].join("\n"),
+    });
+    expect(result.status, result.stderr).toBe(0);
+  });
+
+  for (const binDir of ["relative/bin", "/"]) {
+    test(`invalid target bin directory ${JSON.stringify(binDir)} fails before the probe`, () => {
+      const result = runCheck("echo SHOULD_NOT_RUN", {
+        context: "target_user", setup: `ACFS_BIN_DIR=${JSON.stringify(binDir)}`,
+      });
+      expect(result.status, result.stderr).toBe(1);
+      expect(result.stdout).not.toContain("SHOULD_NOT_RUN");
+      expect(result.stderr).toContain("ACFS_BIN_DIR must be an absolute path");
+    });
+  }
+
+  for (const budget of ["", "0", "0.0", "-1", "--help", "forever"]) {
+    test(`invalid timeout ${JSON.stringify(budget)} fails before executing a probe`, () => {
+      const result = runCheck("echo SHOULD_NOT_RUN", { budget });
+      expect(result.status, result.stderr).toBe(2);
+      expect(result.stdout).not.toContain("SHOULD_NOT_RUN");
+    });
+  }
+
+  test("missing shared runtime fails closed without executing the check", () => {
+    const result = runCheck("echo SHOULD_NOT_RUN", { standalone: true });
+    expect(result.status, result.stderr).toBe(127);
+    expect(result.stdout).not.toContain("SHOULD_NOT_RUN");
+  });
+
+  test("unknown execution contexts cannot silently fall back to the current account", () => {
+    const result = runCheck("echo SHOULD_NOT_RUN", { context: "invalid" });
+    expect(result.status, result.stderr).toBe(2);
+    expect(result.stdout).not.toContain("SHOULD_NOT_RUN");
+  });
+});
+
 describe("doctor_checks.sh content", () => {
   let doctorContent: string;
   let manifest: Manifest;
@@ -1713,64 +1911,56 @@ describe("doctor_checks.sh content", () => {
   });
 
   test("generated manifest-check helper uses hardened target PATH ordering", () => {
+    const helpers = readFileSync(resolve(PROJECT_ROOT, "scripts/lib/install_helpers.sh"), "utf8");
     expect(doctorContent).toContain(
+      'acfs_run_verification_shell "$run_as" "$cmd" "$timeout_seconds" </dev/null',
+    );
+    expect(helpers).toContain(
       'local system_path_prefix="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin"',
     );
-    expect(doctorContent).toContain("local -a target_path_entries=()");
-    expect(doctorContent).toContain(
-      'target_path_prefix=$(IFS=:; echo "${target_path_entries[*]}")',
-    );
-    expect(doctorContent).toContain('target_path="$target_path_prefix${PATH:+:$PATH}"');
+    expect(helpers).toContain('local command_path="$target_path_prefix:$system_path_prefix${current_path:+:$current_path}"');
+    expect(doctorContent).toContain('export HOME="${HOME:-}" PATH="/usr/sbin:/usr/bin:/sbin:/bin"');
   });
 
   test("run_manifest_check_command resolves target homes without /home guesses", () => {
-    expect(doctorContent).toContain(
-      'resolved_target_home="$(_acfs_resolve_target_home "$target_user" "$explicit_target_home" || true)"',
+    const helpers = readFileSync(resolve(PROJECT_ROOT, "scripts/lib/install_helpers.sh"), "utf8");
+    expect(helpers).toContain(
+      'user_home="$(_acfs_resolve_target_home "$user" "$explicit_user_home_for_repair" || true)"',
     );
     expect(doctorContent).not.toContain('target_home="/home/$target_user"');
-    expect(doctorContent).toContain(
-      "log_error \"Invalid TARGET_HOME for '$target_user': ${target_home:-<empty>} (must be an absolute path and cannot be '/')\"",
+    expect(helpers).toContain(
+      "log_error \"Invalid TARGET_HOME for '$user': ${displayed_user_home:-<empty>} (must be an absolute path and cannot be '/')\"",
     );
   });
 
   test("run_manifest_check_command repairs target_home without inherited fallback", () => {
-    const resolvedHomeIndex = doctorContent.indexOf(
-      'resolved_target_home="$(_acfs_resolve_target_home "$target_user" "$explicit_target_home" || true)"',
-    );
-
-    expect(doctorContent).toContain('local explicit_target_home=""');
-    expect(doctorContent).toContain('local resolved_target_home=""');
-    expect(doctorContent).toContain('explicit_target_home="$target_home"');
-    expect(doctorContent).toContain('if [[ -n "$resolved_target_home" ]]; then');
-    expect(doctorContent).toContain('target_home="${resolved_target_home%/}"');
-    expect(doctorContent).not.toContain('elif [[ -n "$explicit_target_home" ]]; then');
+    const helpers = readFileSync(resolve(PROJECT_ROOT, "scripts/lib/install_helpers.sh"), "utf8");
+    expect(helpers).toContain('local user_home=""');
+    expect(helpers).toContain('passwd_entry="$(_acfs_getent_passwd_entry "$user" 2>/dev/null || true)"');
+    expect(helpers).toContain('user_home="$(_acfs_passwd_home_from_entry "$passwd_entry" 2>/dev/null || true)"');
+    expect(helpers).toContain('if [[ -z "$user_home" ]]; then');
+    expect(helpers).toContain('user_home="$(_acfs_resolve_target_home "$user" "$explicit_user_home_for_repair" || true)"');
+    expect(helpers).not.toMatch(/^\s*user_home="\$explicit_user_home"$/m);
     expect(doctorContent).not.toContain('target_home="$explicit_target_home"');
-    expect(doctorContent).not.toContain('target_home="${target_home%/}"');
-    expect(doctorContent).not.toContain(
-      'if [[ -z "$target_home" ]]; then\n        if declare -f _acfs_resolve_target_home',
-    );
-    expect(resolvedHomeIndex).toBeGreaterThanOrEqual(0);
   });
 
   test("target_user doctor checks receive TARGET_USER and TARGET_HOME env", () => {
     expect(doctorContent).toContain(
-      '"$env_bin" TARGET_USER="$target_user" TARGET_HOME="$target_home" HOME="$target_home" PATH="$target_path" "$bash_bin" -o pipefail -c "$cmd"',
+      'export TARGET_USER="${TARGET_USER:-ubuntu}" TARGET_HOME="${TARGET_HOME:-}"',
     );
   });
 
   test("root doctor checks still run when TARGET_HOME is unresolved", () => {
-    expect(doctorContent).toContain(
-      '"$sudo_bin" -n "$env_bin" TARGET_USER="$target_user" PATH="$system_path_prefix" "$bash_bin" -o pipefail -c "$cmd"',
-    );
-    expect(doctorContent).not.toContain(
-      'root)\n            if [[ -z "$target_home" ]] || [[ "$target_home" != /* ]] || [[ "$target_home" == "/" ]]; then',
-    );
+    const helpers = readFileSync(resolve(PROJECT_ROOT, "scripts/lib/install_helpers.sh"), "utf8");
+    expect(doctorContent).toContain('export TARGET_USER="${TARGET_USER:-ubuntu}" TARGET_HOME="${TARGET_HOME:-}"');
+    expect(helpers).toContain('[[ -n "${TARGET_HOME:-}" ]] && env_args+=("TARGET_HOME=$TARGET_HOME")');
+    expect(helpers).toContain('root) run_as_root_shell "$bounded_cmd" </dev/null ;;');
   });
 
   test("doctor checks inject generated helpers into child bash commands that need them", () => {
     expect(doctorContent).toContain('if [[ "$cmd" == *"acfs_generated_"* ]]; then');
     expect(doctorContent).toContain(
-      'helper_prelude="$(declare -f acfs_generated_system_binary_path acfs_generated_resolve_current_user acfs_generated_getent_passwd_entry acfs_generated_passwd_home_from_entry 2>/dev/null || true)"',
+      'helper_prelude="$(builtin declare -f acfs_generated_system_binary_path acfs_generated_resolve_current_user acfs_generated_getent_passwd_entry acfs_generated_passwd_home_from_entry 2>/dev/null || true)"',
     );
     expect(doctorContent).toContain('cmd="${helper_prelude}"$\'\\n\'"${cmd}"');
   });

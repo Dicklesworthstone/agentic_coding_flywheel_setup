@@ -984,7 +984,7 @@ if [[ "${ACFS_FORCE_INSTALL_HELPERS_SECURITY_REDEFINE:-0}" == "1" ]] || ! declar
         fi
 
         if [[ -z "$passwd_entry" ]] && [[ -r /etc/passwd ]]; then
-            while IFS= read -r passwd_line; do
+            while IFS= builtin read -r passwd_line; do
                 [[ "${passwd_line%%:*}" == "$user" ]] || continue
                 passwd_entry="$passwd_line"
                 break
@@ -1008,7 +1008,7 @@ if [[ "${ACFS_FORCE_INSTALL_HELPERS_SECURITY_REDEFINE:-0}" == "1" ]] || ! declar
         local _passwd_shell=""
 
         [[ -n "$passwd_entry" ]] || return 1
-        IFS=':' read -r _passwd_user _passwd_pw _passwd_uid _passwd_gid _passwd_gecos passwd_home _passwd_shell <<< "$passwd_entry"
+        IFS=':' builtin read -r _passwd_user _passwd_pw _passwd_uid _passwd_gid _passwd_gecos passwd_home _passwd_shell <<< "$passwd_entry"
         [[ -n "$passwd_home" ]] || return 1
         [[ "$passwd_home" == /* ]] || return 1
         [[ "$passwd_home" != / ]] || return 1
@@ -1950,11 +1950,18 @@ _acfs_force_reinstall_enabled() {
 acfs_run_verification_shell() {
     local run_as="${1:-}"
     local check_cmd="${2:-}"
+    local verification_timeout="${3-120}"
     local install_mode="${MODE:-vibe}"
     local distro_family="${ACFS_DISTRO_FAMILY:-ubuntu}"
     local timeout_bin="" bash_bin="" sleep_bin="" bounded_cmd=""
 
     [[ -n "$check_cmd" ]] || return 1
+    # Callers such as the generated Doctor use a shorter probe budget. A zero,
+    # empty, or option-like value must never disable the deadline.
+    if [[ ! "$verification_timeout" =~ ^[0-9]+([.][0-9]+)?$ || ! "$verification_timeout" =~ [1-9] ]]; then
+        log_error "Invalid installed-state verification timeout"
+        return 2
+    fi
     case "$install_mode" in
         safe|vibe) ;;
         *)
@@ -1992,7 +1999,7 @@ acfs_run_verification_shell() {
     # exported, and sudo can clear them. Dropping the distro would check the
     # Ubuntu sudoers path on Arch and incorrectly accept a stale vibe grant.
     # Disabling job control keeps that child in timeout's process group.
-    printf -v bounded_cmd '%q ' "$timeout_bin" --kill-after=2s 120s \
+    printf -v bounded_cmd '%q ' "$timeout_bin" --kill-after=2s "${verification_timeout}s" \
         "$bash_bin" --noprofile --norc -p -c '
             set +e
             set +m
