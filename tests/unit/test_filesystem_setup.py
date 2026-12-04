@@ -10,6 +10,7 @@ import json
 import os
 import pwd
 import re
+import select
 import shlex
 import stat
 import subprocess
@@ -659,6 +660,182 @@ export -n ACFS_TRUSTED_INTERNAL_SOURCE_ROOT ACFS_TRUSTED_INTERNAL_LEDGER_SHA256
                              PYTHONHOME=str(poisoned), ACFS_RAW="https://example.invalid/untrusted")
         self.assert_installed(result)
         self.assertFalse(marker.exists())
+
+
+class InstallerAssetPublicationTests(unittest.TestCase):
+    """Real installer publication; source attestation and I/O faults are fixtures."""
+
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp(prefix="acfs-asset-publication-"))
+        self.home = self.root / "target home"
+        self.runtime = self.home / ".acfs"
+        self.source = self.root / "verified source"
+        self.relative = "scripts/lib/fixture.sh"
+        self.payload = self.source / self.relative
+        self.destination = self.runtime / self.relative
+        self.payload.parent.mkdir(parents=True)
+        self.destination.parent.mkdir(parents=True)
+        self.payload.write_text("#!/bin/bash\nprintf 'new-version\\n'\n")
+        self.payload.chmod(0o755)
+        self.destination.write_text("#!/bin/bash\nprintf 'old-version\\n'\n")
+        self.destination.chmod(0o750)
+        self.env = {
+            "PATH": "/usr/bin:/bin", "HOME": str(self.home), "NO_COLOR": "1",
+            "TARGET_HOME": str(self.home), "ACFS_HOME": str(self.runtime),
+            "ACFS_TRUSTED_INTERNAL_SOURCE_ROOT": str(self.source),
+            "SCRIPT_DIR": str(self.source), "DESTINATION": str(self.destination),
+        }
+        installer = Path(os.environ.get("ACFS_INSTALLER_ASSET_TEST_SOURCE", ROOT / "install.sh"))
+        self.program = "set -euo pipefail\n" + "\n".join(function(name, installer) for name in (
+            "acfs_early_system_binary_path", "acfs_calculate_file_sha256",
+            "_acfs_install_asset_has_symlink_component_under_prefix",
+            "_acfs_internal_asset_is_rendered_data", "_acfs_internal_asset_expected_sha256",
+            "install_asset",
+        )) + r'''
+acfs_early_sudo_binary_path() { return 1; }
+log_error() { printf '%s\n' "$*" >&2; }
+'''
+
+    def publish(self, *, fault=None, fault_tool="cp", creation_mask="0022"):
+        digest = hashlib.sha256(self.payload.read_bytes()).hexdigest()
+        program = self.program + '\numask "$TEST_UMASK"\n'
+        program += f'declare -gA ACFS_INTERNAL_CHECKSUMS=([{self.relative}]={digest})\n'
+        if fault:
+            fixture = self.root / "copy-fault"
+            fixture.write_text("#!/bin/bash\nset -euo pipefail\n" + fault)
+            fixture.chmod(0o755)
+            program += r'''
+acfs_early_system_binary_path() {
+    if [[ "$1" == "$FAULT_TOOL" ]]; then printf '%s\n' "$COPY_FAULT"; else printf '/usr/bin/%s\n' "$1"; fi
+}
+'''
+        # Preserve the caller's conditional context: errexit cannot hide a
+        # missing explicit failure check inside the asset publisher.
+        program += f'if install_asset {self.relative} "$DESTINATION"; then exit 0; else exit "$?"; fi\n'
+        result = subprocess.run(["/bin/bash", "--noprofile", "--norc", "-p", "-c", program],
+                                env={**self.env, "COPY_FAULT": str(self.root / "copy-fault"),
+                                     "FAULT_TOOL": fault_tool, "TEST_UMASK": creation_mask},
+                                capture_output=True, text=True, timeout=15)
+        (self.root / "publish.stdout").write_text(result.stdout)
+        (self.root / "publish.stderr").write_text(result.stderr)
+        return result
+
+    def test_failed_copy_preserves_live_bytes_inode_and_permissions(self):
+        before = self.destination.stat()
+        contents = self.destination.read_bytes()
+        result = self.publish(fault='printf "partial copy\\n" > "${@: -1}"\nexit 74\n')
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.destination.read_bytes(), contents)
+        after = self.destination.stat()
+        self.assertEqual((after.st_ino, after.st_mode, after.st_uid, after.st_gid),
+                         (before.st_ino, before.st_mode, before.st_uid, before.st_gid))
+
+    def test_corrupted_successful_copy_is_rejected_before_publication(self):
+        contents = self.destination.read_bytes()
+        inode = self.destination.stat().st_ino
+        result = self.publish(fault='printf "corrupt copy\\n" > "${@: -1}"\n')
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.destination.read_bytes(), contents)
+        self.assertEqual(self.destination.stat().st_ino, inode)
+
+    def test_metadata_or_rename_failure_preserves_live_file(self):
+        before = self.destination.stat()
+        contents = self.destination.read_bytes()
+        faults = (
+            ("cp", 'if [[ "$1" == --attributes-only ]]; then exit 74; fi\nexec /usr/bin/cp "$@"\n'),
+            ("mv", "exit 75\n"),
+        )
+        for tool, fault in faults:
+            with self.subTest(tool=tool):
+                result = self.publish(fault=fault, fault_tool=tool)
+                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual(self.destination.read_bytes(), contents)
+                self.assertEqual(self.destination.stat().st_ino, before.st_ino)
+                self.assertEqual(self.destination.stat().st_mode, before.st_mode)
+
+    def test_first_install_retains_executable_bits_without_shared_writes(self):
+        self.destination.rename(self.destination.with_suffix(".previous"))
+        self.payload.chmod(0o7777)
+        for creation_mask, expected_mode in (("0000", 0o755), ("0022", 0o755), ("0077", 0o700)):
+            with self.subTest(creation_mask=creation_mask):
+                result = self.publish(creation_mask=creation_mask)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual(self.destination.read_bytes(), self.payload.read_bytes())
+                self.assertEqual(stat.S_IMODE(self.destination.stat().st_mode), expected_mode)
+                self.assertFalse(list(self.destination.parent.glob(".acfs-asset.*")))
+                self.destination.rename(self.destination.with_suffix(f".installed-{creation_mask}"))
+
+    def test_invalid_source_permissions_fail_before_first_publication(self):
+        self.destination.rename(self.destination.with_suffix(".previous"))
+        for mode in ("not-octal", "888", "10000"):
+            with self.subTest(mode=mode):
+                result = self.publish(fault=f"printf '%s\\n' '{mode}'\n", fault_tool="stat")
+                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertFalse(self.destination.exists())
+
+    def test_literal_backslash_destination_keeps_checksum_verification(self):
+        self.destination = self.runtime / "directory\\name" / "fixture.sh"
+        self.destination.parent.mkdir()
+        self.env["DESTINATION"] = str(self.destination)
+        result = self.publish()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.destination.read_bytes(), self.payload.read_bytes())
+
+    def test_reinstall_does_not_change_other_hardlinks_to_old_runtime(self):
+        retained = self.destination.with_suffix(".retained")
+        os.link(self.destination, retained)
+        old_bytes = retained.read_bytes()
+        inode = retained.stat().st_ino
+        result = self.publish()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.destination.read_bytes(), self.payload.read_bytes())
+        self.assertEqual(retained.read_bytes(), old_bytes)
+        self.assertEqual(retained.stat().st_ino, inode)
+        self.assertNotEqual(self.destination.stat().st_ino, inode)
+
+    def test_symlink_and_directory_destinations_are_preserved(self):
+        previous = self.destination.with_suffix(".previous")
+        self.destination.rename(previous)
+        self.destination.symlink_to(previous)
+        result = self.publish()
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertTrue(self.destination.is_symlink())
+        self.assertEqual(previous.read_text(), "#!/bin/bash\nprintf 'old-version\\n'\n")
+        self.destination.rename(self.destination.with_suffix(".link"))
+        self.destination.mkdir()
+        result = self.publish()
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(list(self.destination.iterdir()), [])
+
+    def test_running_script_finishes_original_bytes_after_reinstall(self):
+        self.destination.write_text(
+            "#!/bin/bash\nset -euo pipefail\nprintf 'old-ready\\n'\nIFS= read -r resume\n"
+            + "# original bytes beyond Bash read-ahead\n" * 16384
+            + "printf 'old-finished\\n'\n")
+        before = self.destination.stat()
+        running = subprocess.Popen([str(self.destination)], env=self.env, stdin=subprocess.PIPE,
+                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        try:
+            readable, _, _ = select.select([running.stdout], [], [], 5)
+            self.assertTrue(readable, "running fixture did not reach its input barrier")
+            self.assertEqual(running.stdout.readline(), b"old-ready\n")
+            result = self.publish()
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            subsequent = subprocess.run([str(self.destination)], env=self.env, capture_output=True,
+                                        text=True, timeout=5)
+            self.assertEqual(subsequent.returncode, 0, subsequent.stderr)
+            self.assertEqual(subsequent.stdout, "new-version\n")
+            stdout, stderr = running.communicate(input=b"continue\n", timeout=5)
+            self.assertEqual(running.returncode, 0, stderr.decode())
+            self.assertEqual(stdout, b"old-finished\n", "reinstall truncated the running script")
+            after = self.destination.stat()
+            self.assertNotEqual(after.st_ino, before.st_ino)
+            self.assertEqual((after.st_mode, after.st_uid, after.st_gid),
+                             (before.st_mode, before.st_uid, before.st_gid))
+        finally:
+            if running.poll() is None:
+                running.kill()
+            running.communicate(timeout=5)
 
 
 if __name__ == "__main__":

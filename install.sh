@@ -5267,11 +5267,19 @@ install_asset() {
     local dest_dir
     dest_dir="$(dirname "$dest_path")"
 
+    if [[ -L "$dest_path" || ( -e "$dest_path" && ! -f "$dest_path" ) ]]; then
+        log_error "install_asset: Refusing to replace a linked or non-regular destination: $dest_path"
+        return 1
+    fi
+
+    # Publishing a replacement needs permission on the parent directory, even
+    # when an existing file itself is writable. Keep the same privilege runner
+    # for staging, metadata preservation, verification and the final rename.
     local need_sudo=false
+    [[ -w "$dest_dir" ]] || need_sudo=true
     if [[ -e "$dest_path" ]]; then
         [[ -w "$dest_path" ]] || need_sudo=true
-    else
-        [[ -w "$dest_dir" ]] || need_sudo=true
+        [[ -O "$dest_path" || $EUID -eq 0 ]] || need_sudo=true
     fi
 
     if [[ "$need_sudo" == "true" ]] && [[ ${#sudo_cmd[@]} -eq 0 ]]; then
@@ -5279,28 +5287,74 @@ install_asset() {
         return 1
     fi
 
+    local mktemp_bin="" chmod_bin="" mv_bin="" sha256sum_bin=""
+    mktemp_bin="$(acfs_early_system_binary_path mktemp)" || return 1
+    chmod_bin="$(acfs_early_system_binary_path chmod)" || return 1
+    mv_bin="$(acfs_early_system_binary_path mv)" || return 1
+    sha256sum_bin="$(acfs_early_system_binary_path sha256sum)" || return 1
+    local -a publish_cmd=()
     if [[ "$need_sudo" == "true" ]]; then
-        if ! "${sudo_cmd[@]}" "$cp_bin" "$source_asset" "$dest_path"; then
-            log_error "install_asset: Failed to copy verified source asset: $rel_path"
-            return 1
-        fi
-    elif ! "$cp_bin" "$source_asset" "$dest_path"; then
-        log_error "install_asset: Failed to copy verified source asset: $rel_path"
-        return 1
+        publish_cmd=("${sudo_cmd[@]}")
     fi
 
-    # Verify the file was actually created
-    if [[ ! -f "$dest_path" ]]; then
-        log_error "install_asset: File not created: $dest_path"
+    # Never truncate the live inode: it may still be executing in an agent's
+    # session, and a partial copy or failed verification must leave its previous
+    # working bytes intact. An adjacent candidate keeps rename on one filesystem.
+    # Retain failed candidates for diagnostics; only a successful rename consumes
+    # the temporary file, without changing the installer's signal/EXIT traps.
+    local staged_asset=""
+    if ! staged_asset="$("${publish_cmd[@]}" "$mktemp_bin" "$dest_dir/.acfs-asset.XXXXXX")"; then
+        log_error "install_asset: Cannot stage the verified source asset beside: $dest_path"
+        return 1
+    fi
+    if ! "${publish_cmd[@]}" "$cp_bin" -- "$source_asset" "$staged_asset"; then
+        log_error "install_asset: Failed to copy verified source asset: $rel_path (candidate retained: $staged_asset)"
         return 1
     fi
     if [[ -n "$expected_source_sha" ]]; then
-        local actual_dest_sha=""
-        actual_dest_sha="$(acfs_calculate_file_sha256 "$dest_path" 2>/dev/null || true)"
-        if [[ "$actual_dest_sha" != "$expected_source_sha" ]]; then
-            log_error "install_asset: Installed asset does not match the verified source: $rel_path"
+        local staged_digest=""
+        staged_digest="$("${publish_cmd[@]}" "$sha256sum_bin" -- "$staged_asset" 2>/dev/null)" || staged_digest=""
+        # sha256sum prefixes escaped filename records with a backslash. The
+        # temporary file can inherit a literal backslash from a custom home.
+        staged_digest="${staged_digest#\\}"
+        if [[ "${staged_digest%% *}" != "$expected_source_sha" ]]; then
+            log_error "install_asset: Staged asset does not match the verified source: $rel_path (candidate retained: $staged_asset)"
             return 1
         fi
+    fi
+
+    if [[ -L "$dest_path" || ( -e "$dest_path" && ! -f "$dest_path" ) ]]; then
+        log_error "install_asset: Destination changed to a linked or non-regular file: $dest_path (candidate retained: $staged_asset)"
+        return 1
+    fi
+    if [[ -f "$dest_path" ]]; then
+        # cp onto a live file used to preserve its owner, permissions and ACL.
+        # Apply those attributes to the already verified candidate instead.
+        if ! "${publish_cmd[@]}" "$cp_bin" --attributes-only --preserve=mode,ownership -- "$dest_path" "$staged_asset"; then
+            log_error "install_asset: Cannot preserve destination attributes: $dest_path (candidate retained: $staged_asset)"
+            return 1
+        fi
+    else
+        # Match a fresh copy's source permissions and current umask, without
+        # importing special bits or shared writes from a developer checkout.
+        # Validate stat/umask output before using it in shell arithmetic.
+        local stat_bin="" source_mode="" creation_mask="" install_mode=""
+        stat_bin="$(acfs_early_system_binary_path stat)" || return 1
+        source_mode="$("${publish_cmd[@]}" "$stat_bin" -c '%a' -- "$source_asset")" || source_mode=""
+        creation_mask="$(builtin umask)" || creation_mask=""
+        if [[ ! "$source_mode" =~ ^[0-7]{1,4}$ || ! "$creation_mask" =~ ^[0-7]{1,4}$ ]]; then
+            log_error "install_asset: Cannot determine new asset permissions: $rel_path (candidate retained: $staged_asset)"
+            return 1
+        fi
+        printf -v install_mode '%04o' "$((8#$source_mode & 0777 & ~8#$creation_mask & ~0022))"
+        if ! "${publish_cmd[@]}" "$chmod_bin" "$install_mode" -- "$staged_asset"; then
+            log_error "install_asset: Cannot set new asset permissions: $rel_path (candidate retained: $staged_asset)"
+            return 1
+        fi
+    fi
+    if ! "${publish_cmd[@]}" "$mv_bin" -fT -- "$staged_asset" "$dest_path"; then
+        log_error "install_asset: Cannot publish the verified source asset: $rel_path (candidate retained: $staged_asset)"
+        return 1
     fi
 }
 
