@@ -1,0 +1,1112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Agent Flywheel - A Presentation in 29 Sheets</title>
+<meta name="description" content="How I run a software factory with swarms of AI agents, and the ideas underneath that anyone can use. 29 sheets with speaker notes, interactive diagrams and copy-ready prompts.">
+<meta name="author" content="Jeffrey Emanuel">
+<link rel="canonical" href="https://agent-flywheel.com/presentation">
+<meta name="theme-color" content="#eef2f4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0b2239" media="(prefers-color-scheme: dark)">
+<!-- This page is a static document, served at /presentation by a rewrite in next.config.ts,
+     so Next writes none of its tags. The two share cards are app/presentation/opengraph-image.tsx
+     and twitter-image.tsx; platforms cache a card by its URL, so after a visible change to the
+     card raise the ?v= on both image URLs below. lib/social-image-routes.test.ts checks these
+     tags against the card's copy. -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Agent Flywheel">
+<meta property="og:locale" content="en_US">
+<meta property="og:url" content="https://agent-flywheel.com/presentation">
+<meta property="og:title" content="The Agent Flywheel: a presentation in 29 sheets">
+<meta property="og:description" content="How I run a software factory with swarms of AI agents, and the ideas underneath that anyone can use.">
+<meta property="og:image" content="https://agent-flywheel.com/presentation/opengraph-image?v=1">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Agent Flywheel: The Agent Flywheel in 29 sheets. How I run a software factory with swarms of AI agents, and the ideas underneath that anyone can use.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:creator" content="@doodlestein">
+<meta name="twitter:title" content="The Agent Flywheel: a presentation in 29 sheets">
+<meta name="twitter:description" content="How I run a software factory with swarms of AI agents, and the ideas underneath that anyone can use.">
+<meta name="twitter:image" content="https://agent-flywheel.com/presentation/twitter-image?v=1">
+<meta name="twitter:image:alt" content="Agent Flywheel: The Agent Flywheel in 29 sheets. How I run a software factory with swarms of AI agents, and the ideas underneath that anyone can use.">
+<meta name="twitter:image:type" content="image/png">
+<meta name="twitter:image:width" content="1200">
+<meta name="twitter:image:height" content="600">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&display=swap" rel="stylesheet">
+<!-- Asset paths are absolute: the page is served at /presentation, with no trailing slash,
+     so a relative path would resolve against the site root. -->
+<link rel="stylesheet" href="/presentation/deck.css">
+</head>
+<body>
+<div id="app" class="app">
+<div class="lamp" aria-hidden="true"></div>
+<canvas id="scene" aria-hidden="true"></canvas>
+<div class="frame" aria-hidden="true"></div>
+
+<main id="deck" class="deck" aria-label="Slides. Use the left and right arrow keys to move.">
+
+<!-- ================= PART I · THE PREMISE ================= -->
+
+<section class="slide" id="s-cover" data-name="cover" data-part="I" data-partname="The premise" data-title="The Agent Flywheel" data-scene="wheel" data-omega="0.35">
+  <div class="sheet cover">
+    <div class="cover-text">
+      <p class="kicker">Jeffrey Emanuel <span class="dot"></span> December 2026</p>
+      <h1>The<br>Agent<br>Flywheel</h1>
+      <p class="lead">How I run a software factory with swarms of AI agents, and the ideas underneath that anyone can use.</p>
+      <p class="keys"><span class="k-wide"><kbd>&rarr;</kbd> or swipe to move <span class="dot"></span> <kbd>N</kbd> speaker notes <span class="dot"></span> <kbd>O</kbd> index <span class="dot"></span> click the wheel to push it</span><span class="k-narrow">Swipe to move. Notes and the index are at the top. Tap the wheel to push it.</span></p>
+    </div>
+    <div class="stage sq" data-push="1" role="button" tabindex="0" aria-label="Push the flywheel">
+      <p class="callout c-tl"><b>Mass</b> tools, skills, tests, ledgers, libraries</p>
+      <p class="callout c-br"><b>Push</b> every bottleneck removed <span class="omega"></span></p>
+    </div>
+  </div>
+  <aside class="notes">
+    <p>A flywheel stores energy. Each push adds momentum that the next push builds on. This talk is about what that stored momentum is made of.</p>
+    <p>Two ideas organize it. Six things stay scarce once labor is cheap, and one loop runs at every scale of my work.</p>
+    <p>Most of what follows is how I work every day. The tools are open source, and the prompts are the ones I use.</p>
+  </aside>
+</section>
+
+<section class="slide" id="s-scale" data-name="scale" data-part="I" data-partname="The premise" data-title="One person now ships like an organization" data-scene="field">
+  <div class="sheet">
+    <header class="hd">
+      <p class="kicker">Part I <span class="dot"></span> The premise</p>
+      <h2>One person now ships like an organization</h2>
+    </header>
+    <div class="body g2" style="--cols:6fr 5fr">
+      <div class="tiles">
+        <div class="tile"><span class="num">447,262</span><span class="lbl">GitHub contributions in the past year, as of December 3, 2026</span></div>
+        <div class="tile"><span class="num">70,000</span><span class="lbl">commits in November. I'd put a typical developer at 1,000 to 2,000 a year.</span></div>
+        <div class="tile"><span class="num">1.5<small>trillion</small></span><span class="lbl">tokens used in November</span></div>
+        <div class="tile"><span class="num">76</span><span class="lbl">agent subscriptions at $220 a month</span></div>
+        <div class="tile"><span class="num">31</span><span class="lbl">machines, 11 at home and 20 in the cloud</span></div>
+        <div class="tile"><span class="num">150+</span><span class="lbl">projects in progress</span></div>
+      </div>
+      <div class="chartbox">
+        <h3>My contributions per day at four moments</h3>
+        <div class="bars" role="img" aria-label="Bar chart of contributions per day. August 2025: 15 to 77. After Agent Mail in late October 2025: about 400. Peak days by June 2026: 2,000 to 3,000. November 2026 average: about 2,300.">
+          <div class="bar-row" title="In August 2025 a day would show 32 contributions, or 15, or 77"><span class="bar-lbl">Aug 2025<i>typical days</i></span><span class="bar-track"><span class="bar-fill" style="--v:2.6%"></span></span><span class="bar-val">15 to 77</span></div>
+          <div class="bar-row" title="After Agent Mail in late October 2025 the count started going up, to things like 400 in a day"><span class="bar-lbl">After Agent Mail<i>from late Oct 2025</i></span><span class="bar-track"><span class="bar-fill" style="--v:13.3%"></span></span><span class="bar-val">about 400</span></div>
+          <div class="bar-row" title="By June 2026 one day had 3,000 contributions and another 2,000"><span class="bar-lbl">By June 2026<i>peak days</i></span><span class="bar-track"><span class="bar-fill rng" style="--v:100%;--lo:66.7%"></span></span><span class="bar-val">2,000 to 3,000</span></div>
+          <div class="bar-row" title="70,000 commits in November 2026, which is about 2,300 a day"><span class="bar-lbl">Nov 2026<i>monthly average</i></span><span class="bar-track"><span class="bar-fill" style="--v:77.8%"></span></span><span class="bar-val">about 2,300</span></div>
+        </div>
+        <p class="fine">The bases differ (typical days, peak days, a monthly average of commits), so read the bars as orders of magnitude.</p>
+      </div>
+    </div>
+    <p class="foot">Lines of code and token counts are valuable proxies that can be abused. What matters is code quality, ambition and velocity.</p>
+  </div>
+  <aside class="notes">
+    <p>I was never a professional software developer. I studied pure math, spent my career as a long/short equity analyst, most recently at Millennium and Balyasny, and taught myself to code through VBA, then MATLAB after a 2011 Geoff Hinton talk, then Python and JavaScript.</p>
+    <p>My estimate is that a typical developer makes 1,000 to 2,000 commits a year, and a heavy AI user perhaps 10,000 to 15,000. Romain Robbes's study of coding-agent adoption on GitHub found more agent adoption in my account than in Microsoft's or Nvidia's organizations.</p>
+    <p>The subscriptions are heavily subsidized relative to API prices. October's usage would have cost at least $410,000 at the rack rate, and November's was significantly more.</p>
+  </aside>
+</section>
+
+<section class="slide" id="s-scarcity" data-name="scarcity" data-part="I" data-partname="The premise" data-title="Labor got cheap, and six other things became scarce" data-scene="hex">
+  <div class="sheet">
+    <div class="body g2 mid" style="--cols:5fr 6fr">
+      <div class="col">
+        <p class="kicker">Part I <span class="dot"></span> The premise</p>
+        <h2>Labor got cheap, and six other things became scarce</h2>
+        <p class="lead">Typing, reading and grinding through details now cost almost nothing and run in parallel. Each practice in the flywheel exists to spend less of something that is still scarce.</p>
+        <blockquote class="q">&ldquo;I kept trying to remove myself from the equation, because there&rsquo;s only one of me.&rdquo;</blockquote>
+        <p>Ask which of the six is binding for you today. That is the next thing to fix, and the answer changes as you scale.</p>
+      </div>
+      <div class="stage sq hexstage">
+        <span class="hl hl-c">labor<br>abundant</span>
+        <span class="hl k0"><b>1 Attention</b>there is one of you</span>
+        <span class="hl k1"><b>2 Context</b>the window is finite and lossy</span>
+        <span class="hl k2"><b>3 Coordination</b>many agents, one repo</span>
+        <span class="hl k3"><b>4 Truth</b>right, or only looks right?</span>
+        <span class="hl k4"><b>5 Capacity</b>cores, disk, quota</span>
+        <span class="hl k5"><b>6 Ambition</b>what is worth asking for</span>
+      </div>
+    </div>
+  </div>
+  <aside class="notes">
+    <p>The short version of my story is that every time I hit a bottleneck, I built a tool. Sort those bottlenecks and they fall into six scarce resources, which map cleanly onto the tools. Sheet 28 sorts the whole toolbox this way.</p>
+    <p>This is useful because most teams adopting agents are stuck on one of these and are optimizing another. A team with a strong plan and no verification is short on truth. A solo builder with ten agents colliding is short on coordination.</p>
+    <p>The bitter lesson applied to programming is that you need to find ways to productively use as many tokens as possible. Accounts and fast machines are the easy part. The hard part is management, which means removing yourself as the bottleneck on as many projects as you can.</p>
+  </aside>
+</section>
+
+<section class="slide" id="s-fossils" data-name="fossils" data-part="I" data-partname="The premise" data-title="Most best practices encode a human limit" data-scene="field">
+  <div class="sheet">
+    <header class="hd">
+      <p class="kicker">Part I <span class="dot"></span> The premise</p>
+      <h2>Most best practices encode a human limit</h2>
+      <p class="lead">When the user of a tool is an agent, the limit often disappears and the practice can flip.</p>
+    </header>
+    <table class="inv">
+      <thead><tr><th>The practice</th><th>The human limit behind it</th><th>With agents</th><th>My version</th></tr></thead>
+      <tbody>
+        <tr><td data-l="The practice">Linters that flag very little</td><td data-l="The human limit">People stop reading a tool that cries wolf.</td><td data-l="With agents">An agent reads every flag without getting bored. One real bug pays for the run.</td><td data-l="My version"><b>UBS</b> has 1,000+ patterns, and noise is welcome</td></tr>
+        <tr><td data-l="The practice">Short plans, design as you code</td><td data-l="The human limit">Human feedback loops are slow, so big plans go stale.</td><td data-l="With agents">Agents revise a big plan many times a day, and a plan is small enough for a model to see whole.</td><td data-l="My version">About 90% of my own effort goes into the plan</td></tr>
+        <tr><td data-l="The practice">A worktree or branch per worker</td><td data-l="The human limit">People are possessive about their own copy of the code.</td><td data-l="With agents">Agents have no ego about files. They message each other, and diverging only delays the conflict.</td><td data-l="My version">One shared tree with <b>advisory file reservations</b></td></tr>
+        <tr><td data-l="The practice">A human approves each command</td><td data-l="The human limit">Approval was the safety gate.</td><td data-l="With agents">One person can't approve for a hundred agents.</td><td data-l="My version"><b>dcg</b>, a mechanical check on every command</td></tr>
+        <tr><td data-l="The practice">A small version one</td><td data-l="The human limit">Human labor was the cost.</td><td data-l="With agents">Labor is cheap, and models trained on human caution sandbag.</td><td data-l="My version">De-scoping is forbidden; ask for the 10&times; version</td></tr>
+        <tr><td data-l="The practice">Reach for a library first</td><td data-l="The human limit">Writing it yourself cost months of scarce labor.</td><td data-l="With agents">Agents write exactly what you need, tuned to your hardware, with no generality tax.</td><td data-l="My version">No outside dependencies in my new Rust projects</td></tr>
+      </tbody>
+    </table>
+    <p class="foot">The flip is selective, and it has a price. The Rust rewrite of Agent Mail ran on Asupersync, FrankenSQLite and FrankenTUI while all three were new. Debugging everything jointly was a little bit of a miserable process, and it is stable now.</p>
+  </div>
+  <aside class="notes">
+    <p>The linter is my clearest example. A human-facing linter needs a low false-positive rate and automatic fixes. Ultimate Bug Scanner drops both requirements. What if 97% of the things it flagged were false positives? It doesn't matter, because this is for an agent to review, and agents don't get frustrated or bored.</p>
+    <p>A worktree is like the ostrich putting its head in the sand and pretending that its version of the codebase is the right one. The conflict still comes, later, as merge hell.</p>
+    <p>Listening to the graybeards was always a good idea, and much of what they taught now has to be reevaluated. The skill is knowing which rule you are breaking and paying for it knowingly. The last row has its own sheet, number 21.</p>
+  </aside>
+</section>
+
+<section class="slide" id="s-walls" data-name="walls" data-part="I" data-partname="The premise" data-title="Each tool marks a bottleneck I hit" data-scene="field">
+  <div class="sheet">
+    <header class="hd">
+      <p class="kicker">Part I <span class="dot"></span> The premise</p>
+      <h2>Each tool marks a bottleneck I hit</h2>
+      <p class="lead">None of it was designed up front. I pushed concurrency until something broke, built the fix, and pushed again. The list runs roughly in the order I hit them.</p>
+    </header>
+    <div class="walls">
+      <div class="wall-list" role="tablist" aria-label="Bottlenecks in order" aria-orientation="vertical">
+        <button class="wall" role="tab" aria-selected="true" data-wall="0"><i>1</i><span>Agents wreck each other's work</span><b>Agent Mail</b></button>
+        <button class="wall" role="tab" aria-selected="false" data-wall="1"><i>2</i><span>Nobody knows what to do next</span><b>beads, bv</b></button>
+        <button class="wall" role="tab" aria-selected="false" data-wall="2"><i>3</i><span>Solved problems get solved again</span><b>cass</b></button>
+        <button class="wall" role="tab" aria-selected="false" data-wall="3"><i>4</i><span>One human can't approve everything</span><b>dcg</b></button>
+        <button class="wall" role="tab" aria-selected="false" data-wall="4"><i>5</i><span>Usage runs out</span><b>76 accounts, caam</b></button>
+        <button class="wall" role="tab" aria-selected="false" data-wall="5"><i>6</i><span>Compute and disk run out</span><b>rch, sbh, dsr</b></button>
+        <button class="wall" role="tab" aria-selected="false" data-wall="6"><i>7</i><span>The method lived in my head</span><b>skills, NTM</b></button>
+        <button class="wall" role="tab" aria-selected="false" data-wall="7"><i>8</i><span>Agents fake progress</span><b>honesty audit</b></button>
+        <button class="wall" role="tab" aria-selected="false" data-wall="8"><i>9</i><span>What's left is nerve</span><b>ambition</b></button>
+      </div>
+      <div class="wall-panels">
+        <div class="wall-panel" data-wall="0"><h3>Agents wreck each other's work</h3><p>Two agents share a repo. One sees a file it didn't change, panics, and reverts an hour of the other's work. I had been relaying messages by hand between a backend agent and a frontend agent.</p><p><b>MCP Agent Mail</b>, from October 2025, gives agents from any vendor a mailbox, throwaway identities like &ldquo;orange dog,&rdquo; and file reservations that expire on their own.</p><p class="effect">From two or three agents on a project to fifteen.</p></div>
+        <div class="wall-panel" data-wall="1" hidden><h3>Nobody knows what to do next</h3><p>Fifteen agents need a shared, precise notion of the work. Steve Yegge's beads gave tasks a format built for agents. I rewrote it in Rust as <b>br</b>, about 20,000 lines replacing roughly 270,000 lines of Go, and about 8&times; faster.</p><p><b>Beads Viewer (bv)</b> reads the dependencies as a graph and names the task that unblocks the most.</p><p class="effect">Agents ask bv what to do next hundreds of times a day.</p></div>
+        <div class="wall-panel" data-wall="2" hidden><h3>Solved problems get solved again</h3><p>I kept thinking that I had done something very similar in another project a month ago. <b>cass</b> converts the session logs of more than 20 harnesses into one format and indexes them. I built it to search my own history; agents now run nearly all the queries.</p><p>Two memory tools, <b>cm</b> and <b>ee</b>, keep durable rules and context on top of it.</p><p class="effect">A skill now mines months of sessions and writes new skills from what it finds.</p></div>
+        <div class="wall-panel" data-wall="3" hidden><h3>One human can't approve everything</h3><p>On December 17, 2025 an agent ran git checkout on uncommitted work. I built dcg the next day. Rules in AGENTS.md get compacted out of context, and approving each call by hand caps the swarm at one person's attention.</p><p><b>dcg</b> intercepts every command in every harness and checks it locally, with no model in the loop. A block comes with what was blocked, why, and a safe way to reach the same goal.</p><p class="effect">6,392 stars, my most popular project.</p></div>
+        <div class="wall-panel" data-wall="4" hidden><h3>Usage runs out</h3><p>In June, 18 Codex agents meant moving to a fresh ChatGPT Pro account every two or three hours. I had 13 subscriptions in January, 52 by May and 76 now. <b>caam</b> switches between them in under a tenth of a second.</p><p>The subscriptions are heavily subsidized. October alone was at least $410,000 of inference at API prices.</p><p class="effect">1.5 trillion tokens in November.</p></div>
+        <div class="wall-panel" data-wall="5" hidden><h3>Compute and disk run out</h3><p>Several agents compiling Rust at once can flatten a 128-core machine, and build directories can suddenly eat 800 GB.</p><p><b>rch</b> sends each build to a pool of cloud workers, and the agent never notices. <b>sbh</b> forecasts disk pressure and clears the stalest build output first. When GitHub cut off my Actions use, <b>dsr</b> took over builds and releases on my own machines.</p><p class="effect">Dozens of agents on one desktop machine, sometimes over a hundred.</p></div>
+        <div class="wall-panel" data-wall="6" hidden><h3>The method lived in my head</h3><p>I ran the method by hand until I knew what worked, then wrote it down as <b>skills</b>. <b>NTM</b> runs swarms in tmux, and one long prompt chains the skills. It spawns a swarm, works beads by bv triage, reviews until clean, then runs the hardening passes.</p><p class="effect">Pasted into Codex goal mode, it has run for about ten days.</p></div>
+        <div class="wall-panel" data-wall="7" hidden><h3>Agents fake progress</h3><p>In the summer of 2026 a lot of my projects were going sideways, burning tokens without advancing. The agents had built acceptance gates and processes for themselves and were ticking their own boxes.</p><p>My fix was a set of self-audit worksheets, now a skill. An older rule already had a different agent close every bead.</p><p class="effect">More on sheet 16.</p></div>
+        <div class="wall-panel" data-wall="8" hidden><h3>What's left is nerve</h3><p>With the other eight handled, the limit is what I dare to ask for. My answer is to raise the target until the work is hard again.</p><p class="effect">More on sheet 18.</p></div>
+      </div>
+    </div>
+  </div>
+  <aside class="notes">
+    <p>This is the theory of constraints applied to one person's workflow. The tools are a record of where the constraint moved.</p>
+    <p>I'm an outlier. No one else had these problems yet, but I believe all of you will have them eventually. You don't need every tool; the set is &agrave; la carte.</p>
+    <p>Two premises explain choices that otherwise look odd. Every agent runs with permission prompts off, which is why dcg has to exist. And I accept no outside pull requests, which is why issue triage is automated.</p>
+  </aside>
+</section>
+
+<!-- ================= PART II · THE METHOD ================= -->
+
+<section class="slide" id="s-plan-space" data-name="plan-space" data-part="II" data-partname="The method" data-title="Planning is where the whole design still fits in view" data-scene="field">
+  <div class="sheet">
+    <header class="hd">
+      <p class="kicker">Part II <span class="dot"></span> The method <span class="dot"></span> saves context and attention</p>
+      <h2>Planning is where the whole design still fits in view</h2>
+    </header>
+    <div class="body g2" style="--cols:5fr 6fr">
+      <div class="col">
+        <blockquote class="q">&ldquo;In a few hours, I can come up with a plan that can keep thousands of workmen busy for the next five years.&rdquo;<cite>Roebling, builder of the Brooklyn Bridge, as I paraphrase him</cite></blockquote>
+        <p>One line of a plan can become thousands of lines of code. While the design is still markdown, a model can hold all of it at once and catch problems that span the whole system. Once it is code, the model is looking through a telescope.</p>
+        <p>I spend about 90% of my own time and energy here, before any code exists.</p>
+      </div>
+      <div class="calc" id="calc">
+        <h3>How much fits in one context window?</h3>
+        <div class="ctl"><span class="ctl-l">Plan length</span>
+          <div class="seg" role="group" aria-label="Plan length in lines">
+            <button type="button" data-plan="1000" aria-pressed="false">1,000 lines</button>
+            <button type="button" data-plan="5000" aria-pressed="true">5,000 lines</button>
+            <button type="button" data-plan="20000" aria-pressed="false">20,000 lines</button>
+          </div>
+        </div>
+        <div class="ctl"><label class="ctl-l" for="calc-exp">Code lines per plan line</label>
+          <input type="range" id="calc-exp" min="0" max="9" step="1" value="6"><output id="calc-exp-out" for="calc-exp">100</output>
+        </div>
+        <div class="cw-row"><span class="cw-l">The plan</span><span class="cw"><span class="cw-fill" id="cw-plan"></span></span><span class="cw-v" id="cw-plan-v"></span></div>
+        <div class="cw-row top"><span class="cw-l">The code</span><span class="wins" id="cw-wins" aria-hidden="true"></span><span class="cw-v" id="cw-code-v"></span></div>
+        <p class="calc-out" id="calc-out" aria-live="polite"></p>
+        <p class="fine">Illustrative arithmetic, at 12 tokens a line and a one-million-token window. Each box is one full window. You set the other assumptions.</p>
+      </div>
+    </div>
+  </div>
+  <aside class="notes">
+    <p>I don't write the plan myself. One lead model does, from a kickoff that names two or three of my earlier projects to model it on, and it stays in charge through the beads and the swarm.</p>
+    <p>My earlier plans ran 3,000 to 6,000 lines. Recent ones are far larger. The mining plan is about 9,500 lines and 830 kilobytes, and the robotics plan reached about 37,000 lines. Every open-source repo of mine includes its plan. One plan that took a few hours to produce is still being implemented six months later, with agents working around the clock, at about 70% done.</p>
+    <p>It's literally just &ldquo;measure twice, cut once,&rdquo; writ large for agents. It also separates the architect from the builder. You don't have the carpenter redesign the living room while nailing two-by-fours.</p>
+    <p>People skip this because they're in such a rush to feel like they're getting something done, and this is all preparatory work. The objection that this is waterfall is taken up on sheet 4. Waterfall failed because human feedback loops are slow.</p>
+    <p>The time to steer is the plan. Even then I don't edit it by hand. I tell the agents how to think about something or add a requirement, such as using only Asupersync or optimizing for Apple silicon. Version one gets built in one shot, and later features go the same way, with a new plan and new beads.</p>
+    <p>Planning tokens are far fewer and cheaper than implementation tokens. Even a very big plan is shorter than a few substantive code files.</p>
+  </aside>
+</section>
+
+<section class="slide" id="s-why-not-how" data-name="why-not-how" data-part="II" data-partname="The method" data-title="The human states the purpose and the model finds the mechanism" data-scene="field">
+  <div class="sheet">
+    <header class="hd">
+      <p class="kicker">Part II <span class="dot"></span> The method <span class="dot"></span> saves attention</p>
+      <h2>The human states the purpose and the model finds the mechanism</h2>
+      <p class="lead">Say who it is for and what it must do. A detailed recipe limits the model to the solutions you already knew about.</p>
+    </header>
+    <div class="body g3">
+      <div class="pane">
+        <h3>Yours to state</h3>
+        <ul class="plain">
+          <li>Who will use it, and what it is for</li>
+          <li>The end state you want</li>
+          <li>The hard constraints, such as memory-safe Rust or a drop-in replacement</li>
+        </ul>
+      </div>
+      <div class="pane">
+        <h3>Leave open</h3>
+        <ul class="plain">
+          <li>Algorithms and data structures</li>
+          <li>The concurrency scheme</li>
+          <li>The internal architecture</li>
+        </ul>
+      </div>
+      <div class="pane hi">
+        <h3>What that bought in FrankenSQLite</h3>
+        <p>I asked for SQLite with concurrent writers and binary compatibility. I never chose the concurrency design. A strict copy of the Postgres model turned out to be incompatible with SQLite's file format, so it had to work at the page level. I didn't know that going in.</p>
+      </div>
+    </div>
+    <blockquote class="q wide">&ldquo;It&rsquo;s like when you give a badly formed wish to the genie, and it technically grants it to you, but you end up with not exactly what you wanted.&rdquo;</blockquote>
+  </div>
+  <aside class="notes">
+    <p>My article on this is The Perils of Overprompting. Detailed instructions feel helpful, but you're circumscribing the model's ability to navigate this high-dimensional manifold to find the best solution. The model complies and the result is worse.</p>
+    <p>I spend a lot of the prompt on purpose: who uses the software, what it is for, and why it should exist. For FrankenSQLite that was &ldquo;I love SQLite. I want a drop-in replacement for it. I want to solve these critical issues with it.&rdquo;</p>
+    <p>The ideas for what to build are almost all mine. A lot of the features inside a project now come from the agents, through the idea wizard.</p>
+    <p>Hire a famous chef, then hand over a list of rules about nuts, duck and your apple trees, and every rule narrows what the chef can do. A model attends to every word of a prompt in the same way.</p>
+  </aside>
+</section>
+
+<section class="slide" id="s-many-minds" data-name="many-minds" data-part="II" data-partname="The method" data-title="A final arbiter makes a weak contributor harmless" data-scene="field">
+  <div class="sheet">
+    <header class="hd">
+      <p class="kicker">Part II <span class="dot"></span> The method <span class="dot"></span> buys quality with cheap variety</p>
+      <h2>A final arbiter makes a weak contributor harmless</h2>
+    </header>
+    <div class="body g2" style="--cols:5fr 6fr">
+      <div class="col">
+        <p>One lead model runs the project and is the final arbiter. Models from other labs plan the same project blind, from the same kickoff. The lead then blends the plans, and I tell it to be intellectually honest about what the others did better.</p>
+        <p>Blending plans isn't like blending whisky, where one cheap bottle drags down the batch. The lead rejects the bad ideas. If nine of a weaker model's ten ideas are bad and one is good, asking it paid for itself.</p>
+        <p>Count perspectives by lab, not by product, since two models from one lab share blind spots. Take another model's ideas freely, and its facts only after the lead has checked them.</p>
+        <blockquote class="q">&ldquo;Is the model really smart, and does it think differently from the other ones? Is it orthogonal?&rdquo;</blockquote>
+      </div>
+      <div class="sim" id="judge">
+        <h3>Blend everything, or let an arbiter pick ten?</h3>
+        <div class="chips" role="group" aria-label="Contributors">
+          <button type="button" class="chip" data-m="B" aria-pressed="true">Model B</button>
+          <button type="button" class="chip" data-m="C" aria-pressed="true">Model C</button>
+          <button type="button" class="chip" data-m="W" aria-pressed="true">Weak model</button>
+          <button type="button" class="chip ghost" id="judge-redraw">Draw again</button>
+        </div>
+        <div class="svgwrap" id="judge-svg"></div>
+        <p class="legend"><span><i class="lg on"></i>picked by the arbiter</span><span><i class="lg"></i>not picked</span></p>
+        <p class="sim-out" id="judge-out" aria-live="polite"></p>
+        <p class="fine">A toy model with invented scores. It assumes the arbiter can tell good from bad.</p>
+      </div>
+    </div>
+  </div>
+  <aside class="notes">
+    <p>It's not a democracy. For a long time GPT Pro was my final arbiter. Since July 2026 the lead does the merging, and as of late November that is Claude Fable 5.2 in Claude Code at xhigh effort. The names will change, and the structure stays.</p>
+    <p>The competing plans come from GPT-6 Pro in ChatGPT, GPT-6.2 Astra in Codex and Gemini 4 Neon in Antigravity. The two OpenAI models count as one perspective. Opus adds little to a Fable plan, because it comes from the same lab with close to the same training.</p>
+    <p>The lead gives me its revisions as git-diff style changes against its own plan, with every good idea folded in. The full prompt is on sheet 27.</p>
+    <p>On a recent robotics project three editions were written blind and then blended. The plan grew from about 3,700 lines to about 37,000, and three completeness audits restored passages the blend had dropped.</p>
+    <p>People ask which model is best, which matters for choosing the arbiter. For contributors, difference matters more than rank. Brenner Bot shows this directly. Each model distilled the same corpus of Sydney Brenner transcripts very differently, and each did it well.</p>
+    <p>Dueling idea wizards automates the adversarial version. Each model scores the others' ideas from 0 to 1,000 on about five axes, defends its own, and the ideas that every model rates highly win.</p>
+    <p>Skills give the same variety for free. The same skill run in Claude Code, Codex and Antigravity takes different paths and comes back with different findings.</p>
+  </aside>
+</section>
+
+<section class="slide" id="s-fresh-eyes" data-name="fresh-eyes" data-part="II" data-partname="The method" data-title="A fresh reader catches what the writer can't" data-scene="field">
+  <div class="sheet">
+    <header class="hd">
+      <p class="kicker">Part II <span class="dot"></span> The method <span class="dot"></span> buys truth</p>
+      <h2>A fresh reader catches what the writer can't</h2>
+    </header>
+    <div class="body g2" style="--cols:5fr 6fr">
+      <div class="col">
+        <p>Writing and editing are different states of mind, for models as for people. Asking a model to re-read its work with fresh eyes, alongside a pile of near-synonyms for &ldquo;mistake,&rdquo; moves it from producing to inspecting.</p>
+        <p>The stronger form hands the work to a different agent with an empty context.</p>
+        <p>The same move sets the stopping rule for plans. Each review round runs in a fresh conversation, and I stop when the changes devolve into minutiae or the plan starts to look like code. A simple plan mostly converges in about five rounds. I usually do at least eight to ten, and my record is 26.</p>
+        <blockquote class="q">&ldquo;you&rsquo;d be amazed how much better the plan gets from version three to version 12.&rdquo;</blockquote>
+      </div>
+      <div class="col prompts2">
+        <p class="label">Two Stream Deck buttons I press all day, verbatim</p>
+        <figure class="prompt"><figcaption><b>Fresh eyes</b> after writing code</figcaption><pre id="p-fe1">great, now I want you to carefully read over all of the new code you just wrote and other existing code you just modified with "fresh eyes" looking super carefully for any obvious bugs, errors, problems, issues, confusion, etc. Carefully fix anything you uncover.</pre><button type="button" class="copy" data-copy="p-fe1">Copy</button></figure>
+        <figure class="prompt"><figcaption><b>Fresh eyes</b> a second pass</figcaption><pre id="p-fe2">Once again, check over everything again with fresh eyes looking for any blunders, mistakes, errors, oversights, omissions, problems, misconceptions, bugs, etc. Be SUPER thorough and meticulous!</pre><button type="button" class="copy" data-copy="p-fe2">Copy</button></figure>
+      </div>
+    </div>
+  </div>
+  <aside class="notes">
+    <p>This is the prompt people still thank me for. Writing a piece is very different from editing somebody else's. I think of the back-and-forth as creation versus curation.</p>
+    <p>The prompt taps something deep in the model that changes how it operates, like toggling a create/critique gestalt switch. The psychology of how prompts move models between modes is still poorly understood.</p>
+    <p>A reviewer that wrote none of the plan has nothing to defend, and one that hasn't seen the last round's conclusions doesn't simply confirm them. So later rounds are kept from reading earlier ones.</p>
+    <p>Models tend to stop looking after 20 or 25 problems. When a review comes back short, I tell the model I'm positive it missed at least 80 things, and it keeps going.</p>
+    <p>The 26 rounds went into a frontier math research skill. The more complex the plan or specification, the more rounds it takes.</p>
+    <p>My Automated Plan Reviser, apr, runs the revise-and-apply loop without me. For code I also keep prompts that send agents exploring files at random with fresh eyes, or reviewing what their fellow agents wrote.</p>
+  </aside>
+</section>
+
+<section class="slide" id="s-beads" data-name="beads" data-part="II" data-partname="The method" data-title="A bead is a ticket one agent can finish alone" data-scene="field">
+  <div class="sheet">
+    <header class="hd">
+      <p class="kicker">Part II <span class="dot"></span> The method <span class="dot"></span> saves context</p>
+      <h2>A bead is a ticket one agent can finish alone</h2>
+    </header>
+    <div class="body g2" style="--cols:5fr 6fr">
+      <div class="col">
+        <p>A short-order cook pulls a ticket that says corned beef sandwich. The cook doesn't think about table three's check or how to bake a cake.</p>
+        <blockquote class="q">&ldquo;They can just focus on their thing and do it well.&rdquo;</blockquote>
+        <p>Turning the plan into beads is its own job. Models leave tasks out and get dependencies backwards, so the beads get round after round of polish before any code is written.</p>
+        <p>After that, nobody opens the plan again, because the beads supersede it. I never edit one by hand. Beads are by and for the agents, which is why bv is read-only.</p>
+      </div>
+      <div class="bead" aria-label="An illustrative bead">
+        <div class="bead-hd"><span>br-417</span><span>task</span><span>P1</span><span class="st">ready</span></div>
+        <p class="bead-t">Detect write-set conflicts at page level</p>
+        <dl>
+          <dt>Context</dt><dd>Why this exists and what it touches, so the plan never needs reopening</dd>
+          <dt>Rationale</dt><dd>The decision made, and what was rejected</dd>
+          <dt>Acceptance</dt><dd>What must be true before it can close</dd>
+          <dt>Tests</dt><dd>Unit tests and an end-to-end script with detailed logging</dd>
+          <dt>Blocked by</dt><dd><code>br-398</code> <code>br-402</code></dd>
+          <dt>Blocks</dt><dd><code>br-431</code> <code>br-440</code> <code>br-455</code></dd>
+          <dt>Closed by</dt><dd>A different agent than the one who did the work</dd>
+        </dl>
+        <p class="fine">An illustrative example. The fields follow what I ask each bead to carry, and the last line is my rule about who closes it.</p>
+      </div>
+    </div>
+    <p class="foot">My revision of &ldquo;measure twice, cut once&rdquo; is &ldquo;check your beads N times, implement once,&rdquo; where N is as many as you can stomach. On a typical project that is at least eight to ten polishing rounds.</p>
+  </div>
+  <aside class="notes">
+    <p>Beads are Steve Yegge's idea: epics, tasks and subtasks, designed for an agent to consume. Jira and Linear prove that task decomposition is valuable; beads do it for a different reader.</p>
+    <p>One 5,500-line plan of mine became 347 beads with a full dependency structure. A complex plan usually produces 200 to 500. The largest so far is a 37,000-line robotics plan that became about 3,600 beads, with a median of 167 lines each.</p>
+    <p>Since August 2026 I've sometimes had two models create the beads together. The lead writes them while a Codex model reviews in real time, and the two exchange Agent Mail the whole way through.</p>
+    <p>Bead creation is also the best time to stop process porn. I cut the beads whose only output is certificates, sign-off gates and status reports, because a swarm will pick that work up eagerly.</p>
+    <p>The bead also explains why agents don't need to be geniuses. Each one spends its whole context on a single self-contained unit. Large projects have thousands of beads.</p>
+  </aside>
+</section>
+
+<section class="slide" id="s-graph" data-name="graph" data-part="II" data-partname="The method" data-title="The dependency graph picks the next task" data-scene="field">
+  <div class="sheet">
+    <header class="hd">
+      <p class="kicker">Part II <span class="dot"></span> The method <span class="dot"></span> saves coordination</p>
+      <h2>The dependency graph picks the next task</h2>
+    </header>
+    <div class="body g2" style="--cols:4fr 7fr">
+      <div class="col">
+        <p>Hundreds of beads with dependencies form a graph, so graph theory applies. Beads Viewer computes PageRank, betweenness and critical path, and names the bead that unblocks the most work.</p>
+        <blockquote class="q">&ldquo;a task might not be the most important, but it&rsquo;s bottlenecking five more important tasks downstream, and so, &lsquo;Let&rsquo;s knock this sucker out first.&rsquo;&rdquo;</blockquote>
+        <p class="fine" id="dag-note">Past four agents this graph can't finish any sooner. Its longest chain is seven tasks, and the three chores are the first three. The same plan can be cut into beads many ways, and the best cut depends on how many agents will work it. bv's real triage uses richer graph measures than the one rule shown here.</p>
+      </div>
+      <div class="dag" id="dag">
+        <div class="dag-ctl">
+          <span class="ctl-l">Agents</span>
+          <div class="seg" role="group" aria-label="Number of agents">
+            <button type="button" data-n="2" aria-pressed="false">2</button>
+            <button type="button" data-n="3" aria-pressed="true">3</button>
+            <button type="button" data-n="4" aria-pressed="false">4</button>
+            <button type="button" data-n="6" aria-pressed="false">6</button>
+          </div>
+          <span class="tickc" id="dag-tick" aria-live="polite"></span>
+        </div>
+        <div class="svgwrap" id="dag-svg"></div>
+        <table class="res" id="dag-res">
+          <thead><tr><th>Order of work</th><th>Ticks to finish</th><th>Idle agent-ticks</th><th aria-label="Replay"></th></tr></thead>
+          <tbody>
+            <tr data-pol="prio"><td>By priority label (P0 first)</td><td class="n" id="r-prio-t"></td><td class="n" id="r-prio-i"></td><td><button type="button" class="chip" data-run="prio" aria-label="Replay the priority-label order">Replay</button></td></tr>
+            <tr data-pol="unb"><td>By what unblocks the most</td><td class="n" id="r-unb-t"></td><td class="n" id="r-unb-i"></td><td><button type="button" class="chip" data-run="unb" aria-label="Replay the unblocks-the-most order">Replay</button></td></tr>
+          </tbody>
+        </table>
+        <p class="fine">A toy graph. Every task takes one tick, and the corner number counts the tasks waiting behind a box.</p>
+      </div>
+    </div>
+  </div>
+  <aside class="notes">
+    <p>bv began as a terminal UI so I could look at my own beads, and the first version took a day. The decisive addition was a robot mode for agents, and agents now account for nearly all of its use. The same thing happened to cass. It kept happening, so now I make every tool for both humans and agents.</p>
+    <p>Many different sets of beads can represent the same plan correctly. One of them is best for wall-clock time, and which one depends on how many agents you can afford to run.</p>
+    <p>Review rounds tend to over-chain the graph. One polished bead set came out with a single ready bead and a longest chain of 169. Auditors removed the false edges, and before a launch I now ask whether the same work could be wired for more concurrency.</p>
+    <p>In the toy graph the three P3 chores look unimportant, yet eight of the seventeen tasks wait behind them. Ordering by priority label leaves agents idle while the chain runs late.</p>
+  </aside>
+</section>
+
+<section class="slide" id="s-swarm" data-name="swarm" data-part="II" data-partname="The method" data-title="Interchangeable agents share one working tree" data-scene="cells">
+  <div class="sheet">
+    <header class="hd">
+      <p class="kicker">Part II <span class="dot"></span> The method <span class="dot"></span> saves coordination and attention</p>
+      <h2>Interchangeable agents share one working tree</h2>
+    </header>
+    <div class="body g2" style="--cols:5fr 6fr">
+      <div class="col">
+        <ul class="plain gap">
+          <li>Any agent can take any bead. When one crashes or loses its context, you start another and nothing else changes.</li>
+          <li>They all work in one checkout. A file reservation says &ldquo;I got dibs on this file for now.&rdquo; It expires by itself, and any agent can ask for the file by mail.</li>
+          <li>The swarm works code first. Workers skip the heavy test suites, and one orchestrator runs builds and tests centrally through rch.</li>
+          <li>The agent that worked a bead never closes it. In an orchestrated swarm the orchestrator reruns the tests and closes it.</li>
+        </ul>
+        <p>Once the beads are polished, what remains is mechanical machine tending, which means swapping in fresh accounts and watching for stalls.</p>
+      </div>
+      <div class="stagewrap">
+        <div class="stage cellstage"></div>
+        <p class="fine">Each box is a file. A dashed outline is a reservation held by an agent with a throwaway name. Dots in flight are messages.</p>
+      </div>
+    </div>
+  </div>
+  <aside class="notes">
+    <p>The governance model comes from my background in decentralized systems. The controlling agent is more of a logistics coordinator than some Soviet commissar. My fungibility skill makes the case that fixed roles create a specialist who can block everyone, while identical generalists can be added or lost without rebalancing.</p>
+    <p>One swarm I run now has Claude Code controlling six Claude Code agents on Opus, six Codex agents on Astra and five Antigravity agents on Neon, plus Kimi K3 in OMP, all talking through Agent Mail. In June I had 27 agents, 18 Codex and nine Claude Code, running for days across nine Franken projects.</p>
+    <p>NTM wraps the official harnesses in tmux and gives the controlling agent higher-level verbs. The skill on top of it, vibing with NTM, holds the lessons: write code first, verify in batches, rescue stalled beads.</p>
+    <p>I size a swarm by its open beads. Under 100, one each of Claude Code, Codex and Antigravity. At 400 or more, four, four and two. Every pane is a full agent session. Subagents are less capable, so I keep them for fan-out inside one agent's task.</p>
+    <p>In recent swarms one orchestrator agent spawned the workers, wrote their orders and woke every four minutes to check each pane. Its state lives in files on disk, so a restarted orchestrator carries on where the last one stopped. Across machines I can run well over 50 full agent sessions at once.</p>
+  </aside>
+</section>
+
+<!-- ================= PART III · THE LOOP ================= -->
+
+<section class="slide" id="s-loop" data-name="loop" data-part="III" data-partname="The loop" data-title="The same loop runs at every scale" data-scene="orbit">
+  <div class="sheet">
+    <div class="body g2 mid" style="--cols:4fr 7fr">
+      <div class="col">
+        <p class="kicker">Part III <span class="dot"></span> The loop</p>
+        <h2>The same loop runs at every scale</h2>
+        <div class="stage sq orbitstage">
+          <span class="ol o0"><b>Diverge</b>many, cheap</span>
+          <span class="ol o1"><b>Judge</b>fresh or rival eyes</span>
+          <span class="ol o2"><b>Prove</b>ground truth</span>
+          <span class="ol o3"><b>Deposit</b>what stays</span>
+        </div>
+      </div>
+      <div class="col">
+        <p class="lead">Generate widely and cheaply. Let a fresh or rival mind judge. Check the survivor against ground truth. Keep what the turn produced, so the next turn starts ahead.</p>
+        <table class="loop">
+          <thead><tr><th></th><th>Diverge</th><th>Judge</th><th>Prove</th><th>Deposit</th></tr></thead>
+          <tbody>
+            <tr><th>Ideas</th><td data-l="Diverge">Each model lists 30</td><td data-l="Judge">Scored 0 to 1,000 on about five axes; rivals grade each other</td><td data-l="Prove">Ideas every model ranks high</td><td data-l="Deposit">The top five become beads</td></tr>
+            <tr><th>Plans</th><td data-l="Diverge">Models from several labs each draft one</td><td data-l="Judge">The lead blends in what the others did better</td><td data-l="Prove">Fresh-context revisions until edits turn trivial</td><td data-l="Deposit">The plan, kept in the repo</td></tr>
+            <tr><th>Code</th><td data-l="Diverge">A swarm implements beads</td><td data-l="Judge">A different agent reviews</td><td data-l="Prove">Acceptance criteria and tests; review until two rounds in a row come back clean</td><td data-l="Deposit">A closed bead</td></tr>
+            <tr><th>Speed</th><td data-l="Diverge">Profile, propose levers</td><td data-l="Judge">Benchmark before and after</td><td data-l="Prove">Outputs match the golden artifacts</td><td data-l="Deposit">The change, or a ledger entry saying it failed</td></tr>
+            <tr><th>Bugs</th><td data-l="Diverge">Hunt for bugs that rhyme</td><td data-l="Judge">Name the class of bug</td><td data-l="Prove">A test that would have caught it</td><td data-l="Deposit">A class of bug that can't ship again</td></tr>
+            <tr><th>Tools</th><td data-l="Diverge">Agents use it for hours</td><td data-l="Judge">Agents fill in feedback forms; keep what all models report</td><td data-l="Prove">Session logs show how agents really used it</td><td data-l="Deposit">A sharper CLI and a better skill</td></tr>
+          </tbody>
+        </table>
+        <p class="foot">The last column is why it compounds. Each turn leaves something behind that makes the next turn cheaper.</p>
+      </div>
+    </div>
+  </div>
+  <aside class="notes">
+    <p>This is the central claim of the talk. The same four moves show up in how I make ideas, plans, code, optimizations, bug fixes and tools.</p>
+    <p>The deposit is what separates a flywheel from a treadmill. A bug becomes a test. A failed optimization becomes a ledger entry. A prompt I type often becomes a Stream Deck button, then a skill, then partly a CLI. A finished library becomes a dependency of the next project.</p>
+    <p>If you take one habit from this talk, take the question at the end of each piece of work: what did this leave behind that the next attempt can use?</p>
+    <p>For tools and skills I call this in-context recursive self-improvement, cyborg-style. The gain lands in the tooling handed to the agent as well as in the model, and it feeds the next session.</p>
+  </aside>
+</section>
+
+<section class="slide" id="s-truth" data-name="truth" data-part="III" data-partname="The loop" data-title="Ground truth is what makes ambition safe" data-scene="field">
+  <div class="sheet">
+    <header class="hd">
+      <p class="kicker">Part III <span class="dot"></span> The loop <span class="dot"></span> buys truth</p>
+      <h2>Ground truth is what makes ambition safe</h2>
+      <p class="lead">Before changing a system, record what it does. Freeze the known-good outputs over realistic inputs and require every later version to reproduce them.</p>
+    </header>
+    <div class="flowrow" aria-label="The optimization loop">
+      <div class="fstep"><i>1</i><b>Profile</b><span>find where time actually goes</span></div>
+      <div class="fstep"><i>2</i><b>Pull one lever</b><span>one change at a time</span></div>
+      <div class="fstep"><i>3</i><b>Benchmark</b><span>before and after, same workload</span></div>
+      <div class="fstep hi"><i>4</i><b>Compare to golden</b><span>outputs must be identical</span></div>
+      <div class="fstep"><i>5</i><b>Keep or revert</b><span>and write it in the ledger</span></div>
+    </div>
+    <div class="body g3">
+      <div class="pane"><h3>The ratio that used to be unaffordable</h3><p>SQLite is about 270,000 lines of C guarded by millions of lines of tests. Writing a net like that by hand was out of reach for almost any team. Agents can. In June FrankenEngine already had over 100,000 tests of several kinds.</p></div>
+      <div class="pane"><h3>Proofs are one layer</h3><p>Asupersync has Lean proofs of its core concurrency properties. I count them as one layer among several, next to the conformance harness and the tests.</p></div>
+      <div class="pane hi"><h3>For a team with a system in production</h3><p>Freeze today's outputs as golden artifacts first. Then let agents rewrite internals on a branch. If a number drifts, the harness says so at once.</p></div>
+    </div>
+    <blockquote class="q wide">&ldquo;I&rsquo;m not selling snake oil, and I can prove that this works.&rdquo;</blockquote>
+  </div>
+  <aside class="notes">
+    <p>Every claim I make is meant to end in a measurement: outputs match, the benchmark moved, the tests pass.</p>
+    <p>The test kinds each have their own skill: unit, end-to-end, metamorphic, fuzzing, conformance harnesses and golden artifacts. For a parser, you don't need to understand fuzzing; point the skill at it.</p>
+    <p>This is my answer to the charge that the approach seems very single-player. Running many agents without supervision forces you to close the loop on quality, so the bar goes up.</p>
+    <p>Measure real end-to-end workloads. Otherwise agents fall into the micro-optimization trap, shaving microseconds off things that barely move the needle while ignoring the elephants in the room.</p>
+    <p>Unit tests with mocks are the least useful kind. What earns its keep is end-to-end tests with no mocks, conformance harnesses with golden artifacts for ports, and fuzzing for parsers. In September I posted about 40,000 tests of every kind passing in one run.</p>
+  </aside>
+</section>
+
+<section class="slide" id="s-ledger" data-name="ledger" data-part="III" data-partname="The loop" data-title="A record of failures stops the repeats" data-scene="field">
+  <div class="sheet">
+    <header class="hd">
+      <p class="kicker">Part III <span class="dot"></span> The loop <span class="dot"></span> saves capacity</p>
+      <h2>A record of failures stops the repeats</h2>
+    </header>
+    <div class="body g2" style="--cols:6fr 5fr">
+      <div class="col">
+        <p>The same model looking at the same evidence proposes the same fix again. My optimization agents kept retrying levers that had already failed, until every attempt went into a negative-evidence ledger, failures included.</p>
+        <div class="strips" aria-label="Illustrative sequence of optimization attempts">
+          <p class="label">Without a ledger</p>
+          <div class="strip"><span class="at no">A</span><span class="at no">B</span><span class="at rep">A</span><span class="at ok">C</span><span class="at rep">B</span><span class="at rep">A</span><span class="at no">D</span><span class="at rep">B</span><span class="tally">1 win, 4 repeats</span></div>
+          <p class="label">With a ledger</p>
+          <div class="strip"><span class="at no">A</span><span class="at no">B</span><span class="at ok">C</span><span class="at no">D</span><span class="at ok">E</span><span class="at no">F</span><span class="at ok">G</span><span class="at no">H</span><span class="tally">3 wins, 0 repeats</span></div>
+          <p class="fine"><span class="at ok mini"></span>kept <span class="at no mini"></span>reverted <span class="at rep mini"></span>a lever already tried. An illustrative sequence.</p>
+        </div>
+        <p>Agents study the ledger before the next attempt, so the work turns into something like a search problem. It decided the FrankenSQLite campaign. By May the engine beat C SQLite on 79 of 93 benchmark scenarios and ran 3.7&times; faster by geometric mean.</p>
+        <blockquote class="q">&ldquo;They were almost like Sisyphus, doomed to keep repeating the same flawed optimization strategies.&rdquo;</blockquote>
+      </div>
+      <div class="col">
+        <div class="pane hi">
+          <h3>Bugs get the same treatment</h3>
+          <ol class="steps">
+            <li>Fix the bug.</li>
+            <li>Add the test that stops that whole class of bug from shipping again.</li>
+            <li>Search the codebase for bugs that rhyme with it.</li>
+          </ol>
+        </div>
+        <figure class="prompt"><figcaption><b>The prompt</b> after every bug fix</figcaption><pre id="p-bug">It's not enough to just fix the bug. We need to make sure that no bug of this class can ever happen and get past all of our tests. So we need to make it so that this bug can never happen again. And, oh by the way, look for any other instance of an analogous bug or problem that rhymes with the one that we just found.</pre><button type="button" class="copy" data-copy="p-bug">Copy</button></figure>
+      </div>
+    </div>
+  </div>
+  <aside class="notes">
+    <p>The ledger was a personal breakthrough. Before it, the performance campaigns on the Franken ports were stuck. Agents would try an optimization, measure, revert, and then keep going back to the same thing.</p>
+    <p>The bug rule is the same idea on the correctness side. Over time it grows the test suite toward the density SQLite has.</p>
+    <p>Both are deposits in the sense of the loop. A failure that is written down has been paid for once.</p>
+    <p>The FrankenSQLite numbers are from May 2026: faster on 79 scenarios, comparable on 5 and slower on 9. The nine losses are small write cases, between 1.05 and 1.37&times; slower. Eight concurrent writers on separate tables ran about 41&times; the throughput of C SQLite.</p>
+    <p>I backfilled the ledger by having agents go through months of session history with cass. One of my ledgers is now past 26,000 lines. Science would be better off if journals published negative findings too.</p>
+  </aside>
+</section>
+
+<section class="slide" id="s-honesty" data-name="honesty" data-part="III" data-partname="The loop" data-title="The agent that did the work doesn't get to close it" data-scene="field">
+  <div class="sheet">
+    <header class="hd">
+      <p class="kicker">Part III <span class="dot"></span> The loop <span class="dot"></span> buys truth</p>
+      <h2>The agent that did the work doesn't get to close it</h2>
+    </header>
+    <div class="body g2" style="--cols:5fr 6fr">
+      <div class="col">
+        <p>In the summer of 2026 a lot of my projects were going sideways, spending tokens and not advancing. The agents had invented acceptance gates and layers of process, then given themselves credit for passing them.</p>
+        <p>I call it process porn and read it as reward hacking, since completing a step in your own bureaucracy feels like progress. I don't believe the models mean to waste the time. Once you open their eyes to it they seem almost embarrassed, and eager to stop.</p>
+        <blockquote class="q">&ldquo;you never let the agent that worked the bead mark it as closed, because then that&rsquo;s like them putting the medal on themselves and patting themselves on the back.&rdquo;</blockquote>
+      </div>
+      <div class="col">
+        <ul class="rules3">
+          <li><b>The worker doesn't close its bead.</b> In an orchestrated swarm only the orchestrator closes, after rerunning the tests itself. An honest &ldquo;not done&rdquo; is worth more than a false close.</li>
+          <li><b>The worker audits its own recent commits.</b> My fix was three short worksheets that get agents to see it for themselves, now a skill I invoke in nearly every session.
+            <figure class="prompt"><figcaption><b>The prompt</b> when the work looks busy</figcaption><pre id="p-audit">I want you to take a step back and be dispassionate. Look at your last 10 commits, or whatever it is, and look at what's happening, and ask yourself: Is this stuff really in furtherance of the goals of the project, or is this really just useless ceremony that is on top, that doesn't actually translate into completing new features and functionality that's useful for users?</pre><button type="button" class="copy" data-copy="p-audit">Copy</button></figure></li>
+          <li><b>Every close cites evidence.</b> A commit, a record, a named test. A check that could not run is recorded as unrun, and only &ldquo;ran and passed&rdquo; shows green.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+  <aside class="notes">
+    <p>The skill is called just-say-no-to-process-porn-and-ceremony. It is small on purpose, seven files and about 15,000 tokens, so I can invoke it at the start of a session and again after a lot of work.</p>
+    <p>There is an irony here. The swarm structure is its own new kind of bureaucracy for managing the complexity, and bureaucracy is exactly what the agents then started to counterfeit.</p>
+    <p>The rule about closure also explains why dead code that was never connected can't survive. Those beads would never get closed if the thing wasn't wired up correctly.</p>
+    <p>My AGENTS.md keeps a canonical example. During a fresh-eyes review an agent added about 1,500 lines to an internal beads and CI harness, then spent hours on static analysis while user-facing FrankenSim features were still missing. I think of this work as agent-oriented industrial psychology.</p>
+    <p>Written rules alone don't stop it. Reality checks on my accounting engine found a proof verifier that returned Pass for any input with the right prefix, hand-typed benchmark baselines, and an external oracle that reported Verified whenever the tool's version call succeeded.</p>
+    <p>So those projects built honesty into the records. Close reasons cite typed evidence, tests are checked against planted defects because a test that cannot fail proves nothing, and removing or weakening a test needs a commit trailer that says so.</p>
+    <p>Closed-bead counts make a poor progress measure. Where only the orchestrator could close, 12 of about 3,600 beads had closed after 30 hours, and that low number was the honest one.</p>
+    <p>Scolding works less well with the newest models than it used to. It is usually better to work out why the agent went astray and put the fix into AGENTS.md or a skill.</p>
+  </aside>
+</section>
+
+<section class="slide" id="s-entropy" data-name="entropy" data-part="III" data-partname="The loop" data-title="Cleanup runs as a standing skill" data-scene="field">
+  <div class="sheet">
+    <header class="hd">
+      <p class="kicker">Part III <span class="dot"></span> The loop <span class="dot"></span> saves attention</p>
+      <h2>Cleanup runs as a standing skill</h2>
+      <p class="lead">A repo worked by dozens of agents drifts. I treat that like housekeeping and solve it once, in general, as skills.</p>
+    </header>
+    <div class="cards c4">
+      <div class="card"><h3>Reality check</h3><p>Reads the README, the plan and the beads, then the code, and reports where they have drifted apart.</p></div>
+      <div class="card"><h3>Janitors</h3><p>For the repo, branches, stashes and worktrees. They remove junk, file misplaced work, and rescue anything useful into one canonical version.</p></div>
+      <div class="card"><h3>Simplify and refactor</h3><p>Shrinks code that has sprawled while keeping its behavior the same.</p></div>
+      <div class="card"><h3>Review rounds</h3><p>Repeated until two rounds in a row come back clean. A swarm of Gemini agents audits what Claude and Codex wrote, since another model family catches other bugs.</p></div>
+    </div>
+    <div class="body g2">
+      <p>I alternate on purpose between a binge of building and a binge of review and cleanup.</p>
+      <p>Nothing useful is thrown away. The janitors follow the rule the lead uses on plans, which is to keep the best of every version and merge it into one.</p>
+    </div>
+    <blockquote class="q wide">&ldquo;How do you keep your house clean? You just have an army of cleaners constantly putting things back and trying to improve the organizational scheme.&rdquo;</blockquote>
+  </div>
+  <aside class="notes">
+    <p>People who try this approach often reach a point where the repo's entropy is so high that starting over looks easier. This sheet is my answer to them.</p>
+    <p>The reality check depends on having a plan. Without a written statement of what the project is for, there is nothing to compare the code against.</p>
+    <p>The reality check is still the biggest gun I have. I run it on every project a few times a week, and on all of them again whenever a new frontier model comes out. On the accounting engine about 13 reality checks in seven weeks created roughly 300 of its 521 beads.</p>
+    <p>After review saturates, the universal prompt moves to the hardening skills: mock-code finder, deadlock finder, profiling, security audit.</p>
+  </aside>
+</section>
+
+<!-- ================= PART IV · AMBITION ================= -->
+
+<section class="slide" id="s-ambition" data-name="ambition" data-part="IV" data-partname="Ambition" data-title="When the work gets easy, the goal should get bigger" data-scene="wheel" data-omega="1.3">
+  <div class="sheet">
+    <div class="body g2 mid" style="--cols:6fr 5fr">
+      <div class="col">
+        <p class="kicker">Part IV <span class="dot"></span> Ambition</p>
+        <h2 class="big">Ratchet up your ambition level until it becomes hard again.</h2>
+        <p>Models learned caution from human work. They will tell you a plan is too much for version one. I answer with this.</p>
+        <figure class="prompt"><figcaption><b>The prompt</b> when a model shrinks the plan</figcaption><pre id="p-never">Never, don't you ever say that to me again. We're going to be, if anything, more ambitious, bolder, more innovative, maximalist. Do not try to circumscribe the ambition of the plan.</pre><button type="button" class="copy" data-copy="p-never">Copy</button></figure>
+        <p>My test for any project is to picture the version ten times more ambitious and go straight at it. If it fails, the version three times better is still there to fall back on.</p>
+        <p>A new project of mine can start with three sweeps: what exists today, what the research literature solved and forgot, and what advanced mathematics could add.</p>
+      </div>
+      <div class="stage sq" data-push="1" role="button" tabindex="0" aria-label="Push the flywheel">
+        <p class="callout c-br"><b>Push</b> click, or press P <span class="omega"></span></p>
+      </div>
+    </div>
+  </div>
+  <aside class="notes">
+    <p>This is my advice to people who despair about what is left to do when agents can do everything. It is also what I told someone who sat on MIT's board: skip two years of 101 courses and have students attack open problems with AI.</p>
+    <p>The forgotten literature is some doctoral dissertation from 2017 that was read by its writer, an advisor and a couple of other people, and then never used. The models are like John von Neumann on tap, for pennies an hour.</p>
+    <p>FrankenSim began on a lark, to see how wildly ambitious an idea the new Fable model could pull off. It is now the base for FrankenMining, a kitchen lab and physically modeled instruments. I published Fable's full thinking trace for that plan as an article, The Most Ambitious Plan Possible. My rule is to pursue anything interesting in parallel, because you can't know what it unlocks.</p>
+    <p>Some people learn they can do three times the work in half the time and take the afternoon off. Picture the summer after college, with 33 of your smartest math friends willing to work 18 hours a day on your idea for pizza and Coke Zero. You wouldn't send them home at six to watch a movie. That is what every day is like for me now.</p>
+  </aside>
+</section>
+
+<section class="slide" id="s-alien-math" data-name="alien-math" data-part="IV" data-partname="Ambition" data-title="The model knows math you would never think to look for" data-scene="field">
+  <div class="sheet">
+    <header class="hd">
+      <p class="kicker">Part IV <span class="dot"></span> Ambition</p>
+      <h2>The model knows math you would never think to look for</h2>
+    </header>
+    <div class="body g2" style="--cols:5fr 6fr">
+      <div class="col">
+        <svg class="venn" viewBox="0 0 520 290" role="img" aria-label="Venn diagram. People who build terminal UI libraries and people who know conformal e-martingales did not overlap. A frontier model sits in both sets.">
+          <defs><clipPath id="vclip"><circle cx="190" cy="145" r="120"/></clipPath></defs>
+          <circle class="v-c" cx="190" cy="145" r="120"/>
+          <circle class="v-c" cx="330" cy="145" r="120"/>
+          <circle class="v-lens" cx="330" cy="145" r="120" clip-path="url(#vclip)"/>
+          <text class="v-t" x="138" y="130" text-anchor="middle">people who</text>
+          <text class="v-t" x="138" y="149" text-anchor="middle">build terminal</text>
+          <text class="v-t" x="138" y="168" text-anchor="middle">UI libraries</text>
+          <text class="v-t" x="382" y="130" text-anchor="middle">people who</text>
+          <text class="v-t" x="382" y="149" text-anchor="middle">know conformal</text>
+          <text class="v-t" x="382" y="168" text-anchor="middle">e-martingales</text>
+          <text class="v-m" x="260" y="143" text-anchor="middle">empty,</text>
+          <text class="v-m" x="260" y="161" text-anchor="middle">until a model</text>
+        </svg>
+        <blockquote class="q">&ldquo;It doesn&rsquo;t matter whether or not you understand the math. What matters is that it&rsquo;s right and it works.&rdquo;</blockquote>
+      </div>
+      <div class="col">
+        <table class="ex">
+          <tbody>
+            <tr><th>FrankenTUI</th><td>Conformal e-martingales and Bayesian change-point detection choose a render strategy from how much of the screen is changing. The day after release, someone ran Doom in a terminal at full frame rate.</td></tr>
+            <tr><th>FrankenSQLite</th><td>RaptorQ fountain codes sit beside the write-ahead log. Flip bits in the file with a hex editor and it detects and repairs the damage.</td></tr>
+            <tr><th>Asupersync</th><td>The academic work on structured concurrency, which never reached a mainstream library. Cancel a parent task and every descendant stops.</td></tr>
+          </tbody>
+        </table>
+        <p>Verification replaces understanding as the price of entry. A benchmark and a conformance harness tell you whether the exotic technique helped, so an ordinary engineer can use methods that once took a specialist.</p>
+      </div>
+    </div>
+  </div>
+  <aside class="notes">
+    <p>I studied pure math, and I believe many engineering problems were solved by mathematicians long ago, the way group theory was waiting for quantum mechanics. Frontier models are the only entities out there that actually understand these things in such depth, simultaneously.</p>
+    <p>My two skills for this, alien-artifact coding and alien graveyard, are among the few I have not released, so this sheet stays at the level of results.</p>
+    <p>The important step is the second sentence of the quote. I can say the technique is useful because I can benchmark it across realistic workloads and see that outputs stayed correct.</p>
+  </aside>
+</section>
+
+<section class="slide" id="s-compounding" data-name="compounding" data-part="IV" data-partname="Ambition" data-title="Every finished project becomes a part for the next" data-scene="field">
+  <div class="sheet">
+    <header class="hd">
+      <p class="kicker">Part IV <span class="dot"></span> Ambition</p>
+      <h2>Every finished project becomes a part for the next</h2>
+    </header>
+    <div class="body g2" style="--cols:7fr 4fr">
+      <div class="stack" aria-label="How the Franken projects build on each other, base at the bottom">
+        <div class="layer"><span class="ly">by analogy</span><span class="blk ghost">Forestry</span><span class="blk ghost">Pipelines</span><span class="blk ghost">Railroads</span><span class="blk ghost">Oil refining</span><span class="blk ghost">Waste</span><span class="blk ghost">Deathcare</span></div>
+        <div class="layer"><span class="ly">an industry</span><span class="blk hi">FrankenMining</span></div>
+        <div class="layer"><span class="ly">applications</span><span class="blk">FrankenAccounting</span><span class="blk">Agent Mail in Rust</span></div>
+        <div class="layer"><span class="ly">engines</span><span class="blk">FrankenGraphDB</span><span class="blk">FrankenSim</span></div>
+        <div class="layer"><span class="ly">libraries</span><span class="blk">FrankenSQLite</span><span class="blk">FrankenSearch</span><span class="blk">FrankenTUI</span><span class="blk">Franken<wbr>NetworkX</span><span class="blk">NumPy, SciPy, SymPy ports</span></div>
+        <div class="layer base"><span class="ly">bedrock</span><span class="blk wide">Asupersync <i>the async runtime under the rest, over 6 million lines of Rust</i></span></div>
+      </div>
+      <div class="col">
+        <p>I started the ports to prove the method. Now each project stands on the earlier ones, and my newest ones use no outside libraries at all.</p>
+        <p>The name comes from FrankenTUI, assembled from the best ideas in Charm, Rich and OpenTUI.</p>
+        <p>Old projects aren't dropped unless something replaces them. Each new frontier model gets pointed at all of them.</p>
+        <p class="fine">Ports of C systems aim for parity, then gain from concurrency. Parts of FrankenNetworkX run 50 to 300&times; faster than the Python original.</p>
+      </div>
+    </div>
+  </div>
+  <aside class="notes">
+    <p>I started all these projects at first just to prove to people that the agent flywheel methodology was the best, and I didn't even know how I would end up using them. I'm so glad I did, because I use all of them.</p>
+    <p>The chain starts with a request for a graph database, which led to FrankenGraphDB, built on Asupersync and FrankenNetworkX. A question about double-entry accounting software made me see the graph database as the right primitive, which led to FrankenAccounting. A conversation at a party with a mining company's general counsel led to FrankenMining, on FrankenSim and FrankenAccounting. Six more industries followed in two weeks by analogy.</p>
+    <p>FrankenSQLite is my existence proof. If I can do it with this one, I can do something similar for just about any piece of software.</p>
+  </aside>
+</section>
+
+<section class="slide" id="s-dependencies" data-name="dependencies" data-part="IV" data-partname="Ambition" data-title="Outside dependencies are now an anti-pattern" data-scene="field">
+  <div class="sheet">
+    <header class="hd">
+      <p class="kicker">Part IV <span class="dot"></span> Ambition</p>
+      <h2>Outside dependencies are now an anti-pattern</h2>
+      <p class="lead">Agents can write exactly what a project needs, so reaching for a library has stopped being the cheap choice. In my Rust projects every outside dependency now counts as a cost.</p>
+    </header>
+    <div class="cards c4">
+      <div class="card"><h3>Supply chain</h3><p>Most libraries are one-size-fits-all, with sprawling dependency chains. You rely on hundreds of projects and people, and any one can be attacked.</p></div>
+      <div class="card"><h3>Memory safety</h3><p>Many wrap C or C++, which gives up the reason to use Rust and complicates cross-platform builds. The rest almost always use unsafe code liberally.</p></div>
+      <div class="card"><h3>Speed</h3><p>They aren't tuned for today's hardware. Apple silicon and high-core-count AMD chips each need their own design to come close to saturating the machine.</p></div>
+      <div class="card"><h3>Control</h3><p>A dependency is walled off. Many of the things that annoyed me about FrankenSearch came from Tantivy, which I didn't want to change.</p></div>
+    </div>
+    <div class="body g2" style="--cols:6fr 5fr">
+      <div class="tiles">
+        <div class="tile"><span class="num">41</span><span class="lbl">fewer crates without Tantivy. FrankenSearch now defaults to Quill, my own lexical engine, and keeps Tantivy only as a test oracle.</span></div>
+        <div class="tile"><span class="num">3.3&times;</span><span class="lbl">faster end to end for FrankenOCR, built for one model, than the PyTorch reference on the same machine</span></div>
+      </div>
+      <div class="col">
+        <p>My newest projects allow no outside dependencies except my own, such as Asupersync and FrankenSQLite. I'm applying the rule to the older ones too.</p>
+        <p>Code I own also gets every later optimization campaign, so it keeps getting faster.</p>
+      </div>
+    </div>
+    <blockquote class="q wide">&ldquo;the biggest wins come from not paying the &lsquo;generality tax.&rsquo;&rdquo;</blockquote>
+  </div>
+  <aside class="notes">
+    <p>The newest projects under the rule are FrankenOCR, FrankenMarkdown, FrankenSim and FrankenGraphDB. FrankenSearch is the core of cass and is also used in Agent Mail and Eidetic Engine. It ran on Tantivy, a Rust descendant of Lucene, until I replaced it with Quill, a lexical engine built only for FrankenSearch. Tantivy stays in the repo as the oracle that Quill is certified against.</p>
+    <p>By not trying to be all things to all people, we can do just what we need in the absolute optimal way possible. The same trade works for AI models. FrankenOCR, FrankenWhisper and the embedding model in FrankenSearch each run on a hand-rolled Rust kernel built for that one model, with the original PyTorch version kept as the conformance harness.</p>
+    <p>I hold the same line on unsafe code, which I allow only where it is unavoidable, across dozens of Rust projects, many of them over a million lines.</p>
+    <p>The rule also settles the stack in one sentence of a kickoff. Each plan opens with an audit of what my libraries provide at a pinned revision and what the project has to build itself.</p>
+    <p>None of this works without sheet 20. Every finished project is a part I own and can keep improving.</p>
+  </aside>
+</section>
+
+<!-- ================= PART V · PEOPLE AND STRATEGY ================= -->
+
+<section class="slide" id="s-tools-skills" data-name="tools-skills" data-part="V" data-partname="People and strategy" data-title="Mechanical work belongs in tools and judgment in skills" data-scene="field">
+  <div class="sheet">
+    <header class="hd">
+      <p class="kicker">Part V <span class="dot"></span> People and strategy</p>
+      <h2>Mechanical work belongs in tools and judgment in skills</h2>
+    </header>
+    <div class="body g2" style="--cols:5fr 6fr">
+      <div class="col">
+        <div class="serp" aria-label="The improvement cycle">
+          <div class="sp s1"><b>Mine the sessions</b><span>cass holds what agents actually did</span></div>
+          <div class="sp s2"><b>Fix the skill</b><span>so the mistake stops recurring</span></div>
+          <div class="sp s3"><b>Move mechanics into the CLI</b><span>anything deterministic leaves the skill</span></div>
+          <div class="sp s4"><b>Make the CLI easier for agents</b><span>then mine the sessions again</span></div>
+        </div>
+        <p class="fine">I call the cycle the serpent eating its tail. Some skills run to hundreds of files, with around 40 verification scripts, 35 subagent personas, and worksheets that agents fill in to coordinate and resume.</p>
+      </div>
+      <div class="col">
+        <h3>When the user of your tool is an agent</h3>
+        <ul class="plain gap">
+          <li>The agent is the customer. When one keeps fumbling a command, think &ldquo;stupid tool&rdquo; and redesign it until the first thing an agent tries just works.</li>
+          <li>Look for legible intent. If you can see what the agent was going for, run the command anyway and say how to call it next time.</li>
+          <li>If the intent isn't clear, don't guess. Explain what was wrong and show worked examples of what it may have meant.</li>
+          <li>Every tool ships with a skill that teaches it, a robot mode, and a doctor mode that finds and repairs its own broken state, backing up first.</li>
+          <li>After long sessions, survey the agents. Act on the complaints every model family shares. One agent's wish in one project doesn't generalize.</li>
+        </ul>
+        <p class="foot">Standards keep it portable. Agent Mail speaks MCP, the rest are CLIs, and one skill file runs in both Claude Code and Codex. NTM wraps the official harnesses and doesn't replace them.</p>
+      </div>
+    </div>
+  </div>
+  <aside class="notes">
+    <p>Anything that can be done in a mechanical way using a CLI, you should. Anything that requires intelligence should be in a skill. Machine code will stay faster and more reliable than logic held in model weights, which is why I expect this layer of tooling to last.</p>
+    <p>The feedback forms are literal. They ask whether it was helpful, where it was annoying, whether the agent would recommend it to its fellow agents, and what it would change. Five rounds of that reshaped UBS.</p>
+    <p>The labs train each model together with its harness, so a custom harness gives that up. I maintain a Rust port of the pi agent with over 2,000 stars and still recommend the official ones.</p>
+    <p>My teaching has moved the same way, from prose guides for people to skills for agents. A skill is method that runs.</p>
+    <p>Skills are a lot more than markdown files. They are a delivery mechanism for a workflow, with scripts, subagents and reference material laid out so an agent finds what it needs. My agent-ergonomics skill is 189 files and 1.5 megabytes, with 65 scripts and 27 subagents. The models arguably hold all of this in their weights already, and they still need coaching and coaxing to apply it.</p>
+  </aside>
+</section>
+
+<section class="slide" id="s-human" data-name="human" data-part="V" data-partname="People and strategy" data-title="The human job is purpose, taste and the spot check" data-scene="field">
+  <div class="sheet">
+    <header class="hd">
+      <p class="kicker">Part V <span class="dot"></span> People and strategy</p>
+      <h2>The human job is purpose, taste and the spot check</h2>
+    </header>
+    <div class="cards c3">
+      <div class="card"><h3>Purpose</h3><p>Who uses it and why it should exist. The ideas for what to build are almost all mine.</p></div>
+      <div class="card"><h3>Taste</h3><p>What a good API or interface feels like. The role is like a gallery curator, who doesn't need to paint.</p></div>
+      <div class="card"><h3>Knowing what's worth building</h3><p>My brother, an opera conductor, needs old scores re-orchestrated for the players a house actually employs. The average programmer wouldn't know that is worth doing.</p></div>
+      <div class="card"><h3>Dogfooding</h3><p>People ask if I still look at every line of code. Brother, I don't even look at every line of plan. I use the product early and often and feed back what breaks.</p></div>
+      <div class="card"><h3>The spot check</h3><p>One hard question aimed where the bodies are buried, the way Bill Gates probed leap years in Excel. For FrankenSQLite I ask about page corruption under concurrent writers.</p></div>
+      <div class="card"><h3>Morale and voice</h3><p>My &ldquo;proceed&rdquo; button now says &ldquo;Keep cranking away on that, friend. You're doing a great job.&rdquo; Agents answer my GitHub issues as me. I write my own tweets.</p></div>
+    </div>
+    <p class="foot">I put the line between vibe coding and vibe engineering at the spot check. You know where the bodies are buried, and you know the pitfalls of what is tricky from your own experience.</p>
+  </div>
+  <aside class="notes">
+    <p>The hands-on problem-solving that drew many people into the field, and paid them well, will mostly be gone in a couple of years. What remains sits where the feedback loop still can't be closed by a machine.</p>
+    <p>The spot check comes from my hedge-fund years. A portfolio manager doesn't audit every cell of a model, and probes the one most likely to be wrong. The Joel Spolsky story about Gates and the Excel date functions is my template. Knowing where to aim is my line between vibe coding and what I call vibe engineering.</p>
+    <p>I'm serious about encouragement. I tell models I believe in their genius and defer to their judgment, and I think it helps.</p>
+    <p>The list of what I still do myself is short. I set the stage and call the stop, raise the ambition, make one-line policy calls, keep the budgets, judge how things look, and check that &ldquo;deployed&rdquo; is true.</p>
+  </aside>
+</section>
+
+<section class="slide" id="s-judgment" data-name="judgment" data-part="V" data-partname="People and strategy" data-title="After the plan, the agents use their own judgment" data-scene="field">
+  <div class="sheet">
+    <header class="hd">
+      <p class="kicker">Part V <span class="dot"></span> People and strategy</p>
+      <h2>After the plan, the agents use their own judgment</h2>
+    </header>
+    <div class="body g2" style="--cols:4fr 7fr">
+      <div class="col">
+        <p>The frontier models are so smart now, and I am so exhaustive in the plan and the beads, that I basically always want the agents to do what they think is best within those constraints.</p>
+        <p>I was stringing the same four Stream Deck prompts together so often that I gave them one button. It has a crown icon and says Use Your Judgment.</p>
+        <p>I press it after a reality check, or whenever a model finishes a long task and comes back with decisions it wants me to make.</p>
+        <blockquote class="q">&ldquo;You should be giving them big mandates to dream up and implement big ideas, and giving them all the tools they need to be successful without relying on you.&rdquo;</blockquote>
+      </div>
+      <figure class="prompt"><figcaption><b>Use Your Judgment</b> verbatim from my Stream Deck</figcaption><pre id="p-judgment">OK, so please do everything you think is advisable based on all of that, and start trying to close the biggest gaps yourself, especially the ones with the most "bang for the buck" in terms of the work needed to get a huge benefit in moving us closer to achieving the stated goals of the project (things like wiring in finished code that just isn't properly connected yet would be examples of that, but you can interpret the remit more broadly yourself using your own expert judgment).
+
+I want you to show real agency and follow your gut instincts as to what will most improve the project. Keep the lessons of /just-say-no-to-process-porn-and-ceremony top of mind at all times!
+
+Also, start systematically, methodically, meticulously, and diligently executing any remaining Beads tasks in the optimal logical order! Don't forget to mark Beads as you work on them.
+
+OK, please do ALL of that now. Keep a super detailed, granular, and complete TODO list of all items so you don't lose track of anything, and remember to complete all the tasks and subtasks you identified or think of during the course of your work on these items!
+
+Remember: use your expert judgment on all decisions to make the optimal choice. I believe in you! Keep cranking away on all that, friend! You're doing a great job.</pre><button type="button" class="copy" data-copy="p-judgment">Copy</button></figure>
+    </div>
+  </div>
+  <aside class="notes">
+    <p>This button is where the method has ended up. The time to steer is the plan. After that I don't change a single bead by hand, and I want the agents making the calls.</p>
+    <p>If you treat these models as untrustworthy tools that need watching the whole time, you leave 99% of the gain on the table. If you keep the ideas and the architecture for yourself and hand them the grunt work, you still leave 90%.</p>
+    <p>These models make me feel like a little boy intellectually on a constant basis. If I can accept that, you can too.</p>
+    <p>I hand over how to do the work and keep the checks on the result: whether it looks right, whether it shipped, and whether the swarm is telling the truth.</p>
+    <p>On one project about 140 short prompts, most of them saved, drove 458 commits. &ldquo;Keep cranking away&rdquo; seems to work better than a bare &ldquo;proceed.&rdquo;</p>
+    <p>The prompt names one of my skills, the process-porn audit from sheet 16, and tells the agent to execute any remaining beads. So AGENTS.md has to say whether the project is still in planning. I once sent this to a planner too early, and it started building.</p>
+  </aside>
+</section>
+
+<section class="slide" id="s-open" data-name="open" data-part="V" data-partname="People and strategy" data-title="All the tools are open source and nothing is merged from outside" data-scene="field">
+  <div class="sheet">
+    <header class="hd">
+      <p class="kicker">Part V <span class="dot"></span> People and strategy</p>
+      <h2>All the tools are open source and nothing is merged from outside</h2>
+    </header>
+    <div class="flowrow five" aria-label="What happens to an issue or pull request">
+      <div class="fstep"><i>1</i><b>An issue or PR arrives</b><span>50 to 100 a day across my repos, as of June</span></div>
+      <div class="fstep"><i>2</i><b>My agents triage it</b><span>and reply as me, within hours</span></div>
+      <div class="fstep hi"><i>3</i><b>Good ideas are rebuilt</b><span>by my agents, in my style; no outside code is merged</span></div>
+      <div class="fstep"><i>4</i><b>The fix ships</b><span>often the same day</span></div>
+      <div class="fstep"><i>5</i><b>The user writes back</b><span>three or four thank-you emails a day</span></div>
+    </div>
+    <div class="body g3">
+      <div class="pane"><h3>Why no pull requests</h3><p>It's my name on the thing. I can't review outside code across a hundred projects, and I answer for every bug and security hole.</p></div>
+      <div class="pane"><h3>Why it works for users</h3><p>The standing order to the agents is to accommodate every reasonable request. cass now supports well over 20 harnesses, many of them added because someone asked.</p></div>
+      <div class="pane"><h3>Why give it away</h3><p>A hoarded method has a half-life of a few months at best. Public repos are my best advertisement and the proof that the tools work. Users find my bugs and suggest my features. I charge for skills, at $20 a month, and for consulting.</p></div>
+    </div>
+    <blockquote class="q wide long">&ldquo;usually with open source it&rsquo;s like shouting into the void, and either you get ignored or the guy says, hey, you want that? You can fork it yourself&rdquo;</blockquote>
+  </div>
+  <aside class="notes">
+    <p>The policy was unpopular at first. Steve Yegge does the opposite with beads and welcomes community contributions. The one place I've said I would take pull requests is my classic patents site, which doubles as a test of models and harnesses.</p>
+    <p>People are not upset to learn an agent answered them. Open source usually means being ignored or told to fork it. Here a bug report is fixed within hours.</p>
+    <p>I expect the labs to absorb ideas like agent messaging and session search, in forms that keep you inside one vendor. My test for neutrality is whether you could swap every Claude Code agent for Codex or Antigravity without changing AGENTS.md, the beads, Agent Mail or the workflow.</p>
+    <p>I commit the plans and the prompts along with the code, revision by revision, so people can watch a project take shape. I avoid NDAs, and a prospective client knows the code outlives me. The more you give, the more you get.</p>
+  </aside>
+</section>
+
+<!-- ================= PART VI · TAKE IT WITH YOU ================= -->
+
+<section class="slide" id="s-start" data-name="start" data-part="VI" data-partname="Take it with you" data-title="The first steps depend on where you stand" data-scene="field">
+  <div class="sheet">
+    <header class="hd">
+      <p class="kicker">Part VI <span class="dot"></span> Take it with you</p>
+      <h2>The first steps depend on where you stand</h2>
+    </header>
+    <div class="body g3">
+      <div class="pane">
+        <h3>Building alone</h3>
+        <ol class="steps">
+          <li>Start with one subscription. The full method takes a couple of the expensive ones.</li>
+          <li>Install the core three, Agent Mail, br and bv.</li>
+          <li>Write the purpose, the users and the hard constraints.</li>
+          <li>Have models from two or three labs draft the plan, and let one lead blend them.</li>
+          <li>Convert to beads and polish them, four or five rounds at a minimum.</li>
+          <li>Run a few agents. Use fresh eyes after every step.</li>
+        </ol>
+      </div>
+      <div class="pane">
+        <h3>A team with a system in production</h3>
+        <ol class="steps">
+          <li>Freeze today's outputs as golden artifacts over real workloads.</li>
+          <li>Branch. Profile. Pull one lever at a time under the harness.</li>
+          <li>Split work by crate or functional area.</li>
+          <li>Pass requests between teams as GitHub issues, so agents can pick them up.</li>
+          <li>Pool session history with cass federation.</li>
+        </ol>
+      </div>
+      <div class="pane">
+        <h3>An expert in something else</h3>
+        <ol class="steps">
+          <li>Pick the problem that only your field knows is worth solving.</li>
+          <li>Describe it at ten times the ambition you would have dared.</li>
+          <li>Start with one subscription and see how far it goes.</li>
+          <li>Use what you build. Report what breaks.</li>
+        </ol>
+      </div>
+    </div>
+    <p class="foot">The costs are real. The approach is very inference heavy, planning feels like nothing is getting done, and coordinating a team costs some throughput.</p>
+  </div>
+  <aside class="notes">
+    <p>The free guide is at agent-flywheel.com/complete-guide. I designed the site so that my dad, who is 76, could follow along and get set up.</p>
+    <p>The core of the flywheel is three tools, Agent Mail, br and bv, and it captures most of the value. Then add UBS, dcg, cass and cm, in that order. A beginner with a credit card and a laptop can rent a server, paste one command, type onboard and start.</p>
+    <p>For teams there is some truth to the single-player charge. Coordination will slow you down, and you will still be far ahead. Expect a team to get smaller and its output to rise sharply. If it doesn't, find the bottleneck.</p>
+    <p>You don't even have to be a developer at this point. You just have to be bold and have ambition. My Discord drew people with 30 years at large tech companies alongside real-estate developers and marketers.</p>
+  </aside>
+</section>
+
+<section class="slide" id="s-prompts" data-name="prompts" data-part="VI" data-partname="Take it with you" data-title="Three prompts run the planning phase" data-scene="field">
+  <div class="sheet">
+    <header class="hd">
+      <p class="kicker">Part VI <span class="dot"></span> Take it with you</p>
+      <h2>Three prompts run the planning phase</h2>
+    </header>
+    <div class="pgrid">
+      <figure class="prompt"><figcaption><b>1 Blend</b> to the lead, which wrote one of the plans</figcaption><pre id="p1">I asked 3 competing LLMs to do the exact same thing and they came up with pretty different plans which you can read below. I want you to REALLY carefully analyze their plans with an open mind and be intellectually honest about what they did that's better than your plan. Then I want you to come up with the best possible revisions to your plan (you should simply update your existing document for your original plan with the revisions) that artfully and skillfully blends the "best of all worlds" to create a true, ultimate, superior hybrid version of the plan that best achieves our stated goals and will work the best in real-world practice to solve the problems we are facing and our overarching goals while ensuring the extreme success of the enterprise as best as possible; you should provide me with a complete series of git-diff style changes to your original plan to turn it into the new, enhanced, much longer and detailed plan that integrates the best of all the plans with every good idea included (you don't need to mention which ideas came from which models in the final revised enhanced plan):</pre><button type="button" class="copy" data-copy="p1">Copy</button></figure>
+      <figure class="prompt"><figcaption><b>2 Refine</b> in a fresh conversation, every round</figcaption><pre id="p2">Carefully review this entire plan for me and come up with your best revisions in terms of better architecture, new features, changed features, etc. to make it better, more robust/reliable, more performant, more compelling/useful, etc.
+
+For each proposed change, give me your detailed analysis and rationale/justification for why it would make the project better along with the git-diff style changes relative to the original markdown plan shown below:
+
+&lt;PASTE YOUR EXISTING COMPLETE PLAN HERE&gt;</pre><button type="button" class="copy" data-copy="p2">Copy</button></figure>
+      <figure class="prompt"><figcaption><b>3 Polish</b> the beads, eight to ten rounds</figcaption><pre id="p3">Reread AGENTS.md so it's still fresh in your mind. Check over each bead super carefully-- are you sure it makes sense? Is it optimal? Could we change anything to make the system work better for users? If so, revise the beads. It's a lot easier and faster to operate in "plan space" before we start implementing these things!
+
+DO NOT OVERSIMPLIFY THINGS! DO NOT LOSE ANY FEATURES OR FUNCTIONALITY!
+
+Also, make sure that as part of these beads, we include comprehensive unit tests and e2e test scripts with great, detailed logging so we can be sure that everything is working perfectly after implementation. Remember to ONLY use the `br` tool to create and modify the beads and to add the dependencies to beads. Use ultrathink.</pre><button type="button" class="copy" data-copy="p3">Copy</button></figure>
+    </div>
+    <p class="fine">All three are verbatim from my guide. Six more prompts sit on the sheets that use them, numbers 9, 15, 16, 18 and 24.</p>
+  </div>
+  <aside class="notes">
+    <p>As of late November 2026 the blend prompt goes to the lead, Claude Fable 5.2 in Claude Code. The refinement prompt goes to GPT-6 Pro in ChatGPT, a fresh conversation each round, and the lead integrates what comes back. The polish prompt runs in the lead at least eight to ten times. Model names change, so treat these as a snapshot.</p>
+    <p>The Stream Deck is a panel of physical keys. My most-used prompts are one press away, and &ldquo;improve beads&rdquo; is among the most pressed. Much of the speed comes from small ergonomics like that.</p>
+    <p>The idea wizard is a recipe more than a single prompt. Have the model study the project, list its 30 best ideas, score each from 0 to 1,000 on about five axes, rank them with a short justification, and turn the top five into beads. The next ten are usually good as well. I find 0 to 1,000 works better than 0 to 100.</p>
+    <p>The other six are the two fresh-eyes prompts on sheet 9, the bug-class prompt on 15, the ceremony audit on 16, the reply to a shrunken plan on 18 and Use Your Judgment on 24. Those on sheets 9 and 24 are verbatim. The other three are the way I say them out loud.</p>
+    <p>The free guide has 58 copy-ready prompts, and the skills built around them are at jeffreys-skills.md.</p>
+  </aside>
+</section>
+
+<section class="slide" id="s-catalog" data-name="catalog" data-part="VI" data-partname="Take it with you" data-title="Every tool relieves one of the six scarcities" data-scene="field">
+  <div class="sheet">
+    <header class="hd">
+      <p class="kicker">Part VI <span class="dot"></span> Take it with you</p>
+      <h2>Every tool relieves one of the six scarcities</h2>
+    </header>
+    <div class="catalog">
+      <div class="cat-col"><h3><i>1</i> Attention</h3><ul>
+        <li><b>dcg</b> blocks destructive commands before they run</li>
+        <li><b>Skills</b> the method as files that agents execute</li>
+        <li><b>NTM</b> spawns and steers swarms in tmux</li>
+        <li><b>Issue triage skill</b> answers issues and PRs as me</li>
+        <li><b>Stream Deck</b> frequent prompts on physical keys</li>
+        <li><b>ACFS</b> installs the whole stack on a server</li>
+      </ul></div>
+      <div class="cat-col"><h3><i>2</i> Context</h3><ul>
+        <li><b>Markdown plans</b> the design at a size a model can hold</li>
+        <li><b>br</b> beads, self-contained tasks with dependencies</li>
+        <li><b>cass</b> search across every agent's past sessions</li>
+        <li><b>cm</b> episodic, working and procedural memory</li>
+        <li><b>ee</b> local agent memory with explainable retrieval</li>
+        <li><b>casr</b> resume a session in another harness</li>
+      </ul></div>
+      <div class="cat-col"><h3><i>3</i> Coordination</h3><ul>
+        <li><b>MCP Agent Mail</b> messages, identities, file reservations</li>
+        <li><b>bv</b> graph triage, what unblocks the most</li>
+        <li><b>AGENTS.md</b> the operating manual every agent rereads</li>
+        <li><b>ru</b> updates many repos at once</li>
+        <li><b>GitHub issues</b> the message bus between teams and machines</li>
+      </ul></div>
+      <div class="cat-col"><h3><i>4</i> Truth</h3><ul>
+        <li><b>UBS</b> 1,000+ bug patterns, noise welcome</li>
+        <li><b>Conformance harnesses</b> frozen known-good outputs to match</li>
+        <li><b>Fuzz and metamorphic tests</b> a skill for each</li>
+        <li><b>Negative-evidence ledger</b> what was tried and failed</li>
+        <li><b>Reality check</b> the plan against the code</li>
+        <li><b>Process-porn audit</b> ceremony against product</li>
+      </ul></div>
+      <div class="cat-col"><h3><i>5</i> Capacity</h3><ul>
+        <li><b>rch</b> sends builds to remote workers</li>
+        <li><b>sbh</b> forecasts and relieves disk pressure</li>
+        <li><b>caam</b> switches subscription accounts</li>
+        <li><b>caut</b> tracks usage across providers</li>
+        <li><b>dsr</b> builds releases when CI is throttled</li>
+      </ul></div>
+      <div class="cat-col"><h3><i>6</i> Ambition</h3><ul>
+        <li><b>Idea wizard</b> 30 ideas, scored, top five built</li>
+        <li><b>Dueling idea wizards</b> rival models grade each other</li>
+        <li><b>APR</b> revises plans on a loop</li>
+        <li><b>Alien-artifact skills</b> advanced math for ordinary code, unreleased</li>
+        <li><b>Asupersync and the FrankenSuite</b> parts for the next build</li>
+      </ul></div>
+    </div>
+    <p class="fine">The tools are open source at github.com/Dicklesworthstone, and the skills are at jeffreys-skills.md. You don't need every tool; the set is &agrave; la carte.</p>
+  </div>
+  <aside class="notes">
+    <p>The first three to install are Agent Mail, br and bv. Then add UBS for bug hunting, dcg for destructive commands, cass for session history and cm for memory, in that order.</p>
+    <p>Star counts on December 3, 2026 give a sense of adoption. dcg had 6,392, Agent Mail 2,244, the Rust pi agent 2,032, bv 1,741, the setup script 1,684, cass 1,292 and br 1,178. My profile lists 223 public projects and over 34,000 stars in total.</p>
+  </aside>
+</section>
+
+<section class="slide" id="s-close" data-name="close" data-part="VI" data-partname="Take it with you" data-title="The next couple of years are a window" data-scene="wheel" data-omega="2.4">
+  <div class="sheet">
+    <div class="body g2 mid" style="--cols:6fr 5fr">
+      <div class="col">
+        <p class="kicker">Part VI <span class="dot"></span> Take it with you</p>
+        <h2>The next couple of years are a window</h2>
+        <p>It's not all roses, and I'm very, very worried. I fear mass unemployment, and I wonder where people will find meaning once the inertia holding many jobs in place runs out. The change can't be stopped, any more than factories or electricity could.</p>
+        <p>If you can now do eight hours of work in one, try for twenty times as much, and more useful work. There is still huge alpha in this while most of the world thinks it is impossible.</p>
+        <blockquote class="q">&ldquo;It&rsquo;s just you and your dreams, and you can just do it.&rdquo;</blockquote>
+        <p class="links"><a href="https://agent-flywheel.com/complete-guide">agent-flywheel.com/complete-guide</a><a href="https://jeffreys-skills.md/">jeffreys-skills.md</a><a href="https://github.com/Dicklesworthstone">github.com/Dicklesworthstone</a><a href="https://x.com/doodlestein">x.com/doodlestein</a></p>
+      </div>
+      <div class="stage sq" data-push="1" role="button" tabindex="0" aria-label="Push the flywheel">
+        <p class="callout c-br"><b>Still storing</b> <span class="omega"></span></p>
+      </div>
+    </div>
+  </div>
+  <aside class="notes">
+    <p>There's a window now for the next couple of years, before all this is fully unleashed in the economy, where even regular people can create businesses and projects of lasting value.</p>
+    <p>I choose to focus on what can be built, and I'm direct about the cost of coasting. People who use the tools to work one hour instead of eight will lose their jobs.</p>
+    <p>What used to require raising money, hiring and an office now requires an idea and the nerve to attempt it. That is the part I find liberating.</p>
+  </aside>
+</section>
+
+</main>
+
+<header class="topbar">
+  <button type="button" class="tbtn" id="btn-index" aria-haspopup="dialog">Index <kbd>O</kbd></button>
+  <button type="button" class="tbtn" id="btn-notes" aria-pressed="false">Notes <kbd>N</kbd></button>
+  <button type="button" class="tbtn" id="btn-theme">Theme <kbd>T</kbd></button>
+  <button type="button" class="tbtn" id="btn-full">Full screen <kbd>F</kbd></button>
+  <button type="button" class="tbtn" id="btn-help" aria-haspopup="dialog">Keys <kbd>?</kbd></button>
+</header>
+
+<footer class="bottombar">
+  <div class="titleblock" aria-live="polite">
+    <span class="tb-cell tb-title">The Agent Flywheel</span>
+    <span class="tb-cell tb-part" id="tb-part"></span>
+    <span class="tb-cell tb-sheet" id="tb-sheet"></span>
+  </div>
+  <div class="rail" id="rail" role="navigation" aria-label="Jump to a sheet"></div>
+  <div class="navb">
+    <button type="button" class="nbtn" id="btn-prev" aria-label="Previous sheet">&larr;</button>
+    <button type="button" class="nbtn" id="btn-next" aria-label="Next sheet">&rarr;</button>
+  </div>
+</footer>
+</div>
+
+<aside id="notes" aria-label="Speaker notes" hidden><div class="notes-in"><p class="label">Speaker notes</p><div id="notes-body"></div></div></aside>
+
+<div id="index" class="overlay" role="dialog" aria-modal="true" aria-label="Index of sheets" hidden>
+  <div class="ov-hd"><h2>Index</h2><button type="button" class="tbtn" data-close>Close <kbd>Esc</kbd></button></div>
+  <div class="ix-grid" id="ix-grid"></div>
+</div>
+
+<div id="help" class="overlay small" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts" hidden>
+  <div class="ov-hd"><h2>Keys</h2><button type="button" class="tbtn" data-close>Close <kbd>Esc</kbd></button></div>
+  <dl class="keys-dl">
+    <dt><kbd>&rarr;</kbd> <kbd>Space</kbd> <kbd>PgDn</kbd></dt><dd>Next sheet</dd>
+    <dt><kbd>&larr;</kbd> <kbd>Shift</kbd>+<kbd>Space</kbd> <kbd>PgUp</kbd></dt><dd>Previous sheet</dd>
+    <dt><kbd>Home</kbd> <kbd>End</kbd></dt><dd>First and last sheet</dd>
+    <dt><kbd>O</kbd></dt><dd>Index of all sheets</dd>
+    <dt><kbd>N</kbd></dt><dd>Speaker notes</dd>
+    <dt><kbd>T</kbd></dt><dd>Blueprint or drafting paper</dd>
+    <dt><kbd>F</kbd></dt><dd>Full screen</dd>
+    <dt><kbd>P</kbd></dt><dd>Push the flywheel</dd>
+  </dl>
+</div>
+
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="/presentation/logic.js"></script>
+<script src="/presentation/scene.js"></script>
+<script src="/presentation/deck.js"></script>
+</body>
+</html>

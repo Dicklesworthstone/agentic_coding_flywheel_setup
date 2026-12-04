@@ -14,6 +14,12 @@ import type { SocialImageData } from "@/lib/social-image";
 /** Number of steps in the setup wizard (WIZARD_STEPS.length, kept in sync by test). */
 export const WIZARD_SOCIAL_TOTAL = 13;
 
+/**
+ * Sheets in the slide deck at /presentation. The deck is a static document
+ * (public/presentation/index.html), not a page.tsx; the test counts its sheets.
+ */
+export const PRESENTATION_SHEET_COUNT = 29;
+
 function wizardStep(
   path: string,
   current: number,
@@ -182,6 +188,20 @@ const STATIC_ROUTE_SOCIAL_DATA: Record<string, SocialImageData> = {
     path: "/docs/security",
     theme: "security",
     tags: ["Accounts", "SSO strategy", "Guardrails"],
+  },
+  // Drawn as the deck's own cover sheet instead of the dial (renderSheetSocialImage
+  // in lib/social-image.tsx): the badge is the cover's byline, the title stacks one
+  // word to a line, and the step is the "sheet 01 of 29" in the title block. The
+  // accent is not drawn; it completes the alt text. The same copy is written out in
+  // the <head> of public/presentation/index.html, which the test compares to this.
+  "/presentation": {
+    badge: "Jeffrey Emanuel · December 2026",
+    title: "The Agent Flywheel",
+    accent: `in ${PRESENTATION_SHEET_COUNT} sheets`,
+    description:
+      "How I run a software factory with swarms of AI agents, and the ideas underneath that anyone can use.",
+    path: "/presentation",
+    step: { current: 1, total: PRESENTATION_SHEET_COUNT },
   },
 
   "/wizard/os-selection": wizardStep(

@@ -93,6 +93,19 @@ const nextConfig: NextConfig = {
       },
     ];
   },
+  async rewrites() {
+    return [
+      {
+        // The slide deck is a self-contained static document with its own
+        // styles and scripts (public/presentation/), so it stays outside the
+        // root layout and globals.css. Its share cards are the two image
+        // routes in app/presentation/, and lib/site-routes.ts puts it in the
+        // sitemap.
+        source: "/presentation",
+        destination: "/presentation/index.html",
+      },
+    ];
+  },
   images: {
     remotePatterns: [
       {

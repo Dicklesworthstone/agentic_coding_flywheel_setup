@@ -17,10 +17,16 @@ import {
   VALIDATION_GATES,
 } from "./complete-guide";
 import { LESSONS } from "./lessons";
-import { renderSocialImage, SOCIAL_CARD_DESIGN, type SocialImageData } from "./social-image";
+import {
+  createSocialImage,
+  renderSocialImage,
+  SOCIAL_CARD_DESIGN,
+  type SocialImageData,
+} from "./social-image";
 import {
   getStaticRouteSocialData,
   lessonSocialData,
+  PRESENTATION_SHEET_COUNT,
   STATIC_SOCIAL_ROUTES,
   socialImageAlt,
   toolSocialData,
@@ -155,6 +161,38 @@ describe("share card routes", () => {
         // A blank canvas compresses to a few KB; a real card is far larger.
         expect(bytes.length).toBeGreaterThan(40_000);
       }
+    }
+  });
+
+  test("the /presentation card matches the deck it stands for", async () => {
+    // The deck is a static document, so Next writes none of its tags: the
+    // sheet count and the share tags in its <head> are kept by hand.
+    const html = readFileSync(join(APP_DIR, "../public/presentation/index.html"), "utf-8");
+    const card = getStaticRouteSocialData("/presentation");
+    expect(html.match(/<section class="slide"/g)?.length).toBe(PRESENTATION_SHEET_COUNT);
+    expect(card.step).toEqual({ current: 1, total: PRESENTATION_SHEET_COUNT });
+    expect(html).toContain(`<title>The Agent Flywheel - A Presentation in ${PRESENTATION_SHEET_COUNT} Sheets</title>`);
+    for (const [tag, route] of [
+      ['property="og:image"', "opengraph-image"],
+      ['name="twitter:image"', "twitter-image"],
+    ]) {
+      const url = html.match(new RegExp(`<meta ${tag} content="([^"]+)">`))?.[1] ?? "";
+      expect(url).toMatch(new RegExp(`^https://agent-flywheel\\.com/presentation/${route}\\?v=[1-9][0-9]*$`));
+    }
+    expect(html).toContain(`<meta property="og:image:alt" content="${socialImageAlt(card)}">`);
+    expect(html).toContain(`<meta name="twitter:image:alt" content="${socialImageAlt(card)}">`);
+    expect(html).toContain(`<meta property="og:description" content="${card.description}">`);
+    expect(html).toContain(`<meta name="twitter:description" content="${card.description}">`);
+
+    // The cover-sheet drawing has its own renderer and typeface.
+    for (const [variant, height] of [["opengraph", 630], ["twitter", 600]] as const) {
+      const response = await createSocialImage(card, variant);
+      const bytes = Buffer.from(await response.arrayBuffer());
+      expect(response.status).toBe(200);
+      expect(bytes.subarray(0, 8)).toEqual(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+      expect(bytes.readUInt32BE(16)).toBe(1200);
+      expect(bytes.readUInt32BE(20)).toBe(height);
+      expect(bytes.length).toBeGreaterThan(40_000);
     }
   });
 

@@ -4,14 +4,14 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { readdirSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import nextConfig from "../next.config";
 import sitemap from "../app/sitemap";
 import robots from "../app/robots";
 import { LESSONS } from "./lessons";
-import { SITE_URL, STATIC_ROUTES } from "./site-routes";
+import { SITE_URL, STATIC_DOCUMENT_ROUTES, STATIC_ROUTES } from "./site-routes";
 
 const APP_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "../app");
 
@@ -48,6 +48,23 @@ describe("sitemap", () => {
     expect(urls).not.toContain(`${SITE_URL}/learn/glossary`);
     expect(new Set(urls).size).toBe(urls.length);
     for (const url of urls) expect(url.startsWith(SITE_URL)).toBe(true);
+  });
+
+  test("each static document route is rewritten to a file in public/ and is in the sitemap", async () => {
+    const rewrites = await nextConfig.rewrites!();
+    const rules = Array.isArray(rewrites)
+      ? rewrites
+      : [...rewrites.beforeFiles, ...rewrites.afterFiles, ...rewrites.fallback];
+    const pages = new Set(pageRoutes(APP_DIR));
+    const urls = sitemap().map((entry) => entry.url);
+    for (const route of STATIC_DOCUMENT_ROUTES) {
+      const destination = rules.find((rule) => rule.source === route)?.destination ?? "";
+      expect({ route, destination: destination.startsWith(`${route}/`) }).toEqual({ route, destination: true });
+      expect({ route, file: existsSync(join(APP_DIR, "../public", destination)) }).toEqual({ route, file: true });
+      // A page.tsx at the same path would win over the rewrite.
+      expect(pages.has(route)).toBe(false);
+      expect(urls).toContain(`${SITE_URL}${route}`);
+    }
   });
 
   test("robots.txt points crawlers at the sitemap", () => {

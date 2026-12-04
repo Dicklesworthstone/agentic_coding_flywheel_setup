@@ -17,6 +17,7 @@ export const STATIC_ROUTES = [
   "/glossary",
   "/learn",
   "/learn/commands",
+  "/local-vm",
   "/omarchy",
   "/tldr",
   "/troubleshooting",
@@ -36,3 +37,11 @@ export const STATIC_ROUTES = [
   "/wizard/accounts",
   "/wizard/launch-onboarding",
 ] as const;
+
+/**
+ * Public routes served as a static document from public/ through a rewrite in
+ * next.config.ts, with no page.tsx (the slide deck). They go in the sitemap
+ * but stay out of STATIC_ROUTES, which the test pins to app/**\/page.tsx;
+ * the test checks each one against its rewrite and its file.
+ */
+export const STATIC_DOCUMENT_ROUTES = ["/presentation"] as const;
