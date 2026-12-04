@@ -469,6 +469,88 @@ def installed_binary(binding, command):
             return str(candidate)
     return ""
 
+def audit_configuration(args, parser, source, binding):
+    """Inspect the commands NTM would use now, without reconciling them.
+
+    A runnable NTM binary says nothing about its approval flags. Recognized
+    explicit safe commands remain valid; arbitrary commands are left intact
+    and reported as unverified. Never include their text in the health report.
+    """
+    mode, _ = installation(binding)
+    report = {"schema": "acfs.ntm-policy-audit.v1", "mode": mode,
+              "checked_providers": [], "unsafe_providers": [], "unverified_providers": [],
+              "status": "skip"}
+    if mode != "safe":
+        return report
+    data = parser.loads(source.decode("utf-8")) if source is not None else {}
+    agents = data.get("agents", {})
+    if not isinstance(agents, dict):
+        raise PolicyError("NTM agents configuration must be a table")
+    binaries = dict(entry.split("=", 1) for entry in args.binary)
+    for provider, binary in binaries.items():
+        if not binary:
+            continue
+        report["checked_providers"].append(provider)
+        if provider == "pi":
+            try:
+                selected_pi_is_safe(args.config_path, parser, mode)
+            except PolicyError:
+                report["unverified_providers"].append(provider)
+            continue
+        command = agents.get(KEYS[provider])
+        if command is None or command == "":
+            # NTM's native defaults enable bypass for these providers. No
+            # guided-launch rewrite runs when the user invokes ntm directly.
+            if provider in PERMISSIONS or provider == "agy":
+                report["unsafe_providers"].append(provider)
+            continue
+        if not isinstance(command, str):
+            raise PolicyError("agents." + KEYS[provider] + " must be a command string")
+        managed = existing_managed(command)
+        if managed is not None:
+            fields = ("home", "user", "state")
+            if (recognized(command, provider) is None
+                    or any(managed[key] != binding[key] for key in fields)):
+                report["unsafe_providers"].append(provider)
+                continue
+            if "checkpoint_search" in managed and launch_checkpoint(
+                    managed["home"], None, managed["checkpoint_search"]) != binding["state"]:
+                report["unsafe_providers"].append(provider)
+                continue
+            # Legacy ACFS Gemini slots intentionally used agy-locked. Audit
+            # that recognized bridge against its actual selected executable.
+            bound_binary = binaries.get(managed["provider"], "")
+            if (managed["runtime"] != binding["runtime"]
+                    or managed["bin_dir"] != binding["bin_dir"]
+                    or Path(managed["helper"]).resolve() != Path(__file__).resolve()
+                    or Path(managed["python"]).resolve() != Path(sys.executable).resolve()
+                    or not bound_binary or not managed["binary"] or not Path(managed["binary"]).is_file()
+                    or not os.access(managed["binary"], os.X_OK)
+                    or Path(managed["binary"]).resolve() != Path(bound_binary).resolve()):
+                report["unverified_providers"].append(provider)
+            continue
+        match = recognized(command, provider)
+        if match is None:
+            report["unverified_providers"].append(provider)
+            continue
+        style, bypass = match
+        actual_provider = STYLES[style][0]
+        if bypass and (provider in PERMISSIONS or provider == "agy"):
+            report["unsafe_providers"].append(provider)
+        elif actual_provider != provider or provider == "agy":
+            # agy-locked reads its own checkpoint; an unbound command cannot
+            # attest to the custom checkpoint selected for this inspection.
+            report["unverified_providers"].append(provider)
+    for key in ("checked_providers", "unsafe_providers", "unverified_providers"):
+        report[key].sort()
+    if report["unsafe_providers"]:
+        report["status"] = "fail"
+    elif report["unverified_providers"]:
+        report["status"] = "warn"
+    elif report["checked_providers"]:
+        report["status"] = "pass"
+    return report
+
 def configure(args):
     parser = toml_parser()
     original, explicit = config_path(args)
@@ -519,6 +601,14 @@ def configure(args):
         args.ntm_binary = args.ntm_binary or installed_binary(binding, "ntm")
         if not args.ntm_binary:
             raise PolicyError("NTM requires its installed executable; run acfs doctor")
+    if args.operation == "audit":
+        report = audit_configuration(args, parser, source, binding)
+        if (Path(os.path.realpath(original)) != target
+                or not unchanged_file(current, read_regular(target, missing=current is None))
+                or not unchanged_file(saved, read_regular(args.state_file, missing=saved is None))):
+            raise PolicyError("NTM configuration or installation checkpoint changed during inspection")
+        print(json.dumps(report, sort_keys=True))
+        return 1 if report["status"] == "fail" else 0
     planned = build_configuration(args, parser, source, binding)
     ntm = absolute(args.ntm_binary, "NTM executable")
     bounded_validate(ntm, original, args.project, args.target_home)
@@ -916,7 +1006,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="operation", required=True)
     commands.add_parser("parser")
-    for operation in ("check", "configure"):
+    for operation in ("check", "configure", "audit"):
         command = commands.add_parser(operation)
         command.add_argument("--project", required=True)
         command.add_argument("--state-file", required=True)
@@ -924,7 +1014,7 @@ def main():
         command.add_argument("--target-home", required=True)
         command.add_argument("--target-user", required=True)
         command.add_argument("--ntm-binary", default="")
-        command.add_argument("--discover-binaries", action="store_true",
+        command.add_argument("--discover-binaries", action="store_true", default=operation == "audit",
                              help="bind installed commands in the target account's tool directories")
         command.add_argument("--binary", action="append", default=[])
         command.add_argument("--agent", choices=tuple(MODULES), action="append", default=[])
@@ -951,7 +1041,9 @@ def main():
         elif args.operation.startswith("swarm-"):
             swarm_policy(args)
         else:
-            configure(args)
+            result = configure(args)
+            if result is not None:
+                return result
     except (PolicyError, OSError, ValueError, UnicodeError, KeyError) as error:
         print("ACFS NTM policy: " + str(error), file=sys.stderr)
         return 1

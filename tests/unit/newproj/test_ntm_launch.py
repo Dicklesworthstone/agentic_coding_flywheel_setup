@@ -56,6 +56,9 @@ from pathlib import Path
 args = sys.argv[1:]
 provider_types = {"cc": "claude", "cod": "codex", "agy": "antigravity", "oc": "oc",
                   "omp": "omp", "grok": "grok", "gmi": "gemini", "pi": "pi"}
+if args == ["--version"]:
+    print("ntm fixture 1.0")
+    sys.exit(0)
 if args[-2:] == ["config", "validate"]:
     import runpy
     mode = os.environ.get("POLICY_VALIDATE_MODE", "ok")
@@ -1187,6 +1190,198 @@ with open(os.environ["EVENTS"], "a") as output:
             "--discover-binaries",
         ], cwd=self.root, text=True, capture_output=True, timeout=10,
             env={**self.env, **environment})
+
+    def audit_policy(self, state=None, **environment):
+        return subprocess.run([
+            sys.executable, "-I", str(self.acfs / "scripts/lib/ntm_policy.py"), "audit",
+            "--project", str(self.home), "--state-file", str(state or self.acfs / "state.json"),
+            "--target-home", str(self.home), "--target-user", pwd.getpwuid(os.getuid()).pw_name,
+        ], cwd=self.root, text=True, capture_output=True, timeout=10,
+            env={**self.env, **environment})
+
+    def doctor_stack_checks(self, **environment):
+        # Exercise the actual stack dispatcher and version check, with an
+        # isolated target-account transport. No installed machine is audited.
+        source = Path(os.environ.get("ACFS_DOCTOR_UNDER_TEST", REPO / "scripts/lib/doctor.sh"))
+        names = ["check_stack", "check_command"]
+        if "check_ntm_launch_policy() {" in source.read_text():
+            names.append("check_ntm_launch_policy")
+        script = self.maintenance_functions(source, *names) + r'''
+source "$SOURCE_ROOT/scripts/lib/state.sh" --selection-only
+state_load_module_selection "$ACFS_STATE_FILE" "$TARGET_HOME" "$TARGET_USER"
+DOCTOR_SELECTION_STATE_FILE="$ACFS_STATE_FILE"
+ACFS_MODE="$ACFS_STATE_INSTALL_MODE"
+DEEP_CHECK_TIMEOUT=15
+section() { :; }
+blank_line() { :; }
+fix_for_module() { printf 'repair %s\n' "$1"; }
+check() { printf '%s|%s|%s\n' "$1" "$3" "${4:-}"; }
+check_skipped() { check "$1" "$2" skip "${3:-}"; }
+check_with_timeout_status() { check "$@"; }
+check_dcg_hook_status() { :; }
+doctor_skip_unselected_check() {
+    local module="$1"
+    [[ "$module" != stack.ntm_policy ]] || module=stack.ntm
+    ! state_module_is_selected "$module"
+}
+doctor_runtime_home() { printf '%s\n' "$TARGET_HOME"; }
+_acfs_doctor_resolve_current_user() { printf '%s\n' "${DOCTOR_CALLER_USER:-$TARGET_USER}"; }
+doctor_binary_path() {
+    [[ -x "$TARGET_HOME/.local/bin/$1" ]] || return 1
+    printf '%s\n' "$TARGET_HOME/.local/bin/$1"
+}
+get_version_line() { "$1" --version; }
+_acfs_doctor_find_lib_script() { printf '%s/scripts/lib/%s\n' "$ACFS_HOME" "$1"; }
+_acfs_doctor_system_binary_path() {
+    case "$1" in
+        python3) printf '%s\n' "$POLICY_PYTHON" ;;
+        jq) printf '%s\n' "$POLICY_JQ" ;;
+        env) printf '/usr/bin/env\n' ;;
+        bash) printf '%s\n' "$POLICY_BASH" ;;
+        *) return 1 ;;
+    esac
+}
+_doctor_run_manifest_check() {
+    [[ "$1" == target_user ]] || return 1
+    "$POLICY_BASH" --noprofile --norc -p -e -o pipefail -c "$2"
+}
+check_stack
+'''
+        return subprocess.run([BASH, "--noprofile", "--norc", "-p", "-e", "-o", "pipefail", "-c", script],
+                              cwd=self.home, text=True, capture_output=True, timeout=20,
+                              env={**self.env, "POLICY_PYTHON": sys.executable,
+                                   "POLICY_JQ": JQ, "POLICY_BASH": BASH, **environment})
+
+    def test_doctor_safe_mode_rejects_raw_ntm_bypass_while_version_works(self):
+        self.maintenance_fixture(modules=["stack.ntm", "agents.codex"])
+        path = self.home / ".config/ntm/config.toml"
+        path.parent.mkdir(parents=True)
+        original = '[agents]\ncodex = "codex --dangerously-bypass-approvals-and-sandbox"\n'
+        path.write_text(original)
+        result = self.doctor_stack_checks()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("stack.ntm|pass|installed", result.stdout)
+        self.assertIn("stack.ntm_policy|fail|", result.stdout)
+        self.assertEqual(path.read_text(), original)
+        self.assertFalse(self.events.exists(), "Doctor must not start an agent")
+        self.assertEqual(self.invocations(), [], "Doctor must not create a session")
+
+    def test_doctor_safe_policy_accepts_explicit_safe_commands_and_ignores_omitted_agents(self):
+        self.maintenance_fixture(modules=["stack.ntm", "agents.codex"])
+        path = self.home / "chosen config.toml"
+        original = '[agents]\ncodex = "codex"\nclaude = "claude --dangerously-skip-permissions"\n'
+        path.write_text(original)
+        result = self.doctor_stack_checks(NTM_CONFIG=path.name, MODE="vibe")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("stack.ntm_policy|pass|", result.stdout)
+        self.assertIn("saved Safe mode: codex", result.stdout)
+        self.assertEqual(path.read_text(), original)
+        self.assertFalse((self.home / ".config/ntm").exists())
+
+    def test_policy_audit_reads_managed_commands_without_native_validation_or_writes(self):
+        self.maintenance_fixture()
+        result = self.reconcile_policy()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        directory = self.home / ".config/ntm"
+        before = {path.name: (path.read_bytes(), path.stat().st_mtime_ns) for path in directory.iterdir()}
+        validation = self.root / "audit-validation-calls"
+        result = self.audit_policy(VALIDATION_CALLS=str(validation), MODE="vibe")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        report = json.loads(result.stdout)
+        self.assertEqual(report["status"], "pass")
+        self.assertEqual(report["checked_providers"], ["agy", "claude", "codex"])
+        self.assertEqual({path.name: (path.read_bytes(), path.stat().st_mtime_ns) for path in directory.iterdir()}, before)
+        self.assertFalse(validation.exists(), "read-only audit must not ask NTM to validate or create config")
+        self.assertFalse(self.events.exists())
+        self.assertEqual(self.invocations(), [])
+
+    def test_doctor_policy_cannot_certify_target_using_foreign_config_selectors(self):
+        self.maintenance_fixture(modules=["stack.ntm", "agents.codex"])
+        default = self.home / ".config/ntm/config.toml"
+        default.parent.mkdir(parents=True)
+        unsafe = '[agents]\ncodex = "codex --dangerously-bypass-approvals-and-sandbox"\n'
+        default.write_text(unsafe)
+        foreign = self.root / "other-account/config/ntm/config.toml"
+        foreign.parent.mkdir(parents=True)
+        safe = '[agents]\ncodex = "codex"\n'
+        foreign.write_text(safe)
+        for selectors in ({"NTM_CONFIG": str(foreign)}, {"XDG_CONFIG_HOME": str(foreign.parent.parent)}):
+            with self.subTest(selectors=selectors):
+                result = self.doctor_stack_checks(DOCTOR_CALLER_USER="other-account", **selectors)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("stack.ntm_policy|fail|", result.stdout)
+                result = self.doctor_stack_checks(**selectors)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("stack.ntm_policy|pass|", result.stdout)
+        self.assertEqual(default.read_text(), unsafe)
+        self.assertEqual(foreign.read_text(), safe)
+        self.assertFalse(self.events.exists())
+        self.assertEqual(self.invocations(), [])
+
+    def test_policy_audit_reports_native_defaults_without_creating_configuration(self):
+        self.maintenance_fixture(modules=["stack.ntm", "agents.codex"])
+        result = self.audit_policy()
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["unsafe_providers"], ["codex"])
+        self.assertFalse((self.home / ".config/ntm").exists())
+
+    def test_policy_audit_accepts_managed_legacy_gemini_antigravity_bridge(self):
+        self.maintenance_fixture(modules=["stack.ntm", "agents.gemini", "agents.antigravity"])
+        self.policy_provider("gemini")
+        (self.home / ".local/bin/gemini").symlink_to(self.bin / "gemini")
+        path = self.home / ".config/ntm/config.toml"
+        path.parent.mkdir(parents=True)
+        functions = runpy.run_path(str(POLICY))
+        path.write_bytes(functions["encode_toml"](
+            {"agents": {"gemini": functions["native_command"]("gemini-acfs", True)}},
+            functions["toml_parser"]()))
+        result = self.reconcile_policy()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        result = self.audit_policy()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["status"], "pass")
+        self.assertEqual(json.loads(result.stdout)["checked_providers"], ["agy", "gemini"])
+
+    def test_policy_audit_preserves_and_does_not_disclose_custom_commands(self):
+        self.maintenance_fixture(modules=["stack.ntm", "agents.codex"])
+        path = self.home / ".config/ntm/config.toml"
+        path.parent.mkdir(parents=True)
+        original = '[agents]\ncodex = "operator-codex --token fixture-secret --custom-policy"\n'
+        path.write_text(original)
+        result = self.doctor_stack_checks()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("stack.ntm_policy|warn|", result.stdout)
+        self.assertNotIn("fixture-secret", result.stdout + result.stderr)
+        self.assertEqual(path.read_text(), original)
+        self.assertEqual(list(path.parent.iterdir()), [path])
+        self.assertFalse(self.events.exists())
+
+    def test_policy_audit_rejects_managed_commands_bound_to_another_checkpoint(self):
+        state_path, _ = self.maintenance_fixture(modules=["stack.ntm", "agents.codex"])
+        result = self.reconcile_policy()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        custom = self.root / "chosen-checkpoint.json"
+        custom.write_bytes(state_path.read_bytes())
+        state = json.loads(state_path.read_text())
+        state["mode"] = "vibe"
+        state_path.write_text(json.dumps(state))
+        result = self.audit_policy(state=custom)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["unsafe_providers"], ["codex"])
+        result = self.doctor_stack_checks(ACFS_STATE_FILE=str(custom))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("stack.ntm_policy|fail|", result.stdout)
+
+    def test_doctor_ntm_policy_is_scoped_to_saved_safe_mode_and_selected_ntm(self):
+        self.maintenance_fixture(mode="vibe", modules=["stack.ntm", "agents.codex"])
+        result = self.doctor_stack_checks(MODE="safe")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("stack.ntm_policy|", result.stdout)
+        self.saved_policy("safe", ["agents.codex"])
+        result = self.doctor_stack_checks()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("stack.ntm_policy|", result.stdout)
+        self.assertFalse((self.home / ".config/ntm").exists())
 
     def maintenance_functions(self, source, *names):
         text = (REPO / source).read_text()

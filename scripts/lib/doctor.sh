@@ -950,7 +950,7 @@ _acfs_doctor_reexec_as_target_if_root() {
     # These repair locations belong to the invoking account. After re-exec,
     # helpers see the target identity and cannot distinguish foreign overrides
     # from that user's own configuration. Clear them only at the account switch.
-    unset CLAUDE_CONFIG_DIR DATABASE_URL STORAGE_ROOT XDG_CONFIG_HOME XDG_DATA_HOME \
+    unset CLAUDE_CONFIG_DIR DATABASE_URL STORAGE_ROOT NTM_CONFIG XDG_CONFIG_HOME XDG_DATA_HOME \
         ACFS_AGY_MODEL ACFS_AGY_EFFORT
 
     # A root caller's API keys, account stores and launcher overrides cannot
@@ -2195,6 +2195,7 @@ doctor_check_module_id() {
         deep.cloud.wrangler_auth) module=cloud.wrangler ;;
         deep.cloud.supabase_auth) module=cloud.supabase ;;
         deep.cloud.vercel_auth) module=cloud.vercel ;;
+        stack.ntm_policy) module=stack.ntm ;;
         stack.ubs) module=stack.ultimate_bug_scanner ;;
         stack.bv) module=stack.beads_viewer ;;
         symlink.am|services.binary_drift.agent_mail) module=stack.mcp_agent_mail ;;
@@ -4101,6 +4102,92 @@ check_cloud() {
     blank_line
 }
 
+# Inspect ordinary `ntm spawn` commands too: a working NTM version does not
+# establish that its configuration honors this installation's Safe mode.
+# This probe is read-only; custom provider commands require operator review.
+check_ntm_launch_policy() {
+    [[ "${ACFS_STATE_INSTALL_MODE:-}" == safe ]] || return 0
+    state_module_is_selected stack.ntm || return 0
+    local ntm_bin=""
+    ntm_bin="$(doctor_binary_path ntm 2>/dev/null || true)"
+    [[ -n "$ntm_bin" ]] || return 0
+
+    local helper="" python_bin="" jq_bin="" env_bin="" target_home=""
+    local label="NTM Safe-mode launch policy"
+    helper="$(_acfs_doctor_find_lib_script ntm_policy.py 2>/dev/null || true)"
+    python_bin="$(_acfs_doctor_system_binary_path python3 2>/dev/null || true)"
+    jq_bin="$(_acfs_doctor_system_binary_path jq 2>/dev/null || true)"
+    env_bin="$(_acfs_doctor_system_binary_path env 2>/dev/null || true)"
+    target_home="$(doctor_runtime_home)"
+    if [[ -z "$helper" || -z "$python_bin" || -z "$jq_bin" || -z "$env_bin" \
+        || "${DOCTOR_SELECTION_STATE_FILE:-}" != /* ]]; then
+        check stack.ntm_policy "$label" warn \
+            "launch policy inspection unavailable (installed policy helper, Python, jq and saved checkpoint required)" "" false
+        return 0
+    fi
+
+    local -a arguments=("$env_bin" -u BASH_ENV -u ENV)
+    if [[ "$(_acfs_doctor_resolve_current_user 2>/dev/null || true)" != "$TARGET_USER" ]]; then
+        # The invoking account's selectors cannot describe another user's
+        # native NTM configuration, regardless of the privilege transport.
+        arguments+=(-u NTM_CONFIG -u XDG_CONFIG_HOME)
+    fi
+    arguments+=("$python_bin" -I "$helper" audit
+        --project "${PWD:-$target_home}" --state-file "$DOCTOR_SELECTION_STATE_FILE"
+        --target-home "$target_home" --target-user "$TARGET_USER" --ntm-binary "$ntm_bin")
+    local policy_command="" output="" probe_status=0 report_status="" providers="" fix=""
+    printf -v policy_command '%q ' "${arguments[@]}"
+    output="$(BASH_ENV='' ENV='' _doctor_run_manifest_check target_user "$policy_command" 2>/dev/null)" || probe_status=$?
+    case "$probe_status" in
+        124|137|143)
+            check_with_timeout_status stack.ntm_policy "$label" timeout \
+                "launch policy inspection exceeded its ${DEEP_CHECK_TIMEOUT:-15}s deadline or was terminated"
+            return 0
+            ;;
+    esac
+    if ! "$jq_bin" -e --argjson exit_status "$probe_status" '
+        def providers:
+            type == "array" and length == (unique | length)
+            and all(.[]; IN("claude", "codex", "agy", "gemini", "grok", "omp", "opencode", "pi"));
+        .schema == "acfs.ntm-policy-audit.v1" and .mode == "safe"
+        and (.checked_providers | providers)
+        and (.unsafe_providers | providers)
+        and (.unverified_providers | providers)
+        and ((.unsafe_providers - .checked_providers) | length == 0)
+        and ((.unverified_providers - .checked_providers) | length == 0)
+        and .status == (if (.unsafe_providers | length) > 0 then "fail"
+                        elif (.unverified_providers | length) > 0 then "warn"
+                        elif (.checked_providers | length) > 0 then "pass" else "skip" end)
+        and $exit_status == (if .status == "fail" then 1 else 0 end)
+    ' <<< "$output" >/dev/null 2>&1; then
+        check stack.ntm_policy "$label" warn \
+            "launch policy could not be verified; inspect the selected checkpoint and NTM configuration" "" false
+        return 0
+    fi
+    report_status="$("$jq_bin" -r '.status' <<< "$output")"
+    fix="Re-run: $(fix_for_module stack.ntm); review custom NTM commands separately"
+    case "$report_status" in
+        fail)
+            providers="$("$jq_bin" -r '.unsafe_providers | join(", ")' <<< "$output")"
+            check stack.ntm_policy "$label" fail \
+                "NTM commands do not honor the selected Safe-mode policy: $providers" "$fix" false
+            ;;
+        warn)
+            providers="$("$jq_bin" -r '.unverified_providers | join(", ")' <<< "$output")"
+            check stack.ntm_policy "$label" warn \
+                "custom or stale NTM provider commands require review: $providers" "$fix" false
+            ;;
+        pass)
+            providers="$("$jq_bin" -r '.checked_providers | join(", ")' <<< "$output")"
+            check stack.ntm_policy "$label" pass \
+                "selected NTM provider commands honor saved Safe mode: $providers" "" false
+            ;;
+        skip)
+            check_skipped stack.ntm_policy "$label" "no selected installed provider commands to inspect"
+            ;;
+    esac
+}
+
 # Check Agent Flywheel stack
 check_stack() {
     local ubs_bin=""
@@ -4112,6 +4199,7 @@ check_stack() {
 
     check_command "stack.ntm" "NTM" "ntm" \
         "Re-run: $(fix_for_module stack.ntm)"
+    check_ntm_launch_policy
     check_command "stack.slb" "SLB" "slb" \
         "Re-run: $(fix_for_module stack.slb)"
 
