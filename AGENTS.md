@@ -205,6 +205,10 @@ ACFS treats `checksums.yaml` as a security boundary for any manifest module that
   awk '/^  rch:/{flag=1;print;next} flag && /^    /{print;next} flag{exit}' checksums.yaml
   awk '/^  rch:/{flag=1;print;next} flag && /^    /{print;next} flag{exit}' "$candidate"
   ```
+- **`checksums.yaml` is itself pinned.** Its SHA-256 is recorded in the internal checksum ledger (`scripts/generated/internal_checksums.sh`) and in `apps/web/lib/generated/manifest-modules.ts` (`checksumsYamlSha256`). The `curl | bash` bootstrap refuses to run when a ledger-covered file does not match the ledger, so a commit that changes only `checksums.yaml` breaks every fresh install until it is repaired (#468). Any change to `checksums.yaml` or another ledger-covered file (for example `scripts/lib/security.sh` or `scripts/preflight.sh`) must be followed by `cd packages/manifest && bun run generate`, and the regenerated files go into the same commit.
+- **Check before every push:** `./scripts/check-manifest-drift.sh` (check-only unless you pass `--fix`) must exit 0. It hashes every ledger entry and regenerates the generated files; a `checksums.yaml`-only change fails it and lists `checksums.yaml` under the drifted internal scripts.
+- **Install the hooks in every clone**, including temporary and agent clones: run `./scripts/hooks/install.sh`, then `grep -c "Internal checksum ledger guard" .git/hooks/pre-commit` must print `1`. Git runs `.git/hooks/`, not `scripts/hooks/`, so a clone that skipped this step has no ledger guard.
+- **External installers need owner authorization.** The checksum monitor (`scripts/checksum-monitor-local.sh`) publishes new hashes on its own only for installers served from `https://raw.githubusercontent.com/Dicklesworthstone/`. Every other URL is External (for example uv, atuin, opencode, grok): the monitor keeps the old pin, opens an "External installer checksum authorization" issue, and publishes only after the owner writes that issue's `authorize:<digest>` line to the monitor's authorization file. Do not commit a new hash for an External installer by hand, even after reviewing its bytes yourself.
 
 ---
 
