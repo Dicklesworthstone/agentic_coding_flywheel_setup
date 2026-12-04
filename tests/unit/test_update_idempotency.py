@@ -4,6 +4,8 @@ Receipt tests invoke the real Bash entrypoint, target runner and filesystem
 validation. Agent Mail orchestration tests substitute release discovery and
 service operations: they prove installation/reconciliation decisions, not
 cryptographic authenticity. Signed-manifest verification is tested separately.
+RCH tests use real version probes and installer checksum verification with
+inert local payloads, release transport, and an installer that records drains.
 No package manager, external network, real tool installation or service runs.
 """
 from contextlib import contextmanager
@@ -2248,6 +2250,278 @@ update_curl() {
         self.assertEqual(server_link.readlink(), self.server)
         self.assertEqual(self.events().count("install"), 1)
         self.assertEqual(self.events().count("reconcile-service"), 2)
+
+
+RCH_FIXTURE = r'''
+source "$REPO_ROOT/scripts/lib/security.sh"
+UPDATE_SECURITY_READY=true
+ACFS_HOLDS_FILE="$TEST_ROOT/holds.yaml"
+FORCE_MODE="${TEST_FORCE:-false}"
+DRY_RUN="${TEST_DRY_RUN:-false}"
+UPDATE_CMD_TIMEOUT=10 UPDATE_SMOKE_TIMEOUT=1
+KNOWN_INSTALLERS[rch]="https://raw.githubusercontent.com/Dicklesworthstone/remote_compilation_helper/main/install.sh"
+get_checksum() { printf '%s\n' "$TEST_PIN"; }
+update_require_security() { return 0; }
+acfs_refresh_loaded_checksums_from_remote() { return 1; }
+update_curl() {
+    [[ "${!#}" == https://github.com/Dicklesworthstone/remote_compilation_helper/releases/latest ]] || return 90
+    printf 'release-lookup\n' >> "$TEST_ROOT/events"
+    [[ "${TEST_RELEASE_FAIL:-false}" != true ]] || return 7
+    printf 'https://github.com/Dicklesworthstone/remote_compilation_helper/releases/tag/%s\n' "$TEST_RELEASE_TAG"
+}
+acfs_download_to_file() {
+    [[ "$1" == "${KNOWN_INSTALLERS[rch]}" ]] || return 91
+    printf 'installer-download\n' >> "$TEST_ROOT/events"
+    cat "$TEST_ROOT/installer.sh" > "$2"
+}
+update_create_target_readable_temp_file() { mktemp "$TEST_ROOT/stage.XXXXXX"; }
+update_private_installer_tmpdir() { printf '%s\n' "$TEST_ROOT/private-tmp"; }
+update_remove_target_installer_tmpdir() { :; }
+# Keep captures and staging files as diagnostic fixtures. Target execution,
+# installed-path resolution, smoke deadlines and checksum checks remain real.
+rm() { :; }
+'''
+
+RCH_FIXTURE_INSTALLER = r'''#!/bin/bash
+set -euo pipefail
+printf 'install\ndrain\n' >> "$TEST_ROOT/events"
+printf '%s\n' "$@" > "$TEST_ROOT/installer-arguments"
+printf '%s\n' "${RCH_SKIP_SKILL-<unset>}" "${VERSION-<unset>}" > "$TEST_ROOT/installer-environment"
+[[ "${TEST_INSTALLER_FAIL:-false}" != true ]] || exit 17
+mkdir -p "$HOME/.local/bin"
+for binary in rch rchd rch-wkr; do
+    cp "$TEST_ROOT/rch-release/$binary" "$HOME/.local/bin/$binary"
+    chmod 755 "$HOME/.local/bin/$binary"
+done
+'''
+
+
+class RchUpdaterTests(IdempotencyFixture):
+    """Issue #530: an unchanged release never reaches the draining installer."""
+
+    def setUp(self):
+        super().setUp()
+        self.bin = self.home / ".local/bin"
+        self.bin.mkdir(parents=True)
+        self.release = self.base / "rch-release"
+        self.release.mkdir()
+        (self.base / "private-tmp").mkdir(mode=0o700)
+        self.installer = self.base / "installer.sh"
+        self.installer.write_text(RCH_FIXTURE_INSTALLER)
+        self.write_release("2.1.37")
+        for name in ("rch", "rchd", "rch-wkr"):
+            self.write_binary(self.bin / name, "2.1.37")
+
+    def write_binary(self, path, version, *, output=None, status=0):
+        if output is None:
+            output = f"{path.name} {version}"
+        script = r'''#!/bin/bash
+printf '%s\t%s\t%s\t%s\n' "${0##*/}" "$HOME" "$EUID" "$*" >> "$TEST_ROOT/probes"
+[[ $# -eq 1 && "$1" == --version ]] || exit 99
+'''
+        script += "printf '%s\\n' " + shlex.quote(output) + f"\nexit {status}\n"
+        path.write_text(script)
+        path.chmod(0o755)
+
+    def write_release(self, version):
+        self.release_tag = "v" + version
+        for name in ("rch", "rchd", "rch-wkr"):
+            self.write_binary(self.release / name, version)
+
+    def rch(self, *, before="", installer_env=None, arguments=("--easy-mode",), stack=False, **env):
+        fixture_env = {
+            "TEST_PIN": hashlib.sha256(self.installer.read_bytes()).hexdigest(),
+            "TEST_RELEASE_TAG": self.release_tag,
+        } | env
+        if stack:
+            # Only RCH belongs to this fixture installation. Use the real stack
+            # dispatch and wrapper so an unguarded call cannot pass the test.
+            before += r'''
+UPDATE_STACK=true
+update_load_module_selection() { return 0; }
+update_selection_has_prefix() { return 0; }
+update_module_is_selected() { [[ "$1" == stack.rch ]]; }
+update_module_skip_reason() { printf 'not selected for this fixture'; }
+'''
+            command = "update_stack"
+        elif installer_env is None:
+            command = shlex.join(["run_cmd", "RCH", "update_run_verified_installer", "rch", *arguments])
+        else:
+            command = shlex.join(["run_cmd", "RCH", "update_run_verified_installer_with_env",
+                                  "rch", installer_env, *arguments])
+        return self.shell(RCH_FIXTURE + before + "\n" + command + r'''
+printf 'COUNTS=%s,%s,%s,%s\n' "$SUCCESS_COUNT" "$SKIP_COUNT" "$FAIL_COUNT" "$HELD_COUNT"
+printf 'PIN_FAILURES=%s\n' "${#UPDATE_PIN_FAILURES[@]}"
+''', **fixture_env)
+
+    def events(self):
+        path = self.base / "events"
+        return path.read_text().splitlines() if path.exists() else []
+
+    def test_repeated_unchanged_release_never_installs_drains_or_stages_a_binary(self):
+        stale = self.bin / "rch.tmp.previous"
+        stale.write_bytes(b"existing staged client retained for diagnosis\n")
+        before = {path.name: (path.read_bytes(), path.stat().st_mtime_ns) for path in self.bin.iterdir()}
+        for _ in range(2):
+            result = self.rch()
+            self.assertIn("COUNTS=0,1,0,0", result.stdout)
+        self.assertEqual(self.events(), ["release-lookup", "release-lookup"])
+        self.assertEqual({path.name: (path.read_bytes(), path.stat().st_mtime_ns)
+                          for path in self.bin.iterdir()}, before)
+        self.assertEqual(list(self.base.glob("stage.*")), [])
+        probes = (self.base / "probes").read_text().splitlines()
+        self.assertEqual(probes, [f"{name}\t{self.home}\t{os.geteuid()}\t--version"
+                                  for _ in range(2) for name in ("rch", "rchd", "rch-wkr")])
+        self.assertIn("Skipped: RCH", (self.base / "update.log").read_text())
+
+    def test_clean_build_stamps_and_optional_v_prefixes_match(self):
+        for name in ("rch", "rchd", "rch-wkr"):
+            self.write_binary(self.bin / name, "", output=f"{name} v2.1.37 (commit abcdef123456)")
+        result = self.rch(TEST_RELEASE_TAG="2.1.37")
+        self.assertIn("COUNTS=0,1,0,0", result.stdout)
+        self.assertEqual(self.events(), ["release-lookup"])
+
+    def test_actual_release_change_installs_once_then_becomes_a_noop(self):
+        self.write_release("2.1.38")
+        result = self.rch()
+        self.assertIn("COUNTS=1,0,0,0", result.stdout)
+        self.assertEqual(self.events().count("install"), 1)
+        self.assertEqual(self.events().count("drain"), 1)
+        self.assertEqual((self.base / "installer-arguments").read_text().splitlines(), ["--easy-mode"])
+        # VERSION would suppress upstream's no-downgrade guard. A comparison
+        # must not silently turn a normal update into a forced release install.
+        self.assertEqual((self.base / "installer-environment").read_text().splitlines(),
+                         ["<unset>", "<unset>"])
+        for name in ("rch", "rchd", "rch-wkr"):
+            self.assertEqual((self.bin / name).read_bytes(), (self.release / name).read_bytes())
+        result = self.rch()
+        self.assertIn("COUNTS=0,1,0,0", result.stdout)
+        self.assertEqual(self.events().count("install"), 1)
+
+    def test_nearby_versions_and_prerelease_or_build_suffixes_are_not_truncated(self):
+        for version in ("2.1.370", "2.1.37-rc.1", "2.1.37+local"):
+            with self.subTest(version=version):
+                self.write_binary(self.bin / "rch", version)
+                before = self.events().count("install")
+                result = self.rch()
+                self.assertIn("COUNTS=1,0,0,0", result.stdout)
+                self.assertEqual(self.events().count("install"), before + 1)
+
+    def test_missing_client_daemon_or_worker_preserves_the_repair_path(self):
+        for name in ("rch", "rchd", "rch-wkr"):
+            with self.subTest(binary=name):
+                (self.bin / name).rename(self.base / f"{name}.missing")
+                before = self.events().count("install")
+                result = self.rch()
+                self.assertIn("COUNTS=1,0,0,0", result.stdout)
+                self.assertEqual(self.events().count("install"), before + 1)
+                self.assertTrue((self.bin / name).is_file())
+
+    def test_mismatched_daemon_or_worker_does_not_skip_with_a_current_client(self):
+        for name in ("rchd", "rch-wkr"):
+            with self.subTest(binary=name):
+                self.write_binary(self.bin / name, "2.1.36")
+                before = self.events().count("install")
+                result = self.rch()
+                self.assertIn("COUNTS=1,0,0,0", result.stdout)
+                self.assertEqual(self.events().count("install"), before + 1)
+
+    def test_unrecognized_or_dirty_version_output_cannot_authorize_a_noop(self):
+        for output in ("", "unknown", "rch 2.1.37 unexpected", "rch 2.1.37\nwarning",
+                       "rch 2.1.37 (commit abcdef123456-dirty)"):
+            with self.subTest(output=output):
+                self.write_binary(self.bin / "rch", "", output=output)
+                before = self.events().count("install")
+                result = self.rch()
+                self.assertIn("COUNTS=1,0,0,0", result.stdout)
+                self.assertEqual(self.events().count("install"), before + 1)
+
+    def test_failed_version_probe_does_not_trust_matching_stdout(self):
+        for status in (1, 124):
+            with self.subTest(status=status):
+                self.write_binary(self.bin / "rch", "2.1.37", status=status)
+                before = self.events().count("install")
+                result = self.rch()
+                self.assertIn("COUNTS=1,0,0,0", result.stdout)
+                self.assertEqual(self.events().count("install"), before + 1)
+
+    def test_unavailable_or_unrecognized_latest_release_preserves_installer_behavior(self):
+        for env in ({"TEST_RELEASE_FAIL": "true"}, {"TEST_RELEASE_TAG": ""},
+                    {"TEST_RELEASE_TAG": "latest"}):
+            with self.subTest(env=env):
+                before = self.events().count("install")
+                result = self.rch(**env)
+                self.assertIn("COUNTS=1,0,0,0", result.stdout)
+                self.assertEqual(self.events().count("install"), before + 1)
+
+    def test_force_reinstalls_an_unchanged_release(self):
+        result = self.rch(TEST_FORCE="true")
+        self.assertIn("COUNTS=1,0,0,0", result.stdout)
+        self.assertEqual(self.events(), ["installer-download", "install", "drain"])
+
+    def test_stack_skip_skill_setting_is_preserved_for_real_updates(self):
+        result = self.rch(stack=True, RCH_SKIP_SKILL="1")
+        self.assertRegex(result.stdout, r"COUNTS=0,[1-9][0-9]*,0,0")
+        self.assertEqual(self.events(), ["release-lookup"])
+        self.assertIn("Skipped: RCH", (self.base / "update.log").read_text())
+        result = self.rch(stack=True, RCH_SKIP_SKILL="1", TEST_FORCE="true")
+        self.assertRegex(result.stdout, r"COUNTS=1,[0-9]+,0,0")
+        self.assertEqual((self.base / "installer-environment").read_text().splitlines(),
+                         ["1", "<unset>"])
+        self.assertEqual((self.base / "installer-arguments").read_text().splitlines(), ["--easy-mode"])
+        self.assertEqual(self.events().count("install"), 1)
+
+    def test_explicit_installer_options_and_environment_keep_the_install_path(self):
+        cases = (
+            {"arguments": ("--easy-mode", "--version", "v2.1.37")},
+            {"installer_env": "VERSION=v2.1.37"},
+            {"installer_env": "RCH_INSTALL_DIR=/fixture/custom"},
+            {"VERSION": "v2.1.37"},
+            {"RCH_CONFIG_DIR": "/fixture/custom"},
+        )
+        for kwargs in cases:
+            with self.subTest(kwargs=kwargs):
+                before = self.events().count("install")
+                result = self.rch(**kwargs)
+                self.assertIn("COUNTS=1,0,0,0", result.stdout)
+                self.assertEqual(self.events().count("install"), before + 1)
+
+    def test_target_home_source_checkout_is_left_to_the_installer(self):
+        (self.home / "Cargo.toml").write_text('[workspace]\n')
+        result = self.rch()
+        self.assertIn("COUNTS=1,0,0,0", result.stdout)
+        self.assertEqual(self.events(), ["installer-download", "install", "drain"])
+
+    def test_hold_and_preview_stop_before_release_or_binary_probes(self):
+        result = self.rch(TEST_DRY_RUN="true")
+        self.assertIn("COUNTS=0,1,0,0", result.stdout)
+        self.assertEqual(self.events(), [])
+        self.assertFalse((self.base / "probes").exists())
+        (self.base / "holds.yaml").write_text(
+            'holds:\n  rch:\n    held_version: "2.1.37"\n'
+            '    owner: "operator"\n    reason: "builds in progress"\n    expiry: ""\n'
+        )
+        result = self.rch(TEST_FORCE="true")
+        self.assertIn("COUNTS=0,1,0,1", result.stdout)
+        self.assertEqual(self.events(), [])
+        self.assertFalse((self.base / "probes").exists())
+
+    def test_invalid_pin_blocks_noop_and_force_cannot_bypass_real_checksum_failure(self):
+        result = self.rch(TEST_PIN="invalid")
+        self.assertIn("COUNTS=0,0,1,0", result.stdout)
+        self.assertIn("PIN_FAILURES=1", result.stdout)
+        self.assertEqual(self.events(), [])
+        result = self.rch(TEST_FORCE="true", TEST_PIN="0" * 64)
+        self.assertIn("COUNTS=0,0,1,0", result.stdout)
+        self.assertIn("PIN_FAILURES=1", result.stdout)
+        self.assertEqual(self.events(), ["installer-download"])
+
+    def test_failed_installer_is_reported_as_a_failure_after_release_change(self):
+        self.write_release("2.1.38")
+        result = self.rch(TEST_INSTALLER_FAIL="true")
+        self.assertIn("COUNTS=0,0,1,0", result.stdout)
+        self.assertEqual(self.events().count("install"), 1)
+        self.assertIn("Failed: RCH (exit code: 17)", (self.base / "update.log").read_text())
 
 
 if __name__ == "__main__":

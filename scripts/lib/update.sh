@@ -414,7 +414,7 @@ UPDATE_PIN_FAILURES=()
 UPDATE_LAST_HOLD_DETAILS=""
 UPDATE_LAST_HOLD_TOOL=""
 UPDATE_LAST_BACKOFF_DETAILS=""
-# Only an in-process release adapter can attest a verified installation no-op.
+# Only an in-process current-release check can report an installation no-op.
 UPDATE_LAST_CURRENT_DETAILS=""
 # Post-install smoke verdict (issue #378): healthy | unsupported | broken.
 UPDATE_LAST_SMOKE_VERDICT=""
@@ -6625,6 +6625,66 @@ update_tool_latest_release_tag() {
     printf '%s\n' "${BASH_REMATCH[1]}"
 }
 
+# The RCH installer drains the daemon before replacing its binaries, even if
+# the release is unchanged (#530). Avoid that maintenance for an ordinary
+# nightly/manual update only when the complete installed release is current.
+# This is a version check, not an artifact-integrity attestation; --force keeps
+# the verified installer available for repairs and configuration changes.
+update_rch_release_is_current() {
+    UPDATE_LAST_CURRENT_DETAILS=""
+    local installer_env="${1:-}"
+    shift
+    [[ "${FORCE_MODE:-false}" != true && "${DRY_RUN:-false}" != true ]] || return 1
+    [[ $# -eq 1 && "$1" == --easy-mode ]] || return 1
+    case "$installer_env" in
+        ""|RCH_SKIP_SKILL=1) ;;
+        *) return 1 ;;
+    esac
+
+    # Explicit release/destination selectors and special installer modes must
+    # retain upstream semantics. RCH_SKIP_SKILL is forwarded by update_stack;
+    # it does not select a different binary release or installation directory.
+    [[ -z "${VERSION:-}${RCH_INSTALL_DIR:-}${RCH_CONFIG_DIR:-}" \
+        && -z "${RCH_RUNTIME_DIR:-}${RCH_RABS_INSTALL_DIR:-}" \
+        && -z "${RCH_SHIM_WATCHDOG:-}${RCH_INSTALLER_LIB:-}${ACFS_VERIFIED_INSTALLER_CACHE:-}" ]] || return 1
+    [[ "${KNOWN_INSTALLERS[rch]:-}" == https://raw.githubusercontent.com/Dicklesworthstone/remote_compilation_helper/main/install.sh ]] || return 1
+
+    local target_user="" target_home="" binary="" output="" release_tag="" release_version=""
+    target_user="$(update_target_user)" || return 1
+    target_home="$(update_target_home "$target_user")" || return 1
+    [[ "$target_home" == /* && "$target_home" != / ]] || return 1
+    # The runner starts in the target home, where upstream detects source
+    # checkouts. Leave any such installation decision to the installer.
+    [[ ! -e "$target_home/Cargo.toml" && ! -L "$target_home/Cargo.toml" ]] || return 1
+
+    # Inspect the installer's actual destination, never another rch on PATH.
+    # A missing daemon/worker is a repair, even when the client is current.
+    for binary in rch rchd rch-wkr; do
+        [[ -f "$target_home/.local/bin/$binary" && -x "$target_home/.local/bin/$binary" ]] || return 1
+    done
+    release_tag="$(update_tool_latest_release_tag rch)" || return 1
+    release_version="${release_tag#v}"
+    local version_pattern='^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$'
+    [[ "$release_version" =~ $version_pattern ]] || return 1
+
+    for binary in rch rchd rch-wkr; do
+        output="$(update_run_smoke_probe "$target_home/.local/bin/$binary" --version 2>/dev/null)" || return 1
+        [[ "$output" == "$binary "* ]] || return 1
+        output="${output#"$binary "}"
+        # Published binaries may append a clean build commit. Preserve the
+        # complete semantic version, including prerelease/build metadata;
+        # dirty/overlay stamps or unrecognized output cannot authorize a skip.
+        if [[ "$output" =~ ^(.+)\ \(commit\ [[:xdigit:]]{7,12}\)$ ]]; then
+            output="${BASH_REMATCH[1]}"
+        fi
+        [[ "${output#v}" == "$release_version" ]] || return 1
+    done
+
+    UPDATE_LAST_CURRENT_DETAILS="already $release_tag; RCH installer and daemon drain skipped"
+    log_to_file "RCH $UPDATE_LAST_CURRENT_DETAILS"
+    return 0
+}
+
 _update_rollback_state_rewrite() {
     local tool="${1:-}"
     local new_line="${2:-}"
@@ -6995,6 +7055,10 @@ update_run_verified_installer_with_env() {
             normalized_env_assignment+="${BASH_REMATCH[1]}=${BASH_REMATCH[2]}"$'\n'
         done <<< "$bash_env_assignment"
         bash_env_assignment="${normalized_env_assignment%$'\n'}"
+    fi
+
+    if [[ "$tool" == rch ]] && update_rch_release_is_current "$bash_env_assignment" "$@"; then
+        return 0
     fi
 
     if [[ "$tool" == grok ]]; then
@@ -12016,7 +12080,8 @@ update_stack() {
         fi
     fi
 
-    # RCH (Remote Compilation Helper) - always install/update and keep daemon/fleet setup active.
+    # RCH (Remote Compilation Helper) - the verified-installer path skips an
+    # unchanged installed release before it can drain the daemon (#530).
     # An operator's RCH_SKIP_SKILL=1 (for example in a drop-in for
     # acfs-nightly-update.service) tells the installer to leave the rch agent
     # skill alone when another tool manages it

@@ -114,6 +114,25 @@ To start tracking on such a host, run the wrapper once (the command above).
 An update that aborts before its summary records nothing, so the previous
 outcome stays (a previous success becomes `stale_success` after three days).
 
+## Unchanged RCH releases
+
+The ordinary RCH update checks the latest release before running its installer.
+When `rch`, `rchd`, and `rch-wkr` in the target account's `~/.local/bin` all
+report that release, the updater records a skip. It does not download or run
+the installer, drain the daemon, or stage another `rch.tmp.<pid>` client just
+to reinstall the same version. Clean commit stamps in version output and the
+release tag's leading `v` are handled by the comparison.
+
+An actual version change, missing binary, unsuccessful version/release lookup,
+or `--force` keeps the existing verified installer and its drain procedure.
+Explicit release/destination overrides and source checkouts also retain that
+path. Per-tool holds still take precedence over `--force`. The check does not
+remove staged clients left by earlier failed updates.
+
+This behavior applies after the updated ACFS runtime is deployed. The nightly
+wrapper uses `--no-self-update` by default; run the normal `acfs update --yes`
+once to refresh ACFS itself before relying on the new nightly behavior.
+
 ## Regression tests
 
 ```bash
