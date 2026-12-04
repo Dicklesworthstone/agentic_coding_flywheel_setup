@@ -117,17 +117,25 @@ outcome stays (a previous success becomes `stale_success` after three days).
 ## Unchanged RCH releases
 
 The ordinary RCH update checks the latest release before running its installer.
-When `rch`, `rchd`, and `rch-wkr` in the target account's `~/.local/bin` all
-report that release, the updater records a skip. It does not download or run
+When `rch`, `rchd`, and `rch-wkr` in the installer's destination all report that
+release, the updater records a skip. The destination defaults to the target
+account's `~/.local/bin`; `RCH_INSTALL_DIR` also supports an absolute path or a
+path relative to that account's home. These settings are resolved in the same
+account and environment as the installer, including explicit inline settings
+that survive an account handoff. If `RCH_SKIP_FLEET_SYNC=1` is effective there,
+a genuinely absent worker is optional; an existing worker must still match.
+The updater does not download or run
 the installer, drain the daemon, or stage another `rch.tmp.<pid>` client just
 to reinstall the same version. Clean commit stamps in version output and the
 release tag's leading `v` are handled by the comparison.
 
-An actual version change, missing binary, unsuccessful version/release lookup,
+An actual version change, missing required binary, unsuccessful version/release lookup,
 or `--force` keeps the existing verified installer and its drain procedure.
-Explicit release/destination overrides and source checkouts also retain that
-path. Per-tool holds still take precedence over `--force`. The check does not
-remove staged clients left by earlier failed updates.
+Explicit releases, configuration changes and source checkouts also retain
+that path. Snapshots, post-install verification and client rollback use the
+same resolved destination, so a healthy command elsewhere cannot conceal a
+broken custom installation. Per-tool holds still take precedence over
+`--force`. The check does not remove staged clients left by earlier failed updates.
 
 This behavior applies after the updated ACFS runtime is deployed. The nightly
 wrapper uses `--no-self-update` by default; run the normal `acfs update --yes`

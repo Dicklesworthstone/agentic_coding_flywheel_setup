@@ -2287,12 +2287,39 @@ set -euo pipefail
 printf 'install\ndrain\n' >> "$TEST_ROOT/events"
 printf '%s\n' "$@" > "$TEST_ROOT/installer-arguments"
 printf '%s\n' "${RCH_SKIP_SKILL-<unset>}" "${VERSION-<unset>}" > "$TEST_ROOT/installer-environment"
+printf '%s\n' "${RCH_INSTALL_DIR-<unset>}" "${RCH_SKIP_FLEET_SYNC-<unset>}" > "$TEST_ROOT/installer-context"
 [[ "${TEST_INSTALLER_FAIL:-false}" != true ]] || exit 17
-mkdir -p "$HOME/.local/bin"
+install_dir="${RCH_INSTALL_DIR:-$HOME/.local/bin}"
+[[ "$install_dir" == /* ]] || install_dir="$PWD/$install_dir"
+# Every destination belongs to this retained fixture, including selector tests.
+[[ "$install_dir" == "$TEST_HOME/"* ]] || exit 92
+mkdir -p -- "$install_dir"
 for binary in rch rchd rch-wkr; do
-    cp "$TEST_ROOT/rch-release/$binary" "$HOME/.local/bin/$binary"
-    chmod 755 "$HOME/.local/bin/$binary"
+    if [[ "$binary" == rch-wkr && "${RCH_SKIP_FLEET_SYNC:-}" == 1 \
+        && ! -e "$TEST_ROOT/rch-release/$binary" && ! -L "$TEST_ROOT/rch-release/$binary" ]]; then
+        continue
+    fi
+    cp "$TEST_ROOT/rch-release/$binary" "$install_dir/$binary.fixture"
+    chmod 755 "$install_dir/$binary.fixture"
+    mv -f -- "$install_dir/$binary.fixture" "$install_dir/$binary"
 done
+if [[ "${TEST_INSTALLER_BROKEN:-false}" == true ]]; then
+    printf '#!/bin/bash\nexit 23\n' > "$install_dir/rch"
+fi
+'''
+
+RCH_DROPPED_AMBIENT_ENV = r'''
+# Model sudo env_reset while retaining the production account runner and its
+# explicit env assignments. Caller variables are not necessarily installer
+# variables; inline assignments must still arrive after the transport boundary.
+fixture_target_runner="$(declare -f update_run_in_target_context)"
+eval "${fixture_target_runner/update_run_in_target_context ()/rch_fixture_target_runner ()}"
+update_run_in_target_context() {
+    (
+        unset RCH_INSTALL_DIR RCH_SKIP_FLEET_SYNC VERSION ACFS_VERIFIED_INSTALLER_CACHE
+        rch_fixture_target_runner "$@"
+    )
+}
 '''
 
 
@@ -2317,6 +2344,7 @@ class RchUpdaterTests(IdempotencyFixture):
             output = f"{path.name} {version}"
         script = r'''#!/bin/bash
 printf '%s\t%s\t%s\t%s\n' "${0##*/}" "$HOME" "$EUID" "$*" >> "$TEST_ROOT/probes"
+printf '%s\n' "$0" >> "$TEST_ROOT/probe-paths"
 [[ $# -eq 1 && "$1" == --version ]] || exit 99
 '''
         script += "printf '%s\\n' " + shlex.quote(output) + f"\nexit {status}\n"
@@ -2417,6 +2445,49 @@ printf 'PIN_FAILURES=%s\n' "${#UPDATE_PIN_FAILURES[@]}"
                 self.assertEqual(self.events().count("install"), before + 1)
                 self.assertTrue((self.bin / name).is_file())
 
+    def test_absent_optional_worker_does_not_drain_repeatedly_when_fleet_sync_is_disabled(self):
+        # Upstream accepts a release without rch-wkr only with this exact flag.
+        (self.bin / "rch-wkr").rename(self.base / "rch-wkr.not-installed")
+        (self.release / "rch-wkr").rename(self.base / "rch-wkr.not-in-release")
+        for _ in range(2):
+            result = self.rch(RCH_SKIP_FLEET_SYNC="1")
+            self.assertIn("COUNTS=0,1,0,0", result.stdout)
+        self.assertEqual(self.events(), ["release-lookup", "release-lookup"])
+        self.assertFalse((self.bin / "rch-wkr").exists())
+        self.assertEqual(set((self.base / "probe-paths").read_text().splitlines()),
+                         {str(self.bin / "rch"), str(self.bin / "rchd")})
+        result = self.rch(TEST_FORCE="true", RCH_SKIP_FLEET_SYNC="1")
+        self.assertIn("COUNTS=1,0,0,0", result.stdout)
+        self.assertEqual(self.events().count("install"), 1)
+        self.assertFalse((self.bin / "rch-wkr").exists())
+
+    def test_worker_is_required_unless_fleet_sync_flag_is_exactly_one(self):
+        for value in ("", "0", "true"):
+            with self.subTest(value=value):
+                (self.bin / "rch-wkr").rename(self.base / f"rch-wkr.absent-{value or 'empty'}")
+                before = self.events().count("install")
+                result = self.rch(RCH_SKIP_FLEET_SYNC=value)
+                self.assertIn("COUNTS=1,0,0,0", result.stdout)
+                self.assertEqual(self.events().count("install"), before + 1)
+                self.assertTrue((self.bin / "rch-wkr").is_file())
+
+    def test_optional_worker_still_requires_repair_when_present_but_unusable(self):
+        worker = self.bin / "rch-wkr"
+        for kind in ("different-version", "not-executable", "dangling-link"):
+            with self.subTest(kind=kind):
+                self.write_binary(worker, "2.1.36" if kind == "different-version" else "2.1.37")
+                if kind == "not-executable":
+                    worker.chmod(0o644)
+                elif kind == "dangling-link":
+                    worker.rename(self.base / "rch-wkr.before-link")
+                    worker.symlink_to(self.base / "missing-worker-payload")
+                before = self.events().count("install")
+                result = self.rch(RCH_SKIP_FLEET_SYNC="1")
+                self.assertIn("COUNTS=1,0,0,0", result.stdout)
+                self.assertEqual(self.events().count("install"), before + 1)
+                self.assertEqual(worker.read_bytes(), (self.release / "rch-wkr").read_bytes())
+                self.assertFalse(worker.is_symlink())
+
     def test_mismatched_daemon_or_worker_does_not_skip_with_a_current_client(self):
         for name in ("rchd", "rch-wkr"):
             with self.subTest(binary=name):
@@ -2475,7 +2546,6 @@ printf 'PIN_FAILURES=%s\n' "${#UPDATE_PIN_FAILURES[@]}"
         cases = (
             {"arguments": ("--easy-mode", "--version", "v2.1.37")},
             {"installer_env": "VERSION=v2.1.37"},
-            {"installer_env": "RCH_INSTALL_DIR=/fixture/custom"},
             {"VERSION": "v2.1.37"},
             {"RCH_CONFIG_DIR": "/fixture/custom"},
         )
@@ -2485,6 +2555,120 @@ printf 'PIN_FAILURES=%s\n' "${#UPDATE_PIN_FAILURES[@]}"
                 result = self.rch(**kwargs)
                 self.assertIn("COUNTS=1,0,0,0", result.stdout)
                 self.assertEqual(self.events().count("install"), before + 1)
+
+    def test_current_absolute_and_relative_custom_installations_do_not_drain(self):
+        for relative in (False, True):
+            with self.subTest(relative=relative):
+                custom = self.home / ("relative rch bin" if relative else "custom bin $(touch injected)")
+                custom.mkdir()
+                for name in ("rch", "rchd", "rch-wkr"):
+                    self.write_binary(custom / name, "2.1.37")
+                # A different PATH copy must not decide whether this destination
+                # needs installation, and shell metacharacters remain path data.
+                self.write_binary(self.bin / "rch", "2.1.36")
+                selector = str(custom.relative_to(self.home)) if relative else str(custom)
+                before = self.events().count("install")
+                result = self.rch(RCH_INSTALL_DIR=selector)
+                self.assertIn("COUNTS=0,1,0,0", result.stdout)
+                self.assertEqual(self.events().count("install"), before)
+        self.assertFalse((self.home / "injected").exists())
+        self.assertNotIn(str(self.bin / "rch"), (self.base / "probe-paths").read_text().splitlines())
+
+    def test_missing_custom_install_is_repaired_without_snapshotting_the_default_decoy(self):
+        custom = self.home / "missing custom bin"
+        original = (self.bin / "rch").read_bytes()
+        result = self.rch(installer_env=f"RCH_INSTALL_DIR={custom}")
+        self.assertIn("COUNTS=1,0,0,0", result.stdout)
+        for name in ("rch", "rchd", "rch-wkr"):
+            self.assertEqual((custom / name).read_bytes(), (self.release / name).read_bytes())
+        self.assertEqual((self.bin / "rch").read_bytes(), original)
+        self.assertFalse((self.bin / "rch.prev").exists())
+        self.assertEqual((self.base / "probe-paths").read_text().splitlines(), [str(custom / "rch")])
+
+    def test_custom_upgrade_is_verified_at_its_destination_despite_a_healthy_default_copy(self):
+        custom = self.home / "custom upgrade"
+        custom.mkdir()
+        for name in ("rch", "rchd", "rch-wkr"):
+            self.write_binary(custom / name, "2.1.36")
+        original = (self.bin / "rch").read_bytes()
+        result = self.rch(installer_env=f"RCH_SKIP_SKILL=1\nRCH_INSTALL_DIR={custom}")
+        self.assertIn("COUNTS=1,0,0,0", result.stdout)
+        for name in ("rch", "rchd", "rch-wkr"):
+            self.assertEqual((custom / name).read_bytes(), (self.release / name).read_bytes())
+        self.assertTrue((custom / "rch.prev").is_file())
+        self.assertEqual((self.bin / "rch").read_bytes(), original)
+        self.assertFalse((self.bin / "rch.prev").exists())
+        self.assertEqual(set((self.base / "probe-paths").read_text().splitlines()), {str(custom / "rch")})
+        result = self.rch(installer_env=f"RCH_INSTALL_DIR={custom}")
+        self.assertIn("COUNTS=0,1,0,0", result.stdout)
+        self.assertEqual(self.events().count("install"), 1)
+
+    def test_broken_custom_upgrade_restores_custom_client_without_touching_default_copy(self):
+        custom = self.home / "custom rollback"
+        custom.mkdir()
+        for name in ("rch", "rchd", "rch-wkr"):
+            self.write_binary(custom / name, "2.1.36")
+        original_custom = (custom / "rch").read_bytes()
+        original_default = (self.bin / "rch").read_bytes()
+        result = self.rch(installer_env=f"RCH_INSTALL_DIR={custom}", TEST_INSTALLER_BROKEN="true")
+        self.assertIn("COUNTS=0,0,1,0", result.stdout)
+        self.assertEqual((custom / "rch").read_bytes(), original_custom)
+        self.assertEqual((self.bin / "rch").read_bytes(), original_default)
+        self.assertFalse((self.bin / "rch.prev").exists())
+        self.assertEqual(set((self.base / "probe-paths").read_text().splitlines()), {str(custom / "rch")})
+        self.assertIn(f"ROLLED BACK rch: restored {custom}/rch", (self.base / "update.log").read_text())
+
+    def test_transport_dropped_fleet_flag_cannot_hide_a_missing_required_worker(self):
+        (self.bin / "rch-wkr").rename(self.base / "rch-wkr.before-transport")
+        result = self.rch(before=RCH_DROPPED_AMBIENT_ENV, RCH_SKIP_FLEET_SYNC="1")
+        self.assertIn("COUNTS=1,0,0,0", result.stdout)
+        self.assertEqual((self.base / "installer-context").read_text().splitlines(), ["<unset>", "<unset>"])
+        self.assertTrue((self.bin / "rch-wkr").is_file())
+
+    def test_transport_dropped_custom_directory_cannot_hide_stale_default_binaries(self):
+        custom = self.home / "caller-only destination"
+        custom.mkdir()
+        for name in ("rch", "rchd", "rch-wkr"):
+            self.write_binary(custom / name, "2.1.37")
+        self.write_binary(self.bin / "rch", "2.1.36")
+        result = self.rch(before=RCH_DROPPED_AMBIENT_ENV, RCH_INSTALL_DIR=str(custom))
+        self.assertIn("COUNTS=1,0,0,0", result.stdout)
+        self.assertEqual((self.bin / "rch").read_bytes(), (self.release / "rch").read_bytes())
+        self.assertEqual((self.base / "installer-context").read_text().splitlines(), ["<unset>", "<unset>"])
+        self.assertFalse((custom / "rch.prev").exists())
+
+    def test_inline_destination_and_fleet_flag_survive_transport_environment_reset(self):
+        custom = self.home / "inline destination"
+        custom.mkdir()
+        for name in ("rch", "rchd"):
+            self.write_binary(custom / name, "2.1.37")
+        self.write_binary(self.bin / "rch", "2.1.36")
+        result = self.rch(
+            before=RCH_DROPPED_AMBIENT_ENV,
+            installer_env=f"RCH_INSTALL_DIR={custom}\nRCH_SKIP_FLEET_SYNC=1\nRCH_SKIP_SKILL=1",
+            RCH_INSTALL_DIR=str(self.home / "discarded caller directory"), RCH_SKIP_FLEET_SYNC="0",
+        )
+        self.assertIn("COUNTS=0,1,0,0", result.stdout)
+        self.assertEqual(self.events(), ["release-lookup"])
+        self.assertEqual(set((self.base / "probe-paths").read_text().splitlines()),
+                         {str(custom / "rch"), str(custom / "rchd")})
+        self.assertFalse((custom / "rch-wkr").exists())
+
+    def test_transport_dropped_version_selector_does_not_force_a_same_release_install(self):
+        result = self.rch(before=RCH_DROPPED_AMBIENT_ENV, VERSION="v2.1.36")
+        self.assertIn("COUNTS=0,1,0,0", result.stdout)
+        self.assertEqual(self.events(), ["release-lookup"])
+
+    def test_controller_offline_cache_is_enforced_even_when_target_transport_drops_it(self):
+        cache = self.base / "offline-cache"
+        cache.mkdir()
+        result = self.rch(before=RCH_DROPPED_AMBIENT_ENV, ACFS_VERIFIED_INSTALLER_CACHE=str(cache))
+        self.assertIn("COUNTS=0,0,1,0", result.stdout)
+        self.assertEqual(self.events(), [])
+        self.assertFalse((self.base / "probes").exists())
+        log = (self.base / "update.log").read_text()
+        self.assertIn("pack_missing_manifest", log)
+        self.assertNotIn("Skipped: RCH", log)
 
     def test_target_home_source_checkout_is_left_to_the_installer(self):
         (self.home / "Cargo.toml").write_text('[workspace]\n')

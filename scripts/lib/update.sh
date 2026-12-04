@@ -1081,6 +1081,7 @@ update_binary_exists() {
 
 update_tool_binary_path() {
     local tool="$1"
+    local installer_env="${2:-}"
     if [[ "$tool" == agy && -n "$_UPDATE_ANTIGRAVITY_REPAIR_BIN" ]]; then
         local repair_command="$_UPDATE_ANTIGRAVITY_REPAIR_BIN/agy"
         [[ -f "$repair_command" && -x "$repair_command" && ! -L "$repair_command" ]] || return 1
@@ -1100,6 +1101,16 @@ update_tool_binary_path() {
     primary_bin="$(update_preferred_user_bin_dir 2>/dev/null || true)"
 
     case "$tool" in
+        rch)
+            # Snapshot, verify and restore the same destination the installer
+            # sees. A healthy PATH copy cannot validate a custom installation.
+            local -a rch_context=()
+            update_rch_installer_context rch_context "$installer_env" || return 1
+            candidate="${rch_context[0]}/rch"
+            [[ -f "$candidate" && -x "$candidate" ]] || return 1
+            printf '%s\n' "$candidate"
+            return 0
+            ;;
         asb)
             if [[ -n "${DEST:-}" ]]; then
                 # ASB honors DEST inside the target account. A transport may
@@ -6625,6 +6636,56 @@ update_tool_latest_release_tag() {
     printf '%s\n' "${BASH_REMATCH[1]}"
 }
 
+# Resolve the installer's directory and optional-worker policy inside its
+# actual account/transport. In particular, sudo can drop ambient selectors,
+# while explicit inline assignments must survive the handoff. Return only
+# bounded data; never source installer output or execute shell startup files.
+update_rch_installer_context() {
+    local -n _rch_context_result="$1"
+    local installer_env="${2:-}" env_bin="" bash_bin="" assignment="" output=""
+    local -a env_args=() fields=()
+    _rch_context_result=()
+    env_bin="$(update_system_binary_path env)" || return 1
+    bash_bin="$(update_system_binary_path bash)" || return 1
+    while IFS= read -r assignment || [[ -n "$assignment" ]]; do
+        [[ -n "$assignment" ]] || continue
+        [[ "$assignment" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] || return 1
+        # HOME can change a cross-account transport's working directory;
+        # callers select the account through TARGET_USER/TARGET_HOME instead.
+        [[ "$assignment" != HOME=* ]] || return 1
+        env_args+=("$assignment")
+    done <<< "$installer_env"
+    output="$(update_run_smoke_probe "$env_bin" "${env_args[@]}" \
+        "$bash_bin" --noprofile --norc -p -c '
+        set -eu
+        install_dir="${RCH_INSTALL_DIR:-$HOME/.local/bin}"
+        case "$install_dir" in
+            /*) ;;
+            *) install_dir="$(pwd -P)/$install_dir" || exit 1 ;;
+        esac
+        case "$install_dir" in
+            /|*"
+"*|*"$(printf "\r")"*) exit 1 ;;
+        esac
+        worker_required=1
+        if [[ "${RCH_SKIP_FLEET_SYNC:-}" == 1 \
+            && ! -e "$install_dir/rch-wkr" && ! -L "$install_dir/rch-wkr" ]]; then
+            worker_required=0
+        fi
+        ordinary_release=1
+        if [[ -n "${VERSION:-}${RCH_CONFIG_DIR:-}${RCH_RUNTIME_DIR:-}${RCH_RABS_INSTALL_DIR:-}" \
+            || -n "${RCH_SHIM_WATCHDOG:-}${RCH_INSTALLER_LIB:-}${ACFS_VERIFIED_INSTALLER_CACHE:-}" \
+            || -e Cargo.toml || -L Cargo.toml ]]; then
+            ordinary_release=0
+        fi
+        printf "%s\n%s\n%s\n" "${install_dir%/}" "$worker_required" "$ordinary_release"
+    ' 2>/dev/null)" || return 1
+    mapfile -t fields <<< "$output"
+    [[ ${#fields[@]} -eq 3 && "${fields[0]}" == /* && "${fields[0]}" != / \
+        && "${fields[1]}" =~ ^[01]$ && "${fields[2]}" =~ ^[01]$ ]] || return 1
+    _rch_context_result=("${fields[@]}")
+}
+
 # The RCH installer drains the daemon before replacing its binaries, even if
 # the release is unchanged (#530). Avoid that maintenance for an ordinary
 # nightly/manual update only when the complete installed release is current.
@@ -6636,39 +6697,42 @@ update_rch_release_is_current() {
     shift
     [[ "${FORCE_MODE:-false}" != true && "${DRY_RUN:-false}" != true ]] || return 1
     [[ $# -eq 1 && "$1" == --easy-mode ]] || return 1
-    case "$installer_env" in
-        ""|RCH_SKIP_SKILL=1) ;;
-        *) return 1 ;;
-    esac
+    # Offline/cache selection belongs to the controller's security layer,
+    # even when the target-account transport drops the caller's environment.
+    [[ -z "${ACFS_VERIFIED_INSTALLER_CACHE:-}" ]] || return 1
+    local assignment=""
+    while IFS= read -r assignment || [[ -n "$assignment" ]]; do
+        case "$assignment" in
+            ""|RCH_SKIP_SKILL=*|RCH_INSTALL_DIR=*|RCH_SKIP_FLEET_SYNC=*) ;;
+            *) return 1 ;;
+        esac
+    done <<< "$installer_env"
 
-    # Explicit release/destination selectors and special installer modes must
-    # retain upstream semantics. RCH_SKIP_SKILL is forwarded by update_stack;
-    # it does not select a different binary release or installation directory.
-    [[ -z "${VERSION:-}${RCH_INSTALL_DIR:-}${RCH_CONFIG_DIR:-}" \
-        && -z "${RCH_RUNTIME_DIR:-}${RCH_RABS_INSTALL_DIR:-}" \
-        && -z "${RCH_SHIM_WATCHDOG:-}${RCH_INSTALLER_LIB:-}${ACFS_VERIFIED_INSTALLER_CACHE:-}" ]] || return 1
     [[ "${KNOWN_INSTALLERS[rch]:-}" == https://raw.githubusercontent.com/Dicklesworthstone/remote_compilation_helper/main/install.sh ]] || return 1
 
-    local target_user="" target_home="" binary="" output="" release_tag="" release_version=""
-    target_user="$(update_target_user)" || return 1
-    target_home="$(update_target_home "$target_user")" || return 1
-    [[ "$target_home" == /* && "$target_home" != / ]] || return 1
-    # The runner starts in the target home, where upstream detects source
-    # checkouts. Leave any such installation decision to the installer.
-    [[ ! -e "$target_home/Cargo.toml" && ! -L "$target_home/Cargo.toml" ]] || return 1
+    local install_dir="" binary="" output="" release_tag="" release_version=""
+    local -a context=() binaries=(rch rchd)
+    update_rch_installer_context context "$installer_env" || return 1
+    # Explicit versions, configuration changes and source checkouts retain
+    # upstream semantics, using the environment that reaches the installer.
+    [[ "${context[2]}" == 1 ]] || return 1
+    install_dir="${context[0]}"
+    # Fleet-disabled installations may omit the worker. If one is present
+    # (including a broken symlink), it still needs to match the release.
+    if [[ "${context[1]}" == 1 ]]; then
+        binaries+=(rch-wkr)
+    fi
 
-    # Inspect the installer's actual destination, never another rch on PATH.
-    # A missing daemon/worker is a repair, even when the client is current.
-    for binary in rch rchd rch-wkr; do
-        [[ -f "$target_home/.local/bin/$binary" && -x "$target_home/.local/bin/$binary" ]] || return 1
-    done
     release_tag="$(update_tool_latest_release_tag rch)" || return 1
     release_version="${release_tag#v}"
     local version_pattern='^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$'
     [[ "$release_version" =~ $version_pattern ]] || return 1
 
-    for binary in rch rchd rch-wkr; do
-        output="$(update_run_smoke_probe "$target_home/.local/bin/$binary" --version 2>/dev/null)" || return 1
+    # Probe the actual destination as the target account. The controller may
+    # not be able to traverse that account's private home itself. Missing or
+    # non-executable required binaries fail these probes and require repair.
+    for binary in "${binaries[@]}"; do
+        output="$(update_run_smoke_probe "$install_dir/$binary" --version 2>/dev/null)" || return 1
         [[ "$output" == "$binary "* ]] || return 1
         output="${output#"$binary "}"
         # Published binaries may append a clean build commit. Preserve the
@@ -6821,6 +6885,7 @@ update_target_file_sha256() {
 # A fresh install or unwritable destination simply has no rollback candidate.
 update_snapshot_tool_binary() {
     local tool="${1:-}"
+    local installer_env="${2:-}"
     UPDATE_ROLLBACK_PREV_PATH=""
     UPDATE_ROLLBACK_BIN_PATH=""
     UPDATE_ROLLBACK_SHA256=""
@@ -6831,7 +6896,7 @@ update_snapshot_tool_binary() {
 
     local command_path="" bin_path="" tmp_path="" snapshot_sha="" utility_name=""
     local -A snapshot_bins=()
-    command_path="$(update_tool_binary_path "$binary_name" 2>/dev/null || true)"
+    command_path="$(update_tool_binary_path "$binary_name" "$installer_env" 2>/dev/null || true)"
     [[ -n "$command_path" && -x "$command_path" && ! -d "$command_path" ]] || return 0
     for utility_name in readlink mktemp cp cmp mv rm; do
         if ! snapshot_bins["$utility_name"]="$(update_system_binary_path "$utility_name")"; then
@@ -6874,6 +6939,7 @@ update_snapshot_tool_binary() {
 update_verify_tool_or_rollback() {
     local tool="${1:-}"
     local installer_sha="${2:-}"
+    local installer_env="${3:-}"
     local prev_path="${UPDATE_ROLLBACK_PREV_PATH:-}"
 
     local binary_name=""
@@ -6881,7 +6947,7 @@ update_verify_tool_or_rollback() {
     [[ -n "$binary_name" ]] || return 0
 
     local new_path=""
-    new_path="$(update_tool_binary_path "$binary_name" 2>/dev/null || true)"
+    new_path="$(update_tool_binary_path "$binary_name" "$installer_env" 2>/dev/null || true)"
     # A named command is required even on a fresh install. Most stack tools
     # call this shared wrapper directly, without another per-tool verifier;
     # an installer exiting zero without publishing an executable is a failed
@@ -6929,7 +6995,7 @@ update_verify_tool_or_rollback() {
             # An intact wrapper can still launch a damaged payload, and an
             # installer can change a package-manager symlink to another target.
             # Only the currently discoverable command proves recovery worked.
-            restored_path="$(update_tool_binary_path "$binary_name" 2>/dev/null || true)"
+            restored_path="$(update_tool_binary_path "$binary_name" "$installer_env" 2>/dev/null || true)"
             if update_tool_smoke_check "$tool" "$restored_path"; then
                 echo "ROLLED BACK: restored previous $tool binary at $restore_target and verified the active command" >&2
                 log_to_file "ROLLED BACK $tool: restored $restore_target; active command $restored_path passed its smoke check"
@@ -7156,7 +7222,7 @@ update_run_verified_installer_with_env() {
 
     # Retain the current binary as <binary>.prev so a broken release can be
     # rolled back after the post-install smoke check (issue #357).
-    update_snapshot_tool_binary "$tool"
+    update_snapshot_tool_binary "$tool" "$bash_env_assignment"
 
     local exit_code=0
     if [[ "$tool" == ohmyzsh ]]; then
@@ -7208,7 +7274,7 @@ update_run_verified_installer_with_env() {
         # An installer may damage the working binary before failing. Check the
         # retained installation on that path too, but preserve its original
         # failure status even if recovery succeeds or verification is healthy.
-        if ! update_verify_tool_or_rollback "$tool" "$installer_sha256"; then
+        if ! update_verify_tool_or_rollback "$tool" "$installer_sha256" "$bash_env_assignment"; then
             [[ $exit_code -ne 0 ]] || exit_code=1
         fi
     fi
