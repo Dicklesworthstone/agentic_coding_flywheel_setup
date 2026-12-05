@@ -2575,7 +2575,7 @@ describe("Generated script headers", () => {
       "install_asset: Source asset is outside the internal checksum contract:",
     );
     expect(installer).toContain(
-      "install_asset: Installed asset does not match the verified source:",
+      "install_asset: Staged asset does not match the verified source:",
     );
     expect(installer).toContain(
       "Unexpected generated script is outside the internal checksum contract:",
