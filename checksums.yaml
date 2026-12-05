@@ -1,4 +1,4 @@
-# checksums.yaml - Auto-generated 2026-12-03T01:46:27+00:00
+# checksums.yaml - Auto-generated 2026-12-05T19:46:26+00:00
 # Run: ./scripts/lib/security.sh --update-checksums
 
 installers:
@@ -64,7 +64,7 @@ installers:
 
   dcg:
     url: "https://raw.githubusercontent.com/Dicklesworthstone/destructive_command_guard/main/install.sh"
-    sha256: "4f18142948fc63aa216f8e7607947bfae40a53156ba26badbe6d304bf1404e93"
+    sha256: "e3d07c85e4db0c2fb29c97d92d0d711831c5724b4e4436510d45391b9c77fb12"
 
   dsr:
     url: "https://raw.githubusercontent.com/Dicklesworthstone/doodlestein_self_releaser/main/install.sh"
