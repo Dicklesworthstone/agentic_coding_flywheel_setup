@@ -457,6 +457,7 @@ nightly_home_has_update_entrypoint() {
 }
 
 # Resolve home directory (systemd %h may not set HOME reliably)
+requested_checkpoint="${ACFS_STATE_FILE:-}"
 explicit_system_state_file="${ACFS_SYSTEM_STATE_FILE:-}"
 HOME="$(resolve_current_home)" || {
     echo "ERROR: Unable to resolve a valid HOME for nightly update" >&2
@@ -577,20 +578,57 @@ validate_bin_dir_for_home() {
     printf '%s\n' "$bin_dir"
 }
 
+# An explicit checkpoint is a constraint on the resolved target. Never use
+# its contents to choose a different HOME, and never substitute a default
+# checkpoint when the requested one cannot be read. Run the same read-only
+# selection parser used by status and doctor before creating logs or cleaning
+# caches. Locate it beside the running wrapper in either deployed layout.
+nightly_validate_checkpoint() (
+    local checkpoint="$1" home="$2" user="" lib_dir=""
+    local -a identity=()
+    export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+    if [[ "$checkpoint" == "$home/.acfs/state.json" ]]; then
+        # Legacy wrappers also export this path for pre-checkpoint installs.
+        [[ -e "$checkpoint" || -L "$checkpoint" ]] || return 0
+        identity=(allow-legacy-identity)
+    fi
+    user="${TARGET_USER:-$(resolve_current_user)}"
+    lib_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)" || return 1
+    [[ -f "$lib_dir/state.sh" ]] || lib_dir="$lib_dir/lib"
+    if [[ ! -f "$lib_dir/state.sh" || -L "$lib_dir/state.sh" ]]; then
+        printf '%s\n' 'Cannot validate nightly checkpoint without the ACFS state reader.' >&2
+        return 1
+    fi
+    # shellcheck source=state.sh
+    source "$lib_dir/state.sh" --selection-only || return 1
+    state_load_module_selection "$checkpoint" "$home" "$user" "${identity[@]}" || return 1
+    state_validate_module_selection_catalog_file "$lib_dir/../generated/manifest_index.sh"
+)
+
 state_candidates=()
 state_target_home=""
-if [[ -n "${ACFS_STATE_FILE:-}" ]]; then
-    state_candidates+=("$ACFS_STATE_FILE")
-fi
-if [[ -n "$explicit_system_state_file" ]]; then
-    state_candidates+=("$ACFS_SYSTEM_STATE_FILE")
-fi
-if [[ "$HOME" == "/root" ]]; then
-    [[ -z "$explicit_system_state_file" && -n "${ACFS_SYSTEM_STATE_FILE:-}" ]] && state_candidates+=("$ACFS_SYSTEM_STATE_FILE")
-    state_candidates+=("$HOME/.acfs/state.json")
+if [[ -n "$requested_checkpoint" ]]; then
+    if [[ -z "$ACFS_STATE_FILE" || "$requested_checkpoint" == *[[:cntrl:]]* ]]; then
+        printf '%s\n' 'ACFS_STATE_FILE must name an absolute checkpoint file.' >&2
+        exit 1
+    fi
+    nightly_validate_checkpoint "$ACFS_STATE_FILE" "$HOME" || exit 1
+    # HOME is already independently resolved. Only read the optional bin
+    # directory hint here; validate it against that same HOME below.
+    if [[ -f "$ACFS_STATE_FILE" ]]; then
+        ACFS_BIN_DIR="$(read_bin_dir_from_state_file "$ACFS_STATE_FILE" 2>/dev/null || true)"
+    fi
 else
-    state_candidates+=("$HOME/.acfs/state.json")
-    [[ -z "$explicit_system_state_file" && -n "${ACFS_SYSTEM_STATE_FILE:-}" ]] && state_candidates+=("$ACFS_SYSTEM_STATE_FILE")
+    if [[ -n "$explicit_system_state_file" ]]; then
+        state_candidates+=("$ACFS_SYSTEM_STATE_FILE")
+    fi
+    if [[ "$HOME" == "/root" ]]; then
+        [[ -z "$explicit_system_state_file" && -n "${ACFS_SYSTEM_STATE_FILE:-}" ]] && state_candidates+=("$ACFS_SYSTEM_STATE_FILE")
+        state_candidates+=("$HOME/.acfs/state.json")
+    else
+        state_candidates+=("$HOME/.acfs/state.json")
+        [[ -z "$explicit_system_state_file" && -n "${ACFS_SYSTEM_STATE_FILE:-}" ]] && state_candidates+=("$ACFS_SYSTEM_STATE_FILE")
+    fi
 fi
 
 for state_candidate in "${state_candidates[@]}"; do

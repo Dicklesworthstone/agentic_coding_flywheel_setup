@@ -12,6 +12,7 @@ import datetime
 import fcntl
 import json
 import os
+import pwd
 from pathlib import Path
 import select
 import signal
@@ -116,6 +117,54 @@ exit "${FIXTURE_UPDATE_RC:-0}"
 
     def assert_no_update(self):
         self.assertFalse((self.home / "updates").exists())
+
+    def test_explicit_checkpoint_cannot_fall_back_or_retarget_nightly(self):
+        # A usable default and a second live installation make either silent
+        # fallback observable. Refusal must precede all wrapper-side writes.
+        default = self.acfs / "state.json"
+        user = pwd.getpwuid(os.getuid()).pw_name
+        state = {"target_user": user, "target_home": str(self.home),
+                 "module_selection": {"schema_version": 1,
+                                      "selected_modules": ["acfs.nightly", "acfs.update"]}}
+        default.write_text(json.dumps(state))
+        other = self.home / "other"
+        (other / ".local/bin").mkdir(parents=True)
+        (other / ".local/bin/acfs-update").symlink_to(self.bin / "acfs-update")
+        custom = self.home / "custom.json"
+        link = self.home / "link.json"
+        link.symlink_to(default)
+        cases = [
+            ("relative", "relative.json", None),
+            ("missing", str(custom), None),
+            ("symlink", str(link), None),
+            ("wrong home", str(custom), {**state, "target_home": str(other)}),
+            ("wrong account", str(custom), {**state, "target_user": "another-user"}),
+            ("unknown module", str(custom), {**state, "module_selection": {
+                "schema_version": 1, "selected_modules": ["not.a.module"]}}),
+        ]
+        for label, path, data in cases:
+            with self.subTest(label=label):
+                if data is not None:
+                    custom.write_text(json.dumps(data))
+                self.run_wrapper(rc=1, ACFS_STATE_FILE=path)
+                self.assert_no_update()
+                self.assert_probes(0)
+                self.assertFalse(self.state.exists())
+                self.assertFalse((self.acfs / "logs").exists())
+                self.assertFalse((other / ".acfs").exists())
+
+    def test_valid_custom_checkpoint_reaches_updater_without_substitution(self):
+        custom = self.home / "saved checkpoint.json"
+        user = pwd.getpwuid(os.getuid()).pw_name
+        custom.write_text(json.dumps({"target_user": user, "target_home": str(self.home),
+                                      "module_selection": {"schema_version": 1,
+                                      "selected_modules": ["acfs.update", "acfs.nightly"]}}))
+        updater = self.bin / "acfs-update"
+        updater.write_text(updater.read_text().replace(
+            'umask >', 'printf "%s" "$ACFS_STATE_FILE" > "$FIXTURE/checkpoint"\numask >'))
+        self.run_wrapper(ACFS_STATE_FILE=str(custom))
+        self.assertEqual((self.home / "checkpoint").read_text(), str(custom))
+        self.assertEqual(self.read_state()["outcome"], "success")
 
     def assert_legacy_lock_is_preserved(self, kind):
         lock = self.acfs / "nightly-update.lock"
