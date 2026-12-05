@@ -166,6 +166,98 @@ exit "${FIXTURE_UPDATE_RC:-0}"
         self.assertEqual((self.home / "checkpoint").read_text(), str(custom))
         self.assertEqual(self.read_state()["outcome"], "success")
 
+    def test_low_space_cleanup_uses_saved_runtime_selection(self):
+        self.metrics(disk=("3145728",))
+        for path in (".cargo/registry/cache", ".bun/install/cache"):
+            (self.home / path).mkdir(parents=True)
+        with self.mocks.open("a") as mocks:
+            mocks.write(r"""
+du() { printf '600000\t%s\n' "${!#}"; }
+find() {
+    if [[ "$1" == /tmp ]]; then printf '%s\n' "$*" >> "$FIXTURE/tmp-scans"; fi
+}
+rm() { printf '%s\n' "${!#}" >> "$FIXTURE/removals"; }
+""")
+        for runtime, expected_patterns, cache in [
+            ("lang.rust", ["cargo-install*", "rustc*"], ".cargo/registry/cache"),
+            ("lang.bun", ["bun-*"], ".bun/install/cache"),
+            ("lang.nvm", ["npm-*"], None),
+            ("lang.uv", [], None),
+        ]:
+            with self.subTest(runtime=runtime):
+                for name in ("tmp-scans", "removals"):
+                    (self.home / name).write_text("")
+                state = {"target_home": str(self.home),
+                         "target_user": pwd.getpwuid(os.getuid()).pw_name,
+                         "module_selection": {"schema_version": 1, "selected_modules": [
+                             "acfs.nightly", "acfs.update", runtime]}}
+                (self.acfs / "state.json").write_text(json.dumps(state))
+                self.run_wrapper(ACFS_STATE_FILE="")
+                scans = (self.home / "tmp-scans").read_text().splitlines()
+                self.assertEqual([scan.split("-name ")[1].split()[0] for scan in scans],
+                                 expected_patterns)
+                self.assertEqual((self.home / "removals").read_text().splitlines(),
+                                 [str(self.home / cache)] if cache else [])
+
+    def test_stale_timer_skips_when_nightly_was_omitted(self):
+        state = {"target_home": str(self.home),
+                 "target_user": pwd.getpwuid(os.getuid()).pw_name,
+                 "module_selection": {"schema_version": 1,
+                                      "selected_modules": ["acfs.update"]}}
+        (self.acfs / "state.json").write_text(json.dumps(state))
+        self.assertIn("acfs.nightly", self.run_wrapper(ACFS_STATE_FILE=""))
+        self.assert_no_update()
+        self.assert_probes(0)
+        self.assertFalse((self.acfs / "logs").exists())
+
+    def test_foreign_home_in_local_checkpoint_cannot_retarget_timer(self):
+        other = self.home / "other"
+        (other / ".local/bin").mkdir(parents=True)
+        (other / ".local/bin/acfs-update").symlink_to(self.bin / "acfs-update")
+        (self.acfs / "state.json").write_text(json.dumps({"target_home": str(other)}))
+        self.run_wrapper(rc=1, ACFS_STATE_FILE="", TARGET_HOME="")
+        self.assert_no_update()
+        self.assertFalse((other / ".acfs").exists())
+
+    def test_local_selection_wins_over_legacy_system_hint(self):
+        (self.acfs / "state.json").write_text(json.dumps({
+            "target_home": str(self.home), "target_user": pwd.getpwuid(os.getuid()).pw_name,
+            "module_selection": {"schema_version": 1, "selected_modules": ["lang.uv"]}}))
+        system = self.home / "system.json"
+        system.write_text(json.dumps({"target_home": str(self.home)}))
+        self.assertIn("acfs.nightly", self.run_wrapper(
+            ACFS_STATE_FILE="", ACFS_SYSTEM_STATE_FILE=str(system)))
+        self.assert_no_update()
+        self.assert_probes(0)
+
+    def test_system_scope_validates_target_identity_without_local_checkpoint(self):
+        system = self.home / "system.json"
+        state = {"target_home": str(self.home), "target_user": "unrelated",
+                 "module_selection": {"schema_version": 1,
+                                      "selected_modules": ["acfs.nightly", "acfs.update"]}}
+        system.write_text(json.dumps(state))
+        self.run_wrapper(rc=1, ACFS_STATE_FILE="", ACFS_SYSTEM_STATE_FILE=str(system))
+        self.assert_no_update()
+        self.assert_probes(0)
+        state["target_user"] = pwd.getpwuid(os.getuid()).pw_name
+        system.write_text(json.dumps(state))
+        self.run_wrapper(ACFS_STATE_FILE="", ACFS_SYSTEM_STATE_FILE=str(system))
+        self.assertEqual(self.read_state()["outcome"], "success")
+
+    def test_root_checkpoint_identity_comes_from_target_passwd_home(self):
+        script = r'''source <(sed -n '/^nightly_checkpoint_user() {/,/^}/p' "$1")
+unset TARGET_USER
+resolve_current_user() { printf 'root\n'; }
+getent_passwd_entry() { printf '%s\n' 'root:x:0:0::/root:/bin/bash' \
+    'builder:x:1001:1001::/home/build account:/bin/bash'; }
+nightly_checkpoint_user '/home/build account'
+nightly_checkpoint_user /root
+'''
+        result = subprocess.run(["bash", "-c", script, "fixture", str(WRAPPER)],
+                                capture_output=True, text=True, timeout=5)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines(), ["builder", "root"])
+
     def assert_legacy_lock_is_preserved(self, kind):
         lock = self.acfs / "nightly-update.lock"
         target = self.home / "preserved-lock-target"

@@ -578,21 +578,44 @@ validate_bin_dir_for_home() {
     printf '%s\n' "$bin_dir"
 }
 
+# A root-owned scheduler may target an ordinary login without exporting
+# TARGET_USER. Bind it to the independent passwd home, just as acfs-update
+# does. A checkpoint cannot choose the user used to verify its own identity.
+nightly_checkpoint_user() {
+    local home="$1" current_user="" login="" passwd_home="" matched=""
+    if [[ -n "${TARGET_USER:-}" ]]; then
+        printf '%s\n' "$TARGET_USER"
+        return
+    fi
+    current_user="$(resolve_current_user)" || return 1
+    if [[ "$current_user" == root && "$home" != /root ]]; then
+        while IFS=: read -r login _ _ _ _ passwd_home _; do
+            [[ "$passwd_home" == "$home" ]] || continue
+            if [[ -n "$matched" && "$matched" != "$login" ]]; then
+                printf 'Ambiguous login for nightly target home: %s\n' "$home" >&2
+                return 1
+            fi
+            matched="$login"
+        done < <(getent_passwd_entry)
+    fi
+    printf '%s\n' "${matched:-$current_user}"
+}
+
 # An explicit checkpoint is a constraint on the resolved target. Never use
 # its contents to choose a different HOME, and never substitute a default
 # checkpoint when the requested one cannot be read. Run the same read-only
 # selection parser used by status and doctor before creating logs or cleaning
 # caches. Locate it beside the running wrapper in either deployed layout.
-nightly_validate_checkpoint() (
-    local checkpoint="$1" home="$2" user="" lib_dir=""
+nightly_read_checkpoint_scope() (
+    local checkpoint="$1" home="$2" user="" lib_dir="" policy="${3:-bound}"
     local -a identity=()
     export PATH=/usr/sbin:/usr/bin:/sbin:/bin
     if [[ "$checkpoint" == "$home/.acfs/state.json" ]]; then
         # Legacy wrappers also export this path for pre-checkpoint installs.
-        [[ -e "$checkpoint" || -L "$checkpoint" ]] || return 0
+        [[ -e "$checkpoint" || -L "$checkpoint" ]] || { printf 'legacy\n'; return 0; }
         identity=(allow-legacy-identity)
     fi
-    user="${TARGET_USER:-$(resolve_current_user)}"
+    user="$(nightly_checkpoint_user "$home")" || return 1
     lib_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)" || return 1
     [[ -f "$lib_dir/state.sh" ]] || lib_dir="$lib_dir/lib"
     if [[ ! -f "$lib_dir/state.sh" || -L "$lib_dir/state.sh" ]]; then
@@ -601,10 +624,30 @@ nightly_validate_checkpoint() (
     fi
     # shellcheck source=state.sh
     source "$lib_dir/state.sh" --selection-only || return 1
-    state_load_module_selection "$checkpoint" "$home" "$user" "${identity[@]}" || return 1
-    state_validate_module_selection_catalog_file "$lib_dir/../generated/manifest_index.sh"
+    if [[ "$policy" == system-hint ]]; then
+        # Older system checkpoints can identify only the target home. Their
+        # historical discovery role confers no authority over scoped installs.
+        state_load_module_selection "$checkpoint" || return 1
+        if [[ "$ACFS_STATE_SELECTION_MODE" == scoped ]]; then
+            state_load_module_selection "$checkpoint" "$home" "$user" || return 1
+        fi
+    else
+        state_load_module_selection "$checkpoint" "$home" "$user" "${identity[@]}" || return 1
+    fi
+    state_validate_module_selection_catalog_file "$lib_dir/../generated/manifest_index.sh" || return 1
+    if [[ "$ACFS_STATE_SELECTION_MODE" == legacy ]]; then
+        printf 'legacy\n'
+    else
+        printf '%s\n' "${ACFS_STATE_SELECTED_MODULES[@]}"
+    fi
 )
 
+nightly_scope_includes() {
+    [[ "$nightly_scope" == legacy || $'\n'"$nightly_scope"$'\n' == *$'\n'"$1"$'\n'* ]]
+}
+
+nightly_scope=legacy
+checkpoint_policy=bound
 state_candidates=()
 state_target_home=""
 if [[ -n "$requested_checkpoint" ]]; then
@@ -612,7 +655,7 @@ if [[ -n "$requested_checkpoint" ]]; then
         printf '%s\n' 'ACFS_STATE_FILE must name an absolute checkpoint file.' >&2
         exit 1
     fi
-    nightly_validate_checkpoint "$ACFS_STATE_FILE" "$HOME" || exit 1
+    nightly_scope="$(nightly_read_checkpoint_scope "$ACFS_STATE_FILE" "$HOME")" || exit 1
     # HOME is already independently resolved. Only read the optional bin
     # directory hint here; validate it against that same HOME below.
     if [[ -f "$ACFS_STATE_FILE" ]]; then
@@ -632,11 +675,22 @@ else
 fi
 
 for state_candidate in "${state_candidates[@]}"; do
-    [[ -n "$state_candidate" && -f "$state_candidate" ]] || continue
+    [[ -n "$state_candidate" && ( -e "$state_candidate" || -L "$state_candidate" ) ]] || continue
+    if [[ "$state_candidate" == "$HOME/.acfs/state.json" ]]; then
+        # A target-local checkpoint must agree with its location; it cannot
+        # redirect a stale timer to another live installation.
+        nightly_scope="$(nightly_read_checkpoint_scope "$state_candidate" "$HOME")" || exit 1
+        ACFS_STATE_FILE="$state_candidate"
+        ACFS_BIN_DIR="$(read_bin_dir_from_state_file "$state_candidate" 2>/dev/null || true)"
+        break
+    fi
+    if [[ ! -f "$state_candidate" || -L "$state_candidate" ]]; then
+        printf 'Cannot safely read nightly checkpoint: %s\n' "$state_candidate" >&2
+        exit 1
+    fi
     if [[ -n "$explicit_target_home" ]] && ! state_file_matches_target_home "$state_candidate" "$explicit_target_home"; then
         continue
     fi
-    ACFS_STATE_FILE="$state_candidate"
     state_target_home="$(read_target_home_from_state_file "$state_candidate" 2>/dev/null || true)"
     if [[ -z "${state_target_home:-}" ]]; then
         state_target_home="$(state_file_path_target_home "$state_candidate" 2>/dev/null || true)"
@@ -650,10 +704,25 @@ for state_candidate in "${state_candidates[@]}"; do
         ACFS_HOME="$TARGET_HOME/.acfs"
         export HOME TARGET_HOME ACFS_HOME
     fi
+    # System state can locate the installation. Once located, prefer its
+    # current local intent over a stale global provisioning checkpoint.
+    if [[ -e "$HOME/.acfs/state.json" || -L "$HOME/.acfs/state.json" ]]; then
+        state_candidate="$HOME/.acfs/state.json"
+        checkpoint_policy=bound
+    else
+        checkpoint_policy=system-hint
+    fi
+    nightly_scope="$(nightly_read_checkpoint_scope "$state_candidate" "$HOME" "$checkpoint_policy")" || exit 1
+    ACFS_STATE_FILE="$state_candidate"
     ACFS_BIN_DIR="$(read_bin_dir_from_state_file "$state_candidate" 2>/dev/null || true)"
     export ACFS_STATE_FILE ACFS_BIN_DIR
     break
 done
+
+if ! nightly_scope_includes acfs.nightly; then
+    printf '%s\n' 'SKIP: acfs.nightly is outside the saved installation selection.'
+    exit 0
+fi
 
 if [[ -z "${ACFS_HOME:-}" ]] && nightly_home_has_update_entrypoint "$HOME"; then
     ACFS_HOME="$HOME/.acfs"
@@ -830,6 +899,25 @@ for (( ACFS_NIGHTLY_ATTEMPT=1; ACFS_NIGHTLY_ATTEMPT<=NIGHTLY_MAX_RETRIES+1; ACFS
     sleep "$NIGHTLY_RETRY_DELAY" 9>&-
 done
 
+# A retry window can span an hour. Re-read scope before cleanup and dispatch
+# so narrowing the installation during the wait takes effect on this run.
+if (( ACFS_NIGHTLY_ATTEMPT > 1 )); then
+    if [[ "$checkpoint_policy" == system-hint && ( -e "$HOME/.acfs/state.json" || -L "$HOME/.acfs/state.json" ) ]]; then
+        ACFS_STATE_FILE="$HOME/.acfs/state.json"
+        checkpoint_policy=bound
+    fi
+    refreshed_scope="$(nightly_read_checkpoint_scope "${ACFS_STATE_FILE:-$HOME/.acfs/state.json}" "$HOME" "$checkpoint_policy")" || exit 1
+    if [[ "$nightly_scope" != legacy && "$refreshed_scope" == legacy ]]; then
+        log "ERROR: saved module selection disappeared during pre-flight; refusing a broader update."
+        exit 1
+    fi
+    nightly_scope="$refreshed_scope"
+    if ! nightly_scope_includes acfs.nightly; then
+        log "SKIP: acfs.nightly was removed from the installation during pre-flight."
+        exit 0
+    fi
+fi
+
 # ── Pre-flight 3: Low-risk cleanup if tight on space ──────
 if [[ "$ROOT_AVAIL_GB" -lt 5 ]]; then
     log "WARN: Disk below 5GB free (${ROOT_AVAIL_GB}GB). Running safe cleanup..."
@@ -838,17 +926,22 @@ if [[ "$ROOT_AVAIL_GB" -lt 5 ]]; then
     # Clean old /tmp build artifacts (>7 days)
     # Note: || true after du pipeline guards against set -eo pipefail
     # killing the script if a file disappears between find and du (race).
-    for pattern in "cargo-install*" "rustc*" "npm-*" "bun-*"; do
+    tmp_patterns=()
+    if nightly_scope_includes lang.rust; then tmp_patterns+=("cargo-install*" "rustc*"); fi
+    if nightly_scope_includes lang.nvm; then tmp_patterns+=("npm-*"); fi
+    if nightly_scope_includes lang.bun; then tmp_patterns+=("bun-*"); fi
+    cleanup_user="$(nightly_checkpoint_user "$HOME")" || exit 1
+    for pattern in "${tmp_patterns[@]}"; do
         while IFS= read -r -d '' dir; do
             sz="$(du -sk "$dir" 2>/dev/null | cut -f1 || true)"
             sz="${sz:-0}"
             rm -rf "$dir" 2>/dev/null && FREED=$((FREED + sz)) && log "  Cleaned: $dir (${sz}KB)"
-        done < <(find /tmp -maxdepth 1 -name "$pattern" -mtime +7 -print0 2>/dev/null || true)
+        done < <(find /tmp -maxdepth 1 -user "$cleanup_user" -name "$pattern" -mtime +7 -print0 2>/dev/null || true)
     done
 
     # Cargo registry cache if > 500MB
     CARGO_REGISTRY="$HOME/.cargo/registry/cache"
-    if [[ -d "$CARGO_REGISTRY" ]]; then
+    if nightly_scope_includes lang.rust && [[ -d "$CARGO_REGISTRY" ]]; then
         REG_SIZE_KB="$(du -sk "$CARGO_REGISTRY" 2>/dev/null | cut -f1 || true)"
         REG_SIZE_KB="${REG_SIZE_KB:-0}"
         if [[ "$REG_SIZE_KB" -gt 512000 ]]; then
@@ -860,7 +953,7 @@ if [[ "$ROOT_AVAIL_GB" -lt 5 ]]; then
 
     # Bun install cache if > 500MB
     BUN_CACHE="$HOME/.bun/install/cache"
-    if [[ -d "$BUN_CACHE" ]]; then
+    if nightly_scope_includes lang.bun && [[ -d "$BUN_CACHE" ]]; then
         BUN_SIZE_KB="$(du -sk "$BUN_CACHE" 2>/dev/null | cut -f1 || true)"
         BUN_SIZE_KB="${BUN_SIZE_KB:-0}"
         if [[ "$BUN_SIZE_KB" -gt 512000 ]]; then
