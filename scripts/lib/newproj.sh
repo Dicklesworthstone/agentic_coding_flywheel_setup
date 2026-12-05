@@ -19,6 +19,7 @@ newproj_reviewed_main() {
     # supervisor that owns the checkpoint and any detached tool process group.
     exec python3 -I - "$@" 3<&0 <<'ACFS_BOOTSTRAP_PY'
 import argparse
+from contextlib import contextmanager
 import hashlib
 import json
 import os
@@ -31,6 +32,7 @@ import stat
 import subprocess
 import sys
 import time
+import uuid
 
 SCHEMA = "acfs.project-bootstrap.v1"
 FEATURES = ("git", "beads", "readme", "gitignore", "agents", "starter", "ci", "prompt", "agent-mail")
@@ -848,13 +850,30 @@ def read_plan(path):
     return value
 
 
-def write_new(directory_fd, name, content, mode):
-    fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, mode, dir_fd=directory_fd)
-    with os.fdopen(fd, "w", encoding="utf-8") as stream:
-        stream.write(content)
-        stream.flush()
-        os.fchmod(stream.fileno(), mode)
-        os.fsync(stream.fileno())
+@contextmanager
+def staged_file(directory_fd, content, mode):
+    name = "bootstrap-state.tmp-" + uuid.uuid4().hex
+    fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=directory_fd)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            stream.write(content)
+            stream.flush()
+            os.fchmod(stream.fileno(), mode)
+            os.fsync(stream.fileno())
+        yield name
+    finally:
+        try:
+            os.unlink(name, dir_fd=directory_fd)
+        except FileNotFoundError:
+            pass  # save_state moved the completed file into place.
+
+
+def write_new(directory_fd, name, content, mode, *, staging_dir=None):
+    staging_dir = directory_fd if staging_dir is None else staging_dir
+    with staged_file(staging_dir, content, mode) as temporary:
+        # Publish only complete bytes. Unlike rename, link refuses to replace
+        # a user file that appeared while the content was being written.
+        os.link(temporary, name, src_dir_fd=staging_dir, dst_dir_fd=directory_fd, follow_symlinks=False)
 
 
 def read_regular(directory_fd, name, limit=1024 * 1024):
@@ -925,10 +944,8 @@ def check_tool_tree(root, name):
 
 
 def save_state(state_dir, state):
-    import uuid
-    temporary = "bootstrap-state.tmp-" + uuid.uuid4().hex
-    write_new(state_dir, temporary, canonical(state) + "\n", 0o600)
-    os.replace(temporary, "bootstrap-state.json", src_dir_fd=state_dir, dst_dir_fd=state_dir)
+    with staged_file(state_dir, canonical(state) + "\n", 0o600) as temporary:
+        os.replace(temporary, "bootstrap-state.json", src_dir_fd=state_dir, dst_dir_fd=state_dir)
     os.fsync(state_dir)
 
 
@@ -1445,12 +1462,15 @@ def apply(plan, resume=False):
             try:
                 leaf = entry["path"].split("/")[-1]
                 try:
-                    write_new(fd, leaf, entry["content"], int(entry["mode"], 8))
+                    existing = read_regular(fd, leaf) if resume else None
+                except FileNotFoundError:
+                    existing = None
+                if existing is None:
+                    write_new(fd, leaf, entry["content"], int(entry["mode"], 8), staging_dir=state_dir)
                     os.fsync(fd)
                     touched = True
-                except FileExistsError:
-                    if not resume or read_regular(fd, leaf) != entry["content"].encode("utf-8"):
-                        raise ValueError("planned file already exists or changed: " + entry["path"])
+                elif existing != entry["content"].encode("utf-8"):
+                    raise ValueError("planned file already exists or changed: " + entry["path"])
                 if entry["path"] not in state["completed_files"]:
                     state["completed_files"].append(entry["path"])
                     save_state(state_dir, state)

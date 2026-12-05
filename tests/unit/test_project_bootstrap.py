@@ -576,6 +576,34 @@ child.wait()
         self.assertEqual(calls.count(["init"]), 1, "do not reinitialize an already-created database")
         self.assertIn(["ready", "--json"], calls)
 
+    def test_short_write_does_not_leave_a_starter_file_that_blocks_resume(self):
+        plan = self.plan("--with", "agents,readme")
+        path = self.save(plan)
+        # Limit only the embedded Python process, after Bash has prepared its
+        # larger here-document. The kernel permits the checkpoint and writes
+        # a prefix of AGENTS.md before returning EFBIG.
+        entry = next(f for f in plan["files"] if f["path"] == "AGENTS.md")
+        limit = len(entry["content"].encode()) - 1
+        python = self.base / "python3"
+        python.write_text(f"""#!{sys.executable}
+import os, resource, signal, sys
+resource.setrlimit(resource.RLIMIT_FSIZE, ({limit}, {limit}))
+signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+os.execv(sys.executable, [sys.executable, *sys.argv[1:]])
+""")
+        python.chmod(0o755)
+        limited = {**self.env, "PATH": str(self.base) + os.pathsep + self.env["PATH"]}
+        failed = self.run_cli("--apply", path, "--yes", env=limited, ok=False)
+        self.assertIn("File too large", failed.stderr)
+        self.assertEqual(json.loads((self.target / plan["state_file"]).read_text())["status"], "failed")
+        self.assertFalse((self.target / entry["path"]).exists())
+        result = json.loads(self.run_cli("--apply", path, "--yes", "--resume").stdout)
+        self.assertEqual(result["status"], "resumed")
+        for expected in plan["files"]:
+            actual = self.target / expected["path"]
+            self.assertEqual(actual.read_bytes(), expected["content"].encode())
+            self.assertEqual(actual.stat().st_mode & 0o777, int(expected["mode"], 8))
+
     def test_resume_checks_all_existing_files_before_creating_missing_ones(self):
         self.br_fixture("before")
         plan = self.plan("--preset", "first-project", "--beads")
