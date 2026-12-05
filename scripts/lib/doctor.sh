@@ -2696,6 +2696,23 @@ doctor_version_probe() {
         ' _ "$head_bin" "$cat_bin" "$stderr_mode" "$@" 2>/dev/null
 }
 
+# ACFS launchers prime settings and hooks on ordinary invocations. Only newer
+# launchers forward an exact --version without writing. Upstream standalone
+# binaries also support a read-only --help fallback.
+doctor_agy_probe_kind() {
+    local binary="$1" header="" LC_ALL=C
+    [[ -f "$binary" && -r "$binary" ]] || return 1
+    IFS= read -r -n 4096 -d '' header < "$binary" || :
+    if [[ "$header" == '#!'* && ( "$header" == *'acfs-agy-locked-launcher-v1'* ||
+          "$header" == *'Launch Antigravity CLI with ACFS pinned defaults'* ) ]]; then
+        local version_flag_re=$'(^|\n)READ_ONLY_VERSION_FLAG[[:blank:]]*=[[:blank:]]*(\'--version\'|"--version")[[:blank:]]*(\n|$)'
+        [[ "$header" =~ $version_flag_re ]] || return 1
+        printf '%s\n' managed
+    else
+        printf '%s\n' standalone
+    fi
+}
+
 get_version_line() {
     local cmd="$1"
     local exec_path="$cmd"
@@ -2715,6 +2732,12 @@ get_version_line() {
         nc) version_args=(-h) ;;
         tmux) version_args=(-V) ;;
         go) version_args=(version) ;;
+        agy|agy-locked)
+            local agy_kind=""
+            agy_kind="$(doctor_agy_probe_kind "$exec_path")" || return 1
+            version_args=(--version)
+            [[ "$agy_kind" != standalone ]] || version_args+=(--help)
+            ;;
     esac
 
     for argument in "${version_args[@]}"; do
@@ -5809,8 +5832,15 @@ check_antigravity_auth() {
         return
     fi
 
+    local agy_kind="" allow_help=false
+    if ! agy_kind="$(doctor_agy_probe_kind "$agy_bin")"; then
+        check "deep.agent.antigravity_auth" "Antigravity CLI auth" "fail" \
+            "cannot verify this launcher read-only" "Run: acfs update --agents-only"
+        return 0
+    fi
+    [[ "$agy_kind" != standalone ]] || allow_help=true
     if ! doctor_check_agent_auth_binary "deep.agent.antigravity_auth" "Antigravity CLI auth" \
-        "$agy_bin" "Reinstall: acfs update --force --agents-only" true; then
+        "$agy_bin" "Reinstall: acfs update --force --agents-only" "$allow_help"; then
         return 0
     fi
 

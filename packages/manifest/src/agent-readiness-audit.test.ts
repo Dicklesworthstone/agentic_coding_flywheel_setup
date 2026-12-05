@@ -427,6 +427,7 @@ describe("readiness probe lifecycle", () => {
     }));
     writeRealFile(join(fixture.home, ".local", "bin", "agy-locked"),
       "#!/bin/sh\nPRINT_MODEL_CONFIG_FLAG='--acfs-print-config'\necho ran > \"$ACFS_READINESS_TEST_MARKER\"\n", true);
+    copyFileSync(join(fixture.home, ".local/bin/agy-locked"), join(fixture.home, ".local/bin/agy"));
     const report = withReportedBunVersion("1.3.99", () => buildAgentReadinessReport({
       home: fixture.home, pathEntries: [fixture.bin], collectVersions: false,
       env: { HOME: fixture.home, PATH: fixture.bin, ACFS_READINESS_TEST_MARKER: marker },
@@ -1065,6 +1066,51 @@ describe("agent readiness audit", () => {
     expect(alternateDrift.status).toBe(1);
     expect(parseCliJsonReport(alternateDrift.stdout).tools[0]?.config?.detail).toContain("$HOME/alternate-agy/settings.json");
     expect(readFileSync(alternateSettings, "utf8")).toBe(drift);
+  }, 30000);
+
+  test("checkpointed Antigravity verifies the command and aliases use the inspected launcher before probing", () => {
+    const fixture = createCliFixture();
+    const bin = join(fixture.home, ".local/bin");
+    const locked = join(bin, "agy-locked");
+    const command = join(bin, "agy");
+    const alias = join(bin, "gmi");
+    const marker = join(fixture.root, "version-probed");
+    const env = { HOME: fixture.home, PATH: `${fixture.bin}:/usr/bin:/bin` };
+    writeRealFile(join(fixture.home, ".acfs/state.json"), JSON.stringify({
+      mode: "safe", module_selection: { schema_version: 1, selected_modules: ["agents.antigravity"] },
+    }));
+    mkdirSync(bin, { recursive: true });
+    copyFileSync(resolve(dirname(AUDIT_SCRIPT), "../../../scripts/lib/agy_locked.py"), locked);
+    chmodSync(locked, 0o755);
+    copyFileSync(locked, command);
+    copyFileSync(locked, alias);
+    writeRealFile(join(bin, "agy-real"), `#!/bin/sh\necho called >> "${marker}"\necho agy-fixture\n`, true);
+    expect(spawnSync(locked, ["--acfs-prime-settings"], { env: { ...env, MODE: "safe" } }).status).toBe(0);
+    const inspect = (...extra: string[]) => runAuditCli(fixture, ["--json", ...extra], env);
+    expect(inspect("--no-version").status).toBe(0);
+
+    // A partial upgrade can leave an otherwise working executable with an
+    // older policy body. Both launchers still advertise the read-only flags.
+    const original = readFileSync(locked, "utf8");
+    const oldPolicy = original.replace('"--sandbox"] if mode == "safe"', '"--obsolete-option"] if mode == "safe"');
+    expect(oldPolicy).not.toBe(original);
+    for (const entrypoint of [command, alias]) {
+      writeFileSync(entrypoint, oldPolicy);
+      for (const flags of [[], ["--no-version"]]) {
+        const result = inspect(...flags);
+        expect(result.status).toBe(1);
+        const agy = parseCliJsonReport(result.stdout).tools[0]!;
+        expect(agy.cli.status).toBe("fail");
+        expect(agy.cli.detail).toContain("agy-locked");
+        expect(agy.cli.versionProbe).toBeUndefined();
+        expect(existsSync(marker)).toBe(false);
+      }
+      copyFileSync(locked, entrypoint);
+    }
+    const recovered = inspect();
+    expect(recovered.status).toBe(0);
+    expect(parseCliJsonReport(recovered.stdout).tools[0]?.cli.version).toBe("agy-fixture");
+    expect(readFileSync(marker, "utf8")).toBe("called\n");
   }, 30000);
 
   test("every selected manifest agent is audited instead of silently passing an empty report", () => {

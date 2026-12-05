@@ -1526,6 +1526,49 @@ doctor_antigravity_fixture() {
     DOCTOR_FIX_SCOPED=true
 }
 
+@test "doctor version and auth checks leave managed Antigravity settings and hooks untouched on failure" {
+    doctor_antigravity_fixture safe
+    export HOME="$TARGET_HOME"
+    DOCTOR_TEST_BIN="$ACFS_BIN_DIR"
+    local settings="$HOME/.gemini/antigravity-cli/settings.json"
+    local hooks="$HOME/.gemini/config/hooks.json"
+    mkdir -p "${settings%/*}" "${hooks%/*}"
+    printf '%s\n' '{"userSetting":true}' > "$settings"
+    printf '%s\n' '{"userHooks":[]}' > "$hooks"
+    local before=""
+    before="$(sha256sum "$settings" "$hooks")"
+    cat > "$ACFS_BIN_DIR/agy-real" <<'EOF'
+#!/bin/bash
+printf '%s\n' "$*" >> "$DOCTOR_TEST_PROBES"
+if [[ "$1" == --version ]]; then exit 42; fi
+printf 'ordinary launcher invocation\n'
+EOF
+
+    check_command agent.antigravity Antigravity agy "repair agy"
+    check_antigravity_auth
+
+    [ "$(sha256sum "$settings" "$hooks")" = "$before" ]
+    [ "$(cat "$DOCTOR_TEST_PROBES")" = $'--version\n--version' ]
+    [ "$FAIL_COUNT:$PASS_COUNT" = 2:0 ]
+}
+
+@test "doctor refuses managed Antigravity launchers that predate read-only version support" {
+    doctor_auth_probe_fixture
+    cat > "$DOCTOR_TEST_BIN/agy" <<'EOF'
+#!/bin/bash
+# Launch Antigravity CLI with ACFS pinned defaults and dcg guard wiring.
+printf 'invoked\n' >> "$DOCTOR_TEST_PROBES"
+printf 'credible version 1.0\n'
+EOF
+    chmod +x "$DOCTOR_TEST_BIN/agy"
+
+    check_command agent.antigravity Antigravity agy "repair agy"
+    check_antigravity_auth
+
+    [ ! -e "$DOCTOR_TEST_PROBES" ]
+    [ "$FAIL_COUNT:$PASS_COUNT" = 2:0 ]
+}
+
 @test "doctor selection: Antigravity runs its generated locked-settings and hook verification" {
     doctor_antigravity_fixture vibe
 

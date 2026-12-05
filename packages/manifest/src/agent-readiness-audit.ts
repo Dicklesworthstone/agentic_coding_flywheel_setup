@@ -1082,6 +1082,25 @@ function launcherHeader(path: string, fs: AgentReadinessFileSystem): string {
   }
 }
 
+// On checkpointed installs the installer deploys one launcher under these
+// names. Checking settings through agy-locked only certifies the command
+// a user will actually launch if its policy implementation matches.
+function antigravityBindingError(cli: CliCheckResult, fs: AgentReadinessFileSystem): string | undefined {
+  const locked = cli.aliases["agy-locked"];
+  const expected = locked && fs.readFile(locked);
+  if (!expected || expected.kind !== "ok" || !expected.content?.startsWith("#!") || expected.content.includes("\uFFFD")) {
+    return "Cannot verify the installed agy-locked launcher; run acfs update --agents-only";
+  }
+  for (const [name, path] of [["agy", cli.path], ["gmi", cli.aliases.gmi]] as const) {
+    if (!path) continue;
+    const actual = fs.readFile(path);
+    if (actual.kind !== "ok" || actual.content !== expected.content) {
+      return `The ${name} command does not match the inspected agy-locked launcher; run acfs update --agents-only`;
+    }
+  }
+  return undefined;
+}
+
 function evaluateProvider(
   definition: ProviderDefinition,
   context: PathContext,
@@ -1098,6 +1117,9 @@ function evaluateProvider(
       detail: `${found.detail}; ${binding?.detail ?? "Grok command ownership could not be verified"}`,
     };
   }
+  const bindingError = definition.id === "agy" && policy.checkpoint && found.path
+    ? antigravityBindingError(found, fs) : undefined;
+  if (bindingError) found = { ...found, status: "fail", detail: bindingError };
   let cli = found;
   if (options.collectVersions !== false && found.path && found.status !== "fail") {
     const inspectLauncher = definition.id === "agy" && (found.architecture?.format === "script"
@@ -1111,9 +1133,14 @@ function evaluateProvider(
     }
   }
   const auth = evaluateAuth(definition, context, fs);
-  const config = definition.id === "agy"
-    ? evaluateAntigravityConfig(definition, context, fs, cli, runner, policy)
-    : evaluateConfig(definition, context, fs);
+  let config: ComponentResult;
+  if (bindingError) {
+    config = { status: "fail", detail: bindingError, paths: [] };
+  } else if (definition.id === "agy") {
+    config = evaluateAntigravityConfig(definition, context, fs, cli, runner, policy);
+  } else {
+    config = evaluateConfig(definition, context, fs);
+  }
   const status = statusMax([cli.status, auth.status, config.status]);
   const runtimeUpgradeRequired = cli.detail === BUN_PROBE_REQUIREMENT || config.detail === BUN_PROBE_REQUIREMENT;
   const nextActions = runtimeUpgradeRequired ? [BUN_PROBE_REQUIREMENT] : cli.status === "fail"
