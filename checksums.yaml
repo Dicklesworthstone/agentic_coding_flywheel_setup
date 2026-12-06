@@ -1,4 +1,4 @@
-# checksums.yaml - Auto-generated 2026-12-06T00:31:21+00:00
+# checksums.yaml - Auto-generated 2026-12-06T05:01:09+00:00
 # Run: ./scripts/lib/security.sh --update-checksums
 
 installers:
@@ -68,7 +68,7 @@ installers:
 
   dsr:
     url: "https://raw.githubusercontent.com/Dicklesworthstone/doodlestein_self_releaser/main/install.sh"
-    sha256: "df25d28c638e8b137e090ffe14b037767f13fa3d9ff0a12e5e377517613b7caf"
+    sha256: "a01f724831118d7f996be66ce6e62ebc86340c9b2b2046247bb3482e926db019"
 
   ee:
     url: "https://raw.githubusercontent.com/Dicklesworthstone/eidetic_engine_cli/main/install.sh"
@@ -100,7 +100,7 @@ installers:
 
   mcp_agent_mail:
     url: "https://raw.githubusercontent.com/Dicklesworthstone/mcp_agent_mail_rust/refs/heads/main/install.sh"
-    sha256: "b44be67a4f0894ee2b2554b7308adda3ff5d38bc0f7d08b724d464bb80f9880e"
+    sha256: "db6bacd6f936a09b842ecf4ec7d11f7b90bf370ee6bc9afd41bbe41b7a58b414"
 
   mdwb:
     url: "https://raw.githubusercontent.com/Dicklesworthstone/markdown_web_browser/main/install.sh"
