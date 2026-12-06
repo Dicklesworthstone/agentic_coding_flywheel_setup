@@ -397,6 +397,10 @@ fi
 SUCCESS_COUNT=0
 SKIP_COUNT=0
 FAIL_COUNT=0
+# Backoff prevents another attempt but leaves a previous verification failure
+# unresolved. Keep its skip accounting separate from new command failures.
+BACKOFF_COUNT=0
+UPDATE_BACKOFF_FAILURES=()
 UPDATE_LAST_COMMAND_OUTPUT=""
 
 # Per-tool version holds (issue #357). A held tool is skipped by every
@@ -404,8 +408,8 @@ UPDATE_LAST_COMMAND_OUTPUT=""
 HELD_COUNT=0
 UPDATE_HELD_TOOLS=()
 # Distinguished exit codes returned from inside the verified-installer choke
-# point so run_cmd and the wrapper functions can report "held"/"backing off"
-# as skips instead of failures. Chosen well away from common tool exit codes.
+# point so run_cmd and the wrapper functions can identify deliberate holds and
+# deferred verification failures. Chosen well away from common tool exit codes.
 UPDATE_EXIT_HELD=93
 UPDATE_EXIT_ROLLBACK_BACKOFF=94
 # Internal result from verification BEFORE execution, not an installer exit.
@@ -1686,6 +1690,23 @@ update_finish_cmd_skip() {
     ((SKIP_COUNT += 1))
 }
 
+# Called only after a genuine backoff skip has been reported. A deferred retry
+# must not turn a failed installation into a successful nightly health record.
+update_note_backoff_failure() {
+    local desc="$1"
+    UPDATE_BACKOFF_FAILURES+=("$desc: $UPDATE_LAST_BACKOFF_DETAILS")
+    ((BACKOFF_COUNT += 1))
+    log_to_file "Unresolved verification failure: $desc - $UPDATE_LAST_BACKOFF_DETAILS"
+
+    if [[ "$ABORT_ON_FAILURE" == "true" ]]; then
+        printf 'BACKOFF: %s -- %s\n' "$desc" "$UPDATE_LAST_BACKOFF_DETAILS"
+        printf '%s\n' 'Aborting due to unresolved verification failure (--abort-on-failure)'
+        log_to_file "ABORT: Stopping due to unresolved verification failure (--abort-on-failure)"
+        exit 1
+    fi
+    return 0
+}
+
 # Only ACFS verification wrappers own result 95. An unrelated command that
 # happens to exit 95 must remain an ordinary command failure.
 update_is_pin_failure() {
@@ -2191,6 +2212,7 @@ update_run_verified_installer_with_shell_repair() {
     fi
     if [[ $exit_code -eq $UPDATE_EXIT_ROLLBACK_BACKOFF && -n "$UPDATE_LAST_BACKOFF_DETAILS" ]]; then
         update_finish_cmd_skip "$desc" "BACKOFF: $UPDATE_LAST_BACKOFF_DETAILS"
+        update_note_backoff_failure "$desc"
         return 0
     fi
     if update_is_pin_failure "$exit_code" update_run_verified_installer; then
@@ -2482,6 +2504,7 @@ run_cmd() {
         return 0
     elif [[ $exit_code -eq $UPDATE_EXIT_ROLLBACK_BACKOFF && -n "$UPDATE_LAST_BACKOFF_DETAILS" ]]; then
         update_finish_cmd_skip "$desc" "BACKOFF: $UPDATE_LAST_BACKOFF_DETAILS"
+        update_note_backoff_failure "$desc"
         return 0
     else
         if [[ "$QUIET" != "true" ]] && [[ "$VERBOSE" != "true" ]]; then
@@ -7595,6 +7618,7 @@ update_run_verified_installer_with_target_tmpdir_or_existing_on_transient() {
     fi
     if [[ $exit_code -eq $UPDATE_EXIT_ROLLBACK_BACKOFF && -n "$UPDATE_LAST_BACKOFF_DETAILS" ]]; then
         update_finish_cmd_skip "$desc" "BACKOFF: $UPDATE_LAST_BACKOFF_DETAILS"
+        update_note_backoff_failure "$desc"
         return 0
     fi
 
@@ -7654,6 +7678,7 @@ update_run_verified_installer_or_existing_on_transient() {
     fi
     if [[ $exit_code -eq $UPDATE_EXIT_ROLLBACK_BACKOFF && -n "$UPDATE_LAST_BACKOFF_DETAILS" ]]; then
         update_finish_cmd_skip "$desc" "BACKOFF: $UPDATE_LAST_BACKOFF_DETAILS"
+        update_note_backoff_failure "$desc"
         return 0
     fi
 
@@ -10379,6 +10404,7 @@ run_cmd_claude_update() {
     fi
     if update_tool_rollback_backoff_details "claude" "$backoff_current_sha"; then
         log_item "skip" "$desc" "BACKOFF: $UPDATE_LAST_BACKOFF_DETAILS"
+        update_note_backoff_failure "$desc"
         return 0
     fi
 
@@ -13120,6 +13146,18 @@ update_report_service_binary_drift() {
 }
 
 print_summary() {
+    local backoff_summary=""
+    if [[ $BACKOFF_COUNT -gt 0 ]]; then
+        local deferred=""
+        backoff_summary=", $BACKOFF_COUNT retry(s) deferred after verification failure"
+        printf '\nVERIFICATION BACKOFF: %d update(s) deferred after earlier verification failures.\n' "$BACKOFF_COUNT"
+        for deferred in "${UPDATE_BACKOFF_FAILURES[@]}"; do
+            printf '  - %s\n' "$deferred"
+            log_to_file "VERIFICATION BACKOFF: $deferred"
+        done
+        printf '%s\n' 'These failures remain unresolved; this run is not a full success.'
+    fi
+
     # Pin failures are infrastructure blockers, not background noise among
     # ordinary tool failures. Keep the existing aggregate/exit-code contract,
     # but always name the blocked updates, including under --quiet.
@@ -13144,6 +13182,9 @@ print_summary() {
             echo "Updated: $SUCCESS_COUNT"
             echo "Skipped: $SKIP_COUNT"
             echo "Failed:  $FAIL_COUNT"
+            if [[ $BACKOFF_COUNT -gt 0 ]]; then
+                echo "Backoff: $BACKOFF_COUNT (unresolved verification failures)"
+            fi
             if [[ $HELD_COUNT -gt 0 ]]; then
                 echo "Held:    $HELD_COUNT (${UPDATE_HELD_TOOLS[*]})"
             fi
@@ -13161,6 +13202,9 @@ print_summary() {
         echo ""
         echo "============================================================"
         printf "Summary: ${GREEN}%d updated${NC}, ${DIM}%d skipped${NC}, ${RED}%d failed${NC}" "$SUCCESS_COUNT" "$SKIP_COUNT" "$FAIL_COUNT"
+        if [[ $BACKOFF_COUNT -gt 0 ]]; then
+            printf ", ${YELLOW}%d in verification backoff${NC}" "$BACKOFF_COUNT"
+        fi
         if [[ $HELD_COUNT -gt 0 ]]; then
             printf ", ${YELLOW}%d held${NC}" "$HELD_COUNT"
         fi
@@ -13174,10 +13218,12 @@ print_summary() {
             echo ""
         fi
 
-        if [[ $FAIL_COUNT -eq 0 ]]; then
+        if [[ $FAIL_COUNT -eq 0 && $BACKOFF_COUNT -eq 0 ]]; then
             printf "${GREEN}All updates completed successfully!${NC}\n"
         elif [[ $SUCCESS_COUNT -gt 0 ]]; then
-            printf "${YELLOW}Partial failure: %d tool(s) updated, %d failed. Check output above.${NC}\n" "$SUCCESS_COUNT" "$FAIL_COUNT"
+            printf "${YELLOW}Partial failure: %d tool(s) updated, %d failed%s. Check output above.${NC}\n" "$SUCCESS_COUNT" "$FAIL_COUNT" "$backoff_summary"
+        elif [[ $BACKOFF_COUNT -gt 0 ]]; then
+            printf "${RED}Update incomplete: nothing was updated (%d error(s)%s).${NC}\n" "$FAIL_COUNT" "$backoff_summary"
         else
             printf "${RED}Update failed: nothing was updated (%d error(s)).${NC}\n" "$FAIL_COUNT"
         fi
@@ -13199,13 +13245,15 @@ print_summary() {
             echo ""
             printf "${DIM}Log: %s${NC}\n" "$UPDATE_LOG_FILE"
         fi
-    elif [[ $FAIL_COUNT -gt 0 ]]; then
+    elif [[ $FAIL_COUNT -gt 0 || $BACKOFF_COUNT -gt 0 ]]; then
         # In quiet mode, still report failures -- and distinguish "some tools
         # failed" from "the update failed" so a partial failure is actionable
         # instead of ambient (#357).
         echo ""
         if [[ $SUCCESS_COUNT -gt 0 ]]; then
-            printf "${YELLOW}Partial failure: %d updated, %d failed${NC}\n" "$SUCCESS_COUNT" "$FAIL_COUNT"
+            printf "${YELLOW}Partial failure: %d updated, %d failed%s${NC}\n" "$SUCCESS_COUNT" "$FAIL_COUNT" "$backoff_summary"
+        elif [[ $BACKOFF_COUNT -gt 0 ]]; then
+            printf "${RED}Update incomplete: %d error(s)%s, nothing updated${NC}\n" "$FAIL_COUNT" "$backoff_summary"
         else
             printf "${RED}Update failed: %d error(s), nothing updated${NC}\n" "$FAIL_COUNT"
         fi
@@ -13288,12 +13336,14 @@ POST-INSTALL VERIFICATION & ROLLBACK:
   (--version); if it fails, the previous binary is restored and the
   failure is recorded (~/.local/state/acfs/update-rollback.state) so
   nightly runs back off instead of reinstalling the same broken release.
+  A deferred retry still makes the run incomplete (exit 1 or 2); its previous
+  verification failure is named in the summary, including with --quiet.
   Use --force to retry a backed-off tool immediately.
 
 EXIT CODES:
   0   all updates succeeded (held tools count as deliberate skips)
-  1   total failure: errors occurred and nothing was updated
-  2   partial failure: some tools updated, some failed
+  1   nothing updated; failures or deferred verification retries remain
+  2   some tools updated; failures or deferred verification retries remain
 
 EXAMPLES:
   # Standard update (all selected modules across every category)
@@ -14137,13 +14187,14 @@ main() {
     print_summary
 
     # Exit code (issue #357): distinguish a partial failure (some tools
-    # updated, some failed/held) from a total failure so callers and the
-    # nightly log can tell "60 succeeded, 2 failed" from "the update failed".
+    # updated, some failed or remain in verification backoff) from a total
+    # failure so callers and the nightly log can tell "60 succeeded, 2 failed"
+    # from "the update failed".
     #   0 = everything succeeded (held tools count as deliberate skips)
-    #   1 = total failure: errors occurred and nothing was updated
-    #   2 = partial failure: some tools updated, some failed
+    #   1 = failures or deferred verification retries; nothing updated
+    #   2 = failures or deferred verification retries; some tools updated
     local update_rc=0
-    if [[ $FAIL_COUNT -gt 0 ]]; then
+    if [[ $FAIL_COUNT -gt 0 || $BACKOFF_COUNT -gt 0 ]]; then
         update_rc=1
         if [[ $SUCCESS_COUNT -gt 0 ]]; then
             update_rc=2

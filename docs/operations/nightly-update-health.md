@@ -111,8 +111,9 @@ window and its own update), the wrapper records the outcome instead. A direct
 run refreshes an existing, valid record owned by the same user; it never
 creates one, so a host that has never run the wrapper keeps `not_recorded`.
 To start tracking on such a host, run the wrapper once (the command above).
-An update that aborts before its summary records nothing, so the previous
-outcome stays (a previous success becomes `stale_success` after three days).
+An update that fails before its summary, including with
+`--abort-on-failure`, records the failed attempt during finalization and
+preserves the previous success and skipped-night history.
 
 ## Unchanged RCH releases
 
@@ -155,7 +156,15 @@ published-release skip. Verification does not start or stop a service.
 An installer exit of zero is insufficient: a missing, nonexecutable, crashing,
 timed-out or mismatched companion fails the update and records verification
 backoff. The next ordinary nightly run respects that backoff instead of
-downloading and draining again. A newly published release, a changed installer
+downloading and draining again. The deferred attempt still leaves an unresolved
+verification failure: the updater exits 1 if nothing else updated, or 2 if
+other updates succeeded. Its summary names the deferred tool and retry reason,
+including with `--quiet`. Both the nightly wrapper and a full direct
+`acfs update --yes` run keep health at `warn` / `failed`, preserve the previous
+last-success time, and retain skipped-night history. Intentional version holds
+and verified unchanged releases remain successful skips.
+
+A newly published release, a changed installer
 pin or an operator's `--force` retry can lift it. Backoff is cleared only after
 the complete required installation verifies successfully.
 

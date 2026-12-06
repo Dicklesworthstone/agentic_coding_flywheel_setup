@@ -2335,6 +2335,43 @@ update_run_in_target_context() {
 }
 '''
 
+RCH_MAIN_FIXTURE = r'''
+# Keep main, summary, finalization and the nightly health writer real. These
+# unrelated maintenance components must not touch the machine running tests.
+# A retained historical updater may live outside the checkout; its supporting
+# nightly API still comes from this test's explicit repository fixture.
+SCRIPT_DIR="$REPO_ROOT/scripts/lib"
+for fn in ensure_path update_bootstrap_admit update_load_module_selection \
+    update_ensure_writable_tmpdir update_acfs_self init_logging \
+    update_procwatch_start update_procwatch_stop update_ensure_jq_available \
+    cleanup_legacy_git_safety_guard cleanup_legacy_br_alias cleanup_legacy_bv_alias \
+    cleanup_unmanaged_atuin_init update_bun update_nvm update_agents update_cloud update_rust \
+    update_cargo_tools update_uv update_go update_shell \
+    update_root_agents_md update_report_service_binary_drift; do
+    eval "$fn() { :; }"
+done
+QUIET="${TEST_MAIN_QUIET:-true}"
+update_apt() {
+    if [[ "${TEST_OTHER_SUCCESS:-false}" == true ]]; then
+        run_cmd 'Other fixture component' /usr/bin/true
+    fi
+}
+fixture_repair() { printf 'unexpected repair\n' >> "$TEST_ROOT/repairs"; return 1; }
+update_stack() {
+    case "${TEST_MAIN_DISPATCH:-plain}" in
+        plain) run_cmd RCH update_run_verified_installer rch --easy-mode ;;
+        shell) update_run_verified_installer_with_shell_repair RCH rch fixture_repair --easy-mode ;;
+        existing) update_run_verified_installer_or_existing_on_transient RCH rch rch rch --easy-mode ;;
+        tmpdir) update_run_verified_installer_with_target_tmpdir_or_existing_on_transient RCH rch rch rch --easy-mode ;;
+        claude) run_cmd_claude_update ;;
+        native94) run_cmd 'Native exit 94' /bin/bash -c 'exit 94' ;;
+        *) return 92 ;;
+    esac
+    printf 'COUNTS=%s,%s,%s,%s,%s\n' "$SUCCESS_COUNT" "$SKIP_COUNT" "$FAIL_COUNT" "$HELD_COUNT" "${BACKOFF_COUNT:-0}"
+}
+update_root_agents_md() { printf 'after-rch\n' >> "$TEST_ROOT/later-step"; }
+'''
+
 
 class RchUpdaterTests(IdempotencyFixture):
     """Issue #530: skip unchanged releases and reject incomplete upgrades."""
@@ -2396,6 +2433,48 @@ update_module_skip_reason() { printf 'not selected for this fixture'; }
 printf 'COUNTS=%s,%s,%s,%s\n' "$SUCCESS_COUNT" "$SKIP_COUNT" "$FAIL_COUNT" "$HELD_COUNT"
 printf 'PIN_FAILURES=%s\n' "${#UPDATE_PIN_FAILURES[@]}"
 ''', **fixture_env)
+
+    def rch_main(self, *arguments, before="", dispatch="plain", quiet=True, other_success=False, **env):
+        # security.sh defines its own main; preserve the actual updater CLI
+        # while loading the verified-installer transport fixtures.
+        body = 'fixture_updater_main="$(declare -f main)"\n' + RCH_FIXTURE
+        body += '\neval "$fixture_updater_main"\n' + RCH_MAIN_FIXTURE + before + "\n"
+        body += shlex.join(["main", "--yes", "--no-self-update", *arguments])
+        return self.shell(body, code=None, **{
+            "TEST_PIN": hashlib.sha256(self.installer.read_bytes()).hexdigest(),
+            "TEST_RELEASE_TAG": self.release_tag, "TEST_MAIN_DISPATCH": dispatch,
+            "TEST_MAIN_QUIET": str(quiet).lower(), "TEST_OTHER_SUCCESS": str(other_success).lower(),
+            **env,
+        })
+
+    def seed_nightly_history(self):
+        acfs = self.home / ".acfs"
+        acfs.mkdir(exist_ok=True)
+        now = int(time.time())
+        fields = list(map(str, (1, "skipped", "load", now - 60, now - 7 * 86400,
+                               now - 4 * 86400, time.strftime("%Y-%m-%d", time.gmtime(now - 86400)),
+                               4, 1, 0)))
+        (acfs / "nightly-update.state").write_text("\t".join(fields) + "\n")
+        return fields
+
+    def nightly_health(self):
+        result = self.shell(r'''
+source "$REPO_ROOT/scripts/lib/nightly_update.sh"
+acfs_nightly_health_report "$HOME/.acfs/nightly-update.state"
+''')
+        level, _, payload = result.stdout.rstrip("\n").split("\t", 2)
+        report = json.loads(payload)
+        self.assertEqual(level, report["health"])
+        return report
+
+    def assert_nightly_failure_preserves_history(self, previous):
+        fields = (self.home / ".acfs/nightly-update.state").read_text().rstrip("\n").split("\t")
+        self.assertEqual(fields[1:3], ["failed", "update"])
+        self.assertEqual(fields[4:8], previous[4:8])
+        report = self.nightly_health()
+        self.assertEqual((report["health"], report["code"]), ("warn", "failed"))
+        self.assertEqual(report["state"]["last_success_epoch"], int(previous[4]))
+        self.assertEqual(report["state"]["skipped_nights"], 4)
 
     def events(self):
         path = self.base / "events"
@@ -2567,6 +2646,115 @@ printf 'PIN_FAILURES=%s\n' "${#UPDATE_PIN_FAILURES[@]}"
         self.assertIn("COUNTS=1,0,0,0", result.stdout)
         self.assertEqual(self.events().count("drain"), 2)
         self.assertEqual((self.home / ".local/state/acfs/update-rollback.state").read_text(), "")
+
+    def test_backoff_keeps_real_nightly_health_failed_until_a_new_release_repairs_rch(self):
+        previous = self.seed_nightly_history()
+        self.write_release("2.1.38")
+        self.write_binary(self.release / "rchd", "2.1.38", status=127)
+        failed = self.rch_main(other_success=True)
+        self.assertEqual(failed.returncode, 2, failed.stdout + failed.stderr)
+        self.assert_nightly_failure_preserves_history(previous)
+        self.assertEqual(self.events().count("drain"), 1)
+
+        deferred = self.rch_main()
+        self.assertEqual(deferred.returncode, 1, deferred.stdout + deferred.stderr)
+        self.assertIn("COUNTS=0,1,0,0,1", deferred.stdout)
+        self.assertIn("RCH", deferred.stdout)
+        self.assertIn("post-install verification failed", deferred.stdout)
+        self.assert_nightly_failure_preserves_history(previous)
+        self.assertEqual(self.events().count("installer-download"), 1)
+        self.assertEqual(self.events().count("install"), 1)
+        self.assertEqual(self.events().count("drain"), 1)
+        self.assertEqual((self.bin / "rchd").read_bytes(), (self.release / "rchd").read_bytes())
+
+        self.write_release("2.1.39")
+        repaired = self.rch_main()
+        self.assertEqual(repaired.returncode, 0, repaired.stdout + repaired.stderr)
+        self.assertIn("COUNTS=1,0,0,0,0", repaired.stdout)
+        report = self.nightly_health()
+        self.assertEqual((report["health"], report["code"]), ("pass", "success"))
+        self.assertEqual(report["state"]["skipped_nights"], 0)
+        self.assertGreater(report["state"]["last_success_epoch"], int(previous[4]))
+        self.assertEqual(self.events().count("drain"), 2)
+        self.assertEqual((self.home / ".local/state/acfs/update-rollback.state").read_text(), "")
+
+    def test_backoff_with_other_success_is_partial_failure_and_force_can_recover(self):
+        previous = self.seed_nightly_history()
+        self.write_release("2.1.38")
+        self.write_binary(self.release / "rch-wkr", "2.1.38", status=127)
+        failed = self.rch_main()
+        self.assertEqual(failed.returncode, 1, failed.stdout + failed.stderr)
+        for quiet in (False, True):
+            with self.subTest(quiet=quiet):
+                deferred = self.rch_main(quiet=quiet, other_success=True)
+                self.assertEqual(deferred.returncode, 2, deferred.stdout + deferred.stderr)
+                self.assertIn("COUNTS=1,1,0,0,1", deferred.stdout)
+                self.assertIn("RCH", deferred.stdout)
+                self.assertIn("post-install verification failed", deferred.stdout)
+                self.assertNotIn("All updates completed successfully", deferred.stdout)
+                self.assert_nightly_failure_preserves_history(previous)
+                self.assertEqual(self.events().count("drain"), 1)
+        self.write_release("2.1.38")
+        repaired = self.rch_main("--force")
+        self.assertEqual(repaired.returncode, 0, repaired.stdout + repaired.stderr)
+        self.assertEqual(self.nightly_health()["health"], "pass")
+        self.assertEqual(self.events().count("drain"), 2)
+
+    def test_each_backoff_reporter_counts_deferred_failure_without_install_or_repair(self):
+        for dispatch in ("plain", "shell", "existing", "tmpdir", "claude"):
+            with self.subTest(dispatch=dispatch):
+                previous = self.seed_nightly_history()
+                tool = "claude" if dispatch == "claude" else "rch"
+                before = r'''
+KNOWN_INSTALLERS[claude]="${KNOWN_INSTALLERS[rch]}"
+update_rollback_state_record_failure "$TEST_BACKOFF_TOOL" "$TEST_PIN" "$TEST_RELEASE_TAG"
+'''
+                result = self.rch_main(before=before, dispatch=dispatch, TEST_BACKOFF_TOOL=tool)
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn("COUNTS=0,1,0,0,1", result.stdout)
+                self.assertIn("Claude Code" if tool == "claude" else "RCH", result.stdout)
+                self.assertIn("post-install verification failed", result.stdout)
+                self.assert_nightly_failure_preserves_history(previous)
+        self.assertEqual(self.events().count("installer-download"), 0)
+        self.assertEqual(self.events().count("install"), 0)
+        self.assertEqual(self.events().count("drain"), 0)
+        self.assertFalse((self.base / "repairs").exists())
+
+    def test_abort_on_backoff_stops_later_steps_and_preserves_nightly_warning(self):
+        previous = self.seed_nightly_history()
+        result = self.rch_main("--abort-on-failure", before=r'''
+update_rollback_state_record_failure rch "$TEST_PIN" "$TEST_RELEASE_TAG"
+''')
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("Aborting due to unresolved verification failure (--abort-on-failure)", result.stdout)
+        self.assertIn("RCH", result.stdout)
+        self.assertFalse((self.base / "later-step").exists())
+        self.assert_nightly_failure_preserves_history(previous)
+        self.assertEqual(self.events().count("drain"), 0)
+
+    def test_holds_and_unchanged_release_remain_successful_intentional_skips(self):
+        for held in (False, True):
+            with self.subTest(held=held):
+                self.seed_nightly_history()
+                if held:
+                    (self.base / "holds.yaml").write_text(
+                        'holds:\n  rch:\n    held_version: "2.1.37"\n'
+                        '    owner: "operator"\n    reason: "builds in progress"\n    expiry: ""\n')
+                result = self.rch_main()
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn(f"COUNTS=0,1,0,{int(held)},0", result.stdout)
+                self.assertEqual(self.nightly_health()["health"], "pass")
+        self.assertEqual(self.events().count("drain"), 0)
+
+    def test_native_exit_94_is_failure_without_backoff_classification(self):
+        previous = self.seed_nightly_history()
+        result = self.rch_main(dispatch="native94", before='UPDATE_LAST_BACKOFF_DETAILS="stale prior failure"\n')
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("COUNTS=0,0,1,0,0", result.stdout)
+        self.assertIn("Failed: Native exit 94 (exit code: 94)", (self.base / "update.log").read_text())
+        self.assertNotIn("post-install verification failed", result.stdout)
+        self.assert_nightly_failure_preserves_history(previous)
+        self.assertEqual(self.events(), [])
 
     def test_nearby_versions_and_prerelease_or_build_suffixes_are_not_truncated(self):
         for version in ("2.1.370", "2.1.37-rc.1", "2.1.37+local"):
