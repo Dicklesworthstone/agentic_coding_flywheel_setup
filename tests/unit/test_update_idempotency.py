@@ -2303,6 +2303,19 @@ for binary in rch rchd rch-wkr; do
     chmod 755 "$install_dir/$binary.fixture"
     mv -f -- "$install_dir/$binary.fixture" "$install_dir/$binary"
 done
+case "${TEST_INSTALLER_MISSING:-}" in
+    rchd|rch-wkr)
+        # Keep the displaced payload for diagnosis instead of deleting it.
+        mv -- "$install_dir/$TEST_INSTALLER_MISSING" "$install_dir/$TEST_INSTALLER_MISSING.withheld"
+        ;;
+    "") ;;
+    *) exit 93 ;;
+esac
+case "${TEST_INSTALLER_NONEXEC:-}" in
+    rchd|rch-wkr) chmod 644 "$install_dir/$TEST_INSTALLER_NONEXEC" ;;
+    "") ;;
+    *) exit 94 ;;
+esac
 if [[ "${TEST_INSTALLER_BROKEN:-false}" == true ]]; then
     printf '#!/bin/bash\nexit 23\n' > "$install_dir/rch"
 fi
@@ -2324,7 +2337,7 @@ update_run_in_target_context() {
 
 
 class RchUpdaterTests(IdempotencyFixture):
-    """Issue #530: an unchanged release never reaches the draining installer."""
+    """Issue #530: skip unchanged releases and reject incomplete upgrades."""
 
     def setUp(self):
         super().setUp()
@@ -2339,7 +2352,7 @@ class RchUpdaterTests(IdempotencyFixture):
         for name in ("rch", "rchd", "rch-wkr"):
             self.write_binary(self.bin / name, "2.1.37")
 
-    def write_binary(self, path, version, *, output=None, status=0):
+    def write_binary(self, path, version, *, output=None, status=0, delay=0):
         if output is None:
             output = f"{path.name} {version}"
         script = r'''#!/bin/bash
@@ -2347,6 +2360,8 @@ printf '%s\t%s\t%s\t%s\n' "${0##*/}" "$HOME" "$EUID" "$*" >> "$TEST_ROOT/probes"
 printf '%s\n' "$0" >> "$TEST_ROOT/probe-paths"
 [[ $# -eq 1 && "$1" == --version ]] || exit 99
 '''
+        if delay:
+            script += "sleep " + shlex.quote(str(delay)) + "\n"
         script += "printf '%s\\n' " + shlex.quote(output) + f"\nexit {status}\n"
         path.write_text(script)
         path.chmod(0o755)
@@ -2386,6 +2401,23 @@ printf 'PIN_FAILURES=%s\n' "${#UPDATE_PIN_FAILURES[@]}"
         path = self.base / "events"
         return path.read_text().splitlines() if path.exists() else []
 
+    def assert_family_failure(self, result, role, *, destination=None):
+        destination = self.bin if destination is None else destination
+        self.assertIn("COUNTS=0,0,1,0", result.stdout)
+        # A healthy new client must not be downgraded to compensate for a
+        # failed companion; that would not restore the running process family.
+        self.assertEqual((destination / "rch").read_bytes(), (self.release / "rch").read_bytes())
+        log = (self.base / "update.log").read_text()
+        self.assertIn("VERIFICATION FAILED", log)
+        self.assertIn(role, log)
+        self.assertNotIn("Success: RCH", log)
+        self.assertNotIn("ROLLED BACK", log)
+        state = (self.home / ".local/state/acfs/update-rollback.state").read_text().split()
+        self.assertEqual(state[0], "rch")
+        self.assertGreater(int(state[1]), 0)
+        self.assertEqual(state[3:], [hashlib.sha256(self.installer.read_bytes()).hexdigest(),
+                                    self.release_tag])
+
     def test_repeated_unchanged_release_never_installs_drains_or_stages_a_binary(self):
         stale = self.bin / "rch.tmp.previous"
         stale.write_bytes(b"existing staged client retained for diagnosis\n")
@@ -2409,6 +2441,23 @@ printf 'PIN_FAILURES=%s\n' "${#UPDATE_PIN_FAILURES[@]}"
         self.assertIn("COUNTS=0,1,0,0", result.stdout)
         self.assertEqual(self.events(), ["release-lookup"])
 
+    def test_unchanged_release_repairs_mixed_clean_builds_before_allowing_a_noop(self):
+        for worker_output in ("rch-wkr 2.1.37 (commit fedcba654321)", "rch-wkr 2.1.37"):
+            with self.subTest(worker_output=worker_output):
+                for role in ("rch", "rchd", "rch-wkr"):
+                    self.write_binary(self.bin / role, "", output=f"{role} 2.1.37 (commit abcdef123456)")
+                self.write_binary(self.bin / "rch-wkr", "", output=worker_output)
+                before = self.events().count("install")
+                result = self.rch()
+                self.assertIn("COUNTS=1,0,0,0", result.stdout)
+                self.assertEqual(self.events().count("install"), before + 1)
+                self.assertEqual(self.events().count("drain"), before + 1)
+                for role in ("rch", "rchd", "rch-wkr"):
+                    self.assertEqual((self.bin / role).read_bytes(), (self.release / role).read_bytes())
+                result = self.rch()
+                self.assertIn("COUNTS=0,1,0,0", result.stdout)
+                self.assertEqual(self.events().count("install"), before + 1)
+
     def test_actual_release_change_installs_once_then_becomes_a_noop(self):
         self.write_release("2.1.38")
         result = self.rch()
@@ -2425,6 +2474,99 @@ printf 'PIN_FAILURES=%s\n' "${#UPDATE_PIN_FAILURES[@]}"
         result = self.rch()
         self.assertIn("COUNTS=0,1,0,0", result.stdout)
         self.assertEqual(self.events().count("install"), 1)
+
+    def test_failed_companion_version_probe_cannot_be_hidden_by_matching_stdout(self):
+        for role in ("rchd", "rch-wkr"):
+            for status in (23, 127, 139):
+                with self.subTest(role=role, status=status):
+                    self.write_release("2.1.38")
+                    self.write_binary(self.release / role, "2.1.38", status=status)
+                    result = self.rch(TEST_FORCE="true")
+                    self.assert_family_failure(result, role)
+                    self.assertTrue((self.bin / "rch.prev").is_file())
+        probes = (self.base / "probes").read_text().splitlines()
+        self.assertTrue(all(line.split("\t")[-1] == "--version" for line in probes))
+
+    def test_missing_or_nonexecutable_companion_rejects_zero_exit_installer(self):
+        for role in ("rchd", "rch-wkr"):
+            for defect in ("TEST_INSTALLER_MISSING", "TEST_INSTALLER_NONEXEC"):
+                with self.subTest(role=role, defect=defect):
+                    self.write_release("2.1.38")
+                    result = self.rch(TEST_FORCE="true", **{defect: role})
+                    self.assert_family_failure(result, role)
+                    if defect == "TEST_INSTALLER_MISSING":
+                        self.assertFalse((self.bin / role).exists())
+                        self.assertTrue((self.bin / (role + ".withheld")).is_file())
+                    else:
+                        self.assertFalse(os.access(self.bin / role, os.X_OK))
+
+    def test_mixed_installed_release_versions_are_failure_even_when_every_binary_runs(self):
+        for role in ("rchd", "rch-wkr"):
+            with self.subTest(role=role):
+                self.write_release("2.1.38")
+                self.write_binary(self.release / role, "2.1.37")
+                result = self.rch(TEST_FORCE="true")
+                self.assert_family_failure(result, role)
+                self.assertEqual((self.bin / role).read_bytes(), (self.release / role).read_bytes())
+
+    def test_coherent_source_build_stamps_are_accepted_after_an_actual_install(self):
+        for stamp in ("abcdef123456-dirty", "abcdef123456-overlay-" + "a" * 64):
+            with self.subTest(stamp=stamp):
+                self.write_release("2.1.38")
+                for role in ("rch", "rchd", "rch-wkr"):
+                    self.write_binary(self.release / role, "", output=f"{role} v2.1.38 (commit {stamp})")
+                result = self.rch(TEST_FORCE="true")
+                self.assertIn("COUNTS=1,0,0,0", result.stdout)
+                self.assertFalse((self.home / ".local/state/acfs/update-rollback.state").exists())
+                for role in ("rch", "rchd", "rch-wkr"):
+                    self.assertEqual((self.bin / role).read_bytes(), (self.release / role).read_bytes())
+
+    def test_mixed_source_build_stamps_are_not_a_coherent_installation(self):
+        self.write_release("2.1.38")
+        for role in ("rch", "rchd", "rch-wkr"):
+            self.write_binary(self.release / role, "", output=f"{role} 2.1.38 (commit abcdef123456-dirty)")
+        self.write_binary(self.release / "rch-wkr", "", output="rch-wkr 2.1.38 (commit abcdef123456)")
+        result = self.rch()
+        self.assert_family_failure(result, "rch-wkr")
+
+    def test_companion_probe_timeout_fails_without_help_or_service_fallbacks(self):
+        self.write_release("2.1.38")
+        self.write_binary(self.release / "rchd", "2.1.38", delay=5)
+        result = self.rch()
+        self.assert_family_failure(result, "rchd")
+        self.assertIn("124", (self.base / "update.log").read_text())
+        daemon_probes = [line for line in (self.base / "probes").read_text().splitlines()
+                         if line.startswith("rchd\t")]
+        self.assertEqual(daemon_probes, [f"rchd\t{self.home}\t{os.geteuid()}\t--version"])
+
+    def test_failed_family_backs_off_without_another_drain_and_new_release_retries(self):
+        self.write_release("2.1.38")
+        self.write_binary(self.release / "rch-wkr", "2.1.38", status=127)
+        self.assert_family_failure(self.rch(), "rch-wkr")
+        self.assertEqual(self.events().count("drain"), 1)
+        result = self.rch()
+        self.assertIn("COUNTS=0,1,0,0", result.stdout)
+        self.assertIn("BACKOFF:", (self.base / "update.log").read_text())
+        self.assertEqual(self.events().count("installer-download"), 1)
+        self.assertEqual(self.events().count("drain"), 1)
+        self.write_release("2.1.39")
+        result = self.rch()
+        self.assertIn("COUNTS=1,0,0,0", result.stdout)
+        self.assertEqual(self.events().count("drain"), 2)
+        self.assertEqual((self.home / ".local/state/acfs/update-rollback.state").read_text(), "")
+        result = self.rch()
+        self.assertIn("COUNTS=0,1,0,0", result.stdout)
+        self.assertEqual(self.events().count("drain"), 2)
+
+    def test_force_can_repair_same_release_after_family_verification_failure(self):
+        self.write_release("2.1.38")
+        self.write_binary(self.release / "rchd", "2.1.38", status=127)
+        self.assert_family_failure(self.rch(), "rchd")
+        self.write_release("2.1.38")
+        result = self.rch(TEST_FORCE="true")
+        self.assertIn("COUNTS=1,0,0,0", result.stdout)
+        self.assertEqual(self.events().count("drain"), 2)
+        self.assertEqual((self.home / ".local/state/acfs/update-rollback.state").read_text(), "")
 
     def test_nearby_versions_and_prerelease_or_build_suffixes_are_not_truncated(self):
         for version in ("2.1.370", "2.1.37-rc.1", "2.1.37+local"):
@@ -2460,6 +2602,34 @@ printf 'PIN_FAILURES=%s\n' "${#UPDATE_PIN_FAILURES[@]}"
         self.assertIn("COUNTS=1,0,0,0", result.stdout)
         self.assertEqual(self.events().count("install"), 1)
         self.assertFalse((self.bin / "rch-wkr").exists())
+
+    def test_workerless_release_upgrade_verifies_client_and_daemon_then_becomes_noop(self):
+        self.write_release("2.1.38")
+        (self.bin / "rch-wkr").rename(self.base / "worker.not-installed")
+        (self.release / "rch-wkr").rename(self.base / "worker.not-published")
+        result = self.rch(RCH_SKIP_FLEET_SYNC="1")
+        self.assertIn("COUNTS=1,0,0,0", result.stdout)
+        self.assertFalse((self.bin / "rch-wkr").exists())
+        self.assertEqual(set((self.base / "probe-paths").read_text().splitlines()),
+                         {str(self.bin / "rch"), str(self.bin / "rchd")})
+        result = self.rch(RCH_SKIP_FLEET_SYNC="1")
+        self.assertIn("COUNTS=0,1,0,0", result.stdout)
+        self.assertEqual(self.events().count("drain"), 1)
+
+    def test_present_worker_cannot_disappear_during_a_fleet_disabled_upgrade(self):
+        self.write_release("2.1.38")
+        result = self.rch(RCH_SKIP_FLEET_SYNC="1", TEST_INSTALLER_MISSING="rch-wkr")
+        self.assert_family_failure(result, "rch-wkr")
+        self.assertFalse((self.bin / "rch-wkr").exists())
+        self.assertTrue((self.bin / "rch-wkr.withheld").is_file())
+
+    def test_new_optional_worker_must_work_when_the_installer_publishes_one(self):
+        self.write_release("2.1.38")
+        (self.bin / "rch-wkr").rename(self.base / "worker.not-installed")
+        self.write_binary(self.release / "rch-wkr", "2.1.38", status=127)
+        result = self.rch(RCH_SKIP_FLEET_SYNC="1")
+        self.assert_family_failure(result, "rch-wkr")
+        self.assertTrue((self.bin / "rch-wkr").is_file())
 
     def test_worker_is_required_unless_fleet_sync_flag_is_exactly_one(self):
         for value in ("", "0", "true"):
@@ -2583,7 +2753,8 @@ printf 'PIN_FAILURES=%s\n' "${#UPDATE_PIN_FAILURES[@]}"
             self.assertEqual((custom / name).read_bytes(), (self.release / name).read_bytes())
         self.assertEqual((self.bin / "rch").read_bytes(), original)
         self.assertFalse((self.bin / "rch.prev").exists())
-        self.assertEqual((self.base / "probe-paths").read_text().splitlines(), [str(custom / "rch")])
+        self.assertEqual(set((self.base / "probe-paths").read_text().splitlines()),
+                         {str(custom / name) for name in ("rch", "rchd", "rch-wkr")})
 
     def test_custom_upgrade_is_verified_at_its_destination_despite_a_healthy_default_copy(self):
         custom = self.home / "custom upgrade"
@@ -2598,10 +2769,40 @@ printf 'PIN_FAILURES=%s\n' "${#UPDATE_PIN_FAILURES[@]}"
         self.assertTrue((custom / "rch.prev").is_file())
         self.assertEqual((self.bin / "rch").read_bytes(), original)
         self.assertFalse((self.bin / "rch.prev").exists())
-        self.assertEqual(set((self.base / "probe-paths").read_text().splitlines()), {str(custom / "rch")})
+        self.assertEqual(set((self.base / "probe-paths").read_text().splitlines()),
+                         {str(custom / name) for name in ("rch", "rchd", "rch-wkr")})
         result = self.rch(installer_env=f"RCH_INSTALL_DIR={custom}")
         self.assertIn("COUNTS=0,1,0,0", result.stdout)
         self.assertEqual(self.events().count("install"), 1)
+
+    def test_custom_upgrade_checks_companions_without_probing_healthy_default_copies(self):
+        custom = self.home / "custom family"
+        custom.mkdir()
+        self.write_release("2.1.38")
+        for role in ("rch", "rchd", "rch-wkr"):
+            self.write_binary(custom / role, "2.1.36")
+            self.write_binary(self.bin / role, "2.1.38")
+        original_defaults = {role: (self.bin / role).read_bytes()
+                             for role in ("rch", "rchd", "rch-wkr")}
+        self.write_binary(self.release / "rchd", "2.1.38", status=127)
+        result = self.rch(installer_env=f"RCH_INSTALL_DIR={custom}")
+        self.assert_family_failure(result, "rchd", destination=custom)
+        for role, original in original_defaults.items():
+            self.assertEqual((self.bin / role).read_bytes(), original)
+            self.assertFalse((self.bin / (role + ".prev")).exists())
+        paths = set((self.base / "probe-paths").read_text().splitlines())
+        self.assertIn(str(custom / "rchd"), paths)
+        self.assertTrue(paths <= {str(custom / role) for role in ("rch", "rchd", "rch-wkr")})
+
+    def test_fresh_install_requires_complete_family_without_a_rollback_candidate(self):
+        custom = self.home / "fresh incomplete family"
+        result = self.rch(installer_env=f"RCH_INSTALL_DIR={custom}", TEST_INSTALLER_MISSING="rchd")
+        self.assert_family_failure(result, "rchd", destination=custom)
+        self.assertFalse((custom / "rch.prev").exists())
+        self.assertFalse((self.bin / "rch.prev").exists())
+        self.assertTrue((custom / "rchd.withheld").is_file())
+        paths = set((self.base / "probe-paths").read_text().splitlines())
+        self.assertTrue(paths <= {str(custom / role) for role in ("rch", "rchd", "rch-wkr")})
 
     def test_broken_custom_upgrade_restores_custom_client_without_touching_default_copy(self):
         custom = self.home / "custom rollback"
@@ -2615,8 +2816,26 @@ printf 'PIN_FAILURES=%s\n' "${#UPDATE_PIN_FAILURES[@]}"
         self.assertEqual((custom / "rch").read_bytes(), original_custom)
         self.assertEqual((self.bin / "rch").read_bytes(), original_default)
         self.assertFalse((self.bin / "rch.prev").exists())
-        self.assertEqual(set((self.base / "probe-paths").read_text().splitlines()), {str(custom / "rch")})
+        paths = set((self.base / "probe-paths").read_text().splitlines())
+        self.assertIn(str(custom / "rch"), paths)
+        self.assertTrue(paths <= {str(custom / role) for role in ("rch", "rchd", "rch-wkr")})
         self.assertIn(f"ROLLED BACK rch: restored {custom}/rch", (self.base / "update.log").read_text())
+        self.assertIn("RCH installation still requires repair", (self.base / "update.log").read_text())
+
+    def test_client_rollback_does_not_claim_to_repair_a_broken_daemon(self):
+        original_client = (self.bin / "rch").read_bytes()
+        self.write_release("2.1.38")
+        self.write_binary(self.release / "rchd", "2.1.38", status=127)
+        result = self.rch(TEST_INSTALLER_BROKEN="true")
+        self.assertIn("COUNTS=0,0,1,0", result.stdout)
+        self.assertEqual((self.bin / "rch").read_bytes(), original_client)
+        for role in ("rchd", "rch-wkr"):
+            self.assertEqual((self.bin / role).read_bytes(), (self.release / role).read_bytes())
+            self.assertFalse((self.bin / (role + ".prev")).exists())
+        log = (self.base / "update.log").read_text()
+        self.assertIn("ROLLED BACK rch: restored", log)
+        self.assertIn("RCH installation still requires repair", log)
+        self.assertNotIn("Success: RCH", log)
 
     def test_transport_dropped_fleet_flag_cannot_hide_a_missing_required_worker(self):
         (self.bin / "rch-wkr").rename(self.base / "rch-wkr.before-transport")

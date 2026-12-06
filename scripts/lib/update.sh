@@ -6540,6 +6540,14 @@ update_tool_smoke_check() {
     local binary="${2:-}"
     UPDATE_LAST_SMOKE_VERDICT="broken"
     UPDATE_LAST_SMOKE_DETAIL=""
+    UPDATE_LAST_SMOKE_VERSION=""
+    if [[ "$tool" == rch ]]; then
+        # RCH has a shared, explicit version contract. Do not accept a working
+        # help page in place of a failed version probe, or inspect a private
+        # target-account destination with the controller's file permissions.
+        update_rch_binary_smoke_check rch "$binary"
+        return $?
+    fi
     if [[ -z "$binary" || ! -x "$binary" ]]; then
         UPDATE_LAST_SMOKE_DETAIL="binary missing or not executable"
         return 1
@@ -6710,7 +6718,7 @@ update_rch_release_is_current() {
 
     [[ "${KNOWN_INSTALLERS[rch]:-}" == https://raw.githubusercontent.com/Dicklesworthstone/remote_compilation_helper/main/install.sh ]] || return 1
 
-    local install_dir="" binary="" output="" release_tag="" release_version=""
+    local install_dir="" binary="" output="" release_tag="" release_version="" installed_build="" build_identity=""
     local -a context=() binaries=(rch rchd)
     update_rch_installer_context context "$installer_env" || return 1
     # Explicit versions, configuration changes and source checkouts retain
@@ -6735,6 +6743,14 @@ update_rch_release_is_current() {
         output="$(update_run_smoke_probe "$install_dir/$binary" --version 2>/dev/null)" || return 1
         [[ "$output" == "$binary "* ]] || return 1
         output="${output#"$binary "}"
+        build_identity="${output#v}"
+        if [[ -z "$installed_build" ]]; then
+            installed_build="$build_identity"
+        elif [[ "$build_identity" != "$installed_build" ]]; then
+            # A partial upgrade can leave the same package version built from
+            # different revisions. It still needs the installer's repair path.
+            return 1
+        fi
         # Published binaries may append a clean build commit. Preserve the
         # complete semantic version, including prerelease/build metadata;
         # dirty/overlay stamps or unrecognized output cannot authorize a skip.
@@ -6746,6 +6762,62 @@ update_rch_release_is_current() {
 
     UPDATE_LAST_CURRENT_DETAILS="already $release_tag; RCH installer and daemon drain skipped"
     log_to_file "RCH $UPDATE_LAST_CURRENT_DETAILS"
+    return 0
+}
+
+# All three RCH programs implement the same headless --version contract.
+# Unlike the unchanged-release shortcut, post-install verification accepts
+# coherent source builds with dirty/overlay stamps. Keep the entire identity:
+# equal package versions alone cannot establish that the family was upgraded.
+update_rch_binary_smoke_check() {
+    local binary="${1:-}" binary_path="${2:-}" output="" status=0
+    UPDATE_LAST_SMOKE_VERDICT="broken"
+    UPDATE_LAST_SMOKE_DETAIL=""
+    UPDATE_LAST_SMOKE_VERSION=""
+    if [[ -z "$binary_path" ]]; then
+        UPDATE_LAST_SMOKE_DETAIL="$binary destination could not be resolved"
+        return 1
+    fi
+    if output="$(update_run_smoke_probe "$binary_path" --version 2>/dev/null)"; then
+        :
+    else
+        status=$?
+        UPDATE_LAST_SMOKE_DETAIL="'$binary_path --version' exit $status"
+        return 1
+    fi
+    if [[ "$output" != "$binary "* ]]; then
+        UPDATE_LAST_SMOKE_DETAIL="'$binary_path --version' did not identify $binary"
+        return 1
+    fi
+    output="${output#"$binary "}"
+    output="${output#v}"
+    local version_pattern='^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?( \(commit [[:xdigit:]]{7,12}(-dirty|-overlay-[[:xdigit:]]{64})?\))?$'
+    if [[ ! "$output" =~ $version_pattern ]]; then
+        UPDATE_LAST_SMOKE_DETAIL="'$binary_path --version' returned an unrecognized build identity"
+        return 1
+    fi
+    UPDATE_LAST_SMOKE_VERDICT="healthy"
+    UPDATE_LAST_SMOKE_VERSION="$output"
+    UPDATE_LAST_SMOKE_DETAIL="'$binary_path --version' reported $output"
+    return 0
+}
+
+# Verify companions against the just-probed client, without starting/stopping
+# services or falling back to commands that could launch a daemon. The worker
+# policy includes its pre-install presence: losing a previously installed
+# worker is not made acceptable by RCH_SKIP_FLEET_SYNC=1.
+update_rch_family_smoke_check() {
+    local install_dir="$1" worker_required="$2" client_version="$3" binary=""
+    local -a binaries=(rchd)
+    [[ "$worker_required" != 1 ]] || binaries+=(rch-wkr)
+    for binary in "${binaries[@]}"; do
+        update_rch_binary_smoke_check "$binary" "$install_dir/$binary" || return 1
+        if [[ "$UPDATE_LAST_SMOKE_VERSION" != "$client_version" ]]; then
+            UPDATE_LAST_SMOKE_VERDICT="broken"
+            UPDATE_LAST_SMOKE_DETAIL="$binary build '$UPDATE_LAST_SMOKE_VERSION' does not match rch build '$client_version' at $install_dir"
+            return 1
+        fi
+    done
     return 0
 }
 
@@ -6940,14 +7012,34 @@ update_verify_tool_or_rollback() {
     local tool="${1:-}"
     local installer_sha="${2:-}"
     local installer_env="${3:-}"
+    local rch_install_dir="${4:-}" rch_worker_required="${5:-}"
     local prev_path="${UPDATE_ROLLBACK_PREV_PATH:-}"
 
     local binary_name=""
     binary_name="$(update_tool_rollback_binary_name "$tool")"
     [[ -n "$binary_name" ]] || return 0
 
-    local new_path=""
-    new_path="$(update_tool_binary_path "$binary_name" "$installer_env" 2>/dev/null || true)"
+    local new_path="" client_healthy=false rch_context_ready=true
+    if [[ "$tool" == rch ]]; then
+        local -a rch_context=()
+        if ! update_rch_installer_context rch_context "$installer_env"; then
+            rch_context_ready=false
+            UPDATE_LAST_SMOKE_VERDICT="broken"
+            UPDATE_LAST_SMOKE_DETAIL="RCH installer context could not be resolved after installation"
+        elif [[ -n "$rch_install_dir" && "$rch_install_dir" != "${rch_context[0]}" ]]; then
+            rch_context_ready=false
+            UPDATE_LAST_SMOKE_VERDICT="broken"
+            UPDATE_LAST_SMOKE_DETAIL="RCH installer destination changed during installation"
+        else
+            rch_install_dir="${rch_context[0]}"
+            # Newly installed optional workers must also be healthy; a worker
+            # required before the installer ran cannot disappear unnoticed.
+            [[ "$rch_worker_required" == 1 ]] || rch_worker_required="${rch_context[1]}"
+            new_path="$rch_install_dir/rch"
+        fi
+    else
+        new_path="$(update_tool_binary_path "$binary_name" "$installer_env" 2>/dev/null || true)"
+    fi
     # A named command is required even on a fresh install. Most stack tools
     # call this shared wrapper directly, without another per-tool verifier;
     # an installer exiting zero without publishing an executable is a failed
@@ -6955,9 +7047,13 @@ update_verify_tool_or_rollback() {
     # expose a single command (nvm and the Rust toolchain) opt out explicitly
     # above; their runtime wrappers perform the required readiness checks.
 
-    if update_tool_smoke_check "$tool" "$new_path"; then
-        update_rollback_state_clear "$tool" || true
-        return 0
+    if [[ "$rch_context_ready" == true ]] && update_tool_smoke_check "$tool" "$new_path"; then
+        client_healthy=true
+        if [[ "$tool" != rch ]] \
+            || update_rch_family_smoke_check "$rch_install_dir" "$rch_worker_required" "$UPDATE_LAST_SMOKE_VERSION"; then
+            update_rollback_state_clear "$tool" || true
+            return 0
+        fi
     fi
 
     # Issue #378: a probe the CLI does not understand is a gap in our probe
@@ -6973,7 +7069,13 @@ update_verify_tool_or_rollback() {
     echo "POST-INSTALL VERIFICATION FAILED for $tool: ${UPDATE_LAST_SMOKE_DETAIL:-"'$new_path' failed its smoke check"}" >&2
     log_to_file "POST-INSTALL VERIFICATION FAILED for $tool at $new_path: ${UPDATE_LAST_SMOKE_DETAIL:-smoke check failed}"
 
-    if [[ -n "$prev_path" ]]; then
+    local rch_repair_needed=true
+    if [[ "$tool" == rch && ( "$client_healthy" == true || "$rch_context_ready" != true ) ]]; then
+        # The snapshot covers only the client. Replacing a working client
+        # cannot recover a damaged companion and may worsen a mixed upgrade.
+        echo "RCH client rollback not attempted; daemon/worker recovery requires the verified installer" >&2
+        log_to_file "RCH client rollback not attempted; daemon/worker recovery requires the verified installer"
+    elif [[ -n "$prev_path" ]]; then
         local restore_target="$new_path"
         [[ -n "${UPDATE_ROLLBACK_BIN_PATH:-}" ]] && restore_target="$UPDATE_ROLLBACK_BIN_PATH"
         local mv_bin="" retained_sha="" recovery_error="" restored_path=""
@@ -6995,10 +7097,18 @@ update_verify_tool_or_rollback() {
             # An intact wrapper can still launch a damaged payload, and an
             # installer can change a package-manager symlink to another target.
             # Only the currently discoverable command proves recovery worked.
-            restored_path="$(update_tool_binary_path "$binary_name" "$installer_env" 2>/dev/null || true)"
+            if [[ "$tool" == rch ]]; then
+                restored_path="$rch_install_dir/rch"
+            else
+                restored_path="$(update_tool_binary_path "$binary_name" "$installer_env" 2>/dev/null || true)"
+            fi
             if update_tool_smoke_check "$tool" "$restored_path"; then
                 echo "ROLLED BACK: restored previous $tool binary at $restore_target and verified the active command" >&2
                 log_to_file "ROLLED BACK $tool: restored $restore_target; active command $restored_path passed its smoke check"
+                if [[ "$tool" == rch ]] \
+                    && update_rch_family_smoke_check "$rch_install_dir" "$rch_worker_required" "$UPDATE_LAST_SMOKE_VERSION"; then
+                    rch_repair_needed=false
+                fi
             else
                 recovery_error="retained file restored, but active command recovery is ${UPDATE_LAST_SMOKE_VERDICT:-unverified}: ${UPDATE_LAST_SMOKE_DETAIL:-smoke check failed}; package/tree recovery may be required"
             fi
@@ -7012,6 +7122,10 @@ update_verify_tool_or_rollback() {
         log_to_file "No previous $tool binary retained for rollback"
     fi
 
+    if [[ "$tool" == rch && "$rch_repair_needed" == true ]]; then
+        echo "RCH installation still requires repair: ${UPDATE_LAST_SMOKE_DETAIL:-family verification failed}; daemon and worker were not rolled back" >&2
+        log_to_file "RCH installation still requires repair: ${UPDATE_LAST_SMOKE_DETAIL:-family verification failed}; daemon and worker were not rolled back"
+    fi
     update_rollback_state_record_failure "$tool" "$installer_sha" \
         "$(update_tool_latest_release_tag "$tool" 2>/dev/null || true)" || true
     return 1
@@ -7125,6 +7239,12 @@ update_run_verified_installer_with_env() {
 
     if [[ "$tool" == rch ]] && update_rch_release_is_current "$bash_env_assignment" "$@"; then
         return 0
+    fi
+
+    local -a rch_install_context=()
+    if [[ "$tool" == rch ]] && ! update_rch_installer_context rch_install_context "$bash_env_assignment"; then
+        echo "Cannot resolve RCH installation destination and required binaries; installer was not executed" >&2
+        return 1
     fi
 
     if [[ "$tool" == grok ]]; then
@@ -7268,13 +7388,14 @@ update_run_verified_installer_with_env() {
         fi
     fi
 
-    if [[ $exit_code -eq 0 ]] || {
+    if [[ $exit_code -eq 0 || "$tool" == rch ]] || {
         [[ -n "${UPDATE_ROLLBACK_PREV_PATH:-}" && -n "${UPDATE_ROLLBACK_BIN_PATH:-}" ]]
     }; then
         # An installer may damage the working binary before failing. Check the
         # retained installation on that path too, but preserve its original
         # failure status even if recovery succeeds or verification is healthy.
-        if ! update_verify_tool_or_rollback "$tool" "$installer_sha256" "$bash_env_assignment"; then
+        if ! update_verify_tool_or_rollback "$tool" "$installer_sha256" "$bash_env_assignment" \
+            "${rch_install_context[0]:-}" "${rch_install_context[1]:-}"; then
             [[ $exit_code -ne 0 ]] || exit_code=1
         fi
     fi

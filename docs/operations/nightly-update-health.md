@@ -127,7 +127,9 @@ a genuinely absent worker is optional; an existing worker must still match.
 The updater does not download or run
 the installer, drain the daemon, or stage another `rch.tmp.<pid>` client just
 to reinstall the same version. Clean commit stamps in version output and the
-release tag's leading `v` are handled by the comparison.
+release tag's leading `v` are handled by the comparison. The required binaries
+must also report the same build identity; mixed revisions of the same package
+version still require repair.
 
 An actual version change, missing required binary, unsuccessful version/release lookup,
 or `--force` keeps the existing verified installer and its drain procedure.
@@ -140,6 +142,34 @@ broken custom installation. Per-tool holds still take precedence over
 This behavior applies after the updated ACFS runtime is deployed. The nightly
 wrapper uses `--no-self-update` by default; run the normal `acfs update --yes`
 once to refresh ACFS itself before relying on the new nightly behavior.
+
+## RCH upgrade verification and recovery
+
+A real RCH update succeeds only after the client, daemon and required worker
+each complete a bounded `--version` probe in the target account and report the
+same version and build stamp. The checks use the installer's destination,
+including custom directories. Coherent source builds with dirty or overlay
+stamps are accepted after installation; they do not authorize an unchanged
+published-release skip. Verification does not start or stop a service.
+
+An installer exit of zero is insufficient: a missing, nonexecutable, crashing,
+timed-out or mismatched companion fails the update and records verification
+backoff. The next ordinary nightly run respects that backoff instead of
+downloading and draining again. A newly published release, a changed installer
+pin or an operator's `--force` retry can lift it. Backoff is cleared only after
+the complete required installation verifies successfully.
+
+Worker presence is checked both before and after installation. With effective
+`RCH_SKIP_FLEET_SYNC=1`, a worker that remains absent is optional. A worker
+present before the update must survive it, and a newly installed worker must
+also pass verification.
+
+If only a companion fails, the healthy client is retained. If the client itself
+fails, ACFS can restore its verified previous snapshot and then recheck the
+family. A remaining failure is explicitly reported as `RCH installation still
+requires repair`. The client snapshot does not cover the daemon or worker;
+ACFS does not replace those binaries or claim complete recovery from a client
+rollback. Inspect the named failing binary before retrying the verified installer.
 
 ## Regression tests
 
