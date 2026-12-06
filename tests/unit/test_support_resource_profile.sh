@@ -458,23 +458,33 @@ test_support_capture_swarm_inventory_malformed_is_sanitized() {
 }
 
 test_support_capture_agent_readiness_keeps_valid_reports_only() {
-    local home_dir acfs_home bundle_dir mode
+    local home_dir acfs_home bundle_dir mode failures=0
     home_dir="$ARTIFACT_DIR/readiness-home"
     acfs_home="$home_dir/.acfs"
     mkdir -p "$acfs_home/scripts"
-    # Stand-in for the installed audit: a failing tool still emits a valid
-    # report with exit 1; garbage output must become an explicit error marker.
+    # Exercise the installed-script boundary. A completed unhealthy audit is
+    # useful evidence; JSON printed before a crash or timeout is incomplete.
     cat > "$acfs_home/scripts/agent-readiness-audit.sh" <<'EOF'
 #!/usr/bin/env bash
 [[ "$*" == "--json --no-version" ]] || exit 2
-if [[ "$READINESS_MODE" == fail-report ]]; then
-    printf '{"ok":false,"tools":[{"id":"claude","status":"fail"}]}\n'
-    exit 1
-fi
-printf 'not json\n'
+case "$READINESS_MODE" in
+    fail-report)
+        printf '{"ok":false,"tools":[{"id":"claude","status":"fail"}]}\n'
+        exit 1 ;;
+    garbage) printf 'not json\n'; exit 0 ;;
+    empty) exit 0 ;;
+    wrong-shape) printf '{"ok":true,"tools":{}}\n'; exit 0 ;;
+    multiple-reports) printf '{"ok":false,"tools":[]}\n' ;;
+    inconsistent-report) printf '{"ok":false,"tools":[]}\n'; exit 0 ;;
+esac
+printf '{"ok":true,"tools":[{"id":"claude","status":"pass"}]}\n'
+case "$READINESS_MODE" in
+    crash-report) exit 2 ;;
+    timeout-report) trap '' TERM; while :; do sleep 1; done ;;
+esac
 EOF
 
-    for mode in fail-report garbage; do
+    for mode in pass-report fail-report garbage empty wrong-shape multiple-reports inconsistent-report crash-report timeout-report; do
         bundle_dir="$ARTIFACT_DIR/readiness-bundle-$mode"
         mkdir -p "$bundle_dir"
         env \
@@ -496,19 +506,106 @@ EOF
                 source "$SUPPORT_SH"
                 _SUPPORT_ACFS_HOME="$ACFS_HOME"
                 _SUPPORT_SCRIPT_DIR="$REPO_ROOT/scripts/lib"
+                DOCTOR_TIMEOUT=0.2
                 BUNDLE_FILES=()
-                capture_agent_readiness_json "$BUNDLE_DIR" || true
+                status=0
+                capture_agent_readiness_json "$BUNDLE_DIR" || status=$?
+                printf "%s\n" "$status" > "$BUNDLE_DIR/status"
                 printf "%s\n" "${BUNDLE_FILES[@]}" > "$BUNDLE_DIR/recorded"
-            '
+            ' || return 1
         grep -qx 'agent-readiness.json' "$bundle_dir/recorded" || return 1
+        case "$mode" in
+            pass-report)
+                if ! grep -qx 0 "$bundle_dir/status" ||
+                   ! jq -e '.ok == true and .tools[0].status == "pass"' "$bundle_dir/agent-readiness.json" >/dev/null; then
+                    echo "Readiness lost a complete successful report"
+                    failures=$((failures + 1))
+                fi ;;
+            fail-report)
+                if ! grep -qx 0 "$bundle_dir/status" ||
+                   ! jq -e '.ok == false and .tools[0].status == "fail"' "$bundle_dir/agent-readiness.json" >/dev/null; then
+                    echo "Readiness lost a completed unhealthy report"
+                    failures=$((failures + 1))
+                fi ;;
+            *)
+                if ! grep -qx 1 "$bundle_dir/status" ||
+                   ! jq -e 'has("tools") == false and (.error | test("agent readiness")) and
+                     (.exit_code | type == "number")' "$bundle_dir/agent-readiness.json" >/dev/null; then
+                    echo "Readiness did not reject/report incomplete evidence: $mode"
+                    failures=$((failures + 1))
+                fi ;;
+        esac
     done
 
-    jq -e '.ok == false and .tools[0].status == "fail"' \
-        "$ARTIFACT_DIR/readiness-bundle-fail-report/agent-readiness.json" >/dev/null || return 1
-    jq -e '.error | test("agent readiness")' \
-        "$ARTIFACT_DIR/readiness-bundle-garbage/agent-readiness.json" >/dev/null || return 1
+    [[ $failures -eq 0 ]] || return 1
+    jq -e '.exit_code == 2' "$ARTIFACT_DIR/readiness-bundle-crash-report/agent-readiness.json" >/dev/null || return 1
+    jq -e '.exit_code == 124 or .exit_code == 137' \
+        "$ARTIFACT_DIR/readiness-bundle-timeout-report/agent-readiness.json" >/dev/null || return 1
 
     pass "support_capture_agent_readiness_keeps_valid_reports_only"
+}
+
+test_support_capture_swarm_and_provenance_require_complete_reports() {
+    local home_dir acfs_home bundle_dir kind mode report capture_function failures=0
+    home_dir="$ARTIFACT_DIR/collector-home"
+    acfs_home="$home_dir/.acfs"
+    mkdir -p "$acfs_home/scripts/lib"
+
+    for kind in swarm_status provenance; do
+        cat > "$acfs_home/scripts/lib/$kind.sh" <<'EOF'
+#!/usr/bin/env bash
+[[ "$*" == "--json" ]] || exit 2
+case "$CAPTURE_MODE" in
+    empty) exit 0 ;;
+    garbage) printf 'not json\n'; exit 0 ;;
+    wrong-shape) printf '{"schema_version":1,"status":"pass"}\n'; exit 0 ;;
+    multiple-reports) printf '%s\n' "$CAPTURE_REPORT" ;;
+esac
+printf '%s\n' "$CAPTURE_REPORT"
+[[ "$CAPTURE_MODE" != crash-report ]] || exit 2
+EOF
+        if [[ "$kind" == swarm_status ]]; then
+            report='{"schema_version":1,"status":"warn","host":{},"probes":{"rch":{"status":"warn"}}}'
+            capture_function=capture_swarm_status_json
+        else
+            report='{"schema_version":1,"status":"warn","tools":[{"name":"rch","verification_status":"missing"}]}'
+            capture_function=capture_provenance_json
+        fi
+
+        for mode in complete-report empty garbage wrong-shape multiple-reports crash-report; do
+            bundle_dir="$ARTIFACT_DIR/$kind-bundle-$mode"
+            mkdir -p "$bundle_dir"
+            env HOME="$home_dir" ACFS_HOME="$acfs_home" SUPPORT_SH="$SUPPORT_SH" \
+                REPO_ROOT="$REPO_ROOT" BUNDLE_DIR="$bundle_dir" CAPTURE_FUNCTION="$capture_function" \
+                CAPTURE_MODE="$mode" CAPTURE_REPORT="$report" bash -lc '
+                    set -euo pipefail
+                    # shellcheck source=../../scripts/lib/support.sh
+                    source "$SUPPORT_SH"
+                    _SUPPORT_ACFS_HOME="$ACFS_HOME"
+                    _SUPPORT_SCRIPT_DIR="$REPO_ROOT/scripts/lib"
+                    BUNDLE_FILES=()
+                    status=0
+                    "$CAPTURE_FUNCTION" "$BUNDLE_DIR" || status=$?
+                    printf "%s\n" "$status" > "$BUNDLE_DIR/status"
+                    printf "%s\n" "${BUNDLE_FILES[@]}" > "$BUNDLE_DIR/recorded"
+                ' || return 1
+            grep -qx "$kind.json" "$bundle_dir/recorded" || return 1
+            if [[ "$mode" == complete-report ]]; then
+                if ! grep -qx 0 "$bundle_dir/status" ||
+                   ! jq -e '.status == "warn" and (has("error") | not)' "$bundle_dir/$kind.json" >/dev/null; then
+                    echo "$kind lost a complete report of degraded health"
+                    failures=$((failures + 1))
+                fi
+            elif ! grep -qx 1 "$bundle_dir/status" ||
+                 ! jq -e 'has("status") == false and (.error | type == "string") and
+                   (.exit_code | type == "number")' "$bundle_dir/$kind.json" >/dev/null; then
+                echo "$kind did not reject/report incomplete evidence: $mode"
+                failures=$((failures + 1))
+            fi
+        done
+    done
+    [[ $failures -eq 0 ]] || return 1
+    pass "support_capture_swarm_and_provenance_require_complete_reports"
 }
 
 run_test() {
@@ -531,6 +628,7 @@ main() {
     run_test test_support_capture_swarm_inventory_absent_is_structured
     run_test test_support_capture_swarm_inventory_malformed_is_sanitized
     run_test test_support_capture_agent_readiness_keeps_valid_reports_only
+    run_test test_support_capture_swarm_and_provenance_require_complete_reports
 
     echo "Results: $TESTS_PASSED passed, $TESTS_FAILED failed"
     echo "Artifacts: $ARTIFACT_DIR"

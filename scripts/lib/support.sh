@@ -1762,8 +1762,8 @@ capture_doctor_json() {
 
 # Capture the agent readiness audit (CLI presence, auth-file and CAAM state; the
 # audit never prints token values or file contents). --no-version keeps bundle
-# collection from executing agent CLIs. A failing tool still yields valid JSON
-# with exit 1, so the output's validity decides what is kept.
+# collection from executing agent CLIs. A completed unhealthy audit exits 1;
+# a crash or timeout must not turn an earlier JSON fragment into a valid report.
 # Usage: capture_agent_readiness_json <bundle_dir>
 capture_agent_readiness_json() {
     local bundle_dir="$1"
@@ -1780,15 +1780,21 @@ capture_agent_readiness_json() {
     fi
 
     log_detail "Running acfs agent-readiness --json --no-version ..."
-    support_run_with_timeout "$DOCTOR_TIMEOUT" bash "$readiness_script" --json --no-version > "$bundle_dir/agent-readiness.json" || true
-    if ! jq -e '.tools | type == "array"' "$bundle_dir/agent-readiness.json" >/dev/null 2>&1; then
-        log_warn "Agent readiness audit timed out or failed"
-        echo '{"error": "agent readiness audit failed or timed out"}' > "$bundle_dir/agent-readiness.json"
+    local readiness_rc=0 jq_bin=""
+    support_run_with_timeout "$DOCTOR_TIMEOUT" bash "$readiness_script" --json --no-version > "$bundle_dir/agent-readiness.json" || readiness_rc=$?
+    jq_bin="$(support_system_binary_path jq 2>/dev/null || true)"
+    if [[ "$readiness_rc" -le 1 && -n "$jq_bin" ]] &&
+        "$jq_bin" -e -s --argjson exit_code "$readiness_rc" 'length == 1 and
+            (.[0] | type == "object" and (.tools | type == "array") and
+                .ok == ($exit_code == 0))' "$bundle_dir/agent-readiness.json" >/dev/null 2>&1; then
         record_bundle_file "agent-readiness.json"
-        return 1
+        return 0
     fi
+
+    log_warn "Agent readiness output was incomplete, invalid, or timed out (exit $readiness_rc)"
+    printf '{"error": "agent readiness audit failed or timed out", "exit_code": %s}\n' "$readiness_rc" > "$bundle_dir/agent-readiness.json"
     record_bundle_file "agent-readiness.json"
-    return 0
+    return 1
 }
 
 # Capture local swarm status JSON output.
@@ -1809,13 +1815,22 @@ capture_swarm_status_json() {
     fi
 
     log_detail "Running acfs swarm status --json ..."
-    if support_run_with_timeout "$SWARM_STATUS_TIMEOUT" bash "$swarm_status_script" --json > "$bundle_dir/swarm_status.json"; then
+    local swarm_rc=0 jq_bin=""
+    support_run_with_timeout "$SWARM_STATUS_TIMEOUT" bash "$swarm_status_script" --json > "$bundle_dir/swarm_status.json" || swarm_rc=$?
+    jq_bin="$(support_system_binary_path jq 2>/dev/null || true)"
+    # This collector reports unhealthy probes inside its JSON and still exits
+    # zero. Empty, malformed or multiple documents are not completed telemetry.
+    if [[ "$swarm_rc" -eq 0 && -n "$jq_bin" ]] &&
+        "$jq_bin" -e -s 'length == 1 and (.[0] | type == "object" and
+            .schema_version == 1 and (.status | IN("pass", "warn", "fail")) and
+            (.host | type == "object") and (.probes | type == "object"))' \
+            "$bundle_dir/swarm_status.json" >/dev/null 2>&1; then
         record_bundle_file "swarm_status.json"
         return 0
     fi
 
-    log_warn "Swarm status check timed out or failed"
-    echo '{"error": "swarm status check failed or timed out"}' > "$bundle_dir/swarm_status.json"
+    log_warn "Swarm status output was incomplete, invalid, or timed out (exit $swarm_rc)"
+    printf '{"error": "swarm status check failed or timed out", "exit_code": %s}\n' "$swarm_rc" > "$bundle_dir/swarm_status.json"
     record_bundle_file "swarm_status.json"
     return 1
 }
@@ -1838,13 +1853,19 @@ capture_provenance_json() {
     fi
 
     log_detail "Running acfs provenance --json ..."
-    if support_run_with_timeout "$PROVENANCE_TIMEOUT" bash "$provenance_script" --json > "$bundle_dir/provenance.json"; then
+    local provenance_rc=0 jq_bin=""
+    support_run_with_timeout "$PROVENANCE_TIMEOUT" bash "$provenance_script" --json > "$bundle_dir/provenance.json" || provenance_rc=$?
+    jq_bin="$(support_system_binary_path jq 2>/dev/null || true)"
+    if [[ "$provenance_rc" -eq 0 && -n "$jq_bin" ]] &&
+        "$jq_bin" -e -s 'length == 1 and (.[0] | type == "object" and
+            .schema_version == 1 and (.status | IN("pass", "warn", "fail")) and
+            (.tools | type == "array"))' "$bundle_dir/provenance.json" >/dev/null 2>&1; then
         record_bundle_file "provenance.json"
         return 0
     fi
 
-    log_warn "Tool provenance capture timed out or failed"
-    echo '{"error": "tool provenance capture failed or timed out"}' > "$bundle_dir/provenance.json"
+    log_warn "Tool provenance output was incomplete, invalid, or timed out (exit $provenance_rc)"
+    printf '{"error": "tool provenance capture failed or timed out", "exit_code": %s}\n' "$provenance_rc" > "$bundle_dir/provenance.json"
     record_bundle_file "provenance.json"
     return 1
 }
