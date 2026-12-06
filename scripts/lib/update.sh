@@ -1495,8 +1495,16 @@ get_version() {
             ;;
         ast-grep|lsd|dust|tldr|rust_proxy|caut)
             tool_bin="$(update_rust_binary_path "$tool" 2>/dev/null || true)"
-            if [[ -n "$tool_bin" ]]; then
-                version=$(update_run_rust_in_target_context "$tool_bin" --version 2>/dev/null | awk 'NR == 1 { print }' || echo "unknown")
+            local cargo_probe_timeout="" UPDATE_LAST_COMMAND_OUTPUT=""
+            cargo_probe_timeout="$(update_system_binary_path timeout 2>/dev/null || true)"
+            # These before/after displays must not spend the 30-minute build
+            # budget on a broken binary, or wait on a background stdout writer.
+            if [[ -n "$tool_bin" && -n "$cargo_probe_timeout" ]] \
+                && update_capture_command update_run_rust_in_target_context \
+                    "$cargo_probe_timeout" --kill-after=5s "${UPDATE_SMOKE_TIMEOUT:-20}" \
+                    "$tool_bin" --version 2>/dev/null; then
+                version="${UPDATE_LAST_COMMAND_OUTPUT%%$'\n'*}"
+                [[ -n "$version" ]] || version="unknown"
             else
                 version="unknown"
             fi
@@ -3317,7 +3325,7 @@ update_run_in_target_context() {
         # The public wrapper applies the same policy before its earlier UID
         # handoff; explicit target-owned assignments below remain supported.
         env_args+=(
-            -u CARGO_HOME -u RUSTUP_HOME -u RUSTUP_TOOLCHAIN
+            -u CARGO_HOME -u CARGO_TARGET_DIR -u CARGO_INSTALL_ROOT -u RUSTUP_HOME -u RUSTUP_TOOLCHAIN
             -u NVM_DIR -u NVM_BIN -u NVM_INC -u NVM_CD_FLAGS
             -u NVM_NODEJS_ORG_MIRROR -u NVM_IOJS_ORG_MIRROR -u NVM_AUTH_HEADER
             -u XDG_CONFIG_HOME -u XDG_CACHE_HOME -u XDG_DATA_HOME -u XDG_STATE_HOME -u XDG_RUNTIME_DIR
@@ -3468,7 +3476,7 @@ update_run_rust_in_target_context() {
     current_user="$(update_current_user)" || return 1
 
     if [[ "$target_user" == "$current_user" ]]; then
-        for name in RUSTUP_HOME CARGO_HOME; do
+        for name in RUSTUP_HOME CARGO_HOME CARGO_TARGET_DIR CARGO_INSTALL_ROOT; do
             value="${!name:-}"
             if [[ -n "$value" && "$value" != /* ]]; then
                 [[ -n "$caller_dir" ]] || caller_dir="$(builtin pwd -P)" || return 1
@@ -3476,7 +3484,7 @@ update_run_rust_in_target_context() {
             fi
         done
     else
-        rust_env=(-u RUSTUP_HOME -u CARGO_HOME -u RUSTUP_TOOLCHAIN)
+        rust_env=(-u RUSTUP_HOME -u CARGO_HOME -u CARGO_TARGET_DIR -u CARGO_INSTALL_ROOT -u RUSTUP_TOOLCHAIN)
     fi
 
     env_bin="$(update_system_binary_path env 2>/dev/null || true)"
@@ -6133,6 +6141,196 @@ update_run_slb_verified_install() {
     }
 }
 
+# Shared by the two Cargo maintenance paths below, inside the target account.
+# Cargo owns its build cache; ACFS only prepares a safe persistent directory.
+# Source receipts attest to a previous successful build within this account,
+# not to release signatures. Keep them separate from verified-release receipts.
+update_cargo_state_program() {
+    cat <<'PY'
+import hashlib, json, os, re, secrets, stat, subprocess, sys, tempfile
+
+mode, tool, *args = sys.argv[1:]
+fds = []
+links = []
+
+def safe_directory(name, parent=None, create=False):
+    if create:
+        try:
+            os.mkdir(name, 0o700, dir_fd=parent)
+        except FileExistsError:
+            pass
+    fd = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent)
+    fds.append(fd)
+    info = os.fstat(fd)
+    if info.st_uid != os.geteuid() or stat.S_IMODE(info.st_mode) & 0o022:
+        raise ValueError("unsafe Cargo state directory owner or mode")
+    links.append((parent, name, fd))
+    return fd
+
+def recheck_directories():
+    for parent, name, fd in links:
+        named = os.stat(name, dir_fd=parent, follow_symlinks=False)
+        opened = os.fstat(fd)
+        if (named.st_dev, named.st_ino) != (opened.st_dev, opened.st_ino):
+            raise ValueError("Cargo state directory changed")
+
+def managed_directory(parts, create):
+    home = os.environ["HOME"]
+    if not os.path.isabs(home) or home == "/":
+        raise ValueError("invalid target home")
+    fd = safe_directory(home)
+    path = home
+    for part in (".cache", "acfs", *parts):
+        fd = safe_directory(part, fd, create)
+        path = os.path.join(path, part)
+    recheck_directories()
+    return fd, path
+
+def absolute_path(value):
+    path = os.path.abspath(value)
+    if path == "/" or any(char in path for char in "\r\n\0"):
+        raise ValueError("invalid Cargo path")
+    return path
+
+def destination():
+    root = absolute_path(os.environ.get("CARGO_HOME") or os.path.join(os.environ["HOME"], ".cargo"))
+    # Bind to the actual configured store, including an operator's symlinked
+    # Cargo home. The installed file itself must be a regular non-symlink file.
+    return os.path.join(os.path.realpath(os.path.join(root, "bin")), tool)
+
+def digest(path, installed=True):
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        before = os.fstat(fd)
+        permissions = stat.S_IMODE(before.st_mode)
+        if (not stat.S_ISREG(before.st_mode) or before.st_uid != os.geteuid()
+                or before.st_nlink != 1 or not permissions & 0o100
+                or permissions & 0o7022 or (installed and permissions != 0o755)):
+            raise ValueError("unsafe source binary owner, type or mode")
+        value = hashlib.sha256()
+        while True:
+            chunk = os.read(fd, 262144)
+            if not chunk:
+                break
+            value.update(chunk)
+        after = os.fstat(fd)
+        named = os.stat(path, follow_symlinks=False)
+        if ((before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns, before.st_ctime_ns)
+                != (after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns, after.st_ctime_ns)
+                or (after.st_dev, after.st_ino) != (named.st_dev, named.st_ino)):
+            raise ValueError("source binary changed while hashing")
+        return value.hexdigest()
+    finally:
+        os.close(fd)
+
+try:
+    if not re.fullmatch(r"[a-z][a-z0-9_-]{0,63}", tool):
+        raise ValueError("invalid Cargo tool name")
+    if mode == "target":
+        explicit = os.environ.get("CARGO_TARGET_DIR")
+        if explicit:
+            print(absolute_path(explicit))
+        else:
+            _, path = managed_directory(("cargo-targets", tool), True)
+            print(path)
+    elif mode == "destination":
+        print(destination())
+    elif mode == "probe":
+        # A short outer timeout bounds this process and its foreground child.
+        # File capture prevents a detached child inheriting stdout from keeping
+        # a shell command substitution alive after the version command exits.
+        with tempfile.TemporaryFile() as output:
+            result = subprocess.run([args[0], "--version"], stdin=subprocess.DEVNULL,
+                                    stdout=output, stderr=output, check=False)
+            output.seek(0)
+            version = output.read(65536)
+        if result.returncode != 0 or not version.strip():
+            raise ValueError("source version probe failed or returned no version")
+    elif mode in ("digest", "check"):
+        value = digest(args[0], installed=(mode == "check"))
+        if mode == "digest":
+            print(value)
+        elif len(args) != 2 or value != args[1]:
+            raise ValueError("installed source binary differs from build")
+    elif mode in ("match", "write"):
+        repo, revision, installed, *expected = args
+        if not repo or not re.fullmatch(r"(?:[a-f0-9]{40}|[a-f0-9]{64})", revision):
+            raise ValueError("invalid source build identity")
+        if installed != destination():
+            raise ValueError("source destination changed")
+        value = digest(installed)
+        if mode == "write" and (len(expected) != 1 or value != expected[0]):
+            raise ValueError("installed source binary differs from build")
+        receipt = {"schema": 1, "repo": repo, "revision": revision,
+                   "binary": tool, "path": installed, "sha256": value, "mode": 0o755}
+        parent, _ = managed_directory(("source-builds",), mode == "write")
+        name = tool + ".json"
+        if mode == "match":
+            fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
+            try:
+                info = os.fstat(fd)
+                if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid()
+                        or info.st_nlink != 1 or stat.S_IMODE(info.st_mode) != 0o600
+                        or info.st_size > 65536):
+                    raise ValueError("unsafe source receipt")
+                with os.fdopen(fd, "r", encoding="utf-8", closefd=False) as stream:
+                    if json.load(stream) != receipt:
+                        raise ValueError("source receipt does not match")
+            finally:
+                os.close(fd)
+        else:
+            temporary = "." + name + "." + secrets.token_hex(12)
+            fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+                         0o600, dir_fd=parent)
+            with os.fdopen(fd, "w", encoding="utf-8") as stream:
+                json.dump(receipt, stream, sort_keys=True)
+                stream.write("\n")
+                stream.flush()
+                os.fsync(stream.fileno())
+            recheck_directories()
+            os.replace(temporary, name, src_dir_fd=parent, dst_dir_fd=parent)
+        recheck_directories()
+    else:
+        raise ValueError("invalid Cargo state operation")
+except (OSError, ValueError, KeyError, TypeError) as error:
+    if mode != "match":
+        print("Cargo maintenance state: " + str(error), file=sys.stderr)
+    sys.exit(1)
+finally:
+    for fd in reversed(fds):
+        os.close(fd)
+PY
+}
+
+# Native Cargo already skips an installed registry release with matching build
+# options. --force defeats that check and recompiles it on every nightly (#531).
+# Retain --locked and explicit repairs; retain build artifacts across retries.
+# shellcheck disable=SC2317,SC2329  # invoked indirectly via run_cmd()
+update_run_cargo_registry_install() {
+    local crate="${1:-}" binary_name="${2:-}" cargo_bin="${3:-}"
+    case "$crate:$binary_name" in
+        ast-grep:ast-grep|lsd:lsd|du-dust:dust|tealdeer:tldr) ;;
+        *) return 1 ;;
+    esac
+    [[ -n "$cargo_bin" ]] || return 1
+    if update_tool_hold_details "$crate"; then
+        echo "SKIPPED (hold): $crate $UPDATE_LAST_HOLD_DETAILS" >&2
+        return "$UPDATE_EXIT_HELD"
+    fi
+    local bash_bin="" python_bin="" timeout_bin="" state_program=""
+    bash_bin="$(update_system_binary_path bash)" || return 1
+    python_bin="$(update_system_binary_path python3)" || return 1
+    timeout_bin="$(update_system_binary_path timeout)" || return 1
+    state_program="$(update_cargo_state_program)" || return 1
+    update_run_rust_in_target_context "$bash_bin" --noprofile --norc -c '
+        set -euo pipefail
+        target_dir="$("$4" --kill-after=5s 20 "$3" -I -c "$5" target "$1")"
+        install_args=(install "$1" --locked --target-dir "$target_dir")
+        if [[ "$6" == true ]]; then install_args+=(--force); fi
+        exec "$2" "${install_args[@]}"
+    ' _ "$crate" "$cargo_bin" "$python_bin" "$timeout_bin" "$state_program" "${FORCE_MODE:-false}"
+}
+
 # shellcheck disable=SC2317,SC2329  # invoked indirectly via run_cmd()
 update_run_cargo_git_source_install() {
     local repo_url="${1:-}"
@@ -6153,30 +6351,44 @@ update_run_cargo_git_source_install() {
         return "$UPDATE_EXIT_HELD"
     fi
 
-    local cargo_bin="" bash_bin=""
+    local cargo_bin="" bash_bin="" python_bin="" timeout_bin="" state_program=""
     if ! cargo_bin="$(update_rust_binary_path cargo)" \
-        || ! bash_bin="$(update_system_binary_path bash)"; then
-        printf 'Cannot build %s: target Cargo and a system Bash are required.\n' "$binary_name" >&2
+        || ! bash_bin="$(update_system_binary_path bash)" \
+        || ! python_bin="$(update_system_binary_path python3)" \
+        || ! timeout_bin="$(update_system_binary_path timeout)"; then
+        printf 'Cannot build %s: target Cargo, Bash, Python and timeout are required.\n' "$binary_name" >&2
         return 1
     fi
+    state_program="$(update_cargo_state_program)" || return 1
 
     local build_cmd
     build_cmd="$(cat <<'EOF'
 set -euo pipefail
-cargo_home="${CARGO_HOME:-$HOME/.cargo}"
-mkdir -p "$cargo_home/bin"
-# Skip the full release build when the installed binary was already built from
-# the current upstream HEAD (stamp written after each successful install).
-# Without this, every run cloned and rebuilt every source tool from scratch.
-# ACFS_SOURCE_REBUILD=1 forces a rebuild.
-acfs_src_stamp="$HOME/.cache/acfs/source-builds/$2.commit"
-if [[ "${ACFS_SOURCE_REBUILD:-0}" != "1" && -x "$cargo_home/bin/$2" && -s "$acfs_src_stamp" ]]; then
-    acfs_upstream="$(git ls-remote "$1" HEAD 2>/dev/null | awk 'NR==1 { print $1 }')" || acfs_upstream=""
-    if [[ -n "$acfs_upstream" && "$(cat "$acfs_src_stamp")" == "$acfs_upstream" ]]; then
-        echo "$2 already built from upstream ${acfs_upstream:0:12}; skipping source rebuild"
+repo_url="$1" binary_name="$2" cargo_bin="$3"
+python_bin="$4" timeout_bin="$5" state_program="$6" force_mode="$7" smoke_timeout="$8"
+cargo_state() {
+    local deadline=20
+    if [[ "$1" == probe ]]; then deadline="$smoke_timeout"; fi
+    "$timeout_bin" --kill-after=5s "$deadline" "$python_bin" -I -c "$state_program" "$@"
+}
+healthy_source_binary() {
+    cargo_state probe "$binary_name" "$installed"
+}
+installed="$(cargo_state destination "$binary_name")"
+# A raw legacy .commit stamp does not bind the repository, destination, or
+# installed bytes. Only a previous successful build receipt permits this skip.
+if [[ "$force_mode" != true && "${ACFS_SOURCE_REBUILD:-0}" != 1 ]]; then
+    acfs_upstream="$("$timeout_bin" --kill-after=5s "$smoke_timeout" git ls-remote "$repo_url" HEAD 2>/dev/null |
+        awk 'NR == 1 { print $1 }')" || acfs_upstream=""
+    if [[ -n "$acfs_upstream" ]] \
+        && cargo_state match "$binary_name" "$repo_url" "$acfs_upstream" "$installed" \
+        && healthy_source_binary \
+        && cargo_state match "$binary_name" "$repo_url" "$acfs_upstream" "$installed"; then
+        echo "$binary_name already built from upstream ${acfs_upstream:0:12}; skipping source rebuild"
         exit 0
     fi
 fi
+target_dir="$(cargo_state target "$binary_name")"
 make_acfs_cargo_tmp_dir() {
     local candidate=""
     local tmp_dir=""
@@ -6213,23 +6425,33 @@ ACFS_TMP_DIR="$(make_acfs_cargo_tmp_dir)" || {
     exit 1
 }
 trap '[ -n "$ACFS_TMP_DIR" ] && rm -rf "$ACFS_TMP_DIR"' EXIT
-git clone --depth 1 "$1" "$ACFS_TMP_DIR/src"
+git clone --depth 1 "$repo_url" "$ACFS_TMP_DIR/src"
 cd "$ACFS_TMP_DIR/src"
+acfs_built_revision="$(git rev-parse HEAD)"
 # A throwaway clone outside rch's canonical project root can never be offloaded:
 # rch rejects it ("Project path normalization failed ... outside canonical root")
 # and, where the shim requires remote, refuses local fallback too (exit 103).
 # RCH_ENABLED=0 is rch's own disable switch, scoped to this one-off tool build.
-RCH_ENABLED=0 "$3" build --release --target-dir "$ACFS_TMP_DIR/target"
-install -m 0755 "$ACFS_TMP_DIR/target/release/$2" "$cargo_home/bin/$2"
-(umask 077; mkdir -p "${acfs_src_stamp%/*}")
-git rev-parse HEAD > "$acfs_src_stamp.tmp" && mv -f "$acfs_src_stamp.tmp" "$acfs_src_stamp"
+RCH_ENABLED=0 "$cargo_bin" build --release --target-dir "$target_dir"
+built_hash="$(cargo_state digest "$binary_name" "$target_dir/release/$binary_name")"
+mkdir -p "${installed%/*}"
+install -m 0755 "$target_dir/release/$binary_name" "$installed"
+cargo_state check "$binary_name" "$installed" "$built_hash"
+healthy_source_binary || {
+    echo "$binary_name failed its post-build version check" >&2
+    exit 1
+}
+# Record the revision actually cloned, which may differ from the earlier HEAD
+# lookup. Never bless different bytes if installation or the probe changed them.
+cargo_state write "$binary_name" "$repo_url" "$acfs_built_revision" "$installed" "$built_hash"
 EOF
 )"
     # Source utilities share runtime maintenance's account isolation and
     # deadline. In particular, a custom CARGO_HOME belongs only to its caller;
     # a privileged updater must not build into its own stores for another user.
     update_run_rust_in_target_context "$bash_bin" --noprofile --norc -c "$build_cmd" \
-        _ "$repo_url" "$binary_name" "$cargo_bin"
+        _ "$repo_url" "$binary_name" "$cargo_bin" "$python_bin" "$timeout_bin" \
+        "$state_program" "${FORCE_MODE:-false}" "${UPDATE_SMOKE_TIMEOUT:-20}"
 }
 
 # ============================================================
@@ -10996,7 +11218,7 @@ update_cargo_tools() {
             if update_missing_runtime_install_is_previewed lang.rust rust; then
                 # update_rust previews the prerequisite without creating Cargo.
                 run_cmd "Update ast-grep (after Rust installation)" \
-                    update_run_rust_in_target_context cargo install ast-grep --locked --force
+                    update_run_cargo_registry_install ast-grep ast-grep cargo
             else
                 log_item "fail" "Cargo tools" "cargo not found (required to repair ast-grep)"
             fi
@@ -11029,9 +11251,9 @@ update_cargo_tools() {
 
         capture_version_before "$binary_name"
         
-        # force is required to update existing install with cargo
-        # Use run_cmd to log and handle errors
-        run_cmd "Update $tool" update_run_rust_in_target_context "$cargo_bin" install "$tool" --locked --force
+        # Cargo checks for newer registry releases itself. Recompilation of an
+        # unchanged release is reserved for an explicitly requested repair.
+        run_cmd "Update $tool" update_run_cargo_registry_install "$tool" "$binary_name" "$cargo_bin"
 
         if capture_version_after "$binary_name"; then
              update_say "       ${DIM}%s → %s${NC}\n" "${VERSION_BEFORE[$binary_name]}" "${VERSION_AFTER[$binary_name]}"
@@ -12364,8 +12586,6 @@ update_stack() {
         run_cmd "Rust Proxy" update_run_cargo_git_source_install https://github.com/Dicklesworthstone/rust_proxy.git rust_proxy
         if capture_version_after "rust_proxy"; then
             update_say "       ${DIM}%s → %s${NC}\n" "${VERSION_BEFORE[rust_proxy]}" "${VERSION_AFTER[rust_proxy]}"
-        else
-            log_to_file "Rust Proxy already up to date: ${VERSION_AFTER[rust_proxy]:-${VERSION_BEFORE[rust_proxy]:-unknown}}"
         fi
     fi
 

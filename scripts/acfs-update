@@ -958,7 +958,7 @@ exec_as_target_user() {
     # caller-owned runtime stores or configuration by UID any more. Clear those
     # selectors at the account boundary; same-account updates keep overrides.
     env_args+=(
-      -u CARGO_HOME -u RUSTUP_HOME -u RUSTUP_TOOLCHAIN
+      -u CARGO_HOME -u CARGO_TARGET_DIR -u CARGO_INSTALL_ROOT -u RUSTUP_HOME -u RUSTUP_TOOLCHAIN
       -u NVM_DIR -u NVM_BIN -u NVM_INC -u NVM_CD_FLAGS
       -u NVM_NODEJS_ORG_MIRROR -u NVM_IOJS_ORG_MIRROR -u NVM_AUTH_HEADER
       -u XDG_CONFIG_HOME -u XDG_CACHE_HOME -u XDG_DATA_HOME -u XDG_STATE_HOME -u XDG_RUNTIME_DIR

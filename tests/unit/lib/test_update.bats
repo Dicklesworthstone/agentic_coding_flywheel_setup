@@ -9,6 +9,8 @@ setup() {
     # A developer shell's nvm/XDG locations would otherwise point the nvm
     # probes at the real ~/.nvm instead of the per-test HOME.
     unset NVM_DIR XDG_CONFIG_HOME
+    # Cargo cache/destination overrides belong to each isolated fixture.
+    unset CARGO_TARGET_DIR CARGO_INSTALL_ROOT ACFS_SOURCE_REBUILD
 
     # update.sh logic relies on being sourced or executed
     # We source it.
@@ -1340,7 +1342,7 @@ EOF
     assert_equal "${VERSION_AFTER[bun]}" "1.0.1"
 }
 
-@test "update_cargo_tools: runs cargo install --force" {
+@test "update_cargo_tools: preserves native freshness unless force is requested" {
     mkdir -p "$HOME/.cargo/bin"
     
     # Mock cargo
@@ -1370,9 +1372,18 @@ EOF
     run update_cargo_tools
     assert_success
     
-    # Verify cargo install called
+    # Healthy installed tools retain Cargo's unchanged-package check and a
+    # persistent target directory rather than rebuilding with every update.
     run cat "$log_file"
-    assert_output --partial "install ast-grep --locked --force"
+    assert_output --partial "install ast-grep --locked"
+    assert_output --partial "--target-dir $HOME/.cache/acfs/cargo-targets/ast-grep"
+    refute_output --partial "--force"
+
+    FORCE_MODE=true
+    run update_cargo_tools
+    assert_success
+    run cat "$log_file"
+    assert_output --partial "--force"
 }
 
 @test "update.sh: runtime resolver gates avoid inherited PATH leaks" {
@@ -1401,7 +1412,7 @@ EOF
     run grep -F 'cargo install --git https://github.com/Dicklesworthstone/meta_skill' "$update"
     assert_failure
 
-    run grep -F 'run_cmd "Update $tool" update_run_rust_in_target_context "$cargo_bin" install "$tool" --locked --force' "$update"
+    run grep -F 'run_cmd "Update $tool" update_run_cargo_registry_install "$tool" "$binary_name" "$cargo_bin"' "$update"
     assert_success
 
     run grep -F 'run_cmd "Update $tool" "$cargo_bin" install "$tool" --locked --force' "$update"
@@ -1458,8 +1469,13 @@ EOF
     run grep -F 'run_cmd "Supabase CLI" env "ACFS_PRIMARY_BIN_DIR=$supabase_primary_bin" bash -c "$(supabase_release_update_script)"' "$update"
     assert_failure
 
-    run grep -F 'run_cmd "AADC" update_run_cargo_git_source_install https://github.com/Dicklesworthstone/aadc.git aadc' "$update"
+    # AADC already uses its reviewed release adapter; the former unpinned
+    # Cargo route must not return while source-tool maintenance evolves.
+    run grep -F 'run_cmd "AADC" update_run_aadc_installer' "$update"
     assert_success
+
+    run grep -F 'run_cmd "AADC" update_run_cargo_git_source_install https://github.com/Dicklesworthstone/aadc.git aadc' "$update"
+    assert_failure
 
     run grep -F 'run_cmd "Rust Proxy" update_run_cargo_git_source_install https://github.com/Dicklesworthstone/rust_proxy.git rust_proxy' "$update"
     assert_success
@@ -14280,20 +14296,19 @@ EOF
         printf 'repo=%s\n' "$7"
         printf 'binary=%s\n' "$8"
         printf 'cargo=%s\n' "$9"
+        printf 'force=%s\n' "${13}"
     }
 
+    FORCE_MODE=true
     run update_run_cargo_git_source_install "https://example.test/tool.git" "tool-bin"
     assert_success
     assert_output --partial "cmd=$(update_system_binary_path bash)"
     assert_output --partial "mode=--noprofile --norc -c"
-    assert_output --partial "ACFS_UPDATE_TMPDIR"
-    assert_output --partial "/data/tmp"
-    assert_output --partial 'mktemp -d "$candidate/acfs_cargo_build.XXXXXX"'
-    assert_output --partial 'RCH_ENABLED=0 "$3" build --release'
     assert_output --partial "sentinel=_"
     assert_output --partial "repo=https://example.test/tool.git"
     assert_output --partial "binary=tool-bin"
     assert_output --partial "cargo=$HOME/.cargo/bin/cargo"
+    assert_output --partial "force=true"
 }
 
 @test "update cargo git source installer honors an active hold before any clone (#357)" {
@@ -14307,24 +14322,25 @@ EOF
     refute_output --partial "BUILD RAN"
 }
 
-# Fake git/cargo for the source-build script: ls-remote and rev-parse answer
-# with the given sha, clone makes the destination, cargo only announces itself.
+# Fake git/cargo for the source-build script. The revision file allows a test
+# to move upstream without changing the installed binary or its receipt.
 write_fake_source_build_tools() {
     local sha="$1"
-    FAKE_SRC_BIN="$BATS_TEST_TMPDIR/fakebin"
+    export FAKE_SRC_BIN="$BATS_TEST_TMPDIR/fakebin"
     mkdir -p "$FAKE_SRC_BIN" "$HOME/.cargo/bin" "$HOME/.cache/acfs/source-builds"
-    cat > "$FAKE_SRC_BIN/git" <<EOF
+    printf '%s\n' "$sha" > "$FAKE_SRC_BIN/revision"
+    cat > "$FAKE_SRC_BIN/git" <<'EOF'
 #!/usr/bin/env bash
-case "\$1" in
-    ls-remote) printf '%s\tHEAD\n' "$sha" ;;
-    clone) mkdir -p "\${@: -1}" ;;
-    rev-parse) printf '%s\n' "$sha" ;;
-    *) echo "unexpected git \$*" >&2; exit 1 ;;
+case "$1" in
+    ls-remote) printf '%s\tHEAD\n' "$(cat "$FAKE_SRC_BIN/revision")" ;;
+    clone) mkdir -p "${@: -1}" ;;
+    rev-parse) cat "$FAKE_SRC_BIN/revision" ;;
+    *) echo "unexpected git $*" >&2; exit 1 ;;
 esac
 EOF
     printf '#!/usr/bin/env bash\necho "CARGO INVOKED"\nexit 1\n' > "$FAKE_SRC_BIN/cargo"
     chmod +x "$FAKE_SRC_BIN/git" "$FAKE_SRC_BIN/cargo"
-    printf '#!/bin/sh\n' > "$HOME/.cargo/bin/tool-bin"
+    printf '#!/bin/sh\nprintf "source tool 1.0.0\\n"\n' > "$HOME/.cargo/bin/tool-bin"
     chmod +x "$HOME/.cargo/bin/tool-bin"
     update_run_in_target_context() { shift; PATH="$FAKE_SRC_BIN:$PATH" "$@"; }
     update_rust_binary_path() {
@@ -14333,17 +14349,22 @@ EOF
     }
 }
 
-@test "update cargo source maintenance installs into the selected Cargo home" {
-    write_fake_source_build_tools 1111111111111111111111111111111111111111
-    export CARGO_HOME="$HOME/custom cargo"
+write_successful_source_build_cargo() {
     cat > "$FAKE_SRC_BIN/cargo" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
 [[ "$1" == build && "$2" == --release && "$3" == --target-dir ]]
+echo "CARGO INVOKED"
 mkdir -p "$4/release"
 printf '#!/bin/sh\nprintf "source tool 2.0.0\\n"\n' > "$4/release/tool-bin"
 chmod +x "$4/release/tool-bin"
 EOF
+}
+
+@test "update cargo source maintenance installs into the selected Cargo home" {
+    write_fake_source_build_tools 1111111111111111111111111111111111111111
+    write_successful_source_build_cargo
+    export CARGO_HOME="$HOME/custom cargo"
 
     run update_run_cargo_git_source_install "https://example.test/tool.git" "tool-bin"
 
@@ -14352,30 +14373,48 @@ EOF
     run "$CARGO_HOME/bin/tool-bin" --version
     assert_success
     assert_output "source tool 2.0.0"
-    [[ "$(cat "$HOME/.cargo/bin/tool-bin")" == '#!/bin/sh' ]] || fail "default Cargo home was modified"
+    run "$HOME/.cargo/bin/tool-bin" --version
+    assert_success
+    assert_output "source tool 1.0.0"
 }
 
-@test "update cargo git source installer skips the rebuild when the stamp matches upstream HEAD" {
-    write_fake_source_build_tools abc123def4567890abc123def4567890abc12345
-    printf '%s\n' abc123def4567890abc123def4567890abc12345 > "$HOME/.cache/acfs/source-builds/tool-bin.commit"
+@test "update cargo git source installer does not trust a legacy bare commit stamp" {
+    write_fake_source_build_tools aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    printf '%s\n' aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa > "$HOME/.cache/acfs/source-builds/tool-bin.commit"
 
     run update_run_cargo_git_source_install "https://example.test/tool.git" "tool-bin"
 
-    assert_success
-    assert_output --partial "tool-bin already built from upstream abc123def456; skipping source rebuild"
-    refute_output --partial "CARGO INVOKED"
+    assert_failure
+    assert_output --partial "CARGO INVOKED"
 }
 
-@test "update cargo git source installer rebuilds when upstream moved or ACFS_SOURCE_REBUILD=1" {
+@test "update cargo git source receipt skips healthy unchanged builds but honors force and new revisions" {
     write_fake_source_build_tools 1111111111111111111111111111111111111111
-    printf '%s\n' 2222222222222222222222222222222222222222 > "$HOME/.cache/acfs/source-builds/tool-bin.commit"
+    write_successful_source_build_cargo
 
+    run update_run_cargo_git_source_install "https://example.test/tool.git" "tool-bin"
+    assert_success
+    assert_output --partial "CARGO INVOKED"
+
+    # A verified unchanged install skips even when another build would fail.
+    printf '#!/usr/bin/env bash\necho "CARGO INVOKED"\nexit 1\n' > "$FAKE_SRC_BIN/cargo"
+    run update_run_cargo_git_source_install "https://example.test/tool.git" "tool-bin"
+    assert_success
+    refute_output --partial "CARGO INVOKED"
+
+    FORCE_MODE=true
     run update_run_cargo_git_source_install "https://example.test/tool.git" "tool-bin"
     assert_failure
     assert_output --partial "CARGO INVOKED"
+    FORCE_MODE=false
 
-    printf '%s\n' 1111111111111111111111111111111111111111 > "$HOME/.cache/acfs/source-builds/tool-bin.commit"
     ACFS_SOURCE_REBUILD=1 run update_run_cargo_git_source_install "https://example.test/tool.git" "tool-bin"
+    assert_failure
+    assert_output --partial "CARGO INVOKED"
+
+    # The installed version remains 2.0.0, but upstream's commit has changed.
+    printf '%s\n' 2222222222222222222222222222222222222222 > "$FAKE_SRC_BIN/revision"
+    run update_run_cargo_git_source_install "https://example.test/tool.git" "tool-bin"
     assert_failure
     assert_output --partial "CARGO INVOKED"
 }

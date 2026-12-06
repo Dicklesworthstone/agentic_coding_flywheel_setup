@@ -652,7 +652,8 @@ printf 'COUNTS=%s,%s,%s\n' "$SUCCESS_COUNT" "$SKIP_COUNT" "$FAIL_COUNT"
         self.assert_target_events(self.events())
         self.assertEqual(len(self.events()), 1)
         self.assertEqual(self.events()[0][4:7], ["<unset>"] * 3)
-        self.assertEqual(self.events()[0][-1], "install ast-grep --locked --force")
+        self.assertEqual(self.events()[0][-1],
+                         f"install ast-grep --locked --target-dir {self.home}/.cache/acfs/cargo-targets/ast-grep")
         self.assertTrue((self.cargo_home / "cargo-install").is_file())
         self.assertFalse((foreign_cargo / "cargo-install").exists())
 
@@ -1669,7 +1670,8 @@ update_atuin
         self.assert_target_events(self.events())
         self.assertIn("COUNTS=4,0,0", output)
         self.assertEqual([e[-1] for e in self.events() if e[0] == "cargo"],
-                         [f"install {name} --locked --force" for name in ("ast-grep", "lsd", "du-dust", "tealdeer")])
+                         [f"install {name} --locked --target-dir {self.home}/.cache/acfs/cargo-targets/{name}"
+                          for name in ("ast-grep", "lsd", "du-dust", "tealdeer")])
         self.assertEqual([e[0] for e in self.events() if e[0] != "cargo"],
                          [name for name in ("ast-grep", "lsd", "dust", "tldr") for _ in range(2)])
         for event in self.events():
@@ -2834,7 +2836,8 @@ printf 'HELD=%s:%s\n' "$HELD_COUNT" "${UPDATE_HELD_TOOLS[*]}"
             self.write_native_tool(tool)
         output = self.run_update(command="update_cargo_tools")
         self.assertEqual([event[-1] for event in self.events() if event[0] == "cargo"],
-                         ["install lsd --locked --force", "install tealdeer --locked --force"])
+                         [f"install {name} --locked --target-dir {self.home}/.cache/acfs/cargo-targets/{name}"
+                          for name in ("lsd", "tealdeer")])
         self.assertFalse(any(event[0] in ("ast-grep", "dust") for event in self.events()))
         self.assertIn("COUNTS=2,2,0", output)
 

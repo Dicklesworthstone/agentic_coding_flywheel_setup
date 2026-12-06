@@ -6,6 +6,8 @@ service operations: they prove installation/reconciliation decisions, not
 cryptographic authenticity. Signed-manifest verification is tested separately.
 RCH tests use real version probes and installer checksum verification with
 inert local payloads, release transport, and an installer that records drains.
+Cargo tests keep the real target runner, deadlines and filesystem operations;
+inert Git/Cargo executables model upstream revisions and native install tracking.
 No package manager, external network, real tool installation or service runs.
 """
 from contextlib import contextmanager
@@ -3113,6 +3115,559 @@ update_rollback_state_record_failure rch "$TEST_PIN" "$TEST_RELEASE_TAG"
         self.assertIn("COUNTS=0,0,1,0", result.stdout)
         self.assertEqual(self.events().count("install"), 1)
         self.assertIn("Failed: RCH (exit code: 17)", (self.base / "update.log").read_text())
+
+
+CARGO_FIXTURE = r"""
+import json
+import os
+from pathlib import Path
+import sys
+import time
+
+root = Path(FIXTURE_ROOT)
+args = sys.argv[1:]
+command = Path(sys.argv[0]).name
+
+def safe(value):
+    path = Path(value)
+    if not path.is_absolute() or not path.resolve().is_relative_to(root.resolve()):
+        raise RuntimeError("fixture refused path outside its retained directory: " + str(path))
+    return path
+
+def events():
+    path = root / "cargo-events.jsonl"
+    return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+
+def event(kind, **values):
+    values.update(kind=kind, uid=os.geteuid(), home=os.environ.get("HOME"),
+                  cwd=os.getcwd(), args=args, cargo_home=os.environ.get("CARGO_HOME"),
+                  cargo_install_root=os.environ.get("CARGO_INSTALL_ROOT"),
+                  cargo_target_dir=os.environ.get("CARGO_TARGET_DIR"),
+                  rch_enabled=os.environ.get("RCH_ENABLED"))
+    with (root / "cargo-events.jsonl").open("a") as stream:
+        stream.write(json.dumps(values) + "\n")
+
+def payload(path, name, version, token, *, status=0):
+    path = safe(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    program = '''#!/usr/bin/python3
+import json, os, sys, time
+from pathlib import Path
+root = Path(%r)
+token = %r
+with (root / "cargo-events.jsonl").open("a") as stream:
+    stream.write(json.dumps({"kind": "probe", "uid": os.geteuid(),
+        "home": os.environ.get("HOME"), "cwd": os.getcwd(),
+        "path": sys.argv[0], "args": sys.argv[1:], "token": token}) + "\\n")
+if sys.argv[1:] != ["--version"]:
+    sys.exit(90)
+if (root / ("hang-" + token)).exists():
+    time.sleep(15)
+if (root / ("detach-" + token)).exists():
+    pid = os.fork()
+    if pid == 0:
+        os.setsid()
+        deadline = time.monotonic() + 5
+        while not (root / "release-detached").exists() and time.monotonic() < deadline:
+            time.sleep(0.02)
+        (root / ("detached-finished-" + str(os.getpid()))).write_text("finished")
+        os._exit(0)
+    with (root / "detached-pids").open("a") as stream:
+        stream.write(str(pid) + "\\n")
+if (root / ("unhealthy-" + token)).exists():
+    sys.exit(17)
+if (root / ("empty-" + token)).exists():
+    sys.exit(0)
+if (root / ("mutate-" + token)).exists():
+    binary = Path(sys.argv[0])
+    if not binary.resolve().is_relative_to(root.resolve()):
+        sys.exit(91)
+    with binary.open("a") as stream:
+        stream.write("\\n# changed during version probe\\n")
+if %r:
+    sys.exit(%r)
+print(%r)
+''' % (str(root), token, status, status, name + " " + version)
+    path.write_text(program)
+    path.chmod(0o755)
+
+if command == "rm":
+    for value in args:
+        if not value.startswith("-"):
+            safe(value)
+    event("retained-cleanup")
+elif command == "git":
+    if args and args[0] == "-C":
+        os.chdir(safe(args[1]))
+        args = args[2:]
+    if args and args[0] == "ls-remote":
+        event("ls-remote")
+        if (root / "fail-remote").exists():
+            sys.exit(18)
+        print((root / "remote-revision").read_text().strip() + "\tHEAD")
+    elif args and args[0] == "clone":
+        destination = safe(args[-1])
+        repo = args[-2]
+        if repo not in ("https://fixture.invalid/rust_proxy.git",
+                        "https://fixture.invalid/mirror/rust_proxy.git",
+                        "https://fixture.invalid/caut.git",
+                        "https://github.com/Dicklesworthstone/rust_proxy.git",
+                        "https://github.com/Dicklesworthstone/coding_agent_usage_tracker.git"):
+            raise RuntimeError("unexpected repository: " + repo)
+        destination.mkdir(parents=True)
+        name = "caut" if "caut" in repo or "coding_agent_usage_tracker" in repo else "rust_proxy"
+        revision_file = root / "clone-revision"
+        if not revision_file.exists():
+            revision_file = root / "remote-revision"
+        metadata = {"repo": repo, "name": name,
+                    "revision": revision_file.read_text().strip()}
+        (destination / "fixture-source.json").write_text(json.dumps(metadata))
+        (destination / "rust-toolchain.toml").write_text('[toolchain]\nchannel = "nightly-fixture"\n')
+        event("clone", destination=str(destination), **metadata)
+    elif args == ["rev-parse", "HEAD"]:
+        print(json.loads((Path.cwd() / "fixture-source.json").read_text())["revision"])
+    else:
+        raise RuntimeError("unexpected Git operation: " + repr(args))
+elif command == "cargo" and args and args[0] == "install":
+    crate = args[1]
+    name = {"du-dust": "dust", "tealdeer": "tldr"}.get(crate, crate)
+    install = safe(os.environ.get("CARGO_INSTALL_ROOT") or os.environ.get("CARGO_HOME")
+                   or str(Path(os.environ["HOME"]) / ".cargo"))
+    target = safe(args[args.index("--target-dir") + 1] if "--target-dir" in args
+                  else os.environ.get("CARGO_TARGET_DIR") or str(Path.cwd() / "target"))
+    event("install", crate=crate, install=str(install), target=str(target))
+    metadata = install / "fixture-installed.json"
+    versions = json.loads(metadata.read_text()) if metadata.exists() else {}
+    latest = (root / "registry-version").read_text().strip()
+    # Model Cargo's documented native freshness contract, not updater logic:
+    # identical tracked package + binaries does no compilation without --force.
+    if "--force" in args or versions.get(crate) != latest or not (install / "bin" / name).exists():
+        token = "registry-" + str(sum(item["kind"] == "compile" for item in events()) + 1)
+        event("compile", crate=crate, install=str(install), target=str(target), token=token)
+        target.mkdir(parents=True, exist_ok=True)
+        (target / "fixture-artifact").write_text(latest)
+        payload(install / "bin" / name, name, latest, token)
+        versions[crate] = latest
+        metadata.write_text(json.dumps(versions))
+elif command == "cargo" and args and args[0] == "build":
+    checkout = safe(Path.cwd())
+    metadata = json.loads((checkout / "fixture-source.json").read_text())
+    if not (checkout / "rust-toolchain.toml").is_file():
+        raise RuntimeError("source build lost its repository toolchain context")
+    target = safe(args[args.index("--target-dir") + 1] if "--target-dir" in args
+                  else os.environ.get("CARGO_TARGET_DIR") or str(checkout / "target"))
+    target.mkdir(parents=True, exist_ok=True)
+    marker = target / "fixture-artifact"
+    token = "source-" + str(sum(item["kind"] == "build" for item in events()) + 1)
+    event("build", target=str(target), warm=marker.exists(), token=token, **metadata)
+    marker.write_text(metadata["revision"])
+    if (root / "hang-build").exists():
+        time.sleep(5)
+    if (root / "fail-build").exists():
+        sys.exit(23)
+    payload(target / "release" / metadata["name"], metadata["name"], "0.1.0", token,
+            status=19 if (root / "bad-candidate").exists() else 0)
+    if (root / "candidate-mode").exists():
+        (target / "release" / metadata["name"]).chmod(int((root / "candidate-mode").read_text(), 8))
+else:
+    raise RuntimeError("unexpected fixture command: " + repr([command, *args]))
+"""
+
+
+class CargoUpdaterTests(IdempotencyFixture):
+    """Issue #531: unchanged packages stay idle and failed builds keep their cache."""
+
+    def setUp(self):
+        super().setUp()
+        self.artifacts.chmod(0o755)
+        self.base.chmod(0o755)
+        self.work = self.base / "invoking directory"
+        self.work.mkdir()
+        self.cargo_home = self.home / ".cargo"
+        self.bin = self.cargo_home / "bin"
+        self.bin.mkdir(parents=True)
+        local_bin = self.home / ".local/bin"
+        local_bin.mkdir(parents=True)
+        self.program = "#!/usr/bin/python3\nFIXTURE_ROOT = " + repr(str(self.base)) + "\n" + CARGO_FIXTURE
+        for path in (self.bin / "cargo", local_bin / "git", local_bin / "rm"):
+            self.write_executable(path, self.program)
+        (self.base / "remote-revision").write_text("a" * 40 + "\n")
+        (self.base / "registry-version").write_text("1.0.0\n")
+        self.seed_binary(self.bin / "ast-grep", "1.0.0", "seed-registry")
+        self.seed_binary(self.bin / "rust_proxy", "0.1.0", "seed-source")
+        (self.cargo_home / "fixture-installed.json").write_text(json.dumps({"ast-grep": "1.0.0"}))
+        self.write_selection(["tools.ast_grep", "utils.rust_proxy"])
+        self.invocation = 0
+
+    def write_executable(self, path, text):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+        path.chmod(0o755)
+
+    def seed_binary(self, path, version, token):
+        # Use the same inert payload format as the Cargo boundary without
+        # invoking a tool or changing the production updater.
+        program = "#!/usr/bin/python3\nimport json, os, sys\nfrom pathlib import Path\n"
+        program += "root = Path(" + repr(str(self.base)) + ")\n"
+        program += "token = " + repr(token) + "\n"
+        program += '''with (root / "cargo-events.jsonl").open("a") as stream:
+    stream.write(json.dumps({"kind": "probe", "uid": os.geteuid(),
+        "home": os.environ.get("HOME"), "cwd": os.getcwd(), "path": sys.argv[0],
+        "args": sys.argv[1:], "token": token}) + "\\n")
+if sys.argv[1:] != ["--version"]:
+    sys.exit(90)
+if (root / ("unhealthy-" + token)).exists():
+    sys.exit(17)
+'''
+        program += "print(" + repr(path.name + " " + version) + ")\n"
+        self.write_executable(path, program)
+
+    def write_selection(self, modules, *, user=None):
+        directory = self.home / ".acfs"
+        directory.mkdir(exist_ok=True)
+        (directory / "state.json").write_text(json.dumps({
+            "target_home": str(self.home), "target_user": user or self.env["TEST_USER"],
+            "module_selection": {"schema_version": 1, "selected_modules": modules},
+        }))
+
+    def shell(self, body, *, code=0, **env):
+        self.invocation += 1
+        setup = r'''
+UPDATE_RUNTIME=true UPDATE_STACK=true
+FORCE_MODE="${TEST_FORCE:-false}" DRY_RUN="${TEST_DRY_RUN:-false}"
+# Leave room for normal clone/build/verification around a one-second health
+# deadline. A deliberately hung version command sleeps fifteen seconds, so
+# the eight-second assertions distinguish that probe from the build budget.
+UPDATE_CMD_TIMEOUT="${TEST_TIMEOUT:-12}" UPDATE_SMOKE_TIMEOUT=1
+ACFS_HOLDS_FILE="$TEST_HOME/.acfs/holds.yaml"
+update_require_security() { return 0; }
+# Captured logs and temporary source trees are retained for diagnosis.
+rm() { :; }
+'''
+        result = subprocess.run(
+            ["/bin/bash", "--noprofile", "--norc", "-c", COMMON + setup + body +
+             "\nprintf 'COUNTS=%s,%s,%s\\n' \"$SUCCESS_COUNT\" \"$SKIP_COUNT\" \"$FAIL_COUNT\"\n"],
+            env=self.env | env, cwd=self.work, text=True, capture_output=True, timeout=30,
+        )
+        (self.base / f"invocation-{self.invocation}.stdout").write_text(result.stdout)
+        (self.base / f"invocation-{self.invocation}.stderr").write_text(result.stderr)
+        if code is not None:
+            self.assertEqual(result.returncode, code, result.stdout + result.stderr + "\nArtifacts: " + str(self.base))
+        return result
+
+    def source_update(self, *, repo="https://fixture.invalid/rust_proxy.git", binary="rust_proxy",
+                      before="", stack=False, **env):
+        command = "update_stack" if stack else shlex.join(
+            ["run_cmd", "Cargo source fixture", "update_run_cargo_git_source_install", repo, binary])
+        return self.shell(before + "\n" + command, **env)
+
+    def events(self, kind=None):
+        path = self.base / "cargo-events.jsonl"
+        values = [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+        return [value for value in values if kind is None or value["kind"] == kind]
+
+    def assert_success(self, result):
+        self.assertRegex(result.stdout, r"COUNTS=\d+,\d+,0", result.stdout + result.stderr)
+
+    def test_registry_native_freshness_skips_compilation_and_new_version_builds_once(self):
+        self.assert_success(self.shell("update_cargo_tools"))
+        self.assert_success(self.shell("update_cargo_tools"))
+        self.assertEqual(self.events("compile"), [])
+        self.assertEqual(len(self.events("install")), 2)
+        self.assertTrue(all("--force" not in item["args"] and "--locked" in item["args"]
+                            for item in self.events("install")))
+        (self.base / "registry-version").write_text("1.1.0\n")
+        self.assert_success(self.shell("update_cargo_tools"))
+        self.assert_success(self.shell("update_cargo_tools"))
+        self.assertEqual(len(self.events("compile")), 1)
+        self.assertEqual(Path(self.events("compile")[0]["target"]),
+                         self.home / ".cache/acfs/cargo-targets/ast-grep")
+
+    def test_registry_explicit_force_repairs_an_unchanged_broken_install(self):
+        (self.base / "unhealthy-seed-registry").write_text("broken fixture\n")
+        self.assert_success(self.shell("update_cargo_tools", TEST_FORCE="true"))
+        self.assertEqual(len(self.events("compile")), 1)
+        self.assertIn("--force", self.events("install")[0]["args"])
+        self.assert_success(self.shell("update_cargo_tools"))
+        self.assertEqual(len(self.events("compile")), 1)
+
+    def test_source_same_revision_skips_clone_and_build_after_verified_install(self):
+        self.assert_success(self.source_update())
+        installed = self.bin / "rust_proxy"
+        previous = (installed.read_bytes(), installed.stat().st_mtime_ns)
+        self.assert_success(self.source_update())
+        self.assert_success(self.source_update())
+        self.assertEqual(len(self.events("clone")), 1)
+        self.assertEqual(len(self.events("build")), 1)
+        self.assertEqual((installed.read_bytes(), installed.stat().st_mtime_ns), previous)
+        build = self.events("build")[0]
+        self.assertEqual(build["rch_enabled"], "0")
+        self.assertEqual(Path(build["target"]), self.home / ".cache/acfs/cargo-targets/rust_proxy")
+        self.assertFalse(Path(build["target"]).is_relative_to(Path(build["cwd"])))
+
+    def test_source_new_revision_with_identical_semver_builds_once_then_skips(self):
+        self.assert_success(self.source_update())
+        previous = (self.bin / "rust_proxy").read_bytes()
+        (self.base / "remote-revision").write_text("b" * 40 + "\n")
+        self.assert_success(self.source_update())
+        self.assert_success(self.source_update())
+        self.assertEqual(len(self.events("build")), 2)
+        self.assertEqual(self.events("build")[-1]["revision"], "b" * 40)
+        self.assertNotEqual((self.bin / "rust_proxy").read_bytes(), previous)
+
+    def test_source_records_actual_clone_revision_when_remote_advances_during_update(self):
+        (self.base / "clone-revision").write_text("b" * 40 + "\n")
+        self.assert_success(self.source_update())
+        self.assertEqual(self.events("build")[0]["revision"], "b" * 40)
+        (self.base / "remote-revision").write_text("b" * 40 + "\n")
+        self.assert_success(self.source_update())
+        self.assertEqual(len(self.events("build")), 1)
+
+    def test_restrictive_build_umask_still_installs_executable_mode_and_then_skips(self):
+        (self.base / "candidate-mode").write_text("0700\n")
+        self.assert_success(self.source_update(before="umask 077"))
+        self.assertEqual(stat.S_IMODE((self.bin / "rust_proxy").stat().st_mode), 0o755)
+        target = Path(self.events("build")[0]["target"])
+        self.assertEqual(stat.S_IMODE((target / "release/rust_proxy").stat().st_mode), 0o700)
+        self.assert_success(self.source_update(before="umask 077"))
+        self.assertEqual(len(self.events("build")), 1)
+
+    def test_unsafe_managed_cache_is_rejected_without_build_or_permission_changes(self):
+        target = self.home / ".cache/acfs/cargo-targets/rust_proxy"
+        target.parent.mkdir(parents=True)
+        outside = self.base / "outside-managed-cache"
+        outside.mkdir()
+        sentinel = outside / "operator-file"
+        sentinel.write_text("preserve operator data\n")
+        unchanged = (outside.stat().st_mode, outside.stat().st_uid, sentinel.read_bytes())
+        target.symlink_to(outside, target_is_directory=True)
+        result = self.source_update()
+        self.assertIn("COUNTS=0,0,1", result.stdout)
+        self.assertTrue(target.is_symlink())
+        self.assertEqual(os.readlink(target), str(outside))
+        self.assertEqual((outside.stat().st_mode, outside.stat().st_uid, sentinel.read_bytes()), unchanged)
+        target.rename(target.with_name("retained-rejected-symlink"))
+        target.mkdir(mode=0o775)
+        target.chmod(0o775)
+        previous_mode = target.stat().st_mode
+        result = self.source_update()
+        self.assertIn("COUNTS=0,0,1", result.stdout)
+        self.assertEqual(target.stat().st_mode, previous_mode)
+        self.assertEqual(self.events("clone"), [])
+        self.assertEqual(self.events("build"), [])
+
+    def test_source_receipt_binds_repository_and_cargo_destination(self):
+        self.assert_success(self.source_update())
+        self.assert_success(self.source_update(repo="https://fixture.invalid/mirror/rust_proxy.git"))
+        self.assertEqual(len(self.events("build")), 2)
+        custom = self.work / "other Cargo home"
+        self.write_executable(custom / "bin/cargo", self.program)
+        self.seed_binary(custom / "bin/rust_proxy", "0.1.0", "custom-source")
+        self.assert_success(self.source_update(repo="https://fixture.invalid/mirror/rust_proxy.git",
+                                               CARGO_HOME=str(custom)))
+        self.assert_success(self.source_update(repo="https://fixture.invalid/mirror/rust_proxy.git",
+                                               CARGO_HOME=str(custom)))
+        self.assertEqual(len(self.events("build")), 3)
+        self.assertEqual(self.events("build")[-1]["cargo_home"], str(custom))
+
+    def test_legacy_commit_stamp_does_not_prove_installed_binary_identity(self):
+        stamp = self.home / ".cache/acfs/source-builds/rust_proxy.commit"
+        stamp.parent.mkdir(parents=True)
+        stamp.write_text("a" * 40 + "\n")
+        self.assert_success(self.source_update())
+        self.assertEqual(len(self.events("build")), 1)
+
+    def test_both_source_force_controls_rebuild_an_unchanged_revision(self):
+        self.assert_success(self.source_update())
+        self.assert_success(self.source_update(TEST_FORCE="true"))
+        self.assert_success(self.source_update(ACFS_SOURCE_REBUILD="1"))
+        self.assertEqual(len(self.events("build")), 3)
+
+    def test_source_drift_is_repaired_before_untrusted_binary_can_authorize_skip(self):
+        self.assert_success(self.source_update())
+        self.seed_binary(self.bin / "rust_proxy", "0.1.0", "drifted-source")
+        self.assert_success(self.source_update())
+        self.assertEqual(len(self.events("build")), 2)
+        self.assertFalse(any(item["token"] == "drifted-source" for item in self.events("probe")))
+
+    def test_source_health_failure_or_empty_output_rebuilds_matching_bytes(self):
+        self.assert_success(self.source_update())
+        for kind in ("unhealthy", "empty"):
+            with self.subTest(kind=kind):
+                token = self.events("build")[-1]["token"]
+                (self.base / (kind + "-" + token)).write_text("unhealthy fixture\n")
+                count = len(self.events("build"))
+                self.assert_success(self.source_update())
+                self.assertEqual(len(self.events("build")), count + 1)
+
+    def test_source_health_probe_deadline_does_not_stall_repair(self):
+        self.assert_success(self.source_update())
+        token = self.events("build")[-1]["token"]
+        (self.base / ("hang-" + token)).write_text("blocked probe\n")
+        started = time.monotonic()
+        self.assert_success(self.source_update())
+        self.assertLess(time.monotonic() - started, 8)
+        self.assertEqual(len(self.events("build")), 2)
+
+    def test_full_stack_bounds_hanging_existing_version_before_source_repair(self):
+        self.assert_success(self.source_update(stack=True))
+        token = self.events("build")[-1]["token"]
+        (self.base / ("hang-" + token)).write_text("blocked old version command\n")
+        started = time.monotonic()
+        self.assert_success(self.source_update(stack=True))
+        self.assertLess(time.monotonic() - started, 8)
+        self.assertEqual(len(self.events("build")), 2)
+        self.assertIn("Version before [rust_proxy]: unknown", (self.base / "update.log").read_text())
+
+    def test_detached_version_stdout_writer_cannot_stall_healthy_stack_noop(self):
+        self.assert_success(self.source_update(stack=True))
+        installed = self.bin / "rust_proxy"
+        previous = (installed.read_bytes(), installed.stat().st_mtime_ns)
+        token = self.events("build")[-1]["token"]
+        (self.base / ("detach-" + token)).write_text("hold inherited output descriptors\n")
+        try:
+            started = time.monotonic()
+            self.assert_success(self.source_update(stack=True))
+            self.assertLess(time.monotonic() - started, 3)
+            self.assertEqual(len(self.events("build")), 1)
+            self.assertEqual((installed.read_bytes(), installed.stat().st_mtime_ns), previous)
+            self.assertGreaterEqual(len((self.base / "detached-pids").read_text().splitlines()), 3)
+        finally:
+            # Release only these fixture children through their own retained
+            # control file; do not signal an unverified or possibly reused PID.
+            (self.base / "release-detached").write_text("release fixture children\n")
+            pids_file = self.base / "detached-pids"
+            pids = pids_file.read_text().splitlines() if pids_file.exists() else []
+            deadline = time.monotonic() + 1
+            while time.monotonic() < deadline and any(
+                    not (self.base / ("detached-finished-" + pid)).exists() for pid in pids):
+                time.sleep(0.02)
+
+    def test_mutating_version_probe_cannot_create_or_reuse_source_receipt(self):
+        (self.base / "mutate-source-1").write_text("mutate freshly installed bytes\n")
+        result = self.source_update()
+        self.assertIn("COUNTS=0,0,1", result.stdout)
+        self.assert_success(self.source_update())
+        self.assertEqual(len(self.events("build")), 2)
+        (self.base / "mutate-source-2").write_text("mutate previously verified bytes\n")
+        self.assert_success(self.source_update())
+        self.assert_success(self.source_update())
+        self.assertEqual(len(self.events("build")), 3)
+
+    def test_failed_source_build_preserves_cache_and_old_binary_for_next_attempt(self):
+        previous = (self.bin / "rust_proxy").read_bytes()
+        failure = self.base / "fail-build"
+        failure.write_text("failed build\n")
+        result = self.source_update()
+        self.assertIn("COUNTS=0,0,1", result.stdout)
+        self.assertEqual((self.bin / "rust_proxy").read_bytes(), previous)
+        target = Path(self.events("build")[0]["target"])
+        self.assertTrue((target / "fixture-artifact").is_file())
+        failure.rename(self.base / "resolved-build-failure")
+        self.assert_success(self.source_update())
+        self.assertTrue(self.events("build")[-1]["warm"])
+        self.assert_success(self.source_update())
+        self.assertEqual(len(self.events("build")), 2)
+
+    def test_source_timeout_preserves_cache_and_does_not_claim_currency_in_stack(self):
+        previous = (self.bin / "rust_proxy").read_bytes()
+        failure = self.base / "hang-build"
+        failure.write_text("blocked build\n")
+        result = self.source_update(stack=True, TEST_TIMEOUT="0.4")
+        self.assertRegex(result.stdout, r"COUNTS=\d+,\d+,1")
+        self.assertEqual((self.bin / "rust_proxy").read_bytes(), previous)
+        log = (self.base / "update.log").read_text()
+        self.assertIn("exit code: 124", log)
+        self.assertNotIn("Rust Proxy already up to date", log)
+        target = Path(self.events("build")[0]["target"])
+        self.assertTrue((target / "fixture-artifact").is_file())
+        failure.rename(self.base / "resolved-build-timeout")
+        self.assert_success(self.source_update())
+        self.assertTrue(self.events("build")[-1]["warm"])
+
+    def test_unhealthy_source_candidate_cannot_create_a_reusable_receipt(self):
+        failure = self.base / "bad-candidate"
+        failure.write_text("broken build output\n")
+        result = self.source_update()
+        self.assertIn("COUNTS=0,0,1", result.stdout)
+        result = self.source_update()
+        self.assertIn("COUNTS=0,0,1", result.stdout)
+        self.assertEqual(len(self.events("build")), 2)
+        failure.rename(self.base / "resolved-candidate-failure")
+        self.assert_success(self.source_update())
+        self.assert_success(self.source_update())
+        self.assertEqual(len(self.events("build")), 3)
+
+    def test_same_account_relative_cargo_home_and_cache_are_anchored_before_home_handoff(self):
+        custom = self.work / "custom cargo"
+        self.write_executable(custom / "bin/cargo", self.program)
+        self.seed_binary(custom / "bin/rust_proxy", "0.1.0", "custom-source")
+        env = {"CARGO_HOME": "custom cargo", "CARGO_TARGET_DIR": "custom target"}
+        self.assert_success(self.source_update(**env))
+        self.assert_success(self.source_update(**env))
+        build = self.events("build")[0]
+        self.assertEqual(build["cargo_home"], str(custom))
+        self.assertEqual(Path(build["target"]), self.work / "custom target")
+        self.assertEqual(len(self.events("build")), 1)
+        self.assertFalse((self.home / "custom cargo").exists())
+        self.assertFalse((self.home / "custom target").exists())
+
+    def test_registry_preserves_explicit_install_root_and_persistent_cache(self):
+        previous = (self.bin / "ast-grep").read_bytes()
+        env = {"CARGO_INSTALL_ROOT": "registry installs", "CARGO_TARGET_DIR": "registry cache"}
+        self.assert_success(self.shell("update_cargo_tools", **env))
+        self.assert_success(self.shell("update_cargo_tools", **env))
+        self.assertEqual(len(self.events("compile")), 1)
+        install = self.events("install")[-1]
+        self.assertEqual(Path(install["install"]), self.work / "registry installs")
+        self.assertEqual(Path(install["target"]), self.work / "registry cache")
+        self.assertEqual((self.bin / "ast-grep").read_bytes(), previous)
+
+    def test_cross_account_updates_ignore_callers_cargo_roots_and_cache(self):
+        if os.geteuid() != 0 or not any(Path(path).is_file() for path in ("/usr/sbin/runuser", "/usr/bin/runuser")):
+            self.skipTest("requires root and runuser for the real account boundary")
+        try:
+            target = pwd.getpwnam("nobody")
+        except KeyError:
+            self.skipTest("requires an existing nobody account")
+        self.write_selection(["tools.ast_grep", "utils.rust_proxy"], user=target.pw_name)
+        for path in [self.base, *self.base.rglob("*")]:
+            os.chown(path, target.pw_uid, target.pw_gid)
+        caller = self.base / "caller-private"
+        caller.mkdir(mode=0o700)
+        env = {"TEST_USER": target.pw_name, "CARGO_HOME": str(caller / "cargo"),
+               "CARGO_INSTALL_ROOT": str(caller / "install"),
+               "CARGO_TARGET_DIR": str(caller / "target"), "XDG_CACHE_HOME": str(caller / "cache")}
+        result = self.shell("update_cargo_tools\nrun_cmd 'Cargo source fixture' "
+                            "update_run_cargo_git_source_install https://fixture.invalid/rust_proxy.git rust_proxy",
+                            **env)
+        self.assert_success(result)
+        operations = self.events("install") + self.events("build")
+        self.assertEqual(len(operations), 2)
+        for operation in operations:
+            self.assertEqual(operation["uid"], target.pw_uid)
+            self.assertEqual(operation["home"], str(self.home))
+            self.assertIsNone(operation["cargo_home"])
+            self.assertIsNone(operation["cargo_install_root"])
+            self.assertTrue(Path(operation["target"]).is_relative_to(self.home))
+        self.assertEqual(list(caller.iterdir()), [])
+
+    def test_holds_and_preview_do_not_build_or_replace_cargo_tools(self):
+        previous = (self.bin / "rust_proxy").read_bytes()
+        holds = self.home / ".acfs/holds.yaml"
+        holds.write_text("holds:\n" + "".join(
+            f'  {name}:\n    held_version: "current"\n    owner: "operator"\n'
+            '    reason: "retain fixture"\n    expiry: "2999-12-31"\n'
+            for name in ("ast-grep", "rust_proxy")))
+        self.assert_success(self.shell("update_cargo_tools", TEST_FORCE="true"))
+        self.assert_success(self.source_update(TEST_FORCE="true"))
+        holds.rename(self.home / ".acfs/resolved-holds.yaml")
+        self.assert_success(self.shell("update_cargo_tools", TEST_DRY_RUN="true"))
+        self.assert_success(self.source_update(TEST_DRY_RUN="true"))
+        self.assertEqual(self.events("install"), [])
+        self.assertEqual(self.events("clone"), [])
+        self.assertEqual(self.events("build"), [])
+        self.assertEqual((self.bin / "rust_proxy").read_bytes(), previous)
 
 
 if __name__ == "__main__":

@@ -1190,7 +1190,7 @@ main() {
             # acfs-update will already be the target account after this exec.
             # Apply its account-boundary policy here too, before caller-owned
             # stores can be mistaken for deliberate same-account overrides.
-            unset CARGO_HOME RUSTUP_HOME RUSTUP_TOOLCHAIN \
+            unset CARGO_HOME CARGO_TARGET_DIR CARGO_INSTALL_ROOT RUSTUP_HOME RUSTUP_TOOLCHAIN \
                 NVM_DIR NVM_BIN NVM_INC NVM_CD_FLAGS \
                 NVM_NODEJS_ORG_MIRROR NVM_IOJS_ORG_MIRROR NVM_AUTH_HEADER \
                 XDG_CACHE_HOME XDG_STATE_HOME XDG_RUNTIME_DIR \

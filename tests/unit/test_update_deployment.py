@@ -1374,6 +1374,11 @@ update_run_fsfs_installer() { update_run_verified_installer fsfs "$@"; }
 update_run_asb_installer() { update_run_verified_installer asb; }
 update_run_pcr_installer_and_verify() { update_run_verified_installer pcr; }
 update_run_cargo_git_source_install() { fixture_record "cargo-install:$*"; }
+# Selection tests observe package dispatch and repair intent. Native Cargo
+# arguments and freshness run through the real helper in test_update_idempotency.
+update_run_cargo_registry_install() {
+    fixture_record "cargo-registry:$1:$2:$3:force=$FORCE_MODE"
+}
 run_cmd_claude_update() { run_cmd "Claude Code" update_run_verified_installer claude; }
 update_run_bounded_in_target_context() { fixture_record "native:$*"; }
 update_run_in_target_context() { fixture_record "target:$*"; }
@@ -2194,7 +2199,7 @@ printf 'COUNTS:%s:%s\n' "$SUCCESS_COUNT" "$FAIL_COUNT"
                 self.events_file.write_text("")
                 self.shell("update_cargo_tools\n", TEST_FORCE="true", TEST_PRESENT="cargo")
                 self.assertEqual(self.events(), [
-                    f"rust:{self.bin}/cargo install {package} --locked --force"
+                    f"cargo-registry:{package}:{package}:{self.bin}/cargo:force=true"
                     for package in packages
                 ])
 
@@ -2207,8 +2212,8 @@ printf 'COUNTS:%s:%s\n' "$SUCCESS_COUNT" "$FAIL_COUNT"
     def test_legacy_cargo_update_keeps_maintenance_of_present_extras(self):
         self.shell("update_cargo_tools\n", TEST_PRESENT="cargo,lsd,dust,tldr")
         self.assertEqual(self.events(), [
-            f"rust:{self.bin}/cargo install {package} --locked --force"
-            for package in ("lsd", "du-dust", "tealdeer")
+            f"cargo-registry:{package}:{binary}:{self.bin}/cargo:force=false"
+            for package, binary in (("lsd", "lsd"), ("du-dust", "dust"), ("tealdeer", "tldr"))
         ])
 
     def test_unrelated_sg_does_not_trigger_ast_grep_install_without_force(self):

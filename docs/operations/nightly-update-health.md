@@ -180,6 +180,43 @@ requires repair`. The client snapshot does not cover the daemon or worker;
 ACFS does not replace those binaries or claim complete recovery from a client
 rollback. Inspect the named failing binary before retrying the verified installer.
 
+## Unchanged Cargo packages and source utilities
+
+Ordinary maintenance lets Cargo decide whether registry packages (`ast-grep`,
+`lsd`, `du-dust`, and `tealdeer`) need an update. It keeps `--locked` and no
+longer supplies `--force` on every run. A newer release still installs; an
+unchanged release can use Cargo's installed-package record without compiling
+again. An explicit `acfs update --force` retains forced reinstallation, subject
+to the saved module selection and per-tool holds.
+
+Source utilities (`rust_proxy` and `caut`) skip rebuilding only when the current
+upstream commit matches a previous successful build from the same repository,
+the installed path and binary bytes still match that build, and a bounded
+`--version` probe succeeds. Equal version strings alone do not prove that the
+source is unchanged. A changed commit, missing or damaged binary, failed
+health probe, `--force`, or `ACFS_SOURCE_REBUILD=1` takes the build path. Legacy
+bare commit stamps are insufficient evidence, so the first run after this
+change may rebuild once. New receipts use the commit actually checked out,
+and are written only after the installed bytes and health verify successfully.
+
+Required builds retain artifacts in a per-tool directory under
+`~/.cache/acfs/cargo-targets/`, including after a build fails or times out. Source
+checkouts remain temporary; compilation runs from the checkout so its
+`rust-toolchain.toml` continues to select the intended toolchain. A failed
+build remains a failed update even when the installed version string is
+unchanged.
+
+These retained artifacts use disk space between updates. An explicit
+`CARGO_TARGET_DIR` can place the cache on a suitable volume and overrides the
+default artifact cache. For
+same-account updates, relative Cargo paths are anchored to the directory from
+which the updater was invoked before it changes to the account's home. When
+updating another account, caller-owned Cargo homes, target directories and
+installation roots are removed from the environment. Custom source-tool
+destinations under `CARGO_HOME` remain supported, including outside the home
+directory. Cache and receipt checks run as the target account; an unsafe
+managed cache path fails without changing its ownership or permissions.
+
 ## Regression tests
 
 ```bash
