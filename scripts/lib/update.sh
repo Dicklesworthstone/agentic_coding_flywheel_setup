@@ -6203,8 +6203,10 @@ def digest(path, installed=True):
     try:
         before = os.fstat(fd)
         permissions = stat.S_IMODE(before.st_mode)
+        # Cargo hard-links release/<bin> to release/deps/<bin>-<hash> on
+        # Linux. Only the installed copy must have no other writable aliases.
         if (not stat.S_ISREG(before.st_mode) or before.st_uid != os.geteuid()
-                or before.st_nlink != 1 or not permissions & 0o100
+                or (installed and before.st_nlink != 1) or not permissions & 0o100
                 or permissions & 0o7022 or (installed and permissions != 0o755)):
             raise ValueError("unsafe source binary owner, type or mode")
         value = hashlib.sha256()

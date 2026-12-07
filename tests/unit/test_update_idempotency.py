@@ -3265,8 +3265,16 @@ elif command == "cargo" and args and args[0] == "build":
         time.sleep(5)
     if (root / "fail-build").exists():
         sys.exit(23)
-    payload(target / "release" / metadata["name"], metadata["name"], "0.1.0", token,
+    # Cargo uplifts a Linux executable from release/deps with a hard link.
+    # Keep that real filesystem shape: treating build outputs as independent
+    # installed files would reject every successful native source build.
+    output = target / "release" / metadata["name"]
+    artifact = output.parent / "deps" / (metadata["name"] + "-" + token)
+    payload(artifact, metadata["name"], "0.1.0", token,
             status=19 if (root / "bad-candidate").exists() else 0)
+    if output.exists():
+        output.rename(output.with_name(output.name + ".previous-" + token))
+    os.link(artifact, output)
     if (root / "candidate-mode").exists():
         (target / "release" / metadata["name"]).chmod(int((root / "candidate-mode").read_text(), 8))
 else:
@@ -3394,13 +3402,19 @@ rm() { :; }
     def test_source_same_revision_skips_clone_and_build_after_verified_install(self):
         self.assert_success(self.source_update())
         installed = self.bin / "rust_proxy"
+        build = self.events("build")[0]
+        candidate = Path(build["target"]) / "release/rust_proxy"
+        artifact = candidate.parent / "deps" / ("rust_proxy-" + build["token"])
+        self.assertTrue(candidate.samefile(artifact))
+        self.assertEqual(candidate.stat().st_nlink, 2)
+        self.assertEqual(installed.stat().st_nlink, 1)
+        self.assertFalse(installed.samefile(candidate))
         previous = (installed.read_bytes(), installed.stat().st_mtime_ns)
         self.assert_success(self.source_update())
         self.assert_success(self.source_update())
         self.assertEqual(len(self.events("clone")), 1)
         self.assertEqual(len(self.events("build")), 1)
         self.assertEqual((installed.read_bytes(), installed.stat().st_mtime_ns), previous)
-        build = self.events("build")[0]
         self.assertEqual(build["rch_enabled"], "0")
         self.assertEqual(Path(build["target"]), self.home / ".cache/acfs/cargo-targets/rust_proxy")
         self.assertFalse(Path(build["target"]).is_relative_to(Path(build["cwd"])))
@@ -3489,6 +3503,25 @@ rm() { :; }
         self.assert_success(self.source_update())
         self.assertEqual(len(self.events("build")), 2)
         self.assertFalse(any(item["token"] == "drifted-source" for item in self.events("probe")))
+
+    def test_source_installed_hardlink_is_repaired_without_probing_or_changing_its_alias(self):
+        self.assert_success(self.source_update())
+        installed = self.bin / "rust_proxy"
+        original = installed.read_bytes()
+        token = self.events("build")[-1]["token"]
+        previous_probes = sum(item["token"] == token for item in self.events("probe"))
+        alias = self.base / "retained-installed-hardlink"
+        os.link(installed, alias)
+        self.assertEqual(installed.stat().st_nlink, 2)
+
+        self.assert_success(self.source_update())
+        self.assertEqual(len(self.events("build")), 2)
+        self.assertEqual(sum(item["token"] == token for item in self.events("probe")), previous_probes)
+        self.assertEqual(installed.stat().st_nlink, 1)
+        self.assertFalse(installed.samefile(alias))
+        self.assertEqual(alias.read_bytes(), original)
+        self.assert_success(self.source_update())
+        self.assertEqual(len(self.events("build")), 2)
 
     def test_source_health_failure_or_empty_output_rebuilds_matching_bytes(self):
         self.assert_success(self.source_update())
