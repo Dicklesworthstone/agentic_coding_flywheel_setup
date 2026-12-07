@@ -1161,13 +1161,13 @@ describe("agent readiness audit", () => {
   });
 
   test("optional agents do not demand unsupported CAAM profiles or affect legacy default scope", () => {
-    const entries = { ...baseEntries(), "/bin/opencode": executable("opencode") };
+    const entries = { ...baseEntries(), "/bin/omp": executable("omp") };
     const report = buildAgentReadinessReport({
       home: HOME, env: { HOME, PATH }, pathEntries: [PATH],
-      fileSystem: scopedFileSystem(entries, ["agents.opencode", "stack.caam"]),
+      fileSystem: scopedFileSystem(entries, ["agents.omp", "stack.caam"]),
       commandRunner: new FixtureCommandRunner(),
     });
-    expect(report.tools.map((tool) => tool.id)).toEqual(["opencode", "caam"]);
+    expect(report.tools.map((tool) => tool.id)).toEqual(["omp", "caam"]);
     expect(report.tools[1]?.caam?.providers).toEqual([]);
     expect(report.tools[1]?.status).toBe("pass");
     expect(report.ok).toBe(true);
@@ -1581,6 +1581,116 @@ describe("agent readiness audit", () => {
     expect(caam?.status).toBe("fail");
     expect(codexState?.detail).toContain("stale");
   });
+
+  test.each([
+    ["array", ["work"]],
+    ["scalar", REDACTION_SAMPLE],
+    ["numeric profile", { claude: 42 }],
+    ["object profile", { claude: { token: REDACTION_SAMPLE } }],
+  ] as const)("rejects CAAM %s default_profiles without exposing values", (_name, defaults) => {
+    const entries = baseEntries();
+    entries[`${HOME}/.config/caam/config.json`] = jsonFile({ default_profiles: defaults });
+    const report = reportFor(entries);
+    const caam = report.tools.find((tool) => tool.id === "caam")!;
+    expect(report.ok).toBe(false);
+    expect(caam.caam?.config.status).toBe("fail");
+    expect(caam.caam?.config.detail).toContain("default_profiles");
+    expect(JSON.stringify(report)).not.toContain(REDACTION_SAMPLE);
+  });
+
+  test.each([null, {}, { claude: null }, { claude: "" }])(
+    "allows CAAM's unconfigured default_profiles representation %j",
+    (defaults) => {
+      const entries = baseEntries();
+      entries[`${HOME}/.config/caam/config.json`] = jsonFile({ default_profiles: defaults });
+      const report = reportFor(entries);
+      expect(report.ok).toBe(true);
+      const caam = report.tools.find((tool) => tool.id === "caam")!;
+      expect(caam.caam?.config.status).toBe("pass");
+      expect(caam.caam?.providers.every((provider) => provider.defaultProfile === undefined)).toBe(true);
+    },
+  );
+
+  test.each(["gemini", "grok", "opencode"] as const)(
+    "audits CAAM profiles for selected %s without inspecting omitted providers",
+    (provider) => {
+      const entries = baseEntries();
+      entries[`/bin/${provider}`] = executable(`/bin/${provider}`);
+      entries[`${HOME}/.config/caam/config.json`] = jsonFile({
+        default_profiles: { [provider]: "work", claude: "stale-unselected" },
+      });
+      entries[`${HOME}/.local/share/caam/profiles/claude/work/profile.json`] = textFile(REDACTION_SAMPLE);
+      const metadata = `${HOME}/.local/share/caam/profiles/${provider}/work/profile.json`;
+      const inspect = () => buildAgentReadinessReport({
+        home: HOME, env: { HOME, PATH }, pathEntries: [PATH], collectVersions: false,
+        fileSystem: Object.assign(scopedFileSystem(entries, [`agents.${provider}`, "stack.caam"]), {
+          inspectGrokBinding: () => ({ status: "pass" as const, detail: "fixture-owned payload" }),
+        }),
+        commandRunner: { run() { throw new Error("Metadata audit must not launch providers"); } },
+      });
+
+      const stale = inspect();
+      const caam = stale.tools.find((tool) => tool.id === "caam")!;
+      expect(stale.ok).toBe(false);
+      expect(caam.caam?.providers.map((state) => state.provider)).toEqual([provider]);
+      expect(caam.caam?.providers[0]?.detail).toContain("stale");
+
+      entries[metadata] = jsonFile({ name: "work", provider });
+      const ready = inspect();
+      expect(ready.ok).toBe(true);
+      expect(ready.tools.find((tool) => tool.id === "caam")?.status).toBe("pass");
+
+      entries[metadata] = textFile(REDACTION_SAMPLE);
+      const malformed = inspect();
+      expect(malformed.ok).toBe(false);
+      expect(malformed.tools.find((tool) => tool.id === "caam")?.caam?.profiles.detail).toContain("malformed JSON");
+      expect(JSON.stringify(malformed)).not.toContain(REDACTION_SAMPLE);
+    },
+  );
+
+  test("selected optional CAAM providers use XDG config and the CAAM_HOME data store read-only", () => {
+    const fixture = createCliFixture();
+    symlinkSync(process.execPath, join(fixture.bin, "gemini"));
+    const managerHome = join(fixture.home, "manager home");
+    const configHome = join(fixture.home, "active configuration");
+    const activeConfig = join(configHome, "caam/config.json");
+    const legacyConfig = join(fixture.home, ".config/caam/config.json");
+    const ignoredManagerConfig = join(managerHome, "config.json");
+    const metadata = join(managerHome, "data/vault/gemini/work/meta.json");
+    writeRealFile(join(fixture.home, ".acfs/state.json"), JSON.stringify({
+      mode: "safe", module_selection: { schema_version: 1, selected_modules: ["agents.gemini", "stack.caam"] },
+    }));
+    writeRealFile(activeConfig, JSON.stringify({ default_profiles: { gemini: "work", claude: "stale-unselected" } }));
+    writeRealFile(legacyConfig, REDACTION_SAMPLE);
+    // CAAM_HOME owns the data store, while CAAM's global config follows XDG.
+    writeRealFile(ignoredManagerConfig, REDACTION_SAMPLE);
+    writeRealFile(join(managerHome, "data/profiles/claude/work/profile.json"), REDACTION_SAMPLE);
+    const env = { CAAM_HOME: managerHome, XDG_CONFIG_HOME: configHome };
+    const inspect = () => runAuditCli(fixture, ["--json", "--no-version"], env);
+
+    const stale = inspect();
+    expect(stale.status).toBe(1);
+    const staleReport = parseCliJsonReport(stale.stdout);
+    expect(staleReport.tools.map((tool) => tool.id)).toEqual(["gemini", "caam"]);
+    expect(staleReport.tools[1]?.caam?.providers[0]?.detail).toContain("stale");
+
+    writeRealFile(metadata, JSON.stringify({ name: "work", provider: "gemini" }));
+    const before = new Map([activeConfig, legacyConfig, ignoredManagerConfig, metadata]
+      .map((path) => [path, readFileSync(path, "utf8")]));
+    const ready = inspect();
+    expect(ready.status).toBe(0);
+    const caam = parseCliJsonReport(ready.stdout).tools[1]!;
+    expect(caam.caam?.config.paths).toEqual([activeConfig]);
+    expect(caam.caam?.providers).toMatchObject([{ provider: "gemini", defaultProfile: "work", profileCount: 1, vaultProfileCount: 1 }]);
+    for (const [path, bytes] of before) expect(readFileSync(path, "utf8")).toBe(bytes);
+
+    writeFileSync(metadata, REDACTION_SAMPLE);
+    const malformed = inspect();
+    expect(malformed.status).toBe(1);
+    expect(parseCliJsonReport(malformed.stdout).tools[1]?.caam?.profiles.detail).toContain("malformed JSON");
+    expect(malformed.stdout + malformed.stderr).not.toContain(REDACTION_SAMPLE);
+    expect(readFileSync(metadata, "utf8")).toBe(REDACTION_SAMPLE);
+  }, 30000);
 
   test.each([
     ["null", null],

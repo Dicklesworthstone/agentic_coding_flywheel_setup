@@ -12,8 +12,8 @@ import { fileURLToPath } from "node:url";
 import { inspectBinary, normalizeArchitecture, type BinaryArchitectureResult } from "./binary-architecture.js";
 
 export type ReadinessStatus = "pass" | "warn" | "fail" | "unknown";
-type CaamProvider = "claude" | "codex" | "agy";
-type AgentProvider = CaamProvider | "gemini" | "opencode" | "omp" | "grok" | "pi";
+type CaamProvider = "claude" | "codex" | "agy" | "gemini" | "grok" | "opencode";
+type AgentProvider = CaamProvider | "omp" | "pi";
 
 export interface PathStatResult {
   kind: "missing" | "file" | "directory" | "other" | "unreadable";
@@ -208,7 +208,11 @@ const READINESS_MODULES = {
   pi: "stack.pi_agent_rust",
 } as const;
 const LEGACY_READINESS_TOOLS: ReadonlySet<AgentToolReport["id"]> = new Set(["claude", "codex", "agy", "caam"]);
-const CAAM_PROVIDERS: ReadonlySet<AgentProvider> = new Set(["claude", "codex", "agy"]);
+// CAAM also manages the optional Gemini, Grok and OpenCode agents. Limit its
+// profile checks to selected providers, not to the legacy default-agent roster.
+const CAAM_PROVIDERS: ReadonlySet<AgentProvider> = new Set<CaamProvider>([
+  "claude", "codex", "agy", "gemini", "grok", "opencode",
+]);
 
 const LEGACY_POLICY: InstallationPolicy = { mode: "vibe", checkpoint: false };
 const MAX_READINESS_FILE_BYTES = 4 * 1024 * 1024;
@@ -1364,7 +1368,19 @@ function evaluateCaamConfig(context: PathContext, fs: AgentReadinessFileSystem):
   const probe = parseJsonProbe(
     {
       label: "CAAM config", path: configPath, json: true,
-      validateJson: (value) => isJsonObject(value) ? null : "config root must be a JSON object",
+      validateJson: (value) => {
+        if (!isJsonObject(value)) return "config root must be a JSON object";
+        const defaults = value.default_profiles;
+        // CAAM decodes this field as map[string]string. A null map or null
+        // value means no default, but other non-string values prevent startup.
+        // Report the shape error without reflecting credential-like values.
+        if (defaults === undefined || defaults === null) return null;
+        if (!isJsonObject(defaults)) return "default_profiles must be a JSON object";
+        if (Object.values(defaults).some((profile) => profile !== null && typeof profile !== "string")) {
+          return "default_profiles values must be profile names or null";
+        }
+        return null;
+      },
     },
     fs,
     context.home,
