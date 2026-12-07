@@ -533,7 +533,8 @@ find_update_script_for_home() {
 inspect_custom_runtime() {
   local root="$1" python_bin=""
   python_bin="$(system_binary_path python3)" || return 127
-  "$python_bin" -I - "$root" "${HOME:-}" "${TARGET_HOME:-}" "${TARGET_USER:-}" <<'ACFS_CUSTOM_RUNTIME_PY'
+  "$python_bin" -I - "$root" "${HOME:-}" "${TARGET_HOME:-}" "${TARGET_USER:-}" \
+    "${ACFS_STATE_FILE:-$root/state.json}" <<'ACFS_CUSTOM_RUNTIME_PY'
 import json
 import os
 import pwd
@@ -541,7 +542,7 @@ import re
 import stat
 import sys
 
-root, caller_home, explicit_home, explicit_user = sys.argv[1:]
+root, caller_home, explicit_home, explicit_user, state_file = sys.argv[1:]
 FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
 
 def absolute(path):
@@ -550,20 +551,25 @@ def absolute(path):
         raise ValueError("ACFS_HOME must be a normalized absolute, non-root path")
     return path
 
-def directory(path, owners):
-    absolute(path)
+def directory(path, owners=None, *, allow_root=False):
+    if path != "/" or not allow_root:
+        absolute(path)
     fd = os.open("/", FLAGS)
     try:
-        parts = path[1:].split("/")
+        parts = [] if path == "/" else path[1:].split("/")
         for index, part in enumerate(parts):
             child = os.open(part, FLAGS, dir_fd=fd)
             os.close(fd)
             fd = child
             info = os.fstat(fd)
             writable = info.st_mode & 0o022
-            if (info.st_uid not in owners or
+            if owners is not None and (info.st_uid not in owners or
                     writable and (index == len(parts) - 1 or not info.st_mode & stat.S_ISVTX)):
                 raise ValueError("custom ACFS_HOME has unsafe ownership or permissions")
+        if not parts and owners is not None:
+            info = os.fstat(fd)
+            if info.st_uid not in owners or info.st_mode & 0o022:
+                raise ValueError("custom ACFS_HOME checkpoint parent has unsafe ownership or permissions")
         return fd
     except BaseException:
         os.close(fd)
@@ -577,22 +583,39 @@ def pairs(items):
         result[key] = value
     return result
 
+def read_checkpoint(path, owners=None):
+    absolute(path)
+    parent = directory(os.path.dirname(path), owners, allow_root=True)
+    try:
+        name = os.path.basename(path)
+        fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, dir_fd=parent)
+        with os.fdopen(fd, "rb") as stream:
+            before = os.fstat(stream.fileno())
+            if not stat.S_ISREG(before.st_mode) or before.st_size > 1024 * 1024:
+                raise ValueError("custom ACFS_HOME requires a regular checkpoint below one MiB")
+            if owners is not None and (before.st_uid not in owners or before.st_mode & 0o022):
+                raise ValueError("custom ACFS_HOME checkpoint has unsafe ownership or permissions")
+            data = stream.read(1024 * 1024 + 1)
+            after = os.fstat(stream.fileno())
+            linked = os.stat(name, dir_fd=parent, follow_symlinks=False)
+        def identity(info):
+            return (info.st_dev, info.st_ino, info.st_mode, info.st_uid, info.st_gid,
+                    info.st_size, info.st_mtime_ns, info.st_ctime_ns, info.st_nlink)
+        if (len(data) > 1024 * 1024 or identity(before) != identity(after)
+                or (after.st_dev, after.st_ino) != (linked.st_dev, linked.st_ino)):
+            raise ValueError("custom ACFS_HOME checkpoint changed during inspection")
+        return data
+    finally:
+        os.close(parent)
+
 try:
     absolute(root)
-    # Establish target identity from bounded regular JSON, then reopen the
-    # entire path with its permitted owners. Neither pass executes the runtime.
-    fd = os.open(root, FLAGS)
-    try:
-        state_fd = os.open("state.json", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, dir_fd=fd)
-        with os.fdopen(state_fd, "rb") as stream:
-            info = os.fstat(stream.fileno())
-            if not stat.S_ISREG(info.st_mode) or info.st_size > 1024 * 1024:
-                raise ValueError("custom ACFS_HOME requires a regular checkpoint below one MiB")
-            data = stream.read(1024 * 1024 + 1)
-    finally:
-        os.close(fd)
-    if len(data) > 1024 * 1024:
-        raise ValueError("custom ACFS_HOME checkpoint is too large")
+    # The installer permits the checkpoint to live outside ACFS_HOME. An
+    # explicit selector is authoritative for identity and scope; never replace
+    # a missing or invalid one with the root's or another install's checkpoint.
+    # Establish identity from inert JSON, then check every ancestor and reread
+    # the same bounded, no-follow file with that account's permitted owners.
+    data = read_checkpoint(state_file)
     state = json.loads(data, object_pairs_hook=pairs)
     if not isinstance(state, dict):
         raise ValueError("custom ACFS_HOME checkpoint must be one object")
@@ -610,8 +633,6 @@ try:
     if root == home or home.startswith(root + "/"):
         raise ValueError("ACFS_HOME cannot contain the target home")
     owners = {0, account.pw_uid}
-    if info.st_uid not in owners or info.st_mode & 0o022:
-        raise ValueError("custom ACFS_HOME checkpoint has unsafe ownership or permissions")
     root_fd = directory(root, owners)
     home_fd = directory(home, owners)
     os.close(home_fd)
@@ -625,35 +646,51 @@ try:
                 raise ValueError("custom ACFS_HOME updater has unsafe ownership, permissions or type")
         finally:
             os.close(library_fd)
-        current_fd = os.open("state.json", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, dir_fd=root_fd)
-        with os.fdopen(current_fd, "rb") as stream:
-            if stream.read(1024 * 1024 + 1) != data:
-                raise ValueError("custom ACFS_HOME checkpoint changed during inspection")
+        if read_checkpoint(state_file, owners) != data:
+            raise ValueError("custom ACFS_HOME checkpoint changed during inspection")
     finally:
         os.close(root_fd)
     print(home)
     print(user)
 except (OSError, ValueError, KeyError, TypeError, UnicodeError) as error:
-    print("acfs-update: cannot use custom ACFS_HOME: " + str(error), file=sys.stderr)
+    print("acfs-update: cannot use custom ACFS_HOME checkpoint " + state_file + ": " + str(error), file=sys.stderr)
     sys.exit(1)
 ACFS_CUSTOM_RUNTIME_PY
 }
 
-runtime_root_is_default() {
-  local root="${1%/}" candidate_home="" candidate_user="" recorded_home="" stat_bin="" size=""
-  if [[ -f "$root/state.json" && ! -L "$root/state.json" ]]; then
+runtime_checkpoint_home_hint() {
+  local checkpoint="$1" stat_bin="" size=""
+  if [[ -f "$checkpoint" && ! -L "$checkpoint" ]]; then
     stat_bin="$(system_binary_path stat 2>/dev/null || true)"
     if [[ -n "$stat_bin" ]]; then
-      size="$("$stat_bin" -c %s -- "$root/state.json" 2>/dev/null || true)"
+      size="$("$stat_bin" -c %s -- "$checkpoint" 2>/dev/null || true)"
       if [[ "$size" =~ ^[0-9]{1,7}$ ]] && ((10#$size <= 1048576)); then
-        recorded_home="$(read_target_home_from_state_file "$root/state.json" 2>/dev/null || true)"
+        read_target_home_from_state_file "$checkpoint"
+        return $?
       fi
     fi
-    # A caller's stale HOME must not relabel a target-bound relocated .acfs
-    # directory as its own default and erase the custom-root handoff marker.
-    if [[ -n "$recorded_home" && "$root" != "$recorded_home/.acfs" ]]; then
-      return 1
-    fi
+  fi
+  return 1
+}
+
+runtime_root_is_default() {
+  local root="${1%/}" candidate_home="" candidate_user="" recorded_home="" own_home=""
+  # Preserve caller-default repair at an account boundary. A target checkpoint
+  # must not turn the caller's actual default into a new custom target runtime.
+  # A root whose own checkpoint binds another home remains an explicit custom
+  # installation, as before; a stale HOME cannot impersonate passwd identity.
+  candidate_user="$(resolve_current_user 2>/dev/null || true)"
+  candidate_home="$(resolve_home_for_user "$candidate_user" 2>/dev/null || true)"
+  own_home="$(runtime_checkpoint_home_hint "$root/state.json" 2>/dev/null || true)"
+  if [[ -n "$candidate_home" && "$root" == "$candidate_home/.acfs" &&
+        ( -z "$own_home" || "$own_home" == "$candidate_home" ) ]]; then
+    return 0
+  fi
+  recorded_home="$(runtime_checkpoint_home_hint "${ACFS_STATE_FILE:-$root/state.json}" 2>/dev/null || true)"
+  # A caller's stale HOME must not relabel a target-bound relocated .acfs
+  # directory as its own default and erase the custom-root handoff marker.
+  if [[ -n "$recorded_home" && "$root" != "$recorded_home/.acfs" ]]; then
+    return 1
   fi
   if [[ -n "${TARGET_HOME:-}" && "$root" == "${TARGET_HOME%/}/.acfs" ]]; then
     return 0
@@ -702,7 +739,7 @@ dispatch_custom_runtime() {
   _ACFS_UPDATE_CUSTOM_ROOT="$candidate"
   TARGET_HOME="$target_home" ACFS_HOME="$candidate"
   ACFS_STATE_FILE="${ACFS_STATE_FILE:-$candidate/state.json}"
-  ACFS_BIN_DIR="$(read_validated_bin_dir_from_state_file "$candidate/state.json" "$target_home" 2>/dev/null || true)"
+  ACFS_BIN_DIR="$(read_validated_bin_dir_from_state_file "$ACFS_STATE_FILE" "$target_home" 2>/dev/null || true)"
   export HOME="$target_home" TARGET_HOME ACFS_HOME ACFS_STATE_FILE ACFS_BIN_DIR
   current_user="$(resolve_current_user)" || return 1
   bash_bin="$(system_binary_path bash)" || return 127

@@ -8161,11 +8161,12 @@ def check(info, path, directory=False, private=False):
     if private and info.st_mode & 0o077:
         fail("runtime generation is not private: " + path)
 
-def directory(path, *, private=False, check_ancestors=True):
-    absolute(path)
+def directory(path, *, private=False, check_ancestors=True, allow_root=False):
+    if path != "/" or not allow_root:
+        absolute(path)
     fd = os.open("/", FLAGS)
     try:
-        parts = path[1:].split("/")
+        parts = [] if path == "/" else path[1:].split("/")
         for i, part in enumerate(parts):
             child = os.open(part, FLAGS, dir_fd=fd)
             os.close(fd)
@@ -8340,7 +8341,7 @@ def syntax(path):
 def checkpoint(path):
     absolute(path)
     try:
-        fd = directory(os.path.dirname(path))
+        fd = directory(os.path.dirname(path), allow_root=True)
     except FileNotFoundError:
         # The shared scope reader permits only an absent DEFAULT checkpoint.
         # A missing explicit checkpoint still fails its identity validation.
@@ -8360,7 +8361,7 @@ def checkpoint(path):
         fail("invalid installation checkpoint mode")
     return {"path": path, "sha256": digest(data)}
 
-def custom_runtime(root, home, user):
+def custom_runtime(root, home, user, state_file=None):
     """Bind a non-default root to its account before any runtime mutation."""
     absolute(root)
     absolute(home)
@@ -8370,7 +8371,16 @@ def custom_runtime(root, home, user):
     owners.add(account.pw_uid)
     fd = directory(root)
     try:
-        state = object_json(read(fd, "state.json", 1024 * 1024))
+        # The accepted checkpoint may be outside the runtime tree. Its exact
+        # path is authority for both identity and scope, even when the root
+        # contains a different checkpoint. All path components retain the same
+        # no-follow and ownership checks as runtime-root state.json.
+        state_file = absolute(state_file or os.environ.get("ACFS_STATE_FILE") or root + "/state.json")
+        parent = directory(os.path.dirname(state_file), allow_root=True)
+        try:
+            state = object_json(read(parent, os.path.basename(state_file), 1024 * 1024, literal_name=True))
+        finally:
+            os.close(parent)
         if state.get("target_home") != home or state.get("target_user") != user:
             fail("custom ACFS_HOME checkpoint does not belong to the resolved target")
         if "schema_version" in state and (type(state["schema_version"]) is not int
@@ -8524,7 +8534,8 @@ try:
                 sys.exit(3)
             raise
     else:
-        acfs_fd = custom_runtime(runtime_root, home, user)
+        selected_state = state_file if action in ("prepare", "activate") else None
+        acfs_fd = custom_runtime(runtime_root, home, user, selected_state)
     store_path = runtime_root + "/.update-runtime"
     try:
         store_fd = child_dir(acfs_fd, ".update-runtime", create=action == "prepare")

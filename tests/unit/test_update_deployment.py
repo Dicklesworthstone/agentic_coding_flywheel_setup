@@ -3364,6 +3364,280 @@ main "$@"
         self.assertEqual(self.file_identity(custom), custom_before)
         self.assertEqual(self.current(), generation)
 
+    def external_checkpoint_runtime(self, *, suffix="custom runtime", own_checkpoint=False):
+        """Install the actual dispatcher/runtime with a separately saved policy."""
+        self.default_acfs = self.acfs
+        self.default_state = self.state
+        self.state = self.home / "installation policy.json"
+        self.default_state.rename(self.state)
+        policy = json.loads(self.state.read_text())
+        policy["module_selection"] = {
+            "schema_version": 1, "selected_modules": ["acfs.update", "lang.bun"],
+            "requested_modules": ["lang.bun"],
+        }
+        self.state.write_text(json.dumps(policy, indent=2) + "\n")
+        competing = policy | {"mode": "vibe", "module_selection": {
+            "schema_version": 1, "selected_modules": ["agents.claude"],
+        }}
+        self.default_state.write_text(json.dumps(competing))
+        self.default_state.chmod(0o600)
+        self.acfs = self.home / suffix
+        self.acfs.mkdir(parents=True, mode=0o700)
+        for relative in [*self.inventory, self.ledger_path]:
+            source = self.snapshot / relative
+            destination = self.acfs / relative
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, destination)
+        self.wrapper = self.acfs / "bin/acfs-update"
+        self.wrapper.parent.mkdir()
+        shutil.copy2(self.snapshot / "scripts/acfs-update", self.wrapper)
+        self.wrapper.chmod(0o755)
+        if own_checkpoint:
+            (self.acfs / "state.json").write_text(json.dumps(competing))
+            (self.acfs / "state.json").chmod(0o600)
+        self.env.update(ACFS_HOME=str(self.acfs), ACFS_STATE_FILE=str(self.state))
+
+    def public_external_update(self, *arguments, direct=False, code=0, **overrides):
+        if os.geteuid() == 0:
+            self.skipTest("actual public entrypoint uses root's fixed /root; run as a nonroot account")
+        entry = self.acfs / "scripts/lib/update.sh" if direct else self.wrapper
+        result = subprocess.run(
+            ["/bin/bash", str(entry), *arguments], cwd=self.home, env=self.env | overrides,
+            stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=25,
+        )
+        if code is not None:
+            self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+        return result
+
+    def external_admission(self, **overrides):
+        script = r'''
+source "$UPDATE_TEST_LIBRARY"
+if [[ "$EUID" -eq 0 ]]; then
+    update_target_home() { printf '%s\n' "$TARGET_HOME"; }
+fi
+update_normalize_runtime_modes() { printf 'runtime-mode-mutation\n' >> "$TEST_EVENTS"; }
+update_bootstrap_admit
+'''
+        return subprocess.run(
+            ["/bin/bash", "--noprofile", "--norc", "-c", script],
+            env=self.env | overrides, capture_output=True, text=True, timeout=20,
+        )
+
+    def test_external_checkpoint_supports_actual_custom_root_wrapper_and_direct_update(self):
+        self.external_checkpoint_runtime()
+        (self.acfs / "holds.yaml").write_text(
+            'holds:\n  bun:\n    held_version: "current"\n    owner: "fixture"\n'
+            '    reason: "external checkpoint maintenance freeze"\n    expiry: "2999-12-31"\n')
+        checkpoint_before = self.file_identity(self.state)
+        default_before = self.file_identity(self.default_state)
+        for direct in (False, True):
+            with self.subTest(direct=direct):
+                checked = self.public_external_update("--check-runtime", direct=direct)
+                self.assertIn("deployed module-selection libraries are available", checked.stdout)
+                updated = self.public_external_update(
+                    "--no-self-update", "--dry-run", "--yes", "--force", direct=direct)
+                self.assertIn("external checkpoint maintenance freeze", updated.stdout)
+                self.assertIn("1 held", updated.stdout)
+                self.assertNotIn("Claude Code (install)", updated.stdout)
+                self.assertFalse((self.acfs / "state.json").exists())
+                self.assertEqual(self.file_identity(self.state), checkpoint_before)
+                self.assertEqual(self.file_identity(self.default_state), default_before)
+                self.assertEqual(sorted(p.name for p in self.default_acfs.iterdir()), ["state.json"])
+                self.assertFalse((self.acfs / "logs").exists())
+                self.assertFalse((self.acfs / "diagnostics").exists())
+        self.assert_no_installer()
+
+    def test_external_checkpoint_binds_relocated_suffix_without_an_own_checkpoint(self):
+        self.external_checkpoint_runtime(suffix="relocated/.acfs")
+        result = self.public_external_update(
+            "--check-runtime", HOME=str(self.acfs.parent), TARGET_HOME=str(self.home))
+        self.assertIn("deployed module-selection libraries are available", result.stdout)
+        self.assertFalse((self.acfs / "state.json").exists())
+        self.assertFalse((self.default_acfs / ".update-runtime").exists())
+
+    def test_external_checkpoint_retains_safe_scope_and_bin_over_conflicting_root_state(self):
+        self.external_checkpoint_runtime(own_checkpoint=True)
+        custom_bin = self.home / "selected commands"
+        custom_bin.mkdir()
+        policy = json.loads(self.state.read_text())
+        policy["bin_dir"] = str(custom_bin)
+        self.state.write_text(json.dumps(policy))
+        before = [self.file_identity(path) for path in
+                  (self.state, self.default_state, self.acfs / "state.json")]
+        script = r'''
+source "$UPDATE_TEST_LIBRARY"
+if [[ "$EUID" -eq 0 ]]; then
+    update_target_home() { printf '%s\n' "$TARGET_HOME"; }
+fi
+update_load_module_selection || exit $?
+printf 'MODE=%s\nROOT=%s\nSTATE=%s\nBIN=%s\n' "$MODE" "$ACFS_HOME" "$ACFS_STATE_FILE" \
+    "$(update_runtime_primary_bin_dir)"
+state_module_is_selected lang.bun
+! state_module_is_selected agents.claude
+'''
+        result = subprocess.run(
+            ["/bin/bash", "--noprofile", "--norc", "-c", script], env=self.env,
+            capture_output=True, text=True, timeout=20,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn(f"MODE=safe\nROOT={self.acfs}\nSTATE={self.state}\nBIN={custom_bin}\n", result.stdout)
+        self.assertEqual([self.file_identity(path) for path in
+                          (self.state, self.default_state, self.acfs / "state.json")], before)
+
+    def test_invalid_explicit_custom_root_policy_fails_before_runtime_mutation(self):
+        self.external_checkpoint_runtime(own_checkpoint=True)
+        valid = json.loads(self.state.read_text())
+        cases = {
+            "malformed": '{"module_selection":',
+            "not-object": "[]",
+            "duplicate-field": '{"target_user":"first","target_user":"second"}',
+            "foreign-user": valid | {"target_user": "another_account"},
+            "foreign-home": valid | {"target_home": str(self.base / "another home")},
+            "unsupported-schema": valid | {"schema_version": 99},
+            "invalid-mode": valid | {"mode": "unsafe"},
+            "unsupported-selection": valid | {"module_selection": {"schema_version": 2,
+                                                                     "selected_modules": ["lang.bun"]}},
+            "empty-selection": valid | {"module_selection": {"schema_version": 1,
+                                                               "selected_modules": []}},
+        }
+        default_before = self.file_identity(self.default_state)
+        root_before = self.file_identity(self.acfs / "state.json")
+        for name, policy in cases.items():
+            with self.subTest(policy=name):
+                self.state.write_text(policy if isinstance(policy, str) else json.dumps(policy))
+                before = self.file_identity(self.state)
+                result = self.external_admission()
+                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                checked = self.public_external_update("--check-runtime", code=None)
+                self.assertNotEqual(checked.returncode, 0, checked.stdout + checked.stderr)
+                self.assertEqual(self.file_identity(self.state), before)
+                self.assertEqual(self.file_identity(self.default_state), default_before)
+                self.assertEqual(self.file_identity(self.acfs / "state.json"), root_before)
+                self.assertFalse((self.acfs / ".update-runtime").exists())
+                self.assert_no_installer()
+
+    def test_external_checkpoint_path_rejections_do_not_fall_back_to_valid_root_state(self):
+        self.external_checkpoint_runtime(own_checkpoint=True)
+        missing = self.home / "missing checkpoint.json"
+        symlink = self.home / "symlink checkpoint.json"
+        symlink.symlink_to(self.state)
+        ancestor = self.base / "linked-home"
+        ancestor.symlink_to(self.home, target_is_directory=True)
+        fifo = self.home / "checkpoint pipe"
+        os.mkfifo(fifo, 0o600)
+        oversized = self.home / "oversized checkpoint.json"
+        oversized.write_bytes(b" " * (1024 * 1024 + 1))
+        writable = self.home / "writable checkpoint.json"
+        writable.write_bytes(self.state.read_bytes())
+        writable.chmod(0o660)
+        unsafe_parent = self.home / "writable policy directory"
+        unsafe_parent.mkdir(mode=0o775)
+        unsafe_parent.chmod(0o775)
+        unsafe_state = unsafe_parent / "policy.json"
+        unsafe_state.write_bytes(self.state.read_bytes())
+        unsafe_state.chmod(0o600)
+        state_before = self.file_identity(self.state)
+        own_before = self.file_identity(self.acfs / "state.json")
+        default_before = self.file_identity(self.default_state)
+        for selected in (missing, symlink, ancestor / self.state.name, fifo, oversized,
+                         writable, unsafe_state):
+            with self.subTest(checkpoint=selected.name):
+                result = self.external_admission(ACFS_STATE_FILE=str(selected))
+                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                checked = self.public_external_update(
+                    "--check-runtime", code=None, ACFS_STATE_FILE=str(selected))
+                self.assertNotEqual(checked.returncode, 0, checked.stdout + checked.stderr)
+                self.assertEqual(self.file_identity(self.state), state_before)
+                self.assertEqual(self.file_identity(self.acfs / "state.json"), own_before)
+                self.assertEqual(self.file_identity(self.default_state), default_before)
+                self.assertFalse((self.acfs / ".update-runtime").exists())
+                self.assert_no_installer()
+
+    def test_external_checkpoint_custom_root_generation_uses_exact_policy_and_destination(self):
+        self.external_checkpoint_runtime()
+        state_before = self.file_identity(self.state)
+        default_before = self.file_identity(self.default_state)
+        generation = self.prepare()
+        receipt = json.loads((generation / ".bootstrap.json").read_text())
+        self.assertEqual(receipt["acfs_home"], str(self.acfs))
+        self.assertEqual(receipt["checkpoint"], {
+            "path": str(self.state), "sha256": hashlib.sha256(self.state.read_bytes()).hexdigest(),
+        })
+        self.activate(generation)
+        self.assertEqual(self.current(), generation)
+        self.call("entry", generation, self.home, self.user)
+        self.assertEqual((self.acfs / "scripts/lib/update.sh").read_bytes(),
+                         (generation / "scripts/lib/update.sh").read_bytes())
+        self.assertEqual(self.file_identity(self.state), state_before)
+        self.assertEqual(self.file_identity(self.default_state), default_before)
+        self.assertFalse((self.acfs / "state.json").exists())
+        self.assertFalse((self.default_acfs / ".update-runtime").exists())
+        self.assert_no_installer()
+
+    def test_external_checkpoint_change_cannot_activate_custom_root_generation(self):
+        self.external_checkpoint_runtime()
+        first = self.prepare()
+        self.activate(first)
+        pending = self.prepare()
+        pointer = self.acfs / ".update-runtime/current"
+        previous = self.file_identity(pointer)
+        policy = json.loads(self.state.read_text())
+        policy["mode"] = "vibe"
+        self.state.write_text(json.dumps(policy))
+        result = self.activate(pending, code=None)
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("checkpoint changed since bootstrap preparation", result.stderr)
+        self.assertEqual(self.file_identity(pointer), previous)
+        self.assertFalse((self.acfs / "state.json").exists())
+        self.assertFalse((self.default_acfs / ".update-runtime").exists())
+        self.assert_no_installer()
+
+    def test_external_checkpoint_argument_remains_authoritative_during_custom_root_prepare(self):
+        self.external_checkpoint_runtime()
+        explicit = self.checkpoint(path=self.home / "operation checkpoint.json", mode="vibe")
+        before = self.file_identity(self.state)
+        generation = self.prepare(state=explicit)
+        receipt = json.loads((generation / ".bootstrap.json").read_text())
+        self.assertEqual(receipt["checkpoint"]["path"], str(explicit))
+        self.activate(generation, state=explicit)
+        self.assertEqual(self.file_identity(self.state), before)
+        self.assertFalse((self.acfs / "state.json").exists())
+        self.assert_no_installer()
+
+    def test_explicit_target_checkpoint_does_not_relabel_the_callers_default_runtime(self):
+        caller = self.base / "calling account"
+        caller_acfs = caller / ".acfs"
+        caller_acfs.mkdir(parents=True, mode=0o700)
+        caller_state = caller_acfs / "state.json"
+        caller_state.write_text(json.dumps({"target_home": str(caller)}))
+        wrapper_source = (ROOT / "scripts/acfs-update").read_text()
+        prefix, separator, _ = wrapper_source.rpartition('\nmain "$@"')
+        self.assertTrue(separator, "review the wrapper's main entrypoint before changing this fixture")
+        script = prefix + r'''
+resolve_current_user() { printf 'caller\n'; }
+resolve_home_for_user() { [[ "$1" == caller ]] && printf '%s\n' "$CALLER_HOME"; }
+runtime_root_is_default "$CALLER_HOME/.acfs"
+'''
+        fixture_script = self.base / "classify-caller-runtime.sh"
+        fixture_script.write_text(script)
+        result = subprocess.run(
+            ["/bin/bash", "--noprofile", "--norc", str(fixture_script)],
+            env=self.env | {"HOME": str(caller), "CALLER_HOME": str(caller),
+                            "ACFS_HOME": str(caller_acfs), "TARGET_USER": self.user},
+            capture_output=True, text=True, timeout=10,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        # An own checkpoint that binds this very root to another target is a
+        # custom installation; the caller-default exception must not erase it.
+        caller_state.write_text(json.dumps({"target_home": str(self.home)}))
+        custom = subprocess.run(
+            ["/bin/bash", "--noprofile", "--norc", str(fixture_script)],
+            env=self.env | {"HOME": str(caller), "CALLER_HOME": str(caller),
+                            "ACFS_HOME": str(caller_acfs), "TARGET_USER": self.user},
+            capture_output=True, text=True, timeout=10,
+        )
+        self.assertNotEqual(custom.returncode, 0, custom.stdout + custom.stderr)
+
     def test_dirty_source_files_cannot_replace_immutable_candidate_bytes(self):
         self.old_runtime()
         untrusted = self.repo / "scripts/lib/state.sh"
