@@ -12628,7 +12628,7 @@ run_smoke_test() {
     if ! acfs_legacy_module_selected "acfs.onboard"; then
         echo "Onboard: not selected" >&2
         critical_total=$((critical_total - 1))
-    elif _smoke_run_as_target 'command -v onboard >/dev/null && onboard --help >/dev/null 2>&1'; then
+    elif _smoke_run_as_target 'command -v onboard >/dev/null && onboard --check-runtime >/dev/null 2>&1'; then
         echo "✅ Onboard: available" >&2
         ((critical_passed += 1))
     else

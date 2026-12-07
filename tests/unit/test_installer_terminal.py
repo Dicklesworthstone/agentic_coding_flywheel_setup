@@ -1367,9 +1367,9 @@ state_has_required_failures
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("1/1 critical passed, 0 warnings", result.stderr)
 
-    def test_smoke_runs_selected_onboard_help_in_the_target_account(self):
+    def test_smoke_runs_selected_onboard_runtime_check_in_the_target_account(self):
         self.binary("onboard", r'''
-[[ "$#" == 1 && "$1" == --help ]] || exit 43
+[[ "$#" == 1 && "$1" == --check-runtime ]] || exit 43
 printf '%s\n' "$HOME" > "$TEST_SMOKE_ROOT/onboard-home"
 ''')
         result = self.runner("run_smoke_test", selected=("acfs.onboard",))
@@ -1390,7 +1390,7 @@ printf '%s\n' "${ACFS_SMOKE_FAILED_MODULES[@]}"
         self.assertIn("--only acfs.onboard", result.stderr)
         self.assertIn("0/1 critical passed, 1 critical failed", result.stderr)
 
-    def test_smoke_onboard_help_stops_a_resistant_descendant(self):
+    def test_smoke_onboard_runtime_check_stops_a_resistant_descendant(self):
         self.hanging_binary("onboard", resistant_parent=False)
         result = self.runner("run_smoke_test", selected=("acfs.onboard",))
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)

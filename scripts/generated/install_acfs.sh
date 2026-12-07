@@ -815,13 +815,13 @@ INSTALL_ACFS_ONBOARD
 
     # Verify
     if [[ "${DRY_RUN:-false}" = "true" ]]; then
-        log_info "dry-run: verify: onboard --help (target_user)"
+        log_info "dry-run: verify: onboard --check-runtime (target_user)"
     else
         if ! acfs_run_verification_heredoc target_user <<'INSTALL_ACFS_ONBOARD'
-onboard --help
+onboard --check-runtime
 INSTALL_ACFS_ONBOARD
         then
-            log_error "acfs.onboard: verify failed: onboard --help"
+            log_error "acfs.onboard: verify failed: onboard --check-runtime"
             return 1
         fi
     fi

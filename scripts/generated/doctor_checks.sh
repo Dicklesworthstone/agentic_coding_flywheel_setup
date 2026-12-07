@@ -482,7 +482,7 @@ declare -a MANIFEST_CHECKS=(
     "utils.caut	coding_agent_usage_tracker (caut) - LLM provider usage tracker	caut --help || caut --version	optional	target_user"
     "acfs.workspace.1	Agent workspace with tmux session and project folder	test -d /data/projects/my_first_project	optional	target_user"
     "acfs.workspace.2	Agent workspace with tmux session and project folder	acfs_has_active_agents_alias() {\\n  local file=\"\${1:-}\"\\n  [[ -f \"\$file\" ]] || return 1\\n\\n  awk '\\n      /^[[:space:]]*#/ { next }\\n      /^[[:space:]]*alias[[:space:]]+agents=/ { found=1; exit }\\n      END { exit(found ? 0 : 1) }\\n  ' \"\$file\" 2>/dev/null\\n}\\n\\nacfs_has_active_agents_alias ~/.zshrc.local || acfs_has_active_agents_alias ~/.zshrc	optional	target_user"
-    "acfs.onboard	Onboarding TUI tutorial	onboard --help	required	target_user"
+    "acfs.onboard	Onboarding TUI tutorial	onboard --check-runtime	required	target_user"
     "acfs.update	ACFS update command wrapper	acfs-update --help	required	target_user"
     "acfs.nightly	Nightly auto-update timer (systemd)	systemctl --user is-enabled acfs-nightly-update.timer	optional	target_user"
     "acfs.doctor	ACFS doctor command for health checks	acfs doctor --help	required	target_user"

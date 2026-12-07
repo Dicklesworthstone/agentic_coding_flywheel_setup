@@ -1210,6 +1210,54 @@ declare -gA LESSON_SUMMARIES=(
 # Number of lessons (derived from array length for maintainability)
 NUM_LESSONS=${#LESSON_TITLES[@]}
 
+# Verify the installed tutorial without initializing/migrating progress,
+# recording milestones, prompting, or starting authentication. Recovery help
+# deliberately remains usable even when these runtime dependencies are broken.
+onboard_check_runtime() {
+    local library="" catalog="" root="" bash_bin="" lesson=""
+
+    onboard_load_module_selection || return 1
+
+    for root in "$_ONBOARD_SCRIPT_DIR/.." "$_ONBOARD_SCRIPT_DIR/../.." "$_ONBOARD_ACFS_HOME"; do
+        if [[ -f "$root/scripts/lib/state.sh" ]]; then
+            library="$root/scripts/lib/state.sh"
+            catalog="$root/scripts/generated/manifest_index.sh"
+            break
+        fi
+    done
+    bash_bin="$(onboard_system_binary_path bash 2>/dev/null || true)"
+    if [[ -z "$library" || -z "$bash_bin" ]]; then
+        printf 'Onboarding runtime is incomplete; re-run the ACFS installer or update to restore state.sh and the module catalogue.\n' >&2
+        return 1
+    fi
+    # Legacy installs can omit a checkpoint, but verification still needs a
+    # complete runtime. Parse the catalogue as data through the shared parser;
+    # do not execute the generated index or change the accepted saved scope.
+    if ! PATH="$_ONBOARD_PRIVILEGED_PATH" "$bash_bin" --noprofile --norc -p -c '
+        source "$1" || exit 1
+        declare -F state_load_module_selection >/dev/null &&
+            declare -F state_validate_module_selection_catalog_file >/dev/null || exit 1
+        ACFS_STATE_SELECTION_MODE=scoped
+        ACFS_STATE_SELECTED_MODULES=(acfs.onboard)
+        state_validate_module_selection_catalog_file "$2"
+    ' _ "$library" "$catalog"; then
+        printf 'Cannot validate the onboarding runtime; re-run the ACFS installer or update to restore state.sh and the module catalogue.\n' >&2
+        return 1
+    fi
+
+    if (( NUM_LESSONS == 0 )); then
+        printf 'No onboarding lessons are available in %s; re-run the ACFS installer or update to restore the tutorial.\n' "$LESSONS_DIR" >&2
+        return 1
+    fi
+    for lesson in "${LESSON_FILES[@]}"; do
+        if [[ ! -f "$LESSONS_DIR/$lesson" || ! -r "$LESSONS_DIR/$lesson" || ! -s "$LESSONS_DIR/$lesson" ]]; then
+            printf 'Onboarding lesson is missing, unreadable, or empty: %s. Re-run the ACFS installer or update to restore the tutorial.\n' "$LESSONS_DIR/$lesson" >&2
+            return 1
+        fi
+    done
+    printf 'Onboarding runtime is ready (%d lessons).\n' "$NUM_LESSONS"
+}
+
 # Service definitions for authentication flow
 declare -ga AUTH_SERVICES=(
     "tailscale"
@@ -3569,7 +3617,7 @@ onboard_main() {
     # its own structured error response; tutorial actions validate before they
     # can initialize, reset, or advance either progress file.
     case "$arg" in
-        help|--help|-h|version|--version|-v|credential-status|--credential-status) ;;
+        help|--help|-h|version|--version|-v|credential-status|--credential-status|--check-runtime) ;;
         *) onboard_load_module_selection || return 1 ;;
     esac
 
@@ -3594,6 +3642,14 @@ onboard_main() {
     fi
 
     case "$arg" in
+        --check-runtime)
+            if [[ $# -ne 1 ]]; then
+                printf 'Error: onboard --check-runtime does not accept additional arguments\n' >&2
+                return 2
+            fi
+            onboard_check_runtime
+            return $?
+            ;;
         credential-status|--credential-status)
             if [[ $# -ne 1 ]]; then
                 printf 'Error: onboard credential-status does not accept setup or requirement flags\n' >&2
@@ -3652,6 +3708,7 @@ Usage:
   onboard list      Alias for 'status'
   onboard --status  Alias for 'status'
   onboard --list    Alias for 'status'
+  onboard --check-runtime  Verify tutorial runtime and lessons (read-only)
   onboard credential-status  Inspect optional credential sources as JSON (read-only)
   onboard reset     Reset all progress
   onboard --reset   Alias for 'reset'

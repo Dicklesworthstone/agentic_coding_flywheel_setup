@@ -1156,7 +1156,7 @@ class CoreCommandResumeTests(unittest.TestCase):
     """A surviving command path is insufficient evidence to skip finalization."""
 
     COMMANDS = {
-        "acfs.onboard": ("onboard", "--help"),
+        "acfs.onboard": ("onboard", "--check-runtime"),
         "acfs.update": ("acfs-update", "--help"),
         "acfs.doctor": ("acfs", "doctor --help"),
     }

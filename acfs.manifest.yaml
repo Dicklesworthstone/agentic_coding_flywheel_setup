@@ -4298,7 +4298,7 @@ modules:
           sudo -n ln -sf "$HOME/.acfs/onboard/onboard.sh" /usr/local/bin/onboard
         fi
     verify:
-      - onboard --help
+      - onboard --check-runtime
 
   - id: acfs.update
     description: ACFS update command wrapper
