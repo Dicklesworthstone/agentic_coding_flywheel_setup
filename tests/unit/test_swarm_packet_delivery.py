@@ -24,6 +24,10 @@ with (root / "calls.jsonl").open("a") as f:
 if name == "br":
     assert args == ["ready", "--json"], args
     ready = root / "ready.json"
+    if mode == "project-boards":
+        board = pathlib.Path(os.environ.get("BEADS_DIR", pathlib.Path.cwd() / ".beads"))
+        assert not any(os.environ.get(key) for key in ("BEADS_DB", "BD_DB", "BD_DATABASE", "BEADS_JSONL", "BEADS_CACHE_DIR"))
+        ready = board / "ready.json"
     if ready.exists():
         print(ready.read_text())
     else:
@@ -209,6 +213,27 @@ class DeliveryTests(unittest.TestCase):
         code, report = self.invoke(send=True)
         self.assertEqual((code, report["status"]), (1, "unconfirmed"))
         self.assertTrue(report["reconciled_only"])
+        self.assertEqual(self.send_count(), 1)
+
+    def test_foreign_ready_board_cannot_authorize_delivery(self):
+        local = self.repo / ".beads"
+        foreign = self.root / "other" / ".beads"
+        local.mkdir()
+        foreign.mkdir(parents=True)
+        self.env.update({k: str(foreign) for k in
+                         ("BEADS_DIR", "BEADS_DB", "BD_DB", "BD_DATABASE", "BEADS_JSONL", "BEADS_CACHE_DIR")})
+        ready = json.dumps([{"id": "bd-work", "status": "open"}])
+        (foreign / "ready.json").write_text(ready)
+        (local / "ready.json").write_text("[]")
+        code, report = self.invoke(send=True, mode="project-boards")
+        self.assertEqual(code, 2)
+        self.assertIn("ready queue", report["error"])
+        self.assertFalse(self.receipt.exists())
+        self.assertEqual(self.send_count(), 0)
+        (foreign / "ready.json").write_text("[]")
+        (local / "ready.json").write_text(ready)
+        code, report = self.invoke(send=True, mode="project-boards")
+        self.assertEqual(code, 0, report)
         self.assertEqual(self.send_count(), 1)
 
     def test_live_closed_bead_blocks_before_receipt(self):

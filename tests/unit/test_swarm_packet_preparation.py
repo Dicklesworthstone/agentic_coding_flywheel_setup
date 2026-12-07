@@ -21,6 +21,9 @@ agy = os.environ.get("PREPARATION_ANTIGRAVITY", "") == "1"
 with (root / "calls.jsonl").open("a") as stream:
     stream.write(json.dumps([name, args]) + "\n")
 beads = json.loads((root / "beads.json").read_text())
+if name in ("br", "bv") and os.environ.get("CHECK_PACKET_SCOPE"):
+    assert pathlib.Path(os.environ["BEADS_DIR"]) == root / "repo" / ".beads"
+    assert not any(os.environ.get(key) for key in ("BEADS_DB", "BD_DB", "BD_DATABASE", "BEADS_JSONL", "BEADS_CACHE_DIR"))
 if name == "br":
     assert pathlib.Path.cwd() == root / "repo"
     if args in (["ready", "--json"], ["ready", "--json", "--no-db"]):
@@ -367,6 +370,9 @@ class PreparationTests(unittest.TestCase):
         self.assertIn("credential redacted", self.packet(1)["packet_markdown"])
 
     def test_automatic_live_selection_reads_queue_then_full_tasks(self):
+        self.env.update(CHECK_PACKET_SCOPE="1", BEADS_DIR=str(self.root / "another repo" / ".beads"),
+                        BEADS_DB="other.db", BD_DB="other.db", BD_DATABASE="other.db",
+                        BEADS_JSONL="other.jsonl", BEADS_CACHE_DIR="other-cache")
         code, report = self.invoke_auto(offline=False)
         self.assertEqual(code, 0, report)
         self.assertEqual(self.calls(), [["br", ["ready", "--json", "--no-db"]], ["bv", ["--robot-triage"]],

@@ -177,7 +177,7 @@ swarm_packet_parse_args() {
         return 2
     fi
 
-    SWARM_PACKET_REPO_ROOT="$(cd "$SWARM_PACKET_REPO_ROOT" && pwd)"
+    SWARM_PACKET_REPO_ROOT="$(CDPATH= cd -P -- "$SWARM_PACKET_REPO_ROOT" && pwd -P)" || return 2
     if [[ -z "$SWARM_PACKET_AGENTS_FILE" ]]; then
         SWARM_PACKET_AGENTS_FILE="$SWARM_PACKET_REPO_ROOT/AGENTS.md"
     fi
@@ -605,7 +605,7 @@ swarm_packet_collect_bead_json() {
             echo "Error: br is required when --bead-file is not supplied" >&2
             return 2
         fi
-        raw_json="$(swarm_packet_run_bounded 12 br show "$SWARM_PACKET_BEAD_ID" --json --no-db)" || {
+        raw_json="$(BEADS_DIR="$SWARM_PACKET_REPO_ROOT/.beads" swarm_packet_run_bounded 12 br show "$SWARM_PACKET_BEAD_ID" --json --no-db)" || {
             echo "Error: Beads retrieval failed; no packet was created" >&2
             return 2
         }
@@ -1152,13 +1152,14 @@ def read_file(path, private=False):
     return data
 
 
-def run(argv, cwd, payload=b"", timeout=30):
+def run(argv, cwd, payload=b"", timeout=30, *, scope_beads=False):
     # File-backed pipes bound memory and keep the prompt out of argv/logs. Poll
     # output size while the subprocess runs, not just after a flooding process exits.
     with tempfile.TemporaryFile() as inp, tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
         inp.write(payload)
         inp.seek(0)
-        proc = subprocess.Popen(argv, cwd=cwd, stdin=inp, stdout=out, stderr=err, start_new_session=True)
+        env = dict(os.environ, BEADS_DIR=str(Path(cwd) / ".beads")) if scope_beads else None
+        proc = subprocess.Popen(argv, cwd=cwd, env=env, stdin=inp, stdout=out, stderr=err, start_new_session=True)
         deadline = time.monotonic() + timeout
         try:
             while proc.poll() is None:
@@ -1320,7 +1321,7 @@ def unclaimed_ready_bead(bead, implicit_open=False):
 
 
 def check_ready_bead(br, request, repo):
-    code, data = run([br, "ready", "--json"], repo)
+    code, data = run([br, "ready", "--json"], repo, scope_beads=True)
     ready = parse(data)
     require(code == 0 and isinstance(ready, list) and len(ready) <= 2048
             and all(isinstance(bead, dict) and isinstance(bead.get("id"), str)
@@ -1593,7 +1594,7 @@ def allocate_preparation(args, repo, targets, bash):
             argv += ["--roles", args.roles]
         elif args.profile is not None:
             argv += ["--profile", args.profile]
-        code, data = run(argv, repo, timeout=60)
+        code, data = run(argv, repo, timeout=60, scope_beads=True)
     require(code == 0, "Scoped work selection failed; inspect the scope, ready and triage inputs. No bundle was written.")
     assignments, items = scoped_assignments(data, allow_empty=True)
     require(isinstance(assignments.get("inputs"), dict)
@@ -1717,7 +1718,7 @@ def preparation_main(arguments):
     for item in items:
         value = saved_beads
         if br:
-            code, data = run([br, "show", item["bead_id"], "--json", "--no-db"], repo)
+            code, data = run([br, "show", item["bead_id"], "--json", "--no-db"], repo, scope_beads=True)
             require(code == 0, "Unable to read an assigned Bead; no bundle was written.")
             value = parse(data)
         selected.append(preparation_bead(value, item["bead_id"]))
@@ -1802,6 +1803,10 @@ except (DeliveryError, OSError, UnicodeError, KeyboardInterrupt) as exc:
     sys.exit(2)
 PY_ACFS_PACKET_DELIVERY
 }
+
+# Each packet names its own repository. Drop caller overrides at this CLI
+# boundary, including for NTM children; pin one-shot tracker probes per repo.
+unset BEADS_DIR BEADS_DB BD_DB BD_DATABASE BEADS_JSONL BEADS_CACHE_DIR
 
 if [[ "${1:-}" == "--deliver" ]]; then
     shift
