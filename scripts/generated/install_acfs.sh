@@ -815,13 +815,13 @@ INSTALL_ACFS_ONBOARD
 
     # Verify
     if [[ "${DRY_RUN:-false}" = "true" ]]; then
-        log_info "dry-run: verify: onboard --help || command -v onboard (target_user)"
+        log_info "dry-run: verify: onboard --help (target_user)"
     else
         if ! acfs_run_verification_heredoc target_user <<'INSTALL_ACFS_ONBOARD'
-onboard --help || command -v onboard
+onboard --help
 INSTALL_ACFS_ONBOARD
         then
-            log_error "acfs.onboard: verify failed: onboard --help || command -v onboard"
+            log_error "acfs.onboard: verify failed: onboard --help"
             return 1
         fi
     fi
@@ -1077,13 +1077,13 @@ INSTALL_ACFS_UPDATE
 
     # Verify
     if [[ "${DRY_RUN:-false}" = "true" ]]; then
-        log_info "dry-run: verify: acfs-update --help || command -v acfs-update (target_user)"
+        log_info "dry-run: verify: acfs-update --help (target_user)"
     else
         if ! acfs_run_verification_heredoc target_user <<'INSTALL_ACFS_UPDATE'
-acfs-update --help || command -v acfs-update
+acfs-update --help
 INSTALL_ACFS_UPDATE
         then
-            log_error "acfs.update: verify failed: acfs-update --help || command -v acfs-update"
+            log_error "acfs.update: verify failed: acfs-update --help"
             return 1
         fi
     fi
@@ -1502,13 +1502,13 @@ INSTALL_ACFS_DOCTOR
 
     # Verify
     if [[ "${DRY_RUN:-false}" = "true" ]]; then
-        log_info "dry-run: verify: acfs doctor --help || command -v acfs (target_user)"
+        log_info "dry-run: verify: acfs doctor --help (target_user)"
     else
         if ! acfs_run_verification_heredoc target_user <<'INSTALL_ACFS_DOCTOR'
-acfs doctor --help || command -v acfs
+acfs doctor --help
 INSTALL_ACFS_DOCTOR
         then
-            log_error "acfs.doctor: verify failed: acfs doctor --help || command -v acfs"
+            log_error "acfs.doctor: verify failed: acfs doctor --help"
             return 1
         fi
     fi

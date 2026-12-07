@@ -4298,7 +4298,7 @@ modules:
           sudo -n ln -sf "$HOME/.acfs/onboard/onboard.sh" /usr/local/bin/onboard
         fi
     verify:
-      - onboard --help || command -v onboard
+      - onboard --help
 
   - id: acfs.update
     description: ACFS update command wrapper
@@ -4347,7 +4347,7 @@ modules:
           sudo -n ln -sf "$HOME/.acfs/bin/acfs-update" /usr/local/bin/acfs-update
         fi
     verify:
-      - acfs-update --help || command -v acfs-update
+      - acfs-update --help
 
   - id: acfs.nightly
     description: Nightly auto-update timer (systemd)
@@ -4449,4 +4449,4 @@ modules:
         fi
         acfs_install_executable_into_primary_bin "$doctor_tmp" "acfs"
     verify:
-      - acfs doctor --help || command -v acfs
+      - acfs doctor --help

@@ -1367,6 +1367,44 @@ state_has_required_failures
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("1/1 critical passed, 0 warnings", result.stderr)
 
+    def test_smoke_runs_selected_onboard_help_in_the_target_account(self):
+        self.binary("onboard", r'''
+[[ "$#" == 1 && "$1" == --help ]] || exit 43
+printf '%s\n' "$HOME" > "$TEST_SMOKE_ROOT/onboard-home"
+''')
+        result = self.runner("run_smoke_test", selected=("acfs.onboard",))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual((self.root / "onboard-home").read_text(), f"{self.target}\n")
+        self.assertIn("Onboard: available", result.stderr)
+        self.assertIn("1/1 critical passed, 0 warnings", result.stderr)
+
+    def test_smoke_rejects_an_executable_but_broken_onboard(self):
+        self.binary("onboard", "exit 37\n")
+        result = self.runner(r'''
+if run_smoke_test; then exit 10; fi
+printf '%s\n' "${ACFS_SMOKE_FAILED_MODULES[@]}"
+''', selected=("acfs.onboard",))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(result.stdout, "acfs.onboard\n")
+        self.assertIn("Onboard: missing or nonfunctional", result.stderr)
+        self.assertIn("--only acfs.onboard", result.stderr)
+        self.assertIn("0/1 critical passed, 1 critical failed", result.stderr)
+
+    def test_smoke_onboard_help_stops_a_resistant_descendant(self):
+        self.hanging_binary("onboard", resistant_parent=False)
+        result = self.runner("run_smoke_test", selected=("acfs.onboard",))
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("Onboard: missing or nonfunctional", result.stderr)
+        self.assert_probes_stopped()
+
+    def test_smoke_never_executes_an_omitted_onboard(self):
+        self.binary("onboard", 'printf unexpected > "$TEST_SMOKE_ROOT/onboard-probe"\nexit 37\n')
+        result = self.runner("run_smoke_test")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("Onboard: not selected", result.stderr)
+        self.assertFalse((self.root / "onboard-probe").exists())
+        self.assertFalse((self.root / "deadlines").exists())
+
     def test_smoke_selected_optional_cloud_failure_remains_a_warning(self):
         result = self.runner("run_smoke_test", selected=("cloud.vercel",))
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

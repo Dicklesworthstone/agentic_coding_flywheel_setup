@@ -1152,6 +1152,269 @@ class OptionalModuleResumeTests(unittest.TestCase):
                 self.assertEqual(statuses, [0, 0])
 
 
+class CoreCommandResumeTests(unittest.TestCase):
+    """A surviving command path is insufficient evidence to skip finalization."""
+
+    COMMANDS = {
+        "acfs.onboard": ("onboard", "--help"),
+        "acfs.update": ("acfs-update", "--help"),
+        "acfs.doctor": ("acfs", "doctor --help"),
+    }
+
+    @classmethod
+    def setUpClass(cls):
+        for executable in ("bash", "flock", "jq", "timeout"):
+            if shutil.which(executable) is None:
+                raise unittest.SkipTest(f"{executable} is required")
+        installer = Path(os.environ.get("ACFS_INSTALLER_MAIN_TEST_SOURCE", ROOT / "install.sh"))
+        cls.verify_phase = _main_fixture.definition(installer.read_text(), "acfs_verify_phase")
+
+    def run_runtime_resume(self, module, *, repair=True, healthy=False, selected=True,
+                           real_update_wrapper=False):
+        folder = Path(tempfile.mkdtemp(prefix="acfs-core-command-resume-"))
+        home = folder / "home with spaces"
+        primary_bin = home / ".local/bin"
+        runtime = home / ".acfs"
+        primary_bin.mkdir(parents=True)
+        (runtime / "scripts/lib").mkdir(parents=True)
+        (runtime / "scripts/generated").mkdir()
+        trace = folder / "trace"
+        ready = folder / "ready"
+        command, arguments = self.COMMANDS[module]
+        payload = folder / "healthy-command"
+        payload.write_text("#!/bin/bash\n" +
+                           f'[[ "$*" == {shlex.quote(arguments)} ]] || exit 43\n' +
+                           f"printf 'probe\\n' >> {shlex.quote(str(trace))}\n" +
+                           f"test -f {shlex.quote(str(ready))}\n")
+        payload.chmod(0o755)
+        executable = primary_bin / command
+        if real_update_wrapper:
+            shutil.copy2(ROOT / "scripts/acfs-update", executable)
+            for relative in ("scripts/lib/state.sh", "scripts/generated/manifest_index.sh"):
+                shutil.copy2(ROOT / relative, runtime / relative)
+            destination = runtime / "scripts/lib/update.sh"
+        else:
+            shutil.copy2(payload, executable)
+            destination = executable
+        if healthy:
+            ready.touch()
+            if real_update_wrapper:
+                shutil.copy2(payload, destination)
+        plan = module if selected else "base.system"
+        script = "\n".join([
+            "set -euo pipefail",
+            f"source {shlex.quote(str(ROOT / 'scripts/lib/install_helpers.sh'))}",
+            f"source {shlex.quote(str(STATE))}",
+            f"source {shlex.quote(str(ROOT / 'scripts/generated/manifest_index.sh'))}",
+            self.verify_phase,
+            f"export TEST_ROOT={shlex.quote(str(folder))}",
+            'export TARGET_HOME="$HOME" ACFS_HOME="$HOME/.acfs" ACFS_BIN_DIR="$HOME/.local/bin"',
+            'export TARGET_USER="$(id -un)" ACFS_STATE_FILE="$ACFS_HOME/state.json"',
+            'export ACFS_SYSTEM_STATE_FILE="$TEST_ROOT/no-system-state.json"',
+            "ACFS_VERSION=fixture; MODE=safe; HAS_GUM=false; ACFS_DISTRO_FAMILY=ubuntu",
+            # Keep identity at the fixture boundary. Execution, timeout, the
+            # generated manifest checks and checkpoint transitions are real.
+            "run_as_target() { HOME=\"$TARGET_HOME\" \"$@\"; }",
+            "state_getent_passwd_entry() { printf '%s:x:1000:1000::%s:/bin/bash\\n' \"$TARGET_USER\" \"$TARGET_HOME\"; }",
+            "ONLY_MODULES=(); ONLY_PHASES=(); SKIP_MODULES=(); ACFS_PLAN_REASON=()",
+            f"ACFS_EFFECTIVE_PLAN=({shlex.quote(plan)})",
+            "ACFS_SAVED_SELECTION_ACTIVE=true",
+            "state_init",
+            "state_phase_complete finalize",
+            'cp "$ACFS_STATE_FILE" "$TEST_ROOT/before.json"',
+            "fixture_install() {",
+            '    printf "install\\n" >> "$TEST_ROOT/trace"',
+            f"    cp {shlex.quote(str(payload))} {shlex.quote(str(destination))}"
+            if repair and real_update_wrapper else "    :",
+            '    : > "$TEST_ROOT/ready"' if repair else "    :",
+            "}",
+            "for attempt in 1 2; do",
+            "    status=0",
+            "    run_phase finalize 'Final Wiring' fixture_install || status=$?",
+            '    printf "%s\\n" "$status" >> "$TEST_ROOT/statuses"',
+            "done",
+        ])
+        (folder / "fixture.sh").write_text(script + "\n")
+        result = subprocess.run(
+            ["/bin/bash", "-p", "-c", script], text=True, capture_output=True,
+            stdin=subprocess.DEVNULL, env=clean_environment(home), timeout=30)
+        (folder / "output.log").write_text(result.stdout + result.stderr)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        events = trace.read_text().splitlines() if trace.exists() else []
+        statuses = list(map(int, (folder / "statuses").read_text().splitlines()))
+        state = json.loads((runtime / "state.json").read_text())
+        before = json.loads((folder / "before.json").read_text())
+        self.assertEqual(state["module_selection"], before["module_selection"])
+        return events, statuses, state
+
+    def test_nonfunctional_core_commands_reopen_finalization_once_then_skip_after_repair(self):
+        for module in self.COMMANDS:
+            with self.subTest(module=module):
+                events, statuses, state = self.run_runtime_resume(module)
+                self.assertEqual(events.count("install"), 1, events)
+                self.assertEqual(statuses, [0, 0])
+                self.assertEqual(state["phase_attempts"]["finalize"], 1)
+                self.assertIn("finalize", state["completed_phases"])
+
+    def test_failed_core_command_repair_never_certifies_completion(self):
+        for module in self.COMMANDS:
+            with self.subTest(module=module):
+                events, statuses, state = self.run_runtime_resume(module, repair=False)
+                self.assertEqual(events.count("install"), 2, events)
+                self.assertEqual(statuses, [1, 1])
+                self.assertNotIn("finalize", state["completed_phases"])
+                self.assertEqual(state["failed_phase"], "finalize")
+
+    def test_functional_core_commands_retain_completed_finalization(self):
+        for module in self.COMMANDS:
+            with self.subTest(module=module):
+                events, statuses, _ = self.run_runtime_resume(module, healthy=True)
+                self.assertEqual(events, ["probe", "probe"])
+                self.assertEqual(statuses, [0, 0])
+
+    def test_excluded_broken_core_commands_are_neither_probed_nor_reinstalled(self):
+        for module in self.COMMANDS:
+            with self.subTest(module=module):
+                events, statuses, _ = self.run_runtime_resume(module, selected=False)
+                self.assertEqual(events, [])
+                self.assertEqual(statuses, [0, 0])
+
+    def test_real_update_wrapper_recovers_a_missing_runtime_handler(self):
+        events, statuses, state = self.run_runtime_resume("acfs.update", real_update_wrapper=True)
+        self.assertEqual(events.count("install"), 1, events)
+        self.assertGreaterEqual(events.count("probe"), 2, events)
+        self.assertEqual(statuses, [0, 0])
+        self.assertEqual(state["phase_attempts"]["finalize"], 1)
+
+
+class FinalizationRuntimeOrderTests(unittest.TestCase):
+    """The real update wrapper must have its runtime before generated checks."""
+
+    @classmethod
+    def setUpClass(cls):
+        for executable in ("bash", "jq"):
+            if shutil.which(executable) is None:
+                raise unittest.SkipTest(f"{executable} is required")
+
+    def run_finalization(self, *, fail_runtime=False, custom_bin=False):
+        folder = Path(tempfile.mkdtemp(prefix="acfs-finalize-runtime-order-"))
+        home = folder / "home with spaces"
+        runtime = home / ".acfs"
+        primary_bin = home / ("custom bin" if custom_bin else ".local/bin")
+        primary_bin.mkdir(parents=True)
+        (folder / "global").mkdir()
+        # Model the generated module's entrypoint publication. It is a real
+        # wrapper, deliberately missing the handler until finalize deploys it.
+        shutil.copy2(ROOT / "scripts/acfs-update", primary_bin / "acfs-update")
+        installer = Path(os.environ.get("ACFS_INSTALLER_MAIN_TEST_SOURCE", ROOT / "install.sh"))
+        source = installer.read_text()
+        # finalize contains JSON here-documents with unindented closing braces;
+        # preserve them by ending at the next function, not the first brace.
+        finalize = source[source.index("\nfinalize() {") + 1:source.index("\n_smoke_target_path() {")]
+        finalize = finalize.replace("/usr/local/bin", str(folder / "global"))
+        script = "\n".join([
+            "set -euo pipefail",
+            f"export TEST_SOURCE={shlex.quote(str(ROOT))} TEST_ROOT={shlex.quote(str(folder))}",
+            'export TARGET_HOME="$HOME" TARGET_USER="$(id -un)"',
+            f"export ACFS_HOME={shlex.quote(str(runtime))}",
+            f"export ACFS_BIN_DIR={shlex.quote(str(primary_bin))}",
+            'export ACFS_STATE_FILE="$ACFS_HOME/state.json"',
+            'export ACFS_SYSTEM_STATE_FILE="$TEST_ROOT/no-system-state.json"',
+            'ACFS_GENERATED_DIR="$TEST_SOURCE/scripts/generated"',
+            'ACFS_BOOTSTRAP_DIR="$TEST_SOURCE"; SCRIPT_DIR="$TEST_SOURCE"',
+            'MODE=safe; SUDO=""; YES_MODE=true; ACFS_VERSION=fixture',
+            'mkdir -p "$ACFS_HOME"',
+            'jq -n --arg home "$TARGET_HOME" --arg user "$TARGET_USER" --arg bin "$ACFS_BIN_DIR" '
+            "'{schema_version:3,mode:\"safe\",target_home:$home,target_user:$user,bin_dir:$bin,"
+            "module_selection:{schema_version:1,selected_modules:[\"acfs.update\"]}}' "
+            '> "$ACFS_STATE_FILE"',
+            'source "$TEST_SOURCE/scripts/generated/internal_checksums.sh"',
+            f"FAIL_RUNTIME={'true' if fail_runtime else 'false'}",
+            r'''
+set_phase() { :; }
+log_step() { :; }
+log_detail() { :; }
+log_warn() { :; }
+log_error() { printf '%s\n' "$*" >&2; }
+log_success() { printf '%s\n' "$*"; }
+try_step() { shift; "$@"; }
+try_step_optional() { return 1; }
+run_as_target() { HOME="$TARGET_HOME" "$@"; }
+acfs_chown_tree() { :; }
+acfs_ensure_primary_bin_dir() { mkdir -p "$ACFS_BIN_DIR"; }
+acfs_link_primary_bin_command() {
+    printf 'primary:%s\n' "$2" >> "$TEST_ROOT/trace"
+    ln -sf "$1" "$ACFS_BIN_DIR/$2"
+}
+acfs_link_global_bin_command() {
+    printf 'global:%s\n' "$2" >> "$TEST_ROOT/trace"
+    ln -sf "$1" "$TEST_ROOT/global/$2"
+}
+acfs_finalize_nightly_timer() { :; }
+state_load() { :; }
+acfs_legacy_module_selected() { [[ "$1" == acfs.update ]]; }
+acfs_use_generated_category() { [[ "$1" == acfs ]]; }
+install_asset() {
+    case "$2" in "$TEST_ROOT"/*) ;; *) return 91 ;; esac
+    printf 'asset:%s\n' "$1" >> "$TEST_ROOT/trace"
+    if [[ "$FAIL_RUNTIME" == true && "$1" == scripts/lib/update.sh ]]; then return 73; fi
+    mkdir -p "$(dirname "$2")"
+    cp "$TEST_SOURCE/$1" "$2"
+}
+install_checksums_yaml() { install_asset checksums.yaml "$1"; }
+acfs_run_generated_category_phase() {
+    [[ "$1" == acfs && "$2" == 10 ]] || return 92
+    printf 'generated\n' >> "$TEST_ROOT/trace"
+    # Generated entrypoints may publish the default-home global link. The
+    # authored final wiring must restore the accepted runtime destination.
+    cp "$TEST_SOURCE/scripts/acfs-update" "$ACFS_BIN_DIR/acfs-update"
+    ln -sf "$TARGET_HOME/.acfs/bin/acfs-update" "$TEST_ROOT/global/acfs-update"
+    # Run the actual public dispatcher and actual deployed update.sh. The
+    # module install edge is isolated; its functional check is not mocked.
+    HOME="$TARGET_HOME" "$ACFS_BIN_DIR/acfs-update" --help > "$TEST_ROOT/generated-help" 2>&1
+}
+''',
+            finalize,
+            "status=0; finalize || status=$?",
+            'exit "$status"',
+        ])
+        (folder / "fixture.sh").write_text(script + "\n")
+        result = subprocess.run(
+            ["/bin/bash", "-p", "-c", script], text=True, capture_output=True,
+            stdin=subprocess.DEVNULL, env=clean_environment(home), timeout=30)
+        (folder / "output.log").write_text(result.stdout + result.stderr)
+        return result, folder
+
+    def test_generated_commands_verify_after_shared_runtime_is_deployed(self):
+        result, folder = self.run_finalization()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("Finalization complete", result.stdout)
+        help_output = (folder / "generated-help").read_text()
+        self.assertIn("USAGE:", help_output)
+        self.assertIn("--force", help_output)
+        events = (folder / "trace").read_text().splitlines()
+        self.assertEqual(events.count("generated"), 1)
+        for asset in ("scripts/lib/update.sh", "scripts/lib/state.sh", "acfs.manifest.yaml", "checksums.yaml"):
+            self.assertLess(events.index(f"asset:{asset}"), events.index("generated"))
+        for link in ("primary:acfs-update", "global:acfs-update"):
+            self.assertLess(events.index("generated"), events.index(link))
+
+    def test_generated_entrypoints_keep_authored_links_with_a_custom_primary_bin(self):
+        result, folder = self.run_finalization(custom_bin=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        expected = folder / "home with spaces/.acfs/bin/acfs-update"
+        for link in (folder / "home with spaces/custom bin/acfs-update", folder / "global/acfs-update"):
+            self.assertTrue(link.is_symlink(), link)
+            self.assertEqual(link.resolve(), expected)
+
+    def test_failed_runtime_deployment_prevents_generated_command_verification(self):
+        result, folder = self.run_finalization(fail_runtime=True)
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn("Finalization complete", result.stdout)
+        self.assertNotIn("generated", (folder / "trace").read_text().splitlines())
+        self.assertFalse((folder / "generated-help").exists())
+
+
 class TargetedPhaseRecoveryTests(unittest.TestCase):
     """A narrow repair must not certify a different failed selected module."""
 

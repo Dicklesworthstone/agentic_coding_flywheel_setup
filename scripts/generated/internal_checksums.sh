@@ -10,7 +10,7 @@
 ACFS_INTERNAL_CHECKSUMS_SCHEMA=1
 
 declare -gA ACFS_INTERNAL_CHECKSUMS=(
-  [install.sh]="60e7e391c6a95ff6ae4fc27bd1d2a843634c0aab9ee93ee8de7b71eb15ee8c0b"
+  [install.sh]="0f699e464c225254e6185414272541d86e9e9b511a299decd8eb812536da2ee0"
   [checksums.yaml]="01e9a07f17ddd6b11b46136f327ddf38c5ada2eec3393fd28214c591c658b7aa"
   [scripts/preflight.sh]="2947a14de380cc9813165009e0bed626fd9f4fc4f725a4cb1e798d45a5643bf2"
   [scripts/lib/security.sh]="c186c614442527f4eb51623b29754ac234c04295ac943fd3dd89760eda8e3b4c"
@@ -55,7 +55,7 @@ declare -gA ACFS_INTERNAL_CHECKSUMS=(
   [scripts/templates/acfs-nightly-update.timer]="aa4fbad4fadabe0b61d202b4bf4311ce71c1132ad0ce8453099b593aa04988c3"
   [packages/onboard/onboard.sh]="94be52bc540a4a8aef45f31c7067ccab8785b1c5ec492d2f399e5f0e9e6f937c"
   [VERSION]="5f6ca10b1d6b6eb9112c2ba20ee0decd761b864bfbf9dd595c6c9192d2936f03"
-  [acfs.manifest.yaml]="240e2b94b6b7d8bb7a5a8f57ed628dfb72d887ea4beb4f7d00ee3d1c8361d67e"
+  [acfs.manifest.yaml]="3ff198ddd811b9c1879d48093b31646dbd8ec59242cb7f24eac59d4145266c5f"
   [acfs/AGENTS.md]="b4af17770c454d0d14e2cec8d3779447f96a7be1e572dc7a0f51cba4a0950bdb"
   [acfs/onboard/docs/ntm/command_palette.md]="32a60a206d8431c60f948016cc13b85baa6a9470f345e083783f5f4bf224bfee"
   [acfs/tmux/tmux.conf]="d5a8c0e6e8be67b34fb3fdddef0396cba9761318992107fe70c57c549b475b03"
@@ -116,8 +116,8 @@ declare -gA ACFS_INTERNAL_CHECKSUMS=(
   [packages/manifest/src/agent-readiness-audit.ts]="dbee95420e8189a92df9fbc6c0ba017bcbce0b099030791953e19c4b864be12f"
   [packages/manifest/src/agent-profile-rehearsal.ts]="e9474c86faec13f3f6dd8a82401c841cd1289a134c0859f1b58fff2fe6262b53"
   [packages/manifest/src/binary-architecture.ts]="687bf55741faa7b3fd7c302ec828d49746f3694187e86ee2c8fb56215e5ecf68"
-  [scripts/generated/manifest_index.sh]="2bd117119d00996d00448447cfa50a44069167cfd3d66e7f498881dd0dfb5933"
-  [scripts/generated/doctor_checks.sh]="4240ebbd79619ec8134c385e9e233c08a8fca816112cbc848ef9dd1e638a8466"
+  [scripts/generated/manifest_index.sh]="2c21c57d6913a5ea9a85d9eae4c16de948cc55e25c77e4837113cefd9d032b66"
+  [scripts/generated/doctor_checks.sh]="8d9f6aaf3523b31580adeafe058372fbe89a326b6ea9412dd051a2e0e2ec5f4d"
   [scripts/generated/install_all.sh]="e6e3455fbab12fd29b34912a6c4c906f8e90b520bbdd866cff6bf3b556770b25"
   [scripts/generated/install_base.sh]="e86fdb1888d33ba8bfbbd6cdb6941973ddf71959afb5d4b99a8cc043ca6e8ed0"
   [scripts/generated/install_users.sh]="dca2dc64d77a46de471c1779fc1616bf29b9e852f1526f95f77d6b7aa784ed26"
@@ -131,7 +131,7 @@ declare -gA ACFS_INTERNAL_CHECKSUMS=(
   [scripts/generated/install_cloud.sh]="305ca13d42ddb5ffa4d9a21b11060c3ecb0ae54e8d06aef62c405242670d3149"
   [scripts/generated/install_agents.sh]="8906b7e1960a2e41694319bcf626a4aadfef779f4af91aa0b14586341a262681"
   [scripts/generated/install_stack.sh]="ddeb23e783bcf1cc228177c14a977610231e1cbd1d435cc532c619a249f7838d"
-  [scripts/generated/install_acfs.sh]="d77b8a4bd8d9ca7d0c63d872273669d89a4aa373e75881737526a4b839fabf52"
+  [scripts/generated/install_acfs.sh]="aafa303420cd98c131979096dc1038880826642dcefba4e8207344e06260da44"
 )
 
 ACFS_INTERNAL_CHECKSUMS_COUNT=122

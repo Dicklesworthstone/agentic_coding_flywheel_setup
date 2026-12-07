@@ -11920,12 +11920,6 @@ finalize() {
     set_phase "finalize" "Final Wiring"
     log_step "9/9" "Finalizing installation..."
 
-    if acfs_use_generated_category "acfs"; then
-        log_detail "Using generated installers for acfs (phase 10)"
-        acfs_run_generated_category_phase "acfs" "10" || return 1
-        log_detail "Generated acfs modules are supplemental; continuing legacy finalize for full runtime deployment parity"
-    fi
-
     # Every selected command needs its destination, even when onboard is omitted.
     try_step "Creating bin directory ($ACFS_BIN_DIR)" acfs_ensure_primary_bin_dir || return 1
 
@@ -11974,9 +11968,6 @@ finalize() {
         try_step "Installing onboard script" install_asset "packages/onboard/onboard.sh" "$ACFS_HOME/onboard/onboard.sh" || return 1
         try_step "Setting onboard permissions" $SUDO chmod 755 "$ACFS_HOME/onboard/onboard.sh" || return 1
         try_step "Setting onboard ownership" acfs_chown_tree "$TARGET_USER:$TARGET_USER" "$ACFS_HOME/onboard" || return 1
-
-        try_step "Linking onboard command" acfs_link_primary_bin_command "$ACFS_HOME/onboard/onboard.sh" "onboard" || return 1
-        try_step "Linking global onboard command" acfs_link_global_bin_command "$ACFS_HOME/onboard/onboard.sh" "onboard" || return 1
     fi
 
     # Install shell completions (acfs.zshrc adds ~/.acfs/completions to fpath
@@ -12084,8 +12075,6 @@ finalize() {
         try_step "Installing acfs-update" install_asset "scripts/acfs-update" "$ACFS_HOME/bin/acfs-update" || return 1
         try_step "Setting acfs-update permissions" $SUDO chmod 755 "$ACFS_HOME/bin/acfs-update" || return 1
         try_step "Setting acfs-update ownership" $SUDO chown "$TARGET_USER:$TARGET_USER" "$ACFS_HOME/bin/acfs-update" || return 1
-        try_step "Linking acfs-update command" acfs_link_primary_bin_command "$ACFS_HOME/bin/acfs-update" "acfs-update" || return 1
-        try_step "Linking global acfs-update command" acfs_link_global_bin_command "$ACFS_HOME/bin/acfs-update" "acfs-update" || return 1
     fi
 
     # Install the flywheel agent-guide generator (if available) and generate
@@ -12163,6 +12152,27 @@ finalize() {
     if [[ -f "${ACFS_BOOTSTRAP_DIR:-${SCRIPT_DIR:-}}/CHANGELOG.md" ]]; then
         try_step_optional "Installing CHANGELOG.md" install_asset "CHANGELOG.md" "$ACFS_HOME/CHANGELOG.md" || true
         $SUDO chown "$TARGET_USER:$TARGET_USER" "$ACFS_HOME/CHANGELOG.md" 2>/dev/null || true
+    fi
+
+    # The generated ACFS modules install command entrypoints, while this phase
+    # deploys their shared libraries and metadata. Publish those dependencies
+    # before the modules run their functional checks; an executable wrapper
+    # cannot stand in for a missing update/Doctor runtime on a fresh install.
+    # Publish the authored command links after this step so custom ACFS_HOME
+    # targets and the target-aware public Doctor wrapper remain authoritative.
+    if acfs_use_generated_category "acfs"; then
+        log_detail "Using generated installers for acfs (phase 10) after runtime deployment"
+        acfs_run_generated_category_phase "acfs" "10" || return 1
+    fi
+
+    if acfs_legacy_module_selected "acfs.onboard"; then
+        try_step "Linking onboard command" acfs_link_primary_bin_command "$ACFS_HOME/onboard/onboard.sh" "onboard" || return 1
+        try_step "Linking global onboard command" acfs_link_global_bin_command "$ACFS_HOME/onboard/onboard.sh" "onboard" || return 1
+    fi
+
+    if acfs_legacy_module_selected "acfs.update"; then
+        try_step "Linking acfs-update command" acfs_link_primary_bin_command "$ACFS_HOME/bin/acfs-update" "acfs-update" || return 1
+        try_step "Linking global acfs-update command" acfs_link_global_bin_command "$ACFS_HOME/bin/acfs-update" "acfs-update" || return 1
     fi
 
     if acfs_legacy_module_selected "acfs.doctor"; then
@@ -12613,15 +12623,16 @@ run_smoke_test() {
         ((critical_failed += 1))
     fi
 
-    # 8) onboard command exists
+    # 8) The tutorial must run in the target account. An executable wrapper
+    # alone can survive a partial finalization with missing runtime assets.
     if ! acfs_legacy_module_selected "acfs.onboard"; then
         echo "Onboard: not selected" >&2
         critical_total=$((critical_total - 1))
-    elif [[ -x "$ACFS_BIN_DIR/onboard" ]]; then
-        echo "✅ Onboard: installed" >&2
+    elif _smoke_run_as_target 'command -v onboard >/dev/null && onboard --help >/dev/null 2>&1'; then
+        echo "✅ Onboard: available" >&2
         ((critical_passed += 1))
     else
-        echo "✖ Onboard: missing" >&2
+        echo "✖ Onboard: missing or nonfunctional" >&2
         echo "    Fix: $(acfs_smoke_install_fix_command acfs.onboard)" >&2
         ACFS_SMOKE_FAILED_MODULES+=(acfs.onboard)
         ((critical_failed += 1))
