@@ -10485,6 +10485,7 @@ update_agents() {
         agy_bin="$(update_binary_path agy 2>/dev/null || true)"
     fi
 
+    local native_failures_before=0
     if ! update_module_is_selected agents.antigravity; then
         log_item "skip" "Antigravity CLI" "$(update_module_skip_reason agents.antigravity)"
     elif update_skip_held_tool antigravity "Antigravity CLI"; then
@@ -10497,8 +10498,9 @@ update_agents() {
         fi
     elif [[ -n "$agy_bin" ]]; then
         capture_version_before "agy"
+        native_failures_before="$FAIL_COUNT"
         run_cmd "Antigravity CLI" update_native_tool_and_verify "$agy_bin" "${UPDATE_CMD_TIMEOUT:-1800}" update
-        if capture_version_after "agy"; then
+        if [[ "$FAIL_COUNT" -eq "$native_failures_before" ]] && capture_version_after "agy"; then
             update_say "       ${DIM}%s → %s${NC}\n" "${VERSION_BEFORE[agy]}" "${VERSION_AFTER[agy]}"
         fi
         run_cmd "Antigravity locked launchers" update_install_agy_locked_launchers
@@ -10516,8 +10518,9 @@ update_agents() {
         local omp_bin=""
         omp_bin="$(update_binary_path omp 2>/dev/null || true)"
         capture_version_before "omp"
+        native_failures_before="$FAIL_COUNT"
         run_cmd "oh-my-pi (omp)" update_native_tool_and_verify "$omp_bin" "${UPDATE_CMD_TIMEOUT:-1800}" update
-        if capture_version_after "omp"; then
+        if [[ "$FAIL_COUNT" -eq "$native_failures_before" ]] && capture_version_after "omp"; then
             update_say "       ${DIM}%s → %s${NC}\n" "${VERSION_BEFORE[omp]}" "${VERSION_AFTER[omp]}"
         fi
     elif [[ "$FORCE_MODE" == "true" ]]; then
@@ -10553,8 +10556,9 @@ update_agents() {
             capture_version_before "opencode"
             # Keep the native upgrade's existing deadline while also checking
             # the replacement before success is recorded.
+            native_failures_before="$FAIL_COUNT"
             run_cmd "OpenCode" update_native_tool_and_verify "$opencode_bin" "${UPDATE_OPENCODE_TIMEOUT:-600}" upgrade
-            if capture_version_after "opencode"; then
+            if [[ "$FAIL_COUNT" -eq "$native_failures_before" ]] && capture_version_after "opencode"; then
                 update_say "       ${DIM}%s → %s${NC}\n" "${VERSION_BEFORE[opencode]}" "${VERSION_AFTER[opencode]}"
             fi
         fi

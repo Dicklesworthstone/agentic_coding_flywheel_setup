@@ -718,7 +718,8 @@ case "$tool:$*" in
             unexecutable-payload) chmod 0644 "$0" ;;
             hung-payload)
                 cp -- "$0" "$0.fixture-before-update"
-                printf '#!/bin/bash\n/bin/sleep 5\n' > "$0"
+                printf '#!/bin/bash\nprintf "%%s\\t%%s\\t%%s\\t%%s\\n" "$EUID" "$HOME" "$PWD" "$*" >> %q\n/bin/sleep 5\n' \
+                    "$fixture/$tool-replacement-probes.tsv" > "$0"
                 ;;
         esac
         printf '%s\n' "$EUID" > "$HOME/$tool-native-installed"
@@ -3396,6 +3397,8 @@ update_install_agy_locked_launchers
         self.assertIn("COUNTS=3,3,1", output)
         self.assertIn("Failed: Antigravity locked launchers (exit code: 1)",
                       (self.base / "update.log").read_text())
+        for tool in ("agy", "omp", "opencode"):
+            self.assertIn(f"Version after [{tool}]", (self.base / "update.log").read_text())
         for tool in ("agy-real", "omp", "opencode"):
             self.assertEqual((self.home / f"{tool}-native-installed").stat().st_uid,
                              self.account.pw_uid)
@@ -3541,6 +3544,8 @@ printf 'CONTINUED-AFTER-AGENTS\n'
                 log = (self.base / "update.log").read_text()
                 self.assertIn(f"Failed: {label} (exit code:", log)
                 self.assertNotIn(f"Success: {label}\n", log)
+                version_key = "agy" if failed_tool == "agy-real" else failed_tool
+                self.assertNotIn(f"Version after [{version_key}]", log)
                 if verification_status is not None:
                     self.assertIn(f"verification failed (exit {verification_status})", log)
                 for tool in labels:
@@ -3563,6 +3568,43 @@ printf 'CONTINUED-AFTER-AGENTS\n'
 
     def test_native_agent_replacement_verification_has_a_deadline(self):
         self.assert_native_replacement_failure("hung-payload", timeout="0.2", verification_status=124)
+
+    def test_native_agent_failed_smoke_is_not_reprobed_for_version_display(self):
+        for failed_tool in ("agy-real", "omp", "opencode"):
+            with self.subTest(tool=failed_tool):
+                self.setUp()
+                self.write_selection(["agents.antigravity", "agents.omp", "agents.opencode"])
+                for tool in ("agy-real", "omp", "opencode"):
+                    self.write_native_tool(tool)
+                # The public AGY launcher reaches the same payload as the
+                # native updater. A separate inert alias would hide re-probes.
+                (self.home / ".local/bin/agy").symlink_to("agy-real")
+                self.write_input(self.base / f"mode-{failed_tool}", "hung-payload\n")
+                checkpoint = self.home / ".acfs/state.json"
+                before = checkpoint.read_bytes()
+                # Unequal deadlines model real updates: a display-only probe
+                # must not spend the install budget on a rejected replacement.
+                output = self.run_update(timeout="2", command=r'''
+UPDATE_SMOKE_TIMEOUT=0.2
+UPDATE_OPENCODE_TIMEOUT=2
+update_agents
+printf 'CONTINUED-AFTER-AGENTS\n'
+''')
+                probes = (self.base / f"{failed_tool}-replacement-probes.tsv").read_text().splitlines()
+                self.assertEqual(probes, ["\t".join((str(self.account.pw_uid), str(self.home),
+                                                    str(self.home), "--version"))])
+                self.assertIn("COUNTS=2,3,2", output)
+                self.assertIn("CONTINUED-AFTER-AGENTS", output)
+                self.assert_target_events(self.events())
+                log = (self.base / "update.log").read_text()
+                self.assertIn("verification failed (exit 124)", log)
+                for tool in ("agy-real", "omp", "opencode"):
+                    self.assertEqual((self.home / f"{tool}-native-attempts").read_text(), "1\n")
+                    if tool != failed_tool:
+                        version_key = "agy" if tool == "agy-real" else tool
+                        self.assertIn(f"Version after [{version_key}]", log)
+                self.assertEqual(checkpoint.read_bytes(), before)
+                self.assertEqual(list(self.caller.iterdir()), [])
 
     def test_native_agent_verification_failure_honors_abort_before_later_agents(self):
         self.write_selection(["agents.omp", "agents.opencode"])
