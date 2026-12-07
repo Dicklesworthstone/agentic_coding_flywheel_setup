@@ -4,6 +4,7 @@ The wrapper, updater, checkpoint reader, hold reader, and bootstrap publisher
 are production code. Fixtures contain no network installer or package-manager
 payload. Artifacts are retained, including the competing default installation.
 """
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -92,6 +93,190 @@ class CustomRootMaintenanceTests(unittest.TestCase):
         self.assertEqual(self.sentinel.read_text(), "separate installation\n")
         self.assertEqual(sorted(p.name for p in self.default.iterdir()), ["state.json", "untouched"])
         self.assertEqual(json.loads((self.default / "state.json").read_text())["mode"], "vibe")
+
+    def install_acfs_commands(self):
+        if os.geteuid() == 0:
+            self.skipTest("actual same-account entrypoints require nonroot; root uses its fixed /root home")
+        # install.sh deploys the authored Doctor as bin/acfs and links the
+        # primary command to it. Exercise that exact command, both directly
+        # and through the actual global dispatcher, with a competing runtime.
+        for runtime in (self.custom, self.default):
+            for relative in ("scripts/lib/update.sh", "scripts/lib/state.sh", "scripts/lib/progress.sh",
+                             "scripts/lib/security.sh", "scripts/lib/holds.sh",
+                             "scripts/generated/manifest_index.sh", "scripts/generated/doctor_checks.sh",
+                             "acfs.manifest.yaml", "VERSION"):
+                source = SOURCE if relative == "scripts/lib/update.sh" else ROOT / relative
+                destination = runtime / relative
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                destination.write_bytes(source.read_bytes())
+                destination.chmod(0o644)
+            command = runtime / "bin/acfs"
+            command.parent.mkdir(parents=True, exist_ok=True)
+            command.write_bytes((ROOT / "scripts/lib/doctor.sh").read_bytes())
+            command.chmod(0o755)
+        self.acfs = self.custom / "bin/acfs"
+        self.primary_acfs = self.home / ".local/bin/acfs"
+        self.primary_acfs.parent.mkdir(parents=True, exist_ok=True)
+        self.primary_acfs.symlink_to(self.acfs)
+        self.global_acfs = self.base / "global-bin/acfs"
+        self.global_acfs.parent.mkdir()
+        self.global_acfs.write_bytes((ROOT / "scripts/acfs-global").read_bytes())
+        self.global_acfs.chmod(0o755)
+        self.default_before = self.runtime_snapshot(self.default)
+
+    @staticmethod
+    def runtime_snapshot(runtime):
+        return {str(path.relative_to(runtime)): (
+            path.lstat().st_mode,
+            os.readlink(path) if path.is_symlink() else
+            hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else None,
+        ) for path in runtime.rglob("*")}
+
+    def assert_competing_runtime_preserved(self):
+        self.assertEqual(self.runtime_snapshot(self.default), self.default_before)
+
+    def install_scope_probes(self):
+        self.probes = self.base / "tool-probes"
+        for name, directory in (("bun", self.home / ".bun/bin"), ("claude", self.home / ".local/bin")):
+            directory.mkdir(parents=True, exist_ok=True)
+            binary = directory / name
+            binary.write_text('#!/bin/bash\nprintf "%s\\n" "${0##*/}" >> "$ACFS_CUSTOM_PROBE_LOG"\nprintf "1.2.3\\n"\n')
+            binary.chmod(0o755)
+        self.env["ACFS_CUSTOM_PROBE_LOG"] = str(self.probes)
+
+    def test_installed_acfs_and_global_update_use_the_actual_custom_runtime(self):
+        self.install_acfs_commands()
+        before = self.state.read_bytes()
+        for command in (self.acfs, self.primary_acfs, self.global_acfs):
+            for root in (str(self.custom), ""):
+                with self.subTest(command=command, root=root):
+                    result = self.run_command(["/bin/bash", str(command), "update", "--check-runtime"],
+                                              env={"ACFS_HOME": root})
+                    self.assertIn("deployed module-selection libraries are available", result.stdout)
+        self.assertEqual(self.state.read_bytes(), before)
+        self.assert_competing_runtime_preserved()
+
+    def test_global_update_preserves_saved_scope_and_custom_hold(self):
+        self.install_acfs_commands()
+        (self.custom / "holds.yaml").write_text(
+            'holds:\n  bun:\n    held_version: "current"\n    owner: "fixture"\n'
+            '    reason: "custom root maintenance freeze"\n    expiry: "2999-12-31"\n')
+        before = self.state.read_bytes()
+        for root in (str(self.custom), ""):
+            with self.subTest(root=root):
+                result = self.run_command(["/bin/bash", str(self.global_acfs), "update", "--no-self-update",
+                                           "--dry-run", "--yes", "--force"], env={"ACFS_HOME": root, "MODE": "vibe"})
+                self.assertIn("custom root maintenance freeze", result.stdout)
+                self.assertIn("1 held", result.stdout)
+                self.assertNotIn("Claude Code (install)", result.stdout)
+                self.assertNotIn("NTM", result.stdout)
+        self.assertFalse((self.custom / "logs").exists())
+        self.assertEqual(self.state.read_bytes(), before)
+        self.assert_competing_runtime_preserved()
+
+    def test_actual_global_doctor_honors_custom_scope_and_saved_safe_mode(self):
+        self.install_acfs_commands()
+        self.install_scope_probes()
+        before = self.state.read_bytes()
+        result = self.run_command(["/bin/bash", str(self.global_acfs), "doctor", "--json"],
+                                  env={"ACFS_MODE": "vibe"}, code=None)
+        report = json.loads(result.stdout)
+        checks = {check["id"]: check for check in report["checks"]}
+        self.assertEqual(report["mode"], "safe")
+        self.assertEqual(checks["tool.bun"]["status"], "pass")
+        self.assertEqual(checks["agent.claude"]["status"], "skip")
+        self.assertEqual(set(self.probes.read_text().splitlines()), {"bun"})
+        self.assertEqual(self.state.read_bytes(), before)
+        self.assert_competing_runtime_preserved()
+
+    def test_global_and_installed_commands_preserve_external_checkpoint_without_runtime_state(self):
+        self.install_acfs_commands()
+        self.install_scope_probes()
+        external = self.base / "selected checkpoint.json"
+        self.state.rename(external)
+        before = external.read_bytes()
+        for command in (self.acfs, self.global_acfs):
+            with self.subTest(command=command):
+                env = {"ACFS_STATE_FILE": str(external), "ACFS_HOME": ""}
+                result = self.run_command(["/bin/bash", str(command), "update", "--check-runtime"], env=env)
+                self.assertIn("deployed module-selection libraries are available", result.stdout)
+                result = self.run_command(["/bin/bash", str(command), "doctor", "--json"], env=env, code=None)
+                report = json.loads(result.stdout)
+                self.assertEqual(report["mode"], "safe")
+                checks = {check["id"]: check for check in report["checks"]}
+                self.assertEqual(checks["tool.bun"]["status"], "pass")
+                self.assertEqual(checks["agent.claude"]["status"], "skip")
+        self.assertFalse(self.state.exists())
+        self.assertEqual(external.read_bytes(), before)
+        self.assertEqual(set(self.probes.read_text().splitlines()), {"bun"})
+        self.assert_competing_runtime_preserved()
+
+    def test_invalid_scope_stops_actual_doctor_before_probes_or_repairs(self):
+        self.install_acfs_commands()
+        self.install_scope_probes()
+        self.document["module_selection"]["selected_modules"] = []
+        self.state.write_text(json.dumps(self.document))
+        before = self.state.read_bytes()
+        for command in (self.acfs, self.global_acfs):
+            with self.subTest(command=command):
+                result = self.run_command(["/bin/bash", str(command), "doctor", "--json", "--fix"], code=1)
+                report = json.loads(result.stdout)
+                self.assertEqual([check["id"] for check in report["checks"]], ["config.module_selection"])
+                self.assertEqual(report["checks"][0]["status"], "fail")
+                self.assertEqual(report["fixes"]["applied"], 0)
+        self.assertFalse(self.probes.exists())
+        self.assertEqual(self.state.read_bytes(), before)
+        self.assert_competing_runtime_preserved()
+
+    def test_global_and_installed_commands_reject_invalid_explicit_checkpoint_without_fallback(self):
+        self.install_acfs_commands()
+        missing = self.base / "missing.json"
+        malformed = self.base / "malformed.json"
+        malformed.write_text('{"target_home":')
+        foreign = self.base / "foreign.json"
+        foreign.write_text(json.dumps(self.document | {"target_home": str(self.base / "another home")}))
+        linked = self.base / "linked.json"
+        linked.symlink_to(self.state)
+        directory = self.base / "directory.json"
+        directory.mkdir()
+        oversized = self.base / "oversized.json"
+        oversized.write_text(" " * (1024 * 1024 + 1))
+        before = self.state.read_bytes()
+        for checkpoint in (missing, malformed, foreign, linked, directory, oversized):
+            for command in (self.acfs, self.global_acfs):
+                with self.subTest(checkpoint=checkpoint, command=command):
+                    result = self.run_command(["/bin/bash", str(command), "update", "--check-runtime"],
+                                              env={"ACFS_STATE_FILE": str(checkpoint)}, code=1)
+                    self.assertIn(str(checkpoint), result.stderr)
+                    self.assertNotIn("deployed module-selection libraries are available", result.stdout)
+        self.assertEqual(self.state.read_bytes(), before)
+        self.assert_competing_runtime_preserved()
+
+    def test_installed_and_global_commands_keep_relocated_suffix_with_stale_home(self):
+        self.install_acfs_commands()
+        nested = self.home / "relocated"
+        nested.mkdir()
+        relocated = nested / ".acfs"
+        self.custom.rename(relocated)
+        # Preserve the original primary link for inspection, then install the
+        # normal finalization link pointing at the relocated runtime.
+        self.primary_acfs.rename(self.primary_acfs.with_name("retained-acfs"))
+        self.primary_acfs.symlink_to(relocated / "bin/acfs")
+        self.custom = relocated
+        self.state = relocated / "state.json"
+        self.acfs = relocated / "bin/acfs"
+        for command in (self.acfs, self.global_acfs):
+            with self.subTest(command=command):
+                result = self.run_command(["/bin/bash", str(command), "update", "--check-runtime"],
+                                          env={"ACFS_HOME": str(relocated), "HOME": str(nested)})
+                self.assertIn("deployed module-selection libraries are available", result.stdout)
+        self.state.rename(self.base / "retained-relocated-state.json")
+        for command in (self.acfs, self.global_acfs):
+            with self.subTest(missing_state=True, command=command):
+                result = self.run_command(["/bin/bash", str(command), "update", "--check-runtime"],
+                                          env={"ACFS_HOME": str(relocated)}, code=1)
+                self.assertIn(str(self.state), result.stderr)
+        self.assert_competing_runtime_preserved()
 
     def test_direct_reader_retains_mode_scope_and_default_hold_file(self):
         result = self.library(r'''

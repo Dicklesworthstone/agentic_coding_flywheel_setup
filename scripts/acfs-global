@@ -13,6 +13,10 @@ set -euo pipefail
 # If unset, we auto-detect from common install locations.
 ACFS_STATE_FILE="${ACFS_STATE_FILE:-}"
 ACFS_SYSTEM_STATE_FILE="${ACFS_SYSTEM_STATE_FILE:-/var/lib/acfs/state.json}"
+# These bindings are established by inspection below, never inherited from a
+# caller who is about to cross an account boundary.
+_ACFS_GLOBAL_CUSTOM_ROOT=""
+_ACFS_GLOBAL_CUSTOM_HOME=""
 
 sanitize_abs_nonroot_path() {
     local path_value="${1:-}"
@@ -419,6 +423,207 @@ find_acfs_bin_for_home() {
     return 1
 }
 
+inspect_custom_runtime() {
+    local root="${1%/}" python_bin=""
+    python_bin="$(system_binary_path python3)" || return 127
+    "$python_bin" -I - "$root" "${_acfs_explicit_state_file:-$root/state.json}" \
+        "${original_home:-${HOME:-}}" "${original_target_home:-${TARGET_HOME:-}}" "${TARGET_USER:-}" <<'ACFS_GLOBAL_CUSTOM_RUNTIME_PY'
+import json
+import os
+import pwd
+import re
+import stat
+import sys
+
+root, checkpoint, caller_home, explicit_home, explicit_user = sys.argv[1:]
+FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+
+def absolute(path):
+    if (not path.startswith("/") or path.startswith("//") or path == "/"
+            or os.path.normpath(path) != path or any(ord(c) < 32 for c in path)):
+        raise ValueError("runtime and checkpoint paths must be normalized absolute, non-root paths")
+    return path
+
+def directory(path, owners=None):
+    if path != "/":
+        absolute(path)
+    fd = os.open("/", FLAGS)
+    try:
+        parts = path[1:].split("/") if path != "/" else []
+        for index, part in enumerate(parts):
+            child = os.open(part, FLAGS, dir_fd=fd)
+            os.close(fd)
+            fd = child
+            info = os.fstat(fd)
+            if owners is not None and (info.st_uid not in owners or info.st_mode & 0o022 and
+                    (index == len(parts) - 1 or not info.st_mode & stat.S_ISVTX)):
+                raise ValueError("custom runtime has unsafe ownership or permissions")
+        return fd
+    except BaseException:
+        os.close(fd)
+        raise
+
+def read_checkpoint(owners=None):
+    parent = directory(os.path.dirname(checkpoint), owners)
+    try:
+        name = os.path.basename(checkpoint)
+        fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, dir_fd=parent)
+        with os.fdopen(fd, "rb") as stream:
+            before = os.fstat(stream.fileno())
+            if not stat.S_ISREG(before.st_mode) or before.st_size > 1024 * 1024:
+                raise ValueError("custom runtime requires a regular checkpoint below one MiB")
+            if owners is not None and (before.st_uid not in owners or before.st_mode & 0o022):
+                raise ValueError("custom runtime checkpoint has unsafe ownership or permissions")
+            data = stream.read(1024 * 1024 + 1)
+            after = os.fstat(stream.fileno())
+            linked = os.stat(name, dir_fd=parent, follow_symlinks=False)
+        def identity(info):
+            return (info.st_dev, info.st_ino, info.st_mode, info.st_uid, info.st_gid,
+                    info.st_size, info.st_mtime_ns, info.st_ctime_ns, info.st_nlink)
+        if (len(data) > 1024 * 1024 or identity(before) != identity(after)
+                or (after.st_dev, after.st_ino) != (linked.st_dev, linked.st_ino)):
+            raise ValueError("custom runtime checkpoint changed during inspection")
+        return data
+    finally:
+        os.close(parent)
+
+def pairs(items):
+    result = {}
+    for key, value in items:
+        if key in result:
+            raise ValueError("duplicate checkpoint field")
+        result[key] = value
+    return result
+
+try:
+    absolute(root)
+    absolute(checkpoint)
+    data = read_checkpoint()
+    state = json.loads(data, object_pairs_hook=pairs)
+    if not isinstance(state, dict):
+        raise ValueError("custom runtime checkpoint must be one object")
+    user, home = state.get("target_user"), state.get("target_home")
+    if (not isinstance(user, str) or not re.fullmatch(r"[a-z_][a-z0-9._-]*", user)
+            or not isinstance(home, str)):
+        raise ValueError("custom runtime requires target_user and target_home")
+    absolute(home)
+    account = pwd.getpwnam(user)
+    current = pwd.getpwuid(os.geteuid()).pw_name
+    if explicit_user and explicit_user != user:
+        raise ValueError("custom runtime belongs to another target account")
+    if account.pw_dir != home and not (current == user and home in (caller_home, explicit_home)):
+        raise ValueError("custom runtime target home does not match the account")
+    if root == home or home.startswith(root + "/"):
+        raise ValueError("ACFS_HOME cannot contain the target home")
+    owners = {0, account.pw_uid}
+    for path in (root, home, root + "/scripts/lib"):
+        os.close(directory(path, owners))
+    if read_checkpoint(owners) != data:
+        raise ValueError("custom runtime checkpoint changed during inspection")
+    binary_dir = directory(root + "/bin", owners)
+    try:
+        code = os.stat("acfs", dir_fd=binary_dir, follow_symlinks=False)
+        if (not stat.S_ISREG(code.st_mode) or code.st_uid not in owners
+                or code.st_mode & 0o022 or not code.st_mode & 0o111):
+            raise ValueError("custom runtime acfs entrypoint has unsafe ownership, permissions or type")
+    finally:
+        os.close(binary_dir)
+    print(home)
+    print(user)
+except (OSError, ValueError, KeyError, TypeError, UnicodeError) as error:
+    print("acfs: cannot use custom ACFS_HOME checkpoint " + checkpoint + ": " + str(error), file=sys.stderr)
+    sys.exit(1)
+ACFS_GLOBAL_CUSTOM_RUNTIME_PY
+}
+
+runtime_checkpoint_home_hint() {
+    local python_bin=""
+    python_bin="$(system_binary_path python3)" || return 1
+    "$python_bin" -I - "$1" <<'ACFS_GLOBAL_CHECKPOINT_HINT_PY'
+import json
+import os
+import stat
+import sys
+path = sys.argv[1]
+fd = None
+try:
+    if not path.startswith("/") or path.startswith("//") or os.path.normpath(path) != path:
+        raise ValueError("invalid path")
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+    fd = os.open("/", flags)
+    for part in path[1:].split("/")[:-1]:
+        child = os.open(part, flags, dir_fd=fd)
+        os.close(fd)
+        fd = child
+    state_fd = os.open(os.path.basename(path), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, dir_fd=fd)
+    with os.fdopen(state_fd, "rb") as stream:
+        info = os.fstat(stream.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_size > 1024 * 1024:
+            raise ValueError("invalid checkpoint")
+        data = stream.read(1024 * 1024 + 1)
+    if len(data) > 1024 * 1024:
+        raise ValueError("invalid checkpoint")
+    value = json.loads(data)
+    home = value.get("target_home") if isinstance(value, dict) else None
+    if not isinstance(home, str) or not home.startswith("/") or any(ord(c) < 32 for c in home):
+        raise ValueError("missing home")
+    print(home.rstrip("/"))
+except (OSError, ValueError, TypeError):
+    sys.exit(1)
+finally:
+    if fd is not None:
+        os.close(fd)
+ACFS_GLOBAL_CHECKPOINT_HINT_PY
+}
+
+runtime_root_is_default() {
+    local root="${1%/}" candidate_home="" candidate_user="" recorded_home="" own_home=""
+    # An external target checkpoint must not turn the caller's actual default
+    # into a custom runtime at an account boundary. Its own binding still wins.
+    candidate_user="$(resolve_current_user 2>/dev/null || true)"
+    candidate_home="$(resolve_home_for_user "$candidate_user" 2>/dev/null || true)"
+    own_home="$(runtime_checkpoint_home_hint "$root/state.json" 2>/dev/null || true)"
+    if [[ -n "$candidate_home" && "$root" == "$candidate_home/.acfs" &&
+          ( -z "$own_home" || "$own_home" == "$candidate_home" ) ]]; then
+        return 0
+    fi
+    recorded_home="$(runtime_checkpoint_home_hint "${_acfs_explicit_state_file:-$root/state.json}" 2>/dev/null || true)"
+    if [[ -n "$recorded_home" && "$root" != "$recorded_home/.acfs" ]]; then
+        return 1
+    fi
+    if [[ -n "${TARGET_HOME:-}" && "$root" == "${TARGET_HOME%/}/.acfs" ]]; then
+        return 0
+    fi
+    if [[ -n "${HOME:-}" && "$root" == "${HOME%/}/.acfs" &&
+          ( -z "${TARGET_HOME:-}" || "${TARGET_HOME%/}" == "${HOME%/}" || "$recorded_home" == "${HOME%/}" ) ]]; then
+        return 0
+    fi
+    case "$root" in
+        */.acfs)
+            candidate_home="${root%/.acfs}"
+            candidate_user="$(read_user_for_home "$candidate_home" 2>/dev/null || true)"
+            [[ -n "$candidate_user" ]] || return 1
+            [[ "$(resolve_home_for_user "$candidate_user" 2>/dev/null || true)" == "$candidate_home" ]]
+            ;;
+        *) return 1 ;;
+    esac
+}
+
+prepare_custom_runtime_context() {
+    local root="${1%/}" metadata=""
+    local -a fields=()
+    metadata="$(inspect_custom_runtime "$root")" || return $?
+    mapfile -t fields <<< "$metadata"
+    [[ ${#fields[@]} == 2 ]] || return 1
+    _ACFS_GLOBAL_CUSTOM_ROOT="$root"
+    _ACFS_GLOBAL_CUSTOM_HOME="${fields[0]}"
+    ACFS_RUNTIME_TARGET_USER="${fields[1]}"
+    HOME="${fields[0]}" TARGET_HOME="${fields[0]}" ACFS_HOME="$root"
+    ACFS_STATE_FILE="${_acfs_explicit_state_file:-$root/state.json}"
+    ACFS_BIN_DIR="$(read_validated_bin_dir_from_state_file "$ACFS_STATE_FILE" "$TARGET_HOME" 2>/dev/null || true)"
+    export HOME TARGET_HOME ACFS_HOME ACFS_STATE_FILE ACFS_BIN_DIR
+}
+
 acfs_home_from_acfs_bin() {
     local acfs_bin="$1"
     local acfs_home=""
@@ -552,6 +757,10 @@ resolve_direct_exec_target_home() {
     local state_candidate=""
 
     preferred_acfs_home="$(sanitize_abs_nonroot_path "$preferred_acfs_home" 2>/dev/null || true)"
+    if [[ -n "$_ACFS_GLOBAL_CUSTOM_ROOT" && "$preferred_acfs_home" == "$_ACFS_GLOBAL_CUSTOM_ROOT" ]]; then
+        printf '%s\n' "$_ACFS_GLOBAL_CUSTOM_HOME"
+        return 0
+    fi
     if [[ -n "$preferred_acfs_home" ]]; then
       candidate_home="$(resolve_target_home_from_state_hint "$preferred_acfs_home/state.json" 2>/dev/null || true)"
       if [[ -n "$candidate_home" ]]; then
@@ -590,6 +799,12 @@ resolve_direct_exec_acfs_home() {
 
     target_home="$(existing_abs_nonroot_dir "$target_home" 2>/dev/null || true)"
     [[ -n "$target_home" ]] || return 1
+
+    if [[ -n "$_ACFS_GLOBAL_CUSTOM_ROOT" && "$preferred_acfs_home" == "$_ACFS_GLOBAL_CUSTOM_ROOT" &&
+          "$target_home" == "$_ACFS_GLOBAL_CUSTOM_HOME" ]]; then
+        printf '%s\n' "$_ACFS_GLOBAL_CUSTOM_ROOT"
+        return 0
+    fi
 
     preferred_acfs_home="$(sanitize_abs_nonroot_path "$preferred_acfs_home" 2>/dev/null || true)"
     if [[ -n "$preferred_acfs_home" ]] && [[ "$preferred_acfs_home" == */.acfs ]] && [[ -d "$preferred_acfs_home" ]]; then
@@ -897,6 +1112,7 @@ main() {
     local direct_target_home=""
     local current_home=""
     local original_home="${HOME:-}"
+    local original_target_home="${TARGET_HOME:-}"
     local original_home_candidate=""
     local current_home_from_valid_env=false
     local system_state_target_unresolved=false
@@ -904,6 +1120,7 @@ main() {
     local -a state_candidates=()
     local env_bin=""
     local system_state_home=""
+    local requested_custom_root="" resolved_bin="" readlink_bin=""
     # Preserve caller policy separately from automatic runtime discovery. The
     # child validates a custom checkpoint against the resolved account; stale
     # context repair must not silently replace it with a broader default.
@@ -913,6 +1130,12 @@ main() {
             echo "Error: ACFS_STATE_FILE must be an absolute non-root path; refusing to use a different checkpoint" >&2
             return 1
         fi
+    fi
+
+    # Keep an explicit custom installation ahead of discovery of a competing
+    # default. Validation below happens before any installed code is executed.
+    if [[ -n "${ACFS_HOME:-}" ]] && ! runtime_root_is_default "$ACFS_HOME"; then
+        requested_custom_root="$ACFS_HOME"
     fi
 
     original_home_candidate="$(sanitize_abs_nonroot_path "$original_home" 2>/dev/null || true)"
@@ -969,6 +1192,13 @@ main() {
         target_user=""
     fi
     current_user="$(resolve_current_user 2>/dev/null || true)"
+
+    if [[ -n "$requested_custom_root" ]]; then
+        prepare_custom_runtime_context "$requested_custom_root" || return $?
+        runtime_acfs_home="$_ACFS_GLOBAL_CUSTOM_ROOT"
+        target_user="$ACFS_RUNTIME_TARGET_USER"
+        acfs_bin="$runtime_acfs_home/bin/acfs"
+    fi
 
     # Find the acfs binary
     if [[ -z "$acfs_bin" ]] && [[ -n "${TARGET_HOME:-}" ]]; then
@@ -1059,9 +1289,31 @@ main() {
         exit 1
     fi
 
-    ACFS_RUNTIME_TARGET_USER=""
-    runtime_acfs_home="$(acfs_home_from_acfs_bin "$acfs_bin" 2>/dev/null || true)"
-    if [[ -n "$runtime_acfs_home" ]]; then
+    # Finalization links the primary command to the real runtime. Resolve that
+    # file, not the .local/bin directory name, before inferring its checkpoint.
+    if [[ -z "$_ACFS_GLOBAL_CUSTOM_ROOT" && -L "$acfs_bin" ]]; then
+        readlink_bin="$(system_binary_path readlink 2>/dev/null || true)"
+        if [[ -n "$readlink_bin" ]]; then
+            resolved_bin="$("$readlink_bin" -f -- "$acfs_bin" 2>/dev/null || true)"
+        fi
+        case "$resolved_bin" in
+            */bin/acfs)
+                requested_custom_root="${resolved_bin%/bin/acfs}"
+                if ! runtime_root_is_default "$requested_custom_root"; then
+                    prepare_custom_runtime_context "$requested_custom_root" || return $?
+                    runtime_acfs_home="$_ACFS_GLOBAL_CUSTOM_ROOT"
+                    target_user="$ACFS_RUNTIME_TARGET_USER"
+                    acfs_bin="$runtime_acfs_home/bin/acfs"
+                fi
+                ;;
+        esac
+    fi
+
+    if [[ -z "$_ACFS_GLOBAL_CUSTOM_ROOT" ]]; then
+        ACFS_RUNTIME_TARGET_USER=""
+        runtime_acfs_home="$(acfs_home_from_acfs_bin "$acfs_bin" 2>/dev/null || true)"
+    fi
+    if [[ -n "$runtime_acfs_home" && -z "$_ACFS_GLOBAL_CUSTOM_ROOT" ]]; then
         if prepare_runtime_context_from_acfs_home "$runtime_acfs_home" >/dev/null 2>&1; then
             runtime_user="${ACFS_RUNTIME_TARGET_USER:-}"
             if [[ -z "$target_user" ]] && [[ -n "$runtime_user" ]]; then
@@ -1163,6 +1415,7 @@ main() {
                 sanitized_state_file="$sanitized_target_home/.acfs/state.json"
             fi
             case "$sanitized_acfs_home" in
+                "${_ACFS_GLOBAL_CUSTOM_ROOT:-}") ;;
                 "$sanitized_target_home/.acfs") ;;
                 "$sanitized_target_home/.acfs"/*|*/.acfs)
                     sanitized_acfs_home="$sanitized_target_home/.acfs"
