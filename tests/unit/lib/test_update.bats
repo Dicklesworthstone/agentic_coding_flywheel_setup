@@ -1427,7 +1427,7 @@ EOF
     run grep -F 'output=$("$bun_bin" install -g --trust "$pkg" 2>&1)' "$update"
     assert_failure
 
-    run grep -F 'run_cmd "Antigravity CLI" update_native_agent_and_verify "$agy_bin" "${UPDATE_CMD_TIMEOUT:-1800}" update' "$update"
+    run grep -F 'run_cmd "Antigravity CLI" update_native_tool_and_verify "$agy_bin" "${UPDATE_CMD_TIMEOUT:-1800}" update' "$update"
     assert_success
 
     run grep -F 'run_cmd_bun_with_retry "Wrangler (Cloudflare)" update_bun_cloud_package "$bun_bin" wrangler@latest' "$update"

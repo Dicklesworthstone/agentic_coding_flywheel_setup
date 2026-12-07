@@ -797,7 +797,7 @@ esac
         self.write_input(self.base / "mode-bun", "failure\n")
         output = self.run_update(cross=True, command="update_bun")
         self.assert_target_events(self.events())
-        self.assertEqual([e[-1] for e in self.events()], ["--version", "upgrade", "--version"])
+        self.assertEqual([e[-1] for e in self.events()], ["--version", "upgrade"])
         self.assertIn("COUNTS=0,0,1", output)
         self.assertIn("exit code: 17", (self.base / "update.log").read_text())
         self.assertEqual(list(self.caller.iterdir()), [])
@@ -1533,7 +1533,7 @@ update_remove_target_installer_tmpdir() { :; }
         command = 'update_require_security() { printf unexpected-fallback; return 1; }; update_uv'
         output = self.run_update(cross=True, command=command)
         self.assert_target_events(self.events())
-        self.assertEqual([e[-1] for e in self.events()], ["--version", "self update", "self update", "--version"])
+        self.assertEqual([e[-1] for e in self.events()], ["--version", "self update", "self update", "--version", "--version"])
         self.assertIn("COUNTS=1,0,0", output)
         self.assertNotIn("unexpected-fallback", output)
         self.assertEqual((self.home / "uv-native-installed").stat().st_uid, self.account.pw_uid)
@@ -2792,7 +2792,8 @@ printf 'HELD=%s:%s\n' "$HELD_COUNT" "${UPDATE_HELD_TOOLS[*]}"
         self.write_holds(["bun"], expiry="2000-01-01")
         self.write_native_tool("bun")
         output = self.run_update(command="update_bun; printf 'HELD=%s\\n' \"$HELD_COUNT\"")
-        self.assertEqual([event[-1] for event in self.events()], ["--version", "upgrade", "--version"])
+        self.assertEqual([event[-1] for event in self.events()],
+                         ["--version", "upgrade", "--version", "--version"])
         self.assertIn("COUNTS=1,0,0", output)
         self.assertIn("HELD=0", output)
         self.assertIn("hold ignored, updating normally", (self.base / "update.log").read_text())
@@ -3411,6 +3412,108 @@ update_install_agy_locked_launchers
         self.assertEqual(set(e[-1] for e in self.events()), {"--version"})
         for tool in ("agy-real", "omp", "opencode"):
             self.assertFalse((self.home / f"{tool}-native-attempts").exists())
+
+    def assert_native_runtime_replacement_failure(self, mode, *, timeout="5"):
+        for failed_tool in ("bun", "uv"):
+            with self.subTest(mode=mode, tool=failed_tool):
+                self.setUp()
+                self.write_selection(["lang.bun", "lang.uv"])
+                for tool in ("bun", "uv"):
+                    self.write_native_tool(tool)
+                self.write_input(self.base / f"mode-{failed_tool}", mode + "\n")
+                checkpoint = self.home / ".acfs/state.json"
+                original_checkpoint = checkpoint.read_bytes()
+                output = self.run_update(timeout=timeout, command=r'''
+UPDATE_SMOKE_TIMEOUT=0.2
+update_require_security() { return 1; }
+update_bun
+update_uv
+printf 'CONTINUED-AFTER-RUNTIMES\n'
+''')
+                self.assertIn("COUNTS=1,0,1", output)
+                self.assertIn("CONTINUED-AFTER-RUNTIMES", output)
+                self.assert_target_events(self.events())
+                log = (self.base / "update.log").read_text()
+                label = "Bun self-upgrade" if failed_tool == "bun" else "uv self-update"
+                self.assertIn(f"Failed: {label}", log)
+                self.assertNotIn(f"Success: {label}\n", log)
+                self.assertNotIn(f"Version after [{failed_tool}]", log)
+                self.assertIn("POST-INSTALL VERIFICATION FAILED", log)
+                for tool in ("bun", "uv"):
+                    self.assertEqual((self.home / f"{tool}-native-attempts").read_text(), "1\n")
+                self.assertEqual(checkpoint.read_bytes(), original_checkpoint)
+                self.assertEqual(list(self.caller.iterdir()), [])
+
+    def test_native_runtime_update_rejects_broken_replacement(self):
+        self.assert_native_runtime_replacement_failure("broken-payload")
+
+    def test_native_runtime_update_rejects_empty_version_output(self):
+        self.assert_native_runtime_replacement_failure("empty-payload")
+
+    def test_native_runtime_update_rejects_missing_replacement(self):
+        self.assert_native_runtime_replacement_failure("missing-payload")
+
+    def test_native_runtime_update_rejects_unexecutable_replacement(self):
+        self.assert_native_runtime_replacement_failure("unexecutable-payload")
+
+    def test_native_runtime_replacement_verification_has_a_deadline(self):
+        self.assert_native_runtime_replacement_failure("hung-payload", timeout="0.2")
+
+    def test_native_runtime_verification_failure_honors_abort(self):
+        for tool in ("bun", "uv"):
+            with self.subTest(tool=tool):
+                self.setUp()
+                self.write_selection(["lang.bun", "lang.uv"])
+                self.write_native_tool(tool)
+                self.write_input(self.base / f"mode-{tool}", "broken-payload\n")
+                output = self.run_update(abort=True, expected=1, command=f'''
+update_require_security() {{ return 1; }}
+update_{tool}
+printf 'UNEXPECTED-CONTINUATION\\n'
+''')
+                self.assertIn("Aborting due to failure", output)
+                self.assertNotIn("UNEXPECTED-CONTINUATION", output)
+                self.assertNotIn("COUNTS=", output)
+                self.assertEqual((self.home / f"{tool}-native-attempts").read_text(), "1\n")
+
+    def test_uv_broken_native_replacement_uses_verified_recovery(self):
+        binary = self.write_native_tool("uv")
+        recovery = self.base / "uv-recovery"
+        recovery.write_bytes(binary.read_bytes())
+        recovery.chmod(0o755)
+        self.write_input(self.base / "mode-uv", "broken-payload\n")
+        output = self.run_update(command=r'''
+update_require_security() { return 0; }
+update_run_verified_installer() {
+    [[ "$1" == uv ]] || return 1
+    printf 'VERIFIED-RECOVERY\n'
+    cp -- "$TEST_ROOT/uv-recovery" "$TEST_HOME/.local/bin/uv"
+}
+update_uv
+''')
+        self.assertIn("COUNTS=1,0,0", output)
+        log = (self.base / "update.log").read_text()
+        self.assertIn("VERIFIED-RECOVERY", log)
+        self.assertIn("Success: uv verified installer fallback", log)
+        self.assertNotIn("Success: uv self-update\n", log)
+        self.assertEqual(binary.read_bytes(), recovery.read_bytes())
+        self.assertEqual((self.home / "uv-native-attempts").read_text(), "1\n")
+        self.assert_target_events(self.events())
+
+    def test_native_runtime_dry_run_hold_and_selection_prevent_updates(self):
+        for tool in ("bun", "uv"):
+            for policy in ("dry-run", "hold", "excluded"):
+                with self.subTest(tool=tool, policy=policy):
+                    self.setUp()
+                    self.write_native_tool(tool)
+                    self.write_selection(["base.system"] if policy == "excluded" else [f"lang.{tool}"])
+                    if policy == "hold":
+                        self.write_input(self.home / ".acfs/holds.yaml",
+                                         f'version: 1\nholds:\n  {tool}:\n    reason: "fixture hold"\n')
+                    output = self.run_update(dry_run=policy == "dry-run", command=f"FORCE_MODE=true; update_{tool}")
+                    self.assertFalse((self.home / f"{tool}-native-attempts").exists())
+                    self.assertNotIn("[fail]", output)
+                    self.assertTrue(all(event[-1] == "--version" for event in self.events()))
 
     def assert_native_replacement_failure(self, mode, *, timeout="5", verification_status=None):
         """A real successful updater leaves a broken final command on disk."""

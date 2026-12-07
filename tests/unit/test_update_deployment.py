@@ -2027,7 +2027,9 @@ if [[ "$1" == --version ]]; then printf 'omp 1.0-fixture\n'; fi
 
     def test_force_installs_selected_missing_agents_without_expanding_scope(self):
         self.selection("agents.omp", "cloud.vercel", "lang.uv")
+        self.native_agents("uv")
         self.shell(
+            self.NATIVE_SMOKE +
             "update_agents\nupdate_cloud\nupdate_stack\nupdate_bun\n"
             "update_rust\nupdate_cargo_tools\nupdate_uv\nupdate_go\n",
             TEST_FORCE="true", TEST_PRESENT="bun,uv",
@@ -2041,7 +2043,7 @@ if [[ "$1" == --version ]]; then printf 'omp 1.0-fixture\n'; fi
         self.assertIn("launcher:vercel", self.events())
         self.assertNotIn("launchers:agy", self.events())
 
-    # update_native_agent_and_verify (e3b832f2) requires the updated command to
+    # update_native_tool_and_verify requires the updated command to
     # exist, be executable and answer --version. The smoke probe runs through
     # the target runner, which this dispatch fixture stubs, so stub the probe
     # too; the real existence, mode and non-empty version checks still apply.
@@ -2568,6 +2570,7 @@ cleanup_legacy_git_safety_guard
     def test_category_flags_also_limit_real_config_cleanup_and_guide_generation(self):
         self.selection("agents.claude", "shell.omz", "tools.atuin", "stack.beads_rust",
                        "stack.beads_viewer", "cloud.vercel", "lang.uv")
+        self.native_agents("uv")
         all_paths = {".acfs/zsh/acfs.zshrc", ".zshrc.local", ".zshrc"}
         for flags, changed_paths, guide in (
             ("--cloud-only", set(), False),
@@ -2582,7 +2585,7 @@ cleanup_legacy_git_safety_guard
             with self.subTest(flags=flags):
                 before = self.maintenance_files()
                 self.events_file.write_text("")
-                self.shell(f"main --yes --no-self-update {flags}\n",
+                self.shell(self.NATIVE_SMOKE + f"main --yes --no-self-update {flags}\n",
                            TEST_PRESENT="bun,uv,vercel,flywheel-update-agents-md")
                 changed = {path for path, content in before.items()
                            if (self.home / path).read_text() != content}
@@ -4074,6 +4077,122 @@ fi
                          (self.snapshot / "scripts/lib/state.sh").read_bytes())
         self.assertEqual(self.file_identity(self.state), checkpoint)
         self.assert_no_installer()
+
+
+class UvShimRepairTests(unittest.TestCase):
+    """Exercise native UV/UVX repair without installers or account changes."""
+
+    def setUp(self):
+        self.base = Path(tempfile.mkdtemp(prefix="acfs-uv-repair-"))
+        self.local_bin = self.base / ".local/bin"
+        self.custom_bin = self.base / "custom-bin"
+        self.local_bin.mkdir(parents=True)
+        self.custom_bin.mkdir()
+        self.payloads = {}
+        for name in ("uv", "uvx"):
+            content = f'#!/bin/sh\nprintf "{name} 1.2.3-fixture\\n"\n'
+            binary = self.local_bin / name
+            binary.write_text(content)
+            binary.chmod(0o755)
+            self.payloads[name] = binary.read_bytes()
+            stale = self.custom_bin / name
+            stale.write_text(f'#!/bin/sh\nprintf "{name} 0.0.1-stale\\n"\n')
+            stale.chmod(0o755)
+        self.env = {
+            "PATH": "/usr/bin:/bin", "HOME": str(self.base),
+            "TARGET_HOME": str(self.base), "TARGET_USER": pwd.getpwuid(os.geteuid()).pw_name,
+            "TEST_HOME": str(self.base), "REPO_ROOT": str(ROOT),
+            "ACFS_SYSTEM_STATE_FILE": str(self.base / "absent-system-state.json"),
+            "ACFS_HOME": str(self.base / ".acfs"),
+            "NO_COLOR": "1", "ACFS_INTERACTIVE": "false",
+        }
+
+    def repair(self, bin_dir=None, before=""):
+        command = r'''
+set -euo pipefail
+source "$REPO_ROOT/scripts/lib/update.sh"
+UPDATE_LOG_FILE="$TEST_HOME/update.log"
+UPDATE_SMOKE_TIMEOUT=2
+# The real runner uses this caller's UID and the isolated home. No passwd or
+# account change is needed to exercise native probes and filesystem links.
+update_target_home() { printf '%s\n' "$TEST_HOME"; }
+'''
+        return subprocess.run(
+            ["/bin/bash", "--noprofile", "--norc", "-p", "-c",
+             command + before + "\nupdate_repair_uv_install\n"],
+            env=self.env | {"ACFS_BIN_DIR": str(bin_dir or self.custom_bin)},
+            capture_output=True, text=True, timeout=15,
+        )
+
+    def assert_usable_payloads(self, directory):
+        for name in ("uv", "uvx"):
+            self.assertEqual((self.local_bin / name).read_bytes(), self.payloads[name])
+            result = subprocess.run([str(directory / name), "--version"],
+                                    capture_output=True, text=True, timeout=5)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual(result.stdout, f"{name} 1.2.3-fixture\n")
+
+    def test_real_custom_bin_replaces_stale_commands_and_remains_idempotent(self):
+        for _ in range(2):
+            result = self.repair()
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            for name in ("uv", "uvx"):
+                self.assertEqual((self.custom_bin / name).readlink(), self.local_bin / name)
+            self.assert_usable_payloads(self.custom_bin)
+
+    def test_equivalent_bin_directories_never_replace_payloads_with_self_links(self):
+        for spelling in ("parent-traversal", "symlink", "new-parent-traversal"):
+            with self.subTest(spelling=spelling):
+                self.setUp()
+                if spelling == "parent-traversal":
+                    alias = self.base / ".local/bin/../bin"
+                elif spelling == "symlink":
+                    alias = self.base / "aliased-bin"
+                    alias.symlink_to(self.local_bin, target_is_directory=True)
+                else:
+                    alias = self.base / "new-parent/../.local/bin"
+                result = self.repair(alias)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                for name in ("uv", "uvx"):
+                    self.assertFalse((self.local_bin / name).is_symlink())
+                self.assert_usable_payloads(alias)
+
+    def test_failed_link_publication_cannot_accept_stale_custom_uv(self):
+        originals = {name: (self.custom_bin / name).read_bytes() for name in ("uv", "uvx")}
+        result = self.repair(before="ln() { return 37; }")
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        for name, original in originals.items():
+            self.assertEqual((self.custom_bin / name).read_bytes(), original)
+        self.assert_usable_payloads(self.local_bin)
+
+    def test_directory_destinations_are_refused_before_either_shim_changes(self):
+        for blocked in ("uv", "uvx"):
+            with self.subTest(blocked=blocked):
+                self.setUp()
+                destination = self.custom_bin / blocked
+                retained = self.base / f"retained-{blocked}"
+                destination.rename(retained)
+                destination.mkdir()
+                sentinel = destination / "existing-file"
+                sentinel.write_text("preserve me\n")
+                other = self.custom_bin / ("uvx" if blocked == "uv" else "uv")
+                original = other.read_bytes()
+                result = self.repair()
+                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual(list(destination.iterdir()), [sentinel])
+                self.assertEqual(sentinel.read_text(), "preserve me\n")
+                self.assertEqual(other.read_bytes(), original)
+                self.assertFalse(other.is_symlink())
+                self.assert_usable_payloads(self.local_bin)
+
+    def test_missing_companion_payload_cannot_leave_mixed_custom_commands(self):
+        (self.local_bin / "uvx").rename(self.base / "retained-uvx")
+        originals = {name: (self.custom_bin / name).read_bytes() for name in ("uv", "uvx")}
+        result = self.repair()
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        for name, original in originals.items():
+            self.assertEqual((self.custom_bin / name).read_bytes(), original)
+            self.assertFalse((self.custom_bin / name).is_symlink())
 
 
 if __name__ == "__main__":

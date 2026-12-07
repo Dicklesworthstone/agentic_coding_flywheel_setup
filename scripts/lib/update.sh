@@ -2121,7 +2121,7 @@ update_repair_atuin_install() {
     local resolved_bin=""
     resolved_bin="$(update_tool_binary_path "atuin" 2>/dev/null || true)"
     [[ -n "$resolved_bin" && -x "$resolved_bin" ]] || return 1
-    update_run_bounded_in_target_context "$resolved_bin" --version >/dev/null 2>&1
+    update_verify_native_command "$resolved_bin" >/dev/null 2>&1
 }
 
 update_repair_zoxide_install() {
@@ -2156,7 +2156,7 @@ update_repair_zoxide_install() {
     local resolved_bin=""
     resolved_bin="$(update_tool_binary_path "zoxide" 2>/dev/null || true)"
     [[ -n "$resolved_bin" && -x "$resolved_bin" ]] || return 1
-    update_run_bounded_in_target_context "$resolved_bin" --version >/dev/null 2>&1
+    update_verify_native_command "$resolved_bin" >/dev/null 2>&1
 }
 
 update_repair_uv_install() {
@@ -2172,14 +2172,24 @@ update_repair_uv_install() {
     if [[ -n "$primary_dir" && -n "$user_bin" && "$primary_dir" != "$user_bin" ]]; then
         local preferred_src=""
         local binary_name=""
-        mkdir -p "$primary_dir" 2>/dev/null || true
-        for binary_name in uv uvx; do
-            preferred_src="$user_bin/$binary_name"
-            [[ -x "$preferred_src" ]] || continue
-            if ln -sf "$preferred_src" "$primary_dir/$binary_name" 2>/dev/null; then
+        mkdir -p "$primary_dir" 2>/dev/null || return 1
+        # Compare actual directories after creation, as with Zoxide. Replacing
+        # a payload through an alternate directory spelling would link it to
+        # itself rather than publish a usable command.
+        if [[ ! "$primary_dir" -ef "$user_bin" ]]; then
+            # Validate the complete pair before changing either entrypoint.
+            # ln otherwise follows a directory destination and can leave an
+            # old custom command in use while a repaired copy exists elsewhere.
+            for binary_name in uv uvx; do
+                preferred_src="$user_bin/$binary_name"
+                [[ -f "$preferred_src" && -x "$preferred_src" && ! -d "$primary_dir/$binary_name" ]] || return 1
+            done
+            for binary_name in uv uvx; do
+                preferred_src="$user_bin/$binary_name"
+                ln -sfn -- "$preferred_src" "$primary_dir/$binary_name" 2>/dev/null || return 1
                 log_to_file "uv symlink normalized: $primary_dir/$binary_name -> $preferred_src"
-            fi
-        done
+            done
+        fi
     fi
 
     hash -r 2>/dev/null || true
@@ -2187,7 +2197,7 @@ update_repair_uv_install() {
     local resolved_bin=""
     resolved_bin="$(update_tool_binary_path "uv" 2>/dev/null || true)"
     [[ -n "$resolved_bin" && -x "$resolved_bin" ]] || return 1
-    update_run_bounded_in_target_context "$resolved_bin" --version >/dev/null 2>&1
+    update_verify_native_command "$resolved_bin" >/dev/null 2>&1
 }
 
 update_run_verified_installer_with_shell_repair() {
@@ -3418,26 +3428,33 @@ update_run_bounded_in_target_context() {
 # answers its version probe in the target account. Preserve the native update
 # status, and give verification its own short smoke deadline rather than the
 # much longer install deadline.
-update_native_agent_and_verify() {
+update_native_tool_and_verify() {
     local binary="${1:-}"
     local UPDATE_CMD_TIMEOUT="${2:-1800}"
     shift 2
     [[ -n "$binary" && $# -gt 0 ]] || return 1
     update_run_bounded_in_target_context "$binary" "$@" || return $?
+    update_verify_native_command "$binary"
+}
 
+# Reuse the same version contract for native updates and verified-installer
+# repairs. Version display is intentionally best-effort and cannot authorize
+# success: it turns failed probes into "unknown" and can accept empty output.
+update_verify_native_command() {
+    local binary="${1:-}"
     if [[ ! -f "$binary" || ! -x "$binary" ]]; then
-        printf 'Native agent update left a missing or unexecutable command: %s\n' "$binary" >&2
+        printf 'POST-INSTALL VERIFICATION FAILED for %s: missing or unexecutable command\n' "$binary" >&2
         return 1
     fi
     local output="" status=0
     output="$(update_run_smoke_probe "$binary" --version)" || status=$?
     if [[ "$status" -ne 0 ]]; then
         [[ -z "$output" ]] || printf '%s\n' "$output" >&2
-        printf 'Native agent version verification failed (exit %s): %s\n' "$status" "$binary" >&2
+        printf 'POST-INSTALL VERIFICATION FAILED for %s: version verification failed (exit %s)\n' "$binary" "$status" >&2
         return "$status"
     fi
     if [[ -z "${output//[[:space:]]/}" ]]; then
-        printf 'Native agent version verification returned no version: %s\n' "$binary" >&2
+        printf 'POST-INSTALL VERIFICATION FAILED for %s: version verification returned no version\n' "$binary" >&2
         return 1
     fi
     printf '%s\n' "$output"
@@ -9755,10 +9772,12 @@ update_bun() {
     # Capture version before update
     capture_version_before "bun"
 
-    run_cmd "Bun self-upgrade" update_run_bounded_in_target_context "$bun_bin" upgrade
+    local failures_before="$FAIL_COUNT"
+    run_cmd "Bun self-upgrade" update_native_tool_and_verify "$bun_bin" "${UPDATE_CMD_TIMEOUT:-1800}" upgrade
 
-    # Capture version after and log if changed (don't use log_item "ok" to avoid double-counting)
-    if capture_version_after "bun"; then
+    # Do not rerun a failed replacement with the longer update deadline just
+    # to display its version; the smoke probe already captured its failure.
+    if [[ "$FAIL_COUNT" -eq "$failures_before" ]] && capture_version_after "bun"; then
         update_say "       ${DIM}%s → %s${NC}\n" "${VERSION_BEFORE[bun]}" "${VERSION_AFTER[bun]}"
     fi
 }
@@ -10478,7 +10497,7 @@ update_agents() {
         fi
     elif [[ -n "$agy_bin" ]]; then
         capture_version_before "agy"
-        run_cmd "Antigravity CLI" update_native_agent_and_verify "$agy_bin" "${UPDATE_CMD_TIMEOUT:-1800}" update
+        run_cmd "Antigravity CLI" update_native_tool_and_verify "$agy_bin" "${UPDATE_CMD_TIMEOUT:-1800}" update
         if capture_version_after "agy"; then
             update_say "       ${DIM}%s → %s${NC}\n" "${VERSION_BEFORE[agy]}" "${VERSION_AFTER[agy]}"
         fi
@@ -10497,7 +10516,7 @@ update_agents() {
         local omp_bin=""
         omp_bin="$(update_binary_path omp 2>/dev/null || true)"
         capture_version_before "omp"
-        run_cmd "oh-my-pi (omp)" update_native_agent_and_verify "$omp_bin" "${UPDATE_CMD_TIMEOUT:-1800}" update
+        run_cmd "oh-my-pi (omp)" update_native_tool_and_verify "$omp_bin" "${UPDATE_CMD_TIMEOUT:-1800}" update
         if capture_version_after "omp"; then
             update_say "       ${DIM}%s → %s${NC}\n" "${VERSION_BEFORE[omp]}" "${VERSION_AFTER[omp]}"
         fi
@@ -10534,7 +10553,7 @@ update_agents() {
             capture_version_before "opencode"
             # Keep the native upgrade's existing deadline while also checking
             # the replacement before success is recorded.
-            run_cmd "OpenCode" update_native_agent_and_verify "$opencode_bin" "${UPDATE_OPENCODE_TIMEOUT:-600}" upgrade
+            run_cmd "OpenCode" update_native_tool_and_verify "$opencode_bin" "${UPDATE_OPENCODE_TIMEOUT:-600}" upgrade
             if capture_version_after "opencode"; then
                 update_say "       ${DIM}%s → %s${NC}\n" "${VERSION_BEFORE[opencode]}" "${VERSION_AFTER[opencode]}"
             fi
@@ -11289,16 +11308,17 @@ update_uv() {
     # Capture version before update
     capture_version_before "uv"
 
-    if ! run_cmd_attempt_with_retry "uv self-update" update_run_bounded_in_target_context "$uv_bin" self update; then
+    local failures_before="$FAIL_COUNT"
+    if ! run_cmd_attempt_with_retry "uv self-update" update_native_tool_and_verify "$uv_bin" "${UPDATE_CMD_TIMEOUT:-1800}" self update; then
         if update_require_security; then
             update_run_verified_installer_with_shell_repair "uv verified installer fallback" "uv" update_repair_uv_install || true
         else
-            log_item "fail" "uv self-update" "failed and checksum-verified installer fallback is unavailable"
+            update_finish_cmd_fail "uv self-update" "failed and checksum-verified installer fallback is unavailable"
         fi
     fi
 
     # Show version change without double-counting
-    if capture_version_after "uv"; then
+    if [[ "$FAIL_COUNT" -eq "$failures_before" ]] && capture_version_after "uv"; then
         update_say "       ${DIM}%s → %s${NC}\n" "${VERSION_BEFORE[uv]}" "${VERSION_AFTER[uv]}"
     fi
 }
