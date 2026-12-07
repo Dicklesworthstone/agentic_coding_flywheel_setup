@@ -8225,6 +8225,49 @@ acfs_configure_sudo_policy() {
         "$policy" "$policy_file"
 }
 
+# Mode is installation-wide, while a repair can deliberately omit user setup.
+# Reconcile the accepted cumulative policy without repeating account, group or
+# SSH changes. Reserve only this operation: repairing sudo cannot certify an
+# unrelated failure in user_setup or consume a pending target-user smoke check.
+acfs_reconcile_saved_sudo_policy() (
+    [[ "${DRY_RUN:-false}" != true ]] || return 0
+    if type -t state_load_module_selection >/dev/null; then
+        local -a identity_args=()
+        [[ "$ACFS_STATE_FILE" != "$TARGET_HOME/.acfs/state.json" ]] \
+            || identity_args+=(allow-legacy-identity)
+        state_load_module_selection "$ACFS_STATE_FILE" "$TARGET_HOME" "$TARGET_USER" \
+            "${identity_args[@]}" || return 1
+        if [[ "$ACFS_STATE_INSTALL_MODE" != "$MODE" ]]; then
+            log_error "The accepted installation mode changed before sudo policy reconciliation; retry the installation"
+            return 1
+        fi
+        local selection_rc=0
+        state_module_is_selected users.ubuntu || selection_rc=$?
+        case "$selection_rc" in 0) ;; 1) return 0 ;; *) return 1 ;; esac
+    elif ! acfs_legacy_module_selected users.ubuntu; then
+        return 0
+    fi
+
+    # The checkpoint binds names and paths, not the current local/NSS account.
+    # Keep the same identity check that precedes privilege changes in user setup.
+    if ! user_verify_local_account_identity "$TARGET_USER" "$TARGET_HOME"; then
+        log_error "Target account identity could not be verified; preserving the ACFS sudo policy"
+        return 1
+    fi
+
+    # MODE was saved before module execution. Retry even when it already equals
+    # the checkpoint: a previous attempt may have failed or been interrupted
+    # before replacing the owned sudoers file. A failed checkpoint write must
+    # stop before that replacement, and a failed policy write stays retryable.
+    if type -t state_update >/dev/null; then
+        state_update '.partial_phases = ((.partial_phases // []) + ["sudo_policy"] | unique)' || return 1
+    fi
+    acfs_configure_sudo_policy || return 1
+    if type -t state_update >/dev/null; then
+        state_update '.partial_phases = ((.partial_phases // []) - ["sudo_policy"])' || return 1
+    fi
+)
+
 # Legacy phase bodies are coarse category installers and do not consult the
 # module selection plan. When selection filters (--only/--only-phase/--skip)
 # are active, individually guarded legacy modules must honor them too (#350:
@@ -13812,6 +13855,14 @@ main() {
         _run_phase_with_report "cloud_db" "7/9 Cloud & DB" install_cloud_db || true
         _run_phase_with_report "stack" "8/9 Stack" install_stack_phase || true
         _run_phase_with_report "finalize" "9/9 Finalize" finalize || true
+
+        # A narrow repair still accepts an installation-wide mode. Keep the
+        # ACFS-owned sudo grant consistent with that mode even when user setup
+        # was outside this run's selected phases.
+        if ! acfs_reconcile_saved_sudo_policy; then
+            log_error "ACFS sudo policy could not be reconciled; resolve the reported error and retry"
+            ACFS_PHASE_FAILURES+=("ACFS sudo policy")
+        fi
 
         # Keep selected AGY launches usable even when this run deliberately
         # omitted or resumed past finalization. A failure is retried next run.

@@ -2268,6 +2268,7 @@ _ACFS_SIGNAL_RECEIVED=TERM
                 state = json.loads((folder / "home/.acfs/state.json").read_text())
                 self.assertIs(state["scoped_install_verified"], False)
                 self.assertNotIn("scoped_verified_policy", state)
+                self.assertIn("sudo_policy", state["partial_phases"])
 
     def test_terminal_receipt_write_failure_blocks_success_and_optional_skips_remain_unverified(self):
         installer = (ROOT / "install.sh").read_text()
@@ -2276,7 +2277,8 @@ _ACFS_SIGNAL_RECEIVED=TERM
             "acfs_report_success_if_clean", "acfs_legacy_module_selected",
             # These post-phase calls run even when finalize is omitted. Use
             # their actual saved-scope gates, not unconditional success stubs.
-            "acfs_install_agy_policy_runtime", "acfs_configure_ntm_policy"]) + r'''
+            "acfs_install_agy_policy_runtime", "acfs_configure_ntm_policy",
+            "acfs_reconcile_saved_sudo_policy"]) + r'''
 ACFS_PHASE_FAILURES=() ACFS_MODULE_FAILURES=() ACFS_OPTIONAL_MODULE_SKIPS=()
 SUDO=""
 acfs_verify_phase() { :; }
@@ -2869,6 +2871,281 @@ stat() { "$TEST_ROOT/bin/stat" "$@"; }
         self.assertEqual(policy.read_text(), original)
         self.assertNotIn("validate", events)
         self.assertNotIn("user_setup", state["completed_phases"])
+
+
+class SudoRepairScopeTests(unittest.TestCase):
+    """Actual main through terminal success, with sudoers in a private fixture."""
+
+    BASE_SCOPE = ScopedInstallerResumeTests.BASE_SCOPE
+
+    @classmethod
+    def setUpClass(cls):
+        ResumeCheckpointGateTests.setUpClass()
+        ScopedInstallerResumeTests.setUpClass()
+        cls.harness = ScopedInstallerResumeTests.harness
+        installer = _main_fixture.MAIN.read_text()
+        cls.production = _main_fixture.definitions(installer, [
+            "acfs_verify_phase", "acfs_verify_installation", "run_smoke_test",
+            "acfs_install_run_has_failures", "acfs_install_terminal_exit_status",
+            "acfs_report_success_if_clean", "acfs_install_agy_policy_runtime",
+            "acfs_configure_ntm_policy", "acfs_configure_sudo_policy",
+            "acfs_install_sudoers_dropin"], ["acfs_reconcile_saved_sudo_policy"])
+        cls.retry_main = _main_fixture.definition(installer, "main").replace(
+            "main()", "fixture_main()", 1)
+
+    run_scoped = ScopedInstallerResumeTests.run_scoped
+    scope_event = ScopedInstallerResumeTests.scope_event
+
+    def run_repair(self, arguments=("--only", "base.system", "--mode", "safe"), *,
+                   saved_mode="vibe", family="ubuntu", selected_user=True,
+                   failure="", retry=False, prior_failure=False, legacy=False,
+                   completed_install=False):
+        modules = self.BASE_SCOPE if selected_user else ("base.system",)
+        requested = ("lang.bun",) if selected_user else ("base.system",)
+        alter = f"MODE={shlex.quote(saved_mode)}; state_record_module_selection " + " ".join(modules)
+        if selected_user:
+            alter += "\nstate_phase_complete user_setup"
+        if prior_failure:
+            alter += "\nstate_step_result user_setup 'Copy SSH keys' failed true 'keys remain missing'"
+        if legacy:
+            alter += "\nstate_update 'del(.module_selection)'"
+        if completed_install:
+            alter += f"\nstate_bind_installer_source {SOURCE_A}"
+            alter += '\nfor phase in "${ACFS_PHASE_IDS[@]}"; do state_phase_complete "$phase"; done'
+        execution = self.production.replace("/etc/sudoers", "${TEST_ROOT}/etc/sudoers") + r'''
+SUDO=''; ACFS_BIN_DIR="$TARGET_HOME/.local/bin"
+declare -a ACFS_PHASE_FAILURES=() ACFS_MODULE_FAILURES=() ACFS_OPTIONAL_MODULE_SKIPS=()
+mkdir -p "$TEST_ROOT/etc/sudoers.d" "$TEST_ROOT/bin" "$TARGET_HOME/.bun/bin"
+TEST_POLICY="$TEST_ROOT/etc/sudoers.d/90-ubuntu-acfs"
+[[ "$ACFS_DISTRO_FAMILY" != arch ]] || TEST_POLICY="$TEST_ROOT/etc/sudoers.d/90-acfs"
+export TEST_ROOT TEST_POLICY TEST_FAILURE
+if [[ "$TEST_SELECTED_USER" == true ]]; then
+    policy=NOPASSWD; [[ "$TEST_SAVED_MODE" != safe ]] || policy=PASSWD
+    printf 'ubuntu ALL=(ALL) %s:ALL\n' "$policy" > "$TEST_POLICY"
+    chmod 0440 "$TEST_POLICY"
+fi
+printf '%s\n' 'operator ALL=(ALL) NOPASSWD:/usr/bin/id' > "$TEST_ROOT/etc/sudoers.d/70-administrator"
+printf '#!/bin/bash\nexit 0\n' > "$TARGET_HOME/.bun/bin/bun"
+chmod 0755 "$TARGET_HOME/.bun/bin/bun"
+cat > "$TEST_ROOT/bin/stat" <<'STAT'
+#!/bin/bash
+result=$(/usr/bin/stat "$@") || exit $?
+printf '0:%s\n' "${result#*:}"
+STAT
+cat > "$TEST_ROOT/bin/visudo" <<'VISUDO'
+#!/bin/bash
+printf 'EVENT:validate_policy\n' >&3
+[[ "$TEST_FAILURE" != validate ]]
+VISUDO
+cat > "$TEST_ROOT/bin/id" <<'ID'
+#!/bin/bash
+if [[ "$*" == '-u ubuntu' ]]; then printf '42424\n'; else /usr/bin/id "$@"; fi
+ID
+chmod 0755 "$TEST_ROOT/bin/"*
+# The package and privilege boundaries are inert. Selected verification,
+# cumulative policy, atomic policy writes, smoke checks and success are real.
+ACFS_MODULE_VERIFY_COUNT[base.system]=1
+ACFS_MODULE_VERIFY_COMMAND[base.system.0]=true
+ACFS_MODULE_VERIFY_RUN_AS[base.system]=current
+ACFS_MODULE_VERIFY_COUNT[lang.bun]=1
+ACFS_MODULE_VERIFY_COMMAND[lang.bun.0]=true
+ACFS_MODULE_VERIFY_RUN_AS[lang.bun]=current
+for ((probe=0; probe<ACFS_MODULE_VERIFY_COUNT[users.ubuntu]; probe++)); do
+    ACFS_MODULE_VERIFY_COMMAND[users.ubuntu.$probe]="${ACFS_MODULE_VERIFY_COMMAND[users.ubuntu.$probe]//\/etc\/sudoers/$TEST_ROOT\/etc\/sudoers}"
+done
+acfs_early_system_binary_path() {
+    case "$1" in
+        stat|visudo|id) printf '%s/bin/%s\n' "$TEST_ROOT" "$1" ;;
+        *) printf '/usr/bin/%s\n' "$1" ;;
+    esac
+}
+acfs_run_verification_shell() { (eval "$2"); }
+acfs_verify_authored_module() { trace "verify:$1"; return 2; }
+acfs_use_generated_category() { return 1; }
+id() { if [[ "$*" == ubuntu ]]; then return 0; fi; command id "$@"; }
+stat() { "$TEST_ROOT/bin/stat" "$@"; }
+runuser() {
+    [[ "$*" == '-u ubuntu -- sudo -n true' && "$(cat "$TEST_POLICY")" == 'ubuntu ALL=(ALL) NOPASSWD:ALL' ]]
+}
+try_step() { shift; "$@"; }
+user_require_valid_target_user() { [[ "$1" =~ ^[a-z_][a-z0-9._-]*$ ]]; }
+user_verify_local_account_identity() { [[ "$TEST_FAILURE" != identity ]]; }
+normalize_user() { trace unexpected_user_setup; return 93; }
+setup_filesystem() { trace unexpected_filesystem; return 93; }
+setup_shell() { trace unexpected_shell; return 93; }
+install_cli_tools() { trace unexpected_cli; return 93; }
+install_languages() { trace fixture_languages; }
+install_agents_phase() { trace unexpected_agents; return 93; }
+install_cloud_db() { trace unexpected_cloud; return 93; }
+install_stack_phase() { trace unexpected_stack; return 93; }
+finalize() { trace unexpected_finalize; return 93; }
+ensure_base_deps() {
+    record_scope; trace fixture_base
+    [[ "$TEST_FAILURE" != interrupt ]] || kill -KILL "$BASHPID"
+}
+show_progress_header() { :; }
+show_completion() { trace completion; }
+acfs_summary_emit() { trace "summary_emit:$1"; }
+report_success() { trace success_report; }
+print_summary() { trace summary; }
+if [[ "$TEST_LEGACY" == true ]]; then
+    # Legacy checkpoints include the unrelated agent runtime deployments.
+    # Keep those installation boundaries inert in this sudo policy fixture.
+    acfs_install_agy_policy_runtime() { :; }
+    acfs_configure_ntm_policy() { :; }
+fi
+state_update_with_args() {
+    local filter="$1"; shift
+    if [[ "$TEST_FAILURE" == accept && "$filter" == *'$reserve_sudo_policy'* ]]; then
+        trace failed_policy_acceptance; return 73
+    fi
+    _state_update_with_jq "$filter" "$@"
+}
+state_update() {
+    if [[ "$TEST_FAILURE" == reserve && "$1" == *'["sudo_policy"] | unique'* ]]; then
+        trace failed_policy_reservation; return 73
+    fi
+    _state_update_with_jq "$1"
+}
+'''
+        if retry:
+            execution += self.retry_main + r'''
+main() {
+    local first_status=0
+    (fixture_main "$@") || first_status=$?
+    trace "first_exit:$first_status"
+    cp "$ACFS_STATE_FILE" "$TEST_ROOT/first-state.json"
+    cp "$TEST_POLICY" "$TEST_ROOT/first-policy"
+    TEST_FAILURE=''; export TEST_FAILURE
+    # The first process changed only its checkpoint. This second process starts
+    # with the default vibe mode and must inherit the accepted safe retry mode.
+    MODE=vibe; ACFS_MODE_EXPLICIT=false
+    fixture_main --only base.system
+}
+'''
+        result, events, folder = self.run_scoped(
+            arguments, modules=modules, requested=requested, completed=False,
+            alter=alter, execution=execution, options={
+                "ACFS_DISTRO_FAMILY": family, "TEST_OS": family,
+                "TEST_SELECTED_USER": "true" if selected_user else "false",
+                "TEST_LEGACY": "true" if legacy else "false",
+                "TEST_SAVED_MODE": saved_mode, "TEST_FAILURE": failure})
+        self.assertNotIn("command not found", result.stderr, result.stderr)
+        self.assertNotIn("unbound variable", result.stderr, result.stderr)
+        self.assertFalse(any(event.startswith("unexpected_") for event in events), events)
+        self.assertEqual((folder / "etc/sudoers.d/70-administrator").read_text(),
+                         "operator ALL=(ALL) NOPASSWD:/usr/bin/id\n")
+        state = json.loads((folder / "home/.acfs/state.json").read_text())
+        policy = folder / "etc/sudoers.d" / ("90-acfs" if family == "arch" else "90-ubuntu-acfs")
+        return result, events, folder, state, policy
+
+    def test_narrow_mode_change_reconciles_owned_policy_before_success(self):
+        for family, arguments, legacy in (
+            ("ubuntu", ("--only", "base.system", "--mode", "safe"), False),
+            ("arch", ("--only", "base.system", "--mode", "safe"), False),
+            ("ubuntu", ("--only", "lang.bun", "--no-deps", "--mode", "safe"), False),
+            ("ubuntu", ("--force-reinstall", "--only", "base.system", "--mode", "safe"), True),
+            ("ubuntu", ("--only", "base.system", "--profile", "safe"), False),
+        ):
+            with self.subTest(family=family, arguments=arguments, legacy=legacy):
+                result, events, _, state, policy = self.run_repair(arguments, family=family, legacy=legacy)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual(state["mode"], "safe")
+                self.assertEqual(policy.read_text(), "ubuntu ALL=(ALL) PASSWD:ALL\n")
+                self.assertEqual(policy.stat().st_mode & 0o777, 0o440)
+                self.assertLess(events.index("validate_policy"), events.index("success_report"))
+                self.assertNotIn("sudo_policy", state["partial_phases"])
+                self.assertIn("user_setup", state["completed_phases"])
+                self.assertNotIn("user_setup", state["phase_attempts"])
+
+    def test_repair_without_explicit_mode_preserves_saved_policy(self):
+        for mode, policy_kind in (("safe", "PASSWD"), ("vibe", "NOPASSWD")):
+            with self.subTest(mode=mode):
+                result, events, _, state, policy = self.run_repair(
+                    ("--only", "base.system"), saved_mode=mode)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual(state["mode"], mode)
+                self.assertEqual(policy.read_text(), f"ubuntu ALL=(ALL) {policy_kind}:ALL\n")
+                self.assertNotIn("validate_policy", events)
+
+    def test_failed_policy_change_remains_pending_until_same_scope_retry_succeeds(self):
+        result, events, folder, state, policy = self.run_repair(failure="validate", retry=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("first_exit:1", events)
+        first = json.loads((folder / "first-state.json").read_text())
+        self.assertEqual(first["mode"], "safe")
+        self.assertIn("sudo_policy", first["partial_phases"])
+        self.assertEqual((folder / "first-policy").read_text(), "ubuntu ALL=(ALL) NOPASSWD:ALL\n")
+        self.assertEqual(events.count("success_report"), 1)
+        self.assertLess(events.index("first_exit:1"), events.index("success_report"))
+        self.assertEqual(policy.read_text(), "ubuntu ALL=(ALL) PASSWD:ALL\n")
+        self.assertNotIn("sudo_policy", state["partial_phases"])
+
+    def test_policy_repair_does_not_clear_an_unrelated_user_failure(self):
+        result, events, _, state, policy = self.run_repair(prior_failure=True)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertEqual(policy.read_text(), "ubuntu ALL=(ALL) PASSWD:ALL\n")
+        self.assertEqual(state["phase_steps"]["user_setup"]["Copy SSH keys"]["status"], "failed")
+        self.assertEqual(state["failed_phase"], "user_setup")
+        self.assertIn("user_setup", state["partial_phases"])
+        self.assertNotIn("sudo_policy", state["partial_phases"])
+        self.assertNotIn("success_report", events)
+
+    def test_failed_reservation_stops_before_owned_policy_mutation(self):
+        for failure, event in (("accept", "failed_policy_acceptance"),
+                               ("reserve", "failed_policy_reservation")):
+            with self.subTest(failure=failure):
+                result, events, _, state, policy = self.run_repair(failure=failure)
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertEqual(policy.read_text(), "ubuntu ALL=(ALL) NOPASSWD:ALL\n")
+                self.assertIn(event, events)
+                self.assertNotIn("validate_policy", events)
+                self.assertNotIn("success_report", events)
+                if failure == "accept":
+                    self.assertNotIn("fixture_base", events)
+                    self.assertEqual(state["mode"], "vibe")
+                else:
+                    self.assertIn("sudo_policy", state["partial_phases"])
+
+    def test_interruption_after_acceptance_keeps_scoped_and_legacy_policy_pending(self):
+        for legacy in (False, True):
+            with self.subTest(legacy=legacy):
+                result, events, _, state, policy = self.run_repair(
+                    failure="interrupt", legacy=legacy, completed_install=True)
+                self.assertEqual(result.returncode, -signal.SIGKILL, result.stdout + result.stderr)
+                self.assertEqual(state["mode"], "safe")
+                self.assertIn("finalize", state["completed_phases"])
+                self.assertIn("sudo_policy", state["partial_phases"])
+                self.assertEqual(policy.read_text(), "ubuntu ALL=(ALL) NOPASSWD:ALL\n")
+                self.assertNotIn("validate_policy", events)
+                self.assertNotIn("success_report", events)
+
+    def test_account_identity_failure_preserves_owned_policy_and_pending_work(self):
+        result, events, _, state, policy = self.run_repair(failure="identity")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("Target account identity could not be verified", result.stderr)
+        self.assertEqual(policy.read_text(), "ubuntu ALL=(ALL) NOPASSWD:ALL\n")
+        self.assertIn("sudo_policy", state["partial_phases"])
+        self.assertNotIn("validate_policy", events)
+        self.assertNotIn("success_report", events)
+
+    def test_scope_without_users_does_not_create_a_sudo_grant(self):
+        result, events, _, state, policy = self.run_repair(
+            ("--only", "base.system", "--mode", "vibe"), selected_user=False)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertFalse(policy.exists())
+        self.assertNotIn("validate_policy", events)
+        self.assertNotIn("sudo_policy", state["partial_phases"])
+
+    def test_dry_run_preserves_checkpoint_and_owned_policy(self):
+        result, events, folder, state, policy = self.run_repair(
+            ("--only", "base.system", "--mode", "safe", "--dry-run"))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(state["mode"], "vibe")
+        self.assertEqual((folder / "home/.acfs/state.json").read_bytes(),
+                         (folder / "checkpoint-before.json").read_bytes())
+        self.assertEqual(policy.read_text(), "ubuntu ALL=(ALL) NOPASSWD:ALL\n")
+        self.assertNotIn("validate_policy", events)
 
 
 class BaseDependencyRecoveryTests(unittest.TestCase):

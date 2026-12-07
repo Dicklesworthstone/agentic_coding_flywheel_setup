@@ -960,6 +960,23 @@ state_record_module_selection() {
         merged=$(state_module_selection_json --requested "${ACFS_STATE_REQUESTED_MODULES[@]}" \
             "${requested_modules[@]}" -- "${ACFS_STATE_SELECTED_MODULES[@]}" "$@") || status=1
     fi
+    # Accepting an installation-wide mode also accepts its owned sudo policy,
+    # even when this repair omits user setup. Reserve that work in the same
+    # transaction: interruption immediately after acceptance must not leave a
+    # completed legacy checkpoint claiming safe mode with the old NOPASSWD rule.
+    local reserve_sudo_policy=false module=""
+    if [[ "$begin_install" == true ]]; then
+        if [[ "$ACFS_STATE_SELECTION_MODE" == legacy ]]; then
+            reserve_sudo_policy=true
+        else
+            for module in "${ACFS_STATE_SELECTED_MODULES[@]}" "$@"; do
+                if [[ "$module" == users.ubuntu ]]; then
+                    reserve_sudo_policy=true
+                    break
+                fi
+            done
+        fi
+    fi
     # Bind this invocation to the verified source and this checkpoint generation.
     # Distinct ACFS_HOME install locks may still point at the same custom state.
     if [[ "$begin_install" == true && "$ACFS_STATE_SELECTION_MODE" == scoped &&
@@ -986,6 +1003,9 @@ state_record_module_selection() {
                     .scoped_install_attempt = $attempt |
                     .partial_phases = ((.partial_phases // []) + ["module_verification"] | unique)
                 else . end |
+                if $reserve_sudo_policy then
+                    .partial_phases = ((.partial_phases // []) + ["sudo_policy"] | unique)
+                else . end |
                 if $selection != null then
                     .module_selection.selected_modules = $selection.selected_modules |
                     .module_selection.requested_modules = $selection.requested_modules
@@ -996,29 +1016,36 @@ state_record_module_selection() {
                     else .pinned_ref = $pin | .pinned_ref_ledger_sha256 = $digest end
                 else . end' \
                 --arg attempt "$attempt" --argjson selection "${merged:-null}" --arg mode "$install_mode" \
+                --argjson reserve_sudo_policy "$reserve_sudo_policy" \
                 --argjson update_pin "$update_pin" --arg pin "$pin" --arg digest "$_ACFS_STATE_SOURCE_LEDGER_SHA256" || status=1
         else
             # An interrupted base-deps phase may still lack jq. The selection
             # loader validated this checkpoint with Python under the same lock.
             local updated=""
             if updated=$(python3 - "$state_file" "${merged:-null}" "$install_mode" "$update_pin" \
-                "$pin" "$_ACFS_STATE_SOURCE_LEDGER_SHA256" "$attempt" <<'ACFS_ACCEPTED_POLICY_PY'
+                "$pin" "$_ACFS_STATE_SOURCE_LEDGER_SHA256" "$attempt" "$reserve_sudo_policy" <<'ACFS_ACCEPTED_POLICY_PY'
 import json
 import sys
 
-file, selection, mode, update_pin, pin, digest, attempt = sys.argv[1:]
+file, selection, mode, update_pin, pin, digest, attempt, reserve_sudo_policy = sys.argv[1:]
 with open(file, encoding="utf-8") as stream:
     state = json.load(stream)
 state.pop("scoped_install_attempt", None)
 state.pop("scoped_verified_policy", None)
+pending = []
 if attempt:
     state["scoped_install_attempt"] = attempt
+    pending.append("module_verification")
+if reserve_sudo_policy == "true":
+    pending.append("sudo_policy")
+if pending:
     partial = state.get("partial_phases")
     if isinstance(partial, dict):
         # jq imports these older per-phase failure records after bootstrap.
-        partial.setdefault("module_verification", {})
+        for phase in pending:
+            partial.setdefault(phase, {})
     elif partial is None or isinstance(partial, list) and all(isinstance(phase, str) for phase in partial):
-        state["partial_phases"] = sorted(set((partial or []) + ["module_verification"]))
+        state["partial_phases"] = sorted(set((partial or []) + pending))
     else:
         raise ValueError("invalid partial phase checkpoint")
 if selection != "null":

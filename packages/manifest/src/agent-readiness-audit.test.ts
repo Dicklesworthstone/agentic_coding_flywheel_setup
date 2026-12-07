@@ -1822,7 +1822,9 @@ describe("agent readiness audit", () => {
     // and the TypeScript keeps its checkout layout under packages/manifest/src.
     const fixture = createCliFixture();
     const repo = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
-    const acfsHome = join(fixture.root, "acfs-home");
+    // A checkpoint-free installation uses the canonical home layout. Custom
+    // runtimes require their own validated checkpoint before helper dispatch.
+    const acfsHome = join(fixture.home, ".acfs");
     const installed: [string, string][] = [
       ["scripts/lib/doctor.sh", "bin/acfs"],
       ["scripts/agent-readiness-audit.sh", "scripts/agent-readiness-audit.sh"],

@@ -128,6 +128,12 @@ fixture_pacman() { trace "mut:pacman:$*"; }
 disable_needrestart_apt_hook() { trace mut:needrestart; }
 acfs_log_init() { trace logs; }
 ensure_base_deps() { trace mut:base; }
+# These fixtures exercise main ordering, not system/user policy deployment.
+# Policy-specific tests below and in test_resume_state_gate replace these
+# boundaries with production functions and private filesystem/account fixtures.
+acfs_reconcile_saved_sudo_policy() { :; }
+acfs_install_agy_policy_runtime() { :; }
+acfs_configure_ntm_policy() { :; }
 state_ensure_valid() { trace normal_state; }
 confirm_resume() { trace normal_install_ready; exit 0; }
 '''
