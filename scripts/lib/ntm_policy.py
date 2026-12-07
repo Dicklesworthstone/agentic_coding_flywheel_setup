@@ -82,7 +82,7 @@ PROJECT_ENV = {
     "GIT_SHALLOW_FILE", "GIT_SUPER_PREFIX", "GIT_INTERNAL_SUPER_PREFIX",
     "GIT_CEILING_DIRECTORIES", "GIT_DISCOVERY_ACROSS_FILESYSTEM",
     "GIT_CONFIG", "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT",
-    "BEADS_DB", "BD_DB", "BD_DATABASE", "BEADS_JSONL", "BEADS_CACHE_DIR",
+    "BEADS_DIR", "BEADS_DB", "BD_DB", "BD_DATABASE", "BEADS_JSONL", "BEADS_CACHE_DIR",
 }
 
 class PolicyError(Exception):
@@ -978,8 +978,7 @@ def launch(args):
     environment.update(HOME=binding["home"], TARGET_HOME=binding["home"],
                        TARGET_USER=binding["user"], ACFS_STATE_FILE=binding["state"],
                        USER=binding["user"], LOGNAME=binding["user"],
-                       ACFS_HOME=binding["runtime"], ACFS_BIN_DIR=binding["bin_dir"],
-                       BEADS_DIR=str(Path.cwd() / ".beads"))
+                       ACFS_HOME=binding["runtime"], ACFS_BIN_DIR=binding["bin_dir"])
     if provider == "agy":
         environment["ACFS_BIN_DIR"] = str(Path(binary).parent)
         if binding["style"] == "agy-swarm":

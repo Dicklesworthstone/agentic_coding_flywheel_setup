@@ -357,8 +357,7 @@ open_in_agent() {
 newproj_enter_launch_project() {
     local project_dir="$1"
     newproj_clear_project_environment || return 1
-    cd -- "$project_dir" || return 1
-    export BEADS_DIR="$project_dir/.beads"
+    cd -- "$project_dir"
 }
 
 # Canonicalize the exact project selected by the wizard, not NTM's default
@@ -542,6 +541,11 @@ newproj_ntm_project_command() (
     local project_dir="$1"
     shift
     newproj_enter_launch_project "$project_dir" || return 1
+    # Pin one-shot tracker operations. NTM may start a persistent tmux server
+    # and panes, whose future Beads commands should discover from their cwd.
+    if [[ "$1" == br ]]; then
+        export BEADS_DIR="$PWD/.beads"
+    fi
     "$@"
 )
 

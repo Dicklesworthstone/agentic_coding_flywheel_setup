@@ -125,7 +125,7 @@ if args == ["--help"]:
     sys.exit(0)
 with open(os.environ["CALLS"], "a") as log:
     log.write(json.dumps({"argv": args, "cwd": os.getcwd()}) + "\n")
-if os.environ.get("SCOPE_LOG") and args and args[0] != "attach":
+if os.environ.get("SCOPE_LOG"):
     with open(os.environ["SCOPE_LOG"], "a") as log:
         log.write(json.dumps({key: os.environ.get(key) for key in ("BEADS_DIR", "BEADS_DB", "BD_DB", "BD_DATABASE", "BEADS_JSONL")}) + "\n")
 if os.environ.get("PROBE_GIT_HANDOFF"):
@@ -745,7 +745,6 @@ with open(os.environ["EVENTS"], "a") as log:
                 self.assertEqual(receipt["agent"], launcher)
                 self.assertEqual(receipt["argv"], [])
                 self.assertEqual(receipt["cwd"], str(self.project))
-                self.assertEqual(receipt["scope"].pop("BEADS_DIR"), str(self.project / ".beads"))
                 self.assertTrue(all(value is None for value in receipt["scope"].values()))
                 self.assertEqual(self.invocations(), [])
 
@@ -788,7 +787,6 @@ with open(os.environ["EVENTS"], "a") as log:
         self.assertEqual(result.returncode, 0, result.stderr)
         receipt = json.loads(self.events.read_text().splitlines()[-1])
         self.assertEqual(receipt["repository"], str(self.project))
-        self.assertEqual(receipt["scope"].pop("BEADS_DIR"), str(self.project / ".beads"))
         self.assertTrue(all(value is None for value in receipt["scope"].values()), receipt["scope"])
         self.assertEqual(self.other_config.read_bytes(), self.other_config_before)
 
@@ -800,9 +798,31 @@ with open(os.environ["EVENTS"], "a") as log:
         receipt = json.loads(self.events.read_text().splitlines()[-1])
         self.assertEqual(receipt["repository"], str(self.project))
         self.assertEqual(receipt["argv"], ["-i"])
-        self.assertEqual(receipt["scope"].pop("BEADS_DIR"), str(self.project / ".beads"))
         self.assertTrue(all(value is None for value in receipt["scope"].values()), receipt["scope"])
         self.assertEqual(self.other_config.read_bytes(), self.other_config_before)
+
+    def test_project_shell_tracks_board_after_cd_and_rename(self):
+        # This br fixture models the workspace override and cwd discovery at
+        # the project root. Keep both boards writable to catch silent misroutes.
+        self.executable("br", "#!" + BASH + '\nprintf "%s\\n" "$1" >> "${BEADS_DIR:-.beads}/writes"\n')
+        other = self.root / "other project"
+        moved = self.root / "renamed project"
+        for project in (self.project, other):
+            (project / ".beads").mkdir(parents=True)
+        self.bin.joinpath("mv").symlink_to(shutil.which("mv"))
+        result = self.run_bash("open_in_shell", r'''
+set -e
+br first
+cd -- "$OTHER"
+br second
+mv -- "$PROJECT" "$MOVED"
+cd -- "$MOVED"
+br third
+exit 0
+''', SHELL=BASH, OTHER=str(other), MOVED=str(moved), BEADS_DIR=str(other / ".beads"))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((other / ".beads/writes").read_text().splitlines(), ["second"])
+        self.assertEqual((moved / ".beads/writes").read_text().splitlines(), ["first", "third"])
 
     def test_project_shell_from_relative_path_keeps_its_selected_executable(self):
         self.record_provider("project-shell")
@@ -1099,8 +1119,10 @@ open_in_agent codex
         self.assertEqual(result.returncode, 0, result.stderr)
         scopes = [json.loads(line) for line in scope_log.read_text().splitlines()]
         self.assertEqual([call["argv"][0] for call in self.bead_invocations()], ["ready", "ready", "create", "ready"])
-        self.assertEqual(len(scopes), 5)  # preview, post-consent recheck, create, ready, spawn
-        for scope in scopes:
+        self.assertEqual(len(scopes), 6)  # preview, post-consent recheck, create, ready, spawn, attach
+        for scope in scopes[-2:]:
+            self.assertTrue(all(value is None for value in scope.values()), scope)
+        for scope in scopes[:-2]:
             self.assertEqual(scope.pop("BEADS_DIR"), str(self.project / ".beads"))
             self.assertTrue(all(value is None for value in scope.values()))
 
@@ -1698,7 +1720,7 @@ update_stack
         self.assertEqual(result.returncode, 0, result.stderr)
         _, configuration, functions = self.policy_config()
         binding = functions["existing_managed"](configuration["agents"]["claude"])
-        poison = {key: "/different-project/" + key for key in PROJECT_SELECTORS}
+        poison = {key: "/different-project/" + key for key in ("BEADS_DIR", *PROJECT_SELECTORS)}
         result = self.execute_binding(binding, "--settings", '{"hooks":{"PreToolUse":[]}}',
                                       HOME="/another-account", USER="other", LOGNAME="other",
                                       ACFS_HOME="/another-account/runtime", ACFS_STATE_FILE="/another-account/state",
@@ -1714,7 +1736,7 @@ update_stack
         self.assertEqual(receipt["account"]["USER"], pwd.getpwuid(os.getuid()).pw_name)
         self.assertEqual(receipt["account"]["LOGNAME"], receipt["account"]["USER"])
         self.assertTrue(all(value is None for value in receipt["scope"].values()))
-        self.assertEqual(receipt["beads"], str(self.project / ".beads"))
+        self.assertIsNone(receipt["beads"])
         self.assertEqual(receipt["auth"], {"CLAUDE_CONFIG_DIR": "/pane/private/claude", "CLAUDE_CODE_OAUTH_TOKEN": "fixture-static-token"})
 
     def test_policy_preserves_custom_settings_and_exact_original_backup(self):
