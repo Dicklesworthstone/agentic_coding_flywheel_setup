@@ -1,4 +1,4 @@
-# checksums.yaml - Auto-generated 2026-12-07T01:45:50+00:00
+# checksums.yaml - Auto-generated 2026-12-07T03:46:42+00:00
 # Run: ./scripts/lib/security.sh --update-checksums
 
 installers:
@@ -72,7 +72,7 @@ installers:
 
   ee:
     url: "https://raw.githubusercontent.com/Dicklesworthstone/eidetic_engine_cli/main/install.sh"
-    sha256: "152dc0d499c0a986aadd5cb4a74ab3bf67e031275f0e57102b4f4b2bc76db7b3"
+    sha256: "523c94588223384c86023aa75e9147cdec7c3bd392a83f1a86a1f7df704a6665"
 
   fmd:
     url: "https://raw.githubusercontent.com/Dicklesworthstone/franken_markdown/main/install.sh"
