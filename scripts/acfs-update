@@ -8,6 +8,8 @@ set -euo pipefail
 
 ACFS_STATE_FILE="${ACFS_STATE_FILE:-}"
 ACFS_SYSTEM_STATE_FILE="${ACFS_SYSTEM_STATE_FILE:-/var/lib/acfs/state.json}"
+# An inherited marker is never authority to preserve a runtime across users.
+_ACFS_UPDATE_CUSTOM_ROOT=""
 script_path="${BASH_SOURCE[0]}"
 case "$script_path" in
   */*)
@@ -526,6 +528,190 @@ find_update_script_for_home() {
   return 1
 }
 
+# Inspect a custom installation as data before choosing its executable or
+# changing accounts. Do not source target-owned code from this dispatcher.
+inspect_custom_runtime() {
+  local root="$1" python_bin=""
+  python_bin="$(system_binary_path python3)" || return 127
+  "$python_bin" -I - "$root" "${HOME:-}" "${TARGET_HOME:-}" "${TARGET_USER:-}" <<'ACFS_CUSTOM_RUNTIME_PY'
+import json
+import os
+import pwd
+import re
+import stat
+import sys
+
+root, caller_home, explicit_home, explicit_user = sys.argv[1:]
+FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+
+def absolute(path):
+    if (not path.startswith("/") or path.startswith("//") or path == "/"
+            or os.path.normpath(path) != path or any(ord(c) < 32 for c in path)):
+        raise ValueError("ACFS_HOME must be a normalized absolute, non-root path")
+    return path
+
+def directory(path, owners):
+    absolute(path)
+    fd = os.open("/", FLAGS)
+    try:
+        parts = path[1:].split("/")
+        for index, part in enumerate(parts):
+            child = os.open(part, FLAGS, dir_fd=fd)
+            os.close(fd)
+            fd = child
+            info = os.fstat(fd)
+            writable = info.st_mode & 0o022
+            if (info.st_uid not in owners or
+                    writable and (index == len(parts) - 1 or not info.st_mode & stat.S_ISVTX)):
+                raise ValueError("custom ACFS_HOME has unsafe ownership or permissions")
+        return fd
+    except BaseException:
+        os.close(fd)
+        raise
+
+def pairs(items):
+    result = {}
+    for key, value in items:
+        if key in result:
+            raise ValueError("duplicate checkpoint field")
+        result[key] = value
+    return result
+
+try:
+    absolute(root)
+    # Establish target identity from bounded regular JSON, then reopen the
+    # entire path with its permitted owners. Neither pass executes the runtime.
+    fd = os.open(root, FLAGS)
+    try:
+        state_fd = os.open("state.json", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, dir_fd=fd)
+        with os.fdopen(state_fd, "rb") as stream:
+            info = os.fstat(stream.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_size > 1024 * 1024:
+                raise ValueError("custom ACFS_HOME requires a regular checkpoint below one MiB")
+            data = stream.read(1024 * 1024 + 1)
+    finally:
+        os.close(fd)
+    if len(data) > 1024 * 1024:
+        raise ValueError("custom ACFS_HOME checkpoint is too large")
+    state = json.loads(data, object_pairs_hook=pairs)
+    if not isinstance(state, dict):
+        raise ValueError("custom ACFS_HOME checkpoint must be one object")
+    user, home = state.get("target_user"), state.get("target_home")
+    if (not isinstance(user, str) or not re.fullmatch(r"[a-z_][a-z0-9._-]*", user)
+            or not isinstance(home, str)):
+        raise ValueError("custom ACFS_HOME requires target_user and target_home")
+    absolute(home)
+    account = pwd.getpwnam(user)
+    current = pwd.getpwuid(os.geteuid()).pw_name
+    if explicit_user and explicit_user != user:
+        raise ValueError("custom ACFS_HOME belongs to another target account")
+    if account.pw_dir != home and not (current == user and home in (caller_home, explicit_home)):
+        raise ValueError("custom ACFS_HOME target home does not match the account")
+    if root == home or home.startswith(root + "/"):
+        raise ValueError("ACFS_HOME cannot contain the target home")
+    owners = {0, account.pw_uid}
+    if info.st_uid not in owners or info.st_mode & 0o022:
+        raise ValueError("custom ACFS_HOME checkpoint has unsafe ownership or permissions")
+    root_fd = directory(root, owners)
+    home_fd = directory(home, owners)
+    os.close(home_fd)
+    try:
+        # All runtime path components must retain the same no-follow/owner
+        # boundary. The account switch happens before Bash executes this file.
+        library_fd = directory(root + "/scripts/lib", owners)
+        try:
+            code = os.stat("update.sh", dir_fd=library_fd, follow_symlinks=False)
+            if not stat.S_ISREG(code.st_mode) or code.st_uid not in owners or code.st_mode & 0o022:
+                raise ValueError("custom ACFS_HOME updater has unsafe ownership, permissions or type")
+        finally:
+            os.close(library_fd)
+        current_fd = os.open("state.json", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, dir_fd=root_fd)
+        with os.fdopen(current_fd, "rb") as stream:
+            if stream.read(1024 * 1024 + 1) != data:
+                raise ValueError("custom ACFS_HOME checkpoint changed during inspection")
+    finally:
+        os.close(root_fd)
+    print(home)
+    print(user)
+except (OSError, ValueError, KeyError, TypeError, UnicodeError) as error:
+    print("acfs-update: cannot use custom ACFS_HOME: " + str(error), file=sys.stderr)
+    sys.exit(1)
+ACFS_CUSTOM_RUNTIME_PY
+}
+
+runtime_root_is_default() {
+  local root="${1%/}" candidate_home="" candidate_user="" recorded_home="" stat_bin="" size=""
+  if [[ -f "$root/state.json" && ! -L "$root/state.json" ]]; then
+    stat_bin="$(system_binary_path stat 2>/dev/null || true)"
+    if [[ -n "$stat_bin" ]]; then
+      size="$("$stat_bin" -c %s -- "$root/state.json" 2>/dev/null || true)"
+      if [[ "$size" =~ ^[0-9]{1,7}$ ]] && ((10#$size <= 1048576)); then
+        recorded_home="$(read_target_home_from_state_file "$root/state.json" 2>/dev/null || true)"
+      fi
+    fi
+    # A caller's stale HOME must not relabel a target-bound relocated .acfs
+    # directory as its own default and erase the custom-root handoff marker.
+    if [[ -n "$recorded_home" && "$root" != "$recorded_home/.acfs" ]]; then
+      return 1
+    fi
+  fi
+  if [[ -n "${TARGET_HOME:-}" && "$root" == "${TARGET_HOME%/}/.acfs" ]]; then
+    return 0
+  fi
+  if [[ -n "${HOME:-}" && "$root" == "${HOME%/}/.acfs" &&
+        ( -z "${TARGET_HOME:-}" || "${TARGET_HOME%/}" == "${HOME%/}" || "$recorded_home" == "${HOME%/}" ) ]]; then
+    return 0
+  fi
+  case "$root" in
+    */.acfs)
+      candidate_home="${root%/.acfs}"
+      candidate_user="$(read_user_for_home "$candidate_home" 2>/dev/null || true)"
+      [[ -n "$candidate_user" ]] || return 1
+      [[ "$(resolve_home_for_user "$candidate_user" 2>/dev/null || true)" == "$candidate_home" ]]
+      ;;
+    *) return 1 ;;
+  esac
+}
+
+dispatch_custom_runtime() {
+  local candidate="${ACFS_HOME:-}" resolved_script="" readlink_bin="" metadata=""
+  local target_home="" target_user="" current_user="" bash_bin=""
+  local -a fields=()
+  # Existing default-root discovery retains its legacy checkpoints and stale
+  # caller-context repair. A directly installed custom wrapper can also find
+  # its runtime through the primary-bin symlink without exported ACFS_HOME.
+  if [[ -z "$candidate" ]] || runtime_root_is_default "$candidate"; then
+    readlink_bin="$(system_binary_path readlink 2>/dev/null || true)"
+    if [[ -n "$readlink_bin" ]]; then
+      resolved_script="$("$readlink_bin" -f -- "$script_path" 2>/dev/null || true)"
+    fi
+    case "$resolved_script" in
+      */bin/acfs-update)
+        candidate="${resolved_script%/bin/acfs-update}"
+        runtime_root_is_default "$candidate" && return 2
+        [[ -e "$candidate/state.json" || -L "$candidate/state.json" || -e "$candidate/scripts/lib/update.sh" ]] || return 2
+        ;;
+      *) return 2 ;;
+    esac
+  fi
+  candidate="${candidate%/}"
+  metadata="$(inspect_custom_runtime "$candidate")" || return $?
+  mapfile -t fields <<< "$metadata"
+  [[ ${#fields[@]} == 2 ]] || return 1
+  target_home="${fields[0]}" target_user="${fields[1]}"
+  _ACFS_UPDATE_CUSTOM_ROOT="$candidate"
+  TARGET_HOME="$target_home" ACFS_HOME="$candidate"
+  ACFS_STATE_FILE="${ACFS_STATE_FILE:-$candidate/state.json}"
+  ACFS_BIN_DIR="$(read_validated_bin_dir_from_state_file "$candidate/state.json" "$target_home" 2>/dev/null || true)"
+  export HOME="$target_home" TARGET_HOME ACFS_HOME ACFS_STATE_FILE ACFS_BIN_DIR
+  current_user="$(resolve_current_user)" || return 1
+  bash_bin="$(system_binary_path bash)" || return 127
+  if [[ "$current_user" == "$target_user" ]]; then
+    exec "$bash_bin" "$candidate/scripts/lib/update.sh" "$@"
+  fi
+  exec_as_target_user "$target_user" "$bash_bin" "$candidate/scripts/lib/update.sh" "$@"
+}
+
 acfs_home_from_update_script() {
   local update_script="$1"
   local acfs_home=""
@@ -983,6 +1169,7 @@ exec_as_target_user() {
       sanitized_state_file="$sanitized_target_home/.acfs/state.json"
     fi
     case "$sanitized_acfs_home" in
+      "${_ACFS_UPDATE_CUSTOM_ROOT:-}") ;;
       "$sanitized_target_home/.acfs") ;;
       "$sanitized_target_home/.acfs"/*|*/.acfs)
         sanitized_acfs_home="$sanitized_target_home/.acfs"
@@ -1077,6 +1264,10 @@ main() {
       return 1
     fi
   fi
+
+  local custom_status=0
+  dispatch_custom_runtime "$@" || custom_status=$?
+  [[ "$custom_status" == 2 ]] || return "$custom_status"
 
   original_home_candidate="$(sanitize_abs_nonroot_path "$original_home" 2>/dev/null || true)"
   if [[ -n "$original_home_candidate" ]] && current_home_matches_update_install "$original_home_candidate"; then

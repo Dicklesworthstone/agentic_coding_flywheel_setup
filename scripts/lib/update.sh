@@ -455,7 +455,9 @@ UPDATE_DISTRO_FAMILY=""
 declare -gA UPDATE_MODULE_FAMILIES=()
 
 # Logging
-UPDATE_LOG_DIR="${UPDATE_LOG_DIR:-${HOME:-/tmp}/.acfs/logs/updates}"
+_UPDATE_DEFAULT_LOG_DIR="${HOME:-/tmp}/.acfs/logs/updates"
+_UPDATE_EXPLICIT_LOG_DIR="${UPDATE_LOG_DIR:-}"
+UPDATE_LOG_DIR="${UPDATE_LOG_DIR:-$_UPDATE_DEFAULT_LOG_DIR}"
 UPDATE_LOG_FILE=""
 UPDATE_TMPDIR_SWITCH_NOTE=""
 
@@ -792,9 +794,21 @@ update_runtime_acfs_home() {
 
     if [[ -n "$target_home" ]]; then
         explicit_acfs_home="$(update_sanitize_abs_nonroot_path "${ACFS_HOME:-}" 2>/dev/null || true)"
-        if [[ "$explicit_acfs_home" == "$target_home/.acfs" ]]; then
-            printf '%s\n' "$explicit_acfs_home"
-            return 0
+        if [[ -n "${ACFS_HOME:-}" && "$explicit_acfs_home" != "$target_home/.acfs" ]]; then
+            # A privileged caller's old default is not the target's runtime.
+            # Keep that established account-handoff behavior, while treating a
+            # custom root as installation policy which must validate as data.
+            if [[ "$target_user" != "$current_user" && "$explicit_acfs_home" == */.acfs ]]; then
+                local caller_home=""
+                caller_home="$(update_existing_home "${_UPDATE_INITIAL_ENV_HOME:-${HOME:-}}" 2>/dev/null || true)"
+                if [[ -n "$caller_home" && "$caller_home" != "$target_home" &&
+                      "$explicit_acfs_home" == "$caller_home/.acfs" ]]; then
+                    printf '%s\n' "$target_home/.acfs"
+                    return 0
+                fi
+            fi
+            update_bootstrap_files runtime-root "$explicit_acfs_home" "$target_home" "$target_user"
+            return $?
         fi
         printf '%s\n' "$target_home/.acfs"
         return 0
@@ -811,9 +825,9 @@ update_runtime_acfs_home() {
     [[ -n "$runtime_home" ]] || return 1
 
     explicit_acfs_home="$(update_sanitize_abs_nonroot_path "${ACFS_HOME:-}" 2>/dev/null || true)"
-    if [[ "$explicit_acfs_home" == "$runtime_home/.acfs" ]]; then
-        printf '%s\n' "$explicit_acfs_home"
-        return 0
+    if [[ -n "${ACFS_HOME:-}" && "$explicit_acfs_home" != "$runtime_home/.acfs" ]]; then
+        update_bootstrap_files runtime-root "$explicit_acfs_home" "$runtime_home" "$current_user"
+        return $?
     fi
 
     printf '%s\n' "$runtime_home/.acfs"
@@ -858,6 +872,7 @@ update_load_module_selection() {
         echo "Unable to resolve the target installation's module selection" >&2
         return 1
     fi
+    export ACFS_HOME="$acfs_home"
 
     if ! declare -F state_load_module_selection >/dev/null \
         || ! declare -F state_module_is_selected >/dev/null \
@@ -899,13 +914,17 @@ update_load_module_selection() {
             # Validate identity and selection in the same read. A missing or
             # unrelated explicit checkpoint must never become a legacy update.
             state_load_module_selection "$explicit_state_file" "$target_home" "$target_user" || return 1
-        else
+        elif [[ "$state_file" == "$target_home/.acfs/state.json" ]]; then
             # The wrapper exports this default even for older installations
             # with no checkpoint. Preserve their documented legacy behavior.
             state_load_module_selection "$state_file" "$target_home" "$target_user" allow-legacy-identity || return 1
+        else
+            state_load_module_selection "$state_file" "$target_home" "$target_user" || return 1
         fi
-    else
+    elif [[ "$state_file" == "$target_home/.acfs/state.json" ]]; then
         state_load_module_selection "$state_file" "$target_home" "$target_user" allow-legacy-identity || return 1
+    else
+        state_load_module_selection "$state_file" "$target_home" "$target_user" || return 1
     fi
 
     if [[ "${ACFS_STATE_SELECTION_MODE:-invalid}" == "scoped" ]]; then
@@ -1335,6 +1354,12 @@ init_logging() {
     if update_is_read_only_mode; then
         UPDATE_LOG_FILE=""
         return 0
+    fi
+
+    if [[ -z "$_UPDATE_EXPLICIT_LOG_DIR" && "$UPDATE_LOG_DIR" == "$_UPDATE_DEFAULT_LOG_DIR" ]]; then
+        local acfs_home=""
+        acfs_home="$(update_runtime_acfs_home)" || return 1
+        UPDATE_LOG_DIR="$acfs_home/logs/updates"
     fi
 
     mkdir -p "$UPDATE_LOG_DIR"
@@ -8335,6 +8360,43 @@ def checkpoint(path):
         fail("invalid installation checkpoint mode")
     return {"path": path, "sha256": digest(data)}
 
+def custom_runtime(root, home, user):
+    """Bind a non-default root to its account before any runtime mutation."""
+    absolute(root)
+    absolute(home)
+    if root == home or home.startswith(root + "/"):
+        fail("ACFS_HOME cannot contain the target home")
+    account = pwd.getpwnam(user)
+    owners.add(account.pw_uid)
+    fd = directory(root)
+    try:
+        state = object_json(read(fd, "state.json", 1024 * 1024))
+        if state.get("target_home") != home or state.get("target_user") != user:
+            fail("custom ACFS_HOME checkpoint does not belong to the resolved target")
+        if "schema_version" in state and (type(state["schema_version"]) is not int
+                                           or state["schema_version"] not in (1, 2, 3)):
+            fail("unsupported installation checkpoint schema")
+        if "mode" in state and state["mode"] not in ("safe", "vibe"):
+            fail("invalid installation checkpoint mode")
+        if "module_selection" in state:
+            selection = state["module_selection"]
+            if (type(selection) is not dict or type(selection.get("schema_version")) is not int
+                    or selection["schema_version"] != 1):
+                fail("invalid custom ACFS_HOME module selection")
+            selected = selection.get("selected_modules")
+            requested = selection.get("requested_modules", [])
+            def modules(value):
+                return (type(value) is list and all(type(item) is str and
+                        re.fullmatch(r"[a-z][a-z0-9_-]*(\.[a-z][a-z0-9_-]*)+", item)
+                        for item in value) and len(value) == len(set(value)))
+            if (not modules(selected) or not selected or not modules(requested)
+                    or not set(requested).issubset(selected)):
+                fail("invalid custom ACFS_HOME module selection")
+        return fd
+    except BaseException:
+        os.close(fd)
+        raise
+
 def inspect_generation(path):
     absolute(path)
     name = os.path.basename(path)
@@ -8346,6 +8408,7 @@ def inspect_generation(path):
         receipt = object_json(read(fd, ".bootstrap.json", 131072, private=True, required_mode=0o600))
         if (type(receipt.get("schema")) is not int or receipt["schema"] != 1
                 or receipt.get("target_home") != home or receipt.get("target_user") != user
+                or receipt.get("acfs_home", home + "/.acfs") != runtime_root
                 or not isinstance(receipt.get("files"), dict) or not isinstance(receipt.get("ref"), str)
                 or not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", receipt["ref"])):
             fail("generation receipt does not match the target identity")
@@ -8401,6 +8464,12 @@ def entry_parent(*, create=False):
         raise
 
 try:
+    if action == "runtime-root":
+        root, home, user = args
+        fd = custom_runtime(root, home, user)
+        os.close(fd)
+        print(root)
+        sys.exit(0)
     if action == "checkpoint":
         path, = args
         checkpoint(path)
@@ -8446,13 +8515,17 @@ try:
     home_fd = directory(home)
     if locked_home is not None and locked_home != (os.fstat(home_fd).st_dev, os.fstat(home_fd).st_ino):
         fail("bootstrap target home no longer matches the held update lock")
-    try:
-        acfs_fd = child_dir(home_fd, ".acfs", create=action == "prepare")
-    except FileNotFoundError:
-        if action == "current":
-            sys.exit(3)
-        raise
-    store_path = home + "/.acfs/.update-runtime"
+    runtime_root = absolute(os.environ.get("ACFS_HOME") or home + "/.acfs")
+    if runtime_root == home + "/.acfs":
+        try:
+            acfs_fd = child_dir(home_fd, ".acfs", create=action == "prepare")
+        except FileNotFoundError:
+            if action == "current":
+                sys.exit(3)
+            raise
+    else:
+        acfs_fd = custom_runtime(runtime_root, home, user)
+    store_path = runtime_root + "/.update-runtime"
     try:
         store_fd = child_dir(acfs_fd, ".update-runtime", create=action == "prepare")
     except FileNotFoundError:
@@ -8524,7 +8597,7 @@ try:
             inventory[path] = entry
             if path.endswith(".sh"):
                 syntax(generation + "/" + path)
-        probe_env = dict(clean_env, HOME=home, TARGET_HOME=home, ACFS_STATE_FILE=state_file,
+        probe_env = dict(clean_env, HOME=home, TARGET_HOME=home, ACFS_HOME=runtime_root, ACFS_STATE_FILE=state_file,
                          ACFS_BOOTSTRAP_PROBE="1")
         probe = r'''
 exec 9<&-
@@ -8546,7 +8619,7 @@ update_load_module_selection
             fail("candidate scope validation failed: " + result.stderr.decode("utf-8", "replace")[:4096].strip())
         if checkpoint(state_file) != saved_checkpoint:
             fail("checkpoint changed during bootstrap preparation")
-        receipt = {"schema": 1, "ref": ref, "repo": repo, "target_home": home,
+        receipt = {"schema": 1, "ref": ref, "repo": repo, "target_home": home, "acfs_home": runtime_root,
                    "target_user": user, "checkpoint": saved_checkpoint, "files": inventory}
         write(stage_fd, ".bootstrap.json", json.dumps(receipt, sort_keys=True).encode() + b"\n")
         os.fsync(stage_fd)
@@ -8657,22 +8730,25 @@ update_bootstrap_use() {
 }
 
 update_bootstrap_exec() {
-    local generation="$1" target_home="$2" target_user="$3" bash_bin=""
+    local generation="$1" target_home="$2" target_user="$3" bash_bin="" acfs_home=""
     shift 3
+    acfs_home="$(update_runtime_acfs_home)" || return 1
     update_bootstrap_use "$generation" "$target_home" "$target_user" || return 1
     _acfs_update_acquire_lock "$target_home" || return $?
     bash_bin="$(update_system_binary_path bash)" || return 127
     # Freeze the same resolved installation across exec. Preserve an empty
     # TARGET_USER: resolving it anew via passwd would discard an explicit HOME.
     export HOME="$target_home" TARGET_HOME="$target_home" TARGET_USER="${TARGET_USER:-}"
-    export ACFS_HOME="$target_home/.acfs" ACFS_REPO_ROOT
-    export ACFS_STATE_FILE="${ACFS_STATE_FILE:-$target_home/.acfs/state.json}"
+    export ACFS_HOME="$acfs_home" ACFS_REPO_ROOT
+    export ACFS_STATE_FILE="${ACFS_STATE_FILE:-$acfs_home/state.json}"
     export _ACFS_UPDATE_HANDOFF_PID="$BASHPID" ACFS_SELF_UPDATE_DONE=true
     exec "$bash_bin" "$generation/scripts/lib/update.sh" "$@"
 }
 
 update_bootstrap_entry_is_tracked() {
-    update_git_at "$1/.acfs" ls-files --error-unmatch -- scripts/lib/update.sh >/dev/null 2>&1
+    local acfs_home=""
+    acfs_home="$(update_runtime_acfs_home)" || return 1
+    update_git_at "$acfs_home" ls-files --error-unmatch -- scripts/lib/update.sh >/dev/null 2>&1
 }
 
 update_bootstrap_advance_checkout() {
@@ -8697,13 +8773,14 @@ update_bootstrap_advance_checkout() {
 }
 
 update_bootstrap_entry_ready() {
-    local generation="$1" target_home="$2" target_user="$3"
+    local generation="$1" target_home="$2" target_user="$3" acfs_home=""
+    acfs_home="$(update_runtime_acfs_home)" || return 1
     update_bootstrap_files entry-check "$generation" "$target_home" "$target_user" || return 1
     if update_bootstrap_entry_is_tracked "$target_home"; then
         # A self-managed checkout cannot receive an independent file copy.
         # Either its safe fast-forward installed this protocol, or an existing
         # protocol entry can dispatch into the verified generation.
-        if ! grep -Fqx 'update_bootstrap_admit() {' "$target_home/.acfs/scripts/lib/update.sh"; then
+        if ! grep -Fqx 'update_bootstrap_admit() {' "$acfs_home/scripts/lib/update.sh"; then
             echo "Tracked legacy updater cannot dispatch the repaired runtime; reconcile the checkout on main and retry --repair-runtime" >&2
             return 1
         fi
@@ -8718,8 +8795,10 @@ update_bootstrap_publish_entry() {
 }
 
 update_bootstrap_prepare_handoff() {
-    local revision="$1" target_home="$2" target_user="$3" generation="" state_file=""
-    state_file="${ACFS_STATE_FILE:-$target_home/.acfs/state.json}"
+    local revision="$1" target_home="$2" target_user="$3" generation="" state_file="" acfs_home=""
+    acfs_home="$(update_runtime_acfs_home)" || return 1
+    export ACFS_HOME="$acfs_home"
+    state_file="${ACFS_STATE_FILE:-$acfs_home/state.json}"
     # Bash's command-substitution wrapper must release its inherited copy too;
     # closing only Python's descriptor leaves an orphan shell holding the lock.
     generation="$(exec 9<&-; update_bootstrap_files prepare "$ACFS_REPO_ROOT" "$revision" \
@@ -8771,7 +8850,7 @@ update_bootstrap_repair() {
 # This admission path must remain independent of state.sh. In particular an
 # older deployer can publish this updater before deploying its new reader.
 update_bootstrap_admit() {
-    local target_user="" target_home="" generation="" running_root="" rc=0 bash_bin=""
+    local target_user="" target_home="" generation="" running_root="" rc=0 bash_bin="" acfs_home=""
     if ! update_system_binary_path python3 >/dev/null 2>&1; then
         printf '%s\n' 'ACFS update requires system Python 3 to validate the runtime and saved scope.' \
             'On Debian/Ubuntu, reinstall python3-minimal and its default python3.X-minimal dependency with apt. Find the version with: apt-cache depends python3-minimal' \
@@ -8780,6 +8859,8 @@ update_bootstrap_admit() {
     fi
     target_user="$(update_target_user)" || return 1
     target_home="$(update_target_home "$target_user")" || return 1
+    acfs_home="$(update_runtime_acfs_home)" || return 1
+    export ACFS_HOME="$acfs_home"
     running_root="$(cd "$SCRIPT_DIR/../.." && pwd -P)" || return 1
     # Every bootstrap check below refuses group-writable runtime code, so the
     # repair at the end of sync_acfs_deployed never ran on an installation a
@@ -8787,13 +8868,13 @@ update_bootstrap_admit() {
     # repair first; anything it refuses is still refused below. Diagnostics
     # run unlocked and stay read-only.
     if [[ "$CHECK_RUNTIME" != "true" ]]; then
-        update_normalize_runtime_modes "$target_home/.acfs"
+        update_normalize_runtime_modes "$acfs_home"
     fi
     if [[ "$REPAIR_RUNTIME" == "true" ]]; then
         update_bootstrap_repair "$target_home" "$target_user" "$@"
         return $?
     fi
-    if [[ -e "$target_home/.acfs/.update-runtime/current" || -L "$target_home/.acfs/.update-runtime/current" ]]; then
+    if [[ -e "$acfs_home/.update-runtime/current" || -L "$acfs_home/.update-runtime/current" ]]; then
         generation="$(exec 9<&-; update_bootstrap_files current "$target_home" "$target_user")" || return 1
         update_bootstrap_use "$generation" "$target_home" "$target_user" || return 1
         if [[ "$CHECK_RUNTIME" == "true" ]]; then
@@ -8804,8 +8885,8 @@ update_bootstrap_admit() {
             _acfs_update_acquire_lock "$target_home" || return $?
             bash_bin="$(update_system_binary_path bash)" || return 127
             export HOME="$target_home" TARGET_HOME="$target_home" TARGET_USER="${TARGET_USER:-}"
-            export ACFS_HOME="$target_home/.acfs" ACFS_REPO_ROOT
-            export ACFS_STATE_FILE="${ACFS_STATE_FILE:-$target_home/.acfs/state.json}"
+            export ACFS_HOME="$acfs_home" ACFS_REPO_ROOT
+            export ACFS_STATE_FILE="${ACFS_STATE_FILE:-$acfs_home/state.json}"
             # A routine dispatch must still fetch on this invocation. Only a
             # validated preparation in this same PID may suppress that fetch.
             unset _ACFS_UPDATE_HANDOFF_PID
@@ -8820,7 +8901,7 @@ update_bootstrap_admit() {
     if [[ "$CHECK_RUNTIME" == "true" ]]; then
         # A diagnostic run from a healthy checkout must inspect the deployed
         # installation, not accidentally report its own adjacent libraries.
-        update_bootstrap_files local "$target_home/.acfs" || return $?
+        update_bootstrap_files local "$acfs_home" || return $?
         printf 'ACFS deployed module-selection libraries are available; no activated runtime generation.\n'
         return 0
     fi
@@ -10485,6 +10566,8 @@ update_agents() {
         agy_bin="$(update_binary_path agy 2>/dev/null || true)"
     fi
 
+    # A rejected native replacement must not be launched again merely to
+    # display its version with the much longer update deadline.
     local native_failures_before=0
     if ! update_module_is_selected agents.antigravity; then
         log_item "skip" "Antigravity CLI" "$(update_module_skip_reason agents.antigravity)"
@@ -14001,8 +14084,9 @@ update_procwatch_loop() {
 
 update_procwatch_start() {
     local procroot="${ACFS_PROCWATCH_PROC:-/proc}"
-    local cores comm_threshold total_threshold interval max_dumps dumpdir tick_fifo
+    local cores comm_threshold total_threshold interval max_dumps dumpdir tick_fifo acfs_home
 
+    update_is_read_only_mode && return 0
     [[ "${ACFS_PROCWATCH:-1}" != "0" ]] || return 0
     [[ -n "${BASH_VERSION:-}" ]] || return 0
     # /proc is Linux-only, and there is no fork-free equivalent elsewhere.
@@ -14032,7 +14116,8 @@ update_procwatch_start() {
     esac
     (( interval > 0 && comm_threshold > 0 && total_threshold > 0 && max_dumps > 0 )) || return 0
 
-    dumpdir="${ACFS_PROCWATCH_DIR:-${HOME:-/tmp}/.acfs/diagnostics/procwatch}"
+    acfs_home="$(update_runtime_acfs_home)" || return 0
+    dumpdir="${ACFS_PROCWATCH_DIR:-$acfs_home/diagnostics/procwatch}"
     mkdir -p "$dumpdir" 2>/dev/null || return 0
     [[ -w "$dumpdir" ]] || return 0
 

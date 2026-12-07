@@ -1,0 +1,351 @@
+"""Custom installation roots retain policy through public maintenance entrypoints.
+
+The wrapper, updater, checkpoint reader, hold reader, and bootstrap publisher
+are production code. Fixtures contain no network installer or package-manager
+payload. Artifacts are retained, including the competing default installation.
+"""
+import json
+import os
+from pathlib import Path
+import pwd
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+import test_update_deployment as deployment
+
+
+ROOT = Path(__file__).resolve().parents[2]
+SOURCE = Path(os.environ.get("ACFS_UPDATE_TEST_LIBRARY", ROOT / "scripts/lib/update.sh"))
+
+
+class CustomRootMaintenanceTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        if os.name != "posix" or not Path("/proc/self/fd").is_dir():
+            raise unittest.SkipTest("requires Linux, Bash, and system Python")
+        cls.user = pwd.getpwuid(os.geteuid()).pw_name
+        cls.artifacts = Path(tempfile.mkdtemp(prefix="acfs-custom-root-"))
+        print("Custom root artifacts:", cls.artifacts, flush=True)
+
+    def setUp(self):
+        self.base = Path(tempfile.mkdtemp(prefix="case-", dir=self.artifacts))
+        self.home = self.base / "target home"
+        self.custom = self.home / "custom runtime"
+        self.default = self.home / ".acfs"
+        self.custom.mkdir(parents=True, mode=0o700)
+        self.default.mkdir(mode=0o700)
+        self.state = self.custom / "state.json"
+        self.document = {
+            "schema_version": 3, "target_user": self.user, "target_home": str(self.home),
+            "mode": "safe", "module_selection": {
+                "schema_version": 1, "selected_modules": ["acfs.update", "lang.bun"],
+                "requested_modules": ["lang.bun"],
+            },
+        }
+        self.state.write_text(json.dumps(self.document))
+        self.state.chmod(0o600)
+        competing = dict(self.document, mode="vibe", module_selection={
+            "schema_version": 1, "selected_modules": ["agents.claude"],
+        })
+        (self.default / "state.json").write_text(json.dumps(competing))
+        self.sentinel = self.default / "untouched"
+        self.sentinel.write_text("separate installation\n")
+        self.wrapper = self.custom / "bin/acfs-update"
+        for relative in ("scripts/lib/update.sh", "scripts/lib/state.sh", "scripts/lib/progress.sh",
+                         "scripts/lib/security.sh", "scripts/lib/holds.sh",
+                         "scripts/generated/manifest_index.sh", "acfs.manifest.yaml", "VERSION"):
+            source = SOURCE if relative == "scripts/lib/update.sh" else ROOT / relative
+            destination = self.custom / relative
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            destination.write_bytes(source.read_bytes())
+            destination.chmod(0o644)
+        self.wrapper.parent.mkdir()
+        self.wrapper.write_bytes((ROOT / "scripts/acfs-update").read_bytes())
+        self.wrapper.chmod(0o755)
+        self.env = {
+            "PATH": "/usr/bin:/bin", "HOME": str(self.home), "TARGET_HOME": str(self.home),
+            "ACFS_HOME": str(self.custom), "NO_COLOR": "1", "ACFS_INTERACTIVE": "false",
+            "ACFS_SYSTEM_STATE_FILE": str(self.base / "absent-system.json"),
+            "ACFS_GLOBAL_BIN_DIR": str(self.base / "global-bin"),
+            "ACFS_PROCWATCH_ENABLED": "false",
+        }
+
+    def run_command(self, command, *, env=None, code=0):
+        result = subprocess.run(command, env=self.env | (env or {}), text=True,
+                                capture_output=True, timeout=25)
+        if code is not None:
+            self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+        return result
+
+    def library(self, body, *, env=None, code=0):
+        # Root's production target-home rule is deliberately /root. Only this
+        # read-only/library fixture substitutes its own account metadata.
+        harness = 'source "$1"\n'
+        if os.geteuid() == 0:
+            harness += 'update_target_home() { printf "%s\\n" "$TARGET_HOME"; }\n'
+        return self.run_command(["/bin/bash", "--noprofile", "--norc", "-c", harness + body,
+                                 "custom-root-fixture", str(SOURCE)], env=env, code=code)
+
+    def assert_default_preserved(self):
+        self.assertEqual(self.sentinel.read_text(), "separate installation\n")
+        self.assertEqual(sorted(p.name for p in self.default.iterdir()), ["state.json", "untouched"])
+        self.assertEqual(json.loads((self.default / "state.json").read_text())["mode"], "vibe")
+
+    def test_direct_reader_retains_mode_scope_and_default_hold_file(self):
+        result = self.library(r'''
+update_load_module_selection
+printf 'ROOT=%s\nMODE=%s\nSCOPE=%s\nHOLDS=%s\n' "$ACFS_HOME" "$MODE" \
+    "${ACFS_STATE_SELECTED_MODULES[*]}" "$ACFS_HOLDS_FILE"
+state_module_is_selected lang.bun
+! state_module_is_selected agents.claude
+''')
+        self.assertIn(f"ROOT={self.custom}\nMODE=safe\nSCOPE=acfs.update lang.bun\n", result.stdout)
+        self.assertIn(f"HOLDS={self.custom / 'holds.yaml'}\n", result.stdout)
+        self.assert_default_preserved()
+
+    def test_public_deployed_wrapper_help_and_runtime_check(self):
+        if os.geteuid() == 0:
+            self.skipTest("actual public entrypoint uses root's fixed /root; library/receipt cases cover isolated root fixtures")
+        before = self.state.read_bytes()
+        for entrypoint in (self.wrapper, self.custom / "scripts/lib/update.sh"):
+            for arguments in (("--help",), ("--check-runtime",)):
+                with self.subTest(entrypoint=entrypoint, arguments=arguments):
+                    result = self.run_command(["/bin/bash", str(entrypoint), *arguments])
+                    self.assertIn("ACFS", result.stdout)
+        self.assertEqual(self.state.read_bytes(), before)
+        self.assert_default_preserved()
+
+    def test_custom_root_trailing_slash_keeps_the_same_installation(self):
+        result = self.library('update_load_module_selection\nprintf "ROOT=%s MODE=%s\\n" "$ACFS_HOME" "$MODE"\n',
+                              env={"ACFS_HOME": str(self.custom) + "/"})
+        self.assertIn(f"ROOT={self.custom} MODE=safe", result.stdout)
+        if os.geteuid() != 0:
+            self.run_command(["/bin/bash", str(self.wrapper), "--check-runtime"],
+                             env={"ACFS_HOME": str(self.custom) + "/"})
+        self.assert_default_preserved()
+
+    def test_public_primary_bin_symlink_discovers_root_without_environment_override(self):
+        if os.geteuid() == 0:
+            self.skipTest("actual public entrypoint uses root's fixed /root")
+        primary = self.home / ".local/bin/acfs-update"
+        primary.parent.mkdir(parents=True)
+        primary.symlink_to(self.wrapper)
+        result = self.run_command(["/bin/bash", str(primary), "--check-runtime"], env={"ACFS_HOME": ""})
+        self.assertIn("deployed module-selection libraries are available", result.stdout)
+        self.assert_default_preserved()
+
+    def test_relocated_root_named_acfs_is_not_treated_as_account_default(self):
+        if os.geteuid() == 0:
+            self.skipTest("actual public entrypoint uses root's fixed /root")
+        nested = self.home / "relocated"
+        nested.mkdir()
+        relocated = nested / ".acfs"
+        self.custom.rename(relocated)
+        self.custom = relocated
+        self.state = relocated / "state.json"
+        self.wrapper = relocated / "bin/acfs-update"
+        self.env["ACFS_HOME"] = str(relocated)
+        for override, caller_home in ((str(relocated), self.home), ("", self.home), (str(relocated), nested)):
+            with self.subTest(override=override, caller_home=caller_home):
+                result = self.run_command(["/bin/bash", str(self.wrapper), "--check-runtime"],
+                                          env={"ACFS_HOME": override, "HOME": str(caller_home)})
+                self.assertIn("deployed module-selection libraries are available", result.stdout)
+        result = self.library('update_load_module_selection\nprintf "ROOT=%s MODE=%s\\n" "$ACFS_HOME" "$MODE"\n')
+        self.assertIn(f"ROOT={relocated} MODE=safe", result.stdout)
+        self.assert_default_preserved()
+
+    def test_caller_default_is_discarded_without_discarding_target_scope(self):
+        caller = self.base / "caller home"
+        (caller / ".acfs").mkdir(parents=True)
+        (caller / ".acfs/state.json").write_text('{"module_selection":false}')
+        result = self.library(r'''
+update_current_user() { printf 'caller\n'; }
+update_target_home() { printf '%s\n' "$TARGET_HOME"; }
+update_load_module_selection
+printf 'ROOT=%s MODE=%s\n' "$ACFS_HOME" "$MODE"
+state_module_is_selected agents.claude
+! state_module_is_selected lang.bun
+''', env={"HOME": str(caller), "TARGET_USER": self.user, "ACFS_HOME": str(caller / ".acfs")})
+        self.assertIn(f"ROOT={self.default} MODE=vibe", result.stdout)
+        self.assert_default_preserved()
+
+    def test_default_root_without_checkpoint_keeps_legacy_compatibility(self):
+        (self.default / "state.json").rename(self.base / "retained-default-state.json")
+        result = self.library('update_load_module_selection\nprintf "SCOPE=%s\\n" "$ACFS_STATE_SELECTION_MODE"\n',
+                              env={"ACFS_HOME": str(self.default)})
+        self.assertIn("SCOPE=legacy", result.stdout)
+
+    def test_logging_uses_accepted_custom_root(self):
+        result = self.library('update_load_module_selection\ninit_logging\nprintf "LOG=%s\\n" "$UPDATE_LOG_FILE"\n')
+        self.assertIn(f"LOG={self.custom / 'logs/updates'}/", result.stdout)
+        self.assertEqual(len(list((self.custom / "logs/updates").iterdir())), 1)
+        self.assert_default_preserved()
+
+    def test_actual_wrapper_maintenance_honors_only_the_custom_root_hold(self):
+        if os.geteuid() == 0:
+            self.skipTest("actual public entrypoint uses root's fixed /root")
+        (self.custom / "holds.yaml").write_text(
+            'holds:\n  bun:\n    held_version: "current"\n    owner: "fixture"\n'
+            '    reason: "custom root maintenance freeze"\n    expiry: "2999-12-31"\n')
+        before = self.state.read_bytes()
+        result = self.run_command(["/bin/bash", str(self.wrapper), "--no-self-update", "--dry-run", "--yes", "--force"])
+        self.assertIn("custom root maintenance freeze", result.stdout)
+        self.assertIn("1 held", result.stdout)
+        self.assertNotIn("Claude Code (install)", result.stdout)
+        self.assertNotIn("NTM", result.stdout)
+        self.assertFalse((self.custom / "logs").exists())
+        self.assertEqual(self.state.read_bytes(), before)
+        self.assert_default_preserved()
+
+    def test_invalid_explicit_roots_never_fall_back_to_default_policy(self):
+        aliases = self.base / "root-link"
+        aliases.symlink_to(self.custom, target_is_directory=True)
+        cases = ["relative-root", "/", str(self.base / "absent"), str(aliases),
+                 str(self.home / ".." / "target home" / "custom runtime")]
+        for root in cases:
+            with self.subTest(root=root):
+                result = self.library("update_load_module_selection\n", env={"ACFS_HOME": root}, code=None)
+                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                result = self.run_command(["/bin/bash", str(self.wrapper), "--check-runtime"],
+                                          env={"ACFS_HOME": root}, code=None)
+                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assert_default_preserved()
+
+    def test_bad_checkpoint_refuses_before_admission_can_repair_permissions(self):
+        variants = {
+            "malformed": '{"module_selection":',
+            "wrong-home": json.dumps(self.document | {"target_home": str(self.base / "elsewhere")}),
+            "wrong-user": json.dumps(self.document | {"target_user": "another_account"}),
+            "bad-mode": json.dumps(self.document | {"mode": "unsafe"}),
+            "bad-scope": json.dumps(self.document | {"module_selection": {"schema_version": 1, "selected_modules": []}}),
+        }
+        for name, content in variants.items():
+            with self.subTest(name=name):
+                self.state.write_text(content)
+                result = self.library(r'''
+update_normalize_runtime_modes() { printf 'MUTATED\n'; }
+update_bootstrap_admit
+''', code=None)
+                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertNotIn("MUTATED", result.stdout)
+                self.assert_default_preserved()
+
+    def test_missing_and_symlinked_custom_checkpoint_are_not_legacy(self):
+        retained = self.custom / "retained-state.json"
+        self.state.rename(retained)
+        for linked in (False, True):
+            with self.subTest(linked=linked):
+                if linked:
+                    self.state.symlink_to(retained)
+                result = self.library("update_load_module_selection\n", code=None)
+                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                result = self.run_command(["/bin/bash", str(self.wrapper), "--check-runtime"], code=None)
+                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assert_default_preserved()
+
+    def test_real_root_to_account_handoff_preserves_explicit_checkpoint_and_custom_suffix(self):
+        if os.geteuid() != 0:
+            self.skipTest("real account handoff requires root; no privilege simulation substitutes for it")
+        if not shutil.which("runuser"):
+            self.skipTest("real account handoff requires runuser")
+        accounts = [account for account in pwd.getpwall()
+                    if account.pw_uid != 0 and account.pw_dir.startswith("/")
+                    and account.pw_dir != "/" and Path(account.pw_dir).is_dir()]
+        if not accounts:
+            self.skipTest("requires an existing nonroot account with an existing home")
+        account = accounts[0]
+        nested = self.base / "outside-account-home"
+        nested.mkdir(mode=0o755)
+        relocated = nested / ".acfs"
+        self.custom.rename(relocated)
+        self.custom = relocated
+        self.state = relocated / "state.json"
+        self.wrapper = relocated / "bin/acfs-update"
+        self.document.update(target_user=account.pw_name, target_home=account.pw_dir)
+        self.state.write_text(json.dumps(self.document))
+        for parent in (self.artifacts, self.base, nested):
+            parent.chmod(0o755)
+        for directory, _, filenames in os.walk(relocated):
+            os.chown(directory, account.pw_uid, account.pw_gid)
+            for name in filenames:
+                os.chown(Path(directory) / name, account.pw_uid, account.pw_gid)
+        env = {
+            "HOME": str(nested), "TARGET_HOME": account.pw_dir,
+            "TARGET_USER": account.pw_name, "ACFS_HOME": str(relocated),
+        }
+        # Real runuser executes the complete updater as this existing account.
+        result = self.run_command(["/bin/bash", str(self.wrapper), "--check-runtime"], env=env)
+        self.assertIn("deployed module-selection libraries are available", result.stdout)
+        result = self.run_command(
+            ["/bin/bash", str(self.wrapper), "--no-self-update", "--dry-run", "--yes"], env=env)
+        self.assertIn(f"User: {account.pw_name}\n", result.stdout)
+        self.assertNotIn("Claude Code", result.stdout)
+        explicit = self.base / "missing explicit checkpoint.json"
+        result = self.run_command(
+            ["/bin/bash", str(self.wrapper), "--no-self-update", "--dry-run", "--yes"],
+            env=env | {"ACFS_STATE_FILE": str(explicit)}, code=None)
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn(str(explicit), result.stderr)
+        self.assertFalse((relocated / "logs").exists())
+        self.assertEqual(self.state.read_bytes(), json.dumps(self.document).encode())
+        self.assert_default_preserved()
+
+
+class CustomRootBootstrapTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        deployment.BootstrapHandoffTests.setUpClass()
+
+    def setUp(self):
+        self.fixture = deployment.BootstrapHandoffTests("runTest")
+        self.fixture.setUp()
+        self.addCleanup(self.fixture.stop_processes)
+        fixture = self.fixture
+        self.default = fixture.acfs
+        custom = fixture.home / "custom runtime"
+        fixture.acfs.rename(custom)
+        fixture.acfs = custom
+        fixture.state = custom / "state.json"
+        fixture.env.update(ACFS_HOME=str(custom), ACFS_STATE_FILE=str(fixture.state))
+        self.default.mkdir(mode=0o700)
+        self.sentinel = self.default / "scripts/lib/update.sh"
+        self.sentinel.parent.mkdir(parents=True)
+        self.sentinel.write_text("default installation must stay unchanged\n")
+
+    def test_prepare_activate_and_entry_publish_only_inside_accepted_root(self):
+        fixture = self.fixture
+        previous = fixture.old_runtime()
+        checkpoint = fixture.state.read_bytes()
+        generation = fixture.prepare()
+        self.assertEqual(generation.parent, fixture.acfs / ".update-runtime")
+        receipt = json.loads((generation / ".bootstrap.json").read_text())
+        self.assertEqual(receipt["acfs_home"], str(fixture.acfs))
+        fixture.activate(generation)
+        fixture.call("entry", generation, fixture.home, fixture.user)
+        self.assertEqual(previous.read_bytes(), (generation / "scripts/lib/update.sh").read_bytes())
+        self.assertEqual(fixture.state.read_bytes(), checkpoint)
+        self.assertEqual(self.sentinel.read_text(), "default installation must stay unchanged\n")
+        self.assertFalse((self.default / ".update-runtime").exists())
+
+    def test_generation_cannot_be_rebound_to_another_root_of_same_account(self):
+        fixture = self.fixture
+        generation = fixture.prepare()
+        other = fixture.home / "another runtime"
+        other.mkdir(mode=0o700)
+        (other / "state.json").write_bytes(fixture.state.read_bytes())
+        store = other / ".update-runtime"
+        store.mkdir(mode=0o700)
+        copied = store / generation.name
+        shutil.copytree(generation, copied)
+        result = fixture.call("inspect", copied, fixture.home, fixture.user,
+                              ACFS_HOME=str(other), code=None)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("receipt does not match the target identity", result.stderr)
+        self.assertFalse((store / "current").exists())
+        self.assertEqual(self.sentinel.read_text(), "default installation must stay unchanged\n")
+
+
+if __name__ == "__main__":
+    unittest.main()
