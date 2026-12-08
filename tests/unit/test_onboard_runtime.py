@@ -1,14 +1,19 @@
 #!/usr/bin/env python3
-"""Exercise read-only verification through the actual installed Onboard link."""
+"""Exercise runtime verification and agent setup through installed Onboard."""
 
+import errno
 import json
 import os
 from pathlib import Path
+import pty
 import pwd
+import select
 import shutil
+import signal
 import stat
 import subprocess
 import tempfile
+import time
 import unittest
 
 
@@ -28,6 +33,8 @@ class InstalledOnboard:
             "scripts/lib/state.sh": "scripts/lib/state.sh",
             "scripts/lib/progress.sh": "scripts/lib/progress.sh",
             "scripts/lib/gum_ui.sh": "scripts/lib/gum_ui.sh",
+            "scripts/lib/logging.sh": "scripts/lib/logging.sh",
+            "scripts/services-setup.sh": "scripts/services-setup.sh",
             "scripts/generated/manifest_index.sh": "scripts/generated/manifest_index.sh",
         }
         for source, relative in assets.items():
@@ -76,7 +83,22 @@ class InstalledOnboard:
             "TERM": "dumb",
             "NO_COLOR": "1",
             "LC_ALL": "C.UTF-8",
+            "ACFS_LOCAL_PROGRESS": "off",
         }
+
+    def select_agents(self, *modules):
+        self.policy["module_selection"]["selected_modules"] = ["acfs.onboard", *modules]
+        self.state.write_text(json.dumps(self.policy))
+
+    def install_agent_sentinel(self, command):
+        binary = self.bin / command
+        binary.write_text(
+            '#!/bin/sh\n'
+            'printf "unexpected provider execution\\n" >&2\n'
+            'printf "%s\\n" "$0" >> "$HOME/provider-executed"\n'
+            'exit 99\n'
+        )
+        binary.chmod(0o755)
 
     def snapshot(self):
         result = {}
@@ -208,6 +230,308 @@ class OnboardRuntimeTests(unittest.TestCase):
         result = self.run_readonly(fixture, "--check-runtime", "reset")
         self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
         self.assertIn("does not accept additional arguments", result.stderr)
+
+
+@unittest.skipIf(os.geteuid() == 0, "target-owned agent binaries are intentionally ignored as root")
+class OnboardAgentSetupTests(unittest.TestCase):
+    AGENTS = (
+        ("agents.opencode", "opencode", "OpenCode", "opencode auth login"),
+        ("agents.omp", "omp", "oh-my-pi", "local models may need no"),
+        ("agents.grok", "grok", "Grok CLI", "grok login --device-auth"),
+        ("stack.pi_agent_rust", "pi", "Pi Agent", "local models may need no login"),
+    )
+
+    def run_screen(self, fixture, *, inputs="", setup="", command="show_auth_flow"):
+        before = fixture.snapshot()
+        result = subprocess.run(
+            ["/bin/bash", "--noprofile", "--norc", "-c",
+             'source "$1"\nset -euo pipefail\nhas_gum() { return 1; }\n'
+             'clear() { :; }\n' + setup + "\n" + command,
+             "onboard-agent-setup-test", str(fixture.command)],
+            cwd=fixture.root, env=fixture.environment, input=inputs,
+            text=True, capture_output=True, timeout=15,
+        )
+        self.assertEqual(fixture.snapshot(), before,
+                         "Reviewing setup changed files:\n" + result.stdout + result.stderr)
+        self.assertNotIn("unexpected provider execution", result.stdout + result.stderr)
+        return result
+
+    def test_selected_optional_agents_are_visible_and_actionable_without_probes(self):
+        for module, command, name, guidance in self.AGENTS:
+            with self.subTest(agent=command):
+                fixture = InstalledOnboard(custom_bin=True)
+                fixture.select_agents(module)
+                fixture.install_agent_sentinel(command)
+                result = self.run_screen(fixture, inputs="1\n\nm\n")
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn(f"[1] Review {name} setup", result.stdout)
+                self.assertIn(f"To review {name} provider and model setup", result.stdout)
+                self.assertIn(guidance, result.stdout)
+                self.assertIn("setup unverified", result.stdout)
+                self.assertNotIn(f"Authenticate {name}", result.stdout)
+                self.assertNotIn("No installed services currently need authentication", result.stdout)
+
+    def test_missing_selected_agents_are_not_reported_as_installed_or_configured(self):
+        for module, command, name, _ in self.AGENTS:
+            with self.subTest(agent=command):
+                fixture = InstalledOnboard(custom_bin=True)
+                fixture.select_agents(module)
+                result = self.run_screen(
+                    fixture, command=f'show_auth_flow; printf "STATUS:%s\\n" "$(get_auth_status_code {command})"',
+                )
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn(name, result.stdout)
+                self.assertIn("STATUS:2", result.stdout)
+                self.assertNotIn(f"[1] Review {name} setup", result.stdout)
+                self.assertNotIn("Progress:", result.stdout)
+
+    def test_gemini_uses_passive_metadata_and_keeps_unknown_auth_unverified(self):
+        for key, expected_state, expected_status in (
+            (None, "missing", 1),
+            ("your_gemini_api_key", "placeholder", 1),
+            ("fixture-api-value-never-print", "shell_configured", 0),
+        ):
+            with self.subTest(state=expected_state):
+                fixture = InstalledOnboard(custom_bin=True)
+                fixture.select_agents("agents.gemini")
+                fixture.install_agent_sentinel("gemini")
+                if key is not None:
+                    fixture.environment["GEMINI_API_KEY"] = key
+                result = self.run_screen(fixture)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn("Gemini CLI", result.stdout)
+                self.assertIn(f"gemini: state={expected_state}", result.stdout)
+                self.assertIn("authentication=unverified", result.stdout)
+                self.assertIn(f"Progress: {int(expected_status == 0)}/1 services configured or checked", result.stdout)
+                if expected_status == 1:
+                    self.assertIn("[1] Gemini CLI", result.stdout)
+                else:
+                    self.assertNotIn("[1] Gemini CLI", result.stdout)
+                if key is not None:
+                    self.assertNotIn(key, result.stdout + result.stderr)
+
+        fixture = InstalledOnboard(omit=("scripts/services-setup.sh",))
+        fixture.select_agents("agents.gemini")
+        fixture.install_agent_sentinel("gemini")
+        result = self.run_screen(fixture, inputs="1\n\nm\n")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("Credential sources unavailable", result.stdout)
+        self.assertIn("[1] Review Gemini CLI setup", result.stdout)
+        self.assertIn("explicitly selected legacy agent", result.stdout)
+        self.assertIn("does not prove that a provider accepts", result.stdout)
+
+    def test_excluded_agents_remain_unprobed_and_custom_checkpoint_controls_the_menu(self):
+        fixture = InstalledOnboard(custom_bin=True)
+        fixture.select_agents("agents.gemini", *(agent[0] for agent in self.AGENTS))
+        for _, command, _, _ in self.AGENTS:
+            fixture.install_agent_sentinel(command)
+        fixture.install_agent_sentinel("gemini")
+        custom_policy = dict(fixture.policy, module_selection={
+            "schema_version": 1, "selected_modules": ["acfs.onboard", "stack.pi_agent_rust"],
+        })
+        custom_state = fixture.home / "chosen checkpoint.json"
+        custom_state.write_text(json.dumps(custom_policy))
+        fixture.environment["ACFS_STATE_FILE"] = str(custom_state)
+        # These settings are data, never commands to execute during a review.
+        (fixture.home / ".zshrc.local").write_text(
+            'touch "$HOME/shell-startup-executed"\nexport GEMINI_API_KEY="private-excluded-value"\n'
+        )
+        pi_config = fixture.home / ".pi/agent/settings.json"
+        pi_config.parent.mkdir(parents=True)
+        pi_config.write_text(json.dumps({
+            "apiKeyCommand": 'touch "$HOME/credential-command-executed"',
+        }))
+        result = self.run_screen(fixture, inputs="1\n\nm\n")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("[1] Review Pi Agent setup", result.stdout)
+        for name in ("Gemini CLI", "OpenCode", "oh-my-pi", "Grok CLI"):
+            self.assertNotIn(name, result.stdout)
+        self.assertNotIn("private-excluded-value", result.stdout + result.stderr)
+        rejected = self.run_screen(fixture, command="show_auth_service gemini")
+        self.assertEqual(rejected.returncode, 1)
+        self.assertIn("not selected for this installation", rejected.stderr)
+
+    def test_custom_checkpoint_bin_directory_controls_the_actual_setup_screen(self):
+        fixture = InstalledOnboard(custom_bin=True)
+        fixture.select_agents("stack.pi_agent_rust")
+        fixture.install_agent_sentinel("pi")
+        chosen_state = fixture.home / "chosen checkpoint.json"
+        chosen_state.write_text(json.dumps(fixture.policy))
+        fixture.environment["ACFS_STATE_FILE"] = str(chosen_state)
+        fixture.environment["PATH"] = "/usr/bin:/bin"
+        fixture.environment.pop("ACFS_BIN_DIR")
+        # Invoking the installed command by absolute path must still find the
+        # agent in its selected checkpoint's bin, without relying on PATH.
+        competing_policy = dict(fixture.policy, bin_dir=str(fixture.home / "other bin"))
+        fixture.state.write_text(json.dumps(competing_policy))
+        result = self.run_screen(fixture, inputs="1\n\nm\n")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("[1] Review Pi Agent setup", result.stdout)
+        self.assertIn("does not execute credential commands", result.stdout)
+
+    def test_selected_checkpoint_never_borrows_a_competing_or_foreign_bin_directory(self):
+        for selected_bin in (None, "foreign"):
+            with self.subTest(selected_bin=selected_bin):
+                fixture = InstalledOnboard(custom_bin=True)
+                fixture.select_agents("stack.pi_agent_rust")
+                fixture.install_agent_sentinel("pi")
+                chosen_policy = dict(fixture.policy)
+                if selected_bin is None:
+                    chosen_policy.pop("bin_dir")
+                else:
+                    foreign_bin = fixture.root / "foreign home/.local/bin"
+                    foreign_bin.mkdir(parents=True)
+                    shutil.copy2(fixture.bin / "pi", foreign_bin / "pi")
+                    chosen_policy["bin_dir"] = str(foreign_bin)
+                chosen_state = fixture.home / "chosen checkpoint.json"
+                chosen_state.write_text(json.dumps(chosen_policy))
+                fixture.environment["ACFS_STATE_FILE"] = str(chosen_state)
+                fixture.environment["ACFS_SYSTEM_STATE_FILE"] = str(fixture.state)
+                fixture.environment["PATH"] = "/usr/bin:/bin"
+                fixture.environment.pop("ACFS_BIN_DIR")
+                result = self.run_screen(fixture, command='''
+show_auth_flow
+printf 'STATUS:%s\\n' "$(get_auth_status_code pi)"
+''')
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn("Pi Agent", result.stdout)
+                self.assertIn("STATUS:2", result.stdout)
+                self.assertNotIn("[1] Review Pi Agent setup", result.stdout)
+
+    def test_invalid_checkpoint_cannot_render_or_dispatch_agent_setup(self):
+        fixture = InstalledOnboard(custom_bin=True)
+        fixture.select_agents("stack.pi_agent_rust")
+        fixture.install_agent_sentinel("pi")
+        fixture.state.write_text('{"module_selection":')
+        for command in ("show_auth_flow", "show_auth_service pi"):
+            with self.subTest(command=command):
+                result = self.run_screen(fixture, command=command)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("Saved onboarding selection is invalid", result.stderr)
+                self.assertNotIn("Review Pi Agent setup", result.stdout)
+
+    def test_direct_setup_instructions_remain_display_only_for_existing_services(self):
+        fixture = InstalledOnboard(custom_bin=True)
+        fixture.select_agents("cli.modern")
+        fixture.install_agent_sentinel("gh")
+        result = self.run_screen(fixture, command="show_auth_service github")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("Authenticate GitHub", result.stdout)
+        self.assertIn("gh auth login", result.stdout)
+
+    def test_legacy_service_roster_is_preserved(self):
+        fixture = InstalledOnboard(checkpoint=False)
+        for _, command, _, _ in self.AGENTS:
+            fixture.install_agent_sentinel(command)
+        fixture.install_agent_sentinel("gemini")
+        # Make the eight historical services unavailable without running real
+        # machine services; the selected-agent roster is still the real code.
+        result = self.run_screen(fixture, setup='onboard_runtime_binary_path() { return 1; }')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("Claude Code", result.stdout)
+        self.assertIn("Codex CLI", result.stdout)
+        for name in ("Gemini CLI", "OpenCode", "oh-my-pi", "Grok CLI", "Pi Agent"):
+            self.assertNotIn(name, result.stdout)
+
+    def test_gum_selection_dispatches_review_action_without_claiming_authentication(self):
+        for module, command, name, guidance in self.AGENTS:
+            with self.subTest(agent=command):
+                fixture = InstalledOnboard(custom_bin=True)
+                fixture.select_agents(module)
+                fixture.install_agent_sentinel(command)
+                choices = fixture.root / "gum-choices.txt"
+                choices.write_text(f"🔎 Review {name} setup\n📋 [m] Back to menu\n")
+                fixture.environment["ONBOARD_TEST_GUM_CHOICES"] = str(choices)
+                # Only the terminal selector is simulated. The real menu must
+                # render the action and dispatch it using its exact label.
+                result = self.run_screen(fixture, setup='''
+has_gum() { return 0; }
+exec 3<"$ONBOARD_TEST_GUM_CHOICES"
+gum() {
+    case "$1" in
+        style) printf '%s\\n' "${@: -1}" ;;
+        choose)
+            local item answer
+            local -a options=()
+            while IFS= read -r item; do options+=("$item"); done
+            IFS= read -r answer <&3 || return 1
+            for item in "${options[@]}"; do
+                if [[ "$item" == "$answer" ]]; then printf '%s\\n' "$answer"; return 0; fi
+            done
+            return 1
+            ;;
+        confirm) printf 'GUM_CONFIRM:%s\\n' "$*" >&2 ;;
+        *) return 1 ;;
+    esac
+}
+''')
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn(f"Review {name} setup", result.stdout)
+                self.assertIn(guidance, result.stdout)
+                self.assertIn("GUM_CONFIRM:confirm --affirmative Back to status", result.stderr)
+                self.assertNotIn("I've authenticated", result.stdout + result.stderr)
+
+    def test_installed_command_reaches_pi_setup_and_returns_to_main_menu_in_a_terminal(self):
+        fixture = InstalledOnboard(custom_bin=True)
+        fixture.select_agents("stack.pi_agent_rust")
+        fixture.install_agent_sentinel("pi")
+        checkpoint_before = fixture.state.read_bytes()
+        terminal, child_terminal = pty.openpty()
+        process = subprocess.Popen(
+            [str(fixture.command)], cwd=fixture.root, env=fixture.environment,
+            stdin=child_terminal, stdout=child_terminal, stderr=child_terminal,
+            start_new_session=True,
+        )
+        os.close(child_terminal)
+        transcript = bytearray()
+        position = 0
+
+        def expect(text):
+            nonlocal position
+            expected = text.encode()
+            deadline = time.monotonic() + 10
+            while True:
+                match = transcript.find(expected, position)
+                if match != -1:
+                    position = match + len(expected)
+                    return
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    self.fail(f"Terminal never displayed {text!r}:\n{transcript.decode(errors='replace')}")
+                if not select.select([terminal], [], [], remaining)[0]:
+                    continue
+                try:
+                    chunk = os.read(terminal, 65536)
+                except OSError as error:
+                    if error.errno != errno.EIO:
+                        raise
+                    chunk = b""
+                self.assertTrue(chunk, f"Onboard exited before {text!r}:\n{transcript.decode(errors='replace')}")
+                transcript.extend(chunk)
+                self.assertLess(len(transcript), 1024 * 1024, "Onboard stopped consuming input")
+
+        try:
+            expect("Choose [")
+            os.write(terminal, b"a\n")
+            expect("[1] Review Pi Agent setup")
+            expect("Choose:")
+            os.write(terminal, b"1\n")
+            expect("does not execute credential commands")
+            expect("Press Enter to return")
+            os.write(terminal, b"\n")
+            expect("Choose:")
+            os.write(terminal, b"m\n")
+            expect("Choose [")
+            os.write(terminal, b"q\n")
+            expect("Happy coding!")
+            self.assertEqual(process.wait(timeout=5), 0)
+        finally:
+            if process.poll() is None:
+                os.killpg(process.pid, signal.SIGKILL)
+                process.wait(timeout=5)
+            os.close(terminal)
+        self.assertEqual(fixture.state.read_bytes(), checkpoint_before)
+        self.assertFalse((fixture.home / "provider-executed").exists())
 
 
 if __name__ == "__main__":

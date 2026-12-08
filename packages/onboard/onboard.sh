@@ -858,7 +858,8 @@ onboard_service_module() {
     case "${1:-}" in
         tailscale) printf '%s\n' network.tailscale ;;
         github) printf '%s\n' cli.modern ;;
-        claude|codex|antigravity|gemini) printf 'agents.%s\n' "$1" ;;
+        claude|codex|antigravity|gemini|opencode|omp|grok) printf 'agents.%s\n' "$1" ;;
+        pi) printf '%s\n' stack.pi_agent_rust ;;
         vercel|supabase) printf 'cloud.%s\n' "$1" ;;
         cloudflare|wrangler) printf '%s\n' cloud.wrangler ;;
         *) return 1 ;;
@@ -883,6 +884,8 @@ onboard_service_is_selected() {
 onboard_preferred_bin_dir() {
     local runtime_home="${1:-}"
     local candidate=""
+    local state_file="$_ONBOARD_ACFS_HOME/state.json"
+    local selection_bound=false
 
     if [[ -z "$runtime_home" ]]; then
         runtime_home="$(onboard_effective_runtime_home 2>/dev/null || true)"
@@ -890,18 +893,29 @@ onboard_preferred_bin_dir() {
     runtime_home="$(onboard_existing_abs_home "$runtime_home" 2>/dev/null || true)"
     [[ -n "$runtime_home" ]] || return 1
 
-    candidate="$(onboard_sanitize_abs_nonroot_path "$(onboard_read_state_string "$_ONBOARD_ACFS_HOME/state.json" "bin_dir" 2>/dev/null || true)" 2>/dev/null || true)"
+    # Auth/setup already validated the selected checkpoint. Its bin directory
+    # must take precedence even when another installation checkpoint exists.
+    # Older scoped snapshots without bin_dir can still use the explicit bin
+    # environment or standard user path, but never borrow another checkpoint.
+    if [[ "$_ONBOARD_SELECTION_READY" == true ]] &&
+        { [[ "$_ONBOARD_SELECTION_MODE" == scoped ]] || [[ -n "${ACFS_STATE_FILE:-}" ]]; }; then
+        state_file="$_ONBOARD_SELECTION_FILE"
+        selection_bound=true
+    fi
+    candidate="$(onboard_sanitize_abs_nonroot_path "$(onboard_read_state_string "$state_file" "bin_dir" 2>/dev/null || true)" 2>/dev/null || true)"
     candidate="$(onboard_validate_bin_dir_for_home "$candidate" "$runtime_home" 2>/dev/null || true)"
     if [[ -n "$candidate" ]]; then
         printf '%s\n' "$candidate"
         return 0
     fi
 
-    candidate="$(onboard_sanitize_abs_nonroot_path "$(onboard_read_state_string "$_ONBOARD_SYSTEM_STATE_FILE" "bin_dir" 2>/dev/null || true)" 2>/dev/null || true)"
-    candidate="$(onboard_validate_bin_dir_for_home "$candidate" "$runtime_home" 2>/dev/null || true)"
-    if [[ -n "$candidate" ]]; then
-        printf '%s\n' "$candidate"
-        return 0
+    if [[ "$selection_bound" != true ]]; then
+        candidate="$(onboard_sanitize_abs_nonroot_path "$(onboard_read_state_string "$_ONBOARD_SYSTEM_STATE_FILE" "bin_dir" 2>/dev/null || true)" 2>/dev/null || true)"
+        candidate="$(onboard_validate_bin_dir_for_home "$candidate" "$runtime_home" 2>/dev/null || true)"
+        if [[ -n "$candidate" ]]; then
+            printf '%s\n' "$candidate"
+            return 0
+        fi
     fi
 
     candidate="$(onboard_sanitize_abs_nonroot_path "${ACFS_BIN_DIR:-}" 2>/dev/null || true)"
@@ -1270,11 +1284,20 @@ declare -ga AUTH_SERVICES=(
     "cloudflare"
 )
 
+# These agents are shown when explicitly present in the saved installation
+# scope. Keep the original service roster for installations without a selection.
+declare -ga AUTH_SELECTED_AGENT_SERVICES=("gemini" "opencode" "omp" "grok" "pi")
+
 declare -gA AUTH_SERVICE_NAMES=(
     [tailscale]="Tailscale"
     [claude]="Claude Code"
     [codex]="Codex CLI"
     [antigravity]="Antigravity CLI"
+    [gemini]="Gemini CLI"
+    [opencode]="OpenCode"
+    [omp]="oh-my-pi"
+    [grok]="Grok CLI"
+    [pi]="Pi Agent"
     [github]="GitHub"
     [vercel]="Vercel"
     [supabase]="Supabase"
@@ -1286,6 +1309,11 @@ declare -gA AUTH_SERVICE_DESCRIPTIONS=(
     [claude]="Anthropic's AI coding agent"
     [codex]="OpenAI's AI coding agent"
     [antigravity]="Google's AI coding agent"
+    [gemini]="Legacy Google coding agent (explicitly selected)"
+    [opencode]="Coding agent with provider and model selection"
+    [omp]="Multi-provider coding agent with local-model support"
+    [grok]="xAI's terminal coding agent"
+    [pi]="Native coding agent with provider and local-model support"
     [github]="Code hosting and version control"
     [vercel]="Frontend deployment platform"
     [supabase]="Database and auth backend"
@@ -1297,6 +1325,11 @@ declare -gA AUTH_SERVICE_COMMANDS=(
     [claude]="claude"
     [codex]="codex login --device-auth"
     [antigravity]="agy"
+    [gemini]="gemini"
+    [opencode]="opencode"
+    [omp]="omp"
+    [grok]="grok"
+    [pi]="pi"
     [github]="gh auth login"
     [vercel]="vercel login"
     [supabase]="supabase login --token YOUR_SUPABASE_ACCESS_TOKEN"
@@ -1318,6 +1351,43 @@ EOF
 Run `agy` and complete the Google authentication flow for Antigravity. ACFS
 launches it through the locked agy policy so the model, permissions, and DCG hook
 stay pinned after login.
+EOF
+            ;;
+        gemini)
+            cat <<'EOF'
+Run `gemini` for this explicitly selected legacy agent and follow its provider
+setup prompts. Stored credential metadata does not prove that a provider accepts
+the credentials; verify the selected provider and model before your first task.
+EOF
+            ;;
+        opencode)
+            cat <<'EOF'
+Run `opencode auth list` to inspect connected accounts. If a provider needs
+authentication, use `opencode auth login`. In `opencode`, use `/connect` and
+`/models` to choose the provider and model for your project.
+ACFS has not verified this agent's provider configuration or authentication.
+EOF
+            ;;
+        omp)
+            cat <<'EOF'
+Start `omp`, then use `/model` to select a provider and model. Use `/login` only
+when the selected provider requires authentication; local models may need no
+login. ACFS has not verified this agent's provider configuration or authentication.
+EOF
+            ;;
+        grok)
+            cat <<'EOF'
+Start `grok` to review your setup. If sign-in is needed on a headless VPS, run
+`grok login --device-auth` and complete the device flow in your browser.
+ACFS has not verified this agent's provider configuration or authentication.
+EOF
+            ;;
+        pi)
+            cat <<'EOF'
+Start `pi` and choose the provider and model for your project. Use `/login` only
+when that provider requires authentication; local models may need no login.
+ACFS has not verified this agent's provider configuration or authentication and
+does not execute credential commands from your configuration.
 EOF
             ;;
         vercel)
@@ -2294,7 +2364,8 @@ onboard_run_auth_probe() {
 # Check service readiness using the existing credential and provider checks.
 # Returns: 0 = stored credentials or a successful live check,
 #          1 = needs attention, 2 = not installed, 3 = outside installation
-#          scope, 4 = invalid installation scope.
+#          scope, 4 = invalid installation scope, 5 = installed but provider
+#          configuration and authentication are unverified.
 # Stored credentials alone do not prove that a provider accepts them.
 check_auth_status() {
     local service=$1
@@ -2305,7 +2376,16 @@ check_auth_status() {
     onboard_service_is_selected "$service" || return 3
 
     case "$service" in
-        claude|codex|antigravity)
+        opencode|omp|grok|pi)
+            # Multi-provider and local-model agents may need no login at all.
+            # Presence is the only safe automatic claim here: do not invoke a
+            # provider CLI or execute credential commands from its settings.
+            local optional_agent_bin=""
+            optional_agent_bin="$(onboard_runtime_binary_path "$service" 2>/dev/null || true)"
+            [[ -n "$optional_agent_bin" && -x "$optional_agent_bin" ]] || return 2
+            return 5
+            ;;
+        claude|codex|antigravity|gemini)
             local agent_cli="$service" agent_bin=""
             [[ "$service" != antigravity ]] || agent_cli=agy
             agent_bin="$(onboard_runtime_binary_path "$agent_cli" 2>/dev/null || true)"
@@ -2316,9 +2396,16 @@ check_auth_status() {
             if (( $# > 1 )); then
                 case "$2" in
                     file_configured|shell_configured) return 0 ;;
+                    unknown|unavailable)
+                        [[ "$service" != gemini ]] || return 5
+                        return 1
+                        ;;
                     *) return 1 ;;
                 esac
             fi
+            # Gemini has passive metadata support in the shared collector. A
+            # direct status call without that snapshot must stay unverified.
+            [[ "$service" != gemini ]] || return 5
             ;;
     esac
 
@@ -2461,7 +2548,7 @@ check_auth_status() {
 }
 
 # Fetch auth status without tripping `set -e`
-# Echoes: 0 (configured or checked), 1 (needs attention), 2 (not installed)
+# Echoes the readiness code above, including 5 (installed but unverified).
 get_auth_status_code() {
     local status
     # Capture exit code safely under set -e
@@ -2480,6 +2567,7 @@ get_auth_status_display() {
         1) echo -e "${YELLOW}○${NC}" ;;
         2) echo -e "${DIM}—${NC}" ;;
         3) echo -e "${DIM}—${NC}" ;;
+        5) echo -e "${CYAN}?${NC}" ;;
         *) echo -e "${YELLOW}?${NC}" ;;
     esac
 }
@@ -2583,13 +2671,26 @@ show_credential_status() {
 }
 
 # Show authentication flow
+auth_service_action_label() {
+    local service=$1 status=$2
+    case "$status" in
+        1) printf '🔑 Authenticate %s\n' "${AUTH_SERVICE_NAMES[$service]}" ;;
+        5) printf '🔎 Review %s setup\n' "${AUTH_SERVICE_NAMES[$service]}" ;;
+        *) return 1 ;;
+    esac
+}
+
 show_auth_flow() {
     while true; do
         onboard_load_module_selection || return 1
         local _ONBOARD_AUTH_SCOPE_SNAPSHOT=true
         local -a auth_services=()
+        local -a candidate_services=("${AUTH_SERVICES[@]}")
+        if [[ "$_ONBOARD_SELECTION_MODE" == scoped ]]; then
+            candidate_services+=("${AUTH_SELECTED_AGENT_SERVICES[@]}")
+        fi
         local service=""
-        for service in "${AUTH_SERVICES[@]}"; do
+        for service in "${candidate_services[@]}"; do
             if onboard_service_is_selected "$service"; then
                 auth_services+=("$service")
             fi
@@ -2647,7 +2748,7 @@ show_auth_flow() {
         done
 
         echo ""
-        echo -e "${DIM}Legend: ${GREEN}✓${NC} configured or checked  ${YELLOW}○${NC} needs attention  ${DIM}—${NC} not installed${NC}"
+        echo -e "${DIM}Legend: ${GREEN}✓${NC} configured or checked  ${YELLOW}○${NC} needs attention  ${CYAN}?${NC} setup unverified  ${DIM}—${NC} not installed${NC}"
         echo ""
 
         if [[ $total -gt 0 ]]; then
@@ -2662,8 +2763,8 @@ show_auth_flow() {
             local -a items=()
             for service in "${auth_services[@]}"; do
                 local status="${auth_statuses[$service]}"
-                if [[ $status -eq 1 ]]; then
-                    items+=("🔑 Authenticate ${AUTH_SERVICE_NAMES[$service]}")
+                if [[ $status -eq 1 || $status -eq 5 ]]; then
+                    items+=("$(auth_service_action_label "$service" "$status")")
                 fi
             done
             items+=("$MENU_SEPARATOR")
@@ -2683,11 +2784,14 @@ show_auth_flow() {
             case "$choice" in
                 *"[m]"*) return 0 ;;
                 *"[r]"*) continue ;;
-                *"Authenticate"*)
-                    # Extract service name from choice
+                *)
+                    # Match the rendered action exactly, including review
+                    # actions for agents whose provider setup is unverified.
                     for service in "${auth_services[@]}"; do
-                        if [[ "$choice" == *"${AUTH_SERVICE_NAMES[$service]}"* ]]; then
-                            show_auth_service "$service"
+                        local status="${auth_statuses[$service]}"
+                        [[ $status -eq 1 || $status -eq 5 ]] || continue
+                        if [[ "$choice" == "$(auth_service_action_label "$service" "$status")" ]]; then
+                            show_auth_service "$service" "$status"
                             # Loop continues to refresh
                             break
                         fi
@@ -2696,7 +2800,7 @@ show_auth_flow() {
             esac
         else
             echo "Options:"
-            echo "  [number] Authenticate a listed service"
+            echo "  [number] Authenticate or review a listed service's setup"
             echo "  [m]   Back to menu"
             echo "  [r]   Refresh status"
             echo ""
@@ -2704,9 +2808,13 @@ show_auth_flow() {
             local -a auth_menu_services=()
             for service in "${auth_services[@]}"; do
                 local status="${auth_statuses[$service]}"
-                if [[ $status -eq 1 ]]; then
+                if [[ $status -eq 1 || $status -eq 5 ]]; then
                     auth_menu_services+=("$service")
-                    echo "  [${#auth_menu_services[@]}] ${AUTH_SERVICE_NAMES[$service]}"
+                    if [[ $status -eq 5 ]]; then
+                        echo "  [${#auth_menu_services[@]}] Review ${AUTH_SERVICE_NAMES[$service]} setup"
+                    else
+                        echo "  [${#auth_menu_services[@]}] ${AUTH_SERVICE_NAMES[$service]}"
+                    fi
                 fi
             done
 
@@ -2721,7 +2829,8 @@ show_auth_flow() {
             if [[ "$choice" =~ ^[0-9]+$ ]]; then
                 local idx=$((10#$choice - 1))
                 if [[ $idx -ge 0 ]] && [[ $idx -lt ${#auth_menu_services[@]} ]]; then
-                    show_auth_service "${auth_menu_services[$idx]}"
+                    service="${auth_menu_services[$idx]}"
+                    show_auth_service "$service" "${auth_statuses[$service]}"
                     # Loop continues to refresh
                 fi
                 continue
@@ -2745,6 +2854,22 @@ show_auth_service() {
     fi
     local name="${AUTH_SERVICE_NAMES[$service]}"
     local cmd="${AUTH_SERVICE_COMMANDS[$service]}"
+    local status="${2:-1}" title="" prompt="" affirmative=""
+    # Instructions are display-only, including direct calls outside the menu.
+    # Never add a provider probe just to choose a heading or button label.
+    case "$service" in
+        opencode|omp|grok|pi) status=5 ;;
+        gemini) status="${2:-5}" ;;
+    esac
+    if [[ "$status" == 5 ]]; then
+        title="Review $name setup"
+        prompt="To review $name provider and model setup, start the agent:"
+        affirmative="Back to status"
+    else
+        title="Authenticate $name"
+        prompt="To authenticate $name, run this command:"
+        affirmative="I've authenticated"
+    fi
 
     clear 2>/dev/null || true
 
@@ -2753,28 +2878,28 @@ show_auth_service() {
             --border rounded \
             --border-foreground "$ACFS_PRIMARY" \
             --padding "1 2" \
-            "$(gum style --foreground "$ACFS_ACCENT" "🔑 Authenticate $name")"
+            "$(gum style --foreground "$ACFS_ACCENT" "$title")"
 
         echo ""
-        echo "To authenticate $name, run this command:"
+        echo "$prompt"
         echo ""
         gum style --foreground "$ACFS_TEAL" --bold "  $cmd"
         echo ""
         auth_service_guidance "$service"
         echo ""
 
-        gum confirm --affirmative "I've authenticated" --negative "Skip for now" || true
+        gum confirm --affirmative "$affirmative" --negative "Skip for now" || true
     else
         echo ""
-        echo -e "${BOLD}${CYAN}Authenticate $name${NC}"
+        echo -e "${BOLD}${CYAN}$title${NC}"
         echo ""
-        echo "Run this command:"
+        echo "$prompt"
         echo ""
         echo -e "  ${GREEN}$cmd${NC}"
         echo ""
         auth_service_guidance "$service"
         echo ""
-        read -rp "Press Enter when done (or 's' to skip)... " _
+        read -rp "Press Enter to return (or 's' to skip)... " _ || return 0
     fi
 }
 
