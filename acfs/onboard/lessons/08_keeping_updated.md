@@ -144,18 +144,16 @@ sudo dpkg --configure -a
 
 ### Agent update failed
 
-Try updating directly:
+Retry the selected agents through the managed updater:
 
 ```bash
-# Claude
-claude update --channel latest
-
-# Codex
-bun install -g --trust @openai/codex@latest
-
-# Antigravity
-agy update
+acfs-update --agents-only
 ```
+
+The updater preserves your saved module choices. If a selected tool needs to
+be reinstalled, use `acfs-update --force --agents-only`; this does not add
+providers you omitted. Check the reported failure and update log before
+retrying an authentication or network error.
 
 ### Shell tools won't update
 

@@ -4,146 +4,103 @@
 
 ---
 
-## The Three Agents
+<!-- acfs:onboard:agents:start -->
 
-You have three powerful coding agents installed:
+## Your Selected Agents
 
-| Agent | Command | Alias | Company |
-|-------|---------|-------|---------|
-| Claude Code | `claude` | `cc` | Anthropic |
-| Codex CLI | `codex` | `cod` | OpenAI |
-| Antigravity CLI | `agy` | `agy` | Google |
+ACFS installs the agents you select. Run `onboard 4` on your VPS to see the
+providers selected in your saved installation, their actual executable paths,
+and the next login or repair step for each one. An installed command does not
+mean that its account is authenticated.
 
-> The Gemini CLI retired on 2026-06-18. `gmi` is still defined for muscle memory, but ACFS maps it to the same locked Antigravity launcher as `agy`; use `agy` in new docs and workflows.
+This reference covers the available provider families. Follow only the entries
+you selected; the installed lesson omits the others.
 
----
+| Agent | Interactive command | Managed ACFS Zsh shortcut |
+|-------|---------------------|--------------------------|
+| Claude Code | `claude` | `cc` |
+| Codex CLI | `codex` | `cod` |
+| Antigravity CLI | `agy-locked` | `agy` |
 
-## What The Aliases Do
+The shortcuts are available when the ACFS Zsh configuration is selected and
+loaded. Antigravity always uses the locked launcher, including when you use a
+different shell.
 
-The aliases are configured for **maximum power** (vibe mode):
+## Your Saved Safety Mode
 
-### `cc` (Claude Code)
-```bash
-NODE_OPTIONS="--max-old-space-size=32768" \
-  claude --dangerously-skip-permissions
-```
-- Extra memory for large projects
-- Background tasks enabled by default
-- No permission prompts
+The managed launchers read your installation's saved Safe or Vibe policy.
+Safe mode preserves the provider's approval and sandbox defaults. Vibe mode
+uses the explicitly selected ACFS launch policy. The installed lesson shows
+which policy applies; a malformed checkpoint must be repaired before these
+launchers can proceed.
 
-### `cod` (Codex CLI)
-```bash
-codex --dangerously-bypass-approvals-and-sandbox --search -m gpt-6.2-sol -c model_reasoning_effort=xhigh -c model_reasoning_summary_format=experimental
-```
-- Bypass safety prompts
-- No approval/sandbox checks
+Use the interactive commands above for provider defaults, or the managed
+shortcuts for your saved ACFS policy. You do not need to copy permission-bypass
+flags from a tutorial.
 
-### `agy` (Antigravity CLI)
-```bash
-agy --model "Gemini 4 Neon (XHigh)" --dangerously-skip-permissions
-```
-- Model pinned to "Gemini 4 Neon (XHigh)" (the only allowed model)
-- Auto-approves tool permissions (no confirmations)
-- Successor to the retired Gemini CLI; the binary self-updates in the background
+## First Login For Each Selected Provider
 
----
-
-## First Login
-
-Each agent needs to be authenticated once:
+Open the authentication guide from the `onboard` menu for instructions matched
+to your installation. The examples below are for selected, installed providers.
 
 ### Claude Code
+
 ```bash
 claude auth login
 ```
-Follow the browser link to authenticate with your Anthropic account.
+
+Follow the CLI's authentication prompts for the account you intend to use.
 
 ### Codex CLI
 
-**On a headless VPS**, Codex requires special handling because its OAuth callback expects `localhost:1455`:
+For a headless VPS, the installed CLI may offer device authentication:
 
-**Option 1: Device Auth (Recommended)**
 ```bash
-# First: Enable "Device code login" in ChatGPT Settings → Security
-# Then:
 codex login --device-auth
 ```
 
-**Option 2: SSH Tunnel**
+Check the installed version's login options and follow its instructions:
+
 ```bash
-# On your laptop, create a tunnel:
-ssh -L 1455:localhost:1455 ubuntu@YOUR_VPS_IP
-
-# Then on the VPS:
-codex login
+codex login --help
 ```
-
-**Option 3: Standard Login** (if you have a desktop/browser)
-```bash
-codex login
-```
-Follow the browser prompts to authenticate with your **ChatGPT Pro/Plus/Team account**.
-
-> **⚠️ OpenAI Has TWO Account Types:**
->
-> | Account Type | For | Auth Method | How to Get |
-> |--------------|-----|-------------|------------|
-> | **ChatGPT** (Pro/Plus/Team) | Codex CLI, ChatGPT web | OAuth via `codex login --device-auth` (recommended on VPS) | [chat.openai.com](https://chat.openai.com) subscription |
-> | **API** (pay-as-you-go) | OpenAI API, libraries | `OPENAI_API_KEY` env var | [platform.openai.com](https://platform.openai.com) billing |
->
-> Codex CLI uses **ChatGPT OAuth**, not API keys. If you have an `OPENAI_API_KEY`, that's for the API—different system!
->
-> **If login fails:** Check ChatGPT Settings → Security → "API/Device access"
 
 ### Antigravity CLI
-```bash
-agy
-```
-Follow the prompts to authenticate with your Google account. ACFS keeps the model pinned to Gemini 4 Neon (XHigh).
-
----
-
-## Backup Your Credentials!
-
-After logging in, **immediately** back up your credentials:
 
 ```bash
-caam backup claude my-main-account
-caam backup codex my-main-account
-caam backup agy my-main-account
+agy-locked
 ```
 
-Now you can switch accounts later with:
-```bash
-caam activate claude my-other-account
-```
+Follow the CLI's authentication prompts. This is the ACFS model-locked launcher;
+use it even when the ACFS Zsh shortcuts are unavailable.
 
-This is incredibly useful when you hit rate limits!
-
----
-
-## Test Your Agents
-
-Try each one:
+For an explicit one-shot task, Antigravity takes its prompt through `-p`:
 
 ```bash
-cc "Hello! Please confirm you're working."
+agy-locked -p "Describe this project without editing files."
 ```
+
+Run this only when you are ready to send a task to your selected provider.
+
+## Optional Credential Backups
+
+If you selected CAAM, the installed lesson provides backup commands for its
+supported providers that are also selected in your installation. After logging
+in, save a named backup and review the accounts you have registered:
 
 ```bash
-cod "Hello! Please confirm you're working."
+caam ls
 ```
 
-```bash
-agy -p "Hello! Please confirm you're working."
-```
+CAAM is optional. If it was not selected, authenticate directly with your
+selected provider; you do not need account switching to complete this lesson.
 
-Antigravity takes its prompt through `-p` (print mode) or `-i` (interactive),
-where Claude and Codex accept it as a plain argument. The ACFS `agy` launcher
-also forwards a bare quoted prompt as `-p`, but `-p` is the form that works
-everywhere.
+## Try One Small Task
 
----
+Open one selected agent in a project directory. Ask it to describe the project
+without editing files, then read its response before requesting changes.
+Starting a provider task may use your account's quota or credits. Viewing the
+installed lesson itself does not contact providers or start an agent.
 
 ## Quick Tips
 
@@ -156,20 +113,14 @@ everywhere.
 
 ## Practice This Now
 
-Let's verify your agents are ready:
+Display the instructions for this installation:
 
 ```bash
-# Check which agents are installed
-which claude codex agy
-
-# Check your agent credential backups
-caam ls
-
-# If you haven't logged in yet, start with Claude:
-claude auth login
+onboard 4
 ```
 
-**Pro tip:** If you set up your accounts during the wizard (Step 7: Set Up Accounts), you already have the credentials ready—just run the login commands!
+Complete the listed login steps. If a selected executable is missing, follow
+the displayed repair guidance before continuing.
 
 ---
 
@@ -178,17 +129,16 @@ claude auth login
 If your organization uses a shared ACFS team profile (`acfs-team-profile.json`):
 
 1. **Shared Defaults, Not Credentials:** Team profiles define default module lists, shell preferences, and required service accounts—they **never** store secret values or tokens.
-2. **Secret Slots:** Each team member fills their individual credential slots on their own VPS:
-   - `secret://acfs/team/anthropic_api_key` → `claude auth login` or export `ANTHROPIC_API_KEY`
-   - `secret://acfs/team/openai_api_key` → `codex auth login` or export `OPENAI_API_KEY`
-   - `secret://acfs/team/github_token` → `gh auth login`
+2. **Secret Slots:** Each team member supplies their own required credentials using the selected provider's supported login or credential configuration. Keep secret values out of the shared profile and project files.
 3. **Safe Support Bundles:** When generating diagnostics with `acfs support-bundle`, only validated install choices and service-account slot requirements are included. Secret values, provider details, machine addresses, and the raw profile are not collected.
 
 ---
 
+<!-- acfs:onboard:agents:end -->
+
 ## Next
 
-Now let's learn NTM - the tool that orchestrates all these agents:
+Now let's learn the workspace workflow for your selected agents:
 
 ```bash
 onboard 5

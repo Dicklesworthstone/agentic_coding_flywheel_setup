@@ -2,167 +2,117 @@
 
 **Goal:** Master NTM (Named Tmux Manager) for orchestrating agents.
 
+<!-- acfs:onboard:ntm:start -->
+
 ---
 
 ## What Is NTM?
 
-NTM is your **command center** for managing multiple coding agents.
+NTM organizes coding agents into persistent tmux sessions, with a pane for each
+agent and a shell for you. You can detach, reconnect, and continue supervising
+the same work.
 
-It creates organized tmux sessions with dedicated panes for each agent.
+**On your VPS, run `onboard 5` for instructions tailored to your installation.**
+The installed lesson reads your saved module selection and Safe/Vibe mode,
+checks which launch commands are available, and shows the applicable steps.
+This page is a general reference; it does not establish which tools you selected
+or whether a provider account is authenticated.
 
----
+If NTM is not selected or is unavailable, use the selected agent instructions
+from `onboard 4`. You can practice planning, implementation, and review directly
+in that agent.
 
-## The NTM Tutorial
+## Reuse Your Existing Workspace
 
-NTM has a built-in tutorial. Start it now:
-
-```bash
-ntm tutorial
-```
-
-This will walk you through the basics interactively.
-
----
-
-## Essential NTM Commands
-
-### Check Dependencies
-
-```bash
-ntm deps -v
-```
-
-Verifies all required tools are installed.
-
-### Create a Project Session
-
-```bash
-ntm spawn myproject --cc=2 --cod=1 --agy=1
-```
-
-This creates:
-- A tmux session named "myproject"
-- 2 Claude Code panes
-- 1 Codex pane
-- 1 Gemini pane
-
-### List Sessions
+If you already created the practice project, keep using it. For a selected,
+available NTM installation, inspect the sessions before creating another one:
 
 ```bash
 ntm list
 ```
 
-### Attach to a Session
+If your `onboard-practice` session is listed, reconnect:
 
 ```bash
-ntm attach myproject
+ntm attach onboard-practice
 ```
 
-### Send a Command to All Agents
+Use your actual session name if it differs. Detach with your configured tmux
+prefix followed by `d` to return to this tutorial; the session keeps running.
+Skip project creation when reusing that workspace.
+
+If the project exists but its session has ended, you can continue directly in a
+selected agent from that project directory. The project wizard requires a new
+or empty directory, so use a different project name and path if you want to
+practice creating another workspace.
+
+## Create a Fresh Practice Workspace
+
+Only when you need a new practice project, run:
 
 ```bash
-ntm send myproject "Analyze this codebase and summarize what it does"
+acfs newproj my-first-project "$HOME/projects/my-first-project" --interactive
 ```
 
-This sends the same prompt to **all** agents in the session!
+Review the project options. When NTM and a selected agent are available, the
+final screen offers **[n] Start a multi-agent NTM workspace**. Choose that option,
+use `onboard-practice` as the session name, and review the agent counts before
+confirming. Start with one agent while learning the workflow.
 
-### Send to Specific Agent Type
+The launcher checks your saved selection, the installed NTM's actual provider
+support, and your saved Safe/Vibe policy. If a provider cannot be launched by
+that NTM version, repair or update the selected tools, or open the provider
+directly using `onboard 4`. The normal workspace option does not send a task
+automatically.
+
+Without NTM, the wizard's **[a] Open in a coding agent** option can open an
+available selected provider directly. Review that provider's setup before
+sending a task, and exit the agent when you want to return to the tutorial.
+
+Complete any provider login inside its pane. Command availability does not
+prove authentication. In Safe mode, keep the normal approval and sandbox
+prompts; use the managed launcher for your saved policy.
+
+## Give the Session a Small First Task
+
+After creating or reattaching to your selected NTM workspace, inspect which
+agent panes will receive a prompt. From your shell, you can send:
 
 ```bash
-ntm send myproject --cc "Focus on the API layer"
-ntm send myproject --cod "Focus on the frontend"
+ntm send onboard-practice "Describe this project and propose one small improvement. Do not edit files yet."
 ```
 
----
+`ntm send` targets the agents in that session. Sending a task can use provider
+credits. Read the response before asking for an implementation, and give each
+collaborator a distinct responsibility before adding parallel work.
 
-## The Power of NTM
-
-Imagine this workflow:
-
-1. Spawn a session with multiple agents
-2. Send a high-level task to all of them
-3. Each agent works in parallel
-4. Compare their solutions
-5. Take the best parts from each
-
-That's the power of multi-agent development!
-
----
-
-## Quick Session Template
-
-For a typical project:
+When you run repository commands in your own shell, enter the existing project
+first. For the practice path above:
 
 ```bash
-ntm spawn myproject --cc=2 --cod=1 --agy=1
+cd "$HOME/projects/my-first-project"
 ```
 
-Why this ratio?
-- **2 Claude** - Great for architecture and complex reasoning
-- **1 Codex** - Fast iteration and testing
-- **1 Gemini** - Different perspective, good for docs
-
----
+Use your actual project path if different; creating a project in another
+process does not change your current shell's directory.
 
 ## Session Navigation
 
-Once inside an NTM session:
+Use your configured tmux prefix, followed by the key below:
 
-| Keys | Action |
-|------|--------|
-| `Ctrl+a` then `n` | Next window |
-| `Ctrl+a` then `p` | Previous window |
-| `Ctrl+a` then `h/j/k/l` | Move between panes |
-| `Ctrl+a` then `z` | Zoom current pane |
+| Key after the prefix | Action |
+|----------------------|--------|
+| `n` | Next window |
+| `p` | Previous window |
+| `z` | Zoom or unzoom the current pane |
+| `d` | Detach and return to your shell |
 
----
-
-## Try It Now
-
-```bash
-# Optional but recommended: build the CASS index once before sending
-# tasks. ntm send runs a duplicate-check against past agent sessions
-# via cass; on a fresh install with no index, that check is a no-op
-# (ntm warns and continues), but you'll get more useful dedup
-# behavior after this.
-#
-# `cass index --full` has no bound/limit/since/timeout flag, so on a
-# real, long-lived session history it can run for a very long time.
-# Never run it inline here — it will block the rest of this
-# walkthrough. Kick it off detached instead:
-mkdir -p ~/.cache
-nohup cass index --full --json > ~/.cache/cass-index-full.log 2>&1 &
-disown
-echo "cass index --full is running in the background."
-echo "Check progress any time with: cass health --json   (see index.status)"
-echo "Or: tail -f ~/.cache/cass-index-full.log"
-
-# Create a test session. Pass --no-cass-context so spawn does not
-# stall behind the still-running index above — a concurrent index
-# rebuild holds a lock that CASS context injection can block on
-# (this is what --no-cass-context exists for). Drop the flag once
-# `cass health --json` reports index.status = "fresh".
-ntm spawn test-session --cc=1 --no-cass-context
-
-# List sessions
-ntm list
-
-# Send a simple task
-ntm send test-session "Say hello and confirm you're working"
-
-# Attach to see the result
-ntm attach test-session
-```
-
-> **CASS first run:** `cass --version` works the moment cass is
-> installed, but the search-backed code paths (dedup, context
-> injection) need an initial index. `cass index --full` builds it —
-> but the command has no bound/limit/timeout flag, so always run it
-> backgrounded (see above) rather than waiting on it in the
-> foreground. Poll `cass health --json` for `index.status: "fresh"`
-> instead of waiting for the command to return.
+For further practice, selected NTM installations also provide `ntm tutorial`.
+Return to this lesson after detaching to continue the curriculum.
 
 ---
+
+<!-- acfs:onboard:ntm:end -->
 
 ## Next
 

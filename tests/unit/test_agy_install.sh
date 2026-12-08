@@ -1241,9 +1241,10 @@ unittest.main(verbosity=2)
 PY
 }
 
-# Docs teach the form that works even without the wrapper.
+# Non-interactive examples retain -p; the installed tutorial must also bind
+# Antigravity's locked launcher without relying on an ACFS Zsh alias.
 docs_use_print_flag_for_agy_prompts() {
-  local f
+  local f command_name
   local -a docs=(
     acfs/onboard/lessons/04_agents_login.md
     apps/web/components/lessons/agents-login-lesson.tsx
@@ -1253,11 +1254,13 @@ docs_use_print_flag_for_agy_prompts() {
   )
   for f in "${docs[@]}"; do
     [[ -f "$f" ]] || { echo "  missing $f"; return 1; }
-    if grep -nE "\bagy ['\"]" "$f"; then
+    if grep -nE "\b(agy|agy-locked) ['\"]" "$f"; then
       echo "  $f still shows a positional agy prompt"
       return 1
     fi
-    grep -qE "\bagy -p ['\"]" "$f" || { echo "  $f has no agy -p example"; return 1; }
+    command_name=agy
+    [[ "$f" != acfs/onboard/lessons/04_agents_login.md ]] || command_name=agy-locked
+    grep -qE "\b${command_name} -p ['\"]" "$f" || { echo "  $f has no $command_name -p example"; return 1; }
   done
 }
 

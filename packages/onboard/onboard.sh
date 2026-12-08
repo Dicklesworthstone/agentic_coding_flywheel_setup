@@ -730,6 +730,8 @@ onboard_effective_runtime_home() {
 # executing its generated index. A damaged checkpoint is not an unscoped setup.
 _ONBOARD_SELECTION_READY=false
 _ONBOARD_SELECTION_MODE=invalid
+_ONBOARD_INSTALL_MODE=""
+_ONBOARD_INSTALL_MODE_SAVED=false
 _ONBOARD_SELECTION_TARGET_HOME=""
 _ONBOARD_SELECTION_TARGET_USER=""
 _ONBOARD_SELECTION_FILE=""
@@ -738,6 +740,8 @@ declare -ga _ONBOARD_SELECTED_MODULES=()
 onboard_load_module_selection() {
     _ONBOARD_SELECTION_READY=false
     _ONBOARD_SELECTION_MODE=invalid
+    _ONBOARD_INSTALL_MODE=""
+    _ONBOARD_INSTALL_MODE_SAVED=false
     _ONBOARD_SELECTED_MODULES=()
     local runtime_home="" legacy_runtime_home="" target_user="" passwd_user="" passwd_home=""
     local state_file="" default_state="" library="" catalog="" root=""
@@ -781,6 +785,7 @@ onboard_load_module_selection() {
         policy=allow-legacy-identity
         if [[ ! -e "$state_file" && ! -L "$state_file" ]]; then
             _ONBOARD_SELECTION_MODE=legacy
+            _ONBOARD_INSTALL_MODE=vibe
             _ONBOARD_SELECTION_READY=true
             return 0
         fi
@@ -816,7 +821,7 @@ onboard_load_module_selection() {
             state_load_module_selection "$2" "$3" "$4" || exit 1
         fi
         state_validate_module_selection_catalog_file "$5" || exit 1
-        printf "%s\n" "$ACFS_STATE_SELECTION_MODE"
+        printf "%s\n" "$ACFS_STATE_SELECTION_MODE" "${ACFS_STATE_INSTALL_MODE:-unspecified}"
         if [[ "$ACFS_STATE_SELECTION_MODE" == scoped ]]; then
             printf "%s\n" "${ACFS_STATE_SELECTED_MODULES[@]}"
         fi
@@ -830,7 +835,15 @@ onboard_load_module_selection() {
         legacy|scoped) _ONBOARD_SELECTION_MODE="${records[0]}" ;;
         *) return 1 ;;
     esac
-    _ONBOARD_SELECTED_MODULES=("${records[@]:1}")
+    case "${records[1]:-}" in
+        safe|vibe)
+            _ONBOARD_INSTALL_MODE="${records[1]}"
+            _ONBOARD_INSTALL_MODE_SAVED=true
+            ;;
+        unspecified) _ONBOARD_INSTALL_MODE=safe ;;
+        *) return 1 ;;
+    esac
+    _ONBOARD_SELECTED_MODULES=("${records[@]:2}")
     if [[ "$_ONBOARD_SELECTION_MODE" == legacy && "$state_file" == "$default_state" ]]; then
         # Retain the pre-selection resolver for old relocated installations.
         # Scoped installs always remain bound to the independent owner above.
@@ -867,8 +880,14 @@ onboard_service_module() {
 }
 
 onboard_service_is_selected() {
-    local wanted="" module=""
+    local wanted=""
     wanted="$(onboard_service_module "${1:-}")" || return 1
+    onboard_module_is_selected "$wanted"
+}
+
+onboard_module_is_selected() {
+    local wanted="${1:-}" module=""
+    [[ -n "$wanted" ]] || return 1
     case "$_ONBOARD_SELECTION_MODE" in
         legacy) return 0 ;;
         scoped)
@@ -1211,8 +1230,8 @@ declare -gA LESSON_SUMMARIES=(
     [1]="Navigating with pwd, ls, cd|Creating files and directories|Understanding file paths"
     [2]="SSH key-based authentication|Keeping sessions alive|Remote work best practices"
     [3]="Creating and managing sessions|Window and pane navigation|Session persistence"
-    [4]="Claude Code (cc) workflow|Codex CLI (cod) basics|Antigravity CLI (agy) overview"
-    [5]="NTM dashboard navigation|Understanding system status|Quick actions and controls"
+    [4]="Your selected agent commands|Saved Safe/Vibe policy|Reviewing provider setup before a task"
+    [5]="Choosing a workspace for your selected agents|Reviewing launch policy|Starting a focused task"
     [6]="Using the prompt palette|Common prompts and shortcuts|Customizing your workflow"
     [7]="The agentic development loop|Continuous improvement|Measuring productivity"
     [8]="Keeping tools updated|Staying current with AI agents|Community resources"
@@ -1268,6 +1287,7 @@ onboard_check_runtime() {
             printf 'Onboarding lesson is missing, unreadable, or empty: %s. Re-run the ACFS installer or update to restore the tutorial.\n' "$LESSONS_DIR/$lesson" >&2
             return 1
         fi
+        onboard_lesson_markdown "$LESSONS_DIR/$lesson" --check-template >/dev/null || return 1
     done
     printf 'Onboarding runtime is ready (%d lessons).\n' "$NUM_LESSONS"
 }
@@ -3170,6 +3190,383 @@ show_menu_basic() {
     fi
 }
 
+# The web lessons retain useful static fallbacks. Installed core lessons replace
+# their marked practice blocks with one validated installation snapshot. Never
+# source a shell startup file, credential file, provider, or NTM to render them.
+declare -ga _ONBOARD_LESSON_AGENTS=()
+declare -gA _ONBOARD_LESSON_COMMANDS=()
+
+onboard_prepare_lesson_policy() {
+    onboard_load_module_selection || return 1
+    _ONBOARD_LESSON_AGENTS=()
+    _ONBOARD_LESSON_COMMANDS=()
+    local service="" command_name="" module=""
+    for service in claude codex antigravity "${AUTH_SELECTED_AGENT_SERVICES[@]}"; do
+        if [[ "$_ONBOARD_SELECTION_MODE" == legacy ]]; then
+            case "$service" in claude|codex|antigravity) ;; *) continue ;; esac
+        fi
+        onboard_service_is_selected "$service" || continue
+        _ONBOARD_LESSON_AGENTS+=("$service")
+        command_name="$service"
+        [[ "$service" != antigravity ]] || command_name=agy-locked
+        _ONBOARD_LESSON_COMMANDS[$service]="$(onboard_runtime_binary_path "$command_name" 2>/dev/null || true)"
+    done
+    for command_name in acfs ntm caam br bv cm ubs; do
+        case "$command_name" in
+            ntm|caam|cm) module="stack.$command_name" ;;
+            br) module=stack.beads_rust ;;
+            bv) module=stack.beads_viewer ;;
+            ubs) module=stack.ultimate_bug_scanner ;;
+            acfs) module="" ;;
+        esac
+        if [[ -n "$module" ]] && ! onboard_module_is_selected "$module"; then
+            continue
+        fi
+        _ONBOARD_LESSON_COMMANDS[$command_name]="$(onboard_runtime_binary_path "$command_name" 2>/dev/null || true)"
+    done
+}
+
+onboard_lesson_command() {
+    local service="$1" binary="${_ONBOARD_LESSON_COMMANDS[$1]:-}"
+    [[ -n "$binary" ]] || return 1
+    # Carry the reviewed checkpoint into policy-aware launchers, including when
+    # the tutorial itself was invoked by absolute path with a custom checkpoint.
+    case "$service" in
+        acfs|antigravity)
+            printf 'ACFS_HOME=%q ACFS_STATE_FILE=%q ' "$_ONBOARD_ACFS_HOME" "$_ONBOARD_SELECTION_FILE"
+            ;;
+    esac
+    printf '%q' "$binary"
+}
+
+onboard_lesson_policy_note() {
+    if [[ "$_ONBOARD_INSTALL_MODE_SAVED" == true ]]; then
+        printf '**Saved installation mode: %s.**\n\n' "$_ONBOARD_INSTALL_MODE"
+    elif [[ "$_ONBOARD_INSTALL_MODE" == vibe ]]; then
+        printf '**Installation mode: vibe (legacy default).**\n\n'
+    else
+        printf '**Installation mode: safe (conservative fallback for an older checkpoint).**\n\n'
+    fi
+    if [[ "$_ONBOARD_INSTALL_MODE" == safe ]]; then
+        printf '%s\n\n' 'Keep the normal approval and sandbox prompts. The commands below do not add permission overrides.'
+    else
+        printf '%s\n\n' 'Managed ACFS launchers follow Vibe mode. Review each task and the files it may change before sending it.'
+    fi
+    if [[ "$_ONBOARD_SELECTION_MODE" == legacy ]]; then
+        printf '%s\n\n' 'This older installation has no saved module selection. The standard agent roster is shown; command availability is checked locally.'
+    else
+        printf '%s\n\n' 'These steps use your saved module selection. A selected or installed command does not establish provider authentication.'
+    fi
+}
+
+onboard_lesson_selected_agents() {
+    local service=""
+    if (( ${#_ONBOARD_LESSON_AGENTS[@]} == 0 )); then
+        printf '%s\n\n' 'No coding agent is selected for this installation. Choose an agent in your ACFS install profile before starting an agent session.'
+        return 0
+    fi
+    printf '## Your selected agents\n\n'
+    for service in "${_ONBOARD_LESSON_AGENTS[@]}"; do
+        if [[ -n "${_ONBOARD_LESSON_COMMANDS[$service]:-}" ]]; then
+            printf -- '- **%s**: command available; provider setup is unverified.\n' "${AUTH_SERVICE_NAMES[$service]}"
+        else
+            printf -- '- **%s**: selected, but its launch command is unavailable. Restore this selected tool before continuing.\n' "${AUTH_SERVICE_NAMES[$service]}"
+        fi
+    done
+    printf '\n'
+}
+
+onboard_lesson_direct_agent() {
+    local service=""
+    for service in "${_ONBOARD_LESSON_AGENTS[@]}"; do
+        [[ -n "${_ONBOARD_LESSON_COMMANDS[$service]:-}" ]] || continue
+        printf 'Open %s from your project directory:\n\n```bash\n' "${AUTH_SERVICE_NAMES[$service]}"
+        onboard_lesson_command "$service"
+        printf '\n```\n\n'
+        printf '%s\n\n' 'Review the provider, model, authentication, and approval settings inside the agent before sending a task.'
+        return 0
+    done
+    printf '%s\n\n' 'No selected agent launch command is available yet. Finish installing the selected tools, then return to onboard 4.'
+}
+
+onboard_lesson_account_backup() {
+    [[ -n "${_ONBOARD_LESSON_COMMANDS[caam]:-}" ]] || return 0
+    local service="" provider="" heading=false
+    for service in "${_ONBOARD_LESSON_AGENTS[@]}"; do
+        [[ -n "${_ONBOARD_LESSON_COMMANDS[$service]:-}" ]] || continue
+        case "$service" in
+            claude|codex|gemini|opencode|grok) provider="$service" ;;
+            antigravity) provider=agy ;;
+            *) continue ;;
+        esac
+        if [[ "$heading" == false ]]; then
+            printf '## Optional account backup\n\n'
+            printf '%s\n\n' 'After completing login, save an account with selected CAAM. Use a descriptive account name and keep backups private.'
+            printf '```bash\n'
+            heading=true
+        fi
+        onboard_lesson_command caam
+        printf ' backup %s my-main-account\n' "$provider"
+    done
+    [[ "$heading" != true ]] || printf '```\n\n'
+}
+
+onboard_lesson_agents() {
+    onboard_lesson_policy_note
+    onboard_lesson_selected_agents
+    local service="" shortcut=""
+    for service in "${_ONBOARD_LESSON_AGENTS[@]}"; do
+        [[ -n "${_ONBOARD_LESSON_COMMANDS[$service]:-}" ]] || continue
+        printf '## %s setup\n\n' "${AUTH_SERVICE_NAMES[$service]}"
+        printf 'Start the interactive command from your project directory:\n\n```bash\n'
+        onboard_lesson_command "$service"
+        printf '\n```\n\n'
+        case "$service" in
+            claude|codex|opencode|grok)
+                printf 'If authentication is needed:\n\n```bash\n'
+                onboard_lesson_command "$service"
+                case "$service" in
+                    claude|opencode) printf ' auth login\n' ;;
+                    codex|grok) printf ' login --device-auth\n' ;;
+                esac
+                printf '```\n\n'
+                ;;
+        esac
+        if [[ "$service" == antigravity ]]; then
+            printf '%s\n' 'Use the locked command shown above for Google authentication and normal work. It retains the ACFS model, permissions, and DCG policy without relying on a shell alias.'
+        else
+            auth_service_guidance "$service"
+        fi
+        printf '\n'
+        shortcut=""
+        case "$service" in claude) shortcut=cc ;; codex) shortcut=cod ;; antigravity) shortcut=agy ;; esac
+        if [[ -n "$shortcut" && -r "$_ONBOARD_ACFS_HOME/zsh/acfs.zshrc" ]] && onboard_module_is_selected shell.zsh; then
+            printf 'In an ACFS Zsh session, `%s` uses the managed launcher and rechecks your saved installation policy.\n\n' "$shortcut"
+        fi
+    done
+    onboard_lesson_account_backup
+    printf '## First task\n\n'
+    if (( ${#_ONBOARD_LESSON_AGENTS[@]} > 0 )); then
+        printf '%s\n\n' 'Once your chosen agent is authenticated, ask it to describe this project without editing files. Review its response before asking for an implementation. Sending a task can use provider credits.'
+    fi
+    printf '%s\n\n' 'Use the authentication/setup menu in `onboard` to review the selected services. This lesson only displays instructions; it does not sign in, launch agents, or verify a provider account.'
+}
+
+onboard_lesson_agent_available() {
+    local service=""
+    for service in "${_ONBOARD_LESSON_AGENTS[@]}"; do
+        [[ -z "${_ONBOARD_LESSON_COMMANDS[$service]:-}" ]] || return 0
+    done
+    return 1
+}
+
+onboard_lesson_project_available() {
+    [[ -n "${_ONBOARD_LESSON_COMMANDS[acfs]:-}" ]] && onboard_lesson_agent_available
+}
+
+onboard_lesson_ntm_available() {
+    [[ -n "${_ONBOARD_LESSON_COMMANDS[ntm]:-}" ]] && onboard_lesson_project_available
+}
+
+onboard_lesson_start_workspace() {
+    if ! onboard_lesson_ntm_available; then
+        if ! onboard_module_is_selected stack.ntm; then
+            printf '%s\n\n' 'NTM is not selected for this installation. You can use the same planning and review workflow directly in a selected agent.'
+        else
+            printf '%s\n\n' 'A selected agent, NTM, and the ACFS command must be available before starting a multi-agent workspace. You can open an available selected agent directly while repairing other tools.'
+        fi
+    fi
+    if ! onboard_lesson_project_available; then
+        onboard_lesson_direct_agent
+        return 0
+    fi
+    printf '## Start a workspace with your selected agents\n\n'
+    cat <<'EOF'
+**Already created the practice project in an earlier lesson?** Reuse that
+project and skip the creation command below. If its session is still running,
+reattach to it; otherwise open a selected agent from that project's directory.
+For another fresh project, choose a different name and empty directory.
+
+For a new practice project only:
+
+EOF
+    printf '```bash\n'
+    onboard_lesson_command acfs
+    printf ' newproj my-first-project "$HOME/projects/my-first-project" --interactive\n```\n\n'
+    if onboard_lesson_ntm_available; then
+        cat <<'EOF'
+Review the project options. On the final screen choose **[n] Start a multi-agent
+NTM workspace**. Use `onboard-practice` as the session name for the examples below.
+Choose counts only for the agents you want to use.
+
+The project launcher checks your saved selection, the installed NTM's actual
+provider support, and your Safe/Vibe policy before asking to start the session.
+An unsupported or missing provider can still be opened directly after repair;
+do not substitute a different provider's flag. The normal workspace option
+does not send a task automatically.
+
+EOF
+        printf 'To find and attach to the existing session:\n\n```bash\n'
+        onboard_lesson_command ntm
+        printf ' list\n'
+        onboard_lesson_command ntm
+        printf ' attach onboard-practice\n```\n\n'
+        printf '%s\n\n' 'Complete any provider login inside its pane. Installed does not mean authenticated. Start with one agent, review its result, then add collaborators deliberately.'
+        printf '%s\n\n' 'Use your tmux prefix followed by `d` to detach back to the tutorial shell. Run `onboard` to continue learning while the session stays available.'
+    else
+        cat <<'EOF'
+Review the project options. On the final screen choose **[a] Open in a coding
+agent**, then choose an available selected provider. This direct launch needs
+no NTM session. The project launcher checks the saved selection and uses the
+locked launcher where required. Review provider setup before sending a task.
+
+Exit the agent when you are ready to return to the tutorial shell, then run
+`onboard` to continue.
+
+EOF
+    fi
+}
+
+onboard_lesson_ntm() {
+    onboard_lesson_policy_note
+    onboard_lesson_selected_agents
+    printf '%s\n\n' 'NTM organizes coding agents into persistent tmux sessions. Each agent has its own pane; reconnecting to the session lets you resume supervision.'
+    onboard_lesson_start_workspace
+    if onboard_lesson_ntm_available; then
+        printf '## Send a first task\n\n'
+        printf 'When the session is ready, send a small review task:\n\n```bash\n'
+        onboard_lesson_command ntm
+        printf ' send onboard-practice "Describe this project and propose one small improvement. Do not edit files yet."\n```\n\n'
+        printf '%s\n\n' '`ntm send` targets the agents in that session. Review which panes will receive it before sending; a task can use provider credits. Use your tmux prefix followed by `d` to detach while the session keeps running.'
+    fi
+}
+
+onboard_lesson_palette() {
+    onboard_lesson_policy_note
+    if onboard_lesson_ntm_available; then
+        printf '## Review a prompt before sending it\n\n```bash\n'
+        onboard_lesson_command ntm
+        printf ' palette\n```\n\n'
+        printf '%s\n\n' 'Choose a review, testing, architecture, or debugging prompt. Replace generic file names with your project paths and read the complete prompt before sending.'
+        printf 'For the workspace created in onboard 5:\n\n```bash\n'
+        onboard_lesson_command ntm
+        printf ' send onboard-practice "Review the current changes for correctness and missing tests. Report findings before editing."\n```\n\n'
+    else
+        printf '## Use a prompt directly\n\n'
+        printf '%s\n\n' 'Use the project you chose in onboard 5 and open a selected agent directly.'
+        onboard_lesson_direct_agent
+    fi
+    cat <<'EOF'
+## A useful first review prompt
+
+> Read the project instructions and the relevant source. Identify the most
+> important correctness gap. Explain the evidence, propose a small change,
+> and describe how you would verify it. Wait for my review before editing.
+
+Give each agent a clear task, relevant files, success criteria, and boundaries.
+For parallel work, agree on file ownership before agents edit overlapping code.
+Review the resulting diff and run the project's relevant checks before committing.
+
+EOF
+}
+
+onboard_lesson_workflow() {
+    onboard_lesson_policy_note
+    onboard_lesson_selected_agents
+    printf '## Plan, implement, verify, remember\n\n'
+    printf '%s\n\n' 'Choose one concrete improvement. Write down the expected behavior, the files involved, and a check that would show the change works.'
+    onboard_lesson_start_workspace
+    printf '## Work from the project directory\n\n'
+    printf '%s\n\n' 'Detach or exit the agent back to your terminal before running the project commands below. Project creation runs in a separate process and does not change this shell directory.'
+    if onboard_lesson_project_available; then
+        printf 'For the practice project above (use your chosen directory if different):\n\n```bash\ncd "$HOME/projects/my-first-project"\n```\n\n'
+    else
+        printf '%s\n\n' 'Change into your existing project directory before using task or memory tools.'
+    fi
+    if [[ -n "${_ONBOARD_LESSON_COMMANDS[bv]:-}" || -n "${_ONBOARD_LESSON_COMMANDS[br]:-}" ]]; then
+        printf '%s\n\n' 'Run task commands only in a project with an initialized Beads tracker. If you declined that project option, enable it first or keep the task in your project notes.'
+    fi
+    local tool=""
+    for tool in bv br cm; do
+        [[ -n "${_ONBOARD_LESSON_COMMANDS[$tool]:-}" ]] || continue
+        printf '```bash\n'
+        onboard_lesson_command "$tool"
+        case "$tool" in
+            bv) printf ' --robot-triage\n' ;;
+            br) printf ' ready --json\n' ;;
+            cm) printf ' context "Describe the task you plan to implement" --json\n' ;;
+        esac
+        printf '```\n\n'
+    done
+    cat <<'EOF'
+## Review and finish the task
+
+Read `AGENTS.md` in the project. Give each collaborator a distinct responsibility
+and agree on file ownership before editing. Ask for a proposed change, inspect
+the diff, and run the checks appropriate to the project. Review the result
+before committing or sending a new task.
+
+EOF
+    if [[ -n "${_ONBOARD_LESSON_COMMANDS[ubs]:-}" ]]; then
+        printf 'The selected bug scanner can provide an additional check:\n\n```bash\n'
+        onboard_lesson_command ubs
+        printf ' .\n```\n\n'
+    fi
+    printf '%s\n\n' 'Record what changed, which checks actually ran, and any remaining gap. Save reusable lessons with the memory and task tools you selected, or in the project notes.'
+    onboard_lesson_account_backup
+}
+
+onboard_lesson_markdown() {
+    local file="$1" block="" line="" start="" end="" inside=false replaced=false invalid=false
+    local check_only=false
+    [[ "${2:-}" != --check-template ]] || check_only=true
+    case "${file##*/}" in
+        04_agents_login.md) block=agents ;;
+        05_ntm_core.md) block=ntm ;;
+        06_ntm_command_palette.md) block=palette ;;
+        07_flywheel_loop.md) block=workflow ;;
+        *)
+            [[ "$check_only" == true ]] || cat -- "$file"
+            return $?
+            ;;
+    esac
+    if [[ "$check_only" != true ]]; then
+        onboard_prepare_lesson_policy || return 1
+    fi
+    start="<!-- acfs:onboard:$block:start -->"
+    end="<!-- acfs:onboard:$block:end -->"
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        if [[ "$line" == "$start" ]]; then
+            if [[ "$inside" != false || "$replaced" != false ]]; then
+                invalid=true
+                break
+            fi
+            inside=true
+            if [[ "$check_only" != true ]]; then
+                case "$block" in
+                    agents) onboard_lesson_agents ;;
+                    ntm) onboard_lesson_ntm ;;
+                    palette) onboard_lesson_palette ;;
+                    workflow) onboard_lesson_workflow ;;
+                esac
+            fi
+        elif [[ "$line" == "$end" ]]; then
+            if [[ "$inside" != true ]]; then
+                invalid=true
+                break
+            fi
+            inside=false
+            replaced=true
+        elif [[ "$inside" == false && "$check_only" != true ]]; then
+            printf '%s\n' "$line"
+        fi
+    done < "$file"
+    if [[ "$invalid" == true || "$inside" == true || "$replaced" != true ]]; then
+        printf 'Onboarding lesson templates are incomplete; run acfs update --repair-runtime, then retry this lesson.\n' >&2
+        return 1
+    fi
+}
+
 # Render markdown content
 render_markdown() {
     local file=$1
@@ -3349,7 +3746,7 @@ show_completion_certificate() {
 show_lesson() {
     local idx=$1
     local file="${LESSONS_DIR}/${LESSON_FILES[$idx]}"
-    local lesson_number=""
+    local lesson_number="" content=""
     lesson_number="$(get_lesson_number "$idx" || printf '%d' "$((idx + 1))")"
 
     if [[ ! -f "$file" ]]; then
@@ -3361,6 +3758,10 @@ show_lesson() {
         echo "Please ensure ACFS is properly installed."
         return 1
     fi
+
+    # Capture before rendering so a damaged checkpoint or incomplete template
+    # cannot leak part of an outdated static practice block onto the screen.
+    content="$(onboard_lesson_markdown "$file")" || return 1
 
     local_progress_record_onboard_lesson "started" "$idx" "$lesson_number" 2>/dev/null || true
 
@@ -3395,7 +3796,7 @@ $(gum style --foreground "$ACFS_PINK" --bold "${LESSON_TITLES[$idx]}")"
     fi
 
     # Content
-    render_markdown "$file"
+    render_markdown /dev/stdin <<< "$content"
 
     echo ""
 
@@ -3755,7 +4156,7 @@ onboard_main() {
                 return 1
             fi
             show_lesson "$idx"
-            return 0
+            return $?
         fi
 
         if (( NUM_LESSONS == 0 )); then

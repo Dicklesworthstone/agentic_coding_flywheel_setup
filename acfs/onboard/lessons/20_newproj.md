@@ -148,17 +148,20 @@ already exist.
    acfs newproj myapp -i
    ```
 
-2. **Spawn agents:**
-   ```bash
-   ntm spawn myapp --cc=2
-   ```
+2. **Start the selected workflow:** On the completion screen, choose `[n]`
+   for a multi-agent NTM workspace, or `[a]` for a direct agent launch.
+   The launcher checks your selected providers, saved safety mode, and
+   available NTM flags before starting anything. Choose the workspace name
+   and agent counts in that flow.
 
-3. **Attach and work:**
+3. **Resume work:** If you started an NTM workspace named `myapp`, reattach with:
    ```bash
    ntm attach myapp
    ```
 
-The key insight: `acfs newproj` prepares the project, `ntm spawn` starts agents.
+Use a fresh project name and directory when creating another project. To keep
+working on this one, enter the project directory or reattach to its existing
+workspace; you do not need to run project creation again.
 
 ---
 

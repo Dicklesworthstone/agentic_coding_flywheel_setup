@@ -2,154 +2,112 @@
 
 **Goal:** Discover the pre-built prompts that supercharge your agents.
 
+<!-- acfs:onboard:palette:start -->
+
 ---
 
 ## What Is The Command Palette?
 
-NTM ships with a **command palette** - a collection of battle-tested prompts
-for common development tasks.
+NTM's command palette provides starting points for common development tasks.
+Adapt a prompt to your project and read it completely before sending it.
 
-These aren't just prompts. They're carefully crafted instructions that get
-the best results from coding agents.
+**Run `onboard 6` on your VPS for the instructions that match your installation.**
+The installed lesson uses your selected, available tools and saved Safe/Vibe
+mode. If NTM is omitted or unavailable, it shows how to use the same prompts
+directly with a selected agent. Keep the normal approval and sandbox prompts in
+Safe mode; a prompt should not ask the agent to disable them.
 
----
+## Start From an Existing Project
 
-## View The Palette
+Reuse the project and session from lesson 5. If you have not created a project
+yet, follow `onboard 5` first. Its guided `acfs newproj --interactive` flow checks
+the selected agents, NTM capabilities, and saved policy before offering a
+workspace. An existing project does not need to be created again.
+
+For the existing example project, first enter its directory in your own shell:
+
+```bash
+cd "$HOME/projects/my-first-project"
+```
+
+Use the actual path if you chose another one.
+
+## Browse and Review a Prompt
+
+If NTM is selected and available, open its palette from your project:
 
 ```bash
 ntm palette
 ```
 
-This opens an interactive browser of all available prompts.
+Choose a prompt for the task you actually want to do. Useful starting points
+include:
 
----
+| Task | Details to add before sending |
+|------|------------------------------|
+| Architecture review | Relevant components, constraints, and the design question |
+| Code review | Changed files, expected behavior, and important edge cases |
+| Testing | The behavior to verify and the existing test command |
+| Documentation | Intended readers and the source of truth for the behavior |
+| Debugging | The failure, reproduction steps, and expected result |
 
-## Palette Categories
+Replace generic paths and examples with your project details. Ask for findings
+before edits when you want to review the plan first.
 
-The prompts are organized into categories:
+## Send to Your Chosen Agents
 
-### Architecture & Design
-- System design analysis
-- Architecture review
-- API design patterns
-
-### Code Quality
-- Code review prompts
-- Refactoring suggestions
-- Bug hunting strategies
-
-### Testing
-- Test generation
-- Coverage analysis
-- Edge case discovery
-
-### Documentation
-- README generation
-- API documentation
-- Inline comment review
-
-### Debugging
-- Error analysis
-- Performance profiling
-- Memory leak detection
-
----
-
-## Using Palette Prompts
-
-### Option 1: Copy and Send
-
-1. Open the palette: `ntm palette`
-2. Select a prompt
-3. Copy it
-4. Use `ntm send` or paste directly
-
-### Option 2: Send Without The TUI (Power Move)
-
-The palette itself is interactive-only (it has no `--send` or `--list`
-flags). The non-interactive sender is `ntm send`:
+If you already started a selected NTM workspace named `onboard-practice`, inspect
+its panes before sending the prompt. Use your actual session name if different:
 
 ```bash
-# Send a one-off prompt to every agent in the session
-ntm send myproject "Review the changes in src/ for edge cases"
-
-# Send a built-in prompt template (see `ntm template list`)
-ntm send myproject -t code_review --file src/main.go
+ntm send onboard-practice "Read AGENTS.md and review the current changes for correctness and missing tests. Report findings before editing."
 ```
 
-Same battle-tested prompts, no menu: `ntm send` targets all agents by
-default, or use `--cc`, `--cod`, `--agy`, or `--pane=N` to pick recipients.
+The prompt goes to the agents in that session and can use provider credits.
+Complete provider setup first; an installed command does not establish an
+authenticated account. Give collaborators separate responsibilities when they
+will edit the same project.
 
----
+Without NTM, open an available selected agent using the instructions in
+`onboard 4`, then paste the reviewed prompt into that agent. This keeps the same
+planning and review workflow available for a single-agent installation.
 
-## Example Prompts
-
-Here are a few examples from the palette:
+## Example Prompts to Adapt
 
 ### Code Review
-```
-Review this code with an emphasis on:
-1. Security vulnerabilities
-2. Performance issues
-3. Code readability
-4. Edge cases not handled
 
-For each issue, provide:
-- The specific problem
-- Why it matters
-- A suggested fix
+```text
+Read the project instructions and the relevant source.
+Review the proposed change for correctness, security, and missing tests.
+For each finding, identify the affected code, explain a concrete failure case,
+and propose a fix and a way to verify it.
+Report your findings before editing files.
 ```
 
-### Architecture Analysis
-```
-Analyze the architecture of this codebase:
-1. Identify the main components
-2. Map the data flow
-3. Note any anti-patterns
-4. Suggest improvements
+### Architecture Review
 
-Create a simple diagram if helpful.
+```text
+Read the project instructions and map the components involved in this task.
+Explain how data moves between them and identify the most important constraint.
+Propose one focused improvement, describe its tradeoffs, and explain how to
+verify it. Wait for my review before making changes.
 ```
+
+### A Focused Implementation
+
+```text
+Implement the reviewed change within the agreed files and scope.
+Preserve other collaborators' work. Run the relevant checks and inspect the diff.
+Report what changed, which checks actually ran, and any remaining gap.
+```
+
+Save prompts that worked in your project notes so the next task can build on
+them. Keep credentials and tokens out of shared prompts. Evaluate the resulting
+diff and checks before committing or asking for another change.
 
 ---
 
-## Customizing The Palette
-
-You can add your own prompts. NTM looks for custom palettes in:
-
-```bash
-# Primary location
-~/.config/ntm/command_palette.md
-
-# Or in your project directory
-./command_palette.md
-```
-
-Create a markdown file with your prompts, and they'll appear in the palette.
-
----
-
-## Pro Tips
-
-1. **Start broad, then narrow** - Use high-level prompts first
-2. **Combine agents** - Send different prompts to different agents
-3. **Build on responses** - Use agent output in follow-up prompts
-4. **Save good prompts** - Add working prompts to your custom palette
-
----
-
-## Try It Now
-
-```bash
-# Open the palette
-ntm palette
-
-# Browse the categories
-# Select something interesting
-# Try sending it to your test session
-```
-
----
+<!-- acfs:onboard:palette:end -->
 
 ## Next
 

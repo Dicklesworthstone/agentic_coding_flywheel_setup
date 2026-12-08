@@ -2,225 +2,142 @@
 
 **Goal:** Understand how all the tools work together.
 
+<!-- acfs:onboard:workflow:start -->
+
 ---
 
 ## The ACFS Flywheel
 
-This isn't just a collection of tools. It's a **compounding loop**:
+The loop is simple: **plan, coordinate, implement, verify, and remember**. Start
+with one concrete improvement, review the result, and carry useful lessons into
+the next task. The tools you selected can help at each stage.
 
-```
-Plan (Beads) --> Coordinate (Agent Mail) --> Execute (NTM + Agents)
-      ^                                              |
-      |                                              v
-      +---- Remember (CASS Memory) <---- Scan (UBS) +
+**Run `onboard 7` on your VPS for a workflow tailored to your installation.**
+The installed lesson reads your saved module selection and Safe/Vibe mode and
+offers commands only for selected tools that are available. This reference
+describes optional helpers; you can complete the loop with one selected agent
+and project notes.
+
+## Reuse Your Project First
+
+Keep using the project from lessons 5 and 6. If you selected NTM and already
+started `onboard-practice`, inspect and reattach to that session:
+
+```bash
+ntm list
+ntm attach onboard-practice
 ```
 
-Each cycle makes the next one better.
+Use your actual session name if different. Detach with your configured tmux
+prefix followed by `d` to return to your shell and this lesson. Reusing a project
+or session does not require creating the project again.
+
+If you still need a **fresh** project, choose a new or empty directory:
+
+```bash
+acfs newproj my-first-project "$HOME/projects/my-first-project" --interactive
+```
+
+Review the wizard's project options. For a selected NTM installation, use the
+final **[n] Start a multi-agent NTM workspace** option when offered. The launcher
+checks the saved selection, actual NTM provider support, and Safe/Vibe policy
+before starting agents. Use `onboard-practice` for the examples in these lessons,
+or remember the different session name you choose. Ordinary workspace creation
+does not automatically send a task.
+
+If the example project directory already contains files, reuse it or choose a
+different name and path for a new project. If NTM is omitted, open a selected
+agent directly with the instructions in `onboard 4`, or choose **[a] Open in a
+coding agent** on the wizard's final screen when that option is available.
+
+Before running any repository tools below, enter your existing project in your
+own shell. For the example path:
+
+```bash
+cd "$HOME/projects/my-first-project"
+```
+
+Replace that path with the project you actually chose. Starting a project wizard
+or detaching from a session does not change your parent shell's directory.
+
+## 1. Choose One Task
+
+Read the project's `AGENTS.md` and relevant source. Describe the expected
+behavior, the files involved, and a check that would demonstrate success.
+
+When **Beads Viewer** is selected and available and this project has a task
+store, review its suggested priorities:
+
+```bash
+bv --robot-triage
+```
+
+When **Beads Rust** is selected and available, inspect ready tasks in that store:
+
+```bash
+br ready --json
+```
+
+Without these task tools, write the task and success criteria in your project
+notes. Avoid assigning the same task to several agents without agreeing on
+their responsibilities.
+
+## 2. Gather Context and Agree on Ownership
+
+If **CASS Memory** is selected and available, retrieve relevant lessons:
+
+```bash
+cm context "Describe the task you plan to implement" --json
+```
+
+Review that context before adding it to the task. Explain the relevant files,
+constraints, and expected result to your chosen agent. With multiple agents,
+agree on file ownership before they edit overlapping code.
+
+Complete provider setup before sending a task. Command availability does not
+establish authentication, and requests can use provider credits. Keep normal
+approval and sandbox prompts in Safe mode; the managed launchers follow your
+saved policy.
+
+## 3. Implement and Review
+
+Ask for a proposed change, review the plan, and then authorize the work you
+want. Use the reviewed prompts from lesson 6 in your selected agent or existing
+NTM session. Keep the first change small enough to inspect completely.
+
+Read the resulting diff and run the checks appropriate to the project. If
+**Ultimate Bug Scanner** is selected and available, it can add another check:
+
+```bash
+ubs .
+```
+
+Review its findings together with the project's tests. A successful scan does
+not establish that the change meets the task's requirements.
+
+## 4. Finish and Remember
+
+Record what changed, which checks actually ran, and any remaining gap. Commit
+the reviewed work according to the project's instructions and mark the task
+complete only when its acceptance criteria are met.
+
+Save reusable lessons using the memory tools you selected or your project
+notes. The next task can reuse the verified commands, design decisions, and
+failure cases you learned here. Optional search, coordination, account-backup,
+and safety tools have their own lessons; use the ones relevant to your setup.
+
+## Continue Practicing
+
+- Run `acfs doctor` to inspect your selected installation when a required tool
+  is unavailable.
+- Use `onboard 4` for selected provider setup and `onboard 5` for the managed
+  workspace flow.
+- Use `onboard 20` for more project-creation options.
+- Return to `onboard` whenever you want to revisit the curriculum.
 
 ---
 
-## The Nine Tools (And When To Use Them)
-
-### 1. NTM - Your Cockpit
-**Command:** `ntm`
-
-Use it to:
-- Spawn agent sessions
-- Send prompts to multiple agents
-- Orchestrate parallel work
-
-### 2. MCP Agent Mail - Coordination
-**Command:** `am` (starts server)
-
-Use it when:
-- Multiple agents need to share context
-- You want agents to "talk" to each other
-- Coordinating complex multi-agent workflows
-
-### 3. UBS - Quality Guardrails
-**Command:** `ubs`
-
-Use it to:
-- Scan code for bugs before committing
-- Run comprehensive static analysis
-- Catch issues early
-
-```bash
-ubs .  # Scan current directory
-```
-
-### 4. CASS - Session Search
-**Command:** `cass`
-
-Use it to:
-- Search across all agent session history
-- Find previous solutions
-- Review what agents have done
-
-```bash
-cass  # Opens TUI
-```
-
-### 5. CASS Memory (CM) - Procedural Memory
-**Command:** `cm`
-
-Use it to:
-- Build persistent agent memory
-- Distill learnings from sessions
-- Give agents context from past work
-
-```bash
-cm context "Building an API"  # Get relevant memories
-cm reflect                     # Update procedural memory
-```
-
-**Also installed by default: EE (Eidetic Engine).** It is a second, optional
-memory layer: a store per project for lessons you record on purpose (decisions,
-failures, commands, conventions). It does not replace these two steps. Keep
-`cm context` before a task and `cm reflect` after a session. If you use EE, create
-the project's store once (`ee init`), add `ee pack` before the task, and record each
-lesson in one tool, not both. Lesson 39 (`onboard 39`) and `docs/tools/ee.md` in
-the ACFS repository cover it.
-
-### 6. Beads Viewer - Task Management
-**Command:** `bv`
-
-Use it to:
-- Track tasks and issues
-- Kanban view of work
-- Keep agents focused on goals
-
-```bash
-bv  # Opens TUI
-```
-
-### 7. CAAM - Account Switching
-**Command:** `caam`
-
-Use it when:
-- You hit rate limits
-- You want to switch between accounts
-- Testing with different credentials
-
-```bash
-caam status         # See current accounts
-caam activate claude backup-account
-```
-
-### 8. DCG - Destructive Command Guard
-**Command:** `dcg`
-
-Use it to:
-- Block dangerous commands before they execute
-- Test risky commands with explanations
-- Add a safety net for agents in vibe mode
-
-```bash
-dcg test "git reset --hard" --explain
-```
-
-### 9. SLB - Safety Guardrails
-**Command:** `slb`
-
-Use it for:
-- Dangerous commands (when you want them reviewed)
-- Two-person rule for destructive operations
-- Optional safety layer
-
----
-
-## A Complete Workflow
-
-Here's how a real session might look:
-
-```bash
-# 1. Plan your work
-bv --robot-triage               # Check tasks
-br ready --json                 # See what's ready to work on
-
-# 2. Start your agents
-ntm spawn myproject --cc=2 --cod=1
-
-# 3. Set context
-cm context "Implementing user authentication" --json
-ee pack "Implementing user authentication" \
-  --workspace /data/projects/myproject --format markdown   # if you use ee
-
-# 4. Send initial prompt
-ntm send myproject "Let's implement user authentication.
-Here's the context: [paste cm output]"
-
-# 5. Monitor and guide
-ntm attach myproject            # Watch progress
-
-# 6. Scan before committing
-ubs .                           # Check for bugs
-
-# 7. Update memory
-cm reflect                      # Distill learnings
-ee remember --workspace /data/projects/myproject --kind decision \
-  "<what you decided and why>"  # if you use ee; record each lesson once
-
-# 8. Close the task
-br close <task-id>
-```
-
----
-
-## The Flywheel Effect
-
-With each cycle:
-- **CASS** remembers what worked
-- **CM** distills reusable patterns
-- **UBS** catches more issues
-- **Agent Mail** improves coordination
-- **NTM** sessions become more effective
-
-This is why it's called a **flywheel** - it gets better the more you use it.
-
----
-
-## Your First Real Task
-
-You're ready! Here's how to start your first project:
-
-```bash
-# 1. Create project with ACFS (recommended!)
-acfs newproj my-first-project --interactive
-
-# This creates:
-# - /data/projects/my-first-project
-# - Git repository initialized
-# - Beads (br) for task tracking
-# - AGENTS.md with project guidance
-# - Claude settings
-
-# 2. Spawn your agents
-ntm spawn my-first-project --cc=2 --cod=1 --agy=1
-
-# 3. Start building!
-ntm send my-first-project "Let's build something awesome.
-What kind of project should we create?"
-```
-
-**Why `acfs newproj`?** It sets up everything agents need to work effectively,
-including AGENTS.md which tells them about your project conventions.
-
-For more details, run:
-
-```bash
-onboard 20
-```
-
----
-
-## Getting Help
-
-- **`acfs doctor`** - Check everything is working
-- **`ntm --help`** - NTM help
-- **`onboard`** - Re-run this tutorial anytime
-
----
+<!-- acfs:onboard:workflow:end -->
 
 ## Next
 

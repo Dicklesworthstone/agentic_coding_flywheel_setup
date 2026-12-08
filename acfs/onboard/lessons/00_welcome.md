@@ -9,18 +9,19 @@
 
 ## What You Now Have
 
-Congratulations! You've just set up a fully-armed **agentic engineering workstation**.
+You've set up an **agentic engineering workstation** with the modules you chose.
 
-Here's what's installed on your VPS:
+Your installation can include:
 
 - **A beautiful terminal** with zsh, Oh My Zsh, and Powerlevel10k
 - **Modern CLI tools** like lsd, bat, ripgrep, fzf, and zoxide
 - **Language runtimes** for JavaScript (Bun), Python (uv), Rust, and Go
-- **Three coding agents** ready to help you build:
-  - Claude Code (`cc`)
-  - Codex CLI (`cod`)
-  - Antigravity CLI (`agy`)
+- **Selected coding agents**, with provider-specific login steps
 - **The Agent Flywheel stack** for agent coordination and memory
+
+The core agent and workflow lessons (`onboard 4` through `onboard 7`) use your
+saved selection and safety mode. They show which selected commands are available
+and what needs repair or authentication before you can start working.
 
 ---
 
@@ -49,7 +50,7 @@ If your SSH connection drops? No problem. Your work continues in tmux.
 1. **Linux basics** - navigating the filesystem
 2. **SSH fundamentals** - staying connected
 3. **tmux essentials** - persistent sessions
-4. **Agent commands** - talking to Claude, Codex, and Gemini
+4. **Agent commands** - authenticating and using your selected providers
 5. **NTM mastery** - orchestrating multiple agents
 6. **The flywheel workflow** - putting it all together
 

@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import pty
 import pwd
+import re
 import select
 import shutil
 import signal
@@ -99,6 +100,15 @@ class InstalledOnboard:
             'exit 99\n'
         )
         binary.chmod(0o755)
+
+    def install_core_lessons(self):
+        for name in (
+            "04_agents_login.md", "05_ntm_core.md",
+            "06_ntm_command_palette.md", "07_flywheel_loop.md",
+        ):
+            shutil.copy2(ROOT / "acfs/onboard/lessons" / name, self.lessons / name)
+        # Keep stable lesson 7 unique in this fixture's installed curriculum.
+        (self.lessons / "07_workflow.md").rename(self.lessons / "50_workflow.md")
 
     def snapshot(self):
         result = {}
@@ -532,6 +542,288 @@ gum() {
             os.close(terminal)
         self.assertEqual(fixture.state.read_bytes(), checkpoint_before)
         self.assertFalse((fixture.home / "provider-executed").exists())
+
+
+@unittest.skipIf(os.geteuid() == 0, "target-owned agent binaries are intentionally ignored as root")
+class OnboardLessonPolicyTests(unittest.TestCase):
+    AGENTS = (
+        ("agents.claude", "claude", "Claude Code"),
+        ("agents.codex", "codex", "Codex CLI"),
+        ("agents.antigravity", "agy-locked", "Antigravity CLI"),
+        ("agents.gemini", "gemini", "Gemini CLI"),
+        ("agents.opencode", "opencode", "OpenCode"),
+        ("agents.omp", "omp", "oh-my-pi"),
+        ("agents.grok", "grok", "Grok CLI"),
+        ("stack.pi_agent_rust", "pi", "Pi Agent"),
+    )
+
+    def fixture(self, *modules, checkpoint=True):
+        fixture = InstalledOnboard(custom_bin=True, checkpoint=checkpoint)
+        fixture.install_core_lessons()
+        if checkpoint:
+            fixture.select_agents(*modules)
+        for _, command, _ in self.AGENTS:
+            fixture.install_agent_sentinel(command)
+        for command in ("acfs", "ntm", "caam", "br", "bv", "cm", "ubs", "agy"):
+            fixture.install_agent_sentinel(command)
+        # Presence is inspected; neither shell startup nor provider credential
+        # hooks may run while reading a lesson.
+        (fixture.home / ".zshrc.local").write_text('touch "$HOME/startup-executed"\n')
+        config = fixture.home / ".pi/agent/settings.json"
+        config.parent.mkdir(parents=True)
+        config.write_text(json.dumps({"apiKeyCommand": 'touch "$HOME/credential-executed"'}))
+        return fixture
+
+    def run_lesson(self, fixture, number):
+        before = fixture.state.read_bytes() if fixture.state.exists() else None
+        result = subprocess.run(
+            [str(fixture.command), str(number)], cwd=fixture.root,
+            env=fixture.environment, stdin=subprocess.DEVNULL,
+            text=True, capture_output=True, timeout=15,
+        )
+        result.stdout = re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", result.stdout)
+        self.assertEqual(fixture.state.read_bytes() if fixture.state.exists() else None, before)
+        for marker in ("provider-executed", "startup-executed", "credential-executed"):
+            self.assertFalse((fixture.home / marker).exists(), marker)
+        self.assertNotIn("unexpected provider execution", result.stdout + result.stderr)
+        return result
+
+    def assert_safe_commands(self, output):
+        for flag in ("--dangerously-skip-permissions", "--dangerously-bypass-approvals-and-sandbox",
+                     "--yolo", "--always-approve", "--auto-approve"):
+            self.assertNotIn(flag, output)
+
+    def test_actual_safe_codex_only_lesson_never_teaches_omitted_agents_or_bypass(self):
+        fixture = self.fixture("agents.codex")
+        fixture.environment.update(MODE="vibe", ACFS_MODE="vibe")
+        result = self.run_lesson(fixture, 4)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("Saved installation mode: safe", result.stdout)
+        self.assertIn("Codex CLI setup", result.stdout)
+        self.assertIn("login --device-auth", result.stdout)
+        self.assertIn("provider setup is unverified", result.stdout)
+        for name in ("Claude Code", "Antigravity CLI", "Gemini CLI", "caam", "three agents"):
+            self.assertNotIn(name, result.stdout)
+        self.assert_safe_commands(result.stdout)
+
+    def test_all_selected_providers_get_setup_and_caam_only_covers_supported_selected_agents(self):
+        fixture = self.fixture(*(module for module, _, _ in self.AGENTS), "stack.caam")
+        result = self.run_lesson(fixture, 4)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        for _, command, name in self.AGENTS:
+            self.assertIn(f"{name} setup", result.stdout)
+            self.assertIn(command, result.stdout)
+        for provider in ("claude", "codex", "agy", "gemini", "opencode", "grok"):
+            self.assertIn(f" backup {provider} my-main-account", result.stdout)
+        for provider in ("omp", "pi"):
+            self.assertNotIn(f" backup {provider} ", result.stdout)
+        self.assertIn("agy-locked", result.stdout)
+        self.assertIn("does not execute credential commands", result.stdout)
+        self.assert_safe_commands(result.stdout)
+
+    def test_each_optional_agent_is_a_complete_standalone_selected_workflow(self):
+        for module, command, name in self.AGENTS[3:]:
+            with self.subTest(agent=command):
+                fixture = self.fixture(module)
+                for number in (4, 5, 6, 7):
+                    result = self.run_lesson(fixture, number)
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                    self.assertIn(name, result.stdout)
+                    for excluded in ("Claude Code", "Codex CLI", "Antigravity CLI"):
+                        self.assertNotIn(excluded, result.stdout)
+                    self.assertNotIn("ntm spawn", result.stdout)
+                    self.assertNotIn("ntm send", result.stdout)
+                    self.assertNotIn("caam", result.stdout)
+                    self.assert_safe_commands(result.stdout)
+
+    def test_selected_ntm_uses_existing_guided_policy_gate_without_invented_provider_flags(self):
+        for mode in ("safe", "vibe"):
+            with self.subTest(mode=mode):
+                fixture = self.fixture("stack.pi_agent_rust", "stack.ntm")
+                fixture.policy["mode"] = mode
+                fixture.state.write_text(json.dumps(fixture.policy))
+                for number in (5, 7):
+                    result = self.run_lesson(fixture, number)
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                    self.assertIn(f"Saved installation mode: {mode}", result.stdout)
+                    self.assertIn('newproj my-first-project "$HOME/projects/my-first-project" --interactive', result.stdout)
+                    self.assertIn("[n] Start a multi-agent", result.stdout)
+                    self.assertIn("installed NTM's actual", result.stdout)
+                    self.assertIn("ACFS_STATE_FILE=", result.stdout)
+                    self.assertIn("skip the creation command", result.stdout)
+                    self.assertIn("detach back to the tutorial shell", result.stdout)
+                    self.assertNotRegex(result.stdout, r"--(?:cc|cod|agy|gmi|pi|oc|omp|grok)=")
+                    self.assert_safe_commands(result.stdout)
+                palette = self.run_lesson(fixture, 6)
+                self.assertEqual(palette.returncode, 0, palette.stdout + palette.stderr)
+                self.assertIn(" palette", palette.stdout)
+                self.assertIn("send onboard-practice", palette.stdout)
+
+    def test_omitted_stack_tools_do_not_appear_in_first_project_practice(self):
+        fixture = self.fixture("agents.codex")
+        result = self.run_lesson(fixture, 7)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("NTM is not selected", result.stdout)
+        self.assertIn("[a] Open in a coding", result.stdout)
+        self.assertIn("Codex CLI", result.stdout)
+        for command in ("br ready", "bv --robot-triage", "cm context", "caam backup", "ubs ."):
+            self.assertNotIn(command, result.stdout)
+
+    def test_selected_workflow_helpers_are_available_without_executing_them(self):
+        fixture = self.fixture("agents.codex", "stack.beads_rust", "stack.beads_viewer",
+                               "stack.cm", "stack.ultimate_bug_scanner", "stack.caam")
+        result = self.run_lesson(fixture, 7)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        for command in ("br ready --json", "bv --robot-triage", "cm context", "ubs .",
+                        "caam backup codex my-main-account"):
+            self.assertIn(command, result.stdout)
+        self.assertLess(result.stdout.index('cd "$HOME/projects/my-first-project"'),
+                        result.stdout.index("bv --robot-triage"))
+
+    def test_missing_acfs_or_ntm_keeps_the_available_direct_agent_path(self):
+        for missing in ("acfs", "ntm"):
+            with self.subTest(missing=missing):
+                fixture = self.fixture("agents.codex", "stack.ntm")
+                (fixture.bin / missing).chmod(0o600)
+                result = self.run_lesson(fixture, 5)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertNotIn("[n] Start", result.stdout)
+                self.assertNotIn("ntm send", result.stdout)
+                if missing == "acfs":
+                    self.assertIn("Open Codex CLI", result.stdout)
+                    self.assertNotIn("newproj my-first-project", result.stdout)
+                else:
+                    self.assertIn("[a] Open in a coding", result.stdout)
+
+    def test_custom_checkpoint_controls_mode_agents_and_rendered_launch_binding(self):
+        fixture = self.fixture("agents.claude", "stack.ntm")
+        custom = dict(fixture.policy, mode="vibe", module_selection={
+            "schema_version": 1,
+            "selected_modules": ["acfs.onboard", "agents.antigravity", "stack.ntm"],
+        })
+        chosen = fixture.home / "chosen checkpoint.json"
+        chosen.write_text(json.dumps(custom))
+        fixture.environment["ACFS_STATE_FILE"] = str(chosen)
+        fixture.environment["PATH"] = "/usr/bin:/bin"
+        fixture.environment.pop("ACFS_BIN_DIR")
+        for number in (4, 5, 7):
+            result = self.run_lesson(fixture, number)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn("Saved installation mode: vibe", result.stdout)
+            self.assertIn("Antigravity CLI", result.stdout)
+            self.assertNotIn("Claude Code", result.stdout)
+            self.assertIn(str(chosen).replace(" ", "\\ "), result.stdout)
+            self.assertIn("custom\\ bin", result.stdout)
+
+    def test_missing_agent_launcher_is_not_replaced_with_raw_antigravity(self):
+        fixture = self.fixture("agents.antigravity", "stack.ntm")
+        (fixture.bin / "agy-locked").chmod(0o600)
+        result = self.run_lesson(fixture, 4)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("selected, but its launch command is unavailable", result.stdout)
+        self.assertNotIn("Antigravity CLI setup", result.stdout)
+        result = self.run_lesson(fixture, 5)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn("newproj my-first-project", result.stdout)
+        self.assertNotIn("agy-locked", result.stdout)
+        self.assertIn("No selected agent launch command is available", result.stdout)
+
+    def test_antigravity_without_zsh_uses_only_locked_launcher_guidance(self):
+        fixture = self.fixture("agents.antigravity")
+        result = self.run_lesson(fixture, 4)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("agy-locked", result.stdout)
+        self.assertIn("without relying on a shell alias", result.stdout)
+        self.assertNotIn("Run agy", result.stdout)
+        self.assertNotIn("`agy`", result.stdout)
+        self.assertNotIn("Zsh session", result.stdout)
+
+    def test_no_agents_selected_does_not_offer_backup_or_session_launch(self):
+        fixture = self.fixture("stack.ntm", "stack.caam")
+        for number in (4, 5, 7):
+            result = self.run_lesson(fixture, number)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn("No coding agent is selected", result.stdout)
+            self.assertNotIn("newproj my-first-project", result.stdout)
+            self.assertNotIn("caam backup", result.stdout)
+
+    def test_legacy_roster_is_retained_without_assuming_optional_providers(self):
+        fixture = self.fixture(checkpoint=False)
+        result = self.run_lesson(fixture, 4)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("Installation mode: vibe (legacy default)", result.stdout)
+        for name in ("Claude Code", "Codex CLI", "Antigravity CLI"):
+            self.assertIn(name, result.stdout)
+        for name in ("Gemini CLI", "OpenCode", "oh-my-pi", "Grok CLI", "Pi Agent"):
+            self.assertNotIn(name, result.stdout)
+
+    def test_existing_legacy_checkpoint_without_mode_uses_conservative_fallback(self):
+        fixture = self.fixture("agents.codex")
+        fixture.policy.pop("mode")
+        fixture.policy.pop("module_selection")
+        fixture.state.write_text(json.dumps(fixture.policy))
+        result = self.run_lesson(fixture, 4)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("Installation mode: safe (conservative fallback", result.stdout)
+        self.assert_safe_commands(result.stdout)
+
+    def test_incomplete_template_cannot_leak_stale_unconditional_commands(self):
+        for content in (
+            "# Old agent lesson\nclaude --dangerously-skip-permissions\n",
+            "# Incomplete\n<!-- acfs:onboard:agents:start -->\nclaude --dangerously-skip-permissions\n",
+            "# Duplicate\n<!-- acfs:onboard:agents:start -->\n<!-- acfs:onboard:agents:end -->\n"
+            "<!-- acfs:onboard:agents:start -->\nclaude --dangerously-skip-permissions\n",
+        ):
+            with self.subTest(content=content):
+                fixture = self.fixture("agents.codex")
+                (fixture.lessons / "04_agents_login.md").write_text(content)
+                result = self.run_lesson(fixture, 4)
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn("acfs update --repair-runtime", result.stderr)
+                self.assertNotIn("dangerously", result.stdout)
+                self.assertNotIn("Codex CLI setup", result.stdout)
+                before = fixture.snapshot()
+                check = subprocess.run(
+                    [str(fixture.command), "--check-runtime"], cwd=fixture.root,
+                    env=fixture.environment, stdin=subprocess.DEVNULL,
+                    text=True, capture_output=True, timeout=15,
+                )
+                self.assertEqual(check.returncode, 1, check.stdout + check.stderr)
+                self.assertIn("acfs update --repair-runtime", check.stderr)
+                self.assertEqual(fixture.snapshot(), before)
+
+    def test_complete_template_ending_without_a_newline_is_rendered(self):
+        fixture = self.fixture("agents.codex")
+        (fixture.lessons / "04_agents_login.md").write_text(
+            "# Agent commands\n<!-- acfs:onboard:agents:start -->\n"
+            "Web fallback content\n<!-- acfs:onboard:agents:end -->"
+        )
+        result = self.run_lesson(fixture, 4)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("Codex CLI setup", result.stdout)
+        self.assertNotIn("Web fallback content", result.stdout)
+
+    def test_damaged_or_foreign_selection_fails_before_progress_or_rendering(self):
+        for policy in ("malformed", "foreign", "duplicate_mode", "duplicate_selection", "unsupported_schema"):
+            with self.subTest(policy=policy):
+                fixture = self.fixture("agents.codex")
+                if policy == "foreign":
+                    fixture.policy["target_home"] = str(fixture.root / "different home")
+                    fixture.state.write_text(json.dumps(fixture.policy))
+                elif policy == "duplicate_mode":
+                    fixture.state.write_text(json.dumps(fixture.policy)[:-1] + ',"mode":"vibe"}')
+                elif policy == "duplicate_selection":
+                    fixture.state.write_text(json.dumps(fixture.policy)[:-1] + ',"module_selection":'
+                                             + json.dumps(fixture.policy["module_selection"]) + '}')
+                elif policy == "unsupported_schema":
+                    fixture.policy["schema_version"] = 999
+                    fixture.state.write_text(json.dumps(fixture.policy))
+                else:
+                    fixture.state.write_text('{"module_selection":')
+                result = self.run_lesson(fixture, 4)
+                self.assertEqual(result.returncode, 1)
+                self.assertNotIn("Codex CLI setup", result.stdout)
+                self.assertFalse((fixture.runtime / "onboard_progress.json").exists())
 
 
 if __name__ == "__main__":
