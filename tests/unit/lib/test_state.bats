@@ -103,6 +103,93 @@ EOF
     done
 }
 
+@test "state: both parsers reject ambiguous checkpoint keys without retaining policy" {
+    local python_fallback=false parser checkpoint
+    command() {
+        if [[ "$python_fallback" == true && "$1" == -v && "$2" == jq ]]; then
+            return 1
+        fi
+        builtin command "$@"
+    }
+    for parser in jq python; do
+        python_fallback=false
+        [[ "$parser" != python ]] || python_fallback=true
+        for checkpoint in \
+            '{"mode":"safe","mode":"vibe"}' \
+            '{"mode":"safe","\u006dode":"vibe"}' \
+            '{"target_user":"other","target_user":"ubuntu"}' \
+            '{"module_selection":{},"module_selection":{"schema_version":1,"selected_modules":["agents.codex"]}}' \
+            '{"module_selection":{"selected_modules":["agents.claude"]},"module_selection":{"schema_version":1,"selected_modules":["agents.codex"]}}' \
+            '{"module_selection":{"schema_version":1,"selected_modules":["agents.claude"],"selected_modules":["agents.codex"]}}' \
+            '{"metadata":null,"metadata":{}}' \
+            '{"metadata":{},"metadata":{"note":"different leaf"}}' \
+            '{"metadata":{"note":"different leaf"},"metadata":[]}' \
+            '{"metadata":{"old":[]},"metadata":{"new":[]}}'; do
+            printf '%s\n' '{"mode":"safe","module_selection":{"schema_version":1,"selected_modules":["lang.bun"]}}' > "$ACFS_STATE_FILE"
+            state_load_module_selection "$ACFS_STATE_FILE"
+            [[ "$ACFS_STATE_INSTALL_MODE" == safe ]]
+            printf '%s' "$checkpoint" > "$ACFS_STATE_FILE"
+            cp "$ACFS_STATE_FILE" "$BATS_TEST_TMPDIR/ambiguous-before-read.json"
+            if state_load_module_selection "$ACFS_STATE_FILE"; then
+                fail "$parser accepted ambiguous checkpoint: $checkpoint"
+            fi
+            [[ "$ACFS_STATE_SELECTION_MODE" == invalid ]]
+            [[ -z "$ACFS_STATE_INSTALL_MODE" && -z "$ACFS_STATE_REPAIR_REF" ]]
+            [[ "${#ACFS_STATE_SELECTED_MODULES[@]}" -eq 0 && "${#ACFS_STATE_REQUESTED_MODULES[@]}" -eq 0 ]]
+            run cmp "$ACFS_STATE_FILE" "$BATS_TEST_TMPDIR/ambiguous-before-read.json"
+            assert_success
+        done
+    done
+}
+
+@test "state: both parsers reject unsupported outer checkpoint schemas before accepting scope" {
+    local python_fallback=false parser schema
+    command() {
+        if [[ "$python_fallback" == true && "$1" == -v && "$2" == jq ]]; then
+            return 1
+        fi
+        builtin command "$@"
+    }
+    for parser in jq python; do
+        python_fallback=false
+        [[ "$parser" != python ]] || python_fallback=true
+        for schema in 0 -1 2.5 4 999 2147483648 null true false '"3"' '[]' '{}'; do
+            printf '{"schema_version":%s,"mode":"safe","module_selection":{"schema_version":1,"selected_modules":["agents.codex"]}}' \
+                "$schema" > "$ACFS_STATE_FILE"
+            if state_load_module_selection "$ACFS_STATE_FILE"; then
+                fail "$parser accepted unsupported checkpoint schema: $schema"
+            fi
+            [[ "$ACFS_STATE_SELECTION_MODE" == invalid && -z "$ACFS_STATE_INSTALL_MODE" ]]
+        done
+    done
+}
+
+@test "state: strict policy parsing preserves legacy schemas and distinct nested object keys" {
+    local python_fallback=false parser schema
+    command() {
+        if [[ "$python_fallback" == true && "$1" == -v && "$2" == jq ]]; then
+            return 1
+        fi
+        builtin command "$@"
+    }
+    for parser in jq python; do
+        python_fallback=false
+        [[ "$parser" != python ]] || python_fallback=true
+        for schema in '' '"schema_version":1,' '"schema_version":2,' '"schema_version":3,'; do
+            # A final newline is optional JSON whitespace. Repeated keys in
+            # separate array objects and empty containers are not duplicates.
+            printf '{%s"mode":"safe","notes":[{"name":"first"},{"name":"second"}],"empty_object":{},"empty_array":[],"module_selection":{"schema_version":1,"selected_modules":["agents.codex"]}}' \
+                "$schema" > "$ACFS_STATE_FILE"
+            state_load_module_selection "$ACFS_STATE_FILE"
+            [[ "$ACFS_STATE_INSTALL_MODE" == safe && "$ACFS_STATE_SELECTION_MODE" == scoped ]]
+            state_module_is_selected agents.codex
+            printf '{%s"mode":"safe"}' "$schema" > "$ACFS_STATE_FILE"
+            state_load_module_selection "$ACFS_STATE_FILE"
+            [[ "$ACFS_STATE_INSTALL_MODE" == safe && "$ACFS_STATE_SELECTION_MODE" == legacy ]]
+        done
+    done
+}
+
 @test "state: missing legacy modes and missing checkpoints clear a previous mode" {
     local python_fallback=false parser checkpoint
     command() {

@@ -2718,6 +2718,45 @@ EOF
         .checks[0].status == "fail" and .checks[0].fix == null' >/dev/null
 }
 
+@test "doctor selection: ambiguous or future checkpoints cannot authorize diagnostics or repair" {
+    doctor_selection_fixture '{"mode":"safe","module_selection":{"schema_version":1,"selected_modules":["base.system"]}}'
+    run_doctor_fix() {
+        printf 'repair initialized\n' >> "$DOCTOR_TEST_PROBES"
+        return 97
+    }
+    dispatch_fix() { printf 'repair dispatched\n' >> "$DOCTOR_TEST_PROBES"; return 98; }
+    finalize_doctor_fix() { printf 'repair finalized\n' >> "$DOCTOR_TEST_PROBES"; return 98; }
+    check_identity() { printf 'diagnostic started\n' >> "$DOCTOR_TEST_PROBES"; }
+    strict_scope_doctor() { main --json --fix 2> "$BATS_TEST_TMPDIR/strict-selection-error"; }
+
+    # Confirm the real main reaches the repair boundary with valid policy;
+    # the sentinel then stops before any repair or system probe can run.
+    run strict_scope_doctor
+    [ "$status" -eq 97 ]
+    [ -s "$DOCTOR_TEST_PROBES" ]
+
+    local checkpoint
+    for checkpoint in \
+        '{"mode":"safe","mode":"vibe","module_selection":{"schema_version":1,"selected_modules":["base.system"]}}' \
+        '{"mode":"safe","\u006dode":"vibe","module_selection":{"schema_version":1,"selected_modules":["base.system"]}}' \
+        '{"mode":"safe","module_selection":{},"module_selection":{"schema_version":1,"selected_modules":["agents.claude"]}}' \
+        '{"schema_version":999,"mode":"safe","module_selection":{"schema_version":1,"selected_modules":["base.system"]}}' \
+        '{"schema_version":999,"schema_version":3,"mode":"safe","module_selection":{"schema_version":1,"selected_modules":["base.system"]}}'; do
+        : > "$DOCTOR_TEST_PROBES"
+        printf '%s' "$checkpoint" > "$DOCTOR_TEST_STATE"
+        cp "$DOCTOR_TEST_STATE" "$BATS_TEST_TMPDIR/strict-selection-before.json"
+        run strict_scope_doctor
+        [ "$status" -eq 1 ]
+        [ ! -s "$DOCTOR_TEST_PROBES" ]
+        printf '%s\n' "$output" | jq -e '
+            .summary.fail == 1 and (.checks | length) == 1 and
+            .checks[0].id == "config.module_selection" and
+            .checks[0].status == "fail" and .checks[0].fix == null' >/dev/null
+        run cmp "$DOCTOR_TEST_STATE" "$BATS_TEST_TMPDIR/strict-selection-before.json"
+        assert_success
+    done
+}
+
 @test "doctor selection: unknown saved module IDs cannot hide all checks" {
     doctor_selection_fixture '{"module_selection":{"schema_version":1,"selected_modules":["base.system"]}}'
     printf '%s\n' '{"module_selection":{"schema_version":1,"selected_modules":["stack.no_such_module"]}}' > "$DOCTOR_TEST_STATE"

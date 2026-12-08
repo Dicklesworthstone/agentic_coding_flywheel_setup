@@ -685,12 +685,31 @@ _state_decode_module_selection() {
     local verify_identity="$4" allow_legacy_identity="$5"
     local parsed=""
     if command -v jq >/dev/null 2>&1; then
-        if ! parsed=$(jq -ers --arg expected_home "$expected_home" \
+        if ! parsed=$(jq -ner --stream --arg expected_home "$expected_home" \
             --arg expected_user "$expected_user" --argjson verify_identity "$verify_identity" \
-            --argjson allow_legacy_identity "$allow_legacy_identity" '
+            --argjson allow_legacy_identity "$allow_legacy_identity" \
+            --argjson supported_schema "$ACFS_STATE_SCHEMA_VERSION" '
+            # Normal object parsing discards duplicate keys before validation.
+            # As in swarm_plan_validate_snapshot, every completed node path
+            # must be unique, including containers and scalar replacements.
+            # Reconstruct the same accepted stream; never reopen the checkpoint
+            # between ambiguity checks and extracting its launch/repair policy.
+            [inputs] as $events |
+            reduce $events[] as $event ({seen:{}};
+                ($event[0] | if ($event | length) == 1 then .[:-1] else . end) as $path |
+                ($path | tojson) as $key |
+                if .seen[$key] then error("duplicate checkpoint field")
+                else .seen[$key] = true end) |
+            [fromstream($events[])] |
             if length != 1 or (.[0] | type) != "object" then
                 error("expected one installation state object")
             else .[0] end |
+            # Schema-less and v1/v2 checkpoints retain their legacy migration
+            # path. Future or malformed schemas cannot authorize current tools.
+            if has("schema_version") and (.schema_version |
+                type != "number" or . != floor or . < 1 or . > $supported_schema) then
+                error("unsupported installation checkpoint schema")
+            else . end |
             if $verify_identity and (
                 (.target_home != $expected_home and (($allow_legacy_identity | not) or has("target_home"))) or
                 (.target_user != $expected_user and (($allow_legacy_identity | not) or has("target_user")))
@@ -741,16 +760,28 @@ _state_decode_module_selection() {
             return 1
         fi
     elif command -v python3 >/dev/null 2>&1; then
-        if ! parsed=$(python3 - "$state_file" "$verify_identity" "$expected_home" "$expected_user" "$allow_legacy_identity" <<'ACFS_SELECTION_PY'
+        if ! parsed=$(python3 - "$state_file" "$verify_identity" "$expected_home" "$expected_user" "$allow_legacy_identity" "$ACFS_STATE_SCHEMA_VERSION" <<'ACFS_SELECTION_PY'
 import json
 import re
 import sys
 
+def unique_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate checkpoint field")
+        result[key] = value
+    return result
+
 try:
     with open(sys.argv[1], encoding="utf-8") as source:
-        state = json.load(source)
+        state = json.load(source, object_pairs_hook=unique_object)
     if not isinstance(state, dict):
         raise ValueError("expected one installation state object")
+    if "schema_version" in state:
+        schema = state["schema_version"]
+        if type(schema) not in (int, float) or schema not in range(1, int(sys.argv[6]) + 1):
+            raise ValueError("unsupported installation checkpoint schema")
     if sys.argv[2] == "true":
         for key, expected in (("target_home", sys.argv[3]), ("target_user", sys.argv[4])):
             if (key in state or sys.argv[5] != "true") and state.get(key) != expected:

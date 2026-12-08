@@ -2401,7 +2401,15 @@ ensure_base_deps() { trace mut:base; exit 42; }
                     ("--resume",), options={"YES_MODE": "false"},
                     alter="state_update " + shlex.quote(damage))
                 self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
-                self.assertIn("State validation failed", result.stderr)
+                if damage == ".schema_version = 99":
+                    # Unsupported policy now stops at the first read, before
+                    # even acquiring the install lock or offering recovery.
+                    self.assertIn("unsupported installation checkpoint schema", result.stderr)
+                    self.assertNotIn("install_lock", events)
+                    self.assertNotIn("upgrade", events)
+                    self.assertFalse(any(event.startswith("mut:") for event in events), events)
+                else:
+                    self.assertIn("State validation failed", result.stderr)
                 self.assertNotIn("mut:base", events)
                 self.assert_unchanged(folder)
 

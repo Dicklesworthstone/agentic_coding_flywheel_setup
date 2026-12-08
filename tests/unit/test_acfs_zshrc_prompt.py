@@ -394,6 +394,37 @@ raise SystemExit(int(os.environ.get("ACFS_AGENT_EXIT", "0")))
                 self.assertEqual(records, [])
                 self.assertIn("refusing agent launch", stderr)
 
+    def test_ambiguous_saved_mode_never_enables_permission_bypass(self):
+        for state in ('{"mode":"safe","mode":"vibe"}',
+                      '{"mode":"safe","\\u006dode":"vibe"}'):
+            with self.subTest(state=state):
+                records, stderr = self.invoke(state, status=1)
+                self.assertEqual(records, [])
+                self.assertEqual(stderr.count("refusing agent launch"), 2)
+
+    def test_ambiguous_saved_scope_never_authorizes_omitted_agents(self):
+        selected = json.dumps(self.scoped_state("agents.claude", "agents.codex", mode="safe"))
+        for original in ('{}', 'null',
+                         '{"schema_version":1,"selected_modules":["base.system"]}'):
+            state = '{"module_selection":' + original + ',' + selected[1:]
+            with self.subTest(state=state):
+                records, stderr = self.invoke(state, status=1)
+                self.assertEqual(records, [])
+                self.assertEqual(stderr.count("refusing agent launch"), 2)
+
+    def test_unsupported_checkpoint_schema_blocks_both_agent_aliases(self):
+        for schema in (0, 2.5, 4, 999, True, None, "3"):
+            with self.subTest(schema=schema):
+                records, stderr = self.invoke({"schema_version": schema, "mode": "safe"}, status=1)
+                self.assertEqual(records, [])
+                self.assertEqual(stderr.count("refusing agent launch"), 2)
+
+    def test_supported_legacy_checkpoint_schemas_preserve_safe_launches(self):
+        for schema in (1, 2, 3):
+            with self.subTest(schema=schema):
+                records, _ = self.invoke({"schema_version": schema, "mode": "safe"})
+                self.assert_modes(records, ["safe", "safe"])
+
     def test_custom_checkpoint_requires_identity_and_existence(self):
         for state in (None, '{"mode":"vibe"}'):
             with self.subTest(state=state):
