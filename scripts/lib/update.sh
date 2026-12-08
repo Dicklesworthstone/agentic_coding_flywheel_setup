@@ -3490,6 +3490,16 @@ update_verify_native_command() {
 update_rust_binary_path() {
     local tool="${1:-}" target_user="" current_user="" cargo_home=""
     case "$tool" in rustup|rustc|cargo|ast-grep|lsd|dust|tldr|aadc|rust_proxy|caut) ;; *) return 1 ;; esac
+    case "$tool" in
+        ast-grep|lsd|dust|tldr)
+            local registry_binary=""
+            registry_binary="$(update_cargo_registry_destination "$tool")" || return 1
+            if [[ -x "$registry_binary" && ! -d "$registry_binary" ]]; then
+                printf '%s\n' "$registry_binary"
+                return 0
+            fi
+            ;;
+    esac
     target_user="$(update_target_user)" || return 1
     current_user="$(update_current_user)" || return 1
     if [[ "$target_user" == "$current_user" && -n "${CARGO_HOME:-}" ]]; then
@@ -6234,10 +6244,143 @@ def absolute_path(value):
         raise ValueError("invalid Cargo path")
     return path
 
-def destination():
+def registry_install_root(cargo):
+    home = absolute_path(os.environ.get("CARGO_HOME") or os.path.join(os.environ["HOME"], ".cargo"))
+    if "CARGO_INSTALL_ROOT" in os.environ:
+        return absolute_path(os.environ["CARGO_INSTALL_ROOT"])
+    def config_in(directory):
+        legacy = os.path.join(directory, "config")
+        candidate = legacy if os.path.exists(legacy) else os.path.join(directory, "config.toml")
+        return candidate if os.path.exists(candidate) else None
+
+    # cargo install starts discovery at CARGO_HOME, not the invoking project.
+    # Nearest .cargo configs win over ancestors, then the global Cargo-home
+    # config is the fallback unless that directory was already encountered.
+    configs = []
+    directory = home
+    encountered_home = False
+    while True:
+        config_dir = os.path.join(directory, ".cargo")
+        encountered_home |= os.path.realpath(config_dir) == os.path.realpath(home)
+        config = config_in(config_dir)
+        if config:
+            configs.append(config)
+        parent = os.path.dirname(directory)
+        if parent == directory:
+            break
+        directory = parent
+    if not encountered_home:
+        config = config_in(home)
+        if config:
+            configs.append(config)
+    if not configs:
+        return home
+    try:
+        import tomllib
+    except ImportError:
+        try:
+            import tomli as tomllib
+        except ImportError as error:
+            raise ValueError("Cargo config needs tomllib/tomli; repair base.system") from error
+
+    loaded = 0
+    total_bytes = 0
+    includes_supported = False
+
+    def require_includes():
+        nonlocal includes_supported
+        if includes_supported:
+            return
+        # Includes became stable in Cargo 1.94. An older Cargo may ignore the
+        # key; following it here could verify a different installation.
+        with tempfile.TemporaryFile() as output:
+            result = subprocess.run([cargo, "--version"], stdin=subprocess.DEVNULL,
+                                    stdout=output, stderr=output, check=False,
+                                    env=os.environ | {"RUSTUP_AUTO_INSTALL": "0"})
+            output.seek(0)
+            version = output.read(65536).decode("utf-8")
+        match = re.match(r"^cargo ([0-9]+)\.([0-9]+)\.([0-9]+)(-[^ +]+)?(?:[ +]|$)", version.strip())
+        release = tuple(map(int, match.groups()[:3])) if match else ()
+        if (result.returncode or not match or release < (1, 94, 0)
+                or (release == (1, 94, 0) and match.group(4))):
+            raise ValueError("Cargo config includes require a verified Cargo 1.94 or newer")
+        includes_supported = True
+
+    def load(path, ancestors=(), optional=False):
+        nonlocal loaded, total_bytes
+        identity = os.path.realpath(path)
+        loaded += 1
+        if loaded > 128 or len(ancestors) >= 32 or identity in ancestors:
+            raise ValueError("Cargo config include limit or cycle")
+        try:
+            fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+        except FileNotFoundError:
+            # Optional applies only to this file. A required descendant of
+            # an existing optional parent must still fail the update.
+            if optional:
+                return None
+            raise
+        with os.fdopen(fd, "rb") as stream:
+            info = os.fstat(stream.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_size > 1048576:
+                raise ValueError("Cargo config must be a regular file of at most 1 MiB")
+            raw = stream.read(1048577)
+        total_bytes += len(raw)
+        if len(raw) > 1048576 or total_bytes > 4194304:
+            raise ValueError("Cargo config size limit")
+        data = tomllib.loads(raw.decode("utf-8"))
+        includes = data.get("include", [])
+        if not isinstance(includes, list):
+            raise ValueError("Cargo config include must be an array")
+        if includes:
+            require_includes()
+        root = None
+        for entry in includes:
+            optional_entry = False
+            if isinstance(entry, dict):
+                optional_entry = entry.get("optional", False)
+                if not isinstance(optional_entry, bool) or set(entry) - {"path", "optional"}:
+                    raise ValueError("invalid Cargo config include options")
+                entry = entry.get("path")
+            if not isinstance(entry, str) or not entry.endswith(".toml"):
+                raise ValueError("Cargo config include must name a .toml file")
+            included = load(absolute_path(os.path.join(os.path.dirname(path), entry)),
+                            (*ancestors, identity), optional_entry)
+            if included is not None:
+                root = included
+        install = data.get("install", {})
+        if not isinstance(install, dict):
+            raise ValueError("Cargo config install must be a table")
+        if "root" in install:
+            # Preserve origin until precedence has selected the value. A
+            # shadowed lower root value need not have the winning value's type.
+            root = (install["root"], path)
+        return root
+
+    root = None
+    for config in configs:
+        configured = load(config)
+        if root is None:
+            root = configured
+        # Lower configs still have to parse, even after a root has won.
+    if root is None:
+        return home
+    value, origin = root
+    if not isinstance(value, str):
+        raise ValueError("Cargo config install.root must be a string")
+    # Cargo resolves path-like roots from the defining config's grandparent.
+    # Its legacy bare-name behavior instead uses cargo install's cwd (HOME
+    # under our target runner); '\\' is not a separator on the target Linux OS.
+    if "/" not in value:
+        return absolute_path(value)
+    return absolute_path(os.path.join(os.path.dirname(os.path.dirname(origin)), value))
+
+def destination(registry=False):
     root = absolute_path(os.environ.get("CARGO_HOME") or os.path.join(os.environ["HOME"], ".cargo"))
+    if registry:
+        root = registry_install_root(args[0])
     # Bind to the actual configured store, including an operator's symlinked
-    # Cargo home. The installed file itself must be a regular non-symlink file.
+    # Cargo home. Source receipts additionally require a regular non-symlink file.
     return os.path.join(os.path.realpath(os.path.join(root, "bin")), tool)
 
 def digest(path, installed=True):
@@ -6279,6 +6422,8 @@ try:
             print(path)
     elif mode == "destination":
         print(destination())
+    elif mode == "registry-destination":
+        print(destination(registry=True))
     elif mode == "probe":
         # A short outer timeout bounds this process and its foreground child.
         # File capture prevents a detached child inheriting stdout from keeping
@@ -6289,7 +6434,7 @@ try:
             output.seek(0)
             version = output.read(65536)
         if result.returncode != 0 or not version.strip():
-            raise ValueError("source version probe failed or returned no version")
+            raise ValueError("Cargo binary version probe failed or returned no version")
     elif mode in ("digest", "check"):
         value = digest(args[0], installed=(mode == "check"))
         if mode == "digest":
@@ -6346,9 +6491,24 @@ finally:
 PY
 }
 
+# Resolve in the same account and environment that will run cargo install.
+# Do not let a healthy default or PATH copy authorize a configured-root no-op.
+update_cargo_registry_destination() {
+    local binary_name="${1:-}" cargo_bin="${2:-}" python_bin="" timeout_bin="" state_program=""
+    # Binary discovery must still work after Cargo itself has been removed.
+    # Only config includes need its version; actual installs require it above.
+    [[ -n "$cargo_bin" ]] || cargo_bin="$(update_rust_binary_path cargo 2>/dev/null || true)"
+    python_bin="$(update_system_binary_path python3)" || return 1
+    timeout_bin="$(update_system_binary_path timeout)" || return 1
+    state_program="$(update_cargo_state_program)" || return 1
+    update_run_rust_in_target_context "$timeout_bin" --kill-after=5s 20 \
+        "$python_bin" -I -c "$state_program" registry-destination "$binary_name" "$cargo_bin"
+}
+
 # Native Cargo already skips an installed registry release with matching build
 # options. --force defeats that check and recompiles it on every nightly (#531).
-# Retain --locked and explicit repairs; retain build artifacts across retries.
+# Retain --locked and repairs; only force an unchanged release when requested
+# or its installed executable fails verification. Keep artifacts across retries.
 # shellcheck disable=SC2317,SC2329  # invoked indirectly via run_cmd()
 update_run_cargo_registry_install() {
     local crate="${1:-}" binary_name="${2:-}" cargo_bin="${3:-}"
@@ -6368,11 +6528,30 @@ update_run_cargo_registry_install() {
     state_program="$(update_cargo_state_program)" || return 1
     update_run_rust_in_target_context "$bash_bin" --noprofile --norc -c '
         set -euo pipefail
-        target_dir="$("$4" --kill-after=5s 20 "$3" -I -c "$5" target "$1")"
-        install_args=(install "$1" --locked --target-dir "$target_dir")
-        if [[ "$6" == true ]]; then install_args+=(--force); fi
-        exec "$2" "${install_args[@]}"
-    ' _ "$crate" "$cargo_bin" "$python_bin" "$timeout_bin" "$state_program" "${FORCE_MODE:-false}"
+        crate="$1" cargo_bin="$2" python_bin="$3" timeout_bin="$4"
+        state_program="$5" force_mode="$6" binary_name="$7" smoke_timeout="$8"
+        cargo_state() {
+            local deadline=20
+            if [[ "$1" == probe ]]; then deadline="$smoke_timeout"; fi
+            "$timeout_bin" --kill-after=5s "$deadline" "$python_bin" -I -c "$state_program" "$@"
+        }
+        installed="$(cargo_state registry-destination "$binary_name" "$cargo_bin")"
+        if [[ "$force_mode" != true && ( -e "$installed" || -L "$installed" ) ]] \
+            && ! cargo_state probe "$binary_name" "$installed"; then
+            force_mode=true
+            printf "Repairing %s: installed executable failed its version check\n" "$binary_name" >&2
+        fi
+        target_dir="$(cargo_state target "$crate")"
+        install_args=(install "$crate" --locked --target-dir "$target_dir")
+        if [[ "$force_mode" == true ]]; then install_args+=(--force); fi
+        "$cargo_bin" "${install_args[@]}"
+        if [[ "$(cargo_state registry-destination "$binary_name" "$cargo_bin")" != "$installed" ]]; then
+            printf "Cargo installation destination changed during update; refusing to report success\n" >&2
+            exit 1
+        fi
+        cargo_state probe "$binary_name" "$installed"
+    ' _ "$crate" "$cargo_bin" "$python_bin" "$timeout_bin" "$state_program" "${FORCE_MODE:-false}" \
+        "$binary_name" "${UPDATE_SMOKE_TIMEOUT:-20}"
 }
 
 # shellcheck disable=SC2317,SC2329  # invoked indirectly via run_cmd()
@@ -11304,7 +11483,7 @@ update_rust() {
 update_check_cargo_binary_shadow() {
     local name="$1" cargo_bin="$2" installed="" effective="" target_home=""
     local installed_version="" effective_version=""
-    installed="${cargo_bin%/*}/$name"
+    installed="$(update_cargo_registry_destination "$name" "$cargo_bin")" || return 0
     [[ -x "$installed" && ! -d "$installed" ]] || return 0
     # Only the default Cargo home is part of update_binary_path's search order;
     # a binary outside a custom CARGO_HOME may have a different search order.
@@ -11312,9 +11491,9 @@ update_check_cargo_binary_shadow() {
     [[ -n "$target_home" && "${installed%/*}" == "${target_home%/}/.cargo/bin" ]] || return 0
     effective="$(update_binary_path "$name" 2>/dev/null)" || return 0
     [[ "$effective" != "$installed" ]] || return 0
-    installed_version="$(update_run_in_target_context "" "$installed" --version 2>/dev/null | awk 'NR == 1 { print; exit }')" \
+    installed_version="$(update_run_smoke_probe "$installed" --version 2>/dev/null | awk 'NR == 1 { print; exit }')" \
         || installed_version=""
-    effective_version="$(update_run_in_target_context "" "$effective" --version 2>/dev/null | awk 'NR == 1 { print; exit }')" \
+    effective_version="$(update_run_smoke_probe "$effective" --version 2>/dev/null | awk 'NR == 1 { print; exit }')" \
         || effective_version=""
     [[ -n "$installed_version" && "$installed_version" != "$effective_version" ]] || return 0
     log_item "fail" "$name: an older copy shadows the update" \
@@ -11364,14 +11543,19 @@ update_cargo_tools() {
 
         update_skip_held_tool "$tool" "$tool" && continue
 
-        if ! update_binary_exists "$binary_name"; then
+        local registry_binary=""
+        if ! registry_binary="$(update_cargo_registry_destination "$binary_name" "$cargo_bin")"; then
+            log_item "fail" "$tool" "cannot resolve the configured Cargo installation destination"
+            continue
+        fi
+        if [[ ! -e "$registry_binary" && ! -L "$registry_binary" ]] && ! update_binary_exists "$binary_name"; then
             [[ "$FORCE_MODE" == "true" && "$tool" == ast-grep ]] || continue
         fi
 
         capture_version_before "$binary_name"
         
         # Cargo checks for newer registry releases itself. Recompilation of an
-        # unchanged release is reserved for an explicitly requested repair.
+        # unchanged release is reserved for a requested or unhealthy-install repair.
         run_cmd "Update $tool" update_run_cargo_registry_install "$tool" "$binary_name" "$cargo_bin"
 
         if capture_version_after "$binary_name"; then

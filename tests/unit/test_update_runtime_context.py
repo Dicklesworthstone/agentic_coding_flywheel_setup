@@ -1673,8 +1673,11 @@ update_atuin
         self.assertEqual([e[-1] for e in self.events() if e[0] == "cargo"],
                          [f"install {name} --locked --target-dir {self.home}/.cache/acfs/cargo-targets/{name}"
                           for name in ("ast-grep", "lsd", "du-dust", "tealdeer")])
+        # Version display surrounds the required health checks before and
+        # after each Cargo install; every probe must retain the target store.
         self.assertEqual([e[0] for e in self.events() if e[0] != "cargo"],
-                         [name for name in ("ast-grep", "lsd", "dust", "tldr") for _ in range(2)])
+                         [name for name in ("ast-grep", "lsd", "dust", "tldr") for _ in range(4)])
+        self.assertTrue(all(e[-1] == "--version" for e in self.events() if e[0] != "cargo"))
         for event in self.events():
             self.assertEqual(event[5], str(cargo_home), event)
 
@@ -2835,8 +2838,9 @@ printf 'HELD=%s:%s\n' "$HELD_COUNT" "${UPDATE_HELD_TOOLS[*]}"
         self.write_holds(["ast-grep", "du-dust"])
         self.write_tools(self.home / ".cargo/bin", "target-cargo")
         for tool in ("ast-grep", "lsd", "dust", "tldr"):
-            self.write_native_tool(tool)
+            self.write_native_tool(tool, directory=self.home / ".cargo/bin")
         output = self.run_update(command="update_cargo_tools")
+        self.assert_target_events(self.events())
         self.assertEqual([event[-1] for event in self.events() if event[0] == "cargo"],
                          [f"install {name} --locked --target-dir {self.home}/.cache/acfs/cargo-targets/{name}"
                           for name in ("lsd", "tealdeer")])

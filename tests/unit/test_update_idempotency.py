@@ -3228,14 +3228,24 @@ elif command == "git":
         print(json.loads((Path.cwd() / "fixture-source.json").read_text())["revision"])
     else:
         raise RuntimeError("unexpected Git operation: " + repr(args))
+elif command == "cargo" and args == ["--version"]:
+    version = root / "cargo-version"
+    print(version.read_text().strip() if version.exists() else "cargo 1.100.0 (fixture)")
 elif command == "cargo" and args and args[0] == "install":
     crate = args[1]
     name = {"du-dust": "dust", "tealdeer": "tldr"}.get(crate, crate)
-    install = safe(os.environ.get("CARGO_INSTALL_ROOT") or os.environ.get("CARGO_HOME")
+    # The test supplies Cargo's expected destination independently of the
+    # updater's config parser, so a parser bug cannot validate itself.
+    configured = root / "registry-config-root"
+    install = safe(os.environ.get("CARGO_INSTALL_ROOT")
+                   or (configured.read_text().strip() if configured.exists() else None)
+                   or os.environ.get("CARGO_HOME")
                    or str(Path(os.environ["HOME"]) / ".cargo"))
     target = safe(args[args.index("--target-dir") + 1] if "--target-dir" in args
                   else os.environ.get("CARGO_TARGET_DIR") or str(Path.cwd() / "target"))
     event("install", crate=crate, install=str(install), target=str(target))
+    if (root / "fail-registry-install").exists():
+        sys.exit(23)
     metadata = install / "fixture-installed.json"
     versions = json.loads(metadata.read_text()) if metadata.exists() else {}
     latest = (root / "registry-version").read_text().strip()
@@ -3246,7 +3256,11 @@ elif command == "cargo" and args and args[0] == "install":
         event("compile", crate=crate, install=str(install), target=str(target), token=token)
         target.mkdir(parents=True, exist_ok=True)
         (target / "fixture-artifact").write_text(latest)
-        payload(install / "bin" / name, name, latest, token)
+        payload(install / "bin" / name, name, latest, token,
+                status=19 if (root / "bad-registry-candidate").exists() else 0)
+        if (root / "missing-registry-candidate").exists():
+            binary = install / "bin" / name
+            binary.rename(binary.with_name(binary.name + ".retained-" + token))
         versions[crate] = latest
         metadata.write_text(json.dumps(versions))
 elif command == "cargo" and args and args[0] == "build":
@@ -3398,6 +3412,233 @@ rm() { :; }
         self.assertIn("--force", self.events("install")[0]["args"])
         self.assert_success(self.shell("update_cargo_tools"))
         self.assertEqual(len(self.events("compile")), 1)
+
+    def test_registry_repairs_broken_native_noop_without_forcing_healthy_updates(self):
+        (self.base / "unhealthy-seed-registry").write_text("tracked executable no longer works\n")
+        self.assert_success(self.shell("update_cargo_tools"))
+        self.assertEqual(len(self.events("compile")), 1)
+        self.assertIn("--force", self.events("install")[0]["args"])
+        self.assert_success(self.shell("update_cargo_tools"))
+        self.assertEqual(len(self.events("compile")), 1)
+        self.assertNotIn("--force", self.events("install")[-1]["args"])
+
+    def test_registry_empty_version_does_not_authorize_a_healthy_noop(self):
+        self.write_executable(self.bin / "ast-grep", "#!/bin/sh\nexit 0\n")
+        self.assert_success(self.shell("update_cargo_tools"))
+        self.assertEqual(len(self.events("compile")), 1)
+        self.assertIn("--force", self.events("install")[0]["args"])
+
+    def test_registry_post_install_probe_reports_broken_new_release(self):
+        (self.base / "registry-version").write_text("1.1.0\n")
+        (self.base / "bad-registry-candidate").write_text("installer succeeds but executable fails\n")
+        result = self.shell("update_cargo_tools")
+        self.assertIn("COUNTS=0,0,1", result.stdout)
+        self.assertEqual(len(self.events("compile")), 1)
+        self.assertIn("Failed: Update ast-grep", (self.base / "update.log").read_text())
+
+    def test_registry_post_install_probe_rejects_missing_executable(self):
+        (self.base / "registry-version").write_text("1.1.0\n")
+        (self.base / "missing-registry-candidate").write_text("installer leaves no executable\n")
+        result = self.shell("update_cargo_tools")
+        self.assertIn("COUNTS=0,0,1", result.stdout)
+        self.assertEqual(len(self.events("install")), 1)
+        self.assertFalse((self.bin / "ast-grep").exists())
+
+    def test_registry_post_install_probe_has_its_own_short_deadline(self):
+        (self.base / "registry-version").write_text("1.1.0\n")
+        (self.base / "hang-registry-1").write_text("version command hangs\n")
+        start = time.monotonic()
+        result = self.shell("update_cargo_tools")
+        self.assertLess(time.monotonic() - start, 8)
+        self.assertIn("COUNTS=0,0,1", result.stdout)
+        self.assertEqual(len(self.events("install")), 1)
+        self.assertIn("exit code: 124", (self.base / "update.log").read_text())
+
+    def test_registry_failed_native_install_is_not_retried_or_reported_as_healthy(self):
+        previous = (self.bin / "ast-grep").read_bytes()
+        (self.base / "fail-registry-install").write_text("Cargo failed\n")
+        result = self.shell("update_cargo_tools")
+        self.assertIn("COUNTS=0,0,1", result.stdout)
+        self.assertEqual(len(self.events("install")), 1)
+        self.assertEqual(self.events("compile"), [])
+        self.assertEqual((self.bin / "ast-grep").read_bytes(), previous)
+
+    def test_registry_binary_discovery_does_not_require_cargo(self):
+        (self.bin / "cargo").rename(self.bin / "cargo.retained")
+        result = self.shell('update_binary_exists ast-grep || exit 1\n'
+                            'printf "RESOLVED=%s\\n" "$(update_rust_binary_path ast-grep)"')
+        self.assertIn("RESOLVED=" + str(self.bin / "ast-grep"), result.stdout)
+        self.assertEqual(self.events("install"), [])
+
+    def test_registry_shadow_check_has_its_own_short_deadline(self):
+        shadow = self.home / ".local/bin/ast-grep"
+        self.write_executable(shadow, "#!/usr/bin/python3\nimport time\ntime.sleep(15)\n")
+        start = time.monotonic()
+        result = self.shell("update_cargo_tools")
+        self.assertLess(time.monotonic() - start, 8)
+        self.assertIn("COUNTS=1,0,1", result.stdout)
+        self.assertEqual(self.events("compile"), [])
+        self.assertIn("shadows the update", (self.base / "update.log").read_text())
+
+    def registry_config_install(self, install, *, token="configured-registry"):
+        self.seed_binary(install / "bin/ast-grep", "1.0.0", token)
+        (install / "fixture-installed.json").write_text(json.dumps({"ast-grep": "1.0.0"}))
+        (self.base / "registry-config-root").write_text(str(install) + "\n")
+        (self.base / ("unhealthy-" + token)).write_text("configured executable is broken\n")
+
+    def test_registry_checks_configured_root_instead_of_healthy_default_copy(self):
+        configured = self.home / "configured registry tools"
+        self.registry_config_install(configured)
+        (self.cargo_home / "config.toml").write_text('[install]\nroot = "configured registry tools"\n')
+        previous = (self.bin / "ast-grep").read_bytes()
+        self.assert_success(self.shell("update_cargo_tools"))
+        self.assertEqual(len(self.events("compile")), 1)
+        self.assertEqual(Path(self.events("install")[0]["install"]), configured)
+        self.assertIn("--force", self.events("install")[0]["args"])
+        self.assertEqual((self.bin / "ast-grep").read_bytes(), previous)
+
+    def test_registry_repairs_configured_unexecutable_without_default_copy(self):
+        configured = self.home / "configured registry tools"
+        self.registry_config_install(configured)
+        (self.cargo_home / "config.toml").write_text('[install]\nroot = "configured registry tools"\n')
+        (self.bin / "ast-grep").rename(self.bin / "ast-grep.retained-default")
+        (configured / "bin/ast-grep").chmod(0o644)
+        self.assert_success(self.shell("update_cargo_tools"))
+        self.assertEqual(len(self.events("compile")), 1)
+        self.assertIn("--force", self.events("install")[0]["args"])
+        self.assertEqual(stat.S_IMODE((configured / "bin/ast-grep").stat().st_mode), 0o755)
+
+    def test_registry_legacy_config_and_environment_install_root_precedence(self):
+        configured = self.home / "legacy registry tools"
+        self.registry_config_install(configured)
+        (self.cargo_home / "config").write_text('[install]\nroot = "legacy registry tools"\n')
+        (self.cargo_home / "config.toml").write_text('[install]\nroot = "ignored registry tools"\n')
+        self.assert_success(self.shell("update_cargo_tools"))
+        self.assertEqual(len(self.events("compile")), 1)
+        self.assertIn("--force", self.events("install")[-1]["args"])
+        override = self.work / "environment registry tools"
+        self.registry_config_install(override, token="environment-registry")
+        self.assert_success(self.shell("update_cargo_tools", CARGO_INSTALL_ROOT="environment registry tools"))
+        self.assertEqual(len(self.events("compile")), 2)
+        self.assertEqual(Path(self.events("install")[-1]["install"]), override)
+        self.assertIn("--force", self.events("install")[-1]["args"])
+
+    def test_registry_broken_legacy_config_symlink_uses_toml_config(self):
+        (self.cargo_home / "config").symlink_to(self.cargo_home / "missing-legacy-config")
+        (self.cargo_home / "config.toml").write_text('[install]\nroot = "./configured registry tools"\n')
+        configured = self.home / "configured registry tools"
+        self.registry_config_install(configured)
+        self.assert_success(self.shell("update_cargo_tools"))
+        self.assertEqual(len(self.events("compile")), 1)
+        self.assertEqual(Path(self.events("install")[0]["install"]), configured)
+
+    def test_registry_relative_cargo_home_reads_its_own_install_root(self):
+        custom = self.work / "custom cargo"
+        self.write_executable(custom / "bin/cargo", self.program)
+        configured = self.work / "custom registry tools"
+        self.registry_config_install(configured)
+        (custom / "config.toml").write_text('[install]\nroot = "./custom registry tools"\n')
+        self.assert_success(self.shell("update_cargo_tools", CARGO_HOME="custom cargo"))
+        self.assertEqual(len(self.events("compile")), 1)
+        operation = self.events("install")[0]
+        self.assertEqual(Path(operation["cargo_home"]), custom)
+        self.assertEqual(Path(operation["install"]), configured)
+        self.assertIn("--force", operation["args"])
+
+    def test_registry_cargo_home_ancestor_configs_override_global_without_hiding_parse_errors(self):
+        custom = self.work / "custom cargo"
+        self.write_executable(custom / "bin/cargo", self.program)
+        (custom / "config.toml").write_text('[install]\nroot = "./global registry tools"\n')
+        parent_config = self.work / ".cargo/config.toml"
+        parent_config.parent.mkdir()
+        parent_root = self.home / "parent registry tools"
+        parent_config.write_text('[install]\nroot = ' + json.dumps(str(parent_root)) + '\n')
+        self.registry_config_install(parent_root)
+        self.assert_success(self.shell("update_cargo_tools", CARGO_HOME="custom cargo"))
+        self.assertEqual(Path(self.events("install")[-1]["install"]), parent_root)
+        self.assertIn("--force", self.events("install")[-1]["args"])
+
+        nested_config = custom / ".cargo/config.toml"
+        nested_config.parent.mkdir()
+        nested_root = self.home / "nested registry tools"
+        nested_config.write_text('[install]\nroot = ' + json.dumps(str(nested_root)) + '\n')
+        self.registry_config_install(nested_root, token="nested-registry")
+        self.assert_success(self.shell("update_cargo_tools", CARGO_HOME="custom cargo"))
+        self.assertEqual(Path(self.events("install")[-1]["install"]), nested_root)
+        self.assertEqual(len(self.events("compile")), 2)
+
+        (custom / "config.toml").write_text('[install]\nroot = 7\n')
+        self.assert_success(self.shell("update_cargo_tools", CARGO_HOME="custom cargo"))
+        self.assertEqual(len(self.events("compile")), 2)
+        self.assertNotIn("--force", self.events("install")[-1]["args"])
+        (custom / "config.toml").write_text('[install]\nroot = "one"\nroot = "two"\n')
+        result = self.shell("update_cargo_tools", CARGO_HOME="custom cargo")
+        self.assertIn("COUNTS=0,0,1", result.stdout)
+        self.assertEqual(len(self.events("install")), 3)
+
+    def test_registry_install_root_includes_keep_value_origin_and_override_order(self):
+        (self.base / "cargo-version").write_text("cargo 1.94.0 (fixture)\n")
+        nested = self.cargo_home / "includes"
+        nested.mkdir()
+        (nested / "first.toml").write_text('[install]\nroot = "./first tools"\n')
+        (nested / "second.toml").write_text('[install]\nroot = "./second tools"\n')
+        config = self.cargo_home / "config.toml"
+        config.write_text('include = ["includes/first.toml", "includes/second.toml", '
+                          '{ path = "missing.toml", optional = true }]\n')
+        configured = self.cargo_home / "second tools"
+        self.registry_config_install(configured)
+        self.assert_success(self.shell("update_cargo_tools"))
+        self.assertEqual(len(self.events("compile")), 1)
+        self.assertEqual(Path(self.events("install")[-1]["install"]), configured)
+        self.assertIn("--force", self.events("install")[-1]["args"])
+        with config.open("a") as stream:
+            stream.write('[install]\nroot = "top level tools"\n')
+        override = self.home / "top level tools"
+        self.registry_config_install(override, token="top-level-registry")
+        self.assert_success(self.shell("update_cargo_tools"))
+        self.assertEqual(len(self.events("compile")), 2)
+        self.assertEqual(Path(self.events("install")[-1]["install"]), override)
+
+    def test_registry_bare_included_install_root_is_relative_to_target_working_directory(self):
+        nested = self.cargo_home / "includes"
+        nested.mkdir()
+        (nested / "root.toml").write_text('[install]\nroot = "bare registry tools"\n')
+        (self.cargo_home / "config.toml").write_text('include = ["includes/root.toml"]\n')
+        configured = self.home / "bare registry tools"
+        self.registry_config_install(configured)
+        self.assert_success(self.shell("update_cargo_tools"))
+        self.assertEqual(len(self.events("compile")), 1)
+        self.assertEqual(Path(self.events("install")[0]["install"]), configured)
+        self.assertIn("--force", self.events("install")[0]["args"])
+
+    def test_registry_optional_parent_cannot_hide_missing_required_descendant(self):
+        (self.cargo_home / "config.toml").write_text(
+            'include = [{ path = "optional.toml", optional = true }]\n')
+        (self.cargo_home / "optional.toml").write_text('include = ["missing-required.toml"]\n')
+        result = self.shell("update_cargo_tools")
+        self.assertIn("COUNTS=0,0,1", result.stdout)
+        self.assertEqual(self.events("install"), [])
+
+    def test_registry_invalid_or_cyclic_config_never_runs_cargo(self):
+        configs = ('[install]\nroot = 7\n', '[install]\nroot = "one"\nroot = "two"\n',
+                   'include = ["missing-required.toml"]\n', 'include = ["config.toml"]\n')
+        for contents in configs:
+            with self.subTest(config=contents):
+                (self.cargo_home / "config.toml").write_text(contents)
+                result = self.shell("update_cargo_tools")
+                self.assertIn("COUNTS=0,0,1", result.stdout)
+                self.assertEqual(self.events("install"), [])
+
+    def test_registry_include_on_older_cargo_cannot_authorize_wrong_destination(self):
+        (self.cargo_home / "config.toml").write_text('include = ["included.toml"]\n')
+        (self.cargo_home / "included.toml").write_text('[install]\nroot = "ignored by old Cargo"\n')
+        for version in ("cargo 1.92.0 (fixture)", "cargo 1.93.0 (fixture)",
+                        "cargo 1.94.0-nightly (fixture)", "unknown-cargo-version"):
+            with self.subTest(version=version):
+                (self.base / "cargo-version").write_text(version + "\n")
+                result = self.shell("update_cargo_tools")
+                self.assertIn("COUNTS=0,0,1", result.stdout)
+                self.assertEqual(self.events("install"), [])
 
     def test_source_same_revision_skips_clone_and_build_after_verified_install(self):
         self.assert_success(self.source_update())
