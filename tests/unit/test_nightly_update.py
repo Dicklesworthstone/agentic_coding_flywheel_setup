@@ -15,6 +15,7 @@ import os
 import pwd
 from pathlib import Path
 import select
+import shutil
 import signal
 import stat
 import subprocess
@@ -165,6 +166,145 @@ exit "${FIXTURE_UPDATE_RC:-0}"
         self.run_wrapper(ACFS_STATE_FILE=str(custom))
         self.assertEqual((self.home / "checkpoint").read_text(), str(custom))
         self.assertEqual(self.read_state()["outcome"], "success")
+
+    def custom_runtime(self, *, external_checkpoint=True):
+        runtime = self.home / 'selected runtime %h $HOME "quoted"'
+        (runtime / "bin").mkdir(parents=True)
+        checkpoint = self.home / "accepted checkpoint.json" if external_checkpoint else runtime / "state.json"
+        document = {"target_user": pwd.getpwuid(os.getuid()).pw_name,
+                    "target_home": str(self.home), "mode": "safe", "bin_dir": str(runtime / "bin"),
+                    "module_selection": {"schema_version": 1,
+                                         "selected_modules": ["acfs.nightly", "acfs.update", "lang.bun"]}}
+        checkpoint.write_text(json.dumps(document))
+        checkpoint.chmod(0o600)
+        (self.acfs / "state.json").write_text(json.dumps({**document, "mode": "vibe",
+            "module_selection": {"schema_version": 1,
+                                 "selected_modules": ["acfs.nightly", "acfs.update", "lang.rust"]}}))
+        # Both competing entrypoints exist, so fallback is observable even on
+        # a clean machine. Read scope with the actual state parser in the chosen
+        # updater; package operations remain outside this fixture.
+        (runtime / "bin/acfs-update").write_text('''#!/usr/bin/env bash
+if [[ "${1:-}" == --help ]]; then echo --no-self-update; exit 0; fi
+source "$NIGHTLY_SELECTION_READER" --selection-only || exit 80
+state_load_module_selection "$ACFS_STATE_FILE" "$HOME" "$(id -un)" || exit 81
+printf '%s\\n' "$ACFS_HOME" "$ACFS_STATE_FILE" "$ACFS_STATE_INSTALL_MODE" "${ACFS_STATE_SELECTED_MODULES[*]}" > "$FIXTURE/selected-context"
+printf '%s\\n' "$*" >> "$FIXTURE/updates"
+''')
+        (runtime / "bin/acfs-update").chmod(0o755)
+        (self.bin / "acfs-update").write_text('''#!/usr/bin/env bash
+printf '%s\\n' "$*" >> "$FIXTURE/WRONG_RUNTIME"
+exit 91
+''')
+        (self.acfs / "scripts/lib").mkdir(parents=True)
+        (self.acfs / "scripts/lib/notify.sh").write_text('printf wrong > "$FIXTURE/WRONG_NOTIFICATION"\n')
+        self.env.update(ACFS_HOME=str(runtime), ACFS_STATE_FILE=str(checkpoint),
+                        NIGHTLY_SELECTION_READER=str(ROOT / "scripts/lib/state.sh"))
+        return runtime, checkpoint, document
+
+    def assert_custom_context(self, runtime, checkpoint):
+        self.assertEqual((self.home / "selected-context").read_text().splitlines(),
+                         [str(runtime), str(checkpoint), "safe", "acfs.nightly acfs.update lang.bun"])
+        self.assertFalse((self.home / "WRONG_RUNTIME").exists())
+        self.assertFalse((self.home / "WRONG_NOTIFICATION").exists())
+        self.assertFalse((self.acfs / "logs").exists())
+        self.assertTrue((runtime / "logs/updates").is_dir())
+        self.state = runtime / "nightly-update.state"
+        self.assertEqual(self.read_state()["outcome"], "success")
+
+    def test_custom_runtime_keeps_separate_checkpoint_and_health_out_of_default_installation(self):
+        runtime, checkpoint, _ = self.custom_runtime()
+        canonical_state = (self.acfs / "state.json").read_bytes()
+        canonical_health = b"1\tfailed\tupdate\t123\t0\t0\t-\t0\t1\t0\n"
+        self.state.write_bytes(canonical_health)
+        self.run_wrapper(ACFS_HOME=str(runtime) + "/")
+        self.assert_custom_context(runtime, checkpoint)
+        self.assertEqual((self.acfs / "state.json").read_bytes(), canonical_state)
+        self.assertEqual((self.acfs / "nightly-update.state").read_bytes(), canonical_health)
+        self.assertFalse((runtime / "state.json").exists())
+
+    def test_custom_runtime_defaults_to_its_own_checkpoint_before_canonical_scope(self):
+        runtime, checkpoint, _ = self.custom_runtime(external_checkpoint=False)
+        self.run_wrapper(ACFS_STATE_FILE="")
+        self.assert_custom_context(runtime, checkpoint)
+
+    def test_installed_wrapper_and_symlink_find_their_custom_runtime_without_exports(self):
+        runtime, checkpoint, _ = self.custom_runtime(external_checkpoint=False)
+        for relative in ("scripts/lib/state.sh", "scripts/generated/manifest_index.sh"):
+            destination = runtime / relative
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(ROOT / relative, destination)
+        deployed = runtime / "scripts/nightly-update.sh"
+        shutil.copyfile(WRAPPER, deployed)
+        linked = self.home / "nightly-command"
+        linked.symlink_to(deployed)
+        for command in (deployed, linked):
+            with self.subTest(command=command):
+                result = subprocess.run(["bash", str(command)], env={**self.env, "ACFS_HOME": "",
+                    "ACFS_STATE_FILE": "", "TARGET_HOME": ""}, capture_output=True, text=True, timeout=10)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assert_custom_context(runtime, checkpoint)
+
+    def test_custom_runtime_without_its_checkpoint_never_becomes_legacy(self):
+        runtime, checkpoint, _ = self.custom_runtime(external_checkpoint=False)
+        checkpoint.rename(runtime / "retained-checkpoint.json")
+        self.run_wrapper(rc=1, ACFS_STATE_FILE="")
+        self.assert_no_update()
+        self.assert_probes(0)
+        self.assertFalse((runtime / "logs").exists())
+        self.assertFalse((self.home / "WRONG_RUNTIME").exists())
+
+    def test_invalid_custom_runtime_paths_fail_before_any_health_or_update_mutation(self):
+        runtime, checkpoint, _ = self.custom_runtime()
+        linked = self.home / "linked-runtime"
+        linked.symlink_to(runtime, target_is_directory=True)
+        writable = self.home / "writable-runtime"
+        writable.mkdir(mode=0o777)
+        writable.chmod(0o777)
+        for path in ("relative-runtime", str(linked), str(writable),
+                     str(runtime / ".." / runtime.name), str(runtime) + "\nignored",
+                     str(runtime) + "\n", str(self.home)):
+            with self.subTest(path=path):
+                self.run_wrapper(rc=1, ACFS_HOME=path, ACFS_STATE_FILE=str(checkpoint))
+                self.assert_no_update()
+                self.assert_probes(0)
+                self.assertFalse((runtime / "logs").exists())
+                self.assertFalse((self.acfs / "logs").exists())
+
+    def test_custom_checkpoint_failure_never_uses_a_valid_competing_checkpoint(self):
+        runtime, checkpoint, document = self.custom_runtime()
+        for invalid in ("{", {**document, "schema_version": 999},
+                        json.dumps(document)[:-1] + ', "mode": "vibe"}',
+                        {**document, "target_user": "unrelated"},
+                        {**document, "target_home": str(self.home / "other")},
+                        {**document, "mode": "other"}, {**document, "module_selection": False}):
+            with self.subTest(invalid=invalid):
+                checkpoint.write_text(invalid if isinstance(invalid, str) else json.dumps(invalid))
+                self.run_wrapper(rc=1)
+                self.assert_no_update()
+                self.assert_probes(0)
+                self.assertFalse((runtime / "logs").exists())
+                self.assertFalse((self.home / "WRONG_RUNTIME").exists())
+
+    def test_missing_custom_updater_does_not_run_the_canonical_or_primary_command(self):
+        runtime, _, _ = self.custom_runtime()
+        (runtime / "bin/acfs-update").rename(runtime / "bin/retained-updater")
+        result = self.run_wrapper(rc=1)
+        self.assertIn("acfs-update not found", result)
+        self.assert_no_update()
+        self.assertFalse((self.home / "WRONG_RUNTIME").exists())
+
+    def test_custom_runtime_lock_is_the_same_directory_as_its_health_record(self):
+        runtime, _, _ = self.custom_runtime()
+        descriptor = os.open(runtime, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            self.assertIn("already running", self.run_wrapper())
+        finally:
+            os.close(descriptor)
+        self.assert_no_update()
+        self.assert_probes(0)
+        self.assertFalse((runtime / "nightly-update.state").exists())
+        self.assertFalse(self.state.exists())
 
     def test_low_space_cleanup_uses_saved_runtime_selection(self):
         self.metrics(disk=("3145728",))
@@ -542,8 +682,11 @@ class DirectUpdateRecordTests(unittest.TestCase):
         self.acfs = self.home / ".acfs"
         self.acfs.mkdir()
         self.state = self.acfs / "nightly-update.state"
+        # Bind the same-account installation, not just the caller's HOME.
+        # Keep real admission/resolution so finalization and logging use the
+        # fixture instead of the account's unrelated passwd-home runtime.
         self.env = {"PATH": os.environ["PATH"], "HOME": str(self.home), "LC_ALL": "C",
-                    "TZ": "UTC", "NO_COLOR": "1"}
+                    "TZ": "UTC", "NO_COLOR": "1", "TARGET_HOME": str(self.home)}
 
     def write(self, *fields):
         self.state.write_text("\t".join(map(str, ("1",) + fields)) + "\n")
@@ -715,6 +858,45 @@ update_go() {
         state = self.read_state()
         self.assertEqual((state["outcome"], state["reason"]), ("failed", "update"))
         self.assertEqual(state["last_success"], success["last_success"])
+
+    def test_update_main_records_only_the_accepted_custom_runtime(self):
+        canonical_before = self.write_interrupted()
+        custom = self.home / "selected runtime"
+        custom.mkdir(mode=0o700)
+        custom_record = custom / "nightly-update.state"
+        custom_record.write_bytes(canonical_before)
+        checkpoint = self.home / "selected checkpoint.json"
+        checkpoint.write_text(json.dumps({
+            "schema_version": 3, "mode": "safe",
+            "target_user": pwd.getpwuid(os.geteuid()).pw_name, "target_home": str(self.home),
+            "module_selection": {"schema_version": 1,
+                                 "selected_modules": ["acfs.update", "acfs.nightly"]},
+        }))
+        checkpoint.chmod(0o600)
+        checkpoint_before = checkpoint.read_bytes()
+        caller = self.home / "caller home"
+        (caller / ".acfs").mkdir(parents=True)
+        caller_record = caller / ".acfs/nightly-update.state"
+        caller_record.write_bytes(canonical_before)
+
+        for failures, rc, outcome in ((1, 2, "failed"), (0, 0, "success")):
+            with self.subTest(outcome=outcome):
+                result = self.run_update_main("--yes", "--quiet", "--no-self-update",
+                                              failures=failures, extra_env={
+                    "HOME": str(caller), "ACFS_HOME": str(custom), "ACFS_STATE_FILE": str(checkpoint),
+                })
+                self.assertEqual(result.returncode, rc, result.stdout + result.stderr)
+                state = dict(zip(FIELDS, custom_record.read_text().strip().split("\t")))
+                self.assertEqual(state["outcome"], outcome)
+                self.assertEqual(state["skipped_nights"], "1" if failures else "0")
+                self.assertEqual(self.state.read_bytes(), canonical_before)
+                self.assertEqual(caller_record.read_bytes(), canonical_before)
+                self.assertEqual(checkpoint.read_bytes(), checkpoint_before)
+                self.assertFalse((self.acfs / "logs").exists())
+                self.assertFalse((caller / ".acfs/logs").exists())
+        logs = "".join(log.read_text() for log in (custom / "logs/updates").glob("*.log"))
+        self.assertIn("Recorded this update (exit 2) in the nightly execution record", logs)
+        self.assertIn("Recorded this update (exit 0) in the nightly execution record", logs)
 
     def test_update_main_records_only_full_noninteractive_runs(self):
         original = self.write_interrupted()

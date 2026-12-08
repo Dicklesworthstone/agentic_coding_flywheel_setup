@@ -421,7 +421,8 @@ resolve_current_home() {
     local passwd_home=""
 
     home_candidate="$(sanitize_abs_nonroot_path "${HOME:-}" 2>/dev/null || true)"
-    if declare -F nightly_home_has_update_entrypoint >/dev/null 2>&1 && nightly_home_has_update_entrypoint "$home_candidate"; then
+    if declare -F nightly_home_has_update_entrypoint >/dev/null 2>&1 &&
+        nightly_home_has_update_entrypoint "$home_candidate" "${ACFS_HOME:-$home_candidate/.acfs}"; then
         printf '%s\n' "$home_candidate"
         return 0
     fi
@@ -449,15 +450,44 @@ resolve_current_home() {
 
 nightly_home_has_update_entrypoint() {
     local candidate_home="${1:-}"
+    local candidate_root="${2:-${1%/}/.acfs}"
 
     candidate_home="$(sanitize_abs_nonroot_path "$candidate_home" 2>/dev/null || true)"
     [[ -n "$candidate_home" ]] || return 1
 
-    [[ -x "$candidate_home/.acfs/bin/acfs-update" || -x "$candidate_home/.local/bin/acfs-update" || -f "$candidate_home/.acfs/scripts/lib/update.sh" ]]
+    [[ -x "$candidate_root/bin/acfs-update" || -f "$candidate_root/scripts/lib/update.sh" ||
+       ( "$candidate_root" == "$candidate_home/.acfs" && -x "$candidate_home/.local/bin/acfs-update" ) ]]
 }
 
 # Resolve home directory (systemd %h may not set HOME reliably)
 requested_checkpoint="${ACFS_STATE_FILE:-}"
+requested_acfs_home="${ACFS_HOME:-}"
+original_home="${HOME:-}"
+# A deployed wrapper is also a usable entrypoint without exported variables.
+# Resolve its link before deriving the runtime; the checkout's lib path is not
+# an installed root and continues to use ordinary account discovery.
+wrapper_source="${BASH_SOURCE[0]}"
+readlink_bin="$(system_binary_path readlink 2>/dev/null || true)"
+if [[ -n "$readlink_bin" ]]; then
+    wrapper_source="$("$readlink_bin" -f -- "$wrapper_source")" || exit 1
+fi
+if [[ -z "$requested_acfs_home" ]]; then
+    if [[ "$wrapper_source" == */scripts/nightly-update.sh ]]; then
+        requested_acfs_home="${wrapper_source%/scripts/nightly-update.sh}"
+    fi
+fi
+if [[ -n "$requested_acfs_home" ]]; then
+    # Check the original bytes: command substitution below removes trailing
+    # newlines, which must not turn an invalid explicit choice into a valid one.
+    if [[ "$requested_acfs_home" == *[[:cntrl:]]* ]]; then
+        printf '%s\n' 'ACFS_HOME must not contain control characters.' >&2
+        exit 1
+    fi
+    ACFS_HOME="$(sanitize_abs_nonroot_path "$requested_acfs_home")" || {
+        printf '%s\n' 'ACFS_HOME must name an absolute runtime directory.' >&2
+        exit 1
+    }
+fi
 explicit_system_state_file="${ACFS_SYSTEM_STATE_FILE:-}"
 HOME="$(resolve_current_home)" || {
     echo "ERROR: Unable to resolve a valid HOME for nightly update" >&2
@@ -472,9 +502,14 @@ explicit_system_state_file="$(sanitize_abs_nonroot_path "$explicit_system_state_
 ACFS_BIN_DIR="$(sanitize_abs_nonroot_path "${ACFS_BIN_DIR:-}" 2>/dev/null || true)"
 explicit_target_home="${TARGET_HOME:-}"
 if [[ -n "$explicit_target_home" ]]; then
-    if nightly_home_has_update_entrypoint "$explicit_target_home" || ! nightly_home_has_update_entrypoint "$HOME"; then
+    if nightly_home_has_update_entrypoint "$explicit_target_home" "${ACFS_HOME:-$explicit_target_home/.acfs}" ||
+        ! nightly_home_has_update_entrypoint "$HOME"; then
         HOME="$explicit_target_home"
-        ACFS_HOME="$explicit_target_home/.acfs"
+        # Discard a privileged caller's default, but retain a deliberately
+        # selected runtime. The service binds this path independently of HOME.
+        if [[ -z "$ACFS_HOME" || ( "$original_home" != "$HOME" && "$ACFS_HOME" == "$original_home/.acfs" ) ]]; then
+            ACFS_HOME="$explicit_target_home/.acfs"
+        fi
         export HOME ACFS_HOME
     fi
 fi
@@ -601,6 +636,80 @@ nightly_checkpoint_user() {
     printf '%s\n' "${matched:-$current_user}"
 }
 
+# Check filesystem authority before logs, cleanup, or runtime code can run.
+# Scope/identity still comes from the shared state reader below; this only
+# rejects links, writable/foreign paths, and unbounded checkpoint inputs.
+nightly_validate_runtime_paths() {
+    local root="$1" checkpoint="$2" home="$3" python_bin="" user=""
+    python_bin="$(system_binary_path python3)" || return 1
+    user="$(nightly_checkpoint_user "$home")" || return 1
+    "$python_bin" - "$root" "$checkpoint" "$home" "$user" <<'ACFS_NIGHTLY_PATHS_PY'
+import json
+import os
+import pwd
+import stat
+import sys
+
+root, checkpoint, home, user = sys.argv[1:]
+def unique_object(items):
+    value = {}
+    for key, item in items:
+        if key in value:
+            raise ValueError("duplicate checkpoint field: " + key)
+        value[key] = item
+    return value
+
+try:
+    account = pwd.getpwnam(user)
+    if account.pw_uid != os.geteuid() and (os.geteuid() != 0 or account.pw_dir != home):
+        raise ValueError("nightly target does not match the executing account")
+    owners = {0, os.geteuid(), account.pw_uid}
+    strict = root != home + "/.acfs"
+    if root == home or home.startswith(root + "/"):
+        raise ValueError("ACFS_HOME cannot contain the target home")
+    for path, kind, required in ((root, "directory", strict),
+                                 (checkpoint, "checkpoint", strict or checkpoint != home + "/.acfs/state.json")):
+        if (not path.startswith("/") or path.startswith("//") or path == "/" or
+                os.path.normpath(path) != path or any(ord(c) < 32 or ord(c) == 127 for c in path)):
+            raise ValueError("unsafe absolute nightly path: " + repr(path))
+        parts = path[1:].split("/")
+        parent = os.open("/", os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+        try:
+            for index, part in enumerate(parts):
+                leaf = index == len(parts) - 1
+                flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK
+                if not leaf or kind == "directory":
+                    flags |= os.O_DIRECTORY
+                try:
+                    child = os.open(part, flags, dir_fd=parent)
+                except FileNotFoundError:
+                    if required:
+                        raise
+                    break
+                os.close(parent)
+                parent = child
+                info = os.fstat(parent)
+                if info.st_uid not in owners or (info.st_mode & 0o022 and (leaf or not info.st_mode & stat.S_ISVTX)):
+                    raise ValueError("unsafe nightly path ownership or permissions: " + path)
+                if leaf and kind == "checkpoint" and (not stat.S_ISREG(info.st_mode) or info.st_size > 1024 * 1024):
+                    raise ValueError("nightly checkpoint must be a regular file of at most 1 MiB")
+                if leaf and kind == "checkpoint":
+                    with os.fdopen(os.dup(parent), "rb") as stream:
+                        data = stream.read(1024 * 1024 + 1)
+                    if len(data) > 1024 * 1024:
+                        raise ValueError("nightly checkpoint exceeds 1 MiB")
+                    state = json.loads(data, object_pairs_hook=unique_object)
+                    if not isinstance(state, dict) or ("schema_version" in state and
+                            (type(state["schema_version"]) is not int or state["schema_version"] not in (1, 2, 3))):
+                        raise ValueError("unsupported nightly installation checkpoint schema")
+        finally:
+            os.close(parent)
+except (OSError, KeyError, ValueError) as error:
+    print("Cannot validate nightly runtime: " + str(error), file=sys.stderr)
+    sys.exit(1)
+ACFS_NIGHTLY_PATHS_PY
+}
+
 # An explicit checkpoint is a constraint on the resolved target. Never use
 # its contents to choose a different HOME, and never substitute a default
 # checkpoint when the requested one cannot be read. Run the same read-only
@@ -610,13 +719,13 @@ nightly_read_checkpoint_scope() (
     local checkpoint="$1" home="$2" user="" lib_dir="" policy="${3:-bound}"
     local -a identity=()
     export PATH=/usr/sbin:/usr/bin:/sbin:/bin
-    if [[ "$checkpoint" == "$home/.acfs/state.json" ]]; then
+    if [[ "$checkpoint" == "$home/.acfs/state.json" && "${ACFS_HOME:-$home/.acfs}" == "$home/.acfs" ]]; then
         # Legacy wrappers also export this path for pre-checkpoint installs.
         [[ -e "$checkpoint" || -L "$checkpoint" ]] || { printf 'legacy\n'; return 0; }
         identity=(allow-legacy-identity)
     fi
     user="$(nightly_checkpoint_user "$home")" || return 1
-    lib_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)" || return 1
+    lib_dir="$(cd -- "$(dirname -- "${wrapper_source:-${BASH_SOURCE[0]}}")" && pwd -P)" || return 1
     [[ -f "$lib_dir/state.sh" ]] || lib_dir="$lib_dir/lib"
     if [[ ! -f "$lib_dir/state.sh" || -L "$lib_dir/state.sh" ]]; then
         printf '%s\n' 'Cannot validate nightly checkpoint without the ACFS state reader.' >&2
@@ -650,6 +759,16 @@ nightly_scope=legacy
 checkpoint_policy=bound
 state_candidates=()
 state_target_home=""
+# A custom root is an explicit installation choice. Its own (or explicitly
+# separate) checkpoint must validate; neither canonical nor system state may
+# silently turn it into a legacy full installation.
+if [[ -n "$ACFS_HOME" && "$ACFS_HOME" != "$HOME/.acfs" ]]; then
+    if [[ -z "$requested_checkpoint" ]]; then
+        ACFS_STATE_FILE="$ACFS_HOME/state.json"
+        requested_checkpoint="$ACFS_STATE_FILE"
+    fi
+    nightly_validate_runtime_paths "$ACFS_HOME" "$ACFS_STATE_FILE" "$HOME" || exit 1
+fi
 if [[ -n "$requested_checkpoint" ]]; then
     if [[ -z "$ACFS_STATE_FILE" || "$requested_checkpoint" == *[[:cntrl:]]* ]]; then
         printf '%s\n' 'ACFS_STATE_FILE must name an absolute checkpoint file.' >&2
@@ -724,10 +843,12 @@ if ! nightly_scope_includes acfs.nightly; then
     exit 0
 fi
 
-if [[ -z "${ACFS_HOME:-}" ]] && nightly_home_has_update_entrypoint "$HOME"; then
+if [[ -z "${ACFS_HOME:-}" ]]; then
     ACFS_HOME="$HOME/.acfs"
-    export ACFS_HOME
 fi
+ACFS_STATE_FILE="${ACFS_STATE_FILE:-$ACFS_HOME/state.json}"
+nightly_validate_runtime_paths "$ACFS_HOME" "$ACFS_STATE_FILE" "$HOME" || exit 1
+export ACFS_HOME ACFS_STATE_FILE
 
 ACFS_BIN_DIR="$(sanitize_abs_nonroot_path "${ACFS_BIN_DIR:-}" 2>/dev/null || true)"
 # Validate persisted or ambient bin_dir against the resolved runtime home.
@@ -740,10 +861,10 @@ PATH_PREFIX=""
 if [[ -n "${ACFS_BIN_DIR:-}" ]]; then
     PATH_PREFIX="${ACFS_BIN_DIR}:"
 fi
-export PATH="${PATH_PREFIX}${HOME}/.acfs/bin:${HOME}/.local/bin:${HOME}/.cargo/bin:${HOME}/.bun/bin:${HOME}/.atuin/bin:${HOME}/go/bin:${PATH:-/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin}"
+export PATH="${PATH_PREFIX}${ACFS_HOME}/bin:${HOME}/.local/bin:${HOME}/.cargo/bin:${HOME}/.bun/bin:${HOME}/.atuin/bin:${HOME}/go/bin:${PATH:-/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin}"
 
 TIMESTAMP="$(date '+%Y-%m-%d-%H%M%S')"
-LOG_DIR="$HOME/.acfs/logs/updates"
+LOG_DIR="$ACFS_HOME/logs/updates"
 LOG_FILE="$LOG_DIR/nightly-${TIMESTAMP}.log"
 
 mkdir -p "$LOG_DIR"
@@ -759,9 +880,11 @@ log "Host: $(hostname)"
 
 # ── Source notification library (best-effort, non-fatal) ─────
 _ACFS_NOTIFY_LIB=""
-for _candidate in \
-    "$HOME/.acfs/scripts/lib/notify.sh" \
-    "/data/projects/agentic_coding_flywheel_setup/scripts/lib/notify.sh"; do
+notify_candidates=("$ACFS_HOME/scripts/lib/notify.sh")
+if [[ "$ACFS_HOME" == "$HOME/.acfs" ]]; then
+    notify_candidates+=("/data/projects/agentic_coding_flywheel_setup/scripts/lib/notify.sh")
+fi
+for _candidate in "${notify_candidates[@]}"; do
     if [[ -f "$_candidate" ]]; then
         _ACFS_NOTIFY_LIB="$_candidate"
         break
@@ -784,8 +907,8 @@ if [[ ! "$NIGHTLY_MAX_RETRIES" =~ ^[0-2]$ ]] ||
     log "ERROR: retries must be 0..2 and retry delay must be 1..1800 seconds"
     exit 1
 fi
-NIGHTLY_STATE_FILE="$HOME/.acfs/nightly-update.state"
-if acfs_nightly_lock_acquire "$HOME/.acfs"; then
+NIGHTLY_STATE_FILE="$ACFS_HOME/nightly-update.state"
+if acfs_nightly_lock_acquire "$ACFS_HOME"; then
     :
 else
     NIGHTLY_LOCK_RC=$?
@@ -906,7 +1029,8 @@ if (( ACFS_NIGHTLY_ATTEMPT > 1 )); then
         ACFS_STATE_FILE="$HOME/.acfs/state.json"
         checkpoint_policy=bound
     fi
-    refreshed_scope="$(nightly_read_checkpoint_scope "${ACFS_STATE_FILE:-$HOME/.acfs/state.json}" "$HOME" "$checkpoint_policy")" || exit 1
+    nightly_validate_runtime_paths "$ACFS_HOME" "$ACFS_STATE_FILE" "$HOME" || exit 1
+    refreshed_scope="$(nightly_read_checkpoint_scope "$ACFS_STATE_FILE" "$HOME" "$checkpoint_policy")" || exit 1
     if [[ "$nightly_scope" != legacy && "$refreshed_scope" == legacy ]]; then
         log "ERROR: saved module selection disappeared during pre-flight; refusing a broader update."
         exit 1
@@ -976,18 +1100,18 @@ done < <(find "$LOG_DIR" -name "nightly-*.log" -mtime +30 -print0 2>/dev/null ||
 # ── Run acfs-update ───────────────────────────────────────
 ACFS_UPDATE=""
 update_candidates=(
-    "$HOME/.acfs/bin/acfs-update"
-    "$HOME/.local/bin/acfs-update"
+    "$ACFS_HOME/bin/acfs-update"
 )
-if [[ -n "${ACFS_BIN_DIR:-}" ]]     && [[ "$ACFS_BIN_DIR" != "$HOME/.acfs/bin" ]]     && [[ "$ACFS_BIN_DIR" != "$HOME/.local/bin" ]]; then
-    # Prefer the live target-home install over a persisted bin_dir because the
-    # state can lag behind home repairs or copied installs.
-    update_candidates+=("${ACFS_BIN_DIR}/acfs-update")
+if [[ "$ACFS_HOME" == "$HOME/.acfs" ]]; then
+    update_candidates+=("$HOME/.local/bin/acfs-update")
+    if [[ -n "${ACFS_BIN_DIR:-}" && "$ACFS_BIN_DIR" != "$ACFS_HOME/bin" && "$ACFS_BIN_DIR" != "$HOME/.local/bin" ]]; then
+        update_candidates+=("${ACFS_BIN_DIR}/acfs-update")
+    fi
 fi
-update_candidates+=(
-    "$HOME/.acfs/scripts/lib/update.sh"
-    "/data/projects/agentic_coding_flywheel_setup/scripts/acfs-update"
-)
+update_candidates+=("$ACFS_HOME/scripts/lib/update.sh")
+if [[ "$ACFS_HOME" == "$HOME/.acfs" ]]; then
+    update_candidates+=("/data/projects/agentic_coding_flywheel_setup/scripts/acfs-update")
+fi
 
 for candidate in "${update_candidates[@]}"; do
     if [[ -x "$candidate" ]]; then

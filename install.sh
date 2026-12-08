@@ -7169,10 +7169,11 @@ configure_acfs_nightly_timer() {
     output="$(run_as_target bash -c '
 set -euo pipefail
 
-acfs_home="${ACFS_HOME:-$HOME/.acfs}"
-service_src="$acfs_home/scripts/templates/acfs-nightly-update.service"
-timer_src="$acfs_home/scripts/templates/acfs-nightly-update.timer"
-wrapper="$acfs_home/scripts/nightly-update.sh"
+target_user="${1:-}"
+target_home="${2:-}"
+acfs_home="${3:-}"
+state_file="${4:-}"
+bin_dir="${5:-}"
 
 if ! command -v systemctl >/dev/null 2>&1; then
     printf "%s\n" "ACFS_NIGHTLY_SYSTEMD_UNAVAILABLE: systemctl not found"
@@ -7184,21 +7185,85 @@ if ! systemctl --user show-environment >/dev/null 2>&1; then
     exit 0
 fi
 
-for required_path in "$service_src" "$timer_src" "$wrapper"; do
-    if [[ ! -e "$required_path" ]]; then
-        printf "missing required nightly asset: %s\n" "$required_path" >&2
+# Bind the service to the accepted installation, not the environment retained
+# by a user manager that may have started before this install or repair.
+LC_ALL=C
+if [[ ! "$target_user" =~ ^[a-z_][a-z0-9._-]*$ ]] \
+    || [[ "${TARGET_USER:-}" != "$target_user" || "$HOME" != "$target_home" ]]; then
+    printf "%s\n" "invalid target identity for the nightly service" >&2
+    exit 1
+fi
+for name in target_home acfs_home state_file bin_dir; do
+    value="${!name}"
+    if [[ "$value" != /* || -z "${value//\//}" || "$value" =~ [[:cntrl:]] ]]; then
+        printf "invalid %s for the nightly service\n" "$name" >&2
         exit 1
     fi
 done
 
-mkdir -p "$HOME/.config/systemd/user"
-cp "$service_src" "$HOME/.config/systemd/user/acfs-nightly-update.service"
-cp "$timer_src" "$HOME/.config/systemd/user/acfs-nightly-update.timer"
+service_src="$acfs_home/scripts/templates/acfs-nightly-update.service"
+timer_src="$acfs_home/scripts/templates/acfs-nightly-update.timer"
+wrapper="$acfs_home/scripts/nightly-update.sh"
+for required_path in "$service_src" "$timer_src" "$wrapper"; do
+    if [[ ! -f "$required_path" || ! -r "$required_path" ]]; then
+        printf "missing required nightly asset: %s\n" "$required_path" >&2
+        exit 1
+    fi
+done
+if [[ -L "$state_file" || ! -f "$state_file" || ! -r "$state_file" ]]; then
+    printf "cannot read accepted nightly checkpoint: %s\n" "$state_file" >&2
+    exit 1
+fi
+
+# systemd.syntax quoting is not shell quoting: Environment expands percent
+# specifiers, but only ExecStart also expands dollars. Pass the wrapper as a
+# Bash argument so literal dollars are not part of the executable pathname.
+    systemd_quote() {
+        local value="$1"
+        value="${value//\\/\\\\}"
+        value="${value//\"/\\\"}"
+        value="${value//%/%%}"
+        if [[ "${2:-}" == exec ]]; then value="${value//\$/\$\$}"; fi
+        printf "\"%s\"" "$value"
+    }
+
+unit_dir="$target_home/.config/systemd/user"
+service_dest="$unit_dir/acfs-nightly-update.service"
+timer_dest="$unit_dir/acfs-nightly-update.timer"
+mkdir -p "$unit_dir"
+for unit_path in "$service_dest" "$timer_dest"; do
+    if [[ -L "$unit_path" || ( -e "$unit_path" && ! -f "$unit_path" ) ]]; then
+        printf "refusing unsafe nightly unit path: %s\n" "$unit_path" >&2
+        exit 1
+    fi
+done
+
+# Prepare complete replacements before touching the installed units. Keep
+# unrelated user drop-ins intact; they remain under the operators control.
+umask 077
+service_stage="$(mktemp "$unit_dir/.acfs-nightly-update.service.XXXXXX")"
+timer_stage="$(mktemp "$unit_dir/.acfs-nightly-update.timer.XXXXXX")"
+cp "$service_src" "$service_stage"
+cp "$timer_src" "$timer_stage"
+service_path="$bin_dir:$acfs_home/bin:$target_home/.local/bin:$target_home/.cargo/bin:$target_home/.bun/bin:$target_home/.atuin/bin:$target_home/go/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin"
+{
+    printf "\n[Service]\n# Accepted ACFS installation context.\n"
+    for assignment in "HOME=$target_home" "TARGET_USER=$target_user" \
+        "TARGET_HOME=$target_home" "ACFS_HOME=$acfs_home" \
+        "ACFS_STATE_FILE=$state_file" "ACFS_BIN_DIR=$bin_dir" "PATH=$service_path"; do
+        printf "Environment=%s\n" "$(systemd_quote "$assignment")"
+    done
+    printf "ExecStart=\nExecStart=/bin/bash -- %s\n" "$(systemd_quote "$wrapper" exec)"
+} >> "$service_stage"
+chmod 644 "$service_stage" "$timer_stage"
 chmod 755 "$wrapper"
+mv -f -- "$service_stage" "$service_dest"
+mv -f -- "$timer_stage" "$timer_dest"
 systemctl --user daemon-reload
 systemctl --user enable --now acfs-nightly-update.timer
 systemctl --user is-enabled acfs-nightly-update.timer >/dev/null
-' 2>&1)" || status=$?
+' -- "${TARGET_USER:-}" "${TARGET_HOME:-}" "${ACFS_HOME:-}" \
+        "${ACFS_STATE_FILE:-}" "${ACFS_BIN_DIR:-}" 2>&1)" || status=$?
 
     if [[ "$status" -ne 0 ]]; then
         log_error "Failed to enable ACFS nightly update timer"

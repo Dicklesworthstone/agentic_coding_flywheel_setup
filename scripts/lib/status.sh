@@ -274,6 +274,8 @@ _STATUS_EXPLICIT_TARGET_HOME_RAW="${TARGET_HOME:-}"
 _STATUS_EXPLICIT_TARGET_USER_RAW="${TARGET_USER:-}"
 _STATUS_EXPLICIT_TARGET_HOME="$(_status_existing_abs_home "${TARGET_HOME:-}" 2>/dev/null || true)"
 _STATUS_RESOLVED_ACFS_HOME=""
+_STATUS_EXPLICIT_STATE_FILE="${ACFS_STATE_FILE:-}"
+_STATUS_CONTEXT_ERROR=""
 
 _status_reset_options() {
     _STATUS_JSON=false
@@ -1078,6 +1080,13 @@ _status_resolve_acfs_home() {
 _status_resolve_state_file() {
     local candidate=""
 
+    # A public custom-runtime entrypoint has already bound this checkpoint.
+    # Keep an explicit choice even when absent; never borrow canonical state.
+    if [[ -n "$_STATUS_EXPLICIT_STATE_FILE" ]]; then
+        printf '%s\n' "$_STATUS_EXPLICIT_STATE_FILE"
+        return 0
+    fi
+
     if [[ -n "$_ACFS_HOME" ]]; then
         candidate="$_ACFS_HOME/state.json"
     fi
@@ -1095,10 +1104,80 @@ _status_resolve_state_file() {
     printf '%s\n' "$candidate"
 }
 
+# Explicit checkpoint identity comes from the caller/account, never from a
+# competing checkpoint. The public acfs command supplies this binding for a
+# validated custom runtime, including a checkpoint outside the runtime itself.
+# Standalone status must validate the same scope before reading runtime health.
+_status_prepare_explicit_context() {
+    local home="" user="" current_user="" passwd_entry="" passwd_home=""
+    local root="" path="" checkpoint="$_STATUS_EXPLICIT_STATE_FILE" checkpoint_parent=""
+    local -a identity=()
+
+    current_user="$(_status_resolve_current_user)" || return 1
+    if [[ -n "$_STATUS_EXPLICIT_TARGET_USER_RAW" ]]; then
+        user="$_STATUS_EXPLICIT_TARGET_USER_RAW"
+        _status_is_valid_username "$user" || return 1
+        home="$(_status_home_for_user "$user")" || return 1
+    else
+        home="${_STATUS_EXPLICIT_TARGET_HOME:-$_STATUS_ORIGINAL_HOME}"
+        home="$(_status_existing_abs_home "$home")" || return 1
+        if [[ "$home" == "$_STATUS_ORIGINAL_HOME" && "$current_user" != root ]]; then
+            user="$current_user"
+        else
+            while IFS= read -r passwd_entry; do
+                passwd_home="$(_status_passwd_home_from_entry "$passwd_entry" 2>/dev/null || true)"
+                [[ "$passwd_home" == "$home" ]] || continue
+                user="${passwd_entry%%:*}"
+                break
+            done < <(_status_getent_passwd_entry)
+        fi
+    fi
+    [[ -n "$user" && -d "$home" ]] || return 1
+    [[ -z "$_STATUS_EXPLICIT_TARGET_HOME_RAW" || "$home" == "${_STATUS_EXPLICIT_TARGET_HOME_RAW%/}" ]] || return 1
+    [[ "${ACFS_HOME:-}" != *[[:cntrl:]]* ]] || return 1
+    root="${_STATUS_EXPLICIT_ACFS_HOME:-$home/.acfs}"
+    [[ -z "${ACFS_HOME:-}" || -n "$_STATUS_EXPLICIT_ACFS_HOME" ]] || return 1
+    for path in "$home" "$root" "$checkpoint"; do
+        [[ "$path" == /* && "$path" != / && "$path" != *[[:cntrl:]]* ]] || return 1
+        case "$path/" in *'//'*|*'/./'*|*'/../'*) return 1 ;; esac
+    done
+    [[ "$root" != "$home" && "$home" != "$root/"* && -d "$root" && ! -L "$root" ]] || return 1
+    [[ -f "$checkpoint" && -r "$checkpoint" && ! -L "$checkpoint" ]] || return 1
+    [[ "$(cd "$root" && pwd -P)" == "$root" ]] || return 1
+    checkpoint_parent="${checkpoint%/*}"
+    checkpoint_parent="${checkpoint_parent:-/}"
+    [[ "$(cd "$checkpoint_parent" && pwd -P)" == "$checkpoint_parent" ]] || return 1
+    identity=("$home" "$user")
+    [[ "$root" != "$home/.acfs" || "$checkpoint" != "$home/.acfs/state.json" ]] || identity+=(allow-legacy-identity)
+    (
+        PATH=/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin
+        [[ -f "$_STATUS_SCRIPT_DIR/state.sh" && ! -L "$_STATUS_SCRIPT_DIR/state.sh" ]] || exit 1
+        source "$_STATUS_SCRIPT_DIR/state.sh" --selection-only || exit 1
+        state_load_module_selection "$checkpoint" "${identity[@]}" || exit 1
+        state_validate_module_selection_catalog_file "$_STATUS_SCRIPT_DIR/../generated/manifest_index.sh"
+    ) || return 1
+
+    _ACFS_HOME="$root"
+    TARGET_HOME="$home"
+    TARGET_USER="$user"
+    export TARGET_HOME TARGET_USER
+    _status_ensure_path
+}
+
 _status_prepare_context() {
     local state_file=""
     local explicit_target_home=""
     local resolved_target_home=""
+
+    _STATUS_CONTEXT_ERROR=""
+    if [[ -n "$_STATUS_EXPLICIT_STATE_FILE" ]]; then
+        if ! _status_prepare_explicit_context 2>/dev/null; then
+            _STATUS_CONTEXT_ERROR="invalid explicit installation context"
+            _ACFS_HOME=""
+            return 1
+        fi
+        return 0
+    fi
 
     _ACFS_HOME="$(_status_resolve_acfs_home 2>/dev/null || true)"
     state_file="$(_status_resolve_state_file)"
@@ -1272,7 +1351,7 @@ _status_editor_json() {
     date_bin="$(_status_system_binary_path date 2>/dev/null || true)"
     [[ -z "$date_bin" ]] || generated_at="$("$date_bin" -u +%Y-%m-%dT%H:%M:%SZ)"
     case "$install_status" in missing|invalid) state_status="$install_status" ;; esac
-    if [[ "$_STATUS_LIVE" == true ]]; then
+    if [[ "$_STATUS_LIVE" == true && -z "$_STATUS_CONTEXT_ERROR" ]]; then
         live_status=unavailable
         timeout_bin="$(_status_system_binary_path timeout 2>/dev/null || true)"
         # The caller already needs modern Bash. Reuse that interpreter rather
@@ -1365,9 +1444,10 @@ _status_scoped_tools() (
     local -A wanted=()
     local -a commands=()
     [[ ! -L "$file" && -n "${TARGET_USER:-}" && "${TARGET_HOME:-}" == /* && "$TARGET_HOME" != / ]] || return 1
-    [[ "$file" != "$TARGET_HOME/.acfs/state.json" ]] || allow_legacy_identity=true
+    [[ "$_ACFS_HOME" != "$TARGET_HOME/.acfs" || "$file" != "$TARGET_HOME/.acfs/state.json" ]] || allow_legacy_identity=true
     source "$_STATUS_SCRIPT_DIR/state.sh" --selection-only || return 1
     _state_decode_module_selection /dev/fd/3 "$TARGET_HOME" "$TARGET_USER" true "$allow_legacy_identity" 3<&0 || return 1
+    [[ "$ACFS_STATE_SELECTION_MODE" != legacy ]] || return 0
     state_validate_module_selection_catalog_file "$catalog" || return 1
     for module in "${ACFS_STATE_SELECTED_MODULES[@]}"; do wanted["$module"]=1; done
     if [[ -z "$family" ]]; then
@@ -1435,7 +1515,7 @@ _status_main_body() {
     local _date_bin=""
     local _STATUS_NIGHTLY_LEVEL=skip
     local _STATUS_NIGHTLY_MESSAGE=""
-    local _STATUS_NIGHTLY_JSON=""
+    local _STATUS_NIGHTLY_JSON='{"health":"skip","code":"invalid_context","state":null}'
     local w=""
     local e=""
     local cmd=""
@@ -1448,16 +1528,22 @@ _status_main_body() {
         *) return "$parse_status" ;;
     esac
 
-    _status_prepare_context
-    _state_file="$(_status_resolve_state_file)"
+    if _status_prepare_context; then
+        _state_file="$(_status_resolve_state_file)"
+    else
+        _errors+=("$_STATUS_CONTEXT_ERROR")
+        _install_status=invalid
+    fi
     _jq_bin="$(_status_system_binary_path jq 2>/dev/null || true)"
     _date_bin="$(_status_system_binary_path date 2>/dev/null || true)"
 
-    if [[ ! -d "$_ACFS_HOME" ]]; then
+    if [[ -z "$_STATUS_CONTEXT_ERROR" && ! -d "$_ACFS_HOME" ]]; then
         _errors+=("ACFS_HOME missing")
     fi
 
-    if [[ ! -f "$_state_file" ]]; then
+    if [[ -n "$_STATUS_CONTEXT_ERROR" ]]; then
+        : # Do not inspect any alternate state or runtime after admission fails.
+    elif [[ ! -f "$_state_file" ]]; then
         _errors+=("state file missing")
     elif [[ ! -s "$_state_file" ]]; then
         _install_status=invalid
@@ -1488,7 +1574,7 @@ _status_main_body() {
                 elif has("scoped_install_verified") or (.completed_phases | length) > 0 then "partial"
                 else "unknown" end), has("module_selection")] | @tsv' <<< "$_state_json")"
             IFS=$'\t' read -r _install_status _scoped <<< "$_state_summary"
-            if [[ "$_scoped" == true ]]; then
+            if [[ "$_scoped" == true || -n "$_STATUS_EXPLICIT_STATE_FILE" ]]; then
                 if _expected="$(_status_scoped_tools "$_state_file" <<< "$_state_json" 2>/dev/null)"; then
                     while IFS= read -r cmd; do
                         [[ -n "$cmd" ]] || continue
@@ -1498,6 +1584,7 @@ _status_main_body() {
                 else
                     _errors+=("invalid installation module selection")
                     _install_status=invalid
+                    [[ -z "$_STATUS_EXPLICIT_STATE_FILE" ]] || _STATUS_CONTEXT_ERROR="invalid explicit installation context"
                 fi
             fi
             case "$_install_status" in
@@ -1511,10 +1598,20 @@ _status_main_body() {
         fi
     fi
 
+    if [[ -n "$_STATUS_EXPLICIT_STATE_FILE" && ( "$_install_status" == invalid || "$_install_status" == missing ) ]]; then
+        _STATUS_CONTEXT_ERROR="invalid explicit installation context"
+        _state_json='{}'
+    fi
+
     if [[ "$_scoped" != true ]]; then
         for cmd in "${_CORE_TOOLS[@]}"; do _required["$cmd"]=1; done
     fi
-    _status_prime_bin_dir_cache
+    if [[ -n "$_STATUS_CONTEXT_ERROR" ]]; then
+        _CORE_TOOLS=()
+        _OPTIONAL_TOOLS=()
+    else
+        _status_prime_bin_dir_cache
+    fi
     for cmd in "${_CORE_TOOLS[@]}" "${_OPTIONAL_TOOLS[@]}" "${_selected_tools[@]}"; do
         [[ -z "${_counted[$cmd]:-}" ]] || continue
         _counted["$cmd"]=1
@@ -1528,7 +1625,9 @@ _status_main_body() {
     if [[ -f "$_state_file" ]]; then
         _last_update_ts="$(_status_read_last_update_ts "$_state_file" 2>/dev/null || true)"
     fi
-    _update_run_ts="$(_status_read_last_completed_update_ts "$_ACFS_HOME/logs/updates" 2>/dev/null || true)"
+    if [[ -z "$_STATUS_CONTEXT_ERROR" ]]; then
+        _update_run_ts="$(_status_read_last_completed_update_ts "$_ACFS_HOME/logs/updates" 2>/dev/null || true)"
+    fi
     if [[ -n "$_update_run_ts" && -n "$_date_bin" ]]; then
         _update_run_epoch=$("$_date_bin" -d "$_update_run_ts" +%s 2>/dev/null) || _update_run_epoch=0
         if [[ -n "$_last_update_ts" ]]; then
@@ -1554,12 +1653,14 @@ _status_main_body() {
         fi
     fi
 
-    _status_read_nightly_health
+    if [[ -z "$_STATUS_CONTEXT_ERROR" ]]; then
+        _status_read_nightly_health
+    fi
     if [[ "$_STATUS_NIGHTLY_LEVEL" == warn ]]; then
         _warnings+=("$_STATUS_NIGHTLY_MESSAGE")
     fi
 
-    if [[ "$_STATUS_CHECK_UPDATES" == "true" ]]; then
+    if [[ "$_STATUS_CHECK_UPDATES" == "true" && -z "$_STATUS_CONTEXT_ERROR" ]]; then
         if [[ -n "$_ACFS_HOME" ]] && [[ -f "$_ACFS_HOME/VERSION" ]]; then
             _local_version=$(cat "$_ACFS_HOME/VERSION" 2>/dev/null) || _local_version=""
             _remote_version=$(_status_system_curl -fsSL --connect-timeout 2 --max-time 5 \

@@ -14240,13 +14240,15 @@ update_ensure_writable_tmpdir() {
 # never changes the update's exit status.
 update_record_nightly_outcome() {
     local rc="${1:-}" helper="$SCRIPT_DIR/nightly_update.sh"
-    local state_file="${HOME:-}/.acfs/nightly-update.state" first_line="" marker=""
+    local acfs_home="" state_file="" first_line="" marker=""
     local record_rc=0
 
     [[ "$YES_MODE" == "true" ]] || return 0
     update_is_read_only_mode && return 0
     [[ "$UPDATE_APT" == "true" && "$UPDATE_AGENTS" == "true" && "$UPDATE_CLOUD" == "true" &&
        "$UPDATE_RUNTIME" == "true" && "$UPDATE_STACK" == "true" && "$UPDATE_SHELL" == "true" ]] || return 0
+    acfs_home="$(update_runtime_acfs_home)" || return 0
+    state_file="$acfs_home/nightly-update.state"
     [[ -f "$state_file" && ! -L "$state_file" ]] || return 0
     [[ -f "$helper" && -r "$helper" && ! -L "$helper" ]] || return 0
     { IFS= read -r first_line; IFS= read -r marker; } < "$helper" || return 0

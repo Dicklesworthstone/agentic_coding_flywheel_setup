@@ -14,6 +14,7 @@ import unittest
 from unittest import mock
 
 import test_nightly_update as writer_fixture
+import test_update_custom_root as custom_fixture
 
 ROOT = Path(__file__).resolve().parents[2]
 WRAPPER = ROOT / "scripts/lib/nightly_update.sh"
@@ -350,6 +351,206 @@ status_main --json
         self.assertEqual(value["state"]["last_success_epoch"], self.now)
         self.assertEqual((self.home / "updates").read_text().splitlines(),
                          ["--yes --quiet --no-self-update"] * 2)
+
+
+class CustomRuntimeHealthTests(Fixture):
+    """The deployed public command and manual recorder share one installation."""
+
+    @classmethod
+    def setUpClass(cls):
+        custom_fixture.CustomRootMaintenanceTests.setUpClass()
+
+    def setUp(self):
+        self.runtime = custom_fixture.CustomRootMaintenanceTests()
+        self.runtime.setUp()
+        self.runtime.install_acfs_commands()
+        self.home = self.runtime.home
+        self.acfs = self.runtime.custom
+        self.state = self.acfs / "nightly-update.state"
+        self.now = int(time.time())
+        self.env = {**self.runtime.env, "LC_ALL": "C", "TZ": "UTC",
+                    "HEALTH_TEST_HOME": str(self.home)}
+        self.checkpoint = self.runtime.state
+        self.runtime.document["module_selection"] = {
+            "schema_version": 1, "selected_modules": ["acfs.update", "acfs.nightly"],
+        }
+        self.checkpoint.write_text(json.dumps(self.runtime.document))
+        for name in ("status.sh", "nightly_update.sh"):
+            (self.acfs / "scripts/lib" / name).write_bytes((ROOT / "scripts/lib" / name).read_bytes())
+        self.canonical = self.runtime.default / "nightly-update.state"
+        self.canonical.write_text(
+            f"1\tsuccess\tnone\t{self.now}\t{self.now}\t0\t-\t0\t1\t0\n")
+        self.canonical_before = self.runtime.runtime_snapshot(self.runtime.default)
+
+    def command(self, *args, **env):
+        return subprocess.run(["/bin/bash", str(self.runtime.acfs), *args],
+                              env={**self.env, **env}, text=True, capture_output=True, timeout=25)
+
+    def doctor(self):
+        result = self.command("doctor", "--json")
+        value = json.loads(result.stdout)
+        return {check["id"]: check for check in value["checks"]}
+
+    def assert_canonical_preserved(self):
+        self.assertEqual(self.runtime.runtime_snapshot(self.runtime.default), self.canonical_before)
+
+    def external_checkpoint(self):
+        selected = self.runtime.base / "selected checkpoint $(touch UNEXPECTED).json"
+        self.checkpoint.rename(selected)
+        self.checkpoint = selected
+        self.env["ACFS_STATE_FILE"] = str(selected)
+
+    def record_manual_update(self, rc=0, **env):
+        return self.bash(r'''
+source "$1"
+YES_MODE=true
+log_to_file() { :; }
+update_record_nightly_outcome "$2"
+''', self.acfs / "scripts/lib/update.sh", rc, **env)
+
+    def test_public_doctor_reads_custom_record_and_retry_keeps_external_checkpoint(self):
+        self.external_checkpoint()
+        original = self.write("skipped", skips=4, success_age=None)
+        check = self.doctor()["updates.nightly_runs"]
+        self.assertEqual(check["status"], "warn")
+        self.assertIn("4 skipped", check["details"])
+        retry = self.acfs / "scripts/nightly-update.sh"
+        retry.write_text('#!/bin/bash\nprintf "%s\\n" "$ACFS_HOME" "$ACFS_STATE_FILE" '
+                         '"$ACFS_NIGHTLY_MAX_RETRIES" > "$HOME/retry-context"\n')
+        retry.chmod(0o755)
+        # Run the displayed command against a harmless boundary script. Paths
+        # with spaces and shell syntax must remain literal environment values.
+        result = self.bash('cd -- "$HOME"; ' + check["fix"],
+                           ACFS_HOME=str(self.runtime.default), ACFS_STATE_FILE="")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.home / "retry-context").read_text().splitlines(),
+                         [str(self.acfs), str(self.checkpoint), "0"])
+        self.assertFalse((self.home / "UNEXPECTED").exists())
+        self.assertEqual(self.state.read_bytes(), original)
+        self.assert_canonical_preserved()
+
+    def test_public_doctor_never_borrows_the_canonical_execution_record(self):
+        self.assertNotIn("updates.nightly_runs", self.doctor())
+        self.assertFalse(self.state.exists())
+        self.assert_canonical_preserved()
+
+    def test_manual_failure_then_success_only_changes_custom_record(self):
+        self.external_checkpoint()
+        self.write("skipped", skips=4, success_age=None)
+        for rc, outcome, skips in ((2, "failed", 4), (0, "success", 0)):
+            with self.subTest(rc=rc):
+                result = self.record_manual_update(rc)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                value = self.report()[2]
+                self.assertEqual((value["code"], value["state"]["skipped_nights"]), (outcome, skips))
+                self.assert_canonical_preserved()
+
+    def test_manual_outcome_rejects_missing_or_foreign_custom_checkpoint(self):
+        original = self.write("skipped", skips=4, success_age=None)
+        missing = self.runtime.base / "missing-checkpoint.json"
+        foreign = self.runtime.base / "foreign-checkpoint.json"
+        foreign.write_text(json.dumps(dict(self.runtime.document, target_home="/different-home")))
+        for checkpoint in (missing, foreign):
+            with self.subTest(checkpoint=checkpoint):
+                result = self.record_manual_update(0, ACFS_STATE_FILE=str(checkpoint))
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(self.state.read_bytes(), original)
+                self.assert_canonical_preserved()
+
+    def test_public_status_reads_custom_record_and_external_checkpoint(self):
+        self.external_checkpoint()
+        original = self.write("skipped", skips=4, success_age=None)
+        result = self.command("status", "--json")
+        value = json.loads(result.stdout)
+        self.assertEqual(result.returncode, 1, result.stderr + result.stdout)
+        self.assertEqual(value["errors"], [])
+        self.assertEqual(value["nightly_update"]["code"], "skipped")
+        self.assertEqual(value["nightly_update"]["state"]["skipped_nights"], 4)
+        self.assertEqual(self.state.read_bytes(), original)
+        self.assert_canonical_preserved()
+
+    def test_standalone_status_uses_explicit_context_and_no_canonical_fallback(self):
+        self.external_checkpoint()
+        before = self.checkpoint.read_bytes()
+        result = self.record_manual_update()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(self.state.exists())
+        for present in (False, True):
+            with self.subTest(record=present):
+                if present:
+                    self.write("skipped", skips=3, success_age=None)
+                result = subprocess.run(["/bin/bash", str(self.acfs / "scripts/lib/status.sh"), "--json"],
+                                        env=self.env, text=True, capture_output=True, timeout=8)
+                value = json.loads(result.stdout)
+                self.assertEqual(result.returncode, 1 if present else 0, result.stderr + result.stdout)
+                self.assertEqual(value["errors"], [])
+                self.assertEqual(value["nightly_update"]["code"], "skipped" if present else "not_recorded")
+                self.assert_canonical_preserved()
+        self.assertEqual(self.checkpoint.read_bytes(), before)
+
+    def test_standalone_status_rejects_explicit_checkpoint_before_health_or_live_probes(self):
+        self.write("skipped", skips=4, success_age=None)
+        marker = self.home / "HEALTH_OR_LIVE_PROBED"
+        for name in ("nightly_update.sh", "swarm_status.sh"):
+            (self.acfs / "scripts/lib" / name).write_text(
+                f'#!/bin/bash\n# ACFS_NIGHTLY_HEALTH_API=1\ntouch "{marker}"\n')
+        missing = self.runtime.base / "missing.json"
+        malformed = self.runtime.base / "malformed.json"
+        malformed.write_text('{"mode":')
+        foreign = self.runtime.base / "foreign.json"
+        foreign.write_text(json.dumps(dict(self.runtime.document, target_user="foreign_fixture")))
+        unknown = self.runtime.base / "unknown-module.json"
+        unknown.write_text(json.dumps(dict(self.runtime.document, module_selection={
+            "schema_version": 1, "selected_modules": ["unrecognized.module"],
+        })))
+        for checkpoint in (missing, malformed, foreign, unknown):
+            for args in (("--json",), ("--ide", "--live")):
+                with self.subTest(checkpoint=checkpoint, args=args):
+                    result = subprocess.run(["/bin/bash", str(self.acfs / "scripts/lib/status.sh"), *args],
+                                            env={**self.env, "ACFS_STATE_FILE": str(checkpoint)},
+                                            text=True, capture_output=True, timeout=8)
+                    self.assertEqual(result.returncode, 2, result.stderr + result.stdout)
+                    value = json.loads(result.stdout)
+                    self.assertEqual(value["status"], "error")
+                    if args == ("--json",):
+                        self.assertEqual(value["errors"], ["invalid explicit installation context"])
+                        self.assertEqual(value["nightly_update"]["code"], "invalid_context")
+                        self.assertEqual(value["tools"], 0)
+                    else:
+                        self.assertEqual(value["collectors"]["sessions"], "not_requested")
+                    self.assertFalse(marker.exists())
+                    self.assert_canonical_preserved()
+
+    def test_standalone_status_rejects_raw_runtime_controls_and_custom_legacy_identity(self):
+        self.write("skipped", skips=4, success_age=None)
+        canonical_checkpoint = self.runtime.default / "state.json"
+        canonical_checkpoint.write_text('{"schema_version":3,"completed_phases":["finalize"]}')
+        self.canonical_before = self.runtime.runtime_snapshot(self.runtime.default)
+        for runtime, checkpoint in ((str(self.acfs) + "\n", self.checkpoint),
+                                    (str(self.acfs), canonical_checkpoint)):
+            with self.subTest(runtime=runtime, checkpoint=checkpoint):
+                result = subprocess.run(["/bin/bash", str(self.acfs / "scripts/lib/status.sh"), "--json"],
+                                        env={**self.env, "ACFS_HOME": runtime, "ACFS_STATE_FILE": str(checkpoint)},
+                                        text=True, capture_output=True, timeout=8)
+                self.assertEqual(result.returncode, 2, result.stderr + result.stdout)
+                value = json.loads(result.stdout)
+                self.assertEqual(value["errors"], ["invalid explicit installation context"])
+                self.assertEqual(value["nightly_update"]["code"], "invalid_context")
+                self.assert_canonical_preserved()
+
+        # A canonical runtime still accepts its own legacy identity-free file,
+        # even before that installation has a module-selection catalogue.
+        catalog = self.acfs / "scripts/generated/manifest_index.sh"
+        catalog.rename(catalog.with_name("manifest_index.retained"))
+        result = subprocess.run(["/bin/bash", str(self.acfs / "scripts/lib/status.sh"), "--json"],
+                                env={**self.env, "ACFS_HOME": str(self.runtime.default),
+                                     "ACFS_STATE_FILE": str(canonical_checkpoint)},
+                                text=True, capture_output=True, timeout=8)
+        value = json.loads(result.stdout)
+        self.assertNotEqual(result.returncode, 2, result.stderr + result.stdout)
+        self.assertEqual(value["errors"], [])
+        self.assertEqual(value["nightly_update"]["code"], "success")
+        self.assert_canonical_preserved()
 
 
 if __name__ == "__main__":

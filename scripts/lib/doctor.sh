@@ -7090,6 +7090,7 @@ check_nightly_health() {
     doctor_skip_unselected_check "updates.nightly_runs" "Nightly updates" && return 0
     local state_file="$1" helper="" first_line="" marker="" output=""
     local level="" message="" json="" code="" fix=""
+    local runtime_root="" checkpoint="" retry_command="" quoted=""
 
     [[ -e "$state_file" || -L "$state_file" ]] || return 0
     for helper in "$(_acfs_doctor_find_lib_script "nightly_update.sh" 2>/dev/null)" \
@@ -7106,7 +7107,25 @@ check_nightly_health() {
         [[ "$json" =~ \"code\":\"([a-z_]+)\" ]] && code="${BASH_REMATCH[1]}"
         case "$code" in
             skipped|retrying|retry_overdue|stale_success)
-                fix="ACFS_NIGHTLY_MAX_RETRIES=0 ~/.acfs/scripts/nightly-update.sh  # resource-checked retry; acfs update --yes skips the load gate" ;;
+                runtime_root="$(_acfs_doctor_trusted_runtime_acfs_home 2>/dev/null || true)"
+                checkpoint="${DOCTOR_SELECTION_STATE_FILE:-${ACFS_STATE_FILE:-}}"
+                if [[ "$runtime_root" == "$(doctor_runtime_home)/.acfs" &&
+                      ( -z "$checkpoint" || "$checkpoint" == "$runtime_root/state.json" ) ]]; then
+                    retry_command="ACFS_NIGHTLY_MAX_RETRIES=0 ~/.acfs/scripts/nightly-update.sh"
+                elif [[ -n "$runtime_root" ]]; then
+                    printf -v quoted '%q' "$runtime_root"
+                    retry_command="ACFS_HOME=$quoted"
+                    if [[ -n "$checkpoint" ]]; then
+                        printf -v quoted '%q' "$checkpoint"
+                        retry_command+=" ACFS_STATE_FILE=$quoted"
+                    fi
+                    printf -v quoted '%q' "$runtime_root/scripts/nightly-update.sh"
+                    retry_command+=" ACFS_NIGHTLY_MAX_RETRIES=0 $quoted"
+                fi
+                if [[ -n "$retry_command" ]]; then
+                    fix="$retry_command  # resource-checked retry; acfs update --yes skips the load gate"
+                fi
+                ;;
             invalid_state)
                 fix="inspect it, then: mv $state_file $state_file.bad  # the nightly refuses to run past it" ;;
             interrupted|run_overdue)
@@ -7212,7 +7231,13 @@ check_updates_health() {
         check "updates.rollback" "Post-install rollback" "pass" "no tools rolled back"
     fi
 
-    check_nightly_health "$runtime_home/.acfs/nightly-update.state"
+    # A custom installation owns its execution record alongside its runtime,
+    # independently of the account home and the checkpoint's own location.
+    local runtime_root=""
+    runtime_root="$(_acfs_doctor_trusted_runtime_acfs_home 2>/dev/null || true)"
+    if [[ -n "$runtime_root" ]]; then
+        check_nightly_health "$runtime_root/nightly-update.state"
+    fi
 
     check_runtime_deploy_skew
 
