@@ -5,7 +5,7 @@
  */
 
 import { spawnSync, type SpawnSyncOptionsWithStringEncoding } from "node:child_process";
-import { accessSync, closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readSync, statSync } from "node:fs";
+import { accessSync, closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readSync, realpathSync, statSync } from "node:fs";
 import { userInfo } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -32,6 +32,8 @@ export interface ReadFileResult {
   detail?: string;
 }
 
+type RegistrationReadResult = ReadFileResult | { kind: "invalid"; detail: string };
+
 export interface ReadDirResult {
   kind: "ok" | "missing" | "unreadable";
   entries?: DirectoryEntryResult[];
@@ -42,8 +44,11 @@ export interface AgentReadinessFileSystem {
   loadInstallationPolicy?(context: PathContext): InstallationPolicy;
   stat(path: string): PathStatResult;
   readFile(path: string): ReadFileResult;
+  readRegistration?(path: string): RegistrationReadResult;
   readLauncherHeader?(path: string): string;
   readDir(path: string): ReadDirResult;
+  /** Resolve only a selected store path, never a path supplied by metadata. */
+  realpath?(path: string): string | undefined;
   /** Optional for virtual filesystems; the real Linux adapter inspects ELF bytes. */
   inspectExecutable?(path: string): BinaryArchitectureResult | undefined;
   inspectGrokBinding?(path: string, context: PathContext, binDir?: string): {
@@ -223,10 +228,10 @@ const BUN_PROBE_REQUIREMENT = "Readiness command probes require Bun 1.4 or newer
 class UnsafeReadinessFile extends Error {}
 
 /** Read one bounded snapshot without opening a FIFO/device as a blocking stream. */
-function readBoundedRegularFile(path: string, limit: number, complete: boolean): string {
+function readBoundedRegularFile(path: string, limit: number, complete: boolean, noFollow = false): string {
   // Shared profiles may use ordinary symlinks. Validate the opened descriptor,
   // rather than trusting a separate path stat that can race a replacement.
-  const fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK);
+  const fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK | (noFollow ? constants.O_NOFOLLOW : 0));
   try {
     const before = fstatSync(fd);
     if (!before.isFile()) throw new UnsafeReadinessFile("expected a regular file");
@@ -413,6 +418,35 @@ class NodeReadinessFileSystem implements AgentReadinessFileSystem {
     }
   }
 
+  readRegistration(path: string): RegistrationReadResult {
+    try {
+      // CAAM permits a linked store root but requires the provider/account
+      // directories and profile.json itself to be direct entries. Generic
+      // credential reads intentionally keep their ordinary symlink support.
+      const paths = [dirname(dirname(path)), dirname(path), path];
+      const before = paths.map((entry) => lstatSync(entry));
+      if (before.some((entry, index) => index === 2 ? !entry.isFile() : !entry.isDirectory())) {
+        return { kind: "invalid", detail: "registration must use direct directories and a regular metadata file" };
+      }
+      const content = readBoundedRegularFile(path, MAX_READINESS_FILE_BYTES, true, true);
+      const after = paths.map((entry) => lstatSync(entry));
+      if (before.some((entry, index) => {
+        const current = after[index]!;
+        return entry.dev !== current.dev || entry.ino !== current.ino || entry.mode !== current.mode
+          || (index === 2 && (entry.size !== current.size || entry.mtimeMs !== current.mtimeMs || entry.ctimeMs !== current.ctimeMs));
+      })) {
+        return { kind: "invalid", detail: "registration changed while it was being inspected" };
+      }
+      return { kind: "ok", content };
+    } catch (error) {
+      if (errorCode(error) === "ENOENT") return { kind: "missing" };
+      if (error instanceof UnsafeReadinessFile || ["ELOOP", "ENOTDIR"].includes(errorCode(error) ?? "")) {
+        return { kind: "invalid", detail: "registration could not be read as a stable regular file" };
+      }
+      return { kind: "unreadable", detail: "registration could not be read safely" };
+    }
+  }
+
   readDir(path: string): ReadDirResult {
     try {
       const entries = readdirSync(path, { withFileTypes: true }).map((entry) => ({
@@ -424,6 +458,14 @@ class NodeReadinessFileSystem implements AgentReadinessFileSystem {
       return errorCode(error) === "ENOENT"
         ? { kind: "missing" }
         : { kind: "unreadable", detail: errorMessage(error) };
+    }
+  }
+
+  realpath(path: string): string | undefined {
+    try {
+      return realpathSync(path);
+    } catch {
+      return undefined;
     }
   }
 }
@@ -1255,10 +1297,11 @@ function caamVaultPath(context: PathContext): string {
 function listProfiles(
   root: string,
   provider: string,
-  metadataFile: string,
+  metadataFile: "profile.json" | "meta.json",
   fs: AgentReadinessFileSystem,
-  home: string,
+  context: PathContext,
 ): ProfileInventory {
+  const { home } = context;
   const providerDir = join(root, provider);
   const dir = fs.readDir(providerDir);
   if (dir.kind === "missing") {
@@ -1284,16 +1327,30 @@ function listProfiles(
   for (const entry of dir.entries ?? []) {
     if (entry.kind !== "directory") continue;
     const profileName = entry.name;
+    // CAAM retains these private transaction directories during backup/import.
+    // They are never profiles and partially written metadata is not a fault in
+    // the operator's accounts. Ordinary dot-prefixed profiles remain visible.
+    if (metadataFile === "meta.json" && isPrivateCaamVaultEntry(profileName)) continue;
     if (!isSafeCaamSegment(profileName)) {
       failures.push(`${profileName}: unsafe profile directory name`);
       continue;
     }
-    profiles.add(profileName);
     const metaPath = caamProfileMetadataPath(providerDir, profileName, metadataFile);
-    const meta = fs.stat(metaPath);
-    if (meta.kind === "missing") continue;
-    const read = fs.readFile(metaPath);
+    const read = metadataFile === "profile.json" && fs.readRegistration
+      ? fs.readRegistration(metaPath) : fs.readFile(metaPath);
+    if (read.kind === "invalid") {
+      failures.push(`${profileName}: ${read.detail}`);
+      continue;
+    }
+    if (read.kind === "missing") {
+      // Isolated accounts become registered only when profile.json exists.
+      // A partially created directory cannot satisfy a configured default.
+      // Vault snapshots predate optional meta.json and remain valid inventory.
+      if (metadataFile === "meta.json") profiles.add(profileName);
+      continue;
+    }
     if (read.kind === "unreadable") {
+      profiles.add(profileName);
       unknowns.push(`${profileName}: ${read.detail ?? "unreadable metadata"}`);
       continue;
     }
@@ -1302,7 +1359,19 @@ function listProfiles(
         const metadata: unknown = JSON.parse(read.content ?? "");
         if (!isJsonObject(metadata)) {
           failures.push(`${profileName}: metadata root must be a JSON object`);
+          continue;
         }
+        if (metadataFile === "profile.json") {
+          if (metadata.name !== profileName || metadata.provider !== provider) {
+            failures.push(`${profileName}: metadata does not identify the selected provider/profile`);
+            continue;
+          }
+          if (!matchesCaamRegistrationPath(dirname(metaPath), metadata.base_path, provider, profileName, context, fs)) {
+            failures.push(`${profileName}: metadata base_path does not match the selected profile store`);
+            continue;
+          }
+        }
+        profiles.add(profileName);
       } catch {
         // Profile metadata can contain credentials too. JSON parser messages
         // may quote its contents, just as they do for direct auth files.
@@ -1421,6 +1490,35 @@ function isSafeCaamSegment(name: string): boolean {
   );
 }
 
+function isPrivateCaamVaultEntry(name: string): boolean {
+  const lower = name.toLowerCase();
+  return ["_caam-vault-backup~", ".caam_import_", ".import_tmp_"].some((prefix) => lower.startsWith(prefix));
+}
+
+function matchesCaamRegistrationPath(
+  profileDir: string,
+  recordedPath: unknown,
+  provider: string,
+  profileName: string,
+  context: PathContext,
+  fs: AgentReadinessFileSystem,
+): boolean {
+  // Match CAAM's registration reader: older metadata omitted base_path, and
+  // migrating CAAM_HOME can leave the prior XDG location in the registration.
+  if (recordedPath === undefined || recordedPath === null || recordedPath === "") return true;
+  if (typeof recordedPath !== "string") return false;
+  const current = resolve(profileDir);
+  const recorded = resolve(recordedPath);
+  if (recorded === current || fs.realpath?.(current) === recorded) return true;
+  // Never read or resolve the recorded path: it cannot redirect inspection to
+  // another account. Only the selected store may supply a real-path alias.
+  const managerHome = context.env.CAAM_HOME;
+  const registration = join("profiles", provider, profileName);
+  return Boolean(managerHome
+    && resolve(managerHome, "data", registration) === current
+    && resolve(xdgDataHome(context), "caam", registration) === recorded);
+}
+
 function caamProfileMetadataPath(
   providerDir: string,
   profileName: string,
@@ -1452,8 +1550,8 @@ function evaluateCaamProviders(
   const paths = [storeRoot, vaultRoot];
 
   for (const provider of selectedProviders) {
-    const isolated = listProfiles(storeRoot, provider, "profile.json", fs, context.home);
-    const vault = listProfiles(vaultRoot, provider, "meta.json", fs, context.home);
+    const isolated = listProfiles(storeRoot, provider, "profile.json", fs, context);
+    const vault = listProfiles(vaultRoot, provider, "meta.json", fs, context);
     const profiles = unionProfiles(isolated.profiles, vault.profiles);
     const defaultProfile = defaults[provider];
     let status = statusMax([isolated.status, vault.status]);

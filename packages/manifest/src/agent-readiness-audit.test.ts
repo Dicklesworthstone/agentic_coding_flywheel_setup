@@ -625,8 +625,8 @@ describe("agent readiness audit", () => {
       expect(result.signal).toBeNull();
       const tool = parseCliJsonReport(result.stdout).tools.find((item) => item.id === toolId);
       const probe = component === "profiles" ? tool?.caam?.profiles : tool?.[component];
-      expect(probe?.status).toBe("unknown");
-      expect(probe?.detail).toContain("expected a regular file");
+      expect(probe?.status).toBe(component === "profiles" ? "fail" : "unknown");
+      expect(probe?.detail).toContain(component === "profiles" ? "regular metadata file" : "expected a regular file");
       expect(result.stdout).not.toContain(fixture.secret);
       expect(statSync(path).isFIFO()).toBe(true);
     });
@@ -943,13 +943,15 @@ describe("agent readiness audit", () => {
       expect(probe?.detail).toContain("JSON object");
       expect(result.stdout + result.stderr).not.toContain(fixture.secret);
       expect(readFileSync(path, "utf8")).toBe(contents);
-      // Empty objects remain valid for an audit of local document structure;
-      // this does not attest to live credentials or a complete provider schema.
-      writeRealFile(path, "{}\n");
+      // Local documents must be objects. Isolated CAAM registrations also
+      // require an identity matching the selected provider and account.
+      const validContents = name === "CAAM isolated profile"
+        ? JSON.stringify({ name: "work", provider: "claude" }) + "\n" : "{}\n";
+      writeRealFile(path, validContents);
       const valid = runAuditCli(fixture, ["--json", "--no-version"], {}, 3000);
       expect(valid.status).toBe(0);
       expect(parseCliJsonReport(valid.stdout).ok).toBe(true);
-      expect(readFileSync(path, "utf8")).toBe("{}\n");
+      expect(readFileSync(path, "utf8")).toBe(validContents);
     }, 15000);
   }
 
@@ -1562,6 +1564,158 @@ describe("agent readiness audit", () => {
     expect(claude?.cli.status).toBe("pass");
     expect(claude?.cli.aliases.cc).toBeUndefined();
   });
+
+  test("an unregistered isolated directory cannot satisfy a CAAM default", () => {
+    const entries = baseEntries();
+    const profileDir = `${HOME}/.local/share/caam/profiles/claude/work`;
+    delete entries[`${profileDir}/profile.json`];
+    entries[`${profileDir}/home/.credentials.json`] = jsonFile({ token: REDACTION_SAMPLE });
+    const report = reportFor(entries);
+    const caam = report.tools.find((tool) => tool.id === "caam")!;
+    expect(report.ok).toBe(false);
+    expect(caam.caam?.providers.find((provider) => provider.provider === "claude")).toMatchObject({
+      defaultProfile: "work", profileCount: 0, isolatedProfileCount: 0, status: "fail",
+    });
+    expect(caam.caam?.profiles.detail).toContain("stale");
+    expect(JSON.stringify(report)).not.toContain(REDACTION_SAMPLE);
+  });
+
+  test.each([
+    ["missing identity", {}],
+    ["different provider", { name: "work", provider: "codex" }],
+    ["different profile", { name: REDACTION_SAMPLE, provider: "claude" }],
+    ["foreign root", { name: "work", provider: "claude", base_path: `/foreign/${REDACTION_SAMPLE}/profiles/claude/work` }],
+    ["non-path root", { name: "work", provider: "claude", base_path: { token: REDACTION_SAMPLE } }],
+  ])("rejects isolated CAAM registration with %s without exposing its contents", (_name, metadata) => {
+    const entries = baseEntries();
+    entries[`${HOME}/.local/share/caam/profiles/claude/work/profile.json`] = jsonFile(metadata);
+    const report = reportFor(entries);
+    const caam = report.tools.find((tool) => tool.id === "caam")!;
+    expect(report.ok).toBe(false);
+    expect(caam.caam?.profiles.status).toBe("fail");
+    expect(caam.caam?.providers.find((provider) => provider.provider === "claude")?.isolatedProfileCount).toBe(0);
+    expect(JSON.stringify(report)).not.toContain(REDACTION_SAMPLE);
+  });
+
+  test("isolated CAAM registration accepts canonical, relative and absent base paths", () => {
+    const entries = baseEntries();
+    const profileDir = `${HOME}/.local/share/caam/profiles/claude/work`;
+    for (const basePath of [undefined, null, "", profileDir, relative(process.cwd(), profileDir)]) {
+      entries[`${profileDir}/profile.json`] = jsonFile({ name: "work", provider: "claude", base_path: basePath });
+      const report = reportFor(entries);
+      expect(report.ok).toBe(true);
+      expect(report.tools.find((tool) => tool.id === "caam")?.caam?.providers.find(
+        (provider) => provider.provider === "claude",
+      )?.isolatedProfileCount).toBe(1);
+    }
+  });
+
+  test("CAAM private vault transactions are neither inspected nor counted as accounts", () => {
+    const entries = baseEntries();
+    const vaultRoot = `${HOME}/.local/share/caam/vault/claude`;
+    const privateNames = ["_caam-vault-backup~work", ".CAAM_IMPORT_partial", ".import_tmp_partial"];
+    for (const name of privateNames) entries[`${vaultRoot}/${name}/meta.json`] = textFile(REDACTION_SAMPLE);
+    // Older vault snapshots may omit meta.json. Explicitly selectable hidden
+    // and system recovery profiles must not disappear with the private ones.
+    for (const name of [".personal", "_original", "email+work@example.com"]) {
+      entries[`${vaultRoot}/${name}/auth.json`] = jsonFile({ token: REDACTION_SAMPLE });
+    }
+    const fs = new FixtureFileSystem(entries);
+    const readFile = fs.readFile.bind(fs);
+    fs.readFile = (path) => {
+      if (privateNames.some((name) => path.startsWith(`${vaultRoot}/${name}/`))) {
+        throw new Error("Private transaction metadata must not be inspected");
+      }
+      return readFile(path);
+    };
+    const report = buildAgentReadinessReport({
+      home: HOME, env: { HOME, PATH }, pathEntries: [PATH],
+      fileSystem: fs, commandRunner: new FixtureCommandRunner(),
+    });
+    expect(report.ok).toBe(true);
+    expect(report.tools.find((tool) => tool.id === "caam")?.caam?.providers.find(
+      (provider) => provider.provider === "claude",
+    )).toMatchObject({ profileCount: 4, isolatedProfileCount: 1, vaultProfileCount: 3, status: "pass" });
+
+    for (const name of privateNames) {
+      entries[`${HOME}/.config/caam/config.json`] = jsonFile({ default_profiles: { claude: name } });
+      const stale = reportFor(entries);
+      expect(stale.ok).toBe(false);
+      expect(stale.tools.find((tool) => tool.id === "caam")?.caam?.profiles.detail).toContain("stale");
+      expect(JSON.stringify(stale)).not.toContain(REDACTION_SAMPLE);
+    }
+  });
+
+  test("real CAAM registrations bind to the selected store through symlink roots and migration", () => {
+    const fixture = createCliFixture();
+    const managerHome = join(fixture.home, "manager home");
+    const managerAlias = join(fixture.home, "manager alias");
+    const legacyData = join(fixture.home, "old data");
+    const profileDir = join(managerHome, "data/profiles/codex/work");
+    const metadataPath = join(profileDir, "profile.json");
+    const legacyProfile = join(legacyData, "caam/profiles/codex/work");
+    const checkpoint = join(fixture.home, ".acfs/state.json");
+    const configPath = join(fixture.home, ".config/caam/config.json");
+    writeRealFile(checkpoint, JSON.stringify({ mode: "safe", module_selection: {
+      schema_version: 1, selected_modules: ["agents.codex", "stack.caam"],
+    } }));
+    writeRealFile(configPath, JSON.stringify({ default_profiles: { codex: "work" } }));
+    mkdirSync(profileDir, { recursive: true });
+    symlinkSync(managerHome, managerAlias);
+    const inspect = () => runAuditCli(fixture, ["--json", "--no-version"], {
+      CAAM_HOME: managerAlias, XDG_DATA_HOME: legacyData,
+    });
+    const missing = inspect();
+    expect(missing.status).toBe(1);
+    expect(parseCliJsonReport(missing.stdout).tools[1]?.caam?.profiles.detail).toContain("stale");
+    for (const basePath of [profileDir, join(managerAlias, "data/profiles/codex/work"), legacyProfile]) {
+      const bytes = JSON.stringify({ name: "work", provider: "codex", base_path: basePath });
+      writeRealFile(metadataPath, bytes);
+      const valid = inspect();
+      expect(valid.status).toBe(0);
+      expect(parseCliJsonReport(valid.stdout).tools[1]?.caam?.providers[0]).toMatchObject({
+        profileCount: 1, isolatedProfileCount: 1, status: "pass",
+      });
+      expect(readFileSync(metadataPath, "utf8")).toBe(bytes);
+    }
+    const foreignRoot = join(fixture.root, REDACTION_SAMPLE, "profiles/codex/work");
+    const wrong = JSON.stringify({ name: "work", provider: "codex", base_path: foreignRoot });
+    writeRealFile(metadataPath, wrong);
+    const rejected = inspect();
+    expect(rejected.status).toBe(1);
+    expect(parseCliJsonReport(rejected.stdout).tools[1]?.caam?.profiles.detail).toContain("base_path");
+    expect(rejected.stdout + rejected.stderr).not.toContain(REDACTION_SAMPLE);
+    expect(readFileSync(metadataPath, "utf8")).toBe(wrong);
+    expect(existsSync(foreignRoot)).toBe(false);
+  }, 30000);
+
+  test.each(["provider directory", "account directory", "metadata file"] as const)(
+    "CAAM isolated registration rejects a symlinked %s without changing shared credentials",
+    (kind) => {
+      const fixture = createCliFixture();
+      writeRealFile(join(fixture.home, ".acfs/state.json"), JSON.stringify({ mode: "safe", module_selection: {
+        schema_version: 1, selected_modules: ["agents.codex", "stack.caam"],
+      } }));
+      writeRealFile(join(fixture.home, ".config/caam/config.json"), JSON.stringify({ default_profiles: { codex: "work" } }));
+      const providerDir = join(fixture.home, ".local/share/caam/profiles/codex");
+      const accountDir = join(providerDir, "work");
+      const metadataPath = join(accountDir, "profile.json");
+      const selectedPath = kind === "provider directory" ? providerDir
+        : kind === "account directory" ? accountDir : metadataPath;
+      const metadata = readFileSync(metadataPath, "utf8");
+      const inspect = () => runAuditCli(fixture, ["--json", "--no-version"]);
+      expect(inspect().status).toBe(0);
+      renameSync(selectedPath, `${selectedPath}.retained`);
+      symlinkSync(`${selectedPath}.retained`, selectedPath);
+      const result = inspect();
+      expect(result.status).toBe(1);
+      const caam = parseCliJsonReport(result.stdout).tools[1]!;
+      expect(caam.status).toBe("fail");
+      expect(caam.caam?.providers[0]?.isolatedProfileCount).toBe(0);
+      expect(result.stdout + result.stderr).not.toContain(fixture.secret);
+      expect(readFileSync(metadataPath, "utf8")).toBe(metadata);
+    },
+  );
 
   test("fails stale CAAM defaults that point to absent profiles", () => {
     const entries = baseEntries();
