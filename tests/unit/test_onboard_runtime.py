@@ -151,6 +151,55 @@ class OnboardRuntimeTests(unittest.TestCase):
         self.assertEqual(help_result.returncode, 0, help_result.stdout + help_result.stderr)
         self.assertIn("ACFS Onboarding Tutorial", help_result.stdout)
 
+    def test_curriculum_tracks_selected_tools_without_renumbering_or_losing_progress(self):
+        fixture = InstalledOnboard()
+        for name in ("02_ssh_basics.md", "03_tmux_basics.md", "09_ru.md",
+                     "17_rch.md", "18_wa.md", "41_pi.md"):
+            shutil.copy2(ROOT / "acfs/onboard/lessons" / name, fixture.lessons / name)
+        # Deliberately omit the RCH binary. A selected tool's tutorial should
+        # remain available when the operator needs to learn or repair it.
+        fixture.select_agents("stack.rch")
+        progress = fixture.runtime / "onboard_progress.json"
+
+        def run(*args):
+            return subprocess.run([str(fixture.command), *args], cwd=fixture.root,
+                                  env=fixture.environment, stdin=subprocess.DEVNULL,
+                                  text=True, capture_output=True, timeout=20)
+
+        unavailable = run("9")
+        self.assertNotEqual(unavailable.returncode, 0)
+        self.assertIn("stack.ru", unavailable.stderr)
+        self.assertFalse(progress.exists())
+        # Old progress used indexes into [0, 2, 3, 7, 9, 17, 18, 41].
+        progress.write_text(json.dumps({"version": 1, "completed": [4, 5],
+                                        "current": 4, "started_at": "2025-01-01T00:00:00Z"}))
+        listing = run("list")
+        self.assertEqual(listing.returncode, 0, listing.stderr)
+        self.assertIn("1/4 lessons", listing.stdout)
+        self.assertIn("Remote Compilation Helper", listing.stdout)
+        self.assertNotIn("Multi-Repo Mastery", listing.stdout)
+        self.assertNotIn("WezTerm Automata", listing.stdout)
+        self.assertEqual(json.loads(progress.read_text())["completed"], [9, 17])
+
+        ssh = run("2")
+        self.assertEqual(ssh.returncode, 0, ssh.stderr)
+        self.assertIn("onboard 7", ssh.stdout)
+        self.assertNotIn("onboard 3", ssh.stdout)
+        self.assertEqual(json.loads(progress.read_text())["completed"], [9, 17])
+
+        fixture.select_agents("stack.ru")
+        listing = run("status")
+        self.assertEqual(listing.returncode, 0, listing.stderr)
+        self.assertIn("1/4 lessons", listing.stdout)
+        self.assertIn("Multi-Repo Mastery", listing.stdout)
+        self.assertNotIn("Remote Compilation Helper", listing.stdout)
+        # Unscoped legacy installs still expose every shipped lesson.
+        fixture.state.unlink()
+        listing = run("status")
+        self.assertEqual(listing.returncode, 0, listing.stderr)
+        self.assertIn("2/8 lessons", listing.stdout)
+        self.assertIn("WezTerm Automata", listing.stdout)
+
     def test_actual_installed_commands_verify_minimal_scope_in_both_bin_layouts(self):
         for custom_bin in (False, True):
             for linked in (False, True):

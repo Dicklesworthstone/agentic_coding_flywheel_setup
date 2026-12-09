@@ -1089,6 +1089,40 @@ declare -ga LESSON_TITLES=()
 declare -ga LESSON_FILES=()
 declare -ga LESSON_NUMBERS=()
 declare -gA LESSON_INDEX_BY_NUMBER=()
+# Version-1 progress uses indexes into the complete file list. Keep that
+# numbering independently of which lessons this installation offers.
+declare -ga LESSON_CATALOG_NUMBERS=()
+declare -gA LESSON_CATALOG_FILES=()
+declare -gA LESSON_REQUIRED_MODULES=(
+    [03_tmux_basics.md]="cli.modern"
+    [08_keeping_updated.md]="acfs.update"
+    [09_ru.md]="stack.ru"
+    [10_dcg.md]="stack.dcg"
+    [11_meta_skill.md]="stack.meta_skill"
+    [12_jfp.md]="stack.jeffreysprompts"
+    [13_apr.md]="stack.automated_plan_reviser"
+    [14_pt.md]="stack.process_triage"
+    [15_xf.md]="utils.xf"
+    [16_beads_rust.md]="stack.beads_rust"
+    [17_rch.md]="stack.rch"
+    [18_wa.md]="stack.wezterm_automata"
+    [19_brenner_bot.md]="stack.brenner_bot"
+    [20_newproj.md]="acfs.doctor"
+    [21_git_strategy.md]="stack.mcp_agent_mail"
+    [22_swarm_coordination.md]="acfs.doctor stack.beads_rust stack.beads_viewer stack.cass stack.cm stack.mcp_agent_mail stack.rch stack.ultimate_bug_scanner"
+    [23_srps.md]="stack.srps"
+    [33_fsfs.md]="stack.frankensearch"
+    [34_sbh.md]="stack.storage_ballast_helper"
+    [35_casr.md]="stack.cross_agent_session_resumer"
+    [36_dsr.md]="stack.doodlestein_self_releaser"
+    [37_asb.md]="stack.agent_settings_backup"
+    [38_pcr.md]="stack.pcr"
+    [39_ee.md]="stack.eidetic_engine_cli"
+    [40_fmd.md]="stack.franken_markdown"
+    [41_pi.md]="stack.pi_agent_rust"
+    [42_pfr.md]="stack.power_failure_resumer"
+)
+NUM_LESSONS=0
 
 extract_lesson_number() {
     local basename=$1
@@ -1175,6 +1209,10 @@ discover_lessons() {
     LESSON_FILES=()
     LESSON_NUMBERS=()
     LESSON_INDEX_BY_NUMBER=()
+    LESSON_CATALOG_NUMBERS=()
+    LESSON_CATALOG_FILES=()
+    NUM_LESSONS=0
+    local scoped="${1:-false}" module
 
     if [[ ! -d "$LESSONS_DIR" ]]; then
         return
@@ -1191,18 +1229,25 @@ discover_lessons() {
 
         lesson_number="$(extract_lesson_number "$basename" || true)"
         if [[ -z "$lesson_number" ]]; then
-            lesson_number="$(( ${#LESSON_FILES[@]} ))"
+            lesson_number="$(( ${#LESSON_CATALOG_NUMBERS[@]} ))"
         fi
 
-        if [[ -n "${LESSON_INDEX_BY_NUMBER[$lesson_number]+x}" ]]; then
-            local prev_idx="${LESSON_INDEX_BY_NUMBER[$lesson_number]}"
-            local prev_file="${LESSON_FILES[$prev_idx]}"
+        if [[ -n "${LESSON_CATALOG_FILES[$lesson_number]+x}" ]]; then
+            local prev_file="${LESSON_CATALOG_FILES[$lesson_number]}"
             echo -e "${YELLOW:-}Warning: duplicate lesson number ${lesson_number} in ${basename} (already assigned to ${prev_file}); assigning unique fallback number.${NC:-}" >&2
-            local fallback_num="${#LESSON_FILES[@]}"
-            while [[ -n "${LESSON_INDEX_BY_NUMBER[$fallback_num]+x}" ]]; do
+            local fallback_num="${#LESSON_CATALOG_NUMBERS[@]}"
+            while [[ -n "${LESSON_CATALOG_FILES[$fallback_num]+x}" ]]; do
                 ((fallback_num += 100))
             done
             lesson_number="$fallback_num"
+        fi
+
+        LESSON_CATALOG_NUMBERS+=("$lesson_number")
+        LESSON_CATALOG_FILES["$lesson_number"]="$basename"
+        if [[ "$scoped" == true ]]; then
+            for module in ${LESSON_REQUIRED_MODULES[$basename]:-}; do
+                onboard_module_is_selected "$module" || continue 2
+            done
         fi
 
         LESSON_FILES+=("$basename")
@@ -1219,10 +1264,8 @@ discover_lessons() {
         fi
         LESSON_TITLES+=("$title")
     done < <(find "$LESSONS_DIR" -maxdepth 1 -name "*.md" -print0 2>/dev/null | sort -z)
+    NUM_LESSONS=${#LESSON_FILES[@]}
 }
-
-# Run discovery at startup
-discover_lessons
 
 # Lesson summaries - key learning points for celebration screen (pipe-separated)
 declare -gA LESSON_SUMMARIES=(
@@ -1239,9 +1282,6 @@ declare -gA LESSON_SUMMARIES=(
     [10]="DCG command safety|Protection packs|Allow-once workflow"
     [21]="Single-branch model for agent swarms|File reservations replace branches|Preventing conflicts with Agent Mail"
 )
-
-# Number of lessons (derived from array length for maintainability)
-NUM_LESSONS=${#LESSON_TITLES[@]}
 
 # Verify the installed tutorial without initializing/migrating progress,
 # recording milestones, prompting, or starting authentication. Recovery help
@@ -1997,8 +2037,8 @@ migrate_legacy_progress() {
         IFS=',' read -r -a raw_entries <<< "$existing_csv"
         for entry in "${raw_entries[@]}"; do
             [[ "$entry" =~ ^[0-9]+$ ]] || continue
-            if (( entry >= 0 && entry < ${#LESSON_NUMBERS[@]} )); then
-                migrated_completed+=("${LESSON_NUMBERS[$entry]}")
+            if (( entry >= 0 && entry < ${#LESSON_CATALOG_NUMBERS[@]} )); then
+                migrated_completed+=("${LESSON_CATALOG_NUMBERS[$entry]}")
             else
                 migrated_completed+=("$entry")
             fi
@@ -2007,11 +2047,11 @@ migrate_legacy_progress() {
 
     local legacy_current
     legacy_current="$(get_current)"
-    local migrated_current="${LESSON_NUMBERS[0]:-0}"
+    local migrated_current="${LESSON_CATALOG_NUMBERS[0]:-0}"
     if [[ "$legacy_current" =~ ^[0-9]+$ ]]; then
-        if (( legacy_current >= 0 && legacy_current < ${#LESSON_NUMBERS[@]} )); then
-            migrated_current="${LESSON_NUMBERS[$legacy_current]}"
-        elif [[ -n "${LESSON_INDEX_BY_NUMBER[$legacy_current]+x}" ]]; then
+        if (( legacy_current >= 0 && legacy_current < ${#LESSON_CATALOG_NUMBERS[@]} )); then
+            migrated_current="${LESSON_CATALOG_NUMBERS[$legacy_current]}"
+        elif [[ -n "${LESSON_CATALOG_FILES[$legacy_current]+x}" ]]; then
             migrated_current="$legacy_current"
         fi
     fi
@@ -3762,6 +3802,28 @@ show_lesson() {
     # Capture before rendering so a damaged checkpoint or incomplete template
     # cannot leak part of an outdated static practice block onto the screen.
     content="$(onboard_lesson_markdown "$file")" || return 1
+    # An authored next lesson may depend on a tool outside this installation.
+    # Preserve the practice and its footer while routing to an available lesson.
+    local heading=$'\n## Next\n' after="" footer="" suggested="" next_idx=$((idx + 1))
+    if [[ "$_ONBOARD_SELECTION_MODE" == scoped && "$content" == *"$heading"* ]]; then
+        after="${content#*"$heading"}"
+        local next_link=$'\nonboard ([0-9]+)\n'
+        if [[ "$after" =~ $next_link ]]; then
+            suggested="$((10#${BASH_REMATCH[1]}))"
+            if [[ -n "${LESSON_CATALOG_FILES[$suggested]+x}" && -z "${LESSON_INDEX_BY_NUMBER[$suggested]+x}" ]]; then
+                if [[ "$after" == *$'\n---\n'* ]]; then
+                    footer=$'\n\n---\n'"${after#*$'\n---\n'}"
+                fi
+                content="${content%%"$heading"*}$heading"
+                if (( next_idx < NUM_LESSONS )); then
+                    content+=$'\n'"${LESSON_TITLES[$next_idx]}"$'\n\n```bash\nonboard '"${LESSON_NUMBERS[$next_idx]}"$'\n```'
+                else
+                    content+=$'\nRun `onboard status` to review your progress.'
+                fi
+                content+="$footer"
+            fi
+        fi
+    fi
 
     local_progress_record_onboard_lesson "started" "$idx" "$lesson_number" 2>/dev/null || true
 
@@ -4139,13 +4201,18 @@ onboard_main() {
     local cheatsheet_script=""
     local candidate=""
 
+    local scoped=false
     # Help/version remain available for recovery. Credential introspection has
     # its own structured error response; tutorial actions validate before they
     # can initialize, reset, or advance either progress file.
     case "$arg" in
         help|--help|-h|version|--version|-v|credential-status|--credential-status|--check-runtime) ;;
-        *) onboard_load_module_selection || return 1 ;;
+        *)
+            onboard_load_module_selection || return 1
+            [[ "$_ONBOARD_SELECTION_MODE" != scoped ]] || scoped=true
+            ;;
     esac
+    discover_lessons "$scoped"
 
     if [[ "$arg" =~ ^[0-9]+$ ]]; then
         idx="$(get_lesson_index_by_number "$((10#$arg))" || true)"
@@ -4159,7 +4226,11 @@ onboard_main() {
             return $?
         fi
 
-        if (( NUM_LESSONS == 0 )); then
+        local excluded_file="${LESSON_CATALOG_FILES[$((10#$arg))]:-}"
+        if [[ -n "$excluded_file" ]]; then
+            printf 'Lesson %s requires %s. Run onboard list for the lessons in your saved installation.\n' \
+                "$arg" "${LESSON_REQUIRED_MODULES[$excluded_file]}" >&2
+        elif (( NUM_LESSONS == 0 )); then
             echo "No lessons are available in $LESSONS_DIR"
         else
             echo "Lesson $arg was not found. Run 'onboard status' to see the available lesson numbers."
@@ -4297,6 +4368,9 @@ onboard_restore_shell_options_if_sourced() {
     [[ "$_ONBOARD_RESTORE_PIPEFAIL" == "true" ]] || set +o pipefail
 }
 
+if [[ "$_ONBOARD_WAS_SOURCED" == true ]]; then
+    discover_lessons
+fi
 onboard_restore_shell_options_if_sourced
 
 if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
