@@ -1,4 +1,4 @@
-# checksums.yaml - Auto-generated 2026-12-09T02:15:25+00:00
+# checksums.yaml - Auto-generated 2026-12-09T02:30:25+00:00
 # Run: ./scripts/lib/security.sh --update-checksums
 
 installers:
@@ -144,7 +144,7 @@ installers:
 
   pt:
     url: "https://raw.githubusercontent.com/Dicklesworthstone/process_triage/main/install.sh"
-    sha256: "6672055f46202f83f6d26688099dc74458abdc66f7729e11591a99bc028a046c"
+    sha256: "cf88939d00935d1451ca1127e8058df8dd5c5e5dc66ad2de32bbac1506770a68"
 
   rano:
     url: "https://raw.githubusercontent.com/Dicklesworthstone/rano/main/install.sh"
