@@ -41,7 +41,7 @@ def definitions(text, required, optional=()):
 class MainUpgradeOrderTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.source = definitions(MAIN.read_text(), ['main'], [
+        cls.source = definitions(MAIN.read_text(), ['main'], ['acfs_lock_target_home',
             'acfs_record_continue_outcome', 'acfs_legacy_module_selected',
             'acfs_validate_ubuntu_target', 'acfs_ubuntu_upgrade_requested',
             'acfs_guard_ubuntu_install_checkpoint', 'acfs_load_installation_selection',
@@ -699,7 +699,7 @@ class IntegratedUpgradeFlowTests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.source = definitions(MAIN.read_text(), ['main'], [
+        cls.source = definitions(MAIN.read_text(), ['main'], ['acfs_lock_target_home',
             'acfs_validate_ubuntu_target', 'acfs_ubuntu_upgrade_requested',
             'acfs_guard_ubuntu_install_checkpoint', 'acfs_load_installation_selection',
             'acfs_checkpoint_jq_ready', 'acfs_install_checkpoint_jq', 'acfs_print_checkpoint_jq_recovery',

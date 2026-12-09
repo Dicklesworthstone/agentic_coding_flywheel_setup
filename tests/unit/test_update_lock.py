@@ -74,10 +74,11 @@ class UpdateLockTests(unittest.TestCase):
                     os.killpg(process.pid, signal.SIGKILL)
             process.communicate(timeout=5)
 
-    def start(self, argument="--hold", *, env=None, before=None, uid=None):
-        command = ["/bin/bash", str(self.runner), argument]
+    def start(self, argument="--hold", *, env=None, before=None, uid=None, runner=None):
+        executable = str(runner or self.runner)
+        command = ["/bin/bash", executable, argument]
         if before is not None:
-            command = ["/bin/bash", "-c", before + '; exec /bin/bash "$1" "$2"', "fixture", str(self.runner), argument]
+            command = ["/bin/bash", "-c", before + '; exec /bin/bash "$1" "$2"', "fixture", executable, argument]
         kwargs = {}
         if uid is not None:
             kwargs.update(user=uid, group=uid, extra_groups=[])
@@ -114,6 +115,53 @@ class UpdateLockTests(unittest.TestCase):
         self.assertIn("stderr-survives", err)
         self.assertEqual(list(self.home.iterdir()), [])
         self.assertFalse((self.base / "legacy-lock").exists())
+
+    def installer_lock_stage(self):
+        # Execute main's actual locking stage and stop before package or state
+        # changes. Existing updater tests use the same boundary-worker pattern.
+        from test_ubuntu_upgrade_main import definitions
+        installer = (ROOT / "install.sh").read_text()
+        start = "    # Acquire install-wide flock"
+        end = "    # Source generated installers for manifest-driven execution"
+        self.assertEqual(installer.count(start), 1)
+        self.assertEqual(installer.count(end), 1)
+        block = installer[installer.index(start):installer.index(end)]
+        runner = self.base / "installer-stage.sh"
+        runner.write_text("\n".join((
+            "set -eu",
+            definitions(installer, ["acfs_remember_install_lock", "acfs_release_install_lock"],
+                        ["acfs_lock_target_home"]),
+            """log_error() { printf '%s\\n' "$*" >&2; }
+acfs_load_installation_selection() { :; }
+acfs_apply_saved_installation_selection() { :; }
+acfs_attach_to_running_install() { return 1; }
+LIST_MODULES=false PRINT_PLAN_MODE=false PRINT_MODE=false RESET_STATE_ONLY=false
+DRY_RUN=${DRY_RUN:-false}
+TARGET_HOME=${TARGET_HOME:-$HOME}
+trap acfs_release_install_lock EXIT
+take_locks() {""", block, "}", "take_locks", WORKER)))
+        return runner
+
+    def test_installer_and_updater_exclude_each_other_on_the_target_home(self):
+        runner = self.installer_lock_stage()
+        # Separate ACFS_HOME and a fresh target exercise the first install.
+        target = self.base / "new-target"
+        env = {**self.env, "TARGET_HOME": str(target), "ACFS_HOME": str(self.base / "runtime")}
+        installer = self.holder(runner=runner, env=env)
+        self.assertEqual(self.quick(env=env)[0], 75)
+        self.assertEqual(self.quick()[0], 0, "different target homes must remain independent")
+        self.release(installer)
+        updater = self.holder(env=env)
+        contender = self.start("--quick", runner=runner, env=env)
+        out, err = contender.communicate(timeout=5)
+        self.assertEqual((contender.returncode, out), (75, b""), err)
+        self.assertIn(b"Wait for it to finish", err)
+        # A read-only preview remains usable while the updater holds the lock.
+        preview = self.start("--quick", runner=runner, env={**env, "DRY_RUN": "true"})
+        self.assertEqual(preview.communicate(timeout=5)[0], b"entered\n")
+        self.assertEqual(preview.returncode, 0)
+        self.release(updater)
+        self.release(self.holder(runner=runner, env=env))
 
     def test_startup_makes_git_clone_and_pull_modes_umask_independent(self):
         origin = self.base / "origin"

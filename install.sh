@@ -479,6 +479,8 @@ ACFS_INTERACTIVE_RESUME_ONLY=false
 RESET_STATE_ONLY=false
 ACFS_INSTALL_LOCK_FD=""
 ACFS_INSTALL_LOCK_FILE=""
+ACFS_INSTALL_LOCK_OWNER=""
+ACFS_MAINTENANCE_FD=""
 ACFS_INSTALL_OWNS_CHECKPOINT=false
 
 # Preflight options
@@ -2318,6 +2320,39 @@ acfs_file_is_owned_temp() {
 acfs_remember_install_lock() {
     ACFS_INSTALL_LOCK_FD="$1"
     ACFS_INSTALL_LOCK_FILE="$2"
+    ACFS_INSTALL_LOCK_OWNER="$BASHPID"
+}
+
+# The updater locks the target home directory, even when ACFS_HOME is elsewhere.
+# Take its inode lock after the progress lock so a second installer can still
+# follow the active installer's log.
+acfs_lock_target_home() {
+    local target_home="$1" fd="" status=0
+    if [[ "$target_home" != /* || ! -d "$target_home/." || "$target_home/." -ef / ]]; then
+        log_error "Invalid target home for maintenance locking: $target_home"
+        return 1
+    fi
+    # Open a fresh directory description even when a parent supplied a lock FD.
+    if ! { exec {fd}<"$target_home/."; } 2>/dev/null; then
+        log_error "Cannot open $target_home for maintenance locking."
+        return 1
+    fi
+    command -p flock -x -n -E 75 "$fd" || status=$?
+    if [[ "$status" != 0 ]]; then
+        exec {fd}<&-
+        if [[ "$status" == 75 ]]; then
+            log_error "Another ACFS update or installation is modifying $target_home. Wait for it to finish and retry."
+        else
+            log_error "Cannot acquire the maintenance lock for $target_home."
+        fi
+        return "$status"
+    fi
+    if [[ ! "$target_home/." -ef "/proc/self/fd/$fd" ]]; then
+        exec {fd}<&-
+        log_error "Target home changed while acquiring its maintenance lock."
+        return 1
+    fi
+    ACFS_MAINTENANCE_FD="$fd"
 }
 
 # Find the newest install-*.log under a log directory (the live log of the
@@ -2409,6 +2444,14 @@ acfs_attach_to_running_install() {
 }
 
 acfs_release_install_lock() {
+    [[ "${ACFS_INSTALL_LOCK_OWNER:-}" == "$BASHPID" ]] || return 0
+    if [[ -n "${ACFS_MAINTENANCE_FD:-}" ]]; then
+        # Explicit unlock keeps an inherited FD in a background child from
+        # holding up the next update after the installer has finished.
+        command -p flock -u "$ACFS_MAINTENANCE_FD" 2>/dev/null || true
+        { exec {ACFS_MAINTENANCE_FD}<&-; } 2>/dev/null || true
+        ACFS_MAINTENANCE_FD=""
+    fi
     case "${ACFS_INSTALL_LOCK_FD:-}" in
         198)
             flock -u 198 2>/dev/null || true
@@ -2421,6 +2464,7 @@ acfs_release_install_lock() {
     esac
     ACFS_INSTALL_LOCK_FD=""
     ACFS_INSTALL_LOCK_FILE=""
+    ACFS_INSTALL_LOCK_OWNER=""
 }
 
 cleanup() {
@@ -13528,8 +13572,8 @@ main() {
             exit 1
         fi
         local _acfs_lock_dir="${ACFS_HOME:-${_acfs_lock_home}/.acfs}"
-        if ! mkdir -p "$_acfs_lock_dir" 2>/dev/null; then
-            log_error "Unable to create ACFS install lock directory: $_acfs_lock_dir"
+        if ! mkdir -p "$_acfs_lock_home" "$_acfs_lock_dir" 2>/dev/null; then
+            log_error "Unable to prepare the target home or ACFS install lock directory: $_acfs_lock_dir"
             exit 1
         fi
         local _acfs_lock_file="$_acfs_lock_dir/.install.lock"
@@ -13565,6 +13609,8 @@ main() {
             log_error "Unable to open ACFS install lock file: $_acfs_lock_file"
             exit 1
         fi
+
+        acfs_lock_target_home "$_acfs_lock_home" || exit "$?"
 
         if [[ "$RESET_STATE_ONLY" != true ]]; then
             # The previous installer may have finished between the initial
