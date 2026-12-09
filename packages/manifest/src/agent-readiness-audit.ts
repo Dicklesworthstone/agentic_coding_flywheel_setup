@@ -5,6 +5,7 @@
  */
 
 import { spawnSync, type SpawnSyncOptionsWithStringEncoding } from "node:child_process";
+import { createHash } from "node:crypto";
 import { accessSync, closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readSync, realpathSync, statSync } from "node:fs";
 import { userInfo } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
@@ -1277,7 +1278,59 @@ function evaluateAntigravityConfig(
     }, fs, context.home);
     if (probe.status !== "pass") return fail(probe.detail);
   }
+  if (policy.selectedModules?.has("stack.dcg")) {
+    const hook = inspectAntigravityDcg(context, fs, modelConfig.dcgHook);
+    return { ...hook, paths: [...paths, ...hook.paths] };
+  }
   return { status: "pass", detail: "Antigravity settings match the launcher policy", paths };
+}
+
+// Inspect only the files the installed launcher manages. Never run a hook from
+// user configuration or send a command to DCG during this read-only audit.
+function inspectAntigravityDcg(
+  context: PathContext, fs: AgentReadinessFileSystem, expected: unknown,
+): ComponentResult {
+  const directory = join(context.home, ".gemini", "config");
+  const hooks = join(directory, "hooks.json");
+  const adapter = join(directory, "hooks", "dcg-antigravity-hook.py");
+  const paths = [hooks, adapter];
+  const fail = (detail: string): ComponentResult => ({ status: "fail", detail, paths });
+  if (!isJsonObject(expected) || typeof expected.matcher !== "string" || !expected.matcher
+      || typeof expected.timeout !== "number" || expected.timeout <= 0
+      || typeof expected.adapterSha256 !== "string" || !/^[a-f0-9]{64}$/.test(expected.adapterSha256)) {
+    return fail("Antigravity launcher cannot report its managed DCG hook policy; run acfs update --agents-only");
+  }
+  const registration = parseJsonProbe({
+    label: "Antigravity DCG hook registration", path: hooks, json: true,
+    validateJson: (value) => {
+      const group = isJsonObject(value) ? value.dcg : undefined;
+      const registered = isJsonObject(group) && group.enabled === true && Array.isArray(group.PreToolUse)
+        && group.PreToolUse.some((entry: unknown) => isJsonObject(entry) && entry.matcher === expected.matcher
+          && Array.isArray(entry.hooks) && entry.hooks.some((handler: unknown) => isJsonObject(handler)
+            && handler.type === "command" && handler.command === adapter && handler.timeout === expected.timeout));
+      return registered ? null : "the managed DCG pre-tool hook is missing, disabled or misconfigured";
+    },
+  }, fs, context.home);
+  if (registration.status !== "pass") return fail(registration.detail);
+  const executable = (path: string) => {
+    const stat = fs.stat(path);
+    return stat.kind === "file" && stat.executable;
+  };
+  const source = fs.readFile(adapter);
+  if (!executable(adapter) || source.kind !== "ok" || typeof source.content !== "string"
+      || createHash("sha256").update(source.content).digest("hex") !== expected.adapterSha256) {
+    return fail("Antigravity DCG hook adapter is missing, changed or not executable; run agy-locked --acfs-prime-settings");
+  }
+
+  // Match the adapter's subprocess lookup, including explicit DCG_BIN and
+  // PATH-relative names. Do not substitute another installed copy.
+  const binary = context.env.DCG_BIN ?? join(context.home, ".local", "bin", "dcg");
+  const candidates = binary.includes("/") ? [resolve(binary)]
+    : (context.env.PATH ?? "/bin:/usr/bin").split(":").map((dir) => resolve(dir, binary));
+  if (!binary || !candidates.some(executable)) {
+    return fail("The selected Antigravity hook cannot find its DCG executable; check DCG_BIN or repair the DCG installation");
+  }
+  return { status: "pass", detail: "Antigravity settings and managed DCG hook match the launcher policy", paths };
 }
 
 function caamConfigPath(context: PathContext): string {

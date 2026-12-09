@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Launch Antigravity CLI with ACFS pinned defaults and dcg guard wiring."""
 
+import hashlib
 import json
 import os
 import pathlib
@@ -18,6 +19,7 @@ REAL_AGY = HOME / ".local" / "bin" / "agy-real"
 SETTINGS_PATH = HOME / ".gemini" / "antigravity-cli" / "settings.json"
 HOOKS_PATH = HOME / ".gemini" / "config" / "hooks.json"
 DCG_HOOK = HOME / ".gemini" / "config" / "hooks" / "dcg-antigravity-hook.py"
+HOOK_MATCHER = "run_command"
 HOOK_TIMEOUT_SECONDS = 6
 DCG_TIMEOUT_SECONDS = 4
 PRIME_SETTINGS_FLAG = "--acfs-prime-settings"
@@ -647,7 +649,7 @@ def ensure_dcg_hook():
         pre_tool = []
 
     acfs_dcg_entry = {
-        "matcher": "run_command",
+        "matcher": HOOK_MATCHER,
         "hooks": [
             {
                 "type": "command",
@@ -832,6 +834,11 @@ def main():
         model_config = resolve_model_config()
         print(json.dumps({
             **model_config,
+            "dcgHook": {
+                "matcher": HOOK_MATCHER,
+                "timeout": HOOK_TIMEOUT_SECONDS,
+                "adapterSha256": hashlib.sha256(DCG_HOOK_SOURCE.encode("utf-8")).hexdigest(),
+            },
             "settingsByMode": {mode: effective_settings(mode, model_config)
                                for mode in ("safe", "vibe")},
         }, sort_keys=True))

@@ -373,6 +373,7 @@ positional_prompt_launcher_end_to_end() {
 
 mode_aware_launcher_contract() {
   python3 - <<'PY'
+import hashlib
 import json
 import os
 import pathlib
@@ -802,6 +803,7 @@ raise SystemExit(int(os.environ.get("FIXTURE_EXIT", "0")))
         proc = self.invoke("--acfs-print-config")
         config = json.loads(proc.stdout)
         settings_by_mode = config.pop("settingsByMode")
+        hook_policy = config.pop("dcgHook")
         self.assertEqual(config, {
             "model": "Gemini 4 Neon (XHigh)", "effort": "high", "allowCallerModel": False,
         })
@@ -819,7 +821,14 @@ raise SystemExit(int(os.environ.get("FIXTURE_EXIT", "0")))
         self.assertNotIn("agentMode", settings_by_mode["vibe"])
         self.assertEqual(self.settings.read_bytes(), before)
         self.assertFalse(self.model_config.exists())
-        self.assertFalse((self.home / ".gemini/config/hooks.json").exists())
+        self.assertFalse(self.hooks.exists())
+        self.invoke("--acfs-prime-settings", env={"MODE": "safe"})
+        registration = json.loads(self.hooks.read_text())["dcg"]["PreToolUse"][0]
+        self.assertEqual(hook_policy, {
+            "matcher": registration["matcher"],
+            "timeout": registration["hooks"][0]["timeout"],
+            "adapterSha256": hashlib.sha256(self.hook_script.read_bytes()).hexdigest(),
+        })
 
     def test_printed_settings_match_priming_with_effective_model_and_effort(self):
         self.save_model_config({"model": "Gemini 4 Neon (Low)", "allowCallerModel": True})
