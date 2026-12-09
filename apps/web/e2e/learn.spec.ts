@@ -396,6 +396,8 @@ test.describe
       await expect(walkthrough).toBeVisible();
       await expect(walkthrough).toContainText("Creation writes the tests but does not execute them.");
       await expect(walkthrough).toContainText("The destination must be absent or empty.");
+      await expect(walkthrough).toContainText("Python, TypeScript, Rust, or Go");
+      await expect(walkthrough).toContainText("Go 1.18 or newer");
       const command = walkthrough.getByRole("button", { name: /Copy command:.*acfs newproj --guided/ });
       await command.click();
       await expect.poll(() => page.evaluate(

@@ -12,8 +12,8 @@ selection includes the public ACFS CLI. An older pinned installation may require
 its own matching instructions; check `acfs newproj --help` if `--guided` is
 unavailable.
 
-The guide asks for a project name, destination, and Python or TypeScript
-starter. Beads task tracking, Agent Mail coordination, and GitHub publication
+The guide asks for a project name, destination, and a Python, TypeScript, Rust,
+or Go starter. Beads task tracking, Agent Mail coordination, and GitHub publication
 are separate, optional choices. The destination's parent must already exist. The project itself must
 be absent or empty; this is not a migration tool for an existing repository.
 
@@ -40,8 +40,10 @@ use the existing [explicit plan/apply workflow](project-bootstrap.md).
 
 The first-project preset creates a local Git repository on `main`, README,
 `.gitignore`, AGENTS policy, starter source and three tests, `scripts/check.sh`,
-and `FIRST_AGENT_PROMPT.md`. Python uses the standard library; TypeScript checks
-require Bun. Creation writes the test files but does not run them. No dependency
+and `FIRST_AGENT_PROMPT.md`. All four starters can run their checks offline.
+Python uses Python 3 and TypeScript uses Bun. Rust requires Cargo and a toolchain
+that supports the 2024 edition. Go requires Go 1.18 or newer. Run the checks
+after creation with `sh scripts/check.sh`. No dependency
 installation, model call, or agent launch is performed.
 
 With the default choices, the project stays local, no global settings change,
@@ -114,7 +116,8 @@ bash -n scripts/lib/newproj.sh
 ```
 
 The guide tests use actual pseudo-terminals, the shell entrypoint, filesystem
-operations, Git, and the generated Python tests. They cover confirmation,
+operations, and Git. Native starter tests exercise the generated projects with
+the corresponding language toolchain when available. They cover confirmation,
 cancellation, EOF, interruption, private plan publication, concurrent changes,
 optional features, and failure recovery. They do not launch provider clients or
 replace live Agent Mail, Bun, and Beads acceptance testing.

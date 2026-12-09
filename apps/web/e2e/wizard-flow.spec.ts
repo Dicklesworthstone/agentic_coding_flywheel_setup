@@ -1768,7 +1768,10 @@ test.describe("Step 13: Launch Onboarding Page", () => {
     await expect(guide.getByRole("region", { name: "Command: codex", exact: true })).toBeVisible();
     await expect(guide.getByRole("region", { name: "Command: agy", exact: true })).toBeVisible();
     await expect(guide.getByRole("region", { name: "Command: gemini", exact: true })).toHaveCount(0);
-    await expect(guide).toContainText("Your selected setup includes Bun");
+    const starters = guide.getByRole("list", { name: "Starter toolchains in your install plan" });
+    await expect(starters.getByRole("listitem")).toHaveText([
+      "Python with the Python 3 standard library", "TypeScript with Bun", "Rust with Cargo", "Go with the Go toolchain",
+    ]);
     await expect(page.getByRole("heading", { name: "Open a coding agent" })).toHaveCount(0);
   });
 
@@ -1782,6 +1785,10 @@ test.describe("Step 13: Launch Onboarding Page", () => {
     const guide = page.getByTestId("first-project-guidance");
     await expect(guide).toBeVisible({ timeout: TIMEOUTS.PAGE_LOAD });
     await expect(guide).toContainText("No coding agent was included in this setup.");
+    const starters = guide.getByRole("list", { name: "Starter toolchains in your install plan" });
+    await expect(starters.getByRole("listitem")).toHaveText([
+      "Python with the Python 3 standard library", "TypeScript with Bun",
+    ]);
     await expect(guide.getByRole("region", { name: "Command: acfs newproj --guided", exact: true }))
       .toBeVisible();
     for (const command of ["claude", "codex", "agy", "gemini"]) {
@@ -1818,6 +1825,9 @@ test.describe("Step 13: Launch Onboarding Page", () => {
     await cloudDraft.click();
     await expect(cloudDraft).toHaveAttribute("aria-pressed", "true");
     await expect(guide).toBeVisible();
+    const starters = guide.getByRole("list", { name: "Starter toolchains in your install plan" });
+    await expect(starters).toContainText("Rust with Cargo");
+    await expect(starters).toContainText("Go with the Go toolchain");
     await expect(guide.getByRole("region", { name: "Command: claude", exact: true })).toBeVisible();
     await expect(page).toHaveURL(urlPathWithOptionalQuery("/wizard/launch-onboarding"));
   });

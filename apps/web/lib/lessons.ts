@@ -445,7 +445,7 @@ export const LESSONS: Lesson[] = [
     id: 52,
     slug: "project-bootstrap",
     title: "Project Bootstrap",
-    description: "Create a reviewed Python or TypeScript starter, run its tests, and begin agent work",
+    description: "Create a reviewed Python, TypeScript, Rust, or Go starter and run its tests",
     duration: "7 min",
     file: "52_project_bootstrap.md",
   },

@@ -18,7 +18,7 @@ export function ProjectBootstrapLesson() {
   return (
     <div className="space-y-8" data-testid="project-bootstrap-walkthrough">
       <GoalBanner>
-        Create a working Python or TypeScript project, run its tests, and prepare the first
+        Create a working Python, TypeScript, Rust, or Go project, run its tests, and prepare the first
         task for your coding agent.
       </GoalBanner>
 
@@ -26,12 +26,13 @@ export function ProjectBootstrapLesson() {
         <Paragraph>
           Use the guided project creator from an interactive terminal on your VPS. It needs
           a current ACFS installation with guided new-project support, Python 3, and Git.
-          TypeScript starter checks also need Bun.
+          The starter checks use Python 3, Bun for TypeScript, Cargo with a Rust 2024 toolchain,
+          or Go 1.18 or newer. Each starter can run its tests offline.
         </Paragraph>
         <CommandList commands={[
           {
             command: "acfs newproj --guided",
-            description: "Choose a project name, destination, and Python or TypeScript starter",
+            description: "Choose a project name, destination, and starter language",
           },
         ]} />
         <Paragraph>
@@ -57,7 +58,7 @@ export function ProjectBootstrapLesson() {
           <FeatureCard
             icon={<CheckSquare className="h-5 w-5" />}
             title="Working starter and tests"
-            description="Python or TypeScript source, three tests, and a check script"
+            description="Source files in your chosen language, three test cases, and a check script"
             gradient="from-emerald-500/20 to-teal-500/20"
           />
           <FeatureCard
@@ -121,7 +122,7 @@ export function ProjectBootstrapLesson() {
         <CommandList commands={[
           {
             command: "sh scripts/check.sh",
-            description: "Run the three starter tests: Python standard library or Bun for TypeScript",
+            description: "Run the starter tests using your chosen language’s toolchain",
           },
           {
             command: "cat AGENTS.md",

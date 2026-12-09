@@ -137,6 +137,12 @@ const FULL_TUTORIAL_MODULES = [
   "lang.go",
 ] as const;
 
+const STARTER_TOOLCHAINS = [
+  { moduleId: "lang.bun", label: "TypeScript with Bun" },
+  { moduleId: "lang.rust", label: "Rust with Cargo" },
+  { moduleId: "lang.go", label: "Go with the Go toolchain" },
+] as const;
+
 function FirstProjectGuidance({ moduleIds }: { moduleIds: readonly string[] }) {
   const selected = new Set(moduleIds);
   // acfs.doctor supplies the public acfs CLI. A later command-builder draft
@@ -159,8 +165,8 @@ function FirstProjectGuidance({ moduleIds }: { moduleIds: readonly string[] }) {
           </h2>
         </div>
         <p className="text-muted-foreground">
-          Create a Python or TypeScript starter with a local Git repository, three tests,
-          project instructions, and a first task for your coding agent.
+          Create a starter with a local Git repository, three tests, project instructions,
+          and a first task for your coding agent.
         </p>
       </div>
 
@@ -174,15 +180,19 @@ function FirstProjectGuidance({ moduleIds }: { moduleIds: readonly string[] }) {
         <p className="text-sm text-muted-foreground">
           The guide requires Python 3 and Git. Choose a new project name inside an existing
           parent directory; the project directory itself must be absent or empty.
-          If your installed ACFS version does not recognize <code>--guided</code>, check
-          its <code>acfs newproj --help</code> before continuing.
+          Run <code>acfs newproj --help</code> on your VPS to see which starter languages
+          your installed version supports.
         </p>
-        <p className="text-sm text-muted-foreground">
-          Python starter checks use the standard library.{" "}
-          {selected.has("lang.bun")
-            ? "Your selected setup includes Bun for the TypeScript checks."
-            : "Bun was not included in this selection. Choose Python unless you have installed Bun separately for TypeScript checks."}
-        </p>
+        <div className="space-y-1 text-sm text-muted-foreground">
+          <p>Your install plan includes the tools to check these starters.</p>
+          <ul aria-label="Starter toolchains in your install plan" className="list-disc pl-5">
+            <li>Python with the Python 3 standard library</li>
+            {STARTER_TOOLCHAINS.filter((tool) => selected.has(tool.moduleId)).map((tool) => (
+              <li key={tool.moduleId}>{tool.label}</li>
+            ))}
+          </ul>
+          <p>You can also choose a language whose toolchain you installed separately.</p>
+        </div>
       </div>
 
       <div className="space-y-3">
