@@ -21,11 +21,20 @@ sh scripts/check.sh
 
 The preset explicitly selects a local Git repository on `main`, README,
 `.gitignore`, project-specific AGENTS policy, starter source and three tests,
-a portable verification script, and a first-agent prompt. The Python starter
-uses only the standard library. Select `--stack typescript` for a Bun project
-with `bun:test` checks and no external dependencies. Bootstrap does not install
-a missing runtime. `ci` means the portable `scripts/check.sh` entrypoint; it
-does not create a hosted CI workflow.
+a portable verification script, and a first-agent prompt. Choose the language
+with `--stack` or the `--guided` prompt. Each starter uses its standard library.
+
+| Stack | Generated project | First check |
+|-------|-------------------|-------------|
+| `python` (default) | Python module and unit tests | Python 3 unittest |
+| `typescript` | TypeScript module and Bun tests | `bun test` |
+| `rust` | Rust 2024 library, Cargo manifest and lockfile | Cargo tests with the reviewed lockfile in offline mode |
+| `go` | Go 1.18 module, package and tests | Go tests with the local toolchain and module downloads disabled |
+
+Run `sh scripts/check.sh` after creating the project with the chosen toolchain
+installed. The Rust starter has its own workspace. The Go starter checks with
+the parent workspace disabled. Before distributing a Go module, replace its
+initial `example.com/project-<name>` module path with the real import path.
 
 For a narrower operation, select individual features rather than the preset:
 

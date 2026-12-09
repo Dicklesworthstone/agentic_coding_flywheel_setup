@@ -91,7 +91,7 @@ class GuidedBootstrapTests(unittest.TestCase):
     def select(self, terminal, *, stack="", beads="", mail=False, plan_path="", github="", ru=""):
         terminal.answer("Project name: ", "demo")
         terminal.answer("Project directory (Enter uses the suggestion): ", str(self.target))
-        terminal.answer("Starter language: python or typescript [python]: ", stack)
+        terminal.answer("Starter language: python, typescript, rust, go [python]: ", stack)
         terminal.answer("Initialize Beads task tracking? yes/no [no]: ", beads)
         terminal.answer("Connect an existing Agent Mail service? yes/no [no]: ", "yes" if mail else "")
         if mail:
@@ -194,6 +194,24 @@ class GuidedBootstrapTests(unittest.TestCase):
         self.assertFalse((self.target / "src/app.py").exists())
         self.assertFalse((self.target / "node_modules").exists())
         self.assertEqual(json.loads(self.plan_file.read_text())["verification_commands"], [["bun", "test"]])
+
+    def test_guided_compiled_starters_match_reviewed_files(self):
+        for stack, source in (("rust", "src/lib.rs"), ("go", "greet.go")):
+            with self.subTest(stack=stack):
+                self.target = self.base / (stack + " project")
+                saved_plan = self.base / (stack + "-plan.json")
+                terminal = self.terminal()
+                self.review(terminal, stack=stack, plan_path=str(saved_plan))
+                self.assertFalse(self.target.exists())
+                self.assertIn(source, terminal.transcript)
+                code, output = self.decide(terminal, "create")
+                self.assertEqual(code, 0, terminal.transcript)
+                self.assertEqual(json.loads(output)["status"], "created")
+                plan = json.loads(saved_plan.read_text())
+                self.assertEqual(plan["project"]["stack"], stack)
+                for entry in plan["files"]:
+                    self.assertEqual((self.target / entry["path"]).read_bytes(), entry["content"].encode())
+                self.run_cli("--apply", saved_plan, "--yes", "--resume")
 
     def test_explicit_mail_selection_can_be_saved_offline_without_reading_token(self):
         self.env["GUIDED_TEST_TOKEN"] = "do-not-copy-me"

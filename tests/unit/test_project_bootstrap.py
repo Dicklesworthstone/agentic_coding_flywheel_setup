@@ -86,6 +86,42 @@ class BootstrapTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertFalse((self.target / "package-lock.json").exists())
 
+    def test_rust_starter_builds_offline_and_preserves_reviewed_lockfile(self):
+        if not shutil.which("cargo"):
+            self.skipTest("native Cargo toolchain unavailable")
+        # The package name is a keyword and the project is inside a workspace.
+        (self.base / "Cargo.toml").write_text('[workspace]\nmembers = []\n')
+        plan = json.loads(self.run_cli("--plan", "Self", self.target, "--preset", "first-project", "--stack", "rust").stdout)
+        saved = self.save(plan)
+        self.run_cli("--apply", saved, "--yes")
+        lockfile = self.target / "Cargo.lock"
+        before = lockfile.read_bytes()
+        result = subprocess.run(["sh", str(self.target / "scripts/check.sh")], cwd=self.base, env=self.env,
+                                capture_output=True, text=True, timeout=120)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("3 passed", result.stdout)
+        self.assertEqual(lockfile.read_bytes(), before)
+        subprocess.run(["git", "check-ignore", "-q", "target/debug"], cwd=self.target, check=True)
+        self.run_cli("--apply", saved, "--yes", "--resume")
+
+    def test_go_starter_builds_without_workspace_or_downloads(self):
+        go = shutil.which("go")
+        if not go or not subprocess.run([go, "version"], capture_output=True).stdout.startswith(b"go version go"):
+            self.skipTest("native Go toolchain unavailable")
+        plan = json.loads(self.run_cli("--plan", "v1", self.target, "--preset", "first-project", "--stack", "go").stdout)
+        saved = self.save(plan)
+        self.run_cli("--apply", saved, "--yes")
+        before = (self.target / "go.mod").read_bytes()
+        env = {**self.env, "GOWORK": str(self.base / "absent-workspace"), "GOTOOLCHAIN": "go99.0.0",
+               "GOPROXY": "http://127.0.0.1:1", "GOSUMDB": "invalid"}
+        result = subprocess.run(["sh", str(self.target / "scripts/check.sh")], cwd=self.base, env=env,
+                                capture_output=True, text=True, timeout=120)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("example.com/project-v1", result.stdout)
+        self.assertEqual((self.target / "go.mod").read_bytes(), before)
+        self.assertFalse((self.target / "go.sum").exists())
+        self.run_cli("--apply", saved, "--yes", "--resume")
+
     def test_apply_requires_explicit_confirmation(self):
         path = self.save(self.plan("--with", "readme"))
         self.run_cli("--apply", path, ok=False)

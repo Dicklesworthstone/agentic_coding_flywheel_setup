@@ -1255,7 +1255,9 @@ acfs newproj --apply myapp-plan.json --yes --resume      # continue an interrupt
 - `--plan`, `--apply` or `--guided` must come first; otherwise the arguments are read as CLI mode.
 - `--plan` prints the plan as JSON and creates nothing. Features are always explicit: `--preset first-project`
   (git, readme, gitignore, agents, starter, ci, prompt) or `--with` a comma-separated list of those plus
-  `beads` and `agent-mail`. `--stack` is `python` (the default) or `typescript`; `--beads` adds local Beads
+  `beads` and `agent-mail`. Choose `python` (the default), `typescript`, `rust`, or `go` with `--stack`.
+  Run `sh scripts/check.sh` inside the created first project to run its tests. Rust and Go starters use
+  the standard library and can be tested offline with the installed toolchain. `--beads` adds local Beads
   initialization. The directory defaults to `$ACFS_PROJECTS_DIR/<name>` (`/data/projects/<name>`).
 - `--agent-mail URL` also registers the project with that Agent Mail service and configures project-local
   Claude MCP; `--agent-mail-token-env NAME` reads the token from that variable without storing it, and
