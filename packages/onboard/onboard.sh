@@ -4206,7 +4206,14 @@ onboard_main() {
     # its own structured error response; tutorial actions validate before they
     # can initialize, reset, or advance either progress file.
     case "$arg" in
-        help|--help|-h|version|--version|-v|credential-status|--credential-status|--check-runtime) ;;
+        help|--help|-h)
+            if onboard_load_module_selection; then
+                [[ "$_ONBOARD_SELECTION_MODE" != scoped ]] || scoped=true
+            else
+                printf 'Showing the complete lesson catalog for recovery.\n' >&2
+            fi
+            ;;
+        version|--version|-v|credential-status|--credential-status|--check-runtime) ;;
         *)
             onboard_load_module_selection || return 1
             [[ "$_ONBOARD_SELECTION_MODE" != scoped ]] || scoped=true

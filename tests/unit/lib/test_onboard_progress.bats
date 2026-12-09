@@ -642,7 +642,7 @@ try:
         os.write(terminal, b"m\n")
         expect("Choose [")
         os.write(terminal, b"s\n")
-        expect("Progress: 0/4 lessons completed")
+        expect("Progress: 0/3 lessons completed")
         expect("Press Enter to continue...")
         os.write(terminal, b"\n")
         expect("Choose [")
@@ -663,7 +663,7 @@ PY
 
 @test "onboard: basic menu keeps its display out of the selected answer" {
     helper_create_selection_runtime
-    helper_write_selection_checkpoint '["acfs.onboard"]'
+    helper_write_selection_checkpoint '["acfs.onboard","stack.srps"]'
     helper_run_selection_onboard bash -c '
         source "$1"
         has_gum() { return 1; }
@@ -681,7 +681,7 @@ PY
 
 @test "onboard: basic menu routes lessons authentication status and quit in a terminal" {
     helper_create_selection_runtime
-    helper_write_selection_checkpoint '["acfs.onboard"]'
+    helper_write_selection_checkpoint '["acfs.onboard","stack.srps"]'
     helper_run_basic_onboard_terminal flow
     assert_success
     assert_output --partial 'TERMINAL_FLOW_OK:flow'
@@ -691,7 +691,7 @@ PY
 
 @test "onboard: basic menu exits cleanly on terminal EOF" {
     helper_create_selection_runtime
-    helper_write_selection_checkpoint '["acfs.onboard"]'
+    helper_write_selection_checkpoint '["acfs.onboard","stack.srps"]'
     helper_run_basic_onboard_terminal eof
     assert_success
     assert_output --partial 'TERMINAL_FLOW_OK:eof'

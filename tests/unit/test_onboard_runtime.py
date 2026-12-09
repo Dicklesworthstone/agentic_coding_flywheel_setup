@@ -200,6 +200,29 @@ class OnboardRuntimeTests(unittest.TestCase):
         self.assertIn("2/8 lessons", listing.stdout)
         self.assertIn("WezTerm Automata", listing.stdout)
 
+    def test_help_lists_saved_curriculum_and_remains_read_only_for_recovery(self):
+        fixture = InstalledOnboard()
+        for name in ("09_ru.md", "17_rch.md"):
+            shutil.copy2(ROOT / "acfs/onboard/lessons" / name, fixture.lessons / name)
+        fixture.select_agents("stack.rch")
+        result = self.run_readonly(fixture, "--help")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("17 - RCH:", result.stdout)
+        self.assertNotIn("9 - RU:", result.stdout)
+
+        fixture.state.write_text("{")
+        result = self.run_readonly(fixture, "help")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("complete lesson catalog for recovery", result.stderr)
+        self.assertIn("9 - RU:", result.stdout)
+        self.assertIn("17 - RCH:", result.stdout)
+
+        fixture.state.unlink()
+        result = self.run_readonly(fixture, "-h")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("9 - RU:", result.stdout)
+        self.assertIn("17 - RCH:", result.stdout)
+
     def test_actual_installed_commands_verify_minimal_scope_in_both_bin_layouts(self):
         for custom_bin in (False, True):
             for linked in (False, True):
