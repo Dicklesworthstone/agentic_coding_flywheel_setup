@@ -59,56 +59,79 @@ newproj_tty_printf() {
 # Do not use an ambient MODE: an older shell can retain MODE=vibe after the
 # installation changes to Safe mode. Existing project settings are preserved
 # by the callers; this generates defaults only for a new settings file.
-newproj_claude_settings() {
-    if ! command -v python3 >/dev/null 2>&1; then
-        printf '%s\n' 'Error: creating Claude settings requires python3.' >&2
-        return 1
+newproj_claude_settings() (
+    local lib_dir selected runtime user saved_mode mode=vibe
+    local -a checkpoints=()
+    local PATH=/usr/sbin:/usr/bin:/sbin:/bin
+    lib_dir=$(CDPATH='' cd -- "${BASH_SOURCE[0]%/*}" && pwd -P) || return 1
+    # Read policy in a subshell: state.sh and the wizard both define state_get.
+    # shellcheck source=state.sh
+    if source "$lib_dir/state.sh" --selection-only &&
+        user=$(state_resolve_current_user) &&
+        selected=$(state_get_launch_file "$HOME" "${ACFS_STATE_FILE:-}"); then
+        runtime="${ACFS_HOME:-$HOME/.acfs}"
+        runtime="${runtime%/}/state.json"
+        if [[ "$selected" != "$HOME/.acfs/state.json" || -e "$selected" || -L "$selected" ]]; then
+            checkpoints+=("$selected")
+        fi
+        # Either Safe setting must be respected when a separate runtime and
+        # home checkpoint are present. ACFS_STATE_FILE explicitly selects one.
+        if [[ -z "${ACFS_STATE_FILE:-}" && "$runtime" != "$HOME/.acfs/state.json" &&
+              "$runtime" != "$selected" ]]; then
+            checkpoints+=("$runtime")
+        fi
+    else
+        mode=invalid
     fi
-    python3 -I - <<'ACFS_NEWPROJ_CLAUDE_SETTINGS_PY'
-import json
+
+    local checkpoint legacy
+    for checkpoint in "${checkpoints[@]}"; do
+        legacy=false
+        [[ "$checkpoint" != "$HOME/.acfs/state.json" ]] || legacy=true
+        # Pass a single bounded, no-follow snapshot to the same decoder and
+        # catalogue validator as an agent launch. A FIFO must never hang setup.
+        if ! saved_mode=$(set -o pipefail
+            python3 -I - "$checkpoint" <<'ACFS_NEWPROJ_READ_STATE_PY' | (
 import os
-from pathlib import Path
-import pwd
 import stat
 import sys
 
-home = Path.home()
-default_state = home / ".acfs" / "state.json"
-acfs_home = Path(os.environ.get("ACFS_HOME") or str(home / ".acfs"))
-state_path = Path(os.environ.get("ACFS_STATE_FILE") or str(acfs_home / "state.json"))
-mode = "safe"
 try:
-    if not state_path.is_absolute():
-        raise ValueError("checkpoint must be absolute")
-    try:
-        descriptor = os.open(state_path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-    except FileNotFoundError:
-        if state_path != default_state:
-            raise ValueError("selected checkpoint is missing") from None
-        mode = "vibe"  # Preserve pre-checkpoint installations' existing behavior.
-    else:
-        with os.fdopen(descriptor, "rb") as stream:
-            if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
-                raise ValueError("checkpoint must be a regular file")
-            raw = stream.read(1024 * 1024 + 1)
-        if len(raw) > 1024 * 1024:
-            raise ValueError("checkpoint is too large")
-        state = json.loads(raw)
-        if not isinstance(state, dict) or state.get("mode") not in ("safe", "vibe"):
-            raise ValueError("checkpoint has no valid installation mode")
-        user = pwd.getpwuid(os.geteuid()).pw_name
-        for key, expected in (("target_home", str(home)), ("target_user", user)):
-            if (key in state or state_path != default_state) and state.get(key) != expected:
-                raise ValueError("checkpoint does not belong to this account")
-        mode = state["mode"]
-except (OSError, ValueError, KeyError):
-    print("ACFS newproj: cannot validate saved installation mode; using safe Claude permissions.", file=sys.stderr)
+    fd = os.open(sys.argv[1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, "rb") as source:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            sys.exit(1)
+        data = source.read(1024 * 1024 + 1)
+        if len(data) > 1024 * 1024:
+            sys.exit(1)
+        sys.stdout.buffer.write(data)
+except OSError:
+    sys.exit(1)
+ACFS_NEWPROJ_READ_STATE_PY
+                _state_decode_module_selection /dev/fd/3 "$HOME" "$user" true "$legacy" 3<&0 &&
+                    state_validate_module_selection_catalog_file "$lib_dir/../generated/manifest_index.sh" &&
+                    printf '%s\n' "${ACFS_STATE_INSTALL_MODE:-safe}"
+            )
+        ); then
+            mode=invalid
+            break
+        elif [[ "$saved_mode" != vibe ]]; then
+            mode=safe
+            break
+        fi
+    done
+    if [[ "$mode" == invalid ]]; then
+        printf '%s\n' 'ACFS newproj: cannot validate saved installation mode; using safe Claude permissions.' >&2
+    fi
+    python3 -I - "$mode" <<'ACFS_NEWPROJ_CLAUDE_SETTINGS_PY'
+import json
+import sys
 
-permissions = ({"allow": ["Read", "Edit", "Write", "Bash"]} if mode == "vibe"
+permissions = ({"allow": ["Read", "Edit", "Write", "Bash"]} if sys.argv[1] == "vibe"
                else {"defaultMode": "default", "allow": []})
 print(json.dumps({"permissions": permissions}, indent=2))
 ACFS_NEWPROJ_CLAUDE_SETTINGS_PY
-}
+)
 
 # ============================================================
 # Cleanup Registration

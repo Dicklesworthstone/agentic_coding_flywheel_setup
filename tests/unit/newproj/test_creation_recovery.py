@@ -547,6 +547,45 @@ sys.exit(result.returncode)
         self.assert_review_required()
         self.assertIn("using safe", result.stderr.lower())
 
+    def test_system_only_installation_applies_its_safe_mode_to_project_settings(self):
+        system_file = self.root / "system" / "state.json"
+        self.installation_checkpoint(system_file, "safe")
+        result = self.create(environment=self.env | {"ACFS_SYSTEM_STATE_FILE": str(system_file)})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assert_review_required()
+
+    def test_valid_system_only_scoped_vibe_install_keeps_its_selected_policy(self):
+        system_file = self.root / "system" / "state.json"
+        self.installation_checkpoint(system_file, "vibe", module_selection={
+            "schema_version": 1, "selected_modules": ["agents.claude"]})
+        result = self.create(environment=self.env | {"ACFS_SYSTEM_STATE_FILE": str(system_file)})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.claude_permissions(), {"allow": ["Read", "Edit", "Write", "Bash"]})
+
+    def test_custom_runtime_cannot_widen_an_active_safe_home_checkpoint(self):
+        self.installation_checkpoint(self.home / ".acfs/state.json", "safe")
+        runtime = self.root / "runtime"
+        self.installation_checkpoint(runtime / "state.json", "vibe")
+        result = self.create(environment=self.env | {"ACFS_HOME": str(runtime)})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assert_review_required()
+
+    def test_ambiguous_or_invalid_scoped_checkpoint_cannot_grant_tool_approvals(self):
+        path = self.home / ".acfs/state.json"
+        path.parent.mkdir()
+        for label, contents in {
+            "duplicate-mode": '{"mode":"safe","mode":"vibe"}',
+            "future-schema": '{"schema_version":999,"mode":"vibe"}',
+            "invalid-selection": '{"mode":"vibe","module_selection":{"schema_version":1,"selected_modules":[]}}',
+            "unknown-module": '{"mode":"vibe","module_selection":{"schema_version":1,"selected_modules":["unknown.module"]}}',
+        }.items():
+            with self.subTest(checkpoint=label):
+                self.project = self.root / ("project-" + label)
+                path.write_text(contents)
+                result = self.create()
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assert_review_required()
+
     def test_invalid_or_missing_selected_checkpoint_never_grants_tool_approvals(self):
         fixtures = {
             "malformed": "{not valid JSON", "unknown-mode": '{"mode":"unknown"}',
