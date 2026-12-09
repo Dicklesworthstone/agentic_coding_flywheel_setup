@@ -199,6 +199,12 @@ bare commit stamps are insufficient evidence, so the first run after this
 change may rebuild once. New receipts use the commit actually checked out,
 and are written only after the installed bytes and health verify successfully.
 
+The updater tests a newly built source utility in a temporary directory on the same filesystem,
+then atomically replaces the executable and checks it at its final path. If
+verification fails, the updater restores the previous executable or removes a
+failed first installation. If another process replaces the command during
+verification, the updater reports where it retained the previous executable.
+
 Required builds retain artifacts in a per-tool directory under
 `~/.cache/acfs/cargo-targets/`, including after a build fails or times out. Source
 checkouts remain temporary; compilation runs from the checkout so its

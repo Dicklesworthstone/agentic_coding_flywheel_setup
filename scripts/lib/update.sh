@@ -6658,15 +6658,59 @@ acfs_built_revision="$(git rev-parse HEAD)"
 RCH_ENABLED=0 "$cargo_bin" build --release --target-dir "$target_dir"
 built_hash="$(cargo_state digest "$binary_name" "$target_dir/release/$binary_name")"
 mkdir -p "${installed%/*}"
-install -m 0755 "$target_dir/release/$binary_name" "$installed"
-cargo_state check "$binary_name" "$installed" "$built_hash"
-healthy_source_binary || {
-    echo "$binary_name failed its post-build version check" >&2
-    exit 1
+# Keep the old executable available while copying and testing the candidate.
+# Staging beside the destination makes publication and rollback atomic renames.
+stage="$(mktemp -d -- "${installed%/*}/.acfs-source-${binary_name}.XXXXXXXX")"
+candidate="$stage/$binary_name"
+previous="$stage/.previous"
+candidate_fd=""
+published=false
+committed=false
+finish_source_update() {
+    local status=$?
+    trap - EXIT HUP INT TERM
+    if [[ "$committed" != true && -n "$candidate_fd" && ! -L "$installed" && "$installed" -ef "/proc/self/fd/$candidate_fd" ]]; then
+        if [[ -e "$previous" || -L "$previous" ]]; then
+            if ! mv -fT -- "$previous" "$installed"; then
+                printf 'Rollback failed for %s. Previous executable retained at %s\n' "$installed" "$previous" >&2
+                exit 1
+            fi
+        else
+            command -p rm -f -- "$installed" || exit 1
+        fi
+    elif [[ "$published" == true && "$committed" != true && ( -e "$previous" || -L "$previous" ) ]]; then
+        # The failed candidate may have removed or replaced itself. Restore
+        # only into an empty slot, never overwrite another process's binary.
+        if ! ln -PT -- "$previous" "$installed"; then
+            printf 'Binary path changed during verification. Previous executable retained at %s\n' "$previous" >&2
+            exit 1
+        fi
+    fi
+    command -p rm -f -- "$candidate" "$previous"
+    rmdir -- "$stage"
+    rm -rf "$ACFS_TMP_DIR"
+    exit "$status"
 }
-# Record the revision actually cloned, which may differ from the earlier HEAD
-# lookup. Never bless different bytes if installation or the probe changed them.
+trap finish_source_update EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+install -m 0755 "$target_dir/release/$binary_name" "$candidate"
+cargo_state check "$binary_name" "$candidate" "$built_hash"
+cargo_state probe "$binary_name" "$candidate"
+cargo_state check "$binary_name" "$candidate" "$built_hash"
+if [[ -e "$installed" || -L "$installed" ]]; then
+    [[ -f "$installed" || -L "$installed" ]] || { echo "Invalid binary destination: $installed" >&2; exit 1; }
+    ln -P -- "$installed" "$previous"
+fi
+exec {candidate_fd}<"$candidate"
+mv -fT -- "$candidate" "$installed"
+published=true
+healthy_source_binary || { echo "$binary_name failed its installed version check" >&2; exit 1; }
+# write rehashes the installed bytes after the probe and binds the receipt to
+# the revision actually cloned. A failed probe or receipt rolls back on exit.
 cargo_state write "$binary_name" "$repo_url" "$acfs_built_revision" "$installed" "$built_hash"
+committed=true
 EOF
 )"
     # Source utilities share runtime maintenance's account isolation and

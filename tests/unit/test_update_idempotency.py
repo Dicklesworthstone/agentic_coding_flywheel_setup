@@ -3174,6 +3174,8 @@ if (root / ("detach-" + token)).exists():
         os._exit(0)
     with (root / "detached-pids").open("a") as stream:
         stream.write(str(pid) + "\\n")
+if (root / "fail-at-installed-path").exists() and Path(sys.argv[0]).parent.name == "bin":
+    sys.exit(18)
 if (root / ("unhealthy-" + token)).exists():
     sys.exit(17)
 if (root / ("empty-" + token)).exists():
@@ -3859,10 +3861,34 @@ rm() { :; }
         self.assert_success(self.source_update())
         self.assertTrue(self.events("build")[-1]["warm"])
 
+    def test_failed_published_source_probe_restores_binary_and_receipt(self):
+        self.assert_success(self.source_update())
+        installed = self.bin / "rust_proxy"
+        receipt = self.home / ".cache/acfs/source-builds/rust_proxy.json"
+        original = (installed.read_bytes(), installed.stat().st_ino, receipt.read_bytes())
+        (self.base / "fail-at-installed-path").touch()
+        result = self.source_update(TEST_FORCE="true")
+        self.assertIn("COUNTS=0,0,1", result.stdout)
+        self.assertEqual((installed.read_bytes(), installed.stat().st_ino, receipt.read_bytes()), original)
+        self.assertFalse(list(self.bin.glob(".acfs-source-*")))
+
+    def test_failed_first_source_install_leaves_no_active_command(self):
+        installed = self.bin / "rust_proxy"
+        installed.rename(self.base / "original-rust-proxy")
+        (self.base / "fail-at-installed-path").touch()
+        result = self.source_update(TEST_FORCE="true")
+        self.assertIn("COUNTS=0,0,1", result.stdout)
+        self.assertFalse(installed.exists())
+        self.assertFalse((self.home / ".cache/acfs/source-builds/rust_proxy.json").exists())
+        self.assertFalse(list(self.bin.glob(".acfs-source-*")))
+
     def test_unhealthy_source_candidate_cannot_create_a_reusable_receipt(self):
         failure = self.base / "bad-candidate"
         failure.write_text("broken build output\n")
+        installed = self.bin / "rust_proxy"
+        original = installed.read_bytes()
         result = self.source_update()
+        self.assertEqual(installed.read_bytes(), original)
         self.assertIn("COUNTS=0,0,1", result.stdout)
         result = self.source_update()
         self.assertIn("COUNTS=0,0,1", result.stdout)
