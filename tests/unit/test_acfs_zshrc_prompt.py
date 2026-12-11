@@ -229,7 +229,7 @@ class AgentAliasModeTests(unittest.TestCase):
 
     def invoke(self, state=None, *, custom=False, commands=None, env=None, jq=True,
                status=0, system_state=None, runtime=False, runtime_state=None,
-               state_helper=True, catalog=True):
+               state_helper=True, catalog=True, local_cod=False):
         if ZSH is None:
             raise RuntimeError("zsh is required for agent alias regressions")
         root = Path(tempfile.mkdtemp(prefix="acfs-alias-mode-"))
@@ -276,6 +276,9 @@ print(json.dumps({"provider": pathlib.Path(sys.argv[0]).name, "argv": sys.argv[1
 raise SystemExit(int(os.environ.get("ACFS_AGENT_EXIT", "0")))
 ''')
             executable.chmod(0o755)
+        if local_cod:
+            (home / ".local/bin/cod").symlink_to(home / ".local/bin/codex")
+            (home / ".zshrc.local").write_text("alias cod='\"$HOME/.local/bin/cod\"'\n")
         command_file = root / "commands.zsh"
         command_file.write_text(commands or "cc 'Review the change.'\ncod 'Review the change.'\n")
         settings = {"HOME": str(home), "PATH": str(bin_dir), "TERM": "dumb",
@@ -309,9 +312,14 @@ raise SystemExit(int(os.environ.get("ACFS_AGENT_EXIT", "0")))
             if record["provider"] == "claude":
                 self.assertEqual(record["node_options"], "--max-old-space-size=32768")
             else:
-                self.assertIn("gpt-6.2-sol", record["argv"])
+                self.assertIn("model=gpt-6.3-astra", record["argv"])
                 self.assertIn("model_reasoning_effort=xhigh", record["argv"])
-                self.assertIn("model_reasoning_summary_format=experimental", record["argv"])
+                self.assertNotIn("model_reasoning_summary_format=experimental", record["argv"])
+
+    def test_local_cod_alias_wins_over_acfs_defaults(self):
+        records, _ = self.invoke(commands="cod 'Review the change.'\n", local_cod=True)
+        self.assertEqual(len(records), 1)
+        self.assertEqual(records[0]["argv"], ["Review the change."])
 
     def test_saved_safe_mode_beats_stale_environment(self):
         records, _ = self.invoke({"mode": "safe"})

@@ -47,7 +47,8 @@ PERMISSIONS = {
 MODEL = "{{if .Model}} --model {{shellQuote .Model}}{{end}}"
 PERSONA = "{{if .SystemPromptFile}} --system-prompt-file {{shellQuote .SystemPromptFile}}{{end}}"
 CLAUDE_HOOKS = "{{if .ClaudeSettings}} --settings {{shellQuote .ClaudeSettings}}{{end}}"
-CODEX_ARGS = ' -m {{shellQuote (.Model | default "gpt-6.2-sol")}} -c model_reasoning_effort={{shellQuote (.ReasoningEffort | default "xhigh")}} -c model_reasoning_summary_format=experimental'
+CODEX_ARGS = ' -m {{shellQuote (.Model | default "gpt-6.3-astra")}} -c model_reasoning_effort={{shellQuote (.ReasoningEffort | default "xhigh")}}'
+LEGACY_CODEX_ARGS = ' -m {{shellQuote (.Model | default "gpt-6.2-sol")}} -c model_reasoning_effort={{shellQuote (.ReasoningEffort | default "xhigh")}} -c model_reasoning_summary_format=experimental'
 PI_COMMAND = "pi" + MODEL + "{{if .ReasoningEffort}} --thinking {{shellQuote .ReasoningEffort}}{{end}}{{if .SystemPromptFile}} --append-system-prompt {{shellQuote .SystemPromptFile}}{{end}}"
 
 # style -> (provider, prefix, executable, arguments, permission flag placement)
@@ -297,6 +298,14 @@ def managed_command(binding):
         command += CLAUDE_HOOKS
     return command
 
+def matches_shipped_command(command, shipped, provider):
+    # Match the complete prior Codex command so maintenance can update it
+    # without taking ownership of operator-edited templates.
+    return command == shipped or (
+        provider == "codex" and CODEX_ARGS in shipped
+        and command == shipped.replace(CODEX_ARGS, LEGACY_CODEX_ARGS, 1)
+    )
+
 def existing_managed(command):
     if not command.startswith(MARKER):
         return None
@@ -308,7 +317,7 @@ def existing_managed(command):
         return None
     try:
         binding = json.loads(base64.urlsafe_b64decode(encoded))
-        if managed_command(binding) != command:
+        if not matches_shipped_command(command, managed_command(binding), binding["provider"]):
             return None
         return binding
     except (ValueError, TypeError, KeyError, UnicodeError, PolicyError):
@@ -332,7 +341,7 @@ def recognized(command, key):
             # bypass in Vibe, so keep that explicit override as custom.
             if style == "agy" and not permissions:
                 continue
-            if command == native_command(style, permissions):
+            if matches_shipped_command(command, native_command(style, permissions), provider):
                 return style, permissions
     return None
 

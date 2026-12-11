@@ -10,7 +10,7 @@
 ACFS_INTERNAL_CHECKSUMS_SCHEMA=1
 
 declare -gA ACFS_INTERNAL_CHECKSUMS=(
-  [install.sh]="9055b7358803886290217747abc4ca2cb387014518358ee55bb9345537559d41"
+  [install.sh]="606652ffa9ef2c5954ca1d605d83fefbad630c7da4633679391d85bfa0c057fb"
   [checksums.yaml]="62eb2d1ff390391da864b82e95a91e232cdbd3257dd15b48c12045ae1f25f24f"
   [scripts/preflight.sh]="2947a14de380cc9813165009e0bed626fd9f4fc4f725a4cb1e798d45a5643bf2"
   [scripts/lib/security.sh]="c186c614442527f4eb51623b29754ac234c04295ac943fd3dd89760eda8e3b4c"
@@ -59,7 +59,7 @@ declare -gA ACFS_INTERNAL_CHECKSUMS=(
   [acfs/AGENTS.md]="b4af17770c454d0d14e2cec8d3779447f96a7be1e572dc7a0f51cba4a0950bdb"
   [acfs/onboard/docs/ntm/command_palette.md]="32a60a206d8431c60f948016cc13b85baa6a9470f345e083783f5f4bf224bfee"
   [acfs/tmux/tmux.conf]="d5a8c0e6e8be67b34fb3fdddef0396cba9761318992107fe70c57c549b475b03"
-  [acfs/zsh/acfs.zshrc]="2299815e414fdf976c98b2fbce89c353cc4c30f342931219171126b1d134e6ec"
+  [acfs/zsh/acfs.zshrc]="f107e8831d68d4a4525fb574642ae8db820b2236be3723e2d97953849d1bc46b"
   [acfs/zsh/p10k.zsh]="c0f940424680a295d52559684c7d63d9dae8d0586b2ef964c449fa6054653c4d"
   [scripts/completions/_acfs]="c34ce1abfc62dabe9b489f021dda30df77c1f48a9b1cdf18eafcb59ed9c1b2a8"
   [scripts/completions/acfs.bash]="1290adb9ce630b07566501fb6917040cb499816c7956d79fb353230ba30c73aa"
@@ -92,7 +92,7 @@ declare -gA ACFS_INTERNAL_CHECKSUMS=(
   [scripts/lib/newproj_screens/screen_tech_stack.sh]="099cb89deb7d9e244d9566b58da5edc5f5e54f2bcf3e71a2d7518cc4b8cfe652"
   [scripts/lib/newproj_screens/screen_welcome.sh]="abfe9af1248c05ce13ab8e8525f2aebd2c65ce2aa26a17b4dcee07eeb8fccfe4"
   [scripts/lib/newproj_tui.sh]="d4a7bae902f9494101cfecd5a1ddea407d37a1d0305703a891127c50a73760e6"
-  [scripts/lib/ntm_policy.py]="3dd0fc9997c22859c22a655778b24ecd3d61303dc6f381b6a7a7ca904dcecd16"
+  [scripts/lib/ntm_policy.py]="d4a5814ad75fd780947f1c0ebf9683d75daf7dc17c9d5f0caf38ebe0b1c96b59"
   [scripts/lib/notifications.sh]="d74ff3e2351669ae16877eaa8b2672d203a7f66983c3f7d1c776c71c9e5345bf"
   [scripts/lib/policy_lint.sh]="a0910b1d43cf2d306f7612f96e6e1064b5b7ff6ee2ebb7de653e18ef04567b1c"
   [scripts/lib/provenance.sh]="885f6ec7373d4d5961d5c8e3ebb04312547d80f3e5aa048eafb511c004593498"

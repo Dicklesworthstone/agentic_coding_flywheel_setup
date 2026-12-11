@@ -741,7 +741,7 @@ _acfs_launch_codex() {
   local -a permission_args=()
   install_mode="$(_acfs_agent_installation_mode agents.codex)" || return $?
   [[ "$install_mode" != vibe ]] || permission_args=(--dangerously-bypass-approvals-and-sandbox)
-  command codex "${permission_args[@]}" --search -m gpt-6.2-sol -c model_reasoning_effort=xhigh -c model_reasoning_summary_format=experimental "$@"
+  command codex "${permission_args[@]}" --search -c model=gpt-6.3-astra -c model_reasoning_effort=xhigh "$@"
 }
 alias cod='_acfs_launch_codex'
 

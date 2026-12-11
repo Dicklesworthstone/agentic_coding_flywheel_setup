@@ -1496,6 +1496,10 @@ check_stack
         legacy = re.search(r"^NTM_CONFIG_EOF$", source, re.M)
         self.assertIsNotNone(legacy)
         original = source[source.index("# NTM Configuration - created by ACFS"):legacy.start()].encode()
+        self.assertIn(b'default_codex = "gpt-6.3-astra"', original)
+        original = original.replace(b"gpt-6.3-astra", b"gpt-6.2-sol").replace(
+            b'default "xhigh")}}\'', b'default "xhigh")}} -c model_reasoning_summary_format=experimental\''
+        )
         path = self.home / ".config/ntm/config.toml"
         path.parent.mkdir(parents=True)
         path.write_bytes(original)
@@ -1503,7 +1507,15 @@ check_stack
         self.assertEqual(result.returncode, 0, result.stderr)
         _, config, functions = self.policy_config()
         self.assertEqual(config["projects_base"], "/data/projects")
-        self.assertEqual(functions["existing_managed"](config["agents"]["codex"])["style"], "codex-acfs")
+        self.assertEqual(config["models"]["default_codex"], "gpt-6.2-sol")
+        command = config["agents"]["codex"]
+        binding = functions["existing_managed"](command)
+        self.assertEqual(binding["style"], "codex-acfs")
+        self.assertIn('default "gpt-6.3-astra"', command)
+        self.assertNotIn("model_reasoning_summary_format", command)
+        previous = command.replace(functions["CODEX_ARGS"], functions["LEGACY_CODEX_ARGS"])
+        self.assertEqual(functions["existing_managed"](previous), binding)
+        self.assertIsNone(functions["existing_managed"](previous + " --operator-option"))
         self.assertEqual(functions["existing_managed"](config["agents"]["gemini"])["provider"], "agy")
         backups = list(path.parent.glob("config.toml.acfs-before-policy-*"))
         self.assertEqual(len(backups), 1)
