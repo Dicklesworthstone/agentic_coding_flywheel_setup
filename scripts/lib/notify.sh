@@ -354,7 +354,7 @@ _acfs_notify_debounce_allowed() {
 #   ACFS_NTFY_SERVER=<url>        Override config
 #   ACFS_NTFY_PRIORITY=<prio>     Override default priority
 #
-# Returns: 0 always (never fails, never blocks)
+# Returns: 0 always (best-effort; ACFS_NTFY_SYNC=true waits up to 10 seconds)
 acfs_notify() {
     local title="${1:-}"
     local body="${2:-}"
@@ -421,8 +421,10 @@ acfs_notify() {
         return 0
     fi
 
-    # Send notification in background (non-blocking, fire-and-forget)
-    (
+    # A oneshot systemd unit kills lingering children when its main process
+    # exits. Nightly updates opt into bounded foreground delivery; other
+    # callers retain the original fire-and-forget behavior.
+    if [[ "${ACFS_NTFY_SYNC:-false}" == "true" ]]; then
         "$curl_bin" -s -o /dev/null \
             --max-time 10 \
             -H "Title: ${title}" \
@@ -430,8 +432,18 @@ acfs_notify() {
             -H "Tags: ${tags}" \
             -d "${body:-$title}" \
             "${server}/${topic}" 2>/dev/null || true
-    ) &
-    disown 2>/dev/null || true
+    else
+        (
+            "$curl_bin" -s -o /dev/null \
+                --max-time 10 \
+                -H "Title: ${title}" \
+                -H "Priority: ${priority}" \
+                -H "Tags: ${tags}" \
+                -d "${body:-$title}" \
+                "${server}/${topic}" 2>/dev/null || true
+        ) &
+        disown 2>/dev/null || true
+    fi
 
     return 0
 }
