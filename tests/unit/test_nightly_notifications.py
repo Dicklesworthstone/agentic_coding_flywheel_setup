@@ -37,6 +37,7 @@ class NightlyNotificationTests(unittest.TestCase):
             "ACFS_NTFY_SERVER": "https://ntfy.invalid",
             "ACFS_NTFY_DEBOUNCE_SECONDS": "0",
             "DELIVERY_MARKER": str(self.marker),
+            "FAKE_CURL": str(self.curl),
         }
 
     def run_notify(self, script, **env):
@@ -54,7 +55,7 @@ class NightlyNotificationTests(unittest.TestCase):
         self.run_notify(
             'source "$1"; '
             '_acfs_notify_system_binary_path() { '
-            '  if [[ "$1" == curl ]]; then printf "%s\\n" "$2"; '
+            '  if [[ "$1" == curl ]]; then printf "%s\\n" "$FAKE_CURL"; '
             '  else command -v "$1"; fi; '
             '}; '
             'ACFS_NTFY_SYNC=true; acfs_notify_update_success'
@@ -69,7 +70,7 @@ class NightlyNotificationTests(unittest.TestCase):
         self.run_notify(
             'source "$1"; '
             '_acfs_notify_system_binary_path() { '
-            '  if [[ "$1" == curl ]]; then printf "%s\\n" "$2"; '
+            '  if [[ "$1" == curl ]]; then printf "%s\\n" "$FAKE_CURL"; '
             '  else command -v "$1"; fi; '
             '}; '
             'ACFS_NTFY_SYNC=true; acfs_notify_update_failure "partial failure"'
