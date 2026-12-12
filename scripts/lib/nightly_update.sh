@@ -1172,9 +1172,9 @@ log "---"
 if [[ "$UPDATE_RC" -eq 0 ]]; then
     log "=== Nightly update completed successfully ==="
     if type -t acfs_notify_update_success &>/dev/null; then
-        # Close before the function can fork; no saved descriptor may leak to
-        # the notification library's background work.
-        (acfs_notify_update_success) 9>&- 2>/dev/null || true
+        # Keep delivery within the oneshot lifetime and close the update lock
+        # descriptor before invoking the notification library.
+        (ACFS_NTFY_SYNC=true; acfs_notify_update_success) 9>&- 2>/dev/null || true
     fi
 elif [[ "$UPDATE_RC" -eq 2 ]]; then
     # acfs-update exit 2 = partial failure: most tools updated, a few failed
@@ -1182,12 +1182,12 @@ elif [[ "$UPDATE_RC" -eq 2 ]]; then
     # as "the update failed".
     log "=== Nightly update PARTIALLY failed (exit 2): most tools updated, some failed -- see the acfs-update log ==="
     if type -t acfs_notify_update_failure &>/dev/null; then
-        (acfs_notify_update_failure "partial failure (exit code 2): some tools failed while others updated") 9>&- 2>/dev/null || true
+        (ACFS_NTFY_SYNC=true; acfs_notify_update_failure "partial failure (exit code 2): some tools failed while others updated") 9>&- 2>/dev/null || true
     fi
 else
     log "=== Nightly update FAILED (exit code $UPDATE_RC) ==="
     if type -t acfs_notify_update_failure &>/dev/null; then
-        (acfs_notify_update_failure "exit code $UPDATE_RC") 9>&- 2>/dev/null || true
+        (ACFS_NTFY_SYNC=true; acfs_notify_update_failure "exit code $UPDATE_RC") 9>&- 2>/dev/null || true
     fi
 fi
 
