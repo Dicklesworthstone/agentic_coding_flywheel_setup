@@ -7142,11 +7142,21 @@ update_tool_smoke_check() {
 # latest at the time (`-` for an unknown sha before a tag; both absent in
 # lines written before they were tracked).
 update_rollback_state_file() {
-    local state_home="${XDG_STATE_HOME:-}"
-    if [[ -z "$state_home" ]]; then
-        local runtime_home=""
-        runtime_home="$(update_existing_home "${HOME:-}" 2>/dev/null || true)"
-        [[ -n "$runtime_home" ]] || return 1
+    local state_home="" runtime_home="" target_user="" current_user=""
+    target_user="$(update_target_user)" || return 1
+    current_user="$(update_current_user)" || return 1
+    if [[ "$current_user" != "$target_user" ]]; then
+        # A controller's XDG path belongs to that controller, not the account
+        # whose failed installation needs to remain backed off on its next run.
+        runtime_home="$(update_target_home "$target_user")" || return 1
+        [[ "$runtime_home" == /* && "$runtime_home" != / ]] || return 1
+        state_home="$runtime_home/.local/state"
+    elif [[ -n "${XDG_STATE_HOME:-}" ]]; then
+        # The target runner enters HOME. Resolve a caller-owned relative path
+        # before that transition so ordinary updates keep their existing store.
+        state_home="$(update_maintenance_absolute_path "$XDG_STATE_HOME")" || return 1
+    else
+        runtime_home="$(update_existing_home "${HOME:-}")" || return 1
         state_home="$runtime_home/.local/state"
     fi
     printf '%s\n' "$state_home/acfs/update-rollback.state"
@@ -7154,10 +7164,17 @@ update_rollback_state_file() {
 
 update_rollback_state_lookup() {
     local tool="${1:-}"
-    local state_file=""
-    state_file="$(update_rollback_state_file 2>/dev/null || true)"
-    [[ -n "$state_file" && -f "$state_file" ]] || return 1
-    awk -v tool="$tool" '$1 == tool { print $2, $3, $4, $5; found = 1 } END { exit found ? 0 : 1 }' "$state_file"
+    local state_file="" bash_bin="" awk_bin=""
+    state_file="$(update_rollback_state_file)" || return 1
+    bash_bin="$(update_system_binary_path bash)" || return 1
+    awk_bin="$(update_system_binary_path awk)" || return 1
+    # The controller may not be able to traverse the target's private home.
+    # Read with the same account that writes the receipt, without startup code.
+    update_run_in_target_context "" "$bash_bin" --noprofile --norc -p -c '
+        state_file="$1" tool="$2" awk_bin="$3"
+        [[ -f "$state_file" && -r "$state_file" && ! -L "$state_file" ]] || exit 1
+        "$awk_bin" -v tool="$tool" '\''$1 == tool { print $2, $3, $4, $5; found = 1 } END { exit found ? 0 : 1 }'\'' "$state_file"
+    ' acfs-rollback-read "$state_file" "$tool" "$awk_bin"
 }
 
 # Latest release tag of the GitHub repo a tool's pinned installer lives in
@@ -7355,30 +7372,52 @@ update_rch_family_smoke_check() {
 _update_rollback_state_rewrite() {
     local tool="${1:-}"
     local new_line="${2:-}"
-    local state_file=""
-    state_file="$(update_rollback_state_file 2>/dev/null || true)"
-    [[ -n "$state_file" ]] || return 1
-    mkdir -p "${state_file%/*}" 2>/dev/null || return 1
+    local state_file="" utility="" utility_path="" rewrite_script=""
+    local -a state_bins=()
+    state_file="$(update_rollback_state_file)" || return 1
+    for utility in bash mkdir mktemp awk mv rm; do
+        utility_path="$(update_system_binary_path "$utility")" || return 1
+        state_bins+=("$utility_path")
+    done
 
-    local tmp_file=""
-    tmp_file="$(mktemp "${state_file}.XXXXXX" 2>/dev/null)" || return 1
-    {
-        if [[ -f "$state_file" ]]; then
-            awk -v tool="$tool" '$1 != tool { print }' "$state_file"
-        fi
-        # `if` (not `[[ ]] &&`) so an empty new_line does not fail the group
-        # under the trailing `||` (same trap as issue #279).
-        if [[ -n "$new_line" ]]; then
-            printf '%s\n' "$new_line"
-        fi
-    } >| "$tmp_file" || {
-        rm -f "$tmp_file" 2>/dev/null || true
-        return 1
-    }
-    mv -f "$tmp_file" "$state_file" 2>/dev/null || {
-        rm -f "$tmp_file" 2>/dev/null || true
-        return 1
-    }
+    # Keep the whole read/stage/rename operation in the target account. A
+    # controller-owned 0600 receipt would disappear from the target's next
+    # nightly run, even though its binary was recovered successfully.
+    read -r -d '' rewrite_script <<'ROLLBACK_STATE' || true
+set -euo pipefail
+umask 077
+state_file="$1" tool="$2" new_line="$3"
+mkdir_bin="$4" mktemp_bin="$5" awk_bin="$6" mv_bin="$7" rm_bin="$8"
+tmp_file=""
+trap '[[ -z "$tmp_file" ]] || "$rm_bin" -f -- "$tmp_file"' EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+if [[ -e "$state_file" || -L "$state_file" ]]; then
+    if [[ ! -f "$state_file" || ! -r "$state_file" || -L "$state_file" ]]; then
+        printf 'Cannot read existing rollback history; preserving %s\n' "$state_file" >&2
+        exit 1
+    fi
+fi
+"$mkdir_bin" -p -- "${state_file%/*}" || exit 1
+tmp_file="$("$mktemp_bin" -- "${state_file}.XXXXXX")" || exit 1
+if [[ -e "$state_file" || -L "$state_file" ]]; then
+    [[ -f "$state_file" && -r "$state_file" && ! -L "$state_file" ]] || exit 1
+    # An awk read failure must not be hidden by the following printf: that
+    # would publish one new entry while discarding every retained record.
+    "$awk_bin" -v tool="$tool" '$1 != tool { print }' "$state_file" > "$tmp_file" || exit 1
+fi
+if [[ -n "$new_line" ]]; then
+    printf '%s\n' "$new_line" >> "$tmp_file" || exit 1
+fi
+[[ ! -L "$state_file" && ( ! -e "$state_file" || -f "$state_file" ) ]] || exit 1
+"$mv_bin" -fT -- "$tmp_file" "$state_file" || exit 1
+tmp_file=""
+ROLLBACK_STATE
+
+    update_run_in_target_context "" "${state_bins[0]}" --noprofile --norc -p -c \
+        "$rewrite_script" acfs-rollback-write "$state_file" "$tool" "$new_line" "${state_bins[@]:1}"
 }
 
 update_rollback_state_record_failure() {

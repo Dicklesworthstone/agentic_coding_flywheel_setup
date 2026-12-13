@@ -168,6 +168,14 @@ A newly published release, a changed installer
 pin or an operator's `--force` retry can lift it. Backoff is cleared only after
 the complete required installation verifies successfully.
 
+Rollback history is read and written as the account whose tools are being
+updated. Updating another account does not reuse the controller's
+`XDG_STATE_HOME` or leave a controller-owned private record behind. Ordinary
+same-account runs keep their configured state directory, including relative
+paths resolved from the invocation directory. An unreadable record, symlink,
+or non-file destination is preserved and rejected. A failed history read or
+filter cannot replace the existing records with only the newest failure.
+
 Worker presence is checked both before and after installation. With effective
 `RCH_SKIP_FLEET_SYNC=1`, a worker that remains absent is optional. A worker
 present before the update must survive it, and a newly installed worker must

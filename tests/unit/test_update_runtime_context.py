@@ -285,6 +285,105 @@ printf 'COUNTS=%s,%s,%s\n' "$SUCCESS_COUNT" "$SKIP_COUNT" "$FAIL_COUNT"
         for event in events:
             self.assertEqual(event[1:4], [str(self.account.pw_uid), str(self.home), str(self.home)], event)
 
+    def test_rollback_history_preserves_same_account_state_directories(self):
+        for configured in (None, "custom state", str(self.work / "absolute state")):
+            with self.subTest(configured=configured):
+                self.setUp()
+                overrides = {} if configured is None else {"XDG_STATE_HOME": configured}
+                state_root = self.home / ".local/state" if configured is None else Path(configured)
+                if not state_root.is_absolute():
+                    state_root = self.work / state_root
+                output = self.run_update(overrides=overrides, command=r'''
+HOME="$TEST_HOME"
+update_rollback_state_record_failure other
+update_rollback_state_record_failure fixture
+update_rollback_state_record_failure fixture
+update_rollback_state_lookup fixture
+''')
+                self.assertRegex(output, r"(?m)^2 [0-9]+\s*$")
+                state = state_root / "acfs/update-rollback.state"
+                self.assertEqual(state.stat().st_uid, self.account.pw_uid)
+                self.assertEqual(state.stat().st_mode & 0o777, 0o600)
+                other = next(line for line in state.read_text().splitlines() if line.startswith("other "))
+                self.run_update(overrides=overrides, command='HOME="$TEST_HOME"; update_rollback_state_clear fixture')
+                self.assertEqual(state.read_text(), other + "\n")
+                if configured is not None:
+                    self.assertFalse((self.home / ".local/state/acfs/update-rollback.state").exists())
+                self.assertEqual(list(self.caller.iterdir()), [])
+
+    def test_rollback_history_preserves_unreadable_existing_records(self):
+        state = self.home / ".local/state/acfs/update-rollback.state"
+        self.owned_dir(state.parent)
+        original = b"other 2 1700000000\n"
+        self.write_input(state, original.decode())
+        state.chmod(0)
+        try:
+            output = self.run_update(command=r'''
+HOME="$TEST_HOME"
+status=0
+update_rollback_state_record_failure fixture || status=$?
+printf 'ROLLBACK_WRITE_STATUS=%s\n' "$status"
+''')
+        finally:
+            state.chmod(0o600)
+        self.assertIn("ROLLBACK_WRITE_STATUS=1", output)
+        self.assertEqual(state.read_bytes(), original)
+
+    def test_rollback_history_refuses_nonregular_destination_without_replacing_it(self):
+        for kind in ("directory", "symlink"):
+            with self.subTest(kind=kind):
+                self.setUp()
+                state = self.home / ".local/state/acfs/update-rollback.state"
+                self.owned_dir(state.parent)
+                if kind == "directory":
+                    self.owned_dir(state)
+                    original = state / "existing-record"
+                else:
+                    original = self.home / "existing-history"
+                self.write_input(original, "other 2 1700000000\n")
+                if kind == "symlink":
+                    state.symlink_to(original)
+                output = self.run_update(command=r'''
+HOME="$TEST_HOME"
+status=0
+update_rollback_state_record_failure fixture || status=$?
+printf 'ROLLBACK_WRITE_STATUS=%s\n' "$status"
+''')
+                self.assertIn("ROLLBACK_WRITE_STATUS=1", output)
+                self.assertEqual(original.read_text(), "other 2 1700000000\n")
+                if kind == "directory":
+                    self.assertEqual(list(state.iterdir()), [original])
+                else:
+                    self.assertTrue(state.is_symlink())
+                    self.assertEqual(state.readlink(), original)
+
+    def test_rollback_history_uses_target_account_and_discards_caller_state_root(self):
+        caller_state = self.caller / "caller state"
+        self.owned_dir(caller_state)
+        sentinel = caller_state / "existing"
+        self.write_input(sentinel, "caller state remains unchanged\n")
+        output = self.run_update(cross=True, transport="runuser", overrides={
+            "XDG_STATE_HOME": str(caller_state),
+        }, command=r'''
+HOME="$TEST_HOME"
+update_rollback_state_record_failure fixture
+update_rollback_state_record_failure fixture
+update_rollback_state_lookup fixture
+''')
+        self.assertRegex(output, r"(?m)^2 [0-9]+\s*$")
+        state = self.home / ".local/state/acfs/update-rollback.state"
+        self.assertEqual(state.stat().st_uid, self.account.pw_uid)
+        self.assertEqual(state.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(list(caller_state.iterdir()), [sentinel])
+        self.assertEqual(sentinel.read_text(), "caller state remains unchanged\n")
+        output = self.run_update(command=r'''
+HOME="$TEST_HOME"
+update_rollback_state_lookup fixture
+update_rollback_state_clear fixture
+''')
+        self.assertRegex(output, r"(?m)^2 [0-9]+\s*$")
+        self.assertEqual(state.read_text(), "")
+
     def write_versioned_tool(self, path, version):
         self.owned_dir(path.parent)
         path.write_text(f"#!/bin/sh\nprintf 'ast-grep {version}\\n'\n")
