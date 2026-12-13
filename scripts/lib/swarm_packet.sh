@@ -283,17 +283,17 @@ swarm_packet_sanitize_context_text() {
     # not whole parsed objects: serializing a whole object can round public
     # identifiers with older jq versions. Leave other bytes and metadata intact.
     text="$(printf '%s' "$text" | jq -Rrs '
-      def aliases: "password|passwd|secret|token|api_?key|secret_?key|access_?key|private_?key|MYSQL_PWD";
-      # OAuth values are opaque: the field name, not a provider token shape,
-      # identifies them. Match complete names and delimited qualifiers without
-      # treating accessTokenCount or clientSecretPolicy as credentials.
-      def oauth_name:
-        "(?i:(?:[a-z0-9]+[._-])*(?:(?:access|refresh|id|auth)_?token|client_?secret))";
+      # Opaque credentials occur in JSON fields, HTTP headers, environment
+      # assignments and CLI flags. Match complete suffixes, preserving metadata
+      # such as service_api_key_count, X-Api-Key-Count and clientSecretPolicy.
+      def aliases:
+        "password|passwd|secret|token|api[_-]?secret|(?:api|secret|access|private)[_-]?key|MYSQL_PWD"
+        + "|(?:access|refresh|id|auth)[_-]?token|client[_-]?secret";
       def header_name: "(?i:(?:proxy[-_]?)?authorization|(?:set[-_]?)?cookie)";
-      # Keep exact aliases case-insensitive and cover prefixed uppercase
-      # environment names without treating public fields like tokenCount as keys.
       def credential_name:
-        "(?i:" + aliases + ")|" + oauth_name + "|[A-Z0-9_]*(?:PASSWORD|PASSWD|SECRET|TOKEN|API_?KEY|ACCESS_KEY|PRIVATE_KEY)[A-Z0-9_]*";
+        "(?i:(?:[a-z0-9]+[._-])*(?:" + aliases + "))"
+        + "|[A-Za-z][A-Za-z0-9]*(?:Password|Passwd|Secret|Token|ApiKey|APIKey|SecretKey|AccessKey|PrivateKey)"
+        + "|[A-Z0-9_]*(?:PASSWORD|PASSWD|SECRET|TOKEN|API_?KEY|ACCESS_KEY|PRIVATE_KEY)[A-Z0-9_]*";
       def string_token: "\"(?:\\\\.|[^\"\\\\])*\"";
       # HTTP clients commonly represent repeated Set-Cookie fields as a list.
       # Mask its string tokens in place, preserving empty entries and spacing.
@@ -395,18 +395,23 @@ swarm_packet_sanitize_context_text() {
         | gsub("sk-[A-Za-z0-9_-]{20,}"; "[api key redacted]")
         | gsub("hvs\\.[A-Za-z0-9_-]{20,}"; "[vault token redacted]")
         | gsub("xox[bpsar]-[A-Za-z0-9-]{10,}"; "[slack token redacted]")
-        | gsub("AKIA[0-9A-Z]{16}"; "[aws key id redacted]");
+        | gsub("AKIA[0-9A-Z]{16}"; "[aws key id redacted]")
+        | gsub("\\b(?<scheme>(?i:Bearer))[ \\t]+[A-Za-z0-9._~+/-]{10,}=*"; "\(.scheme) [bearer token redacted]")
+        | gsub("eyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}"; "[jwt redacted]");
       def redact_text:
         redact_fields
         | redact_headers
-        | ("(?<prefix>\\b(?:" + credential_name + ")\\b\\s*[=:]\\s*)") as $prefix
+        # An empty shell assignment must not consume the next command. Keep
+        # multiline YAML support and handle both --key=value and --key value.
+        | ("(?<prefix>\\b(?:" + credential_name + ")\\b(?:[ \\t]*=[ \\t]*|\\s*:\\s*)"
+           + "|(?<![A-Za-z0-9_.-])--(?:" + credential_name + ")[ \\t]+(?![ \\t-]))") as $prefix
         | gsub($prefix + "(?<opening>\\\\[\"\u0027])[^\\r\\n]*";
             "\(.prefix)\(.opening)[redacted]\(.opening)")
         | gsub($prefix + "\"(?<value>(?:\\\\.|[^\"\\\\])+)(?<tail>\"|$)";
             "\(.prefix)\"[redacted]\(.tail)")
         | gsub($prefix + "\u0027(?<value>(?:\\\\.|[^\u0027\\\\])+)(?<tail>\u0027|$)";
             "\(.prefix)\u0027[redacted]\(.tail)")
-        | gsub($prefix + "(?<value>[^\\s\"\u0027\\\\]+)"; "\(.prefix)[redacted]")
+        | gsub($prefix + "(?:\\\\(?:\\r?\\n|.)|[^\\s\"\u0027\\\\])+"; "\(.prefix)[redacted]")
         | redact_values;
       def redact_context:
         . as $input | (try ($input | fromjson | true) catch false) as $is_json
@@ -815,7 +820,9 @@ swarm_packet_build_report() {
     bead_title="$("$jq_bin" -r '.title // "Untitled Bead"' <<<"$bead_json")"
     bead_title="$(swarm_packet_sanitize_context_text "$bead_title" metadata)" || return 2
     bead_status="$("$jq_bin" -r '.status // "unknown"' <<<"$bead_json")"
+    bead_status="$(swarm_packet_sanitize_context_text "$bead_status" metadata)" || return 2
     bead_priority="$("$jq_bin" -r '(.priority // "unknown") | tostring' <<<"$bead_json")"
+    bead_priority="$(swarm_packet_sanitize_context_text "$bead_priority" metadata)" || return 2
     # Validate before process substitution: a jq failure in its producer would
     # otherwise become an apparently successful empty label list.
     if ! bead_labels_json="$("$jq_bin" -c '
