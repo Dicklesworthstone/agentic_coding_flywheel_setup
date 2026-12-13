@@ -9277,9 +9277,40 @@ update_disable_needrestart_apt_hook() {
 
 # Base utilities must be available to system-context installers. An unrelated
 # same-named executable in the target home only satisfies a user CLI tool.
+# Match base.system's functional checks. An inherited PKG_CONFIG_PATH, user
+# Python installation or compiler shim must not satisfy a system prerequisite.
+update_system_package_probe() {
+    local executable="" env_bin="" UPDATE_CMD_TIMEOUT=10
+    executable="$(update_system_binary_path "$1")" || return 1
+    env_bin="$(update_system_binary_path env)" || return 1
+    shift
+    _run_bounded "$env_bin" -i PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C \
+        "$executable" "$@" >/dev/null 2>&1
+}
+
+update_package_data_present() {
+    case "$1" in
+        libssl-dev) [[ -r /usr/include/openssl/ssl.h ]] ;;
+        ca-certificates) [[ -s /etc/ssl/certs/ca-certificates.crt ]] ;;
+        *) return 1 ;;
+    esac
+}
+
 update_package_command_present() {
     case "$1" in
         curl|git|jq|gpg|python3) update_system_binary_path "$1" >/dev/null 2>&1 ;;
+        cc|c++|make|pkg-config|tar|xz|zsh) update_system_package_probe "$1" --version ;;
+        unzip) update_system_package_probe unzip -v ;;
+        python3-tomli)
+            update_system_package_probe python3 -I -c 'import importlib.util; parser = __import__("tomllib" if importlib.util.find_spec("tomllib") else "tomli"); assert parser.loads("acfs = true")["acfs"] is True'
+            ;;
+        libssl-dev)
+            update_package_data_present "$1" || return 1
+            # A missing pkg-config is its own repair. Verify the metadata
+            # once the executable has been restored.
+            ! update_system_binary_path pkg-config >/dev/null || update_system_package_probe pkg-config --exists openssl
+            ;;
+        ca-certificates) update_package_data_present "$1" ;;
         *) update_binary_exists "$1" ;;
     esac
 }
@@ -9348,14 +9379,24 @@ update_collect_apt_python_repair() {
     python_commands+=(python3)
 }
 
-# Called only for an eligible base.system package update. Forced repairs use
-# the manifest's verified base commands and add cli.modern tools when selected.
+# Called only for an eligible base.system package update. Repair the system
+# prerequisites first, then only the selected shell and CLI packages.
 update_collect_package_repairs() {
     local manager="$1"
     local -n packages_ref="$2" commands_ref="$3"
     local -a commands=()
+    local -A scheduled=()
     if [[ "$FORCE_MODE" == true && "${ACFS_STATE_SELECTION_MODE:-}" == scoped ]]; then
         commands=(curl git jq gpg python3)
+        # If Python itself disappeared, restore its native packages below.
+        # Do not guess that a missing interpreter needs the 3.10 backport.
+        if update_package_command_present python3; then
+            commands+=(python3-tomli)
+        fi
+        commands+=(cc c++ make pkg-config libssl-dev unzip tar xz ca-certificates)
+        if update_module_is_selected shell.zsh; then
+            commands+=(zsh)
+        fi
         if update_module_is_selected cli.modern; then
             commands+=(rg tmux fzf direnv gh git-lfs rsync strace lsof dig nc zstd minisign)
         fi
@@ -9363,9 +9404,16 @@ update_collect_package_repairs() {
         # Match the ordinary jq bootstrap on Ubuntu, including legacy hosts.
         commands=(jq)
     fi
-    local cmd package
+    local cmd package probe_status
     for cmd in "${commands[@]}"; do
         update_package_command_present "$cmd" && continue
+        probe_status=$?
+        # A slow host can miss the probe's deadline even when a tool works.
+        # Do not turn an inconclusive check into a privileged reinstall.
+        if (( probe_status == 124 || probe_status == 137 )); then
+            log_item "fail" "System package repair" "probe timed out for $cmd; skipping package repairs"
+            return 1
+        fi
         if [[ "$cmd:$manager" == python3:apt ]]; then
             update_collect_apt_python_repair "$2" "$3" || return 1
             continue
@@ -9373,7 +9421,13 @@ update_collect_package_repairs() {
         package="$cmd"
         case "$cmd:$manager" in
             gpg:pacman) package=gnupg ;;
-            python3:pacman) package=python ;;
+            python3:pacman|python3-tomli:pacman) package=python ;;
+            cc:*|c++:pacman) package=gcc ;;
+            c++:apt) package=g++ ;;
+            pkg-config:pacman) package=pkgconf ;;
+            libssl-dev:pacman) package=openssl ;;
+            ca-certificates:pacman) package=ca-certificates-utils ;;
+            xz:apt) package=xz-utils ;;
             rg:*) package=ripgrep ;;
             dig:apt) package=bind9-dnsutils ;;
             dig:pacman) package=bind ;;
@@ -9385,7 +9439,12 @@ update_collect_package_repairs() {
         if [[ "$package" != "$cmd" ]] && update_skip_held_tool "$package" "$package"; then
             continue
         fi
-        packages_ref+=("$package")
+        # On Arch a single gcc package provides both drivers. Request it once
+        # while retaining independent verification of cc and c++.
+        if [[ -z "${scheduled[$package]:-}" ]]; then
+            packages_ref+=("$package")
+            scheduled["$package"]=1
+        fi
         commands_ref+=("$cmd")
     done
     return 0
@@ -9396,7 +9455,13 @@ update_verify_package_repairs() {
     local cmd
     local -a missing=()
     for cmd in "$@"; do
-        update_package_command_present "$cmd" || missing+=("$cmd")
+        if ! update_package_command_present "$cmd"; then
+            missing+=("$cmd")
+        elif [[ "$cmd" == python3 ]] && ! update_package_command_present python3-tomli; then
+            missing+=("Python TOML parser")
+        elif [[ "$cmd" == pkg-config ]] && ! update_system_package_probe pkg-config --exists openssl; then
+            missing+=("OpenSSL pkg-config metadata")
+        fi
     done
     if (( ${#missing[@]} )); then
         log_item "fail" "Required package commands" "still unavailable after package repair: ${missing[*]}"
@@ -9421,7 +9486,7 @@ update_apt() {
             log_item "fail" "pacman -Syu" "pacman is unavailable on the target Arch installation"
             return 0
         fi
-        update_collect_package_repairs pacman repair_packages repair_commands
+        update_collect_package_repairs pacman repair_packages repair_commands || return 0
         if [[ "$DRY_RUN" == "true" ]]; then
             log_item "skip" "pacman -Syu" "dry-run: pacman -Syu --noconfirm ${repair_packages[*]}"
             return 0
@@ -14057,6 +14122,8 @@ WHAT EACH CATEGORY UPDATES:
             Non-git/incomplete installs skip this unless --bootstrap-self-update is used;
             that opt-in replaces repository files, so preserve local edits first
   apt:      System packages via apt update && apt upgrade && apt autoremove
+            --force also restores missing base prerequisites and selected zsh
+            and CLI packages on installations with a saved module selection
   shell:    Oh-My-Zsh, Powerlevel10k, zsh plugins (git pull)
             Atuin, Zoxide (reinstall from upstream)
   agents:   Claude Code (verified installer: checksums.yaml-pinned latest channel)
