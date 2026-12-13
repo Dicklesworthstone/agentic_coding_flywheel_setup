@@ -1569,6 +1569,44 @@ EOF
     [ "$FAIL_COUNT:$PASS_COUNT" = 2:0 ]
 }
 
+@test "doctor rejects matching stale Antigravity launchers before any probe even with read-only flag declarations" {
+    doctor_antigravity_fixture safe
+    export HOME="$TARGET_HOME"
+    DOCTOR_TEST_BIN="$ACFS_BIN_DIR"
+    "$ACFS_BIN_DIR/agy-locked" --acfs-prime-settings
+    local settings="$HOME/.gemini/antigravity-cli/settings.json" hooks="$HOME/.gemini/config/hooks.json"
+    local before="" name=""
+    before="$(sha256sum "$settings" "$hooks")"
+    for name in agy agy-locked gmi; do
+        cat > "$ACFS_BIN_DIR/$name" <<'PY'
+#!/usr/bin/python3
+# acfs-agy-locked-launcher-v1
+PRINT_MODEL_CONFIG_FLAG = "--acfs-print-config"
+READ_ONLY_VERSION_FLAG = "--version"
+import os, pathlib
+pathlib.Path(os.environ["DOCTOR_TEST_PROBES"]).write_text("invoked")
+print('{"model":"stale","effort":"high"}')
+PY
+    done
+    check_command agent.antigravity Antigravity agy "repair agy"
+    check_antigravity_auth
+    check_manifest_supplemental
+    [ ! -e "$DOCTOR_TEST_PROBES" ]
+    [ "$(sha256sum "$settings" "$hooks")" = "$before" ]
+    [ "$FAIL_COUNT:$PASS_COUNT" = 3:0 ]
+    doctor_selection_json | jq -e 'any(.[]; .id == "agents.antigravity" and
+        .status == "fail" and (.fix | contains("--only agents.antigravity")))' >/dev/null
+}
+
+@test "doctor selection: Antigravity diagnoses a mismatched gmi command even with healthy settings" {
+    doctor_antigravity_fixture safe
+    HOME="$TARGET_HOME" "$ACFS_BIN_DIR/agy-locked" --acfs-prime-settings
+    printf '\n# stale gmi\n' >> "$ACFS_BIN_DIR/gmi"
+    check_manifest_supplemental
+    [ "$FAIL_COUNT:$PASS_COUNT" = 1:0 ]
+    [ "${DOCTOR_FIX_PENDING_IDS[*]}" = agents.antigravity ]
+}
+
 @test "doctor selection: Antigravity runs its generated locked-settings and hook verification" {
     doctor_antigravity_fixture vibe
 

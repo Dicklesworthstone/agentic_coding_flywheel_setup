@@ -2957,6 +2957,20 @@ doctor_version_probe() {
         ' _ "$head_bin" "$cat_bin" "$stderr_mode" "$@" 2>/dev/null
 }
 
+# A launcher declaring a read-only flag can still be an older or locally
+# modified copy. Match the writer deployed alongside Doctor before invoking
+# a managed command, just as the agent readiness audit does.
+doctor_agy_launchers_match() {
+    local writer="" cmp_bin="" launcher=""
+    writer="$(_acfs_doctor_find_lib_script agy_locked.py)" || return 1
+    cmp_bin="$(_acfs_doctor_system_binary_path cmp)" || return 1
+    [[ -f "$writer" && -s "$writer" ]] || return 1
+    for launcher in "$@"; do
+        [[ -f "$launcher" && -x "$launcher" ]] || return 1
+        "$cmp_bin" -s -- "$writer" "$launcher" || return 1
+    done
+}
+
 # ACFS launchers prime settings and hooks on ordinary invocations. Only newer
 # launchers forward an exact --version without writing. Upstream standalone
 # binaries also support a read-only --help fallback.
@@ -2964,8 +2978,10 @@ doctor_agy_probe_kind() {
     local binary="$1" header="" LC_ALL=C
     [[ -f "$binary" && -r "$binary" ]] || return 1
     IFS= read -r -n 4096 -d '' header < "$binary" || :
-    if [[ "$header" == '#!'* && ( "$header" == *'acfs-agy-locked-launcher-v1'* ||
-          "$header" == *'Launch Antigravity CLI with ACFS pinned defaults'* ) ]]; then
+    if [[ -e "${binary%/*}/agy-locked" || -L "${binary%/*}/agy-locked" ||
+          ( "$header" == '#!'* && ( "$header" == *'acfs-agy-locked-launcher-v1'* ||
+          "$header" == *'Launch Antigravity CLI with ACFS pinned defaults'* ) ) ]]; then
+        doctor_agy_launchers_match "$binary" || return 1
         local version_flag_re=$'(^|\n)READ_ONLY_VERSION_FLAG[[:blank:]]*=[[:blank:]]*(\'--version\'|"--version")[[:blank:]]*(\n|$)'
         [[ "$header" =~ $version_flag_re ]] || return 1
         printf '%s\n' managed
@@ -5459,6 +5475,17 @@ check_manifest_supplemental() {
 
         local fix
         fix="$(fix_for_module "$module_id")"
+
+        if [[ "$module_id" == agents.antigravity ]]; then
+            # The manifest invokes agy-locked to resolve the model policy.
+            # Check the whole installed family first, including the gmi alias
+            # which the ordinary version and authentication checks never run.
+            local agy_dir="${ACFS_BIN_DIR:-$TARGET_HOME/.local/bin}"
+            if ! doctor_agy_launchers_match "$agy_dir/agy-locked" "$agy_dir/agy" "$agy_dir/gmi"; then
+                check "$id" "$tool_name" "fail" "Antigravity launchers are missing or do not match the ACFS runtime" "$fix"
+                continue
+            fi
+        fi
 
         if [[ "$module_id" == lang.rust ]]; then
             # `rustup show` can install a missing active toolchain. Preserve
