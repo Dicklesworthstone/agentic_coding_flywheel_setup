@@ -115,6 +115,32 @@ An update that fails before its summary, including with
 `--abort-on-failure`, records the failed attempt during finalization and
 preserves the previous success and skipped-night history.
 
+## Bun cloud-tool verification
+
+Wrangler and Vercel updates verify the installed command before publishing a
+replacement launcher. The Bun global-directory lookup, package command,
+candidate launcher, and any existing launcher each receive their own deadline.
+The default is 90 seconds per probe, with a separate bound on the complete
+verification sequence. This lets several successful startups finish on a loaded
+host without sharing one short deadline.
+
+Set `ACFS_UPDATE_CLOUD_VERIFY_TIMEOUT` to adjust this budget for cloud tools:
+
+```bash
+ACFS_UPDATE_CLOUD_VERIFY_TIMEOUT=2m acfs update --yes
+```
+
+Positive durations such as `60`, `0.5s`, and `2m` are accepted. Zero and malformed
+values are rejected before the package is installed. If the cloud-specific
+setting is absent, an explicitly configured `UPDATE_SMOKE_TIMEOUT` still takes
+precedence over the 90-second default. Codex retains its 20-second default.
+
+Verification diagnostics identify the phase, exact command, deadline, and exit
+status, with the command's output retained in the update log. A timeout is a
+failed update even when Bun reported a successful package installation. A failed
+candidate or timed-out probe leaves the previous launcher in place, and a
+post-install verification failure does not trigger another registry install.
+
 ## Unchanged RCH releases
 
 The ordinary RCH update checks the latest release before running its installer.

@@ -10628,7 +10628,26 @@ update_migrate_bun_claude() {
 # before publishing. A failed probe leaves the previous entry in place.
 update_reconcile_bun_launcher() {
     local bun_bin="$1" tool="$2" primary_bin="" utility="" utility_path=""
+    local probe_timeout="" timeout_bin="" awk_bin="" total_timeout=""
     local -a utility_paths=()
+    probe_timeout="${UPDATE_SMOKE_TIMEOUT:-20}"
+    if ! update_valid_deadline "$probe_timeout"; then
+        printf 'Bun launcher verification requires a positive duration (for example 20, 0.5s, or 2m); UPDATE_SMOKE_TIMEOUT is invalid.\n' >&2
+        return 1
+    fi
+    timeout_bin="$(update_system_binary_path timeout)" || return 1
+    awk_bin="$(update_system_binary_path awk)" || return 1
+    # At most four probes run: directory lookup, native entry, candidate, and
+    # existing launcher. Give each its own budget, plus its kill grace, while
+    # retaining an outer bound for target transport and filesystem operations.
+    total_timeout="$(LC_ALL=C "$awk_bin" -v duration="$probe_timeout" 'BEGIN {
+        unit = substr(duration, length(duration), 1)
+        seconds = duration + 0
+        if (unit == "m") seconds *= 60
+        if (unit == "h") seconds *= 3600
+        if (unit == "d") seconds *= 86400
+        printf "%.9f\n", 4 * (seconds + 5) + 20
+    }')" || return 1
     primary_bin="$(update_runtime_primary_bin_dir)" || return 1
     for utility in bash mkdir mktemp chmod mv rm; do
         utility_path="$(update_system_binary_path "$utility")" || return 1
@@ -10641,28 +10660,41 @@ set -euo pipefail
 unset BASH_ENV ENV
 bun_bin="$1" primary_bin="$2" force="$3"
 mkdir_bin="$4" mktemp_bin="$5" chmod_bin="$6" mv_bin="$7" rm_bin="$8"
-tool="$9"
+tool="$9" probe_timeout="${10}" timeout_bin="${11}"
 launcher="$primary_bin/$tool"
 global_bin="" package=""
-staged=""
-trap '[[ -z "$staged" ]] || "$rm_bin" -f -- "$staged"' EXIT
+staged="" query_output=""
+trap '[[ -z "$staged" ]] || "$rm_bin" -f -- "$staged"; [[ -z "$query_output" ]] || "$rm_bin" -f -- "$query_output"' EXIT
 trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-# Send the command to the existing combined log capture *before* execution.
-# Even a silent timeout leaves the last attempted step. Never mix diagnostics
-# into the stdout used to resolve the global bin directory.
-probe() {
-    printf 'Checking %s:' "$tool" >&2
+# The outer smoke runner captures stdout/stderr to a regular file. Report the
+# phase and shell-escaped command before starting it, so even a timeout names
+# the exact probe and retains whatever output the tool produced. Diagnostics
+# stay on stderr: the Bun global-bin query must parse stdout alone.
+launcher_probe() {
+    local phase="$1" status=0
+    shift
+    printf 'Verifying %s (%s; timeout %s):' "$tool" "$phase" "$probe_timeout" >&2
     printf ' %q' "$@" >&2
     printf '\n' >&2
-    "$@"
+    "$timeout_bin" --kill-after=5s "$probe_timeout" "$@" || status=$?
+    if [[ "$status" -ne 0 ]]; then
+        printf 'Verification failed for %s (%s; exit %s).\n' "$tool" "$phase" "$status" >&2
+        # A missing Node interpreter may legitimately need the Bun launcher.
+        # A hung command must remain terminal, preserving the previous entry.
+        if [[ "$status" == 124 || "$status" == 137 ]]; then
+            exit "$status"
+        fi
+    fi
+    return "$status"
 }
 
 # Keep a healthy custom launcher on ordinary updates. --force explicitly
 # rebuilds the managed binding, including one whose version probe hangs.
-if [[ "$tool" == codex && "$force" != true && -x "$launcher" ]] && probe "$launcher" --version; then
+if [[ "$tool" == codex && "$force" != true && -x "$launcher" ]] \
+    && launcher_probe "existing launcher" "$launcher" --version; then
     exit 0
 fi
 if [[ -e "$launcher" && ! -f "$launcher" && ! -L "$launcher" ]]; then
@@ -10672,11 +10704,20 @@ fi
 # Ask Bun in the same account, home and environment used for installation.
 # Its global config and BUN_INSTALL_BIN can independently select this directory;
 # reconstructing it from BUN_INSTALL would bind a stale or missing package.
-global_bin="$(probe "$bun_bin" pm bin -g)" || {
-    status=$?
+query_output="$("$mktemp_bin" "${TMPDIR:-/tmp}/acfs-bun-directory.XXXXXXXX")"
+# A helper may inherit stdout after Bun itself exits. A regular-file capture
+# lets the bounded foreground query finish without waiting for that writer.
+# The subshell keeps launcher_probe's terminal timeout status recoverable here.
+status=0
+(launcher_probe "Bun global directory" "$bun_bin" pm bin -g) > "$query_output" || status=$?
+global_bin="$(< "$query_output")"
+"$rm_bin" -f -- "$query_output"
+query_output=""
+if [[ "$status" -ne 0 ]]; then
+    [[ -z "$global_bin" ]] || printf 'Bun directory query output: %s\n' "$global_bin" >&2
     printf 'Unable to resolve the Bun global bin directory (exit %s).\n' "$status" >&2
     exit "$status"
-}
+fi
 if [[ "$global_bin" != /* || "$global_bin" == *$'\n'* || "$global_bin" == *$'\r'* \
       || ! -d "$global_bin" || "$global_bin" -ef / ]]; then
     printf 'Bun returned an invalid global bin directory; keeping the existing %s launcher.\n' "${tool^}" >&2
@@ -10691,7 +10732,8 @@ fi
 # Prefer a cloud CLI's own interpreter when its installed entry works.
 # Its bin directory may be off PATH, in which case bind that exact entry.
 use_native=false
-if [[ "$tool" != codex && -x "$package" ]] && probe "$package" --version; then
+if [[ "$tool" != codex && -x "$package" ]] \
+    && launcher_probe "native package" "$package" --version; then
     active="$(type -P "$tool" || true)"
     [[ -z "$active" || ! "$active" -ef "$package" ]] || exit 0
     use_native=true
@@ -10708,19 +10750,22 @@ else
     printf '#!/bin/bash\nexec %q %q "$@"\n' "$bun_bin" "$package" > "$staged"
 fi
 "$chmod_bin" 0755 "$staged"
-probe "$staged" --version
-if [[ "$tool" != codex && "$force" != true && -x "$launcher" ]] && probe "$launcher" --version; then
+launcher_probe "candidate launcher" "$staged" --version || exit $?
+if [[ "$tool" != codex && "$force" != true && -x "$launcher" ]] \
+    && launcher_probe "existing launcher" "$launcher" --version; then
     exit 0
 fi
 "$mv_bin" -fT -- "$staged" "$launcher"
 staged=""
 BUN_LAUNCHER
 
-    # The existing smoke runner bounds the whole reconciliation, detaches stdin
-    # and preserves target-account failures. -p ignores inherited Bash startup
-    # files/functions; the filesystem tools above use trusted system paths.
+    # The outer deadline covers the complete bounded sequence, rather than
+    # making every healthy startup compete for one probe's allowance. -p
+    # ignores inherited Bash startup files/functions in the target account.
+    local UPDATE_SMOKE_TIMEOUT="$total_timeout"
     update_run_smoke_probe "${utility_paths[0]}" --noprofile --norc -p -c \
-        "$repair_script" _ "$bun_bin" "$primary_bin" "$FORCE_MODE" "${utility_paths[@]:1}" "$tool"
+        "$repair_script" _ "$bun_bin" "$primary_bin" "$FORCE_MODE" "${utility_paths[@]:1}" \
+        "$tool" "$probe_timeout" "$timeout_bin"
 }
 
 # A broken executable cannot repair itself. The verified OMP installer replaces
@@ -11406,7 +11451,7 @@ EOF
 update_bun_cloud_package() {
     local bun_bin="$1" package="$2" status=0
     local tool="${package%@latest}"
-    # Bin discovery and several cold CLI startups share a single deadline.
+    # Give bin discovery and each cold CLI startup its own bounded probe.
     # Keep an operator's explicit smoke timeout unless overridden for cloud.
     local deadline="${ACFS_UPDATE_CLOUD_VERIFY_TIMEOUT:-${UPDATE_SMOKE_TIMEOUT:-90s}}"
     if ! update_valid_deadline "$deadline"; then
