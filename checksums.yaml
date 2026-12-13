@@ -1,4 +1,4 @@
-# checksums.yaml - Auto-generated 2026-12-12T21:16:18+00:00
+# checksums.yaml - Auto-generated 2026-12-13T17:46:26+00:00
 # Run: ./scripts/lib/security.sh --update-checksums
 
 installers:
@@ -92,11 +92,11 @@ installers:
 
   grok:
     url: "https://x.ai/cli/install.sh"
-    sha256: "a7916e6d5cc606564dd589037043b4c6cbb58f3b54c3b9865af9e0aed2a5bc77"
+    sha256: "1ae5b99d9e0dd6e32d8ace4fc44508346974c281ad1a53e946b36bccee268619"
 
   jfp:
     url: "https://jeffreysprompts.com/install-cli.sh"
-    sha256: "6b82c8d88ad7de4524679cd08406117177f3643b34028b611447fb9c69f4fc4e"
+    sha256: "85c891589449ca8274587dcb887b1114ac93416cbacf83056449526e5d4ff26c"
 
   mcp_agent_mail:
     url: "https://raw.githubusercontent.com/Dicklesworthstone/mcp_agent_mail_rust/refs/heads/main/install.sh"
