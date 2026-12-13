@@ -1124,6 +1124,15 @@ update_tool_binary_path() {
     primary_bin="$(update_preferred_user_bin_dir 2>/dev/null || true)"
 
     case "$tool" in
+        opencode)
+            # The pinned installer always writes here. A second PATH copy
+            # cannot authorize a repair or become its rollback destination.
+            [[ -n "$target_home" ]] || return 1
+            candidate="$target_home/.opencode/bin/opencode"
+            [[ -f "$candidate" && -x "$candidate" && ! -L "$candidate" ]] || return 1
+            printf '%s\n' "$candidate"
+            return 0
+            ;;
         rch)
             # Snapshot, verify and restore the same destination the installer
             # sees. A healthy PATH copy cannot validate a custom installation.
@@ -1747,7 +1756,7 @@ update_is_pin_failure() {
     case "${2:-}" in
         update_run_verified_installer|update_run_verified_installer_with_env|update_install_missing_runtime|update_nvm_and_node|update_install_missing_omz) return 0 ;;
         update_run_verified_installer_with_target_tmpdir|_run_claude_installer_with_timeout) return 0 ;;
-        update_run_pcr_installer_and_verify|update_run_slb_verified_install|update_migrate_bun_claude|update_run_asb_installer|update_run_aadc_installer|update_reinstall_antigravity|update_reinstall_omp) return 0 ;;
+        update_run_pcr_installer_and_verify|update_run_slb_verified_install|update_migrate_bun_claude|update_run_asb_installer|update_run_aadc_installer|update_reinstall_antigravity|update_reinstall_omp|update_opencode_command) return 0 ;;
         *) return 1 ;;
     esac
 }
@@ -7053,6 +7062,16 @@ update_tool_smoke_check() {
     UPDATE_LAST_SMOKE_VERDICT="broken"
     UPDATE_LAST_SMOKE_DETAIL=""
     UPDATE_LAST_SMOKE_VERSION=""
+    if [[ "$tool" == opencode ]]; then
+        # Enforce the native updater's version contract before discarding
+        # recovery state. A blank response or working help page is insufficient.
+        if update_verify_native_command "$binary"; then
+            UPDATE_LAST_SMOKE_VERDICT="healthy"
+            return 0
+        fi
+        UPDATE_LAST_SMOKE_DETAIL="OpenCode version verification failed at '$binary'"
+        return 1
+    fi
     if [[ "$tool" == rch ]]; then
         # RCH has a shared, explicit version contract. Do not accept a working
         # help page in place of a failed version probe, or inspect a private
@@ -10634,6 +10653,78 @@ update_reinstall_omp() {
     printf '%s\n' "$output"
 }
 
+# OpenCode's private vendor directory is in updater discovery, but absent
+# from the user's normal PATH. Complete the manifest's public command link
+# on both a verified repair and a native upgrade of an orphaned payload.
+update_opencode_command() {
+    local current="$1" home="$2" primary="" payload="" launcher=""
+    local readlink_bin="" mkdir_bin="" ln_bin="" resolved=""
+    [[ -n "$home" ]] || return 1
+    payload="$home/.opencode/bin/opencode"
+    if [[ "$FORCE_MODE" != true ]] || {
+        [[ "${ACFS_STATE_SELECTION_MODE:-}" == legacy && -n "$current" && ! "$current" -ef "$payload" ]]
+    }; then
+        # Preserve native updates for standalone installations. Only the
+        # private vendor payload needs a missing primary-bin link restored.
+        local status=0
+        update_native_tool_and_verify "$current" "${UPDATE_OPENCODE_TIMEOUT:-600}" upgrade || status=$?
+        # Only a verified installer refusal can classify an update as blocked.
+        [[ "$status" != "$UPDATE_EXIT_CHECKSUM" ]] || return 1
+        [[ "$status" == 0 ]] || return "$status"
+        [[ "$current" == "$payload" ]] || return 0
+    fi
+
+    primary="$(update_runtime_primary_bin_dir)" || return 1
+    launcher="$primary/opencode"
+    if [[ -L "$payload" || ( -e "$payload" && ! -f "$payload" ) ]]; then
+        printf 'Refusing unsafe OpenCode installer destination: %s\n' "$payload" >&2
+        return 1
+    fi
+    if [[ -L "$launcher" ]]; then
+        # A dangling link to the manifest destination is recoverable.
+        readlink_bin="$(update_system_binary_path readlink)" || return 1
+        resolved="$(update_run_in_target_context "" "$readlink_bin" -m -- "$launcher")" || return 1
+        if [[ "$resolved" != "$payload" && ! "$launcher" -ef "$payload" ]]; then
+            printf 'Refusing to replace an unrelated OpenCode link: %s\n' "$launcher" >&2
+            return 1
+        fi
+    elif [[ -e "$launcher" && ! "$primary" -ef "${payload%/*}" ]]; then
+        printf 'Refusing to replace an unrelated OpenCode command: %s\n' "$launcher" >&2
+        return 1
+    fi
+
+    if [[ "$FORCE_MODE" == true ]]; then
+        # The vendor checks any opencode on PATH and may exit without
+        # installing. Keep the broken command off that path and leave shell
+        # startup files alone. The shared verifier owns snapshots and rollback.
+        local stat_bin="" previous="" installed=""
+        if [[ -f "$payload" ]]; then
+            stat_bin="$(update_system_binary_path stat)" || return 1
+            previous="$(update_run_in_target_context "" "$stat_bin" -c '%d:%i:%z' -- "$payload")" || return 1
+        fi
+        update_run_verified_installer_with_env opencode "PATH=/usr/sbin:/usr/bin:/sbin:/bin" --no-modify-path || return $?
+        # Even this reduced PATH can contain a system installation. A zero
+        # exit and a working but unchanged old payload do not prove a repair.
+        if [[ -n "$previous" ]]; then
+            installed="$(update_run_in_target_context "" "$stat_bin" -c '%d:%i:%z' -- "$payload")" || return 1
+            if [[ "$previous" == "$installed" ]]; then
+                printf 'OpenCode installer did not replace the existing command at %s\n' "$payload" >&2
+                return 1
+            fi
+        fi
+    fi
+    [[ -f "$payload" && -x "$payload" && ! -L "$payload" ]] || return 1
+    if [[ ! -e "$launcher" && ! -L "$launcher" ]]; then
+        mkdir_bin="$(update_system_binary_path mkdir)" || return 1
+        ln_bin="$(update_system_binary_path ln)" || return 1
+        update_run_in_target_context "" "$mkdir_bin" -p -- "$primary" || return 1
+        # No replacement, including if a competing writer won the race.
+        update_run_in_target_context "" "$ln_bin" -sT -- "$payload" "$launcher" || return 1
+    fi
+    [[ "$launcher" -ef "$payload" ]] || return 1
+    update_verify_native_command "$launcher" || return 1
+}
+
 update_agents() {
     if [[ "$UPDATE_AGENTS" != "true" ]]; then
         return 0
@@ -10868,14 +10959,12 @@ update_agents() {
         log_item "skip" "oh-my-pi (omp)" "not installed (use --force to install)"
     fi
 
-    # OpenCode ships its own 'opencode upgrade'; prefer that, and fall back to
-    # the verified installer for fresh installs under --force. (Before this
-    # block the updater never touched opencode at all.)
+    # Keep mise in control of its own wrapper even on forced updates.
     if ! update_module_is_selected agents.opencode; then
         log_item "skip" "OpenCode" "$(update_module_skip_reason agents.opencode)"
     elif update_skip_held_tool opencode "OpenCode"; then
         :
-    elif update_binary_exists opencode; then
+    elif update_binary_exists opencode || [[ "$FORCE_MODE" == true ]]; then
         local opencode_bin=""
         opencode_bin="$(update_binary_path opencode 2>/dev/null || true)"
         if [[ -f "$opencode_bin" ]] && grep -q 'exec mise x' "$opencode_bin" 2>/dev/null; then
@@ -10884,24 +10973,18 @@ update_agents() {
             # under mise hung for 4.5 days on omarchy holding the update lock.
             log_item "skip" "OpenCode" "managed by a mise wrapper (updates itself on launch)"
         else
-            capture_version_before "opencode"
-            # Keep the native upgrade's existing deadline while also checking
-            # the replacement before success is recorded.
+            # A broken old executable may hang. Do not launch it to display
+            # the previous version when the user has requested a repair.
+            if [[ "$FORCE_MODE" == true ]]; then
+                VERSION_BEFORE[opencode]=unknown
+            else
+                capture_version_before "opencode"
+            fi
             native_failures_before="$FAIL_COUNT"
-            run_cmd "OpenCode" update_native_tool_and_verify "$opencode_bin" "${UPDATE_OPENCODE_TIMEOUT:-600}" upgrade
-            if [[ "$FAIL_COUNT" -eq "$native_failures_before" ]] && capture_version_after "opencode"; then
+            run_cmd "OpenCode" update_opencode_command "$opencode_bin" "$target_home"
+            if [[ "$DRY_RUN" != true && "$FAIL_COUNT" -eq "$native_failures_before" ]] && capture_version_after "opencode"; then
                 update_say "       ${DIM}%s → %s${NC}\n" "${VERSION_BEFORE[opencode]}" "${VERSION_AFTER[opencode]}"
             fi
-        fi
-    elif [[ "$FORCE_MODE" == "true" ]]; then
-        capture_version_before "opencode"
-        if update_require_security; then
-            run_cmd "OpenCode (install)" update_run_verified_installer opencode
-            if capture_version_after "opencode"; then
-                update_say "       ${DIM}%s → %s${NC}\n" "${VERSION_BEFORE[opencode]}" "${VERSION_AFTER[opencode]}"
-            fi
-        else
-            log_item "fail" "OpenCode" "not installed and install unavailable (missing security.sh/checksums.yaml)"
         fi
     else
         log_item "skip" "OpenCode" "not installed (use --force to install)"

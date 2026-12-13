@@ -1841,6 +1841,179 @@ grok_recovery_source="$(declare -f update_snapshot_tool_binary update_verify_too
         self.assertEqual(self.events(), ["download", "refresh"])
 
 
+class OpenCodeRepairTests(unittest.TestCase):
+    """Run the agent dispatcher and real pin, account, smoke, and rollback code."""
+
+    INSTALLER = r'''#!/bin/bash
+set -eu
+printf 'install:%s\n' "$*" >> "$TEST_ROOT/events"
+# The pinned installer consults the active command before installing, and
+# normally modifies shell startup files unless explicitly told not to.
+if command -v opencode >/dev/null && [[ "$(opencode --version)" == 1.2.3 ]]; then
+    exit 0
+fi
+[[ "$*" == --no-modify-path ]] || echo changed >> "$HOME/.bashrc"
+mkdir -p "$HOME/.opencode/bin"
+[[ "${TEST_ACTION:-}" != missing ]] || exit 0
+cp "$TEST_ROOT/replacement" "$HOME/.opencode/bin/opencode"
+chmod 755 "$HOME/.opencode/bin/opencode"
+'''
+
+    def setUp(self):
+        self.base = Path(tempfile.mkdtemp(prefix="acfs-opencode-repair-"))
+        self.home = self.base / "target home"
+        self.acfs = self.home / ".acfs"
+        self.acfs.mkdir(parents=True)
+        self.payload = self.home / ".opencode/bin/opencode"
+        self.command = self.home / "custom tools/opencode"
+        (self.base / "installer.sh").write_text(self.INSTALLER)
+        self.program(self.base / "replacement", r'''
+case "${TEST_ACTION:-}" in
+    broken) exit 42 ;;
+    empty) exit 0 ;;
+    hung) exec sleep 30 ;;
+esac
+printf '1.2.3\n'
+''')
+
+    @staticmethod
+    def program(path, body):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("#!/bin/bash\n" + body + "\n")
+        path.chmod(0o755)
+
+    def dispatch(self, module="agents.opencode", **env):
+        state = self.acfs / "state.json"
+        state.write_text(json.dumps({
+            "schema_version": 3, "mode": "safe", "target_user": "fixture",
+            "target_home": str(self.home), "bin_dir": str(self.command.parent),
+            "module_selection": {"schema_version": 1, "selected_modules": [module]},
+        }))
+        original = state.read_bytes()
+        body = r'''
+source "$UPDATE_TEST_LIBRARY"
+real_helpers="$(declare -f update_run_in_target_context update_snapshot_tool_binary update_verify_tool_or_rollback update_tool_hold_details)"
+''' + COMMON + r'''
+eval "$real_helpers"
+source "$REPO_ROOT/scripts/lib/state.sh"
+_UPDATE_MANIFEST_INDEX="$REPO_ROOT/scripts/generated/manifest_index.sh"
+update_current_user() { printf 'fixture\n'; }
+update_getent_passwd_entry() { printf 'fixture:x:2001:2001:Fixture:%s:/bin/bash\n' "$TARGET_HOME"; }
+KNOWN_INSTALLERS[opencode]="https://fixture.invalid/opencode.sh"
+FORCE_MODE="${TEST_FORCE:-true}"
+DRY_RUN="${TEST_DRY_RUN:-false}"
+UPDATE_CMD_TIMEOUT=3
+UPDATE_SMOKE_TIMEOUT=0.5
+update_agents
+result
+'''
+        result = subprocess.run(
+            ["/bin/bash", "--noprofile", "--norc", "-c", body],
+            env={
+                "PATH": "/usr/bin:/bin", "HOME": str(self.home), "TARGET_USER": "fixture",
+                "TARGET_HOME": str(self.home), "TEST_ROOT": str(self.base),
+                "TMPDIR": str(self.base), "REPO_ROOT": str(ROOT),
+                "TEST_PIN": hashlib.sha256(self.INSTALLER.encode()).hexdigest(),
+                "UPDATE_TEST_LIBRARY": os.environ.get("ACFS_UPDATE_TEST_LIBRARY", str(ROOT / "scripts/lib/update.sh")),
+            } | env, text=True, capture_output=True, cwd=self.base, timeout=15)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(state.read_bytes(), original)
+        return result.stdout + result.stderr
+
+    def events(self):
+        path = self.base / "events"
+        return path.read_text().splitlines() if path.exists() else []
+
+    def test_force_binds_verified_payload_to_checkpoint_command_without_shell_edits(self):
+        self.assertIn("COUNTS=1,5,0,0", self.dispatch())
+        self.assertTrue(self.command.is_symlink())
+        self.assertTrue(self.command.samefile(self.payload))
+        self.assertEqual(subprocess.check_output(["opencode", "--version"], text=True,
+                         env={"PATH": str(self.command.parent) + ":/usr/bin:/bin"}), "1.2.3\n")
+        self.assertFalse((self.home / ".bashrc").exists())
+        self.assertEqual(self.events(), ["download", "install:--no-modify-path"])
+
+    def test_native_upgrade_restores_missing_public_command(self):
+        self.program(self.payload, 'echo "$*" >> "$TEST_ROOT/events"\necho 1.2.3')
+        self.assertIn("COUNTS=1,5,0,0", self.dispatch(TEST_FORCE="false"))
+        self.assertTrue(self.command.samefile(self.payload))
+        self.assertEqual(self.events().count("upgrade"), 1)
+        self.assertNotIn("download", self.events())
+
+    def test_force_replaces_broken_payload_without_launching_it(self):
+        self.program(self.payload, 'echo old >> "$TEST_ROOT/events"\nexit 42')
+        self.command.parent.mkdir()
+        self.command.symlink_to(self.payload)
+        self.assertIn("COUNTS=1,5,0,0", self.dispatch())
+        self.assertTrue(self.command.samefile(self.payload))
+        self.assertEqual(self.command.read_bytes(), (self.base / "replacement").read_bytes())
+        self.assertEqual(self.events(), ["download", "install:--no-modify-path"])
+
+    def test_force_cannot_report_an_unchanged_old_payload_as_reinstalled(self):
+        self.program(self.payload, 'echo 0.9.0')
+        before = self.payload.read_bytes()
+        self.assertIn("COUNTS=0,5,1,0", self.dispatch(TEST_ACTION="missing"))
+        self.assertEqual(self.payload.read_bytes(), before)
+        self.assertFalse(self.command.is_symlink())
+        self.assertIn("did not replace", (self.base / "update.log").read_text())
+
+    def test_native_status_95_is_not_a_pin_refusal(self):
+        self.program(self.payload, 'if [[ "$1" == upgrade ]]; then exit 95; fi\necho 1.2.3')
+        self.assertIn("COUNTS=0,5,1,0", self.dispatch(TEST_FORCE="false"))
+        self.assertFalse(self.command.is_symlink())
+        self.assertEqual(self.events(), [])
+
+    def test_force_does_not_certify_a_different_path_or_overwrite_a_collision(self):
+        for case in ("other", "directory", "file", "link", "mise"):
+            with self.subTest(case=case):
+                self.setUp()
+                other = self.home / ".local/bin/opencode"
+                self.program(other, 'echo unrelated >> "$TEST_ROOT/events"\necho 1.2.3')
+                if case == "directory":
+                    self.command.mkdir(parents=True)
+                if case == "link":
+                    self.command.parent.mkdir()
+                    self.command.symlink_to(other)
+                if case in ("file", "mise"):
+                    self.program(self.command, 'echo unrelated >> "$TEST_ROOT/events"\n' +
+                                 ("exec mise x opencode" if case == "mise" else "echo 1.2.3"))
+                output = self.dispatch(TEST_ACTION="missing")
+                self.assertIn("COUNTS=0,6,0,0" if case == "mise" else "COUNTS=0,5,1,0", output)
+                self.assertNotIn("unrelated", self.events())
+                if case != "other":
+                    self.assertEqual(self.events(), [])
+                self.assertFalse(self.payload.exists())
+                self.assertFalse(other.with_name("opencode.prev").exists())
+
+    def test_failed_version_probe_restores_prior_payload_and_binding(self):
+        for mode in ("broken", "empty", "hung"):
+            with self.subTest(mode=mode):
+                self.setUp()
+                self.program(self.payload, 'echo 1.0.0')
+                previous = self.payload.read_bytes()
+                self.command.parent.mkdir()
+                self.command.symlink_to(self.payload)
+                self.assertIn("COUNTS=0,5,1,0", self.dispatch(TEST_ACTION=mode))
+                self.assertIn("ROLLED BACK opencode", (self.base / "update.log").read_text())
+                self.assertEqual(self.command.read_bytes(), previous)
+
+    def test_selection_hold_preview_and_pin_refusal_precede_installation(self):
+        for policy in ("excluded", "held", "preview", "pin"):
+            with self.subTest(policy=policy):
+                self.setUp()
+                if policy == "held":
+                    (self.acfs / "holds.yaml").write_text('holds:\n  opencode:\n    reason: "maintenance freeze"\n')
+                output = self.dispatch(
+                    "acfs.update" if policy == "excluded" else "agents.opencode",
+                    TEST_DRY_RUN=str(policy == "preview").lower(),
+                    **({"TEST_PIN": "1" * 64} if policy == "pin" else {}))
+                self.assertIn({"excluded": "COUNTS=0,0,0,0", "pin": "COUNTS=0,5,1,1"}.get(
+                    policy, "COUNTS=0,6,0,0"), output)
+                self.assertEqual(self.events(), ["download", "refresh"] if policy == "pin" else [])
+                self.assertFalse(self.command.parent.exists())
+                self.assertFalse(self.payload.exists())
+
+
 class ClaudeMigrationTests(unittest.TestCase):
     """The real agent dispatcher must retain Bun Claude until native readiness.
 
