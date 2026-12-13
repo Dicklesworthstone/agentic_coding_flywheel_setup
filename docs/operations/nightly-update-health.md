@@ -78,6 +78,30 @@ by the new status integration. `acfs doctor` reports the same verdict as its
 `updates.nightly_runs` check, with a fix hint for skipped, interrupted and
 invalid records.
 
+## Failure notifications and updater discovery
+
+When ntfy notifications are enabled, the nightly wrapper attempts one synchronous,
+bounded notification when a trusted run finishes. This includes failures before
+the updater starts: a missing updater, a health-record read or write failure,
+or a failed options probe. Interruptions also report the stage that was active.
+An invalid or foreign installation scope is rejected before notification setup;
+lock contention and intentional resource deferral remain quiet.
+
+Notification delivery does not change the updater's exit status. A delivery
+failure cannot turn a failed update into a success, and an unavailable notification
+service does not invalidate an otherwise completed update. Health records retain
+their existing validation and ownership checks; an invalid record is not replaced
+just to record the failure.
+
+Before starting updates, the wrapper inspects `acfs-update --help` to determine
+whether it supports disabling self-update. That inspection has a 15-second
+deadline, including output collection, with a one-second kill grace. Set
+`ACFS_NIGHTLY_HELP_TIMEOUT_SECONDS` to an integer from 1 through 120 when a host
+needs a different budget. A failed or timed-out probe stops the run and produces
+a failure alert. Successful older help output without `--no-self-update` still
+uses the legacy update command.
+
+
 ## Resource-checked manual retry
 
 Inspect local update logs and fix the underlying resource condition first.
@@ -114,6 +138,32 @@ To start tracking on such a host, run the wrapper once (the command above).
 An update that fails before its summary, including with
 `--abort-on-failure`, records the failed attempt during finalization and
 preserves the previous success and skipped-night history.
+
+## Bun cloud-tool verification
+
+Wrangler and Vercel updates verify the installed command before publishing a
+replacement launcher. The Bun global-directory lookup, package command,
+candidate launcher, and any existing launcher each receive their own deadline.
+The default is 90 seconds per probe, with a separate bound on the complete
+verification sequence. This lets several successful startups finish on a loaded
+host without sharing one short deadline.
+
+Set `ACFS_UPDATE_CLOUD_VERIFY_TIMEOUT` to adjust this budget for cloud tools:
+
+```bash
+ACFS_UPDATE_CLOUD_VERIFY_TIMEOUT=2m acfs update --yes
+```
+
+Positive durations such as `60`, `0.5s`, and `2m` are accepted. Zero and malformed
+values are rejected before the package is installed. If the cloud-specific
+setting is absent, an explicitly configured `UPDATE_SMOKE_TIMEOUT` still takes
+precedence over the 90-second default. Codex retains its 20-second default.
+
+Verification diagnostics identify the phase, exact command, deadline, and exit
+status, with the command's output retained in the update log. A timeout is a
+failed update even when Bun reported a successful package installation. A failed
+candidate or timed-out probe leaves the previous launcher in place, and a
+post-install verification failure does not trigger another registry install.
 
 ## Unchanged RCH releases
 
@@ -167,6 +217,14 @@ and verified unchanged releases remain successful skips.
 A newly published release, a changed installer
 pin or an operator's `--force` retry can lift it. Backoff is cleared only after
 the complete required installation verifies successfully.
+
+Rollback history is read and written as the account whose tools are being
+updated. Updating another account does not reuse the controller's
+`XDG_STATE_HOME` or leave a controller-owned private record behind. Ordinary
+same-account runs keep their configured state directory, including relative
+paths resolved from the invocation directory. An unreadable record, symlink,
+or non-file destination is preserved and rejected. A failed history read or
+filter cannot replace the existing records with only the newest failure.
 
 Worker presence is checked both before and after installation. With effective
 `RCH_SKIP_FLEET_SYNC=1`, a worker that remains absent is optional. A worker

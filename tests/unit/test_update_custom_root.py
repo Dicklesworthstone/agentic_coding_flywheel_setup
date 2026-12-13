@@ -189,6 +189,28 @@ class CustomRootMaintenanceTests(unittest.TestCase):
         self.assertEqual(self.state.read_bytes(), before)
         self.assert_competing_runtime_preserved()
 
+    def test_doctor_checks_the_custom_shell_asset_and_its_active_loader(self):
+        self.install_acfs_commands()
+        self.document["module_selection"].update(
+            selected_modules=["shell.omz"], requested_modules=["shell.omz"])
+        self.state.write_text(json.dumps(self.document))
+        (self.custom / "zsh").mkdir()
+        (self.custom / "zsh/acfs.zshrc").write_text("# custom configuration\n")
+        loader = self.home / ".zshrc"
+        loader.write_text('source "$HOME/.acfs/zsh/acfs.zshrc"\n')
+        for active in (False, True):
+            with self.subTest(active=active):
+                if active:
+                    self.library('update_load_module_selection && acfs_zsh_loader_source_line "$ACFS_HOME" "$HOME" > "$HOME/.zshrc"')
+                before = loader.read_bytes()
+                report = self.run_command(["/bin/bash", str(self.acfs), "doctor", "--json"], code=None)
+                checks = {item["id"]: item for item in json.loads(report.stdout)["checks"]}
+                self.assertIn("config.acfs_zshrc", checks, report.stderr)
+                self.assertEqual(checks["config.acfs_zshrc"]["status"], "pass")
+                self.assertEqual(checks["shell.acfs_sourced"]["status"], "pass" if active else "warn")
+                self.assertEqual(loader.read_bytes(), before)
+                self.assert_competing_runtime_preserved()
+
     def test_global_and_installed_commands_preserve_external_checkpoint_without_runtime_state(self):
         self.install_acfs_commands()
         self.install_scope_probes()
@@ -361,6 +383,63 @@ state_module_is_selected agents.claude
         result = self.library('update_load_module_selection\nprintf "SCOPE=%s\\n" "$ACFS_STATE_SELECTION_MODE"\n',
                               env={"ACFS_HOME": str(self.default)})
         self.assertIn("SCOPE=legacy", result.stdout)
+
+    def configure_shell(self):
+        self.document["module_selection"]["selected_modules"] += [
+            "shell.omz", "shell.zsh", "tools.atuin", "stack.beads_rust", "stack.beads_viewer",
+        ]
+        self.state.write_text(json.dumps(self.document))
+        for root in (self.custom, self.default):
+            (root / "zsh").mkdir()
+            (root / "zsh/acfs.zshrc").write_text("alias br='bun run dev'\neval \"$(atuin init zsh)\"\n")
+        self.source_zshrc = self.base / "source/acfs/zsh/acfs.zshrc"
+        self.source_zshrc.parent.mkdir(parents=True)
+        self.source_zshrc.write_text("# refreshed setup\neval \"$(atuin init zsh)\"\n")
+        self.env["TEST_SHELL_REPO"] = str(self.base / "source")
+        self.default_before = self.runtime_snapshot(self.default)
+
+    def test_custom_shell_maintenance_never_edits_the_default_installation_or_loader(self):
+        self.configure_shell()
+        loader = ('# ACFS loader\nsource "$HOME/.acfs/zsh/acfs.zshrc"\n'
+                  '[ -f "$HOME/.zshrc.local" ] && source "$HOME/.zshrc.local"\n'
+                  'eval "$(atuin init zsh)"\n')
+        (self.home / ".zshrc").write_text(loader)
+        (self.home / ".zshrc.local").write_text("alias bv='beads_viewer'\n")
+        self.library(r'''
+ACFS_REPO_ROOT="$TEST_SHELL_REPO"
+cleanup_legacy_br_alias
+cleanup_legacy_bv_alias
+sync_acfs_zsh_loader
+cleanup_unmanaged_atuin_init
+sync_acfs_zshrc
+''')
+        self.assertEqual(self.runtime_snapshot(self.default), self.default_before)
+        self.assertEqual((self.custom / "zsh/acfs.zshrc").read_bytes(), self.source_zshrc.read_bytes())
+        self.assertEqual((self.home / ".zshrc").read_text(), loader)
+        self.assertEqual((self.home / ".zshrc.local").read_text(), "alias bv='beads_viewer'\n")
+
+    def test_custom_shell_cleanup_recognizes_only_the_active_quoted_loader(self):
+        self.configure_shell()
+        self.library(r'''
+update_load_module_selection
+acfs_zsh_loader_source_line "$ACFS_HOME" "$TARGET_HOME" > "$TARGET_HOME/.zshrc"
+cat >> "$TARGET_HOME/.zshrc" <<'EOF'
+[ -f "$HOME/.zshrc.local" ] && source "$HOME/.zshrc.local"
+eval "$(atuin init zsh)"
+export KEEP_USER_SETTING=yes
+EOF
+cleanup_legacy_br_alias
+sync_acfs_zsh_loader
+cleanup_unmanaged_atuin_init
+''')
+        self.assertEqual(self.runtime_snapshot(self.default), self.default_before)
+        custom = (self.custom / "zsh/acfs.zshrc").read_text()
+        self.assertNotIn("alias br='bun run dev'", custom.splitlines())
+        loader = (self.home / ".zshrc").read_text()
+        self.assertIn(str(self.custom), loader)
+        self.assertIn("export KEEP_USER_SETTING=yes", loader)
+        self.assertNotIn(".zshrc.local", loader)
+        self.assertNotIn('eval "$(atuin init zsh)"', loader.splitlines())
 
     def test_logging_uses_accepted_custom_root(self):
         result = self.library('update_load_module_selection\ninit_logging\nprintf "LOG=%s\\n" "$UPDATE_LOG_FILE"\n')

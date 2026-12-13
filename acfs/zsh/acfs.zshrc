@@ -118,8 +118,8 @@ plugins=(
 # fpath must gain the completions directory BEFORE oh-my-zsh runs compinit,
 # or the #compdef header in _acfs is never registered and `acfs <TAB>`
 # silently does nothing.
-if [[ -f "$HOME/.acfs/completions/_acfs" ]]; then
-  fpath=("$HOME/.acfs/completions" "${fpath[@]}")
+if [[ -f "${ACFS_HOME:-$HOME/.acfs}/completions/_acfs" ]]; then
+  fpath=("${ACFS_HOME:-$HOME/.acfs}/completions" "${fpath[@]}")
 fi
 
 # Load OMZ if installed

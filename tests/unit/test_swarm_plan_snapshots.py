@@ -61,11 +61,13 @@ class SwarmSnapshotTests(unittest.TestCase):
         self.assertIsNone(report["launch_profile"]["command"])
 
     def test_replay_runs_no_live_probes_and_identifies_sources(self):
+        self.env["ACFS_STATE_FILE"] = str(self.directory / "missing-local-checkpoint.json")
         result = self.run_plan()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         report = json.loads(result.stdout)
         self.assertEqual(report["inputs"]["assessment_scope"], "snapshot_replay")
         self.assertTrue(report["inputs"]["replay_only"])
+        self.assertIsNone(report["inputs"]["agent_selection"])
         self.assertFalse(report["inputs"]["snapshot_freshness_verified"])
         self.assertEqual(report["inputs"]["capacity_file"], str(self.capacity_path))
         self.assertEqual(report["inputs"]["swarm_status_file"], str(self.status_path))

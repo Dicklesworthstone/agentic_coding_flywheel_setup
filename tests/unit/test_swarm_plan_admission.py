@@ -3,6 +3,7 @@
 import json
 import os
 from pathlib import Path
+import pwd
 import shutil
 import subprocess
 import tempfile
@@ -52,6 +53,11 @@ class SwarmAdmissionTests(unittest.TestCase):
         self.directory = Path(self.temp.name)
         self.status = healthy_status()
         self.capacity = healthy_capacity()
+        self.state = self.directory / ".acfs/state.json"
+        self.state.parent.mkdir()
+        self.env = dict(os.environ, HOME=str(self.directory), TARGET_HOME=str(self.directory),
+                        TARGET_USER=pwd.getpwuid(os.geteuid()).pw_name, ACFS_HOME=str(self.state.parent),
+                        ACFS_STATE_FILE="", ACFS_SYSTEM_STATE_FILE=str(self.directory / "system.json"))
 
     def run_plan(self, agents=10, human=False, profile="balanced"):
         status_file = self.directory / "status.json"
@@ -60,7 +66,7 @@ class SwarmAdmissionTests(unittest.TestCase):
         capacity_file.write_text(json.dumps(self.capacity), encoding="utf-8")
         collector = self.directory / "capacity.sh"
         collector.write_text('#!/bin/bash\ncat -- "$ACFS_TEST_CAPACITY_FILE"\n', encoding="utf-8")
-        env = dict(os.environ, ACFS_SWARM_CAPACITY_SCRIPT=str(collector),
+        env = dict(self.env, ACFS_SWARM_CAPACITY_SCRIPT=str(collector),
                    ACFS_TEST_CAPACITY_FILE=str(capacity_file))
         result = subprocess.run(
             ["bash", str(PLANNER), "--status-file", str(status_file), "--agents", str(agents),
@@ -89,14 +95,71 @@ class SwarmAdmissionTests(unittest.TestCase):
             self.assertNotIn(example["recommendation"], ("launch", "launch_with_review"))
 
     def test_healthy_launch_and_mix(self):
-        for profile in ("balanced", "codex-heavy", "review-heavy", "docs-heavy"):
+        for profile, counts in (("balanced", [4, 4, 2]), ("codex-heavy", [2, 6, 2]),
+                                ("review-heavy", [3, 3, 4]), ("docs-heavy", [2, 2, 6])):
             with self.subTest(profile=profile):
                 code, report = self.run_plan(profile=profile)
                 self.assertEqual(code, 0)
                 self.assertEqual(report["recommendation"], "launch")
                 self.assertEqual(report["launch_profile"]["agent_count"], 10)
                 self.assertEqual(sum(report["launch_profile"]["mix"].values()), 10)
+                self.assertEqual(report["launch_profile"]["mix"], dict(zip(("cc", "cod", "agy"), counts)))
                 self.assertTrue(report["launch_profile"]["not_executed"])
+
+    def test_selected_agent_mix_honors_scope_and_weighted_rounding(self):
+        custom = self.directory / "chosen checkpoint.json"
+        self.env["ACFS_STATE_FILE"] = str(custom)
+        self.state.write_text("unrelated canonical checkpoint")
+        cases = [
+            (["codex"], "balanced", 10, [0, 10, 0]),
+            (["claude"], "docs-heavy", 10, [10, 0, 0]),
+            (["antigravity"], "codex-heavy", 10, [0, 0, 10]),
+            (["claude", "codex"], "codex-heavy", 10, [3, 7, 0]),
+            (["claude", "antigravity"], "balanced", 10, [7, 0, 3]),
+            (["codex", "antigravity"], "docs-heavy", 10, [0, 3, 7]),
+            (["claude", "codex"], "review-heavy", 1, [0, 1, 0]),
+        ]
+        for agents, profile, count, expected in cases:
+            with self.subTest(agents=agents, profile=profile):
+                custom.write_text(json.dumps({
+                    "mode": "safe", "target_home": str(self.directory), "target_user": self.env["TARGET_USER"],
+                    "module_selection": {"schema_version": 1,
+                        "selected_modules": ["stack.ntm", *("agents." + name for name in agents)]},
+                }))
+                code, report = self.run_plan(agents=count, profile=profile)
+                self.assertEqual(code, 0, report)
+                self.assertEqual(report["inputs"]["agent_selection"]["mode"], "safe")
+                mix = dict(zip(("cc", "cod", "agy"), expected))
+                self.assertEqual(report["launch_profile"]["mix"], mix)
+                for flag, number in mix.items():
+                    self.assertIn(f"--{flag}={number}", report["launch_profile"]["command"].split())
+
+    def test_invalid_or_empty_launch_scope_blocks_before_live_probes(self):
+        marker = self.directory / "probe-ran"
+        probe = self.directory / "unexpected.sh"
+        probe.write_text('echo unexpected > "$HOME/probe-ran"\nexit 90\n')
+        self.env.update(ACFS_SWARM_STATUS_SCRIPT=str(probe), ACFS_SWARM_CAPACITY_SCRIPT=str(probe))
+        for state, reason in (
+            ('{"mode":"safe","mode":"vibe"}', "Cannot validate"),
+            ('{"mode":"safe","target_user":"another-account"}', "Cannot validate"),
+            ('{"mode":"safe","module_selection":{"schema_version":1,"selected_modules":["agents.unknown"]}}',
+             "Cannot validate"),
+            ('{"mode":"safe","module_selection":{"schema_version":1,"selected_modules":["agents.claude"]}}',
+             "NTM is outside"),
+            ('{"mode":"safe","module_selection":{"schema_version":1,"selected_modules":["stack.ntm"]}}',
+             "No native swarm provider"),
+        ):
+            with self.subTest(state=state):
+                self.state.write_text(state)
+                result = subprocess.run(["bash", str(PLANNER), "--agents", "2", "--json"],
+                    env=self.env, capture_output=True, text=True, timeout=15)
+                self.assertEqual(result.returncode, 2)
+                report = json.loads(result.stdout)
+                self.assert_wait(report)
+                self.assertEqual(report["checks"][0]["id"], "agent_selection")
+                self.assertIn(reason, report["recommended_action"])
+                self.assertFalse(marker.exists())
+                self.assertEqual(self.state.read_text(), state)
 
     def test_high_load_waits_without_command(self):
         self.status["host"]["load_1m"] = 80

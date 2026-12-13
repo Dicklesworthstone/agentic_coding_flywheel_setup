@@ -408,6 +408,168 @@ acfs_generated_install_utils_aadc
   }
 });
 
+describe("FrankenSearch installer mode (#536)", () => {
+  const version = "v1.13.0";
+  const artifactChecksum = "AB".repeat(32);
+  let scripts: Record<"rendered" | "committed", string>;
+
+  beforeAll(() => {
+    const parsed = parseManifestFile(MANIFEST_PATH);
+    if (!parsed.success || !parsed.data) throw new Error("Unable to parse FrankenSearch manifest");
+    scripts = {
+      rendered: generateCategoryScript(parsed.data, "stack"),
+      committed: readFileSync(resolve(GENERATED_DIR, "install_stack.sh"), "utf8"),
+    };
+  });
+
+  function runInstaller(source: keyof typeof scripts, platform = "Linux", arch = "x86_64", scenario = "success") {
+    const home = mkdtempSync(resolve(tmpdir(), "acfs fsfs mode-"));
+    const moduleFile = resolve(home, "module.sh");
+    const payload = resolve(home, "installer.sh");
+    const functions = ["acfs_generated_system_binary_path", "acfs_generated_install_stack_frankensearch"];
+    writeFileSync(moduleFile, functions.map((name) => {
+      const start = scripts[source].indexOf(`\n${name}() {\n`);
+      const end = scripts[source].indexOf("\n}\n", start);
+      if (start < 0 || end < start) throw new Error(`Missing generated function: ${name}`);
+      return scripts[source].slice(start + 1, end + 3);
+    }).join("\n"));
+    // Match the upstream CLI contract: choosing an archive does not change
+    // model provisioning. Only --lite skips loading models absent from lite.
+    const body = String.raw`#!/bin/bash
+set -euo pipefail
+printf '%s\n' "$@" > "$HOME/installer-argv"
+lite=false
+artifact=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --lite) lite=true; shift ;;
+    --artifact-url) artifact="$2"; shift 2 ;;
+    *) shift ;;
+  esac
+done
+if [[ "$artifact" == */fsfs-lite-* && "$lite" != true ]]; then
+  printf 'lite binary cannot load semantic models\n' >&2
+  exit 17
+fi
+printf '%s\n' "$lite" > "$HOME/installer-lite"
+`;
+    writeFileSync(payload, body);
+    const harness = String.raw`
+set -euo pipefail
+source "$TEST_SECURITY"
+source "$TEST_HELPERS"
+source "$TEST_MODULE"
+TARGET_USER="$(/usr/bin/id -un)"
+TARGET_HOME="$TEST_HOME"
+declare -A ACFS_PLAN_REASON=([stack.frankensearch]="explicitly requested")
+_acfs_getent_passwd_entry() { printf '%s:x:%s:%s::%s:/bin/bash\n' "$TARGET_USER" "$(/usr/bin/id -u)" "$(/usr/bin/id -g)" "$TARGET_HOME"; }
+uname() { case "$1" in -s) printf '%s\n' "$TEST_PLATFORM" ;; -m) printf '%s\n' "$TEST_ARCH" ;; *) return 1 ;; esac; }
+acfs_require_contract() { :; }
+acfs_generated_ensure_selection() { :; }
+should_run_module() { return 0; }
+log_step() { :; }; log_success() { :; }
+log_info() { printf 'INFO: %s\n' "$*" >&2; }
+log_error() { printf 'ERROR: %s\n' "$*" >&2; }
+log_warn() { printf 'WARN: %s\n' "$*" >&2; }
+acfs_security_init() { :; }
+get_checksum() { printf '%s\n' "$TEST_HASH"; }
+acfs_curl() {
+  local url=""
+  for url in "$@"; do :; done
+  printf '%s\n' "$url" >> "$TEST_HOME/requests"
+  case "$url" in
+    https://api.github.com/repos/Dicklesworthstone/frankensearch/releases\?per_page=10)
+      printf '[{"tag_name":"v1.13.0"}]\n' ;;
+    https://github.com/Dicklesworthstone/frankensearch/releases/latest)
+      printf 'https://github.com/Dicklesworthstone/frankensearch/releases/tag/v1.13.0\n' ;;
+    https://github.com/Dicklesworthstone/frankensearch/releases/download/*/*.sha256)
+      [[ "$TEST_SCENARIO" != missing-checksum ]] || return 22
+      if [[ "$TEST_SCENARIO" == invalid-checksum ]]; then printf 'invalid checksum\n'; else printf '%s  fsfs-fixture.tar.xz\n' "$TEST_CHECKSUM"; fi ;;
+    *) return 99 ;;
+  esac
+}
+verify_checksum() {
+  [[ "$1" == https://raw.githubusercontent.com/Dicklesworthstone/frankensearch/refs/heads/main/install.sh && "$3" == fsfs ]] || return 91
+  : > "$TEST_HOME/installer-downloaded"
+  local digest
+  digest="$(/usr/bin/sha256sum "$TEST_PAYLOAD")"
+  [[ "$digest" == "$2 "* ]] || return 1
+  /bin/cat "$TEST_PAYLOAD"
+}
+acfs_security_mktemp() { /usr/bin/mktemp "$TEST_HOME/staged.XXXXXX"; }
+# Retain isolated staging files for inspection; no installed files are touched.
+_acfs_remove_temp_files() { :; }
+acfs_run_verification_heredoc() { /bin/cat > "$TEST_HOME/verified"; }
+acfs_generated_install_stack_frankensearch
+`;
+    const result = spawnSync("/bin/bash", ["--noprofile", "--norc", "-c", harness], {
+      cwd: home, encoding: "utf8", timeout: 10000,
+      env: {
+        PATH: "/usr/bin:/bin", HOME: home, TEST_HOME: home,
+        TEST_PLATFORM: platform, TEST_ARCH: arch, TEST_SCENARIO: scenario,
+        TEST_MODULE: moduleFile, TEST_PAYLOAD: payload,
+        TEST_SECURITY: resolve(PROJECT_ROOT, "scripts/lib/security.sh"),
+        TEST_HELPERS: resolve(PROJECT_ROOT, "scripts/lib/install_helpers.sh"),
+        TEST_HASH: createHash("sha256").update(body).digest("hex"),
+        TEST_CHECKSUM: artifactChecksum,
+        ACFS_FSFS_VERSION: scenario === "discovery" ? "" : version,
+      },
+    });
+    if (result.error) throw result.error;
+    const read = (name: string) => existsSync(resolve(home, name)) ? readFileSync(resolve(home, name), "utf8") : "";
+    return { home, result, read };
+  }
+
+  for (const source of ["rendered", "committed"] as const) {
+    for (const [arch, target] of [
+      ["x86_64", "x86_64-unknown-linux-musl"],
+      ["amd64", "x86_64-unknown-linux-musl"],
+      ["aarch64", "aarch64-unknown-linux-musl"],
+      ["arm64", "aarch64-unknown-linux-musl"],
+    ]) {
+      test(`${source} FrankenSearch ${arch} lite artifact skips model provisioning`, () => {
+        const run = runInstaller(source, "Linux", arch);
+        expect(run.result.status, run.result.stderr).toBe(0);
+        const args = run.read("installer-argv").trim().split("\n");
+        expect(args.filter((arg) => arg === "--lite")).toHaveLength(1);
+        expect(args.filter((arg) => arg !== "--lite")).toEqual([
+          "--easy-mode", "--version", version,
+          "--artifact-url", `https://github.com/Dicklesworthstone/frankensearch/releases/download/${version}/fsfs-lite-1.13.0-${target}.tar.xz`,
+          "--checksum", artifactChecksum.toLowerCase(),
+        ]);
+        expect(run.read("installer-lite")).toBe("true\n");
+        expect(run.read("verified")).toContain("fsfs version || fsfs --help");
+        expect(run.result.stderr).toContain("keyword-only search");
+      });
+    }
+    test(`${source} FrankenSearch discovered releases also use lite mode`, () => {
+      const run = runInstaller(source, "Linux", "x86_64", "discovery");
+      expect(run.result.status, run.result.stderr).toBe(0);
+      expect(run.read("requests")).toContain("/releases?per_page=10\n");
+      expect(run.read("installer-lite")).toBe("true\n");
+    });
+    test(`${source} FrankenSearch Darwin preserves the upstream default model mode`, () => {
+      const run = runInstaller(source, "Darwin", "arm64");
+      expect(run.result.status, run.result.stderr).toBe(0);
+      expect(run.read("installer-argv")).toBe("--easy-mode\n");
+      expect(run.read("installer-lite")).toBe("false\n");
+      expect(run.read("requests")).toBe("");
+      expect(run.read("verified")).toContain("fsfs version || fsfs --help");
+      expect(run.result.stderr).not.toContain("keyword-only search");
+    });
+    for (const scenario of ["missing-checksum", "invalid-checksum", "unsupported-arch"]) {
+      test(`${source} FrankenSearch ${scenario} never executes the upstream installer`, () => {
+        const run = runInstaller(source, "Linux", scenario === "unsupported-arch" ? "riscv64" : "x86_64", scenario);
+        expect(run.result.status, run.result.stderr).toBe(1);
+        expect(existsSync(resolve(run.home, "installer-downloaded"))).toBe(false);
+        expect(run.read("installer-argv")).toBe("");
+        expect(run.read("verified")).toBe("");
+        expect(run.result.stderr).toContain("explicitly requested via --only");
+      });
+    }
+  }
+});
+
 describe("Generator publication preflight", () => {
   function fixture() {
     const root = mkdtempSync(resolve(tmpdir(), "acfs-generator-publication-"));

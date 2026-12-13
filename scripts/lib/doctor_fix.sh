@@ -387,6 +387,15 @@ doctor_fix_runtime_acfs_home() {
     [[ -n "$runtime_home" ]] || return 1
     resolved_acfs_home="$(doctor_fix_sanitize_abs_nonroot_path "${ACFS_HOME:-}" 2>/dev/null || true)"
 
+    # Doctor has already bound this custom root to the checkpoint owner.
+    # Standalone and cross-account callers retain the default-home rule.
+    if [[ -n "$resolved_acfs_home" && "$resolved_acfs_home" == "${_acfs_doctor_custom_root:-}" ]] &&
+        declare -F _acfs_doctor_acfs_home_matches_home >/dev/null &&
+        _acfs_doctor_acfs_home_matches_home "$resolved_acfs_home" "$runtime_home"; then
+        printf '%s\n' "$resolved_acfs_home"
+        return 0
+    fi
+
     if [[ -n "${TARGET_HOME:-}" ]] || [[ -n "${TARGET_USER:-}" ]]; then
         printf '%s/.acfs\n' "$runtime_home"
         return 0
@@ -1652,14 +1661,25 @@ fix_acfs_sourcing() {
     local marker="# ACFS configuration (added by doctor --fix)"
 
     # Guard: comments mentioning acfs.zshrc do not mean the loader is active.
-    if doctor_fix_file_has_active_acfs_zshrc_source "$zshrc"; then
+    if [[ "$runtime_acfs_home" != "$runtime_home/.acfs" ]]; then
+        source_line="$(acfs_zsh_loader_source_line "$runtime_acfs_home" "$runtime_home" guarded)" || return 1
+        if acfs_zsh_custom_loader_active "$zshrc" "$runtime_acfs_home" "$runtime_home"; then
+            doctor_fix_log INFO "ACFS already sourced in .zshrc"
+            return 0
+        fi
+        if doctor_fix_file_has_active_acfs_zshrc_source "$zshrc" ||
+            grep -Fq 'source "$ACFS_HOME/zsh/acfs.zshrc"' "$zshrc" 2>/dev/null; then
+            doctor_fix_log WARN "Another ACFS installation is already loaded. Review ~/.zshrc before switching installations."
+            return 1
+        fi
+    elif doctor_fix_file_has_active_acfs_zshrc_source "$zshrc"; then
         doctor_fix_log INFO "ACFS already sourced in .zshrc"
         return 0
     fi
 
     # Guard: Check if acfs.zshrc exists
     if [[ ! -f "$runtime_acfs_home/zsh/acfs.zshrc" ]]; then
-        doctor_fix_log WARN "ACFS config not found at ~/.acfs/zsh/acfs.zshrc"
+        doctor_fix_log WARN "ACFS config not found at $runtime_acfs_home/zsh/acfs.zshrc"
         return 1
     fi
 
@@ -1699,7 +1719,7 @@ fix_acfs_sourcing() {
     if ! {
         echo ""
         echo "$marker"
-        echo "$source_line"
+        printf '%s\n' "$source_line"
     } >> "$zshrc"; then
         doctor_fix_log ERROR "Failed to append ACFS sourcing to $zshrc"
         if ! doctor_fix_run_rollback_command "$restore_command" false; then

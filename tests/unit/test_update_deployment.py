@@ -1666,6 +1666,24 @@ printf 'MINISIGN:%s\n' "$UPDATE_MINISIGN_STATUS"
         self.assertTrue(self.events()[0].endswith("install -y minisign"))
 
     def cli_package_update(self, *, missing="rg,nc,dig", **env):
+        # Exercise the actual trusted resolver and post-install probes without
+        # depending on the host having a compiler, zsh or development headers.
+        for tool in ("unzip", "tar", "xz", "make", "cc", "c++", "pkg-config", "zsh"):
+            self.write(self.bin, f"system-{tool}", r'''#!/bin/bash
+case "$1" in
+    --version|-v) exit 0 ;;
+    --exists) [[ "$2" == openssl && -z "${PKG_CONFIG_PATH:-}" ]] ;;
+    *) exit 42 ;;
+esac
+''', 0o755)
+        if env.get("TEST_TOML") == "timeout":
+            self.write(self.bin, "system-python3", "#!/bin/bash\nexit 124\n", 0o755)
+        elif env.get("TEST_TOML") == "missing":
+            self.write(self.bin, "system-python3", f'''#!/bin/bash
+[[ "$1 $2" == "-I -c" ]] || exit 42
+[[ -e {shlex.quote(str(self.base / "restored"))} ]] || exit 1
+exec /usr/bin/python3 "$@"
+''', 0o755)
         if env.get("TEST_PYTHON_DB"):
             self.write(self.bin, "fixture-dpkg-query",
                        f'#!/bin/sh\nexec /usr/bin/dpkg-query --admindir={shlex.quote(env["TEST_PYTHON_DB"])} "$@"\n',
@@ -1705,6 +1723,7 @@ update_sudo_prefix() { local -n prefix="$1"; prefix=(); }
 fixture_present() {
     [[ ",$TEST_MISSING," != *,"$1",* || -e "$TEST_ROOT/restored" ]]
 }
+update_package_data_present() { fixture_present "$1"; }
 update_binary_exists() {
     [[ ",${TEST_USER_LOCAL:-}," == *,"$1",* ]] || fixture_present "$1"
 }
@@ -1714,6 +1733,17 @@ update_load_module_selection
 original_system_resolver="$(declare -f update_system_binary_path)"
 eval "${original_system_resolver/update_system_binary_path/fixture_system_resolver}"
 update_system_binary_path() {
+    case "$1" in
+        cc|c++|make|pkg-config|unzip|tar|xz|zsh)
+            fixture_present "$1" || return 1
+            printf '%s/system-%s\n' "$TEST_BIN" "$1"
+            return ;;
+        python3)
+            if [[ -n "${TEST_TOML:-}" ]]; then
+                printf '%s/system-python3\n' "$TEST_BIN"
+                return
+            fi ;;
+    esac
     if [[ -n "${TEST_PYTHON_DB:-}" ]]; then
         case "$1" in
             dpkg-query|apt-cache) printf '%s/fixture-%s\n' "$TEST_BIN" "$1"; return ;;
@@ -1744,6 +1774,64 @@ printf 'COUNTS:%s:%s\n' "$FAIL_COUNT" "$HELD_COUNT"
             "apt-get -o DPkg::Lock::Timeout=120 install -y --reinstall --no-remove git gpg"])
         self.cli_package_update(missing="git,gpg,rg")
         self.assertFalse(any("--reinstall" in e for e in self.events()))
+
+    def test_force_repairs_build_and_archive_tools_using_only_system_paths(self):
+        self.selection("base.system")
+        missing = "cc,c++,make,unzip,tar,xz,zsh"
+        result = self.cli_package_update(missing=missing, TEST_USER_LOCAL=missing)
+        self.assertIn("COUNTS:0:0", result.stdout)
+        self.assertEqual([e.split("--no-remove ")[1] for e in self.events() if "--reinstall" in e],
+                         ["gcc g++ make unzip tar xz-utils"])
+        self.cli_package_update(missing=missing)
+        self.assertFalse(any("--reinstall" in e for e in self.events()))
+
+    def test_arch_repairs_compilers_once_and_selected_zsh_in_full_upgrade(self):
+        self.selection("base.system", "shell.zsh")
+        result = self.cli_package_update(missing="cc,c++,make,pkg-config,xz,zsh",
+                                         ACFS_DISTRO_FAMILY="arch")
+        self.assertIn("COUNTS:0:0", result.stdout)
+        self.assertEqual(self.events(), ["pacman -Syu --noconfirm gcc make pkgconf xz zsh"])
+
+    def test_force_repairs_tls_headers_and_trust_store_without_user_pkg_config(self):
+        self.selection("base.system")
+        result = self.cli_package_update(missing="libssl-dev,ca-certificates",
+                                         PKG_CONFIG_PATH=str(self.bin))
+        self.assertIn("COUNTS:0:0", result.stdout)
+        self.assertEqual([e.split("--no-remove ")[1] for e in self.events() if "--reinstall" in e],
+                         ["libssl-dev ca-certificates"])
+
+    def test_force_honors_package_holds_and_verifies_selected_shell_before_cleanup(self):
+        self.selection("base.system", "shell.zsh")
+        holds = self.write(self.base, "holds.yaml", "holds:\n  xz-utils:\n"
+                           "    held_version: any\n    reason: local pin\n")
+        result = self.cli_package_update(missing="xz,zsh", TEST_USER_LOCAL="zsh",
+                                         TEST_NO_INSTALL="true", ACFS_HOLDS_FILE=str(holds))
+        self.assertIn("COUNTS:1:1", result.stdout)
+        self.assertEqual([e.split("--no-remove ")[1] for e in self.events() if "--reinstall" in e],
+                         ["zsh"])
+        self.assertIn("still unavailable after package repair: zsh", (self.base / "update.log").read_text())
+        self.assertNotIn("apt-get autoremove -y", self.events())
+
+    def test_force_repairs_missing_isolated_toml_parser_and_checks_it_again(self):
+        self.selection("base.system")
+        for no_install, failures in (("true", 1), ("false", 0)):
+            with self.subTest(no_install=no_install):
+                result = self.cli_package_update(missing="", TEST_TOML="missing", TEST_NO_INSTALL=no_install)
+                self.assertIn(f"COUNTS:{failures}:0", result.stdout)
+                self.assertEqual([e.split("--no-remove ")[1] for e in self.events() if "--reinstall" in e],
+                                 ["python3-tomli"])
+        self.cli_package_update(missing="", TEST_TOML="missing")
+        self.assertFalse(any("--reinstall" in e for e in self.events()))
+
+    def test_probe_deadline_never_authorizes_package_repair(self):
+        self.selection("base.system")
+        for family in ("ubuntu", "arch"):
+            with self.subTest(family=family):
+                result = self.cli_package_update(missing="git", TEST_TOML="timeout",
+                                                 ACFS_DISTRO_FAMILY=family)
+                self.assertIn("COUNTS:1:0", result.stdout)
+                self.assertIn("probe timed out", (self.base / "update.log").read_text())
+                self.assertFalse(any("--reinstall" in e or "-Syu" in e for e in self.events()))
 
     def python_package_db(self, held=None, installed=True):
         # dpkg-query reads actual Debian status syntax from an isolated admindir.

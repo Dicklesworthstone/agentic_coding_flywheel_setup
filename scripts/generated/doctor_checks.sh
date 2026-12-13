@@ -384,7 +384,7 @@ declare -a MANIFEST_CHECKS=(
     "shell.zsh	Zsh shell package	zsh --version	required	root"
     "shell.login	Validated and recoverable login-shell configuration	source \"\${ACFS_LIB_DIR:-\$HOME/.acfs/scripts/lib}/user.sh\"\\nuser_login_shell_configured	required	current"
     "shell.omz.1	Oh My Zsh + Powerlevel10k + plugins + ACFS config	test -d ~/.oh-my-zsh	required	target_user"
-    "shell.omz.2	Oh My Zsh + Powerlevel10k + plugins + ACFS config	test -f ~/.acfs/zsh/acfs.zshrc	required	target_user"
+    "shell.omz.2	Oh My Zsh + Powerlevel10k + plugins + ACFS config	test -f \"\${ACFS_HOME:-\$HOME/.acfs}/zsh/acfs.zshrc\" || exit 1\\nif [[ \"\${ACFS_HOME:-\$HOME/.acfs}\" != \"\$HOME/.acfs\" ]]; then\\n  source \"\${ACFS_LIB_DIR:-\$ACFS_HOME/scripts/lib}/state.sh\" --selection-only\\n  acfs_zsh_custom_loader_active \"\$HOME/.zshrc\" \"\$ACFS_HOME\" \"\$HOME\"\\nfi	required	target_user"
     "shell.omz.3	Oh My Zsh + Powerlevel10k + plugins + ACFS config	test -f ~/.p10k.zsh	required	target_user"
     "shell.omz.4	Oh My Zsh + Powerlevel10k + plugins + ACFS config	source \"\${ACFS_LIB_DIR:-\$HOME/.acfs/scripts/lib}/user.sh\"\\nuser_login_shell_configured	required	target_user"
     "cli.modern.1	Modern CLI tools referenced by the zshrc intent	rg --version	required	target_user"

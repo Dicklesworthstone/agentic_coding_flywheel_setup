@@ -285,6 +285,105 @@ printf 'COUNTS=%s,%s,%s\n' "$SUCCESS_COUNT" "$SKIP_COUNT" "$FAIL_COUNT"
         for event in events:
             self.assertEqual(event[1:4], [str(self.account.pw_uid), str(self.home), str(self.home)], event)
 
+    def test_rollback_history_preserves_same_account_state_directories(self):
+        for configured in (None, "custom state", str(self.work / "absolute state")):
+            with self.subTest(configured=configured):
+                self.setUp()
+                overrides = {} if configured is None else {"XDG_STATE_HOME": configured}
+                state_root = self.home / ".local/state" if configured is None else Path(configured)
+                if not state_root.is_absolute():
+                    state_root = self.work / state_root
+                output = self.run_update(overrides=overrides, command=r'''
+HOME="$TEST_HOME"
+update_rollback_state_record_failure other
+update_rollback_state_record_failure fixture
+update_rollback_state_record_failure fixture
+update_rollback_state_lookup fixture
+''')
+                self.assertRegex(output, r"(?m)^2 [0-9]+\s*$")
+                state = state_root / "acfs/update-rollback.state"
+                self.assertEqual(state.stat().st_uid, self.account.pw_uid)
+                self.assertEqual(state.stat().st_mode & 0o777, 0o600)
+                other = next(line for line in state.read_text().splitlines() if line.startswith("other "))
+                self.run_update(overrides=overrides, command='HOME="$TEST_HOME"; update_rollback_state_clear fixture')
+                self.assertEqual(state.read_text(), other + "\n")
+                if configured is not None:
+                    self.assertFalse((self.home / ".local/state/acfs/update-rollback.state").exists())
+                self.assertEqual(list(self.caller.iterdir()), [])
+
+    def test_rollback_history_preserves_unreadable_existing_records(self):
+        state = self.home / ".local/state/acfs/update-rollback.state"
+        self.owned_dir(state.parent)
+        original = b"other 2 1700000000\n"
+        self.write_input(state, original.decode())
+        state.chmod(0)
+        try:
+            output = self.run_update(command=r'''
+HOME="$TEST_HOME"
+status=0
+update_rollback_state_record_failure fixture || status=$?
+printf 'ROLLBACK_WRITE_STATUS=%s\n' "$status"
+''')
+        finally:
+            state.chmod(0o600)
+        self.assertIn("ROLLBACK_WRITE_STATUS=1", output)
+        self.assertEqual(state.read_bytes(), original)
+
+    def test_rollback_history_refuses_nonregular_destination_without_replacing_it(self):
+        for kind in ("directory", "symlink"):
+            with self.subTest(kind=kind):
+                self.setUp()
+                state = self.home / ".local/state/acfs/update-rollback.state"
+                self.owned_dir(state.parent)
+                if kind == "directory":
+                    self.owned_dir(state)
+                    original = state / "existing-record"
+                else:
+                    original = self.home / "existing-history"
+                self.write_input(original, "other 2 1700000000\n")
+                if kind == "symlink":
+                    state.symlink_to(original)
+                output = self.run_update(command=r'''
+HOME="$TEST_HOME"
+status=0
+update_rollback_state_record_failure fixture || status=$?
+printf 'ROLLBACK_WRITE_STATUS=%s\n' "$status"
+''')
+                self.assertIn("ROLLBACK_WRITE_STATUS=1", output)
+                self.assertEqual(original.read_text(), "other 2 1700000000\n")
+                if kind == "directory":
+                    self.assertEqual(list(state.iterdir()), [original])
+                else:
+                    self.assertTrue(state.is_symlink())
+                    self.assertEqual(state.readlink(), original)
+
+    def test_rollback_history_uses_target_account_and_discards_caller_state_root(self):
+        caller_state = self.caller / "caller state"
+        self.owned_dir(caller_state)
+        sentinel = caller_state / "existing"
+        self.write_input(sentinel, "caller state remains unchanged\n")
+        output = self.run_update(cross=True, transport="runuser", overrides={
+            "XDG_STATE_HOME": str(caller_state),
+        }, command=r'''
+HOME="$TEST_HOME"
+update_rollback_state_record_failure fixture
+update_rollback_state_record_failure fixture
+update_rollback_state_lookup fixture
+''')
+        self.assertRegex(output, r"(?m)^2 [0-9]+\s*$")
+        state = self.home / ".local/state/acfs/update-rollback.state"
+        self.assertEqual(state.stat().st_uid, self.account.pw_uid)
+        self.assertEqual(state.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(list(caller_state.iterdir()), [sentinel])
+        self.assertEqual(sentinel.read_text(), "caller state remains unchanged\n")
+        output = self.run_update(command=r'''
+HOME="$TEST_HOME"
+update_rollback_state_lookup fixture
+update_rollback_state_clear fixture
+''')
+        self.assertRegex(output, r"(?m)^2 [0-9]+\s*$")
+        self.assertEqual(state.read_text(), "")
+
     def write_versioned_tool(self, path, version):
         self.owned_dir(path.parent)
         path.write_text(f"#!/bin/sh\nprintf 'ast-grep {version}\\n'\n")
@@ -3674,10 +3773,23 @@ case "$*" in
     'pm bin -g')
         [[ ! -f "$fixture/failed-bin-query" ]] || exit 42
         [[ ! -f "$fixture/hung-bin-query" ]] || /bin/sleep 5
+        if [[ -f "$fixture/bin-query-delay" ]]; then
+            IFS= read -r delay < "$fixture/bin-query-delay"
+            /bin/sleep "$delay"
+        fi
         if [[ -f "$fixture/global-bin-output" ]]; then
             cat "$fixture/global-bin-output"
         else
             printf '%s\n' "$global_bin"
+        fi
+        if [[ -f "$fixture/bin-query-background" ]]; then
+            (
+                for attempt in {1..50}; do
+                    [[ ! -f "$fixture/bin-query-finished" ]] || exit 0
+                    /bin/sleep 0.1
+                done
+                printf 'caller waited for background stdout\n' > "$fixture/bin-query-blocked"
+            ) &
         fi
         ;;
     *)
@@ -3686,8 +3798,20 @@ case "$*" in
         name="${1##*/}"
         [[ $# == 2 && "$1" == "$global_bin/$name" && "$2" == --version ]] || exit 64
         [[ -f "$1" ]] || exit 127
-        [[ ! -f "$fixture/failed-package" ]] || { printf 'broken package fixture\n' >&2; exit 42; }
-        [[ ! -f "$fixture/hung-package" ]] || /bin/sleep 5
+        [[ ! -f "$fixture/failed-package" ]] || {
+            printf 'package stdout fixture\n'
+            printf 'broken package fixture\n' >&2
+            exit 42
+        }
+        if [[ -f "$fixture/hung-package" ]]; then
+            printf 'starting cold CLI\n' >&2
+            /bin/sleep 5
+        fi
+        [[ ! -f "$fixture/cold-package" ]] || /bin/sleep 0.5
+        if [[ -f "$fixture/package-delay" ]]; then
+            IFS= read -r delay < "$fixture/package-delay"
+            /bin/sleep "$delay"
+        fi
         printf '%s-cli 1.2.3-fixture\n' "$name"
         ;;
 esac
@@ -3916,6 +4040,177 @@ esac
                 self.assertEqual(launcher.read_bytes(), original)
                 self.assertEqual(list(launcher.parent.glob(".acfs-wrangler.*")), [])
                 self.assertFalse((self.home / ".local/bin/vercel").exists())
+                log = (self.base / "update.log").read_text()
+                self.assertIn("pm bin -g", log)
+                if mode != "missing":
+                    self.assertIn("wrangler --version", log)
+                    self.assertIn(".acfs-wrangler.", log)
+                    self.assertIn("starting cold CLI" if mode == "hung" else "broken package fixture", log)
+                self.assertEqual(log.count("POST-INSTALL VERIFICATION FAILED for wrangler"), 1)
+
+    def test_cloud_deadline_allows_cold_start_without_relaxing_other_probes(self):
+        self.write_codex_package_fixture(package_mode="cold")
+        self.write_selection(["lang.bun", "cloud.wrangler", "cloud.vercel"])
+        output = self.run_update(command=r'''
+UPDATE_CLOUD=true FORCE_MODE=true UPDATE_SMOKE_TIMEOUT=0.15
+ACFS_UPDATE_CLOUD_VERIFY_TIMEOUT=3s
+update_cloud
+printf 'SMOKE=%s\n' "$UPDATE_SMOKE_TIMEOUT"
+''')
+        self.assertIn("COUNTS=2,3,0", output)
+        self.assertIn("SMOKE=0.15", output)
+        for tool in ("wrangler", "vercel"):
+            self.assertTrue((self.home / ".local/bin" / tool).is_file())
+
+    def test_cloud_bin_query_timeout_names_the_stalled_step_and_never_reinstalls(self):
+        self.write_codex_package_fixture()
+        self.write_selection(["lang.bun", "cloud.wrangler"])
+        self.write_input(self.base / "hung-bin-query", "fixture\n")
+        output = self.run_update(command=(
+            "UPDATE_CLOUD=true; FORCE_MODE=true; ACFS_UPDATE_CLOUD_VERIFY_TIMEOUT=0.4s; update_cloud"))
+        self.assertIn("COUNTS=0,4,1", output)
+        log = (self.base / "update.log").read_text()
+        self.assertIn("bun pm bin -g", log)
+        self.assertNotIn("wrangler --version", log)
+        self.assertIn("exit 124", log)
+        self.assertIn("0.4s", log)
+        self.assertEqual((self.base / "package-events.tsv").read_text().count("install -g"), 1)
+
+    def test_cloud_invalid_deadlines_never_start_installation(self):
+        self.write_codex_package_fixture()
+        self.write_selection(["lang.bun", "cloud.vercel"])
+        for invalid in ("0", "0.00s", "-1", "forever", "--help"):
+            with self.subTest(deadline=invalid):
+                output = self.run_update(command=(
+                    f"UPDATE_CLOUD=true; FORCE_MODE=true; ACFS_UPDATE_CLOUD_VERIFY_TIMEOUT={invalid}; update_cloud"))
+                self.assertIn("COUNTS=0,4,1", output)
+                self.assertFalse((self.base / "package-events.tsv").exists())
+
+    def test_cloud_launcher_verification_gives_each_probe_its_budget(self):
+        self.write_codex_package_fixture()
+        self.write_selection(["lang.bun", "cloud.wrangler"])
+        self.write_input(self.base / "bin-query-delay", "0.3\n")
+        self.write_input(self.base / "package-delay", "0.3\n")
+        launcher = self.write_native_tool("wrangler")
+        launcher.write_text('#!/bin/bash\n/bin/sleep 0.3\nprintf "wrangler existing launcher\\n"\n')
+        original = launcher.read_bytes()
+        # Each healthy operation fits in 0.5s, but their combined startup time
+        # exceeds it. A single shared deadline falsely rejects this update.
+        output = self.run_update(command=(
+            "UPDATE_CLOUD=true; UPDATE_SMOKE_TIMEOUT=0.5; update_cloud"))
+        self.assertIn("COUNTS=1,4,0", output)
+        self.assertEqual(launcher.read_bytes(), original)
+        log = (self.base / "update.log").read_text()
+        for phase in ("Bun global directory", "candidate launcher", "existing launcher"):
+            self.assertIn(phase, log)
+        self.assertEqual(list(launcher.parent.glob(".acfs-wrangler.*")), [])
+
+    def test_cloud_verification_override_does_not_extend_codex_deadline(self):
+        for tool, counts in (("wrangler", "1,4,0"), ("codex", "0,5,1")):
+            with self.subTest(tool=tool):
+                self.setUp()
+                self.write_codex_package_fixture()
+                self.write_selection(["lang.bun", "cloud.wrangler" if tool == "wrangler" else "agents.codex"])
+                self.write_input(self.base / "package-delay", "0.3\n")
+                launcher = self.write_native_tool(tool)
+                original = launcher.read_bytes()
+                output = self.run_update(command=(
+                    "FORCE_MODE=true; UPDATE_CLOUD=true; UPDATE_SMOKE_TIMEOUT=0.1; "
+                    "ACFS_UPDATE_CLOUD_VERIFY_TIMEOUT=0.6s; " +
+                    ("update_cloud" if tool == "wrangler" else "update_agents")))
+                self.assertIn("COUNTS=" + counts, output)
+                log = (self.base / "update.log").read_text()
+                if tool == "wrangler":
+                    self.assertNotEqual(launcher.read_bytes(), original)
+                    self.assertIn("timeout 0.6s", log)
+                else:
+                    self.assertEqual(launcher.read_bytes(), original)
+                    self.assertIn("launcher verification failed (exit 124)", log)
+
+    def test_cloud_bin_query_does_not_wait_for_inherited_stdout(self):
+        self.write_codex_package_fixture()
+        self.write_selection(["lang.bun", "cloud.wrangler"])
+        self.write_input(self.base / "bin-query-background", "fixture\n")
+        output = self.run_update(command=r'''
+UPDATE_CLOUD=true FORCE_MODE=true ACFS_UPDATE_CLOUD_VERIFY_TIMEOUT=0.5
+update_cloud
+touch "$TEST_ROOT/bin-query-finished"
+''')
+        self.assertIn("COUNTS=1,4,0", output)
+        self.assertFalse((self.base / "bin-query-blocked").exists())
+        self.assertEqual(list(self.tmp.glob("acfs-bun-directory.*")), [])
+
+    def test_cloud_probe_failure_reports_command_phase_and_output_without_retry(self):
+        self.write_codex_package_fixture(package_mode="failed")
+        self.write_selection(["lang.bun", "cloud.wrangler"])
+        launcher = self.write_native_tool("wrangler")
+        original = launcher.read_bytes()
+        output = self.run_update(command="UPDATE_CLOUD=true; FORCE_MODE=true; update_cloud")
+        self.assertIn("COUNTS=0,4,1", output)
+        self.assertEqual(launcher.read_bytes(), original)
+        log = (self.base / "update.log").read_text()
+        self.assertIn("candidate launcher", log)
+        self.assertIn("--version", log)
+        self.assertIn("package stdout fixture", log)
+        self.assertIn("broken package fixture", log)
+        self.assertIn("POST-INSTALL VERIFICATION FAILED for wrangler (exit 42, deadline 90s)", log)
+        installs = [row for row in (self.base / "package-events.tsv").read_text().splitlines()
+                    if row.endswith("\tinstall -g --trust wrangler@latest")]
+        self.assertEqual(len(installs), 1)
+        self.assertEqual(list(launcher.parent.glob(".acfs-wrangler.*")), [])
+
+    def test_cloud_probe_timeouts_identify_phase_and_preserve_previous_launcher(self):
+        for phase, marker in (
+            ("Bun global directory", "hung-bin-query"),
+            ("candidate launcher", "hung-package"),
+            ("native package", "hung-native"),
+            ("existing launcher", "hung-existing"),
+        ):
+            with self.subTest(phase=phase):
+                self.setUp()
+                self.write_codex_package_fixture()
+                self.write_selection(["lang.bun", "cloud.wrangler"])
+                launcher = self.write_native_tool("wrangler")
+                original = launcher.read_bytes()
+                if marker == "hung-native":
+                    node = self.home / ".local/bin/node"
+                    node.write_text('#!/bin/bash\nprintf "waiting for native package\\n" >&2\nexec /bin/sleep 5\n')
+                elif marker == "hung-existing":
+                    launcher.write_text('#!/bin/bash\nprintf "waiting for existing launcher\\n" >&2\nexec /bin/sleep 5\n')
+                    original = launcher.read_bytes()
+                else:
+                    self.write_input(self.base / marker, "fixture\n")
+                output = self.run_update(command=(
+                    "UPDATE_CLOUD=true; FORCE_MODE=" + ("false" if marker == "hung-existing" else "true") +
+                    "; ACFS_UPDATE_CLOUD_VERIFY_TIMEOUT=0.2; update_cloud"))
+                self.assertIn("COUNTS=0,4,1", output)
+                self.assertEqual(launcher.read_bytes(), original)
+                self.assertEqual(list(launcher.parent.glob(".acfs-wrangler.*")), [])
+                log = (self.base / "update.log").read_text()
+                self.assertIn(phase, log)
+                # The timeout may expire before the child emits any text.
+                # Its command and phase must still be visible; actual emitted
+                # stdout/stderr are required by the failure-output test above.
+                self.assertIn("pm bin -g" if marker == "hung-bin-query" else "--version", log)
+                self.assertIn("POST-INSTALL VERIFICATION FAILED for wrangler (exit 124, deadline 0.2)", log)
+                events = (self.base / "package-events.tsv").read_text().splitlines()
+                self.assertEqual(sum(row.endswith("\tinstall -g --trust wrangler@latest") for row in events), 1)
+
+    def test_cloud_verification_rejects_unbounded_budget_before_package_install(self):
+        for duration in ("0", "0.0s", "-1", "nan", "infinity", "1e1"):
+            with self.subTest(duration=duration):
+                self.setUp()
+                self.write_codex_package_fixture()
+                self.write_selection(["lang.bun", "cloud.wrangler"])
+                launcher = self.write_native_tool("wrangler")
+                original = launcher.read_bytes()
+                output = self.run_update(command=(
+                    "UPDATE_CLOUD=true; FORCE_MODE=true; ACFS_UPDATE_CLOUD_VERIFY_TIMEOUT=" +
+                    shlex.quote(duration) + "; update_cloud"))
+                self.assertIn("COUNTS=0,4,1", output)
+                self.assertEqual(launcher.read_bytes(), original)
+                self.assertFalse((self.base / "package-events.tsv").exists())
+                self.assertIn("positive duration", (self.base / "update.log").read_text())
 
     def test_cloud_force_keeps_working_package_when_bin_directories_coincide(self):
         self.write_codex_package_fixture()

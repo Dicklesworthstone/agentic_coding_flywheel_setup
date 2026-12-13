@@ -109,6 +109,38 @@ if [[ "${1:-}" != --selection-only ]] && ! type -t local_progress_record_install
 fi
 
 # ============================================================
+# Render exactly the same login binding during setup and maintenance.
+# A new login has no installer environment. Keep the default relocatable,
+# and quote a custom installation root as inert data even in interactive zsh.
+acfs_zsh_loader_source_line() {
+    local root="$1" home="$2" guard="${3:-}"
+    [[ "$root" == /* && "$root" != / && "$root" != *[[:cntrl:]]* ]] || return 1
+    if [[ "$root" == "$home/.acfs" ]]; then
+        # shellcheck disable=SC2016
+        [[ "$guard" != guarded ]] || printf '%s' '[[ -f "$HOME/.acfs/zsh/acfs.zshrc" ]] && '
+        # shellcheck disable=SC2016  # Expanded by the login shell.
+        printf '%s\n' 'source "$HOME/.acfs/zsh/acfs.zshrc"'
+    else
+        local quoted
+        quoted=$(printf '%s' "$root" | sed "s/'/'\\\\''/g") || return 1
+        printf "export ACFS_HOME='%s' && " "$quoted"
+        # shellcheck disable=SC2016
+        [[ "$guard" != guarded ]] || printf '%s' '[[ -f "$ACFS_HOME/zsh/acfs.zshrc" ]] && '
+        # shellcheck disable=SC2016
+        printf '%s\n' 'source "$ACFS_HOME/zsh/acfs.zshrc"'
+    fi
+}
+
+# Never treat another installation's loader (or a comment) as a match.
+acfs_zsh_custom_loader_active() {
+    local file="$1" root="$2" home="$3" plain guarded
+    [[ -f "$file" ]] || return 1
+    plain="$(acfs_zsh_loader_source_line "$root" "$home")" || return 1
+    guarded="$(acfs_zsh_loader_source_line "$root" "$home" guarded)" || return 1
+    grep -Fxq -e "$plain" -e "$guarded" -- "$file"
+}
+
+# ============================================================
 # Color Constants - respect NO_COLOR standard (https://no-color.org/)
 # Related: bd-39ye
 # ============================================================

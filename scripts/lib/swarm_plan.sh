@@ -35,6 +35,9 @@ Options:
                       Replay saved capacity with --status-file; run no probes
   --help, -h          Show this help
 
+Live capacity plans allocate agents only to selected native providers.
+Paired snapshot replay does not consult this machine's installation.
+
 Exit codes:
   0  Launch is reasonable
   1  Review warnings; a wait recommendation forbids launch advice
@@ -149,6 +152,42 @@ swarm_plan_binary_path() {
     [[ -n "$path_value" && -x "$path_value" ]] || return 1
     printf '%s\n' "$path_value"
 }
+
+# Bind live advice to the same target account and saved scope as NTM launch.
+# No provider version, credential, or configuration probes belong in planning.
+swarm_plan_collect_selection() (
+    local jq_bin="$1" home="${TARGET_HOME:-${HOME:-}}" user="" checkpoint="" mode="" bytes=""
+    local -a providers=() identity=()
+    PATH=/usr/sbin:/usr/bin:/sbin:/bin
+    user="$(id -un)" || return 1
+    [[ -n "$user" && "${TARGET_USER:-$user}" == "$user" && "$home" == /* && "$home" != / ]] || return 1
+    home="${home%/}"
+    # shellcheck source=state.sh
+    source "$SWARM_PLAN_SCRIPT_DIR/state.sh" --selection-only >/dev/null || return 1
+    checkpoint="$(state_get_launch_file "$home" "${ACFS_STATE_FILE:-}")" || return 1
+    if [[ "$checkpoint" == "$home/.acfs/state.json" && ! -e "$checkpoint" && ! -L "$checkpoint" ]]; then
+        # Only an absent default checkpoint carries legacy Vibe behavior.
+        mode=vibe
+        ACFS_STATE_SELECTION_MODE=legacy
+    else
+        # Match the regular-file and byte bounds enforced at launch.
+        [[ -f "$checkpoint" && ! -L "$checkpoint" ]] || return 1
+        bytes="$(stat -c %s -- "$checkpoint")" || return 1
+        (( bytes <= SWARM_PLAN_MAX_INPUT_BYTES )) || return 1
+        [[ "$checkpoint" != "$home/.acfs/state.json" ]] || identity+=(allow-legacy-identity)
+        state_load_module_selection "$checkpoint" "$home" "$user" "${identity[@]}" || return 1
+        state_validate_module_selection_catalog_file "$SWARM_PLAN_SCRIPT_DIR/../generated/manifest_index.sh" || return 1
+        mode="$ACFS_STATE_INSTALL_MODE"
+        [[ "$mode" == safe || "$mode" == vibe ]] || return 1
+    fi
+    state_module_is_selected stack.ntm || return 3
+    state_module_is_selected agents.claude && providers+=(cc)
+    state_module_is_selected agents.codex && providers+=(cod)
+    state_module_is_selected agents.antigravity && providers+=(agy)
+    (( ${#providers[@]} > 0 )) || return 4
+    "$jq_bin" -cn --arg mode "$mode" --arg scope "$ACFS_STATE_SELECTION_MODE" \
+        --args '{mode:$mode, scope:$scope, providers:$ARGS.positional}' "${providers[@]}"
+)
 
 swarm_plan_collect_status_json() {
     if [[ -n "$SWARM_PLAN_STATUS_FILE" ]]; then
@@ -313,23 +352,20 @@ def check($id; $status; $summary; $details; $commands):
   };
 
 def agent_mix($count; $profile):
-  if $profile == "codex-heavy" then
-    (($count / 4) | floor) as $cc
-    | (($count / 5) | floor) as $agy
-    | {cc: $cc, cod: ($count - $cc - $agy), agy: $agy}
-  elif $profile == "docs-heavy" then
-    (($count / 4) | floor) as $cc
-    | (($count / 4) | floor) as $cod
-    | {cc: $cc, cod: $cod, agy: ($count - $cc - $cod)}
-  elif $profile == "review-heavy" then
-    (($count / 3) | floor) as $cc
-    | (($count / 3) | floor) as $cod
-    | {cc: $cc, cod: $cod, agy: ($count - $cc - $cod)}
-  else
-    (($count * 2 / 5) | floor) as $cc
-    | (($count * 2 / 5) | floor) as $cod
-    | {cc: $cc, cod: $cod, agy: ($count - $cc - $cod)}
-  end;
+  (if $profile == "codex-heavy" then {cc:5, cod:11, agy:4}
+   elif $profile == "docs-heavy" then {cc:1, cod:1, agy:2}
+   elif $profile == "review-heavy" then {cc:1, cod:1, agy:1}
+   else {cc:2, cod:2, agy:1} end) as $weights
+  | ($selection.providers // ["cc", "cod", "agy"]) as $providers
+  | ([$providers[] | $weights[.]] | add) as $total
+  | (reduce $providers[] as $key ({cc:0, cod:0, agy:0};
+       .[$key] = ($count * $weights[$key] / $total | floor))) as $mix
+  # Preserve the original profile rounding when all providers are available.
+  # For a subset, give the last slot to the largest fractional remainder.
+  | (if ($providers | length) == 3 then
+       (if $profile == "codex-heavy" then "cod" else "agy" end)
+     else ($providers | max_by(($count * $weights[.]) % $total)) end) as $last
+  | $mix | .[$last] += ($count - ($mix | add));
 
 def example_plan($count; $safe; $recommended; $has_warnings; $has_failures; $must_wait):
   if $has_failures then
@@ -574,6 +610,7 @@ $status as $s
       assessment_scope: (if $capacity_file != "" then "snapshot_replay"
                          elif $status_file != "" then "mixed_snapshot_and_live" else "live_probes" end),
       replay_only: ($capacity_file != ""),
+      agent_selection: $selection,
       snapshot_freshness_verified: false,
       capacity_profile: (($requested_agents | tostring) + "-agents"),
       capacity_workload: $workload
@@ -628,11 +665,14 @@ JQ
 swarm_plan_jq_error_report() {
     local message="$1"
     local jq_bin="$2"
+    local check_id="${3:-planner_input}"
 
     "$jq_bin" -n \
         --arg generated_at "$(date -Iseconds)" \
         --arg message "$message" \
-        '{
+        --arg check_id "$check_id" \
+        '(if $check_id == "agent_selection" then ["acfs agent-readiness --json", "acfs doctor --json"]
+          else ["acfs swarm status --json", "acfs capacity --json --recommend-ntm"] end) as $commands | {
             schema_version: 1,
             generated_at: $generated_at,
             status: "fail",
@@ -646,11 +686,11 @@ swarm_plan_jq_error_report() {
             recommended_action: $message,
             checks: [
                 {
-                    id: "planner_input",
+                    id: $check_id,
                     status: "fail",
                     summary: $message,
                     details: [],
-                    commands: ["acfs swarm status --json", "acfs capacity --json --recommend-ntm"]
+                    commands: $commands
                 }
             ],
             launch_profile: {recommended: false, not_executed: true, agent_count: null, label: null, mix: null, command: null},
@@ -662,7 +702,7 @@ swarm_plan_jq_error_report() {
                 does_not: ["kill sessions", "delete files", "release reservations", "mutate Beads"]
             },
             warnings: [$message],
-            next_commands: ["acfs swarm status --json", "acfs capacity --json --recommend-ntm"],
+            next_commands: $commands,
             examples: []
         }'
 }
@@ -672,11 +712,25 @@ swarm_plan_build_report() {
     local status_json=""
     local capacity_json=""
     local report=""
+    local selection_json=null message=""
 
     jq_bin="$(swarm_plan_binary_path jq 2>/dev/null || true)"
     if [[ -z "$jq_bin" ]]; then
         printf '{"schema_version":1,"status":"fail","exit_code":2,"recommendation":"block","recommended_action":"jq is required for swarm plan JSON evaluation","checks":[{"id":"jq","status":"fail","summary":"jq is required for swarm plan JSON evaluation","details":[],"commands":["sudo apt-get -o DPkg::Lock::Timeout=120 install -y jq"]}],"launch_profile":{"recommended":false,"not_executed":true,"agent_count":null,"label":null,"mix":null,"command":null},"warnings":["jq is required for swarm plan JSON evaluation"],"next_commands":["sudo apt-get -o DPkg::Lock::Timeout=120 install -y jq"],"examples":[]}\n'
         return 0
+    fi
+
+    # Paired replay must not depend on the reviewing machine's local policy.
+    if [[ -z "$SWARM_PLAN_CAPACITY_FILE" ]]; then
+        selection_json="$(swarm_plan_collect_selection "$jq_bin" 2>/dev/null)" || {
+            case $? in
+                3) message="NTM is outside the saved module selection" ;;
+                4) message="No native swarm provider is selected. Select Claude, Codex or Antigravity." ;;
+                *) message="Cannot validate the saved ACFS mode, module selection or target account" ;;
+            esac
+            swarm_plan_jq_error_report "$message" "$jq_bin" agent_selection
+            return 0
+        }
     fi
 
     status_json="$(swarm_plan_collect_bounded_json swarm_plan_collect_status_json)" || {
@@ -706,6 +760,7 @@ swarm_plan_build_report() {
     # per-argument limit. Capture before printing so failures cannot leak partial JSON.
     if ! report="$(printf '%s\n%s\n' "$status_json" "$capacity_json" | "$jq_bin" -s \
         --argjson requested_agents "$SWARM_PLAN_AGENTS" \
+        --argjson selection "$selection_json" \
         --arg profile "$SWARM_PLAN_PROFILE" \
         --arg workload "$SWARM_PLAN_WORKLOAD" \
         --arg status_file "$SWARM_PLAN_STATUS_FILE" \
@@ -734,6 +789,8 @@ swarm_plan_emit_human() {
     echo "Safe max: $("${jq_bin}" -r '.safe_agents // "none"' <<<"$report") agents"
     echo "Workload: $("${jq_bin}" -r '.workload // "unknown"' <<<"$report")"
     echo "Profile: $("${jq_bin}" -r '.profile // "unknown"' <<<"$report")"
+    "${jq_bin}" -r '.inputs.agent_selection | select(.scope == "scoped") |
+        "Selected providers (\(.mode) mode): \(.providers | join(", "))"' <<<"$report"
     echo "Recommendation: $("${jq_bin}" -r '.recommendation' <<<"$report")"
     echo "Action: $("${jq_bin}" -r '.recommended_action' <<<"$report")"
     echo "Quiesce: $("${jq_bin}" -r '.quiesce_advisory.recommendation // "wait"' <<<"$report") - $("${jq_bin}" -r '.quiesce_advisory.action // "Inspect status before launching."' <<<"$report")"

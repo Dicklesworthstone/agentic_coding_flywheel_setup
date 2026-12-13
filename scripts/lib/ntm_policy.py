@@ -8,6 +8,7 @@ installed ACFS state reader.
 """
 import argparse
 import base64
+from collections import namedtuple
 from contextlib import contextmanager
 import datetime
 import fcntl
@@ -118,32 +119,11 @@ def unchanged_file(previous, current):
     return previous[0] == current[0] and all(
         getattr(previous[1], attribute) == getattr(current[1], attribute) for attribute in attributes)
 
-def validate_catalog(modules):
-    # Use the same data-only catalogue reader as the installer and guided
-    # launch. The already parsed checkpoint supplies the list, so a second
-    # file read cannot mix a new permission mode with an old module selection.
-    library = str(Path(__file__).resolve().parent)
-    script = '''
-source "$1/state.sh" || exit 1
-catalog="$1/../generated/manifest_index.sh"
-shift
-ACFS_STATE_SELECTION_MODE=scoped
-ACFS_STATE_SELECTED_MODULES=("$@")
-state_validate_module_selection_catalog_file "$catalog"
-'''
-    environment = os.environ.copy()
-    environment["PATH"] = "/usr/sbin:/usr/bin:/sbin:/bin"
-    try:
-        result = subprocess.run(["/bin/bash", "--noprofile", "--norc", "-p", "-c", script,
-                                 "acfs-ntm-policy", library, *modules],
-                                env=environment, stdin=subprocess.DEVNULL,
-                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=5)
-    except subprocess.TimeoutExpired as error:
-        raise PolicyError("ACFS module catalogue validation timed out") from error
-    if result.returncode:
-        raise PolicyError("saved module selection cannot be validated against the installed ACFS catalogue; run acfs doctor")
+Installation = namedtuple("Installation", "checkpoint mode modules bin_dir")
 
-def installation(binding, provider=None):
+
+def installation(binding):
+    """Authorize all commands in one review against the same bounded file."""
     home = absolute(binding["home"], "target home")
     state_file = absolute(binding["state"], "checkpoint")
     user = binding["user"]
@@ -151,38 +131,44 @@ def installation(binding, provider=None):
         raise PolicyError("the selected installation belongs to a different account")
     canonical = state_file == str(Path(home) / ".acfs/state.json")
     loaded = read_regular(state_file, missing=canonical and binding["legacy"])
+    default_bin = str(Path(home) / ".local/bin")
     if loaded is None:
-        return "vibe", True
-    state = json.loads(loaded[0])
-    if not isinstance(state, dict):
-        raise PolicyError("checkpoint must contain one object")
-    for key, expected in (("target_home", home), ("target_user", user)):
-        if (not canonical or key in state) and state.get(key) != expected:
-            raise PolicyError("checkpoint does not belong to the selected account")
-    mode = state.get("mode", "safe")
-    if mode not in ("safe", "vibe"):
-        raise PolicyError("invalid saved installation mode")
-    if "module_selection" in state:
-        scope = state["module_selection"]
-        if not isinstance(scope, dict) or type(scope.get("schema_version")) not in (int, float) or scope["schema_version"] != 1:
-            raise PolicyError("unsupported module selection")
-        modules = scope.get("selected_modules")
-        if not isinstance(modules, list) or not modules or any(
-                not isinstance(m, str) or not re.fullmatch(r"[a-z][a-z0-9_-]*(\.[a-z][a-z0-9_-]*)+", m) for m in modules):
-            raise PolicyError("invalid selected_modules")
-        if len(set(modules)) != len(modules):
-            raise PolicyError("duplicate selected_modules")
-        requested = scope.get("requested_modules", [])
-        if not isinstance(requested, list) or any(not isinstance(m, str) or m not in modules for m in requested):
-            raise PolicyError("invalid requested_modules")
-        if len(set(requested)) != len(requested):
-            raise PolicyError("duplicate requested_modules")
-        validate_catalog(modules)
-        if "stack.ntm" not in modules:
-            raise PolicyError("NTM is no longer selected for this installation")
-        if provider and MODULES[provider] not in modules:
-            raise PolicyError(provider + " is no longer selected for this installation")
-    return mode, False
+        return Installation(None, "vibe", None, default_bin)
+
+    # Use the same schema, duplicate-field, identity and catalogue checks as
+    # readiness. Pass the bytes we will hash for review instead of reopening
+    # the pathname. The Python fallback in state.sh needs stdin for its code.
+    library = str(Path(__file__).resolve().parent)
+    script = r'''
+source "$1/state.sh" --selection-only >/dev/null || exit 1
+_state_decode_module_selection /dev/fd/3 "$2" "$3" true "$4" 3<&0 || exit 1
+case "$ACFS_STATE_INSTALL_MODE" in safe|vibe) ;; *) exit 1 ;; esac
+state_validate_module_selection_catalog_file "$1/../generated/manifest_index.sh" || exit 2
+printf '%s\n' "$ACFS_STATE_INSTALL_MODE" "$ACFS_STATE_SELECTION_MODE" "${ACFS_STATE_SELECTED_MODULES[@]}"
+'''
+    try:
+        result = subprocess.run(["/bin/bash", "--noprofile", "--norc", "-p", "-c", script,
+                                 "acfs-ntm-policy", library, home, user, "true" if canonical else "false"],
+                                env={"HOME": home, "PATH": "/usr/sbin:/usr/bin:/sbin:/bin"}, input=loaded[0],
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=5)
+    except subprocess.TimeoutExpired as error:
+        raise PolicyError("ACFS checkpoint validation timed out") from error
+    if result.returncode == 2:
+        raise PolicyError("saved module selection cannot be validated against the installed ACFS catalogue; run acfs doctor")
+    fields = result.stdout.decode("utf-8").splitlines()
+    if (result.returncode or len(fields) < 2 or fields[0] not in ("safe", "vibe")
+            or fields[1] not in ("scoped", "legacy")):
+        raise PolicyError("invalid installation checkpoint or it does not belong to the selected account; run acfs doctor")
+    modules = frozenset(fields[2:]) if fields[1] == "scoped" else None
+    if modules is not None and "stack.ntm" not in modules:
+        raise PolicyError("NTM is no longer selected for this installation")
+    state = json.loads(loaded[0].decode("utf-8"))
+    bin_dir = absolute(state.get("bin_dir") or default_bin, "saved executable directory")
+    return Installation(loaded, fields[0], modules, bin_dir)
+
+def require_provider(policy, provider):
+    if policy.modules is not None and MODULES[provider] not in policy.modules:
+        raise PolicyError(provider + " is no longer selected for this installation")
 
 def toml_parser():
     try:
@@ -413,7 +399,7 @@ def bounded_validate(ntm, path, project, home):
         # native interactive command display them; do not echo them here.
         raise PolicyError("NTM rejected its configuration; run ntm config validate before starting agents")
 
-def build_configuration(args, parser, source, binding):
+def build_configuration(args, parser, source, binding, policy):
     data = parser.loads(source.decode("utf-8")) if source is not None else {}
     if not isinstance(data.get("agents", {}), dict):
         raise PolicyError("NTM agents configuration must be a table")
@@ -426,7 +412,7 @@ def build_configuration(args, parser, source, binding):
         if binary:
             absolute(binary, "provider executable")
         binaries[provider] = binary
-    mode, legacy = installation(binding)
+    mode, legacy = policy.mode, policy.checkpoint is None
     binding["legacy"] = legacy
     for provider, key in KEYS.items():
         configured = agents.get(key)
@@ -452,7 +438,7 @@ def build_configuration(args, parser, source, binding):
             raise PolicyError("agents." + key + " must be a command string")
         actual_provider = STYLES[style][0]
         if provider in args.agent:
-            installation(binding, actual_provider)
+            require_provider(policy, actual_provider)
         current = dict(binding, provider=actual_provider, binary=binaries.get(actual_provider, ""),
                        style=style, vibe=vibe)
         agents[key] = managed_command(current)
@@ -478,14 +464,13 @@ def installed_binary(binding, command):
             return str(candidate)
     return ""
 
-def audit_configuration(args, parser, source, binding):
+def audit_configuration(args, parser, source, binding, mode):
     """Inspect the commands NTM would use now, without reconciling them.
 
     A runnable NTM binary says nothing about its approval flags. Recognized
     explicit safe commands remain valid; arbitrary commands are left intact
     and reported as unverified. Never include their text in the health report.
     """
-    mode, _ = installation(binding)
     report = {"schema": "acfs.ntm-policy-audit.v1", "mode": mode,
               "checked_providers": [], "unsafe_providers": [], "unverified_providers": [],
               "status": "skip"}
@@ -585,19 +570,16 @@ def configure(args):
             raise PolicyError("installation checkpoint changed; select the workspace again")
         binding["checkpoint_search"] = search
     validate_binding(binding)
-    saved = read_regular(args.state_file, missing=args.state_file == str(Path(args.target_home) / ".acfs/state.json"))
-    if saved:
-        state = json.loads(saved[0])
-        if isinstance(state, dict) and state.get("bin_dir"):
-            binding["bin_dir"] = absolute(state["bin_dir"], "saved executable directory")
+    policy = installation(binding)
+    saved = policy.checkpoint
+    binding["bin_dir"] = policy.bin_dir
     if args.discover_binaries:
         # Validate the saved scope and account before inspecting executables.
         # This is also used during install/update, before any guided workspace
         # has run. Ordinary `ntm spawn` must use the same saved launch policy.
-        installation(binding)
         if not unchanged_file(saved, read_regular(args.state_file, missing=saved is None)):
             raise PolicyError("installation checkpoint changed; retry NTM policy reconciliation")
-        selected = state.get("module_selection", {}).get("selected_modules") if saved else None
+        selected = policy.modules
         supplied = {entry.partition("=")[0] for entry in args.binary}
         for provider in MODULES:
             if provider not in supplied:
@@ -611,16 +593,18 @@ def configure(args):
         if not args.ntm_binary:
             raise PolicyError("NTM requires its installed executable; run acfs doctor")
     if args.operation == "audit":
-        report = audit_configuration(args, parser, source, binding)
+        report = audit_configuration(args, parser, source, binding, policy.mode)
         if (Path(os.path.realpath(original)) != target
                 or not unchanged_file(current, read_regular(target, missing=current is None))
                 or not unchanged_file(saved, read_regular(args.state_file, missing=saved is None))):
             raise PolicyError("NTM configuration or installation checkpoint changed during inspection")
         print(json.dumps(report, sort_keys=True))
         return 1 if report["status"] == "fail" else 0
-    planned = build_configuration(args, parser, source, binding)
+    planned = build_configuration(args, parser, source, binding, policy)
     ntm = absolute(args.ntm_binary, "NTM executable")
     bounded_validate(ntm, original, args.project, args.target_home)
+    if not unchanged_file(saved, read_regular(args.state_file, missing=saved is None)):
+        raise PolicyError("installation checkpoint changed during NTM validation; retry setup")
     if args.operation == "check":
         return
     if source is not None and equivalent(parser.loads(source.decode("utf-8")), planned):
@@ -676,6 +660,8 @@ def configure(args):
         latest = read_regular(target, missing=source is None)
         if Path(os.path.realpath(original)) != target or not unchanged_file(current, latest):
             raise PolicyError("NTM config changed before replacement; original edit preserved")
+        if not unchanged_file(saved, read_regular(args.state_file, missing=saved is None)):
+            raise PolicyError("installation checkpoint changed before replacement; original config preserved")
         os.replace(stage, target)
     print(original)
 
@@ -819,11 +805,9 @@ def swarm_plan(args):
         configured = agents.get(KEYS[provider])
         if configured not in (None, "") and (not isinstance(configured, str) or recognized(configured, provider) is None):
             raise PolicyError("custom agents." + KEYS[provider] + " is unchanged; restore a recognized native command before a guarded swarm launch")
-    checkpoint = read_regular(state, missing=state == str(Path(home) / ".acfs/state.json"))
-    saved = json.loads(checkpoint[0]) if checkpoint is not None else {}
-    if not isinstance(saved, dict):
-        raise PolicyError("checkpoint must contain one object")
-    bin_dir = absolute(saved.get("bin_dir") or str(Path(home) / ".local/bin"), "saved executable directory")
+    selected = installation({"home": home, "user": user, "state": state, "legacy": True})
+    checkpoint = selected.checkpoint
+    bin_dir = selected.bin_dir
     supplied = {}
     for entry in args.binary:
         provider, separator, binary = entry.partition("=")
@@ -841,12 +825,10 @@ def swarm_plan(args):
     if not specified_state or checkpoint is None:
         binding["checkpoint_search"] = search
     validate_binding(binding)
-    mode, legacy = installation(binding)
-    binding["legacy"] = legacy
     # A mixed request cannot borrow one provider's authorization. Validate all
     # selected providers before inspecting executables or invoking NTM.
     for provider in providers:
-        installation(binding, provider)
+        require_provider(selected, provider)
     binaries = {}
     for provider in providers:
         command = "agy-locked" if provider == "agy" else provider
@@ -862,7 +844,7 @@ def swarm_plan(args):
     configuration_args = argparse.Namespace(**vars(args))
     configuration_args.config_path = original
     configuration_args.binary = [provider + "=" + identity["path"] for provider, identity in binaries.items()]
-    data = build_configuration(configuration_args, parser, source, binding)
+    data = build_configuration(configuration_args, parser, source, binding, selected)
     agents = data["agents"]
     bindings = {provider: existing_managed(agents[KEYS[provider]]) for provider in providers}
     if any(value is None for value in bindings.values()):
@@ -906,7 +888,7 @@ def swarm_plan(args):
     policy = {
         "project": absolute(args.project, "project"), "binding": binding,
         "providers": providers, "bindings": bindings, "binaries": binaries,
-        "mode": mode, **antigravity,
+        "mode": selected.mode, **antigravity,
         "source": {"path": str(original), "resolved_path": str(target),
                    "directory": str(directory),
                    "link": dict(target=os.readlink(original), **file_metadata(original.lstat())) if linked else None,
@@ -972,7 +954,8 @@ def launch(args):
         current = launch_checkpoint(binding["home"], None, binding["checkpoint_search"])
         if current != binding["state"]:
             raise PolicyError("the active installation checkpoint changed; review the launch again")
-    mode, _ = installation(binding, provider)
+    policy = installation(binding)
+    require_provider(policy, provider)
     binary = binding["binary"]
     if not binary or not Path(binary).is_file() or not os.access(binary, os.X_OK):
         raise PolicyError(provider + " has no configured executable; run acfs newproj again after installing it")
@@ -980,7 +963,7 @@ def launch(args):
     if argv[:1] == ["--"]:
         argv = argv[1:]
     permissions = []
-    if binding["vibe"] and mode == "vibe" and provider in PERMISSIONS:
+    if binding["vibe"] and policy.mode == "vibe" and provider in PERMISSIONS:
         permissions = [PERMISSIONS[provider]]
     environment = {key: value for key, value in os.environ.items()
                    if key not in PROJECT_ENV and not re.fullmatch(r"GIT_CONFIG_(?:KEY|VALUE)_[0-9]+", key)}

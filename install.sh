@@ -8766,16 +8766,16 @@ profile_path_sed_literal() {
 }
 
 acfs_zshrc_is_managed_loader() {
-    local file="${1:-}"
+    local file="${1:-}" loader="$2"
 
     [[ -f "$file" ]] || return 1
-    awk '
+    ACFS_EXPECTED_LOADER="$loader" awk '
         /^[[:space:]]*$/ { next }
         { lines[++line_count]=$0 }
         END {
             if (line_count == 2 &&
                 lines[1] ~ /^# ACFS loader/ &&
-                lines[2] == "source \"$HOME/.acfs/zsh/acfs.zshrc\"") {
+                lines[2] == ENVIRON["ACFS_EXPECTED_LOADER"]) {
                 exit 0
             }
             exit 1
@@ -8817,6 +8817,8 @@ setup_shell() {
 }
 
 setup_shell_legacy_omz() {
+    local loader=""
+    loader="$(acfs_zsh_loader_source_line "$ACFS_HOME" "$TARGET_HOME")" || return 1
     # Install Oh My Zsh for target user
     # (Ubuntu path only; Arch-family systems keep their existing prompt setup.)
     # Check multiple possible locations for existing installation
@@ -8898,18 +8900,20 @@ setup_shell_legacy_omz() {
 # ~/.zshrc: executed by zsh for interactive shells
 EOF
         fi
-        if ! grep -Fq '.acfs/zsh/acfs.zshrc' "$user_zshrc"; then
+        if { [[ "$ACFS_HOME" == "$TARGET_HOME/.acfs" ]] && ! grep -Fq '.acfs/zsh/acfs.zshrc' "$user_zshrc"; } ||
+            { [[ "$ACFS_HOME" != "$TARGET_HOME/.acfs" ]] && ! acfs_zsh_custom_loader_active "$user_zshrc" "$ACFS_HOME" "$TARGET_HOME"; }; then
+            loader="$(acfs_zsh_loader_source_line "$ACFS_HOME" "$TARGET_HOME" guarded)" || return 1
             {
                 echo ""
                 echo "# Added by ACFS"
-                echo '[[ -f "$HOME/.acfs/zsh/acfs.zshrc" ]] && source "$HOME/.acfs/zsh/acfs.zshrc"'
+                printf '%s\n' "$loader"
             } >> "$user_zshrc"
             log_detail "Appended ACFS loader to $user_zshrc"
         fi
         try_step "Setting .zshrc ownership" $SUDO chown "$TARGET_USER:$TARGET_USER" "$user_zshrc" || return 1
     else
         # Ubuntu: create the minimal managed loader (backup existing if needed)
-        if [[ -f "$user_zshrc" ]] && ! acfs_zshrc_is_managed_loader "$user_zshrc"; then
+        if [[ -f "$user_zshrc" ]] && ! acfs_zshrc_is_managed_loader "$user_zshrc" "$loader"; then
             local backup
             backup="$user_zshrc.pre-acfs.$(date +%Y%m%d%H%M%S)"
             if [[ "${ACFS_CI:-false}" == "true" ]]; then
@@ -8921,10 +8925,7 @@ EOF
             $SUDO chown "$TARGET_USER:$TARGET_USER" "$backup" 2>/dev/null || true
         fi
 
-        cat > "$user_zshrc" << 'EOF'
-# ACFS loader
-source "$HOME/.acfs/zsh/acfs.zshrc"
-EOF
+        printf '# ACFS loader\n%s\n' "$loader" > "$user_zshrc" || return 1
         try_step "Setting .zshrc ownership" $SUDO chown "$TARGET_USER:$TARGET_USER" "$user_zshrc" || return 1
     fi
 

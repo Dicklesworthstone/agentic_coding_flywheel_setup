@@ -313,6 +313,8 @@ test_context_service_credentials_are_redacted_before_packet_output() {
     local secret_bead="$ARTIFACT_DIR/service-bead.json"
     jq '.[0].title = "Review AIza0123456789abcdefghijklmnopqrstuvwxy" |
         .[0].description = ("Captured https://hooks." + "slack.com/services/T12345678/B12345678/fixtureBeadWebhook123456") |
+        .[0].status = "token=fixtureBeadStatus" |
+        .[0].priority = "api_key=fixtureBeadPriority" |
         .[0].labels = ["coordination", "tskey-auth-fixtureLabel1234567890"] |
         .[0].acceptance_criteria = "Keep the real acceptance criterion in the delivered task brief"' "$bead" > "$secret_bead"
     bead="$secret_bead"
@@ -328,6 +330,7 @@ test_context_service_credentials_are_redacted_before_packet_output() {
     [[ "$(cat "$ARTIFACT_DIR/service-creds.exit")" -eq 0 ]] || return 1
     jq -e '.status == "pass" and
       (.bead.labels | index("coordination")) and
+      .bead.status == "token=[redacted]" and .bead.priority == "api_key=[redacted]" and
       (.packet_markdown | contains("[google api key redacted]")) and
       (.packet_markdown | contains("[webhook url redacted]")) and
       (.packet_markdown | contains("Captured [webhook url redacted]")) and
@@ -341,7 +344,7 @@ test_context_service_credentials_are_redacted_before_packet_output() {
     [[ "$(cat "$ARTIFACT_DIR/service-creds-markdown.exit")" -eq 0 ]] || return 1
     [[ "$markdown_output" == *"Keep the real acceptance criterion in the delivered task brief"* ]] || return 1
     for secret in AIza0123456789abcdefghijklmnopqrstuvwxy tskey-auth-fixture1234567890 \
-        fixturePacketSlack123456 fixturePacketGov123456 \
+        fixturePacketSlack123456 fixturePacketGov123456 fixtureBeadStatus fixtureBeadPriority \
         fixturePacketDiscord123456 fixturePacketVersioned123456 fixtureBeadWebhook123456 \
         tskey-auth-fixtureLabel1234567890 fixturePacketCode123456; do
         [[ "$output" != *"$secret"* ]] || return 1
@@ -408,6 +411,66 @@ TEXT
     cmp -s "$cm" "$cm.before" || return 1
     cmp -s "$cass" "$cass.before" || return 1
     pass "context_credential_aliases_preserve_public_metadata"
+}
+
+test_command_history_masks_credentials_without_consuming_repo_commands() {
+    python3 - "$SWARM_PACKET_SH" "$ARTIFACT_DIR" <<'PY'
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+script = Path(sys.argv[1])
+root = Path(sys.argv[2]) / "command-history"
+root.mkdir()
+instructions = "export TOKEN=\nbv\nexport API_KEY=   \ncargo test\n"
+(root / "AGENTS.md").write_text(instructions)
+(root / "README.md").write_text("Use --token-file public.conf\n")
+(root / "bead.json").write_text(json.dumps({
+    "id": "bd-example", "title": "Verify CLI selection",
+    "status": "in_progress", "priority": 0,
+    "description": "service --client-secret 'fixtureHiddenPhrase fixtureHiddenTail' --list",
+}))
+(root / "cm.json").write_text(json.dumps({
+    "headers": {"X-Api-Key": "fixtureHiddenHeader", "X-Api-Key-Count": 42},
+    "document": json.dumps({"service_api_key": "fixtureHiddenService", "vendorApiSecret": "fixtureHiddenCamel",
+                            "api_secret": "fixtureHiddenSecret", "token_type": "Bearer",
+                            "service_api_key_count": 4, "eventId": 9007199254740993}),
+    "snippet": 'cli --api-key "fixtureHiddenFirst \\"fixtureHiddenLast" --format json',
+    "public": "Use --password-stdin and --token-file public.conf",
+}))
+(root / "cass.txt").write_text("\n".join([
+    "curl -H 'X-Goog-Api-Key: fixtureHiddenGoogle' https://example.test/help",
+    r"cli --access-token fixtureHiddenEscaped\ fixtureHiddenSuffix --output json",
+    "client --api-key=fixtureHiddenFlag --password 'fixtureHiddenPwd fixtureHiddenEnd' --verbose",
+    "service_secret=fixtureHiddenAssignment",
+    "bEaReR fixtureHiddenOpaque_12345+/=",
+    "eyJfixtureHiddenHeader.eyJfixtureHiddenClaims.fixtureHiddenSignature",
+    "Next public instruction.",
+]))
+base = ["bash", str(script), "--repo", str(root), "--bead-file", str(root / "bead.json"),
+        "--cm-file", str(root / "cm.json"), "--cass-file", str(root / "cass.txt"),
+        "--no-live-context", "--max-chars", "24000"]
+for fmt in ("--json", "--markdown"):
+    result = subprocess.run([*base, fmt], capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, result.stderr
+    assert "fixtureHidden" not in result.stdout + result.stderr, fmt
+    for public in ("https://example.test/help", "--output json", "--list", "--format json", "--verbose",
+                   "--password-stdin and --token-file public.conf", "Next public instruction."):
+        assert public in result.stdout, (fmt, public)
+    if fmt == "--json":
+        report = json.loads(result.stdout)
+        assert report["context"]["agents_excerpt"] == instructions.rstrip("\n")
+        assert report["bead"]["priority"] == "0" and report["bead"]["status"] == "in_progress"
+        cm = json.loads(report["context"]["cm"]["text"])
+        assert cm["headers"] == {"X-Api-Key": "[redacted]", "X-Api-Key-Count": 42}
+        assert json.loads(cm["document"]) == {
+            "service_api_key": "[redacted]", "vendorApiSecret": "[redacted]", "api_secret": "[redacted]",
+            "token_type": "Bearer", "service_api_key_count": 4, "eventId": 9007199254740993,
+        }
+PY
+    [[ $? -eq 0 ]] || return 1
+    pass "command_history_masks_credentials_without_consuming_repo_commands"
 }
 
 test_nonstring_credential_values_are_redacted_in_actual_packets() {
@@ -916,14 +979,14 @@ test_packet_refuses_failed_credential_redaction() {
             'fi'
     } > "$bin_dir/jq"
     chmod +x "$bin_dir/jq"
-    for phase in title labels description agents readme cm cass; do
+    for phase in title labels status priority description agents readme cm cass; do
         bead="$(bead_fixture)"
         agents="$(agents_fixture)"
         readme="$(readme_fixture)"
         cm="$(cm_fixture)"
         cass="$(cass_fixture)"
         case "$phase" in
-            title|description|labels)
+            title|description|labels|status|priority)
                 marked_bead="$ARTIFACT_DIR/unavailable-redactor-$phase-bead.json"
                 jq --arg phase "$phase" '.[0][$phase] = (if $phase == "labels"
                   then ["fixtureAliasRedactorUnavailable"] else "fixtureAliasRedactorUnavailable" end)' \
@@ -1504,6 +1567,7 @@ main() {
     run_test test_repository_quotations_keep_commands_and_remove_credentials
     run_test test_context_service_credentials_are_redacted_before_packet_output
     run_test test_context_credential_aliases_preserve_public_metadata
+    run_test test_command_history_masks_credentials_without_consuming_repo_commands
     run_test test_nonstring_credential_values_are_redacted_in_actual_packets
     run_test test_quoted_credential_families_are_redacted
     run_test test_oauth_credentials_are_redacted_in_actual_packets

@@ -1124,6 +1124,15 @@ update_tool_binary_path() {
     primary_bin="$(update_preferred_user_bin_dir 2>/dev/null || true)"
 
     case "$tool" in
+        opencode)
+            # The pinned installer always writes here. A second PATH copy
+            # cannot authorize a repair or become its rollback destination.
+            [[ -n "$target_home" ]] || return 1
+            candidate="$target_home/.opencode/bin/opencode"
+            [[ -f "$candidate" && -x "$candidate" && ! -L "$candidate" ]] || return 1
+            printf '%s\n' "$candidate"
+            return 0
+            ;;
         rch)
             # Snapshot, verify and restore the same destination the installer
             # sees. A healthy PATH copy cannot validate a custom installation.
@@ -1747,7 +1756,7 @@ update_is_pin_failure() {
     case "${2:-}" in
         update_run_verified_installer|update_run_verified_installer_with_env|update_install_missing_runtime|update_nvm_and_node|update_install_missing_omz) return 0 ;;
         update_run_verified_installer_with_target_tmpdir|_run_claude_installer_with_timeout) return 0 ;;
-        update_run_pcr_installer_and_verify|update_run_slb_verified_install|update_migrate_bun_claude|update_run_asb_installer|update_run_aadc_installer|update_reinstall_antigravity|update_reinstall_omp) return 0 ;;
+        update_run_pcr_installer_and_verify|update_run_slb_verified_install|update_migrate_bun_claude|update_run_asb_installer|update_run_aadc_installer|update_reinstall_antigravity|update_reinstall_omp|update_opencode_command) return 0 ;;
         *) return 1 ;;
     esac
 }
@@ -3886,7 +3895,8 @@ cleanup_legacy_bv_alias() {
     runtime_home="$(update_runtime_shell_home 2>/dev/null || true)"
     [[ -n "$runtime_home" ]] || return 0
     local zshrc_local="$runtime_home/.zshrc.local"
-    [[ -f "$zshrc_local" ]] || return 0
+    [[ -f "$zshrc_local" && ! -L "$zshrc_local" ]] || return 0
+    _update_zsh_cleanup_applies "$runtime_home" || return 0
 
     update_zshrc_local_has_active_bv_alias() {
         local file="${1:-}"
@@ -3958,11 +3968,8 @@ cleanup_legacy_br_alias() {
     [[ "$UPDATE_STACK" == true ]] || return 0
     update_load_module_selection || return 1
     update_module_is_selected stack.beads_rust || return 0
-    local runtime_home=""
-    runtime_home="$(update_runtime_shell_home 2>/dev/null || true)"
-    [[ -n "$runtime_home" ]] || return 0
-    local deployed="$runtime_home/.acfs/zsh/acfs.zshrc"
-    [[ -f "$deployed" ]] || return 0
+    local deployed="$ACFS_HOME/zsh/acfs.zshrc"
+    [[ -f "$deployed" && ! -L "$deployed" ]] || return 0
 
     if update_is_read_only_mode; then
         if grep -q "^alias br='bun run dev'" "$deployed" 2>/dev/null; then
@@ -3981,6 +3988,14 @@ cleanup_legacy_br_alias() {
     fi
 }
 
+# Older default installations predate the managed loader. For a separate
+# runtime, only touch home-level shell settings when its loader is active.
+_update_zsh_cleanup_applies() {
+    local home="$1"
+    [[ "$ACFS_HOME" != "$home/.acfs" ]] || return 0
+    acfs_zsh_custom_loader_active "$home/.zshrc" "$ACFS_HOME" "$home"
+}
+
 # The atuin installer appends `eval "$(atuin init zsh)"` to ~/.zshrc, outside
 # the ACFS-managed loader (issue #359 item 3). Now that acfs.zshrc owns atuin
 # init, comment the unmanaged line out -- but only when the deployed managed
@@ -3995,8 +4010,9 @@ cleanup_unmanaged_atuin_init() {
     runtime_home="$(update_runtime_shell_home 2>/dev/null || true)"
     [[ -n "$runtime_home" ]] || return 0
     local zshrc="$runtime_home/.zshrc"
-    local deployed="$runtime_home/.acfs/zsh/acfs.zshrc"
-    [[ -f "$zshrc" && -f "$deployed" ]] || return 0
+    local deployed="$ACFS_HOME/zsh/acfs.zshrc"
+    [[ -f "$zshrc" && ! -L "$zshrc" && -f "$deployed" ]] || return 0
+    _update_zsh_cleanup_applies "$runtime_home" || return 0
     grep -q 'atuin init zsh' "$deployed" 2>/dev/null || return 0
     grep -Eq '^[[:space:]]*eval "\$\(atuin init zsh\)"[[:space:]]*$' "$zshrc" 2>/dev/null || return 0
 
@@ -4075,15 +4091,12 @@ update_atomic_deploy_file() (
     deployed_tmp=""
 )
 
-# Re-deploy acfs.zshrc from repo to ~/.acfs/ if repo copy is newer
+# Publish to the same validated runtime as sync_acfs_deployed.
 sync_acfs_zshrc() {
     update_load_module_selection || return 1
     update_module_is_selected shell.omz || return 0
     local repo_zshrc="$ACFS_REPO_ROOT/acfs/zsh/acfs.zshrc"
-    local runtime_home=""
-    runtime_home="$(update_runtime_shell_home 2>/dev/null || true)"
-    [[ -n "$runtime_home" ]] || return 0
-    local deployed_zshrc="$runtime_home/.acfs/zsh/acfs.zshrc"
+    local deployed_zshrc="$ACFS_HOME/zsh/acfs.zshrc"
 
     [[ -f "$repo_zshrc" ]] || return 0
 
@@ -4119,13 +4132,15 @@ sync_acfs_zsh_loader() {
     runtime_home="$(update_runtime_shell_home 2>/dev/null || true)"
     [[ -n "$runtime_home" ]] || return 0
     local user_zshrc="$runtime_home/.zshrc"
-    local acfs_loader_source='source "$HOME/.acfs/zsh/acfs.zshrc"'
+    local acfs_loader_source=""
     local stale_local_source='[ -f "$HOME/.zshrc.local" ] && source "$HOME/.zshrc.local"'
 
-    [[ -f "$user_zshrc" ]] || return 0
-
-    if ! _update_file_has_active_exact_line "$user_zshrc" "$acfs_loader_source"; then
-        return 0
+    [[ -f "$user_zshrc" && ! -L "$user_zshrc" ]] || return 0
+    if [[ "$ACFS_HOME" == "$runtime_home/.acfs" ]]; then
+        acfs_loader_source="$(acfs_zsh_loader_source_line "$ACFS_HOME" "$runtime_home")" || return 1
+        _update_file_has_active_exact_line "$user_zshrc" "$acfs_loader_source" || return 0
+    else
+        _update_zsh_cleanup_applies "$runtime_home" || return 0
     fi
 
     if ! _update_file_has_active_exact_line "$user_zshrc" "$stale_local_source"; then
@@ -7053,6 +7068,16 @@ update_tool_smoke_check() {
     UPDATE_LAST_SMOKE_VERDICT="broken"
     UPDATE_LAST_SMOKE_DETAIL=""
     UPDATE_LAST_SMOKE_VERSION=""
+    if [[ "$tool" == opencode ]]; then
+        # Enforce the native updater's version contract before discarding
+        # recovery state. A blank response or working help page is insufficient.
+        if update_verify_native_command "$binary"; then
+            UPDATE_LAST_SMOKE_VERDICT="healthy"
+            return 0
+        fi
+        UPDATE_LAST_SMOKE_DETAIL="OpenCode version verification failed at '$binary'"
+        return 1
+    fi
     if [[ "$tool" == rch ]]; then
         # RCH has a shared, explicit version contract. Do not accept a working
         # help page in place of a failed version probe, or inspect a private
@@ -7123,11 +7148,21 @@ update_tool_smoke_check() {
 # latest at the time (`-` for an unknown sha before a tag; both absent in
 # lines written before they were tracked).
 update_rollback_state_file() {
-    local state_home="${XDG_STATE_HOME:-}"
-    if [[ -z "$state_home" ]]; then
-        local runtime_home=""
-        runtime_home="$(update_existing_home "${HOME:-}" 2>/dev/null || true)"
-        [[ -n "$runtime_home" ]] || return 1
+    local state_home="" runtime_home="" target_user="" current_user=""
+    target_user="$(update_target_user)" || return 1
+    current_user="$(update_current_user)" || return 1
+    if [[ "$current_user" != "$target_user" ]]; then
+        # A controller's XDG path belongs to that controller, not the account
+        # whose failed installation needs to remain backed off on its next run.
+        runtime_home="$(update_target_home "$target_user")" || return 1
+        [[ "$runtime_home" == /* && "$runtime_home" != / ]] || return 1
+        state_home="$runtime_home/.local/state"
+    elif [[ -n "${XDG_STATE_HOME:-}" ]]; then
+        # The target runner enters HOME. Resolve a caller-owned relative path
+        # before that transition so ordinary updates keep their existing store.
+        state_home="$(update_maintenance_absolute_path "$XDG_STATE_HOME")" || return 1
+    else
+        runtime_home="$(update_existing_home "${HOME:-}")" || return 1
         state_home="$runtime_home/.local/state"
     fi
     printf '%s\n' "$state_home/acfs/update-rollback.state"
@@ -7135,10 +7170,17 @@ update_rollback_state_file() {
 
 update_rollback_state_lookup() {
     local tool="${1:-}"
-    local state_file=""
-    state_file="$(update_rollback_state_file 2>/dev/null || true)"
-    [[ -n "$state_file" && -f "$state_file" ]] || return 1
-    awk -v tool="$tool" '$1 == tool { print $2, $3, $4, $5; found = 1 } END { exit found ? 0 : 1 }' "$state_file"
+    local state_file="" bash_bin="" awk_bin=""
+    state_file="$(update_rollback_state_file)" || return 1
+    bash_bin="$(update_system_binary_path bash)" || return 1
+    awk_bin="$(update_system_binary_path awk)" || return 1
+    # The controller may not be able to traverse the target's private home.
+    # Read with the same account that writes the receipt, without startup code.
+    update_run_in_target_context "" "$bash_bin" --noprofile --norc -p -c '
+        state_file="$1" tool="$2" awk_bin="$3"
+        [[ -f "$state_file" && -r "$state_file" && ! -L "$state_file" ]] || exit 1
+        "$awk_bin" -v tool="$tool" '\''$1 == tool { print $2, $3, $4, $5; found = 1 } END { exit found ? 0 : 1 }'\'' "$state_file"
+    ' acfs-rollback-read "$state_file" "$tool" "$awk_bin"
 }
 
 # Latest release tag of the GitHub repo a tool's pinned installer lives in
@@ -7336,30 +7378,52 @@ update_rch_family_smoke_check() {
 _update_rollback_state_rewrite() {
     local tool="${1:-}"
     local new_line="${2:-}"
-    local state_file=""
-    state_file="$(update_rollback_state_file 2>/dev/null || true)"
-    [[ -n "$state_file" ]] || return 1
-    mkdir -p "${state_file%/*}" 2>/dev/null || return 1
+    local state_file="" utility="" utility_path="" rewrite_script=""
+    local -a state_bins=()
+    state_file="$(update_rollback_state_file)" || return 1
+    for utility in bash mkdir mktemp awk mv rm; do
+        utility_path="$(update_system_binary_path "$utility")" || return 1
+        state_bins+=("$utility_path")
+    done
 
-    local tmp_file=""
-    tmp_file="$(mktemp "${state_file}.XXXXXX" 2>/dev/null)" || return 1
-    {
-        if [[ -f "$state_file" ]]; then
-            awk -v tool="$tool" '$1 != tool { print }' "$state_file"
-        fi
-        # `if` (not `[[ ]] &&`) so an empty new_line does not fail the group
-        # under the trailing `||` (same trap as issue #279).
-        if [[ -n "$new_line" ]]; then
-            printf '%s\n' "$new_line"
-        fi
-    } >| "$tmp_file" || {
-        rm -f "$tmp_file" 2>/dev/null || true
-        return 1
-    }
-    mv -f "$tmp_file" "$state_file" 2>/dev/null || {
-        rm -f "$tmp_file" 2>/dev/null || true
-        return 1
-    }
+    # Keep the whole read/stage/rename operation in the target account. A
+    # controller-owned 0600 receipt would disappear from the target's next
+    # nightly run, even though its binary was recovered successfully.
+    read -r -d '' rewrite_script <<'ROLLBACK_STATE' || true
+set -euo pipefail
+umask 077
+state_file="$1" tool="$2" new_line="$3"
+mkdir_bin="$4" mktemp_bin="$5" awk_bin="$6" mv_bin="$7" rm_bin="$8"
+tmp_file=""
+trap '[[ -z "$tmp_file" ]] || "$rm_bin" -f -- "$tmp_file"' EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+if [[ -e "$state_file" || -L "$state_file" ]]; then
+    if [[ ! -f "$state_file" || ! -r "$state_file" || -L "$state_file" ]]; then
+        printf 'Cannot read existing rollback history; preserving %s\n' "$state_file" >&2
+        exit 1
+    fi
+fi
+"$mkdir_bin" -p -- "${state_file%/*}" || exit 1
+tmp_file="$("$mktemp_bin" -- "${state_file}.XXXXXX")" || exit 1
+if [[ -e "$state_file" || -L "$state_file" ]]; then
+    [[ -f "$state_file" && -r "$state_file" && ! -L "$state_file" ]] || exit 1
+    # An awk read failure must not be hidden by the following printf: that
+    # would publish one new entry while discarding every retained record.
+    "$awk_bin" -v tool="$tool" '$1 != tool { print }' "$state_file" > "$tmp_file" || exit 1
+fi
+if [[ -n "$new_line" ]]; then
+    printf '%s\n' "$new_line" >> "$tmp_file" || exit 1
+fi
+[[ ! -L "$state_file" && ( ! -e "$state_file" || -f "$state_file" ) ]] || exit 1
+"$mv_bin" -fT -- "$tmp_file" "$state_file" || exit 1
+tmp_file=""
+ROLLBACK_STATE
+
+    update_run_in_target_context "" "${state_bins[0]}" --noprofile --norc -p -c \
+        "$rewrite_script" acfs-rollback-write "$state_file" "$tool" "$new_line" "${state_bins[@]:1}"
 }
 
 update_rollback_state_record_failure() {
@@ -7650,6 +7714,14 @@ update_verify_tool_or_rollback() {
 # against checksums.yaml, and execute it in the target context.
 # ============================================================
 
+# GNU timeout treats zero as no deadline. Bound decimal precision so a
+# nonzero value cannot underflow to zero or overflow during conversion.
+update_valid_deadline() {
+    local duration="${1:-}"
+    [[ ${#duration} -le 64 && "$duration" =~ ^([0-9]+([.][0-9]*)?|[.][0-9]+)([smhd])?$ ]] &&
+        [[ "${BASH_REMATCH[1]:-}" == *[1-9]* ]]
+}
+
 # Build the interpreter prefix once, before acquiring an installer. Both the
 # shared wrapper and Agent Mail's service-aware path must enforce the same
 # deadline inside the target account; a timeout around a shell function cannot
@@ -7660,11 +7732,7 @@ update_verified_installer_runner() {
     local installer_timeout="${UPDATE_CMD_TIMEOUT:-1800}"
     local installer_timeout_bin="" installer_bash_bin=""
 
-    # GNU timeout treats zero as no deadline. Bound decimal precision so a
-    # nonzero value cannot underflow to zero or overflow during conversion.
-    if [[ ${#installer_timeout} -gt 64 ]] \
-        || [[ ! "$installer_timeout" =~ ^([0-9]+([.][0-9]*)?|[.][0-9]+)([smhd])?$ ]] \
-        || [[ "${BASH_REMATCH[1]:-}" != *[1-9]* ]]; then
+    if ! update_valid_deadline "$installer_timeout"; then
         printf 'Verified installer deadline must be a positive duration (for example 30, 0.5s, or 2m); UPDATE_CMD_TIMEOUT is invalid.\n' >&2
         return 1
     fi
@@ -9254,9 +9322,40 @@ update_disable_needrestart_apt_hook() {
 
 # Base utilities must be available to system-context installers. An unrelated
 # same-named executable in the target home only satisfies a user CLI tool.
+# Match base.system's functional checks. An inherited PKG_CONFIG_PATH, user
+# Python installation or compiler shim must not satisfy a system prerequisite.
+update_system_package_probe() {
+    local executable="" env_bin="" UPDATE_CMD_TIMEOUT=10
+    executable="$(update_system_binary_path "$1")" || return 1
+    env_bin="$(update_system_binary_path env)" || return 1
+    shift
+    _run_bounded "$env_bin" -i PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C \
+        "$executable" "$@" >/dev/null 2>&1
+}
+
+update_package_data_present() {
+    case "$1" in
+        libssl-dev) [[ -r /usr/include/openssl/ssl.h ]] ;;
+        ca-certificates) [[ -s /etc/ssl/certs/ca-certificates.crt ]] ;;
+        *) return 1 ;;
+    esac
+}
+
 update_package_command_present() {
     case "$1" in
         curl|git|jq|gpg|python3) update_system_binary_path "$1" >/dev/null 2>&1 ;;
+        cc|c++|make|pkg-config|tar|xz|zsh) update_system_package_probe "$1" --version ;;
+        unzip) update_system_package_probe unzip -v ;;
+        python3-tomli)
+            update_system_package_probe python3 -I -c 'import importlib.util; parser = __import__("tomllib" if importlib.util.find_spec("tomllib") else "tomli"); assert parser.loads("acfs = true")["acfs"] is True'
+            ;;
+        libssl-dev)
+            update_package_data_present "$1" || return 1
+            # A missing pkg-config is its own repair. Verify the metadata
+            # once the executable has been restored.
+            ! update_system_binary_path pkg-config >/dev/null || update_system_package_probe pkg-config --exists openssl
+            ;;
+        ca-certificates) update_package_data_present "$1" ;;
         *) update_binary_exists "$1" ;;
     esac
 }
@@ -9325,14 +9424,24 @@ update_collect_apt_python_repair() {
     python_commands+=(python3)
 }
 
-# Called only for an eligible base.system package update. Forced repairs use
-# the manifest's verified base commands and add cli.modern tools when selected.
+# Called only for an eligible base.system package update. Repair the system
+# prerequisites first, then only the selected shell and CLI packages.
 update_collect_package_repairs() {
     local manager="$1"
     local -n packages_ref="$2" commands_ref="$3"
     local -a commands=()
+    local -A scheduled=()
     if [[ "$FORCE_MODE" == true && "${ACFS_STATE_SELECTION_MODE:-}" == scoped ]]; then
         commands=(curl git jq gpg python3)
+        # If Python itself disappeared, restore its native packages below.
+        # Do not guess that a missing interpreter needs the 3.10 backport.
+        if update_package_command_present python3; then
+            commands+=(python3-tomli)
+        fi
+        commands+=(cc c++ make pkg-config libssl-dev unzip tar xz ca-certificates)
+        if update_module_is_selected shell.zsh; then
+            commands+=(zsh)
+        fi
         if update_module_is_selected cli.modern; then
             commands+=(rg tmux fzf direnv gh git-lfs rsync strace lsof dig nc zstd minisign)
         fi
@@ -9340,9 +9449,16 @@ update_collect_package_repairs() {
         # Match the ordinary jq bootstrap on Ubuntu, including legacy hosts.
         commands=(jq)
     fi
-    local cmd package
+    local cmd package probe_status
     for cmd in "${commands[@]}"; do
         update_package_command_present "$cmd" && continue
+        probe_status=$?
+        # A slow host can miss the probe's deadline even when a tool works.
+        # Do not turn an inconclusive check into a privileged reinstall.
+        if (( probe_status == 124 || probe_status == 137 )); then
+            log_item "fail" "System package repair" "probe timed out for $cmd; skipping package repairs"
+            return 1
+        fi
         if [[ "$cmd:$manager" == python3:apt ]]; then
             update_collect_apt_python_repair "$2" "$3" || return 1
             continue
@@ -9350,7 +9466,13 @@ update_collect_package_repairs() {
         package="$cmd"
         case "$cmd:$manager" in
             gpg:pacman) package=gnupg ;;
-            python3:pacman) package=python ;;
+            python3:pacman|python3-tomli:pacman) package=python ;;
+            cc:*|c++:pacman) package=gcc ;;
+            c++:apt) package=g++ ;;
+            pkg-config:pacman) package=pkgconf ;;
+            libssl-dev:pacman) package=openssl ;;
+            ca-certificates:pacman) package=ca-certificates-utils ;;
+            xz:apt) package=xz-utils ;;
             rg:*) package=ripgrep ;;
             dig:apt) package=bind9-dnsutils ;;
             dig:pacman) package=bind ;;
@@ -9362,7 +9484,12 @@ update_collect_package_repairs() {
         if [[ "$package" != "$cmd" ]] && update_skip_held_tool "$package" "$package"; then
             continue
         fi
-        packages_ref+=("$package")
+        # On Arch a single gcc package provides both drivers. Request it once
+        # while retaining independent verification of cc and c++.
+        if [[ -z "${scheduled[$package]:-}" ]]; then
+            packages_ref+=("$package")
+            scheduled["$package"]=1
+        fi
         commands_ref+=("$cmd")
     done
     return 0
@@ -9373,7 +9500,13 @@ update_verify_package_repairs() {
     local cmd
     local -a missing=()
     for cmd in "$@"; do
-        update_package_command_present "$cmd" || missing+=("$cmd")
+        if ! update_package_command_present "$cmd"; then
+            missing+=("$cmd")
+        elif [[ "$cmd" == python3 ]] && ! update_package_command_present python3-tomli; then
+            missing+=("Python TOML parser")
+        elif [[ "$cmd" == pkg-config ]] && ! update_system_package_probe pkg-config --exists openssl; then
+            missing+=("OpenSSL pkg-config metadata")
+        fi
     done
     if (( ${#missing[@]} )); then
         log_item "fail" "Required package commands" "still unavailable after package repair: ${missing[*]}"
@@ -9398,7 +9531,7 @@ update_apt() {
             log_item "fail" "pacman -Syu" "pacman is unavailable on the target Arch installation"
             return 0
         fi
-        update_collect_package_repairs pacman repair_packages repair_commands
+        update_collect_package_repairs pacman repair_packages repair_commands || return 0
         if [[ "$DRY_RUN" == "true" ]]; then
             log_item "skip" "pacman -Syu" "dry-run: pacman -Syu --noconfirm ${repair_packages[*]}"
             return 0
@@ -10501,7 +10634,26 @@ update_migrate_bun_claude() {
 # before publishing. A failed probe leaves the previous entry in place.
 update_reconcile_bun_launcher() {
     local bun_bin="$1" tool="$2" primary_bin="" utility="" utility_path=""
+    local probe_timeout="" timeout_bin="" awk_bin="" total_timeout=""
     local -a utility_paths=()
+    probe_timeout="${UPDATE_SMOKE_TIMEOUT:-20}"
+    if ! update_valid_deadline "$probe_timeout"; then
+        printf 'Bun launcher verification requires a positive duration (for example 20, 0.5s, or 2m); UPDATE_SMOKE_TIMEOUT is invalid.\n' >&2
+        return 1
+    fi
+    timeout_bin="$(update_system_binary_path timeout)" || return 1
+    awk_bin="$(update_system_binary_path awk)" || return 1
+    # At most four probes run: directory lookup, native entry, candidate, and
+    # existing launcher. Give each its own budget, plus its kill grace, while
+    # retaining an outer bound for target transport and filesystem operations.
+    total_timeout="$(LC_ALL=C "$awk_bin" -v duration="$probe_timeout" 'BEGIN {
+        unit = substr(duration, length(duration), 1)
+        seconds = duration + 0
+        if (unit == "m") seconds *= 60
+        if (unit == "h") seconds *= 3600
+        if (unit == "d") seconds *= 86400
+        printf "%.9f\n", 4 * (seconds + 5) + 20
+    }')" || return 1
     primary_bin="$(update_runtime_primary_bin_dir)" || return 1
     for utility in bash mkdir mktemp chmod mv rm; do
         utility_path="$(update_system_binary_path "$utility")" || return 1
@@ -10514,18 +10666,41 @@ set -euo pipefail
 unset BASH_ENV ENV
 bun_bin="$1" primary_bin="$2" force="$3"
 mkdir_bin="$4" mktemp_bin="$5" chmod_bin="$6" mv_bin="$7" rm_bin="$8"
-tool="$9"
+tool="$9" probe_timeout="${10}" timeout_bin="${11}"
 launcher="$primary_bin/$tool"
 global_bin="" package=""
-staged=""
-trap '[[ -z "$staged" ]] || "$rm_bin" -f -- "$staged"' EXIT
+staged="" query_output=""
+trap '[[ -z "$staged" ]] || "$rm_bin" -f -- "$staged"; [[ -z "$query_output" ]] || "$rm_bin" -f -- "$query_output"' EXIT
 trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
+# The outer smoke runner captures stdout/stderr to a regular file. Report the
+# phase and shell-escaped command before starting it, so even a timeout names
+# the exact probe and retains whatever output the tool produced. Diagnostics
+# stay on stderr: the Bun global-bin query must parse stdout alone.
+launcher_probe() {
+    local phase="$1" status=0
+    shift
+    printf 'Verifying %s (%s; timeout %s):' "$tool" "$phase" "$probe_timeout" >&2
+    printf ' %q' "$@" >&2
+    printf '\n' >&2
+    "$timeout_bin" --kill-after=5s "$probe_timeout" "$@" || status=$?
+    if [[ "$status" -ne 0 ]]; then
+        printf 'Verification failed for %s (%s; exit %s).\n' "$tool" "$phase" "$status" >&2
+        # A missing Node interpreter may legitimately need the Bun launcher.
+        # A hung command must remain terminal, preserving the previous entry.
+        if [[ "$status" == 124 || "$status" == 137 ]]; then
+            exit "$status"
+        fi
+    fi
+    return "$status"
+}
+
 # Keep a healthy custom launcher on ordinary updates. --force explicitly
 # rebuilds the managed binding, including one whose version probe hangs.
-if [[ "$tool" == codex && "$force" != true && -x "$launcher" ]] && "$launcher" --version; then
+if [[ "$tool" == codex && "$force" != true && -x "$launcher" ]] \
+    && launcher_probe "existing launcher" "$launcher" --version; then
     exit 0
 fi
 if [[ -e "$launcher" && ! -f "$launcher" && ! -L "$launcher" ]]; then
@@ -10535,11 +10710,20 @@ fi
 # Ask Bun in the same account, home and environment used for installation.
 # Its global config and BUN_INSTALL_BIN can independently select this directory;
 # reconstructing it from BUN_INSTALL would bind a stale or missing package.
-global_bin="$("$bun_bin" pm bin -g)" || {
-    status=$?
+query_output="$("$mktemp_bin" "${TMPDIR:-/tmp}/acfs-bun-directory.XXXXXXXX")"
+# A helper may inherit stdout after Bun itself exits. A regular-file capture
+# lets the bounded foreground query finish without waiting for that writer.
+# The subshell keeps launcher_probe's terminal timeout status recoverable here.
+status=0
+(launcher_probe "Bun global directory" "$bun_bin" pm bin -g) > "$query_output" || status=$?
+global_bin="$(< "$query_output")"
+"$rm_bin" -f -- "$query_output"
+query_output=""
+if [[ "$status" -ne 0 ]]; then
+    [[ -z "$global_bin" ]] || printf 'Bun directory query output: %s\n' "$global_bin" >&2
     printf 'Unable to resolve the Bun global bin directory (exit %s).\n' "$status" >&2
     exit "$status"
-}
+fi
 if [[ "$global_bin" != /* || "$global_bin" == *$'\n'* || "$global_bin" == *$'\r'* \
       || ! -d "$global_bin" || "$global_bin" -ef / ]]; then
     printf 'Bun returned an invalid global bin directory; keeping the existing %s launcher.\n' "${tool^}" >&2
@@ -10554,7 +10738,8 @@ fi
 # Prefer a cloud CLI's own interpreter when its installed entry works.
 # Its bin directory may be off PATH, in which case bind that exact entry.
 use_native=false
-if [[ "$tool" != codex && -x "$package" ]] && "$package" --version; then
+if [[ "$tool" != codex && -x "$package" ]] \
+    && launcher_probe "native package" "$package" --version; then
     active="$(type -P "$tool" || true)"
     [[ -z "$active" || ! "$active" -ef "$package" ]] || exit 0
     use_native=true
@@ -10571,19 +10756,22 @@ else
     printf '#!/bin/bash\nexec %q %q "$@"\n' "$bun_bin" "$package" > "$staged"
 fi
 "$chmod_bin" 0755 "$staged"
-"$staged" --version
-if [[ "$tool" != codex && "$force" != true && -x "$launcher" ]] && "$launcher" --version; then
+launcher_probe "candidate launcher" "$staged" --version || exit $?
+if [[ "$tool" != codex && "$force" != true && -x "$launcher" ]] \
+    && launcher_probe "existing launcher" "$launcher" --version; then
     exit 0
 fi
 "$mv_bin" -fT -- "$staged" "$launcher"
 staged=""
 BUN_LAUNCHER
 
-    # The existing smoke runner bounds the whole reconciliation, detaches stdin
-    # and preserves target-account failures. -p ignores inherited Bash startup
-    # files/functions; the filesystem tools above use trusted system paths.
+    # The outer deadline covers the complete bounded sequence, rather than
+    # making every healthy startup compete for one probe's allowance. -p
+    # ignores inherited Bash startup files/functions in the target account.
+    local UPDATE_SMOKE_TIMEOUT="$total_timeout"
     update_run_smoke_probe "${utility_paths[0]}" --noprofile --norc -p -c \
-        "$repair_script" _ "$bun_bin" "$primary_bin" "$FORCE_MODE" "${utility_paths[@]:1}" "$tool"
+        "$repair_script" _ "$bun_bin" "$primary_bin" "$FORCE_MODE" "${utility_paths[@]:1}" \
+        "$tool" "$probe_timeout" "$timeout_bin"
 }
 
 # A broken executable cannot repair itself. The verified OMP installer replaces
@@ -10618,6 +10806,78 @@ update_reinstall_omp() {
         return 1
     fi
     printf '%s\n' "$output"
+}
+
+# OpenCode's private vendor directory is in updater discovery, but absent
+# from the user's normal PATH. Complete the manifest's public command link
+# on both a verified repair and a native upgrade of an orphaned payload.
+update_opencode_command() {
+    local current="$1" home="$2" primary="" payload="" launcher=""
+    local readlink_bin="" mkdir_bin="" ln_bin="" resolved=""
+    [[ -n "$home" ]] || return 1
+    payload="$home/.opencode/bin/opencode"
+    if [[ "$FORCE_MODE" != true ]] || {
+        [[ "${ACFS_STATE_SELECTION_MODE:-}" == legacy && -n "$current" && ! "$current" -ef "$payload" ]]
+    }; then
+        # Preserve native updates for standalone installations. Only the
+        # private vendor payload needs a missing primary-bin link restored.
+        local status=0
+        update_native_tool_and_verify "$current" "${UPDATE_OPENCODE_TIMEOUT:-600}" upgrade || status=$?
+        # Only a verified installer refusal can classify an update as blocked.
+        [[ "$status" != "$UPDATE_EXIT_CHECKSUM" ]] || return 1
+        [[ "$status" == 0 ]] || return "$status"
+        [[ "$current" == "$payload" ]] || return 0
+    fi
+
+    primary="$(update_runtime_primary_bin_dir)" || return 1
+    launcher="$primary/opencode"
+    if [[ -L "$payload" || ( -e "$payload" && ! -f "$payload" ) ]]; then
+        printf 'Refusing unsafe OpenCode installer destination: %s\n' "$payload" >&2
+        return 1
+    fi
+    if [[ -L "$launcher" ]]; then
+        # A dangling link to the manifest destination is recoverable.
+        readlink_bin="$(update_system_binary_path readlink)" || return 1
+        resolved="$(update_run_in_target_context "" "$readlink_bin" -m -- "$launcher")" || return 1
+        if [[ "$resolved" != "$payload" && ! "$launcher" -ef "$payload" ]]; then
+            printf 'Refusing to replace an unrelated OpenCode link: %s\n' "$launcher" >&2
+            return 1
+        fi
+    elif [[ -e "$launcher" && ! "$primary" -ef "${payload%/*}" ]]; then
+        printf 'Refusing to replace an unrelated OpenCode command: %s\n' "$launcher" >&2
+        return 1
+    fi
+
+    if [[ "$FORCE_MODE" == true ]]; then
+        # The vendor checks any opencode on PATH and may exit without
+        # installing. Keep the broken command off that path and leave shell
+        # startup files alone. The shared verifier owns snapshots and rollback.
+        local stat_bin="" previous="" installed=""
+        if [[ -f "$payload" ]]; then
+            stat_bin="$(update_system_binary_path stat)" || return 1
+            previous="$(update_run_in_target_context "" "$stat_bin" -c '%d:%i:%z' -- "$payload")" || return 1
+        fi
+        update_run_verified_installer_with_env opencode "PATH=/usr/sbin:/usr/bin:/sbin:/bin" --no-modify-path || return $?
+        # Even this reduced PATH can contain a system installation. A zero
+        # exit and a working but unchanged old payload do not prove a repair.
+        if [[ -n "$previous" ]]; then
+            installed="$(update_run_in_target_context "" "$stat_bin" -c '%d:%i:%z' -- "$payload")" || return 1
+            if [[ "$previous" == "$installed" ]]; then
+                printf 'OpenCode installer did not replace the existing command at %s\n' "$payload" >&2
+                return 1
+            fi
+        fi
+    fi
+    [[ -f "$payload" && -x "$payload" && ! -L "$payload" ]] || return 1
+    if [[ ! -e "$launcher" && ! -L "$launcher" ]]; then
+        mkdir_bin="$(update_system_binary_path mkdir)" || return 1
+        ln_bin="$(update_system_binary_path ln)" || return 1
+        update_run_in_target_context "" "$mkdir_bin" -p -- "$primary" || return 1
+        # No replacement, including if a competing writer won the race.
+        update_run_in_target_context "" "$ln_bin" -sT -- "$payload" "$launcher" || return 1
+    fi
+    [[ "$launcher" -ef "$payload" ]] || return 1
+    update_verify_native_command "$launcher" || return 1
 }
 
 update_agents() {
@@ -10854,14 +11114,12 @@ update_agents() {
         log_item "skip" "oh-my-pi (omp)" "not installed (use --force to install)"
     fi
 
-    # OpenCode ships its own 'opencode upgrade'; prefer that, and fall back to
-    # the verified installer for fresh installs under --force. (Before this
-    # block the updater never touched opencode at all.)
+    # Keep mise in control of its own wrapper even on forced updates.
     if ! update_module_is_selected agents.opencode; then
         log_item "skip" "OpenCode" "$(update_module_skip_reason agents.opencode)"
     elif update_skip_held_tool opencode "OpenCode"; then
         :
-    elif update_binary_exists opencode; then
+    elif update_binary_exists opencode || [[ "$FORCE_MODE" == true ]]; then
         local opencode_bin=""
         opencode_bin="$(update_binary_path opencode 2>/dev/null || true)"
         if [[ -f "$opencode_bin" ]] && grep -q 'exec mise x' "$opencode_bin" 2>/dev/null; then
@@ -10870,24 +11128,18 @@ update_agents() {
             # under mise hung for 4.5 days on omarchy holding the update lock.
             log_item "skip" "OpenCode" "managed by a mise wrapper (updates itself on launch)"
         else
-            capture_version_before "opencode"
-            # Keep the native upgrade's existing deadline while also checking
-            # the replacement before success is recorded.
+            # A broken old executable may hang. Do not launch it to display
+            # the previous version when the user has requested a repair.
+            if [[ "$FORCE_MODE" == true ]]; then
+                VERSION_BEFORE[opencode]=unknown
+            else
+                capture_version_before "opencode"
+            fi
             native_failures_before="$FAIL_COUNT"
-            run_cmd "OpenCode" update_native_tool_and_verify "$opencode_bin" "${UPDATE_OPENCODE_TIMEOUT:-600}" upgrade
-            if [[ "$FAIL_COUNT" -eq "$native_failures_before" ]] && capture_version_after "opencode"; then
+            run_cmd "OpenCode" update_opencode_command "$opencode_bin" "$target_home"
+            if [[ "$DRY_RUN" != true && "$FAIL_COUNT" -eq "$native_failures_before" ]] && capture_version_after "opencode"; then
                 update_say "       ${DIM}%s → %s${NC}\n" "${VERSION_BEFORE[opencode]}" "${VERSION_AFTER[opencode]}"
             fi
-        fi
-    elif [[ "$FORCE_MODE" == "true" ]]; then
-        capture_version_before "opencode"
-        if update_require_security; then
-            run_cmd "OpenCode (install)" update_run_verified_installer opencode
-            if capture_version_after "opencode"; then
-                update_say "       ${DIM}%s → %s${NC}\n" "${VERSION_BEFORE[opencode]}" "${VERSION_AFTER[opencode]}"
-            fi
-        else
-            log_item "fail" "OpenCode" "not installed and install unavailable (missing security.sh/checksums.yaml)"
         fi
     else
         log_item "skip" "OpenCode" "not installed (use --force to install)"
@@ -11205,12 +11457,19 @@ EOF
 update_bun_cloud_package() {
     local bun_bin="$1" package="$2" status=0
     local tool="${package%@latest}"
+    # Give bin discovery and each cold CLI startup its own bounded probe.
+    # Keep an operator's explicit smoke timeout unless overridden for cloud.
+    local deadline="${ACFS_UPDATE_CLOUD_VERIFY_TIMEOUT:-${UPDATE_SMOKE_TIMEOUT:-90s}}"
+    if ! update_valid_deadline "$deadline"; then
+        printf 'Invalid cloud verification deadline. Set ACFS_UPDATE_CLOUD_VERIFY_TIMEOUT to a positive duration such as 90s or 2m.\n' >&2
+        return 1
+    fi
     update_run_bounded_in_target_context "$bun_bin" install -g --trust "$package" || return $?
-    update_reconcile_bun_launcher "$bun_bin" "$tool" || status=$?
+    UPDATE_SMOKE_TIMEOUT="$deadline" update_reconcile_bun_launcher "$bun_bin" "$tool" || status=$?
     if (( status != 0 )); then
         # The registry operation succeeded. A launcher failure is terminal,
         # even if the version probe printed a transient-looking diagnostic.
-        printf 'POST-INSTALL VERIFICATION FAILED for %s (exit %s)\n' "$tool" "$status" >&2
+        printf 'POST-INSTALL VERIFICATION FAILED for %s (exit %s, deadline %s)\n' "$tool" "$status" "$deadline" >&2
     fi
     return "$status"
 }
@@ -13953,6 +14212,8 @@ WHAT EACH CATEGORY UPDATES:
             Non-git/incomplete installs skip this unless --bootstrap-self-update is used;
             that opt-in replaces repository files, so preserve local edits first
   apt:      System packages via apt update && apt upgrade && apt autoremove
+            --force also restores missing base prerequisites and selected zsh
+            and CLI packages on installations with a saved module selection
   shell:    Oh-My-Zsh, Powerlevel10k, zsh plugins (git pull)
             Atuin, Zoxide (reinstall from upstream)
   agents:   Claude Code (verified installer: checksums.yaml-pinned latest channel)

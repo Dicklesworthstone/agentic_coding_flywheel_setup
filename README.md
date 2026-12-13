@@ -942,6 +942,15 @@ All Go version checks run as the installation user with automatic toolchain
 switching disabled. An ACFS Go hold skips the dedicated runtime step; use the
 distribution's package holds for full system upgrades.
 
+Wrangler and Vercel updates allow 90 seconds for each Bun global-bin lookup
+and launcher `--version` check, with a separate bound on the complete
+verification sequence. On a busy host, run
+`ACFS_UPDATE_CLOUD_VERIFY_TIMEOUT=2m acfs update` to increase that budget.
+This setting takes precedence over `UPDATE_SMOKE_TIMEOUT` for these checks.
+If verification times out, the update log shows the verification phase,
+command, and its output. ACFS leaves the previous launcher in place and reports
+the failure without repeating a successful package installation.
+
 ### Optional ASCII Diagram Correction
 
 AADC remains off by default. Select it explicitly to install the reviewed

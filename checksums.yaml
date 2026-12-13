@@ -1,4 +1,4 @@
-# checksums.yaml - Auto-generated 2026-12-11T18:31:25+00:00
+# checksums.yaml - Auto-generated 2026-12-12T21:16:18+00:00
 # Run: ./scripts/lib/security.sh --update-checksums
 
 installers:
@@ -100,7 +100,7 @@ installers:
 
   mcp_agent_mail:
     url: "https://raw.githubusercontent.com/Dicklesworthstone/mcp_agent_mail_rust/refs/heads/main/install.sh"
-    sha256: "3ce2629c2b6357fd8d3e970315f00260718d1bc05fd71d8525fed6a9a5e2d5e5"
+    sha256: "548681946abc7ae78c0959b3f78465e188395c45ffddae72b7db939c5e626e46"
 
   mdwb:
     url: "https://raw.githubusercontent.com/Dicklesworthstone/markdown_web_browser/main/install.sh"
@@ -152,7 +152,7 @@ installers:
 
   rch:
     url: "https://raw.githubusercontent.com/Dicklesworthstone/remote_compilation_helper/main/install.sh"
-    sha256: "0283bfd6246628a5986b13c592bf7cd7e9e1913f5ebd001c01d6706c210fb7f0"
+    sha256: "cef5b0d351b7c867ff914a3840c3082e26dfd9ebdbaf464d8becfb50a32a06ae"
 
   ru:
     url: "https://raw.githubusercontent.com/Dicklesworthstone/repo_updater/main/install.sh"

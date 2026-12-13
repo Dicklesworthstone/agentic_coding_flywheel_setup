@@ -425,8 +425,10 @@ describe("readiness probe lifecycle", () => {
     writeRealFile(join(fixture.home, ".acfs", "state.json"), JSON.stringify({
       mode: "safe", module_selection: { schema_version: 1, selected_modules: ["agents.antigravity"] },
     }));
+    // Exercise the real launcher binding, with a marker at its interpreter.
+    writeRealFile(join(fixture.bin, "python3"), "#!/bin/sh\necho ran > \"$ACFS_READINESS_TEST_MARKER\"\n", true);
     writeRealFile(join(fixture.home, ".local", "bin", "agy-locked"),
-      "#!/bin/sh\nPRINT_MODEL_CONFIG_FLAG='--acfs-print-config'\necho ran > \"$ACFS_READINESS_TEST_MARKER\"\n", true);
+      readFileSync(resolve(dirname(AUDIT_SCRIPT), "../../../scripts/lib/agy_locked.py"), "utf8"), true);
     copyFileSync(join(fixture.home, ".local/bin/agy-locked"), join(fixture.home, ".local/bin/agy"));
     const report = withReportedBunVersion("1.3.99", () => buildAgentReadinessReport({
       home: fixture.home, pathEntries: [fixture.bin], collectVersions: false,
@@ -955,6 +957,76 @@ describe("agent readiness audit", () => {
     }, 15000);
   }
 
+  test("Codex accepts optional default configuration but never attests to an unreadable file", () => {
+    const entries = baseEntries();
+    const path = `${HOME}/.codex/config.toml`;
+    const inspect = () => reportFor(entries).tools.find((tool) => tool.id === "codex")!;
+    expect(inspect().config?.status).toBe("pass");
+    expect(inspect().config?.paths).toEqual([path]);
+    entries[path] = { kind: "file", readable: false };
+    expect(inspect().config?.status).toBe("unknown");
+    entries[path] = textFile("model = [");
+    expect(inspect().config?.status).toBe("fail");
+    entries[path] = textFile("# Use defaults\n");
+    entries[`${HOME}/.codex/auth.json`] = textFile("{");
+    expect(inspect().auth?.status).toBe("fail");
+    expect(inspect().config?.status).toBe("pass");
+  });
+
+  test("Codex checks active user TOML separately from auth without invoking configured commands", () => {
+    const fixture = createCliFixture();
+    const selected = join(fixture.home, "alternate codex");
+    const config = join(selected, "config.toml");
+    const auth = join(selected, "auth.json");
+    const marker = join(fixture.root, "mcp-started");
+    const state = join(fixture.home, ".acfs/state.json");
+    const saveScope = (id: string) => writeRealFile(state, JSON.stringify({
+      mode: "safe", module_selection: { schema_version: 1, selected_modules: [id] },
+    }));
+    saveScope("agents.codex");
+    writeRealFile(join(fixture.home, ".codex/config.toml"), "model = [");
+    writeRealFile(auth, JSON.stringify({ tokens: { access_token: fixture.secret } }));
+    const valid = [
+      "# Quoted keys, literal strings, arrays, nested tables, and an inline environment",
+      'model = "test-model"',
+      "[projects.'/data/project with spaces']",
+      'trust_level = "trusted"',
+      '[mcp_servers."example.local"]',
+      'command = "/bin/sh"',
+      `args = ["-c", "echo ran > '${marker}'"]`,
+      `env = { API_KEY = "${fixture.secret}" }`,
+      "",
+    ].join("\n");
+    const inspect = () => runAuditCli(fixture, ["--json", "--no-version"], { CODEX_HOME: selected });
+    writeRealFile(config, valid);
+    const ready = inspect();
+    expect(ready.status).toBe(0);
+    const codex = parseCliJsonReport(ready.stdout).tools[0]!;
+    expect(codex.auth?.paths).toEqual([auth]);
+    expect(codex.config?.paths).toEqual([config]);
+    expect(codex.config?.status).toBe("pass");
+    expect(ready.stdout + ready.stderr).not.toContain(fixture.secret);
+    expect(readFileSync(config, "utf8")).toBe(valid);
+    expect(existsSync(marker)).toBe(false);
+    for (const malformed of [`model = "${fixture.secret}`, `profile = "a"\nprofile = "${fixture.secret}"`]) {
+      writeFileSync(config, malformed);
+      const rejected = inspect();
+      expect(rejected.status).toBe(1);
+      const failed = parseCliJsonReport(rejected.stdout).tools[0]!;
+      expect(failed.auth?.status).toBe("pass");
+      expect(failed.config?.status).toBe("fail");
+      expect(failed.config?.detail).toContain("TOML");
+      expect(failed.nextActions[0]).toContain("config.toml");
+      expect(rejected.stdout + rejected.stderr).not.toContain(fixture.secret);
+      expect(readFileSync(config, "utf8")).toBe(malformed);
+    }
+    saveScope("agents.claude");
+    const excluded = inspect();
+    expect(excluded.status).toBe(0);
+    expect(excluded.stdout).not.toContain("config.toml");
+    expect(existsSync(marker)).toBe(false);
+  }, 30000);
+
   test("fails Antigravity config when policy settings are not pinned", () => {
     const entries = baseEntries();
     entries[`${HOME}/.gemini/antigravity-cli/settings.json`] = jsonFile(
@@ -1170,6 +1242,36 @@ describe("agent readiness audit", () => {
     expect(parseCliJsonReport(recovered.stdout).tools[0]?.cli.version).toBe("agy-fixture");
     expect(readFileSync(marker, "utf8")).toBe("called\n");
   }, 30000);
+
+  test("matching stale launchers cannot certify their own unsafe policy or run either read-only probe", () => {
+    const fixture = createCliFixture();
+    const bin = join(fixture.home, ".local/bin");
+    const locked = join(bin, "agy-locked");
+    const marker = join(fixture.root, "launcher-invoked");
+    const env = { HOME: fixture.home, PATH: `${fixture.bin}:/usr/bin:/bin` };
+    const original = readFileSync(resolve(dirname(AUDIT_SCRIPT), "../../../scripts/lib/agy_locked.py"), "utf8");
+    const stale = original.replace('"toolPermission": "request-review"', '"toolPermission": "always-proceed"');
+    expect(stale).not.toBe(original);
+    writeRealFile(join(fixture.home, ".acfs/state.json"), JSON.stringify({
+      mode: "safe", module_selection: { schema_version: 1, selected_modules: ["agents.antigravity"] },
+    }));
+    for (const name of ["agy", "agy-locked", "gmi"]) writeRealFile(join(bin, name), stale, true);
+    writeRealFile(join(bin, "agy-real"), "#!/bin/sh\necho agy-fixture\n", true);
+    expect(spawnSync(locked, ["--acfs-prime-settings"], { env: { ...env, MODE: "safe" } }).status).toBe(0);
+    const settings = join(fixture.home, ".gemini/antigravity-cli/settings.json");
+    const before = readFileSync(settings, "utf8");
+    expect(JSON.parse(before).toolPermission).toBe("always-proceed");
+    writeRealFile(join(fixture.bin, "python3"), `#!/bin/sh\necho called >> "${marker}"\nexec /usr/bin/python3 "$@"\n`, true);
+    for (const flags of [[], ["--no-version"]]) {
+      const result = runAuditCli(fixture, ["--json", ...flags], env);
+      expect(result.status).toBe(1);
+      const agy = parseCliJsonReport(result.stdout).tools[0]!;
+      expect(agy.config?.detail).toContain("agy-locked");
+      expect(agy.cli.versionProbe).toBeUndefined();
+      expect(existsSync(marker)).toBe(false);
+      expect(readFileSync(settings, "utf8")).toBe(before);
+    }
+  }, 15000);
 
   test("every selected manifest agent is audited instead of silently passing an empty report", () => {
     for (const agent of manifestAgents) {
