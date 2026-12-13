@@ -282,6 +282,43 @@ class LaunchTests(unittest.TestCase):
                 self.assertEqual(case.calls(), [])
                 self.assertFalse(case.receipt.exists())
 
+    def test_ambiguous_and_unsupported_checkpoints_block_preview_and_existing_panes(self):
+        # A pane in an existing tmux session may start after the reviewed
+        # checkpoint changes. It must enforce the same rules as a fresh review.
+        original = self.state.read_text()
+        code, preview = self.invoke()
+        self.assertEqual(code, 0, preview)
+        binding = preview["request"]["launch_policy"]["policy"]["bindings"]["codex"]
+        calls = self.calls()
+        config = self.config.read_bytes()
+        missing_mode = json.loads(original)
+        missing_mode.pop("mode")
+        cases = {
+            "future schema": '{"schema_version":99,' + original[1:],
+            "boolean schema": '{"schema_version":true,' + original[1:],
+            "missing mode": json.dumps(missing_mode),
+            "duplicate mode": original[:-1] + ',"mode":"vibe"}',
+            "duplicate identity": '{"target_user":"other",' + original[1:],
+            "duplicate selection": '{"module_selection":{},' + original[1:],
+            "nested duplicate": original.replace('"selected_modules":',
+                '"selected_modules":["stack.ntm"],"selected_modules":'),
+        }
+        for name, raw in cases.items():
+            with self.subTest(case=name):
+                self.state.write_text(raw)
+                code, report = self.invoke()
+                self.assertEqual(code, 2, report)
+                self.assertEqual(self.calls(), calls)
+                self.assertFalse(self.receipt.exists())
+                self.assertEqual(self.config.read_bytes(), config)
+                process = subprocess.run([binding["python"], "-I", binding["helper"], "launch",
+                    "--binding", json.dumps(binding), "--", "--version"], env=self.env,
+                    cwd=self.repo, text=True, capture_output=True, timeout=10)
+                self.assertNotEqual(process.returncode, 0, process.stdout)
+                self.assertEqual(process.stdout, "")
+                self.assertIn("checkpoint", process.stderr)
+                self.assertEqual(self.state.read_text(), raw)
+
     def test_no_antigravity_request_needs_no_antigravity_runtime(self):
         for path in (self.lib / "agy_model_guard.sh", self.lib / "agy_locked.py",
                      self.bin / "agy-locked", self.bin / "agy-real"):
