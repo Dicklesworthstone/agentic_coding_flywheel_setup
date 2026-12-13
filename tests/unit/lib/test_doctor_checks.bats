@@ -2022,6 +2022,40 @@ EOF
         [.[] | select(.id == "network.tailscale")] | .[-1].status == "skip" and .[-1].fix == null' >/dev/null
 }
 
+@test "doctor selection: excluding SSH prevents server probes, repair dispatch and keepalive changes" {
+    doctor_selection_fixture '{"mode":"safe","module_selection":{"schema_version":1,"selected_modules":["base.system","lang.bun"]}}'
+    _acfs_doctor_system_binary_path() {
+        case "$1" in
+            sshd|systemctl) printf '%s\n' "$1" >> "$DOCTOR_TEST_PROBES"; return 1 ;;
+            *) [[ -x "/usr/bin/$1" ]] && printf '/usr/bin/%s\n' "$1" ;;
+        esac
+    }
+    FIX_MODE=true
+    DOCTOR_FIX_YES=true
+    dispatch_fix() { printf 'unexpected repair: %s\n' "$1" >> "$DOCTOR_TEST_PROBES"; }
+    check_cloud
+    [ ! -e "$DOCTOR_TEST_PROBES" ]
+    DOCTOR_FIX_SCOPED=true
+    check_cloud
+    [ ! -e "$DOCTOR_TEST_PROBES" ]
+    [ "${#DOCTOR_FIX_PENDING_IDS[@]}" -eq 0 ]
+    doctor_selection_json | jq -e '
+        [.[] | select(.id | startswith("network.ssh_"))] |
+        map(.id) == ["network.ssh_server","network.ssh_keepalive","network.ssh_server","network.ssh_keepalive"] and
+        all(.status == "skip" and .fix == null and (.details | contains("network.ssh_keepalive")))' >/dev/null
+
+    # Selected and legacy hosts must still diagnose the SSH service.
+    FIX_MODE=false
+    ACFS_STATE_SELECTED_MODULES=(network.ssh_keepalive)
+    check_cloud
+    ACFS_STATE_SELECTION_MODE=legacy
+    check_cloud
+    [ "$(grep -cx sshd "$DOCTOR_TEST_PROBES")" = 2 ]
+    doctor_selection_json | jq -e '
+        [.[] | select(.id == "network.ssh_server")][-2:] |
+        length == 2 and all(.status != "skip")' >/dev/null
+}
+
 @test "doctor selection: default-selected missing stack tools keep their warning policy" {
     doctor_selection_fixture '{"module_selection":{"schema_version":1,"selected_modules":["stack.dcg","stack.mcp_agent_mail","stack.ru","stack.beads_rust","stack.meta_skill","stack.rch"]}}'
     FIX_MODE=true
@@ -2321,6 +2355,61 @@ EOF
     [ ! -e "$DOCTOR_TEST_DOWNLOADS" ]
     [ "$PASS_COUNT:$FAIL_COUNT" = 2:1 ]
     doctor_selection_json | jq -e '.[-1].id == "lang.rust.2" and .[-1].status == "pass"' >/dev/null
+}
+
+@test "doctor selection: a working psql and service cannot stand in for the requested PostgreSQL 18 server and client" {
+    doctor_selection_fixture '{"mode":"safe","module_selection":{"schema_version":1,"selected_modules":["db.postgres18"],"requested_modules":["db.postgres18"]}}'
+    doctor_keep_generated_checks db.postgres18.1 db.postgres18.2
+    ACFS_DISTRO_FAMILY=ubuntu
+    FIX_MODE=true
+    DOCTOR_FIX_SCOPED=true
+    doctor_selection_binary psql
+    check_optional_command cloud.postgres PostgreSQL psql
+
+    # Exercise the generated package and version probe without touching host
+    # packages, sudo or systemd. Keep its check ID, description and severity.
+    local entry="${MANIFEST_CHECKS[0]}"
+    [[ "$entry" == *$'\troot' && "$entry" == *dpkg-query* ]]
+    entry="${entry//\/usr\/lib\/postgresql\/18\/bin/$DOCTOR_TEST_BIN}"
+    entry="${entry//dpkg-query/$DOCTOR_TEST_BIN\/dpkg-query}"
+    MANIFEST_CHECKS[0]="${entry%$'\troot'}"$'\tcurrent'
+    MANIFEST_CHECKS[1]=$'db.postgres18.2\tPostgreSQL service\ttrue\toptional\tcurrent'
+    cat > "$DOCTOR_TEST_BIN/dpkg-query" <<'EOF'
+#!/bin/bash
+printf '%s\n' "${*: -1}" >> "$DOCTOR_TEST_PROBES"
+[[ "${*: -1}" != "${DOCTOR_MISSING_PACKAGE:-}" ]] || exit 1
+printf 'installed\n'
+EOF
+    printf '#!/bin/bash\nprintf "postgres (PostgreSQL) %%s.1\\n" "$DOCTOR_SERVER_MAJOR"\n' > "$DOCTOR_TEST_BIN/postgres"
+    printf '#!/bin/bash\nprintf "psql (PostgreSQL) 18.1\\n"\n' > "$DOCTOR_TEST_BIN/psql"
+    chmod +x "$DOCTOR_TEST_BIN/dpkg-query" "$DOCTOR_TEST_BIN/postgres"
+
+    export DOCTOR_SERVER_MAJOR=17
+    check_manifest_supplemental
+    [ "$FAIL_COUNT:$WARN_COUNT:$PASS_COUNT" = 1:0:2 ] || fail "$(doctor_selection_json)"
+    [ "${DOCTOR_FIX_PENDING_IDS[*]}" = db.postgres18.1 ]
+    doctor_selection_json | jq -e '
+        .[0].id == "cloud.postgres" and .[0].status == "pass" and
+        .[1].id == "db.postgres18.1" and .[1].status == "fail" and
+        (.[1].fix | contains("--only db.postgres18")) and (.[1].fix | contains("--mode safe")) and
+        .[2].id == "db.postgres18.2" and .[2].status == "pass"' >/dev/null
+
+    export DOCTOR_SERVER_MAJOR=18 DOCTOR_MISSING_PACKAGE=postgresql-client-18
+    check_manifest_supplemental
+    [ "$FAIL_COUNT:$PASS_COUNT" = 2:3 ] || fail "$(doctor_selection_json)"
+    unset DOCTOR_MISSING_PACKAGE
+    check_manifest_supplemental
+    [ "$FAIL_COUNT:$PASS_COUNT" = 2:5 ] || fail "$(doctor_selection_json)"
+    [ "$(grep -cx postgresql-18 "$DOCTOR_TEST_PROBES")" = 3 ]
+
+    ACFS_STATE_SELECTED_MODULES=(lang.bun)
+    ACFS_STATE_REQUESTED_MODULES=()
+    check_manifest_supplemental
+    [ "$SKIP_COUNT" = 2 ]
+    ACFS_STATE_SELECTION_MODE=legacy
+    check_manifest_supplemental
+    [ "$(grep -cx postgresql-18 "$DOCTOR_TEST_PROBES")" = 3 ]
+    [ "$FAIL_COUNT:$PASS_COUNT" = 2:6 ]
 }
 
 @test "doctor selection: workspace policy template is verified independently of the project directory" {

@@ -2451,6 +2451,7 @@ doctor_check_module_id() {
             module="agents.${id##*.}" ;;
         credential.source.vercel|credential.source.supabase|credential.source.wrangler)
             module="cloud.${id##*.}" ;;
+        network.ssh_server|network.ssh_keepalive) module=network.ssh_keepalive ;;
         cloud.vault|deep.cloud.vault_*) module=tools.vault ;;
         cloud.postgres|deep.db.postgres_*) module=db.postgres18 ;;
         deep.cloud.wrangler_auth) module=cloud.wrangler ;;
@@ -4337,6 +4338,15 @@ check_cloud() {
 
     check_tailscale
 
+    # The SSH fixers can install and start a network service or rewrite its
+    # configuration. A subset install without SSH must never reach either
+    # probe or offer either repair, including with --fix --yes.
+    if doctor_skip_unselected_check "network.ssh_server" "SSH server"; then
+        doctor_skip_unselected_check "network.ssh_keepalive" "SSH keepalive"
+        blank_line
+        return 0
+    fi
+
     # SSH server installed and running (fixes #161)
     # Fresh installs (WSL, VM, containers) may not have openssh-server
     local sshd_bin=""
@@ -5167,9 +5177,14 @@ _is_bespoke_covered() {
     # never matched, causing duplicate/false-negative warnings (#241).
 
     case "$id" in
-        # check_cloud covers the CLI presence check, but we still want the
-        # manifest-derived PostgreSQL service health check (db.postgres18.2).
-        db.postgres18.1) return 0 ;;
+        # A generic psql launcher and postgresql.service can both work on an
+        # older cluster. Scoped Ubuntu installs also need the manifest's exact
+        # server and client package checks. Legacy installs and Arch's pacman
+        # path do not promise those versioned Debian packages.
+        db.postgres18.1)
+            [[ "${ACFS_STATE_SELECTION_MODE:-legacy}" == scoped && "$(_acfs_doctor_distro_family)" == ubuntu ]] || return 0
+            return 1
+            ;;
         # check_identity
         users.ubuntu|users.ubuntu.*) return 0 ;;
         # check_workspace covers /data/projects, not the target's managed
@@ -5449,6 +5464,9 @@ check_manifest_supplemental() {
         # For shell builtins / operators we fall back to the ID's last segment.
         local tool_name
         tool_name="${cmd%% *}"
+        if [[ "$id" == db.postgres18.1 ]]; then
+            tool_name="PostgreSQL 18 server and client packages"
+        fi
         case "$tool_name" in
             ""|\#*|test|"["|grep|export|command|bash|sh|cd|systemctl|"[["*)
                 tool_name="${id%.[0-9]*}"    # strip trailing .N
