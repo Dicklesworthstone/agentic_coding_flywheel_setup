@@ -425,8 +425,10 @@ describe("readiness probe lifecycle", () => {
     writeRealFile(join(fixture.home, ".acfs", "state.json"), JSON.stringify({
       mode: "safe", module_selection: { schema_version: 1, selected_modules: ["agents.antigravity"] },
     }));
+    // Exercise the real launcher binding, with a marker at its interpreter.
+    writeRealFile(join(fixture.bin, "python3"), "#!/bin/sh\necho ran > \"$ACFS_READINESS_TEST_MARKER\"\n", true);
     writeRealFile(join(fixture.home, ".local", "bin", "agy-locked"),
-      "#!/bin/sh\nPRINT_MODEL_CONFIG_FLAG='--acfs-print-config'\necho ran > \"$ACFS_READINESS_TEST_MARKER\"\n", true);
+      readFileSync(resolve(dirname(AUDIT_SCRIPT), "../../../scripts/lib/agy_locked.py"), "utf8"), true);
     copyFileSync(join(fixture.home, ".local/bin/agy-locked"), join(fixture.home, ".local/bin/agy"));
     const report = withReportedBunVersion("1.3.99", () => buildAgentReadinessReport({
       home: fixture.home, pathEntries: [fixture.bin], collectVersions: false,
@@ -1170,6 +1172,36 @@ describe("agent readiness audit", () => {
     expect(parseCliJsonReport(recovered.stdout).tools[0]?.cli.version).toBe("agy-fixture");
     expect(readFileSync(marker, "utf8")).toBe("called\n");
   }, 30000);
+
+  test("matching stale launchers cannot certify their own unsafe policy or run either read-only probe", () => {
+    const fixture = createCliFixture();
+    const bin = join(fixture.home, ".local/bin");
+    const locked = join(bin, "agy-locked");
+    const marker = join(fixture.root, "launcher-invoked");
+    const env = { HOME: fixture.home, PATH: `${fixture.bin}:/usr/bin:/bin` };
+    const original = readFileSync(resolve(dirname(AUDIT_SCRIPT), "../../../scripts/lib/agy_locked.py"), "utf8");
+    const stale = original.replace('"toolPermission": "request-review"', '"toolPermission": "always-proceed"');
+    expect(stale).not.toBe(original);
+    writeRealFile(join(fixture.home, ".acfs/state.json"), JSON.stringify({
+      mode: "safe", module_selection: { schema_version: 1, selected_modules: ["agents.antigravity"] },
+    }));
+    for (const name of ["agy", "agy-locked", "gmi"]) writeRealFile(join(bin, name), stale, true);
+    writeRealFile(join(bin, "agy-real"), "#!/bin/sh\necho agy-fixture\n", true);
+    expect(spawnSync(locked, ["--acfs-prime-settings"], { env: { ...env, MODE: "safe" } }).status).toBe(0);
+    const settings = join(fixture.home, ".gemini/antigravity-cli/settings.json");
+    const before = readFileSync(settings, "utf8");
+    expect(JSON.parse(before).toolPermission).toBe("always-proceed");
+    writeRealFile(join(fixture.bin, "python3"), `#!/bin/sh\necho called >> "${marker}"\nexec /usr/bin/python3 "$@"\n`, true);
+    for (const flags of [[], ["--no-version"]]) {
+      const result = runAuditCli(fixture, ["--json", ...flags], env);
+      expect(result.status).toBe(1);
+      const agy = parseCliJsonReport(result.stdout).tools[0]!;
+      expect(agy.config?.detail).toContain("agy-locked");
+      expect(agy.cli.versionProbe).toBeUndefined();
+      expect(existsSync(marker)).toBe(false);
+      expect(readFileSync(settings, "utf8")).toBe(before);
+    }
+  }, 15000);
 
   test("every selected manifest agent is audited instead of silently passing an empty report", () => {
     for (const agent of manifestAgents) {

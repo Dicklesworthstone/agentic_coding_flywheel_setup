@@ -1129,20 +1129,20 @@ function launcherHeader(path: string, fs: AgentReadinessFileSystem): string {
   }
 }
 
-// On checkpointed installs the installer deploys one launcher under these
-// names. Checking settings through agy-locked only certifies the command
-// a user will actually launch if its policy implementation matches.
+// The installer ships the writer with this audit and copies it under three
+// names. Comparing the launchers only to one another lets equally stale
+// copies certify their own unsafe settings or mutate them during a probe.
 function antigravityBindingError(cli: CliCheckResult, fs: AgentReadinessFileSystem): string | undefined {
   const locked = cli.aliases["agy-locked"];
-  const expected = locked && fs.readFile(locked);
-  if (!expected || expected.kind !== "ok" || !expected.content?.startsWith("#!") || expected.content.includes("\uFFFD")) {
+  const expected = fs.readFile(join(DEFAULT_ROOT, "scripts/lib/agy_locked.py"));
+  if (!locked || expected.kind !== "ok" || !expected.content?.startsWith("#!") || expected.content.includes("\uFFFD")) {
     return "Cannot verify the installed agy-locked launcher; run acfs update --agents-only";
   }
-  for (const [name, path] of [["agy", cli.path], ["gmi", cli.aliases.gmi]] as const) {
+  for (const [name, path] of [["agy-locked", locked], ["agy", cli.path], ["gmi", cli.aliases.gmi]] as const) {
     if (!path) continue;
     const actual = fs.readFile(path);
     if (actual.kind !== "ok" || actual.content !== expected.content) {
-      return `The ${name} command does not match the inspected agy-locked launcher; run acfs update --agents-only`;
+      return `The ${name} command does not match the ACFS runtime's agy-locked launcher; run acfs update --agents-only`;
     }
   }
   return undefined;
@@ -1164,7 +1164,7 @@ function evaluateProvider(
       detail: `${found.detail}; ${binding?.detail ?? "Grok command ownership could not be verified"}`,
     };
   }
-  const bindingError = definition.id === "agy" && policy.checkpoint && found.path
+  const bindingError = definition.id === "agy" && policy.checkpoint && (found.path || found.aliases["agy-locked"])
     ? antigravityBindingError(found, fs) : undefined;
   if (bindingError) found = { ...found, status: "fail", detail: bindingError };
   let cli = found;
