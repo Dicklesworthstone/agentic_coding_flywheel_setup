@@ -3687,7 +3687,11 @@ case "$*" in
         [[ $# == 2 && "$1" == "$global_bin/$name" && "$2" == --version ]] || exit 64
         [[ -f "$1" ]] || exit 127
         [[ ! -f "$fixture/failed-package" ]] || { printf 'broken package fixture\n' >&2; exit 42; }
-        [[ ! -f "$fixture/hung-package" ]] || /bin/sleep 5
+        if [[ -f "$fixture/hung-package" ]]; then
+            printf 'starting cold CLI\n' >&2
+            /bin/sleep 5
+        fi
+        [[ ! -f "$fixture/cold-package" ]] || /bin/sleep 0.5
         printf '%s-cli 1.2.3-fixture\n' "$name"
         ;;
 esac
@@ -3916,6 +3920,51 @@ esac
                 self.assertEqual(launcher.read_bytes(), original)
                 self.assertEqual(list(launcher.parent.glob(".acfs-wrangler.*")), [])
                 self.assertFalse((self.home / ".local/bin/vercel").exists())
+                log = (self.base / "update.log").read_text()
+                self.assertIn("pm bin -g", log)
+                if mode != "missing":
+                    self.assertIn("wrangler --version", log)
+                    self.assertIn(".acfs-wrangler.", log)
+                    self.assertIn("starting cold CLI" if mode == "hung" else "broken package fixture", log)
+                self.assertEqual(log.count("POST-INSTALL VERIFICATION FAILED for wrangler"), 1)
+
+    def test_cloud_deadline_allows_cold_start_without_relaxing_other_probes(self):
+        self.write_codex_package_fixture(package_mode="cold")
+        self.write_selection(["lang.bun", "cloud.wrangler", "cloud.vercel"])
+        output = self.run_update(command=r'''
+UPDATE_CLOUD=true FORCE_MODE=true UPDATE_SMOKE_TIMEOUT=0.15
+ACFS_UPDATE_CLOUD_VERIFY_TIMEOUT=3s
+update_cloud
+printf 'SMOKE=%s\n' "$UPDATE_SMOKE_TIMEOUT"
+''')
+        self.assertIn("COUNTS=2,3,0", output)
+        self.assertIn("SMOKE=0.15", output)
+        for tool in ("wrangler", "vercel"):
+            self.assertTrue((self.home / ".local/bin" / tool).is_file())
+
+    def test_cloud_bin_query_timeout_names_the_stalled_step_and_never_reinstalls(self):
+        self.write_codex_package_fixture()
+        self.write_selection(["lang.bun", "cloud.wrangler"])
+        self.write_input(self.base / "hung-bin-query", "fixture\n")
+        output = self.run_update(command=(
+            "UPDATE_CLOUD=true; FORCE_MODE=true; ACFS_UPDATE_CLOUD_VERIFY_TIMEOUT=0.4s; update_cloud"))
+        self.assertIn("COUNTS=0,4,1", output)
+        log = (self.base / "update.log").read_text()
+        self.assertIn("bun pm bin -g", log)
+        self.assertNotIn("wrangler --version", log)
+        self.assertIn("exit 124", log)
+        self.assertIn("0.4s", log)
+        self.assertEqual((self.base / "package-events.tsv").read_text().count("install -g"), 1)
+
+    def test_cloud_invalid_deadlines_never_start_installation(self):
+        self.write_codex_package_fixture()
+        self.write_selection(["lang.bun", "cloud.vercel"])
+        for invalid in ("0", "0.00s", "-1", "forever", "--help"):
+            with self.subTest(deadline=invalid):
+                output = self.run_update(command=(
+                    f"UPDATE_CLOUD=true; FORCE_MODE=true; ACFS_UPDATE_CLOUD_VERIFY_TIMEOUT={invalid}; update_cloud"))
+                self.assertIn("COUNTS=0,4,1", output)
+                self.assertFalse((self.base / "package-events.tsv").exists())
 
     def test_cloud_force_keeps_working_package_when_bin_directories_coincide(self):
         self.write_codex_package_fixture()

@@ -7650,6 +7650,14 @@ update_verify_tool_or_rollback() {
 # against checksums.yaml, and execute it in the target context.
 # ============================================================
 
+# GNU timeout treats zero as no deadline. Bound decimal precision so a
+# nonzero value cannot underflow to zero or overflow during conversion.
+update_valid_deadline() {
+    local duration="${1:-}"
+    [[ ${#duration} -le 64 && "$duration" =~ ^([0-9]+([.][0-9]*)?|[.][0-9]+)([smhd])?$ ]] &&
+        [[ "${BASH_REMATCH[1]:-}" == *[1-9]* ]]
+}
+
 # Build the interpreter prefix once, before acquiring an installer. Both the
 # shared wrapper and Agent Mail's service-aware path must enforce the same
 # deadline inside the target account; a timeout around a shell function cannot
@@ -7660,11 +7668,7 @@ update_verified_installer_runner() {
     local installer_timeout="${UPDATE_CMD_TIMEOUT:-1800}"
     local installer_timeout_bin="" installer_bash_bin=""
 
-    # GNU timeout treats zero as no deadline. Bound decimal precision so a
-    # nonzero value cannot underflow to zero or overflow during conversion.
-    if [[ ${#installer_timeout} -gt 64 ]] \
-        || [[ ! "$installer_timeout" =~ ^([0-9]+([.][0-9]*)?|[.][0-9]+)([smhd])?$ ]] \
-        || [[ "${BASH_REMATCH[1]:-}" != *[1-9]* ]]; then
+    if ! update_valid_deadline "$installer_timeout"; then
         printf 'Verified installer deadline must be a positive duration (for example 30, 0.5s, or 2m); UPDATE_CMD_TIMEOUT is invalid.\n' >&2
         return 1
     fi
@@ -10523,9 +10527,19 @@ trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
+# Send the command to the existing combined log capture *before* execution.
+# Even a silent timeout leaves the last attempted step. Never mix diagnostics
+# into the stdout used to resolve the global bin directory.
+probe() {
+    printf 'Checking %s:' "$tool" >&2
+    printf ' %q' "$@" >&2
+    printf '\n' >&2
+    "$@"
+}
+
 # Keep a healthy custom launcher on ordinary updates. --force explicitly
 # rebuilds the managed binding, including one whose version probe hangs.
-if [[ "$tool" == codex && "$force" != true && -x "$launcher" ]] && "$launcher" --version; then
+if [[ "$tool" == codex && "$force" != true && -x "$launcher" ]] && probe "$launcher" --version; then
     exit 0
 fi
 if [[ -e "$launcher" && ! -f "$launcher" && ! -L "$launcher" ]]; then
@@ -10535,7 +10549,7 @@ fi
 # Ask Bun in the same account, home and environment used for installation.
 # Its global config and BUN_INSTALL_BIN can independently select this directory;
 # reconstructing it from BUN_INSTALL would bind a stale or missing package.
-global_bin="$("$bun_bin" pm bin -g)" || {
+global_bin="$(probe "$bun_bin" pm bin -g)" || {
     status=$?
     printf 'Unable to resolve the Bun global bin directory (exit %s).\n' "$status" >&2
     exit "$status"
@@ -10554,7 +10568,7 @@ fi
 # Prefer a cloud CLI's own interpreter when its installed entry works.
 # Its bin directory may be off PATH, in which case bind that exact entry.
 use_native=false
-if [[ "$tool" != codex && -x "$package" ]] && "$package" --version; then
+if [[ "$tool" != codex && -x "$package" ]] && probe "$package" --version; then
     active="$(type -P "$tool" || true)"
     [[ -z "$active" || ! "$active" -ef "$package" ]] || exit 0
     use_native=true
@@ -10571,8 +10585,8 @@ else
     printf '#!/bin/bash\nexec %q %q "$@"\n' "$bun_bin" "$package" > "$staged"
 fi
 "$chmod_bin" 0755 "$staged"
-"$staged" --version
-if [[ "$tool" != codex && "$force" != true && -x "$launcher" ]] && "$launcher" --version; then
+probe "$staged" --version
+if [[ "$tool" != codex && "$force" != true && -x "$launcher" ]] && probe "$launcher" --version; then
     exit 0
 fi
 "$mv_bin" -fT -- "$staged" "$launcher"
@@ -11205,12 +11219,19 @@ EOF
 update_bun_cloud_package() {
     local bun_bin="$1" package="$2" status=0
     local tool="${package%@latest}"
+    # Bin discovery and several cold CLI startups share a single deadline.
+    # Keep an operator's explicit smoke timeout unless overridden for cloud.
+    local deadline="${ACFS_UPDATE_CLOUD_VERIFY_TIMEOUT:-${UPDATE_SMOKE_TIMEOUT:-90s}}"
+    if ! update_valid_deadline "$deadline"; then
+        printf 'Invalid cloud verification deadline. Set ACFS_UPDATE_CLOUD_VERIFY_TIMEOUT to a positive duration such as 90s or 2m.\n' >&2
+        return 1
+    fi
     update_run_bounded_in_target_context "$bun_bin" install -g --trust "$package" || return $?
-    update_reconcile_bun_launcher "$bun_bin" "$tool" || status=$?
+    UPDATE_SMOKE_TIMEOUT="$deadline" update_reconcile_bun_launcher "$bun_bin" "$tool" || status=$?
     if (( status != 0 )); then
         # The registry operation succeeded. A launcher failure is terminal,
         # even if the version probe printed a transient-looking diagnostic.
-        printf 'POST-INSTALL VERIFICATION FAILED for %s (exit %s)\n' "$tool" "$status" >&2
+        printf 'POST-INSTALL VERIFICATION FAILED for %s (exit %s, deadline %s)\n' "$tool" "$status" "$deadline" >&2
     fi
     return "$status"
 }
