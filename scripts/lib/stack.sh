@@ -1113,12 +1113,16 @@ _stack_run_fsfs_installer() {
             return 1
         fi
 
+        # Selecting the lite archive does not set the installer's model profile.
+        # Keep semantic model provisioning disabled for this model-free binary.
         fsfs_args+=(
+            --lite
             --version "$fsfs_version"
             --artifact-url "$fsfs_artifact_url"
             --checksum "$fsfs_checksum"
         )
         log_detail "Using FrankenSearch Linux lite artifact: $fsfs_artifact_url"
+        log_detail "FrankenSearch keyword-only search (--lite); semantic model downloads and loader checks are skipped"
     fi
 
     _stack_run_verified_installer fsfs "${fsfs_args[@]}"

@@ -45,7 +45,7 @@ declare -gA ACFS_INTERNAL_CHECKSUMS=(
   [scripts/lib/tailscale.sh]="115fa44aa319adce8015dab4d5f63aa5652d9f5449094efe434bfa8a146881ad"
   [scripts/lib/webhook.sh]="87abad450b84794dcad05a0f0b669686b548d2d78da0c8def3c36787918af114"
   [scripts/lib/notify.sh]="23f24c90025aec528cc2fde50dad196b1ea716152b7754fe26d419c29fefc7fd"
-  [scripts/lib/stack.sh]="3b62198999841829f3403cfaece77f0e6dce81aa96e9d15568c1e74e1b0dca30"
+  [scripts/lib/stack.sh]="ec41e6ffc8fd1964b75ee1b7af476eee088223ac01c197dcdfbe64e540f65933"
   [scripts/lib/export-config.sh]="c30c0a24a0ddbf189c78a13b76d0bc246ff3417f93358842413468728e2f787d"
   [scripts/acfs-global]="6cdc715fc4ede86b787ce01206f1fa7057e5bc4c6d9be8980049282c01c66a00"
   [scripts/acfs-update]="fdbbb31d8c46cd6bcfe02ae49f8acb3d2c80fddcc062c3f7d390507499062686"
@@ -130,7 +130,7 @@ declare -gA ACFS_INTERNAL_CHECKSUMS=(
   [scripts/generated/install_db.sh]="3e12972d324f7a7f828d87a327993a36a88e2b3d38cba3377406aa8e14243ad6"
   [scripts/generated/install_cloud.sh]="305ca13d42ddb5ffa4d9a21b11060c3ecb0ae54e8d06aef62c405242670d3149"
   [scripts/generated/install_agents.sh]="8906b7e1960a2e41694319bcf626a4aadfef779f4af91aa0b14586341a262681"
-  [scripts/generated/install_stack.sh]="ddeb23e783bcf1cc228177c14a977610231e1cbd1d435cc532c619a249f7838d"
+  [scripts/generated/install_stack.sh]="3a6dff6871cae40d7f17c3668f07e42b1242a13c79c88ebaafade22713f3e0f0"
   [scripts/generated/install_acfs.sh]="a60e4443aaecba64c6f50936fcc24ef48daa2378dc99dd64ea466226ee77ae4e"
 )
 

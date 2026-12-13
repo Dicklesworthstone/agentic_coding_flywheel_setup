@@ -13324,6 +13324,116 @@ EOF_DCG_CONFIG_TRUSTED_HELPERS
     [[ ! -e "$curl_marker" ]]
 }
 
+@test "stack fsfs Linux lite artifacts skip semantic model provisioning" {
+    # shellcheck disable=SC1090
+    source "$PROJECT_ROOT/scripts/lib/stack.sh"
+    export ACFS_FSFS_VERSION=v1.13.0
+    local test_fsfs_arch target
+    local test_fsfs_checksum="0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    uname() {
+        case "$1" in
+            -s) printf '%s\n' Linux ;;
+            -m) printf '%s\n' "$test_fsfs_arch" ;;
+            *) return 1 ;;
+        esac
+    }
+    _stack_system_curl() { printf '%s  fsfs.tar.xz\n' "$test_fsfs_checksum"; }
+    log_detail() { printf '%s\n' "$*"; }
+
+    # Match upstream's profile contract: the artifact URL never enables lite
+    # mode, and attempting to provision models with a lite binary fails.
+    cat > "$HOME/fsfs-installer-fixture.sh" <<'EOF_FSFS_LITE'
+#!/usr/bin/env bash
+set -euo pipefail
+printf 'arg=%s\n' "$@"
+lite=0
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --lite) lite=1; shift ;;
+        --version|--artifact-url|--checksum|--dest) shift 2 ;;
+        *) shift ;;
+    esac
+done
+if [[ "$lite" -eq 0 ]]; then
+    : > "$HOME/model-provisioning-attempt"
+    printf '%s\n' 'lite fsfs cannot load the requested semantic models' >&2
+    exit 17
+fi
+EOF_FSFS_LITE
+    _stack_run_verified_installer() {
+        [[ "$1" == fsfs ]] || return 2
+        shift
+        /bin/bash "$HOME/fsfs-installer-fixture.sh" "$@"
+    }
+
+    for test_fsfs_arch in x86_64 amd64 aarch64 arm64; do
+        case "$test_fsfs_arch" in
+            x86_64|amd64) target=x86_64-unknown-linux-musl ;;
+            aarch64|arm64) target=aarch64-unknown-linux-musl ;;
+        esac
+        run _stack_run_fsfs_installer --easy-mode --verify --dest "$HOME/custom fsfs bin"
+
+        assert_success
+        assert_output --partial $'arg=--easy-mode\narg=--verify\narg=--dest\n'"arg=$HOME/custom fsfs bin"
+        assert_output --partial $'arg=--lite\narg=--version\narg=v1.13.0'
+        assert_output --partial "arg=https://github.com/Dicklesworthstone/frankensearch/releases/download/v1.13.0/fsfs-lite-1.13.0-${target}.tar.xz"
+        assert_output --partial $'arg=--checksum\n'"arg=$test_fsfs_checksum"
+        assert_output --partial "keyword-only search (--lite)"
+        refute_output --partial "arg=--from-source"
+        [[ ! -e "$HOME/model-provisioning-attempt" ]]
+    done
+}
+
+@test "stack fsfs non-Linux path preserves installer arguments without selecting lite" {
+    # shellcheck disable=SC1090
+    source "$PROJECT_ROOT/scripts/lib/stack.sh"
+    uname() { printf '%s\n' Darwin; }
+    _stack_fsfs_linux_target_triple() { echo UNEXPECTED_TARGET_RESOLUTION; return 1; }
+    _stack_resolve_fsfs_artifact_contract() { echo UNEXPECTED_RELEASE_RESOLUTION; return 1; }
+    _stack_run_verified_installer() { printf 'arg=%s\n' "$@"; }
+
+    run _stack_run_fsfs_installer --easy-mode --verify --dest "$HOME/custom fsfs bin"
+
+    assert_success
+    assert_output $'arg=fsfs\narg=--easy-mode\narg=--verify\narg=--dest\n'"arg=$HOME/custom fsfs bin"
+}
+
+@test "stack fsfs missing or invalid artifact checksum refuses installer execution" {
+    # shellcheck disable=SC1090
+    source "$PROJECT_ROOT/scripts/lib/stack.sh"
+    export ACFS_FSFS_VERSION=v1.13.0
+    local test_fsfs_checksum
+    uname() { case "$1" in -s) echo Linux ;; -m) echo x86_64 ;; esac; }
+    _stack_system_curl() { printf '%s\n' "$test_fsfs_checksum"; }
+    log_warn() { printf '%s\n' "$*"; }
+    log_detail() { :; }
+    _stack_run_verified_installer() { : > "$HOME/unexpected-fsfs-installer"; }
+
+    for test_fsfs_checksum in "" not-a-sha256; do
+        run _stack_run_fsfs_installer --easy-mode
+
+        assert_failure
+        assert_output --partial "Unable to resolve a FrankenSearch lite artifact with a checksum"
+        [[ ! -e "$HOME/unexpected-fsfs-installer" ]]
+    done
+}
+
+@test "stack fsfs unsupported Linux architecture refuses resolution and installer execution" {
+    # shellcheck disable=SC1090
+    source "$PROJECT_ROOT/scripts/lib/stack.sh"
+    uname() { case "$1" in -s) echo Linux ;; -m) echo riscv64 ;; esac; }
+    _stack_system_curl() { : > "$HOME/unexpected-fsfs-network"; }
+    _stack_run_verified_installer() { : > "$HOME/unexpected-fsfs-installer"; }
+    log_warn() { printf '%s\n' "$*"; }
+
+    run _stack_run_fsfs_installer --easy-mode
+
+    assert_failure
+    assert_output --partial "FrankenSearch Linux binary artifact unavailable for this architecture"
+    [[ ! -e "$HOME/unexpected-fsfs-network" ]]
+    [[ ! -e "$HOME/unexpected-fsfs-installer" ]]
+}
+
 @test "stack Agent Mail wait uses system curl helper" {
     local stack_lib="$PROJECT_ROOT/scripts/lib/stack.sh"
     local curl_marker="${BATS_TEST_TMPDIR}/stack-agent-mail-curl-poison.marker"
