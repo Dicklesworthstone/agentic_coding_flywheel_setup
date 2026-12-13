@@ -585,6 +585,10 @@ function xdgDataHome(context: PathContext): string {
     : join(context.home, ".local", "share");
 }
 
+function codexHome(context: PathContext): string {
+  return context.env.CODEX_HOME ? resolve(context.env.CODEX_HOME) : join(context.home, ".codex");
+}
+
 function resolveClaudeConfigDirectory(context: PathContext): string | undefined {
   const selected = context.env.CLAUDE_CONFIG_DIR;
   if (!selected) return undefined;
@@ -704,18 +708,10 @@ function providerDefinitions(): ProviderDefinition[] {
       command: "codex",
       aliases: ["cod"],
       docsUrl: "https://developers.openai.com/codex/cli",
-      authFiles: (context) => {
-        const codexHome = context.env.CODEX_HOME
-          ? resolve(context.env.CODEX_HOME)
-          : join(context.home, ".codex");
-        return [{ label: "Codex auth file", path: join(codexHome, "auth.json"), json: true }];
-      },
-      configFiles: (context) => {
-        const codexHome = context.env.CODEX_HOME
-          ? resolve(context.env.CODEX_HOME)
-          : join(context.home, ".codex");
-        return [{ label: "Codex auth file", path: join(codexHome, "auth.json"), json: true }];
-      },
+      authFiles: (context) => [
+        { label: "Codex auth file", path: join(codexHome(context), "auth.json"), json: true },
+      ],
+      configFiles: () => [], // User settings are TOML, inspected by evaluateCodexConfig.
       envCredentials: ["OPENAI_API_KEY"],
       nextActions: [
         "Run `codex` and complete the first-run sign-in prompt with a ChatGPT account or API key.",
@@ -1080,6 +1076,29 @@ function evaluateAuth(
   };
 }
 
+// Parse the bounded snapshot as data only. A Codex command could also load
+// project configuration or start MCP servers. Never echo TOML diagnostics,
+// which can include the source line and credentials from a server's env.
+function evaluateCodexConfig(context: PathContext, fs: AgentReadinessFileSystem): ComponentResult {
+  const path = join(codexHome(context), "config.toml");
+  const paths = [path];
+  const label = `Codex user configuration at ${redactPath(path, context.home)}`;
+  const file = fs.readFile(path);
+  if (file.kind === "missing") return { status: "pass", detail: `${label} is optional and absent`, paths };
+  if (file.kind !== "ok" || file.content === undefined) {
+    return { status: "unknown", detail: `${label} could not be read safely`, paths };
+  }
+  // The installed CLI runs under Bun. Other embedders may lack its parser.
+  const parser = (globalThis as { Bun?: { TOML?: { parse(source: string): unknown } } }).Bun?.TOML;
+  if (!parser?.parse) return { status: "unknown", detail: "TOML inspection requires Bun", paths };
+  try {
+    parser.parse(file.content);
+  } catch {
+    return { status: "fail", detail: `${label} is malformed TOML (parser message withheld)`, paths };
+  }
+  return { status: "pass", detail: `${label} is parseable TOML`, paths };
+}
+
 function evaluateConfig(
   definition: ProviderDefinition,
   context: PathContext,
@@ -1185,14 +1204,19 @@ function evaluateProvider(
     config = { status: "fail", detail: bindingError, paths: [] };
   } else if (definition.id === "agy") {
     config = evaluateAntigravityConfig(definition, context, fs, cli, runner, policy);
+  } else if (definition.id === "codex") {
+    config = evaluateCodexConfig(context, fs);
   } else {
     config = evaluateConfig(definition, context, fs);
   }
   const status = statusMax([cli.status, auth.status, config.status]);
   const runtimeUpgradeRequired = cli.detail === BUN_PROBE_REQUIREMENT || config.detail === BUN_PROBE_REQUIREMENT;
+  const actions = definition.id === "codex" && config.status === "fail"
+    ? ["Correct the TOML syntax in the active Codex config.toml, then rerun acfs agent-readiness."]
+    : definition.nextActions;
   const nextActions = runtimeUpgradeRequired ? [BUN_PROBE_REQUIREMENT] : cli.status === "fail"
-    ? [`Repair/reinstall ${definition.command} for this host before attempting authentication; rerun the readiness audit.`, ...definition.nextActions]
-    : isStatus(status, "pass") ? [] : definition.nextActions;
+    ? [`Repair/reinstall ${definition.command} for this host before attempting authentication; rerun the readiness audit.`, ...actions]
+    : isStatus(status, "pass") ? [] : actions;
 
   return {
     id: definition.id,

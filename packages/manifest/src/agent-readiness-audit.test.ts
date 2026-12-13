@@ -957,6 +957,76 @@ describe("agent readiness audit", () => {
     }, 15000);
   }
 
+  test("Codex accepts optional default configuration but never attests to an unreadable file", () => {
+    const entries = baseEntries();
+    const path = `${HOME}/.codex/config.toml`;
+    const inspect = () => reportFor(entries).tools.find((tool) => tool.id === "codex")!;
+    expect(inspect().config?.status).toBe("pass");
+    expect(inspect().config?.paths).toEqual([path]);
+    entries[path] = { kind: "file", readable: false };
+    expect(inspect().config?.status).toBe("unknown");
+    entries[path] = textFile("model = [");
+    expect(inspect().config?.status).toBe("fail");
+    entries[path] = textFile("# Use defaults\n");
+    entries[`${HOME}/.codex/auth.json`] = textFile("{");
+    expect(inspect().auth?.status).toBe("fail");
+    expect(inspect().config?.status).toBe("pass");
+  });
+
+  test("Codex checks active user TOML separately from auth without invoking configured commands", () => {
+    const fixture = createCliFixture();
+    const selected = join(fixture.home, "alternate codex");
+    const config = join(selected, "config.toml");
+    const auth = join(selected, "auth.json");
+    const marker = join(fixture.root, "mcp-started");
+    const state = join(fixture.home, ".acfs/state.json");
+    const saveScope = (id: string) => writeRealFile(state, JSON.stringify({
+      mode: "safe", module_selection: { schema_version: 1, selected_modules: [id] },
+    }));
+    saveScope("agents.codex");
+    writeRealFile(join(fixture.home, ".codex/config.toml"), "model = [");
+    writeRealFile(auth, JSON.stringify({ tokens: { access_token: fixture.secret } }));
+    const valid = [
+      "# Quoted keys, literal strings, arrays, nested tables, and an inline environment",
+      'model = "test-model"',
+      "[projects.'/data/project with spaces']",
+      'trust_level = "trusted"',
+      '[mcp_servers."example.local"]',
+      'command = "/bin/sh"',
+      `args = ["-c", "echo ran > '${marker}'"]`,
+      `env = { API_KEY = "${fixture.secret}" }`,
+      "",
+    ].join("\n");
+    const inspect = () => runAuditCli(fixture, ["--json", "--no-version"], { CODEX_HOME: selected });
+    writeRealFile(config, valid);
+    const ready = inspect();
+    expect(ready.status).toBe(0);
+    const codex = parseCliJsonReport(ready.stdout).tools[0]!;
+    expect(codex.auth?.paths).toEqual([auth]);
+    expect(codex.config?.paths).toEqual([config]);
+    expect(codex.config?.status).toBe("pass");
+    expect(ready.stdout + ready.stderr).not.toContain(fixture.secret);
+    expect(readFileSync(config, "utf8")).toBe(valid);
+    expect(existsSync(marker)).toBe(false);
+    for (const malformed of [`model = "${fixture.secret}`, `profile = "a"\nprofile = "${fixture.secret}"`]) {
+      writeFileSync(config, malformed);
+      const rejected = inspect();
+      expect(rejected.status).toBe(1);
+      const failed = parseCliJsonReport(rejected.stdout).tools[0]!;
+      expect(failed.auth?.status).toBe("pass");
+      expect(failed.config?.status).toBe("fail");
+      expect(failed.config?.detail).toContain("TOML");
+      expect(failed.nextActions[0]).toContain("config.toml");
+      expect(rejected.stdout + rejected.stderr).not.toContain(fixture.secret);
+      expect(readFileSync(config, "utf8")).toBe(malformed);
+    }
+    saveScope("agents.claude");
+    const excluded = inspect();
+    expect(excluded.status).toBe(0);
+    expect(excluded.stdout).not.toContain("config.toml");
+    expect(existsSync(marker)).toBe(false);
+  }, 30000);
+
   test("fails Antigravity config when policy settings are not pinned", () => {
     const entries = baseEntries();
     entries[`${HOME}/.gemini/antigravity-cli/settings.json`] = jsonFile(
