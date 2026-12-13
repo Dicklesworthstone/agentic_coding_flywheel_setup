@@ -596,40 +596,42 @@ INSTALL_SHELL_OMZ
         fi
     fi
     if [[ "${DRY_RUN:-false}" = "true" ]]; then
-        log_info "dry-run: install: mkdir -p ~/.acfs/zsh (target_user)"
+        log_info "dry-run: install: mkdir -p \"\$acfs_root/zsh\" (target_user)"
     else
         if ! run_as_target_shell <<'INSTALL_SHELL_OMZ'
 # Install ACFS zshrc
 ACFS_RAW="${ACFS_RAW:-https://raw.githubusercontent.com/Dicklesworthstone/agentic_coding_flywheel_setup/${ACFS_REF:-main}}"
-mkdir -p ~/.acfs/zsh
+acfs_root="${ACFS_HOME:-$HOME/.acfs}"
+mkdir -p "$acfs_root/zsh"
 CURL_ARGS=(-q -fsSL)
 if curl -q --help all 2>/dev/null | grep -q -- '--proto'; then
   CURL_ARGS=(-q --proto '=https' --proto-redir '=https' -fsSL)
 fi
-curl "${CURL_ARGS[@]}" -o ~/.acfs/zsh/acfs.zshrc "${ACFS_RAW}/acfs/zsh/acfs.zshrc"
+curl "${CURL_ARGS[@]}" -o "$acfs_root/zsh/acfs.zshrc" "${ACFS_RAW}/acfs/zsh/acfs.zshrc"
 INSTALL_SHELL_OMZ
         then
-            log_error "shell.omz: install command failed: mkdir -p ~/.acfs/zsh"
+            log_error "shell.omz: install command failed: mkdir -p \"\$acfs_root/zsh\""
             return 1
         fi
     fi
     if [[ "${DRY_RUN:-false}" = "true" ]]; then
-        log_info "dry-run: install: mkdir -p ~/.acfs/completions (target_user)"
+        log_info "dry-run: install: mkdir -p \"\$acfs_root/completions\" (target_user)"
     else
         if ! run_as_target_shell <<'INSTALL_SHELL_OMZ'
 # Install ACFS shell completions (zsh)
 ACFS_RAW="${ACFS_RAW:-https://raw.githubusercontent.com/Dicklesworthstone/agentic_coding_flywheel_setup/${ACFS_REF:-main}}"
-mkdir -p ~/.acfs/completions
+acfs_root="${ACFS_HOME:-$HOME/.acfs}"
+mkdir -p "$acfs_root/completions"
 CURL_ARGS=(-q -fsSL)
 if curl -q --help all 2>/dev/null | grep -q -- '--proto'; then
   CURL_ARGS=(-q --proto '=https' --proto-redir '=https' -fsSL)
 fi
-curl "${CURL_ARGS[@]}" -o ~/.acfs/completions/_acfs "${ACFS_RAW}/scripts/completions/_acfs"
+curl "${CURL_ARGS[@]}" -o "$acfs_root/completions/_acfs" "${ACFS_RAW}/scripts/completions/_acfs"
 # Also install bash completions for users who switch shells
-curl "${CURL_ARGS[@]}" -o ~/.acfs/completions/acfs.bash "${ACFS_RAW}/scripts/completions/acfs.bash"
+curl "${CURL_ARGS[@]}" -o "$acfs_root/completions/acfs.bash" "${ACFS_RAW}/scripts/completions/acfs.bash"
 INSTALL_SHELL_OMZ
         then
-            log_error "shell.omz: install command failed: mkdir -p ~/.acfs/completions"
+            log_error "shell.omz: install command failed: mkdir -p \"\$acfs_root/completions\""
             return 1
         fi
     fi
@@ -651,21 +653,24 @@ INSTALL_SHELL_OMZ
         fi
     fi
     if [[ "${DRY_RUN:-false}" = "true" ]]; then
-        log_info "dry-run: install: if [[ -f ~/.zshrc ]] && ! acfs_zshrc_is_managed_loader ~/.zshrc; then (target_user)"
+        log_info "dry-run: install: source \"\${ACFS_LIB_DIR:-\$acfs_root/scripts/lib}/state.sh\" --selection-only (target_user)"
     else
         if ! run_as_target_shell <<'INSTALL_SHELL_OMZ'
 # Setup loader .zshrc
+acfs_root="${ACFS_HOME:-$HOME/.acfs}"
+source "${ACFS_LIB_DIR:-$acfs_root/scripts/lib}/state.sh" --selection-only
+loader="$(acfs_zsh_loader_source_line "$acfs_root" "$HOME")" || exit 1
 acfs_zshrc_is_managed_loader() {
   local file="${1:-}"
 
   [[ -f "$file" ]] || return 1
-  awk '
+  ACFS_EXPECTED_LOADER="$loader" awk '
     /^[[:space:]]*$/ { next }
     { lines[++line_count]=$0 }
     END {
       if (line_count == 2 &&
           lines[1] ~ /^# ACFS loader/ &&
-          lines[2] == "source \"$HOME/.acfs/zsh/acfs.zshrc\"") {
+          lines[2] == ENVIRON["ACFS_EXPECTED_LOADER"]) {
         exit 0
       }
       exit 1
@@ -676,11 +681,10 @@ acfs_zshrc_is_managed_loader() {
 if [[ -f ~/.zshrc ]] && ! acfs_zshrc_is_managed_loader ~/.zshrc; then
   mv ~/.zshrc ~/.zshrc.bak.$(date +%s)
 fi
-echo '# ACFS loader' > ~/.zshrc
-echo 'source "$HOME/.acfs/zsh/acfs.zshrc"' >> ~/.zshrc
+printf '# ACFS loader\n%s\n' "$loader" > ~/.zshrc
 INSTALL_SHELL_OMZ
         then
-            log_error "shell.omz: install command failed: if [[ -f ~/.zshrc ]] && ! acfs_zshrc_is_managed_loader ~/.zshrc; then"
+            log_error "shell.omz: install command failed: source \"\${ACFS_LIB_DIR:-\$acfs_root/scripts/lib}/state.sh\" --selection-only"
             return 1
         fi
     fi
@@ -772,13 +776,17 @@ INSTALL_SHELL_OMZ
         fi
     fi
     if [[ "${DRY_RUN:-false}" = "true" ]]; then
-        log_info "dry-run: verify: test -f ~/.acfs/zsh/acfs.zshrc (target_user)"
+        log_info "dry-run: verify: test -f \"\${ACFS_HOME:-\$HOME/.acfs}/zsh/acfs.zshrc\" || exit 1 (target_user)"
     else
         if ! acfs_run_verification_heredoc target_user <<'INSTALL_SHELL_OMZ'
-test -f ~/.acfs/zsh/acfs.zshrc
+test -f "${ACFS_HOME:-$HOME/.acfs}/zsh/acfs.zshrc" || exit 1
+if [[ "${ACFS_HOME:-$HOME/.acfs}" != "$HOME/.acfs" ]]; then
+  source "${ACFS_LIB_DIR:-$ACFS_HOME/scripts/lib}/state.sh" --selection-only
+  acfs_zsh_custom_loader_active "$HOME/.zshrc" "$ACFS_HOME" "$HOME"
+fi
 INSTALL_SHELL_OMZ
         then
-            log_error "shell.omz: verify failed: test -f ~/.acfs/zsh/acfs.zshrc"
+            log_error "shell.omz: verify failed: test -f \"\${ACFS_HOME:-\$HOME/.acfs}/zsh/acfs.zshrc\" || exit 1"
             return 1
         fi
     fi

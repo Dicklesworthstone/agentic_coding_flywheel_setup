@@ -3895,7 +3895,8 @@ cleanup_legacy_bv_alias() {
     runtime_home="$(update_runtime_shell_home 2>/dev/null || true)"
     [[ -n "$runtime_home" ]] || return 0
     local zshrc_local="$runtime_home/.zshrc.local"
-    [[ -f "$zshrc_local" ]] || return 0
+    [[ -f "$zshrc_local" && ! -L "$zshrc_local" ]] || return 0
+    _update_zsh_cleanup_applies "$runtime_home" || return 0
 
     update_zshrc_local_has_active_bv_alias() {
         local file="${1:-}"
@@ -3967,11 +3968,8 @@ cleanup_legacy_br_alias() {
     [[ "$UPDATE_STACK" == true ]] || return 0
     update_load_module_selection || return 1
     update_module_is_selected stack.beads_rust || return 0
-    local runtime_home=""
-    runtime_home="$(update_runtime_shell_home 2>/dev/null || true)"
-    [[ -n "$runtime_home" ]] || return 0
-    local deployed="$runtime_home/.acfs/zsh/acfs.zshrc"
-    [[ -f "$deployed" ]] || return 0
+    local deployed="$ACFS_HOME/zsh/acfs.zshrc"
+    [[ -f "$deployed" && ! -L "$deployed" ]] || return 0
 
     if update_is_read_only_mode; then
         if grep -q "^alias br='bun run dev'" "$deployed" 2>/dev/null; then
@@ -3990,6 +3988,14 @@ cleanup_legacy_br_alias() {
     fi
 }
 
+# Older default installations predate the managed loader. For a separate
+# runtime, only touch home-level shell settings when its loader is active.
+_update_zsh_cleanup_applies() {
+    local home="$1"
+    [[ "$ACFS_HOME" != "$home/.acfs" ]] || return 0
+    acfs_zsh_custom_loader_active "$home/.zshrc" "$ACFS_HOME" "$home"
+}
+
 # The atuin installer appends `eval "$(atuin init zsh)"` to ~/.zshrc, outside
 # the ACFS-managed loader (issue #359 item 3). Now that acfs.zshrc owns atuin
 # init, comment the unmanaged line out -- but only when the deployed managed
@@ -4004,8 +4010,9 @@ cleanup_unmanaged_atuin_init() {
     runtime_home="$(update_runtime_shell_home 2>/dev/null || true)"
     [[ -n "$runtime_home" ]] || return 0
     local zshrc="$runtime_home/.zshrc"
-    local deployed="$runtime_home/.acfs/zsh/acfs.zshrc"
-    [[ -f "$zshrc" && -f "$deployed" ]] || return 0
+    local deployed="$ACFS_HOME/zsh/acfs.zshrc"
+    [[ -f "$zshrc" && ! -L "$zshrc" && -f "$deployed" ]] || return 0
+    _update_zsh_cleanup_applies "$runtime_home" || return 0
     grep -q 'atuin init zsh' "$deployed" 2>/dev/null || return 0
     grep -Eq '^[[:space:]]*eval "\$\(atuin init zsh\)"[[:space:]]*$' "$zshrc" 2>/dev/null || return 0
 
@@ -4084,15 +4091,12 @@ update_atomic_deploy_file() (
     deployed_tmp=""
 )
 
-# Re-deploy acfs.zshrc from repo to ~/.acfs/ if repo copy is newer
+# Publish to the same validated runtime as sync_acfs_deployed.
 sync_acfs_zshrc() {
     update_load_module_selection || return 1
     update_module_is_selected shell.omz || return 0
     local repo_zshrc="$ACFS_REPO_ROOT/acfs/zsh/acfs.zshrc"
-    local runtime_home=""
-    runtime_home="$(update_runtime_shell_home 2>/dev/null || true)"
-    [[ -n "$runtime_home" ]] || return 0
-    local deployed_zshrc="$runtime_home/.acfs/zsh/acfs.zshrc"
+    local deployed_zshrc="$ACFS_HOME/zsh/acfs.zshrc"
 
     [[ -f "$repo_zshrc" ]] || return 0
 
@@ -4128,13 +4132,15 @@ sync_acfs_zsh_loader() {
     runtime_home="$(update_runtime_shell_home 2>/dev/null || true)"
     [[ -n "$runtime_home" ]] || return 0
     local user_zshrc="$runtime_home/.zshrc"
-    local acfs_loader_source='source "$HOME/.acfs/zsh/acfs.zshrc"'
+    local acfs_loader_source=""
     local stale_local_source='[ -f "$HOME/.zshrc.local" ] && source "$HOME/.zshrc.local"'
 
-    [[ -f "$user_zshrc" ]] || return 0
-
-    if ! _update_file_has_active_exact_line "$user_zshrc" "$acfs_loader_source"; then
-        return 0
+    [[ -f "$user_zshrc" && ! -L "$user_zshrc" ]] || return 0
+    if [[ "$ACFS_HOME" == "$runtime_home/.acfs" ]]; then
+        acfs_loader_source="$(acfs_zsh_loader_source_line "$ACFS_HOME" "$runtime_home")" || return 1
+        _update_file_has_active_exact_line "$user_zshrc" "$acfs_loader_source" || return 0
+    else
+        _update_zsh_cleanup_applies "$runtime_home" || return 0
     fi
 
     if ! _update_file_has_active_exact_line "$user_zshrc" "$stale_local_source"; then

@@ -4384,8 +4384,12 @@ EOF
 @test "generated install_shell: uses minimal loader and Atuin-aware login paths" {
     local generated="$PROJECT_ROOT/scripts/generated/install_shell.sh"
 
-    run grep -F 'echo '\''source "$HOME/.acfs/zsh/acfs.zshrc"'\'' >> ~/.zshrc' "$generated"
+    run grep -F 'loader="$(acfs_zsh_loader_source_line "$acfs_root" "$HOME")"' "$generated"
     assert_success
+
+    run bash -c 'source "$1" --selection-only && acfs_zsh_loader_source_line "$HOME/.acfs" "$HOME"' _ "$PROJECT_ROOT/scripts/lib/state.sh"
+    assert_success
+    assert_output 'source "$HOME/.acfs/zsh/acfs.zshrc"'
 
     run grep -F 'acfs_zshrc_is_managed_loader() {' "$generated"
     assert_success

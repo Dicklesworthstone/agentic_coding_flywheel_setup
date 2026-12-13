@@ -1929,6 +1929,10 @@ run_with_timeout() {
 _acfs_doctor_zshrc_sources_acfs() {
     local file="${1:-}"
     [[ -f "$file" ]] || return 1
+    if [[ -n "${_acfs_doctor_custom_root:-}" ]]; then
+        acfs_zsh_custom_loader_active "$file" "$_acfs_doctor_custom_root" "$_acfs_doctor_custom_home"
+        return $?
+    fi
     awk '
         /^[[:space:]]*#/ { next }
         /(^|[[:space:];&|])(source|\.)[[:space:]]+.*\.acfs\/zsh\/acfs\.zshrc/ { found=1; exit }
@@ -3584,25 +3588,26 @@ check_shell() {
     # path.* -> fix_path_ordering. Without these checks those headline
     # fixers were unreachable (no check ever emitted their ids).
     local managed_zshrc="$runtime_home/.zshrc"
-    local managed_acfs_zshrc="$runtime_home/.acfs/zsh/acfs.zshrc"
-    local managed_tmux_conf="$runtime_home/.acfs/tmux/tmux.conf"
+    local managed_root="${_acfs_doctor_custom_root:-$runtime_home/.acfs}"
+    local managed_acfs_zshrc="$managed_root/zsh/acfs.zshrc"
+    local managed_tmux_conf="$managed_root/tmux/tmux.conf"
 
-    if [[ ! -d "$runtime_home/.acfs" ]]; then
-        check "config.acfs_zshrc" "ACFS zshrc asset" "skip" "no ~/.acfs directory"
-        check "config.tmux" "ACFS tmux config asset" "skip" "no ~/.acfs directory"
+    if [[ ! -d "$managed_root" ]]; then
+        check "config.acfs_zshrc" "ACFS zshrc asset" "skip" "no ACFS directory"
+        check "config.tmux" "ACFS tmux config asset" "skip" "no ACFS directory"
     else
         if [[ -f "$managed_acfs_zshrc" ]]; then
             check "config.acfs_zshrc" "ACFS zshrc asset" "pass"
         else
             check "config.acfs_zshrc" "ACFS zshrc asset" "warn" \
-                "missing ~/.acfs/zsh/acfs.zshrc (alias/PATH loader gone)" \
+                "missing zsh/acfs.zshrc in this installation (alias/PATH loader gone)" \
                 "Run: acfs update   (or: acfs doctor --fix --yes)"
         fi
         if [[ -f "$managed_tmux_conf" ]]; then
             check "config.tmux" "ACFS tmux config asset" "pass"
         else
             check "config.tmux" "ACFS tmux config asset" "warn" \
-                "missing ~/.acfs/tmux/tmux.conf" \
+                "missing tmux/tmux.conf in this installation" \
                 "Run: acfs update   (or: acfs doctor --fix --yes)"
         fi
     fi
@@ -3614,7 +3619,7 @@ check_shell() {
         check "shell.acfs_sourced" "ACFS sourced from .zshrc" "pass"
     else
         check "shell.acfs_sourced" "ACFS sourced from .zshrc" "warn" \
-            "the ~/.zshrc does not source ~/.acfs/zsh/acfs.zshrc (aliases and PATH not loaded in new shells)" \
+            "The .zshrc file does not load this installation's acfs.zshrc (aliases and PATH missing in new shells)" \
             "acfs doctor --fix --yes"
     fi
 
@@ -3622,7 +3627,7 @@ check_shell() {
     # shells with neither the loader nor any ~/.local/bin PATH entry. The
     # marker string mirrors fix_path_ordering in doctor_fix.sh.
     local acfs_path_marker="# ACFS PATH ordering (added by doctor --fix)"
-    if [[ ! -d "$runtime_home/.acfs" ]]; then
+    if [[ ! -d "$managed_root" ]]; then
         # No managed install at all (matches the config.* skips above) —
         # there is no ACFS PATH contract to enforce yet.
         check "path.ordering" "PATH wiring in .zshrc" "skip" "no ~/.acfs directory"

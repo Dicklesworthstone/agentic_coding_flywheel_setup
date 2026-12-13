@@ -128,6 +128,70 @@ raise SystemExit("Unexpected fixture command: " + tool)
 '''
 
 
+class ManagedLoaderTests(unittest.TestCase):
+    def test_generated_loader_binds_the_installed_tree_across_new_logins(self):
+        generated = (ROOT / "scripts/generated/install_shell.sh").read_text()
+        blocks = re.findall(r"<<'INSTALL_SHELL_OMZ'\n(.*?)\nINSTALL_SHELL_OMZ\n", generated, re.S)
+        steps = [step for step in blocks if step.startswith((
+            "# Install ACFS zshrc", "# Install ACFS shell completions", "# Setup loader .zshrc"))]
+        self.assertEqual(len(steps), 3)
+        for custom in (False, True):
+            with self.subTest(custom=custom):
+                home = Path(tempfile.mkdtemp(prefix="acfs-loader-"))
+                default = home / ".acfs"
+                root = home / "user's $(touch UNEXPECTED) ! $var & tools" if custom else default
+                env = {"HOME": str(home), "PATH": "/usr/bin:/bin",
+                       "ACFS_HOME": str(root), "ACFS_LIB_DIR": str(ROOT / "scripts/lib")}
+                if custom:
+                    (default / "zsh").mkdir(parents=True)
+                    (default / "zsh/acfs.zshrc").write_text("exit 77\n")
+                loader = home / ".zshrc"
+                loader.write_text("# My configuration\n")
+                # Exercise each generated step in its own target shell, with
+                # an offline asset that reports the root seen on login.
+                fixture = r"""
+curl() {
+    if [[ "$*" == *"--help"* ]]; then return 0; fi
+    while [[ "$1" != -o ]]; do shift; done
+    printf '%s\n' 'printf "%s" "${ACFS_HOME:-$HOME/.acfs}"' > "$2"
+}
+"""
+                for _ in range(2):
+                    for step in steps:
+                        subprocess.run(["/bin/bash", "-euc", fixture + step], cwd=home,
+                                       env=env, check=True, timeout=20)
+                    self.assertTrue((root / "completions/_acfs").is_file())
+                    self.assertTrue((root / "completions/acfs.bash").is_file())
+                    shell = ["/usr/bin/zsh", "-f"] if Path("/usr/bin/zsh").exists() else ["/bin/bash"]
+                    result = subprocess.check_output([*shell, "-euc", 'source "$HOME/.zshrc"'],
+                        cwd=home, env={"HOME": str(home), "PATH": "/usr/bin:/bin"}, text=True, timeout=20)
+                    self.assertEqual(result, str(root))
+                    self.assertFalse((home / "UNEXPECTED").exists())
+                    self.assertEqual([p.read_text() for p in home.glob(".zshrc.bak.*")],
+                                     ["# My configuration\n"])
+                if custom:
+                    self.assertFalse((default / "completions").exists())
+                    self.assertEqual((default / "zsh/acfs.zshrc").read_text(), "exit 77\n")
+                else:
+                    self.assertEqual(loader.read_text(),
+                                     '# ACFS loader\nsource "$HOME/.acfs/zsh/acfs.zshrc"\n')
+
+    def test_guarded_loader_recognizes_only_its_own_active_binding(self):
+        home = Path(tempfile.mkdtemp(prefix="acfs-guarded-loader-"))
+        env = {"HOME": str(home), "PATH": "/usr/bin:/bin"}
+        subprocess.run(["/bin/bash", "-euc", r'''
+source "$1" --selection-only
+root="$HOME/other install"
+line="$(acfs_zsh_loader_source_line "$root" "$HOME" guarded)"
+printf '# %s\n' "$line" > "$HOME/.zshrc"
+if acfs_zsh_custom_loader_active "$HOME/.zshrc" "$root" "$HOME"; then exit 41; fi
+printf '%s\n' "$line" >> "$HOME/.zshrc"
+acfs_zsh_custom_loader_active "$HOME/.zshrc" "$root" "$HOME"
+if acfs_zsh_custom_loader_active "$HOME/.zshrc" "$HOME/another" "$HOME"; then exit 42; fi
+if acfs_zsh_loader_source_line $'/tmp/a\nb' "$HOME"; then exit 43; fi
+''', "_", str(ROOT / "scripts/lib/state.sh")], env=env, check=True, timeout=20)
+
+
 class LoginShellTests(unittest.TestCase):
     def setUp(self):
         # Preserve test evidence, matching the repository's no-deletion policy.

@@ -105,6 +105,7 @@ chmod 755 "$ACFS_BIN_DIR/dcg"
 printf '#!/bin/sh\nexit 99\n' > "$TARGET_HOME/.bun/bin/bun"
 chmod 755 "$TARGET_HOME/.bun/bin/bun"
 source "$2/scripts/lib/install_helpers.sh"
+source "$2/scripts/lib/state.sh" --selection-only
 source "$2/scripts/generated/manifest_index.sh"
 for helper in acfs_legacy_module_selected acfs_legacy_module_is_required acfs_try_module_step acfs_module_id_for_verified_installer_tool acfs_optional_module_install_failed setup_filesystem; do
     eval "$(sed -n "/^${helper}() {$/,/^}$/p" "$1")"

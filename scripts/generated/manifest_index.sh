@@ -6,7 +6,7 @@
 # ============================================================
 # Data-only manifest index. Safe to source.
 
-ACFS_MANIFEST_SHA256="57439bc08f63945d6d5273eab5c63e638315a38a309525978c92730f76ffba7a"
+ACFS_MANIFEST_SHA256="bc7c0cc98408607d5879178c8044b1923a92bb62985eac1fc7ba90a9c40a277a"
 
 ACFS_MODULES_IN_ORDER=(
   "base.system"
@@ -810,7 +810,10 @@ declare -gA ACFS_MODULE_INSTALLED_CHECK=(
   ['shell.login']='source "${ACFS_LIB_DIR:-$HOME/.acfs/scripts/lib}/user.sh" &&
   user_login_shell_configured
 '
-  ['shell.omz']='test -d ~/.oh-my-zsh && test -f ~/.acfs/zsh/acfs.zshrc &&
+  ['shell.omz']='test -d ~/.oh-my-zsh && test -f "${ACFS_HOME:-$HOME/.acfs}/zsh/acfs.zshrc" &&
+  { [[ "${ACFS_HOME:-$HOME/.acfs}" == "$HOME/.acfs" ]] ||
+    { source "${ACFS_LIB_DIR:-$ACFS_HOME/scripts/lib}/state.sh" --selection-only &&
+      acfs_zsh_custom_loader_active "$HOME/.zshrc" "$ACFS_HOME" "$HOME"; }; } &&
   source "${ACFS_LIB_DIR:-$HOME/.acfs/scripts/lib}/user.sh" &&
   user_login_shell_configured
 '
@@ -1433,7 +1436,11 @@ test -f "$target_home/.acfs/docs/AGENTS.workspace.md"'
   ['shell.login.0']='source "${ACFS_LIB_DIR:-$HOME/.acfs/scripts/lib}/user.sh"
 user_login_shell_configured'
   ['shell.omz.0']='test -d ~/.oh-my-zsh'
-  ['shell.omz.1']='test -f ~/.acfs/zsh/acfs.zshrc'
+  ['shell.omz.1']='test -f "${ACFS_HOME:-$HOME/.acfs}/zsh/acfs.zshrc" || exit 1
+if [[ "${ACFS_HOME:-$HOME/.acfs}" != "$HOME/.acfs" ]]; then
+  source "${ACFS_LIB_DIR:-$ACFS_HOME/scripts/lib}/state.sh" --selection-only
+  acfs_zsh_custom_loader_active "$HOME/.zshrc" "$ACFS_HOME" "$HOME"
+fi'
   ['shell.omz.2']='test -f ~/.p10k.zsh'
   ['shell.omz.3']='source "${ACFS_LIB_DIR:-$HOME/.acfs/scripts/lib}/user.sh"
 user_login_shell_configured'
