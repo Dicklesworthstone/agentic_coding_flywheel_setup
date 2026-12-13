@@ -78,6 +78,30 @@ by the new status integration. `acfs doctor` reports the same verdict as its
 `updates.nightly_runs` check, with a fix hint for skipped, interrupted and
 invalid records.
 
+## Failure notifications and updater discovery
+
+When ntfy notifications are enabled, the nightly wrapper attempts one synchronous,
+bounded notification when a trusted run finishes. This includes failures before
+the updater starts: a missing updater, a health-record read or write failure,
+or a failed options probe. Interruptions also report the stage that was active.
+An invalid or foreign installation scope is rejected before notification setup;
+lock contention and intentional resource deferral remain quiet.
+
+Notification delivery does not change the updater's exit status. A delivery
+failure cannot turn a failed update into a success, and an unavailable notification
+service does not invalidate an otherwise completed update. Health records retain
+their existing validation and ownership checks; an invalid record is not replaced
+just to record the failure.
+
+Before starting updates, the wrapper inspects `acfs-update --help` to determine
+whether it supports disabling self-update. That inspection has a 15-second
+deadline, including output collection, with a one-second kill grace. Set
+`ACFS_NIGHTLY_HELP_TIMEOUT_SECONDS` to an integer from 1 through 120 when a host
+needs a different budget. A failed or timed-out probe stops the run and produces
+a failure alert. Successful older help output without `--no-self-update` still
+uses the legacy update command.
+
+
 ## Resource-checked manual retry
 
 Inspect local update logs and fix the underlying resource condition first.

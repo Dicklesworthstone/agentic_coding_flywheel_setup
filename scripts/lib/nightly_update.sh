@@ -291,6 +291,13 @@ system_binary_path() {
             ;;
     esac
 
+    # Ubuntu 26.04 keeps GNU timeout under this name; the uutils variant
+    # does not reliably terminate descendants that retain the probe pipes.
+    if [[ "$name" == timeout && -x /usr/bin/gnutimeout ]]; then
+        printf '%s\n' /usr/bin/gnutimeout
+        return 0
+    fi
+
     for candidate in \
         "/usr/bin/$name" \
         "/bin/$name" \
@@ -300,6 +307,9 @@ system_binary_path() {
         "/sbin/$name"
     do
         [[ -x "$candidate" ]] || continue
+        if [[ "$name" == timeout && "$(LC_ALL=C "$candidate" --version 2>/dev/null)" != 'timeout (GNU coreutils) '* ]]; then
+            continue
+        fi
         printf '%s\n' "$candidate"
         return 0
     done
@@ -867,16 +877,7 @@ TIMESTAMP="$(date '+%Y-%m-%d-%H%M%S')"
 LOG_DIR="$ACFS_HOME/logs/updates"
 LOG_FILE="$LOG_DIR/nightly-${TIMESTAMP}.log"
 
-mkdir -p "$LOG_DIR"
-
-# Redirect all output to log file AND journal (stdout/stderr already go to journal via systemd)
-exec > >(tee -a "$LOG_FILE") 2>&1
-
 log() { echo "[$(date '+%H:%M:%S')] $*"; }
-
-log "=== ACFS Nightly Update starting ==="
-log "Date: $(date)"
-log "Host: $(hostname)"
 
 # ── Source notification library (best-effort, non-fatal) ─────
 _ACFS_NOTIFY_LIB=""
@@ -895,10 +896,70 @@ if [[ -n "$_ACFS_NOTIFY_LIB" ]]; then
     source "$_ACFS_NOTIFY_LIB" 2>/dev/null || true
 fi
 
+# Finalize every trusted invocation, including failures before acfs-update can
+# start. Invalid installation paths/scope were rejected above without loading
+# notification code. Health writes require both the lock and a valid old record;
+# an unreadable record must remain intact even when its failure is reported.
+NIGHTLY_STATE_READY=false
+NIGHTLY_FINALIZED=false
+NIGHTLY_STAGE="preparing nightly log"
+NIGHTLY_FAILURE_DETAIL=""
+
+nightly_write_state() {
+    if ! acfs_nightly_state_write "$NIGHTLY_STATE_FILE"; then
+        NIGHTLY_FAILURE_DETAIL="persisting nightly health state"
+        log "ERROR: cannot persist nightly health state; refusing to continue"
+        return 1
+    fi
+}
+
+# Invoked indirectly by the EXIT trap below. Capture the actual exit status
+# before any best-effort recording or delivery, and never let either replace it.
+# shellcheck disable=SC2329
+nightly_on_exit() {
+    local exit_status=$? detail
+    trap - EXIT
+    if [[ "$NIGHTLY_STATE_READY" == true && "$NIGHTLY_FINALIZED" != true ]]; then
+        ACFS_NIGHTLY_OUTCOME=interrupted
+        ACFS_NIGHTLY_REASON=interrupted
+        ACFS_NIGHTLY_NEXT_RETRY=0
+        nightly_write_state || { log "ERROR: could not record interrupted nightly update" || true; }
+    fi
+    if (( exit_status != 0 )); then
+        if [[ "$NIGHTLY_FINALIZED" == true && "${UPDATE_RC:-}" == 2 ]]; then
+            detail="partial failure (exit code 2): some tools failed while others updated"
+        else
+            detail="${NIGHTLY_FAILURE_DETAIL:-$NIGHTLY_STAGE} (exit code $exit_status); inspect the nightly service and update logs"
+        fi
+        if type -t acfs_notify_update_failure &>/dev/null; then
+            (ACFS_NTFY_SYNC=true; acfs_notify_update_failure "$detail") 9>&- 2>/dev/null || true
+        fi
+    elif [[ "$NIGHTLY_FINALIZED" == true && "${ACFS_NIGHTLY_OUTCOME:-}" == success ]]; then
+        if type -t acfs_notify_update_success &>/dev/null; then
+            (ACFS_NTFY_SYNC=true; acfs_notify_update_success) 9>&- 2>/dev/null || true
+        fi
+    fi
+    return "$exit_status"
+}
+trap nightly_on_exit EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+mkdir -p "$LOG_DIR"
+# Refuse an unwritable log synchronously: failure in the asynchronous tee alone
+# would not necessarily fail the wrapper or reach its notification finalizer.
+: >> "$LOG_FILE"
+# Redirect all output to the log AND journal (systemd already owns stdout/stderr).
+exec > >(tee -a "$LOG_FILE") 2>&1
+log "=== ACFS Nightly Update starting ==="
+log "Date: $(date)"
+log "Host: $(hostname)"
+
 # ── Bounded retries and persistent health state ──────────
 # A single service invocation owns the retry window. No detached jobs, no
 # forced updates, and no overlapping manual/timer runs. The lock survives
 # sleeps but is closed in the updater so its background children cannot own it.
+NIGHTLY_STAGE="validating retry settings"
 NIGHTLY_MAX_RETRIES="${ACFS_NIGHTLY_MAX_RETRIES:-2}"
 NIGHTLY_RETRY_DELAY="${ACFS_NIGHTLY_RETRY_DELAY_SECONDS:-1800}"
 if [[ ! "$NIGHTLY_MAX_RETRIES" =~ ^[0-2]$ ]] ||
@@ -908,6 +969,7 @@ if [[ ! "$NIGHTLY_MAX_RETRIES" =~ ^[0-2]$ ]] ||
     exit 1
 fi
 NIGHTLY_STATE_FILE="$ACFS_HOME/nightly-update.state"
+NIGHTLY_STAGE="acquiring the nightly update lock"
 if acfs_nightly_lock_acquire "$ACFS_HOME"; then
     :
 else
@@ -929,36 +991,16 @@ ACFS_NIGHTLY_SKIP_DATE=-
 ACFS_NIGHTLY_SKIPPED_NIGHTS=0
 ACFS_NIGHTLY_ATTEMPT=1
 ACFS_NIGHTLY_NEXT_RETRY=0
+NIGHTLY_STAGE="reading nightly health state"
 if [[ -e "$NIGHTLY_STATE_FILE" || -L "$NIGHTLY_STATE_FILE" ]]; then
     if ! acfs_nightly_state_read "$NIGHTLY_STATE_FILE"; then
         log "ERROR: invalid nightly state: $NIGHTLY_STATE_FILE (preserved for inspection)"
         exit 1
     fi
 fi
+NIGHTLY_STATE_READY=true
 # Freeze the date for this retry window, including one spanning midnight.
 NIGHTLY_DATE="$(date +%F)"
-NIGHTLY_FINALIZED=false
-
-nightly_write_state() {
-    if ! acfs_nightly_state_write "$NIGHTLY_STATE_FILE"; then
-        log "ERROR: cannot persist nightly health state; refusing to continue"
-        return 1
-    fi
-}
-
-# Invoked indirectly by the EXIT trap below.
-# shellcheck disable=SC2329
-nightly_on_exit() {
-    if [[ "$NIGHTLY_FINALIZED" != true ]]; then
-        ACFS_NIGHTLY_OUTCOME=interrupted
-        ACFS_NIGHTLY_REASON=interrupted
-        ACFS_NIGHTLY_NEXT_RETRY=0
-        nightly_write_state || log "ERROR: could not record interrupted nightly update"
-    fi
-}
-trap nightly_on_exit EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
 
 nightly_resources_ready() {
     # Collect BOTH metrics on every attempt. Failed probes and malformed values
@@ -989,6 +1031,50 @@ nightly_resources_ready() {
     log "OK: Load average $LOAD_5MIN < $NPROC cores; root has ${ROOT_AVAIL_GB}GB free"
 }
 
+# The updater's bootstrap runs even for --help. Bound that work separately from
+# the real update, including descendants that keep captured output open after
+# their parent exits. ACFS_NIGHTLY_HELP_TIMEOUT_SECONDS is 1..120 (default 15).
+nightly_update_help() {
+    local updater="$1" limit="${ACFS_NIGHTLY_HELP_TIMEOUT_SECONDS:-15}"
+    local tool binary output status=0
+    local -a binaries=()
+    if [[ ! "$limit" =~ ^[1-9][0-9]{0,2}$ ]] || (( limit > 120 )); then
+        log "ERROR: ACFS_NIGHTLY_HELP_TIMEOUT_SECONDS must be 1..120 seconds" >&2
+        return 1
+    fi
+    for tool in timeout bash sleep cat; do
+        if ! binary=$(system_binary_path "$tool"); then
+            log "ERROR: system $tool is required for bounded updater option checks" >&2
+            return 1
+        fi
+        binaries+=("$binary")
+    done
+    # Keep the guardian alive after TERM so timeout's KILL reaches the complete
+    # process group, even if the updater exits while a child owns its output pipe.
+    output=$("${binaries[0]}" --kill-after=1 -- "$limit" \
+        "${binaries[1]}" --noprofile --norc -p -c '
+            set +e
+            set +m
+            set -o pipefail
+            guardian_sleep=$1
+            guardian_cat=$2
+            shift 2
+            trap '\''trap "" HUP INT QUIT TERM; while :; do "$guardian_sleep" 1; done'\'' HUP INT QUIT TERM
+            "$@" 2>&1 | "$guardian_cat" &
+            probe_pid=$!
+            probe_status=0
+            wait "$probe_pid" || probe_status=$?
+            exit "$probe_status"
+        ' _ "${binaries[2]}" "${binaries[3]}" "$updater" --help </dev/null) || status=$?
+    if (( status != 0 )); then
+        [[ -z "$output" ]] || printf '%s\n' "$output" >&2
+        log "ERROR: cannot inspect acfs-update options (probe exit $status; deadline ${limit}s); no update started" >&2
+        return 1
+    fi
+    printf '%s\n' "$output"
+}
+
+NIGHTLY_STAGE="checking update resources"
 for (( ACFS_NIGHTLY_ATTEMPT=1; ACFS_NIGHTLY_ATTEMPT<=NIGHTLY_MAX_RETRIES+1; ACFS_NIGHTLY_ATTEMPT++ )); do
     ACFS_NIGHTLY_LAST_ATTEMPT="$(date +%s)"
     ACFS_NIGHTLY_NEXT_RETRY=0
@@ -1025,6 +1111,7 @@ done
 # A retry window can span an hour. Re-read scope before cleanup and dispatch
 # so narrowing the installation during the wait takes effect on this run.
 if (( ACFS_NIGHTLY_ATTEMPT > 1 )); then
+    NIGHTLY_STAGE="revalidating installation selection after resource wait"
     if [[ "$checkpoint_policy" == system-hint && ( -e "$HOME/.acfs/state.json" || -L "$HOME/.acfs/state.json" ) ]]; then
         ACFS_STATE_FILE="$HOME/.acfs/state.json"
         checkpoint_policy=bound
@@ -1043,6 +1130,7 @@ if (( ACFS_NIGHTLY_ATTEMPT > 1 )); then
 fi
 
 # ── Pre-flight 3: Low-risk cleanup if tight on space ──────
+NIGHTLY_STAGE="preparing update storage"
 if [[ "$ROOT_AVAIL_GB" -lt 5 ]]; then
     log "WARN: Disk below 5GB free (${ROOT_AVAIL_GB}GB). Running safe cleanup..."
     FREED=0
@@ -1098,6 +1186,7 @@ while IFS= read -r -d '' f; do
 done < <(find "$LOG_DIR" -name "nightly-*.log" -mtime +30 -print0 2>/dev/null || true)
 
 # ── Run acfs-update ───────────────────────────────────────
+NIGHTLY_STAGE="locating acfs-update"
 ACFS_UPDATE=""
 update_candidates=(
     "$ACFS_HOME/bin/acfs-update"
@@ -1129,6 +1218,7 @@ fi
 # from a deployed ~/.acfs tree instead of a git checkout. Opt in by setting
 # ACFS_NIGHTLY_SELF_UPDATE=true in a systemd override or the unit environment.
 NIGHTLY_UPDATE_ARGS=(--yes --quiet)
+NIGHTLY_STAGE="checking acfs-update options"
 if [[ "${ACFS_NIGHTLY_SELF_UPDATE:-false}" != "true" ]]; then
     # Only pass --no-self-update if this acfs-update supports it; older
     # acfs-update versions lack the flag and would error out on an unknown arg
@@ -1137,7 +1227,9 @@ if [[ "${ACFS_NIGHTLY_SELF_UPDATE:-false}" != "true" ]]; then
     # into `grep -q` can fail spuriously (grep exits at the first match and
     # the help writer dies on SIGPIPE), which would silently re-enable
     # self-update on machines that must not self-update.
-    update_help="$("$ACFS_UPDATE" --help 9>&- 2>&1 || true)"
+    if ! update_help="$(nightly_update_help "$ACFS_UPDATE" 9>&-)"; then
+        exit 1
+    fi
     if grep -q -- '--no-self-update' <<<"$update_help"; then
         NIGHTLY_UPDATE_ARGS+=(--no-self-update)
     fi
@@ -1147,6 +1239,7 @@ log "Running: $ACFS_UPDATE ${NIGHTLY_UPDATE_ARGS[*]}"
 log "---"
 
 # Run update; capture exit code but don't fail the whole script
+NIGHTLY_STAGE="running acfs-update"
 set +e
 "$ACFS_UPDATE" "${NIGHTLY_UPDATE_ARGS[@]}" 9>&-
 UPDATE_RC=$?
@@ -1165,30 +1258,26 @@ else
     ACFS_NIGHTLY_OUTCOME=failed
     ACFS_NIGHTLY_REASON=update
 fi
-nightly_write_state
+if ! nightly_write_state; then
+    # Persistence must not turn a partial or failed updater result into an
+    # unrelated status. A successful update still fails if health is unwritten.
+    if (( UPDATE_RC != 0 )); then
+        exit "$UPDATE_RC"
+    fi
+    exit 1
+fi
 NIGHTLY_FINALIZED=true
 
 log "---"
 if [[ "$UPDATE_RC" -eq 0 ]]; then
     log "=== Nightly update completed successfully ==="
-    if type -t acfs_notify_update_success &>/dev/null; then
-        # Keep delivery within the oneshot lifetime and close the update lock
-        # descriptor before invoking the notification library.
-        (ACFS_NTFY_SYNC=true; acfs_notify_update_success) 9>&- 2>/dev/null || true
-    fi
 elif [[ "$UPDATE_RC" -eq 2 ]]; then
     # acfs-update exit 2 = partial failure: most tools updated, a few failed
     # (issue #357). Distinct wording so "60 succeeded, 2 failed" is never read
     # as "the update failed".
     log "=== Nightly update PARTIALLY failed (exit 2): most tools updated, some failed -- see the acfs-update log ==="
-    if type -t acfs_notify_update_failure &>/dev/null; then
-        (ACFS_NTFY_SYNC=true; acfs_notify_update_failure "partial failure (exit code 2): some tools failed while others updated") 9>&- 2>/dev/null || true
-    fi
 else
     log "=== Nightly update FAILED (exit code $UPDATE_RC) ==="
-    if type -t acfs_notify_update_failure &>/dev/null; then
-        (ACFS_NTFY_SYNC=true; acfs_notify_update_failure "exit code $UPDATE_RC") 9>&- 2>/dev/null || true
-    fi
 fi
 
 exit "$UPDATE_RC"
