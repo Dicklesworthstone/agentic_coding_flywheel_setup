@@ -2971,6 +2971,53 @@ acfs_generated_install_stack_readiness_fixture
   }
 });
 
+describe("APT module helper generation", () => {
+  test("fresh installer children have package helpers before the runtime is deployed", () => {
+    const parsed = parseManifestFile(MANIFEST_PATH);
+    if (!parsed.success || !parsed.data) throw new Error("Cannot parse APT helper fixture manifest");
+    const command = [
+      "declare -F acfs_apt_module_install >/dev/null || exit 71",
+      "declare -F acfs_apt_module_probe >/dev/null || exit 72",
+      '[[ ! -e "$HOME/.acfs" ]] || exit 73',
+      "install_rc=0",
+      // An unsupported module returns before OS probes or filesystem mutation.
+      "acfs_apt_module_install unsupported.fixture || install_rc=$?",
+      '[[ "$install_rc" -eq 2 ]] || exit 74',
+      "printf 'APT helpers available in fresh child\\n'",
+    ].join("\n");
+    const fixture: Manifest = {
+      ...parsed.data,
+      modules: [{
+        ...parsed.data.modules[0]!, id: "tools.apt_fixture", category: "tools", phase: 8,
+        run_as: "root", verify_run_as: "root", dependencies: [], generated: true,
+        installed_check: undefined, pre_install_check: undefined, verified_installer: undefined,
+        install: [command], verify: [command],
+      }],
+    };
+    const directory = mkdtempSync(resolve(tmpdir(), "acfs-apt-generated-"));
+    const category = resolve(directory, "install_tools.sh");
+    writeFileSync(category, generateCategoryScript(fixture, "tools"));
+    const result = spawnSync("/bin/bash", ["-euo", "pipefail", "-c", `
+source "$1"
+source "$2"
+acfs_require_contract() { :; }
+acfs_generated_ensure_selection() { :; }
+should_run_module() { return 0; }
+run_as_root_shell() {
+    if (( $# )); then /bin/bash --noprofile --norc -p -c "$1";
+    else /bin/bash --noprofile --norc -p; fi
+}
+acfs_generated_install_tools_apt_fixture
+`, "_", category, resolve(PROJECT_ROOT, "scripts/lib/install_helpers.sh")], {
+      encoding: "utf8", timeout: 5000,
+      env: { PATH: "/usr/bin:/bin", HOME: directory },
+    });
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout.match(/^APT helpers available in fresh child$/gm)).toHaveLength(2);
+    expect(existsSync(resolve(directory, ".acfs"))).toBe(false);
+  });
+});
+
 describe("Utils: sortModulesByInstallOrder", () => {
   let manifest: Manifest;
 
@@ -4287,7 +4334,7 @@ describe("apt-only modules on non-apt distro families (#477)", () => {
   });
 
   function usesApt(module: Module): boolean {
-    return /\bapt-get\b|\/etc\/apt\//.test(module.install.join("\n"));
+    return /\bapt-get\b|\/etc\/apt\/|\bacfs_apt_module_install\b/.test(module.install.join("\n"));
   }
 
   function generatedFunction(categoryScript: string, moduleId: string): string {

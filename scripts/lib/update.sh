@@ -4597,6 +4597,7 @@ sync_acfs_deployed() (
         "scripts/lib/provisioning_packet.sh:scripts/lib/provisioning_packet.sh"
         "scripts/lib/state.sh:scripts/lib/state.sh"
         "scripts/lib/update.sh:scripts/lib/update.sh"
+        "scripts/lib/apt_modules.sh:scripts/lib/apt_modules.sh"
         "scripts/lib/logging.sh:scripts/lib/logging.sh"
         "scripts/lib/output.sh:scripts/lib/output.sh"
         "scripts/lib/gum_ui.sh:scripts/lib/gum_ui.sh"
@@ -8508,6 +8509,7 @@ REQUIRED = {
     "scripts/generated/manifest_index.sh", "scripts/lib/security.sh",
     "scripts/lib/logging.sh", "scripts/lib/github_api.sh", "scripts/lib/tools.sh",
     "scripts/lib/holds.sh", "scripts/lib/stack.sh", "scripts/lib/nightly_update.sh",
+    "scripts/lib/apt_modules.sh",
     "scripts/lib/notify.sh", "checksums.yaml", "VERSION", "acfs.manifest.yaml",
 }
 FUNCTIONS = ("state_load_module_selection", "state_module_is_selected",
@@ -9707,6 +9709,130 @@ update_apt() {
 
     # Check if reboot is required (kernel updates, etc.)
     check_reboot_required
+}
+
+# Restore only selected APT modules that failed or lost their installed files.
+update_apt_module_call() {
+    local action="$1" module="$2" helper="${_UPDATE_STATE_LIBRARY%/*}/apt_modules.sh"
+    local bash_bin="" env_bin="" command_timeout="${UPDATE_CMD_TIMEOUT:-1800}"
+    local -a prefix=()
+    case "$action:$module" in
+        probe:network.tailscale|probe:tools.vault|probe:db.postgres18|repair:network.tailscale|repair:tools.vault|repair:db.postgres18) ;;
+        *) return 2 ;;
+    esac
+    [[ -f "$helper" ]] || { printf 'Missing package repair helper: %s\n' "$helper" >&2; return 2; }
+    bash_bin="$(update_system_binary_path bash)" || return 2
+    env_bin="$(update_system_binary_path env)" || return 2
+    # Read-only health probes need no elevation. Repair uses the same explicit,
+    # non-interactive privilege boundary as other system package operations.
+    if [[ "$action" == repair ]]; then
+        update_sudo_prefix prefix || return 2
+    else
+        command_timeout=75
+    fi
+    # shellcheck disable=SC2016  # Positional arguments expand in the clean child.
+    UPDATE_CMD_TIMEOUT="$command_timeout" _run_bounded "${prefix[@]}" "$env_bin" -i PATH="$UPDATE_PRIVILEGED_PATH" LC_ALL=C \
+        HOME=/root DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a NEEDRESTART_SUSPEND=1 \
+        ACFS_DISTRO_FAMILY=ubuntu "$bash_bin" --noprofile --norc -p -c '
+            set -euo pipefail
+            source "$1"
+            if [[ "$2" == repair ]]; then
+                acfs_apt_module_install "$3" repair || exit $?
+            fi
+            acfs_apt_module_probe "$3"
+        ' acfs-apt-module "$helper" "$action" "$module"
+}
+
+# 0: a discovered command belongs outside this module; 1: absent or owned by
+# the expected APT package; 2: ownership could not be established safely.
+update_apt_module_external_binary() {
+    local tool="$1" binary="" readlink_bin="" dpkg_bin="" env_bin="" resolved="" owners="" code=0 line="" owner=""
+    binary="$(update_binary_path "$tool" 2>/dev/null || true)"
+    [[ -n "$binary" ]] || return 1
+    readlink_bin="$(update_system_binary_path readlink)" || return 2
+    dpkg_bin="$(update_system_binary_path dpkg-query)" || return 2
+    env_bin="$(update_system_binary_path env)" || return 2
+    resolved="$(UPDATE_CMD_TIMEOUT=15 _run_bounded "$env_bin" -i PATH="$UPDATE_PRIVILEGED_PATH" LC_ALL=C \
+        "$readlink_bin" -f -- "$binary")" || return 2
+    owners="$(UPDATE_CMD_TIMEOUT=15 _run_bounded "$env_bin" -i PATH="$UPDATE_PRIVILEGED_PATH" LC_ALL=C \
+        "$dpkg_bin" -S "$resolved" 2>/dev/null)" || code=$?
+    case "$code" in 0) ;; 1) printf '%s\n' "$binary"; return 0 ;; *) return 2 ;; esac
+    while IFS= read -r line; do
+        [[ "$line" == *": $resolved" ]] || continue
+        owner="${line%": $resolved"}"
+        [[ "${owner%%:*}" != "$tool" ]] || return 1
+    done <<< "$owners"
+    printf '%s\n' "$binary"
+}
+
+update_apt_modules() {
+    [[ "$UPDATE_APT" == true && "$FORCE_MODE" == true ]] || return 0
+    update_load_module_selection || return 1
+    [[ "${ACFS_STATE_SELECTION_MODE:-invalid}" == scoped && "$UPDATE_DISTRO_FAMILY" == ubuntu ]] || return 0
+    local dpkg_bin="" env_bin="" module="" tool="" package="" desired="" external="" code=0 blocked=false
+    local -a packages=() holds=()
+    for module in network.tailscale tools.vault db.postgres18; do
+        update_module_is_selected "$module" || continue
+        case "$module" in
+            network.tailscale) tool=tailscale; packages=(tailscale) ;;
+            tools.vault) tool=vault; packages=(vault) ;;
+            db.postgres18) tool=postgres; packages=(postgresql-18 postgresql-client-18) ;;
+        esac
+        blocked=false
+        holds=("$module" "$tool")
+        [[ "$module" != db.postgres18 ]] || holds+=("${packages[@]}")
+        for package in "${holds[@]}"; do
+            if update_skip_held_tool "$package" "$module"; then blocked=true; break; fi
+        done
+        [[ "$blocked" != true ]] || continue
+        if [[ -z "$dpkg_bin" ]]; then
+            dpkg_bin="$(update_system_binary_path dpkg-query)" || {
+                update_finish_cmd_fail "$module" "system dpkg-query unavailable"
+                return 0
+            }
+            env_bin="$(update_system_binary_path env)" || {
+                update_finish_cmd_fail "$module" "system env unavailable"
+                return 0
+            }
+        fi
+        for package in "${packages[@]}"; do
+            code=0
+            # shellcheck disable=SC2016  # This is dpkg-query's format expression.
+            desired="$(UPDATE_CMD_TIMEOUT=15 _run_bounded "$env_bin" -i PATH="$UPDATE_PRIVILEGED_PATH" LC_ALL=C \
+                "$dpkg_bin" -W '-f=${db:Status-Want}' "$package" 2>/dev/null)" || code=$?
+            if [[ "$code:$desired" == 0:hold ]]; then
+                log_item skip "$module" "$package held by the system package manager"
+                blocked=true
+                break
+            fi
+            case "$code:$desired" in
+                0:install|0:deinstall|0:purge|0:unknown|1:*) ;;
+                *)
+                    update_finish_cmd_fail "$module" "cannot inspect package hold for $package (exit $code)"
+                    blocked=true
+                    break ;;
+            esac
+        done
+        [[ "$blocked" != true ]] || continue
+        if [[ "$module" != db.postgres18 ]]; then
+            code=0
+            external="$(update_apt_module_external_binary "$tool")" || code=$?
+            if (( code == 0 )); then
+                log_item skip "$module" "preserving externally managed command at $external"
+                continue
+            elif (( code != 1 )); then
+                update_finish_cmd_fail "$module" "cannot determine the existing command's package ownership"
+                continue
+            fi
+        fi
+        code=0
+        update_apt_module_call probe "$module" >/dev/null 2>&1 || code=$?
+        case "$code" in
+            0) log_item skip "$module" "selected package installation is healthy" ;;
+            1) run_cmd "Repair $module" update_apt_module_call repair "$module" ;;
+            *) update_finish_cmd_fail "$module" "package health probe was inconclusive (exit $code); no repair attempted" ;;
+        esac
+    done
 }
 
 # Wait for apt lock to be released, with automatic retry
@@ -15315,6 +15441,7 @@ main() {
 
     # Run updates
     update_apt
+    update_apt_modules
     update_nvm
     update_bun
     update_agents

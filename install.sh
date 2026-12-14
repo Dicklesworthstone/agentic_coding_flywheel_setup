@@ -4235,6 +4235,7 @@ acfs_load_internal_checksums_data() {
         checksums.yaml
         scripts/preflight.sh
         scripts/lib/security.sh
+        scripts/lib/apt_modules.sh
         scripts/lib/holds.sh
         scripts/lib/github_api.sh
         scripts/lib/contract.sh
@@ -12132,6 +12133,7 @@ finalize() {
     try_step "Installing stack.sh" install_asset "scripts/lib/stack.sh" "$ACFS_HOME/scripts/lib/stack.sh" || return 1
     try_step "Installing contract.sh" install_asset "scripts/lib/contract.sh" "$ACFS_HOME/scripts/lib/contract.sh" || return 1
     try_step "Installing security.sh" install_asset "scripts/lib/security.sh" "$ACFS_HOME/scripts/lib/security.sh" || return 1
+    try_step "Installing apt_modules.sh" install_asset "scripts/lib/apt_modules.sh" "$ACFS_HOME/scripts/lib/apt_modules.sh" || return 1
     # holds.sh backs `acfs hold` / `acfs holds`, which the checksum-mismatch
     # error printed by security.sh names as the end-user remediation, so it
     # must be present on a fresh install and not only after acfs-update (#387).

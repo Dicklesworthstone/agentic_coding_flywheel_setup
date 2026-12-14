@@ -28,6 +28,7 @@ def block(start, end):
 INSTALL = block('    install:\n      - |\n', '    verify:\n')
 CHECK = block('      command: |\n', '    install:\n')
 VERIFY = block('    verify:\n      - |\n', '      - systemctl ')
+APT_HELPER = (ROOT / 'scripts/lib/apt_modules.sh').read_text()
 
 
 def generated_check():
@@ -76,6 +77,14 @@ class PostgresInstallTests(unittest.TestCase):
 
     def shell(self, body=INSTALL, code=0, errexit=True, **env):
         # Deliberate fixture substitution only: production has no path overrides.
+        # The manifest calls the shared helper that the generator embeds. Keep
+        # its complete source under the same private path redirects as before.
+        # These install tests use command functions; executable timeout probes
+        # are covered separately in test_apt_modules.py.
+        body = APT_HELPER + r'''
+_acfs_apt_command() { "$@"; }
+_acfs_apt_probe_command() { "$@"; }
+''' + body
         body = body.replace('/etc/os-release', str(self.release))
         body = body.replace('/etc/apt', str(self.apt))
         body = body.replace('/usr/lib/postgresql/18/bin', str(self.binaries))
@@ -95,6 +104,10 @@ curl() {
 }
 gpg() {
     printf 'gpg %s\n' "$*" >> "$TEST_LOG"
+    if [[ " $* " == *' --show-keys '* ]]; then
+        [[ "$(cat "${*: -1}")" == fixture-key ]] || return 2
+        return "${GPG_EXIT:-0}"
+    fi
     cat
     return "${GPG_EXIT:-0}"
 }
@@ -558,10 +571,11 @@ def live_package():
     before = subprocess.run(['/bin/bash', '-euo', 'pipefail', '-c', check]).returncode
     if before == 0:
         raise RuntimeError('Expected a fresh image without both PostgreSQL 18 packages')
-    subprocess.run(['/bin/bash', '-euo', 'pipefail', '-c', INSTALL], check=True)
+    install_program = APT_HELPER + '\n' + INSTALL
+    subprocess.run(['/bin/bash', '-euo', 'pipefail', '-c', install_program], check=True)
     subprocess.run(['/bin/bash', '-euo', 'pipefail', '-c', check], check=True)
     # A second package invocation must be safe; never upgrade old clusters.
-    subprocess.run(['/bin/bash', '-euo', 'pipefail', '-c', INSTALL], check=True)
+    subprocess.run(['/bin/bash', '-euo', 'pipefail', '-c', install_program], check=True)
     subprocess.run(['/bin/bash', '-euo', 'pipefail', '-c', check], check=True)
     clusters = subprocess.check_output(['pg_lsclusters', '--no-header'], text=True).splitlines()
     main = [c.split() for c in clusters if c.split()[:2] == ['18', 'main']]

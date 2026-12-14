@@ -67,6 +67,8 @@ const GROK_HELPERS_PATH = join(PROJECT_ROOT, "scripts/lib/security.sh");
 let grokHelperSnapshot: Buffer | undefined;
 const AGENT_MAIL_HELPERS_PATH = join(PROJECT_ROOT, "scripts/lib/acfs-services.sh");
 let agentMailHelperSnapshot: Buffer | undefined;
+const APT_MODULE_HELPERS_PATH = join(PROJECT_ROOT, "scripts/lib/apt_modules.sh");
+let aptModuleHelperSnapshot: Buffer | undefined;
 
 /** Trust inputs returned by loadReviewedPluginPackage, never loose plugin JSON. */
 export interface ReviewedPluginGenerationContext {
@@ -825,6 +827,7 @@ const INTERNAL_SCRIPTS_TO_CHECKSUM = [
   "checksums.yaml",
   "scripts/preflight.sh",
   "scripts/lib/security.sh",
+  "scripts/lib/apt_modules.sh",
   "scripts/lib/holds.sh",
   "scripts/lib/github_api.sh",
   "scripts/lib/contract.sh",
@@ -1298,6 +1301,11 @@ function agentMailHelperPreludeLines(): string[] {
   return source.slice(start + startMarker.length, end).split("\n");
 }
 
+function aptModuleHelperPreludeLines(): string[] {
+  aptModuleHelperSnapshot ??= readRegularFileNoFollow(APT_MODULE_HELPERS_PATH, "APT module helpers");
+  return aptModuleHelperSnapshot.toString("utf-8").trimEnd().split("\n");
+}
+
 function primaryBinHelperPreludeLines(): string[] {
   return [
     "acfs_child_log_error() {",
@@ -1469,6 +1477,14 @@ function commandLinesWithChildHelperPreludes(commandLines: string[]): string[] {
     preludeLines.push(
       "# Shared Agent Mail readiness deadline from acfs-services.sh.",
       ...agentMailHelperPreludeLines(),
+      "",
+    );
+  }
+
+  if (commandLines.some((line) => line.includes("acfs_apt_module_"))) {
+    preludeLines.push(
+      "# Shared package installation and repair recipes from apt_modules.sh.",
+      ...aptModuleHelperPreludeLines(),
       "",
     );
   }
@@ -4158,11 +4174,13 @@ async function main(): Promise<void> {
   // for the internal checksum ledger. A concurrent edit must fail generation.
   grokHelperSnapshot = readRegularFileNoFollow(GROK_HELPERS_PATH, "Grok command helpers");
   agentMailHelperSnapshot = readRegularFileNoFollow(AGENT_MAIL_HELPERS_PATH, "Agent Mail readiness helpers");
+  aptModuleHelperSnapshot = readRegularFileNoFollow(APT_MODULE_HELPERS_PATH, "APT module helpers");
   const boundStaticSnapshots = new Map<string, Buffer>([
     [MANIFEST_PATH, manifestBytes],
     [CHECKSUMS_PATH, checksumsBytes],
     [GROK_HELPERS_PATH, grokHelperSnapshot],
     [AGENT_MAIL_HELPERS_PATH, agentMailHelperSnapshot],
+    [APT_MODULE_HELPERS_PATH, aptModuleHelperSnapshot],
   ]);
 
   // Build map of all files we would generate
