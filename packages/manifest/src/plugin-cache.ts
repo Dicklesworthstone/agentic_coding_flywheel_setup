@@ -137,10 +137,10 @@ function snapshotPlan(plan: PluginInstallPlan): InstallerOnlyPlan {
     );
   }
   for (const action of copy.actions) {
-    if (action.asset !== undefined) {
+    if (action.asset !== undefined || action.artifact !== undefined) {
       refuse(
         "plugin_cache_unsupported_action",
-        "Entrypoint caches support verified installers only; install copy_asset directly with plugin:install",
+        "Entrypoint caches support verified installers only; install copy_asset or release_artifact directly with plugin:install",
       );
     }
     const installer = action.installer;

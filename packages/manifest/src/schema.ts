@@ -60,6 +60,24 @@ export const CopyAssetRecipeSchema = z.strictObject({
   sizeBytes: z.number().int().min(0).max(8 * 1024 * 1024),
 });
 
+export const ReleaseArtifactRecipeSchema = z.strictObject({
+  assetId: PluginAssetComponentSchema.max(64),
+  // Inspect the original text before URL parsing can normalize whitespace.
+  url: z.string().max(4096).refine((value) => {
+    try {
+      const url = new URL(value);
+      return value.startsWith("https://") && url.protocol === "https:" &&
+        !url.username && !url.password && !value.includes("#") &&
+        !/^https:\/\/[^/?#]*@/.test(value) && !/[\x00-\x20\x7f\\]/.test(value);
+    } catch { return false; }
+  }, "release_artifact URL must be credential-free HTTPS without a fragment"),
+  sha256: z.string().regex(/^[a-f0-9]{64}$/, "release_artifact requires a canonical SHA-256"),
+  sizeBytes: z.number().int().min(1).max(64 * 1024 * 1024),
+  targetPath: PluginAssetPathSchema,
+  mode: z.enum(["0644", "0755"]),
+  format: z.literal("raw"),
+});
+
 /**
  * Allowlist of verified installer runners.
  * SECURITY: Only allow known-safe shell interpreters to prevent command injection.
@@ -400,6 +418,7 @@ export const ModuleSchema = z
     // Verified installer reference
     verified_installer: VerifiedInstallerSchema.optional(),
     copy_asset: CopyAssetRecipeSchema.optional(),
+    release_artifact: ReleaseArtifactRecipeSchema.optional(),
 
     // Distro families this module applies to (#385). Absent means "every
     // family", which is the case for all but a handful of modules whose
@@ -474,19 +493,20 @@ export const ModuleSchema = z
       module.generated === false ||
       module.verified_installer !== undefined ||
       module.copy_asset !== undefined ||
+      module.release_artifact !== undefined ||
       module.install.length > 0,
     {
       message:
-        "Module must define verified_installer, copy_asset or install commands (or set generated: false).",
+        "Module must define a declarative install recipe or install commands (or set generated: false).",
     },
   )
-  .refine((module) => module.verify.length > 0 || module.copy_asset !== undefined, {
+  .refine((module) => module.verify.length > 0 || module.copy_asset !== undefined || module.release_artifact !== undefined, {
     path: ["verify"],
-    message: "At least one verify command required unless copy_asset provides intrinsic verification",
+    message: "At least one verify command required unless a file recipe provides intrinsic verification",
   })
   .refine(
     (module) => module.copy_asset === undefined || (
-      module.verified_installer === undefined && module.install.length === 0 &&
+      module.verified_installer === undefined && module.release_artifact === undefined && module.install.length === 0 &&
       module.run_as === "target_user" && module.plugin !== undefined &&
       module.id.startsWith("plugin.") && !module.enabled_by_default &&
       module.installed_check === undefined && module.pre_install_check === undefined
@@ -494,6 +514,18 @@ export const ModuleSchema = z
     {
       path: ["copy_asset"],
       message: "copy_asset requires an explicitly selected target-user plugin without another recipe or shell guard",
+    },
+  )
+  .refine(
+    (module) => module.release_artifact === undefined || (
+      module.verified_installer === undefined && module.copy_asset === undefined && module.install.length === 0 &&
+      module.run_as === "target_user" && module.plugin !== undefined &&
+      module.id.startsWith("plugin.") && !module.enabled_by_default &&
+      module.installed_check === undefined && module.pre_install_check === undefined
+    ),
+    {
+      path: ["release_artifact"],
+      message: "release_artifact requires an explicitly selected target-user plugin without another recipe or shell guard",
     },
   )
   .refine((module) => module.verified_installer === undefined || module.run_as === "target_user", {

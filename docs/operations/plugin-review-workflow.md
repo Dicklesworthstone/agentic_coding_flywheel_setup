@@ -2,15 +2,15 @@
 
 ACFS supports a deliberately narrow plugin installation path: a reviewed
 archive, explicit module selection, an approved execution-plan fingerprint,
-existing first-party prerequisites, checksum-bound target-user installers, and
-exact reviewed archive assets.
+existing first-party prerequisites, checksum-bound target-user installers,
+exact reviewed archive assets, and pinned raw release files.
 
 `plugin:verify` remains read-only. `plugin:install` defaults to a read-only plan
 and requires both `--yes` and `--accept-plan` to execute. Neither command changes
 canonical generated artifacts. The generator accepts a separately selected
 reviewed archive through the explicit workflow below. It still refuses loose
 `--plugin`, `--plugins-dir`, `ACFS_PLUGIN_PATHS`, and `ACFS_PLUGINS_DIR` inputs.
-Profile-based plugin discovery, elevated capabilities, `release_artifact`,
+Profile-based plugin discovery, elevated capabilities, release-archive extraction,
 `manual_step`, and offline installer dependency bundles remain unsupported. See [plugin-manifest-contract.md](plugin-manifest-contract.md)
 for the broader design contract; this guide describes the implemented subset.
 
@@ -60,9 +60,9 @@ before any output is replaced.
 
 Only `verified_installer` recipes can be generated. They remain disabled by default
 and use the clean target-user runner with the package's literal script arguments.
-`copy_asset` recipes use standalone `plugin:install`; generator entry points
-refuse them before any output changes. The reserved `release_artifact` and
-`manual_step` kinds still fail with an executor-not-implemented diagnostic. A review
+`copy_asset` and raw `release_artifact` recipes use standalone `plugin:install`;
+generator entry points refuse them before any output changes. The reserved
+`manual_step` kind still fails with an executor-not-implemented diagnostic. A review
 cannot enable root execution, installer environment overrides, or automatic
 selection. The generated selection index makes the validated module and its
 dependencies available to the normal installer in that local checkout.
@@ -175,8 +175,8 @@ bun run plugin:install \
 The CLI reloads the archive and external review and reruns canonical validation.
 The plan fingerprint binds package/source/archive provenance, the exact external
 review bytes, target, canonical manifest and checksum bytes, selection,
-prerequisites, installer bytes, arguments, asset member digest/length, destination,
-mode, and verification commands. Changed
+prerequisites, installer bytes, arguments, file digest/length, release URL and
+format, destination, mode, and verification commands. Changed
 reviewer, expiry, approval, or formatting bytes require a new preview, as do other
 changed inputs. A saved plan
 file is never accepted as executable authority.
@@ -211,6 +211,28 @@ directory; no automatic upgrade, old-version deletion, PATH editing, or shell
 configuration change is implied. See [plugin-authoring.md](plugin-authoring.md)
 for a copy recipe.
 
+### Reviewed raw release installation
+
+A `release_artifact` action names one raw HTTPS file with an exact SHA-256,
+positive byte length, mode, asset ID and target path. It requires independent
+`release_artifact` approval and the same explicit module selection and plan
+approval as other plugin actions. Its digest is declared inside the reviewed
+package; it does not need an installer entry in `checksums.yaml`.
+
+Preview and verification remain read-only. Approved installation acquires every
+pending payload, rejects digest/length mismatches, and then publishes through
+the same private-directory, no-clobber and journaled-recovery path as copy assets.
+Files are not extracted or executed. JSON previews include their exact placement
+in `assetDestinations`; `acquisition` is `"https"` for release-only selections
+and `"archive_and_https"` when archive assets are also selected.
+
+A release file can be at most 64 MiB. Combined staging in a release-bearing plan
+is capped at 128 MiB, while the existing archive-asset and installer-script
+budgets stay unchanged. Live checks compare installed bytes and permissions;
+completed healthy releases need no redownload on retry. Missing files are
+reacquired, while conflicting files are preserved and refused. See
+[plugin-authoring.md](plugin-authoring.md) for the explicit raw-file recipe.
+
 ## Prepare and transport verified entrypoints
 
 `--prepare-cache` downloads the entrypoint scripts for the reviewed selection
@@ -220,7 +242,7 @@ air-gapped installation bundle: upstream scripts may still download packages,
 release archives, repositories, or other dependencies when executed.
 
 These cache options support installer-only selections. Any selected
-`copy_asset`, including one in a mixed plan, causes
+`copy_asset` or `release_artifact`, including one in a mixed plan, causes
 `plugin_cache_unsupported_action` before cache reads, writes, or downloads.
 Use the reviewed archive with the ordinary install command for asset selections.
 
@@ -483,10 +505,10 @@ are required; unknown fields, duplicate keys, malformed times, future-dated or
 expired reviews are refused. Expiration is exclusive. Every retry checks review
 validity anew before planning or installation begins.
 
-Only baseline `verified_installer`, `copy_asset`, `doctor_check`, and `web_metadata` capabilities
+Only baseline `verified_installer`, `copy_asset`, `release_artifact`, `doctor_check`, and `web_metadata` capabilities
 can be approved. Root/current-user modules, default-enabled plugins, cross-plugin
-dependencies, arbitrary shell, services, and reserved `release_artifact` and
-`manual_step` executors remain refused. A review cannot replace
+dependencies, arbitrary shell, services, release-archive extraction and the
+reserved `manual_step` executor remain refused. A review cannot replace
 the canonical checksum database or waive these restrictions.
 
 ## Archive contract

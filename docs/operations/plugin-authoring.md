@@ -71,7 +71,47 @@ Asset copying does not download or launch an installer and does not modify PATH
 or shell startup files. Canonical prerequisite checks and any other selected
 installer recipes retain their normal behavior. Asset recipes currently use the
 standalone installer; generated recipes and entrypoint caches explicitly refuse
-asset selections. `release_artifact` and `manual_step` remain unsupported.
+asset selections. `manual_step` remains unsupported.
+
+## Install one published release file
+
+Use `release_artifact` when the reviewed payload should be downloaded from its
+published HTTPS location. The supported format is one raw regular file:
+
+```json
+{
+  "kind": "release_artifact",
+  "format": "raw",
+  "assetId": "example-cli",
+  "url": "https://example.com/releases/v1.2.3/example-linux-x86_64",
+  "sha256": "REPLACE_WITH_THE_EXACT_FILE_SHA256",
+  "sizeBytes": 123456,
+  "targetPath": "bin/example-cli",
+  "mode": "0755"
+}
+```
+
+The URL, digest and size above are illustrative. Record the actual file's exact
+SHA-256 and positive byte length, declare `release_artifact` in the package's
+capabilities, and have the independent review approve it. The reviewed target
+tuple must match the intended host. Keep `run_as: "target_user"` and
+`enabled_by_default: false`; `verify: []` uses mandatory intrinsic verification.
+No central installer-checksum entry is needed for this independently reviewed
+file recipe.
+
+Packing, verification and plan previews do not download the file. An approved
+installation downloads and checks every pending payload before publication,
+refuses mismatched or oversized responses, and installs into the displayed
+private version directory. It never extracts an archive or runs the file.
+Select a raw binary, script or configuration payload, rather than a compressed
+release archive. Existing exact files can be reused, and health, drift refusal,
+explicit interrupted-publication recovery and dependency ordering work with
+copy and installer recipes in the same plan.
+
+Each release file is limited to 64 MiB; combined staging for a release-bearing
+plan is limited to 128 MiB. Copy assets and installer entrypoints keep their
+existing smaller limits. Generated install scripts and entrypoint caches do
+not support release-file actions; use `plugin:install` directly.
 
 ## Validate, publish, independently review
 

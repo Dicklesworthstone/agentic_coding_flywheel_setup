@@ -60,6 +60,79 @@ function assetModule(id: string, targetPath = `${id}.json`): PlannablePluginModu
   };
 }
 
+function artifactModule(id: string, targetPath = `${id}.bin`): PlannablePluginModule {
+  const { copy_asset, ...base } = assetModule(id, targetPath);
+  const { sourcePath: _source, ...file } = copy_asset!;
+  return { ...base, release_artifact: { ...file, url: `https://example.com/${id}.bin`, format: "raw" } };
+}
+
+test("raw release plans bind exact URL, length, format and placement without installer pins", () => {
+  const config = input();
+  config.modules = [artifactModule("binary")];
+  config.only = [config.modules[0]!.id];
+  config.installers = {};
+  const plan = buildPluginInstallPlan(config);
+  assert.deepEqual(plan.actions, [{ id: config.modules[0]!.id, artifact: config.modules[0]!.release_artifact, verify: [] }]);
+  assert.equal(Object.hasOwn(plan.actions[0]!, "installer"), false);
+  assert.equal(Object.hasOwn(plan.actions[0]!, "asset"), false);
+  for (const change of [{ url: "https://example.com/revised.bin" }, { sizeBytes: 13 },
+    { targetPath: "bin/revised" }, { mode: "0755" as const }, { sha256: "b".repeat(64) }]) {
+    const changed = { ...config, modules: [{ ...config.modules[0]!, release_artifact: { ...config.modules[0]!.release_artifact!, ...change } }] };
+    assert.notEqual(buildPluginInstallPlan(changed).planSha256, plan.planSha256);
+  }
+});
+
+test("raw release planning rejects unsupported formats, unsafe URLs and competing recipes", () => {
+  for (const change of [{ format: "tar.gz" }, { sizeBytes: 0 }, { sizeBytes: 64 * 1024 * 1024 + 1 },
+    { url: "http://example.com/file" }, { url: "https://user@example.com/file" },
+    { url: "https://@example.com/file" }, { url: "https://example.com/file#" },
+    { url: " https://example.com/file" }, { url: "https://example.com/\\file" },
+    { url: "https://example.com/" + "x".repeat(4096) }]) {
+    const config = input();
+    const artifact = artifactModule("binary");
+    Object.assign(artifact.release_artifact!, change);
+    config.modules = [artifact];
+    config.only = [artifact.id];
+    assert.throws(() => buildPluginInstallPlan(config), PluginPlanError);
+  }
+  for (const competing of ["copy_asset", "verified_installer"] as const) {
+    const config = input();
+    const artifact = artifactModule("binary");
+    if (competing === "copy_asset") artifact.copy_asset = assetModule("config").copy_asset;
+    else artifact.verified_installer = module("tool").verified_installer;
+    config.modules = [artifact];
+    config.only = [artifact.id];
+    assert.throws(() => buildPluginInstallPlan(config), PluginPlanError);
+  }
+});
+
+test("copy and raw-release destinations share one collision boundary", () => {
+  for (const target of ["config", "config/nested.bin"]) {
+    const config = input();
+    config.modules = [assetModule("settings", "config"), artifactModule("binary", target)];
+    config.only = config.modules.map((entry) => entry.id);
+    assert.throws(() => buildPluginInstallPlan(config), PluginPlanError);
+  }
+});
+
+test("release files admit 64MiB each while retaining copy32MiB and combined128MiB budgets", () => {
+  const config = input();
+  config.modules = [artifactModule("first"), artifactModule("second")];
+  for (const entry of config.modules) entry.release_artifact!.sizeBytes = 64 * 1024 * 1024;
+  config.only = config.modules.map((entry) => entry.id);
+  assert.equal(buildPluginInstallPlan(config).actions.length, 2);
+  config.modules = [...config.modules, artifactModule("third")];
+  config.only = config.modules.map((entry) => entry.id);
+  assert.throws(() => buildPluginInstallPlan(config), PluginPlanError);
+  config.modules = [artifactModule("binary"), ...Array.from({ length: 5 }, (_, index) => {
+    const asset = assetModule(`copy${index}`);
+    asset.copy_asset!.sizeBytes = 8 * 1024 * 1024;
+    return asset;
+  })];
+  config.only = config.modules.map((entry) => entry.id);
+  assert.throws(() => buildPluginInstallPlan(config), PluginPlanError);
+});
+
 test("copy assets plan without shell checks or installer pins and bind exact placement metadata", () => {
   const config = input();
   config.modules = [assetModule("config")];

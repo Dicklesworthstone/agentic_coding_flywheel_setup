@@ -508,6 +508,31 @@ test("real TLS transport verifies bytes and refuses downgrade, bad certificates,
         case "/wrong":
           response.end("wrong bytes");
           break;
+        case "/same-length-wrong":
+          response.end(Buffer.alloc(script.length, 120));
+          break;
+        case "/chunked-short":
+          response.writeHead(200);
+          response.write(script.subarray(0, -1));
+          response.end();
+          break;
+        case "/chunked-over":
+          response.writeHead(200);
+          response.write(script);
+          response.end("x");
+          break;
+        case "/userinfo":
+          response.writeHead(302, { location: "https://@example.com/never" });
+          response.end();
+          break;
+        case "/empty-fragment":
+          response.writeHead(302, { location: "/ok#" });
+          response.end();
+          break;
+        case "/artifact-too-large":
+          response.writeHead(200, { "content-length": String(64 * 1024 * 1024 + 1) });
+          response.end("x");
+          break;
         case "/empty":
           response.end();
           break;
@@ -534,27 +559,34 @@ test("real TLS transport verifies bytes and refuses downgrade, bad certificates,
   assert.ok(address && typeof address !== "string");
   const extension = extname(fileURLToPath(import.meta.url));
   const moduleUrl = new URL(`./plugin-runtime${extension}`, import.meta.url).href;
-  async function request(path: string, trustCertificate = true, disableTls = false) {
-    const action = {
+  async function request(path: string, trustCertificate = true, disableTls = false,
+    artifact = false, sizeBytes = script.length, sha256 = digest(script)) {
+    const url = `https://127.0.0.1:${address && typeof address !== "string" ? address.port : 0}${path}`;
+    const action = artifact ? {
+      id: "plugin.example.file", verify: [], artifact: {
+        assetId: "release", url, sizeBytes, sha256, format: "raw", mode: "0644", targetPath: "file.bin",
+      },
+    } : {
       id: "plugin.example.tool",
       verify: ["true"],
       installer: {
         tool: "tool",
-        url: `https://127.0.0.1:${address && typeof address !== "string" ? address.port : 0}${path}`,
+        url,
         sha256: digest(script),
         runner: "bash",
         args: [],
       },
     };
-    const code = `import {downloadPluginInstaller} from ${JSON.stringify(moduleUrl)};
+    const code = `import {downloadPluginInstaller,downloadPluginArtifact} from ${JSON.stringify(moduleUrl)};
+      import {createHash} from "node:crypto";
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), ${path === "/slow" || path === "/partial" ? 300 : 5000});
-      try { const value = await downloadPluginInstaller(${JSON.stringify(action)}, controller.signal);
-        console.log(JSON.stringify({ok:true,content:value.toString()})); }
+      try { const value = await ${artifact ? "downloadPluginArtifact" : "downloadPluginInstaller"}(${JSON.stringify(action)}, controller.signal);
+        console.log(JSON.stringify(${artifact ? '{ok:true,size:value.length,sha256:createHash("sha256").update(value).digest("hex")}' : '{ok:true,content:value.toString()}'})); }
       catch(error) { console.log(JSON.stringify({ok:false,code:error.code,message:error.message})); }
       finally { clearTimeout(timer); }`;
     const args = process.versions.bun ? ["--eval", code] : ["--input-type=module", "--eval", code];
-    return new Promise<{ ok: boolean; content?: string; code?: string; message?: string }>(
+    return new Promise<{ ok: boolean; content?: string; code?: string; message?: string; size?: number; sha256?: string }>(
       (accept, reject) => {
         const child = spawn(process.execPath, args, {
           env: {
@@ -599,6 +631,20 @@ test("real TLS transport verifies bytes and refuses downgrade, bad certificates,
       false,
       "explicit TLS policy must override a poisoned environment",
     );
+    for (const path of ["/ok", "/redirect"])
+      assert.deepEqual(await request(path, true, false, true), { ok: true, size: script.length, sha256: digest(script) });
+    assert.equal((await request("/same-length-wrong", true, false, true)).code, "plugin_artifact_hash_mismatch");
+    for (const path of ["/wrong", "/chunked-short", "/chunked-over", "/artifact-too-large"])
+      assert.equal((await request(path, true, false, true)).code, "plugin_artifact_size_mismatch", path);
+    for (const path of ["/loop", "/downgrade", "/userinfo", "/empty-fragment"])
+      assert.equal((await request(path, true, false, true)).code, "plugin_download_refused", path);
+    for (const path of ["/empty", "/encoded", "/partial", "/slow"])
+      assert.equal((await request(path, true, false, true)).ok, false, path);
+    const large = Buffer.alloc(8 * 1024 * 1024 + 1);
+    assert.deepEqual(await request("/large", true, false, true, large.length, digest(large)),
+      { ok: true, size: large.length, sha256: digest(large) });
+    assert.equal((await request("/ok", false, true, true)).ok, false,
+      "artifact TLS verification cannot be disabled by environment");
   } finally {
     server.closeAllConnections();
     await new Promise<void>((accept) => server.close(() => accept()));

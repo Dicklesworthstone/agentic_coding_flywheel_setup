@@ -201,6 +201,17 @@ export interface CopyAssetRecipe {
   sizeBytes: number;
 }
 
+/** One checksum-bound raw HTTPS file; no extraction or installer execution. */
+export interface ReleaseArtifactRecipe {
+  assetId: string;
+  url: string;
+  sha256: string;
+  sizeBytes: number;
+  targetPath: string;
+  mode: "0644" | "0755";
+  format: "raw";
+}
+
 /**
  * A single module in the manifest
  * Modules represent installable tools, packages, or configurations
@@ -224,6 +235,8 @@ export interface Module {
   verified_installer?: VerifiedInstaller;
   /** Declarative file publication; never executed as an installer script. */
   copy_asset?: CopyAssetRecipe;
+  /** A reviewed raw release file published into the owning plugin directory. */
+  release_artifact?: ReleaseArtifactRecipe;
   /** Controls whether install failures are warnings */
   optional: boolean;
   /** Controls default selection when filtering */

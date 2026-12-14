@@ -158,6 +158,9 @@ function assertNoCopyAssetGeneration(modules: readonly Module[]): void {
   if (modules.some((module) => module.copy_asset !== undefined)) {
     throw new Error("copy_asset is supported by plugin:install; generated asset execution is not implemented");
   }
+  if (modules.some((module) => module.release_artifact !== undefined)) {
+    throw new Error("release_artifact is supported by plugin:install; generated file execution is not implemented");
+  }
 }
 
 function assertSupportedPluginGenerationTarget(target: PluginArchiveTarget): void {
@@ -3991,8 +3994,8 @@ Reviewed packages support target-user verified_installer recipes on Linux/glibc
 with x86_64 or aarch64 architecture. Generated recipes recheck the actual host,
 review validity and exact installer pin before installation. Raw plugin JSON,
 plugin directories and ambient discovery remain disabled. Reviewed copy_asset
-recipes use plugin:install; generated asset execution is not implemented.
-The release_artifact and manual_step executors are not implemented.
+and raw release_artifact recipes use plugin:install; generated file execution
+is not implemented. The manual_step executor is not implemented.
 `);
 }
 

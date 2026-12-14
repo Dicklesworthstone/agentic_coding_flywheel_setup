@@ -59,6 +59,7 @@ export { validatePluginArchiveForPublication } from "./plugin-pack-cli.js";
 export type {
   PluginAssetAction,
   PluginInstallerAction,
+  PluginArtifactAction,
   PluginInstallAction,
   PluginInstallPlan,
   PluginPlanInput,
@@ -107,6 +108,7 @@ export type {
 // Export Zod schemas for advanced usage
 export {
   CopyAssetRecipeSchema,
+  ReleaseArtifactRecipeSchema,
   ManifestDefaultsSchema,
   ManifestSchema,
   ModuleAgentMetadataSchema,
@@ -115,6 +117,7 @@ export {
 } from "./schema.js";
 export type {
   CopyAssetRecipe,
+  ReleaseArtifactRecipe,
   Manifest,
   ManifestDefaults,
   Module,

@@ -102,22 +102,27 @@ const refused =
   (error: unknown): boolean =>
     error instanceof PluginCacheError && (!code || error.code === code);
 
-test("asset-only and mixed plans refuse entrypoint caches before any I/O or download", async () => {
-  for (const mixed of [false, true]) {
+test("archive, release, and mixed file plans refuse entrypoint caches before any I/O or download", async () => {
+  for (const [kind, mixed] of [
+    ["archive", false], ["archive", true], ["release", false], ["release", true],
+  ] as const) {
     const item = fixture();
     const bytes = Buffer.from("reviewed config\n");
+    const placement = {
+      assetId: "config",
+      targetPath: "config/settings.json",
+      mode: "0644" as const,
+      sha256: hash(bytes),
+      sizeBytes: bytes.length,
+    };
+    const recipe = kind === "archive"
+      ? { copy_asset: { ...placement, sourcePath: "assets/config.json" } }
+      : { release_artifact: { ...placement, url: "https://example.com/config", format: "raw" as const } };
     const modules = item.input.modules.map((module, index) => index === 0 ? {
       ...module,
       verified_installer: undefined,
       verify: [],
-      copy_asset: {
-        assetId: "config",
-        sourcePath: "assets/config.json",
-        targetPath: "config/settings.json",
-        mode: "0644" as const,
-        sha256: hash(bytes),
-        sizeBytes: bytes.length,
-      },
+      ...recipe,
     } : module);
     const plan = buildPluginInstallPlan({
       ...item.input,

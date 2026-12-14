@@ -33,7 +33,7 @@ function jsonFile(input: unknown): string {
   writeFileSync(path, JSON.stringify(input));
   return path;
 }
-function fixture(): {
+function fixture(capabilities = ["verified_installer", "doctor_check"]): {
   archive: string;
   review: ReturnType<typeof base>;
   manifest: Record<string, unknown>;
@@ -43,7 +43,7 @@ function fixture(): {
     version: "1.2.3",
     provenance: { sourceCommit: "a".repeat(40) },
     targets: [{ os: "ubuntu", versions: ["26.04"], arch: ["x86_64"], libc: ["glibc"] }],
-    capabilities: { allowed: ["verified_installer", "doctor_check"] },
+    capabilities: { allowed: capabilities },
   };
   const staging = join(root, `stage-${++serial}`);
   mkdirSync(join(staging, "acfs-plugin-package"), { recursive: true });
@@ -79,6 +79,16 @@ test("binds one external review to compressed bytes, package identity and explic
     result.reviewSha256,
     createHash("sha256").update(JSON.stringify(item.review)).digest("hex"),
   );
+});
+
+test("release artifacts require independently supplied capability approval", () => {
+  const item = fixture(["release_artifact"]);
+  assert.throws(() => readReviewedPluginArchive(item.archive, jsonFile(item.review), target, NOW),
+    (error: unknown) => error instanceof PluginReviewError && error.code === "plugin_review_required");
+  item.review.approvedCapabilities = ["release_artifact"];
+  const accepted = readReviewedPluginArchive(item.archive, jsonFile(item.review), target, NOW);
+  assert.deepEqual(accepted.review.approvedCapabilities, ["release_artifact"]);
+  assert.equal(accepted.packageSha256, item.review.packageSha256);
 });
 
 test("review provenance hashes exact accepted bytes while retaining normalized record semantics", () => {

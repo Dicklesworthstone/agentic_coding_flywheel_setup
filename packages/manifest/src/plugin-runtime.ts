@@ -19,7 +19,10 @@ import {
 import { get } from "node:https";
 import { userInfo } from "node:os";
 import { dirname, isAbsolute, join, resolve, sep } from "node:path";
-import type { PluginInstallAction, PluginInstallPlan, PluginPlanTarget } from "./plugin-plan.js";
+import {
+  isPluginReleaseArtifact, type PluginArtifactAction, type PluginInstallAction,
+  type PluginInstallPlan, type PluginPlanTarget,
+} from "./plugin-plan.js";
 import type { VerifiedPluginAsset } from "./plugin-archive.js";
 import {
   isPluginAssetPublication, PluginAssetError, publishPluginAsset, recoverPluginAssetPublication,
@@ -41,6 +44,8 @@ function refuse(code: string, message: string): never {
 const hash = (bytes: Uint8Array): string => createHash("sha256").update(bytes).digest("hex");
 const MAX_INSTALLER_BYTES = 8 * 1024 * 1024;
 const MAX_STAGED_BYTES = 32 * 1024 * 1024;
+const MAX_ARTIFACT_BYTES = 64 * 1024 * 1024;
+const MAX_COMBINED_BYTES = 128 * 1024 * 1024;
 export interface PluginRuntimeOptions {
   /** Library/test seam only; the CLI always uses the operating system account home. */
   home?: string;
@@ -50,6 +55,8 @@ export interface PluginRuntimeOptions {
   assets?: Readonly<Record<string, VerifiedPluginAsset>>;
   /** Trusted transport seam. Every returned byte buffer is independently hash-checked here. */
   download?: (action: PluginInstallAction, signal: AbortSignal) => Promise<Buffer>;
+  /** Separate trusted seam for raw files; exact length and digest are rechecked after acquisition. */
+  downloadArtifact?: (action: PluginArtifactAction, signal: AbortSignal) => Promise<Buffer>;
 }
 interface ActionState {
   status: "pending" | "running" | "complete" | "failed";
@@ -329,7 +336,7 @@ function readReceiptSnapshot(directory: string, plan: PluginInstallPlan): Receip
         Object.keys(action).sort().join(",") !==
           (action.assetPublication === undefined ? "exitCode,status" : "assetPublication,exitCode,status") ||
         (action.assetPublication !== undefined &&
-          (action.status !== "running" || !plan.actions.find((entry) => entry.id === id)?.asset ||
+          (action.status !== "running" || !plan.actions.some((entry) => entry.id === id && (entry.asset || entry.artifact)) ||
             !isPluginAssetPublication(action.assetPublication))) ||
         (action.exitCode !== null &&
           (!Number.isInteger(action.exitCode) || action.exitCode < 0 || action.exitCode > 255)) ||
@@ -600,7 +607,7 @@ export async function recoverPluginInstallPlan(
       const action = plan.actions.find((entry) => entry.id === id)!;
       lock.assertHeld();
       options.signal?.throwIfAborted();
-      recoverPluginAssetPublication(home, plan, action.asset!, publication);
+      recoverPluginAssetPublication(home, plan, (action.asset ?? action.artifact)!, publication);
     }
     if (readReceiptSnapshot(directory, plan)?.receiptSha256 !== snapshot.receiptSha256)
       refuse("plugin_receipt_changed", "Receipt changed during asset recovery; original evidence was retained");
@@ -627,28 +634,27 @@ export async function recoverPluginInstallPlan(
 }
 
 /** Strict TLS, bounded redirects, a total deadline, and bounded response bytes. */
-export async function downloadPluginInstaller(
-  action: PluginInstallAction,
+async function downloadPluginPayload(
+  input: { url: string; sha256: string; maxBytes: number; sizeBytes?: number; hashMismatchCode: string },
   signal: AbortSignal,
 ): Promise<Buffer> {
-  const installer = action.installer;
-  if (!installer)
-    refuse("plugin_download_refused", "Package assets cannot be acquired through installer transport");
+  signal.throwIfAborted();
   const deadline = Date.now() + 60_000;
   const visit = async (address: string, redirects: number): Promise<Buffer> => {
     const url = new URL(address);
-    if (url.protocol !== "https:" || url.username || url.password || url.hash || redirects > 5) {
-      return refuse("plugin_download_refused", "Installer redirect or URL violates HTTPS policy");
+    if (url.protocol !== "https:" || url.username || url.password || url.hash || redirects > 5 ||
+      /[\x00-\x20\x7f\\#]/.test(address) || /^https:\/\/[^/?#]*@/i.test(address)) {
+      return refuse("plugin_download_refused", "Payload redirect or URL violates HTTPS policy");
     }
     const remaining = deadline - Date.now();
     if (remaining <= 0)
-      return refuse("plugin_download_failed", "Installer download exceeded its deadline");
+      return refuse("plugin_download_failed", "Payload download exceeded its deadline");
     return new Promise((accept, reject) => {
-      const fail = (): void =>
+      const fail = (code = "plugin_download_failed"): void =>
         reject(
           new PluginInstallError(
-            "plugin_download_failed",
-            "Installer download failed or exceeded its bounds",
+            code,
+            "Payload download failed or exceeded its reviewed bounds",
           ),
         );
       const request = get(
@@ -657,7 +663,10 @@ export async function downloadPluginInstaller(
           agent: false,
           rejectUnauthorized: true,
           signal,
-          headers: { "User-Agent": "ACFS-plugin-installer", "Accept-Encoding": "identity" },
+          headers: {
+            "User-Agent": "agentic_coding_flywheel_setup-agent (+https://github.com/Dicklesworthstone/agentic_coding_flywheel_setup)",
+            "Accept-Encoding": "identity",
+          },
         },
         (response) => {
           if ([301, 302, 303, 307, 308].includes(response.statusCode ?? 0)) {
@@ -668,9 +677,11 @@ export async function downloadPluginInstaller(
               return;
             }
             try {
+              if (/[\x00-\x20\x7f\\#]/.test(location) || /^(?:[A-Za-z][A-Za-z0-9+.-]*:)?\/\/[^/?#]*@/.test(location))
+                refuse("plugin_download_refused", "Payload redirect contains unsafe URL syntax");
               visit(new URL(location, url).href, redirects + 1).then(accept, reject);
-            } catch {
-              fail();
+            } catch (error) {
+              reject(error);
             }
             return;
           }
@@ -683,40 +694,71 @@ export async function downloadPluginInstaller(
             fail();
             return;
           }
+          const declaredLength = response.headers["content-length"];
+          if (declaredLength !== undefined &&
+            (!/^(?:0|[1-9][0-9]*)$/.test(declaredLength) ||
+              Number(declaredLength) > input.maxBytes ||
+              (input.sizeBytes !== undefined && Number(declaredLength) !== input.sizeBytes))) {
+            fail(input.sizeBytes === undefined ? "plugin_download_failed" : "plugin_artifact_size_mismatch");
+            response.destroy();
+            return;
+          }
+          const exactBytes = input.sizeBytes === undefined ? undefined : Buffer.alloc(input.sizeBytes);
           const chunks: Buffer[] = [];
           let size = 0;
           response.on("data", (chunk: Buffer) => {
+            const offset = size;
             size += chunk.length;
-            if (size > MAX_INSTALLER_BYTES) {
+            if (size > input.maxBytes || (exactBytes && size > exactBytes.length)) {
+              fail(exactBytes ? "plugin_artifact_size_mismatch" : "plugin_download_failed");
               response.destroy();
-              fail();
-            } else chunks.push(chunk);
+            } else if (exactBytes) chunk.copy(exactBytes, offset);
+            else chunks.push(chunk);
           });
           response.once("end", () => {
             if (!response.complete || size === 0) {
               fail();
               return;
             }
-            const bytes = Buffer.concat(chunks);
-            if (hash(bytes) !== installer.sha256) {
+            if (exactBytes && size !== exactBytes.length) {
+              fail("plugin_artifact_size_mismatch");
+              return;
+            }
+            const bytes = exactBytes ?? Buffer.concat(chunks);
+            if (hash(bytes) !== input.sha256) {
               reject(
                 new PluginInstallError(
-                  "plugin_installer_hash_mismatch",
-                  "Downloaded installer does not match canonical checksums",
+                  input.hashMismatchCode,
+                  "Downloaded payload does not match its reviewed digest",
                 ),
               );
             } else accept(bytes);
           });
-          response.once("error", fail);
-          response.once("aborted", fail);
+          response.once("error", () => fail());
+          response.once("aborted", () => fail());
         },
       );
       const timer = setTimeout(() => request.destroy(new Error("deadline")), remaining);
       request.once("close", () => clearTimeout(timer));
-      request.once("error", fail);
+      request.once("error", () => fail());
     });
   };
-  return visit(installer.url, 0);
+  return visit(input.url, 0);
+}
+
+export async function downloadPluginInstaller(action: PluginInstallAction, signal: AbortSignal): Promise<Buffer> {
+  const installer = action.installer;
+  if (!installer) refuse("plugin_download_refused", "File actions cannot enter installer transport");
+  return downloadPluginPayload({ url: installer.url, sha256: installer.sha256, maxBytes: MAX_INSTALLER_BYTES,
+    hashMismatchCode: "plugin_installer_hash_mismatch" }, signal);
+}
+
+export async function downloadPluginArtifact(action: PluginInstallAction, signal: AbortSignal): Promise<Buffer> {
+  const artifact = action.artifact;
+  if (!artifact || action.asset || action.installer || !isPluginReleaseArtifact(artifact))
+    refuse("plugin_download_refused", "Artifact transport requires one reviewed raw HTTPS file");
+  return downloadPluginPayload({ url: artifact.url, sha256: artifact.sha256, sizeBytes: artifact.sizeBytes,
+    maxBytes: MAX_ARTIFACT_BYTES, hashMismatchCode: "plugin_artifact_hash_mismatch" }, signal);
 }
 
 /** Execute script bytes over stdin so another installer cannot swap a staged path. */
@@ -836,7 +878,8 @@ async function verify(
   signal: AbortSignal,
   lease: ExecutionLease,
 ): Promise<boolean> {
-  if (action.asset && !verifyPluginAsset(home, plan, action.asset)) return false;
+  const file = action.asset ?? action.artifact;
+  if (file && !verifyPluginAsset(home, plan, file)) return false;
   for (const executable of action.verify) {
     if (
       (await command(
@@ -1026,10 +1069,25 @@ export async function executePluginInstallPlan(
       }
     }
     const scripts = new Map<string, Buffer>();
+    const stagingLimit = plan.actions.some((action) => action.artifact) ? MAX_COMBINED_BYTES : MAX_STAGED_BYTES;
     let totalBytes = [...assets.values()].reduce((total, bytes) => total + bytes.length, 0);
+    let scriptBytes = 0;
     for (const action of pending) {
       if (action.asset) continue;
       signal.throwIfAborted();
+      if (action.artifact) {
+        if (totalBytes + action.artifact.sizeBytes > stagingLimit)
+          refuse("plugin_download_refused", "Selected payloads exceed the combined staging budget");
+        const acquired = await (options.downloadArtifact ?? downloadPluginArtifact)(action, signal);
+        if (!Buffer.isBuffer(acquired) || acquired.length !== action.artifact.sizeBytes || acquired.length > MAX_ARTIFACT_BYTES)
+          refuse("plugin_artifact_size_mismatch", "Artifact bytes do not match the reviewed exact length");
+        const bytes = Buffer.from(acquired);
+        if (hash(bytes) !== action.artifact.sha256)
+          refuse("plugin_artifact_hash_mismatch", "Artifact bytes do not match the reviewed digest");
+        totalBytes += bytes.length;
+        assets.set(action.id, bytes);
+        continue;
+      }
       const bytes = await (options.download ?? downloadPluginInstaller)(action, signal);
       if (
         bytes.length < 1 ||
@@ -1042,11 +1100,12 @@ export async function executePluginInstallPlan(
         );
       }
       totalBytes += bytes.length;
-      if (totalBytes > MAX_STAGED_BYTES)
+      scriptBytes += bytes.length;
+      if (scriptBytes > MAX_STAGED_BYTES || totalBytes > stagingLimit)
         refuse("plugin_download_refused", "Selected payloads exceed the total staging budget");
       scripts.set(action.id, Buffer.from(bytes));
     }
-    // No action runs until all pending entrypoints and selected assets are verified.
+    // No action runs until all entrypoints, archive assets and raw artifacts are verified.
     state.executionProtocol = "inherited-lock-v1";
     state.status = "running";
     save();
@@ -1055,8 +1114,8 @@ export async function executePluginInstallPlan(
       save();
       let code = 0;
       try {
-        if (action.asset) {
-          publishPluginAsset(home, plan, action.asset, assets.get(action.id)!, (publication) => {
+        if (!action.installer) {
+          publishPluginAsset(home, plan, (action.asset ?? action.artifact)!, assets.get(action.id)!, (publication) => {
             state.actions[action.id] = { status: "running", exitCode: null, assetPublication: publication };
             save();
           });

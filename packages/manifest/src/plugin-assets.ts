@@ -7,7 +7,10 @@ import {
 } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
 import type { VerifiedPluginAsset } from "./plugin-archive.js";
-import { isPluginCopyAsset, type PluginCopyAsset, type PluginInstallPlan } from "./plugin-plan.js";
+import {
+  isPluginCopyAsset, isPluginFilePlacement, isPluginReleaseArtifact,
+  type PluginFilePlacement, type PluginInstallPlan,
+} from "./plugin-plan.js";
 
 export class PluginAssetError extends Error {
   constructor(public readonly code: string, message: string) {
@@ -59,13 +62,13 @@ function assertDirectory(fd: number, ownership: "ancestor" | "owned" | "private"
 function withAssetParent<T>(
   home: string,
   plan: PluginInstallPlan,
-  asset: PluginCopyAsset,
+  asset: PluginFilePlacement,
   create: boolean,
   visit: (fd: number, name: string) => T,
 ): T | null {
   if (!isAbsolute(home) || resolve(home) !== home || /[\x00-\x1f\x7f:]/.test(home) ||
     !/^[a-z][a-z0-9_.-]{0,127}$/.test(plan.package.packageId) ||
-    !/^[a-f0-9]{64}$/.test(plan.package.pluginSha256) || !isPluginCopyAsset(asset)) {
+    !/^[a-f0-9]{64}$/.test(plan.package.pluginSha256) || !isPluginFilePlacement(asset)) {
     refuse("plugin_asset_unsafe", "Asset placement requires canonical home, package and target paths");
   }
   const homeParts = home.split("/").filter(Boolean);
@@ -106,7 +109,7 @@ function withAssetParent<T>(
   }
 }
 
-function targetStatus(fd: number, name: string, asset: PluginCopyAsset, expectedLinks = 1): AssetStatus {
+function targetStatus(fd: number, name: string, asset: PluginFilePlacement, expectedLinks = 1): AssetStatus {
   const path = childPath(fd, name);
   let targetFd: number;
   try {
@@ -125,11 +128,13 @@ function targetStatus(fd: number, name: string, asset: PluginCopyAsset, expected
       refuse("plugin_asset_unsafe", "Asset destination changed its type, owner or link count");
     if (before.size !== asset.sizeBytes || (before.mode & 0o7777) !== Number.parseInt(asset.mode, 8))
       return "conflict";
-    const bytes = Buffer.alloc(asset.sizeBytes + 1);
+    const bytes = Buffer.alloc(Math.min(asset.sizeBytes + 1, 64 * 1024));
+    const contentHash = createHash("sha256");
     let offset = 0;
-    while (offset < bytes.length) {
-      const count = readSync(targetFd, bytes, offset, bytes.length - offset, null);
+    while (offset <= asset.sizeBytes) {
+      const count = readSync(targetFd, bytes, 0, Math.min(bytes.length, asset.sizeBytes + 1 - offset), null);
       if (count === 0) break;
+      contentHash.update(bytes.subarray(0, count));
       offset += count;
     }
     const after = fstatSync(targetFd);
@@ -142,7 +147,7 @@ function targetStatus(fd: number, name: string, asset: PluginCopyAsset, expected
       (named.mode & 0o7777) !== Number.parseInt(asset.mode, 8) ||
       after.mtimeMs !== before.mtimeMs || after.ctimeMs !== before.ctimeMs ||
       named.dev !== before.dev || named.ino !== before.ino ||
-      hash(bytes.subarray(0, offset)) !== asset.sha256) return "conflict";
+      contentHash.digest("hex") !== asset.sha256) return "conflict";
     return "matching";
   } finally {
     closeSync(targetFd);
@@ -150,7 +155,7 @@ function targetStatus(fd: number, name: string, asset: PluginCopyAsset, expected
 }
 
 /** Used by health and resume: neither missing files nor drift are successes. */
-export function verifyPluginAsset(home: string, plan: PluginInstallPlan, asset: PluginCopyAsset): boolean {
+export function verifyPluginAsset(home: string, plan: PluginInstallPlan, asset: PluginFilePlacement): boolean {
   try {
     return withAssetParent(home, plan, asset, false, (fd, name) => targetStatus(fd, name, asset)) === "matching";
   } catch {
@@ -158,7 +163,7 @@ export function verifyPluginAsset(home: string, plan: PluginInstallPlan, asset: 
   }
 }
 
-/** Own every accepted byte and inspect every selected destination before publication. */
+/** Own accepted archive bytes and preflight every archive/artifact destination before acquisition. */
 export function stagePluginAssets(
   home: string,
   plan: PluginInstallPlan,
@@ -167,13 +172,20 @@ export function stagePluginAssets(
   const staged = new Map<string, Buffer>();
   const paths = new Set<string>();
   let total = 0;
+  let totalFiles = 0;
   for (const action of plan.actions) {
+    const file = action.asset ?? action.artifact;
+    if (!file) continue;
+    if (action.installer || (action.asset && action.artifact) ||
+      (action.asset ? !isPluginCopyAsset(action.asset) : !isPluginReleaseArtifact(action.artifact)))
+      refuse("plugin_asset_unsafe", "File action has invalid or conflicting placement metadata");
+    totalFiles += file.sizeBytes;
+    if (totalFiles > 128 * 1024 * 1024)
+      refuse("plugin_asset_unsafe", "Selected plugin files exceed the combined staging budget");
+    if (paths.has(file.targetPath)) refuse("plugin_asset_conflict", "Selected files have duplicate destinations");
+    paths.add(file.targetPath);
     if (!action.asset) continue;
     const asset = action.asset;
-    if (!isPluginCopyAsset(asset) || action.installer)
-      refuse("plugin_asset_unsafe", "Asset action has invalid or conflicting placement metadata");
-    if (paths.has(asset.targetPath)) refuse("plugin_asset_conflict", "Selected assets have duplicate destinations");
-    paths.add(asset.targetPath);
     const snapshot = assets && Object.hasOwn(assets, asset.sourcePath) ? assets[asset.sourcePath] : undefined;
     if (!snapshot || !Buffer.isBuffer(snapshot.bytes) || snapshot.sha256 !== asset.sha256 ||
       snapshot.sizeBytes !== asset.sizeBytes || snapshot.bytes.length !== asset.sizeBytes)
@@ -193,8 +205,8 @@ export function stagePluginAssets(
     }
   }
   for (const action of plan.actions) {
-    if (!action.asset) continue;
-    const asset = action.asset;
+    const asset = action.asset ?? action.artifact;
+    if (!asset) continue;
     const status = withAssetParent(home, plan, asset, false,
       (fd, name) => targetStatus(fd, name, asset));
     if (status === "conflict") refuse("plugin_asset_conflict", "Existing asset content or mode conflicts with the reviewed target");
@@ -204,7 +216,7 @@ export function stagePluginAssets(
 
 /** Publish one complete staged file without ever replacing a preexisting target. */
 export function publishPluginAsset(
-  home: string, plan: PluginInstallPlan, asset: PluginCopyAsset, bytes: Buffer,
+  home: string, plan: PluginInstallPlan, asset: PluginFilePlacement, bytes: Buffer,
   recordPublication: (publication: PluginAssetPublication) => void,
 ): void {
   if (bytes.length !== asset.sizeBytes || hash(bytes) !== asset.sha256)
@@ -255,7 +267,7 @@ export function publishPluginAsset(
 
 /** Reconcile only the exact inode journaled before publication, never arbitrary links. */
 export function recoverPluginAssetPublication(
-  home: string, plan: PluginInstallPlan, asset: PluginCopyAsset, publication: PluginAssetPublication,
+  home: string, plan: PluginInstallPlan, asset: PluginFilePlacement, publication: PluginAssetPublication,
 ): void {
   if (!isPluginAssetPublication(publication))
     refuse("plugin_asset_unsafe", "Asset publication evidence is malformed");

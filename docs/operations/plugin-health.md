@@ -49,8 +49,8 @@ prerequisites and modules without exposing raw command output.
 
 Health checking runs canonical first-party verification commands and checks
 plugin executable availability in the controlled target-user PATH. For
-`copy_asset`, it also verifies the owned destination against the exact reviewed
-member digest, length and mode, refusing links, special files and unsafe parent
+`copy_asset` and `release_artifact`, it also verifies the owned destination
+against the exact reviewed file digest, length and mode, refusing links, special files and unsafe parent
 directories. A completed receipt cannot hide asset drift. Plugin binaries
 themselves are not executed. Command-availability checks do **not** certify file
 contents; neither kind of check certifies authentication, provider access or

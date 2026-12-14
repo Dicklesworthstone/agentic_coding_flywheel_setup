@@ -183,6 +183,126 @@ function copyAssetFixture(bytes = Buffer.from("Reviewed configuration\n")) {
   return { plugin, module, install, asset, options };
 }
 
+function releaseArtifactFixture() {
+  const plugin = validPlugin();
+  const module = (plugin.modules as Record<string, unknown>[])[0]!;
+  const install: Record<string, unknown> = {
+    kind: "release_artifact", assetId: "example-linux", url: "https://example.com/releases/example",
+    sha256: ARTIFACT_CHECKSUM, sizeBytes: 4096, targetPath: "bin/example", mode: "0755", format: "raw",
+  };
+  module.install = install;
+  module.verify = [];
+  plugin.capabilities = { allowed: ["release_artifact"], reviewRequired: [], disallowed: [] };
+  return { plugin, module, install, options: validationOptions({ installers: {} }) };
+}
+
+test("raw artifact normalizes without a first-party installer key or synthetic command check", () => {
+  const item = releaseArtifactFixture();
+  item.install.sha256 = ARTIFACT_CHECKSUM.toUpperCase();
+  const result = validatePluginPackage(item.plugin, item.options);
+  expect(result.valid).toBe(true);
+  expect(result.diagnostics).toEqual([]);
+  const module = result.manifestModules[0]!;
+  expect(module.release_artifact).toEqual({
+    assetId: "example-linux", url: "https://example.com/releases/example", sha256: ARTIFACT_CHECKSUM,
+    sizeBytes: 4096, targetPath: "bin/example", mode: "0755", format: "raw",
+  });
+  expect(module.install).toEqual([]);
+  expect(module.verify).toEqual([]);
+  expect(module.generated).toBe(true);
+  expect(module.verified_installer).toBeUndefined();
+  expect(module.copy_asset).toBeUndefined();
+  expect(ModuleSchema.safeParse(module).success).toBe(true);
+});
+
+test("raw artifact requires explicit format and positive bounded exact length", () => {
+  for (const format of [undefined, "", "tar.gz", "zip", "auto", "RAW"]) {
+    const item = releaseArtifactFixture();
+    item.install.format = format;
+    expect(validatePluginPackage(item.plugin, item.options).valid).toBe(false);
+  }
+  for (const sizeBytes of [undefined, 0, -1, 1.5, "4096", 64 * 1024 * 1024 + 1]) {
+    const item = releaseArtifactFixture();
+    item.install.sizeBytes = sizeBytes;
+    expect(validatePluginPackage(item.plugin, item.options).valid).toBe(false);
+  }
+  for (const sizeBytes of [1, 64 * 1024 * 1024]) {
+    const item = releaseArtifactFixture();
+    item.install.sizeBytes = sizeBytes;
+    expect(validatePluginPackage(item.plugin, item.options).valid).toBe(true);
+  }
+});
+
+test("raw artifact rejects unsafe URL authority, fragments and alternate protocols", () => {
+  for (const url of [
+    "http://example.com/tool", "file:///tmp/tool", "https://user:password@example.com/tool",
+    "https://@example.com/tool", "https://example.com/tool#fragment", "https://example.com/tool#",
+    " https://example.com/tool", "https://example.com/tool\n", "https://example.com/a b",
+    "https:\\example.com\\tool", "https://example.com/" + "a".repeat(4096),
+  ]) {
+    const item = releaseArtifactFixture();
+    item.install.url = url;
+    expect(validatePluginPackage(item.plugin, item.options).valid, JSON.stringify(url)).toBe(false);
+  }
+});
+
+test("raw artifact requires digest, concrete modes and canonical destination", () => {
+  for (const sha256 of [undefined, "", "c".repeat(63), "z".repeat(64)]) {
+    const item = releaseArtifactFixture();
+    item.install.sha256 = sha256;
+    expect(validatePluginPackage(item.plugin, item.options).valid).toBe(false);
+  }
+  for (const mode of ["755", "executable", "04755", "0777", 0o755]) {
+    const item = releaseArtifactFixture();
+    item.install.mode = mode;
+    expect(validatePluginPackage(item.plugin, item.options).valid).toBe(false);
+  }
+  for (const targetPath of ["/bin/example", "../example", "a/./example", "a//example", ".hidden", "a b", "a\\b", "a".repeat(256)]) {
+    const item = releaseArtifactFixture();
+    item.install.targetPath = targetPath;
+    expect(validatePluginPackage(item.plugin, item.options).valid).toBe(false);
+  }
+  const item = releaseArtifactFixture();
+  item.install.mode = "0644";
+  expect(validatePluginPackage(item.plugin, item.options).valid).toBe(true);
+});
+
+test("raw artifact forbids extraction, commands, alternate recipes and unapproved behavior", () => {
+  for (const field of ["sourcePath", "extract", "stripComponents", "runner", "args", "env", "commands", "fallback_url"]) {
+    const item = releaseArtifactFixture();
+    item.install[field] = "unexpected";
+    expect(validatePluginPackage(item.plugin, item.options).valid).toBe(false);
+  }
+  for (const field of ["copy_asset", "release_artifact", "verified_installer", "installed_check", "pre_install_check", "verify_run_as"]) {
+    const item = releaseArtifactFixture();
+    item.module[field] = {};
+    expect(validatePluginPackage(item.plugin, item.options).valid).toBe(false);
+  }
+  for (const field of ["run_as", "enabled_by_default"] as const) {
+    const item = releaseArtifactFixture();
+    item.module[field] = field === "run_as" ? "root" : true;
+    expect(validatePluginPackage(item.plugin, item.options).valid).toBe(false);
+  }
+  const item = releaseArtifactFixture();
+  item.plugin.capabilities = { allowed: [], reviewRequired: [], disallowed: [] };
+  expect(diagnosticCodes(item.plugin, item.options)).toContain("plugin_capability_undeclared");
+});
+
+test("raw artifact retains command-check approval and copy limits without mixed recipes", () => {
+  const item = releaseArtifactFixture();
+  const module = validatePluginPackage(item.plugin, item.options).manifestModules[0]!;
+  const copy = copyAssetFixture();
+  const copyModule = validatePluginPackage(copy.plugin, copy.options).manifestModules[0]!;
+  expect(ModuleSchema.safeParse({ ...module, copy_asset: copyModule.copy_asset }).success).toBe(false);
+  expect(ModuleSchema.safeParse({ ...module, install: ["echo unsafe"] }).success).toBe(false);
+  expect(ModuleSchema.safeParse({ ...module, plugin: undefined }).success).toBe(false);
+  expect(ModuleSchema.safeParse({ ...copyModule, copy_asset: { ...copyModule.copy_asset, sizeBytes: 8 * 1024 * 1024 + 1 } }).success).toBe(false);
+  item.module.verify = [{ kind: "command_exists", command: "example" }];
+  expect(diagnosticCodes(item.plugin, item.options)).toContain("plugin_capability_undeclared");
+  item.plugin.capabilities = { allowed: ["release_artifact", "doctor_check"], reviewRequired: [], disallowed: [] };
+  expect(validatePluginPackage(item.plugin, item.options).valid).toBe(true);
+});
+
 describe("copy_asset package validation", () => {
   test("normalizes a declared archive file into an intrinsic-verification recipe", () => {
     for (const bytes of [Buffer.from("Reviewed configuration\n"), Buffer.alloc(0)]) {
@@ -844,7 +964,7 @@ describe("validatePluginPackage", () => {
     expect(diagnosticCodes(plugin)).toContain("plugin_archive_layout_invalid");
   });
 
-  test("refuses release artifacts until their executor is implemented", () => {
+  test("refuses legacy archive-shaped release recipes without explicit raw format", () => {
     const plugin = validPlugin();
     plugin.capabilities = {
       allowed: ["release_artifact", "doctor_check"],
@@ -870,8 +990,7 @@ describe("validatePluginPackage", () => {
     expect(result.diagnostics).toContainEqual(
       expect.objectContaining({
         code: "plugin_disallowed_behavior",
-        path: "modules[0].install.kind",
-        context: { kind: "release_artifact" },
+        path: "modules[0].install.format",
       }),
     );
   });

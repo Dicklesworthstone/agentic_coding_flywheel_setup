@@ -314,7 +314,8 @@ export async function pluginInstallMain(
         "Default: read-only plan; no network, installers, or state writes.",
         "Apply: repeat the same inputs with --yes --accept-plan <planSha256>. Run installs as the target user, never root.",
         "Assets: reviewed copy_asset recipes install exact archive bytes into ~/.acfs/plugins/<packageId>/<packageSha256>/<targetPath>. Existing matching files are reused; conflicts are preserved and refused. No PATH changes.",
-        "Prepare entrypoints: --prepare-cache <new-directory> plus --yes --accept-plan downloads and verifies scripts without installing. Asset or mixed selections do not support entrypoint caches.",
+        "Releases: reviewed release_artifact recipes fetch one raw HTTPS file with an exact digest and byte length, then use the same owned destination and verification. No extraction or implicit execution.",
+        "Prepare entrypoints: --prepare-cache <new-directory> plus --yes --accept-plan downloads and verifies scripts without installing. Copy, release artifact, or mixed selections do not support entrypoint caches.",
         "Use local entrypoints: --installer-cache <directory> refuses missing, changed or expired caches without any live entrypoint fallback. Installer execution may still need networking; this is not an air-gap bundle.",
         "Inspect: --status reads the receipt without running health checks or installers.",
         "Check health: --check runs canonical prerequisite checks, plugin command availability and exact asset content/mode checks as the target user, with a 120-second total deadline. No installers, downloads or receipt changes; exit zero only for a completed, currently healthy plan. Do not combine with other operation flags.",
@@ -342,24 +343,29 @@ export async function pluginInstallMain(
     parsed = true;
     const plan = await services.loadPlan(options);
     controller.signal.throwIfAborted();
-    const assetActions = plan.actions.filter((action) => action.asset !== undefined);
+    const assetActions = plan.actions.filter((action) => action.asset !== undefined || action.artifact !== undefined);
+    const hasArchiveAssets = plan.actions.some((action) => action.asset !== undefined);
+    const hasReleaseArtifacts = plan.actions.some((action) => action.artifact !== undefined);
     const hasInstallers = plan.actions.some((action) => action.installer !== undefined);
     if (assetActions.length > 0 && (options.prepareCache || options.installerCache)) {
       throw new PluginCacheError(
         "plugin_cache_unsupported_action",
-        "Entrypoint caches support verified installers only; install copy_asset directly with plugin:install",
+        "Entrypoint caches support verified installers only; install copy_asset or release_artifact directly with plugin:install",
       );
     }
     const acquisition = options.installerCache ? "cache_required"
-      : assetActions.length === 0 ? "https" : hasInstallers ? "archive_and_https" : "archive";
+      : !hasArchiveAssets ? "https" : hasInstallers || hasReleaseArtifacts ? "archive_and_https" : "archive";
     const assetRoot = `~/.acfs/plugins/${plan.package.packageId}/${plan.package.pluginSha256}`;
-    const assetDestinations = assetActions.map((action) => ({
-      id: action.id,
-      path: `${assetRoot}/${action.asset!.targetPath}`,
-      mode: action.asset!.mode,
-      sha256: action.asset!.sha256,
-      sizeBytes: action.asset!.sizeBytes,
-    }));
+    const assetDestinations = assetActions.map((action) => {
+      const asset = (action.asset ?? action.artifact)!;
+      return {
+        id: action.id,
+        path: `${assetRoot}/${asset.targetPath}`,
+        mode: asset.mode,
+        sha256: asset.sha256,
+        sizeBytes: asset.sizeBytes,
+      };
+    });
     if (options.check) {
       if (!services.check)
         throw new PluginInstallError("plugin_operation_unavailable", "Live health verification is unavailable");
@@ -453,7 +459,7 @@ export async function pluginInstallMain(
               operation,
               acquisition,
               cacheValidated: false,
-              executionNetworkMode: hasInstallers || plan.prerequisites.length > 0 ? "may_be_required" : "not_required",
+              executionNetworkMode: hasInstallers || hasReleaseArtifacts || plan.prerequisites.length > 0 ? "may_be_required" : "not_required",
               ...(assetDestinations.length > 0 ? { assetDestinations } : {}),
               plan,
             })
@@ -463,7 +469,9 @@ export async function pluginInstallMain(
               `Selected: ${plan.actions.map((action) => action.id).join(", ")}`,
               `Existing prerequisites: ${plan.prerequisites.map((entry) => entry.id).join(", ") || "none"}`,
               `Source: ${acquisition}`,
-              ...(hasInstallers ? ["Installer execution may require networking; cached entrypoints are verified when applying."] : ["Asset installation uses the accepted archive bytes and runs no installer."]),
+              ...(hasInstallers ? ["Installer execution may require networking; cached entrypoints are verified when applying."]
+                : hasReleaseArtifacts ? ["Release files are downloaded and verified before publication; no installer runs."]
+                : ["Asset installation uses the accepted archive bytes and runs no installer."]),
               ...assetDestinations.map((asset) => `Asset: ${asset.path} (${asset.mode}, ${asset.sizeBytes} bytes, SHA-256 ${asset.sha256})`),
               `No changes made. Apply with the same inputs plus --yes --accept-plan ${plan.planSha256}`,
             ].join("\n"),

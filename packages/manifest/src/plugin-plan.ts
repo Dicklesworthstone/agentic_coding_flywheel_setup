@@ -1,6 +1,6 @@
 /** Deterministic, explicit selection for reviewed target-user plugin installs. */
 import { createHash } from "node:crypto";
-import type { CopyAssetRecipe } from "./types.js";
+import type { CopyAssetRecipe, ReleaseArtifactRecipe } from "./types.js";
 
 export interface PluginPlanTarget {
   os: string;
@@ -16,6 +16,9 @@ export interface PluginPlanProvenance {
 }
 /** A declared member of the exact reviewed archive, never a loose host file. */
 export type PluginCopyAsset = CopyAssetRecipe;
+export type PluginReleaseArtifact = ReleaseArtifactRecipe;
+/** Files from archives and HTTPS share one owned placement and verification policy. */
+export type PluginFilePlacement = Pick<CopyAssetRecipe, "assetId" | "targetPath" | "mode" | "sha256" | "sizeBytes">;
 /** Structural subset of the canonical Module; callers must validate it first. */
 export interface PlannablePluginModule {
   id: string;
@@ -35,6 +38,7 @@ export interface PlannablePluginModule {
     fallback_url?: string;
   };
   copy_asset?: PluginCopyAsset;
+  release_artifact?: PluginReleaseArtifact;
 }
 export interface PluginPlanPrerequisite {
   id: string;
@@ -46,15 +50,24 @@ export interface PluginInstallerAction {
   id: string;
   installer: { tool: string; url: string; sha256: string; runner: "bash" | "sh"; args: string[] };
   asset?: never;
+  artifact?: never;
   verify: string[];
 }
 export interface PluginAssetAction {
   id: string;
   installer?: never;
   asset: PluginCopyAsset;
+  artifact?: never;
   verify: string[];
 }
-export type PluginInstallAction = PluginInstallerAction | PluginAssetAction;
+export interface PluginArtifactAction {
+  id: string;
+  installer?: never;
+  asset?: never;
+  artifact: PluginReleaseArtifact;
+  verify: string[];
+}
+export type PluginInstallAction = PluginInstallerAction | PluginAssetAction | PluginArtifactAction;
 export interface PluginInstallPlan {
   schema: "acfs.plugin-install-plan.v1";
   package: PluginPlanProvenance;
@@ -97,14 +110,32 @@ export function isPluginAssetPath(value: unknown): value is string {
     value.split("/").every((part) => part.length > 0 && part.length <= 255 &&
       /^[A-Za-z0-9_][A-Za-z0-9._-]*$/.test(part));
 }
-export function isPluginCopyAsset(value: unknown): value is PluginCopyAsset {
+export function isPluginFilePlacement(value: unknown): value is PluginFilePlacement {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
-  const asset = value as PluginCopyAsset;
+  const asset = value as PluginFilePlacement;
   return typeof asset.assetId === "string" && /^[A-Za-z0-9_][A-Za-z0-9._-]{0,63}$/.test(asset.assetId) &&
-    isPluginAssetPath(asset.sourcePath) && asset.sourcePath.length <= 255 && asset.sourcePath.startsWith("assets/") &&
     isPluginAssetPath(asset.targetPath) && ["0644", "0755"].includes(asset.mode) &&
     typeof asset.sha256 === "string" && HEX.test(asset.sha256) &&
-    Number.isSafeInteger(asset.sizeBytes) && asset.sizeBytes >= 0 && asset.sizeBytes <= 8 * 1024 * 1024;
+    Number.isSafeInteger(asset.sizeBytes) && asset.sizeBytes >= 0 && asset.sizeBytes <= 64 * 1024 * 1024;
+}
+export function isPluginCopyAsset(value: unknown): value is PluginCopyAsset {
+  if (!isPluginFilePlacement(value)) return false;
+  const asset = value as PluginCopyAsset;
+  return isPluginAssetPath(asset.sourcePath) && asset.sourcePath.length <= 255 &&
+    asset.sourcePath.startsWith("assets/") && asset.sizeBytes <= 8 * 1024 * 1024;
+}
+export function isPluginReleaseArtifact(value: unknown): value is PluginReleaseArtifact {
+  if (!isPluginFilePlacement(value)) return false;
+  const artifact = value as PluginReleaseArtifact;
+  if (artifact.format !== "raw" || artifact.sizeBytes < 1 || typeof artifact.url !== "string" ||
+    artifact.url.length > 4096 || !artifact.url.startsWith("https://") ||
+    /[\x00-\x20\x7f\\#]/.test(artifact.url) || /^https:\/\/[^/?#]*@/.test(artifact.url)) return false;
+  try {
+    const url = new URL(artifact.url);
+    return url.protocol === "https:" && !url.username && !url.password && !url.hash;
+  } catch {
+    return false;
+  }
 }
 function refuse(message: string): never {
   throw new PluginPlanError(message);
@@ -257,7 +288,7 @@ export function buildPluginInstallPlan(input: PluginPlanInput): PluginInstallPla
     ) {
       refuse("Only explicitly selected target-user plugin actions are executable");
     }
-    if (!Array.isArray(module.verify) || (!module.verify.length && !module.copy_asset))
+    if (!Array.isArray(module.verify) || (!module.verify.length && !module.copy_asset && !module.release_artifact))
       refuse("Plugin module has no verification checks");
     const verify = module.verify.map((check) => {
       const match = /^command -v -- ([A-Za-z0-9][A-Za-z0-9._+-]*) >\/dev\/null 2>&1$/.exec(check);
@@ -266,7 +297,7 @@ export function buildPluginInstallPlan(input: PluginPlanInput): PluginInstallPla
       return match[1]!;
     });
     if (module.copy_asset) {
-      if (module.verified_installer || !isPluginCopyAsset(module.copy_asset))
+      if (module.verified_installer || module.release_artifact || !isPluginCopyAsset(module.copy_asset))
         refuse("Copy assets require one canonical declared archive member and safe placement metadata");
       const asset = module.copy_asset;
       actions.push({ id, asset: {
@@ -276,6 +307,21 @@ export function buildPluginInstallPlan(input: PluginPlanInput): PluginInstallPla
         mode: asset.mode,
         sha256: asset.sha256.toLowerCase(),
         sizeBytes: asset.sizeBytes,
+      }, verify });
+      continue;
+    }
+    if (module.release_artifact) {
+      if (module.verified_installer || !isPluginReleaseArtifact(module.release_artifact))
+        refuse("Release artifacts require one exact HTTPS raw file and safe placement metadata");
+      const artifact = module.release_artifact;
+      actions.push({ id, artifact: {
+        assetId: artifact.assetId,
+        url: artifact.url,
+        targetPath: artifact.targetPath,
+        mode: artifact.mode,
+        sha256: artifact.sha256.toLowerCase(),
+        sizeBytes: artifact.sizeBytes,
+        format: "raw",
       }, verify });
       continue;
     }
@@ -328,17 +374,22 @@ export function buildPluginInstallPlan(input: PluginPlanInput): PluginInstallPla
       verify,
     });
   }
-  const assetPaths = actions.flatMap((action) => action.asset ? [action.asset.targetPath] : []);
+  const filePaths = actions.flatMap((action) => {
+    const file = action.asset ?? action.artifact;
+    return file ? [file.targetPath] : [];
+  });
   if (actions.reduce((total, action) => total + (action.asset?.sizeBytes ?? 0), 0) > 32 * 1024 * 1024)
     refuse("Selected copy assets exceed the total staging budget");
-  const destinations = new Set(assetPaths);
-  if (destinations.size !== assetPaths.length)
-    refuse("Selected copy assets have duplicate target paths");
+  if (actions.reduce((total, action) => total + ((action.asset ?? action.artifact)?.sizeBytes ?? 0), 0) > 128 * 1024 * 1024)
+    refuse("Selected plugin files exceed the combined staging budget");
+  const destinations = new Set(filePaths);
+  if (destinations.size !== filePaths.length)
+    refuse("Selected plugin files have duplicate target paths");
   for (const path of destinations) {
     const parts = path.split("/");
     for (let length = 1; length < parts.length; length++) {
       if (destinations.has(parts.slice(0, length).join("/")))
-        refuse("Selected copy assets overlap a required target directory");
+        refuse("Selected plugin files overlap a required target directory");
     }
   }
   const payload = {

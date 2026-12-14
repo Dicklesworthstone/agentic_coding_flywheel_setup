@@ -3,7 +3,7 @@ import { closeSync, constants, fstatSync, openSync, readSync } from "node:fs";
 import { isIP } from "node:net";
 import { TextDecoder, types as utilTypes } from "node:util";
 import { z } from "zod";
-import { CopyAssetRecipeSchema, ModuleWebMetadataSchema } from "./schema.js";
+import { CopyAssetRecipeSchema, ModuleWebMetadataSchema, ReleaseArtifactRecipeSchema } from "./schema.js";
 import type { VerifiedPluginAsset } from "./plugin-archive.js";
 import {
   type Manifest,
@@ -30,7 +30,7 @@ const ALLOWED_RUNNERS = new Set(["bash", "sh"]);
 /** Canonical executor availability for validators and reviewed generation diagnostics. */
 export const PLUGIN_INSTALL_EXECUTOR_SUPPORT = Object.freeze({
   verified_installer: "implemented",
-  release_artifact: "not_implemented",
+  release_artifact: "implemented",
   copy_asset: "implemented",
   manual_step: "not_implemented",
 } as const);
@@ -203,9 +203,9 @@ const PluginModuleSchema = z
     web: PluginWebMetadataSchema.optional(),
   })
   .passthrough()
-  .refine((module) => module.verify.length > 0 || module.install.kind === "copy_asset", {
+  .refine((module) => module.verify.length > 0 || ["copy_asset", "release_artifact"].includes(module.install.kind), {
     path: ["verify"],
-    message: "At least one verification check is required except for intrinsically verified copy_asset",
+    message: "At least one verification check is required except for intrinsically verified file recipes",
   });
 
 const PluginPackageSchema = z
@@ -1169,6 +1169,48 @@ function validateReleaseArtifactInstall(
   const targetPath = stringField(install, "targetPath");
   const mode = stringField(install, "mode");
 
+  const allowed = new Set(["kind", "assetId", "url", "sha256", "sizeBytes", "targetPath", "mode", "format"]);
+  for (const field of Object.keys(install)) {
+    if (!allowed.has(field)) addDiagnostic(diagnostics, {
+      code: "plugin_disallowed_behavior",
+      message: `Plugin module "${module.id}" release_artifact contains an unsupported recipe field`,
+      path: `${path}.${field}`,
+      severity: "error",
+      moduleId: module.id,
+    });
+  }
+  for (const field of ["verified_installer", "copy_asset", "release_artifact", "installed_check", "pre_install_check", "verify_run_as"]) {
+    if (Object.hasOwn(module, field)) addDiagnostic(diagnostics, {
+      code: "plugin_disallowed_behavior",
+      message: `Plugin module "${module.id}" release_artifact cannot include another recipe or shell guard`,
+      path: `modules[${moduleIndex}].${field}`,
+      severity: "error",
+      moduleId: module.id,
+    });
+  }
+  const recipe = ReleaseArtifactRecipeSchema.safeParse({
+    assetId, url, sha256: sha256?.toLowerCase(), sizeBytes: install.sizeBytes,
+    targetPath, mode, format: install.format,
+  });
+  if (!recipe.success) {
+    for (const issue of recipe.error.issues) addDiagnostic(diagnostics, {
+      code: "plugin_disallowed_behavior",
+      message: `Plugin module "${module.id}" release_artifact requires an exact raw HTTPS file, bounded length, digest and canonical placement`,
+      path: `${path}.${issue.path.join(".")}`,
+      severity: "error",
+      moduleId: module.id,
+    });
+  }
+  for (const field of ["format", "sizeBytes"]) {
+    if (install[field] === undefined) addDiagnostic(diagnostics, {
+      code: "plugin_missing_required_field",
+      message: `Plugin module "${module.id}" release_artifact requires ${field}`,
+      path: `${path}.${field}`,
+      severity: "error",
+      moduleId: module.id,
+    });
+  }
+
   if (!isHttpsUrl(url)) {
     addDiagnostic(diagnostics, {
       code: "plugin_disallowed_behavior",
@@ -1253,7 +1295,7 @@ function validateCopyAssetInstall(
       moduleId: module.id,
     });
   }
-  for (const field of ["verified_installer", "copy_asset", "installed_check", "pre_install_check", "verify_run_as"]) {
+  for (const field of ["verified_installer", "copy_asset", "release_artifact", "installed_check", "pre_install_check", "verify_run_as"]) {
     if (Object.hasOwn(module, field)) addDiagnostic(diagnostics, {
       code: "plugin_disallowed_behavior",
       message: `Plugin module "${module.id}" copy_asset cannot include another recipe or shell guard`,
@@ -1657,6 +1699,18 @@ function toManifestModule(
       })
     : undefined;
 
+  const releaseArtifact = kind === "release_artifact"
+    ? ReleaseArtifactRecipeSchema.parse({
+        assetId: stringField(install, "assetId"),
+        url: stringField(install, "url"),
+        sha256: stringField(install, "sha256")?.toLowerCase(),
+        sizeBytes: install.sizeBytes,
+        targetPath: stringField(install, "targetPath"),
+        mode: stringField(install, "mode"),
+        format: install.format,
+      })
+    : undefined;
+
   return {
     id: module.id,
     description: module.description,
@@ -1664,9 +1718,10 @@ function toManifestModule(
     run_as: module.run_as as RunAs,
     verified_installer: verifiedInstaller,
     ...(copyAsset ? { copy_asset: copyAsset } : {}),
+    ...(releaseArtifact ? { release_artifact: releaseArtifact } : {}),
     optional: module.optional,
     enabled_by_default: module.enabled_by_default,
-    generated: kind === "verified_installer" || kind === "copy_asset",
+    generated: kind === "verified_installer" || kind === "copy_asset" || kind === "release_artifact",
     phase: module.phase,
     install: [],
     verify: module.verify.map((check) => `command -v -- ${check.command} >/dev/null 2>&1`),

@@ -333,6 +333,32 @@ test("canonical publication validation uses actual manifest/checksum/schema inte
   }
 });
 
+test("canonical producer validates a raw release recipe without registration or acquisition", async () => {
+  const item = fixture();
+  const { parse } = await import("yaml");
+  const canonical = parse(readFileSync(new URL("../../../acfs.manifest.yaml", import.meta.url)).toString());
+  const manifest = {
+    ...item.manifest,
+    provenance: { ...item.manifest.provenance, acfsManifestVersion: canonical.version },
+    capabilities: { ...item.manifest.capabilities, allowed: ["release_artifact"] },
+    modules: [{ ...item.manifest.modules[0]!, verify: [], install: {
+      kind: "release_artifact", assetId: "independent-tool", format: "raw",
+      url: "https://downloads.example.invalid/independent-tool", sha256: "c".repeat(64),
+      sizeBytes: 1024, targetPath: "bin/independent-tool", mode: "0755",
+    } }],
+  };
+  writeFileSync(join(item.source, "plugin.json"), JSON.stringify(manifest));
+  const before = readFileSync(join(item.source, "plugin.json"));
+  const build = buildPluginArchive(item.source);
+  const result = await validatePluginArchiveForPublication(build, target);
+  assert.equal(result.valid, true, JSON.stringify(result));
+  assert.equal(result.moduleCount, 1);
+  assert.deepEqual(Object.keys(build.assets), []);
+  assert.equal(build.fileCount, 3);
+  assert.deepEqual(readFileSync(join(item.source, "plugin.json")), before);
+  assert.equal(existsSync(item.output), false);
+});
+
 test("canonical publication validates bundled assets from the producer round-trip snapshot", async () => {
   const item = fixture();
   const { parse } = await import("yaml");

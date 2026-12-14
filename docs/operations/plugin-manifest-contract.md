@@ -195,7 +195,7 @@ capabilities it uses, and the validator must reject undeclared capability use.
 | Capability | Meaning |
 | --- | --- |
 | `verified_installer` | Run a HTTPS installer only when it has a matching `checksums.yaml` entry and an allowed runner. |
-| `release_artifact` | Download or consume an exact release artifact by URL and sha256, then place files through a declarative copy rule. |
+| `release_artifact` | Download one raw file with an exact HTTPS URL, sha256 and byte length, then publish it into an owned plugin directory. |
 | `copy_asset` | Copy static package assets into ACFS-owned plugin locations. |
 | `manual_step` | Show a documented manual action without executing host changes. |
 | `web_metadata` | Add wizard/doctor display metadata for validated modules. |
@@ -211,9 +211,11 @@ capabilities it uses, and the validator must reject undeclared capability use.
   otherwise shell startup variables or runner flags could execute code before
   the checksum-verified installer file. Future environment support needs an
   explicit per-installer allowlist.
-- `release_artifact`: requires HTTPS `url`, `sha256`, `targetPath`,
-  `assetId`, and a declarative `mode`. Extraction cannot write outside the
-  plugin-owned target root.
+- `release_artifact`: requires `format: "raw"`, a credential-free HTTPS `url`,
+  `sha256`, exact positive `sizeBytes` up to 64 MiB, `targetPath`, `assetId`,
+  and mode `"0644"` or `"0755"`. It installs one regular file into the same
+  owned version directory as `copy_asset`. No archive extraction, URL templates,
+  command arguments, environment overrides, or implicit execution are supported.
 - `copy_asset`: requires `assetId`, `sourcePath`, `targetPath`, and `mode`.
   Source paths must exactly reference a declared `extensions.archiveFiles`
   regular member under `assets/`. Mode is exactly `"0644"` or `"0755"`.
@@ -227,16 +229,17 @@ capabilities it uses, and the validator must reject undeclared capability use.
 - `manual_step`: requires `summary`, `docs_url`, and `blocking`. It cannot
   provide shell commands.
 
-The reviewed generator implements only `verified_installer`; `copy_asset` is
-implemented by the standalone `plugin:install` workflow. Generation requires explicit `--plugin-archive`,
+The reviewed generator implements only `verified_installer`; `copy_asset` and
+raw `release_artifact` are implemented by the standalone `plugin:install`
+workflow. Generation requires explicit `--plugin-archive`,
 `--plugin-review`, and `--plugin-target` inputs. It binds the accepted archive and
 review digests, checks the actual reviewed target and review interval at execution,
 and retains the exact canonical installer pin without metadata-refresh substitution.
 Loose JSON, directory discovery, and ambient activation remain disabled.
-The validator checks the reserved `release_artifact` and `manual_step` shapes
-but refuses activation with `plugin_disallowed_behavior` until their dedicated
-executors exist. It must never normalize one of those kinds into an empty
-successful install. Generator entry points reject `copy_asset` before producing
+The validator checks the reserved `manual_step` shape but refuses activation
+with `plugin_disallowed_behavior` until its dedicated executor exists. It must
+never normalize that kind into an empty successful install. Generator entry
+points reject `copy_asset` and `release_artifact` before producing
 outputs, including packages with an empty verification list. Entrypoint-cache
 operations reject both asset-only and mixed selections before cache I/O.
 
@@ -250,13 +253,24 @@ files, unsafe directories, and overlapping target paths are refused. New files
 are published atomically without replacing existing paths. A different package
 digest gets a different directory; old package versions are not removed.
 
+For `release_artifact`, the plan binds the reviewed URL, raw format, digest,
+declared length and placement. Its bytes are acquired only during an approved
+installation. Downloads enforce HTTPS, redirect and timeout limits, the exact
+declared byte length, and SHA-256 before publication. All pending payloads must
+be accepted before any install action runs. Each release file is at most 64 MiB;
+plans containing releases have a 128 MiB combined staging limit. Archive assets
+retain their 8 MiB member and 32 MiB selected-byte limits, and installer scripts
+retain their 8 MiB entrypoint and 32 MiB selected-byte limits. File collisions
+are checked across both copy and release actions. Intrinsic verification and
+journaled publication recovery apply equally to both kinds.
+
 Raw shell arrays, heredocs, command templates, `eval`, process substitution,
 remote command strings, and inline scripts are not valid v1 install kinds.
 
 `verify[]` is also declarative. V1 currently supports only
 `{ "kind": "command_exists", "command": "<bare executable name>" }`, which
 normalizes to a non-mutating executable lookup. Raw verification shell strings
-are rejected. `copy_asset` may use `verify: []` because exact content, length,
+are rejected. `copy_asset` and `release_artifact` may use `verify: []` because exact content, length,
 owner, link count, and mode are always checked intrinsically during installation,
 resume, and live health checking. Extra command checks require `doctor_check` as
 usual. Other install kinds still require at least one verification check.
