@@ -1,4 +1,4 @@
-# checksums.yaml - Auto-generated 2026-12-14T04:02:30+00:00
+# checksums.yaml - Auto-generated 2026-12-14T04:17:48+00:00
 # Run: ./scripts/lib/security.sh --update-checksums
 
 installers:
@@ -168,7 +168,7 @@ installers:
 
   sbh:
     url: "https://raw.githubusercontent.com/Dicklesworthstone/storage_ballast_helper/main/scripts/install.sh"
-    sha256: "1d0c3981c2ab52948fddec71f6398775c71ca095a1ed12adbf986307518a5e31"
+    sha256: "fd12151d374c774d08076bc8691466258dc71a4889ba9e415d7a6b89469600c2"
 
   slb:
     url: "https://raw.githubusercontent.com/Dicklesworthstone/simultaneous_launch_button/main/scripts/install.sh"
