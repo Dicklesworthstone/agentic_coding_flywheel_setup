@@ -382,6 +382,51 @@ test(
 );
 
 test(
+  "cache-backed execution loses review authority during an installer and cannot run its dependent action",
+  execution,
+  async () => {
+    const item = fixture([
+      Buffer.concat([
+        Buffer.from('printf started > "$HOME/review-started"\nsleep 3\n'),
+        script(0),
+      ]),
+      script(1),
+    ]);
+    const startedAt = Date.now();
+    const plan = buildPluginInstallPlan({
+      ...item.input,
+      trust: {
+        ...item.input.trust,
+        reviewSha256: "e".repeat(64),
+        reviewValidity: {
+          reviewedAt: new Date(startedAt - 1000).toISOString(),
+          expiresAt: new Date(startedAt + 800).toISOString(),
+        },
+      },
+    });
+    await preparePluginInstallerCache(plan, item.cacheDir, item.download);
+    await assert.rejects(
+      executeCachedPluginInstallPlan(plan, item.cacheDir, { home: item.home }),
+      (error: unknown) => error instanceof PluginInstallError && error.code === "plugin_review_expired",
+    );
+    assert.equal(existsSync(join(item.home, "review-started")), true);
+    assert.equal(existsSync(join(item.home, "install-order")), false);
+    assert.equal(item.calls.downloads, 2);
+    const receiptPath = join(item.home, ".acfs", "plugin-installs", plan.planSha256 + ".json");
+    const receipt = JSON.parse(readFileSync(receiptPath, "utf8"));
+    assert.equal(receipt.status, "failed");
+    assert.equal(receipt.actions["plugin.example.tool0"].status, "failed");
+    assert.equal(receipt.actions["plugin.example.tool1"].status, "pending");
+    const recorded = readFileSync(receiptPath);
+    await assert.rejects(
+      executeCachedPluginInstallPlan(plan, item.cacheDir, { home: item.home }),
+      (error: unknown) => error instanceof PluginCacheError && error.code === "plugin_cache_review_expired",
+    );
+    assert.deepEqual(readFileSync(receiptPath), recorded);
+  },
+);
+
+test(
   "cache-backed failure retries only the failed action and keeps verified dependency checkpoints",
   execution,
   async () => {

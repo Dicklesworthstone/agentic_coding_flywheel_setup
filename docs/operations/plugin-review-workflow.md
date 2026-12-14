@@ -174,12 +174,20 @@ bun run plugin:install \
 
 The CLI reloads the archive and external review and reruns canonical validation.
 The plan fingerprint binds package/source/archive provenance, the exact external
-review bytes, target, canonical manifest and checksum bytes, selection,
-prerequisites, installer bytes, arguments, file digest/length, release URL and
+review bytes and validity interval, target, canonical manifest and checksum bytes,
+selection, prerequisites, installer bytes, arguments, file digest/length, release URL and
 format, destination, mode, and verification commands. Changed
 reviewer, expiry, approval, or formatting bytes require a new preview, as do other
 changed inputs. A saved plan
 file is never accepted as executable authority.
+
+The standalone installer keeps the accepted `reviewedAt <= now < expiresAt`
+interval active throughout downloads, prerequisite checks, installer execution,
+archive-asset and release-file publication, verification, and completion. Expiry
+cancels in-flight work and prevents later actions or a successful completion
+result. Failure evidence is retained under
+the existing execution lock. Renew the review independently and preview the new
+plan before retrying; extending a review changes the approval fingerprint.
 
 The example target does not migrate ACFS's root installer defaults or certify
 Ubuntu 26.04 support throughout ACFS. Execution checks the actual Linux OS
@@ -320,7 +328,9 @@ extend an expired review or replace canonical installer checksums.
 The consumer validates the entire selected cache before starting the runtime,
 including entries for previously completed actions. It requires complete unique
 coverage, declared members only, canonical JSON, exact URL/tool/hash/size bindings,
-and a 30-day validity interval. Future-dated or expired caches, unsafe paths,
+and a validity interval capped at the earlier of 30 days or the review's expiry.
+Preparation cannot publish a usable cache after approval expires, and a loaded
+cache rechecks validity before returning entrypoint bytes. Future-dated or expired caches, unsafe paths,
 symlinks, hardlinks, special files, writable-by-others members, or corrupt scripts
 are refused before installation-state writes or installer execution. Every script
 is read into a bounded verified snapshot; execution never reopens mutable cache

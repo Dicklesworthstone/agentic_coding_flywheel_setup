@@ -4,6 +4,7 @@ import {
   buildPluginInstallPlan,
   type PlannablePluginModule,
   PluginPlanError,
+  pluginReviewValidityBounds,
   type PluginPlanInput,
 } from "./plugin-plan.js";
 
@@ -229,12 +230,16 @@ test("same selected graph is deterministic across module and dependency enumerat
   assert.deepEqual(buildPluginInstallPlan(config), plan);
 });
 
-test("binds an optional external review digest without changing synthetic plans", () => {
+test("binds an external review digest and validity without changing synthetic plans", () => {
   const config = input();
   const synthetic = buildPluginInstallPlan(config);
   assert.equal(Object.hasOwn(synthetic.trust, "reviewSha256"), false);
 
   config.trust.reviewSha256 = "F".repeat(64);
+  config.trust.reviewValidity = {
+    reviewedAt: "2026-12-01T00:00:00Z",
+    expiresAt: "2027-01-01T00:00:00Z",
+  };
   const reviewed = buildPluginInstallPlan(config);
   assert.equal(reviewed.trust.reviewSha256, "f".repeat(64));
   assert.notEqual(reviewed.planSha256, synthetic.planSha256);
@@ -246,6 +251,61 @@ test("binds an optional external review digest without changing synthetic plans"
   assert.notEqual(changed.planSha256, reviewed.planSha256);
   assert.deepEqual(changed.actions, reviewed.actions);
 });
+
+test("review validity is canonical, independently owned, frozen and fingerprinted", () => {
+  const config = input();
+  config.trust.reviewSha256 = "f".repeat(64);
+  config.trust.reviewValidity = {
+    reviewedAt: "2026-12-01T00:00:00Z",
+    expiresAt: "2027-01-01T00:00:00Z",
+  };
+  const plan = buildPluginInstallPlan(config);
+  assert.deepEqual(plan.trust.reviewValidity, {
+    reviewedAt: "2026-12-01T00:00:00.000Z",
+    expiresAt: "2027-01-01T00:00:00.000Z",
+  });
+  assert.deepEqual(pluginReviewValidityBounds(plan.trust), {
+    reviewedAt: Date.parse("2026-12-01T00:00:00Z"),
+    expiresAt: Date.parse("2027-01-01T00:00:00Z"),
+  });
+  config.trust.reviewValidity.reviewedAt = "2026-12-01T00:00:00.000Z";
+  config.trust.reviewValidity.expiresAt = "2027-01-01T00:00:00.000Z";
+  assert.deepEqual(buildPluginInstallPlan(config), plan);
+  assert.throws(() => { plan.trust.reviewValidity!.expiresAt = "2028-01-01T00:00:00Z"; }, TypeError);
+  config.trust.reviewValidity.expiresAt = "2027-01-02T00:00:00Z";
+  const changed = buildPluginInstallPlan(config);
+  assert.notEqual(changed.planSha256, plan.planSha256);
+  assert.deepEqual(changed.actions, plan.actions);
+  assert.equal(plan.trust.reviewValidity!.expiresAt, "2027-01-01T00:00:00.000Z");
+});
+
+test("external review digest and validity must be supplied together", () => {
+  invalid((config) => { config.trust.reviewSha256 = "f".repeat(64); });
+  invalid((config) => {
+    config.trust.reviewValidity = {
+      reviewedAt: "2026-12-01T00:00:00Z", expiresAt: "2027-01-01T00:00:00Z",
+    };
+  });
+  assert.equal(pluginReviewValidityBounds(input().trust), undefined);
+});
+
+for (const validity of [
+  null, {}, [], "2026-12-01T00:00:00Z",
+  { reviewedAt: "2026-12-01T00:00:00Z" },
+  { reviewedAt: "2026-12-01T00:00:00Z", expiresAt: "2026-12-01T00:00:00Z" },
+  { reviewedAt: "2026-12-02T00:00:00Z", expiresAt: "2026-12-01T00:00:00Z" },
+  { reviewedAt: "2026-02-30T00:00:00Z", expiresAt: "2027-01-01T00:00:00Z" },
+  { reviewedAt: "2026-12-01T00:00:00+00:00", expiresAt: "2027-01-01T00:00:00Z" },
+  { reviewedAt: "2026-12-01T00:00:00Z", expiresAt: "not-a-date" },
+  { reviewedAt: "2026-12-01T00:00:00Z", expiresAt: "2027-01-01T00:00:00Z", ignored: true },
+]) {
+  test(`refuses malformed review validity ${JSON.stringify(validity)}`, () => {
+    invalid((config) => {
+      config.trust.reviewSha256 = "f".repeat(64);
+      config.trust.reviewValidity = validity as NonNullable<PluginPlanInput["trust"]["reviewValidity"]>;
+    });
+  });
+}
 
 for (const digest of ["", "short", "g".repeat(64), "f".repeat(63), "f".repeat(65)]) {
   test(`refuses a malformed supplied review digest ${JSON.stringify(digest)}`, () =>

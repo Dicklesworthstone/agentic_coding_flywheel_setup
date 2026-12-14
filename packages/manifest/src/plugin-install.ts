@@ -243,6 +243,10 @@ export async function loadPluginInstallBundle(
       manifestSha256: hash(manifestBytes),
       checksumsSha256: hash(checksumBytes),
       reviewSha256: result.reviewSha256,
+      reviewValidity: {
+        reviewedAt: result.review.reviewedAt,
+        expiresAt: result.review.expiresAt,
+      },
     },
   });
   return { plan, assets: result.assets };

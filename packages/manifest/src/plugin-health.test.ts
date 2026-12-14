@@ -13,7 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { buildPluginInstallPlan, type PlannablePluginModule } from "./plugin-plan.js";
+import { buildPluginInstallPlan, type PlannablePluginModule, type PluginInstallPlan } from "./plugin-plan.js";
 import {
   checkPluginInstallPlan,
   detectPluginInstallTarget,
@@ -29,7 +29,7 @@ const integration = {
 const rejected = (code: string) => (error: unknown): boolean =>
   error instanceof PluginInstallError && error.code === code;
 
-function fixture(check = "command -v bash") {
+function fixture(check = "command -v bash", reviewValidity?: PluginInstallPlan["trust"]["reviewValidity"]) {
   const home = mkdtempSync(join(tmpdir(), "acfs-plugin-health-"));
   const sources = [0, 1].map((index) => Buffer.from(
     `set -eu\nmkdir -p "$HOME/.local/bin"\n` +
@@ -61,7 +61,10 @@ function fixture(check = "command -v bash") {
       { url: `https://example.com/install${index}.sh`, sha256: createHash("sha256").update(bytes).digest("hex") },
     ])),
     target: detectPluginInstallTarget(),
-    trust: { manifestSha256: "c".repeat(64), checksumsSha256: "d".repeat(64) },
+    trust: {
+      manifestSha256: "c".repeat(64), checksumsSha256: "d".repeat(64),
+      ...(reviewValidity ? { reviewSha256: "e".repeat(64), reviewValidity } : {}),
+    },
     only: ["plugin.health.tool1"],
   });
   let downloads = 0;
@@ -276,6 +279,26 @@ test("total deadline cancels slow checks and releases the lease without success"
   verifyUnchanged();
   renameSync(join(item.home, "slow"), join(item.home, "slow.saved"));
   assert.equal((await checkPluginInstallPlan(item.plan, item)).status, "healthy");
+});
+
+test("review expiry cancels an active health probe without rewriting historical success", { ...integration, timeout: 10_000 }, async () => {
+  const now = Date.now();
+  const item = fixture(
+    'test ! -f "$HOME/slow" || { touch "$HOME/probe-started"; sleep 10; touch "$HOME/probe-finished"; }',
+    { reviewedAt: new Date(now - 60_000).toISOString(), expiresAt: new Date(now + 1500).toISOString() },
+  );
+  await executePluginInstallPlan(item.plan, item);
+  writeFileSync(join(item.home, "slow"), "yes");
+  const verifyUnchanged = unchanged(item);
+  await assert.rejects(checkPluginInstallPlan(item.plan, item), rejected("plugin_review_expired"));
+  verifyUnchanged();
+  assert.equal(existsSync(join(item.home, "probe-started")), true);
+  assert.equal(existsSync(join(item.home, "probe-finished")), false);
+  const status = await inspectPluginInstallPlan(item.plan, item);
+  assert.equal(status.status, "complete");
+  assert.equal(status.healthChecked, false);
+  await assert.rejects(checkPluginInstallPlan(item.plan, item), rejected("plugin_review_expired"));
+  verifyUnchanged();
 });
 
 test("receipt changes during canonical verification prevent a healthy result", integration, async () => {

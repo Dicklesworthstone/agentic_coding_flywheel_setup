@@ -19,15 +19,19 @@ import {
 import { get } from "node:https";
 import { userInfo } from "node:os";
 import { dirname, isAbsolute, join, resolve, sep } from "node:path";
-import {
-  isPluginReleaseArtifact, type PluginArtifactAction, type PluginInstallAction,
-  type PluginInstallPlan, type PluginPlanTarget,
-} from "./plugin-plan.js";
 import type { VerifiedPluginAsset } from "./plugin-archive.js";
 import {
   isPluginAssetPublication, PluginAssetError, publishPluginAsset, recoverPluginAssetPublication,
   stagePluginAssets, verifyPluginAsset, type PluginAssetPublication,
 } from "./plugin-assets.js";
+import {
+  isPluginReleaseArtifact,
+  pluginReviewValidityBounds,
+  type PluginArtifactAction,
+  type PluginInstallAction,
+  type PluginInstallPlan,
+  type PluginPlanTarget,
+} from "./plugin-plan.js";
 
 export class PluginInstallError extends Error {
   constructor(
@@ -75,6 +79,94 @@ export interface PluginInstallReceipt {
   executionProtocol?: "inherited-lock-v1";
   /** Digest of the preserved interrupted receipt, not an installer success. */
   recoveredFrom?: string;
+}
+
+type ReviewBounds = ReturnType<typeof pluginReviewValidityBounds>;
+function assertReviewActive(bounds: ReviewBounds): void {
+  if (!bounds) return;
+  const now = Date.now();
+  if (!Number.isFinite(now))
+    refuse("plugin_review_clock_invalid", "The current time cannot validate the plugin review");
+  if (now < bounds.reviewedAt)
+    refuse("plugin_review_not_yet_valid", "The plugin review is not yet valid");
+  if (now >= bounds.expiresAt)
+    refuse("plugin_review_expired", "The plugin review has expired; obtain a fresh review");
+}
+
+interface ReviewExecution {
+  signal: AbortSignal;
+  assertActive: () => void;
+  abort: (reason: unknown) => void;
+  dispose: () => void;
+}
+
+/** Keep approval live through downloads, subprocesses, and result publication. */
+function reviewExecution(bounds: ReviewBounds, parent?: AbortSignal): ReviewExecution {
+  const controller = new AbortController();
+  const cancel = (): void => controller.abort(parent?.reason);
+  parent?.addEventListener("abort", cancel, { once: true });
+  if (parent?.aborted) cancel();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const assertActive = (): void => {
+    if (!controller.signal.aborted) {
+      try {
+        assertReviewActive(bounds);
+      } catch (error) {
+        controller.abort(error);
+      }
+    }
+    controller.signal.throwIfAborted();
+  };
+  const recheck = (): void => {
+    try {
+      assertActive();
+    } catch {
+      return;
+    }
+    if (bounds) {
+      // Re-arm short, bounded timers: reviews can outlive Node's timer maximum,
+      // and a wall-clock jump must also stop an already running subprocess.
+      timer = setTimeout(recheck, Math.max(1, Math.min(1000, bounds.expiresAt - Date.now())));
+    }
+  };
+  recheck();
+  return {
+    signal: controller.signal,
+    assertActive,
+    abort: (reason) => controller.abort(reason),
+    dispose: () => {
+      if (timer) clearTimeout(timer);
+      parent?.removeEventListener("abort", cancel);
+    },
+  };
+}
+
+async function reviewedDownload<Action extends PluginInstallAction>(
+  action: Action,
+  download: (action: Action, signal: AbortSignal) => Promise<Buffer>,
+  execution: ReviewExecution,
+): Promise<Buffer> {
+  execution.assertActive();
+  const { signal } = execution;
+  try {
+    const bytes = await new Promise<Buffer>((accept, reject) => {
+      const cancel = (): void => reject(signal.reason);
+      signal.addEventListener("abort", cancel, { once: true });
+      Promise.resolve().then(() => {
+        execution.assertActive();
+        return download(action, signal);
+      }).then(
+        (value) => { signal.removeEventListener("abort", cancel); accept(value); },
+        (error: unknown) => { signal.removeEventListener("abort", cancel); reject(error); },
+      );
+    });
+    execution.assertActive();
+    return bytes;
+  } catch (error) {
+    // Transports may wrap an AbortError. Preserve the review's actual refusal.
+    execution.assertActive();
+    throw error;
+  }
 }
 
 /** Parse OS-owned release metadata as data, never as shell code. */
@@ -443,6 +535,7 @@ function validateRuntimePlan(plan: PluginInstallPlan): void {
   ) {
     refuse("plugin_plan_changed", "Execution plan changed after validation");
   }
+  pluginReviewValidityBounds(plan.trust);
 }
 
 export interface PluginInstallInspection {
@@ -528,6 +621,8 @@ export async function recoverPluginInstallPlan(
   checkTarget(plan.target);
   validateRuntimePlan(plan);
   options.signal?.throwIfAborted();
+  const review = pluginReviewValidityBounds(plan.trust);
+  assertReviewActive(review);
   if (!/^[a-f0-9]{64}$/.test(expectedReceiptSha256))
     refuse("plugin_receipt_changed", "An exact inspected receipt digest is required");
   const home = options.home ?? userInfo().homedir;
@@ -535,7 +630,13 @@ export async function recoverPluginInstallPlan(
   if (!directory)
     return refuse("plugin_recovery_not_needed", "No interrupted receipt exists for this plan");
   const lock = acquireLock(directory, environment(home), false);
+  const execution = reviewExecution(review, options.signal);
+  const assertCurrent = (): void => {
+    execution.assertActive();
+    lock.assertHeld();
+  };
   try {
+    assertCurrent();
     const snapshot = readReceiptSnapshot(directory, plan);
     if (!snapshot || snapshot.receiptSha256 !== expectedReceiptSha256) {
       refuse(
@@ -556,8 +657,7 @@ export async function recoverPluginInstallPlan(
     }
     const preservedReceipt = `${plan.planSha256}.interrupted-${snapshot.receiptSha256}.json`;
     const backupPath = join(directory, preservedReceipt);
-    lock.assertHeld();
-    options.signal?.throwIfAborted();
+    assertCurrent();
     let fd: number;
     try {
       fd = safeFile(backupPath, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL);
@@ -605,18 +705,18 @@ export async function recoverPluginInstallPlan(
       const publication = receipt.actions[id]!.assetPublication;
       if (!publication) continue;
       const action = plan.actions.find((entry) => entry.id === id)!;
-      lock.assertHeld();
-      options.signal?.throwIfAborted();
-      recoverPluginAssetPublication(home, plan, (action.asset ?? action.artifact)!, publication);
+      assertCurrent();
+      recoverPluginAssetPublication(home, plan, (action.asset ?? action.artifact)!, publication, assertCurrent);
+      assertCurrent();
     }
     if (readReceiptSnapshot(directory, plan)?.receiptSha256 !== snapshot.receiptSha256)
       refuse("plugin_receipt_changed", "Receipt changed during asset recovery; original evidence was retained");
     for (const id of retryModuleIds) receipt.actions[id] = { status: "failed", exitCode: null };
     receipt.status = "failed";
     receipt.recoveredFrom = snapshot.receiptSha256;
-    lock.assertHeld();
-    options.signal?.throwIfAborted();
+    assertCurrent();
     writeReceipt(directory, receipt);
+    assertCurrent();
     return {
       schema: "acfs.plugin-install-recovery.v1",
       planSha256: plan.planSha256,
@@ -626,9 +726,15 @@ export async function recoverPluginInstallPlan(
       receipt,
     };
   } catch (error) {
-    if (error instanceof PluginAssetError) refuse(error.code, error.message);
+    if (error instanceof PluginAssetError) {
+      // The asset traversal wrapper can wrap a callback refusal. Restore the
+      // exact review or lease failure before reporting an asset-specific error.
+      assertCurrent();
+      refuse(error.code, error.message);
+    }
     throw error;
   } finally {
+    execution.dispose();
     lock.release();
   }
 }
@@ -767,11 +873,12 @@ async function command(
   args: string[],
   home: string,
   seconds: number,
-  signal: AbortSignal,
+  execution: ReviewExecution,
   lease: ExecutionLease,
   input?: Buffer,
 ): Promise<number> {
-  signal.throwIfAborted();
+  execution.assertActive();
+  const { signal } = execution;
   lease.assertHeld();
   return new Promise((accept, reject) => {
     // no-new-privs prevents setuid/file-capability elevation through execve.
@@ -858,7 +965,7 @@ async function command(
 function runPrerequisiteCheck(
   check: string,
   home: string,
-  signal: AbortSignal,
+  execution: ReviewExecution,
   lease: ExecutionLease,
 ): Promise<number> {
   return command(
@@ -866,7 +973,7 @@ function runPrerequisiteCheck(
     ["--noprofile", "--norc", "-p", "-eu", "-o", "pipefail", "-c", check],
     home,
     30,
-    signal,
+    execution,
     lease,
   );
 }
@@ -875,24 +982,31 @@ async function verify(
   action: PluginInstallAction,
   plan: PluginInstallPlan,
   home: string,
-  signal: AbortSignal,
+  execution: ReviewExecution,
   lease: ExecutionLease,
 ): Promise<boolean> {
+  execution.assertActive();
+  lease.assertHeld();
   const file = action.asset ?? action.artifact;
-  if (file && !verifyPluginAsset(home, plan, file)) return false;
+  if (file) {
+    const passed = verifyPluginAsset(home, plan, file);
+    execution.assertActive();
+    lease.assertHeld();
+    if (!passed) return false;
+  }
   for (const executable of action.verify) {
-    if (
-      (await command(
+    const code = await command(
         "/bin/bash",
         ["-p", "-c", 'command -v -- "$1" >/dev/null 2>&1', "acfs-plugin-check", executable],
         home,
         15,
-        signal,
+        execution,
         lease,
-      )) !== 0
-    )
-      return false;
+      );
+    execution.assertActive();
+    if (code !== 0) return false;
   }
+  execution.assertActive();
   return true;
 }
 
@@ -920,6 +1034,8 @@ export async function checkPluginInstallPlan(
   checkTarget(plan.target);
   validateRuntimePlan(plan);
   options.signal?.throwIfAborted();
+  const review = pluginReviewValidityBounds(plan.trust);
+  assertReviewActive(review);
   const seconds = options.timeoutSeconds ?? 120;
   if (!Number.isInteger(seconds) || seconds < 1 || seconds > 600)
     refuse("plugin_timeout_invalid", "Health-check deadline must be between 1 and 600 seconds");
@@ -947,14 +1063,10 @@ export async function checkPluginInstallPlan(
       refuse("plugin_state_unsafe", "Existing plugin receipt has no execution lock");
     return result;
   }
-  const controller = new AbortController();
-  const cancel = (): void => controller.abort(options.signal?.reason);
-  options.signal?.addEventListener("abort", cancel, { once: true });
-  if (options.signal?.aborted) cancel();
-  const signal = controller.signal;
+  const execution = reviewExecution(review, options.signal);
   // Bound the entire sweep, not just each command in a potentially large graph.
   const timer = setTimeout(
-    () => controller.abort(
+    () => execution.abort(
       new PluginInstallError(
         "plugin_health_timeout",
         "Plugin health verification exceeded its total deadline",
@@ -963,7 +1075,7 @@ export async function checkPluginInstallPlan(
     seconds * 1000,
   );
   try {
-    signal.throwIfAborted();
+    execution.assertActive();
     const snapshot = readReceiptSnapshot(directory, plan);
     lock.assertHeld();
     if (!snapshot) return result;
@@ -981,8 +1093,8 @@ export async function checkPluginInstallPlan(
     for (const prerequisite of plan.prerequisites) {
       let passed = true;
       for (const check of prerequisite.verify) {
-        const code = await runPrerequisiteCheck(check, home, signal, lock);
-        signal.throwIfAborted();
+        const code = await runPrerequisiteCheck(check, home, execution, lock);
+        execution.assertActive();
         if (code !== 0) {
           passed = false;
           break;
@@ -991,18 +1103,19 @@ export async function checkPluginInstallPlan(
       result.prerequisites.push({ id: prerequisite.id, passed });
     }
     for (const action of plan.actions) {
-      const passed = await verify(action, plan, home, signal, lock);
-      signal.throwIfAborted();
+      const passed = await verify(action, plan, home, execution, lock);
+      execution.assertActive();
       result.actions.push({
         id: action.id,
         recordedStatus: snapshot.receipt.actions[action.id]!.status,
         passed,
       });
     }
-    signal.throwIfAborted();
+    execution.assertActive();
     lock.assertHeld();
     if (readReceiptSnapshot(directory, plan)?.receiptSha256 !== snapshot.receiptSha256)
       refuse("plugin_receipt_changed", "Plugin receipt changed during health verification");
+    execution.assertActive();
     result.healthChecked = true;
     // Mere binary existence must never promote incomplete or failed work into
     // an installation success. Likewise, a saved success is not a health check.
@@ -1018,7 +1131,7 @@ export async function checkPluginInstallPlan(
     return result;
   } finally {
     clearTimeout(timer);
-    options.signal?.removeEventListener("abort", cancel);
+    execution.dispose();
     lock.release();
   }
 }
@@ -1030,27 +1143,38 @@ export async function executePluginInstallPlan(
 ): Promise<PluginInstallReceipt> {
   checkTarget(plan.target);
   validateRuntimePlan(plan);
+  options.signal?.throwIfAborted();
+  const review = pluginReviewValidityBounds(plan.trust);
+  assertReviewActive(review);
   const seconds = options.timeoutSeconds ?? 900;
   if (!Number.isInteger(seconds) || seconds < 1 || seconds > 3600)
     refuse("plugin_timeout_invalid", "Installer timeout must be between 1 and 3600 seconds");
   const home = options.home ?? userInfo().homedir;
   const directory = stateDirectory(home);
-  const lock = await acquireLock(directory, environment(home));
-  const signal = options.signal ?? new AbortController().signal;
+  const lock = acquireLock(directory, environment(home));
+  const execution = reviewExecution(review, options.signal);
+  const assertCurrent = (): void => {
+    execution.assertActive();
+    lock.assertHeld();
+  };
   try {
+    assertCurrent();
     const state = readReceipt(directory, plan);
     // Own and validate every selected archive payload and destination, including
     // completed actions, before downloads, prerequisite commands or publication.
     const assets = stagePluginAssets(home, plan, options.assets);
+    assertCurrent();
     const save = (): void => {
-      signal.throwIfAborted();
-      lock.assertHeld();
+      assertCurrent();
       writeReceipt(directory, state);
+      assertCurrent();
     };
-    signal.throwIfAborted();
+    execution.assertActive();
     for (const prerequisite of plan.prerequisites) {
       for (const check of prerequisite.verify) {
-        if ((await runPrerequisiteCheck(check, home, signal, lock)) !== 0) {
+        const code = await runPrerequisiteCheck(check, home, execution, lock);
+        execution.assertActive();
+        if (code !== 0) {
           refuse(
             "plugin_prerequisite_missing",
             `First-party prerequisite failed verification: ${prerequisite.id}`,
@@ -1062,7 +1186,7 @@ export async function executePluginInstallPlan(
     for (const action of plan.actions) {
       if (
         state.actions[action.id]!.status !== "complete" ||
-        !(await verify(action, plan, home, signal, lock))
+        !(await verify(action, plan, home, execution, lock))
       ) {
         state.actions[action.id] = { status: "pending", exitCode: null };
         pending.push(action);
@@ -1074,11 +1198,11 @@ export async function executePluginInstallPlan(
     let scriptBytes = 0;
     for (const action of pending) {
       if (action.asset) continue;
-      signal.throwIfAborted();
+      execution.assertActive();
       if (action.artifact) {
         if (totalBytes + action.artifact.sizeBytes > stagingLimit)
           refuse("plugin_download_refused", "Selected payloads exceed the combined staging budget");
-        const acquired = await (options.downloadArtifact ?? downloadPluginArtifact)(action, signal);
+        const acquired = await reviewedDownload(action, options.downloadArtifact ?? downloadPluginArtifact, execution);
         if (!Buffer.isBuffer(acquired) || acquired.length !== action.artifact.sizeBytes || acquired.length > MAX_ARTIFACT_BYTES)
           refuse("plugin_artifact_size_mismatch", "Artifact bytes do not match the reviewed exact length");
         const bytes = Buffer.from(acquired);
@@ -1088,7 +1212,7 @@ export async function executePluginInstallPlan(
         assets.set(action.id, bytes);
         continue;
       }
-      const bytes = await (options.download ?? downloadPluginInstaller)(action, signal);
+      const bytes = await reviewedDownload(action, options.download ?? downloadPluginInstaller, execution);
       if (
         bytes.length < 1 ||
         bytes.length > MAX_INSTALLER_BYTES ||
@@ -1112,65 +1236,94 @@ export async function executePluginInstallPlan(
     for (const action of pending) {
       state.actions[action.id] = { status: "running", exitCode: null };
       save();
-      let code = 0;
+      let code = 1;
+      let assetPublication: PluginAssetPublication | undefined;
       try {
         if (!action.installer) {
+          assertCurrent();
           publishPluginAsset(home, plan, (action.asset ?? action.artifact)!, assets.get(action.id)!, (publication) => {
+            assertCurrent();
+            assetPublication = publication;
             state.actions[action.id] = { status: "running", exitCode: null, assetPublication: publication };
             save();
           });
-          assets.delete(action.id);
+          code = 0;
         } else {
           code = await command(
             action.installer.runner === "bash" ? "/bin/bash" : "/bin/sh",
             ["-p", "-s", "--", ...action.installer.args],
             home,
             seconds,
-            signal,
+            execution,
             lock,
             scripts.get(action.id),
           );
         }
+        assertCurrent();
+        const passed = code === 0 && (await verify(action, plan, home, execution, lock));
+        assertCurrent();
+        if (!passed)
+          refuse("plugin_install_failed", `Plugin action or verification failed: ${action.id}`);
+        state.actions[action.id] = { status: "complete", exitCode: 0 };
+        save();
       } catch (error) {
-        if (error instanceof PluginAssetError) {
-          // Once journaled, an error may have left a linked pair. Preserve the
-          // exact running evidence so explicit recovery can reconcile it.
-          if (!state.actions[action.id]!.assetPublication)
-            state.actions[action.id] = { status: "failed", exitCode: 1 };
-          state.status = "failed";
-          lock.assertHeld();
-          writeReceipt(directory, state);
+        let failure = error;
+        try {
+          // Asset traversal can wrap a refusal from the publication callback.
+          // Recheck authority before preserving evidence, then report its cause.
+          execution.assertActive();
+        } catch (authorityError) {
+          failure = authorityError;
         }
-        throw error;
+        // Once journaled, keep the exact inode evidence even if expiry follows
+        // linking or the completion write. Recovery must reconcile that action.
+        state.actions[action.id] = assetPublication
+          ? { status: "running", exitCode: null, assetPublication }
+          : { status: "failed", exitCode: execution.signal.aborted ? 130 : code || 1 };
+        state.status = "failed";
+        // Cancellation waits for process-group cleanup, then preserves failure
+        // evidence even after expiry. A lost lease still forbids any write.
+        lock.assertHeld();
+        writeReceipt(directory, state);
+        // Preserve the installation API's caller-cancellation failure after
+        // cleanup. Review expiry has its own reason and must stay specific.
+        if (
+          options.signal?.aborted &&
+          execution.signal.reason === options.signal.reason &&
+          failure === execution.signal.reason
+        ) {
+          refuse("plugin_install_failed", `Plugin action or verification failed: ${action.id}`);
+        }
+        throw failure;
+      } finally {
+        assets.delete(action.id);
+        scripts.delete(action.id);
       }
-      scripts.delete(action.id);
-      const passed = code === 0 && !signal.aborted && (await verify(action, plan, home, signal, lock));
-      state.actions[action.id] = {
-        status: passed ? "complete" : "failed",
-        exitCode: passed ? 0 : code || 1,
-      };
-      if (!passed) state.status = "failed";
-      // A lost lock must never let a stale writer alter another owner's receipt.
+    }
+    try {
+      for (const action of plan.actions) {
+        if (!(await verify(action, plan, home, execution, lock))) {
+          state.actions[action.id] = { status: "failed", exitCode: 1 };
+          refuse("plugin_verification_failed", `Final plugin verification failed: ${action.id}`);
+        }
+      }
+      state.status = "complete";
+      save();
+      return state;
+    } catch (error) {
+      state.status = "failed";
       lock.assertHeld();
       writeReceipt(directory, state);
-      if (!passed)
-        refuse("plugin_install_failed", `Plugin action or verification failed: ${action.id}`);
+      throw error;
     }
-    for (const action of plan.actions) {
-      if (!(await verify(action, plan, home, signal, lock))) {
-        state.actions[action.id] = { status: "failed", exitCode: 1 };
-        state.status = "failed";
-        save();
-        refuse("plugin_verification_failed", `Final plugin verification failed: ${action.id}`);
-      }
-    }
-    state.status = "complete";
-    save();
-    return state;
   } catch (error) {
-    if (error instanceof PluginAssetError) refuse(error.code, error.message);
+    if (error instanceof PluginAssetError) {
+      assertCurrent();
+      refuse(error.code, error.message);
+    }
     throw error;
   } finally {
-    await lock.release();
+    execution.dispose();
+    lock.release();
   }
 }

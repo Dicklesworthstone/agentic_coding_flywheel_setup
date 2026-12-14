@@ -77,6 +77,8 @@ export interface PluginInstallPlan {
     checksumsSha256: string;
     /** Required by the production reviewed loader; optional for synthetic in-process plans. */
     reviewSha256?: string;
+    /** The validity interval from that exact external review, bound into the plan hash. */
+    reviewValidity?: { reviewedAt: string; expiresAt: string };
   };
   requested: string[];
   skipped: string[];
@@ -140,6 +142,36 @@ export function isPluginReleaseArtifact(value: unknown): value is PluginReleaseA
 function refuse(message: string): never {
   throw new PluginPlanError(message);
 }
+
+/** Shared interval contract for execution and cached entrypoints; no clock or I/O effects. */
+export function pluginReviewValidityBounds(
+  trust: PluginInstallPlan["trust"],
+): { reviewedAt: number; expiresAt: number } | undefined {
+  const validity = trust.reviewValidity;
+  if (trust.reviewSha256 === undefined && validity === undefined) return undefined;
+  if (
+    typeof trust.reviewSha256 !== "string" || !HEX.test(trust.reviewSha256) ||
+    !validity || typeof validity !== "object" || Array.isArray(validity) ||
+    Object.keys(validity).sort().join(",") !== "expiresAt,reviewedAt"
+  ) {
+    return refuse("An external review digest requires its exact validity interval");
+  }
+  const timestamp = (value: unknown): number => {
+    if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/.test(value))
+      return refuse("Review validity must use canonical UTC timestamps");
+    const milliseconds = Date.parse(value);
+    if (!Number.isFinite(milliseconds)) return refuse("Review validity timestamp is invalid");
+    const canonical = new Date(milliseconds).toISOString();
+    if (value !== canonical && value !== canonical.replace(".000Z", "Z"))
+      return refuse("Review validity timestamp is invalid");
+    return milliseconds;
+  };
+  const reviewedAt = timestamp(validity.reviewedAt);
+  const expiresAt = timestamp(validity.expiresAt);
+  if (expiresAt <= reviewedAt) return refuse("Review expiry must be later than its approval time");
+  return { reviewedAt, expiresAt };
+}
+
 function compare(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
@@ -180,6 +212,7 @@ export function buildPluginInstallPlan(input: PluginPlanInput): PluginInstallPla
   ) {
     refuse("External review digest must be a SHA-256 when supplied");
   }
+  const reviewValidity = pluginReviewValidityBounds(input.trust);
   if (
     Object.keys(input.target).sort().join(",") !== "arch,libc,os,version" ||
     Object.values(input.target).some(
@@ -410,6 +443,12 @@ export function buildPluginInstallPlan(input: PluginPlanInput): PluginInstallPla
       manifestSha256: input.trust.manifestSha256.toLowerCase(),
       checksumsSha256: input.trust.checksumsSha256.toLowerCase(),
       ...(reviewSha256 !== undefined ? { reviewSha256: reviewSha256.toLowerCase() } : {}),
+      ...(reviewValidity ? {
+        reviewValidity: {
+          reviewedAt: new Date(reviewValidity.reviewedAt).toISOString(),
+          expiresAt: new Date(reviewValidity.expiresAt).toISOString(),
+        },
+      } : {}),
     },
     requested,
     skipped,

@@ -19,6 +19,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   buildPluginInstallPlan,
+  PluginPlanError,
   type PlannablePluginModule,
   type PluginInstallPlan,
 } from "./plugin-plan.js";
@@ -86,6 +87,19 @@ function fixture(sources: string[], verify?: string[]) {
 function installer(index: number, extra = ""): string {
   return `set -eu\nmkdir -p "$HOME/.local/bin"\nprintf '#!/bin/sh\\nexit 0\\n' > "$HOME/.local/bin/acfs_fixture_${index}"\nchmod 755 "$HOME/.local/bin/acfs_fixture_${index}"\nprintf '${index}\\n' >> "$HOME/install-order"\n${extra}\n`;
 }
+function reviewedPlan(item: ReturnType<typeof fixture>, reviewedAt: number, expiresAt: number): PluginInstallPlan {
+  return buildPluginInstallPlan({
+    ...item.input,
+    trust: {
+      ...item.input.trust,
+      reviewSha256: "e".repeat(64),
+      reviewValidity: {
+        reviewedAt: new Date(reviewedAt).toISOString(),
+        expiresAt: new Date(expiresAt).toISOString(),
+      },
+    },
+  });
+}
 const receiptPath = (home: string, plan: PluginInstallPlan): string =>
   join(home, ".acfs/plugin-installs", plan.planSha256 + ".json");
 const rejected =
@@ -118,6 +132,96 @@ test("rejects root before state or downloads", { skip: nonRoot }, async () => {
   );
   assert.equal(item.count(), 0);
   assert.equal(existsSync(join(item.home, ".acfs")), false);
+});
+
+test("a reviewed plan without its validity interval cannot reach execution", integration, async () => {
+  const item = fixture([installer(0)]);
+  const { planSha256: _sha, ...payload } = item.plan;
+  const incomplete = { ...payload, trust: { ...payload.trust, reviewSha256: "e".repeat(64) } };
+  const plan = { ...incomplete, planSha256: digest(Buffer.from(JSON.stringify(incomplete))) };
+  await assert.rejects(executePluginInstallPlan(plan, item), PluginPlanError);
+  assert.equal(item.count(), 0);
+  assert.equal(existsSync(join(item.home, ".acfs")), false);
+});
+
+for (const expired of [true, false]) {
+  test(`${expired ? "expired" : "future"} reviews cannot create state or fetch installers`, integration, async () => {
+    const item = fixture([installer(0)]);
+    const now = Date.now();
+    const plan = reviewedPlan(item, expired ? now - 60_000 : now + 60_000, expired ? now - 1 : now + 120_000);
+    await assert.rejects(
+      executePluginInstallPlan(plan, item),
+      rejected(expired ? "plugin_review_expired" : "plugin_review_not_yet_valid"),
+    );
+    assert.equal(item.count(), 0);
+    assert.equal(existsSync(join(item.home, ".acfs")), false);
+  });
+}
+
+test("review expiry aborts even a stalled download and never starts an installer", integration, async () => {
+  const item = fixture([installer(0)]);
+  const now = Date.now();
+  const plan = reviewedPlan(item, now - 60_000, now + 500);
+  let entered = false;
+  let cancelled = false;
+  const download = async (_action: unknown, signal: AbortSignal): Promise<Buffer> => {
+    entered = true;
+    signal.addEventListener("abort", () => { cancelled = true; }, { once: true });
+    return new Promise(() => {});
+  };
+  await assert.rejects(executePluginInstallPlan(plan, { ...item, download }), rejected("plugin_review_expired"));
+  assert.equal(entered, true);
+  assert.equal(cancelled, true);
+  assert.ok(Date.now() - now < 2000);
+  assert.equal(existsSync(join(item.home, "install-order")), false);
+  assert.equal(existsSync(receiptPath(item.home, plan)), false);
+  execFileSync("/usr/bin/flock", ["-n", join(item.home, ".acfs/plugin-installs/install.lock"), "/usr/bin/true"]);
+});
+
+for (const forward of [true, false]) {
+  test(`a ${forward ? "forward" : "backward"} clock jump after download cannot start installation`, integration, async () => {
+    const item = fixture([installer(0)]);
+    const now = Date.now();
+    const plan = reviewedPlan(item, now - 60_000, now + 60_000);
+    const originalNow = Date.now;
+    try {
+      await assert.rejects(executePluginInstallPlan(plan, {
+        ...item,
+        download: async (action) => {
+          const bytes = await item.download(action);
+          Date.now = () => forward ? now + 60_000 : now - 60_001;
+          return bytes;
+        },
+      }), rejected(forward ? "plugin_review_expired" : "plugin_review_not_yet_valid"));
+    } finally {
+      Date.now = originalNow;
+    }
+    assert.equal(item.count(), 1);
+    assert.equal(existsSync(join(item.home, "install-order")), false);
+    assert.equal(existsSync(receiptPath(item.home, plan)), false);
+  });
+}
+
+test("review expiry stops a running TERM-resistant installer and preserves failed evidence", { ...integration, timeout: 15_000 }, async () => {
+  const item = fixture(['echo $$ > "$HOME/started"\ntrap "" TERM\nwhile :; do sleep 1; done\n' + installer(0)]);
+  const now = Date.now();
+  const plan = reviewedPlan(item, now - 60_000, now + 500);
+  await assert.rejects(executePluginInstallPlan(plan, item), rejected("plugin_review_expired"));
+  assert.equal(existsSync(join(item.home, "started")), true);
+  assert.equal(existsSync(join(item.home, "install-order")), false);
+  assert.ok(Date.now() - now < 8000);
+  const state = JSON.parse(readFileSync(receiptPath(item.home, plan), "utf8"));
+  assert.equal(state.status, "failed");
+  assert.equal(state.actions["plugin.example.tool0"].status, "failed");
+  assert.equal(state.actions["plugin.example.tool0"].exitCode, 130);
+  execFileSync("/usr/bin/flock", ["-n", join(item.home, ".acfs/plugin-installs/install.lock"), "/usr/bin/true"]);
+});
+
+test("a review beyond the timer maximum remains valid through installation", integration, async () => {
+  const item = fixture([installer(0)]);
+  const now = Date.now();
+  const plan = reviewedPlan(item, now - 60_000, now + 90 * 24 * 60 * 60 * 1000);
+  assert.equal((await executePluginInstallPlan(plan, item)).status, "complete");
 });
 
 test(
@@ -420,21 +524,26 @@ test("enforces bounded runtime even when an installer ignores TERM", { ...integr
   );
 });
 
-test(
-  "cancellation records failure rather than success and releases the lock",
+for (const reviewed of [false, true]) test(
+  reviewed
+    ? "caller cancellation under a live review preserves the installation failure contract"
+    : "cancellation records failure rather than success and releases the lock",
   integration,
   async () => {
     const item = fixture(["sleep 30\n" + installer(0)]);
+    const now = Date.now();
+    const plan = reviewed ? reviewedPlan(item, now - 60_000, now + 60_000) : item.plan;
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 250);
+    const timer = setTimeout(() => controller.abort(reviewed ? new Error("caller cancelled") : undefined), 250);
     try {
       await assert.rejects(
-        executePluginInstallPlan(item.plan, { ...item, signal: controller.signal }),
+        executePluginInstallPlan(plan, { ...item, signal: controller.signal }),
+        rejected("plugin_install_failed"),
       );
     } finally {
       clearTimeout(timer);
     }
-    const path = receiptPath(item.home, item.plan);
+    const path = receiptPath(item.home, plan);
     const state = JSON.parse(readFileSync(path, "utf8"));
     assert.equal(state.status, "failed");
     assert.equal(state.actions["plugin.example.tool0"].exitCode, 130);

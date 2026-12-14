@@ -342,6 +342,10 @@ test("canonical archive-to-plan integration binds real review, manifest and inst
   assert.equal(plan.package.pluginSha256, digest(archiveBytes));
   assert.equal(plan.trust.manifestSha256, digest(manifestBytes));
   assert.equal(plan.trust.checksumsSha256, digest(checksumBytes));
+  assert.deepEqual(plan.trust.reviewValidity, {
+    reviewedAt: reviewRecord.reviewedAt,
+    expiresAt: reviewRecord.expiresAt,
+  });
   assert.deepEqual(await loadPluginInstallPlan(options), plan);
   assert.equal(plan.actions.length, 1);
   assert.equal(plan.actions[0]!.installer.sha256, installer.sha256);
@@ -356,6 +360,9 @@ test("canonical archive-to-plan integration binds real review, manifest and inst
     const changed = await loadPluginInstallPlan(options);
     assert.notEqual(changed.planSha256, plan.planSha256);
     assert.equal(changed.trust.reviewSha256, digest(readFileSync(review)));
+    assert.equal(changed.trust.reviewValidity!.reviewedAt, reviewRecord.reviewedAt);
+    assert.equal(changed.trust.reviewValidity!.expiresAt, "expiresAt" in mutation
+      ? mutation.expiresAt : reviewRecord.expiresAt);
     assert.deepEqual(changed.actions, plan.actions);
     assert.deepEqual(changed.package, plan.package);
 

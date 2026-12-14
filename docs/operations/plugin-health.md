@@ -22,6 +22,10 @@ must match the reviewed tuple. Archive and review validation runs again on every
 invocation; a saved receipt, saved plan or health result is not trust authority.
 A changed plan identifies a different receipt and cannot inherit old completion.
 An expired review must be renewed independently; `--check` cannot bypass it.
+The accepted review interval remains active throughout the sweep. If it expires
+while a prerequisite or verification command is running, the check is cancelled
+and cannot report a healthy result. Read-only receipt inspection in the runtime
+does not execute these checks or turn historical completion into current health.
 
 ## Results and exit codes
 

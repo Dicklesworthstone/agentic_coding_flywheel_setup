@@ -21,6 +21,7 @@ const rejected = (code: string) => (error: unknown): boolean =>
   error instanceof PluginInstallError && error.code === code;
 
 function fixture(contents = ['{"configured":true}\n'], modes: Array<"0644" | "0755"> = []) {
+  const now = Date.now();
   const home = mkdtempSync(join(tmpdir(), "acfs-plugin-assets-"));
   const assets: Record<string, VerifiedPluginAsset> = {};
   const modules: PlannablePluginModule[] = contents.map((content, index) => {
@@ -40,7 +41,13 @@ function fixture(contents = ['{"configured":true}\n'], modes: Array<"0644" | "07
   const input: PluginPlanInput = {
     modules, firstPartyModules: [], installers: {}, only: [modules.at(-1)!.id],
     target: detectPluginInstallTarget(),
-    trust: { manifestSha256: "c".repeat(64), checksumsSha256: "d".repeat(64), reviewSha256: "e".repeat(64) },
+    trust: {
+      manifestSha256: "c".repeat(64), checksumsSha256: "d".repeat(64), reviewSha256: "e".repeat(64),
+      reviewValidity: {
+        reviewedAt: new Date(now - 60_000).toISOString(),
+        expiresAt: new Date(now + 60 * 60_000).toISOString(),
+      },
+    },
   };
   const plan = buildPluginInstallPlan(input);
   const root = join(home, ".acfs/plugins/example", plan.package.pluginSha256);

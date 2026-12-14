@@ -101,6 +101,19 @@ const refused =
   (code?: string) =>
   (error: unknown): boolean =>
     error instanceof PluginCacheError && (!code || error.code === code);
+function reviewedPlan(item: ReturnType<typeof fixture>, reviewedAt: number, expiresAt: number) {
+  return buildPluginInstallPlan({
+    ...item.input,
+    trust: {
+      ...item.input.trust,
+      reviewSha256: "e".repeat(64),
+      reviewValidity: {
+        reviewedAt: new Date(reviewedAt).toISOString(),
+        expiresAt: new Date(expiresAt).toISOString(),
+      },
+    },
+  });
+}
 
 test("archive, release, and mixed file plans refuse entrypoint caches before any I/O or download", async () => {
   for (const [kind, mixed] of [
@@ -349,6 +362,141 @@ test("future-dated, expired and malformed clocks are refused at exact boundaries
   assert.throws(() => item.load(NOW - 1), refused("plugin_cache_expired"));
   for (const now of [NaN, Infinity, -1, 1.5])
     assert.throws(() => item.load(now), refused("plugin_cache_invalid"));
+});
+
+test("cache expiry is capped by the accepted review without extending the ordinary cache lifetime", async () => {
+  for (const duration of [60_000, PLUGIN_CACHE_LIMITS.lifetimeMs + 60_000]) {
+    const item = fixture();
+    const plan = reviewedPlan(item, NOW, NOW + duration);
+    const built = await preparePluginInstallerCache(plan, item.output, item.download, { now: NOW });
+    const expires = NOW + Math.min(duration, PLUGIN_CACHE_LIMITS.lifetimeMs);
+    assert.equal(built.expiresAt, new Date(expires).toISOString());
+    assert.equal(
+      loadPluginInstallerCache(item.output, plan, { now: expires - 1 }).summary.moduleCount,
+      2,
+    );
+    assert.throws(
+      () => loadPluginInstallerCache(item.output, plan, { now: expires }),
+      refused(duration < PLUGIN_CACHE_LIMITS.lifetimeMs
+        ? "plugin_cache_review_expired"
+        : "plugin_cache_expired"),
+    );
+  }
+});
+
+test("a review longer than the platform timer maximum remains valid during asynchronous preparation", async () => {
+  const item = fixture();
+  const now = Date.now();
+  const plan = reviewedPlan(item, now - 1000, now + 40 * 24 * 60 * 60 * 1000);
+  const built = await preparePluginInstallerCache(plan, item.output, async (action, signal) => {
+    await new Promise<void>((accept) => setTimeout(accept, 20));
+    assert.equal(signal.aborted, false);
+    return item.download(action);
+  });
+  assert.equal(loadPluginInstallerCache(item.output, plan).summary.planSha256, built.planSha256);
+});
+
+test("expired or future reviews refuse cache preparation and reads before paths or downloads are touched", async () => {
+  for (const [reviewedAt, expiresAt, code] of [
+    [NOW - 1000, NOW, "plugin_cache_review_expired"],
+    [NOW + 1, NOW + 60_000, "plugin_cache_review_not_yet_valid"],
+  ] as const) {
+    const item = fixture();
+    const plan = reviewedPlan(item, reviewedAt, expiresAt);
+    await assert.rejects(
+      preparePluginInstallerCache(plan, item.output, item.download, { now: NOW }),
+      refused(code),
+    );
+    assert.throws(
+      () => loadPluginInstallerCache("/MISSING_PRIVATE_LOCATION", plan, { now: NOW }),
+      refused(code),
+    );
+    assert.equal(item.calls(), 0);
+    assert.equal(existsSync(item.output), false);
+  }
+});
+
+test("cache metadata cannot extend review expiry or claim acquisition before approval", async () => {
+  for (const change of ["expiry", "approval"]) {
+    const item = fixture();
+    const plan = reviewedPlan(item, NOW, NOW + 60_000);
+    await preparePluginInstallerCache(plan, item.output, item.download, { now: NOW });
+    item.mutate((data) => {
+      if (change === "expiry") {
+        data.expiresAt = new Date(NOW + PLUGIN_CACHE_LIMITS.lifetimeMs).toISOString();
+      } else {
+        data.generatedAt = new Date(NOW - 1).toISOString();
+      }
+    });
+    assert.throws(
+      () => loadPluginInstallerCache(item.output, plan, { now: NOW }),
+      refused("plugin_cache_expired"),
+    );
+  }
+});
+
+test("a review digest without its interval is rejected even after the plan hash is recomputed", async () => {
+  const item = fixture();
+  const plan = structuredClone(reviewedPlan(item, NOW, NOW + 60_000));
+  delete plan.trust.reviewValidity;
+  const { planSha256: _oldHash, ...payload } = plan;
+  plan.planSha256 = hash(Buffer.from(JSON.stringify(payload)));
+  await assert.rejects(
+    preparePluginInstallerCache(plan, item.output, item.download, { now: NOW }),
+    refused("plugin_cache_review_invalid"),
+  );
+  assert.throws(
+    () => loadPluginInstallerCache("/MISSING_PRIVATE_LOCATION", plan, { now: NOW }),
+    refused("plugin_cache_review_invalid"),
+  );
+  assert.equal(item.calls(), 0);
+  assert.equal(existsSync(item.output), false);
+});
+
+test("review expiry aborts a pending uncooperative acquisition and late completion cannot publish", { timeout: 5000 }, async () => {
+  const item = fixture();
+  const startedAt = Date.now();
+  const plan = reviewedPlan(item, startedAt - 1000, startedAt + 400);
+  let activeSignal: AbortSignal | undefined;
+  let release: ((bytes: Buffer) => void) | undefined;
+  let calls = 0;
+  await assert.rejects(
+    preparePluginInstallerCache(plan, item.output, async (_action, signal) => {
+      calls++;
+      activeSignal = signal;
+      return new Promise<Buffer>((accept) => { release = accept; });
+    }),
+    refused("plugin_cache_review_expired"),
+  );
+  assert.equal(calls, 1);
+  assert.equal(activeSignal?.aborted, true);
+  assert.equal(existsSync(item.output), false);
+  release!(item.sources[0]!);
+  await new Promise<void>((accept) => setImmediate(accept));
+  assert.equal(calls, 1);
+  assert.equal(existsSync(item.output), false);
+});
+
+test("an already verified immutable cache snapshot stops yielding scripts when its review expires", { timeout: 5000 }, async () => {
+  const item = fixture();
+  const startedAt = Date.now();
+  const expiresAt = startedAt + 400;
+  const plan = reviewedPlan(item, startedAt - 1000, expiresAt);
+  await preparePluginInstallerCache(plan, item.output, item.download);
+  const cache = loadPluginInstallerCache(item.output, plan);
+  assert.deepEqual(
+    await cache.download(plan.actions[0]!, new AbortController().signal),
+    item.sources[0],
+  );
+  await new Promise<void>((accept) => setTimeout(accept, Math.max(1, expiresAt - Date.now() + 10)));
+  await assert.rejects(
+    cache.download(plan.actions[0]!, new AbortController().signal),
+    refused("plugin_cache_review_expired"),
+  );
+  assert.throws(
+    () => loadPluginInstallerCache(item.output, plan),
+    refused("plugin_cache_review_expired"),
+  );
 });
 
 for (const [label, update] of [

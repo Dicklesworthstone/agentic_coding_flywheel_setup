@@ -14,7 +14,11 @@ import {
 } from "node:fs";
 import { dirname, join, parse, resolve } from "node:path";
 import { TextDecoder } from "node:util";
-import type { PluginInstallAction, PluginInstallPlan } from "./plugin-plan.js";
+import {
+  pluginReviewValidityBounds,
+  type PluginInstallAction,
+  type PluginInstallPlan,
+} from "./plugin-plan.js";
 import type { PluginInstallReceipt, PluginRuntimeOptions } from "./plugin-runtime.js";
 
 export const PLUGIN_CACHE_LIMITS = Object.freeze({
@@ -115,6 +119,103 @@ function canonicalTime(value: unknown): number {
     return refuse("plugin_cache_invalid", "Plugin cache timestamp must be canonical UTC");
   }
   return time;
+}
+type ReviewBounds = ReturnType<typeof pluginReviewValidityBounds>;
+function reviewBounds(plan: PluginInstallPlan): ReviewBounds {
+  try {
+    return pluginReviewValidityBounds(plan.trust);
+  } catch {
+    return refuse(
+      "plugin_cache_review_invalid",
+      "Plugin cache requires the validity interval from its exact accepted review",
+    );
+  }
+}
+function reviewCurrent(review: ReviewBounds, now: number): void {
+  if (!review) return;
+  if (now < review.reviewedAt) {
+    refuse("plugin_cache_review_not_yet_valid", "The plugin review is not yet valid");
+  }
+  if (now >= review.expiresAt) {
+    refuse("plugin_cache_review_expired", "The plugin review has expired");
+  }
+}
+
+/** A download adapter must not extend review authority by ignoring its abort signal. */
+function preparationLifetime(
+  review: ReviewBounds,
+  now: () => number,
+  callerSignal?: AbortSignal,
+): { signal: AbortSignal; check: () => void; stop: () => void } {
+  const controller = new AbortController();
+  let failure: unknown;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const check = () => {
+    if (failure) throw failure;
+    cancelled(callerSignal);
+    reviewCurrent(review, now());
+  };
+  const cancel = () => controller.abort();
+  const arm = () => {
+    if (!review) return;
+    // Recheck the wall clock while a fetch is pending. A short bounded delay also
+    // avoids setTimeout's overflow for reviews valid longer than 24.8 days.
+    timer = setTimeout(() => {
+      try {
+        check();
+        arm();
+      } catch (error) {
+        failure = error;
+        controller.abort();
+      }
+    }, Math.max(1, Math.min(1000, review.expiresAt - now())));
+  };
+  check();
+  callerSignal?.addEventListener("abort", cancel, { once: true });
+  if (callerSignal?.aborted) cancel();
+  arm();
+  return {
+    signal: controller.signal,
+    check,
+    stop: () => {
+      if (timer !== undefined) clearTimeout(timer);
+      callerSignal?.removeEventListener("abort", cancel);
+    },
+  };
+}
+async function boundedDownload(
+  action: PluginInstallAction,
+  download: PluginInstallerDownload,
+  lifetime: ReturnType<typeof preparationLifetime>,
+): Promise<Buffer> {
+  lifetime.check();
+  let onAbort: () => void = () => {};
+  const interrupted = new Promise<never>((_accept, reject) => {
+    onAbort = () => {
+      try {
+        lifetime.check();
+        refuse("plugin_cache_cancelled", "Plugin cache operation cancelled");
+      } catch (error) {
+        reject(error);
+      }
+    };
+    lifetime.signal.addEventListener("abort", onAbort, { once: true });
+    if (lifetime.signal.aborted) onAbort();
+  });
+  try {
+    const pending = Promise.resolve().then(() => {
+      lifetime.check();
+      return download(structuredClone(action), lifetime.signal);
+    });
+    const bytes = await Promise.race([pending, interrupted]);
+    lifetime.check();
+    return bytes;
+  } catch (error) {
+    lifetime.check();
+    throw error;
+  } finally {
+    lifetime.signal.removeEventListener("abort", onAbort);
+  }
 }
 
 /** Plans must come from the canonical reviewed loader; their digest is not a signature. */
@@ -275,11 +376,16 @@ export async function preparePluginInstallerCache(
   download: PluginInstallerDownload,
   options: PluginCacheOptions = {},
 ): Promise<PluginCacheSummary> {
+  let lifetime: ReturnType<typeof preparationLifetime> | undefined;
   try {
-    const signal = options.signal ?? new AbortController().signal;
-    cancelled(signal);
+    cancelled(options.signal);
     const plan = snapshotPlan(input);
-    const generatedAt = clock(options.now ?? Date.now());
+    const fixedNow = options.now;
+    const now = () => clock(fixedNow ?? Date.now());
+    const generatedAt = now();
+    const review = reviewBounds(plan);
+    reviewCurrent(review, generatedAt);
+    lifetime = preparationLifetime(review, now, options.signal);
     const output = cachePath(outputDirectory);
     realDirectory(dirname(output), true);
     try {
@@ -294,14 +400,14 @@ export async function preparePluginInstallerCache(
     let total = 0;
     let executionBytes = 0;
     for (const action of plan.actions) {
-      cancelled(signal);
+      lifetime.check();
       const identity = JSON.stringify([action.installer.url, action.installer.sha256]);
       const path = `scripts/${action.installer.sha256}.sh`;
       const existing = acquired.get(identity);
       let bytes = existing ? blobs.get(existing) : undefined;
       if (!bytes) {
-        bytes = Buffer.from(await download(structuredClone(action), signal));
-        cancelled(signal);
+        bytes = Buffer.from(await boundedDownload(action, download, lifetime));
+        lifetime.check();
         if (
           !bytes.length ||
           bytes.length > PLUGIN_CACHE_LIMITS.entrypointBytes ||
@@ -338,14 +444,16 @@ export async function preparePluginInstallerCache(
       planSha256: plan.planSha256,
       packageSha256: plan.package.pluginSha256,
       generatedAt: new Date(generatedAt).toISOString(),
-      expiresAt: new Date(generatedAt + PLUGIN_CACHE_LIMITS.lifetimeMs).toISOString(),
+      expiresAt: new Date(
+        Math.min(generatedAt + PLUGIN_CACHE_LIMITS.lifetimeMs, review?.expiresAt ?? Infinity),
+      ).toISOString(),
       policy: POLICY,
       entries,
     };
     const manifestBytes = Buffer.from(serialize(manifest));
     if (manifestBytes.length > PLUGIN_CACHE_LIMITS.manifestBytes)
       refuse("plugin_cache_too_large", "Cache metadata exceeds its size budget");
-    cancelled(signal);
+    lifetime.check();
     realDirectory(dirname(output), true);
     // mkdir reserves the destination atomically. Never merge or replace existing user data.
     try {
@@ -357,18 +465,21 @@ export async function preparePluginInstallerCache(
     }
     mkdirSync(join(output, "scripts"), { mode: 0o700 });
     for (const [path, bytes] of blobs) {
-      cancelled(signal);
+      lifetime.check();
       exclusiveWrite(join(output, path), bytes);
     }
     syncDirectory(join(output, "scripts"));
-    cancelled(signal);
+    lifetime.check();
     // A failed publication is retained for inspection, not deleted or marked complete.
     exclusiveWrite(join(output, "manifest.json"), manifestBytes);
     syncDirectory(output);
     syncDirectory(dirname(output));
+    lifetime.check();
     return summary(manifest, blobs);
   } catch (error) {
     return safeError(error);
+  } finally {
+    lifetime?.stop();
   }
 }
 
@@ -381,7 +492,10 @@ export function loadPluginInstallerCache(
   try {
     cancelled(options.signal);
     const plan = snapshotPlan(input);
-    const now = clock(options.now ?? Date.now());
+    const fixedNow = options.now;
+    const now = () => clock(fixedNow ?? Date.now());
+    const review = reviewBounds(plan);
+    reviewCurrent(review, now());
     const root = cachePath(directory);
     realDirectory(root);
     realDirectory(join(root, "scripts"));
@@ -389,6 +503,7 @@ export function loadPluginInstallerCache(
       refuse("plugin_cache_invalid", "Plugin cache contains undeclared root members");
     }
     const bytes = readSnapshot(join(root, "manifest.json"), PLUGIN_CACHE_LIMITS.manifestBytes);
+    reviewCurrent(review, now());
     const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
     const data: unknown = JSON.parse(text);
     if (
@@ -416,15 +531,22 @@ export function loadPluginInstallerCache(
     const generated = canonicalTime(data.generatedAt);
     const expires = canonicalTime(data.expiresAt);
     if (
-      generated > now ||
-      expires <= now ||
-      expires - generated !== PLUGIN_CACHE_LIMITS.lifetimeMs
+      (review && generated < review.reviewedAt) ||
+      expires !== Math.min(generated + PLUGIN_CACHE_LIMITS.lifetimeMs, review?.expiresAt ?? Infinity)
     ) {
       refuse(
         "plugin_cache_expired",
         "Plugin cache is expired, future-dated, or has an invalid validity interval",
       );
     }
+    const check = () => {
+      const current = now();
+      reviewCurrent(review, current);
+      if (generated > current || expires <= current) {
+        refuse("plugin_cache_expired", "Plugin cache is expired or future-dated");
+      }
+    };
+    check();
     if (!Array.isArray(data.entries) || data.entries.length !== plan.actions.length) {
       refuse(
         "plugin_cache_incomplete",
@@ -438,6 +560,7 @@ export function loadPluginInstallerCache(
     let executionBytes = 0;
     for (const entry of data.entries) {
       cancelled(options.signal);
+      check();
       if (
         !record(entry) ||
         !keys(entry, "moduleId,path,sha256,sizeBytes,tool,url") ||
@@ -466,6 +589,7 @@ export function loadPluginInstallerCache(
       let script = blobs.get(path);
       if (!script) {
         script = readSnapshot(join(root, path), PLUGIN_CACHE_LIMITS.entrypointBytes);
+        check();
         total += script.length;
         if (total > PLUGIN_CACHE_LIMITS.totalBytes)
           refuse("plugin_cache_too_large", "Cache exceeds its total entrypoint budget");
@@ -491,11 +615,13 @@ export function loadPluginInstallerCache(
       refuse("plugin_cache_invalid", "Plugin cache contains undeclared script members");
     }
     cancelled(options.signal);
+    check();
     const result = summary(data as unknown as CacheManifest, blobs);
     return {
       summary: result,
       download: async (action, signal) => {
         cancelled(signal);
+        check();
         const expected = byAction.get(action.id);
         if (!expected || expected.action !== JSON.stringify(action)) {
           return refuse(
@@ -503,7 +629,9 @@ export function loadPluginInstallerCache(
             "Requested action was not verified in this cache snapshot",
           );
         }
-        return Buffer.from(blobs.get(expected.path)!);
+        const script = Buffer.from(blobs.get(expected.path)!);
+        check();
+        return script;
       },
     };
   } catch (error) {

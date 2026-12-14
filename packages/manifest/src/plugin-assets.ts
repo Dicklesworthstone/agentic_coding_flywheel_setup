@@ -268,7 +268,9 @@ export function publishPluginAsset(
 /** Reconcile only the exact inode journaled before publication, never arbitrary links. */
 export function recoverPluginAssetPublication(
   home: string, plan: PluginInstallPlan, asset: PluginFilePlacement, publication: PluginAssetPublication,
+  assertActive: () => void = () => {},
 ): void {
+  assertActive();
   if (!isPluginAssetPublication(publication))
     refuse("plugin_asset_unsafe", "Asset publication evidence is malformed");
   withAssetParent(home, plan, asset, false, (fd, name) => {
@@ -308,6 +310,9 @@ export function recoverPluginAssetPublication(
         (currentTarget.mode & 0o7777) !== Number.parseInt(asset.mode, 8) : currentTarget !== null)) {
       refuse("plugin_asset_unsafe", "Publication evidence changed during recovery; staging was preserved");
     }
+    // The content checks above can cross a review deadline. Reauthorize the
+    // mutation after those reads while retaining the exact publication evidence.
+    assertActive();
     unlinkSync(temporary);
     fsyncSync(fd);
     if (destination && targetStatus(fd, name, asset) !== "matching")

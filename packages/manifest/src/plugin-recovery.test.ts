@@ -33,7 +33,7 @@ const refused =
   (code: string) =>
   (error: unknown): boolean =>
     error instanceof PluginInstallError && error.code === code;
-function fixture() {
+function fixture(reviewValidity?: PluginInstallPlan["trust"]["reviewValidity"]) {
   const home = mkdtempSync(join(tmpdir(), "acfs-recovery-"));
   const sources = ["lib", "app"].map((name) =>
     Buffer.from(
@@ -53,7 +53,10 @@ function fixture() {
       pluginSha256: "b".repeat(64),
     },
     target: detectPluginInstallTarget(),
-    trust: { manifestSha256: "c".repeat(64), checksumsSha256: "d".repeat(64) },
+    trust: {
+      manifestSha256: "c".repeat(64), checksumsSha256: "d".repeat(64),
+      ...(reviewValidity ? { reviewSha256: "e".repeat(64), reviewValidity } : {}),
+    },
     requested: ["plugin.example.app"],
     skipped: [],
     dependencyIds: ["plugin.example.lib"],
@@ -386,6 +389,50 @@ test("cancelled recovery leaves the receipt and directory unchanged", integratio
   );
   assert.deepEqual(item.bytes(), before);
   assert.equal(readdirSync(item.directory).length, 2);
+});
+
+for (const expired of [true, false]) {
+  test(`${expired ? "expired" : "future"} reviews remain inspectable but cannot authorize recovery writes`, integration, async () => {
+    const now = Date.now();
+    const item = fixture({
+      reviewedAt: new Date(expired ? now - 60_000 : now + 60_000).toISOString(),
+      expiresAt: new Date(expired ? now - 1 : now + 120_000).toISOString(),
+    });
+    item.seed();
+    const before = item.bytes();
+    const files = readdirSync(item.directory);
+    const inspection = await inspectPluginInstallPlan(item.plan, item);
+    assert.equal(inspection.status, "interrupted");
+    assert.equal(inspection.receiptSha256, hash(before));
+    assert.equal(inspection.healthChecked, false);
+    await assert.rejects(
+      recoverPluginInstallPlan(item.plan, inspection.receiptSha256!, item),
+      refused(expired ? "plugin_review_expired" : "plugin_review_not_yet_valid"),
+    );
+    assert.deepEqual(item.bytes(), before);
+    assert.deepEqual(readdirSync(item.directory), files);
+  });
+}
+
+test("expiry after preserving recovery evidence cannot replace the active receipt", integration, async () => {
+  const now = Date.now();
+  const item = fixture({
+    reviewedAt: new Date(now - 60_000).toISOString(),
+    expiresAt: new Date(now + 60_000).toISOString(),
+  });
+  item.seed();
+  const before = item.bytes();
+  const backup = item.backup();
+  const originalNow = Date.now;
+  Date.now = () => existsSync(backup) ? now + 60_000 : now;
+  try {
+    await assert.rejects(recoverPluginInstallPlan(item.plan, hash(before), item), refused("plugin_review_expired"));
+  } finally {
+    Date.now = originalNow;
+  }
+  assert.deepEqual(item.bytes(), before);
+  assert.deepEqual(readFileSync(backup), before);
+  assert.equal((await inspectPluginInstallPlan(item.plan, item)).status, "interrupted");
 });
 
 test("exactly one caller can consume an inspected recovery approval", integration, async () => {
