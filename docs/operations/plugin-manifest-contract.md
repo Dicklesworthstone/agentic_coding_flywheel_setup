@@ -1,8 +1,9 @@
 # ACFS Plugin Manifest Contract
 
-This document defines the v1 plugin package schema and trust policy for future
-ACFS plugin support. It is a design contract for maintainers and for the
-validator implementation that follows it.
+This document defines the v1 plugin package schema and trust policy, including
+reserved capabilities that remain unavailable. The implemented reviewed archive,
+generator, and target-user installation paths are described in
+[plugin-review-workflow.md](plugin-review-workflow.md).
 
 Plugins are not a second installer language. A plugin can describe installable
 modules, static assets, support metadata, and documentation, but it cannot lower
@@ -218,7 +219,12 @@ capabilities it uses, and the validator must reject undeclared capability use.
 - `manual_step`: requires `summary`, `docs_url`, and `blocking`. It cannot
   provide shell commands.
 
-The current normalized-manifest emitter implements only `verified_installer`.
+The reviewed generator and normalized-manifest emitter implement only
+`verified_installer`. Generation requires explicit `--plugin-archive`,
+`--plugin-review`, and `--plugin-target` inputs. It binds the accepted archive and
+review digests, checks the actual reviewed target and review interval at execution,
+and retains the exact canonical installer pin without metadata-refresh substitution.
+Loose JSON, directory discovery, and ambient activation remain disabled.
 The validator checks the reserved `release_artifact`, `copy_asset`, and
 `manual_step` shapes but refuses activation with `plugin_disallowed_behavior`
 until their dedicated executors exist. It must never normalize one of those

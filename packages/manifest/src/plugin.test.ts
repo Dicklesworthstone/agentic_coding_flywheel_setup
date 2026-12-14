@@ -13,6 +13,7 @@ import {
   generateWebModules,
   generateWebTools,
   PLUGIN_ACTIVATION_UNAVAILABLE_MESSAGE,
+  type ReviewedPluginGenerationContext,
 } from "./generate.js";
 import {
   formatPluginDiagnostics,
@@ -1543,6 +1544,26 @@ describe("mergeValidatedPlugins", () => {
 });
 
 describe("Installer, doctor, and web metadata generation from validated plugins", () => {
+  function reviewedContext(): ReviewedPluginGenerationContext {
+    return {
+      packageSha256: PACKAGE_CHECKSUM,
+      reviewSha256: "d".repeat(64),
+      installers: validationOptions().installers!,
+      review: {
+        schema: "acfs.plugin-review.v1",
+        packageId: "example.tools",
+        version: "1.2.3",
+        sourceCommit: "0123456789abcdef0123456789abcdef01234567",
+        packageSha256: PACKAGE_CHECKSUM,
+        reviewer: "Generator test maintainer",
+        reviewedAt: new Date(Date.now() - 60_000).toISOString(),
+        expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+        target: { os: "ubuntu", version: "25.10", arch: "x86_64", libc: "glibc" },
+        approvedCapabilities: ["verified_installer", "doctor_check"],
+      },
+    };
+  }
+
   test("generates category script with plugin module function and labels", () => {
     const manifest = firstPartyManifest();
     const plugin = validPlugin();
@@ -1550,12 +1571,21 @@ describe("Installer, doctor, and web metadata generation from validated plugins"
     expect(validationResult.valid).toBe(true);
 
     const merged = mergeValidatedPlugins(manifest, [validationResult]);
-    const categoryScript = generateCategoryScript(merged, "tools");
+    const categoryScript = generateCategoryScript(merged, "tools", reviewedContext());
 
     expect(categoryScript).toContain("[plugin: example.tools@1.2.3]");
+    expect(categoryScript).toContain("d".repeat(64));
   });
 
-  test("keeps forged normalized plugin provenance inside one Bash comment line", () => {
+  test("refuses plugin execution generation without an independent reviewed context", () => {
+    const manifest = firstPartyManifest();
+    const validationResult = validatePluginPackage(validPlugin(), validationOptions());
+    expect(validationResult.valid).toBe(true);
+    const merged = mergeValidatedPlugins(manifest, [validationResult]);
+    expect(() => generateCategoryScript(merged, "tools")).toThrow();
+  });
+
+  test("refuses altered normalized plugin provenance despite a reviewed context", () => {
     const manifest = firstPartyManifest();
     const validationResult = validatePluginPackage(validPlugin(), validationOptions());
     expect(validationResult.valid).toBe(true);
@@ -1563,14 +1593,8 @@ describe("Installer, doctor, and web metadata generation from validated plugins"
     const merged = mergeValidatedPlugins(manifest, [validationResult]);
     const pluginModule = merged.modules.find((module) => module.id === "plugin.example_tools.cli");
     expect(pluginModule?.plugin).toBeDefined();
-    pluginModule!.plugin!.version = "1.2.3\nprintf compromised\u0007";
-
-    const categoryScript = generateCategoryScript(merged, "tools");
-    expect(categoryScript).not.toContain("\nprintf compromised");
-    expect(categoryScript).not.toContain("\u0007");
-    expect(categoryScript).toContain(
-      "# Example command-line tool. [plugin: example.tools@1.2.3 printf compromised]",
-    );
+    pluginModule!.plugin!.version = "1.2.4";
+    expect(() => generateCategoryScript(merged, "tools", reviewedContext())).toThrow();
   });
 
   test("generates doctor checks with plugin verify command and tab delimiter", () => {

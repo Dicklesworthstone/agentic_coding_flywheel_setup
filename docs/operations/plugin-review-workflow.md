@@ -1,4 +1,4 @@
-# ACFS Plugin Verification and Target-User Installation
+# ACFS Plugin Verification, Generation, and Target-User Installation
 
 ACFS supports a deliberately narrow plugin installation path: a reviewed
 archive, explicit module selection, an approved execution-plan fingerprint,
@@ -6,11 +6,82 @@ existing first-party prerequisites, and checksum-bound target-user installers.
 
 `plugin:verify` remains read-only. `plugin:install` defaults to a read-only plan
 and requires both `--yes` and `--accept-plan` to execute. Neither command changes
-canonical generated artifacts. The generator still refuses loose `--plugin`,
-`--plugins-dir`, `ACFS_PLUGIN_PATHS`, and `ACFS_PLUGINS_DIR` inputs. Profile/web
-integration, elevated capabilities, other install kinds, and true offline
-execution remain unsupported. See [plugin-manifest-contract.md](plugin-manifest-contract.md)
+canonical generated artifacts. The generator accepts a separately selected
+reviewed archive through the explicit workflow below. It still refuses loose
+`--plugin`, `--plugins-dir`, `ACFS_PLUGIN_PATHS`, and `ACFS_PLUGINS_DIR` inputs.
+Profile-based plugin discovery, elevated capabilities, other install kinds,
+and true offline execution remain unsupported. See [plugin-manifest-contract.md](plugin-manifest-contract.md)
 for the broader design contract; this guide describes the implemented subset.
+
+## Generate reviewed recipes in a checkout
+
+Use the real manifest generator to add one reviewed package to a trusted ACFS
+checkout. All three plugin options are required on every invocation; `--flag=value`
+and `--flag value` forms are accepted. The archive must pass the same bounded
+archive, independent review, capability, target, and canonical graph checks as
+`plugin:verify`. The review must approve its exact compressed SHA-256, package
+version, source commit, declared capabilities, and selected target.
+
+```bash
+cd packages/manifest
+bun run generate \
+  --plugin-archive /path/to/example-tools.tar.gz \
+  --plugin-review /trusted/reviews/example-tools.json \
+  --plugin-target ubuntu/26.04/x86_64/glibc --validate
+
+bun run generate \
+  --plugin-archive /path/to/example-tools.tar.gz \
+  --plugin-review /trusted/reviews/example-tools.json \
+  --plugin-target ubuntu/26.04/x86_64/glibc
+```
+
+`--validate`, `--dry-run`, and `--diff` retain their ordinary read-only behavior.
+Generation writes the existing category scripts, selection index, doctor checks,
+integrity ledger, and web metadata in that checkout. It does not install anything
+or copy package assets onto the host. Repeating generation with identical inputs
+produces identical artifacts. Keep the explicit plugin options when checking
+those artifacts with `--diff`; ordinary generation without them restores the
+first-party-only artifacts.
+
+Only `verified_installer` recipes are executable. They remain disabled by default
+and use the clean target-user runner with the package's literal script arguments.
+The reserved `release_artifact`, `copy_asset`, and `manual_step` kinds fail with an
+explicit executor-not-implemented diagnostic before any output changes. A review
+cannot enable root execution, installer environment overrides, or automatic
+selection. The generated selection index makes the validated module and its
+dependencies available to the normal installer in that local checkout.
+
+Every generated plugin recipe records the accepted archive and exact review-byte
+digests. Before any installation check or download, it reads the actual Linux OS
+ID/version, architecture, glibc identity, and clock from system files and trusted
+system utilities. The host must match the reviewed target exactly, and the clock
+must satisfy `reviewedAt <= now < expiresAt`, including millisecond boundaries.
+Unavailable probes fail closed. Supported generated execution uses glibc and the
+canonical `x86_64` or `aarch64` architecture names; generation can happen on a
+different machine. This does not certify first-party ACFS provisioning on every
+Linux distribution that can describe a matching plugin target.
+
+The installer URL and SHA-256 are bound to the validated `checksums.yaml`
+snapshot. A changed runtime pin is refused, and checksum verification cannot
+refresh metadata to substitute another pin. Refreshing a reviewed recipe requires
+revalidation and regeneration with the intended canonical inputs. Generated Bash
+uses the normal ACFS orchestration and staging contracts; the separate
+`plugin:install` plan fingerprint, cache, lock, and receipt workflow below remains
+available when those execution features are needed.
+
+Maintainer acceptance replay (from `packages/manifest`):
+
+```bash
+bun test src/generate.test.ts -t 'Reviewed plugin generation'
+bun test src/plugin-review.test.ts src/plugin-verify.test.ts src/plugin.test.ts
+bun test src/plugin-generation-security.test.ts
+```
+
+The generator acceptance fixture builds an inert archive, uses an independently
+selected review, and executes generated Bash against recording installer adapters
+on the actual test host. It checks deterministic output, unchanged core generation,
+binding failures before writes, and runtime target, expiry, and pin refusals. It
+does not install an upstream tool or qualify provisioning on another architecture.
 
 ## Verify, preview, then install
 

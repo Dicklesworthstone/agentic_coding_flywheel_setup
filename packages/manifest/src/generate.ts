@@ -29,6 +29,9 @@ import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parse as parseYaml } from "yaml";
 import { parseManifestString, validateManifestData } from "./parser.js";
+import { formatPluginDiagnostics, mergeValidatedPlugins } from "./plugin.js";
+import { parsePluginTarget, type PluginArchiveTarget, type PluginReviewRecord } from "./plugin-review.js";
+import { loadReviewedPluginPackage } from "./plugin-verify.js";
 import {
   type Manifest,
   MODULE_CATEGORIES,
@@ -62,6 +65,124 @@ const VERSION_PATH = join(PROJECT_ROOT, "VERSION");
 const README_PATH = join(PROJECT_ROOT, "README.md");
 const GROK_HELPERS_PATH = join(PROJECT_ROOT, "scripts/lib/security.sh");
 let grokHelperSnapshot: Buffer | undefined;
+
+/** Trust inputs returned by loadReviewedPluginPackage, never loose plugin JSON. */
+export interface ReviewedPluginGenerationContext {
+  review: PluginReviewRecord;
+  reviewSha256: string;
+  packageSha256: string;
+  installers: Readonly<Record<string, InstallerChecksumEntry>>;
+}
+
+function assertSupportedPluginGenerationTarget(target: PluginArchiveTarget): void {
+  parsePluginTarget(`${target.os}/${target.version}/${target.arch}/${target.libc}`);
+  if (target.libc !== "glibc" || !["x86_64", "aarch64"].includes(target.arch)) {
+    throw new Error("Reviewed plugin generation supports Linux/glibc targets with x86_64 or aarch64 architecture");
+  }
+}
+
+function requireReviewedPluginContext(
+  module: Module,
+  context: ReviewedPluginGenerationContext | undefined,
+): ReviewedPluginGenerationContext {
+  const provenance = module.plugin;
+  if (!provenance || !context ||
+      !/^[a-f0-9]{64}$/.test(context.reviewSha256) ||
+      !/^[a-f0-9]{64}$/.test(context.packageSha256) ||
+      context.packageSha256 !== provenance.pluginSha256 ||
+      context.packageSha256 !== context.review.packageSha256 ||
+      context.review.packageId !== provenance.packageId ||
+      context.review.version !== provenance.version ||
+      context.review.sourceCommit !== provenance.sourceCommit.toLowerCase() ||
+      !context.review.approvedCapabilities.includes("verified_installer") ||
+      !module.verified_installer || module.run_as !== "target_user" ||
+      module.enabled_by_default !== false || module.install.length !== 0) {
+    throw new Error("Plugin execution generation requires a matching reviewed package context");
+  }
+  assertSupportedPluginGenerationTarget(context.review.target);
+  const reviewedAt = Date.parse(context.review.reviewedAt);
+  const expiresAt = Date.parse(context.review.expiresAt);
+  if (!Number.isFinite(reviewedAt) || !Number.isFinite(expiresAt) || expiresAt <= reviewedAt) {
+    throw new Error("Plugin generation requires a valid review interval");
+  }
+  const installer = context.installers[module.verified_installer.tool];
+  if (!installer?.url || !installer.sha256 || !/^[a-f0-9]{64}$/i.test(installer.sha256) ||
+      installer.url !== module.verified_installer.url) {
+    throw new Error("Plugin generation requires the exact validated installer URL and checksum");
+  }
+  return context;
+}
+
+/** Run before even an already-installed shortcut; inherited host hints are not evidence. */
+function generateReviewedPluginGuard(module: Module, context?: ReviewedPluginGenerationContext): string[] {
+  if (!module.plugin) return [];
+  const { review, reviewSha256, packageSha256 } = requireReviewedPluginContext(module, context);
+  const target = review.target;
+  const reviewedAt = Date.parse(review.reviewedAt);
+  const expiresAt = Date.parse(review.expiresAt);
+  return [
+    `    # Reviewed package SHA-256: ${packageSha256}`,
+    `    # Review SHA-256: ${reviewSha256}`,
+    `    # Reviewed target: ${target.os}/${target.version}/${target.arch}/${target.libc}`,
+    `    # Review interval: ${new Date(reviewedAt).toISOString()} <= now < ${new Date(expiresAt).toISOString()}`,
+    '    local plugin_uname="" plugin_getconf="" plugin_date=""',
+    '    local plugin_kernel="" plugin_arch="" plugin_libc="" plugin_now=""',
+    '    local plugin_os="" plugin_version="" plugin_key="" plugin_value="" plugin_quote=""',
+    '    local plugin_os_seen=false plugin_version_seen=false plugin_host_valid=true',
+    '    if ! plugin_uname="$(acfs_generated_system_binary_path uname)" ||',
+    '       ! plugin_getconf="$(acfs_generated_system_binary_path getconf)" ||',
+    '       ! plugin_date="$(acfs_generated_system_binary_path date)" ||',
+    '       ! plugin_kernel="$("$plugin_uname" -s)" ||',
+    '       ! plugin_arch="$("$plugin_uname" -m)" ||',
+    '       ! plugin_libc="$(LC_ALL=C "$plugin_getconf" GNU_LIBC_VERSION)" ||',
+    '       ! plugin_now="$("$plugin_date" +%s%3N)"; then',
+    '        plugin_host_valid=false',
+    '    fi',
+    '    if [[ -f /etc/os-release && -r /etc/os-release ]]; then',
+    '        while IFS="=" read -r plugin_key plugin_value || [[ -n "$plugin_key" ]]; do',
+    '            case "$plugin_key" in ID|VERSION_ID) ;; *) continue ;; esac',
+    '            plugin_quote="${plugin_value:0:1}"',
+    String.raw`            if [[ "$plugin_quote" == '"' || "$plugin_quote" == "'" ]]; then`,
+    '                if [[ ${#plugin_value} -lt 2 || "${plugin_value: -1}" != "$plugin_quote" ]]; then',
+    '                    plugin_host_valid=false',
+    '                    break',
+    '                fi',
+    '                plugin_value="${plugin_value:1:${#plugin_value}-2}"',
+    '            fi',
+    '            if [[ ! "$plugin_value" =~ ^[a-z0-9][a-z0-9_.-]{0,63}$ ]]; then',
+    '                plugin_host_valid=false',
+    '                break',
+    '            fi',
+    '            if [[ "$plugin_key" == ID ]]; then',
+    '                [[ "$plugin_os_seen" == false ]] || plugin_host_valid=false',
+    '                plugin_os_seen=true',
+    '                plugin_os="$plugin_value"',
+    '            else',
+    '                [[ "$plugin_version_seen" == false ]] || plugin_host_valid=false',
+    '                plugin_version_seen=true',
+    '                plugin_version="$plugin_value"',
+    '            fi',
+    '        done < /etc/os-release',
+    '    else',
+    '        plugin_host_valid=false',
+    '    fi',
+    `    if [[ "$plugin_host_valid" != true || "$plugin_kernel" != Linux || "$plugin_os" != ${shellQuote(target.os)} || "$plugin_version" != ${shellQuote(target.version)} || "$plugin_arch" != ${shellQuote(target.arch)} || "$plugin_libc" != 'glibc '* ]]; then`,
+    '        ACFS_LAST_MODULE_FAILURE_REASON="plugin target mismatch"',
+    `        log_error "${escapeBash(module.id)}: actual host does not match the reviewed plugin target"`,
+    '        return 1',
+    '    fi',
+    '    if [[ ! "$plugin_now" =~ ^[0-9]{1,16}$ ]]; then',
+    '        ACFS_LAST_MODULE_FAILURE_REASON="plugin review time unavailable"',
+    `        log_error "${escapeBash(module.id)}: cannot verify the plugin review validity interval"`,
+    '        return 1',
+    '    fi',
+    `    if (( 10#$plugin_now < ${reviewedAt} || 10#$plugin_now >= ${expiresAt} )); then`,
+    '        ACFS_LAST_MODULE_FAILURE_REASON="plugin review expired or not yet valid"',
+    `        log_error "${escapeBash(module.id)}: plugin review is expired or not yet valid"`,
+    '        return 1',
+    '    fi',
+  ];
+}
 
 export function findUnexpectedGeneratedPaths(
   expectedPaths: Iterable<string>,
@@ -845,10 +966,10 @@ function buildVerifiedInstallerFileCommand(module: Module): string {
 
   if (scriptArgs.length > 0) {
     for (const arg of scriptArgs) {
-      parts.push(shellQuoteVerifiedInstallerArg(arg));
+      parts.push(module.plugin ? shellQuote(arg) : shellQuoteVerifiedInstallerArg(arg));
     }
   }
-  if (vi.tool === "aadc") {
+  if (!module.plugin && vi.tool === "aadc") {
     // security.sh owns the reviewed release/architecture/checksum mapping.
     // Pass the complete argv so upstream never takes its source fallback.
     parts.push('"${aadc_release_args[@]}"');
@@ -1475,7 +1596,7 @@ function sortModulesByPhaseAndDependency(manifest: Manifest): Module[] {
   return ordered;
 }
 
-function generateVerifiedInstallerSnippet(module: Module): string[] {
+function generateVerifiedInstallerSnippet(module: Module, context?: ReviewedPluginGenerationContext): string[] {
   const vi = module.verified_installer!;
   if (module.run_as !== "target_user") {
     throw new Error(
@@ -1483,6 +1604,15 @@ function generateVerifiedInstallerSnippet(module: Module): string[] {
     );
   }
   const tool = vi.tool;
+  const pluginInstaller = module.plugin
+    ? requireReviewedPluginContext(module, context).installers[tool]
+    : undefined;
+  // Bind the verifier's actual arguments as well as checking the runtime
+  // registry. A reviewed recipe cannot silently adopt refreshed pins.
+  const verifyCommand = pluginInstaller
+    ? `ACFS_CHECKSUMS_REMOTE_REFRESHED=true verify_checksum ${shellQuote(pluginInstaller.url!)} ${shellQuote(pluginInstaller.sha256!.toLowerCase())} "$tool"`
+    : 'verify_checksum "$url" "$expected_sha256" "$tool"';
+  const isFirstPartyAadc = !module.plugin && tool === "aadc";
   const tmpdirEnvValue = verifiedInstallerTmpdirEnvValue(module);
   const hasTmpdirEnv = Boolean(tmpdirEnvValue);
 
@@ -1495,7 +1625,7 @@ function generateVerifiedInstallerSnippet(module: Module): string[] {
     "local install_success=false",
     'local verified_installer_file=""',
     'local verified_installer_chmod_bin=""',
-    ...(tool === "aadc" ? ['local -a aadc_release_args=()'] : []),
+    ...(isFirstPartyAadc ? ['local -a aadc_release_args=()'] : []),
     ...(hasTmpdirEnv ? ["local verified_installer_env_ready=true"] : []),
     "",
   ];
@@ -1571,11 +1701,18 @@ function generateVerifiedInstallerSnippet(module: Module): string[] {
     "        fi",
     "",
     '        if [[ -n "$url" ]] && [[ -n "$expected_sha256" ]]; then',
-    '            if ! verified_installer_file="$(acfs_security_mktemp "/tmp/acfs-verified-installer.XXXXXX" 2>/dev/null)" || [[ -z "$verified_installer_file" ]]; then',
+    ...(pluginInstaller ? [
+      `            if [[ "$url" != ${shellQuote(pluginInstaller.url!)} || "\${expected_sha256,,}" != ${shellQuote(pluginInstaller.sha256!.toLowerCase())} ]]; then`,
+      `                log_error "${escapeBash(module.id)}: installer URL or checksum differs from the reviewed generation input"`,
+      '                ACFS_LAST_MODULE_FAILURE_REASON="plugin installer pin mismatch"',
+      '            elif ! verified_installer_file="$(acfs_security_mktemp "/tmp/acfs-verified-installer.XXXXXX" 2>/dev/null)" || [[ -z "$verified_installer_file" ]]; then',
+    ] : [
+      '            if ! verified_installer_file="$(acfs_security_mktemp "/tmp/acfs-verified-installer.XXXXXX" 2>/dev/null)" || [[ -z "$verified_installer_file" ]]; then',
+    ]),
     `                log_error "${escapeBash(module.id)}: failed to create verified installer staging file"`,
     '                ACFS_LAST_MODULE_FAILURE_REASON="environment setup"',
     '                verified_installer_file=""',
-    '            elif ! verify_checksum "$url" "$expected_sha256" "$tool" > "$verified_installer_file"; then',
+    `            elif ! ${verifyCommand} > "$verified_installer_file"; then`,
     `                log_error "${escapeBash(module.id)}: installer verification failed"`,
     '                : "${ACFS_LAST_MODULE_FAILURE_REASON:=checksum}"',
     '            elif ! verified_installer_chmod_bin="$(acfs_generated_system_binary_path chmod 2>/dev/null)"; then',
@@ -1584,7 +1721,7 @@ function generateVerifiedInstallerSnippet(module: Module): string[] {
     '            elif ! "$verified_installer_chmod_bin" 0444 "$verified_installer_file"; then',
     `                log_error "${escapeBash(module.id)}: failed to make verified installer staging file read-only"`,
     '                ACFS_LAST_MODULE_FAILURE_REASON="environment setup"',
-    ...(tool === "aadc" ? [
+    ...(isFirstPartyAadc ? [
       "            elif ! acfs_aadc_release_args aadc_release_args; then",
       `                log_error "${escapeBash(module.id)}: no reviewed AADC release artifact for this platform; source compilation was not started"`,
       '                ACFS_LAST_MODULE_FAILURE_REASON="unsupported platform"',
@@ -1769,7 +1906,7 @@ function generateVerifiedInstallerSnippet(module: Module): string[] {
   // meta_skill needs no architecture special case: its pinned installer only
   // downloads a release archive and verifies it against SHA256SUMS.txt, so a
   // release without an aarch64 Linux artifact fails closed (no source build).
-  if (tool === "fsfs") {
+  if (!module.plugin && tool === "fsfs") {
     lines.push(...fsfsVerifiedInstallAttemptLines);
   } else {
     lines.push(...verifiedInstallAttemptLines);
@@ -1969,7 +2106,7 @@ function summarizeShellBlock(blockLines: string[], fallback: string): string {
  * Generate the install commands for a module
  * Uses run_as_*_shell heredocs for proper user context execution
  */
-function generateInstallCommands(module: Module): string[] {
+function generateInstallCommands(module: Module, context?: ReviewedPluginGenerationContext): string[] {
   const lines: string[] = [];
 
   lines.push(...generatePreInstallCheck(module));
@@ -1978,7 +2115,7 @@ function generateInstallCommands(module: Module): string[] {
   // Note: verified_installer runs in current context since it needs access to security.sh
   // The verified bytes are staged completely before the runner opens the file.
   if (module.verified_installer) {
-    const snippet = generateVerifiedInstallerSnippet(module);
+    const snippet = generateVerifiedInstallerSnippet(module, context);
     const summary = `verified installer: ${module.id}`;
     lines.push(...wrapCommandBlock(module, summary, snippet, "verified installer failed"));
   }
@@ -2462,7 +2599,11 @@ export function generateInternalChecksums(
 /**
  * Generate a category install script
  */
-export function generateCategoryScript(manifest: Manifest, category: ModuleCategory): string {
+export function generateCategoryScript(
+  manifest: Manifest,
+  category: ModuleCategory,
+  context?: ReviewedPluginGenerationContext,
+): string {
   // Sort the complete dependency graph before filtering. Category-local
   // sorting silently discards cross-category edges such as agents -> lang.
   const sortedModules = sortModulesByPhaseAndDependency(manifest).filter(
@@ -2495,12 +2636,13 @@ export function generateCategoryScript(manifest: Manifest, category: ModuleCateg
     lines.push(`        log_info "Skipping ${module.id} (not selected)"`);
     lines.push("        return 0");
     lines.push("    fi");
+    lines.push(...generateReviewedPluginGuard(module, context));
     lines.push(...generateFamilyGuard(module));
     lines.push(`    log_step "Installing ${module.id}"`);
     lines.push("");
 
     // Install commands
-    lines.push(...generateInstallCommands(module));
+    lines.push(...generateInstallCommands(module, context));
     lines.push("");
 
     // Verify commands
@@ -3590,8 +3732,8 @@ export function collectPluginInputPaths(
 }
 
 export const PLUGIN_ACTIVATION_UNAVAILABLE_MESSAGE =
-  "Plugin package activation is not implemented: generation must first bind an " +
-  "archive digest, an independent maintainer review record, and an explicit target.";
+  "Raw plugin activation is disabled: use --plugin-archive, --plugin-review and " +
+  "--plugin-target to bind an archive digest, an independent maintainer review record, and an explicit target.";
 
 /**
  * Keep the validator and generator seams available to unit tests without
@@ -3631,6 +3773,51 @@ export function enforceRawPluginActivationBoundary(
   }
 }
 
+export interface ReviewedPluginGenerationInput {
+  archive: string;
+  review: string;
+  target: PluginArchiveTarget;
+}
+
+/** Only this explicit triple can activate one reviewed package; no path discovery. */
+export function collectReviewedPluginInput(
+  args: readonly string[],
+  environment: Readonly<Record<string, string | undefined>> = process.env,
+  cwd = process.cwd(),
+): ReviewedPluginGenerationInput | undefined {
+  enforceRawPluginActivationBoundary(args, environment);
+  const options = new Set(["--plugin-archive", "--plugin-review", "--plugin-target"]);
+  const values = new Map<string, string>();
+  const controls: string[] = [];
+  for (let index = 0; index < args.length; index++) {
+    const argument = args[index]!;
+    const separator = argument.indexOf("=");
+    const option = separator < 0 ? argument : argument.slice(0, separator);
+    if (!options.has(option)) {
+      controls.push(argument);
+      continue;
+    }
+    if (values.has(option)) throw new Error(`Duplicate generator option: ${option}`);
+    const value = separator < 0 ? args[++index] : argument.slice(separator + 1);
+    if (!value?.trim() || value.startsWith("--")) throw new Error(`${option} requires a value`);
+    values.set(option, value);
+  }
+  // Reuse the ordinary option validator with an empty environment. Raw input
+  // was already refused above, before even resolving a package directory.
+  enforcePluginActivationBoundary(collectPluginInputPaths(controls, {}, cwd));
+  if (values.size === 0) return undefined;
+  if (values.size !== options.size) {
+    throw new Error("Reviewed plugin generation requires --plugin-archive, --plugin-review and --plugin-target together");
+  }
+  const target = parsePluginTarget(values.get("--plugin-target")!);
+  assertSupportedPluginGenerationTarget(target);
+  return {
+    archive: resolve(cwd, values.get("--plugin-archive")!),
+    review: resolve(cwd, values.get("--plugin-review")!),
+    target,
+  };
+}
+
 /**
  * Show help message
  */
@@ -3646,15 +3833,22 @@ Options:
   --diff         Show diff between current and generated files
   --help         Show this help message
 
+Reviewed plugin options (all three required; one package per invocation):
+  --plugin-archive PATH    Immutable plugin .tar.gz package
+  --plugin-review PATH     Independently selected maintainer review JSON
+  --plugin-target TUPLE    Exact os/version/arch/libc target
+
 Examples:
   bun run generate                 # Generate all files
   bun run generate --dry-run       # Preview generation
   bun run generate --validate      # Check for issues (CI friendly)
   bun run generate --diff          # Show what would change
 
-Plugin activation is not yet available. The schema validator remains a
-library-level review seam until archive, review-record, and target bindings are
-implemented.
+Reviewed packages support target-user verified_installer recipes on Linux/glibc
+with x86_64 or aarch64 architecture. Generated recipes recheck the actual host,
+review validity and exact installer pin before installation. Raw plugin JSON,
+plugin directories and ambient discovery remain disabled. The release_artifact,
+copy_asset and manual_step executors are not implemented.
 `);
 }
 
@@ -3671,11 +3865,10 @@ async function main(): Promise<void> {
     process.exit(0);
   }
 
-  // Reject the unavailable feature before manifest/checksum reads and before
-  // directory discovery. Then validate the remaining control-only CLI surface.
+  // Reject unreviewed and incomplete input before any repository reads.
+  let pluginInput: ReviewedPluginGenerationInput | undefined;
   try {
-    enforceRawPluginActivationBoundary(args);
-    enforcePluginActivationBoundary(collectPluginInputPaths(args));
+    pluginInput = collectReviewedPluginInput(args);
   } catch (error) {
     console.error(`Plugin input error: ${error instanceof Error ? error.message : String(error)}`);
     process.exit(2);
@@ -3772,7 +3965,30 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
-  const effectiveManifest = manifest;
+  let effectiveManifest = manifest;
+  let pluginContext: ReviewedPluginGenerationContext | undefined;
+  if (pluginInput) {
+    const plugin = await loadReviewedPluginPackage(pluginInput.archive, pluginInput.review, {
+      firstPartyManifest: manifest,
+      installers,
+      target: pluginInput.target,
+    });
+    if (!plugin.valid) {
+      console.error(formatPluginDiagnostics(plugin));
+      process.exit(2);
+    }
+    pluginContext = {
+      review: plugin.review,
+      reviewSha256: plugin.reviewSha256,
+      packageSha256: plugin.packageSha256,
+      installers,
+    };
+    for (const module of plugin.manifestModules) requireReviewedPluginContext(module, pluginContext);
+    effectiveManifest = mergeValidatedPlugins(manifest, [plugin]);
+    console.log(`Reviewed plugin: ${plugin.review.packageId}@${plugin.review.version}`);
+    console.log(`Package SHA-256: ${plugin.packageSha256}`);
+    console.log(`Review SHA-256: ${plugin.reviewSha256}`);
+  }
 
   // --validate mode: validation already passed, print success and exit
   if (validateOnly) {
@@ -3801,7 +4017,7 @@ async function main(): Promise<void> {
   for (const category of categories) {
     const filename = `install_${category}.sh`;
     const filepath = join(OUTPUT_DIR, filename);
-    const content = generateCategoryScript(effectiveManifest, category);
+    const content = generateCategoryScript(effectiveManifest, category, pluginContext);
     filesToGenerate.set(filepath, { content, mode: 0o755 });
   }
 

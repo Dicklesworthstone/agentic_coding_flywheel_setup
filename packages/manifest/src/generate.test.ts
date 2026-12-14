@@ -26,6 +26,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parse as parseYaml } from "yaml";
 import {
   buildAgentRoster,
   findUnexpectedGeneratedPaths,
@@ -46,6 +47,7 @@ import {
   stripOptionalVerifySuffix,
 } from "./generate.js";
 import { parseManifestFile } from "./parser.js";
+import { buildPluginArchive, pluginArchiveBytes } from "./plugin-pack.js";
 import { type Manifest, MODULE_CATEGORIES, type Module } from "./types.js";
 import {
   getCategories,
@@ -603,9 +605,9 @@ describe("Generator publication preflight", () => {
     const files = new Set([
       ...Array.from(ledger.matchAll(/^\s*\[([^\]]+)\]="[a-f0-9]{64}"$/gm), (match) => match[1]!),
       "README.md",
-      ...["generate", "parser", "schema", "types", "utils", "validate"].map(
-        (name) => `packages/manifest/src/${name}.ts`,
-      ),
+      ...readdirSync(__dirname)
+        .filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts"))
+        .map((name) => `packages/manifest/src/${name}`),
     ]);
     for (const file of files) {
       const destination = resolve(root, file);
@@ -615,12 +617,13 @@ describe("Generator publication preflight", () => {
     // Only dependency resolution is shared; all generator inputs and outputs
     // are real, private copies. No production entrypoint or fs call is mocked.
     symlinkSync(resolve(PROJECT_ROOT, "packages/manifest/node_modules"), resolve(root, "node_modules"), "dir");
-    const run = (...args: string[]) => spawnSync(process.execPath,
+    const runWithEnvironment = (environment: NodeJS.ProcessEnv, ...args: string[]) => spawnSync(process.execPath,
       ["run", resolve(root, "packages/manifest/src/generate.ts"), ...args],
-      { cwd: root, encoding: "utf8", timeout: 5000 });
+      { cwd: root, encoding: "utf8", timeout: 5000, env: { ...process.env, ...environment } });
+    const run = (...args: string[]) => runWithEnvironment({}, ...args);
     const initial = run();
     expect(initial.status, initial.stdout + initial.stderr).toBe(0);
-    return { root, run };
+    return { root, run, runWithEnvironment };
   }
 
   function publicationSnapshot(root: string, except?: string) {
@@ -713,6 +716,350 @@ describe("Generator publication preflight", () => {
     const diff = item.run("--diff");
     expect(diff.status, diff.stdout + diff.stderr).toBe(0);
     expect(diff.stdout).toContain("All generated files are up to date.");
+  });
+
+  describe("Reviewed plugin generation", () => {
+    function hostTarget() {
+      const release = readFileSync("/etc/os-release", "utf8");
+      const field = (name: string) => {
+        const value = release.match(new RegExp("^" + name + "=(.*)$", "m"))?.[1];
+        if (!value) throw new Error("Missing host release field " + name);
+        return value.replace(/^["']|["']$/g, "");
+      };
+      const arch = spawnSync("/usr/bin/uname", ["-m"], { encoding: "utf8", timeout: 5000 });
+      const libc = spawnSync("/usr/bin/getconf", ["GNU_LIBC_VERSION"], {
+        encoding: "utf8", timeout: 5000,
+      });
+      expect(arch.status, arch.stderr).toBe(0);
+      expect(libc.status, libc.stderr).toBe(0);
+      expect(libc.stdout).toMatch(/^glibc /);
+      return { os: field("ID"), version: field("VERSION_ID"), arch: arch.stdout.trim(), libc: "glibc" };
+    }
+
+    function reviewedPackage(root: string, target = hostTarget()) {
+      const source = resolve(root, "plugin-source");
+      mkdirSync(source);
+      const checksumData = parseYaml(readFileSync(resolve(root, "checksums.yaml"), "utf8")) as {
+        installers: Record<string, { url: string; sha256: string }>;
+      };
+      const firstParty = parseManifestFile(resolve(root, "acfs.manifest.yaml"));
+      if (!firstParty.success || !firstParty.data) {
+        throw new Error("Unable to parse canonical manifest for reviewed package fixture");
+      }
+      const installer = checksumData.installers.bun!;
+      const manifest = {
+        schema: "acfs.plugin-package.v1", schemaVersion: 1,
+        packageId: "example.tools", displayName: "Example Tools", version: "1.2.3",
+        description: "Reviewed generator fixture.",
+        publisher: {
+          name: "Example Maintainers", contactUrl: "https://example.com/security",
+          sourceUrl: "https://example.com/source",
+        },
+        license: "MIT", docsUrl: "https://example.com/docs",
+        provenance: {
+          generatedAt: "2026-05-08T00:00:00Z", sourceRef: "main",
+          sourceCommit: "a".repeat(40), acfsManifestVersion: firstParty.data.version,
+        },
+        targets: [{ os: target.os, versions: [target.version], arch: [target.arch], libc: [target.libc] }],
+        capabilities: {
+          allowed: ["verified_installer", "doctor_check"],
+          reviewRequired: [] as string[], disallowed: ["arbitrary_shell", "secret_values"],
+        },
+        modules: [{
+          id: "plugin.example_tools.cli", description: "Reviewed CLI fixture.",
+          category: "tools", phase: 6, run_as: "target_user",
+          optional: false, enabled_by_default: false, dependencies: [] as string[],
+          install: {
+            kind: "verified_installer", tool: "bun", url: installer.url,
+            runner: "bash", args: [], env: [],
+          } as Record<string, unknown>,
+          verify: [{ kind: "command_exists", command: "bun" }],
+          docs_url: "https://example.com/docs",
+        }],
+        offline: { bundlingPolicy: "metadata_only", liveAuthRequired: false, providerInteractionRequired: false },
+        extensions: {},
+      };
+      const archive = resolve(root, "reviewed-package.tar.gz");
+      const reviewPath = resolve(root, "maintainer-review.json");
+      const review = {
+        schema: "acfs.plugin-review.v1", packageId: manifest.packageId, version: manifest.version,
+        sourceCommit: manifest.provenance.sourceCommit, packageSha256: "",
+        reviewer: "Acceptance maintainer",
+        reviewedAt: new Date(Date.now() - 60_000).toISOString(),
+        expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+        target, approvedCapabilities: [...manifest.capabilities.allowed],
+      };
+      const writeReview = () => writeFileSync(reviewPath, JSON.stringify(review, null, 2) + "\n");
+      const publish = () => {
+        writeFileSync(resolve(source, "plugin.json"), JSON.stringify(manifest, null, 2) + "\n");
+        const build = buildPluginArchive(source);
+        writeFileSync(archive, pluginArchiveBytes(build));
+        review.packageSha256 = build.packageSha256;
+        writeReview();
+      };
+      writeFileSync(resolve(source, "README.md"), "Inert reviewed package for real generator acceptance.\n");
+      writeFileSync(resolve(source, "LICENSE"), "MIT\n");
+      publish();
+      const args = [
+        "--plugin-archive", archive, "--plugin-review", reviewPath,
+        "--plugin-target", [target.os, target.version, target.arch, target.libc].join("/"),
+      ];
+      return { source, archive, reviewPath, manifest, review, installer, args, publish, writeReview };
+    }
+
+    function completeSnapshot(root: string) {
+      const readme = resolve(root, "README.md");
+      return [...publicationSnapshot(root), {
+        path: readme,
+        sha256: createHash("sha256").update(readFileSync(readme)).digest("hex"),
+        inode: lstatSync(readme).ino,
+      }];
+    }
+
+    function outputBytes(root: string) {
+      return completeSnapshot(root).map(({ path, sha256 }) => ({ path, sha256 }));
+    }
+
+    function runPlugin(root: string, installer: { url: string; sha256: string }) {
+      const runtime = mkdtempSync(resolve(root, "plugin-runtime-"));
+      // Supply inert selection/logging and external installer adapters. The
+      // real generated function, target guard, review-time guard, staging,
+      // chmod, and argument construction execute unchanged.
+      const program = [
+        "set -euo pipefail",
+        'source "$TEST_GENERATED"',
+        'TARGET_USER="$(/usr/bin/id -un)"',
+        'TARGET_HOME="$TEST_RUNTIME"',
+        "acfs_require_contract() { :; }",
+        "acfs_generated_ensure_selection() { :; }",
+        "should_run_module() { return 0; }",
+        "log_step() { :; }; log_success() { :; }; log_info() { :; }",
+        'log_error() { printf "ERROR: %s\\n" "$*" >&2; }',
+        'log_warn() { printf "WARN: %s\\n" "$*" >&2; }',
+        'acfs_security_init() { printf "security-init\\n" >> "$TEST_RUNTIME/actions"; }',
+        'declare -A KNOWN_INSTALLERS=([bun]="$TEST_INSTALLER_URL")',
+        'get_checksum() { [[ "$1" == bun ]] && printf "%s\\n" "$TEST_INSTALLER_SHA256"; }',
+        'verify_checksum() {',
+        '  printf "download|%s|%s|%s\\n" "$1" "$2" "$3" >> "$TEST_RUNTIME/actions"',
+        '  printf "# Inert installer fixture\\n"',
+        "}",
+        'acfs_security_mktemp() { /usr/bin/mktemp "$TEST_RUNTIME/staged.XXXXXX"; }',
+        "_acfs_remove_temp_files() { :; }",
+        'run_as_target_runner() {',
+        '  printf "runner|%s\\n" "$1" >> "$TEST_RUNTIME/actions"',
+        '  printf "%s\\n" "$@" > "$TEST_RUNTIME/argv"',
+        '  /bin/cat "$2" > "$TEST_RUNTIME/staged-copy"',
+        '  /usr/bin/stat -c "%a" "$2" > "$TEST_RUNTIME/staged-mode"',
+        "}",
+        'acfs_run_verification_heredoc() {',
+        '  printf "verify|%s\\n" "$1" >> "$TEST_RUNTIME/actions"',
+        '  /bin/cat > "$TEST_RUNTIME/verification"',
+        "}",
+        "acfs_generated_install_plugin_example_tools_cli",
+      ].join("\n");
+      const result = spawnSync("/bin/bash", ["--noprofile", "--norc", "-c", program], {
+        cwd: root, encoding: "utf8", timeout: 5000,
+        env: {
+          PATH: "/usr/bin:/bin", HOME: runtime, TEST_RUNTIME: runtime,
+          TEST_GENERATED: resolve(root, "scripts/generated/install_tools.sh"),
+          TEST_INSTALLER_URL: installer.url, TEST_INSTALLER_SHA256: installer.sha256,
+        },
+      });
+      expect(result.signal).toBeNull();
+      expect(result.error).toBeUndefined();
+      const read = (name: string) => existsSync(resolve(runtime, name))
+        ? readFileSync(resolve(runtime, name), "utf8") : "";
+      return { runtime, result, read };
+    }
+
+    test("real CLI generates deterministic reviewed outputs and retains ordinary generation", () => {
+      const item = fixture();
+      const ordinary = outputBytes(item.root);
+      const plugin = reviewedPackage(item.root);
+      const previewBefore = completeSnapshot(item.root);
+      for (const mode of ["--validate", "--dry-run"]) {
+        const preview = item.run(...plugin.args, mode);
+        expect(preview.status, preview.stdout + preview.stderr).toBe(0);
+        expect(completeSnapshot(item.root)).toEqual(previewBefore);
+      }
+      const generated = item.run(...plugin.args);
+      expect(generated.status, generated.stdout + generated.stderr).toBe(0);
+      const tools = readFileSync(resolve(item.root, "scripts/generated/install_tools.sh"), "utf8");
+      expect(tools).toContain("acfs_generated_install_plugin_example_tools_cli()");
+      expect(tools).toContain("[plugin: example.tools@1.2.3]");
+      expect(tools).toContain(createHash("sha256").update(readFileSync(plugin.reviewPath)).digest("hex"));
+      const doctor = readFileSync(resolve(item.root, "scripts/generated/doctor_checks.sh"), "utf8");
+      expect(doctor).toContain("plugin.example_tools.cli\tReviewed CLI fixture.");
+      expect(doctor).toContain("command -v -- bun");
+      const web = readFileSync(resolve(item.root, "apps/web/lib/generated/manifest-modules.ts"), "utf8");
+      expect(web).toContain('id: "plugin.example_tools.cli"');
+      expect(web).toContain(plugin.review.packageSha256);
+      const index = spawnSync("/bin/bash", ["--noprofile", "--norc", "-c", [
+        'source "$1"',
+        'id=plugin.example_tools.cli',
+        'printf "%s\\n" "$ACFS_MANIFEST_SHA256"',
+        'declare -p ACFS_MODULE_DEFAULT ACFS_MODULE_PLUGIN_SHA256',
+      ].join("\n"), "index", resolve(item.root, "scripts/generated/manifest_index.sh")], {
+        encoding: "utf8", timeout: 5000,
+      });
+      expect(index.status, index.stdout + index.stderr).toBe(0);
+      expect(index.stdout).toContain('[plugin.example_tools.cli]="0"');
+      expect(index.stdout).toContain(plugin.review.packageSha256);
+      const first = outputBytes(item.root);
+      const equalArgs = plugin.args.filter((_, i) => i % 2 === 0)
+        .map((option, i) => option + "=" + plugin.args[i * 2 + 1]);
+      const repeated = item.run(...equalArgs);
+      expect(repeated.status, repeated.stdout + repeated.stderr).toBe(0);
+      expect(outputBytes(item.root)).toEqual(first);
+      const diff = item.run(...plugin.args, "--diff");
+      expect(diff.status, diff.stdout + diff.stderr).toBe(0);
+      const restored = item.run();
+      expect(restored.status, restored.stdout + restored.stderr).toBe(0);
+      expect(outputBytes(item.root)).toEqual(ordinary);
+    });
+
+    test("generated reviewed module performs only its declared installer and verification", () => {
+      const item = fixture();
+      const plugin = reviewedPackage(item.root);
+      const generated = item.run(...plugin.args);
+      expect(generated.status, generated.stdout + generated.stderr).toBe(0);
+      const execution = runPlugin(item.root, plugin.installer);
+      expect(execution.result.status, execution.result.stdout + execution.result.stderr).toBe(0);
+      expect(execution.read("actions")).toBe([
+        "security-init",
+        ["download", plugin.installer.url, plugin.installer.sha256, "bun"].join("|"),
+        "runner|bash",
+        "verify|target_user",
+        "",
+      ].join("\n"));
+      const argv = execution.read("argv").trimEnd().split("\n");
+      expect(argv).toHaveLength(2);
+      expect(argv[0]).toBe("bash");
+      expect(argv[1]).toStartWith(resolve(execution.runtime, "staged."));
+      expect(execution.read("staged-copy")).toBe("# Inert installer fixture\n");
+      expect(execution.read("staged-mode")).toBe("444\n");
+      expect(execution.read("verification")).toBe("command -v -- bun >/dev/null 2>&1\n");
+    });
+
+    for (const scenario of [
+      "archive digest", "review source", "review target", "review grants",
+      "review expiry", "package capabilities", "target argument", "unimplemented executor",
+    ]) {
+      test("refuses changed " + scenario + " before any generated output changes", () => {
+        const item = fixture();
+        const plugin = reviewedPackage(item.root);
+        const args = [...plugin.args];
+        if (scenario === "archive digest") {
+          writeFileSync(resolve(plugin.source, "README.md"), "Changed inert package documentation.\n");
+          const changed = buildPluginArchive(plugin.source);
+          writeFileSync(plugin.archive, pluginArchiveBytes(changed));
+        } else if (scenario === "review source") {
+          plugin.review.sourceCommit = "b".repeat(40);
+          plugin.writeReview();
+        } else if (scenario === "review target") {
+          plugin.review.target = { ...plugin.review.target, version: "0" };
+          plugin.writeReview();
+        } else if (scenario === "review grants") {
+          plugin.review.approvedCapabilities = ["verified_installer"];
+          plugin.writeReview();
+        } else if (scenario === "review expiry") {
+          plugin.review.expiresAt = new Date(Date.now() - 1_000).toISOString();
+          plugin.writeReview();
+        } else if (scenario === "package capabilities") {
+          plugin.manifest.capabilities.allowed.push("web_metadata");
+          plugin.publish();
+        } else if (scenario === "target argument") {
+          args[5] = [plugin.review.target.os, "0", plugin.review.target.arch, plugin.review.target.libc].join("/");
+        } else {
+          plugin.manifest.modules[0]!.install = { kind: "manual_step", instructions: "Read the package documentation." };
+          plugin.publish();
+        }
+        const before = completeSnapshot(item.root);
+        const result = item.run(...args);
+        expect(result.status, result.stdout + result.stderr).not.toBe(0);
+        expect(result.signal).toBeNull();
+        expect(result.error).toBeUndefined();
+        if (scenario === "unimplemented executor") {
+          expect(result.stderr).toContain("executor is not implemented");
+        }
+        expect(completeSnapshot(item.root)).toEqual(before);
+        expect(result.stdout).not.toContain("Generated:");
+      });
+    }
+
+    test("raw, ambient, incomplete, and duplicate plugin inputs remain disabled before writes", () => {
+      const item = fixture();
+      const plugin = reviewedPackage(item.root);
+      const before = completeSnapshot(item.root);
+      const cases: { args: string[]; environment?: NodeJS.ProcessEnv }[] = [
+        { args: ["--plugin", resolve(plugin.source, "plugin.json")] },
+        { args: ["--plugins-dir", plugin.source] },
+        { args: [...plugin.args, "--plugin", resolve(plugin.source, "plugin.json")] },
+        { args: plugin.args, environment: { ACFS_PLUGIN_PATHS: plugin.source } },
+        { args: plugin.args, environment: { ACFS_PLUGINS_DIR: plugin.source } },
+        { args: plugin.args, environment: { ACFS_PLUGIN_PATHS: "" } },
+        { args: plugin.args, environment: { ACFS_PLUGINS_DIR: "" } },
+        { args: plugin.args.slice(0, 2) },
+        { args: plugin.args.slice(0, 4) },
+        { args: [...plugin.args, "--plugin-review", plugin.reviewPath] },
+        { args: [...plugin.args, "--plugin-target=" + plugin.args[5]] },
+        { args: [plugin.archive] },
+      ];
+      for (const entry of cases) {
+        const result = item.runWithEnvironment(entry.environment ?? {}, ...entry.args);
+        expect(result.status, result.stdout + result.stderr).not.toBe(0);
+        expect(result.signal).toBeNull();
+        expect(result.error).toBeUndefined();
+        expect(completeSnapshot(item.root)).toEqual(before);
+        expect(result.stdout).not.toContain("Generated:");
+      }
+    });
+
+    test("generated target guard refuses a different host before installer actions", () => {
+      const item = fixture();
+      const target = { ...hostTarget(), version: "0" };
+      const plugin = reviewedPackage(item.root, target);
+      const generated = item.run(...plugin.args);
+      expect(generated.status, generated.stdout + generated.stderr).toBe(0);
+      const execution = runPlugin(item.root, plugin.installer);
+      expect(execution.result.status).not.toBe(0);
+      expect(execution.result.stderr).toMatch(/target/i);
+      expect(execution.read("actions")).toBe("");
+      expect(readdirSync(execution.runtime)).toEqual([]);
+    });
+
+    for (const field of ["url", "sha256"] as const) {
+      test("generated module refuses changed installer " + field + " before staging or download", () => {
+        const item = fixture();
+        const plugin = reviewedPackage(item.root);
+        const generated = item.run(...plugin.args);
+        expect(generated.status, generated.stdout + generated.stderr).toBe(0);
+        const installer = {
+          ...plugin.installer,
+          [field]: field === "url" ? "https://example.com/changed-installer.sh" : "f".repeat(64),
+        };
+        const execution = runPlugin(item.root, installer);
+        expect(execution.result.status).not.toBe(0);
+        expect(execution.result.stderr).toContain("differs from the reviewed generation input");
+        expect(execution.read("actions")).toBe("security-init\n");
+        expect(readdirSync(execution.runtime)).toEqual(["actions"]);
+      });
+    }
+
+    test("generated review expiry guard refuses a review that expires after generation", async () => {
+      const item = fixture();
+      const plugin = reviewedPackage(item.root);
+      plugin.review.expiresAt = new Date(Date.now() + 2_500).toISOString();
+      plugin.writeReview();
+      const generated = item.run(...plugin.args);
+      expect(generated.status, generated.stdout + generated.stderr).toBe(0);
+      await Bun.sleep(Math.max(0, Date.parse(plugin.review.expiresAt) - Date.now() + 100));
+      const execution = runPlugin(item.root, plugin.installer);
+      expect(execution.result.status).not.toBe(0);
+      expect(execution.result.stderr).toMatch(/expir|review/i);
+      expect(execution.read("actions")).toBe("");
+      expect(readdirSync(execution.runtime)).toEqual([]);
+    });
   });
 });
 
