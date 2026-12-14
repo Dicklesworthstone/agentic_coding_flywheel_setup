@@ -12,8 +12,23 @@ import {
   PluginReviewError,
   parsePluginTarget,
   readReviewedPluginArchive,
+  type PluginReviewRecord,
 } from "./plugin-review.js";
 import type { InstallerChecksumEntry } from "./validate.js";
+
+export type ReviewedPluginValidationResult =
+  | (PluginValidationResult & {
+      valid: true;
+      review: PluginReviewRecord;
+      reviewSha256: string;
+      packageSha256: string;
+    })
+  | (PluginValidationResult & {
+      valid: false;
+      review?: never;
+      reviewSha256?: never;
+      packageSha256?: never;
+    });
 
 /** No caller-supplied actual digest or loose extracted manifest can enter here. */
 export async function loadReviewedPluginPackage(
@@ -22,7 +37,7 @@ export async function loadReviewedPluginPackage(
   options: Omit<PluginValidationOptions, "packageSha256" | "expectedPackageSha256" | "target"> & {
     target: PluginValidationTarget;
   },
-): Promise<PluginValidationResult> {
+): Promise<ReviewedPluginValidationResult> {
   try {
     const archive = readReviewedPluginArchive(archivePath, reviewPath, options.target);
     const { validatePluginPackage, mergeValidatedPlugins } = await import("./plugin.js");
@@ -34,7 +49,7 @@ export async function loadReviewedPluginPackage(
       packageSha256: archive.packageSha256,
       expectedPackageSha256: archive.expectedPackageSha256,
     });
-    if (!result.valid) return result;
+    if (!result.valid) return { ...result, valid: false };
     const merged = mergeValidatedPlugins(options.firstPartyManifest, [result]);
     if (
       !ManifestSchema.safeParse(merged).success ||
@@ -56,7 +71,13 @@ export async function loadReviewedPluginPackage(
         ],
       };
     }
-    return result;
+    return {
+      ...result,
+      valid: true,
+      review: archive.review,
+      reviewSha256: archive.reviewSha256,
+      packageSha256: archive.packageSha256,
+    };
   } catch (error) {
     if (error instanceof PluginArchiveError || error instanceof PluginReviewError) {
       return {

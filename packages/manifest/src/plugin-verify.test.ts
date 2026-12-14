@@ -1,12 +1,16 @@
 import { strict as assert } from "node:assert";
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { extname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { loadReviewedPluginPackage, parsePluginVerifyArguments } from "./plugin-verify.js";
+import {
+  loadReviewedPluginPackage,
+  parsePluginVerifyArguments,
+  type ReviewedPluginValidationResult,
+} from "./plugin-verify.js";
 import type { Manifest } from "./types.js";
 
 const target = { os: "ubuntu", version: "26.04", arch: "x86_64", libc: "glibc" };
@@ -130,6 +134,13 @@ function fixture(value = plugin()) {
   return { archive, review, packageSha256 };
 }
 
+function assertNoReviewMetadata(result: ReviewedPluginValidationResult): void {
+  assert.equal(result.valid, false);
+  for (const key of ["review", "reviewSha256", "packageSha256"]) {
+    assert.ok(!Object.hasOwn(result, key), `Invalid result disclosed ${key}`);
+  }
+}
+
 test("CLI arguments require explicit archive, review and target", () => {
   assert.deepEqual(
     parsePluginVerifyArguments([
@@ -177,9 +188,48 @@ test("canonical integration validates reviewed package and binds normalized prov
   const before = JSON.stringify(config.firstPartyManifest);
   const result = await loadReviewedPluginPackage(item.archive, item.review, config);
   assert.equal(result.valid, true, JSON.stringify(result.diagnostics));
+  assert.ok(result.valid);
   assert.equal(result.manifestModules.length, 1);
   assert.equal(result.manifestModules[0]!.plugin?.pluginSha256, item.packageSha256);
+  assert.equal(result.packageSha256, item.packageSha256);
+  const reviewBytes = readFileSync(item.review);
+  assert.deepEqual(result.review, JSON.parse(reviewBytes.toString("utf8")));
+  assert.equal(result.reviewSha256, createHash("sha256").update(reviewBytes).digest("hex"));
   assert.equal(JSON.stringify(config.firstPartyManifest), before);
+});
+
+test("accepted review and archive metadata survive path changes during canonical validation", async () => {
+  const item = fixture();
+  const reviewBytes = readFileSync(item.review);
+  const pending = loadReviewedPluginPackage(item.archive, item.review, options());
+  // The asynchronous canonical checks must use the already accepted snapshots.
+  writeFileSync(item.review, "replacement review");
+  writeFileSync(item.archive, "replacement archive");
+  const result = await pending;
+  assert.equal(result.valid, true, JSON.stringify(result.diagnostics));
+  assert.ok(result.valid);
+  assert.deepEqual(result.review, JSON.parse(reviewBytes.toString("utf8")));
+  assert.equal(result.reviewSha256, createHash("sha256").update(reviewBytes).digest("hex"));
+  assert.equal(result.packageSha256, item.packageSha256);
+  assert.equal(result.manifestModules[0]!.plugin?.pluginSha256, result.packageSha256);
+});
+
+test("invalid archive and review results withhold metadata and private review contents", async () => {
+  for (const invalidInput of ["archive", "review"]) {
+    const item = fixture();
+    const review = JSON.parse(readFileSync(item.review, "utf8"));
+    review.reviewer = "PRIVATE_REVIEWER";
+    if (invalidInput === "review") review.expiresAt = "2000-01-01T00:00:00Z";
+    else writeFileSync(item.archive, "invalid archive");
+    writeFileSync(item.review, JSON.stringify(review));
+    const result = await loadReviewedPluginPackage(item.archive, item.review, options());
+    assertNoReviewMetadata(result);
+    assert.equal(result.manifestModules.length, 0);
+    const output = JSON.stringify(result);
+    assert.ok(!output.includes("PRIVATE_REVIEWER"));
+    assert.ok(!output.includes(item.review));
+    assert.ok(!output.includes(item.archive));
+  }
 });
 
 test("canonical integration requires the first-party installer checksum and exact URL", async () => {
@@ -192,7 +242,7 @@ test("canonical integration requires the first-party installer checksum and exac
       ...options(),
       installers,
     });
-    assert.equal(result.valid, false);
+    assertNoReviewMetadata(result);
     assert.equal(result.manifestModules.length, 0);
     assert.ok(
       result.diagnostics.some(
@@ -208,7 +258,7 @@ test("canonical integration never grants root authority or default enablement fr
     Object.assign(data.modules[0]!, update);
     const item = fixture(data);
     const result = await loadReviewedPluginPackage(item.archive, item.review, options());
-    assert.equal(result.valid, false);
+    assertNoReviewMetadata(result);
     assert.equal(result.manifestModules.length, 0);
     assert.ok(result.diagnostics.some((entry) => entry.code === "plugin_review_required"));
   }
@@ -221,7 +271,7 @@ test("canonical integration rejects merged graph cycles and unsafe verification 
     else data.modules[0]!.verify[0]!.command = "example;id";
     const item = fixture(data);
     const result = await loadReviewedPluginPackage(item.archive, item.review, options());
-    assert.equal(result.valid, false);
+    assertNoReviewMetadata(result);
     assert.equal(result.manifestModules.length, 0);
   }
 });

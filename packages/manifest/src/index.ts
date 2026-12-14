@@ -81,6 +81,7 @@ export type {
 } from "./plugin-runtime.js";
 export { inspectPluginInstallPlan, recoverPluginInstallPlan } from "./plugin-runtime.js";
 export { loadReviewedPluginPackage } from "./plugin-verify.js";
+export type { ReviewedPluginValidationResult } from "./plugin-verify.js";
 // Export schema types (inferred from Zod)
 export type {
   ManifestDefaultsInput,

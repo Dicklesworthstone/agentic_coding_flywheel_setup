@@ -1,4 +1,5 @@
 /** External review and target binding for an archive; never an activation grant. */
+import { createHash } from "node:crypto";
 import {
   parsePluginJsonBytes,
   readPluginInputFile,
@@ -27,6 +28,10 @@ export interface PluginReviewRecord {
 export interface ReviewedPluginArchive extends VerifiedPluginArchive {
   /** Independently supplied by the external review, not inferred from manifest bytes. */
   expectedPackageSha256: string;
+  /** Validated record from the same bounded snapshot whose bytes are hashed below. */
+  review: PluginReviewRecord;
+  /** SHA-256 of the exact review file bytes, before record normalization. */
+  reviewSha256: string;
 }
 export class PluginReviewError extends Error {
   constructor(
@@ -106,9 +111,19 @@ export function parsePluginTarget(value: string): PluginArchiveTarget {
 
 /** The operator, not the package author, must select this trusted local record. */
 export function readPluginReviewRecord(reviewPath: string, now = Date.now()): PluginReviewRecord {
+  return readPluginReviewSnapshot(reviewPath, now).review;
+}
+
+function readPluginReviewSnapshot(
+  reviewPath: string,
+  now: number,
+): { review: PluginReviewRecord; reviewSha256: string } {
   let input: unknown;
+  let reviewSha256: string;
   try {
-    input = parsePluginJsonBytes(readPluginInputFile(reviewPath, 64 * 1024));
+    const bytes = readPluginInputFile(reviewPath, 64 * 1024);
+    input = parsePluginJsonBytes(bytes);
+    reviewSha256 = createHash("sha256").update(bytes).digest("hex");
   } catch {
     return refuse("External review record is missing, unsafe, oversized, or invalid JSON");
   }
@@ -140,16 +155,19 @@ export function readPluginReviewRecord(reviewPath: string, now = Date.now()): Pl
     return refuse("External review is expired, future-dated, or has an invalid validity interval");
   }
   return {
-    schema: "acfs.plugin-review.v1",
-    packageId: input.packageId,
-    version: input.version,
-    sourceCommit: input.sourceCommit.toLowerCase(),
-    packageSha256: input.packageSha256.toLowerCase(),
-    reviewer: input.reviewer,
-    reviewedAt: input.reviewedAt as string,
-    expiresAt: input.expiresAt as string,
-    target: { ...input.target },
-    approvedCapabilities: [...input.approvedCapabilities] as string[],
+    review: {
+      schema: "acfs.plugin-review.v1",
+      packageId: input.packageId,
+      version: input.version,
+      sourceCommit: input.sourceCommit.toLowerCase(),
+      packageSha256: input.packageSha256.toLowerCase(),
+      reviewer: input.reviewer,
+      reviewedAt: input.reviewedAt as string,
+      expiresAt: input.expiresAt as string,
+      target: { ...input.target },
+      approvedCapabilities: [...input.approvedCapabilities] as string[],
+    },
+    reviewSha256,
   };
 }
 
@@ -170,7 +188,7 @@ export function readReviewedPluginArchive(
       "An explicit valid target is required",
     );
   }
-  const review = readPluginReviewRecord(reviewPath, now);
+  const { review, reviewSha256 } = readPluginReviewSnapshot(reviewPath, now);
   if (!sameTarget(target, review.target)) {
     throw new PluginReviewError(
       "plugin_target_unsupported",
@@ -218,5 +236,5 @@ export function readReviewedPluginArchive(
   ) {
     return refuse("Package requests capabilities not approved in the external review");
   }
-  return { ...archive, expectedPackageSha256: review.packageSha256 };
+  return { ...archive, expectedPackageSha256: review.packageSha256, review, reviewSha256 };
 }

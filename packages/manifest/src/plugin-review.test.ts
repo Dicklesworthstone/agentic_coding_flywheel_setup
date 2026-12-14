@@ -70,10 +70,34 @@ function fixture(): {
 
 test("binds one external review to compressed bytes, package identity and explicit target", () => {
   const item = fixture();
-  assert.deepEqual(
-    readReviewedPluginArchive(item.archive, jsonFile(item.review), target, NOW).manifest,
-    item.manifest,
+  const result = readReviewedPluginArchive(item.archive, jsonFile(item.review), target, NOW);
+  assert.deepEqual(result.manifest, item.manifest);
+  assert.deepEqual(result.review, item.review);
+  assert.equal(result.packageSha256, item.review.packageSha256);
+  assert.equal(result.expectedPackageSha256, result.packageSha256);
+  assert.equal(
+    result.reviewSha256,
+    createHash("sha256").update(JSON.stringify(item.review)).digest("hex"),
   );
+});
+
+test("review provenance hashes exact accepted bytes while retaining normalized record semantics", () => {
+  const item = fixture();
+  const compact = readReviewedPluginArchive(item.archive, jsonFile(item.review), target, NOW);
+  const formatted = {
+    ...item.review,
+    sourceCommit: item.review.sourceCommit.toUpperCase(),
+    packageSha256: item.review.packageSha256.toUpperCase(),
+  };
+  const bytes = Buffer.from(`${JSON.stringify(formatted, null, 2)}\n`);
+  const path = jsonFile(null);
+  writeFileSync(path, bytes);
+  const result = readReviewedPluginArchive(item.archive, path, target, NOW);
+  assert.deepEqual(result.review, compact.review);
+  assert.equal(result.packageSha256, compact.packageSha256);
+  assert.equal(result.reviewSha256, createHash("sha256").update(bytes).digest("hex"));
+  assert.notEqual(result.reviewSha256, compact.reviewSha256);
+  assert.deepEqual(readPluginReviewRecord(path, NOW), compact.review);
 });
 
 test("normalizes digest/source hex without changing package identity or version", () => {
