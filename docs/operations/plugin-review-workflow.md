@@ -43,6 +43,15 @@ produces identical artifacts. Keep the explicit plugin options when checking
 those artifacts with `--diff`; ordinary generation without them restores the
 first-party-only artifacts.
 
+Maintenance must keep the modules recorded in the installation's saved selection.
+Before deploying runtime or managed shell files, `acfs update` checks the incoming
+catalog against that selection. A first-party-only candidate that omits a selected
+plugin is refused, preserving the installed runtime and checkpoint. This also
+applies to `--no-self-update` and dry-run deployment checks. Prepare a compatible
+candidate with the explicit reviewed-generation options before retrying. When
+deployment uses a pinned Git revision, its committed catalog is authoritative;
+changes in the working tree cannot supply missing modules for that revision.
+
 The archive and external review are rechecked against their exact accepted byte
 digests before publication and before read-only modes return. Concurrent edits,
 including a review formatting change with identical JSON values, stop generation

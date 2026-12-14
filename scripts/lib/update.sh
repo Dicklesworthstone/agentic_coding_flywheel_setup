@@ -865,6 +865,42 @@ update_runtime_shell_home() {
     printf '%s\n' "$runtime_home"
 }
 
+update_validate_module_selection_catalog_file() {
+    case "${ACFS_STATE_SELECTION_MODE:-invalid}" in
+        legacy) return 0 ;;
+        scoped) ;;
+        *) return 1 ;;
+    esac
+    local catalog_file="$1" awk_bin="" catalog=""
+    local -a known_modules=()
+    awk_bin="$(update_system_binary_path awk 2>/dev/null || true)"
+    # Parse the canonical data block without executing surrounding shell.
+    # Deployment uses this same reader before publishing a replacement index.
+    if [[ -z "$awk_bin" || ! -f "$catalog_file" || -L "$catalog_file" || ! -r "$catalog_file" ]] || ! catalog="$("$awk_bin" '
+        /^ACFS_MODULES_IN_ORDER=\($/ {
+            if (found++) bad=1
+            inside=1
+            next
+        }
+        inside && /^\)$/ { inside=0; complete=1; next }
+        inside {
+            if ($0 !~ /^  "[a-z][a-z0-9_-]*(\.[a-z][a-z0-9_-]*)+"$/) {
+                bad=1
+                next
+            }
+            id=substr($0, 4, length($0)-4)
+            if (seen[id]++) bad=1
+            print id
+        }
+        END { if (found != 1 || !complete || inside || bad) exit 1 }
+    ' "$catalog_file")"; then
+        echo "Unable to read the ACFS module catalog; refusing to expand the installation" >&2
+        return 1
+    fi
+    mapfile -t known_modules <<< "$catalog"
+    state_validate_module_selection_catalog "${known_modules[@]}"
+}
+
 update_load_module_selection() {
     [[ "$UPDATE_MODULE_SELECTION_READY" == "true" ]] && return 0
 
@@ -929,36 +965,7 @@ update_load_module_selection() {
         state_load_module_selection "$state_file" "$target_home" "$target_user" || return 1
     fi
 
-    if [[ "${ACFS_STATE_SELECTION_MODE:-invalid}" == "scoped" ]]; then
-        local awk_bin="" catalog=""
-        local -a known_modules=()
-        awk_bin="$(update_system_binary_path awk 2>/dev/null || true)"
-        # Read only the canonical data block beside this updater. Sourcing the
-        # index would execute shell code before the saved scope was validated.
-        if [[ -z "$awk_bin" || ! -f "$_UPDATE_MANIFEST_INDEX" ]] || ! catalog="$("$awk_bin" '
-            /^ACFS_MODULES_IN_ORDER=\($/ {
-                if (found++) bad=1
-                inside=1
-                next
-            }
-            inside && /^\)$/ { inside=0; complete=1; next }
-            inside {
-                if ($0 !~ /^  "[a-z][a-z0-9_-]*(\.[a-z][a-z0-9_-]*)+"$/) {
-                    bad=1
-                    next
-                }
-                id=substr($0, 4, length($0)-4)
-                if (seen[id]++) bad=1
-                print id
-            }
-            END { if (found != 1 || !complete || inside || bad) exit 1 }
-        ' "$_UPDATE_MANIFEST_INDEX")"; then
-            echo "Unable to read the ACFS module catalog; refusing to expand the installation" >&2
-            return 1
-        fi
-        mapfile -t known_modules <<< "$catalog"
-        state_validate_module_selection_catalog "${known_modules[@]}" || return 1
-    fi
+    update_validate_module_selection_catalog_file "$_UPDATE_MANIFEST_INDEX" || return 1
     update_load_module_platforms || return 1
     if [[ -n "${ACFS_STATE_INSTALL_MODE:-}" ]]; then
         export MODE="$ACFS_STATE_INSTALL_MODE"
@@ -4321,12 +4328,84 @@ sync_acfs_zprofile_paths() {
 # tarball-installed ~/.acfs/ never pick up fixes to update.sh, security.sh,
 # or checksums.yaml — the self-update pulls into the git repo but the
 # deployed copies at ~/.acfs/ remain stale.
-sync_acfs_deployed() {
+update_resolve_deployment_ref() {
+    local requested="${1:-}" revision=""
+    [[ -n "$requested" ]] || return 0
+    if ! revision="$(update_bootstrap_git rev-parse --verify --end-of-options "${requested}^{commit}")" \
+        || [[ ! "$revision" =~ ^[0-9a-f]{40}$|^[0-9a-f]{64}$ ]]; then
+        printf '%s\n' 'Unable to resolve the ACFS deployment revision; runtime preserved.' >&2
+        return 1
+    fi
+    printf '%s\n' "$revision"
+}
+
+sync_acfs_deployed() (
     update_load_module_selection || return 1
     local source_ref="${1:-}"
-    local acfs_home=""
+    local acfs_home="" catalog_snapshot="" catalog_mode="" catalog_source=""
+    local catalog_relative="scripts/generated/manifest_index.sh"
+    local ACFS_STATE_SELECTION_MODE="${ACFS_STATE_SELECTION_MODE:-invalid}"
+    local -a ACFS_STATE_SELECTED_MODULES=("${ACFS_STATE_SELECTED_MODULES[@]}")
+    case "$ACFS_STATE_SELECTION_MODE" in
+        legacy|scoped) ;;
+        *) printf '%s\n' 'Cannot deploy an ACFS runtime without validated installation scope.' >&2; return 1 ;;
+    esac
+    if [[ $# -gt 2 || ( $# -eq 2 && "$2" != --shell-config ) ]]; then
+        printf '%s\n' 'Unsupported ACFS runtime deployment option.' >&2
+        return 2
+    fi
     acfs_home="$(update_runtime_acfs_home 2>/dev/null || true)"
     [[ -n "$acfs_home" ]] || return 0
+    source_ref="$(update_resolve_deployment_ref "$source_ref")" || return 1
+
+    # An upstream-only catalogue would strand an installation that selected a
+    # reviewed plugin (or any module removed from the candidate). Admit the
+    # exact replacement before copying even the first runtime or shell file.
+    # Retain its snapshot so a working-tree edit cannot replace checked bytes.
+    trap 'if [[ -n "$catalog_snapshot" ]]; then rm -f -- "$catalog_snapshot"; fi' EXIT
+    trap 'exit 129' HUP
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+    if [[ "$ACFS_STATE_SELECTION_MODE" == scoped ]]; then
+        if [[ -n "$source_ref" ]]; then
+            if ! catalog_mode="$(update_bootstrap_git ls-tree "$source_ref" -- "$catalog_relative" | awk 'NR == 1 { print $1 }')" \
+                || [[ "$catalog_mode" != 100644 && "$catalog_mode" != 100755 ]]; then
+                printf '%s\n' 'Candidate ACFS runtime has no regular module catalog; runtime preserved.' >&2
+                return 1
+            fi
+        else
+            catalog_source="$ACFS_REPO_ROOT/$catalog_relative"
+            if [[ ! -f "$catalog_source" || -L "$catalog_source" || ! -r "$catalog_source" ]]; then
+                printf '%s\n' 'Candidate ACFS runtime has no readable regular module catalog; runtime preserved.' >&2
+                return 1
+            fi
+        fi
+        catalog_snapshot="$(mktemp "${TMPDIR:-/tmp}/acfs-deploy-catalog.XXXXXX")" || return 1
+        if [[ -n "$source_ref" ]]; then
+            if ! update_bootstrap_git show "${source_ref}:${catalog_relative}" > "$catalog_snapshot"; then
+                printf '%s\n' 'Unable to read the candidate ACFS module catalog; runtime preserved.' >&2
+                return 1
+            fi
+        elif ! cp -- "$catalog_source" "$catalog_snapshot"; then
+            printf '%s\n' 'Unable to snapshot the candidate ACFS module catalog; runtime preserved.' >&2
+            return 1
+        fi
+        if ! update_validate_module_selection_catalog_file "$catalog_snapshot"; then
+            printf '%s\n' 'Candidate ACFS runtime is incompatible with saved module selection; runtime preserved.' >&2
+            return 1
+        fi
+    fi
+
+    # Login loaders must pass the same admission before --no-self-update can
+    # publish them from a checkout that omits this installation's modules.
+    if [[ "${2:-}" == --shell-config ]]; then
+        sync_acfs_profile_paths || return $?
+        sync_acfs_zprofile_paths || return $?
+        sync_acfs_zsh_loader || return $?
+        if [[ -z "$source_ref" ]]; then
+            sync_acfs_zshrc || return $?
+        fi
+    fi
 
     # When the repo IS ~/.acfs (self-managed git-checkout installs), the
     # identity-path files (scripts/lib, scripts/generated, acfs.manifest.yaml,
@@ -4400,7 +4479,11 @@ sync_acfs_deployed() {
                 exit 10
             fi
 
-            if [[ -n "$source_ref" ]]; then
+            if [[ "$repo_rel" == "$catalog_relative" && -n "$catalog_snapshot" ]]; then
+                source_file="$catalog_snapshot"
+                source_mode="$catalog_mode"
+                [[ -z "$source_ref" ]] || source_label="${source_ref}:${repo_rel}"
+            elif [[ -n "$source_ref" ]]; then
                 source_label="${source_ref}:${repo_rel}"
                 if ! source_mode="$(_acfs_deployed_source_mode "$repo_rel")"; then
                     log_to_file "Failed to read source mode for $source_label"
@@ -4629,7 +4712,9 @@ sync_acfs_deployed() {
     fi
 
     for generated_script in "${generated_paths[@]}"; do
-        if [[ -n "$source_ref" ]]; then
+        if [[ "$generated_script" == "$catalog_relative" && -n "$catalog_snapshot" ]]; then
+            : # Publish admitted bytes even if the working tree changed.
+        elif [[ -n "$source_ref" ]]; then
             if ! update_bootstrap_git cat-file -e "${source_ref}:${generated_script}" 2>/dev/null; then
                 continue
             fi
@@ -4664,7 +4749,7 @@ sync_acfs_deployed() {
     fi
 
     update_normalize_runtime_modes "$acfs_home"
-}
+)
 
 # The fleet tools refuse group/other-writable runtime files and directories,
 # since another writer could swap reviewed code. Under a per-user-group umask
@@ -14019,13 +14104,8 @@ update_shell() {
     # Keep the runtime source selected during self-update. A fetched-runtime
     # fallback must not be undone by a later sync from the dirty checkout.
     local source_ref="${_ACFS_RUNTIME_SOURCE_REF:-}"
-    sync_acfs_profile_paths
-    sync_acfs_zprofile_paths
-    sync_acfs_zsh_loader
-    if [[ -z "$source_ref" ]]; then
-        sync_acfs_zshrc || return $?
-    fi
-    sync_acfs_deployed "$source_ref" || return $?
+    source_ref="$(update_resolve_deployment_ref "$source_ref")" || return 1
+    sync_acfs_deployed "$source_ref" --shell-config || return $?
     # Re-run after the sync so the first run that deploys an atuin-owning
     # acfs.zshrc also retires the unmanaged ~/.zshrc init line (#359).
     cleanup_unmanaged_atuin_init

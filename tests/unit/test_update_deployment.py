@@ -694,6 +694,7 @@ cp() {
         executable = self.write(self.repo, "scripts/lib/agy_locked.py", "committed executable\n", 0o755)
         config = self.write(self.repo, "acfs/tmux/tmux.conf", "committed config\n", 0o644)
         self.commit_source()
+        revision = self.git(self.repo, "rev-parse", "HEAD")
         executable.write_text("dirty executable\n")
         executable.chmod(0o644)
         config.write_text("dirty config\n")
@@ -708,7 +709,7 @@ cp() {
         self.assertEqual(deployed.stat().st_mode & 0o777, 0o644)
         self.assertEqual(executable.read_text(), "dirty executable\n")
         self.assertEqual(config.read_text(), "dirty config\n")
-        self.assertIn("Synced HEAD:scripts/lib/agy_locked.py ->", self.log.read_text())
+        self.assertIn(f"Synced {revision}:scripts/lib/agy_locked.py ->", self.log.read_text())
         self.assert_runtime_files("scripts/lib/agy_locked.py", "bin/agy-locked", "tmux/tmux.conf")
 
     def test_prepublication_failures_preserve_previous_script_and_remove_temporaries(self):
@@ -890,7 +891,7 @@ sync_acfs_zprofile_paths() { :; }
 sync_acfs_zsh_loader() { :; }
 sync_acfs_zshrc() { return "$TEST_FAILURE"; }
 cleanup_unmanaged_atuin_init() { printf 'unexpected cleanup\n'; }
-sync_acfs_deployed() { printf 'unexpected deployment\n'; }
+update_atomic_deploy_file() { printf 'unexpected deployment\n'; }
 sync_acfs_global_wrapper() { printf 'unexpected wrapper\n'; }
 sync_acfs_global_command_links() { printf 'unexpected links\n'; }
 if update_shell; then exit 0; else exit "$?"; fi
@@ -1049,7 +1050,7 @@ if update_bootstrap_handoff "$TEST_REVISION"; then exit 0; else exit "$?"; fi
         original = deployed.stat()
         self.sync(r'''
 update_bootstrap_git() {
-    if [[ "$1" == show && "$2" == HEAD:scripts/lib/stack.sh ]]; then
+    if [[ "$1" == show && "$2" == *:scripts/lib/stack.sh ]]; then
         printf 'partial source\n'
         return 73
     fi
@@ -1440,6 +1441,10 @@ class ModuleSelectionUpdateTests(unittest.TestCase):
             "ACFS_GLOBAL_BIN_DIR": str(self.base / "global-bin"),
             "NO_COLOR": "1", "ACFS_INTERACTIVE": "false",
         }
+        # Full updater dispatch can deploy this source even with self-update
+        # disabled. Supply the candidate catalogue required by saved scope.
+        self.write(self.repo, "scripts/generated/manifest_index.sh",
+                   (ROOT / "scripts/generated/manifest_index.sh").read_text())
 
     def selection(self, *modules, path=None):
         (path or self.state).write_text(json.dumps({
@@ -2987,6 +2992,209 @@ esac
         self.state.write_text('{"schema_version":3}\n')
         self.shell('_UPDATE_MANIFEST_INDEX="$TEST_ROOT/missing"\nupdate_stack\n')
         self.assertIn("ntm", self.installers())
+
+    def deployment_catalog(self, *modules):
+        # A catalogue is data even when its surrounding shell would have a
+        # visible side effect. Deployment must never execute that shell.
+        return ('printf catalog-probed > "$TEST_ROOT/catalog-executed"\n'
+                'ACFS_MODULES_IN_ORDER=(\n'
+                + ''.join(f'  "{module}"\n' for module in modules) + ')\n')
+
+    def prepare_catalog_deployment(self, *, selected_plugin=True):
+        modules = ["acfs.update", "acfs.doctor"]
+        if selected_plugin:
+            modules.append("plugin.example_tools.cli")
+        self.selection(*modules)
+        self.source_assets()
+        catalog = self.deployment_catalog(*modules)
+        self.write(self.acfs, "scripts/generated/manifest_index.sh", catalog)
+        for relative in ("scripts/lib/update.sh", "scripts/lib/doctor.sh",
+                         "scripts/generated/doctor_checks.sh",
+                         "scripts/generated/install_stack.sh",
+                         "scripts/generated/internal_checksums.sh"):
+            self.write(self.acfs, relative, "# working installed runtime\n", 0o755)
+            self.write(self.repo, relative, "# refreshed runtime\n", 0o755)
+        return catalog
+
+    def commit_catalog_source(self):
+        git_env = self.env | {"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null"}
+        for args in (("init", "--quiet", "--initial-branch=main"), ("add", "."),
+                     ("-c", "user.name=ACFS Test", "-c", "user.email=acfs-test@example.invalid",
+                      "commit", "--quiet", "-m", "candidate runtime fixture")):
+            subprocess.run(["/usr/bin/git", "-c", "core.hooksPath=/dev/null",
+                            "-C", str(self.repo), *args], env=git_env, check=True,
+                           capture_output=True, timeout=5)
+        return subprocess.check_output(
+            ["/usr/bin/git", "-C", str(self.repo), "rev-parse", "HEAD"],
+            env=git_env, text=True, timeout=5,
+        ).strip()
+
+    def runtime_snapshot(self):
+        return {str(path.relative_to(self.acfs)):
+                (path.read_bytes(), path.stat().st_ino, path.stat().st_mode & 0o777)
+                for path in self.acfs.rglob("*") if path.is_file()}
+
+    def test_candidate_catalog_cannot_erase_selected_plugin_before_runtime_publication(self):
+        for source in ("working-tree", "pinned-ref"):
+            with self.subTest(source=source):
+                catalog = self.prepare_catalog_deployment()
+                self.write(self.repo, "scripts/generated/manifest_index.sh",
+                           self.deployment_catalog("acfs.update", "acfs.doctor"))
+                ref = self.commit_catalog_source() if source == "pinned-ref" else ""
+                if ref:
+                    # Checking a dirty working tree would wrongly admit this
+                    # incompatible immutable source revision.
+                    self.write(self.repo, "scripts/generated/manifest_index.sh", catalog)
+                before = self.runtime_snapshot()
+                result = self.shell(
+                    '_UPDATE_MANIFEST_INDEX="$TEST_HOME/.acfs/scripts/generated/manifest_index.sh"\n'
+                    'sync_acfs_deployed "$TEST_SOURCE_REF"\n',
+                    code=None, dispatch=False, TEST_SOURCE_REF=ref,
+                )
+                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn("unsupported module: plugin.example_tools.cli", result.stderr)
+                self.assertEqual(self.runtime_snapshot(), before)
+                self.assertFalse((self.base / "catalog-executed").exists())
+
+    def test_candidate_catalog_missing_or_malformed_preserves_all_runtime_files(self):
+        for index, candidate in enumerate((None, 'ACFS_MODULES_IN_ORDER=(\n  "acfs.update"\n',
+                self.deployment_catalog("acfs.update", "acfs.doctor", "acfs.update"))):
+            with self.subTest(candidate=candidate):
+                self.prepare_catalog_deployment(selected_plugin=False)
+                source = self.base / f"candidate-{index}"
+                source.mkdir()
+                self.write(source, "scripts/lib/doctor.sh", "# would replace Doctor\n")
+                if candidate is not None:
+                    self.write(source, "scripts/generated/manifest_index.sh", candidate)
+                before = self.runtime_snapshot()
+                result = self.shell(
+                    '_UPDATE_MANIFEST_INDEX="$TEST_HOME/.acfs/scripts/generated/manifest_index.sh"\n'
+                    'sync_acfs_deployed\n', code=None, dispatch=False, TEST_SOURCE=str(source),
+                )
+                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual(self.runtime_snapshot(), before)
+                self.assertFalse((self.base / "catalog-executed").exists())
+
+    def test_compatible_candidate_catalog_deploys_as_data_for_core_and_plugin_scope(self):
+        for source, selected_plugin in (("working-tree", False), ("working-tree", True),
+                                        ("pinned-ref", False), ("pinned-ref", True)):
+            with self.subTest(source=source, selected_plugin=selected_plugin):
+                catalog = self.prepare_catalog_deployment(selected_plugin=selected_plugin)
+                self.write(self.repo, "scripts/generated/manifest_index.sh", catalog)
+                ref = self.commit_catalog_source() if source == "pinned-ref" else ""
+                if ref:
+                    self.write(self.repo, "scripts/generated/manifest_index.sh", "malformed dirty index\n")
+                before = self.state.read_bytes()
+                self.shell(
+                    '_UPDATE_MANIFEST_INDEX="$TEST_HOME/.acfs/scripts/generated/manifest_index.sh"\n'
+                    'sync_acfs_deployed "$TEST_SOURCE_REF"\n'
+                    'UPDATE_MODULE_SELECTION_READY=false\nupdate_load_module_selection\n',
+                    dispatch=False, TEST_SOURCE_REF=ref,
+                )
+                self.assertEqual((self.acfs / "scripts/generated/manifest_index.sh").read_text(), catalog)
+                self.assertEqual((self.acfs / "scripts/generated/doctor_checks.sh").read_text(),
+                                 "# refreshed runtime\n")
+                self.assertEqual(self.state.read_bytes(), before)
+                self.assertFalse((self.base / "catalog-executed").exists())
+
+    def test_legacy_runtime_deployment_keeps_optional_catalog_behavior(self):
+        source = self.base / "legacy-source"
+        self.write(source, "scripts/lib/doctor.sh", "# refreshed legacy Doctor\n")
+        self.state.write_text('{"schema_version":3}\n')
+        before = self.state.read_bytes()
+        self.shell("sync_acfs_deployed\n", dispatch=False, TEST_SOURCE=str(source))
+        self.assertTrue((self.acfs / "scripts/lib/doctor.sh").is_file())
+        self.assertEqual(self.state.read_bytes(), before)
+
+    def test_candidate_catalog_publishes_validated_snapshot_after_working_tree_changes(self):
+        catalog = self.prepare_catalog_deployment()
+        self.write(self.repo, "scripts/generated/manifest_index.sh", catalog)
+        self.shell(r'''
+_UPDATE_MANIFEST_INDEX="$TEST_HOME/.acfs/scripts/generated/manifest_index.sh"
+_test_deploy_definition="$(declare -f update_atomic_deploy_file)"
+eval "${_test_deploy_definition/update_atomic_deploy_file/_test_original_deploy_file}"
+update_atomic_deploy_file() {
+    if [[ "$2" == "$TEST_HOME/.acfs/scripts/lib/doctor.sh" ]]; then
+        printf 'changed after admission\n' > "$TEST_SOURCE/scripts/generated/manifest_index.sh"
+    fi
+    _test_original_deploy_file "$@"
+}
+sync_acfs_deployed
+UPDATE_MODULE_SELECTION_READY=false
+update_load_module_selection
+''', dispatch=False)
+        self.assertEqual((self.acfs / "scripts/generated/manifest_index.sh").read_text(), catalog)
+        self.assertFalse((self.base / "catalog-executed").exists())
+
+    def test_candidate_catalog_refusal_precedes_shell_configuration_publication(self):
+        self.prepare_catalog_deployment()
+        selected = ("acfs.update", "acfs.doctor", "shell.omz", "plugin.example_tools.cli")
+        self.selection(*selected)
+        self.write(self.acfs, "scripts/generated/manifest_index.sh", self.deployment_catalog(*selected))
+        self.write(self.repo, "scripts/generated/manifest_index.sh",
+                   self.deployment_catalog("acfs.update", "acfs.doctor", "shell.omz"))
+        self.write(self.acfs, "zsh/acfs.zshrc", "# working managed shell\n", 0o640)
+        profiles = [self.write(self.home, name, "# existing login configuration\n", 0o640)
+                    for name in (".profile", ".zprofile", ".zshrc")]
+        before = self.runtime_snapshot()
+        profile_before = {path: (path.read_bytes(), path.stat().st_ino, path.stat().st_mode)
+                          for path in profiles}
+        for dry_run in ("false", "true"):
+            with self.subTest(dry_run=dry_run):
+                result = self.shell(
+                    '_UPDATE_MANIFEST_INDEX="$TEST_HOME/.acfs/scripts/generated/manifest_index.sh"\n'
+                    'UPDATE_SELF=false\nupdate_shell\n', code=None, TEST_DRY_RUN=dry_run,
+                )
+                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn("unsupported module: plugin.example_tools.cli", result.stderr)
+                self.assertEqual(self.runtime_snapshot(), before)
+                self.assertEqual({path: (path.read_bytes(), path.stat().st_ino, path.stat().st_mode)
+                                  for path in profiles}, profile_before)
+
+    def test_candidate_catalog_extraction_failure_does_not_fall_back_or_publish(self):
+        catalog = self.prepare_catalog_deployment()
+        self.write(self.repo, "scripts/generated/manifest_index.sh", catalog)
+        revision = self.commit_catalog_source()
+        before = self.runtime_snapshot()
+        result = self.shell(r'''
+_UPDATE_MANIFEST_INDEX="$TEST_HOME/.acfs/scripts/generated/manifest_index.sh"
+update_bootstrap_git() {
+    if [[ "$1" == show && "$2" == *:scripts/generated/manifest_index.sh ]]; then
+        return 71
+    fi
+    update_git_at "$ACFS_REPO_ROOT" "$@"
+}
+sync_acfs_deployed "$TEST_SOURCE_REF"
+''', code=None, dispatch=False, TEST_SOURCE_REF=revision)
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.runtime_snapshot(), before)
+        self.assertFalse((self.base / "catalog-executed").exists())
+
+    def test_candidate_catalog_pins_mutable_ref_for_the_entire_deployment(self):
+        catalog = self.prepare_catalog_deployment()
+        self.write(self.repo, "scripts/generated/manifest_index.sh", catalog)
+        self.write(self.repo, "scripts/lib/update.sh", "# admitted updater\n")
+        admitted = self.commit_catalog_source()
+        self.write(self.repo, "scripts/generated/manifest_index.sh",
+                   self.deployment_catalog("acfs.update", "acfs.doctor"))
+        self.write(self.repo, "scripts/lib/update.sh", "# later incompatible updater\n")
+        later = self.commit_catalog_source()
+        subprocess.run(["/usr/bin/git", "-C", str(self.repo), "update-ref", "refs/heads/main", admitted],
+                       env=self.env, check=True, capture_output=True, timeout=5)
+        self.shell(r'''
+_UPDATE_MANIFEST_INDEX="$TEST_HOME/.acfs/scripts/generated/manifest_index.sh"
+_test_deploy_definition="$(declare -f update_atomic_deploy_file)"
+eval "${_test_deploy_definition/update_atomic_deploy_file/_test_original_deploy_file}"
+update_atomic_deploy_file() {
+    if [[ "$2" == "$TEST_HOME/.acfs/scripts/lib/doctor.sh" ]]; then
+        update_git_at "$TEST_SOURCE" update-ref refs/heads/main "$TEST_LATER_REF"
+    fi
+    _test_original_deploy_file "$@"
+}
+sync_acfs_deployed main
+''', dispatch=False, TEST_LATER_REF=later)
+        self.assertEqual((self.acfs / "scripts/lib/update.sh").read_text(), "# admitted updater\n")
+        self.assertEqual((self.acfs / "scripts/generated/manifest_index.sh").read_text(), catalog)
 
     def test_public_assets_follow_scope_while_shared_runtime_stays_current(self):
         self.selection("acfs.update")
