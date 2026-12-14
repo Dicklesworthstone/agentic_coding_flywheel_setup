@@ -48,9 +48,13 @@ prerequisites and modules without exposing raw command output.
 ## Boundaries
 
 Health checking runs canonical first-party verification commands and checks
-plugin executable availability in the controlled target-user PATH. Plugin
-binaries themselves are not executed. This does **not** certify their versions,
-contents, authentication, provider access or end-to-end functionality. Canonical
+plugin executable availability in the controlled target-user PATH. For
+`copy_asset`, it also verifies the owned destination against the exact reviewed
+member digest, length and mode, refusing links, special files and unsafe parent
+directories. A completed receipt cannot hide asset drift. Plugin binaries
+themselves are not executed. Command-availability checks do **not** certify file
+contents; neither kind of check certifies authentication, provider access or
+end-to-end functionality. Canonical
 prerequisite commands may contact local or network services; this is not an
 assertion of offline execution or a filesystem/network sandbox.
 
@@ -67,6 +71,11 @@ or silently marks work complete. For `interrupted`, inspect with `--status` and
 follow the explicit [recovery workflow](plugin-review-workflow.md). For drift,
 review a separate installation/retry plan rather than treating a health check as
 permission to repair the machine.
+
+For asset drift, a retry preserves and refuses the conflicting file. Review and
+resolve the conflict explicitly; health checking never overwrites it. A newly
+reviewed package digest has a separate version directory and cannot inherit a
+previous package's completion.
 
 ## Regression tests
 

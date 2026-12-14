@@ -191,6 +191,16 @@ export interface ModulePluginProvenance {
   sourceCommit: string;
 }
 
+/** A reviewed archive file copied into the owning plugin's private installation root. */
+export interface CopyAssetRecipe {
+  assetId: string;
+  sourcePath: string;
+  targetPath: string;
+  mode: "0644" | "0755";
+  sha256: string;
+  sizeBytes: number;
+}
+
 /**
  * A single module in the manifest
  * Modules represent installable tools, packages, or configurations
@@ -212,6 +222,8 @@ export interface Module {
   verify_run_as?: RunAs;
   /** Verified upstream installer reference */
   verified_installer?: VerifiedInstaller;
+  /** Declarative file publication; never executed as an installer script. */
+  copy_asset?: CopyAssetRecipe;
   /** Controls whether install failures are warnings */
   optional: boolean;
   /** Controls default selection when filtering */

@@ -42,6 +42,8 @@ export type PluginInstallerDownload = (
   action: PluginInstallAction,
   signal: AbortSignal,
 ) => Promise<Buffer>;
+type InstallerAction = Extract<PluginInstallAction, { installer: object }>;
+type InstallerOnlyPlan = Omit<PluginInstallPlan, "actions"> & { actions: InstallerAction[] };
 interface CacheEntry {
   moduleId: string;
   tool: string;
@@ -116,7 +118,7 @@ function canonicalTime(value: unknown): number {
 }
 
 /** Plans must come from the canonical reviewed loader; their digest is not a signature. */
-function snapshotPlan(plan: PluginInstallPlan): PluginInstallPlan {
+function snapshotPlan(plan: PluginInstallPlan): InstallerOnlyPlan {
   const copy: PluginInstallPlan = structuredClone(plan);
   const { planSha256, ...payload } = copy;
   if (
@@ -135,8 +137,15 @@ function snapshotPlan(plan: PluginInstallPlan): PluginInstallPlan {
     );
   }
   for (const action of copy.actions) {
+    if (action.asset !== undefined) {
+      refuse(
+        "plugin_cache_unsupported_action",
+        "Entrypoint caches support verified installers only; install copy_asset directly with plugin:install",
+      );
+    }
     const installer = action.installer;
     if (
+      !installer ||
       !/^plugin\.[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+$/.test(action.id) ||
       !/^[a-z][a-z0-9_]*$/.test(installer.tool) ||
       !HEX.test(installer.sha256) ||
@@ -149,7 +158,8 @@ function snapshotPlan(plan: PluginInstallPlan): PluginInstallPlan {
       refuse("plugin_cache_plan_mismatch", "Plugin installer source must be credential-free HTTPS");
     }
   }
-  return copy;
+  // Every action was validated as an installer before any cache I/O.
+  return copy as InstallerOnlyPlan;
 }
 
 /** Reject symlinked components, not merely a symlink at the final filename. */

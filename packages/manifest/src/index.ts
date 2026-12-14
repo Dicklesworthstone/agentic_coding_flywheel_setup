@@ -25,7 +25,7 @@ export {
   mergeValidatedPlugins,
   validatePluginPackage,
 } from "./plugin.js";
-export type { PluginArchiveErrorCode, VerifiedPluginArchive } from "./plugin-archive.js";
+export type { PluginArchiveErrorCode, VerifiedPluginArchive, VerifiedPluginAsset } from "./plugin-archive.js";
 export {
   PLUGIN_ARCHIVE_LIMITS,
   PluginArchiveError,
@@ -45,8 +45,8 @@ export {
   PluginCacheError,
   preparePluginInstallerCache,
 } from "./plugin-cache.js";
-export type { PluginInstallArguments } from "./plugin-install.js";
-export { loadPluginInstallPlan } from "./plugin-install.js";
+export type { LoadedPluginInstall, PluginInstallArguments } from "./plugin-install.js";
+export { loadPluginInstallBundle, loadPluginInstallPlan } from "./plugin-install.js";
 export type { PluginArchiveBuild, PluginArchivePublication } from "./plugin-pack.js";
 export {
   buildPluginArchive,
@@ -57,6 +57,8 @@ export {
 export type { PluginPackArguments, PluginPackValidation } from "./plugin-pack-cli.js";
 export { validatePluginArchiveForPublication } from "./plugin-pack-cli.js";
 export type {
+  PluginAssetAction,
+  PluginInstallerAction,
   PluginInstallAction,
   PluginInstallPlan,
   PluginPlanInput,
@@ -75,11 +77,18 @@ export {
   readReviewedPluginArchive,
 } from "./plugin-review.js";
 export type {
+  PluginInstallHealth,
   PluginInstallInspection,
   PluginInstallReceipt,
   PluginInstallRecovery,
+  PluginRuntimeOptions,
 } from "./plugin-runtime.js";
-export { inspectPluginInstallPlan, recoverPluginInstallPlan } from "./plugin-runtime.js";
+export {
+  checkPluginInstallPlan,
+  executePluginInstallPlan,
+  inspectPluginInstallPlan,
+  recoverPluginInstallPlan,
+} from "./plugin-runtime.js";
 export { loadReviewedPluginPackage } from "./plugin-verify.js";
 export type { ReviewedPluginValidationResult } from "./plugin-verify.js";
 // Export schema types (inferred from Zod)
@@ -97,6 +106,7 @@ export type {
 } from "./schema.js";
 // Export Zod schemas for advanced usage
 export {
+  CopyAssetRecipeSchema,
   ManifestDefaultsSchema,
   ManifestSchema,
   ModuleAgentMetadataSchema,
@@ -104,6 +114,7 @@ export {
   ModuleWebMetadataSchema,
 } from "./schema.js";
 export type {
+  CopyAssetRecipe,
   Manifest,
   ManifestDefaults,
   Module,

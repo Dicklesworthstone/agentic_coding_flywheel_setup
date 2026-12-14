@@ -215,20 +215,40 @@ capabilities it uses, and the validator must reject undeclared capability use.
   `assetId`, and a declarative `mode`. Extraction cannot write outside the
   plugin-owned target root.
 - `copy_asset`: requires `assetId`, `sourcePath`, `targetPath`, and `mode`.
-  Source paths must reference files declared in `plugin.json`.
+  Source paths must exactly reference a declared `extensions.archiveFiles`
+  regular member under `assets/`. Mode is exactly `"0644"` or `"0755"`.
+  Direct installation copies the reviewed archive snapshot to
+  `~/.acfs/plugins/<packageId>/<packageSha256>/<targetPath>`; it does not modify
+  PATH, shell configuration, or files outside that private package directory.
+  Source and target paths use canonical relative ASCII components, without
+  traversal, empty components, or alternate separators. Target components are
+  at most 255 characters, the complete target at most 1,024, and asset IDs at
+  most 64. Source paths must also fit the archive's 255-character path limit.
 - `manual_step`: requires `summary`, `docs_url`, and `blocking`. It cannot
   provide shell commands.
 
-The reviewed generator and normalized-manifest emitter implement only
-`verified_installer`. Generation requires explicit `--plugin-archive`,
+The reviewed generator implements only `verified_installer`; `copy_asset` is
+implemented by the standalone `plugin:install` workflow. Generation requires explicit `--plugin-archive`,
 `--plugin-review`, and `--plugin-target` inputs. It binds the accepted archive and
 review digests, checks the actual reviewed target and review interval at execution,
 and retains the exact canonical installer pin without metadata-refresh substitution.
 Loose JSON, directory discovery, and ambient activation remain disabled.
-The validator checks the reserved `release_artifact`, `copy_asset`, and
-`manual_step` shapes but refuses activation with `plugin_disallowed_behavior`
-until their dedicated executors exist. It must never normalize one of those
-kinds into an empty successful install.
+The validator checks the reserved `release_artifact` and `manual_step` shapes
+but refuses activation with `plugin_disallowed_behavior` until their dedicated
+executors exist. It must never normalize one of those kinds into an empty
+successful install. Generator entry points reject `copy_asset` before producing
+outputs, including packages with an empty verification list. Entrypoint-cache
+operations reject both asset-only and mixed selections before cache I/O.
+
+For `copy_asset`, normalization retains an explicit recipe with the member's
+verified SHA-256 and byte length. The execution plan binds these values, the
+source and target paths, and the mode; payload bytes remain separate from JSON
+plans and receipts. All selected payloads and existing destination layouts are
+checked before any file is published. Publication preserves existing files:
+matching bytes and mode are reused, while conflicting files, links, special
+files, unsafe directories, and overlapping target paths are refused. New files
+are published atomically without replacing existing paths. A different package
+digest gets a different directory; old package versions are not removed.
 
 Raw shell arrays, heredocs, command templates, `eval`, process substitution,
 remote command strings, and inline scripts are not valid v1 install kinds.
@@ -236,7 +256,10 @@ remote command strings, and inline scripts are not valid v1 install kinds.
 `verify[]` is also declarative. V1 currently supports only
 `{ "kind": "command_exists", "command": "<bare executable name>" }`, which
 normalizes to a non-mutating executable lookup. Raw verification shell strings
-are rejected.
+are rejected. `copy_asset` may use `verify: []` because exact content, length,
+owner, link count, and mode are always checked intrinsically during installation,
+resume, and live health checking. Extra command checks require `doctor_check` as
+usual. Other install kinds still require at least one verification check.
 
 ## Review-Required Capabilities
 

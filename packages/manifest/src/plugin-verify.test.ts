@@ -3,7 +3,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { extname, join } from "node:path";
+import { dirname, extname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
@@ -98,13 +98,21 @@ function plugin() {
     extensions: {},
   };
 }
-function fixture(value = plugin()) {
+function fixture(
+  value: Record<string, unknown> & { packageId: string; version: string; provenance: { sourceCommit: string } } = plugin(),
+  files: Record<string, Buffer> = {},
+  approvedCapabilities = ["verified_installer", "doctor_check"],
+) {
   const directory = mkdtempSync(join(tmpdir(), "acfs-plugin-verify-"));
   const packageDir = join(directory, "acfs-plugin-package");
   mkdirSync(packageDir);
   writeFileSync(join(packageDir, "plugin.json"), JSON.stringify(value));
   writeFileSync(join(packageDir, "README.md"), "Example package");
   writeFileSync(join(packageDir, "LICENSE"), "MIT");
+  for (const [path, bytes] of Object.entries(files)) {
+    mkdirSync(dirname(join(packageDir, path)), { recursive: true });
+    writeFileSync(join(packageDir, path), bytes);
+  }
   const bytes = execFileSync("tar", [
     "--format=ustar",
     "-czf",
@@ -129,7 +137,7 @@ function fixture(value = plugin()) {
       reviewedAt: new Date(Date.now() - 60_000).toISOString(),
       expiresAt: new Date(Date.now() + 60_000).toISOString(),
       target,
-      approvedCapabilities: ["verified_installer", "doctor_check"],
+      approvedCapabilities,
     }),
   );
   return { archive, review, packageSha256 };
@@ -137,7 +145,7 @@ function fixture(value = plugin()) {
 
 function assertNoReviewMetadata(result: ReviewedPluginValidationResult): void {
   assert.equal(result.valid, false);
-  for (const key of ["review", "reviewSha256", "packageSha256"]) {
+  for (const key of ["review", "reviewSha256", "packageSha256", "assets"]) {
     assert.ok(!Object.hasOwn(result, key), `Invalid result disclosed ${key}`);
   }
 }
@@ -197,6 +205,36 @@ test("canonical integration validates reviewed package and binds normalized prov
   assert.deepEqual(result.review, JSON.parse(reviewBytes.toString("utf8")));
   assert.equal(result.reviewSha256, createHash("sha256").update(reviewBytes).digest("hex"));
   assert.equal(JSON.stringify(config.firstPartyManifest), before);
+});
+
+test("reviewed copy assets retain archive bytes and normalize without a canonical installer", async () => {
+  const bytes = Buffer.from("Reviewed plugin configuration\n");
+  const sha256 = createHash("sha256").update(bytes).digest("hex");
+  const base = plugin();
+  const value = {
+    ...base,
+    capabilities: { ...base.capabilities, allowed: ["copy_asset"] },
+    modules: [{ ...base.modules[0]!, verify: [], install: {
+      kind: "copy_asset", assetId: "config", sourcePath: "assets/config.json",
+      targetPath: "config/settings.json", mode: "0644",
+    } }],
+    extensions: { archiveFiles: [{ path: "assets/config.json", sha256 }] },
+  };
+  const item = fixture(value, { "assets/config.json": bytes }, ["copy_asset"]);
+  const result = await loadReviewedPluginPackage(item.archive, item.review, { ...options(), installers: {} });
+  assert.equal(result.valid, true, JSON.stringify(result.diagnostics));
+  assert.ok(result.valid);
+  assert.deepEqual(result.assets["assets/config.json"]!.bytes, bytes);
+  assert.equal(result.assets["assets/config.json"]!.sha256, sha256);
+  assert.equal(result.manifestModules[0]!.copy_asset!.sizeBytes, bytes.length);
+  assert.equal(result.manifestModules[0]!.copy_asset!.sha256, sha256);
+  assert.deepEqual(result.manifestModules[0]!.verify, []);
+  assert.equal(result.manifestModules[0]!.verified_installer, undefined);
+
+  const unapproved = fixture(value, { "assets/config.json": bytes });
+  const rejected = await loadReviewedPluginPackage(unapproved.archive, unapproved.review, options());
+  assertNoReviewMetadata(rejected);
+  assert.equal(rejected.diagnostics[0]!.code, "plugin_review_required");
 });
 
 test("accepted review and archive metadata survive path changes during canonical validation", async () => {

@@ -55,7 +55,7 @@ const REVIEW_KEYS = [
   "target",
   "version",
 ];
-const BASELINE_CAPABILITIES = new Set(["verified_installer", "doctor_check", "web_metadata"]);
+const BASELINE_CAPABILITIES = new Set(["verified_installer", "copy_asset", "doctor_check", "web_metadata"]);
 
 function refuse(message: string): never {
   throw new PluginReviewError("plugin_review_required", message);

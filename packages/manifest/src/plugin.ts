@@ -1,8 +1,10 @@
+import { createHash } from "node:crypto";
 import { closeSync, constants, fstatSync, openSync, readSync } from "node:fs";
 import { isIP } from "node:net";
 import { TextDecoder, types as utilTypes } from "node:util";
 import { z } from "zod";
-import { ModuleWebMetadataSchema } from "./schema.js";
+import { CopyAssetRecipeSchema, ModuleWebMetadataSchema } from "./schema.js";
+import type { VerifiedPluginAsset } from "./plugin-archive.js";
 import {
   type Manifest,
   MODULE_CATEGORIES,
@@ -29,13 +31,12 @@ const ALLOWED_RUNNERS = new Set(["bash", "sh"]);
 export const PLUGIN_INSTALL_EXECUTOR_SUPPORT = Object.freeze({
   verified_installer: "implemented",
   release_artifact: "not_implemented",
-  copy_asset: "not_implemented",
+  copy_asset: "implemented",
   manual_step: "not_implemented",
 } as const);
 const ALLOWED_INSTALL_KINDS = new Set(Object.keys(PLUGIN_INSTALL_EXECUTOR_SUPPORT));
-// The normalized Module type can currently execute only checksum-bound
-// installers. Keep reserved declarative kinds fail-closed until their archive
-// and copy/manual executors exist; otherwise they normalize to empty installs.
+// Only kinds with an explicit normalized recipe and runtime executor can pass.
+// Reserved kinds must never normalize into an empty successful installation.
 const IMPLEMENTED_INSTALL_KINDS = new Set(
   Object.entries(PLUGIN_INSTALL_EXECUTOR_SUPPORT)
     .filter(([, status]) => status === "implemented")
@@ -197,11 +198,15 @@ const PluginModuleSchema = z
     enabled_by_default: z.boolean(),
     dependencies: z.array(NonBlankStringSchema).optional(),
     install: PluginInstallSchema,
-    verify: z.array(PluginVerifyCheckSchema).min(1),
+    verify: z.array(PluginVerifyCheckSchema),
     docs_url: HttpsUrlSchema,
     web: PluginWebMetadataSchema.optional(),
   })
-  .passthrough();
+  .passthrough()
+  .refine((module) => module.verify.length > 0 || module.install.kind === "copy_asset", {
+    path: ["verify"],
+    message: "At least one verification check is required except for intrinsically verified copy_asset",
+  });
 
 const PluginPackageSchema = z
   .object({
@@ -297,6 +302,8 @@ export interface PluginValidationOptions {
   packageSha256?: string;
   /** Independently trusted package SHA-256 from a profile, pack, or review record. */
   expectedPackageSha256?: string;
+  /** Asset snapshots from the exact archive whose package digest is supplied above. */
+  assets?: Readonly<Record<string, VerifiedPluginAsset>>;
 }
 
 export interface PluginValidationResult {
@@ -951,6 +958,7 @@ function validateInstallFields(
   module: PluginModule,
   moduleIndex: number,
   installers: Record<string, InstallerChecksumEntry>,
+  assets: Readonly<Record<string, VerifiedPluginAsset>> | undefined,
   diagnostics: PluginDiagnostic[],
 ): void {
   const install = module.install as Record<string, unknown>;
@@ -992,7 +1000,7 @@ function validateInstallFields(
       validateReleaseArtifactInstall(module, moduleIndex, diagnostics);
       return;
     case "copy_asset":
-      validateCopyAssetInstall(module, moduleIndex, diagnostics);
+      validateCopyAssetInstall(plugin, module, moduleIndex, assets, diagnostics);
       return;
     case "manual_step":
       validateManualStepInstall(module, moduleIndex, diagnostics);
@@ -1213,8 +1221,10 @@ function validateReleaseArtifactInstall(
 }
 
 function validateCopyAssetInstall(
+  plugin: PluginPackage,
   module: PluginModule,
   moduleIndex: number,
+  assets: Readonly<Record<string, VerifiedPluginAsset>> | undefined,
   diagnostics: PluginDiagnostic[],
 ): void {
   const install = module.install as Record<string, unknown>;
@@ -1224,45 +1234,65 @@ function validateCopyAssetInstall(
   const targetPath = stringField(install, "targetPath");
   const mode = stringField(install, "mode");
 
-  if (!assetId?.trim()) {
-    addDiagnostic(diagnostics, {
+  for (const [field, value] of Object.entries({ assetId, sourcePath, targetPath, mode })) {
+    if (!value?.trim()) addDiagnostic(diagnostics, {
       code: "plugin_missing_required_field",
-      message: `Plugin module "${module.id}" copy_asset requires assetId`,
-      path: `${path}.assetId`,
+      message: `Plugin module "${module.id}" copy_asset requires ${field}`,
+      path: `${path}.${field}`,
       severity: "error",
       moduleId: module.id,
     });
   }
-
-  if (!isSafeRelativePath(sourcePath)) {
-    addDiagnostic(diagnostics, {
+  const allowed = new Set(["kind", "assetId", "sourcePath", "targetPath", "mode"]);
+  for (const field of Object.keys(install)) {
+    if (!allowed.has(field)) addDiagnostic(diagnostics, {
+      code: "plugin_disallowed_behavior",
+      message: `Plugin module "${module.id}" copy_asset contains an unsupported recipe field`,
+      path: `${path}.${field}`,
+      severity: "error",
+      moduleId: module.id,
+    });
+  }
+  for (const field of ["verified_installer", "copy_asset", "installed_check", "pre_install_check", "verify_run_as"]) {
+    if (Object.hasOwn(module, field)) addDiagnostic(diagnostics, {
+      code: "plugin_disallowed_behavior",
+      message: `Plugin module "${module.id}" copy_asset cannot include another recipe or shell guard`,
+      path: `modules[${moduleIndex}].${field}`,
+      severity: "error",
+      moduleId: module.id,
+    });
+  }
+  const asset = sourcePath && assets && Object.hasOwn(assets, sourcePath) ? assets[sourcePath] : undefined;
+  const recipe = CopyAssetRecipeSchema.safeParse({
+    assetId, sourcePath, targetPath, mode, sha256: asset?.sha256, sizeBytes: asset?.sizeBytes,
+  });
+  if (!recipe.success) {
+    for (const issue of recipe.error.issues) addDiagnostic(diagnostics, {
       code: "plugin_archive_layout_invalid",
-      message: `Plugin module "${module.id}" copy_asset sourcePath must stay relative`,
-      path: `${path}.sourcePath`,
+      message: `Plugin module "${module.id}" copy_asset requires canonical paths, modes and verified asset metadata`,
+      path: `${path}.${issue.path.join(".")}`,
       severity: "error",
       moduleId: module.id,
     });
   }
-
-  if (!isSafeRelativePath(targetPath)) {
-    addDiagnostic(diagnostics, {
-      code: "plugin_archive_layout_invalid",
-      message: `Plugin module "${module.id}" copy_asset targetPath must stay relative`,
-      path: `${path}.targetPath`,
-      severity: "error",
-      moduleId: module.id,
-    });
-  }
-
-  if (!mode?.trim()) {
-    addDiagnostic(diagnostics, {
-      code: "plugin_missing_required_field",
-      message: `Plugin module "${module.id}" copy_asset requires mode`,
-      path: `${path}.mode`,
-      severity: "error",
-      moduleId: module.id,
-    });
-  }
+  const declarations = isRecord(plugin.extensions) ? plugin.extensions.archiveFiles : undefined;
+  const matching = Array.isArray(declarations)
+    ? declarations.filter((entry) => isRecord(entry) && entry.path === sourcePath)
+    : [];
+  const declaration = matching.length === 1 && isRecord(matching[0]) ? matching[0] : undefined;
+  if (
+    !asset || !Buffer.isBuffer(asset.bytes) || asset.bytes.length !== asset.sizeBytes ||
+    !declaration || Object.keys(declaration).sort().join(",") !== "path,sha256" ||
+    typeof declaration.sha256 !== "string" || !SHA256_HEX_PATTERN.test(declaration.sha256) ||
+    declaration.sha256.toLowerCase() !== asset.sha256 ||
+    createHash("sha256").update(asset.bytes).digest("hex") !== asset.sha256
+  ) addDiagnostic(diagnostics, {
+    code: "plugin_artifact_hash_required",
+    message: `Plugin module "${module.id}" copy_asset requires the exact declared asset snapshot from its verified archive`,
+    path: `${path}.sourcePath`,
+    severity: "error",
+    moduleId: module.id,
+  });
 }
 
 function validateManualStepInstall(
@@ -1582,11 +1612,13 @@ function validateModules(
   validateReviewRequiredCapabilities(plugin, diagnostics);
 
   plugin.modules.forEach((module, index) => {
-    validateCapabilityUse(plugin, module, "doctor_check", diagnostics, `modules[${index}].verify`);
+    if (module.verify.length > 0) {
+      validateCapabilityUse(plugin, module, "doctor_check", diagnostics, `modules[${index}].verify`);
+    }
     if (module.web !== undefined) {
       validateCapabilityUse(plugin, module, "web_metadata", diagnostics, `modules[${index}].web`);
     }
-    validateInstallFields(plugin, module, index, installers, diagnostics);
+    validateInstallFields(plugin, module, index, installers, options.assets, diagnostics);
   });
 }
 
@@ -1594,6 +1626,7 @@ function toManifestModule(
   plugin: PluginPackage,
   module: PluginModule,
   packageSha256: string,
+  assets: Readonly<Record<string, VerifiedPluginAsset>> | undefined,
 ): Module {
   if (!isValidCategory(module.category)) {
     throw new Error(
@@ -1613,15 +1646,27 @@ function toManifestModule(
         }
       : undefined;
 
+  const copyAsset = kind === "copy_asset"
+    ? CopyAssetRecipeSchema.parse({
+        assetId: stringField(install, "assetId"),
+        sourcePath: stringField(install, "sourcePath"),
+        targetPath: stringField(install, "targetPath"),
+        mode: stringField(install, "mode"),
+        sha256: assets![stringField(install, "sourcePath")!]!.sha256,
+        sizeBytes: assets![stringField(install, "sourcePath")!]!.sizeBytes,
+      })
+    : undefined;
+
   return {
     id: module.id,
     description: module.description,
     category: module.category,
     run_as: module.run_as as RunAs,
     verified_installer: verifiedInstaller,
+    ...(copyAsset ? { copy_asset: copyAsset } : {}),
     optional: module.optional,
     enabled_by_default: module.enabled_by_default,
-    generated: kind === "verified_installer",
+    generated: kind === "verified_installer" || kind === "copy_asset",
     phase: module.phase,
     install: [],
     verify: module.verify.map((check) => `command -v -- ${check.command} >/dev/null 2>&1`),
@@ -1683,7 +1728,7 @@ export function validatePluginPackage(
   if (valid) {
     manifestModules.push(
       ...plugin.modules.map((module) =>
-        toManifestModule(plugin, module, validationOptions.packageSha256!),
+        toManifestModule(plugin, module, validationOptions.packageSha256!, validationOptions.assets),
       ),
     );
   }

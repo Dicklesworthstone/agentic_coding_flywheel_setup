@@ -20,6 +20,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import {
+  executeCachedPluginInstallPlan,
   loadPluginInstallerCache,
   PLUGIN_CACHE_LIMITS,
   PluginCacheError,
@@ -100,6 +101,45 @@ const refused =
   (code?: string) =>
   (error: unknown): boolean =>
     error instanceof PluginCacheError && (!code || error.code === code);
+
+test("asset-only and mixed plans refuse entrypoint caches before any I/O or download", async () => {
+  for (const mixed of [false, true]) {
+    const item = fixture();
+    const bytes = Buffer.from("reviewed config\n");
+    const modules = item.input.modules.map((module, index) => index === 0 ? {
+      ...module,
+      verified_installer: undefined,
+      verify: [],
+      copy_asset: {
+        assetId: "config",
+        sourcePath: "assets/config.json",
+        targetPath: "config/settings.json",
+        mode: "0644" as const,
+        sha256: hash(bytes),
+        sizeBytes: bytes.length,
+      },
+    } : module);
+    const plan = buildPluginInstallPlan({
+      ...item.input,
+      modules,
+      only: mixed ? item.input.only : [modules[0]!.id],
+    });
+    await assert.rejects(
+      () => preparePluginInstallerCache(plan, item.output, item.download, { now: NOW }),
+      refused("plugin_cache_unsupported_action"),
+    );
+    assert.throws(
+      () => loadPluginInstallerCache(item.output, plan, { now: NOW }),
+      refused("plugin_cache_unsupported_action"),
+    );
+    await assert.rejects(
+      () => executeCachedPluginInstallPlan(plan, item.output),
+      refused("plugin_cache_unsupported_action"),
+    );
+    assert.equal(item.calls(), 0);
+    assert.equal(existsSync(item.output), false);
+  }
+});
 
 test("prepares and reads all selected scripts with private files and an explicit entrypoint-only contract", async () => {
   const item = fixture();

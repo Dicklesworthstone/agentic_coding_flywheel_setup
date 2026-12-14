@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -164,6 +165,134 @@ function validPlugin(): Record<string, unknown> {
 function diagnosticCodes(plugin: Record<string, unknown>, options = validationOptions()): string[] {
   return validatePluginPackage(plugin, options).diagnostics.map((diagnostic) => diagnostic.code);
 }
+
+function copyAssetFixture(bytes = Buffer.from("Reviewed configuration\n")) {
+  const plugin = validPlugin();
+  const module = (plugin.modules as Record<string, unknown>[])[0]!;
+  const sha256 = createHash("sha256").update(bytes).digest("hex");
+  const sourcePath = "assets/config.json";
+  const install: Record<string, unknown> = {
+    kind: "copy_asset", assetId: "config", sourcePath, targetPath: "config/settings.json", mode: "0644",
+  };
+  module.install = install;
+  module.verify = [];
+  plugin.capabilities = { allowed: ["copy_asset"], reviewRequired: [], disallowed: [] };
+  plugin.extensions = { archiveFiles: [{ path: sourcePath, sha256 }] };
+  const asset = { sha256, sizeBytes: bytes.length, bytes: Buffer.from(bytes) };
+  const options = validationOptions({ assets: { [sourcePath]: asset } });
+  return { plugin, module, install, asset, options };
+}
+
+describe("copy_asset package validation", () => {
+  test("normalizes a declared archive file into an intrinsic-verification recipe", () => {
+    for (const bytes of [Buffer.from("Reviewed configuration\n"), Buffer.alloc(0)]) {
+      const item = copyAssetFixture(bytes);
+      const result = validatePluginPackage(item.plugin, item.options);
+      expect(result.valid).toBe(true);
+      expect(result.diagnostics).toEqual([]);
+      const module = result.manifestModules[0]!;
+      expect(module.copy_asset).toEqual({
+        assetId: "config", sourcePath: "assets/config.json", targetPath: "config/settings.json",
+        mode: "0644", sha256: item.asset.sha256, sizeBytes: bytes.length,
+      });
+      expect(module.generated).toBe(true);
+      expect(module.install).toEqual([]);
+      expect(module.verify).toEqual([]);
+      expect(module.verified_installer).toBeUndefined();
+      expect(ModuleSchema.safeParse(module).success).toBe(true);
+    }
+  });
+
+  test("accepts executable file mode without introducing a shell install", () => {
+    const item = copyAssetFixture(Buffer.from("#!/bin/sh\nexit 0\n"));
+    item.install.mode = "0755";
+    const result = validatePluginPackage(item.plugin, item.options);
+    expect(result.valid).toBe(true);
+    expect(result.manifestModules[0]!.copy_asset!.mode).toBe("0755");
+    expect(result.manifestModules[0]!.install).toEqual([]);
+  });
+
+  test("refuses an absent, undeclared, duplicate or changed asset snapshot", () => {
+    for (const change of ["missing", "undeclared", "duplicate", "bytes", "size", "digest"] as const) {
+      const item = copyAssetFixture();
+      if (change === "missing") item.options.assets = undefined;
+      if (change === "undeclared") item.plugin.extensions = {};
+      if (change === "duplicate") item.plugin.extensions = { archiveFiles: [
+        { path: "assets/config.json", sha256: item.asset.sha256 },
+        { path: "assets/config.json", sha256: item.asset.sha256 },
+      ] };
+      if (change === "bytes") item.asset.bytes[0] = item.asset.bytes[0]! ^ 1;
+      if (change === "size") item.asset.sizeBytes++;
+      if (change === "digest") item.asset.sha256 = "c".repeat(64);
+      const result = validatePluginPackage(item.plugin, item.options);
+      expect(result.valid).toBe(false);
+      expect(result.manifestModules).toEqual([]);
+      expect(result.diagnostics.some((entry) => entry.code === "plugin_artifact_hash_required")).toBe(true);
+    }
+  });
+
+  test("refuses noncanonical destinations and sources outside declared assets", () => {
+    const paths = ["/absolute", "../escape", "a/../escape", "a//file", "a/./file", "a/", "a\\file", ".hidden", "-option", "a b", "a\nfile", "a".repeat(256)];
+    for (const value of paths) {
+      const item = copyAssetFixture();
+      item.install.targetPath = value;
+      const result = validatePluginPackage(item.plugin, item.options);
+      expect(result.valid).toBe(false);
+      expect(result.diagnostics.some((entry) => entry.path === "modules[0].install.targetPath")).toBe(true);
+    }
+    for (const sourcePath of ["docs/config.json", "README.md", "assets/../config.json"]) {
+      const item = copyAssetFixture();
+      item.install.sourcePath = sourcePath;
+      item.plugin.extensions = { archiveFiles: [{ path: sourcePath, sha256: item.asset.sha256 }] };
+      item.options.assets = { [sourcePath]: item.asset };
+      expect(validatePluginPackage(item.plugin, item.options).valid).toBe(false);
+    }
+  });
+
+  test("refuses nonconcrete modes, undeclared capabilities and contradictory recipes", () => {
+    for (const mode of ["644", "755", "04755", "0777", "static", "", 0o644]) {
+      const item = copyAssetFixture();
+      item.install.mode = mode;
+      expect(validatePluginPackage(item.plugin, item.options).valid).toBe(false);
+    }
+    for (const field of ["sha256", "sizeBytes", "url", "runner", "script", "commands"]) {
+      const item = copyAssetFixture();
+      item.install[field] = "unreviewed";
+      expect(validatePluginPackage(item.plugin, item.options).valid).toBe(false);
+    }
+    for (const field of ["verified_installer", "copy_asset", "installed_check", "pre_install_check", "verify_run_as"]) {
+      const item = copyAssetFixture();
+      item.module[field] = {};
+      expect(validatePluginPackage(item.plugin, item.options).valid).toBe(false);
+    }
+    const item = copyAssetFixture();
+    item.plugin.capabilities = { allowed: [], reviewRequired: [], disallowed: [] };
+    expect(diagnosticCodes(item.plugin, item.options)).toContain("plugin_capability_undeclared");
+  });
+
+  test("requires doctor_check only for optional explicit command checks", () => {
+    const item = copyAssetFixture();
+    item.module.verify = [{ kind: "command_exists", command: "example" }];
+    expect(diagnosticCodes(item.plugin, item.options)).toContain("plugin_capability_undeclared");
+    item.plugin.capabilities = { allowed: ["copy_asset", "doctor_check"], reviewRequired: [], disallowed: [] };
+    expect(validatePluginPackage(item.plugin, item.options).valid).toBe(true);
+  });
+
+  test("canonical module schema refuses mixed recipes, elevation and unbound copies", () => {
+    const item = copyAssetFixture();
+    const module = validatePluginPackage(item.plugin, item.options).manifestModules[0]!;
+    for (const override of [
+      { install: ["echo unreviewed"] }, { enabled_by_default: true }, { run_as: "root" },
+      { plugin: undefined }, { id: "tools.example" },
+      { verified_installer: { tool: "example_tools", runner: "bash", env: [], args: [] } },
+      { installed_check: { command: "true", run_as: "target_user" } },
+      { copy_asset: { ...module.copy_asset, mode: "04755" } },
+    ]) expect(ModuleSchema.safeParse({ ...module, ...override }).success).toBe(false);
+    const installer = validPlugin();
+    (installer.modules as Record<string, unknown>[])[0]!.verify = [];
+    expect(validatePluginPackage(installer, validationOptions()).valid).toBe(false);
+  });
+});
 
 describe("validatePluginPackage", () => {
   test("accepts a valid verified-installer plugin and returns normalized modules", () => {
@@ -838,9 +967,9 @@ describe("validatePluginPackage", () => {
     expect(formatPluginDiagnostics(result)).not.toContain("redacted-fixture-value");
   });
 
-  test("rejects compound credential field names instead of requiring an exact key match", () => {
+  test("rejects compound credential field names instead of requiring an exact key match", () => { // ubs:ignore[js.security.hardcoded-secrets] - This test deliberately rejects a synthetic credential value.
     const plugin = validPlugin();
-    plugin.extensions = { databasePassword: "short-secret-value" };
+    plugin.extensions = { databasePassword: "short-secret-value" }; // ubs:ignore[js.security.hardcoded-secrets] - Synthetic rejection fixture, not a credential.
 
     const result = validatePluginPackage(plugin, validationOptions());
 

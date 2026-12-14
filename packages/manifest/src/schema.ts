@@ -35,6 +35,31 @@ const ShellCommandSchema = z
   .min(1, "Shell command cannot be empty")
   .refine((command) => command.trim().length > 0, "Shell command cannot be only whitespace");
 
+const PluginAssetComponentSchema = z
+  .string()
+  .max(255)
+  .regex(/^[A-Za-z0-9_][A-Za-z0-9._-]*$/, "Asset paths require portable canonical components");
+const PluginAssetPathSchema = z
+  .string()
+  .min(1)
+  .max(1024)
+  .refine(
+    (value) => value.split("/").every((part) => PluginAssetComponentSchema.safeParse(part).success),
+    "Asset paths must be canonical relative paths without traversal or empty components",
+  );
+
+export const CopyAssetRecipeSchema = z.strictObject({
+  assetId: PluginAssetComponentSchema.max(64),
+  sourcePath: PluginAssetPathSchema.max(255).refine(
+    (value) => value.startsWith("assets/"),
+    "copy_asset sourcePath must reference a declared assets/ member",
+  ),
+  targetPath: PluginAssetPathSchema,
+  mode: z.enum(["0644", "0755"]),
+  sha256: z.string().regex(/^[a-f0-9]{64}$/, "copy_asset requires a canonical SHA-256"),
+  sizeBytes: z.number().int().min(0).max(8 * 1024 * 1024),
+});
+
 /**
  * Allowlist of verified installer runners.
  * SECURITY: Only allow known-safe shell interpreters to prevent command injection.
@@ -374,6 +399,7 @@ export const ModuleSchema = z
 
     // Verified installer reference
     verified_installer: VerifiedInstallerSchema.optional(),
+    copy_asset: CopyAssetRecipeSchema.optional(),
 
     // Distro families this module applies to (#385). Absent means "every
     // family", which is the case for all but a handful of modules whose
@@ -426,9 +452,9 @@ export const ModuleSchema = z
     phase: z.number().int().min(1).max(10).optional(),
 
     // Install steps are shell strings (executed via run_as_*_shell).
-    // Allow empty when verified_installer is provided.
+    // Allow empty when an explicit declarative install recipe is provided.
     install: z.array(ShellCommandSchema).default([]),
-    verify: z.array(ShellCommandSchema).min(1, "At least one verify command required"),
+    verify: z.array(ShellCommandSchema),
     dependencies: z.array(z.string()).optional(),
     notes: z.array(z.string()).optional(),
     post_install_message: z
@@ -447,10 +473,27 @@ export const ModuleSchema = z
     (module) =>
       module.generated === false ||
       module.verified_installer !== undefined ||
+      module.copy_asset !== undefined ||
       module.install.length > 0,
     {
       message:
-        "Module must define verified_installer or install commands (or set generated: false).",
+        "Module must define verified_installer, copy_asset or install commands (or set generated: false).",
+    },
+  )
+  .refine((module) => module.verify.length > 0 || module.copy_asset !== undefined, {
+    path: ["verify"],
+    message: "At least one verify command required unless copy_asset provides intrinsic verification",
+  })
+  .refine(
+    (module) => module.copy_asset === undefined || (
+      module.verified_installer === undefined && module.install.length === 0 &&
+      module.run_as === "target_user" && module.plugin !== undefined &&
+      module.id.startsWith("plugin.") && !module.enabled_by_default &&
+      module.installed_check === undefined && module.pre_install_check === undefined
+    ),
+    {
+      path: ["copy_asset"],
+      message: "copy_asset requires an explicitly selected target-user plugin without another recipe or shell guard",
     },
   )
   .refine((module) => module.verified_installer === undefined || module.run_as === "target_user", {

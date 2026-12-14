@@ -119,6 +119,7 @@ export async function validatePluginArchiveForPublication(
     target,
     packageSha256: build.packageSha256,
     expectedPackageSha256: build.packageSha256,
+    assets: build.assets,
   });
   if (!result.valid || result.diagnostics.length !== 0) {
     return {

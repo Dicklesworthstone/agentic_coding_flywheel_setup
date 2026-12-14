@@ -92,6 +92,7 @@ export const GENERATED_PHASE_CATEGORY_ORDER: Readonly<Record<number, readonly Mo
 
 /** A valid package graph must also be executable by the normal phase dispatcher. */
 export function assertReviewedPluginDispatch(manifest: Manifest): void {
+  assertNoCopyAssetGeneration(manifest.modules);
   const plugins = manifest.modules.filter((module) => module.plugin);
   if (plugins.length === 0) return;
   const byId = new Map(manifest.modules.map((module) => [module.id, module]));
@@ -151,6 +152,12 @@ export function assertReviewedPluginDispatch(manifest: Manifest): void {
   }
 }
 
+function assertNoCopyAssetGeneration(modules: readonly Module[]): void {
+  if (modules.some((module) => module.copy_asset !== undefined)) {
+    throw new Error("copy_asset is supported by plugin:install; generated asset execution is not implemented");
+  }
+}
+
 function assertSupportedPluginGenerationTarget(target: PluginArchiveTarget): void {
   parsePluginTarget(`${target.os}/${target.version}/${target.arch}/${target.libc}`);
   if (target.libc !== "glibc" || !["x86_64", "aarch64"].includes(target.arch)) {
@@ -162,6 +169,7 @@ function requireReviewedPluginContext(
   module: Module,
   context: ReviewedPluginGenerationContext | undefined,
 ): ReviewedPluginGenerationContext {
+  assertNoCopyAssetGeneration([module]);
   const provenance = module.plugin;
   if (!provenance || !context ||
       !/^[a-f0-9]{64}$/.test(context.reviewSha256) ||
@@ -2783,6 +2791,7 @@ export function generateCategoryScript(
  * Generate doctor checks script
  */
 export function generateDoctorChecks(manifest: Manifest, context?: ReviewedPluginGenerationContext): string {
+  assertNoCopyAssetGeneration(manifest.modules);
   const lines: string[] = [HEADER];
   lines.push("# Doctor checks generated from manifest");
   lines.push("# Format: ID<TAB>DESCRIPTION<TAB>CHECK_COMMAND<TAB>REQUIRED/OPTIONAL<TAB>RUN_AS");
@@ -2951,6 +2960,7 @@ export function generateDoctorChecks(manifest: Manifest, context?: ReviewedPlugi
  * Generate top-level installer script
  */
 export function generateTopLevelInstaller(manifest: Manifest): string {
+  assertNoCopyAssetGeneration(manifest.modules);
   // Emit the complete canonical category surface, including zero-handler
   // orchestration-owned categories such as users.
   const categories: ModuleCategory[] = [...MODULE_CATEGORIES];
@@ -3957,8 +3967,9 @@ Examples:
 Reviewed packages support target-user verified_installer recipes on Linux/glibc
 with x86_64 or aarch64 architecture. Generated recipes recheck the actual host,
 review validity and exact installer pin before installation. Raw plugin JSON,
-plugin directories and ambient discovery remain disabled. The release_artifact,
-copy_asset and manual_step executors are not implemented.
+plugin directories and ambient discovery remain disabled. Reviewed copy_asset
+recipes use plugin:install; generated asset execution is not implemented.
+The release_artifact and manual_step executors are not implemented.
 `);
 }
 

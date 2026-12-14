@@ -1,5 +1,6 @@
 /** Deterministic, explicit selection for reviewed target-user plugin installs. */
 import { createHash } from "node:crypto";
+import type { CopyAssetRecipe } from "./types.js";
 
 export interface PluginPlanTarget {
   os: string;
@@ -13,6 +14,8 @@ export interface PluginPlanProvenance {
   sourceCommit: string;
   pluginSha256: string;
 }
+/** A declared member of the exact reviewed archive, never a loose host file. */
+export type PluginCopyAsset = CopyAssetRecipe;
 /** Structural subset of the canonical Module; callers must validate it first. */
 export interface PlannablePluginModule {
   id: string;
@@ -31,6 +34,7 @@ export interface PlannablePluginModule {
     env?: string[];
     fallback_url?: string;
   };
+  copy_asset?: PluginCopyAsset;
 }
 export interface PluginPlanPrerequisite {
   id: string;
@@ -38,11 +42,19 @@ export interface PluginPlanPrerequisite {
   dependencies?: string[];
   verify: string[];
 }
-export interface PluginInstallAction {
+export interface PluginInstallerAction {
   id: string;
   installer: { tool: string; url: string; sha256: string; runner: "bash" | "sh"; args: string[] };
+  asset?: never;
   verify: string[];
 }
+export interface PluginAssetAction {
+  id: string;
+  installer?: never;
+  asset: PluginCopyAsset;
+  verify: string[];
+}
+export type PluginInstallAction = PluginInstallerAction | PluginAssetAction;
 export interface PluginInstallPlan {
   schema: "acfs.plugin-install-plan.v1";
   package: PluginPlanProvenance;
@@ -79,6 +91,21 @@ export class PluginPlanError extends Error {
 const ID = /^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)*$/;
 const HEX = /^[a-f0-9]{64}$/i;
 const LIMIT = 1024;
+/** Portable archive paths have no alternate spelling or directory traversal. */
+export function isPluginAssetPath(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0 && value.length <= 1024 &&
+    value.split("/").every((part) => part.length > 0 && part.length <= 255 &&
+      /^[A-Za-z0-9_][A-Za-z0-9._-]*$/.test(part));
+}
+export function isPluginCopyAsset(value: unknown): value is PluginCopyAsset {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const asset = value as PluginCopyAsset;
+  return typeof asset.assetId === "string" && /^[A-Za-z0-9_][A-Za-z0-9._-]{0,63}$/.test(asset.assetId) &&
+    isPluginAssetPath(asset.sourcePath) && asset.sourcePath.length <= 255 && asset.sourcePath.startsWith("assets/") &&
+    isPluginAssetPath(asset.targetPath) && ["0644", "0755"].includes(asset.mode) &&
+    typeof asset.sha256 === "string" && HEX.test(asset.sha256) &&
+    Number.isSafeInteger(asset.sizeBytes) && asset.sizeBytes >= 0 && asset.sizeBytes <= 8 * 1024 * 1024;
+}
 function refuse(message: string): never {
   throw new PluginPlanError(message);
 }
@@ -228,7 +255,29 @@ export function buildPluginInstallPlan(input: PluginPlanInput): PluginInstallPla
       module.enabled_by_default ||
       module.install.length !== 0
     ) {
-      refuse("Only explicitly selected target-user verified installers are executable");
+      refuse("Only explicitly selected target-user plugin actions are executable");
+    }
+    if (!Array.isArray(module.verify) || (!module.verify.length && !module.copy_asset))
+      refuse("Plugin module has no verification checks");
+    const verify = module.verify.map((check) => {
+      const match = /^command -v -- ([A-Za-z0-9][A-Za-z0-9._+-]*) >\/dev\/null 2>&1$/.exec(check);
+      if (!match)
+        return refuse("Plugin verification must be a canonical executable-existence check");
+      return match[1]!;
+    });
+    if (module.copy_asset) {
+      if (module.verified_installer || !isPluginCopyAsset(module.copy_asset))
+        refuse("Copy assets require one canonical declared archive member and safe placement metadata");
+      const asset = module.copy_asset;
+      actions.push({ id, asset: {
+        assetId: asset.assetId,
+        sourcePath: asset.sourcePath,
+        targetPath: asset.targetPath,
+        mode: asset.mode,
+        sha256: asset.sha256.toLowerCase(),
+        sizeBytes: asset.sizeBytes,
+      }, verify });
+      continue;
     }
     const installer = module.verified_installer;
     const trusted =
@@ -267,14 +316,6 @@ export function buildPluginInstallPlan(input: PluginPlanInput): PluginInstallPla
       )
     )
       refuse("Installer arguments are invalid");
-    if (!Array.isArray(module.verify) || !module.verify.length)
-      refuse("Plugin module has no verification checks");
-    const verify = module.verify.map((check) => {
-      const match = /^command -v -- ([A-Za-z0-9][A-Za-z0-9._+-]*) >\/dev\/null 2>&1$/.exec(check);
-      if (!match)
-        return refuse("Plugin verification must be a canonical executable-existence check");
-      return match[1]!;
-    });
     actions.push({
       id,
       installer: {
@@ -286,6 +327,19 @@ export function buildPluginInstallPlan(input: PluginPlanInput): PluginInstallPla
       },
       verify,
     });
+  }
+  const assetPaths = actions.flatMap((action) => action.asset ? [action.asset.targetPath] : []);
+  if (actions.reduce((total, action) => total + (action.asset?.sizeBytes ?? 0), 0) > 32 * 1024 * 1024)
+    refuse("Selected copy assets exceed the total staging budget");
+  const destinations = new Set(assetPaths);
+  if (destinations.size !== assetPaths.length)
+    refuse("Selected copy assets have duplicate target paths");
+  for (const path of destinations) {
+    const parts = path.split("/");
+    for (let length = 1; length < parts.length; length++) {
+      if (destinations.has(parts.slice(0, length).join("/")))
+        refuse("Selected copy assets overlap a required target directory");
+    }
   }
   const payload = {
     schema: "acfs.plugin-install-plan.v1" as const,

@@ -12,6 +12,7 @@ import {
   PLUGIN_ARCHIVE_LIMITS,
   PluginArchiveError,
   readPluginInputFile,
+  type VerifiedPluginAsset,
 } from "./plugin-archive.js";
 import {
   PluginReviewError,
@@ -27,12 +28,14 @@ export type ReviewedPluginValidationResult =
       review: PluginReviewRecord;
       reviewSha256: string;
       packageSha256: string;
+      assets: Readonly<Record<string, VerifiedPluginAsset>>;
     })
   | (PluginValidationResult & {
       valid: false;
       review?: never;
       reviewSha256?: never;
       packageSha256?: never;
+      assets?: never;
     });
 
 /** Refuse publication if either explicitly reviewed input no longer has its accepted bytes. */
@@ -55,7 +58,7 @@ export function assertReviewedPluginInputsUnchanged(
 export async function loadReviewedPluginPackage(
   archivePath: string,
   reviewPath: string,
-  options: Omit<PluginValidationOptions, "packageSha256" | "expectedPackageSha256" | "target"> & {
+  options: Omit<PluginValidationOptions, "packageSha256" | "expectedPackageSha256" | "target" | "assets"> & {
     target: PluginValidationTarget;
   },
 ): Promise<ReviewedPluginValidationResult> {
@@ -72,6 +75,7 @@ export async function loadReviewedPluginPackage(
       ...options,
       packageSha256: archive.packageSha256,
       expectedPackageSha256: archive.expectedPackageSha256,
+      assets: archive.assets,
       target,
     });
     if (!result.valid) return { ...result, valid: false };
@@ -102,6 +106,7 @@ export async function loadReviewedPluginPackage(
       review: archive.review,
       reviewSha256: archive.reviewSha256,
       packageSha256: archive.packageSha256,
+      assets: archive.assets,
     };
   } catch (error) {
     if (error instanceof PluginArchiveError || error instanceof PluginReviewError) {

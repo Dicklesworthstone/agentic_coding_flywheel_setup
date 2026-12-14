@@ -3,6 +3,7 @@
 import { createHash } from "node:crypto";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import type { VerifiedPluginAsset } from "./plugin-archive.js";
 import {
   executeCachedPluginInstallPlan,
   PLUGIN_CACHE_LIMITS,
@@ -158,10 +159,16 @@ export function parsePluginInstallArguments(args: readonly string[]): PluginInst
   };
 }
 
-/** Load one immutable pair of canonical trust files, then validate the reviewed archive. */
-export async function loadPluginInstallPlan(
+export interface LoadedPluginInstall {
+  plan: PluginInstallPlan;
+  /** Accepted archive snapshots stay out of printable plans and receipts. */
+  assets: Readonly<Record<string, VerifiedPluginAsset>>;
+}
+
+/** Load canonical trust files and retain the exact reviewed archive payloads. */
+export async function loadPluginInstallBundle(
   options: PluginInstallArguments,
-): Promise<PluginInstallPlan> {
+): Promise<LoadedPluginInstall> {
   const { readPluginInputFile } = await import("./plugin-archive.js");
   const { readReviewedPluginArchive } = await import("./plugin-review.js");
   // Reject untrusted archives before importing the canonical manifest dependencies.
@@ -225,7 +232,7 @@ export async function loadPluginInstallPlan(
     );
   }
   const hash = (bytes: Buffer): string => createHash("sha256").update(bytes).digest("hex");
-  return buildPluginInstallPlan({
+  const plan = buildPluginInstallPlan({
     modules: result.manifestModules,
     firstPartyModules: manifest.data.modules,
     installers,
@@ -238,6 +245,14 @@ export async function loadPluginInstallPlan(
       reviewSha256: result.reviewSha256,
     },
   });
+  return { plan, assets: result.assets };
+}
+
+/** Read-only planning API. Execution callers use the bundle's accepted snapshots. */
+export async function loadPluginInstallPlan(
+  options: PluginInstallArguments,
+): Promise<PluginInstallPlan> {
+  return (await loadPluginInstallBundle(options)).plan;
 }
 
 /** Dependency seams are for in-process tests; no CLI or environment flag overrides trust. */
@@ -263,11 +278,20 @@ export interface PluginInstallCommandServices {
   ) => Promise<PluginInstallRecovery>;
   write: (message: string) => void;
 }
-export async function pluginInstallMain(
-  args: readonly string[],
-  services: PluginInstallCommandServices = {
-    loadPlan: loadPluginInstallPlan,
-    execute: (plan, signal) => executePluginInstallPlan(plan, { signal }),
+function defaultPluginInstallServices(): PluginInstallCommandServices {
+  let bundle: LoadedPluginInstall | undefined;
+  const assetsFor = (plan: PluginInstallPlan): LoadedPluginInstall["assets"] => {
+    if (!bundle || bundle.plan !== plan) {
+      throw new PluginInstallError("plugin_plan_changed", "Execution requires the plan from this reviewed archive snapshot");
+    }
+    return bundle.assets;
+  };
+  return {
+    loadPlan: async (options) => {
+      bundle = await loadPluginInstallBundle(options);
+      return bundle.plan;
+    },
+    execute: (plan, signal) => executePluginInstallPlan(plan, { signal, assets: assetsFor(plan) }),
     prepareCache: (plan, directory, signal) =>
       preparePluginInstallerCache(plan, directory, downloadPluginInstaller, { signal }),
     executeCached: (plan, directory, signal) =>
@@ -276,11 +300,26 @@ export async function pluginInstallMain(
     check: (plan, signal) => checkPluginInstallPlan(plan, { signal }),
     recover: (plan, digest, signal) => recoverPluginInstallPlan(plan, digest, { signal }),
     write: (message) => console.log(message),
-  },
+  };
+}
+
+export async function pluginInstallMain(
+  args: readonly string[],
+  services: PluginInstallCommandServices = defaultPluginInstallServices(),
 ): Promise<number> {
   if (args.length === 1 && ["--help", "-h"].includes(args[0]!)) {
     services.write(
-      "Usage: bun run plugin:install --archive package.tar.gz --review trusted-review.json --target os/version/arch/libc --only plugin.package.module[,id...] [--skip id,...] [--json]\nDefault: read-only plan; no network, installers, or state writes.\nApply: repeat the same inputs with --yes --accept-plan <planSha256>. Run installs as the target user, never root.\nPrepare entrypoints: --prepare-cache <new-directory> plus --yes --accept-plan downloads and verifies scripts without installing.\nUse local entrypoints: --installer-cache <directory> refuses missing, changed or expired caches without any live entrypoint fallback. Execution may still need networking; this is not an air-gap bundle.\nInspect: --status reads the receipt without running health checks or installers.\nCheck health: --check runs canonical prerequisite checks and checks plugin executable availability as the target user, with a 120-second total deadline. No installers, downloads or receipt changes; exit zero only for a completed, currently healthy plan. Do not combine with other operation flags.\nRecover: --recover --yes --accept-plan <planSha256> --accept-receipt <receiptSha256> preserves interrupted evidence and allows a separate retry; it never installs.",
+      [
+        "Usage: bun run plugin:install --archive package.tar.gz --review trusted-review.json --target os/version/arch/libc --only plugin.package.module[,id...] [--skip id,...] [--json]",
+        "Default: read-only plan; no network, installers, or state writes.",
+        "Apply: repeat the same inputs with --yes --accept-plan <planSha256>. Run installs as the target user, never root.",
+        "Assets: reviewed copy_asset recipes install exact archive bytes into ~/.acfs/plugins/<packageId>/<packageSha256>/<targetPath>. Existing matching files are reused; conflicts are preserved and refused. No PATH changes.",
+        "Prepare entrypoints: --prepare-cache <new-directory> plus --yes --accept-plan downloads and verifies scripts without installing. Asset or mixed selections do not support entrypoint caches.",
+        "Use local entrypoints: --installer-cache <directory> refuses missing, changed or expired caches without any live entrypoint fallback. Installer execution may still need networking; this is not an air-gap bundle.",
+        "Inspect: --status reads the receipt without running health checks or installers.",
+        "Check health: --check runs canonical prerequisite checks, plugin command availability and exact asset content/mode checks as the target user, with a 120-second total deadline. No installers, downloads or receipt changes; exit zero only for a completed, currently healthy plan. Do not combine with other operation flags.",
+        "Recover: --recover --yes --accept-plan <planSha256> --accept-receipt <receiptSha256> preserves interrupted evidence and allows a separate retry; it never installs.",
+      ].join("\n"),
     );
     return 0;
   }
@@ -303,6 +342,24 @@ export async function pluginInstallMain(
     parsed = true;
     const plan = await services.loadPlan(options);
     controller.signal.throwIfAborted();
+    const assetActions = plan.actions.filter((action) => action.asset !== undefined);
+    const hasInstallers = plan.actions.some((action) => action.installer !== undefined);
+    if (assetActions.length > 0 && (options.prepareCache || options.installerCache)) {
+      throw new PluginCacheError(
+        "plugin_cache_unsupported_action",
+        "Entrypoint caches support verified installers only; install copy_asset directly with plugin:install",
+      );
+    }
+    const acquisition = options.installerCache ? "cache_required"
+      : assetActions.length === 0 ? "https" : hasInstallers ? "archive_and_https" : "archive";
+    const assetRoot = `~/.acfs/plugins/${plan.package.packageId}/${plan.package.pluginSha256}`;
+    const assetDestinations = assetActions.map((action) => ({
+      id: action.id,
+      path: `${assetRoot}/${action.asset!.targetPath}`,
+      mode: action.asset!.mode,
+      sha256: action.asset!.sha256,
+      sizeBytes: action.asset!.sizeBytes,
+    }));
     if (options.check) {
       if (!services.check)
         throw new PluginInstallError("plugin_operation_unavailable", "Live health verification is unavailable");
@@ -345,7 +402,8 @@ export async function pluginInstallMain(
       }
       const findings = [
         ...health.prerequisites.filter((entry) => !entry.passed).map((entry) => `Prerequisite failed: ${entry.id}`),
-        ...health.actions.filter((entry) => !entry.passed).map((entry) => `Executable check failed: ${entry.id}`),
+        ...health.actions.filter((entry) => !entry.passed).map((entry) =>
+          `${assetActions.some((action) => action.id === entry.id) ? "Asset verification" : "Executable check"} failed: ${entry.id}`),
       ];
       services.write(
         json
@@ -355,7 +413,7 @@ export async function pluginInstallMain(
               `Recorded state: ${health.receiptStatus}`,
               `Receipt digest: ${health.receiptSha256 ?? "unavailable"}`,
               ...findings,
-              "No installers ran or receipts changed. Plugin checks establish executable availability, not version, authentication or end-to-end functionality.",
+              "No installers ran or receipts changed. Asset checks establish exact file content and mode; command checks establish executable availability, not version, authentication or end-to-end functionality.",
               ...(health.status === "interrupted" ? ["Inspect with --status before explicit recovery; health checks cannot recover interrupted work."] : []),
             ].join("\n"),
       );
@@ -386,7 +444,6 @@ export async function pluginInstallMain(
       return 0;
     }
     if (!options.apply) {
-      const acquisition = options.installerCache ? "cache_required" : "https";
       const operation = options.prepareCache ? "prepare-cache" : "install";
       services.write(
         json
@@ -396,10 +453,20 @@ export async function pluginInstallMain(
               operation,
               acquisition,
               cacheValidated: false,
-              executionNetworkMode: "may_be_required",
+              executionNetworkMode: hasInstallers || plan.prerequisites.length > 0 ? "may_be_required" : "not_required",
+              ...(assetDestinations.length > 0 ? { assetDestinations } : {}),
               plan,
             })
-          : `Plugin plan ${plan.planSha256}\nOperation: ${operation}\nSelected: ${plan.actions.map((action) => action.id).join(", ")}\nExisting prerequisites: ${plan.prerequisites.map((entry) => entry.id).join(", ") || "none"}\nEntrypoint source: ${acquisition}; cache bytes are checked when applying. Execution may still require networking.\nNo changes made. Apply with the same inputs plus --yes --accept-plan ${plan.planSha256}`,
+          : [
+              `Plugin plan ${plan.planSha256}`,
+              `Operation: ${operation}`,
+              `Selected: ${plan.actions.map((action) => action.id).join(", ")}`,
+              `Existing prerequisites: ${plan.prerequisites.map((entry) => entry.id).join(", ") || "none"}`,
+              `Source: ${acquisition}`,
+              ...(hasInstallers ? ["Installer execution may require networking; cached entrypoints are verified when applying."] : ["Asset installation uses the accepted archive bytes and runs no installer."]),
+              ...assetDestinations.map((asset) => `Asset: ${asset.path} (${asset.mode}, ${asset.sizeBytes} bytes, SHA-256 ${asset.sha256})`),
+              `No changes made. Apply with the same inputs plus --yes --accept-plan ${plan.planSha256}`,
+            ].join("\n"),
       );
       return 0;
     }
@@ -516,10 +583,15 @@ export async function pluginInstallMain(
         ? JSON.stringify({
             status: "complete",
             mode: "install",
-            acquisition: options.installerCache ? "cache_required" : "https",
+            acquisition,
+            ...(assetDestinations.length > 0 ? { assetDestinations } : {}),
             receipt,
           })
-        : `Plugin installation verified: ${plan.actions.map((action) => action.id).join(", ")}\nReceipt: ~/.acfs/plugin-installs/${plan.planSha256}.json`,
+        : [
+            `Plugin installation verified: ${plan.actions.map((action) => action.id).join(", ")}`,
+            ...assetDestinations.map((asset) => `Asset: ${asset.path}`),
+            `Receipt: ~/.acfs/plugin-installs/${plan.planSha256}.json`,
+          ].join("\n"),
     );
     return 0;
   } catch (error) {

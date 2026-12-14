@@ -20,6 +20,11 @@ import { get } from "node:https";
 import { userInfo } from "node:os";
 import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 import type { PluginInstallAction, PluginInstallPlan, PluginPlanTarget } from "./plugin-plan.js";
+import type { VerifiedPluginAsset } from "./plugin-archive.js";
+import {
+  isPluginAssetPublication, PluginAssetError, publishPluginAsset, recoverPluginAssetPublication,
+  stagePluginAssets, verifyPluginAsset, type PluginAssetPublication,
+} from "./plugin-assets.js";
 
 export class PluginInstallError extends Error {
   constructor(
@@ -41,12 +46,16 @@ export interface PluginRuntimeOptions {
   home?: string;
   timeoutSeconds?: number;
   signal?: AbortSignal;
+  /** Exact verified archive snapshots. Runtime owns and rehashes every selected payload. */
+  assets?: Readonly<Record<string, VerifiedPluginAsset>>;
   /** Trusted transport seam. Every returned byte buffer is independently hash-checked here. */
   download?: (action: PluginInstallAction, signal: AbortSignal) => Promise<Buffer>;
 }
 interface ActionState {
   status: "pending" | "running" | "complete" | "failed";
   exitCode: number | null;
+  /** Written and fsynced before linking the complete private staging file. */
+  assetPublication?: PluginAssetPublication;
 }
 export interface PluginInstallReceipt {
   schema: "acfs.plugin-install-receipt.v1";
@@ -313,11 +322,15 @@ function readReceiptSnapshot(directory: string, plan: PluginInstallPlan): Receip
         .map((action) => action.id)
         .sort()
         .join(",") ||
-    Object.values(data.actions).some(
-      (action) =>
+    Object.entries(data.actions).some(
+      ([id, action]) =>
         !action ||
         !statuses.has(action.status) ||
-        Object.keys(action).sort().join(",") !== "exitCode,status" ||
+        Object.keys(action).sort().join(",") !==
+          (action.assetPublication === undefined ? "exitCode,status" : "assetPublication,exitCode,status") ||
+        (action.assetPublication !== undefined &&
+          (action.status !== "running" || !plan.actions.find((entry) => entry.id === id)?.asset ||
+            !isPluginAssetPublication(action.assetPublication))) ||
         (action.exitCode !== null &&
           (!Number.isInteger(action.exitCode) || action.exitCode < 0 || action.exitCode > 255)) ||
         (action.status === "complete" && action.exitCode !== 0),
@@ -581,6 +594,16 @@ export async function recoverPluginInstallPlan(
       );
     }
     const receipt = snapshot.receipt;
+    for (const id of retryModuleIds) {
+      const publication = receipt.actions[id]!.assetPublication;
+      if (!publication) continue;
+      const action = plan.actions.find((entry) => entry.id === id)!;
+      lock.assertHeld();
+      options.signal?.throwIfAborted();
+      recoverPluginAssetPublication(home, plan, action.asset!, publication);
+    }
+    if (readReceiptSnapshot(directory, plan)?.receiptSha256 !== snapshot.receiptSha256)
+      refuse("plugin_receipt_changed", "Receipt changed during asset recovery; original evidence was retained");
     for (const id of retryModuleIds) receipt.actions[id] = { status: "failed", exitCode: null };
     receipt.status = "failed";
     receipt.recoveredFrom = snapshot.receiptSha256;
@@ -595,6 +618,9 @@ export async function recoverPluginInstallPlan(
       retryModuleIds,
       receipt,
     };
+  } catch (error) {
+    if (error instanceof PluginAssetError) refuse(error.code, error.message);
+    throw error;
   } finally {
     lock.release();
   }
@@ -605,6 +631,9 @@ export async function downloadPluginInstaller(
   action: PluginInstallAction,
   signal: AbortSignal,
 ): Promise<Buffer> {
+  const installer = action.installer;
+  if (!installer)
+    refuse("plugin_download_refused", "Package assets cannot be acquired through installer transport");
   const deadline = Date.now() + 60_000;
   const visit = async (address: string, redirects: number): Promise<Buffer> => {
     const url = new URL(address);
@@ -669,7 +698,7 @@ export async function downloadPluginInstaller(
               return;
             }
             const bytes = Buffer.concat(chunks);
-            if (hash(bytes) !== action.installer.sha256) {
+            if (hash(bytes) !== installer.sha256) {
               reject(
                 new PluginInstallError(
                   "plugin_installer_hash_mismatch",
@@ -687,7 +716,7 @@ export async function downloadPluginInstaller(
       request.once("error", fail);
     });
   };
-  return visit(action.installer.url, 0);
+  return visit(installer.url, 0);
 }
 
 /** Execute script bytes over stdin so another installer cannot swap a staged path. */
@@ -783,7 +812,6 @@ async function command(
     child.stdin!.end(input);
   });
 }
-
 /** Match the generated verifier: a later success cannot hide a required failure. */
 function runPrerequisiteCheck(
   check: string,
@@ -803,10 +831,12 @@ function runPrerequisiteCheck(
 
 async function verify(
   action: PluginInstallAction,
+  plan: PluginInstallPlan,
   home: string,
   signal: AbortSignal,
   lease: ExecutionLease,
 ): Promise<boolean> {
+  if (action.asset && !verifyPluginAsset(home, plan, action.asset)) return false;
   for (const executable of action.verify) {
     if (
       (await command(
@@ -918,7 +948,7 @@ export async function checkPluginInstallPlan(
       result.prerequisites.push({ id: prerequisite.id, passed });
     }
     for (const action of plan.actions) {
-      const passed = await verify(action, home, signal, lock);
+      const passed = await verify(action, plan, home, signal, lock);
       signal.throwIfAborted();
       result.actions.push({
         id: action.id,
@@ -966,6 +996,9 @@ export async function executePluginInstallPlan(
   const signal = options.signal ?? new AbortController().signal;
   try {
     const state = readReceipt(directory, plan);
+    // Own and validate every selected archive payload and destination, including
+    // completed actions, before downloads, prerequisite commands or publication.
+    const assets = stagePluginAssets(home, plan, options.assets);
     const save = (): void => {
       signal.throwIfAborted();
       lock.assertHeld();
@@ -986,15 +1019,16 @@ export async function executePluginInstallPlan(
     for (const action of plan.actions) {
       if (
         state.actions[action.id]!.status !== "complete" ||
-        !(await verify(action, home, signal, lock))
+        !(await verify(action, plan, home, signal, lock))
       ) {
         state.actions[action.id] = { status: "pending", exitCode: null };
         pending.push(action);
       }
     }
     const scripts = new Map<string, Buffer>();
-    let totalBytes = 0;
+    let totalBytes = [...assets.values()].reduce((total, bytes) => total + bytes.length, 0);
     for (const action of pending) {
+      if (action.asset) continue;
       signal.throwIfAborted();
       const bytes = await (options.download ?? downloadPluginInstaller)(action, signal);
       if (
@@ -1009,27 +1043,49 @@ export async function executePluginInstallPlan(
       }
       totalBytes += bytes.length;
       if (totalBytes > MAX_STAGED_BYTES)
-        refuse("plugin_download_refused", "Selected installers exceed the total staging budget");
+        refuse("plugin_download_refused", "Selected payloads exceed the total staging budget");
       scripts.set(action.id, Buffer.from(bytes));
     }
-    // No installer runs until all pending entrypoint bytes have been verified.
+    // No action runs until all pending entrypoints and selected assets are verified.
     state.executionProtocol = "inherited-lock-v1";
     state.status = "running";
     save();
     for (const action of pending) {
       state.actions[action.id] = { status: "running", exitCode: null };
       save();
-      const code = await command(
-        action.installer.runner === "bash" ? "/bin/bash" : "/bin/sh",
-        ["-p", "-s", "--", ...action.installer.args],
-        home,
-        seconds,
-        signal,
-        lock,
-        scripts.get(action.id),
-      );
+      let code = 0;
+      try {
+        if (action.asset) {
+          publishPluginAsset(home, plan, action.asset, assets.get(action.id)!, (publication) => {
+            state.actions[action.id] = { status: "running", exitCode: null, assetPublication: publication };
+            save();
+          });
+          assets.delete(action.id);
+        } else {
+          code = await command(
+            action.installer.runner === "bash" ? "/bin/bash" : "/bin/sh",
+            ["-p", "-s", "--", ...action.installer.args],
+            home,
+            seconds,
+            signal,
+            lock,
+            scripts.get(action.id),
+          );
+        }
+      } catch (error) {
+        if (error instanceof PluginAssetError) {
+          // Once journaled, an error may have left a linked pair. Preserve the
+          // exact running evidence so explicit recovery can reconcile it.
+          if (!state.actions[action.id]!.assetPublication)
+            state.actions[action.id] = { status: "failed", exitCode: 1 };
+          state.status = "failed";
+          lock.assertHeld();
+          writeReceipt(directory, state);
+        }
+        throw error;
+      }
       scripts.delete(action.id);
-      const passed = code === 0 && !signal.aborted && (await verify(action, home, signal, lock));
+      const passed = code === 0 && !signal.aborted && (await verify(action, plan, home, signal, lock));
       state.actions[action.id] = {
         status: passed ? "complete" : "failed",
         exitCode: passed ? 0 : code || 1,
@@ -1039,10 +1095,10 @@ export async function executePluginInstallPlan(
       lock.assertHeld();
       writeReceipt(directory, state);
       if (!passed)
-        refuse("plugin_install_failed", `Plugin installer or verification failed: ${action.id}`);
+        refuse("plugin_install_failed", `Plugin action or verification failed: ${action.id}`);
     }
     for (const action of plan.actions) {
-      if (!(await verify(action, home, signal, lock))) {
+      if (!(await verify(action, plan, home, signal, lock))) {
         state.actions[action.id] = { status: "failed", exitCode: 1 };
         state.status = "failed";
         save();
@@ -1052,6 +1108,9 @@ export async function executePluginInstallPlan(
     state.status = "complete";
     save();
     return state;
+  } catch (error) {
+    if (error instanceof PluginAssetError) refuse(error.code, error.message);
+    throw error;
   } finally {
     await lock.release();
   }

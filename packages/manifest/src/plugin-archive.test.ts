@@ -179,6 +179,33 @@ test("verifies declared static-file content and permits declared parent director
   refuses(tar(core(manifest)), /missing/);
 });
 
+test("returns owned snapshots only for declared regular assets from the verified archive", () => {
+  const content = Buffer.from("Reviewed asset bytes");
+  const documentation = Buffer.from("Documentation");
+  const manifest = JSON.stringify({ extensions: { archiveFiles: [
+    { path: "assets/config.json", sha256: digest(content) },
+    { path: "docs/guide.md", sha256: digest(documentation) },
+  ] } });
+  const compressed = gzipSync(tar([
+    ...core(manifest),
+    { path: ROOT + "assets/config.json", data: content },
+    { path: ROOT + "docs/guide.md", data: documentation },
+  ]));
+  const archive = store(compressed);
+  const first = readVerifiedPluginArchive(archive, digest(compressed));
+  assert.deepEqual(Object.keys(first.assets), ["assets/config.json"]);
+  const asset = first.assets["assets/config.json"]!;
+  assert.equal(asset.sha256, digest(content));
+  assert.equal(asset.sizeBytes, content.length);
+  assert.deepEqual(asset.bytes, content);
+  assert.ok(Object.isFrozen(first.assets));
+  assert.ok(Object.isFrozen(asset));
+  asset.bytes.fill(0);
+  const second = readVerifiedPluginArchive(archive, digest(compressed));
+  assert.deepEqual(second.assets["assets/config.json"]!.bytes, content);
+  assert.notEqual(second.assets["assets/config.json"]!.bytes, asset.bytes);
+});
+
 for (const declaration of [
   null,
   {},

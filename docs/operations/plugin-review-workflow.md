@@ -2,15 +2,16 @@
 
 ACFS supports a deliberately narrow plugin installation path: a reviewed
 archive, explicit module selection, an approved execution-plan fingerprint,
-existing first-party prerequisites, and checksum-bound target-user installers.
+existing first-party prerequisites, checksum-bound target-user installers, and
+exact reviewed archive assets.
 
 `plugin:verify` remains read-only. `plugin:install` defaults to a read-only plan
 and requires both `--yes` and `--accept-plan` to execute. Neither command changes
 canonical generated artifacts. The generator accepts a separately selected
 reviewed archive through the explicit workflow below. It still refuses loose
 `--plugin`, `--plugins-dir`, `ACFS_PLUGIN_PATHS`, and `ACFS_PLUGINS_DIR` inputs.
-Profile-based plugin discovery, elevated capabilities, other install kinds,
-and true offline execution remain unsupported. See [plugin-manifest-contract.md](plugin-manifest-contract.md)
+Profile-based plugin discovery, elevated capabilities, `release_artifact`,
+`manual_step`, and offline installer dependency bundles remain unsupported. See [plugin-manifest-contract.md](plugin-manifest-contract.md)
 for the broader design contract; this guide describes the implemented subset.
 
 ## Generate reviewed recipes in a checkout
@@ -57,10 +58,11 @@ digests before publication and before read-only modes return. Concurrent edits,
 including a review formatting change with identical JSON values, stop generation
 before any output is replaced.
 
-Only `verified_installer` recipes are executable. They remain disabled by default
+Only `verified_installer` recipes can be generated. They remain disabled by default
 and use the clean target-user runner with the package's literal script arguments.
-The reserved `release_artifact`, `copy_asset`, and `manual_step` kinds fail with an
-explicit executor-not-implemented diagnostic before any output changes. A review
+`copy_asset` recipes use standalone `plugin:install`; generator entry points
+refuse them before any output changes. The reserved `release_artifact` and
+`manual_step` kinds still fail with an executor-not-implemented diagnostic. A review
 cannot enable root execution, installer environment overrides, or automatic
 selection. The generated selection index makes the validated module and its
 dependencies available to the normal installer in that local checkout.
@@ -173,7 +175,8 @@ bun run plugin:install \
 The CLI reloads the archive and external review and reruns canonical validation.
 The plan fingerprint binds package/source/archive provenance, the exact external
 review bytes, target, canonical manifest and checksum bytes, selection,
-prerequisites, installer bytes, arguments, and verification commands. Changed
+prerequisites, installer bytes, arguments, asset member digest/length, destination,
+mode, and verification commands. Changed
 reviewer, expiry, approval, or formatting bytes require a new preview, as do other
 changed inputs. A saved plan
 file is never accepted as executable authority.
@@ -183,6 +186,31 @@ Ubuntu 26.04 support throughout ACFS. Execution checks the actual Linux OS
 version, architecture, and glibc against the explicit target. Previewing a plan
 on a different host is allowed; executing it there is not.
 
+### Reviewed asset installation
+
+A `copy_asset` action takes bytes from the exact archive snapshot accepted by
+the independent review. Its destination is
+`~/.acfs/plugins/<packageId>/<packageSha256>/<targetPath>`. JSON previews include
+`assetDestinations` with each path, mode, digest and byte length; they never
+include raw payloads. `acquisition` is `"archive"` for an asset-only selection,
+`"archive_and_https"` for mixed live selections, and retains the existing
+entrypoint source values for installer-only selections.
+
+Preview and approval use the same command and plan digest workflow above.
+Assets need no downloader or installer subprocess. Before any selected file is
+published, the runtime owns and rehashes all selected asset bytes, checks the
+aggregate staging budget and rejects conflicting destinations. Only regular
+user-owned files inside private plugin directories are accepted. Atomic
+publication never replaces an existing target; matching files are reused.
+
+Receipts, explicit interrupted-work recovery, dependency ordering and live
+`--check` work for asset and mixed plans. Asset checks establish exact file
+content and mode without executing the file. A changed file is unhealthy and
+remains untouched if installation is retried. Package updates use a new digest
+directory; no automatic upgrade, old-version deletion, PATH editing, or shell
+configuration change is implied. See [plugin-authoring.md](plugin-authoring.md)
+for a copy recipe.
+
 ## Prepare and transport verified entrypoints
 
 `--prepare-cache` downloads the entrypoint scripts for the reviewed selection
@@ -190,6 +218,11 @@ without installing anything. `--installer-cache` consumes those scripts locally
 with **no live entrypoint fallback**. This is a plugin-plan-bound cache, not an
 air-gapped installation bundle: upstream scripts may still download packages,
 release archives, repositories, or other dependencies when executed.
+
+These cache options support installer-only selections. Any selected
+`copy_asset`, including one in a mixed plan, causes
+`plugin_cache_unsupported_action` before cache reads, writes, or downloads.
+Use the reviewed archive with the ordinary install command for asset selections.
 
 Preview preparation first, using the same archive, review, target, and selection:
 
@@ -388,9 +421,19 @@ It durably preserves the original bytes in a private file named
 Only `running` actions become `failed` with an unknown (`null`) exit code;
 completed dependencies stay completed. The active receipt records `recoveredFrom`
 so the preserved evidence is identifiable. Recovery never marks an interrupted
-action successful and never downloads, verifies executables, or runs installers.
+action successful, downloads payloads, executes plugin files, or runs installers.
 A separate normal `--yes --accept-plan` invocation is required to retry; it
 rechecks completed dependencies and all existing trust boundaries as usual.
+
+Asset publication records its private staging filename and exact filesystem
+identity in the receipt before making the final file visible. If interrupted,
+explicit recovery checks that recorded staging inode, its reviewed content and
+mode, and any matching final target. It removes only the validated staging alias
+created by that action, preserving the final target and unrelated files. A
+changed inode, content, mode, or unexpected hardlink refuses recovery. This also
+handles interruption after the final link exists but before its temporary alias
+has been removed. Recovery does not publish a missing target; the separately
+approved retry installs it from the reviewed archive.
 
 Legacy interrupted receipts without `executionProtocol: "inherited-lock-v1"`
 remain inspectable but cannot use automatic recovery: an unlocked legacy lock
@@ -440,10 +483,10 @@ are required; unknown fields, duplicate keys, malformed times, future-dated or
 expired reviews are refused. Expiration is exclusive. Every retry checks review
 validity anew before planning or installation begins.
 
-Only baseline `verified_installer`, `doctor_check`, and `web_metadata` capabilities
+Only baseline `verified_installer`, `copy_asset`, `doctor_check`, and `web_metadata` capabilities
 can be approved. Root/current-user modules, default-enabled plugins, cross-plugin
-dependencies, arbitrary shell, services, and reserved `release_artifact`,
-`copy_asset`, and `manual_step` executors remain refused. A review cannot replace
+dependencies, arbitrary shell, services, and reserved `release_artifact` and
+`manual_step` executors remain refused. A review cannot replace
 the canonical checksum database or waive these restrictions.
 
 ## Archive contract

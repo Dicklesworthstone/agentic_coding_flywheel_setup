@@ -32,6 +32,13 @@ export class PluginArchiveError extends Error {
   }
 }
 
+export interface VerifiedPluginAsset {
+  sha256: string;
+  sizeBytes: number;
+  /** An owned copy of one declared, digest-verified regular archive member. */
+  bytes: Buffer;
+}
+
 export interface VerifiedPluginArchive {
   /** Digest of the exact compressed bytes used to produce manifest. */
   packageSha256: string;
@@ -40,6 +47,8 @@ export interface VerifiedPluginArchive {
   compressedBytes: number;
   expandedBytes: number;
   fileCount: number;
+  /** Only declared regular assets/ members from the same accepted archive snapshot. */
+  assets: Readonly<Record<string, VerifiedPluginAsset>>;
 }
 
 function invalid(message: string): never {
@@ -392,11 +401,19 @@ function verifySnapshot(compressed: Buffer, expectedPackageSha256: string): Veri
     invalid("Plugin archive is missing its regular plugin.json");
   const manifest = parsePluginJsonBytes(manifestFile.bytes);
   const fileCount = validateMembers(members, manifest);
+  const assets: Record<string, VerifiedPluginAsset> = Object.create(null);
+  for (const [path, member] of members) {
+    if (!member.directory && path.startsWith("assets/")) {
+      const bytes = Buffer.from(member.bytes);
+      assets[path] = Object.freeze({ sha256: sha256(bytes), sizeBytes: bytes.length, bytes });
+    }
+  }
   return {
     packageSha256,
     manifest,
     compressedBytes: compressed.length,
     expandedBytes: tar.length,
     fileCount,
+    assets: Object.freeze(assets),
   };
 }

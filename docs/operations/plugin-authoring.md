@@ -35,6 +35,44 @@ it in the source manifest before building. Only declared files belong in this
 directory: `.git`, `.env`, editor files, unlisted documentation and local review
 records are refused, not silently included or ignored.
 
+## Install a reviewed archive asset
+
+Use `copy_asset` to distribute a configuration file or executable whose complete
+bytes belong in the reviewed package. For example, a module's install recipe can
+be:
+
+```json
+{
+  "kind": "copy_asset",
+  "assetId": "settings",
+  "sourcePath": "assets/settings.json",
+  "targetPath": "config/settings.json",
+  "mode": "0644"
+}
+```
+
+Declare `assets/settings.json` in `extensions.archiveFiles` with its actual
+SHA-256, request the `copy_asset` capability, and have the independent review
+approve that capability. Keep the module disabled by default and set
+`run_as: "target_user"`. `verify: []` is valid for this recipe: installation and
+health checks always compare the installed file's exact bytes, length, ownership,
+link count, and mode. Use `"0755"` for an executable; copying never executes it.
+An additional `command_exists` check still requires `doctor_check` approval.
+
+Pack and review the archive using the workflow below, then preview and apply it
+with `plugin:install`. The preview includes the destination and member digest.
+Files live beneath `~/.acfs/plugins/<packageId>/<packageSha256>/`; invoke an
+executable through the displayed path. Existing matching files are reused.
+Conflicting content or permissions stop installation without overwriting the
+file, and `--check` reports drift without repairing it. A new package digest
+installs into a separate version directory.
+
+Asset copying does not download or launch an installer and does not modify PATH
+or shell startup files. Canonical prerequisite checks and any other selected
+installer recipes retain their normal behavior. Asset recipes currently use the
+standalone installer; generated recipes and entrypoint caches explicitly refuse
+asset selections. `release_artifact` and `manual_step` remain unsupported.
+
 ## Validate, publish, independently review
 
 Run from a trusted ACFS checkout with its manifest package dependencies installed:

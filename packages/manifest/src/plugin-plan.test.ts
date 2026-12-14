@@ -50,6 +50,88 @@ function invalid(change: (config: PluginPlanInput) => void): void {
   assert.throws(() => buildPluginInstallPlan(config), PluginPlanError);
 }
 
+function assetModule(id: string, targetPath = `${id}.json`): PlannablePluginModule {
+  return {
+    ...module(id), verified_installer: undefined, verify: [],
+    copy_asset: {
+      assetId: id, sourcePath: `assets/${id}.json`, targetPath, mode: "0644",
+      sha256: "a".repeat(64), sizeBytes: 12,
+    },
+  };
+}
+
+test("copy assets plan without shell checks or installer pins and bind exact placement metadata", () => {
+  const config = input();
+  config.modules = [assetModule("config")];
+  config.only = ["plugin.example.config"];
+  config.installers = {};
+  const plan = buildPluginInstallPlan(config);
+  assert.deepEqual(plan.actions, [{ id: "plugin.example.config", asset: config.modules[0]!.copy_asset, verify: [] }]);
+  assert.equal(Object.hasOwn(plan.actions[0]!, "installer"), false);
+  assert.equal(Object.isFrozen(plan.actions[0]!.asset), true);
+  for (const change of [
+    { assetId: "other" }, { sourcePath: "assets/other.json" }, { targetPath: "nested/config.json" },
+    { sha256: "b".repeat(64) }, { sizeBytes: 13 }, { mode: "0755" as const },
+  ]) {
+    const changed = { ...config, modules: [{ ...config.modules[0]!, copy_asset: { ...config.modules[0]!.copy_asset!, ...change } }] };
+    assert.notEqual(buildPluginInstallPlan(changed).planSha256, plan.planSha256);
+  }
+});
+
+test("copy asset and installer dependencies retain their execution order", () => {
+  const config = input();
+  const asset = assetModule("config");
+  const tool = module("app", [asset.id]);
+  config.modules = [tool, asset];
+  const plan = buildPluginInstallPlan(config);
+  assert.deepEqual(plan.actions.map((action) => action.id), [asset.id, tool.id]);
+  assert.ok(plan.actions[0]!.asset);
+  assert.ok(plan.actions[1]!.installer);
+});
+
+test("copy asset planning refuses collisions including nonadjacent lexical ancestors", () => {
+  for (const targets of [["config", "config"], ["config", "config-other", "config/value.json"]]) {
+    const config = input();
+    config.modules = targets.map((target, index) => assetModule(`asset${index}`, target));
+    config.only = config.modules.map((entry) => entry.id);
+    assert.throws(() => buildPluginInstallPlan(config), PluginPlanError);
+  }
+});
+
+test("copy asset planning refuses unsafe placement, unknown bytes and competing recipes", () => {
+  for (const change of [
+    { targetPath: "../escape" }, { targetPath: "/absolute" }, { targetPath: "path//file" },
+    { targetPath: "path/./file" }, { targetPath: "path\\file" }, { targetPath: ".hidden" },
+    { sourcePath: "docs/config.json" }, { mode: "4755" }, { mode: "0666" },
+    { sha256: "bad" }, { sizeBytes: -1 }, { sizeBytes: 8 * 1024 * 1024 + 1 },
+  ]) {
+    const config = input();
+    const asset = assetModule("config");
+    Object.assign(asset.copy_asset!, change);
+    config.modules = [asset];
+    config.only = [asset.id];
+    assert.throws(() => buildPluginInstallPlan(config), PluginPlanError);
+  }
+  const config = input();
+  const asset = assetModule("config");
+  asset.verified_installer = module("app").verified_installer;
+  config.modules = [asset];
+  config.only = [asset.id];
+  assert.throws(() => buildPluginInstallPlan(config), PluginPlanError);
+});
+
+test("copy asset total bytes are bounded at preview, including repeated source members", () => {
+  const config = input();
+  config.modules = Array.from({ length: 5 }, (_, index) => {
+    const asset = assetModule(`asset${index}`);
+    asset.copy_asset!.sizeBytes = 8 * 1024 * 1024;
+    asset.copy_asset!.sourcePath = "assets/shared.bin";
+    return asset;
+  });
+  config.only = config.modules.map((entry) => entry.id);
+  assert.throws(() => buildPluginInstallPlan(config), PluginPlanError);
+});
+
 test("explicit selection includes transitive dependencies but never the rest of the package", () => {
   const plan = buildPluginInstallPlan(input());
   assert.deepEqual(

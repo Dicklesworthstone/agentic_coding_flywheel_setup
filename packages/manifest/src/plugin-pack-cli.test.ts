@@ -310,6 +310,8 @@ test("canonical publication validation uses actual manifest/checksum/schema inte
     readFileSync(new URL("../../../acfs.manifest.yaml", import.meta.url)).toString(),
   );
   item.manifest.provenance.acfsManifestVersion = canonical.version;
+  const checksums = parse(readFileSync(new URL("../../../checksums.yaml", import.meta.url)).toString());
+  item.manifest.modules[0]!.install.url = checksums.installers.bun.url;
   writeFileSync(join(item.source, "plugin.json"), JSON.stringify(item.manifest));
   const build = buildPluginArchive(item.source);
   const checked = await validatePluginArchiveForPublication(build, target);
@@ -329,4 +331,31 @@ test("canonical publication validation uses actual manifest/checksum/schema inte
     );
     assert.equal(existsSync(item.output), false);
   }
+});
+
+test("canonical publication validates bundled assets from the producer round-trip snapshot", async () => {
+  const item = fixture();
+  const { parse } = await import("yaml");
+  const canonical = parse(readFileSync(new URL("../../../acfs.manifest.yaml", import.meta.url)).toString());
+  const bytes = Buffer.from("Reviewed configuration\n");
+  const manifest = {
+    ...item.manifest,
+    provenance: { ...item.manifest.provenance, acfsManifestVersion: canonical.version },
+    capabilities: { ...item.manifest.capabilities, allowed: ["copy_asset"] },
+    modules: [{ ...item.manifest.modules[0]!, verify: [], install: {
+      kind: "copy_asset", assetId: "config", sourcePath: "assets/config.json",
+      targetPath: "config/settings.json", mode: "0644",
+    } }],
+    extensions: { archiveFiles: [{ path: "assets/config.json", sha256: digest(bytes) }] },
+  };
+  mkdirSync(join(item.source, "assets"));
+  writeFileSync(join(item.source, "assets/config.json"), bytes);
+  writeFileSync(join(item.source, "plugin.json"), JSON.stringify(manifest));
+  const build = buildPluginArchive(item.source);
+  const result = await validatePluginArchiveForPublication(build, target);
+  assert.equal(result.valid, true, JSON.stringify(result));
+  assert.equal(result.moduleCount, 1);
+  build.assets["assets/config.json"]!.bytes.fill(0);
+  assert.equal((await validatePluginArchiveForPublication(build, target)).valid, false);
+  assert.equal(existsSync(item.output), false);
 });
