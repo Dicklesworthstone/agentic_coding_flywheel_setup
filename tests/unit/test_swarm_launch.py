@@ -204,12 +204,13 @@ class LaunchTests(unittest.TestCase):
         self.assertEqual(result.stderr, "", result.stderr)
         return result.returncode, json.loads(result.stdout)
 
-    def install_real_planner(self, status):
+    def install_real_planner(self, status, capacity=None):
         # These launch cases request two agents; keep existing sessions from
         # independently requiring scale-down before evaluating memory pressure.
         status["probes"]["ntm"]["tmux_session_count"] = 0
         shutil.copyfile(SCRIPT.with_name("swarm_plan.sh"), self.lib / "swarm_plan.sh")
-        for name, snapshot in (("swarm_status.sh", status), ("capacity.sh", healthy_capacity())):
+        for name, snapshot in (("swarm_status.sh", status),
+                               ("capacity.sh", healthy_capacity() if capacity is None else capacity)):
             collector = self.lib / name
             collector.write_text("#!/usr/bin/env bash\n"
                 + "printf '%s\\n' '" + json.dumps([name, []]) + "' >> \"$LAUNCH_TEST_ROOT/calls\"\n"
@@ -741,6 +742,64 @@ class LaunchTests(unittest.TestCase):
         self.assertEqual((code, report["status"]), (0, "ready"), report)
         self.assertEqual([name for name, _ in self.calls()][:2], ["swarm_status.sh", "capacity.sh"])
         self.assertEqual(self.count_spawns(), 1)
+
+    def test_real_planner_reviewable_warnings_require_review_then_reach_launch(self):
+        for probe, change, warning in (
+            ("beads", {"in_progress_count": 1}, "active_work"),
+            ("agent_mail", {"status": "warn", "healthy": False}, "coordination_health"),
+            ("rch", {"queue_depth": 1, "slots_available": 2}, "rch_pressure"),
+        ):
+            with self.subTest(warning=warning), LaunchTests() as case:
+                status = healthy_status()
+                status["probes"][probe].update(change)
+                case.install_real_planner(status)
+                code, report = case.invoke()
+                self.assertEqual(code, 2, report)
+                self.assertIn("Admission has warnings", report["error"])
+                self.assertEqual([name for name, _ in case.calls()], ["swarm_status.sh", "capacity.sh"])
+                self.assertFalse(case.receipt.exists())
+
+                code, preview = case.invoke(extra=("--accept-warnings",))
+                self.assertEqual((code, preview["status"]), (0, "preview"), preview)
+                self.assertEqual(preview["admission"]["status"], "warn")
+                self.assertIn(warning, preview["admission"]["warning_checks"])
+                self.assertEqual(preview["admission"]["recommended_agents"], 2)
+                self.assertIn("--accept-warnings", shlex.split(preview["launch_command"]))
+                self.assertFalse(case.receipt.exists())
+                self.assertEqual(case.count_spawns(), 0)
+
+                code, report = case.invoke_antigravity(approval=preview["review_sha256"],
+                                                       extra=("--accept-warnings",))
+                self.assertEqual((code, report["status"]), (0, "ready"), report)
+                self.assertTrue(report["request"]["accept_warnings"])
+                self.assertEqual(case.count_spawns(), 1)
+
+    def test_real_planner_changed_pressure_blocks_reviewed_warning_launch(self):
+        for source, change in (
+            ("beads", {"stale_in_progress_count": 1}),
+            ("rch", {"queue_depth": 1, "slots_available": 1}),
+            ("rch", {"stale_worker_count": 1}),
+            ("capacity", {"recommended_agent_count": 1}),
+            ("capacity", {"safe_agent_count": 1}),
+        ):
+            with self.subTest(source=source, change=change), LaunchTests() as case:
+                status = healthy_status()
+                status["probes"]["beads"]["in_progress_count"] = 1
+                case.install_real_planner(status)
+                code, preview = case.invoke(extra=("--accept-warnings",))
+                self.assertEqual((code, preview["status"]), (0, "preview"), preview)
+                capacity = healthy_capacity()
+                if source == "capacity":
+                    capacity["capacity"].update(change)
+                else:
+                    status["probes"][source].update(change)
+                case.install_real_planner(status, capacity)
+                code, report = case.invoke_antigravity(approval=preview["review_sha256"],
+                                                       extra=("--accept-warnings",))
+                self.assertEqual(code, 2, report)
+                self.assertIn("Launch admission blocked", report["error"])
+                self.assertFalse(case.receipt.exists())
+                self.assertEqual(case.count_spawns(), 0)
 
     def test_real_planner_memory_pressure_cannot_be_accepted_as_warning(self):
         for change in ({"swap_total_kb": 1000, "swap_free_kb": 100},

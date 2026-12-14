@@ -29,8 +29,12 @@ Both ACFS and NTM must admit the requested agent count. Unknown or malformed
 admission fails closed. ACFS `wait`, `scale_down`, `fail`, or a count above the
 recommended/safe limits always blocks launch. `--accept-warnings` is explicit
 permission for warning-level decisions that still recommend proceeding; it
-never overrides pressure or hard blockers. `--profile` and `--workload` select
-the existing planner policies, not provider/model overrides. No saved admission
+never overrides a wait or scale-down decision, hard blockers, or capacity
+limits. For example, active but non-stale
+Beads work can require review while the requested count still fits capacity;
+accepting that warning permits launch without inventing a smaller count.
+`--profile` and `--workload` select the existing planner policies, not
+provider/model overrides. No saved admission
 snapshots are accepted as authority to start agents.
 
 Every requested name is bound to its original slot, even when the request

@@ -145,9 +145,14 @@ Recommendations:
 | `wait` | Do not add agents until pressure, hard blockers, or stale work are inspected. |
 
 `wait` is used for hard blockers, high host load, very low available memory, or
-stale in-progress work. `scale_down` is used for warnings such as RCH queue
-pressure, active non-stale work, or counts above the pressure-adjusted
-recommendation.
+stale in-progress work. `scale_down` means the requested count exceeds the
+pressure-adjusted recommendation, including a reduced available RCH slot count.
+When the requested count already fits those limits, reviewable warnings such as
+active non-stale work retain `status: "warn"` and
+`recommendation: "launch_with_review"`, with
+`quiesce_advisory.recommendation: "proceed"`. Their
+reasons remain in the advisory. The explicit launcher still requires
+`--accept-warnings`; `proceed` does not waive that review.
 
 ## Check Objects
 

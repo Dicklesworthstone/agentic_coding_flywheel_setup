@@ -270,6 +270,29 @@ class SwarmAdmissionTests(unittest.TestCase):
         code, report = self.run_plan()
         self.assertEqual(code, 1)
         self.assertEqual(report["recommendation"], "launch_with_review")
+        self.assertEqual(report["quiesce_advisory"]["recommendation"], "proceed")
+        self.assertEqual(report["quiesce_advisory"]["recommended_agents"], 10)
+        self.assertEqual(report["quiesce_advisory"]["reasons"], report["warnings"])
+
+    def test_reviewable_warnings_do_not_invent_a_smaller_launch_size(self):
+        for probe, change, check in (
+            ("beads", {"in_progress_count": 1}, "active_work"),
+            ("agent_mail", {"status": "warn", "healthy": False}, "coordination_health"),
+            ("rch", {"queue_depth": 1, "slots_available": 10}, "rch_pressure"),
+        ):
+            with self.subTest(check=check):
+                self.status = healthy_status()
+                self.status["probes"][probe].update(change)
+                code, report = self.run_plan()
+                self.assertEqual(code, 1)
+                self.assertEqual(report["recommendation"], "launch_with_review")
+                self.assertEqual(report["recommended_agents"], 10)
+                self.assertEqual(report["quiesce_advisory"]["recommendation"], "proceed")
+                self.assertEqual(report["quiesce_advisory"]["recommended_agents"], 10)
+                self.assertEqual(report["quiesce_advisory"]["reasons"], report["warnings"])
+                self.assertIn("review", report["quiesce_advisory"]["action"].lower())
+                self.assertTrue(any(c["id"] == check and c["status"] == "warn"
+                                    for c in report["checks"]))
 
     def test_busy_rch_scales_down_to_free_slots(self):
         self.status["probes"]["rch"].update(queue_depth=7, slots_available=4)

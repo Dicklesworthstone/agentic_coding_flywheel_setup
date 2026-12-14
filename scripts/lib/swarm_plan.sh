@@ -562,8 +562,11 @@ $status as $s
 | (if $plan_status == "fail" then 2 elif $plan_status == "warn" then 1 else 0 end) as $exit_code
 # Resolve the admission decision once, before constructing any launch advice.
 # A warning can require waiting; it does not automatically authorize a command.
+# Scale down only when there is a smaller safe recommendation. Reviewable
+# warnings retain their status and need explicit acceptance at launch, but
+# cannot permanently block a request that already fits every capacity limit.
 | (if ($plan_status == "fail" or ($host_evidence_known | not) or $host_pressure_high or $stale_work_count > 0 or $recommended_agents < 1) then "wait"
-   elif ($requested_agents > $recommended_agents or $plan_status == "warn") then "scale_down"
+   elif $requested_agents > $recommended_agents then "scale_down"
    else "proceed" end) as $quiesce_recommendation
 | (if $plan_status == "fail" then "block"
    elif $quiesce_recommendation == "wait" or $requested_agents > $recommended_agents then "defer_or_reduce"
@@ -572,7 +575,7 @@ $status as $s
 | (if $quiesce_recommendation == "wait" then null else $recommended_agents end) as $launch_agents
 | (if ($launch_agents // 0) > 0 then agent_mix($launch_agents; $profile) else null end) as $mix
 | ([$checks[] | select(.status != "pass") | .summary] | unique) as $warnings
-| (if $quiesce_recommendation != "proceed" then $warnings
+| (if ($warnings | length) > 0 then $warnings
    else ["No load-shedding pressure detected"] end) as $quiesce_reasons
 | {
     schema_version: 1,
@@ -596,6 +599,7 @@ $status as $s
       action:
         (if $quiesce_recommendation == "wait" then "Wait before launching new agents; inspect the listed pressure or stale-work reasons."
          elif $quiesce_recommendation == "scale_down" then "Scale down to " + ($recommended_agents | tostring) + " agents or wait for pressure to clear."
+         elif $plan_status == "warn" then "The requested launch size fits capacity; review the listed warnings before proceeding."
          else "Proceed with the requested launch size." end),
       recommended_agents:
         (if $quiesce_recommendation == "proceed" then $requested_agents
