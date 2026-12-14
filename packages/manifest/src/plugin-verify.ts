@@ -1,5 +1,6 @@
 #!/usr/bin/env bun
 /** Read-only archive + review verification, distinct from generator activation. */
+import { createHash } from "node:crypto";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import type {
@@ -7,7 +8,11 @@ import type {
   PluginValidationResult,
   PluginValidationTarget,
 } from "./plugin.js";
-import { PluginArchiveError, readPluginInputFile } from "./plugin-archive.js";
+import {
+  PLUGIN_ARCHIVE_LIMITS,
+  PluginArchiveError,
+  readPluginInputFile,
+} from "./plugin-archive.js";
 import {
   PluginReviewError,
   parsePluginTarget,
@@ -30,6 +35,22 @@ export type ReviewedPluginValidationResult =
       packageSha256?: never;
     });
 
+/** Refuse publication if either explicitly reviewed input no longer has its accepted bytes. */
+export function assertReviewedPluginInputsUnchanged(
+  archivePath: string,
+  reviewPath: string,
+  result: Extract<ReviewedPluginValidationResult, { valid: true }>,
+): void {
+  const archiveBytes = readPluginInputFile(archivePath, PLUGIN_ARCHIVE_LIMITS.compressedBytes);
+  if (createHash("sha256").update(archiveBytes).digest("hex") !== result.packageSha256) {
+    throw new Error("Reviewed plugin archive changed during generation; refusing incoherent output");
+  }
+  const reviewBytes = readPluginInputFile(reviewPath, 64 * 1024);
+  if (createHash("sha256").update(reviewBytes).digest("hex") !== result.reviewSha256) {
+    throw new Error("External plugin review changed during generation; refusing incoherent output");
+  }
+}
+
 /** No caller-supplied actual digest or loose extracted manifest can enter here. */
 export async function loadReviewedPluginPackage(
   archivePath: string,
@@ -39,7 +60,10 @@ export async function loadReviewedPluginPackage(
   },
 ): Promise<ReviewedPluginValidationResult> {
   try {
-    const archive = readReviewedPluginArchive(archivePath, reviewPath, options.target);
+    // Validation crosses asynchronous imports; keep the target bound to the
+    // same value used to accept the review even if the caller mutates options.
+    const target = { ...options.target };
+    const archive = readReviewedPluginArchive(archivePath, reviewPath, target);
     const { validatePluginPackage, mergeValidatedPlugins } = await import("./plugin.js");
     const { ManifestSchema } = await import("./schema.js");
     const { validateManifest, validateVerifiedInstallerChecksums } = await import("./validate.js");
@@ -48,6 +72,7 @@ export async function loadReviewedPluginPackage(
       ...options,
       packageSha256: archive.packageSha256,
       expectedPackageSha256: archive.expectedPackageSha256,
+      target,
     });
     if (!result.valid) return { ...result, valid: false };
     const merged = mergeValidatedPlugins(options.firstPartyManifest, [result]);

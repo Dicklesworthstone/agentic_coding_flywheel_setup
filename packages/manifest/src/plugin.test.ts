@@ -1583,6 +1583,8 @@ describe("Installer, doctor, and web metadata generation from validated plugins"
     expect(validationResult.valid).toBe(true);
     const merged = mergeValidatedPlugins(manifest, [validationResult]);
     expect(() => generateCategoryScript(merged, "tools")).toThrow();
+    expect(() => generateDoctorChecks(merged)).toThrow();
+    expect(() => generateManifestIndex(merged, "test-sha256")).toThrow();
   });
 
   test("refuses altered normalized plugin provenance despite a reviewed context", () => {
@@ -1604,7 +1606,7 @@ describe("Installer, doctor, and web metadata generation from validated plugins"
     expect(validationResult.valid).toBe(true);
 
     const merged = mergeValidatedPlugins(manifest, [validationResult]);
-    const doctorChecks = generateDoctorChecks(merged);
+    const doctorChecks = generateDoctorChecks(merged, reviewedContext());
 
     expect(doctorChecks).toContain("plugin.example_tools.cli\tExample command-line tool.");
     expect(doctorChecks).toContain("command -v -- example");
@@ -1617,7 +1619,7 @@ describe("Installer, doctor, and web metadata generation from validated plugins"
     expect(validationResult.valid).toBe(true);
 
     const merged = mergeValidatedPlugins(manifest, [validationResult]);
-    const indexScript = generateManifestIndex(merged, "test-sha256");
+    const indexScript = generateManifestIndex(merged, "test-sha256", reviewedContext());
 
     expect(indexScript).toContain("['plugin.example_tools.cli']=\"example.tools\"");
     expect(indexScript).toContain("['plugin.example_tools.cli']=\"1.2.3\"");

@@ -43,6 +43,11 @@ produces identical artifacts. Keep the explicit plugin options when checking
 those artifacts with `--diff`; ordinary generation without them restores the
 first-party-only artifacts.
 
+The archive and external review are rechecked against their exact accepted byte
+digests before publication and before read-only modes return. Concurrent edits,
+including a review formatting change with identical JSON values, stop generation
+before any output is replaced.
+
 Only `verified_installer` recipes are executable. They remain disabled by default
 and use the clean target-user runner with the package's literal script arguments.
 The reserved `release_artifact`, `copy_asset`, and `manual_step` kinds fail with an
@@ -60,6 +65,11 @@ Unavailable probes fail closed. Supported generated execution uses glibc and the
 canonical `x86_64` or `aarch64` architecture names; generation can happen on a
 different machine. This does not certify first-party ACFS provisioning on every
 Linux distribution that can describe a matching plugin target.
+
+Doctor, resume/completion checks, and post-install verification enforce the same
+target and review interval before checking plugin commands. An already-installed
+executable cannot turn an unsupported host or expired review into successful
+verification. Each check carries its guard into the isolated verification shell.
 
 The installer URL and SHA-256 are bound to the validated `checksums.yaml`
 snapshot. A changed runtime pin is refused, and checksum verification cannot
@@ -80,7 +90,8 @@ bun test src/plugin-generation-security.test.ts
 The generator acceptance fixture builds an inert archive, uses an independently
 selected review, and executes generated Bash against recording installer adapters
 on the actual test host. It checks deterministic output, unchanged core generation,
-binding failures before writes, and runtime target, expiry, and pin refusals. It
+binding failures and concurrent input changes before writes, and runtime target,
+expiry, and pin refusals across installation and verification. It
 does not install an upstream tool or qualify provisioning on another architecture.
 
 ## Verify, preview, then install

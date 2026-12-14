@@ -6,7 +6,10 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { generateCategoryScript, type ReviewedPluginGenerationContext } from "./generate.js";
+import {
+  generateCategoryScript, generateDoctorChecks, generateManifestIndex,
+  type ReviewedPluginGenerationContext,
+} from "./generate.js";
 import { detectPluginInstallTarget } from "./plugin-runtime.js";
 import type { Manifest } from "./types.js";
 
@@ -23,7 +26,7 @@ const hostTarget = (() => {
   }
 })();
 
-function generationFixture(tool: string, args: string[] = [], sourceCommit = "a".repeat(40)) {
+function generationInputs(tool: string, args: string[] = [], sourceCommit = "a".repeat(40)) {
   assert.ok(hostTarget, "Runtime fixture requires a supported Linux/glibc host");
   const context: ReviewedPluginGenerationContext = {
     packageSha256: "c".repeat(64),
@@ -68,6 +71,11 @@ function generationFixture(tool: string, args: string[] = [], sourceCommit = "a"
       },
     }],
   };
+  return { manifest, context };
+}
+
+function generationFixture(tool: string, args: string[] = [], sourceCommit = "a".repeat(40)) {
+  const { manifest, context } = generationInputs(tool, args, sourceCommit);
   return generateCategoryScript(manifest, "tools", context);
 }
 
@@ -212,4 +220,72 @@ for (const tool of ["uv", "aadc", "fsfs"]) {
     assert.equal(run.read("staged-copy"), reviewedBody);
     assert.equal(run.read("actions"), `download|${installerUrl}\nrunner\nverify|target_user\n`);
   });
+}
+
+for (const surface of ["doctor", "resume", "post-install"] as const) {
+  for (const scenario of ["matching", "wrong-host", "expired", "not-yet-valid"] as const) {
+    test(`reviewed ${surface} verification enforces ${scenario} authority before command execution`, {
+      skip: hostTarget === undefined,
+    }, () => {
+      const { manifest, context } = generationInputs("example_tools");
+      if (scenario === "wrong-host") context.review.target = { ...context.review.target, version: "999" };
+      if (scenario === "expired") context.review.expiresAt = new Date(Date.now() - 1_000).toISOString();
+      if (scenario === "not-yet-valid") {
+        context.review.reviewedAt = new Date(Date.now() + 60_000).toISOString();
+        context.review.expiresAt = new Date(Date.now() + 120_000).toISOString();
+      }
+      const directory = mkdtempSync(join(tmpdir(), "acfs-plugin-verification-"));
+      const script = join(directory, "generated.sh");
+      const marker = join(directory, "verification-ran");
+      let dispatch: string;
+      if (surface === "doctor") {
+        writeFileSync(script, generateDoctorChecks(manifest, context));
+        dispatch = [
+          'source "$TEST_GENERATED"',
+          'for row in "${MANIFEST_CHECKS[@]}"; do',
+          '  IFS=$\'\\t\' read -r id description encoded required context <<< "$row"',
+          '  if [[ "$id" == plugin.example_tools.cli ]]; then',
+          '    printf -v check "%b" "$encoded"',
+          '    eval "$check"',
+          "    exit $?",
+          "  fi",
+          "done",
+          "exit 99",
+        ].join("\n");
+      } else if (surface === "resume") {
+        writeFileSync(script, generateManifestIndex(manifest, "e".repeat(64), context));
+        dispatch = 'source "$TEST_GENERATED"\n' +
+          '[[ "${ACFS_MODULE_VERIFY_COUNT[plugin.example_tools.cli]}" == 1 ]]\n' +
+          'eval "${ACFS_MODULE_VERIFY_COMMAND[plugin.example_tools.cli.0]}"';
+      } else {
+        const generated = generateCategoryScript(manifest, "tools", context);
+        const verification = generated.match(
+          /acfs_run_verification_heredoc target_user <<'([^']+)'\n([\s\S]*?)\n\1/,
+        );
+        assert.ok(verification, "Generated installer must contain its real verification heredoc");
+        writeFileSync(script, verification[2]!);
+        dispatch = 'source "$TEST_GENERATED"';
+      }
+      const program = [
+        "set -euo pipefail",
+        "command() {",
+        '  if [[ "$*" == "-v -- example" ]]; then printf checked > "$TEST_MARKER"; return 0; fi',
+        '  builtin command "$@"',
+        "}",
+        dispatch,
+      ].join("\n");
+      const result = spawnSync("/bin/bash", ["--noprofile", "--norc", "-c", program], {
+        encoding: "utf8", timeout: 5000,
+        env: { PATH: "/usr/bin:/bin", HOME: directory, TEST_GENERATED: script, TEST_MARKER: marker },
+      });
+      assert.equal(result.error, undefined);
+      assert.equal(result.signal, null);
+      assert.equal(existsSync(marker), scenario === "matching", result.stdout + result.stderr);
+      if (scenario === "matching") assert.equal(result.status, 0, result.stderr);
+      else {
+        assert.notEqual(result.status, 0);
+        assert.match(result.stderr, scenario === "wrong-host" ? /reviewed plugin target/ : /expired or not yet valid/);
+      }
+    });
+  }
 }

@@ -31,7 +31,7 @@ import { parse as parseYaml } from "yaml";
 import { parseManifestString, validateManifestData } from "./parser.js";
 import { formatPluginDiagnostics, mergeValidatedPlugins } from "./plugin.js";
 import { parsePluginTarget, type PluginArchiveTarget, type PluginReviewRecord } from "./plugin-review.js";
-import { loadReviewedPluginPackage } from "./plugin-verify.js";
+import { assertReviewedPluginInputsUnchanged, loadReviewedPluginPackage } from "./plugin-verify.js";
 import {
   type Manifest,
   MODULE_CATEGORIES,
@@ -181,6 +181,26 @@ function generateReviewedPluginGuard(module: Module, context?: ReviewedPluginGen
     `        log_error "${escapeBash(module.id)}: plugin review is expired or not yet valid"`,
     '        return 1',
     '    fi',
+  ];
+}
+
+/** Verification runs in isolated child shells, including doctor and resume. */
+function reviewedPluginVerificationLines(
+  module: Module,
+  commandLines: string[],
+  context?: ReviewedPluginGenerationContext,
+): string[] {
+  if (!module.plugin) return commandLines;
+  return [
+    "(",
+    ...generatedSystemBinaryPreludeLines(),
+    'log_error() { printf "%s\\n" "$*" >&2; }',
+    "acfs_reviewed_plugin_verify() {",
+    ...generateReviewedPluginGuard(module, context),
+    ...indentLines(commandLines, 4),
+    "}",
+    "acfs_reviewed_plugin_verify",
+    ")",
   ];
 }
 
@@ -1420,7 +1440,8 @@ function wrapVerifyHeredoc(
   lines.push(`        log_info "dry-run: ${label}: ${escapedSummary} (${runAs})"`);
   lines.push("    else");
   lines.push(`        if ! acfs_run_verification_heredoc ${runAs} <<'${delimiter}'`);
-  for (const cmd of commandLinesWithChildHelperPreludes(commandLines)) {
+  // Reviewed verification carries its own minimal trusted guard helpers.
+  for (const cmd of module.plugin ? commandLines : commandLinesWithChildHelperPreludes(commandLines)) {
     lines.push(cmd);
   }
   lines.push(delimiter);
@@ -2158,7 +2179,7 @@ function generateInstallCommands(module: Module, context?: ReviewedPluginGenerat
 /**
  * Generate verify commands for a module
  */
-function generateVerifyCommands(module: Module): string[] {
+function generateVerifyCommands(module: Module, context?: ReviewedPluginGenerationContext): string[] {
   const lines: string[] = [];
 
   for (const cmd of module.verify) {
@@ -2176,7 +2197,9 @@ function generateVerifyCommands(module: Module): string[] {
         : [cleanCmd];
     const summary = summarizeShellBlock(blockLines, "verify command");
 
-    lines.push(...wrapVerifyHeredoc(module, summary, blockLines, isOptional));
+    lines.push(...wrapVerifyHeredoc(
+      module, summary, reviewedPluginVerificationLines(module, blockLines, context), isOptional,
+    ));
   }
 
   return lines;
@@ -2272,7 +2295,11 @@ export const WEB_SELECTION_PROFILES = [
 /**
  * Generate manifest index script (data-only, deterministic)
  */
-export function generateManifestIndex(manifest: Manifest, manifestSha256: string): string {
+export function generateManifestIndex(
+  manifest: Manifest,
+  manifestSha256: string,
+  context?: ReviewedPluginGenerationContext,
+): string {
   const orderedModules = sortModulesByPhaseAndDependency(manifest);
   const lines: string[] = [MANIFEST_INDEX_HEADER];
 
@@ -2426,7 +2453,9 @@ export function generateManifestIndex(manifest: Manifest, manifestSha256: string
     const requiredChecks = module.verify.filter((command) => !isOptionalVerifyCommand(command));
     for (const [index, command] of requiredChecks.entries()) {
       const commandLines = command.replace(/^\|?\n?/, "").trim().split("\n");
-      const check = commandLinesWithChildHelperPreludes(commandLines).join("\n");
+      const check = (module.plugin
+        ? reviewedPluginVerificationLines(module, commandLines, context)
+        : commandLinesWithChildHelperPreludes(commandLines)).join("\n");
       lines.push(`  ['${module.id}.${index}']=${shellQuote(check)}`);
     }
   }
@@ -2647,7 +2676,7 @@ export function generateCategoryScript(
 
     // Verify commands
     lines.push("    # Verify");
-    lines.push(...generateVerifyCommands(module));
+    lines.push(...generateVerifyCommands(module, context));
     if (module.post_install_message) {
       lines.push("");
       lines.push(...generatePostInstallMessage(module));
@@ -2674,7 +2703,7 @@ export function generateCategoryScript(
 /**
  * Generate doctor checks script
  */
-export function generateDoctorChecks(manifest: Manifest): string {
+export function generateDoctorChecks(manifest: Manifest, context?: ReviewedPluginGenerationContext): string {
   const lines: string[] = [HEADER];
   lines.push("# Doctor checks generated from manifest");
   lines.push("# Format: ID<TAB>DESCRIPTION<TAB>CHECK_COMMAND<TAB>REQUIRED/OPTIONAL<TAB>RUN_AS");
@@ -2697,9 +2726,11 @@ export function generateDoctorChecks(manifest: Manifest): string {
       const cleanCmd = stripOptionalVerifySuffix(verify);
       const suffix = module.verify.length > 1 ? `.${i + 1}` : "";
       const description = escapeBash(module.description);
-      const check = cleanCmd.includes("acfs_grok_")
-        ? commandLinesWithChildHelperPreludes(cleanCmd.split("\n")).join("\n")
-        : cleanCmd;
+      const check = module.plugin
+        ? reviewedPluginVerificationLines(module, cleanCmd.split("\n"), context).join("\n")
+        : cleanCmd.includes("acfs_grok_")
+          ? commandLinesWithChildHelperPreludes(cleanCmd.split("\n")).join("\n")
+          : cleanCmd;
       const encodedCmd = encodeDoctorCommand(check);
 
       // Use tab delimiter (\t) instead of pipe to avoid conflicts with || in commands.
@@ -3967,6 +3998,7 @@ async function main(): Promise<void> {
 
   let effectiveManifest = manifest;
   let pluginContext: ReviewedPluginGenerationContext | undefined;
+  let assertPluginInputsUnchanged = (): void => {};
   if (pluginInput) {
     const plugin = await loadReviewedPluginPackage(pluginInput.archive, pluginInput.review, {
       firstPartyManifest: manifest,
@@ -3977,6 +4009,9 @@ async function main(): Promise<void> {
       console.error(formatPluginDiagnostics(plugin));
       process.exit(2);
     }
+    const { archive, review } = pluginInput;
+    assertPluginInputsUnchanged = () => assertReviewedPluginInputsUnchanged(archive, review, plugin);
+    assertPluginInputsUnchanged();
     pluginContext = {
       review: plugin.review,
       reviewSha256: plugin.reviewSha256,
@@ -3992,6 +4027,7 @@ async function main(): Promise<void> {
 
   // --validate mode: validation already passed, print success and exit
   if (validateOnly) {
+    assertPluginInputsUnchanged();
     console.log("✓ Manifest schema valid");
     console.log("✓ Manifest dependency graph valid");
     console.log("✓ Checksums.yaml coverage complete");
@@ -4024,7 +4060,7 @@ async function main(): Promise<void> {
   // Doctor checks
   {
     const filepath = join(OUTPUT_DIR, "doctor_checks.sh");
-    const content = generateDoctorChecks(effectiveManifest);
+    const content = generateDoctorChecks(effectiveManifest, pluginContext);
     filesToGenerate.set(filepath, { content, mode: 0o755 });
   }
 
@@ -4038,7 +4074,7 @@ async function main(): Promise<void> {
   // Manifest index
   {
     const filepath = join(OUTPUT_DIR, "manifest_index.sh");
-    const content = generateManifestIndex(effectiveManifest, manifestSha256);
+    const content = generateManifestIndex(effectiveManifest, manifestSha256, pluginContext);
     filesToGenerate.set(filepath, { content, mode: 0o644 });
   }
 
@@ -4141,6 +4177,7 @@ async function main(): Promise<void> {
               : `Internal checksum input ${relative(PROJECT_ROOT, path)}`;
       assertInputSnapshotUnchanged(path, snapshot, label);
     }
+    assertPluginInputsUnchanged();
   };
   assertAllInputSnapshotsUnchanged();
 

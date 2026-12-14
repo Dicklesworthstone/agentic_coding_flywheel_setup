@@ -7,6 +7,7 @@ import { extname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
+  assertReviewedPluginInputsUnchanged,
   loadReviewedPluginPackage,
   parsePluginVerifyArguments,
   type ReviewedPluginValidationResult,
@@ -212,6 +213,38 @@ test("accepted review and archive metadata survive path changes during canonical
   assert.equal(result.reviewSha256, createHash("sha256").update(reviewBytes).digest("hex"));
   assert.equal(result.packageSha256, item.packageSha256);
   assert.equal(result.manifestModules[0]!.plugin?.pluginSha256, result.packageSha256);
+});
+
+test("publication rechecks bind the archive and exact review bytes", async () => {
+  for (const changedInput of ["archive", "review"] as const) {
+    const item = fixture();
+    const result = await loadReviewedPluginPackage(item.archive, item.review, options());
+    assert.ok(result.valid, JSON.stringify(result.diagnostics));
+    assert.doesNotThrow(() => assertReviewedPluginInputsUnchanged(item.archive, item.review, result));
+    if (changedInput === "archive") {
+      writeFileSync(item.archive, Buffer.concat([readFileSync(item.archive), Buffer.from("changed")]));
+    } else {
+      // Even semantically identical JSON is a different maintainer review.
+      writeFileSync(item.review, JSON.stringify(JSON.parse(readFileSync(item.review, "utf8")), null, 2));
+    }
+    assert.throws(
+      () => assertReviewedPluginInputsUnchanged(item.archive, item.review, result),
+      changedInput === "archive"
+        ? /Reviewed plugin archive changed during generation/
+        : /External plugin review changed during generation/,
+    );
+  }
+});
+
+test("canonical validation retains the reviewed target across asynchronous imports", async () => {
+  const item = fixture();
+  const config = { ...options(), target: { ...target } };
+  const pending = loadReviewedPluginPackage(item.archive, item.review, config);
+  config.target.version = "99.99";
+  const result = await pending;
+  assert.ok(result.valid, JSON.stringify(result.diagnostics));
+  assert.deepEqual(result.review.target, target);
+  assert.equal(result.manifestModules.length, 1);
 });
 
 test("invalid archive and review results withhold metadata and private review contents", async () => {

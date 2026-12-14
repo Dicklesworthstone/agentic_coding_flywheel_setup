@@ -938,7 +938,11 @@ describe("Generator publication preflight", () => {
       expect(argv[1]).toStartWith(resolve(execution.runtime, "staged."));
       expect(execution.read("staged-copy")).toBe("# Inert installer fixture\n");
       expect(execution.read("staged-mode")).toBe("444\n");
-      expect(execution.read("verification")).toBe("command -v -- bun >/dev/null 2>&1\n");
+      expect(execution.read("verification")).toContain("acfs_reviewed_plugin_verify() {");
+      expect(execution.read("verification")).toContain("command -v -- bun >/dev/null 2>&1\n");
+      expect(execution.read("verification")).toContain(
+        "# Review SHA-256: " + createHash("sha256").update(readFileSync(plugin.reviewPath)).digest("hex"),
+      );
     });
 
     for (const scenario of [
@@ -984,6 +988,46 @@ describe("Generator publication preflight", () => {
         }
         expect(completeSnapshot(item.root)).toEqual(before);
         expect(result.stdout).not.toContain("Generated:");
+      });
+    }
+
+    for (const input of ["archive", "review"] as const) {
+      test(`refuses ${input} mutation during reviewed generation before publication or previews`, () => {
+        const item = fixture();
+        const plugin = reviewedPackage(item.root);
+        const inputPath = input === "archive" ? plugin.archive : plugin.reviewPath;
+        const acceptedBytes = readFileSync(inputPath);
+        const before = completeSnapshot(item.root);
+        for (const [index, mode] of [[], ["--validate"], ["--diff"], ["--dry-run"]].entries()) {
+          writeFileSync(inputPath, acceptedBytes);
+          const marker = resolve(item.root, `mutation-${index}`);
+          const preload = resolve(item.root, `mutate-reviewed-input-${index}.ts`);
+          // Deliver a concurrent byte change after the real loader's first
+          // accepted-input check, before validation returns or output writes.
+          writeFileSync(preload, `import { appendFileSync, writeFileSync } from "node:fs";
+const output = console.log.bind(console);
+let changed = false;
+console.log = (...args) => {
+  if (!changed && typeof args[0] === "string" && args[0].startsWith("Review SHA-256:")) {
+    changed = true;
+    appendFileSync(${JSON.stringify(inputPath)}, "\\n");
+    writeFileSync(${JSON.stringify(marker)}, "changed");
+  }
+  output(...args);
+};
+`);
+          const result = spawnSync(process.execPath, [
+            "run", "--preload", preload, resolve(item.root, "packages/manifest/src/generate.ts"),
+            ...plugin.args, ...mode,
+          ], { cwd: item.root, encoding: "utf8", timeout: 5000 });
+          expect(result.signal).toBeNull();
+          expect(result.error).toBeUndefined();
+          expect(existsSync(marker), result.stdout + result.stderr).toBe(true);
+          expect(result.status).not.toBe(0);
+          expect(result.stderr).toContain("changed during generation");
+          expect(result.stdout).not.toContain("Generated:");
+          expect(completeSnapshot(item.root)).toEqual(before);
+        }
       });
     }
 
