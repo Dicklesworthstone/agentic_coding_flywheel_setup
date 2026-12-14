@@ -599,6 +599,69 @@ acfs_generated_install_stack_frankensearch
 });
 
 describe("Generator publication preflight", () => {
+  test("reviewed dispatch policy matches the production category and phase call order", async () => {
+    const { GENERATED_PHASE_CATEGORY_ORDER } = await import("./generate.js");
+    const installer = readFileSync(resolve(PROJECT_ROOT, "install.sh"), "utf8");
+    const calls = Array.from(installer.matchAll(
+      /^\s*acfs_run_generated_category_phase\s+"([a-z_]+)"\s+"(\d+)"/gm,
+    ), (match) => [Number(match[2]), match[1]]);
+    const allowed = Object.entries(GENERATED_PHASE_CATEGORY_ORDER)
+      .sort(([left], [right]) => Number(left) - Number(right))
+      .flatMap(([phase, categories]) => categories.map((category) => [Number(phase), category]));
+    expect(calls.length).toBeGreaterThan(0);
+    expect(allowed).toEqual(calls);
+    // The users callsite is dormant: account creation is authored orchestration
+    // even when generated categories are explicitly enabled. Keep that gate
+    // visible alongside the callsite map instead of treating it as reachable.
+    const categoryGate = spawnSync("/bin/bash", ["--noprofile", "--norc", "-c", [
+      "set -euo pipefail",
+      'source "$1"',
+      "log_warn() { :; }",
+      "ACFS_USE_GENERATED=1",
+      "ACFS_USE_GENERATED_USERS=1",
+      "ACFS_USE_GENERATED_TOOLS=1",
+      "ONLY_MODULES=(plugin.example_tools.cli)",
+      'acfs_use_generated_for_category tools || exit 3',
+      'if acfs_use_generated_for_category users; then exit 4; fi',
+    ].join("\n"), "category-gate", resolve(PROJECT_ROOT, "scripts/lib/install_helpers.sh")], {
+      encoding: "utf8", timeout: 5000, env: { PATH: "/usr/bin:/bin", NO_COLOR: "1" },
+    });
+    expect(categoryGate.status, categoryGate.stdout + categoryGate.stderr).toBe(0);
+    expect(categoryGate.signal).toBeNull();
+    expect(categoryGate.error).toBeUndefined();
+  });
+
+  test("reviewed filesystem dispatch honors the actual enclosing base selection gate", () => {
+    const installer = readFileSync(resolve(PROJECT_ROOT, "install.sh"), "utf8");
+    const functions = ["acfs_legacy_module_selected", "setup_filesystem"].map((name) => {
+      const source = installer.match(new RegExp("^" + name + "\\(\\) \\{[\\s\\S]*?^\\}", "m"));
+      expect(source).not.toBeNull();
+      return source![0];
+    });
+    for (const baseSelected of [false, true]) {
+      const result = spawnSync("/bin/bash", ["--noprofile", "--norc", "-c", [
+        "set -euo pipefail",
+        'source "$1"',
+        ...functions,
+        "set_phase() { :; }; log_step() { :; }; log_detail() { :; }; log_success() { :; }",
+        "ACFS_USE_GENERATED_FILESYSTEM=1",
+        "ACFS_GENERATED_SELECTION_READY=true",
+        "declare -A ACFS_EFFECTIVE_RUN=([plugin.example_tools.cli]=1)",
+        ...(baseSelected ? ["ACFS_EFFECTIVE_RUN[base.filesystem]=1"] : []),
+        'acfs_run_generated_category_phase() { printf "dispatch|%s|%s\\n" "$1" "$2"; }',
+        'acfs_install_early_doctor() { printf "early-doctor\\n"; }',
+        'try_step() { printf "Unexpected legacy action\\n" >&2; return 91; }',
+        "setup_filesystem",
+      ].join("\n"), "filesystem-gate", resolve(PROJECT_ROOT, "scripts/lib/install_helpers.sh")], {
+        encoding: "utf8", timeout: 5000, env: { PATH: "/usr/bin:/bin", NO_COLOR: "1" },
+      });
+      expect(result.status, result.stdout + result.stderr).toBe(0);
+      expect(result.signal).toBeNull();
+      expect(result.error).toBeUndefined();
+      expect(result.stdout).toBe(baseSelected ? "dispatch|filesystem|3\nearly-doctor\n" : "");
+    }
+  });
+
   function fixture() {
     const root = mkdtempSync(resolve(tmpdir(), "acfs-generator-publication-"));
     const ledger = readFileSync(resolve(GENERATED_DIR, "internal_checksums.sh"), "utf8");
@@ -944,6 +1007,127 @@ describe("Generator publication preflight", () => {
         "# Review SHA-256: " + createHash("sha256").update(readFileSync(plugin.reviewPath)).digest("hex"),
       );
     });
+
+    for (const scenario of [
+      "unreachable category phase", "reverse same-phase category dependency", "implicit later-phase user dependency",
+      "authored-only users category", "missing filesystem prerequisite",
+    ]) {
+      test("refuses reviewed " + scenario + " before changing generated outputs", () => {
+        const item = fixture();
+        const plugin = reviewedPackage(item.root);
+        const selected = plugin.manifest.modules[0]!;
+        if (scenario === "unreachable category phase") {
+          selected.phase = 7;
+        } else if (scenario === "implicit later-phase user dependency") {
+          selected.category = "base";
+          selected.phase = 1;
+        } else if (scenario === "authored-only users category") {
+          selected.category = "users";
+          selected.phase = 2;
+        } else if (scenario === "missing filesystem prerequisite") {
+          selected.category = "filesystem";
+          selected.phase = 3;
+        } else {
+          selected.category = "lang";
+          selected.dependencies = ["plugin.example_tools.dependency"];
+          plugin.manifest.modules.push({
+            ...structuredClone(selected),
+            id: "plugin.example_tools.dependency", category: "tools", dependencies: [],
+          });
+        }
+        plugin.publish();
+        const before = completeSnapshot(item.root);
+        for (const mode of [["--validate"], []]) {
+          const result = item.run(...plugin.args, ...mode);
+          expect(result.status, result.stdout + result.stderr).not.toBe(0);
+          expect(result.signal).toBeNull();
+          expect(result.error).toBeUndefined();
+          if (scenario === "implicit later-phase user dependency") {
+            expect(result.stderr).toContain("users.ubuntu");
+            expect(result.stderr).toContain("later phase");
+          } else if (scenario === "authored-only users category") {
+            expect(result.stderr).toContain("users");
+            expect(result.stderr).toMatch(/authored|orchestration|dispatch/i);
+          } else if (scenario === "missing filesystem prerequisite") {
+            expect(result.stderr).toContain("base.filesystem");
+            expect(result.stderr).toMatch(/dependency|selection|dispatch/i);
+          } else {
+            expect(result.stderr).toMatch(/dispatch|category.*phase|execution order/i);
+          }
+          expect(completeSnapshot(item.root)).toEqual(before);
+          expect(result.stdout).not.toContain("Generated:");
+        }
+      });
+    }
+
+    test("reviewed same-phase dependencies in production category order remain generatable", () => {
+      const item = fixture();
+      const plugin = reviewedPackage(item.root);
+      const selected = plugin.manifest.modules[0]!;
+      selected.dependencies = ["plugin.example_tools.dependency"];
+      plugin.manifest.modules.push({
+        ...structuredClone(selected),
+        id: "plugin.example_tools.dependency", category: "lang", dependencies: [],
+      });
+      plugin.publish();
+      const result = item.run(...plugin.args);
+      expect(result.status, result.stdout + result.stderr).toBe(0);
+      const index = spawnSync("/bin/bash", ["--noprofile", "--norc", "-c",
+        'source "$1"; printf "%s\\n" "${ACFS_MODULES_IN_ORDER[@]}"', "index",
+        resolve(item.root, "scripts/generated/manifest_index.sh")], {
+        encoding: "utf8", timeout: 5000,
+      });
+      expect(index.status, index.stdout + index.stderr).toBe(0);
+      expect(index.stdout.split("\n").filter((id) => id.startsWith("plugin."))).toEqual([
+        "plugin.example_tools.dependency", "plugin.example_tools.cli",
+      ]);
+      expect(readFileSync(resolve(item.root, "scripts/generated/install_lang.sh"), "utf8"))
+        .toContain("acfs_generated_install_plugin_example_tools_dependency()");
+      expect(readFileSync(resolve(item.root, "scripts/generated/install_tools.sh"), "utf8"))
+        .toContain("acfs_generated_install_plugin_example_tools_cli()");
+    });
+
+    for (const dependency of ["direct", "transitive"] as const) {
+      test(`reviewed filesystem ${dependency} prerequisite resolves the production selection gate`, () => {
+        const item = fixture();
+        const plugin = reviewedPackage(item.root);
+        const selected = plugin.manifest.modules[0]!;
+        selected.category = "filesystem";
+        selected.phase = 3;
+        selected.dependencies = [dependency === "direct" ? "base.filesystem" : "plugin.example_tools.dependency"];
+        if (dependency === "transitive") {
+          plugin.manifest.modules.push({
+            ...structuredClone(selected),
+            id: "plugin.example_tools.dependency", dependencies: ["base.filesystem"],
+          });
+        }
+        plugin.publish();
+        const result = item.run(...plugin.args);
+        expect(result.status, result.stdout + result.stderr).toBe(0);
+        const selection = spawnSync("/bin/bash", ["--noprofile", "--norc", "-c", [
+          "set -euo pipefail",
+          'source "$1"',
+          'source "$2"',
+          "ACFS_MANIFEST_INDEX_LOADED=true",
+          "ONLY_MODULES=(plugin.example_tools.cli)",
+          "acfs_resolve_selection",
+          'printf "%s\\n" "${ACFS_EFFECTIVE_PLAN[@]}"',
+        ].join("\n"), "selection", resolve(item.root, "scripts/lib/install_helpers.sh"),
+        resolve(item.root, "scripts/generated/manifest_index.sh")], {
+          encoding: "utf8", timeout: 5000, env: { PATH: "/usr/bin:/bin", NO_COLOR: "1" },
+        });
+        expect(selection.status, selection.stdout + selection.stderr).toBe(0);
+        expect(selection.signal).toBeNull();
+        expect(selection.error).toBeUndefined();
+        const plan = selection.stdout.trimEnd().split("\n");
+        expect(plan).toContain("base.filesystem");
+        expect(plan.indexOf("base.filesystem")).toBeLessThan(plan.indexOf(selected.id));
+        if (dependency === "transitive") {
+          expect(plan.indexOf("base.filesystem")).toBeLessThan(plan.indexOf("plugin.example_tools.dependency"));
+          expect(plan.indexOf("plugin.example_tools.dependency")).toBeLessThan(plan.indexOf(selected.id));
+        }
+      });
+    }
 
     for (const scenario of [
       "archive digest", "review source", "review target", "review grants",

@@ -56,6 +56,35 @@ cannot enable root execution, installer environment overrides, or automatic
 selection. The generated selection index makes the validated module and its
 dependencies available to the normal installer in that local checkout.
 
+Reviewed generation also checks the normal installer's phase routing before
+validation can succeed or outputs can change. The available category order is:
+
+| Phase | Categories, in execution order |
+|---|---|
+| 3 | `filesystem` (requires `base.filesystem`) |
+| 4 | `shell` |
+| 5 | `cli`, `network`, `tools` |
+| 6 | `lang`, `tools` |
+| 7 | `agents` |
+| 8 | `db`, `tools`, `cloud` |
+| 9 | `tools`, `stack` |
+| 10 | `acfs` |
+
+A plugin cannot use a category/phase pair outside these routes or depend on a
+category that runs later in the same phase. For example, `tools`/phase 7 has no
+dispatch, and a phase-6 `lang` module cannot depend on a phase-6 `tools` module.
+The target-user account is an implicit prerequisite even when omitted from the
+package's dependency list; it is created in phase 2, so phase-1 plugins are
+refused. The `users` category is reserved for authored user normalization and
+cannot host generated plugins. The separate `plugin:install` workflow uses its
+explicit ordered plan and requires first-party prerequisites to be installed
+already.
+
+Filesystem plugins must declare a direct or transitive dependency on
+`base.filesystem`. The normal installer enters the filesystem dispatcher only
+when this core module is selected. Generation checks that dependency closure
+and refuses packages that omit the prerequisite.
+
 Every generated plugin recipe records the accepted archive and exact review-byte
 digests. Before any installation check or download, it reads the actual Linux OS
 ID/version, architecture, glibc identity, and clock from system files and trusted
@@ -133,9 +162,11 @@ bun run plugin:install \
 ```
 
 The CLI reloads the archive and external review and reruns canonical validation.
-The plan fingerprint binds package/source/archive provenance, target, canonical
-manifest and checksum bytes, selection, prerequisites, installer bytes, arguments,
-and verification commands. Changed inputs require a new preview; a saved plan
+The plan fingerprint binds package/source/archive provenance, the exact external
+review bytes, target, canonical manifest and checksum bytes, selection,
+prerequisites, installer bytes, arguments, and verification commands. Changed
+reviewer, expiry, approval, or formatting bytes require a new preview, as do other
+changed inputs. A saved plan
 file is never accepted as executable authority.
 
 The example target does not migrate ACFS's root installer defaults or certify

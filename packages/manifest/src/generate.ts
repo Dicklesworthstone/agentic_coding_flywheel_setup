@@ -74,6 +74,83 @@ export interface ReviewedPluginGenerationContext {
   installers: Readonly<Record<string, InstallerChecksumEntry>>;
 }
 
+// install.sh contains category calls in this order within each phase.
+// Users remains authored-only; plugin admission checks that separately below.
+// The contract test compares this map with the actual orchestration calls.
+export const GENERATED_PHASE_CATEGORY_ORDER: Readonly<Record<number, readonly ModuleCategory[]>> = Object.freeze({
+  1: Object.freeze(["base"] as const),
+  2: Object.freeze(["users"] as const),
+  3: Object.freeze(["filesystem"] as const),
+  4: Object.freeze(["shell"] as const),
+  5: Object.freeze(["cli", "network", "tools"] as const),
+  6: Object.freeze(["lang", "tools"] as const),
+  7: Object.freeze(["agents"] as const),
+  8: Object.freeze(["db", "tools", "cloud"] as const),
+  9: Object.freeze(["tools", "stack"] as const),
+  10: Object.freeze(["acfs"] as const),
+});
+
+/** A valid package graph must also be executable by the normal phase dispatcher. */
+export function assertReviewedPluginDispatch(manifest: Manifest): void {
+  const plugins = manifest.modules.filter((module) => module.plugin);
+  if (plugins.length === 0) return;
+  const byId = new Map(manifest.modules.map((module) => [module.id, module]));
+  for (const module of plugins) {
+    const phase = getModulePhase(module);
+    const category = resolveModuleCategory(module);
+    // The users call site is dormant: install_helpers.sh always routes that
+    // category through authored user normalization, even with an opt-in flag.
+    if (category === "users") {
+      throw new Error(`Plugin module ${module.id}: category users has no generated plugin dispatch because user normalization is authored-only`);
+    }
+    const categories = GENERATED_PHASE_CATEGORY_ORDER[phase] ?? [];
+    const rank = categories.indexOf(category);
+    if (rank < 0) {
+      throw new Error(`Plugin module ${module.id}: no generated installer dispatch for category ${category} in phase ${phase}`);
+    }
+    if (category === "filesystem") {
+      // setup_filesystem enters generated dispatch only when the core module
+      // is selected. Require that existing selection gate in the declared
+      // dependency closure instead of adding installation scope implicitly.
+      const pendingDependencies = [...selectionDependencies(module)];
+      const seenDependencies = new Set<string>();
+      let hasFilesystemPrerequisite = false;
+      while (pendingDependencies.length > 0) {
+        const dependencyId = pendingDependencies.pop()!;
+        if (dependencyId === "base.filesystem") {
+          hasFilesystemPrerequisite = true;
+          break;
+        }
+        if (seenDependencies.has(dependencyId)) continue;
+        seenDependencies.add(dependencyId);
+        const dependency = byId.get(dependencyId);
+        if (dependency) pendingDependencies.push(...selectionDependencies(dependency));
+      }
+      if (!hasFilesystemPrerequisite) {
+        throw new Error(`Plugin module ${module.id}: filesystem dispatch requires base.filesystem in its dependency closure`);
+      }
+    }
+    // Include the target-user account dependency added by selection metadata,
+    // even when the package does not explicitly repeat it in dependencies.
+    for (const dependencyId of selectionDependencies(module)) {
+      const dependency = byId.get(dependencyId);
+      // Canonical graph validation owns dependency existence. Partial renderer
+      // inputs can omit core modules, so only compare routes available here.
+      if (!dependency) continue;
+      const dependencyPhase = getModulePhase(dependency);
+      if (dependencyPhase > phase) {
+        throw new Error(`Plugin module ${module.id}: dependency ${dependencyId} runs in later phase ${dependencyPhase}`);
+      }
+      if (dependencyPhase !== phase) continue;
+      const dependencyCategory = resolveModuleCategory(dependency);
+      const dependencyRank = categories.indexOf(dependencyCategory);
+      if (dependencyRank < 0 || dependencyRank > rank) {
+        throw new Error(`Plugin module ${module.id}: dependency ${dependencyId} is incompatible with category dispatch order in phase ${phase}`);
+      }
+    }
+  }
+}
+
 function assertSupportedPluginGenerationTarget(target: PluginArchiveTarget): void {
   parsePluginTarget(`${target.os}/${target.version}/${target.arch}/${target.libc}`);
   if (target.libc !== "glibc" || !["x86_64", "aarch64"].includes(target.arch)) {
@@ -2300,6 +2377,7 @@ export function generateManifestIndex(
   manifestSha256: string,
   context?: ReviewedPluginGenerationContext,
 ): string {
+  assertReviewedPluginDispatch(manifest);
   const orderedModules = sortModulesByPhaseAndDependency(manifest);
   const lines: string[] = [MANIFEST_INDEX_HEADER];
 
@@ -2633,6 +2711,7 @@ export function generateCategoryScript(
   category: ModuleCategory,
   context?: ReviewedPluginGenerationContext,
 ): string {
+  assertReviewedPluginDispatch(manifest);
   // Sort the complete dependency graph before filtering. Category-local
   // sorting silently discards cross-category edges such as agents -> lang.
   const sortedModules = sortModulesByPhaseAndDependency(manifest).filter(
@@ -4020,6 +4099,7 @@ async function main(): Promise<void> {
     };
     for (const module of plugin.manifestModules) requireReviewedPluginContext(module, pluginContext);
     effectiveManifest = mergeValidatedPlugins(manifest, [plugin]);
+    assertReviewedPluginDispatch(effectiveManifest);
     console.log(`Reviewed plugin: ${plugin.review.packageId}@${plugin.review.version}`);
     console.log(`Package SHA-256: ${plugin.packageSha256}`);
     console.log(`Review SHA-256: ${plugin.reviewSha256}`);

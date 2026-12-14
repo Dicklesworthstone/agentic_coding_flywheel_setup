@@ -171,6 +171,70 @@ function runFixture(
   return { directory, result, read };
 }
 
+for (const mode of ["complete", "resume"] as const) {
+  for (const reviewState of ["matching", "expired", "wrong target"] as const) {
+    test(`reviewed phase ${mode} checks ${reviewState} review before an existing command`, {
+      skip: hostTarget === undefined,
+    }, () => {
+      const { manifest, context } = generationInputs("example_tools");
+      manifest.modules[0]!.verify = ["command -v -- sh >/dev/null 2>&1"];
+      if (reviewState === "expired") {
+        context.review.reviewedAt = new Date(Date.now() - 3_600_000).toISOString();
+        context.review.expiresAt = new Date(Date.now() - 60_000).toISOString();
+      } else if (reviewState === "wrong target") {
+        context.review.target = { ...context.review.target, version: "0" };
+      }
+      const directory = mkdtempSync(join(tmpdir(), "acfs-plugin-phase-health-"));
+      const index = join(directory, "manifest_index.sh");
+      writeFileSync(index, generateManifestIndex(manifest, "e".repeat(64), context));
+      // Observe the real command inside its guarded child source, then delegate
+      // to Bash's builtin. The phase/module/command helpers remain unchanged.
+      const observer = [
+        "command() {",
+        '  if [[ "$#" -eq 3 && "$1" == -v && "$2" == -- && "$3" == sh ]]; then',
+        '    printf "presence\\n" >> "$TEST_DIRECTORY/actions"',
+        "  fi",
+        '  builtin command "$@"',
+        "}",
+      ].join("\n");
+      const program = [
+        "set -euo pipefail",
+        'source "$TEST_HELPERS"',
+        'source "$TEST_INDEX"',
+        "ACFS_MANIFEST_INDEX_LOADED=true",
+        "ACFS_EFFECTIVE_PLAN=(plugin.example_tools.cli)",
+        'acfs_run_verification_shell() {',
+        '  [[ "$1" == target_user ]] || return 91',
+        "  /bin/bash --noprofile --norc -eu -o pipefail -c \"$TEST_COMMAND_OBSERVER\"$'\\n'\"$2\"",
+        "}",
+        'run_as_target_runner() { printf "installer\\n" >> "$TEST_DIRECTORY/actions"; return 92; }',
+        'verify_checksum() { printf "download\\n" >> "$TEST_DIRECTORY/actions"; return 92; }',
+        'acfs_verify_phase_modules 6 "$TEST_MODE"',
+      ].join("\n");
+      const result = spawnSync("/bin/bash", ["--noprofile", "--norc", "-c", program], {
+        encoding: "utf8", timeout: 5000,
+        env: {
+          PATH: "/usr/bin:/bin", HOME: directory, NO_COLOR: "1",
+          TEST_DIRECTORY: directory, TEST_INDEX: index, TEST_MODE: mode,
+          TEST_HELPERS: join(projectRoot, "scripts/lib/install_helpers.sh"),
+          TEST_COMMAND_OBSERVER: observer,
+        },
+      });
+      assert.equal(result.error, undefined);
+      assert.equal(result.signal, null);
+      const actions = existsSync(join(directory, "actions"))
+        ? readFileSync(join(directory, "actions"), "utf8") : "";
+      if (reviewState === "matching") {
+        assert.equal(result.status, 0, result.stdout + result.stderr);
+        assert.equal(actions, "presence\n");
+      } else {
+        assert.notEqual(result.status, 0, result.stdout + result.stderr);
+        assert.equal(actions, "", "invalid review must fail before presence checks or installer actions");
+      }
+    });
+  }
+}
+
 test("reviewed generation preserves its installer pin while ordinary verification may refresh", {
   skip: hostTarget === undefined,
 }, () => {
