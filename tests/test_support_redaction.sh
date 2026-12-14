@@ -94,7 +94,7 @@ assert_contains() {
     local test_name="$1"
     local actual="$2"
     local expected="$3"
-    if echo "$actual" | grep -qF "$expected"; then
+    if echo "$actual" | grep -qF -- "$expected"; then
         pass "$test_name"
     else
         fail "$test_name" "Expected marker/category was not present"
@@ -106,7 +106,7 @@ assert_not_contains() {
     local test_name="$1"
     local actual="$2"
     local unexpected="$3"
-    if echo "$actual" | grep -qF "$unexpected"; then
+    if echo "$actual" | grep -qF -- "$unexpected"; then
         fail "$test_name" "Sensitive fixture value was present in output"
     else
         pass "$test_name"
@@ -669,6 +669,79 @@ assert_not_contains "Truncated private key header removed" "$result" "BEGIN RSA 
 assert_not_contains "Truncated private key payload removed" "$result" "truncated-private-payload"
 
 # ============================================================
+# Tests: Opaque credentials in command options and argv diagnostics
+# ============================================================
+echo ""
+echo "=== Command Option Credentials ==="
+
+cli_credentials=$(cat <<'TEXT'
+tool login --token fixtureCliSecretToken --region public
+tool configure --api-key fixtureCliSecretApiKey --format json
+tool configure --client-secret=fixtureCliSecretClient --name public
+tool configure --provider.api-key fixtureCliSecretQualified --mode safe
+tool configure --tenant-access-token fixtureCliSecretAccess --count 42
+tool configure --serviceApiKey fixtureCliSecretCamel --public-metric 17
+mysql --password "fixtureCliSecretFirst \"fixtureCliSecretMiddle\" fixtureCliSecretTail" --database public
+tool login --token 'fixtureCliSecretSingle words' --region public
+tool login --token fixtureCliSecretEscaped\ space --output json
+tool login --token 'fixtureCliSecretPartOne'"fixtureCliSecretPartTwo"fixtureCliSecretPartThree --name public
+tool login --token=-fixtureCliSecretDash --region public
+tool login '--token=fixtureCliSecretWrapped' --region public
+tool login "--token=fixtureCliSecretWrappedDouble" --region public
+tool login '--api-key' fixtureCliSecretQuotedFlag --region public
+tool login "--password" "fixtureCliSecretQuotedPassword" --region public
+tool login --token fixtureCliSecretLine\
+fixtureCliSecretContinuation --region public
+TEXT
+)
+result=$(redact_and_read "cli_credentials.log" "$cli_credentials")
+assert_not_contains "Complete opaque option values and escaped tails are removed" "$result" "fixtureCliSecret"
+assert_contains "Long token option receives a marker" "$result" "--token <REDACTED:token>"
+assert_contains "Long password option receives a marker" "$result" '--password "<REDACTED:password>"'
+assert_contains "Hyphenated API key option receives a marker" "$result" "--api-key <REDACTED:generic_secret>"
+assert_contains "Qualified credential option name survives" "$result" "--provider.api-key <REDACTED:generic_secret>"
+assert_contains "Public option after a credential survives" "$result" "--region public"
+assert_contains "Public database after a quoted password survives" "$result" "--database public"
+assert_contains "Public count after a credential survives" "$result" "--count 42"
+assert_contains "Public output after escaped space survives" "$result" "--output json"
+
+safe_cli=$(cat <<'TEXT'
+tool --token-count 9007199254740993 --api-key-count 7 --password-file public.txt
+tool --secret-policy public --tokenizer public --clientSecretPolicy public
+tool --token --help --api-key --version
+tool --token=
+printf 'public following command\n'
+tool --password '' --token "" --api-key= --output public
+TEXT
+)
+result=$(redact_and_read "cli_public.log" "$safe_cli")
+assert_equals "Public flags, empty credential values and following commands remain exact" "$result" "$safe_cli"
+
+result=$(redact_and_read "cli_commands.json" '{"command":"tool --token fixtureCliSecretJson --region public","nested":"{\"command\":\"tool --api-key fixtureCliSecretNested --format json\"}","public":9007199254740993}')
+assert_not_contains "Encoded JSON command strings redact opaque option values" "$result" "fixtureCliSecret"
+assert_contains "Encoded JSON command keeps following public option" "$result" "--format json"
+assert_contains "Command diagnostics keep large integer bytes" "$result" "9007199254740993"
+if jq -e '.command | contains("--region public")' <<< "$result" >/dev/null \
+    && jq -er '.nested | fromjson | .command' <<< "$result" >/dev/null; then
+    pass "Redacted nested command JSON remains parseable"
+else
+    fail "Redacted nested command JSON remains parseable"
+fi
+
+argv_credentials='{"argv":["cli","--token","fixtureCliSecretArgv","--api-key","fixtureCliSecretArgvKey","--password","fixtureCliSecretArgvPassword","--count",9007199254740993],"nested":[["cli","--client-secret","fixtureCliSecretNestedArgv"]],"encoded":"[\"cli\",\"--token\",\"fixtureCliSecretEncodedArgv\"]","public":["--token-count","9007199254740993","--token","","--password","--verbose",null,false,1e19]}'
+result=$(redact_and_read "cli_argv.json" "$argv_credentials")
+assert_not_contains "Separate argv credential entries are completely redacted" "$result" "fixtureCliSecret"
+assert_contains "Argv diagnostics preserve public large integer bytes" "$result" '"--count",9007199254740993'
+assert_contains "Non-credential argv entries remain byte-for-byte intact" "$result" '"public":["--token-count","9007199254740993","--token","","--password","--verbose",null,false,1e19]'
+if jq -e '.argv[2] == "<REDACTED:token>" and .argv[6] == "<REDACTED:password>" and
+    (.nested[0][2] | startswith("<REDACTED:")) and
+    ((.encoded | fromjson)[2] == "<REDACTED:token>")' <<< "$result" >/dev/null; then
+    pass "Redacted argv arrays retain structure and use credential markers"
+else
+    fail "Redacted argv arrays retain structure and use credential markers"
+fi
+
+# ============================================================
 # Tests: Safe values NOT redacted (false positive prevention)
 # ============================================================
 echo ""
@@ -761,12 +834,16 @@ printf '%s\n' "$http_header_text" > "$http_archive_root/source/install-http.log"
 printf '%s\n' "$cookie_header_json" > "$http_archive_root/source/cookies.json"
 printf '%s\n' "$cookie_header_text" > "$http_archive_root/source/install-cookies.log"
 printf '%s\n' "$encoded_provider_json" > "$http_archive_root/source/encoded.json"
+printf '%s\n' "$cli_credentials" > "$http_archive_root/source/install-cli.log"
+printf '%s\n' "$argv_credentials" > "$http_archive_root/source/argv.json"
 BUNDLE_FILES=()
 collect_file "$http_archive_root/source/state.json" "$http_archive_root/diagnostics" "state.json"
 collect_file "$http_archive_root/source/install-http.log" "$http_archive_root/diagnostics" "logs/install-http.log"
 collect_file "$http_archive_root/source/cookies.json" "$http_archive_root/diagnostics" "cookies.json"
 collect_file "$http_archive_root/source/install-cookies.log" "$http_archive_root/diagnostics" "logs/install-cookies.log"
 collect_file "$http_archive_root/source/encoded.json" "$http_archive_root/diagnostics" "encoded.json"
+collect_file "$http_archive_root/source/install-cli.log" "$http_archive_root/diagnostics" "logs/install-cli.log"
+collect_file "$http_archive_root/source/argv.json" "$http_archive_root/diagnostics" "argv.json"
 redact_bundle "$http_archive_root/diagnostics"
 if support_verify_identity_redaction "$http_archive_root/diagnostics" &&
     (cd "$http_archive_root" && support_write_archive "./diagnostics.tar.gz" "diagnostics"); then
@@ -775,6 +852,8 @@ if support_verify_identity_redaction "$http_archive_root/diagnostics" &&
     archive_cookies=$(tar -xOzf "$http_archive_root/diagnostics.tar.gz" "diagnostics/cookies.json")
     archive_cookie_log=$(tar -xOzf "$http_archive_root/diagnostics.tar.gz" "diagnostics/logs/install-cookies.log")
     archive_encoded=$(tar -xOzf "$http_archive_root/diagnostics.tar.gz" "diagnostics/encoded.json")
+    archive_cli=$(tar -xOzf "$http_archive_root/diagnostics.tar.gz" "diagnostics/logs/install-cli.log")
+    archive_argv=$(tar -xOzf "$http_archive_root/diagnostics.tar.gz" "diagnostics/argv.json")
     assert_not_contains "Archive: JSON HTTP credentials absent" "$archive_json" "fixtureHeader"
     assert_not_contains "Archive: JSON opaque tokens absent" "$archive_json" "fixtureToken"
     assert_not_contains "Archive: log HTTP credentials absent" "$archive_log" "fixtureHeader"
@@ -790,11 +869,17 @@ if support_verify_identity_redaction "$http_archive_root/diagnostics" &&
         fail "Archive: encoded provider tokens absent after JSON decoding"
     fi
     assert_contains "Archive: encoded public identifiers preserved" "$archive_encoded" '"eventId":9007199254740993'
+    assert_not_contains "Archive: command-line credential values absent" "$archive_cli" "fixtureCliSecret"
+    assert_not_contains "Archive: argv credential values absent" "$archive_argv" "fixtureCliSecret"
+    assert_contains "Archive: public command arguments preserved" "$archive_cli" "--database public"
+    assert_contains "Archive: public argv integers preserved" "$archive_argv" '"--count",9007199254740993'
     assert_equals "Archive collection preserves original JSON" "$(cat "$http_archive_root/source/state.json")" "$http_header_json"
     assert_equals "Archive collection preserves original log" "$(cat "$http_archive_root/source/install-http.log")" "$http_header_text"
     assert_equals "Archive collection preserves original cookie JSON" "$(cat "$http_archive_root/source/cookies.json")" "$cookie_header_json"
     assert_equals "Archive collection preserves original cookie log" "$(cat "$http_archive_root/source/install-cookies.log")" "$cookie_header_text"
     assert_equals "Archive collection preserves original encoded JSON" "$(cat "$http_archive_root/source/encoded.json")" "$encoded_provider_json"
+    assert_equals "Archive collection preserves original command log" "$(cat "$http_archive_root/source/install-cli.log")" "$cli_credentials"
+    assert_equals "Archive collection preserves original argv JSON" "$(cat "$http_archive_root/source/argv.json")" "$argv_credentials"
 else
     fail "HTTP credential fixture creates a verified support archive"
 fi

@@ -3412,6 +3412,14 @@ support_redact_quoted_values() {
         "password|passwd|api[_-]?key|api[_-]?secret|secret[_-]?key|access[_-]?key|access[_-]?token|refresh[_-]?token|auth[_-]?token|client[_-]?secret|private[_-]?key|secret|token";
       def names:
         aliases + "|[A-Za-z][A-Za-z0-9]*[_-]+[A-Za-z0-9_-]*(?i:" + suffixes + ")|[A-Za-z][A-Za-z0-9]*(Password|Passwd|ApiKey|APIKey|ApiSecret|SecretKey|AccessKey|AccessToken|RefreshToken|AuthToken|ClientSecret|PrivateKey|Secret|Token)";
+      # Command diagnostics contain opaque credentials without a recognizable
+      # provider prefix. Match whole long-option names, so --token-count and
+      # --password-file retain their useful public arguments.
+      def option_name:
+        "(?i:(?:[a-z0-9]+[._-])*(?:password|passwd|secret|token|MYSQL_PWD"
+        + "|(?:api|secret|access|private)[_-]?key|api[_-]?secret"
+        + "|(?:access|refresh|id|auth)[_-]?token|client[_-]?secret))"
+        + "|[A-Za-z][A-Za-z0-9]*(?:Password|Passwd|Secret|Token|ApiKey|APIKey|ApiSecret|SecretKey|AccessKey|PrivateKey)";
       def snippet_key: test("^(body_md|body_text|thread_snippet|message_snippet|mail_snippet|message_preview)$");
       # Keep the established categories when masking a complete quoted value.
       # Later line filters cannot safely reclassify a placeholder containing <>.
@@ -3434,6 +3442,47 @@ support_redact_quoted_values() {
           else "<REDACTED:" + $key + ">" end
         elif ($key | test("^" + aliases + "$")) then "<REDACTED:" + $key + ">"
         else "<REDACTED:generic_secret>" end;
+      # Preserve original JSON slices instead of serializing argv arrays: a
+      # neighbouring large integer, exponent or public option must not change.
+      # A missing value never consumes the next option. Empty explicit values
+      # remain empty, and ordinary arrays without credential flags are exact.
+      def redact_argument_arrays:
+        gsub("(?<array>" + scalar_list + ")";
+          .array as $array
+          | reduce ($array | match(scalar_token; "g")) as $item
+            ({parts:[], end:0, pending:null};
+              ($item.string | if startswith("\"") then fromjson else null end) as $value
+              | if .pending != null and ($value | type) == "string"
+                  and ($value | length) > 0 and ($value | startswith("-") | not) then
+                  .parts += [$array[.end:$item.offset], (secret_marker(.pending; $value) | tojson)]
+                  | .end = ($item.offset + $item.length) | .pending = null
+                else
+                  .pending = (if ($value | type) == "string" then
+                    ((try ($value | capture("^--(?<name>(?:" + option_name + "))$").name) catch null) // null)
+                    else null end)
+                end)
+          | (.parts + [$array[.end:]] | join("")));
+      # A shell word may concatenate quoted and unquoted fragments or escape
+      # spaces. Mask the complete word without interpreting or executing it.
+      # Do not treat a newline after an empty --token= as the next value.
+      def redact_wrapped_option($quote):
+        gsub("(?<prefix>(?<![A-Za-z0-9_.-])" + $quote
+            + "--(?<name>(?:" + option_name + "))=)"
+            + "(?<value>(?:\\\\.|[^" + $quote + "\\\\])*)(?<tail>" + $quote + "|$)";
+          if .value == "" then .prefix + .tail
+          else .prefix + secret_marker(.name; .value) + .tail end);
+      def redact_options:
+        redact_wrapped_option("\u0027") | redact_wrapped_option("\"")
+        | ("(?<prefix>(?<![A-Za-z0-9_.\"\u0027-])(?<quote>[\"\u0027]?)--(?<name>(?:" + option_name + "))\\k<quote>"
+          + "(?:=|[ \\t]+(?![ \\t-])))") as $prefix
+        | ("(?:\"(?:\\\\.|[^\"\\\\])*(?:\"|$)"
+          + "|\u0027(?:\\\\.|[^\u0027\\\\])*(?:\u0027|$)"
+          + "|\\\\(?:\\r?\\n|.)|[^\\s\"\u0027\\\\;|&])+") as $word
+        | gsub($prefix + "(?<value>" + $word + ")";
+            if .value == "\"\"" or .value == "\u0027\u0027" then .prefix + .value
+            elif (.value | startswith("\"")) then .prefix + "\"" + secret_marker(.name; .value) + "\""
+            elif (.value | startswith("\u0027")) then .prefix + "\u0027" + secret_marker(.name; .value) + "\u0027"
+            else .prefix + secret_marker(.name; .value) end);
       def redact_fields:
         gsub("(?<key>" + string_token + ")(?<separator>\\s*:\\s*)(?<value>" + string_token + "|" + scalar_list + ")";
           . as $match | (.key | fromjson) as $key
@@ -3502,6 +3551,7 @@ support_redact_quoted_values() {
         | gsub("eyJ[a-zA-Z0-9_-]{10,}\\.[a-zA-Z0-9_-]{10,}\\.[a-zA-Z0-9_-]{10,}"; "<REDACTED:jwt>");
       def redact_inline:
         redact_headers
+        | redact_options
         | ("(?<prefix>\\b(?<name>(?:" + names + "))\\b\\s*[=:]\\s*)") as $prefix
         | gsub($prefix + "\"(?<value>(?:\\\\.|[^\"\\\\])+)(?<tail>\"|$)";
             .prefix + "\"" + secret_marker(.name; .value) + .tail)
@@ -3512,6 +3562,7 @@ support_redact_quoted_values() {
       def scrub:
         . as $input | (try ($input | fromjson | true) catch false) as $is_json
         | redact_fields
+        | redact_argument_arrays
         | gsub("(?<literal>" + string_token + ")";
             .literal as $raw | (try ($raw | fromjson) catch null) as $value
             | if $value == null then $raw
