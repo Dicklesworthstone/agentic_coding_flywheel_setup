@@ -783,6 +783,24 @@ async function command(
     child.stdin!.end(input);
   });
 }
+
+/** Match the generated verifier: a later success cannot hide a required failure. */
+function runPrerequisiteCheck(
+  check: string,
+  home: string,
+  signal: AbortSignal,
+  lease: ExecutionLease,
+): Promise<number> {
+  return command(
+    "/bin/bash",
+    ["--noprofile", "--norc", "-p", "-eu", "-o", "pipefail", "-c", check],
+    home,
+    30,
+    signal,
+    lease,
+  );
+}
+
 async function verify(
   action: PluginInstallAction,
   home: string,
@@ -890,7 +908,7 @@ export async function checkPluginInstallPlan(
     for (const prerequisite of plan.prerequisites) {
       let passed = true;
       for (const check of prerequisite.verify) {
-        const code = await command("/bin/bash", ["-p", "-c", check], home, 30, signal, lock);
+        const code = await runPrerequisiteCheck(check, home, signal, lock);
         signal.throwIfAborted();
         if (code !== 0) {
           passed = false;
@@ -956,7 +974,7 @@ export async function executePluginInstallPlan(
     signal.throwIfAborted();
     for (const prerequisite of plan.prerequisites) {
       for (const check of prerequisite.verify) {
-        if ((await command("/bin/bash", ["-p", "-c", check], home, 30, signal, lock)) !== 0) {
+        if ((await runPrerequisiteCheck(check, home, signal, lock)) !== 0) {
           refuse(
             "plugin_prerequisite_missing",
             `First-party prerequisite failed verification: ${prerequisite.id}`,

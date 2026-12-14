@@ -150,6 +150,30 @@ test("first-party prerequisite drift is reported without repairing anything", in
   verifyUnchanged();
 });
 
+for (const [name, check] of [
+  ["failed required command", 'test -f "$HOME/prerequisite"\ntrue'],
+  ["failed pipeline stage", 'test -f "$HOME/prerequisite" | true\ntrue'],
+  ["unbound variable", 'if test -f "$HOME/prerequisite"; then ACFS_PREREQUISITE_VALUE=ready; fi\n: "$ACFS_PREREQUISITE_VALUE"\ntrue'],
+] as const) {
+  test(`strict prerequisite health verification reports ${name} without repairing it`, integration, async () => {
+    const item = fixture(check);
+    writeFileSync(join(item.home, "prerequisite"), "ready");
+    await executePluginInstallPlan(item.plan, item);
+    const verifyUnchanged = unchanged(item);
+    assert.equal((await checkPluginInstallPlan(item.plan, item)).status, "healthy");
+    verifyUnchanged();
+
+    renameSync(join(item.home, "prerequisite"), join(item.home, "prerequisite.saved"));
+    const health = await checkPluginInstallPlan(item.plan, item);
+    assert.equal(health.status, "unhealthy");
+    assert.equal(health.receiptStatus, "complete");
+    assert.equal(health.healthChecked, true);
+    assert.deepEqual(health.prerequisites, [{ id: "base.system", passed: false }]);
+    assert.equal(health.actions.every((action) => action.passed), true);
+    verifyUnchanged();
+  });
+}
+
 test("binary existence cannot promote an incomplete or failed receipt", integration, async () => {
   const item = fixture();
   await executePluginInstallPlan(item.plan, item);

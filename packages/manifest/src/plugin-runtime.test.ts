@@ -164,6 +164,40 @@ test("missing prerequisites prevent installer downloads and execution", integrat
   assert.equal(existsSync(join(item.home, "install-order")), false);
 });
 
+for (const [name, check] of [
+  ["failed required command", "false\ntrue"],
+  ["failed pipeline stage", "false | true\ntrue"],
+  ["unbound variable", 'unset ACFS_PREREQUISITE_VALUE\n: "$ACFS_PREREQUISITE_VALUE"\ntrue'],
+] as const) {
+  test(`strict prerequisite verification refuses ${name} before downloads`, integration, async () => {
+    const item = fixture([installer(0)]);
+    item.input.firstPartyModules[0]!.verify = [check];
+    const plan = buildPluginInstallPlan(item.input);
+    await assert.rejects(
+      executePluginInstallPlan(plan, item),
+      rejected("plugin_prerequisite_missing"),
+    );
+    assert.equal(item.count(), 0);
+    assert.equal(existsSync(join(item.home, "install-order")), false);
+    assert.equal(existsSync(receiptPath(item.home, plan)), false);
+  });
+}
+
+for (const [name, check] of [
+  ["successful commands", "true\ntrue"],
+  ["successful pipeline stages", "true | true\ntrue"],
+  ["bound variables and explicitly tolerated failure", 'ACFS_PREREQUISITE_VALUE=ready\n: "$ACFS_PREREQUISITE_VALUE"\nfalse || true'],
+] as const) {
+  test(`strict prerequisite verification permits ${name}`, integration, async () => {
+    const item = fixture([installer(0)]);
+    item.input.firstPartyModules[0]!.verify = [check];
+    const plan = buildPluginInstallPlan(item.input);
+    assert.equal((await executePluginInstallPlan(plan, item)).status, "complete");
+    assert.equal(item.count(), 1);
+    assert.equal(readFileSync(join(item.home, "install-order"), "utf8"), "0\n");
+  });
+}
+
 test(
   "failed installer persists its exact exit and later retries do not reinstall completed dependencies",
   integration,
