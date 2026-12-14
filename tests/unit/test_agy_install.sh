@@ -166,6 +166,71 @@ finally:
 PY
 }
 
+dcg_adapter_respects_installation_bin() {
+  python3 - <<'PY'
+import json
+import pathlib
+import subprocess
+import sys
+import tempfile
+
+sys.path.insert(0, "scripts/lib")
+import agy_locked
+
+with tempfile.TemporaryDirectory() as temp_dir:
+    root = pathlib.Path(temp_dir)
+    home = root / "home"
+    custom_bin = home / "custom tools"
+    default_bin = home / ".local/bin"
+    path_bin = root / "operator tools"
+    marker = root / "evaluator-calls"
+    adapter = root / "dcg-antigravity-hook.py"
+    adapter.write_text(agy_locked.DCG_HOOK_SOURCE, encoding="utf-8")
+
+    def evaluator(path, name, decision):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(
+            f"#!{sys.executable}\n"
+            "import json\n"
+            f"with open({str(marker)!r}, 'a') as stream: stream.write({name!r} + '\\n')\n"
+            f"print(json.dumps({{'decision': {decision!r}, 'reason': {name!r}}}))\n",
+            encoding="utf-8",
+        )
+        path.chmod(0o755)
+
+    # A dormant default installation must not replace the selected evaluator.
+    evaluator(default_bin / "dcg", "default", "allow")
+    evaluator(custom_bin / "dcg", "custom", "deny")
+    evaluator(path_bin / "operator-dcg", "operator", "ask")
+    payload = json.dumps({"toolCall": {"args": {"CommandLine": "git status"}}})
+    base_env = {"HOME": str(home), "PATH": f"{path_bin}:/usr/bin:/bin"}
+
+    def invoke(selectors, expected, called):
+        before = marker.read_text() if marker.exists() else ""
+        result = subprocess.run(
+            [sys.executable, str(adapter)], input=payload, text=True,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            env={**base_env, **selectors}, timeout=5, check=False,
+        )
+        assert result.returncode == 0, result.stderr
+        verdict = json.loads(result.stdout)
+        assert verdict["decision"] == expected, (selectors, verdict)
+        after = marker.read_text() if marker.exists() else ""
+        assert after == before + (called + "\n" if called else ""), (selectors, after)
+
+    invoke({"ACFS_BIN_DIR": str(custom_bin)}, "deny", "custom")
+    invoke({}, "allow", "default")
+    invoke({"ACFS_BIN_DIR": ""}, "allow", "default")
+    for override in [str(path_bin / "operator-dcg"), "operator-dcg"]:
+        invoke({"ACFS_BIN_DIR": str(custom_bin), "DCG_BIN": override}, "force_ask", "operator")
+    # Preserve explicit selections and the existing infrastructure fail-open
+    # policy: neither a missing root nor an empty override falls back elsewhere.
+    invoke({"ACFS_BIN_DIR": str(root / "missing")}, "allow", None)
+    invoke({"ACFS_BIN_DIR": str(custom_bin), "DCG_BIN": ""}, "allow", None)
+    invoke({"ACFS_BIN_DIR": str(custom_bin), "DCG_BIN": str(root / "missing-dcg")}, "allow", None)
+PY
+}
+
 dcg_hook_merge_is_global_and_idempotent() {
   python3 - <<'PY'
 import copy
@@ -1343,6 +1408,8 @@ check "agy locked launcher installs dcg hook support" \
   "grep -q 'dcg-antigravity-hook.py' scripts/lib/agy_locked.py"
 check "agy dcg adapter obeys documented decisions and stdin-only invocation" \
   "dcg_adapter_contract"
+check "agy dcg adapter honors custom installation roots and explicit evaluator overrides" \
+  "dcg_adapter_respects_installation_bin"
 check "agy dcg hook reconciliation is global and idempotent" \
   "dcg_hook_merge_is_global_and_idempotent"
 check "legacy agy launcher binds and hashes the selected trusted source before mutation" \

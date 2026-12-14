@@ -141,7 +141,11 @@ def main():
         emit("force_ask", "DCG could not inspect the proposed command")
         return 0
 
-    dcg_bin = os.environ.get("DCG_BIN", os.path.expanduser("~/.local/bin/dcg"))
+    # Keep the guard in the same installation as the agent launcher. A custom
+    # binary root must not silently invoke a dormant default DCG or fail open
+    # because the guard was installed somewhere other than ~/.local/bin.
+    default_bin = os.environ.get("ACFS_BIN_DIR") or os.path.expanduser("~/.local/bin")
+    dcg_bin = os.environ.get("DCG_BIN", os.path.join(default_bin, "dcg"))
     dcg_env = os.environ.copy()
     # DCG v0.9.2 understands stdin robot mode but predates the --dialect CLI
     # flag. Newer releases accept the equivalent environment setting, while

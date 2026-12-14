@@ -1198,6 +1198,47 @@ describe("agent readiness audit", () => {
     expect(readFileSync(hooks, "utf8")).toBe(original);
   }, 30000);
 
+  test("selected DCG readiness follows the Antigravity adapter's custom binary root and explicit overrides", () => {
+    const fixture = createCliFixture();
+    const bin = join(fixture.home, "custom tools");
+    const locked = join(bin, "agy-locked");
+    const hooks = join(fixture.home, ".gemini/config/hooks.json");
+    const adapter = join(fixture.home, ".gemini/config/hooks/dcg-antigravity-hook.py");
+    const settings = join(fixture.home, ".gemini/antigravity-cli/settings.json");
+    const marker = join(fixture.root, "dcg-executed");
+    const env = { HOME: fixture.home, ACFS_BIN_DIR: bin, PATH: `${fixture.bin}:/usr/bin:/bin` };
+    mkdirSync(bin, { recursive: true });
+    copyFileSync(resolve(dirname(AUDIT_SCRIPT), "../../../scripts/lib/agy_locked.py"), locked);
+    chmodSync(locked, 0o755);
+    symlinkSync(locked, join(bin, "agy"));
+    const executable = `#!/bin/sh\necho ran > "${marker}"\n`;
+    writeRealFile(join(bin, "dcg"), executable, true);
+    writeRealFile(join(fixture.home, ".acfs/state.json"), JSON.stringify({ mode: "safe", module_selection: {
+      schema_version: 1, selected_modules: ["agents.antigravity", "stack.dcg"],
+    } }));
+    expect(spawnSync(locked, ["--acfs-prime-settings"], { env: { ...env, MODE: "safe" } }).status).toBe(0);
+    const preserved = [hooks, adapter, settings].map((path) => [path, readFileSync(path, "utf8")] as const);
+    const audit = (extra = {}) => runAuditCli(fixture, ["--json", "--no-version"], { ...env, ...extra });
+    const ready = audit();
+    expect(ready.status).toBe(0);
+    expect(parseCliJsonReport(ready.stdout).tools[0]?.config?.status).toBe("pass");
+
+    // An executable in the old default root cannot attest to the evaluator
+    // that the hook will actually call from the saved custom installation.
+    writeRealFile(join(fixture.home, ".local/bin/dcg"), executable, true);
+    renameSync(join(bin, "dcg"), join(bin, "dcg.retained"));
+    const missing = audit();
+    expect(missing.status).toBe(1);
+    expect(parseCliJsonReport(missing.stdout).tools[0]?.config?.detail).toContain("DCG executable");
+    expect(audit({ DCG_BIN: "" }).status).toBe(1);
+    expect(audit({ DCG_BIN: join(bin, "absent") }).status).toBe(1);
+    symlinkSync(join(bin, "dcg.retained"), join(fixture.bin, "operator-dcg"));
+    expect(audit({ DCG_BIN: "operator-dcg" }).status).toBe(0);
+    expect(audit({ DCG_BIN: join(fixture.bin, "operator-dcg") }).status).toBe(0);
+    expect(existsSync(marker)).toBe(false);
+    for (const [path, content] of preserved) expect(readFileSync(path, "utf8")).toBe(content);
+  }, 30000);
+
   test("checkpointed Antigravity verifies the command and aliases use the inspected launcher before probing", () => {
     const fixture = createCliFixture();
     const bin = join(fixture.home, ".local/bin");

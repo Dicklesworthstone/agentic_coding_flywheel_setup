@@ -1346,9 +1346,11 @@ function inspectAntigravityDcg(
     return fail("Antigravity DCG hook adapter is missing, changed or not executable; run agy-locked --acfs-prime-settings");
   }
 
-  // Match the adapter's subprocess lookup, including explicit DCG_BIN and
-  // PATH-relative names. Do not substitute another installed copy.
-  const binary = context.env.DCG_BIN ?? join(context.home, ".local", "bin", "dcg");
+  // Match the adapter's subprocess lookup: an explicit DCG_BIN wins over the
+  // installation's ACFS_BIN_DIR, with the legacy root used only when unset.
+  // Preserve PATH-relative overrides and never substitute another copy.
+  const binary = context.env.DCG_BIN
+    ?? join(context.env.ACFS_BIN_DIR || join(context.home, ".local", "bin"), "dcg");
   const candidates = binary.includes("/") ? [resolve(binary)]
     : (context.env.PATH ?? "/bin:/usr/bin").split(":").map((dir) => resolve(dir, binary));
   if (!binary || !candidates.some(executable)) {
