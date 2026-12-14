@@ -13438,9 +13438,11 @@ EOF_FSFS_LITE
     [[ ! -e "$HOME/unexpected-fsfs-installer" ]]
 }
 
-@test "stack Agent Mail wait uses system curl helper" {
+@test "stack Agent Mail wait uses absolute system curl and the shared bounded probe" {
     local stack_lib="$PROJECT_ROOT/scripts/lib/stack.sh"
     local curl_marker="${BATS_TEST_TMPDIR}/stack-agent-mail-curl-poison.marker"
+    local system_curl="${BATS_TEST_TMPDIR}/stack-agent-mail-system-curl"
+    export ACFS_TEST_SYSTEM_CURL_MARKER="${BATS_TEST_TMPDIR}/stack-agent-mail-system-curl.marker"
 
     # shellcheck disable=SC1090
     source "$stack_lib"
@@ -13449,24 +13451,30 @@ EOF_FSFS_LITE
         : > "$curl_marker"
         return 42
     }
-    _stack_system_curl() {
-        case "$*" in
-            *"/health/liveness"*|*"/healthz"*)
-                return 0
-                ;;
-            *"/health"*)
-                printf '%s\n' '{"status":"ready"}'
-                ;;
-            *)
-                return 1
-                ;;
-        esac
+    cat > "$system_curl" <<'CURL_EOF'
+#!/usr/bin/env bash
+printf '%s\n' "${@: -1}" >> "$ACFS_TEST_SYSTEM_CURL_MARKER"
+case "${@: -1}" in
+    */health/liveness|*/healthz) exit 0 ;;
+    */health/readiness|*/health) printf '%s\n' '{"status":"ready"}' ;;
+    *) exit 1 ;;
+esac
+CURL_EOF
+    chmod +x "$system_curl"
+    _stack_system_binary_path() {
+        [[ "$1" == curl ]] || return 1
+        printf '%s\n' "$system_curl"
     }
 
     run _stack_wait_for_agent_mail_health
 
     assert_success
     [[ ! -e "$curl_marker" ]]
+    run cat "$ACFS_TEST_SYSTEM_CURL_MARKER"
+    assert_output --partial "/health/liveness"
+    assert_output --partial "/health/readiness"
+    # Loading the service helper must not pollute the updater's shell.
+    ! declare -F acfs_agent_mail_health_probe >/dev/null
 }
 
 @test "stack Agent Mail target shell snippets use a local curl wrapper" {

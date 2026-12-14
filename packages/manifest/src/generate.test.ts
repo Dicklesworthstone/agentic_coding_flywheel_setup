@@ -2902,6 +2902,75 @@ printf 'installer input: %s\\n' "$line"
   });
 });
 
+describe("Agent Mail readiness helper generation", () => {
+  const command = [
+    "declare -F acfs_agent_mail_health_probe >/dev/null || exit 71",
+    "probe_rc=0",
+    "acfs_agent_mail_health_probe /usr/bin/curl http://127.0.0.1:9 0 1 false 3 10 || probe_rc=$?",
+    '[[ "$probe_rc" -eq 1 ]] || exit 72',
+    "printf 'deadline helper available\\n'",
+  ].join("\n");
+
+  function fixture(): Manifest {
+    const parsed = parseManifestFile(MANIFEST_PATH);
+    if (!parsed.success || !parsed.data) throw new Error("Cannot parse readiness fixture manifest");
+    return {
+      ...parsed.data,
+      modules: [{
+        ...parsed.data.modules[0]!, id: "stack.readiness_fixture", category: "stack", phase: 9,
+        run_as: "current", verify_run_as: "current", dependencies: [], generated: true,
+        installed_check: undefined, pre_install_check: undefined, verified_installer: undefined,
+        install: [command], verify: [command],
+      }],
+    };
+  }
+
+  test("fresh installer children can probe before the services library is deployed", () => {
+    const directory = mkdtempSync(resolve(tmpdir(), "acfs-readiness-generated-"));
+    const category = resolve(directory, "install_stack.sh");
+    writeFileSync(category, generateCategoryScript(fixture(), "stack"));
+    const result = spawnSync("/bin/bash", ["-euo", "pipefail", "-c", `
+source "$1"
+source "$2"
+acfs_require_contract() { :; }
+acfs_generated_ensure_selection() { :; }
+should_run_module() { return 0; }
+run_as_current_shell() {
+    if (( $# )); then /bin/bash --noprofile --norc -c "$1";
+    else /bin/bash --noprofile --norc; fi
+}
+acfs_generated_install_stack_readiness_fixture
+`, "_", category, resolve(PROJECT_ROOT, "scripts/lib/install_helpers.sh")], {
+      encoding: "utf8", timeout: 5000,
+      env: { PATH: "/usr/bin:/bin", HOME: directory },
+    });
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout.match(/^deadline helper available$/gm)).toHaveLength(2);
+  });
+
+  for (const surface of ["resume", "doctor"] as const) {
+    test(`${surface} checks carry their own executable readiness helper`, () => {
+      const generated = surface === "resume"
+        ? generateManifestIndex(fixture(), "a".repeat(64))
+        : generateDoctorChecks(fixture());
+      const extract = surface === "resume"
+        ? 'printf "%s" "${ACFS_MODULE_VERIFY_COMMAND[stack.readiness_fixture.0]}"'
+        : 'IFS=$\'\\t\' read -r id description command optional context <<< "${MANIFEST_CHECKS[0]}"; printf "%b" "$command"';
+      const generatedPath = resolve(mkdtempSync(resolve(tmpdir(), "acfs-readiness-check-")), "checks.sh");
+      writeFileSync(generatedPath, generated);
+      const source = spawnSync("/bin/bash", ["-euo", "pipefail", "-c", 'source "$1"\n' + extract, "_", generatedPath], {
+        encoding: "utf8", timeout: 5000,
+      });
+      expect(source.status, source.stderr).toBe(0);
+      const result = spawnSync("/bin/bash", ["--noprofile", "--norc", "-c", source.stdout], {
+        encoding: "utf8", timeout: 5000, env: { PATH: "/usr/bin:/bin", HOME: tmpdir() },
+      });
+      expect(result.status, result.stderr).toBe(0);
+      expect(result.stdout).toBe("deadline helper available\n");
+    });
+  }
+});
+
 describe("Utils: sortModulesByInstallOrder", () => {
   let manifest: Manifest;
 

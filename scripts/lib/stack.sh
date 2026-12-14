@@ -2058,24 +2058,22 @@ EOF
 }
 
 # Wait for the managed Agent Mail service to become healthy.
-_stack_wait_for_agent_mail_health() {
-    local waited=0
+_stack_wait_for_agent_mail_health() (
     # Agent Mail reloads its full message DB on restart; hosts with large
     # mailboxes (20k+ messages) can take >90s to report readiness after the
     # update restarts the service. Give it more headroom so the nightly
     # update does not spuriously report "service setup/readiness failed".
     local max_wait=240
-
-    until _stack_agent_mail_healthy && _stack_agent_mail_readiness; do
-        if [[ "$waited" -ge "$max_wait" ]]; then
-            return 1
-        fi
-        sleep 2
-        waited=$((waited + 2))
-    done
-
-    return 0
-}
+    local curl_bin=""
+    curl_bin="$(_stack_system_binary_path curl 2>/dev/null || true)"
+    [[ -n "$curl_bin" ]] || return 1
+    if ! declare -F acfs_agent_mail_health_probe >/dev/null 2>&1; then
+        # Keep the service manager's settings and readonly constants inside
+        # this child; update and Doctor use the same monotonic readiness wait.
+        source "$STACK_SCRIPT_DIR/acfs-services.sh" || return 1
+    fi
+    acfs_agent_mail_health_probe "$curl_bin" http://127.0.0.1:8765 "$max_wait" 0 true 10 10 || return 1
+)
 
 # Check if a stack tool is installed
 _stack_is_installed() {

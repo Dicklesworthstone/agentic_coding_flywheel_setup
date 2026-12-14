@@ -31,9 +31,10 @@
 #   - without systemd, only the recorded, unchanged native process can no-op;
 #     upgraded fallback images restart and unrelated listeners are preserved
 #
-# No real systemd, no real network, no real agent-mail.service is
-# touched: everything runs inside a mktemp sandbox with stubbed
+# No real systemd, external network, or real agent-mail.service is
+# touched: service reconciliation runs in a mktemp sandbox with stubbed
 # systemctl/ss/lsof and ACFS_AM_RUNTIME_DIR pointing into the sandbox.
+# Deadline regressions use a real loopback HTTP fixture with system curl.
 # ============================================================
 
 set -uo pipefail
@@ -1441,6 +1442,177 @@ WAVE4_READINESS_TEST
     fi
 else
     echo '[SKIP] Wave 4 readiness checks require Python 3'
+fi
+
+# ------------------------------------------------------------
+# Real HTTP readiness deadlines (no external network)
+# ------------------------------------------------------------
+echo ""
+echo "=== Test: Agent Mail monotonic readiness budget and HTTP fallbacks ==="
+if python3 - "$REPO_ROOT" "$BASH" <<'AGENT_MAIL_DEADLINE_TEST'
+import http.server
+import os
+import select
+import signal
+import subprocess
+import sys
+import threading
+import time
+
+repo_root, bash_bin = sys.argv[1:3]
+curl_bin = next((p for p in ("/usr/bin/curl", "/bin/curl", "/usr/local/bin/curl")
+                 if os.path.isfile(p) and os.access(p, os.X_OK)), None)
+assert curl_bin, "real system curl is required for readiness deadline regressions"
+probe_script = r"""
+set -euo pipefail
+source "$1/scripts/lib/acfs-services.sh"
+_CURL_BIN="$2"
+ACFS_AGENT_MAIL_HOST=127.0.0.1
+ACFS_AGENT_MAIL_PORT="$3"
+probe_action="$4"
+shift 4
+printf 'ACFS_READINESS_PROBE_READY\n'
+IFS= read -r probe_start
+[[ "$probe_start" == GO ]] || exit 2
+"$probe_action" "$@"
+"""
+
+def run_case(scenario, action, args, expected, upper=None, required=(), forbidden=()):
+    calls = []
+    live_cycles = 0
+    first_request_at = None
+    lock = threading.Lock()
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            nonlocal live_cycles, first_request_at
+            with lock:
+                if first_request_at is None:
+                    first_request_at = time.monotonic()
+                calls.append(self.path)
+                if self.path == "/health/liveness":
+                    live_cycles += 1
+                cycle = live_cycles
+            live = self.path in ("/health/liveness", "/healthz")
+            status, body, delay = 404, b'{"status":"missing"}', 0
+            if live:
+                status, body = 200, b'{"status":"alive"}'
+                if scenario == "slow_liveness":
+                    status, delay = 503, 5
+                elif scenario == "down" or (scenario == "delayed_startup" and cycle == 1):
+                    status = 503
+                elif scenario == "healthz_fallback" and self.path == "/health/liveness":
+                    status = 404
+            elif self.path in ("/health/readiness", "/health"):
+                status, body = 200, b'{"status":"ready"}'
+                if scenario == "slow503":
+                    status, delay = 503, 3
+                elif scenario == "alive_not_ready":
+                    status = 503
+                elif scenario == "starting_body":
+                    body = b'{"status":"starting"}'
+                elif scenario == "readiness_fallback" and self.path == "/health/readiness":
+                    status = 404
+            if delay:
+                time.sleep(delay)
+            try:
+                self.send_response(status)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(body)
+            except (BrokenPipeError, ConnectionResetError):
+                # Expected when the real curl client is cancelled at its deadline.
+                pass
+
+        def log_message(self, *_):
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    server.daemon_threads = True
+    server.block_on_close = False
+    thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
+    thread.start()
+    env = os.environ.copy()
+    env["NO_PROXY"] = env["no_proxy"] = "127.0.0.1,localhost,::1"
+    try:
+        process_started = time.monotonic()
+        child = subprocess.Popen(
+            [bash_bin, "--noprofile", "--norc", "-c", probe_script, "_",
+             repo_root, curl_bin, str(server.server_address[1]), action, *args],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            text=True, env=env, start_new_session=True,
+        )
+        try:
+            assert select.select([child.stdout], [], [], 8)[0], (scenario, "source setup timed out")
+            assert child.stdout.readline() == "ACFS_READINESS_PROBE_READY\n", (scenario, "source setup failed")
+            # The handshake excludes sourcing/configuration only. Python and
+            # every curl startup, retry and cancellation stay inside the gate.
+            started = time.monotonic()
+            stdout, stderr = child.communicate(input="GO\n", timeout=(upper or 17) + 3)
+            finished = time.monotonic()
+        except BaseException:
+            try:
+                os.killpg(child.pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+            try:
+                child.communicate(timeout=1)
+            except subprocess.TimeoutExpired:
+                os.killpg(child.pid, signal.SIGKILL)
+                child.communicate(timeout=1)
+            raise
+        elapsed = finished - started
+        caller_elapsed = finished - process_started
+        assert child.returncode == expected, (
+            scenario, child.returncode, expected, stdout, stderr
+        )
+        with lock:
+            observed = list(calls)
+            first_request = first_request_at
+        startup = first_request - started if first_request is not None else elapsed
+        request_elapsed = elapsed - startup
+        print(f"  [deadline] {scenario}: exit={child.returncode}, caller={caller_elapsed:.3f}s, "
+              f"function={elapsed:.3f}s, "
+              f"before_first_request={startup:.3f}s, after_first_request={request_elapsed:.3f}s", flush=True)
+        if upper is not None:
+            assert elapsed < upper, (
+                scenario, "elapsed budget exceeded", elapsed, upper,
+                "before first request", startup, "after first request", request_elapsed,
+            )
+        for path in required:
+            assert path in observed, (scenario, "endpoint not observed", path, observed)
+        for path in forbidden:
+            assert path not in observed, (scenario, "unexpected endpoint", path, observed)
+        if scenario == "delayed_startup":
+            assert observed.count("/health/liveness") >= 2, (scenario, observed)
+        if scenario == "invalid_budget":
+            assert not observed, ("invalid budget must not issue HTTP requests", observed)
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=1)
+
+run_case("slow503", "_wait_for_agent_mail", ["5"], 1, 7,
+         required=("/health/liveness", "/health/readiness", "/health"))
+run_case("slow_liveness", "_wait_for_agent_mail", ["2"], 1, 4,
+         required=("/health/liveness",), forbidden=("/health/readiness", "/health"))
+run_case("delayed_startup", "_wait_for_agent_mail", ["15"], 0, 17,
+         required=("/health/liveness", "/health/readiness"))
+run_case("readiness_fallback", "_wait_for_agent_mail", ["15"], 0, 17,
+         required=("/health/readiness", "/health"))
+run_case("healthz_fallback", "_wait_for_agent_mail", ["15"], 0, 17,
+         required=("/health/liveness", "/healthz", "/health/readiness"))
+run_case("alive_not_ready", "_agent_mail_is_healthy", ["1", "15"], 2, 17)
+run_case("down", "_agent_mail_is_healthy", ["1", "15"], 1, 17,
+         forbidden=("/health/readiness", "/health"))
+run_case("starting_body", "_agent_mail_is_healthy", ["1", "15"], 2, 17)
+run_case("invalid_budget", "_wait_for_agent_mail", ["NaN"], 1, 7)
+print("AGENT_MAIL_MONOTONIC_DEADLINE_TESTS_PASS")
+AGENT_MAIL_DEADLINE_TEST
+then
+    say_pass "Agent Mail real-HTTP deadlines, startup, fallback and failure classification"
+else
+    say_fail "Agent Mail real-HTTP deadlines, startup, fallback and failure classification"
 fi
 
 # ------------------------------------------------------------

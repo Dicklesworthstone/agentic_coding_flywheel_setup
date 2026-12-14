@@ -65,6 +65,8 @@ const VERSION_PATH = join(PROJECT_ROOT, "VERSION");
 const README_PATH = join(PROJECT_ROOT, "README.md");
 const GROK_HELPERS_PATH = join(PROJECT_ROOT, "scripts/lib/security.sh");
 let grokHelperSnapshot: Buffer | undefined;
+const AGENT_MAIL_HELPERS_PATH = join(PROJECT_ROOT, "scripts/lib/acfs-services.sh");
+let agentMailHelperSnapshot: Buffer | undefined;
 
 /** Trust inputs returned by loadReviewedPluginPackage, never loose plugin JSON. */
 export interface ReviewedPluginGenerationContext {
@@ -1280,6 +1282,19 @@ function grokHelperPreludeLines(): string[] {
   return source.slice(start + startMarker.length, end).split("\n");
 }
 
+function agentMailHelperPreludeLines(): string[] {
+  agentMailHelperSnapshot ??= readRegularFileNoFollow(AGENT_MAIL_HELPERS_PATH, "Agent Mail readiness helpers");
+  const source = agentMailHelperSnapshot.toString("utf-8");
+  const startMarker = "# BEGIN ACFS AGENT MAIL READINESS HELPERS\n";
+  const endMarker = "\n# END ACFS AGENT MAIL READINESS HELPERS";
+  const start = source.indexOf(startMarker);
+  const end = source.indexOf(endMarker, start);
+  if (start < 0 || end < 0) {
+    throw new Error("Agent Mail readiness helper markers not found in acfs-services.sh");
+  }
+  return source.slice(start + startMarker.length, end).split("\n");
+}
+
 function primaryBinHelperPreludeLines(): string[] {
   return [
     "acfs_child_log_error() {",
@@ -1443,6 +1458,14 @@ function commandLinesWithChildHelperPreludes(commandLines: string[]): string[] {
     preludeLines.push(
       "# Shared Grok command ownership checks from security.sh.",
       ...grokHelperPreludeLines(),
+      "",
+    );
+  }
+
+  if (commandLines.some((line) => line.includes("acfs_agent_mail_health_probe"))) {
+    preludeLines.push(
+      "# Shared Agent Mail readiness deadline from acfs-services.sh.",
+      ...agentMailHelperPreludeLines(),
       "",
     );
   }
@@ -2816,7 +2839,7 @@ export function generateDoctorChecks(manifest: Manifest, context?: ReviewedPlugi
       const description = escapeBash(module.description);
       const check = module.plugin
         ? reviewedPluginVerificationLines(module, cleanCmd.split("\n"), context).join("\n")
-        : cleanCmd.includes("acfs_grok_")
+        : cleanCmd.includes("acfs_grok_") || cleanCmd.includes("acfs_agent_mail_health_probe")
           ? commandLinesWithChildHelperPreludes(cleanCmd.split("\n")).join("\n")
           : cleanCmd;
       const encodedCmd = encodeDoctorCommand(check);
@@ -4131,10 +4154,12 @@ async function main(): Promise<void> {
   // Bind the helper bytes embedded in child shells to the same snapshot used
   // for the internal checksum ledger. A concurrent edit must fail generation.
   grokHelperSnapshot = readRegularFileNoFollow(GROK_HELPERS_PATH, "Grok command helpers");
+  agentMailHelperSnapshot = readRegularFileNoFollow(AGENT_MAIL_HELPERS_PATH, "Agent Mail readiness helpers");
   const boundStaticSnapshots = new Map<string, Buffer>([
     [MANIFEST_PATH, manifestBytes],
     [CHECKSUMS_PATH, checksumsBytes],
     [GROK_HELPERS_PATH, grokHelperSnapshot],
+    [AGENT_MAIL_HELPERS_PATH, agentMailHelperSnapshot],
   ]);
 
   // Build map of all files we would generate

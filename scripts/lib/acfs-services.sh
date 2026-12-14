@@ -358,36 +358,138 @@ _http_url_host() {
     fi
 }
 
+# BEGIN ACFS AGENT MAIL READINESS HELPERS
+# One monotonic budget covers liveness, both readiness endpoints and retries.
+# Normal interpreter startup and bounded cancellation cleanup add a small
+# amount of overhead; request time never resets the caller's readiness budget.
+acfs_agent_mail_health_probe() {
+    local curl_bin="${1:-}" base_url="${2:-}"
+    local max_wait="${3:-15}" max_attempts="${4:-0}"
+    local retry_liveness="${5:-true}" liveness_timeout="${6:-3}"
+    local readiness_timeout="${7:-10}" python_bin="" candidate=""
+
+    [[ -f "$curl_bin" && -x "$curl_bin" ]] || return 1
+    for candidate in /usr/bin/python3 /bin/python3 /usr/local/bin/python3 /opt/homebrew/bin/python3; do
+        if [[ -f "$candidate" && -x "$candidate" ]]; then
+            python_bin="$candidate"
+            break
+        fi
+    done
+    if [[ -z "$python_bin" ]]; then
+        printf 'Python 3 is required for bounded Agent Mail readiness checks.\n' >&2
+        return 1
+    fi
+    "$python_bin" -I - "$curl_bin" "$base_url" "$max_wait" "$max_attempts" \
+        "$retry_liveness" "$liveness_timeout" "$readiness_timeout" <<'PY'
+import math
+import os
+import re
+import signal
+import subprocess
+import sys
+import time
+
+curl, base, budget_arg, attempts_arg, retry_arg, live_arg, ready_arg = sys.argv[1:]
+try:
+    budget = float(budget_arg)
+    max_attempts = int(attempts_arg)
+    live_cap = float(live_arg)
+    ready_cap = float(ready_arg)
+    if not (math.isfinite(budget) and 0 <= budget <= 3600
+            and 0 <= max_attempts <= 1000
+            and math.isfinite(live_cap) and 0 < live_cap <= 10
+            and math.isfinite(ready_cap) and 0 < ready_cap <= 10
+            and retry_arg in ("true", "false")):
+        raise ValueError("invalid readiness budget")
+except ValueError:
+    print("Invalid Agent Mail readiness budget.", file=sys.stderr)
+    sys.exit(1)
+
+def interrupted(signum, _frame):
+    raise SystemExit(128 + signum)
+
+signal.signal(signal.SIGTERM, interrupted)
+signal.signal(signal.SIGHUP, interrupted)
+deadline = time.monotonic() + budget
+retry_liveness = retry_arg == "true"
+ready_pattern = re.compile(rb'"status"\s*:\s*"ready"\s*[,}]')
+
+def stop(child):
+    try:
+        os.killpg(child.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+    try:
+        child.communicate(timeout=1)
+    except subprocess.TimeoutExpired:
+        if child.stdout:
+            child.stdout.close()
+
+def request(path, cap):
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        return None
+    request_budget = min(cap, remaining)
+    try:
+        child = subprocess.Popen(
+            [curl, "-q", "-fsS", "--max-time", f"{request_budget:.6f}", "--", base + path],
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, start_new_session=True,
+        )
+    except OSError:
+        return None
+    try:
+        output, _ = child.communicate(
+            timeout=max(0, min(request_budget, deadline - time.monotonic())))
+    except subprocess.TimeoutExpired:
+        stop(child)
+        return None
+    except BaseException:
+        stop(child)
+        raise
+    if child.returncode or time.monotonic() >= deadline:
+        return None
+    return output
+
+attempt = 0
+status = 1
+alive = False
+while time.monotonic() < deadline and (max_attempts == 0 or attempt < max_attempts):
+    if retry_liveness or attempt == 0:
+        alive = False
+        for path in ("/health/liveness", "/healthz"):
+            if request(path, live_cap) is not None:
+                alive = True
+                break
+        if not alive and not retry_liveness:
+            sys.exit(1)
+    status = 2 if alive else 1
+    if alive:
+        for path in ("/health/readiness", "/health"):
+            body = request(path, ready_cap)
+            if body is not None and ready_pattern.search(body):
+                sys.exit(0)
+    attempt += 1
+    if max_attempts and attempt >= max_attempts:
+        break
+    remaining = deadline - time.monotonic()
+    if remaining > 0:
+        time.sleep(min(1, remaining))
+sys.exit(status)
+PY
+}
+# END ACFS AGENT MAIL READINESS HELPERS
+
 # Returns: 0 = alive and ready; 1 = down (liveness failed); 2 = alive but
 # readiness not confirmed. Liveness stays on a tight 3s timeout, while the
 # readiness probe gets 10s -- a busy Agent Mail (e.g. SQLite maintenance)
 # can legitimately take >3s to answer readiness without being down (#362).
 _agent_mail_is_healthy() {
     local max_attempts="${1:-4}"
-    local attempt=0
-    local url_host=""
-    local readiness_body=""
-    local readiness_path=""
-
-    [[ -n "$_CURL_BIN" ]] || return 1
-    url_host="$(_http_url_host "$ACFS_AGENT_MAIL_HOST")"
-    "$_CURL_BIN" -fsS --max-time 3 \
-        "http://${url_host}:${ACFS_AGENT_MAIL_PORT}/health/liveness" >/dev/null 2>&1 || return 1
-
-    while (( attempt < max_attempts )); do
-        attempt=$((attempt + 1))
-        for readiness_path in /health/readiness /health; do
-            readiness_body="$("$_CURL_BIN" -fsS --max-time 10 \
-                "http://${url_host}:${ACFS_AGENT_MAIL_PORT}${readiness_path}" 2>/dev/null)" || continue
-            if [[ "$readiness_body" =~ \"status\"[[:space:]]*:[[:space:]]*\"ready\"([[:space:]]*[,\}]) ]]; then
-                return 0
-            fi
-        done
-        if (( attempt < max_attempts )); then
-            sleep 1
-        fi
-    done
-    return 2
+    [[ "$max_attempts" =~ ^[1-9][0-9]{0,2}$ ]] || return 1
+    local max_wait="${2:-$((6 + max_attempts * 20 + max_attempts - 1))}"
+    acfs_agent_mail_health_probe "$_CURL_BIN" \
+        "http://$(_http_url_host "$ACFS_AGENT_MAIL_HOST"):$ACFS_AGENT_MAIL_PORT" \
+        "$max_wait" "$max_attempts" false 3 10
 }
 
 _native_agent_mail_unit_available() {
@@ -405,14 +507,10 @@ _native_agent_mail_is_active() {
 
 _wait_for_agent_mail() {
     local max_wait="${1:-15}"
-    local waited=0
-
-    while true; do
-        _agent_mail_is_healthy 1 && return 0
-        (( waited >= max_wait )) && return 1
-        sleep 1
-        waited=$((waited + 1))
-    done
+    local liveness_timeout="${2:-3}"
+    acfs_agent_mail_health_probe "$_CURL_BIN" \
+        "http://$(_http_url_host "$ACFS_AGENT_MAIL_HOST"):$ACFS_AGENT_MAIL_PORT" \
+        "$max_wait" 0 true "$liveness_timeout" 10 || return 1
 }
 
 # Static endpoint validation: host/port syntax and the Agent Mail / CM

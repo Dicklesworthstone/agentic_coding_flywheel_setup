@@ -11402,61 +11402,46 @@ UNIT_EOF
                             fi
                         fi
                     '; then
-                        local am_waited=0
                         local am_max_wait=240
                         local am_health_curl=""
                         am_health_curl="$(acfs_early_system_binary_path curl 2>/dev/null || true)"
                         if [[ -z "$am_health_curl" ]]; then
                             log_error "MCP Agent Mail installed but curl is unavailable for local health checks"
                         else
-                            am_readiness_ready() {
-                                local readiness_body=""
-                                local readiness_url=""
-
-                                for readiness_url in \
-                                    http://127.0.0.1:8765/health/readiness \
-                                    http://127.0.0.1:8765/health
-                                do
-                                    readiness_body="$("$am_health_curl" -fsS --max-time 10 "$readiness_url" 2>/dev/null)" || continue
-                                    if printf "%s\n" "$readiness_body" | grep -Eq "\"status\"[[:space:]]*:[[:space:]]*\"ready\"([[:space:]]*[,}])"; then
-                                        return 0
+                            if (
+                                if ! declare -F acfs_agent_mail_health_probe >/dev/null 2>&1; then
+                                    if [[ -z "${ACFS_LIB_DIR:-}" || ! -f "$ACFS_LIB_DIR/acfs-services.sh" ]]; then
+                                        log_error "Agent Mail readiness helper is unavailable; restore the complete ACFS runtime"
+                                        exit 1
                                     fi
-                                done
-
-                                return 1
-                            }
-                            until "$am_health_curl" -fsS --max-time 10 http://127.0.0.1:8765/health/liveness >/dev/null 2>&1 && \
-                                  am_readiness_ready; do
-                                if [[ "$am_waited" -ge "$am_max_wait" ]]; then
-                                    log_error "MCP Agent Mail service did not become ready on http://127.0.0.1:8765 after ${am_max_wait}s"
-                                    am_port_holder=""
-                                    if command -v ss >/dev/null 2>&1; then
-                                        am_port_holder="$(ss -H -ltnp 'sport = :8765' 2>/dev/null || true)"
-                                        if [[ -n "$am_port_holder" ]]; then
-                                            am_port_holder="$(printf '%s\n' "$am_port_holder" | awk 'NR <= 3')"
-                                        fi
-                                    elif command -v lsof >/dev/null 2>&1; then
-                                        am_port_holder="$(lsof -nP -iTCP:8765 -sTCP:LISTEN 2>/dev/null || true)"
-                                        if [[ -n "$am_port_holder" ]]; then
-                                            am_port_holder="$(printf '%s\n' "$am_port_holder" | awk 'NR > 1 && NR <= 4')"
-                                        fi
-                                    fi
-                                    if [[ -n "$am_port_holder" ]]; then
-                                        log_error "Something else is listening on 127.0.0.1:8765, so Agent Mail cannot bind:"
-                                        log_error "  $am_port_holder"
-                                        log_error "If this is 'cm serve' (CASS Memory), restart it with 'cm serve --port 8766' (or MCP_HTTP_PORT=8766)"
-                                    fi
-                                    break
+                                    # The bootstrap verifies this helper before the
+                                    # installed runtime is deployed in phase 10.
+                                    # shellcheck source=scripts/lib/acfs-services.sh
+                                    source "$ACFS_LIB_DIR/acfs-services.sh" || exit 1
                                 fi
-                                sleep 2
-                                am_waited=$((am_waited + 2))
-                            done
-                            if "$am_health_curl" -fsS --max-time 10 http://127.0.0.1:8765/health/liveness >/dev/null 2>&1 && \
-                               am_readiness_ready; then
+                                acfs_agent_mail_health_probe "$am_health_curl" http://127.0.0.1:8765 "$am_max_wait" 0 true 10 10
+                            ); then
                                 log_success "MCP Agent Mail service running on http://127.0.0.1:8765"
                                 am_service_ready=true
                             else
-                                log_error "MCP Agent Mail installed but service did not become ready"
+                                log_error "MCP Agent Mail service did not become ready on http://127.0.0.1:8765 within ${am_max_wait}s"
+                                am_port_holder=""
+                                if command -v ss >/dev/null 2>&1; then
+                                    am_port_holder="$(ss -H -ltnp 'sport = :8765' 2>/dev/null || true)"
+                                    if [[ -n "$am_port_holder" ]]; then
+                                        am_port_holder="$(printf '%s\n' "$am_port_holder" | awk 'NR <= 3')"
+                                    fi
+                                elif command -v lsof >/dev/null 2>&1; then
+                                    am_port_holder="$(lsof -nP -iTCP:8765 -sTCP:LISTEN 2>/dev/null || true)"
+                                    if [[ -n "$am_port_holder" ]]; then
+                                        am_port_holder="$(printf '%s\n' "$am_port_holder" | awk 'NR > 1 && NR <= 4')"
+                                    fi
+                                fi
+                                if [[ -n "$am_port_holder" ]]; then
+                                    log_error "Something else is listening on 127.0.0.1:8765, so Agent Mail cannot bind:"
+                                    log_error "  $am_port_holder"
+                                    log_error "If this is 'cm serve' (CASS Memory), restart it with 'cm serve --port 8766' (or MCP_HTTP_PORT=8766)"
+                                fi
                             fi
                         fi
                     else

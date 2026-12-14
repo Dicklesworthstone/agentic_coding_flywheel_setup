@@ -6,7 +6,7 @@
 # ============================================================
 # Data-only manifest index. Safe to source.
 
-ACFS_MANIFEST_SHA256="8e02268a9aadf8043a5abf743a02801ef09b5ec014b7f5c90b0ef1e698e687e9"
+ACFS_MANIFEST_SHA256="5a44ab11d6489c738de9ba0a5aa136af096b8c5a8b9ba2752af3f47b4ec10b98"
 
 ACFS_MODULES_IN_ORDER=(
   "base.system"
