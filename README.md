@@ -451,7 +451,18 @@ The verification report distinguishes these cases:
 - If multiple checksums fail simultaneously, investigate before updating
 - If a single checksum fails after a known release, update is likely safe
 
-To update after verifying a legitimate upstream change:
+On an installed system there is nothing to edit: ACFS re-checks every pin
+against the newest published `checksums.yaml` (ref `main`), so a local edit is
+replaced on the next run, and `~/.acfs` is not a Git checkout. When the error
+says the published pin is stale, hold the tool until a refreshed pin is
+published, and report it:
+
+```bash
+acfs hold <tool> --reason "stale installer pin" --expiry YYYY-MM-DD
+```
+
+The steps below are for maintainers, in a clone of this repository. To update
+after verifying a legitimate upstream change:
 ```bash
 # Write to a candidate file first: redirecting straight onto checksums.yaml
 # truncates it before the script runs, so a single fetch error would leave
