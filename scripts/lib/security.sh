@@ -1026,6 +1026,53 @@ acfs_aadc_release_args() {
         --checksum "$_acfs_aadc_sha")
 }
 
+# The installer and updater share these reviewed standalone TUI releases.
+# Keep the version, platform-specific URL and hash together: no mutable latest
+# endpoint or separately refreshed checksum can authorize a different artifact.
+# Usage: local -a release=(); acfs_lazytui_release lazygit release
+# The output array contains version, artifact URL, and SHA256, in that order.
+acfs_lazytui_release() {
+    [[ "${2:-}" =~ ^[a-zA-Z_][a-zA-Z0-9_]*$ && "$2" != _acfs_lazytui_* ]] || return 1
+    local -n _acfs_lazytui_result="$2"
+    _acfs_lazytui_result=()
+    local _acfs_lazytui_tool="${1:-}" _acfs_lazytui_version="" _acfs_lazytui_sha=""
+    local _acfs_lazytui_uname="" _acfs_lazytui_platform="" _acfs_lazytui_arch=""
+    _acfs_lazytui_uname="$(acfs_security_system_binary_path uname)" || return 1
+    _acfs_lazytui_platform="$("$_acfs_lazytui_uname" -s)" || return 1
+    _acfs_lazytui_arch="$("$_acfs_lazytui_uname" -m)" || return 1
+    case "$_acfs_lazytui_platform/$_acfs_lazytui_arch" in
+        Linux/x86_64) _acfs_lazytui_arch=x86_64 ;;
+        Linux/aarch64|Linux/arm64) _acfs_lazytui_arch=arm64 ;;
+        *)
+            printf 'No reviewed %s release for %s/%s.\n' \
+                "$_acfs_lazytui_tool" "$_acfs_lazytui_platform" "$_acfs_lazytui_arch" >&2
+            return 1
+            ;;
+    esac
+    case "$_acfs_lazytui_tool/$_acfs_lazytui_arch" in
+        lazygit/x86_64)
+            _acfs_lazytui_version=0.44.1
+            _acfs_lazytui_sha=84682f4ad5a449d0a3ffbc8332200fe8651aee9dd91dcd8d87197ba6c2450dbc
+            ;;
+        lazygit/arm64)
+            _acfs_lazytui_version=0.44.1
+            _acfs_lazytui_sha=26a435f47b691325c086dad2f84daa6556df5af8efc52b6ed624fa657605c976
+            ;;
+        lazydocker/x86_64)
+            _acfs_lazytui_version=0.23.3
+            _acfs_lazytui_sha=1f3c7037326973b85cb85447b2574595103185f8ed067b605dd43cc201bc8786
+            ;;
+        lazydocker/arm64)
+            _acfs_lazytui_version=0.23.3
+            _acfs_lazytui_sha=ae7bed0309289396d396b8502b2d78d153a4f8ce8add042f655332241e7eac31
+            ;;
+        *) printf 'Unknown standalone TUI: %s\n' "$_acfs_lazytui_tool" >&2; return 1 ;;
+    esac
+    _acfs_lazytui_result=("$_acfs_lazytui_version"
+        "https://github.com/jesseduffield/$_acfs_lazytui_tool/releases/download/v$_acfs_lazytui_version/${_acfs_lazytui_tool}_${_acfs_lazytui_version}_Linux_${_acfs_lazytui_arch}.tar.gz"
+        "$_acfs_lazytui_sha")
+}
+
 # ============================================================
 # Checksum Verification Policy
 # ============================================================

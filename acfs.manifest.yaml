@@ -518,21 +518,15 @@ modules:
         if apt-get -o DPkg::Lock::Timeout=120 install -y lazygit; then
           exit 0
         fi
-        # Fallback to binary install
-        LG_VER="0.44.1"
-        ARCH=$(uname -m)
-        case "$ARCH" in
-          x86_64) LG_ARCH="x86_64"; LG_SHA="84682f4ad5a449d0a3ffbc8332200fe8651aee9dd91dcd8d87197ba6c2450dbc" ;;
-          aarch64|arm64) LG_ARCH="arm64"; LG_SHA="26a435f47b691325c086dad2f84daa6556df5af8efc52b6ed624fa657605c976" ;;
-          *) echo "Unsupported arch for lazygit binary: $ARCH" >&2; exit 1 ;;
-        esac
-        
-        LG_URL="https://github.com/jesseduffield/lazygit/releases/download/v${LG_VER}/lazygit_${LG_VER}_Linux_${LG_ARCH}.tar.gz"
+        # Fallback to the same reviewed release used by acfs update.
+        source "${ACFS_LIB_DIR:?}/security.sh"
+        LG_RELEASE=()
+        acfs_lazytui_release lazygit LG_RELEASE || exit 1
         TMP_FILE="$(mktemp "${TMPDIR:-/tmp}/acfs_install.XXXXXX")"
         trap 'rm -f "$TMP_FILE"' EXIT
         
-        curl -q -fsSL "$LG_URL" -o "$TMP_FILE"
-        echo "$LG_SHA $TMP_FILE" | sha256sum -c - || { echo "Checksum failed"; rm "$TMP_FILE"; exit 1; }
+        acfs_curl -fsSL "${LG_RELEASE[1]}" -o "$TMP_FILE"
+        echo "${LG_RELEASE[2]} $TMP_FILE" | sha256sum -c - || { echo "Checksum failed"; rm "$TMP_FILE"; exit 1; }
         
         tar -xzf "$TMP_FILE" -C /usr/local/bin lazygit
         chmod +x /usr/local/bin/lazygit
@@ -557,20 +551,14 @@ modules:
       command: "command -v lazydocker"
     install:
       - |
-        LD_VER="0.23.3"
-        ARCH=$(uname -m)
-        case "$ARCH" in
-          x86_64) LD_ARCH="x86_64"; LD_SHA="1f3c7037326973b85cb85447b2574595103185f8ed067b605dd43cc201bc8786" ;;
-          aarch64|arm64) LD_ARCH="arm64"; LD_SHA="ae7bed0309289396d396b8502b2d78d153a4f8ce8add042f655332241e7eac31" ;;
-          *) echo "Unsupported arch for lazydocker binary: $ARCH" >&2; exit 1 ;;
-        esac
-        
-        LD_URL="https://github.com/jesseduffield/lazydocker/releases/download/v${LD_VER}/lazydocker_${LD_VER}_Linux_${LD_ARCH}.tar.gz"
+        source "${ACFS_LIB_DIR:?}/security.sh"
+        LD_RELEASE=()
+        acfs_lazytui_release lazydocker LD_RELEASE || exit 1
         TMP_FILE="$(mktemp "${TMPDIR:-/tmp}/acfs_install.XXXXXX")"
         trap 'rm -f "$TMP_FILE"' EXIT
         
-        curl -q -fsSL "$LD_URL" -o "$TMP_FILE"
-        echo "$LD_SHA $TMP_FILE" | sha256sum -c - || { echo "Checksum failed"; rm "$TMP_FILE"; exit 1; }
+        acfs_curl -fsSL "${LD_RELEASE[1]}" -o "$TMP_FILE"
+        echo "${LD_RELEASE[2]} $TMP_FILE" | sha256sum -c - || { echo "Checksum failed"; rm "$TMP_FILE"; exit 1; }
         
         tar -xzf "$TMP_FILE" -C /usr/local/bin lazydocker
         chmod +x /usr/local/bin/lazydocker

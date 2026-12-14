@@ -429,6 +429,8 @@ UPDATE_APT=true
 # Runtime-only maintenance can update Go's package without a system upgrade.
 # An explicit --no-apt still disables that targeted package operation.
 UPDATE_GO_PACKAGES=true
+# Shell-only maintenance may update an apt-owned TUI without a system upgrade.
+UPDATE_TUI_PACKAGES=true
 UPDATE_APT_INDEX_READY=false
 UPDATE_AGENTS=true
 UPDATE_CLOUD=true
@@ -13765,6 +13767,235 @@ update_zoxide() {
     fi
 }
 
+# Load only the local, reviewed release contract from the active runtime.
+# A subshell keeps security.sh's globals out of the updater and never refreshes
+# unrelated installer checksums or interprets the manifest as executable YAML.
+update_lazytui_release() (
+    local security_library="${_UPDATE_STATE_LIBRARY%/*}/security.sh"
+    local -a release=()
+    [[ -f "$security_library" ]] || return 1
+    # shellcheck source=security.sh
+    source "$security_library" || return 1
+    acfs_lazytui_release "$1" release || return 1
+    printf '%s\n' "${release[@]}"
+)
+
+update_lazytui_managed_path() {
+    case "${1:-}" in
+        lazygit|lazydocker) printf '/usr/local/bin/%s\n' "$1" ;;
+        *) return 1 ;;
+    esac
+}
+
+# Both upstream programs identify the version explicitly; LazyGit prints
+# "version=..." among build metadata, while LazyDocker prints "Version: ...".
+# Capture inside the bounded target shell so a leaked stdout cannot hang the
+# updater, and never execute a selected user-owned command as the invoking root.
+update_lazytui_version() {
+    local binary="$1" expected="${2:-}" bash_bin="" env_bin=""
+    local UPDATE_CMD_TIMEOUT="${UPDATE_SMOKE_TIMEOUT:-20}"
+    [[ -f "$binary" && -x "$binary" ]] || return 1
+    bash_bin="$(update_system_binary_path bash)" || return 1
+    env_bin="$(update_system_binary_path env)" || return 1
+    update_run_bounded_in_target_context "$env_bin" -u BASH_ENV -u ENV \
+        "$bash_bin" --noprofile --norc -c '
+            output=$("$1" --version) || exit $?
+            pattern="(^|[[:space:],])[Vv]ersion[:=][[:blank:]]*v?([0-9]{1,9}[.][0-9]{1,9}[.][0-9]{1,9})([[:space:],]|$)"
+            [[ "$output" =~ $pattern ]] || { printf "Invalid TUI version output: %s\n" "$output" >&2; exit 1; }
+            version="${BASH_REMATCH[2]}"
+            [[ -z "$2" || "$version" == "$2" ]] || {
+                printf "Expected TUI version %s, received %s\n" "$2" "$version" >&2; exit 1;
+            }
+            printf "%s\n" "$version"
+        ' acfs-lazytui "$binary" "$expected"
+}
+
+# Presence of an apt package is insufficient when a manual binary shadows it.
+# Require ownership of the resolved command, or an installed package when its
+# command is missing and --force will repair it. Preserve Debian package holds.
+update_lazytui_apt_package() {
+    local tool="$1" binary="$2" dpkg_bin="" readlink_bin="" resolved="" owners="" line="" package="" status=""
+    dpkg_bin="$(update_system_binary_path dpkg-query)" || return 1
+    if [[ -n "$binary" ]]; then
+        readlink_bin="$(update_system_binary_path readlink)" || return 1
+        resolved="$(_run_bounded "$readlink_bin" -f -- "$binary")" || return 1
+        owners="$(_run_bounded "$dpkg_bin" -S "$resolved" 2>/dev/null)" || return 1
+        while IFS= read -r line; do
+            [[ "$line" == *": $resolved" ]] || continue
+            package="${line%": $resolved"}"
+            [[ "$package" =~ ^[a-z0-9][a-z0-9+.-]*(:[a-z0-9]+)?$ ]] || continue
+            break
+        done <<< "$owners"
+        [[ "$package" =~ ^[a-z0-9][a-z0-9+.-]*(:[a-z0-9]+)?$ ]] || return 1
+    else
+        package="$tool"
+    fi
+    status="$(_run_bounded "$dpkg_bin" -W '-f=${Status}' "$package" 2>/dev/null)" || return 1
+    [[ "$status" == 'install ok installed' || "$status" == 'hold ok installed' ]] || return 1
+    printf '%s\n%s\n' "$package" "$status"
+}
+
+# shellcheck disable=SC2317,SC2329  # invoked indirectly via run_cmd()
+update_lazytui_package_install() {
+    local tool="$1" package="$2" apt_bin="" env_bin="" binary=""
+    local -a sudo_cmd=() install_options=(--only-upgrade)
+    [[ "${package%%:*}" == "$tool" && "$package" =~ ^(lazygit|lazydocker)(:[a-z0-9]+)?$ ]] || return 1
+    apt_bin="$(update_system_binary_path apt-get)" || return 1
+    env_bin="$(update_system_binary_path env)" || return 1
+    update_sudo_prefix sudo_cmd || return 1
+    [[ "$FORCE_MODE" != true ]] || install_options=(--reinstall)
+    update_disable_needrestart_apt_hook
+    if [[ "$UPDATE_APT_INDEX_READY" != true ]]; then
+        update_run_command_capture_with_retry "$tool package metadata" \
+            "${sudo_cmd[@]}" "$env_bin" DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a NEEDRESTART_SUSPEND=1 \
+            "$apt_bin" -o DPkg::Lock::Timeout=120 -o APT::Update::Error-Mode=any update || return $?
+        UPDATE_APT_INDEX_READY=true
+    fi
+    update_run_command_capture_with_retry "$tool package installation" \
+        "${sudo_cmd[@]}" "$env_bin" DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a NEEDRESTART_SUSPEND=1 \
+        "$apt_bin" -o DPkg::Lock::Timeout=120 install -y "${install_options[@]}" "$package" || return $?
+    binary="$(update_binary_path "$tool" 2>/dev/null)" || return 1
+    update_lazytui_version "$binary"
+}
+
+# Stage only the exact regular binary from a checksum-verified release. No
+# archive path is extracted onto the filesystem, and staged bytes are probed
+# under the target account before any privileged replacement occurs.
+# shellcheck disable=SC2317,SC2329  # invoked indirectly via run_cmd()
+update_lazytui_install_release() (
+    local tool="$1" destination="$2" version="$3" url="$4" expected_sha="$5"
+    local archive="" staged="" curl_bin="" python_bin="" chmod_bin="" actual_sha=""
+    local had_previous=false
+    local -a sudo_cmd=()
+    [[ "$tool" == lazygit || "$tool" == lazydocker ]] || return 1
+    [[ "$version" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ && "$expected_sha" =~ ^[a-f0-9]{64}$ ]] || return 1
+    [[ "$url" == "https://github.com/jesseduffield/$tool/releases/download/v$version/${tool}_${version}_Linux_"*.tar.gz ]] || return 1
+    [[ "$destination" == "$(update_lazytui_managed_path "$tool")" ]] || return 1
+    if [[ -L "$destination" || ( -e "$destination" && ! -f "$destination" ) \
+        || -L "$destination.prev" || ( -e "$destination.prev" && ! -f "$destination.prev" ) ]]; then
+        printf 'Refusing unsafe %s binary or backup path.\n' "$tool" >&2
+        return 1
+    fi
+    curl_bin="$(update_system_binary_path curl)" || return 1
+    python_bin="$(update_system_binary_path python3)" || return 1
+    chmod_bin="$(update_system_binary_path chmod)" || return 1
+    update_sudo_prefix sudo_cmd || return 1
+    trap '[[ -z "$archive" ]] || rm -f -- "$archive"; [[ -z "$staged" ]] || rm -f -- "$staged"' EXIT
+    archive="$(update_create_target_readable_temp_file "acfs-$tool-archive")" || return 1
+    staged="$(update_create_target_readable_temp_file "acfs-$tool-binary")" || return 1
+    _run_bounded "$curl_bin" -q --fail --silent --show-error --location \
+        --proto '=https' --proto-redir '=https' --connect-timeout 10 --max-time 175 \
+        --max-redirs 5 --max-filesize 67108864 \
+        -A 'agentic_coding_flywheel_setup-agent (+https://github.com/Dicklesworthstone/agentic_coding_flywheel_setup)' \
+        --output "$archive" "$url" || return $?
+    actual_sha="$(update_sha256_file "$archive")" || return 1
+    if [[ "$actual_sha" != "$expected_sha" ]]; then
+        printf '%s release checksum mismatch; installed binary was preserved.\n' "$tool" >&2
+        return 1
+    fi
+    _run_bounded "$python_bin" -I -c '
+import os, shutil, sys, tarfile
+archive, staged, tool = sys.argv[1:]
+with tarfile.open(archive, "r:gz") as release:
+    matches = [member for member in release if member.name == tool]
+    if len(matches) != 1 or not matches[0].isfile() or not 0 < matches[0].size <= 134217728:
+        raise SystemExit("Release must contain exactly one regular TUI binary")
+    with release.extractfile(matches[0]) as source:
+        fd = os.open(staged, os.O_WRONLY | os.O_TRUNC | os.O_NOFOLLOW)
+        with os.fdopen(fd, "wb") as target:
+            shutil.copyfileobj(source, target)
+' "$archive" "$staged" "$tool" || return 1
+    "$chmod_bin" 0755 "$staged" || return 1
+    update_lazytui_version "$staged" "$version" || return 1
+    if [[ -f "$destination" ]]; then
+        update_atomic_deploy_file "$destination" "$destination.prev" "" "$destination" "$tool previous binary" \
+            "${sudo_cmd[@]}" || return 1
+        had_previous=true
+    fi
+    update_atomic_deploy_file "$staged" "$destination" 0755 "" "$tool reviewed release" \
+        "${sudo_cmd[@]}" || return 1
+    if ! update_lazytui_version "$destination" "$version"; then
+        if [[ "$had_previous" == true ]]; then
+            update_atomic_deploy_file "$destination.prev" "$destination" "" "$destination.prev" "$tool rollback" \
+                "${sudo_cmd[@]}" || { printf '%s rollback failed.\n' "$tool" >&2; return 1; }
+            printf '%s published binary failed verification; previous binary restored.\n' "$tool" >&2
+        else
+            "${sudo_cmd[@]}" rm -f -- "$destination" || return 1
+            printf '%s published binary failed verification; failed fresh install removed.\n' "$tool" >&2
+        fi
+        return 1
+    fi
+)
+
+update_lazytui() {
+    local tool="$1" binary="" destination="" package_info="" contract="" current="" component=""
+    local -a package=() release=() current_parts=() release_parts=()
+    [[ "$tool" == lazygit || "$tool" == lazydocker ]] || return 1
+    [[ "$UPDATE_SHELL" == true ]] || return 0
+    update_load_module_selection || return 1
+    update_module_is_selected "tools.$tool" || return 0
+    update_skip_held_tool "$tool" "$tool" && return 0
+    binary="$(update_binary_path "$tool" 2>/dev/null || true)"
+    if [[ -z "$binary" && "$FORCE_MODE" != true ]]; then
+        log_item skip "$tool" "not installed (repair requires --force)"
+        return 0
+    fi
+    if [[ "$UPDATE_DISTRO_FAMILY" != arch ]]; then
+        package_info="$(update_lazytui_apt_package "$tool" "$binary" 2>/dev/null || true)"
+    fi
+    if [[ -n "$package_info" ]]; then
+        mapfile -t package <<< "$package_info"
+        if [[ "${package[1]}" == 'hold ok installed' ]]; then
+            log_item skip "$tool" "held by the system package manager"
+        elif [[ "${package[0]%%:*}" != "$tool" ]]; then
+            log_to_file "$tool: preserving command owned by ${package[0]}"
+            run_cmd "$tool verification (externally managed package)" update_lazytui_version "$binary"
+        elif [[ "$UPDATE_TUI_PACKAGES" == true ]]; then
+            run_cmd "$tool package maintenance" update_lazytui_package_install "$tool" "${package[0]}"
+        elif [[ -z "$binary" ]]; then
+            log_item skip "$tool" "missing; --no-apt prevents package repair"
+        else
+            run_cmd "$tool verification (--no-apt)" update_lazytui_version "$binary"
+        fi
+        return 0
+    fi
+    destination="$(update_lazytui_managed_path "$tool")" || return 1
+    if [[ -n "$binary" && "$binary" != "$destination" ]]; then
+        log_to_file "$tool: preserving externally managed command at $binary"
+        run_cmd "$tool verification (externally managed)" update_lazytui_version "$binary"
+        return 0
+    fi
+    if ! contract="$(update_lazytui_release "$tool")"; then
+        update_finish_cmd_fail "$tool" "no reviewed release contract for this platform"
+        return 0
+    fi
+    mapfile -t release <<< "$contract"
+    [[ ${#release[@]} -eq 3 ]] || { update_finish_cmd_fail "$tool" "invalid reviewed release contract"; return 0; }
+    if [[ -n "$binary" ]]; then
+        current="$(update_lazytui_version "$binary" 2>/dev/null || true)"
+        if [[ -n "$current" ]]; then
+            IFS=. read -r -a current_parts <<< "$current"
+            IFS=. read -r -a release_parts <<< "${release[0]}"
+            for component in 0 1 2; do
+                if (( 10#${current_parts[component]} > 10#${release_parts[component]} )); then
+                    log_item skip "$tool" "installed $current is newer than reviewed ${release[0]}; preserving it"
+                    return 0
+                fi
+                (( 10#${current_parts[component]} == 10#${release_parts[component]} )) || break
+            done
+            if [[ "$current" == "${release[0]}" && "$FORCE_MODE" != true ]]; then
+                log_item skip "$tool" "already at reviewed release $current"
+                return 0
+            fi
+        elif [[ "$FORCE_MODE" != true ]]; then
+            update_finish_cmd_fail "$tool" "installed binary failed verification; use --force to repair it"
+            return 0
+        fi
+    fi
+    run_cmd "$tool reviewed release ${release[0]}" update_lazytui_install_release \
+        "$tool" "$destination" "${release[@]}"
+}
+
 # Main shell update dispatcher
 update_shell() {
     if [[ "$UPDATE_SHELL" != "true" ]]; then
@@ -13782,6 +14013,8 @@ update_shell() {
     # Installer-based updates (Atuin, Zoxide)
     update_run_selected_module tools.atuin update_atuin
     update_run_selected_module tools.zoxide update_zoxide
+    update_run_selected_module tools.lazygit update_lazytui lazygit
+    update_run_selected_module tools.lazydocker update_lazytui lazydocker
 
     # Keep the runtime source selected during self-update. A fetched-runtime
     # fallback must not be undone by a later sync from the dirty checkout.
@@ -14118,14 +14351,15 @@ CATEGORY OPTIONS (select what to update):
   --apt-only         Only update system packages (apt)
   --agents-only      Only update coding agents (Claude, Codex, Antigravity, omp, Grok)
   --cloud-only       Only update cloud CLIs (Wrangler, Supabase, Vercel, gh, gcloud)
-  --shell-only       Only update shell tools (OMZ, P10K, plugins, Atuin, Zoxide)
+  --shell-only       Only update shell tools (OMZ, P10K, plugins, Atuin, Zoxide,
+                     LazyGit, LazyDocker)
   --runtime-only     Only update runtimes (Node/nvm, Bun, Rust, uv, Go)
   --stack-only       Only update Agent Flywheel stack tools
   --stack            Include Agent Flywheel stack tools (enabled by default)
 
 SKIP OPTIONS (exclude categories from update):
   --no-self-update   Skip ACFS self-update
-  --no-apt           Skip system package updates and targeted Go package changes
+  --no-apt           Skip system package updates and targeted Go/TUI package changes
   --no-agents        Skip coding agent updates
   --no-cloud         Skip cloud CLI updates
   --no-shell         Skip shell tool updates
@@ -14838,6 +15072,7 @@ main() {
             --no-apt)
                 UPDATE_APT=false
                 UPDATE_GO_PACKAGES=false
+                UPDATE_TUI_PACKAGES=false
                 shift
                 ;;
             --no-agents)

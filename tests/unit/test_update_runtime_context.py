@@ -5,6 +5,8 @@ accounting are real. Only passwd home metadata points at isolated fixture homes;
 no account, package, toolchain or network service is changed. A transport fixture
 can hide sudo to exercise the real runuser fallback. All artifacts are retained.
 """
+import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -14,6 +16,7 @@ import shlex
 import shutil
 import signal
 import subprocess
+import tarfile
 import tempfile
 import time
 import unittest
@@ -901,6 +904,320 @@ esac
         self.assertIn("COUNTS=0,0,1", output)
         self.assertIn("exit code: 17", (self.base / "update.log").read_text())
         self.assertEqual(list(self.caller.iterdir()), [])
+
+    def write_lazytui_fixture(self, tool="lazygit", *, installed="0.1.0", package="",
+                             member="regular", payload_version=None):
+        """Keep hashing, extraction, account transitions and deployment real.
+
+        Only network/package tools and the fixture-owned destination differ.
+        Fixture sudo executes these isolated operations without elevating.
+        """
+        self.lazy_tool = tool
+        self.lazy_version = "0.44.1" if tool == "lazygit" else "0.23.3"
+        self.lazy_state = self.home / "lazytui-fixture"
+        for relative in ("bin", "tools", "external"):
+            self.owned_dir(self.lazy_state / relative)
+        self.lazy_path = self.lazy_state / "bin" / tool
+        self.lazy_archive = self.lazy_state / "release.tar.gz"
+        for name, value in {"owner": package, "status": "install ok installed",
+                            "mode": "normal", "operations.tsv": ""}.items():
+            self.write_input(self.lazy_state / name, value)
+        prefix = "#!/bin/bash\nset -euo pipefail\nstate=" + shlex.quote(str(self.lazy_state)) + "\n"
+        payload = prefix + "events=" + shlex.quote(str(self.events_file)) + "\n" + r'''
+printf 'lazytui\t%s\t%s\t%s\t%s\t%s\n' "$EUID" "$HOME" "$PWD" "$0" "$*" >> "$events"
+[[ "$*" == --version ]] || exit 64
+case "$(<"$state/mode")" in
+    probe-failure) exit 17 ;;
+    probe-timeout) /bin/sleep 5 ;;
+    published-failure) [[ "$0" != "$state/bin/"* ]] || exit 18 ;;
+esac
+'''
+        version_format = "commit=abc, build date=2024-11-02, version={version}, os=linux" if tool == "lazygit" else "Version: {version}"
+
+        def program(version):
+            return payload + "printf '%s\\n' " + shlex.quote(version_format.format(version=version)) + "\n"
+
+        self.write_input(self.lazy_state / "package-payload", program(self.lazy_version))
+        if installed is not None:
+            self.write_input(self.lazy_path, program(installed))
+            self.lazy_path.chmod(0o755)
+        release_payload = program(payload_version or self.lazy_version).encode()
+        with tarfile.open(self.lazy_archive, "w:gz") as archive:
+            info = tarfile.TarInfo(tool)
+            info.mode = 0o755
+            if member == "symlink":
+                info.type = tarfile.SYMTYPE
+                info.linkname = str(self.lazy_path)
+                archive.addfile(info)
+            else:
+                if member == "missing":
+                    info.name = "../" + tool
+                info.size = len(release_payload)
+                archive.addfile(info, io.BytesIO(release_payload))
+                if member == "duplicate":
+                    archive.addfile(info, io.BytesIO(release_payload))
+        self.own(self.lazy_archive)
+        self.write_input(self.lazy_state / "sha", hashlib.sha256(self.lazy_archive.read_bytes()).hexdigest())
+        scripts = {
+            "curl": r'''
+printf 'curl\t%s\n' "$*" >> "$state/operations.tsv"
+[[ "${1:-}" == -q ]] || exit 97
+[[ "$(<"$state/mode")" != download-failure ]] || exit 22
+output=""
+while (( $# )); do
+    if [[ "$1" == --output ]]; then output="$2"; shift; fi
+    shift
+done
+[[ "$output" == /tmp/acfs-lazy* || "$output" == /var/tmp/acfs-lazy* ]] || exit 97
+cp "$state/release.tar.gz" "$output"
+''',
+            "dpkg-query": r'''
+printf 'dpkg-query\t%s\n' "$*" >> "$state/operations.tsv"
+owner="$(<"$state/owner")"
+[[ -n "$owner" ]] || exit 1
+case "$1" in
+    -S)
+        [[ "$2" == "$state/bin/"* ]] || exit 1
+        printf '%s: %s\n' "$owner" "$2"
+        ;;
+    -W)
+        [[ "$2" == '-f=${Status}' && ( "$3" == "$owner" || "$3" == "${owner%%:*}" ) ]] || exit 1
+        cat "$state/status"
+        ;;
+    *) exit 97 ;;
+esac
+''',
+            "apt-get": r'''
+printf 'apt-get\t%s\n' "$*" >> "$state/operations.tsv"
+[[ "${DEBIAN_FRONTEND-}" == noninteractive && "${NEEDRESTART_SUSPEND-}" == 1 ]] || exit 97
+[[ "$(<"$state/mode")" != package-failure ]] || exit 19
+if [[ " $* " == *" install "* && "$(<"$state/mode")" != no-payload ]]; then
+    owner="$(<"$state/owner")"
+    cp "$state/package-payload" "$state/bin/${owner%%:*}"
+    chmod 755 "$state/bin/${owner%%:*}"
+fi
+''',
+            "sudo": r'''
+[[ "${1:-}" == -n && "$*" == *"$state"* ]] || exit 97
+shift
+exec "$@"
+''',
+        }
+        for name, script in scripts.items():
+            path = self.lazy_state / "tools" / name
+            self.write_input(path, prefix + script)
+            path.chmod(0o755)
+
+    def lazytui_command(self, setup="", *, action=None):
+        return r'''
+source "${UPDATE_TEST_LIBRARY%/*}/holds.sh"
+ACFS_HOLDS_FILE="$TEST_HOME/.acfs/holds.yaml"
+ACFS_DISTRO_FAMILY=ubuntu
+UPDATE_SMOKE_TIMEOUT=0.5
+update_lazytui_managed_path() { printf '%s\n' "$TEST_HOME/lazytui-fixture/bin/$1"; }
+update_binary_path() {
+    local binary="$TEST_HOME/lazytui-fixture/bin/$1"
+    [[ ! -f "$TEST_HOME/lazytui-fixture/use-external" ]] || binary="$TEST_HOME/lazytui-fixture/external/$1"
+    [[ -x "$binary" ]] || return 1
+    printf '%s\n' "$binary"
+}
+update_lazytui_release() {
+    local version=0.44.1
+    [[ "$1" != lazydocker ]] || version=0.23.3
+    printf '%s\n' "$version" \
+        "https://github.com/jesseduffield/$1/releases/download/v$version/${1}_${version}_Linux_x86_64.tar.gz" \
+        "$(<"$TEST_HOME/lazytui-fixture/sha")"
+}
+update_system_binary_path() {
+    case "$1" in
+        curl|dpkg-query|apt-get|sudo)
+            printf '%s\n' "$TEST_HOME/lazytui-fixture/tools/$1"; return 0 ;;
+    esac
+    local candidate
+    for candidate in "/usr/bin/$1" "/bin/$1" "/usr/sbin/$1" "/sbin/$1"; do
+        [[ -x "$candidate" ]] || continue
+        printf '%s\n' "$candidate"; return 0
+    done
+    return 1
+}
+update_disable_needrestart_apt_hook() { :; }
+''' + setup + "\n" + (action or "update_lazytui " + self.lazy_tool) + "\n"
+
+    def lazytui_operations(self):
+        return (self.lazy_state / "operations.tsv").read_text().splitlines()
+
+    def test_lazytui_standalone_updates_verify_target_and_preserve_previous(self):
+        for tool in ("lazygit", "lazydocker"):
+            with self.subTest(tool=tool):
+                self.setUp()
+                self.write_lazytui_fixture(tool)
+                original = self.lazy_path.read_bytes()
+                output = self.run_update(command=self.lazytui_command())
+                self.assertIn("COUNTS=1,0,0", output)
+                self.assertIn(self.lazy_version, self.lazy_path.read_text())
+                self.assertEqual(self.lazy_path.with_suffix(".prev").read_bytes(), original)
+                self.assertEqual(self.lazy_path.stat().st_mode & 0o777, 0o755)
+                self.assertEqual(len([e for e in self.lazytui_operations() if e.startswith("curl\t")]), 1)
+                self.assertEqual(len(self.events()), 3)
+                self.assert_target_events(self.events())
+
+    def test_lazytui_cross_account_force_installs_without_running_as_root(self):
+        self.write_lazytui_fixture("lazydocker", installed=None)
+        output = self.run_update(cross=True, command=self.lazytui_command("FORCE_MODE=true"))
+        self.assertIn("COUNTS=1,0,0", output)
+        self.assert_target_events(self.events())
+        self.assertEqual(self.lazy_path.stat().st_uid, 0)
+        self.assertEqual(list(self.caller.iterdir()), [])
+
+    def test_lazytui_force_installs_missing_and_reinstalls_current_release(self):
+        self.write_lazytui_fixture("lazydocker", installed=None)
+        output = self.run_update(command=self.lazytui_command("FORCE_MODE=true"))
+        self.assertIn("COUNTS=1,0,0", output)
+        self.assertFalse(self.lazy_path.with_suffix(".prev").exists())
+        before = self.lazy_path.read_bytes()
+        output = self.run_update(command=self.lazytui_command("FORCE_MODE=true"))
+        self.assertIn("COUNTS=1,0,0", output)
+        self.assertEqual(self.lazy_path.with_suffix(".prev").read_bytes(), before)
+        self.assertEqual(len([e for e in self.lazytui_operations() if e.startswith("curl\t")]), 2)
+        self.assert_target_events(self.events())
+
+    def test_lazytui_shell_dispatch_narrows_to_the_saved_selection(self):
+        self.write_lazytui_fixture("lazydocker", installed=None)
+        self.owned_dir(self.home / ".acfs")
+        self.write_input(self.home / ".acfs/state.json", json.dumps({"target_home": str(self.home),
+            "target_user": self.account.pw_name,
+            "module_selection": {"schema_version": 1, "selected_modules": ["tools.lazydocker"]}}))
+        setup = r'''
+FORCE_MODE=true
+sync_acfs_profile_paths() { :; }
+sync_acfs_zprofile_paths() { :; }
+sync_acfs_zsh_loader() { :; }
+sync_acfs_zshrc() { :; }
+sync_acfs_deployed() { :; }
+cleanup_unmanaged_atuin_init() { :; }
+sync_acfs_global_wrapper() { :; }
+sync_acfs_global_command_links() { :; }
+'''
+        self.run_update(command=self.lazytui_command(setup, action="update_shell"))
+        self.assertTrue(self.lazy_path.is_file())
+        self.assertFalse((self.lazy_state / "bin/lazygit").exists())
+        self.assertEqual(len(self.events()), 2)
+
+    def test_lazytui_absence_scope_hold_and_dry_run_prevent_installation(self):
+        self.write_lazytui_fixture(installed=None)
+        output = self.run_update(command=self.lazytui_command())
+        self.assertIn("COUNTS=0,1,0", output)
+        output = self.run_update(dry_run=True, command=self.lazytui_command("FORCE_MODE=true"))
+        self.assertIn("COUNTS=0,1,0", output)
+        self.run_update(command=self.lazytui_command("UPDATE_SHELL=false FORCE_MODE=true"))
+        self.owned_dir(self.home / ".acfs")
+        self.write_input(self.home / ".acfs/holds.yaml", 'holds:\n  lazygit:\n'
+                         '    held_version: "current"\n    owner: "fixture"\n'
+                         '    reason: "preserve TUI"\n    expiry: ""\n')
+        before = self.lazytui_operations()
+        output = self.run_update(command=self.lazytui_command("FORCE_MODE=true"))
+        self.assertIn("COUNTS=0,1,0", output)
+        self.assertEqual(self.lazytui_operations(), before)
+        self.write_input(self.home / ".acfs/holds.yaml", "holds: {}\n")
+        checkpoint = self.home / ".acfs/state.json"
+        self.write_input(checkpoint, json.dumps({"target_home": str(self.home),
+            "target_user": self.account.pw_name,
+            "module_selection": {"schema_version": 1, "selected_modules": ["lang.bun"]}}))
+        saved = checkpoint.read_bytes()
+        self.run_update(command=self.lazytui_command("FORCE_MODE=true"))
+        self.assertEqual(checkpoint.read_bytes(), saved)
+        self.assertEqual(self.events(), [])
+        self.assertFalse(self.lazy_path.exists())
+        self.assertFalse(any(e.startswith(("curl\t", "apt-get\t")) for e in self.lazytui_operations()))
+
+    def test_lazytui_current_newer_and_external_copies_are_preserved(self):
+        for version, force in (("0.44.1", False), ("0.44.2", True), ("1.0.0", True)):
+            with self.subTest(version=version):
+                self.setUp()
+                self.write_lazytui_fixture(installed=version)
+                before = self.lazy_path.read_bytes()
+                output = self.run_update(command=self.lazytui_command(f"FORCE_MODE={str(force).lower()}"))
+                self.assertIn("COUNTS=0,1,0", output)
+                self.assertEqual(self.lazy_path.read_bytes(), before)
+                self.assertFalse(any(e.startswith("curl\t") for e in self.lazytui_operations()))
+        external = self.lazy_state / "external/lazygit"
+        self.write_input(external, self.lazy_path.read_text())
+        external.chmod(0o755)
+        self.write_input(self.lazy_state / "use-external", "")
+        output = self.run_update(command=self.lazytui_command("FORCE_MODE=true"))
+        self.assertIn("COUNTS=1,0,0", output)
+        self.assertFalse(self.lazy_path.with_suffix(".prev").exists())
+        self.assertFalse(any(e.startswith("curl\t") for e in self.lazytui_operations()))
+
+    def test_lazytui_rejects_bad_checksum_archive_and_version_before_replacement(self):
+        for failure in ("checksum", "download-failure", "symlink", "missing", "duplicate", "version", "probe-failure", "probe-timeout"):
+            with self.subTest(failure=failure):
+                self.setUp()
+                self.write_lazytui_fixture(member=failure if failure in ("symlink", "missing", "duplicate") else "regular",
+                                          payload_version="9.9.9" if failure == "version" else None)
+                before = self.lazy_path.read_bytes()
+                if failure == "checksum":
+                    self.write_input(self.lazy_state / "sha", "0" * 64)
+                elif failure.startswith("probe-") or failure == "download-failure":
+                    self.write_input(self.lazy_state / "mode", failure)
+                output = self.run_update(command=self.lazytui_command("FORCE_MODE=true"))
+                self.assertIn("COUNTS=0,0,1", output)
+                self.assertEqual(self.lazy_path.read_bytes(), before)
+                self.assertFalse(self.lazy_path.with_suffix(".prev").exists())
+                if failure in ("checksum", "download-failure", "symlink", "missing", "duplicate"):
+                    self.assertEqual(len(self.events()), 1, "unverified release must never execute")
+
+    def test_lazytui_failed_published_version_restores_previous_binary(self):
+        self.write_lazytui_fixture()
+        before = self.lazy_path.read_bytes()
+        self.write_input(self.lazy_state / "mode", "published-failure")
+        output = self.run_update(command=self.lazytui_command("FORCE_MODE=true"))
+        self.assertIn("COUNTS=0,0,1", output)
+        self.assertEqual(self.lazy_path.read_bytes(), before)
+        self.assertEqual(self.lazy_path.with_suffix(".prev").read_bytes(), before)
+        self.assertIn("previous binary restored", (self.base / "update.log").read_text())
+
+    def test_lazytui_apt_ownership_holds_no_apt_and_force_are_preserved(self):
+        self.write_lazytui_fixture(package="lazygit:amd64")
+        output = self.run_update(command=self.lazytui_command(action="update_lazytui lazygit\nupdate_lazytui lazygit"))
+        self.assertIn("COUNTS=2,0,0", output)
+        apt = [e for e in self.lazytui_operations() if e.startswith("apt-get\t")]
+        self.assertEqual(sum(e.endswith(" update") for e in apt), 1)
+        self.assertEqual(sum("--only-upgrade lazygit:amd64" in e for e in apt), 2)
+        self.assertFalse(any(e.startswith("curl\t") for e in self.lazytui_operations()))
+        self.assert_target_events(self.events())
+        before = self.lazytui_operations()
+        self.run_update(command=self.lazytui_command("FORCE_MODE=true UPDATE_TUI_PACKAGES=false"))
+        self.assertEqual([e for e in self.lazytui_operations()[len(before):] if e.startswith("apt-get\t")], [])
+        self.write_input(self.lazy_state / "status", "hold ok installed")
+        before_events = self.events()
+        output = self.run_update(command=self.lazytui_command("FORCE_MODE=true"))
+        self.assertIn("COUNTS=0,1,0", output)
+        self.assertEqual(self.events(), before_events)
+        self.write_input(self.lazy_state / "status", "install ok installed")
+        self.run_update(command=self.lazytui_command("FORCE_MODE=true"))
+        self.assertTrue(any("--reinstall lazygit:amd64" in e for e in self.lazytui_operations()))
+
+    def test_lazytui_missing_apt_package_repairs_without_standalone_fallback(self):
+        self.write_lazytui_fixture(installed=None, package="lazygit")
+        self.write_input(self.lazy_state / "mode", "package-failure")
+        output = self.run_update(command=self.lazytui_command("FORCE_MODE=true"))
+        self.assertIn("COUNTS=0,0,1", output)
+        self.assertFalse(self.lazy_path.exists())
+        self.assertFalse(any(e.startswith("curl\t") for e in self.lazytui_operations()))
+        self.write_input(self.lazy_state / "mode", "normal")
+        output = self.run_update(command=self.lazytui_command("FORCE_MODE=true"))
+        self.assertIn("COUNTS=1,0,0", output)
+        self.assertTrue(self.lazy_path.is_file())
+        self.assertTrue(any("--reinstall lazygit" in e for e in self.lazytui_operations()))
+
+    def test_lazytui_preserves_command_owned_by_an_unrelated_package(self):
+        self.write_lazytui_fixture(package="custom-git-tools:amd64")
+        before = self.lazy_path.read_bytes()
+        output = self.run_update(command=self.lazytui_command("FORCE_MODE=true"))
+        self.assertIn("COUNTS=1,0,0", output)
+        self.assertEqual(self.lazy_path.read_bytes(), before)
+        self.assertFalse(any(e.startswith(("curl\t", "apt-get\t")) for e in self.lazytui_operations()))
 
     def write_go_fixture(self, *, installed=True, package="golang-1.23-go:amd64"):
         """Replace package tools, retaining the real updater and account runner.

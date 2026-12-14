@@ -107,34 +107,60 @@ describe("Pinned TUI release installers", () => {
     expect(start).toBeGreaterThanOrEqual(0);
     expect(end).toBeGreaterThan(start);
     const original = scripts[source].slice(start, end + 3);
-    expect(original).toContain(release.arm);
-    expect(original).toContain(release.x86);
-    // Only the two trust anchors change for this offline archive fixture. The
-    // complete emitted function, URL selection, real sha256sum, tar and chmod
-    // still run. Published ARM64 archives were separately checked against the
-    // unchanged production pins; no upstream binary is executed by this test.
+    expect(original).toContain(`acfs_lazytui_release ${tool}`);
+    const security = readFileSync(resolve(PROJECT_ROOT, "scripts/lib/security.sh"), "utf8");
+    expect(security).toContain(release.arm);
+    expect(security).toContain(release.x86);
+    // Only the two trust anchors change for this offline archive fixture.
+    // The emitted install function and shared release selector stay intact;
+    // real sha256sum, tar and chmod still gate publication. The two trusted
+    // executable lookups point only at inert fixture uname/curl executables.
     const modulePath = resolve(root, "module.sh");
-    writeFileSync(modulePath, original.replaceAll(release.arm, fixtureHash).replaceAll(release.x86, fixtureHash));
+    writeFileSync(modulePath, original);
+    writeFileSync(resolve(root, "security.sh"),
+      security.replaceAll(release.arm, fixtureHash).replaceAll(release.x86, fixtureHash) + String.raw`
+acfs_security_system_binary_path() {
+  [[ "$1" == uname ]] || return 1
+  printf '%s\n' "$TEST_ROOT/uname-fixture"
+}
+acfs_security_curl_binary_path() { printf '%s\n' "$TEST_ROOT/curl-fixture"; }
+acfs_security_configure_curl
+`);
+    writeFileSync(resolve(root, "uname-fixture"), String.raw`#!/bin/bash
+case "$*" in -s) printf 'Linux\n';; -m) printf '%s\n' "$TEST_ARCH";; *) exit 97;; esac
+`);
+    writeFileSync(resolve(root, "curl-fixture"), String.raw`#!/bin/bash
+set -euo pipefail
+if [[ "$*" == '--help all' ]]; then printf '%s\n' '--proto'; exit 0; fi
+printf '%s\n' "$@" > "$TEST_ROOT/curl-called"
+[[ "$1" == -q && " $* " == *" --proto =https "* && " $* " == *" --proto-redir =https "* ]] || exit 22
+[[ "$TEST_SCENARIO" != download ]] || exit 22
+output="" url=""
+while (( $# )); do
+  case "$1" in
+    -o) output="$2"; shift ;;
+    https://*) url="$1" ;;
+  esac
+  shift
+done
+[[ "$url" == "$TEST_URL" && "$output" == "$TEST_ROOT/"* ]] || exit 22
+if [[ "$TEST_SCENARIO" == corrupt ]]; then
+  printf '%s\n' 'corrupted release bytes' > "$output"
+else
+  command cp "$TEST_ARCHIVE" "$output"
+fi
+`);
+    chmodSync(resolve(root, "uname-fixture"), 0o755);
+    chmodSync(resolve(root, "curl-fixture"), 0o755);
     const expectedArchitecture = architecture === "x86_64" ? "x86_64" : "arm64";
     const expectedUrl = `https://github.com/jesseduffield/${tool}/releases/download/v${release.version}/${tool}_${release.version}_Linux_${expectedArchitecture}.tar.gz`;
     const harness = String.raw`
 set -euo pipefail
-uname() { [[ "$*" == -m ]] && printf '%s\n' "$TEST_ARCH"; }
 apt-get() {
   printf '%s\n' "$@" > "$TEST_ROOT/apt-called"
   [[ "$TEST_SCENARIO" == apt ]] || return 1
   command cp "$TEST_ROOT/payload/$TEST_TOOL" "$TEST_ROOT/bin/$TEST_TOOL"
   command chmod +x "$TEST_ROOT/bin/$TEST_TOOL"
-}
-curl() {
-  printf '%s\n' "$@" > "$TEST_ROOT/curl-called"
-  [[ $# == 5 && "$1" == -q && "$2" == -fsSL && "$3" == "$TEST_URL" && "$4" == -o ]] || return 22
-  [[ "$TEST_SCENARIO" != download ]] || return 22
-  if [[ "$TEST_SCENARIO" == corrupt ]]; then
-    printf '%s\n' 'corrupted release bytes' > "$5"
-  else
-    command cp "$TEST_ARCHIVE" "$5"
-  fi
 }
 tar() {
   printf '%s\n' "$@" > "$TEST_ROOT/tar-called"
@@ -148,7 +174,7 @@ chmod() {
 }
 # Retain every fixture, including the production installer's temporary archive.
 rm() { :; }
-export -f uname apt-get curl tar chmod rm
+export -f apt-get tar chmod rm
 source "$TEST_HELPERS"
 source "$TEST_MODULE"
 acfs_require_contract() { :; }
@@ -168,7 +194,7 @@ run_as_target() {
     const result = spawnSync("/usr/bin/bash", ["-c", harness], {
       encoding: "utf8", timeout: 5000,
       env: {
-        PATH: "/usr/bin:/bin", HOME: root, TMPDIR: root,
+        PATH: "/usr/bin:/bin", HOME: root, TMPDIR: root, ACFS_LIB_DIR: root,
         TEST_ROOT: root, TEST_ARCH: architecture, TEST_SCENARIO: scenario,
         TEST_TOOL: tool, TEST_ARCHIVE: archive, TEST_URL: expectedUrl,
         TEST_MODULE: modulePath, TEST_FUNCTION: functionName,
@@ -187,7 +213,7 @@ run_as_target() {
         test(`${source} ${tool} installs the pinned ${architecture} release and verifies it`, () => {
           const run = runInstaller(tool, architecture, source);
           expect(run.result.status, run.result.stdout + run.result.stderr).toBe(0);
-          expect(run.call("curl").split("\n")[2]).toBe(run.expectedUrl);
+          expect(run.call("curl").split("\n")).toContain(run.expectedUrl);
           expect(run.called("tar")).toBe(true);
           expect(run.called("chmod")).toBe(true);
           expect(run.called("verify")).toBe(true);
@@ -200,7 +226,7 @@ run_as_target() {
         test(`${source} ${tool} refuses ${scenario} failure before installation`, () => {
           const run = runInstaller(tool, "x86_64", source, scenario);
           expect(run.result.status).not.toBe(0);
-          expect(run.call("curl").split("\n")[2]).toBe(run.expectedUrl);
+          expect(run.call("curl").split("\n")).toContain(run.expectedUrl);
           expect(run.called("tar")).toBe(false);
           expect(run.called("chmod")).toBe(false);
           expect(run.called("verify")).toBe(false);
@@ -211,7 +237,7 @@ run_as_target() {
       test(`${source} ${tool} refuses an unsupported architecture before downloads or verification`, () => {
         const run = runInstaller(tool, "riscv64", source);
         expect(run.result.status).not.toBe(0);
-        expect(run.result.stderr).toContain(`Unsupported arch for ${tool} binary: riscv64`);
+        expect(run.result.stderr).toContain(`No reviewed ${tool} release for Linux/riscv64`);
         expect(run.called("curl")).toBe(false);
         expect(run.called("tar")).toBe(false);
         expect(run.called("verify")).toBe(false);
