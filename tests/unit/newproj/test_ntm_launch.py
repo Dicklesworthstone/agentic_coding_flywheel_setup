@@ -54,6 +54,11 @@ NTM = r'''
 import json, os, subprocess, sys
 from pathlib import Path
 args = sys.argv[1:]
+if os.environ.get("LAUNCH_CONTEXT_LOG"):
+    with open(os.environ["LAUNCH_CONTEXT_LOG"], "a") as log:
+        log.write(json.dumps({"binary": sys.argv[0], "argv": args,
+            "account": {key: os.environ.get(key) for key in
+                ("HOME", "USER", "LOGNAME", "TARGET_HOME", "TARGET_USER", "ACFS_HOME", "ACFS_STATE_FILE", "ACFS_BIN_DIR")}}) + "\n")
 provider_types = {"cc": "claude", "cod": "codex", "agy": "antigravity", "oc": "oc",
                   "omp": "omp", "grok": "grok", "gmi": "gemini", "pi": "pi"}
 if args == ["--version"]:
@@ -109,7 +114,7 @@ if args == ["--help"]:
         missing.update(os.environ.get("NTM_HIDE_LATE_FLAGS", "").split(","))
     if number == 3 and os.environ.get("NTM_CHANGE_WORK_CONTEXT"):
         if os.environ["NTM_CHANGE_WORK_CONTEXT"] == "selection":
-            checkpoint = Path(os.environ["ACFS_HOME"]) / "state.json"
+            checkpoint = Path(os.environ["ACFS_STATE_FILE"])
             state = json.loads(checkpoint.read_text())
             state["module_selection"]["selected_modules"] = [
                 module for module in state["module_selection"]["selected_modules"]
@@ -258,7 +263,7 @@ class LaunchTests(unittest.TestCase):
     def select_modules(self, modules):
         state = {
             "target_home": str(self.home), "target_user": pwd.getpwuid(os.getuid()).pw_name,
-            "mode": "vibe",
+            "mode": "vibe", "bin_dir": str(self.bin),
             "module_selection": {"schema_version": 1, "selected_modules": modules},
         }
         self.acfs.joinpath("state.json").write_text(json.dumps(state))
@@ -846,13 +851,141 @@ exit 0
         self.assertEqual(self.other_config.read_bytes(), self.other_config_before)
 
     def test_direct_agent_from_relative_path_runs_in_exact_project(self):
-        self.select_modules(["agents.codex"])
         self.record_provider("codex")
         result = self.run_bash('open_in_agent codex', PATH="bin")
         self.assertEqual(result.returncode, 0, result.stderr)
         receipt = json.loads(self.events.read_text().splitlines()[-1])
         self.assertEqual(receipt["agent"], "codex")
         self.assertEqual(receipt["cwd"], str(self.project))
+
+    def saved_binary_installation(self, mode, modules, commands):
+        state_path = self.saved_policy(mode, modules)
+        chosen = Path(tempfile.mkdtemp(prefix="selected binaries ' [tools] ", dir=self.home))
+        state = json.loads(state_path.read_text())
+        state["bin_dir"] = str(chosen)
+        state_path.write_text(json.dumps(state))
+        for command in commands:
+            shutil.copy2(self.bin / command, chosen / command)
+        return state_path, chosen
+
+    def assert_launch_account(self, account, state_path, chosen):
+        user = pwd.getpwuid(os.getuid()).pw_name
+        self.assertEqual(account, {
+            "HOME": str(self.home), "TARGET_HOME": str(self.home),
+            "USER": user, "LOGNAME": user, "TARGET_USER": user,
+            "ACFS_HOME": str(REPO), "ACFS_STATE_FILE": str(state_path),
+            "ACFS_BIN_DIR": str(chosen),
+        })
+
+    def test_direct_saved_binary_restores_installation_without_ntm_or_bypass(self):
+        for command in ("ntm", "tmux", "jq"):
+            self.bin.joinpath(command).rename(self.bin / (command + ".disabled"))
+        for mode in ("safe", "vibe"):
+            for agent, binary, module in (("codex", "codex", "agents.codex"),
+                                           ("agy", "agy-locked", "agents.antigravity")):
+                with self.subTest(mode=mode, agent=agent):
+                    self.policy_provider(binary)
+                    state_path, chosen = self.saved_binary_installation(mode, [module], [binary])
+                    original = state_path.read_bytes()
+                    self.executable(binary, "#!" + BASH + "\necho 'STALE PATH PROVIDER' >&2\nexit 93\n")
+                    result = self.run_bash('open_in_agent "$AGENT"', AGENT=agent,
+                                           HOME="/another-account", USER="other", LOGNAME="other",
+                                           ACFS_HOME="/another-account/runtime", ACFS_BIN_DIR="/another-account/bin",
+                                           MODE="vibe" if mode == "safe" else "safe",
+                                           CLAUDE_CONFIG_DIR="/operator/private/config",
+                                           CLAUDE_CODE_OAUTH_TOKEN="fixture-static-token")
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    receipt = json.loads(self.events.read_text().splitlines()[-1])
+                    self.assertEqual(receipt["binary"], str(chosen / binary))
+                    self.assertEqual(receipt["argv"], [])
+                    self.assertEqual(receipt["cwd"], str(self.project))
+                    self.assertEqual(receipt["path"].split(os.pathsep)[0], str(chosen))
+                    self.assert_launch_account(receipt["account"], state_path, chosen)
+                    self.assertEqual(receipt["auth"], {"CLAUDE_CONFIG_DIR": "/operator/private/config",
+                                                       "CLAUDE_CODE_OAUTH_TOKEN": "fixture-static-token"})
+                    self.assertEqual(state_path.read_bytes(), original)
+                    self.assertFalse((self.home / ".config/ntm/config.toml").exists())
+                    self.assertEqual(self.invocations(), [])
+
+    def test_saved_missing_or_unexecutable_provider_never_uses_stale_path(self):
+        self.record_provider("codex")
+        for unexecutable in (False, True):
+            with self.subTest(unexecutable=unexecutable):
+                _, chosen = self.saved_binary_installation(
+                    "safe", ["agents.codex", "stack.ntm"], ["ntm", "codex"] if unexecutable else ["ntm"])
+                if unexecutable:
+                    (chosen / "codex").chmod(0o644)
+                for command in ('open_in_agent codex',
+                                'newproj_start_ntm "$PROJECT" acfs-my-app false 0 1 0 0 0 0 0 0'):
+                    result = self.run_bash(command)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("acfs doctor", result.stderr)
+                    self.assertFalse(self.events.exists())
+                    self.assertEqual(self.invocations(), [])
+        self.saved_binary_installation("safe", ["agents.codex", "stack.ntm"], ["codex"])
+        result = self.run_bash('open_in_ntm', "\n\nyes\n")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Missing ntm", result.stderr)
+        self.assertEqual(self.invocations(), [])
+
+    def test_saved_provider_uses_canonical_home_directory_before_caller_path(self):
+        self.policy_provider("opencode")
+        state_path, chosen = self.saved_binary_installation("safe", ["agents.opencode"], [])
+        installed = self.home / ".opencode/bin/opencode"
+        installed.parent.mkdir(parents=True)
+        shutil.copy2(self.bin / "opencode", installed)
+        self.executable("opencode", "#!" + BASH + "\necho 'STALE PATH PROVIDER' >&2\nexit 93\n")
+        result = self.run_bash('open_in_agent opencode')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        receipt = json.loads(self.events.read_text().splitlines()[-1])
+        self.assertEqual(receipt["binary"], str(installed))
+        self.assert_launch_account(receipt["account"], state_path, chosen)
+
+    def test_saved_ntm_and_provider_binaries_bind_help_spawn_attach_and_later_panes(self):
+        for mode, permissions in (("safe", []), ("vibe", ["--dangerously-bypass-approvals-and-sandbox"])):
+            with self.subTest(mode=mode):
+                self.executable("ntm", "#!" + sys.executable + "\n" + NTM)
+                self.policy_provider("codex")
+                state_path, chosen = self.saved_binary_installation(mode, ["agents.codex", "stack.ntm"], ["ntm", "codex"])
+                for command in ("ntm", "codex"):
+                    self.executable(command, "#!" + BASH + "\necho 'STALE PATH EXECUTABLE' >&2\nexit 93\n")
+                contexts = self.root / ("launch-context-" + mode)
+                result = self.run_bash('open_in_ntm', "\n\nyes\n", LAUNCH_CONTEXT_LOG=str(contexts),
+                                       HOME="/another-account", USER="other", LOGNAME="other",
+                                       ACFS_HOME="/another-account/runtime", ACFS_BIN_DIR="/another-account/bin",
+                                       MODE="vibe" if mode == "safe" else "safe")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                receipts = [json.loads(line) for line in contexts.read_text().splitlines()]
+                self.assertTrue(any(receipt["argv"] == ["--help"] for receipt in receipts))
+                self.assertTrue(any(receipt["argv"][-2:] == ["config", "validate"] for receipt in receipts))
+                self.assertTrue(any("--robot-spawn=acfs-my-app" in receipt["argv"] for receipt in receipts))
+                self.assertEqual(receipts[-1]["argv"], ["attach", "acfs-my-app"])
+                for receipt in receipts:
+                    self.assertEqual(receipt["binary"], str(chosen / "ntm"))
+                    if receipt["argv"][-2:] != ["config", "validate"]:
+                        self.assert_launch_account(receipt["account"], state_path, chosen)
+                _, configuration, functions = self.policy_config()
+                binding = functions["existing_managed"](configuration["agents"]["codex"])
+                self.assertEqual(binding["binary"], str(chosen / "codex"))
+                self.assertEqual(binding["bin_dir"], str(chosen))
+                omitted = functions["existing_managed"](configuration["agents"]["claude"])
+                self.assertEqual(omitted["binary"], "")
+                result = self.execute_binding(binding, "--model", "operator choice", ACFS_BIN_DIR="/stale/bin", MODE="vibe")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                receipt = json.loads(self.events.read_text().splitlines()[-1])
+                self.assertEqual(receipt["binary"], str(chosen / "codex"))
+                self.assertEqual(receipt["argv"], permissions + ["--model", "operator choice"])
+                self.assert_launch_account(receipt["account"], state_path, chosen)
+
+    def test_task_handoff_uses_beads_from_the_saved_binary_directory(self):
+        self.enable_work(ready=[])
+        self.saved_binary_installation("safe", ["agents.codex", "stack.ntm", "stack.beads_rust", "stack.beads_viewer"],
+                                       ["ntm", "codex", "br", "bv"])
+        self.executable("br", "#!" + BASH + "\necho 'STALE PATH TRACKER' >&2\nexit 93\n")
+        result = self.run_bash('open_in_ntm true', "\n\nImplement the core feature\nyes\n")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(any(call["argv"][0] == "create" for call in self.bead_invocations()))
+        self.assertIn("--spawn-assign-work", self.invocations()[0]["argv"])
 
     def test_direct_agent_choice_preserves_explicit_provider_selection(self):
         self.select_modules(["agents.claude", "agents.codex", "agents.antigravity"])
@@ -1176,7 +1309,7 @@ open_in_agent codex
         self.executable(agent, "#!" + sys.executable + r'''
 import json, os, sys
 with open(os.environ["EVENTS"], "a") as output:
-    output.write(json.dumps({"argv": sys.argv[1:], "cwd": os.getcwd(),
+    output.write(json.dumps({"binary": sys.argv[0], "argv": sys.argv[1:], "cwd": os.getcwd(), "path": os.environ.get("PATH"),
         "account": {key: os.environ.get(key) for key in
             ("HOME", "USER", "LOGNAME", "TARGET_HOME", "TARGET_USER", "ACFS_HOME", "ACFS_STATE_FILE", "ACFS_BIN_DIR")},
         "auth": {key: os.environ.get(key) for key in ("CLAUDE_CONFIG_DIR", "CLAUDE_CODE_OAUTH_TOKEN")},
@@ -1197,6 +1330,9 @@ with open(os.environ["EVENTS"], "a") as output:
             shutil.copy2(REPO / relative, destination)
         target_bin = self.home / ".local/bin"
         target_bin.mkdir(parents=True, exist_ok=True)
+        state = json.loads(state_path.read_text())
+        state["bin_dir"] = str(target_bin)
+        state_path.write_text(json.dumps(state))
         for command in ("ntm", "claude", "codex", "agy-locked"):
             (target_bin / command).symlink_to(self.bin / command)
         self.env.update(ACFS_STATE_FILE=str(state_path),
@@ -1744,7 +1880,7 @@ update_stack
         self.assertEqual(receipt["account"]["HOME"], str(self.home))
         self.assertEqual(receipt["account"]["ACFS_STATE_FILE"], str(state_path))
         self.assertEqual(receipt["account"]["ACFS_HOME"], str(REPO))
-        self.assertEqual(receipt["account"]["ACFS_BIN_DIR"], str(self.home / ".local/bin"))
+        self.assertEqual(receipt["account"]["ACFS_BIN_DIR"], str(self.bin))
         self.assertEqual(receipt["account"]["USER"], pwd.getpwuid(os.getuid()).pw_name)
         self.assertEqual(receipt["account"]["LOGNAME"], receipt["account"]["USER"])
         self.assertTrue(all(value is None for value in receipt["scope"].values()))

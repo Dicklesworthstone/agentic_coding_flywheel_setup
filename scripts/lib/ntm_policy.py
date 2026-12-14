@@ -122,7 +122,7 @@ def unchanged_file(previous, current):
 Installation = namedtuple("Installation", "checkpoint mode modules bin_dir")
 
 
-def installation(binding):
+def installation(binding, require_ntm=True, default_mode=None):
     """Authorize all commands in one review against the same bounded file."""
     home = absolute(binding["home"], "target home")
     state_file = absolute(binding["state"], "checkpoint")
@@ -142,13 +142,17 @@ def installation(binding):
     script = r'''
 source "$1/state.sh" --selection-only >/dev/null || exit 1
 _state_decode_module_selection /dev/fd/3 "$2" "$3" true "$4" 3<&0 || exit 1
+if [[ -z "$ACFS_STATE_INSTALL_MODE" && -n "$5" ]]; then
+    ACFS_STATE_INSTALL_MODE=$5
+fi
 case "$ACFS_STATE_INSTALL_MODE" in safe|vibe) ;; *) exit 1 ;; esac
 state_validate_module_selection_catalog_file "$1/../generated/manifest_index.sh" || exit 2
 printf '%s\n' "$ACFS_STATE_INSTALL_MODE" "$ACFS_STATE_SELECTION_MODE" "${ACFS_STATE_SELECTED_MODULES[@]}"
 '''
     try:
         result = subprocess.run(["/bin/bash", "--noprofile", "--norc", "-p", "-c", script,
-                                 "acfs-ntm-policy", library, home, user, "true" if canonical else "false"],
+                                 "acfs-ntm-policy", library, home, user, "true" if canonical else "false",
+                                 default_mode or ""],
                                 env={"HOME": home, "PATH": "/usr/sbin:/usr/bin:/sbin:/bin"}, input=loaded[0],
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=5)
     except subprocess.TimeoutExpired as error:
@@ -160,7 +164,7 @@ printf '%s\n' "$ACFS_STATE_INSTALL_MODE" "$ACFS_STATE_SELECTION_MODE" "${ACFS_ST
             or fields[1] not in ("scoped", "legacy")):
         raise PolicyError("invalid installation checkpoint or it does not belong to the selected account; run acfs doctor")
     modules = frozenset(fields[2:]) if fields[1] == "scoped" else None
-    if modules is not None and "stack.ntm" not in modules:
+    if require_ntm and modules is not None and "stack.ntm" not in modules:
         raise PolicyError("NTM is no longer selected for this installation")
     state = json.loads(loaded[0].decode("utf-8"))
     bin_dir = absolute(state.get("bin_dir") or default_bin, "saved executable directory")
@@ -446,8 +450,8 @@ def build_configuration(args, parser, source, binding, policy):
         selected_pi_is_safe(args.config_path, parser, mode)
     return data
 
-def installed_binary(binding, command):
-    """Resolve target-account installs without consulting a caller's PATH."""
+def installation_directories(binding):
+    """Keep launch PATH and explicit executable lookup in the same order."""
     home = Path(binding["home"])
     directories = [Path(binding["bin_dir"])]
     directories.extend(home / path for path in (
@@ -456,13 +460,64 @@ def installed_binary(binding, command):
     directories.extend(Path(path) for path in (
         "/usr/local/bin", "/usr/local/sbin", "/usr/bin", "/bin",
         "/usr/sbin", "/sbin", "/snap/bin"))
-    for directory in directories:
+    return list(dict.fromkeys(directories))
+
+
+def installed_binary(binding, command):
+    """Resolve target-account installs without consulting a caller's PATH."""
+    for directory in installation_directories(binding):
         candidate = directory / command
         if candidate.is_file() and os.access(candidate, os.X_OK):
             # Keep package-manager symlinks so a later native update does not
             # strand the managed command on a removed versioned executable.
             return str(candidate)
     return ""
+
+
+def resolve_launch(args):
+    """Read one installation snapshot for direct and guided project handoffs.
+
+    This operation neither requires NTM nor changes configuration. An existing
+    checkpoint authorizes only its installed tool directories; caller PATH is
+    a compatibility fallback only when there is no saved installation at all.
+    """
+    home = absolute(args.target_home, "target home")
+    user = args.target_user
+    if not re.fullmatch(r"[a-z_][a-z0-9_-]*[$]?", user):
+        raise PolicyError("invalid target user")
+    search = checkpoint_search(home)
+    state = launch_checkpoint(home, args.state_file, search)
+    binding = {"home": home, "user": user, "state": state, "legacy": True}
+    policy = installation(binding, require_ntm=False, default_mode="safe")
+    binding["bin_dir"] = policy.bin_dir
+    runtime = absolute(str(Path(__file__).resolve().parents[2]), "ACFS runtime")
+    directories = installation_directories(binding)
+    # Anchor relative entries before the wizard changes into the new project.
+    # Unmanaged helper commands may still use caller PATH after installed tools.
+    directories.extend(Path(part or ".").absolute() for part in args.fallback_path.split(os.pathsep))
+    path = os.pathsep.join(dict.fromkeys(str(directory) for directory in directories))
+    if any(ord(character) < 32 or ord(character) == 127 for character in path):
+        raise PolicyError("launch PATH contains control characters")
+    records = ["legacy" if policy.modules is None else "scoped", policy.mode,
+               home, user, state, policy.bin_dir, runtime, path]
+    commands = dict(MODULES, ntm="stack.ntm", br="stack.beads_rust", bv="stack.beads_viewer")
+    for provider, module in commands.items():
+        binary = ""
+        if policy.modules is None or module in policy.modules:
+            command = "agy-locked" if provider == "agy" else provider
+            binary = installed_binary(binding, command)
+            if not binary and policy.checkpoint is None:
+                fallback = shutil.which(command, path=args.fallback_path)
+                if fallback:
+                    binary = str(Path(fallback).absolute())
+            if binary:
+                absolute(binary, "installed executable")
+        records.append(provider + "\t" + binary)
+    records.extend("module\t" + module for module in sorted(policy.modules or ()))
+    if (launch_checkpoint(home, args.state_file, search) != state
+            or not unchanged_file(policy.checkpoint, read_regular(state, missing=policy.checkpoint is None))):
+        raise PolicyError("installation checkpoint changed during launch resolution; retry")
+    print("\n".join(records))
 
 def audit_configuration(args, parser, source, binding, mode):
     """Inspect the commands NTM would use now, without reconciling them.
@@ -997,6 +1052,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="operation", required=True)
     commands.add_parser("parser")
+    command = commands.add_parser("resolve-launch")
+    command.add_argument("--target-home", required=True)
+    command.add_argument("--target-user", required=True)
+    command.add_argument("--state-file")
+    command.add_argument("--fallback-path", default=os.environ.get("PATH", ""))
     for operation in ("check", "configure", "audit"):
         command = commands.add_parser(operation)
         command.add_argument("--project", required=True)
@@ -1027,6 +1087,8 @@ def main():
     try:
         if args.operation == "parser":
             toml_parser()
+        elif args.operation == "resolve-launch":
+            resolve_launch(args)
         elif args.operation == "launch":
             launch(args)
         elif args.operation.startswith("swarm-"):

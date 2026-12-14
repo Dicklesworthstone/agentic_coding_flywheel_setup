@@ -32,7 +32,11 @@ _NEWPROJ_LAUNCH_INSTALL_MODE=invalid
 _NEWPROJ_LAUNCH_HOME=""
 _NEWPROJ_LAUNCH_USER=""
 _NEWPROJ_LAUNCH_STATE=""
+_NEWPROJ_LAUNCH_BIN_DIR=""
+_NEWPROJ_LAUNCH_RUNTIME=""
+_NEWPROJ_LAUNCH_PATH=""
 declare -ga _NEWPROJ_LAUNCH_MODULES=()
+declare -gA _NEWPROJ_LAUNCH_BINARIES=()
 declare -ga _NEWPROJ_AGENT_COMMANDS=(claude codex agy opencode omp grok gemini pi)
 declare -gA _NEWPROJ_AGENT_MODULES=(
     [claude]=agents.claude [codex]=agents.codex [agy]=agents.antigravity
@@ -58,31 +62,32 @@ newproj_load_launch_selection() {
     _NEWPROJ_LAUNCH_HOME=""
     _NEWPROJ_LAUNCH_USER=""
     _NEWPROJ_LAUNCH_STATE=""
+    _NEWPROJ_LAUNCH_BIN_DIR=""
+    _NEWPROJ_LAUNCH_RUNTIME=""
+    _NEWPROJ_LAUNCH_PATH=""
     _NEWPROJ_LAUNCH_MODULES=()
-    local lib_dir parsed
+    _NEWPROJ_LAUNCH_BINARIES=()
+    local lib_dir parsed python_bin="" candidate record key value caller_path="${PATH:-}"
     lib_dir=$(CDPATH='' cd -- "${BASH_SOURCE[0]%/*}/.." && pwd -P) || return 1
+    # Direct launch needs only the standard library, not NTM or a TOML parser.
+    for candidate in /usr/bin/python3 /usr/local/bin/python3 /opt/homebrew/bin/python3; do
+        if [[ -f "$candidate" && -x "$candidate" ]]; then
+            python_bin="$candidate"
+            break
+        fi
+    done
+    if [[ -z "$python_bin" ]]; then
+        echo "Launch selection needs Python 3. Run acfs doctor before launching agents." >&2
+        return 1
+    fi
     if ! parsed=$(PATH=/usr/sbin:/usr/bin:/sbin:/bin "$BASH" --noprofile --norc -p -c '
         source "$1/state.sh" --selection-only || exit 1
         selection_home=$(state_resolve_target_home) || exit 1
         selection_user="${TARGET_USER:-$(state_resolve_current_user)}"
         state_is_valid_username "$selection_user" || exit 1
-        selection_file=$(state_get_launch_file "$selection_home" "${ACFS_STATE_FILE:-}") || exit 1
-        [[ "$selection_file" == /* && "$selection_file" != / && "$selection_file" != *[[:cntrl:]]* ]] || exit 1
-        if [[ "$selection_file" == "$selection_home/.acfs/state.json" ]]; then
-            state_load_module_selection "$selection_file" "$selection_home" "$selection_user" allow-legacy-identity || exit 1
-        else
-            state_load_module_selection "$selection_file" "$selection_home" "$selection_user" || exit 1
-        fi
-        state_validate_module_selection_catalog_file "$1/../generated/manifest_index.sh" || exit 1
-        install_mode=${ACFS_STATE_INSTALL_MODE:-safe}
-        if [[ ! -e "$selection_file" && ! -L "$selection_file" ]]; then
-            install_mode=vibe
-        fi
-        printf "%s\n" "$ACFS_STATE_SELECTION_MODE" "$install_mode" "$selection_home" "$selection_user" "$selection_file"
-        if [[ "$ACFS_STATE_SELECTION_MODE" == scoped ]]; then
-            printf "%s\n" "${ACFS_STATE_SELECTED_MODULES[@]}"
-        fi
-    ' _ "$lib_dir"); then
+        exec "$2" -I "$1/ntm_policy.py" resolve-launch --target-home "$selection_home" \
+            --target-user "$selection_user" --state-file "${ACFS_STATE_FILE:-}" --fallback-path "$3"
+    ' _ "$lib_dir" "$python_bin" "$caller_path"); then
         printf '%s\n' 'Cannot validate the installation selection. Run acfs doctor before launching agents.' >&2
         return 1
     fi
@@ -99,7 +104,19 @@ newproj_load_launch_selection() {
     _NEWPROJ_LAUNCH_HOME="${records[2]:-}"
     _NEWPROJ_LAUNCH_USER="${records[3]:-}"
     _NEWPROJ_LAUNCH_STATE="${records[4]:-}"
-    _NEWPROJ_LAUNCH_MODULES=("${records[@]:5}")
+    _NEWPROJ_LAUNCH_BIN_DIR="${records[5]:-}"
+    _NEWPROJ_LAUNCH_RUNTIME="${records[6]:-}"
+    _NEWPROJ_LAUNCH_PATH="${records[7]:-}"
+    for record in "${records[@]:8}"; do
+        key="${record%%$'\t'*}"
+        value="${record#*$'\t'}"
+        case "$key" in
+            module) _NEWPROJ_LAUNCH_MODULES+=("$value") ;;
+            claude|codex|agy|opencode|omp|grok|gemini|pi|ntm|br|bv)
+                _NEWPROJ_LAUNCH_BINARIES[$key]="$value" ;;
+            *) return 1 ;;
+        esac
+    done
 }
 
 newproj_launch_module_selected() {
@@ -126,26 +143,29 @@ newproj_agent_selected() {
 }
 
 newproj_agent_binary() {
-    local command_name="$1" binary
-    # Non-interactive Bash does not expand the login shell's agy alias. Use
-    # the installed policy wrapper, and never fall back to the raw provider.
-    [[ "$command_name" != agy ]] || command_name="agy-locked"
-    binary=$(type -P -- "$command_name") || return 1
-    # A relative PATH entry must keep referring to the same executable after
-    # the launcher changes into the new project.
-    [[ "$binary" == /* ]] || binary="$PWD/$binary"
+    local binary="${_NEWPROJ_LAUNCH_BINARIES[$1]:-}"
+    [[ -n "$binary" && -f "$binary" && -x "$binary" ]] || return 1
     printf '%s\n' "$binary"
+}
+
+# Use the accepted installation for direct agents, capability probes and the
+# NTM client. Provider-specific authentication stays intact; managed NTM panes
+# independently restore the same context when an older tmux server starts them.
+newproj_bind_launch_environment() {
+    [[ "$_NEWPROJ_LAUNCH_SELECTION_MODE" == legacy || "$_NEWPROJ_LAUNCH_SELECTION_MODE" == scoped ]] || return 1
+    export HOME="$_NEWPROJ_LAUNCH_HOME" TARGET_HOME="$_NEWPROJ_LAUNCH_HOME"
+    export USER="$_NEWPROJ_LAUNCH_USER" LOGNAME="$_NEWPROJ_LAUNCH_USER" TARGET_USER="$_NEWPROJ_LAUNCH_USER"
+    export ACFS_HOME="$_NEWPROJ_LAUNCH_RUNTIME" ACFS_STATE_FILE="$_NEWPROJ_LAUNCH_STATE"
+    export ACFS_BIN_DIR="$_NEWPROJ_LAUNCH_BIN_DIR" PATH="$_NEWPROJ_LAUNCH_PATH"
 }
 
 newproj_print_agent_next_steps() {
     newproj_load_launch_selection || return 1
-    local agent command_name found=false
+    local agent binary found=false
     for agent in "${_NEWPROJ_AGENT_COMMANDS[@]}"; do
         newproj_agent_selected "$agent" || continue
-        if newproj_agent_binary "$agent" >/dev/null; then
-            command_name="$agent"
-            [[ "$agent" != agy ]] || command_name="agy-locked"
-            printf '  %s  # Start %s\n' "$command_name" "${_NEWPROJ_AGENT_NAMES[$agent]}"
+        if binary=$(newproj_agent_binary "$agent"); then
+            printf '  %q  # Start %s\n' "$binary" "${_NEWPROJ_AGENT_NAMES[$agent]}"
             found=true
         elif [[ "$_NEWPROJ_LAUNCH_SELECTION_MODE" == scoped ]]; then
             printf '  # %s is selected but unavailable; run acfs doctor.\n' "${_NEWPROJ_AGENT_NAMES[$agent]}"
@@ -346,6 +366,7 @@ open_in_agent() {
     }
     printf '\nOpening %s in %s...\n' "${_NEWPROJ_AGENT_NAMES[$agent]}" "$project_dir"
     prepare_success_exec
+    newproj_bind_launch_environment || return 1
     newproj_enter_launch_project "$project_dir" || return 1
     exec "$binary"
 }
@@ -380,11 +401,15 @@ newproj_ntm_has_flag() {
     [[ "$help" =~ $pattern ]]
 }
 
-newproj_ntm_help() {
+newproj_ntm_help() (
     local help tool binary
     local -a binaries=()
     for tool in timeout sleep cat ntm; do
-        binary=$(type -P -- "$tool" 2>/dev/null || true)
+        if [[ "$tool" == ntm ]]; then
+            binary=$(newproj_agent_binary ntm 2>/dev/null || true)
+        else
+            binary=$(type -P -- "$tool" 2>/dev/null || true)
+        fi
         if [[ -z "$binary" && "$tool" == timeout ]]; then
             binary=$(type -P gtimeout 2>/dev/null || true)
         fi
@@ -395,6 +420,7 @@ newproj_ntm_help() {
         [[ "$binary" == /* ]] || binary="$PWD/$binary"
         binaries+=("$binary")
     done
+    newproj_bind_launch_environment || return 1
     # Keep a guardian alive through TERM so a wrapper cannot exit early and
     # leave a descendant holding the captured output pipe past the deadline.
     if ! help=$(newproj_ntm_project_command "$1" "${binaries[0]}" --kill-after=1 -- 5 \
@@ -417,7 +443,7 @@ newproj_ntm_help() {
         return 1
     fi
     printf '%s\n' "$help"
-}
+)
 
 # Prepare only recognized NTM defaults. The helper retains the original TOML
 # and binds every managed built-in provider launch to the accepted account/checkpoint,
@@ -510,7 +536,8 @@ newproj_validate_ntm_request() {
         fi
     done
     for tool in ntm tmux jq; do
-        if ! command -v "$tool" >/dev/null 2>&1; then
+        if { [[ "$tool" == ntm ]] && ! newproj_agent_binary ntm >/dev/null; } ||
+           { [[ "$tool" != ntm ]] && ! command -v "$tool" >/dev/null 2>&1; }; then
             printf 'Missing %s. Run acfs doctor before starting a workspace.\n' "$tool" >&2
             return 1
         fi
@@ -543,7 +570,8 @@ newproj_ntm_project_command() (
     newproj_enter_launch_project "$project_dir" || return 1
     # Pin one-shot tracker operations. NTM may start a persistent tmux server
     # and panes, whose future Beads commands should discover from their cwd.
-    if [[ "$1" == br ]]; then
+    if [[ "$1" == br || "$1" == "${_NEWPROJ_LAUNCH_BINARIES[br]:-}" ]]; then
+        newproj_bind_launch_environment || return 1
         export BEADS_DIR="$PWD/.beads"
     fi
     "$@"
@@ -552,7 +580,7 @@ newproj_ntm_project_command() (
 # Read the local ready queue before asking for permission to assign work. NTM
 # remains responsible for fresh triage, claims, reservations and safe dispatch.
 newproj_ntm_ready_work() {
-    local project_dir="$1" ready
+    local project_dir="$1" ready br_binary
     newproj_load_launch_selection || return 1
     if ! newproj_launch_module_selected stack.beads_rust || ! newproj_launch_module_selected stack.beads_viewer; then
         echo "Beads Rust and Beads Viewer are not selected for this installation. Start a workspace without task handoff." >&2
@@ -562,11 +590,11 @@ newproj_ntm_ready_work() {
         echo "This project needs its own initialized .beads directory. Run br init first." >&2
         return 1
     fi
-    if ! command -v br >/dev/null 2>&1 || ! command -v bv >/dev/null 2>&1; then
+    if ! br_binary=$(newproj_agent_binary br) || ! newproj_agent_binary bv >/dev/null; then
         echo "Beads Rust (br) and Beads Viewer (bv) are required for task handoff." >&2
         return 1
     fi
-    ready=$(newproj_ntm_project_command "$project_dir" br ready --json) || {
+    ready=$(newproj_ntm_project_command "$project_dir" "$br_binary" ready --json) || {
         echo "Could not read ready tasks; no work was assigned." >&2
         return 1
     }
@@ -612,7 +640,7 @@ newproj_start_ntm() {
     ntm_binary=$(newproj_agent_binary ntm) || return 1
     # --spawn-safety delegates the create-only check to NTM. Never retry without
     # it: an existing session may belong to another project or contain live work.
-    response=$(NTM_CONFIG="$ntm_config" HOME="$_NEWPROJ_LAUNCH_HOME" \
+    response=$(newproj_bind_launch_environment && NTM_CONFIG="$ntm_config" \
         newproj_ntm_project_command "$project_dir" "$ntm_binary" "--robot-spawn=$session" \
         "--spawn-dir=$project_dir" --spawn-safety --robot-format=json \
         "${spawn_args[@]}") || status=$?
@@ -653,7 +681,7 @@ newproj_start_ntm() {
 }
 
 open_in_ntm() {
-    local project_dir project_name session answer agent index help ntm_binary ntm_config
+    local project_dir project_name session answer agent index help ntm_binary ntm_config br_binary
     local -a counts=() available_indices=()
     local work="${1:-false}" ready task_title="" created_task=""
     [[ "$work" == true || "$work" == false ]] || return 1
@@ -665,7 +693,8 @@ open_in_ntm() {
         return 1
     fi
     for answer in ntm tmux jq; do
-        if ! command -v "$answer" >/dev/null 2>&1; then
+        if { [[ "$answer" == ntm ]] && ! newproj_agent_binary ntm >/dev/null; } ||
+           { [[ "$answer" != ntm ]] && ! command -v "$answer" >/dev/null 2>&1; }; then
             printf 'Missing %s. Run acfs doctor before starting a workspace.\n' "$answer" >&2
             return 1
         fi
@@ -748,9 +777,10 @@ open_in_ntm() {
     ntm_config=$(newproj_ntm_policy configure "$project_dir" "${counts[@]}") || return 1
     if [[ -n "$task_title" ]]; then
         newproj_ntm_ready_work "$project_dir" >/dev/null || return 1
+        br_binary=$(newproj_agent_binary br) || return 1
         # --silent is br's single-ID output contract. A title stays one argument,
         # including quotes or shell syntax. Never recreate automatically on error.
-        if ! created_task=$(newproj_ntm_project_command "$project_dir" br create "--title=$task_title" --type=task --priority=2 --silent) ||
+        if ! created_task=$(newproj_ntm_project_command "$project_dir" "$br_binary" create "--title=$task_title" --type=task --priority=2 --silent) ||
            [[ ! "$created_task" =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$ ]]; then
             echo "Task creation was not confirmed. Inspect br list before retrying; existing work was preserved." >&2
             return 1
@@ -761,12 +791,13 @@ open_in_ntm() {
         return 1
     fi
     ntm_binary=$(newproj_agent_binary ntm) || return 1
-    printf '\nWorkspace started. Reconnect later with: NTM_CONFIG=%q ntm attach %q\n' "$ntm_config" "$session"
+    printf '\nWorkspace started. Reconnect later with: NTM_CONFIG=%q %q attach %q\n' "$ntm_config" "$ntm_binary" "$session"
     echo "Use this same NTM_CONFIG when adding or restarting agents for this workspace."
     echo "Detach with Ctrl-b then d. Agents keep running after you disconnect."
     prepare_success_exec
+    newproj_bind_launch_environment || return 1
     newproj_enter_launch_project "$project_dir" || return 1
-    export NTM_CONFIG="$ntm_config" HOME="$_NEWPROJ_LAUNCH_HOME"
+    export NTM_CONFIG="$ntm_config"
     exec "$ntm_binary" attach "$session"
 }
 
