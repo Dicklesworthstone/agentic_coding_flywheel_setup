@@ -47,7 +47,12 @@ export interface PluginInstallPlan {
   schema: "acfs.plugin-install-plan.v1";
   package: PluginPlanProvenance;
   target: PluginPlanTarget;
-  trust: { manifestSha256: string; checksumsSha256: string };
+  trust: {
+    manifestSha256: string;
+    checksumsSha256: string;
+    /** Required by the production reviewed loader; optional for synthetic in-process plans. */
+    reviewSha256?: string;
+  };
   requested: string[];
   skipped: string[];
   dependencyIds: string[];
@@ -109,6 +114,13 @@ export function buildPluginInstallPlan(input: PluginPlanInput): PluginInstallPla
   }
   if (!HEX.test(input.trust.manifestSha256) || !HEX.test(input.trust.checksumsSha256)) {
     refuse("Canonical manifest and checksum digests are required");
+  }
+  const reviewSha256 = input.trust.reviewSha256;
+  if (
+    reviewSha256 !== undefined &&
+    (typeof reviewSha256 !== "string" || !HEX.test(reviewSha256))
+  ) {
+    refuse("External review digest must be a SHA-256 when supplied");
   }
   if (
     Object.keys(input.target).sort().join(",") !== "arch,libc,os,version" ||
@@ -292,6 +304,7 @@ export function buildPluginInstallPlan(input: PluginPlanInput): PluginInstallPla
     trust: {
       manifestSha256: input.trust.manifestSha256.toLowerCase(),
       checksumsSha256: input.trust.checksumsSha256.toLowerCase(),
+      ...(reviewSha256 !== undefined ? { reviewSha256: reviewSha256.toLowerCase() } : {}),
     },
     requested,
     skipped,

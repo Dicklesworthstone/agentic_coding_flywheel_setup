@@ -218,6 +218,12 @@ export async function loadPluginInstallPlan(
       "Archive/review or canonical manifest validation refused this package; run plugin:verify for diagnostics",
     );
   }
+  if (!result.reviewSha256 || !/^[a-f0-9]{64}$/.test(result.reviewSha256)) {
+    throw new PluginInstallError(
+      "plugin_review_required",
+      "Validated package is missing its exact external review digest",
+    );
+  }
   const hash = (bytes: Buffer): string => createHash("sha256").update(bytes).digest("hex");
   return buildPluginInstallPlan({
     modules: result.manifestModules,
@@ -226,7 +232,11 @@ export async function loadPluginInstallPlan(
     target: options.target,
     only: options.only,
     skip: options.skip,
-    trust: { manifestSha256: hash(manifestBytes), checksumsSha256: hash(checksumBytes) },
+    trust: {
+      manifestSha256: hash(manifestBytes),
+      checksumsSha256: hash(checksumBytes),
+      reviewSha256: result.reviewSha256,
+    },
   });
 }
 

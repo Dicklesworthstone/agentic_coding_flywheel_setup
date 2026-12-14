@@ -25,16 +25,22 @@ const COMMAND_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._+-]*$/;
 const MODULE_ID_PATTERN = /^plugin\.([a-z][a-z0-9_]*)\.[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$/;
 const PACKAGE_ID_PATTERN = /^[a-z][a-z0-9_.-]*$/;
 const ALLOWED_RUNNERS = new Set(["bash", "sh"]);
-const ALLOWED_INSTALL_KINDS = new Set([
-  "verified_installer",
-  "release_artifact",
-  "copy_asset",
-  "manual_step",
-]);
+/** Canonical executor availability for validators and reviewed generation diagnostics. */
+export const PLUGIN_INSTALL_EXECUTOR_SUPPORT = Object.freeze({
+  verified_installer: "implemented",
+  release_artifact: "not_implemented",
+  copy_asset: "not_implemented",
+  manual_step: "not_implemented",
+} as const);
+const ALLOWED_INSTALL_KINDS = new Set(Object.keys(PLUGIN_INSTALL_EXECUTOR_SUPPORT));
 // The normalized Module type can currently execute only checksum-bound
 // installers. Keep reserved declarative kinds fail-closed until their archive
 // and copy/manual executors exist; otherwise they normalize to empty installs.
-const IMPLEMENTED_INSTALL_KINDS = new Set(["verified_installer"]);
+const IMPLEMENTED_INSTALL_KINDS = new Set(
+  Object.entries(PLUGIN_INSTALL_EXECUTOR_SUPPORT)
+    .filter(([, status]) => status === "implemented")
+    .map(([kind]) => kind),
+);
 // Package authors declare the capabilities they use, but they do not get to
 // downgrade ACFS policy. These capabilities always require an external review
 // record even if a package incorrectly places them in its `allowed` bucket.

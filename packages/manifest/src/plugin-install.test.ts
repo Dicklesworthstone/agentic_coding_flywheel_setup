@@ -327,7 +327,7 @@ test("canonical archive-to-plan integration binds real review, manifest and inst
     approvedCapabilities: ["verified_installer", "doctor_check"],
   };
   writeFileSync(review, JSON.stringify(reviewRecord));
-  const options = parsePluginInstallArguments([
+  const args = [
     "--archive",
     archive,
     "--review",
@@ -336,14 +336,49 @@ test("canonical archive-to-plan integration binds real review, manifest and inst
     "ubuntu/26.04/x86_64/glibc",
     "--only",
     "plugin.example_tools.cli",
-  ]);
+  ];
+  const options = parsePluginInstallArguments(args);
   const plan = await loadPluginInstallPlan(options);
   assert.equal(plan.package.pluginSha256, digest(archiveBytes));
   assert.equal(plan.trust.manifestSha256, digest(manifestBytes));
   assert.equal(plan.trust.checksumsSha256, digest(checksumBytes));
+  assert.deepEqual(await loadPluginInstallPlan(options), plan);
   assert.equal(plan.actions.length, 1);
   assert.equal(plan.actions[0]!.installer.sha256, installer.sha256);
   assert.deepEqual(plan.prerequisites, []);
+
+  for (const mutation of [
+    { reviewer: "Another Fixture Maintainer" },
+    { expiresAt: new Date(Date.now() + 120_000).toISOString() },
+    { approvedCapabilities: ["verified_installer", "doctor_check", "web_metadata"] },
+  ]) {
+    writeFileSync(review, JSON.stringify({ ...reviewRecord, ...mutation }));
+    const changed = await loadPluginInstallPlan(options);
+    assert.notEqual(changed.planSha256, plan.planSha256);
+    assert.equal(changed.trust.reviewSha256, digest(readFileSync(review)));
+    assert.deepEqual(changed.actions, plan.actions);
+    assert.deepEqual(changed.package, plan.package);
+
+    let executions = 0;
+    const output: string[] = [];
+    const services: PluginInstallCommandServices = {
+      loadPlan: loadPluginInstallPlan,
+      execute: async () => {
+        executions++;
+        throw new Error("A changed review must never reach execution");
+      },
+      write: (message) => output.push(message),
+    };
+    assert.equal(
+      await pluginInstallMain([...args, "--yes", "--accept-plan", plan.planSha256, "--json"], services),
+      1,
+    );
+    assert.equal(executions, 0);
+    assert.equal(JSON.parse(output[0]!).diagnostic.code, "plugin_plan_changed");
+  }
+
+  assert.equal(plan.trust.reviewSha256, digest(Buffer.from(JSON.stringify(reviewRecord))));
+
   writeFileSync(review, JSON.stringify({ ...reviewRecord, packageSha256: "f".repeat(64) }));
   await assert.rejects(loadPluginInstallPlan(options));
   assert.deepEqual(

@@ -74,6 +74,31 @@ test("same selected graph is deterministic across module and dependency enumerat
   assert.deepEqual(buildPluginInstallPlan(config), plan);
 });
 
+test("binds an optional external review digest without changing synthetic plans", () => {
+  const config = input();
+  const synthetic = buildPluginInstallPlan(config);
+  assert.equal(Object.hasOwn(synthetic.trust, "reviewSha256"), false);
+
+  config.trust.reviewSha256 = "F".repeat(64);
+  const reviewed = buildPluginInstallPlan(config);
+  assert.equal(reviewed.trust.reviewSha256, "f".repeat(64));
+  assert.notEqual(reviewed.planSha256, synthetic.planSha256);
+  assert.deepEqual(buildPluginInstallPlan(config), reviewed);
+  config.trust.reviewSha256 = "f".repeat(64);
+  assert.deepEqual(buildPluginInstallPlan(config), reviewed);
+  config.trust.reviewSha256 = "a".repeat(64);
+  const changed = buildPluginInstallPlan(config);
+  assert.notEqual(changed.planSha256, reviewed.planSha256);
+  assert.deepEqual(changed.actions, reviewed.actions);
+});
+
+for (const digest of ["", "short", "g".repeat(64), "f".repeat(63), "f".repeat(65)]) {
+  test(`refuses a malformed supplied review digest ${JSON.stringify(digest)}`, () =>
+    invalid((config) => {
+      config.trust.reviewSha256 = digest;
+    }));
+}
+
 test("plan owns and freezes all nested values without freezing or mutating caller input", () => {
   const config = input();
   const before = JSON.stringify(config);
