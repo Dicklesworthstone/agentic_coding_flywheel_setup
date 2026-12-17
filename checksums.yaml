@@ -1,4 +1,4 @@
-# checksums.yaml - Auto-generated 2026-12-17T06:16:26+00:00
+# checksums.yaml - Auto-generated 2026-12-17T06:30:48+00:00
 # Run: ./scripts/lib/security.sh --update-checksums
 
 installers:
@@ -152,7 +152,7 @@ installers:
 
   rch:
     url: "https://raw.githubusercontent.com/Dicklesworthstone/remote_compilation_helper/main/install.sh"
-    sha256: "e32bb43c790fa5933ceb1cf9eca7874fcc97036da37669f4242d6fca1a981b19"
+    sha256: "56b4be2d9e273a14afe42a1406a2442227284391e954280785d4b631de466df8"
 
   ru:
     url: "https://raw.githubusercontent.com/Dicklesworthstone/repo_updater/main/install.sh"
