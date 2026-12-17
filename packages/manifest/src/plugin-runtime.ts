@@ -914,6 +914,7 @@ async function command(
         );
       }
     };
+    let timedOut = false;
     let escalation: ReturnType<typeof setTimeout> | undefined;
     const cancel = (): void => {
       try {
@@ -929,18 +930,29 @@ async function command(
         }
       }, 2000);
     };
+    // Backstop /usr/bin/timeout with a direct process-group deadline so hosts
+    // using uutils timeout (which can fail to SIGKILL TERM-resistant descendants)
+    // still enforce bounded execution.
+    const deadlineTimer = setTimeout(() => {
+      timedOut = true;
+      cancel();
+    }, seconds * 1000);
     signal.addEventListener("abort", cancel, { once: true });
     if (signal.aborted) cancel();
-    child.once("error", () =>
+    child.once("error", () => {
+      signal.removeEventListener("abort", cancel);
+      clearTimeout(deadlineTimer);
+      if (escalation) clearTimeout(escalation);
       reject(
         new PluginInstallError(
           "plugin_execution_failed",
           "Required system execution tools are unavailable",
         ),
-      ),
-    );
+      );
+    });
     child.once("close", async (code) => {
       signal.removeEventListener("abort", cancel);
+      clearTimeout(deadlineTimer);
       if (escalation) clearTimeout(escalation);
       try {
         const lingering = groupSignal(0);
@@ -950,7 +962,7 @@ async function command(
           groupSignal("SIGKILL");
         }
         // An entrypoint that abandons children is not a successful installer.
-        accept(signal.aborted ? 130 : code === 0 && lingering ? 125 : (code ?? 1));
+        accept(signal.aborted ? 130 : timedOut ? 124 : code === 0 && lingering ? 125 : (code ?? 1));
       } catch (error) {
         reject(error);
       }
