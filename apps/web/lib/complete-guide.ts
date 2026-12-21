@@ -6,7 +6,7 @@ export const COMPLETE_GUIDE_MODELS = {
   /** The lead planner, in charge of the whole project: plan, reviews, beads, swarm. */
   leadPlanner: "Claude Fable 5.2",
   leadPlannerSurface: "Claude Code",
-  claudeExecutor: "Claude Opus 5.5",
+  claudeExecutor: "Claude Opus 5.6",
   claudeFallback: "Claude Sonnet 5.5",
   /**
    * The "GPT Pro" option in ChatGPT (Pro effort; every ChatGPT Pro tier has it).
@@ -17,8 +17,8 @@ export const COMPLETE_GUIDE_MODELS = {
   gptProSurface: "ChatGPT",
   /** Writes a competing plan and audits the lead's, in Codex. */
   openaiPlanner: "GPT-6.2 Astra",
-  /** The model the ACFS `cod` alias runs (acfs/zsh/acfs.zshrc), at xhigh effort. */
-  codexExecutor: "GPT-6.2 Sol",
+  /** The model the ACFS `cod` alias runs (acfs/zsh/acfs.zshrc), at persistent effort. */
+  codexExecutor: "GPT-6.3 Astra",
   /** The model the ACFS `agy` alias is pinned to; also writes a competing plan. */
   antigravity: "Gemini 4 Neon (XHigh)",
   restrictedPreview: "Claude Mythos 5.2",
@@ -43,7 +43,7 @@ export const COMPLETE_GUIDE_MODEL_SOURCES = [
   {
     provider: "Anthropic Opus",
     href: "https://www.anthropic.com/claude/opus",
-    note: "Opus 5.5 availability and intended workloads",
+    note: "Opus 5.6 availability and intended workloads",
   },
   {
     provider: "Anthropic Sonnet",

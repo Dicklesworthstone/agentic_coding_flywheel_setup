@@ -679,7 +679,7 @@ export default function CompleteGuidePage() {
                   [
                     "Codex implementation",
                     COMPLETE_GUIDE_MODELS.codexExecutor,
-                    "What the ACFS cod alias runs, at xhigh effort",
+                    "What the ACFS cod alias runs, at persistent effort",
                   ],
                 ]}
               />
@@ -4246,8 +4246,8 @@ And you can't do this sort of thing using regex or a script, you MUST manually r
               <CodeBlock
                 language="bash"
                 code={`# What the shortcuts run in vibe mode (ACFS defines cc/cod as small shell functions)
-alias cc='NODE_OPTIONS="--max-old-space-size=32768" claude --dangerously-skip-permissions'
-alias cod='codex --dangerously-bypass-approvals-and-sandbox --search -m gpt-6.2-sol -c model_reasoning_effort=xhigh -c model_reasoning_summary_format=experimental'
+alias cc='NODE_OPTIONS="--max-old-space-size=32768" claude --dangerously-skip-permissions --model claude-opus-5-6'
+alias cod='codex --dangerously-bypass-approvals-and-sandbox --search -c model=gpt-6.3-astra -c model_reasoning_effort=persistent'
 alias agy='$HOME/.local/bin/agy-locked'  # pins Gemini 4 Neon (XHigh), permissions, DCG hook
 alias gmi='$HOME/.local/bin/agy-locked'  # legacy shortcut: same locked launcher`}
               />

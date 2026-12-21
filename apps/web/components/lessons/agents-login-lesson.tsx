@@ -98,7 +98,7 @@ export function AgentsLoginLesson() {
             alias="cc"
             name="Claude Code"
             code={`NODE_OPTIONS="--max-old-space-size=32768" \\
-  claude --dangerously-skip-permissions`}
+  claude --dangerously-skip-permissions --model claude-opus-5-6`}
             features={[
               "Extra memory for large projects",
               "Background tasks enabled by default",
@@ -111,12 +111,11 @@ export function AgentsLoginLesson() {
             alias="cod"
             name="Codex CLI"
             code={`codex --dangerously-bypass-approvals-and-sandbox --search \\
-  -m gpt-6.2-sol -c model_reasoning_effort=xhigh \\
-  -c model_reasoning_summary_format=experimental`}
+  -c model=gpt-6.3-astra -c model_reasoning_effort=persistent`}
             features={[
               "Bypass safety prompts",
               "No approval/sandbox checks",
-              "Model pinned to gpt-6.2-sol at xhigh effort",
+              "Model pinned to gpt-6.3-astra at persistent effort",
             ]}
             gradient="from-emerald-500/20 to-teal-500/20"
           />

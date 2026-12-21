@@ -1935,10 +1935,10 @@ Turn any of them on or off at install time with the **Module** column above: `--
 **Vibe Mode Aliases:**
 ```bash
 # Claude Code with max memory (background tasks enabled by default)
-alias cc='NODE_OPTIONS="--max-old-space-size=32768" claude --dangerously-skip-permissions'
+alias cc='NODE_OPTIONS="--max-old-space-size=32768" claude --dangerously-skip-permissions --model claude-opus-5-6'
 
 # Codex with bypass and dangerous filesystem access
-alias cod='codex --dangerously-bypass-approvals-and-sandbox --search -m gpt-6.2-sol -c model_reasoning_effort=xhigh -c model_reasoning_summary_format=experimental'
+alias cod='codex --dangerously-bypass-approvals-and-sandbox --search -c model=gpt-6.3-astra -c model_reasoning_effort=persistent'
 
 # Antigravity CLI, operator model preferences and ACFS permissions/DCG
 alias agy='$HOME/.local/bin/agy-locked'
