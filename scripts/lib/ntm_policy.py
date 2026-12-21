@@ -51,7 +51,7 @@ CLAUDE_HOOKS = "{{if .ClaudeSettings}} --settings {{shellQuote .ClaudeSettings}}
 CODEX_ARGS = ' -m {{shellQuote (.Model | default "gpt-6.3-astra")}} -c model_reasoning_effort={{shellQuote (.ReasoningEffort | default "persistent")}}'
 # Earlier shipped Codex arguments, still recognized so maintenance can update them.
 XHIGH_CODEX_ARGS = ' -m {{shellQuote (.Model | default "gpt-6.3-astra")}} -c model_reasoning_effort={{shellQuote (.ReasoningEffort | default "xhigh")}}'
-LEGACY_CODEX_ARGS =' -m {{shellQuote (.Model | default "gpt-6.2-sol")}} -c model_reasoning_effort={{shellQuote (.ReasoningEffort | default "xhigh")}} -c model_reasoning_summary_format=experimental'
+LEGACY_CODEX_ARGS = ' -m {{shellQuote (.Model | default "gpt-6.2-sol")}} -c model_reasoning_effort={{shellQuote (.ReasoningEffort | default "xhigh")}} -c model_reasoning_summary_format=experimental'
 PI_COMMAND = "pi" + MODEL + "{{if .ReasoningEffort}} --thinking {{shellQuote .ReasoningEffort}}{{end}}{{if .SystemPromptFile}} --append-system-prompt {{shellQuote .SystemPromptFile}}{{end}}"
 
 # style -> (provider, prefix, executable, arguments, permission flag placement)
