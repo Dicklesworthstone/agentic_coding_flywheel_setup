@@ -730,7 +730,7 @@ _acfs_launch_claude() {
   local -a permission_args=()
   install_mode="$(_acfs_agent_installation_mode agents.claude)" || return $?
   [[ "$install_mode" != vibe ]] || permission_args=(--dangerously-skip-permissions)
-  NODE_OPTIONS="--max-old-space-size=32768" "$HOME/.local/bin/claude" "${permission_args[@]}" "$@"
+  NODE_OPTIONS="--max-old-space-size=32768" "$HOME/.local/bin/claude" "${permission_args[@]}" --model claude-opus-5-6 "$@"
 }
 alias cc='_acfs_launch_claude'
 # cod pins model + effort on the command line: the Codex CLI rewrites
@@ -741,7 +741,7 @@ _acfs_launch_codex() {
   local -a permission_args=()
   install_mode="$(_acfs_agent_installation_mode agents.codex)" || return $?
   [[ "$install_mode" != vibe ]] || permission_args=(--dangerously-bypass-approvals-and-sandbox)
-  command codex "${permission_args[@]}" --search -c model=gpt-6.3-astra -c model_reasoning_effort=xhigh "$@"
+  command codex "${permission_args[@]}" --search -c model=gpt-6.3-astra -c model_reasoning_effort=persistent "$@"
 }
 alias cod='_acfs_launch_codex'
 

@@ -311,9 +311,11 @@ raise SystemExit(int(os.environ.get("ACFS_AGENT_EXIT", "0")))
             self.assertEqual(flag in record["argv"], mode == "vibe", record)
             if record["provider"] == "claude":
                 self.assertEqual(record["node_options"], "--max-old-space-size=32768")
+                # cc defaults to Opus 5.6; a caller's own --model comes later and wins.
+                self.assertEqual(record["argv"][record["argv"].index("--model") + 1], "claude-opus-5-6")
             else:
                 self.assertIn("model=gpt-6.3-astra", record["argv"])
-                self.assertIn("model_reasoning_effort=xhigh", record["argv"])
+                self.assertIn("model_reasoning_effort=persistent", record["argv"])
                 self.assertNotIn("model_reasoning_summary_format=experimental", record["argv"])
 
     def test_local_cod_alias_wins_over_acfs_defaults(self):

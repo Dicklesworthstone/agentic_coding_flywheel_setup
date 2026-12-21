@@ -48,8 +48,10 @@ PERMISSIONS = {
 MODEL = "{{if .Model}} --model {{shellQuote .Model}}{{end}}"
 PERSONA = "{{if .SystemPromptFile}} --system-prompt-file {{shellQuote .SystemPromptFile}}{{end}}"
 CLAUDE_HOOKS = "{{if .ClaudeSettings}} --settings {{shellQuote .ClaudeSettings}}{{end}}"
-CODEX_ARGS = ' -m {{shellQuote (.Model | default "gpt-6.3-astra")}} -c model_reasoning_effort={{shellQuote (.ReasoningEffort | default "xhigh")}}'
-LEGACY_CODEX_ARGS = ' -m {{shellQuote (.Model | default "gpt-6.2-sol")}} -c model_reasoning_effort={{shellQuote (.ReasoningEffort | default "xhigh")}} -c model_reasoning_summary_format=experimental'
+CODEX_ARGS = ' -m {{shellQuote (.Model | default "gpt-6.3-astra")}} -c model_reasoning_effort={{shellQuote (.ReasoningEffort | default "persistent")}}'
+# Earlier shipped Codex arguments, still recognized so maintenance can update them.
+XHIGH_CODEX_ARGS = ' -m {{shellQuote (.Model | default "gpt-6.3-astra")}} -c model_reasoning_effort={{shellQuote (.ReasoningEffort | default "xhigh")}}'
+LEGACY_CODEX_ARGS =' -m {{shellQuote (.Model | default "gpt-6.2-sol")}} -c model_reasoning_effort={{shellQuote (.ReasoningEffort | default "xhigh")}} -c model_reasoning_summary_format=experimental'
 PI_COMMAND = "pi" + MODEL + "{{if .ReasoningEffort}} --thinking {{shellQuote .ReasoningEffort}}{{end}}{{if .SystemPromptFile}} --append-system-prompt {{shellQuote .SystemPromptFile}}{{end}}"
 
 # style -> (provider, prefix, executable, arguments, permission flag placement)
@@ -293,7 +295,8 @@ def matches_shipped_command(command, shipped, provider):
     # without taking ownership of operator-edited templates.
     return command == shipped or (
         provider == "codex" and CODEX_ARGS in shipped
-        and command == shipped.replace(CODEX_ARGS, LEGACY_CODEX_ARGS, 1)
+        and any(command == shipped.replace(CODEX_ARGS, earlier, 1)
+                for earlier in (XHIGH_CODEX_ARGS, LEGACY_CODEX_ARGS))
     )
 
 def existing_managed(command):
