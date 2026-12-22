@@ -9,7 +9,7 @@ const LINKS = [
   { href: "/flywheel", label: "Flywheel" },
   { href: "/tldr", label: "Tools" },
   { href: "/learn", label: "Learn" },
-  { href: "/core-flywheel", label: "Guides" },
+  { href: "#guides", label: "Guides" },
 ] as const;
 
 const REPO = "https://github.com/Dicklesworthstone/agentic_coding_flywheel_setup";
@@ -31,7 +31,7 @@ export function HomeHeader() {
   }, [open]);
 
   return (
-    <header className="fixed inset-x-0 top-0 z-40 px-3 pt-3 sm:px-6 sm:pt-4">
+    <header className="fixed inset-x-0 top-0 z-40 pt-3 pr-[max(0.75rem,env(safe-area-inset-right))] pl-[max(0.75rem,env(safe-area-inset-left))] sm:pt-4 sm:pr-[max(1.5rem,env(safe-area-inset-right))] sm:pl-[max(1.5rem,env(safe-area-inset-left))]">
       <div className="mx-auto max-w-[86rem] rounded-2xl border border-white/10 bg-[#080a1a]/65 shadow-[0_12px_50px_-12px_rgb(0_0_0/0.8)] backdrop-blur-xl">
         <div className="flex h-14 items-center justify-between gap-3 pl-3 pr-2 sm:pl-4">
           <Link href="/" aria-label="Agent Flywheel home" className={cn("flex min-h-11 items-center gap-2.5 rounded-xl", focus)}>
@@ -83,7 +83,12 @@ export function HomeHeader() {
           </button>
         </div>
 
-        <nav id="home-menu" aria-label="Main menu" hidden={!open} className="border-t border-white/10 p-2 lg:hidden">
+        <nav
+          id="home-menu"
+          aria-label="Main menu"
+          hidden={!open}
+          className="max-h-[calc(100dvh-6rem)] overflow-y-auto overscroll-contain border-t border-white/10 p-2 lg:hidden"
+        >
           {[...LINKS, { href: REPO, label: "GitHub" }].map((link) => (
             <Link
               key={link.href}

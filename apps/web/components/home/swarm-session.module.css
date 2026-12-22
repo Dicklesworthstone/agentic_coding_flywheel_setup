@@ -102,7 +102,8 @@
 
 .lines {
   display: flex;
-  height: 4.2rem;
+  /* Three whole lines at the window's line height. */
+  height: calc(3 * 1.55em);
   flex-direction: column;
   justify-content: flex-end;
   overflow: hidden;

@@ -4,6 +4,7 @@ import Link from "next/link";
 import type { CSSProperties } from "react";
 import { Jargon } from "@/components/jargon";
 import { COMPLETE_GUIDE_PROMPT_COUNT } from "@/lib/complete-guide";
+import { manifestModules } from "@/lib/generated/manifest-modules";
 import { manifestTools } from "@/lib/generated/manifest-tools";
 import {
   COMPLETE_GUIDE_EXHIBIT_COUNT,
@@ -22,9 +23,13 @@ const vars = (values: Record<`--${string}`, string | number>) => values as CSSPr
 
 /* ------------------------------------------------------ Everything it installs */
 
+/** Only what the plain command installs: opt-in tools would make it a false promise. */
+const OPT_IN = new Set(manifestModules.filter((module) => !module.enabledByDefault).map((module) => module.id));
+const INSTALLED = manifestTools.filter((tool) => !OPT_IN.has(tool.moduleId));
+
 export function Marquee() {
-  const half = Math.ceil(manifestTools.length / 2);
-  const rows = [manifestTools.slice(0, half), manifestTools.slice(half)];
+  const half = Math.ceil(INSTALLED.length / 2);
+  const rows = [INSTALLED.slice(0, half), INSTALLED.slice(half)];
   return (
     <div className={styles.marquee}>
       {rows.map((row, i) => (
@@ -161,11 +166,14 @@ export function AlwaysOn() {
       <ul className={styles.facts}>
         <li>
           <b>2 GB</b>
-          is roughly what each agent uses. Ten of them want 48 to 64 GB, more than most laptops have.
+          is roughly what each agent uses, before the builds and tests it starts. Ten of them want
+          48 to 64 GB, more than most laptops have.
         </li>
         <li>
-          <b>${VPS_TOP_PICK.recommended.priceUSD} a month</b>
-          gets you a 64 GB <Jargon term="vps">VPS</Jargon> at a flat price. The big clouds charge by the hour, often 3 to 5 times more.
+          <b>~${VPS_TOP_PICK.recommended.priceUSD} a month</b>
+          gets you a 64 GB <Jargon term="vps">VPS</Jargon> at a flat price, if you take the{" "}
+          {VPS_TOP_PICK.recommended.commitmentMonths}-month term. The big clouds charge by the hour,
+          often 3 to 5 times more.
         </li>
         <li>
           <b>Overnight</b>
@@ -317,7 +325,7 @@ const FOOTER = [
 export function Footer() {
   return (
     <footer className="relative border-t border-white/10 bg-[#05060f]">
-      <div className="mx-auto flex max-w-[88rem] flex-wrap items-center gap-x-7 px-5 py-6 text-[0.9375rem] text-slate-300 sm:px-10">
+      <div className={cn(home.gutter, "mx-auto flex max-w-[88rem] flex-wrap items-center gap-x-7 py-6 text-[0.9375rem] text-slate-300")}>
         <span className="mr-auto py-3 font-mono font-bold text-white max-sm:w-full">Agent Flywheel</span>
         {FOOTER.map((link) => (
           <a

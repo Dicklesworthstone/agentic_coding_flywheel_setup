@@ -97,8 +97,8 @@ function useScript() {
     if (!node) return;
     let inView = false;
     const update = () => setVisible(inView && document.visibilityState === "visible");
-    const observer = new IntersectionObserver(([entry]) => {
-      inView = entry.isIntersecting;
+    const observer = new IntersectionObserver((entries) => {
+      inView = entries[entries.length - 1].isIntersecting;
       update();
     });
     observer.observe(node);

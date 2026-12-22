@@ -35,7 +35,7 @@ function Tile({
     const node = ref.current;
     if (!node) return;
     const observer = new IntersectionObserver(
-      ([entry]) => node.toggleAttribute("data-live", entry.isIntersecting),
+      (entries) => node.toggleAttribute("data-live", entries[entries.length - 1].isIntersecting),
       { threshold: 0.3 },
     );
     observer.observe(node);
@@ -263,13 +263,29 @@ function Repos() {
   );
 }
 
+/** How far a tile's light spreads: the 26rem gradient in the stylesheet fades out at 70%. */
+const LIGHT_REACH = 300;
+
 export function ToolStage() {
+  // Each tile's light follows the pointer. Once a frame at most, all reads
+  // before any writes, and only for tiles close enough to catch the light.
+  const frame = useRef(0);
+  useEffect(() => () => cancelAnimationFrame(frame.current), []);
   const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
-    for (const tile of event.currentTarget.children) {
-      const box = tile.getBoundingClientRect();
-      (tile as HTMLElement).style.setProperty("--x", `${event.clientX - box.left}px`);
-      (tile as HTMLElement).style.setProperty("--y", `${event.clientY - box.top}px`);
-    }
+    if (frame.current || event.pointerType === "touch") return;
+    const { currentTarget: grid, clientX, clientY } = event;
+    frame.current = requestAnimationFrame(() => {
+      frame.current = 0;
+      const near = Array.from(grid.children as HTMLCollectionOf<HTMLElement>)
+        .map((tile) => ({ tile, box: tile.getBoundingClientRect() }))
+        .filter(({ box }) =>
+          clientX > box.left - LIGHT_REACH && clientX < box.right + LIGHT_REACH &&
+          clientY > box.top - LIGHT_REACH && clientY < box.bottom + LIGHT_REACH);
+      for (const { tile, box } of near) {
+        tile.style.setProperty("--x", `${Math.round(clientX - box.left)}px`);
+        tile.style.setProperty("--y", `${Math.round(clientY - box.top)}px`);
+      }
+    });
   };
 
   return (

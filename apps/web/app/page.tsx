@@ -10,8 +10,9 @@ import { SwarmSession } from "@/components/home/swarm-session";
 import { ToolStage } from "@/components/home/tool-stage";
 import { manifestTools } from "@/lib/generated/manifest-tools";
 
-// Derived from the manifest and rounded down to the nearest 5, so the copy can
-// only understate it.
+// The tool pages' list, rounded down to the nearest 5. A few of those tools are
+// opt-in, but a default install also brings languages, agents and shell tools
+// that have no page of their own, so this still understates it.
 const TOOL_COUNT_LABEL = `${Math.floor(manifestTools.length / 5) * 5}+`;
 
 export default function HomePage() {
@@ -47,7 +48,7 @@ export default function HomePage() {
         </section>
 
         <section className="relative py-16 sm:py-24" aria-labelledby="install-title">
-          <div className="mx-auto max-w-[88rem] px-5 sm:px-10">
+          <div className={`${home.gutter} mx-auto max-w-[88rem]`}>
             <h2 id="install-title" className={`${home.title} mx-auto max-w-[60rem] text-center`}>
               One command installs <span className={home.spectrum}>all of it.</span>
             </h2>
@@ -80,8 +81,8 @@ export default function HomePage() {
                 </Link>
                 <Link href="/cloud-agents" className={home.aside}>
                   <span>
-                    <b>Working with a cloud agent?</b> A small setup script adds the core tools to
-                    every session.
+                    <b>Working with a cloud agent?</b> A small setup script puts br, bv, Agent Mail,
+                    ubs and cass into every session.
                   </span>
                   <ArrowRight className="size-5 shrink-0" aria-hidden="true" />
                 </Link>
@@ -91,7 +92,7 @@ export default function HomePage() {
           </div>
         </section>
 
-        <section className={home.section} aria-labelledby="guides-title">
+        <section id="guides" className={`${home.section} scroll-mt-10`} aria-labelledby="guides-title">
           <h2 id="guides-title" className={`${home.title} max-w-[58rem]`}>
             Then learn <span className={home.spectrum}>how I use it.</span>
           </h2>

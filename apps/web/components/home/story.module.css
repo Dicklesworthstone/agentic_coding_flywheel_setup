@@ -427,6 +427,15 @@
   }
 }
 
+/* The bars are the chart, so forced colours must not flatten them. */
+@media (forced-colors: active) {
+  .hours,
+  .hours i,
+  .split i {
+    forced-color-adjust: none;
+  }
+}
+
 /* ----------------------------------------------------------------- Fit */
 
 .fit {
