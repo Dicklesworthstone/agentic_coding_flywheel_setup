@@ -1,0 +1,587 @@
+/* ------------------------------------------------------------- Marquee */
+
+.marquee {
+  display: grid;
+  gap: 0.9rem;
+  overflow: hidden;
+  padding-block: 1.5rem;
+  mask: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+}
+
+.track {
+  display: flex;
+  width: max-content;
+  animation: slide 70s linear infinite;
+}
+
+.track[data-reverse] {
+  animation-direction: reverse;
+}
+
+.marquee:hover .track {
+  animation-play-state: paused;
+}
+
+.track ul {
+  display: flex;
+  gap: 0.9rem;
+  padding-right: 0.9rem;
+}
+
+.track li {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.7rem 1.15rem;
+  border-radius: 99px;
+  border: 1px solid color-mix(in srgb, var(--c) 50%, transparent);
+  background: color-mix(in srgb, var(--c) 15%, #080a19);
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  white-space: nowrap;
+  color: #fff;
+}
+
+.track i {
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--c) 80%, #fff);
+  box-shadow: 0 0 14px 2px var(--c);
+}
+
+@keyframes slide {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+/* Without motion the rows wrap, so nothing sits out of reach. */
+@media (prefers-reduced-motion: reduce) {
+  .marquee {
+    mask: none;
+  }
+  .track,
+  .track ul {
+    width: auto;
+    flex-wrap: wrap;
+  }
+  .track ul[aria-hidden] {
+    display: none;
+  }
+}
+
+/* --------------------------------------------------------------- Steps */
+
+.steps {
+  position: relative;
+}
+
+.steps li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 3rem minmax(0, 1fr);
+  gap: 1.1rem;
+  padding-bottom: 1.75rem;
+}
+
+.steps li:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  left: calc(1.5rem - 1.5px);
+  top: 3rem;
+  bottom: 0;
+  width: 3px;
+  background: var(--c);
+  opacity: 0.75;
+}
+
+.steps li > span {
+  display: grid;
+  width: 3rem;
+  height: 3rem;
+  place-items: center;
+  border-radius: 50%;
+  border: 2px solid var(--c);
+  background: color-mix(in srgb, var(--c) 22%, #080a19);
+  box-shadow: 0 0 34px -4px var(--c);
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 1.125rem;
+  font-weight: 800;
+  color: #fff;
+}
+
+.steps h3 {
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #fff;
+}
+
+.steps p {
+  margin-top: 0.2rem;
+  color: #b9c4e4;
+}
+
+@media (min-width: 1024px) {
+  .steps li {
+    grid-template-columns: 4rem minmax(0, 1fr);
+    gap: 1.75rem;
+    padding-bottom: 2.4rem;
+  }
+  .steps li:not(:last-child)::before {
+    left: calc(2rem - 1.5px);
+    top: 4rem;
+  }
+  .steps li > span {
+    width: 4rem;
+    height: 4rem;
+    font-size: 1.5rem;
+  }
+  .steps h3 {
+    font-size: 1.625rem;
+  }
+  .steps p {
+    font-size: 1.125rem;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .steps li > span {
+      animation: ignite linear both;
+      animation-timeline: view();
+      animation-range: entry 60% cover 42%;
+    }
+    .steps li:not(:last-child)::before {
+      transform-origin: top;
+      animation: grow linear both;
+      animation-timeline: view();
+      animation-range: entry 100% cover 52%;
+    }
+  }
+}
+
+@keyframes ignite {
+  from {
+    border-color: #39406b;
+    background: #0c0f24;
+    box-shadow: none;
+    transform: scale(0.82);
+  }
+}
+
+@keyframes grow {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+/* -------------------------------------------------------------- Guides */
+
+.guide {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 1.5rem;
+  border-radius: 1.8rem;
+  border: 1px solid color-mix(in srgb, var(--from) 45%, transparent);
+  background:
+    radial-gradient(100% 62% at 50% 22%, color-mix(in srgb, var(--from) 42%, transparent), transparent 72%),
+    linear-gradient(200deg, color-mix(in srgb, var(--to) 42%, #0a0c1e), #0a0c1e 62%);
+  transition: transform 0.4s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.4s;
+}
+
+.guide:hover {
+  transform: translateY(-6px);
+  box-shadow: 0 40px 100px -30px var(--from);
+}
+
+.guide:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
+
+.guide h3 {
+  margin-top: 1rem;
+  font-family: var(--font-jetbrains), monospace;
+  font-size: clamp(1.7rem, 7vw, 2.6rem);
+  font-weight: 800;
+  line-height: 1.08;
+  letter-spacing: -0.055em;
+  color: #fff;
+}
+
+.guide > p {
+  margin-top: 0.9rem;
+  font-size: 1.0625rem;
+  line-height: 1.6;
+  color: #d3dbf2;
+}
+
+.guide .counts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 1.25rem;
+  margin-top: auto;
+  padding-top: 1.5rem;
+  color: #d3dbf2;
+}
+
+.counts b {
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 1.6rem;
+  font-weight: 800;
+  color: color-mix(in srgb, var(--from) 75%, #fff);
+}
+
+.art {
+  width: 100%;
+  max-height: 19rem;
+}
+
+.sun {
+  filter: drop-shadow(0 0 26px var(--from)) drop-shadow(0 0 60px var(--to));
+}
+
+.rider {
+  offset-path: path("M76 130a124 46 0 1 1 248 0a124 46 0 1 1 -248 0");
+  offset-distance: calc(var(--i) * 33%);
+  animation: ride 9s linear infinite;
+  filter: drop-shadow(0 0 10px #fff);
+}
+
+@keyframes ride {
+  to {
+    offset-distance: calc(var(--i) * 33% + 100%);
+  }
+}
+
+.turning {
+  transform-origin: 200px 130px;
+  filter: drop-shadow(0 0 16px var(--from));
+  animation: turning 34s linear infinite;
+}
+
+@keyframes turning {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@media (min-width: 640px) {
+  .guide {
+    padding: 2.25rem;
+  }
+}
+
+/* ----------------------------------------------------------- Always on */
+
+.day {
+  display: grid;
+  gap: 1.4rem;
+  font-family: var(--font-jetbrains), monospace;
+  color: #b9c4e4;
+}
+
+.hours {
+  position: relative;
+  height: 3.4rem;
+  margin-top: 0.6rem;
+  overflow: hidden;
+  border-radius: 1rem;
+  background: #12152d;
+}
+
+.hours i {
+  position: absolute;
+  inset-block: 0;
+  border-radius: 0.6rem;
+  background: #59628f;
+}
+
+.allDay {
+  overflow: visible;
+  background: linear-gradient(90deg, var(--cyan), var(--blue), var(--violet), var(--magenta), var(--amber), var(--magenta), var(--violet), var(--blue), var(--cyan)) 0 0 / 200% 100%;
+  box-shadow: 0 0 80px -8px var(--violet);
+  animation: flow 9s linear infinite;
+}
+
+@keyframes flow {
+  from {
+    background-position: 200% 0;
+  }
+}
+
+.axis {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.8125rem;
+}
+
+.facts {
+  display: grid;
+  gap: 1.75rem;
+  margin-top: 1.5rem;
+  font-family: var(--font-instrument), sans-serif;
+  font-size: 1.0625rem;
+  line-height: 1.6;
+}
+
+.facts b {
+  display: block;
+  margin-bottom: 0.3rem;
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 1.75rem;
+  font-weight: 800;
+  letter-spacing: -0.05em;
+  color: #fff;
+}
+
+@media (min-width: 768px) {
+  .hours {
+    height: 5rem;
+  }
+  .facts {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 3rem;
+    margin-top: 2.5rem;
+  }
+}
+
+/* ---------------------------------------------------------------- Cost */
+
+.cost {
+  display: grid;
+  gap: 2rem;
+}
+
+.total {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem 1.5rem;
+  font-family: var(--font-jetbrains), monospace;
+  font-size: clamp(3.1rem, 14.5vw, 9.5rem);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.08em;
+}
+
+.total small {
+  font-family: var(--font-instrument), sans-serif;
+  font-size: 1.375rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: #c6d0ec;
+}
+
+.split {
+  display: flex;
+  height: 1.5rem;
+  gap: 0.4rem;
+}
+
+.split i {
+  flex-basis: 0;
+  border-radius: 99px;
+}
+
+.costs {
+  display: grid;
+  gap: 1.75rem;
+}
+
+.costs h3 {
+  color: #d3dbf2;
+}
+
+.costs b {
+  display: block;
+  margin-block: 0.15rem 0.35rem;
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 2rem;
+  font-weight: 800;
+  letter-spacing: -0.05em;
+  color: var(--c);
+}
+
+.costs p {
+  line-height: 1.55;
+  color: #b9c4e4;
+}
+
+@media (min-width: 640px) {
+  .costs {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (min-width: 1024px) {
+  .costs {
+    grid-template-columns: repeat(4, 1fr);
+    gap: 2.5rem;
+  }
+}
+
+/* ----------------------------------------------------------------- Fit */
+
+.fit {
+  padding: 1.75rem 1.5rem;
+  border-radius: 1.8rem;
+  border: 1px solid color-mix(in srgb, var(--c) 40%, transparent);
+  background: linear-gradient(165deg, color-mix(in srgb, var(--c) 24%, #090b1c), #090b1c 70%);
+}
+
+.fit h3 {
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 1.75rem;
+  font-weight: 800;
+  letter-spacing: -0.05em;
+  color: var(--c);
+}
+
+.fit ul {
+  display: grid;
+  gap: 1rem;
+  margin-top: 1.4rem;
+  font-size: 1.0625rem;
+  line-height: 1.5;
+}
+
+.fit li {
+  display: flex;
+  gap: 0.85rem;
+}
+
+.fit svg {
+  color: var(--c);
+}
+
+@media (min-width: 640px) {
+  .fit {
+    padding: 2.5rem;
+  }
+  .fit h3 {
+    font-size: 2.25rem;
+  }
+  .fit ul {
+    font-size: 1.1875rem;
+  }
+}
+
+/* --------------------------------------------------------------- About */
+
+.portrait {
+  position: relative;
+  width: min(100%, 15rem);
+  aspect-ratio: 1;
+  isolation: isolate;
+}
+
+.portrait::before {
+  content: "";
+  position: absolute;
+  inset: -0.5rem;
+  z-index: -1;
+  border-radius: 50%;
+  background: conic-gradient(var(--cyan), var(--blue), var(--violet), var(--magenta), var(--amber), var(--cyan));
+  box-shadow: 0 0 110px -10px var(--violet);
+  animation: turning 16s linear infinite;
+}
+
+.portrait img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  border: 5px solid var(--ink);
+  object-fit: cover;
+}
+
+@media (min-width: 1024px) {
+  .portrait {
+    width: 100%;
+  }
+}
+
+.pill {
+  display: inline-flex;
+  min-height: 2.9rem;
+  align-items: center;
+  padding-inline: 1.35rem;
+  border-radius: 99px;
+  border: 1px solid rgb(255 255 255 / 0.25);
+  background: rgb(255 255 255 / 0.07);
+  font-weight: 600;
+  color: #fff;
+  transition: background 0.2s;
+}
+
+.pill:hover {
+  background: rgb(255 255 255 / 0.17);
+}
+
+.pill:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
+
+/* ------------------------------------------------------------- Finale */
+
+.finale {
+  position: relative;
+  display: grid;
+  min-height: 48rem;
+  justify-items: center;
+  align-content: start;
+  overflow: clip;
+  padding: 6rem 1.25rem 20rem;
+  text-align: center;
+  isolation: isolate;
+}
+
+/* The wheel again, rising over the horizon. */
+.horizon {
+  position: absolute;
+  left: 50%;
+  top: 27rem;
+  z-index: -1;
+  width: max(150vw, 62rem);
+  aspect-ratio: 1;
+  translate: -50% 0;
+}
+
+@media (min-width: 640px) {
+  .horizon {
+    top: 33rem;
+  }
+}
+
+.horizon::before,
+.horizon::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(var(--cyan), var(--blue), var(--violet), var(--magenta), var(--amber), var(--magenta), var(--violet), var(--blue), var(--cyan));
+  animation: turning 26s linear infinite;
+}
+
+.horizon::before {
+  filter: blur(70px);
+  opacity: 0.75;
+}
+
+.horizon::after {
+  mask: radial-gradient(closest-side, transparent 78%, rgb(0 0 0 / 0.1) 86%, rgb(0 0 0 / 0.42) 98.4%, #000 99.2%, #000 99.8%, transparent);
+}
+
+.horizon i {
+  position: absolute;
+  inset: 3px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, var(--ink) 76%, rgb(5 6 15 / 0.7) 100%);
+}

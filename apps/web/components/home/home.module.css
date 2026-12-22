@@ -1,0 +1,324 @@
+/* Landing page. A dark-only composition lit by one spectrum, the same one the
+   wheel is drawn in: cyan, blue, violet, magenta, amber. */
+
+.page {
+  --cyan: #19dfe8;
+  --blue: #4d7dff;
+  --violet: #a05cff;
+  --magenta: #ff57bd;
+  --amber: #ffb04a;
+  --ink: #05060f;
+  --spectrum: linear-gradient(100deg, var(--cyan), var(--blue) 26%, var(--violet) 48%, var(--magenta) 72%, var(--amber));
+  position: relative;
+  background: var(--ink);
+  color: #f3f6ff;
+  overflow: clip;
+  isolation: isolate;
+}
+
+/* ---------------------------------------------------------------- Hero */
+
+.hero {
+  position: relative;
+  min-height: max(100svh, 46rem);
+  overflow: clip;
+  isolation: isolate;
+  background:
+    radial-gradient(60rem 44rem at 78% 40%, rgb(64 60 220 / 0.30), transparent 68%),
+    radial-gradient(48rem 34rem at 58% 92%, rgb(255 80 180 / 0.16), transparent 70%),
+    radial-gradient(52rem 40rem at 30% 8%, rgb(10 200 220 / 0.16), transparent 70%),
+    var(--ink);
+}
+
+.hero::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 9rem;
+  z-index: 1;
+  background: linear-gradient(transparent, var(--ink));
+  pointer-events: none;
+}
+
+/* Keeps the copy readable where the disc passes behind it. */
+.heroShade {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(to bottom, transparent 34%, rgb(5 6 15 / 0.80) 54%, rgb(5 6 15 / 0.94) 78%);
+}
+
+.headline {
+  font-family: var(--font-jetbrains), monospace;
+  font-weight: 800;
+  font-size: clamp(2.35rem, 12vw, 4.6rem);
+  line-height: 0.98;
+  letter-spacing: -0.065em;
+  text-wrap: nowrap;
+}
+
+.spectrum {
+  display: inline-block;
+  /* Room for descenders: a clipped background stops at the box edge. */
+  padding: 0 0.08em 0.2em 0;
+  margin-bottom: -0.2em;
+  background: linear-gradient(100deg, var(--cyan), #6f9bff 22%, #b98aff 42%, #ff7acb 64%, #ffc069 84%, var(--cyan)) 0 0 / 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  position: relative;
+  animation: spectrumPan 14s ease-in-out infinite alternate;
+}
+
+/* The glow is a still gradient. A blur filter here would be redrawn on every
+   frame of the pan. */
+.spectrum::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -35% -12%;
+  background: radial-gradient(closest-side, rgb(150 84 255 / 0.36), transparent);
+  pointer-events: none;
+}
+
+@keyframes spectrumPan {
+  to {
+    background-position: 78% 0;
+  }
+}
+
+.poster {
+  position: absolute;
+  inset: 0;
+  transition: opacity 1.2s ease;
+}
+
+.poster span {
+  position: absolute;
+  left: 53%;
+  top: min(25%, 13.4rem);
+  width: max(132vw, 29rem);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  /* One property on purpose: the CSS build drops a separate translate here. */
+  transform: translate(-50%, -50%) rotate(17deg) rotateX(55deg);
+  background: conic-gradient(from 210deg, var(--cyan), var(--blue), var(--violet), var(--magenta), var(--amber), var(--cyan));
+  mask: radial-gradient(closest-side, rgb(0 0 0 / 0.5) 12%, rgb(0 0 0 / 0.1) 32%, rgb(0 0 0 / 0.28) 74%, #000 83%, rgb(0 0 0 / 0.25) 86%, transparent 97%);
+  filter: blur(9px);
+  opacity: 0.7;
+}
+
+.posterGone {
+  opacity: 0;
+}
+
+.rpm {
+  position: absolute;
+  right: 1.25rem;
+  top: 5.5rem;
+  z-index: 2;
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 0.8125rem;
+  color: #a9b4d6;
+  pointer-events: none;
+}
+
+@media (min-width: 640px) and (max-width: 1023px) {
+  .poster span {
+    top: 30%;
+    width: min(132vw, 80svh);
+  }
+}
+
+@media (min-width: 1024px) {
+  .headline {
+    font-size: clamp(4rem, 6.5vw, 6.5rem);
+  }
+  .heroShade {
+    background: linear-gradient(90deg, rgb(5 6 15 / 0.90) 0%, rgb(5 6 15 / 0.72) 30%, rgb(5 6 15 / 0.10) 56%, transparent 66%);
+  }
+  .poster span {
+    left: 71.5%;
+    top: 49.5%;
+    width: min(74vw, 132svh);
+  }
+  .rpm {
+    right: 2.5rem;
+    top: auto;
+    bottom: 2.25rem;
+  }
+}
+
+/* ------------------------------------------------------------ Sections */
+
+.section {
+  position: relative;
+  max-width: 88rem;
+  margin-inline: auto;
+  padding: 4rem 1.25rem;
+}
+
+/* Colour in the air behind each section, alternating sides down the page. */
+.section::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: -12rem;
+  left: -30%;
+  width: 90%;
+  height: 60rem;
+  background: radial-gradient(closest-side, rgb(18 190 214 / 0.17), transparent);
+  pointer-events: none;
+}
+
+/* The hero paints over anything above it, so this one starts at its edge. */
+.hero + .section::before {
+  top: 0;
+}
+
+.section:nth-of-type(even)::before {
+  left: 45%;
+  background: radial-gradient(closest-side, rgb(140 70 255 / 0.22), transparent);
+}
+
+.section:nth-of-type(3n)::before {
+  background: radial-gradient(closest-side, rgb(255 70 170 / 0.15), transparent);
+}
+
+.title {
+  font-family: var(--font-jetbrains), monospace;
+  font-weight: 800;
+  font-size: clamp(2rem, 8.6vw, 2.9rem);
+  line-height: 1.06;
+  letter-spacing: -0.055em;
+  text-wrap: balance;
+}
+
+.lede {
+  margin-top: 1.25rem;
+  max-width: 42rem;
+  font-size: 1.0625rem;
+  line-height: 1.65;
+  color: #c6d0ec;
+}
+
+.link {
+  color: #fff;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: var(--magenta);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 5px;
+}
+
+.aside {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  max-width: 36rem;
+  padding: 1rem 1.25rem;
+  border-radius: 1.1rem;
+  border: 1px solid rgb(255 255 255 / 0.15);
+  background: rgb(255 255 255 / 0.05);
+  line-height: 1.5;
+  color: #c6d0ec;
+  transition: background 0.2s, border-color 0.2s;
+}
+
+.aside b {
+  color: #fff;
+}
+
+.aside:hover {
+  border-color: var(--cyan);
+  background: rgb(25 223 232 / 0.12);
+}
+
+.link:focus-visible,
+.aside:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
+
+@media (min-width: 640px) {
+  .lede {
+    margin-top: 1.75rem;
+    font-size: 1.25rem;
+  }
+  .section {
+    padding: 5.5rem 2.5rem;
+  }
+  .title {
+    font-size: clamp(2.9rem, 5.2vw, 4.75rem);
+  }
+}
+
+/* ------------------------------------------------------------- Actions */
+
+.cta {
+  position: relative;
+  display: inline-flex;
+  border-radius: 1rem;
+  padding: 2px;
+  background: var(--spectrum);
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.10) inset,
+    0 10px 44px -6px rgb(160 92 255 / 0.70),
+    0 0 90px -10px rgb(25 223 232 / 0.55);
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s;
+}
+
+.cta > span {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 0.625rem;
+  border-radius: calc(1rem - 2px);
+  padding: 0.95rem 1.6rem;
+  background: linear-gradient(180deg, #ffffff, #dfe6ff);
+  color: #0a0d24;
+  font-size: 1.0625rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.cta svg {
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.cta:hover {
+  transform: translateY(-2px);
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.10) inset,
+    0 16px 60px -4px rgb(160 92 255 / 0.90),
+    0 0 120px -6px rgb(25 223 232 / 0.75);
+}
+
+.cta:hover svg {
+  transform: translateX(4px);
+}
+
+.cta:active {
+  transform: translateY(0) scale(0.985);
+}
+
+.cta:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 4px;
+}
+
+.command {
+  display: flex;
+  min-width: 0;
+  width: 100%;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.3rem 0.3rem 0.3rem 1rem;
+  border-radius: 1rem;
+  border: 1px solid rgb(255 255 255 / 0.14);
+  background: rgb(10 13 32 / 0.72);
+  backdrop-filter: blur(14px);
+}
