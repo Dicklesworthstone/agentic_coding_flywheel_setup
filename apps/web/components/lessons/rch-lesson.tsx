@@ -2,26 +2,38 @@
 
 import {
   Activity,
+  AlertTriangle,
+  ArrowRight,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Clock,
+  Cpu,
+  HardDrive,
   Loader2,
+  Monitor,
+  Package,
+  Play,
   Server,
+  Settings,
   Shield,
+  Sparkles,
+  Terminal,
+  Wifi,
   WifiOff,
   Zap,
 } from "lucide-react";
-import { Fragment, type ReactNode, useCallback, useState } from "react";
-import { cn } from "@/lib/utils";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { AnimatePresence, motion, useInView } from "@/components/motion";
 import {
   CodeBlock,
   CommandList,
+  DiagramScroller,
   Divider,
   FeatureCard,
   FeatureGrid,
   GoalBanner,
   Highlight,
-  InlineCode,
   Paragraph,
   Section,
   TipBox,
@@ -35,7 +47,7 @@ export function RchLesson() {
       </GoalBanner>
 
       {/* Section 1: What Is RCH */}
-      <Section title="What Is RCH?">
+      <Section title="What Is RCH?" icon={<Cpu className="h-5 w-5" />} delay={0.1}>
         <Paragraph>
           <Highlight>RCH (Remote Compilation Helper)</Highlight> transparently intercepts build
           commands (cargo, go, gcc/clang, make/cmake/ninja, bun/tsc, nix) and routes them to
@@ -48,40 +60,48 @@ export function RchLesson() {
           streaming artifacts back.
         </Paragraph>
 
-        <FeatureGrid>
-          <FeatureCard
-            icon={<Server className="h-5 w-5" />}
-            title="Remote Workers"
-            description="Build on powerful remote servers"
-          />
-          <FeatureCard
-            icon={<Zap className="h-5 w-5" />}
-            title="Transparent"
-            description="Claude Code hook plus a cargo shim for other agents"
-          />
-          <FeatureCard
-            icon={<Activity className="h-5 w-5" />}
-            title="Fast Sync"
-            description="rsync + zstd compression"
-          />
-          <FeatureCard
-            icon={<Shield className="h-5 w-5" />}
-            title="Worker Pool"
-            description="Priority-based scheduling"
-          />
-        </FeatureGrid>
+        <div className="mt-8">
+          <FeatureGrid>
+            <FeatureCard
+              icon={<Server className="h-5 w-5" />}
+              title="Remote Workers"
+              description="Build on powerful remote servers"
+              gradient="from-blue-500/20 to-indigo-500/20"
+            />
+            <FeatureCard
+              icon={<Zap className="h-5 w-5" />}
+              title="Transparent"
+              description="Claude Code hook plus a cargo shim for other agents"
+              gradient="from-violet-500/20 to-purple-500/20"
+            />
+            <FeatureCard
+              icon={<Activity className="h-5 w-5" />}
+              title="Fast Sync"
+              description="rsync + zstd compression"
+              gradient="from-emerald-500/20 to-teal-500/20"
+            />
+            <FeatureCard
+              icon={<Shield className="h-5 w-5" />}
+              title="Worker Pool"
+              description="Priority-based scheduling"
+              gradient="from-amber-500/20 to-orange-500/20"
+            />
+          </FeatureGrid>
+        </div>
       </Section>
 
       <Divider />
 
       {/* Section 2: How It Works */}
-      <Section title="How It Works">
+      <Section title="How It Works" icon={<Play className="h-5 w-5" />} delay={0.15}>
         <Paragraph>
           RCH intercepts build commands via a Claude Code hook (or its cargo shim) and offloads
           them to remote workers.
         </Paragraph>
 
-        <InteractiveFleetDashboard />
+        <div className="mt-8 mb-8">
+          <InteractiveFleetDashboard />
+        </div>
 
         <CodeBlock
           code={`# Local: You run cargo build
@@ -105,7 +125,7 @@ cargo build --release
       <Divider />
 
       {/* Section 3: Quick Start */}
-      <Section title="Quick Start">
+      <Section title="Quick Start" icon={<Terminal className="h-5 w-5" />} delay={0.2}>
         <Paragraph>Get started with these essential commands.</Paragraph>
 
         <CommandList
@@ -128,7 +148,7 @@ cargo build --release
       <Divider />
 
       {/* Section 4: Worker Management */}
-      <Section title="Worker Management">
+      <Section title="Worker Management" icon={<Server className="h-5 w-5" />} delay={0.25}>
         <Paragraph>RCH supports multiple remote workers with priority-based scheduling.</Paragraph>
 
         <CommandList
@@ -172,8 +192,8 @@ tags = ["secondary"]`}
       <Divider />
 
       {/* Section 5: Diagnostics */}
-      <Section title="Diagnostics">
-        <Paragraph>RCH includes diagnostics to troubleshoot issues.</Paragraph>
+      <Section title="Diagnostics" icon={<Activity className="h-5 w-5" />} delay={0.3}>
+        <Paragraph>RCH includes comprehensive diagnostics to troubleshoot issues.</Paragraph>
 
         <CommandList
           commands={[
@@ -185,7 +205,7 @@ tags = ["secondary"]`}
         />
 
         <TipBox variant="tip">
-          Run <InlineCode>rch doctor</InlineCode> if builds aren&apos;t being offloaded. It checks
+          Run <code>rch doctor</code> if builds aren&apos;t being offloaded. It checks
           prerequisites, configuration, and worker connectivity.
         </TipBox>
       </Section>
@@ -193,9 +213,9 @@ tags = ["secondary"]`}
       <Divider />
 
       {/* Section 6: Configuration */}
-      <Section title="Configuration">
+      <Section title="Configuration" icon={<Settings className="h-5 w-5" />} delay={0.35}>
         <Paragraph>
-          RCH configuration lives in <InlineCode>~/.config/rch/</InlineCode>.
+          RCH configuration lives in <code>~/.config/rch/</code>.
         </Paragraph>
 
         <CodeBlock
@@ -211,103 +231,105 @@ rch update --fleet`}
         />
 
         <TipBox variant="info">
-          Keep workers in sync with <InlineCode>rch update --fleet</InlineCode>, which updates the
-          local RCH binary and every configured worker.
+          Keep workers in sync with <code>rch update --fleet</code>, which updates the local RCH
+          binary and every configured worker.
         </TipBox>
       </Section>
 
       <Divider />
 
       {/* Section 7: Integration */}
-      <Section title="Tool Integration">
-        <Paragraph>RCH works with the other flywheel tools.</Paragraph>
+      <Section title="Tool Integration" icon={<Zap className="h-5 w-5" />} delay={0.4}>
+        <Paragraph>RCH integrates seamlessly with other flywheel tools.</Paragraph>
 
-        <DefinitionRows
-          rows={[
-            {
-              term: "RCH + NTM",
-              detail:
-                "Agents spawned by NTM automatically use RCH for their builds. Multiple agents can compile in parallel without overwhelming local CPU.",
-            },
-            {
-              term: "RCH + RU",
-              detail: (
-                <>
-                  RU syncs repos that RCH then builds remotely. Use{" "}
-                  <InlineCode>ru sync</InlineCode> to update sources, then build with
-                  RCH-accelerated cargo.
-                </>
-              ),
-            },
-            {
-              term: "RCH + Beads",
-              detail:
-                "Track build-related tasks via beads. Create issues for build failures or optimization opportunities.",
-            },
-          ]}
-        />
+        <div className="space-y-4">
+          <motion.div
+            initial={{ opacity: 0, x: -20 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ delay: 0.45 }}
+            className="p-4 rounded-xl border border-border/50 bg-card/30"
+          >
+            <h3 className="font-semibold text-primary mb-2">RCH + NTM</h3>
+            <p className="text-muted-foreground text-sm">
+              Agents spawned by NTM automatically use RCH for their builds. Multiple agents can
+              compile in parallel without overwhelming local CPU.
+            </p>
+          </motion.div>
+          <motion.div
+            initial={{ opacity: 0, x: -20 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ delay: 0.5 }}
+            className="p-4 rounded-xl border border-border/50 bg-card/30"
+          >
+            <h3 className="font-semibold text-primary mb-2">RCH + RU</h3>
+            <p className="text-muted-foreground text-sm">
+              RU syncs repos that RCH then builds remotely. Use{" "}
+              <code className="text-primary">ru sync</code> to update sources, then build with
+              RCH-accelerated cargo.
+            </p>
+          </motion.div>
+          <motion.div
+            initial={{ opacity: 0, x: -20 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ delay: 0.55 }}
+            className="p-4 rounded-xl border border-border/50 bg-card/30"
+          >
+            <h3 className="font-semibold text-primary mb-2">RCH + Beads</h3>
+            <p className="text-muted-foreground text-sm">
+              Track build-related tasks via beads. Create issues for build failures or optimization
+              opportunities.
+            </p>
+          </motion.div>
+        </div>
       </Section>
 
       <Divider />
 
       {/* Section 8: Best Practices */}
-      <Section title="Best Practices">
+      <Section title="Best Practices" icon={<Shield className="h-5 w-5" />} delay={0.45}>
         <Paragraph>Get the most out of RCH with these recommendations.</Paragraph>
 
-        <DefinitionRows
-          rows={[
-            { term: "SSH Keys", detail: "Set up passwordless SSH access" },
-            { term: "Fast Workers", detail: "Use servers with many CPU cores" },
-            {
-              term: "Keep Synced",
-              detail: (
-                <>
-                  Update workers with <InlineCode>rch update --fleet</InlineCode>
-                </>
-              ),
-            },
-            {
-              term: "Monitor Status",
-              detail: (
-                <>
-                  Check <InlineCode>rch status</InlineCode> regularly
-                </>
-              ),
-            },
-          ]}
-        />
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/30">
+            <span className="text-emerald-400 font-semibold">SSH Keys</span>
+            <p className="text-white/80 text-sm mt-1">Set up passwordless SSH access</p>
+          </div>
+          <div className="p-3 rounded-lg bg-blue-500/10 border border-blue-500/30">
+            <span className="text-blue-400 font-semibold">Fast Workers</span>
+            <p className="text-white/80 text-sm mt-1">Use servers with many CPU cores</p>
+          </div>
+          <div className="p-3 rounded-lg bg-violet-500/10 border border-violet-500/30">
+            <span className="text-violet-400 font-semibold">Keep Synced</span>
+            <p className="text-white/80 text-sm mt-1">Update workers with rch update --fleet</p>
+          </div>
+          <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/30">
+            <span className="text-amber-400 font-semibold">Monitor Status</span>
+            <p className="text-white/80 text-sm mt-1">Check rch status regularly</p>
+          </div>
+        </div>
       </Section>
     </div>
   );
 }
 
-function DefinitionRows({ rows }: { rows: { term: string; detail: ReactNode }[] }) {
-  return (
-    <dl className="divide-y divide-border border-y border-border">
-      {rows.map((row) => (
-        <div
-          key={row.term}
-          className="grid gap-x-6 gap-y-1 py-3.5 sm:grid-cols-[9rem_minmax(0,1fr)]"
-        >
-          <dt className="font-semibold text-foreground">{row.term}</dt>
-          <dd className="text-[0.9375rem] leading-relaxed text-muted-foreground">{row.detail}</dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
-
 // =============================================================================
-// INTERACTIVE COMPILATION FLEET DASHBOARD: DATA
+// INTERACTIVE COMPILATION FLEET DASHBOARD
 // =============================================================================
 
-type WorkerHealth = "online" | "building" | "done" | "offline" | "syncing";
+const SPRING = { type: "spring" as const, stiffness: 200, damping: 25 };
+
+// ---------------------------------------------------------------------------
+// Types & Data
+// ---------------------------------------------------------------------------
+
+type WorkerHealth = "online" | "building" | "done" | "error" | "offline" | "syncing";
 
 interface WorkerNode {
   id: number;
   name: string;
   host: string;
   cpuCores: number;
+  ramGb: number;
   cpuPct: number;
   ramPct: number;
   buildProgress: number;
@@ -320,15 +342,15 @@ interface BuildJob {
   id: string;
   crate: string;
   assignedTo: number | null;
-  status: "queued" | "building" | "done";
+  status: "queued" | "building" | "done" | "failed";
 }
 
 interface FleetScenario {
   id: string;
   label: string;
+  icon: typeof Server;
+  color: string;
   description: string;
-  /** What moves between the local machine, the dispatcher and the workers. */
-  flow: { label: string; direction: "out" | "back" } | null;
   workers: WorkerNode[];
   buildQueue: BuildJob[];
   terminalLines: string[];
@@ -337,39 +359,49 @@ interface FleetScenario {
   artifactsMb: number;
 }
 
-function makeWorker(id: number, name: string, host: string, cpuCores: number): WorkerNode {
+function makeWorker(
+  id: number,
+  name: string,
+  host: string,
+  cpuCores: number,
+  ramGb: number,
+  overrides: Partial<WorkerNode> = {},
+): WorkerNode {
   return {
     id,
     name,
     host,
     cpuCores,
+    ramGb,
     cpuPct: 0,
     ramPct: 0,
     buildProgress: 0,
     health: "online",
     job: "",
     latencyMs: 12 + id * 3,
+    ...overrides,
   };
 }
 
 const BASE_WORKERS: WorkerNode[] = [
-  makeWorker(0, "vps-alpha-01", "10.0.1.10", 48),
-  makeWorker(1, "vps-alpha-02", "10.0.1.11", 48),
-  makeWorker(2, "vps-bravo-01", "10.0.2.10", 32),
-  makeWorker(3, "vps-bravo-02", "10.0.2.11", 32),
-  makeWorker(4, "vps-charlie-01", "10.0.3.10", 16),
-  makeWorker(5, "vps-charlie-02", "10.0.3.11", 16),
-  makeWorker(6, "vps-delta-01", "10.0.4.10", 64),
-  makeWorker(7, "vps-delta-02", "10.0.4.11", 64),
+  makeWorker(0, "vps-alpha-01", "10.0.1.10", 48, 64),
+  makeWorker(1, "vps-alpha-02", "10.0.1.11", 48, 64),
+  makeWorker(2, "vps-bravo-01", "10.0.2.10", 32, 32),
+  makeWorker(3, "vps-bravo-02", "10.0.2.11", 32, 32),
+  makeWorker(4, "vps-charlie-01", "10.0.3.10", 16, 16),
+  makeWorker(5, "vps-charlie-02", "10.0.3.11", 16, 16),
+  makeWorker(6, "vps-delta-01", "10.0.4.10", 64, 128),
+  makeWorker(7, "vps-delta-02", "10.0.4.11", 64, 128),
 ];
 
 const SCENARIOS: FleetScenario[] = [
   {
     id: "idle",
     label: "Idle Fleet",
+    icon: Server,
+    color: "emerald",
     description:
       "All 8 worker nodes online and idle. Fleet is healthy and ready to accept build jobs.",
-    flow: null,
     workers: BASE_WORKERS.map((w) => ({
       ...w,
       health: "online" as const,
@@ -394,15 +426,16 @@ const SCENARIOS: FleetScenario[] = [
   {
     id: "dispatched",
     label: "Build Dispatched",
+    icon: ArrowRight,
+    color: "blue",
     description:
       "cargo build --release intercepted. Source tree syncing to workers via rsync + zstd.",
-    flow: { label: "source", direction: "out" },
     workers: BASE_WORKERS.map((w) => ({
       ...w,
       health: "syncing" as const,
       cpuPct: 15 + w.id * 2,
       ramPct: 12 + w.id * 3,
-      job: "syncing...",
+      job: "rsync",
     })),
     buildQueue: [
       { id: "J-001", crate: "my-service", assignedTo: null, status: "queued" },
@@ -429,9 +462,10 @@ const SCENARIOS: FleetScenario[] = [
   {
     id: "compiling",
     label: "Parallel Compilation",
+    icon: Cpu,
+    color: "amber",
     description:
       "All workers compiling crates in parallel. CPU utilization near max across the fleet.",
-    flow: { label: "jobs", direction: "out" },
     workers: BASE_WORKERS.map((w) => ({
       ...w,
       health: "building" as const,
@@ -474,9 +508,10 @@ const SCENARIOS: FleetScenario[] = [
   {
     id: "failure",
     label: "Worker Failure",
+    icon: AlertTriangle,
+    color: "red",
     description:
       "vps-bravo-02 went offline mid-build. RCH automatically reroutes job J-004 to vps-delta-01.",
-    flow: { label: "jobs", direction: "out" },
     workers: BASE_WORKERS.map((w) => {
       if (w.id === 3)
         return {
@@ -538,9 +573,10 @@ const SCENARIOS: FleetScenario[] = [
   {
     id: "complete",
     label: "Build Complete",
+    icon: Package,
+    color: "teal",
     description:
       "All crates compiled successfully. Artifacts syncing back to local machine via zstd-compressed transfer.",
-    flow: { label: "artifacts", direction: "back" },
     workers: BASE_WORKERS.map((w) => {
       if (w.id === 3)
         return {
@@ -585,9 +621,10 @@ const SCENARIOS: FleetScenario[] = [
   {
     id: "healthcheck",
     label: "Fleet Health",
+    icon: Activity,
+    color: "violet",
     description:
       "Running rch doctor across the fleet. All nodes checked for SSH, disk, toolchain, and daemon status.",
-    flow: { label: "checks", direction: "out" },
     workers: BASE_WORKERS.map((w) => {
       if (w.id === 3)
         return {
@@ -631,56 +668,675 @@ const SCENARIOS: FleetScenario[] = [
   },
 ];
 
-// =============================================================================
-// INTERACTIVE COMPILATION FLEET DASHBOARD
-// =============================================================================
+// ---------------------------------------------------------------------------
+// Color maps
+// ---------------------------------------------------------------------------
 
-const CONTROL_BUTTON =
-  "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md border border-border px-3 text-sm font-medium text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring sm:px-4";
-
-const PANEL_TITLE = "text-sm font-semibold text-foreground";
-
-const HEALTH_TEXT: Record<WorkerHealth, string> = {
-  online: "text-green",
-  building: "text-amber",
-  done: "text-green",
-  offline: "text-destructive",
-  syncing: "text-amber",
+const COLOR_MAP: Record<string, { border: string; bg: string; text: string; dot: string }> = {
+  emerald: {
+    border: "border-emerald-400/30",
+    bg: "bg-emerald-500/[0.08]",
+    text: "text-emerald-300",
+    dot: "#22c55e",
+  },
+  blue: {
+    border: "border-blue-400/30",
+    bg: "bg-blue-500/[0.08]",
+    text: "text-blue-300",
+    dot: "#3b82f6",
+  },
+  amber: {
+    border: "border-amber-400/30",
+    bg: "bg-amber-500/[0.08]",
+    text: "text-amber-300",
+    dot: "#f59e0b",
+  },
+  red: {
+    border: "border-red-400/30",
+    bg: "bg-red-500/[0.08]",
+    text: "text-red-300",
+    dot: "#ef4444",
+  },
+  teal: {
+    border: "border-teal-400/30",
+    bg: "bg-teal-500/[0.08]",
+    text: "text-teal-300",
+    dot: "#14b8a6",
+  },
+  violet: {
+    border: "border-violet-400/30",
+    bg: "bg-violet-500/[0.08]",
+    text: "text-violet-300",
+    dot: "#8b5cf6",
+  },
 };
 
-function HealthIcon({ health }: { health: WorkerHealth }) {
-  if (health === "offline") return <WifiOff className="size-3.5 shrink-0" aria-hidden="true" />;
-  if (health === "building" || health === "syncing") {
-    return (
-      <Loader2
-        className="size-3.5 shrink-0 animate-spin motion-reduce:animate-none"
-        aria-hidden="true"
-      />
-    );
+function healthColor(h: WorkerHealth): string {
+  switch (h) {
+    case "online":
+      return "text-emerald-400";
+    case "building":
+      return "text-amber-400";
+    case "done":
+      return "text-teal-400";
+    case "error":
+      return "text-red-400";
+    case "offline":
+      return "text-red-500";
+    case "syncing":
+      return "text-blue-400";
   }
-  return <CheckCircle2 className="size-3.5 shrink-0" aria-hidden="true" />;
 }
 
-function Meter({ value, fill }: { value: number; fill: string }) {
+function healthBg(h: WorkerHealth): string {
+  switch (h) {
+    case "online":
+      return "bg-emerald-400";
+    case "building":
+      return "bg-amber-400";
+    case "done":
+      return "bg-teal-400";
+    case "error":
+      return "bg-red-400";
+    case "offline":
+      return "bg-red-500/50";
+    case "syncing":
+      return "bg-blue-400";
+  }
+}
+
+function healthBorder(h: WorkerHealth): string {
+  switch (h) {
+    case "online":
+      return "border-emerald-400/30";
+    case "building":
+      return "border-amber-400/30";
+    case "done":
+      return "border-teal-400/30";
+    case "error":
+      return "border-red-400/30";
+    case "offline":
+      return "border-red-500/20";
+    case "syncing":
+      return "border-blue-400/30";
+  }
+}
+
+function healthIcon(h: WorkerHealth) {
+  switch (h) {
+    case "online":
+      return <Wifi className="h-3 w-3 text-emerald-400" />;
+    case "building":
+      return <Loader2 className="h-3 w-3 text-amber-400 animate-spin" />;
+    case "done":
+      return <CheckCircle2 className="h-3 w-3 text-teal-400" />;
+    case "error":
+      return <AlertTriangle className="h-3 w-3 text-red-400" />;
+    case "offline":
+      return <WifiOff className="h-3 w-3 text-red-500" />;
+    case "syncing":
+      return <Loader2 className="h-3 w-3 text-blue-400 animate-spin" />;
+  }
+}
+
+function jobStatusColor(s: BuildJob["status"]): string {
+  switch (s) {
+    case "queued":
+      return "text-muted-foreground";
+    case "building":
+      return "text-amber-400";
+    case "done":
+      return "text-emerald-400";
+    case "failed":
+      return "text-red-400";
+  }
+}
+
+function jobStatusBg(s: BuildJob["status"]): string {
+  switch (s) {
+    case "queued":
+      return "bg-white/[0.06]";
+    case "building":
+      return "bg-amber-500/[0.1]";
+    case "done":
+      return "bg-emerald-500/[0.1]";
+    case "failed":
+      return "bg-red-500/[0.1]";
+  }
+}
+
+// ---------------------------------------------------------------------------
+// SVG Network Topology
+// ---------------------------------------------------------------------------
+
+function NetworkTopology({ scenario }: { scenario: FleetScenario }) {
+  const isActive =
+    scenario.id === "dispatched" || scenario.id === "compiling" || scenario.id === "failure";
+  const isReturning = scenario.id === "complete";
+
   return (
-    <span
-      className="mt-1.5 block h-1 overflow-hidden rounded-full bg-muted max-sm:hidden"
-      aria-hidden="true"
-    >
-      <span
-        className={cn(
-          "block h-full transition-[width] duration-500 motion-reduce:transition-none",
-          fill,
+    <div className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-3">
+      <div className="flex items-center gap-2 mb-2">
+        <Monitor className="h-3 w-3 text-blue-400" />
+        <span className="text-xs font-semibold text-white/60 uppercase tracking-wider">
+          Network Topology
+        </span>
+      </div>
+      <DiagramScroller label="RCH network topology diagram" minWidth={400}>
+      <svg viewBox="0 0 400 180" className="w-full" style={{ maxHeight: 180 }}>
+        {/* Local machine */}
+        <rect
+          x="10"
+          y="65"
+          width="70"
+          height="50"
+          rx="8"
+          fill="rgba(59,130,246,0.12)"
+          stroke="rgba(59,130,246,0.3)"
+          strokeWidth="1"
+        />
+        <text
+          x="45"
+          y="87"
+          textAnchor="middle"
+          fill="rgba(255,255,255,0.8)"
+          fontSize="12"
+          fontWeight="600"
+        >
+          Local
+        </text>
+        <text x="45" y="102" textAnchor="middle" fill="var(--muted-foreground)" fontSize="12">
+          Machine
+        </text>
+
+        {/* Dispatcher */}
+        <rect
+          x="140"
+          y="65"
+          width="70"
+          height="50"
+          rx="8"
+          fill="rgba(139,92,246,0.12)"
+          stroke="rgba(139,92,246,0.3)"
+          strokeWidth="1"
+        />
+        <text
+          x="175"
+          y="87"
+          textAnchor="middle"
+          fill="rgba(255,255,255,0.8)"
+          fontSize="12"
+          fontWeight="600"
+        >
+          RCH
+        </text>
+        <text x="175" y="102" textAnchor="middle" fill="var(--muted-foreground)" fontSize="12">
+          Dispatcher
+        </text>
+
+        {/* Connection line: local -> dispatcher */}
+        <line
+          x1="80"
+          y1="90"
+          x2="140"
+          y2="90"
+          stroke="rgba(255,255,255,0.15)"
+          strokeWidth="1"
+          strokeDasharray="4 2"
+        />
+
+        {/* Animated packet: local -> dispatcher */}
+        {isActive && (
+          <circle r="3" fill="#3b82f6">
+            <animateMotion dur="1.2s" repeatCount="indefinite" path="M 80,90 L 140,90" />
+          </circle>
         )}
-        style={{ width: `${value}%` }}
-      />
-    </span>
+        {isReturning && (
+          <circle r="3" fill="#14b8a6">
+            <animateMotion dur="1.2s" repeatCount="indefinite" path="M 140,90 L 80,90" />
+          </circle>
+        )}
+
+        {/* Worker fleet */}
+        {scenario.workers.map((w, i) => {
+          const col = i % 2;
+          const row = Math.floor(i / 2);
+          const wx = 280 + col * 58;
+          const wy = 10 + row * 42;
+          const isOffline = w.health === "offline";
+          const fillColor = isOffline
+            ? "rgba(239,68,68,0.08)"
+            : w.health === "building"
+              ? "rgba(245,158,11,0.12)"
+              : w.health === "done"
+                ? "rgba(20,184,166,0.12)"
+                : "rgba(255,255,255,0.04)";
+          const strokeColor = isOffline
+            ? "rgba(239,68,68,0.3)"
+            : w.health === "building"
+              ? "rgba(245,158,11,0.3)"
+              : w.health === "done"
+                ? "rgba(20,184,166,0.3)"
+                : "rgba(255,255,255,0.1)";
+
+          return (
+            <g key={w.id}>
+              {/* Connection: dispatcher -> worker */}
+              <line
+                x1="210"
+                y1="90"
+                x2={wx}
+                y2={wy + 16}
+                stroke={isOffline ? "rgba(239,68,68,0.15)" : "rgba(255,255,255,0.1)"}
+                strokeWidth="0.5"
+                strokeDasharray={isOffline ? "2 2" : "none"}
+              />
+
+              {/* Animated packet: dispatcher -> worker */}
+              {isActive && !isOffline && (
+                <circle r="2" fill="#f59e0b" opacity="0.8">
+                  <animateMotion
+                    dur={`${1.5 + i * 0.15}s`}
+                    repeatCount="indefinite"
+                    path={`M 210,90 L ${wx},${wy + 16}`}
+                  />
+                </circle>
+              )}
+              {isReturning && !isOffline && (
+                <circle r="2" fill="#14b8a6" opacity="0.8">
+                  <animateMotion
+                    dur={`${1.2 + i * 0.1}s`}
+                    repeatCount="indefinite"
+                    path={`M ${wx},${wy + 16} L 210,90`}
+                  />
+                </circle>
+              )}
+
+              {/* Worker box */}
+              <rect
+                x={wx - 24}
+                y={wy}
+                width="48"
+                height="32"
+                rx="6"
+                fill={fillColor}
+                stroke={strokeColor}
+                strokeWidth="0.8"
+              />
+              <text
+                x={wx}
+                y={wy + 13}
+                textAnchor="middle"
+                fill={isOffline ? "rgba(239,68,68,0.6)" : "rgba(255,255,255,0.7)"}
+                fontSize="12"
+                fontWeight="600"
+              >
+                W-{i + 1}
+              </text>
+              <text
+                x={wx}
+                y={wy + 27}
+                textAnchor="middle"
+                fill="var(--muted-foreground)"
+                fontSize="12"
+              >
+                {w.cpuCores}c
+              </text>
+
+              {/* Health dot */}
+              <circle
+                cx={wx + 18}
+                cy={wy + 6}
+                r="2.5"
+                fill={
+                  isOffline
+                    ? "#ef4444"
+                    : w.health === "building"
+                      ? "#f59e0b"
+                      : w.health === "done"
+                        ? "#14b8a6"
+                        : "#22c55e"
+                }
+                opacity={isOffline ? 0.6 : 1}
+              >
+                {w.health === "building" && (
+                  <animate
+                    attributeName="opacity"
+                    values="1;0.4;1"
+                    dur="1.2s"
+                    repeatCount="indefinite"
+                  />
+                )}
+              </circle>
+            </g>
+          );
+        })}
+      </svg>
+      </DiagramScroller>
+    </div>
   );
 }
+
+// ---------------------------------------------------------------------------
+// Worker Card
+// ---------------------------------------------------------------------------
+
+function WorkerCard({ worker, index }: { worker: WorkerNode; index: number }) {
+  const isOffline = worker.health === "offline";
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, scale: 0.92 }}
+      animate={{ opacity: 1, scale: 1 }}
+      transition={{ ...SPRING, delay: index * 0.04 }}
+      className={`rounded-lg border p-2.5 transition-colors duration-300 ${healthBorder(worker.health)} ${isOffline ? "bg-red-500/[0.03]" : "bg-white/[0.02]"}`}
+    >
+      {/* Header */}
+      <div className="flex items-center justify-between mb-1.5">
+        <span className="text-xs font-bold text-white/70 font-mono truncate">
+          {worker.name.replace("vps-", "")}
+        </span>
+        <div className="flex items-center gap-1">
+          <div
+            className={`w-1.5 h-1.5 rounded-full ${healthBg(worker.health)} ${worker.health === "building" || worker.health === "syncing" ? "animate-pulse" : ""}`}
+          />
+          {healthIcon(worker.health)}
+        </div>
+      </div>
+
+      {/* Host + latency */}
+      <div className="text-xs text-muted-foreground font-mono mb-2 flex justify-between">
+        <span>{worker.host}</span>
+        <span className={isOffline ? "text-red-400" : ""}>
+          {isOffline ? "timeout" : `${worker.latencyMs}ms`}
+        </span>
+      </div>
+
+      {/* CPU bar */}
+      <div className="mb-1">
+        <div className="flex justify-between text-xs mb-0.5">
+          <span className="text-muted-foreground">CPU</span>
+          <span className={`font-mono ${worker.cpuPct > 80 ? "text-amber-400" : "text-muted-foreground"}`}>
+            {worker.cpuPct}%
+          </span>
+        </div>
+        <div className="h-1 rounded-full bg-white/[0.06] overflow-hidden">
+          <motion.div
+            className={`h-full rounded-full ${worker.cpuPct > 80 ? "bg-amber-400/70" : "bg-blue-400/50"}`}
+            animate={{ width: `${worker.cpuPct}%` }}
+            transition={{ duration: 0.6, ease: "easeOut" }}
+          />
+        </div>
+      </div>
+
+      {/* RAM bar */}
+      <div className="mb-1.5">
+        <div className="flex justify-between text-xs mb-0.5">
+          <span className="text-muted-foreground">RAM</span>
+          <span className="text-muted-foreground font-mono">{worker.ramPct}%</span>
+        </div>
+        <div className="h-1 rounded-full bg-white/[0.06] overflow-hidden">
+          <motion.div
+            className={`h-full rounded-full ${worker.ramPct > 70 ? "bg-violet-400/60" : "bg-emerald-400/40"}`}
+            animate={{ width: `${worker.ramPct}%` }}
+            transition={{ duration: 0.6, ease: "easeOut" }}
+          />
+        </div>
+      </div>
+
+      {/* Build progress */}
+      {worker.buildProgress > 0 && (
+        <div>
+          <div className="flex justify-between text-xs mb-0.5">
+            <span className="text-muted-foreground">Build</span>
+            <span className={`font-mono ${healthColor(worker.health)}`}>
+              {worker.buildProgress}%
+            </span>
+          </div>
+          <div className="h-1.5 rounded-full bg-white/[0.06] overflow-hidden">
+            <motion.div
+              className={`h-full rounded-full ${worker.health === "done" ? "bg-teal-400/60" : worker.health === "offline" ? "bg-red-400/40" : "bg-amber-400/60"}`}
+              animate={{ width: `${worker.buildProgress}%` }}
+              transition={{ duration: 0.4, ease: "easeOut" }}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Job label */}
+      {worker.job &&
+        worker.job !== "healthy" &&
+        worker.job !== "done" &&
+        worker.job !== "offline" && (
+          <div className={`mt-1.5 text-xs font-mono truncate ${healthColor(worker.health)}`}>
+            {worker.job === "rsync"
+              ? "syncing..."
+              : worker.job === "FAILED"
+                ? "FAILED"
+                : worker.job}
+          </div>
+        )}
+    </motion.div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Build Queue
+// ---------------------------------------------------------------------------
+
+function BuildQueue({ jobs }: { jobs: BuildJob[] }) {
+  if (jobs.length === 0) {
+    return (
+      <div className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-3">
+        <div className="flex items-center gap-2 mb-2">
+          <HardDrive className="h-3 w-3 text-muted-foreground" />
+          <span className="text-xs font-semibold text-white/60 uppercase tracking-wider">
+            Build Queue
+          </span>
+        </div>
+        <p className="text-xs text-muted-foreground italic">No jobs in queue</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-3">
+      <div className="flex items-center gap-2 mb-2">
+        <HardDrive className="h-3 w-3 text-amber-400" />
+        <span className="text-xs font-semibold text-white/60 uppercase tracking-wider">
+          Build Queue
+        </span>
+        <span className="ml-auto text-xs text-muted-foreground font-mono">{jobs.length} jobs</span>
+      </div>
+      <div className="space-y-1">
+        {jobs.map((job, i) => (
+          <motion.div
+            key={job.id}
+            initial={{ opacity: 0, x: -8 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ ...SPRING, delay: i * 0.05 }}
+            className={`flex items-center gap-2 px-2 py-1 rounded-md text-xs font-mono ${jobStatusBg(job.status)}`}
+          >
+            <span className="text-muted-foreground w-10 flex-shrink-0">{job.id}</span>
+            <span className={`flex-1 truncate ${jobStatusColor(job.status)}`}>{job.crate}</span>
+            {job.assignedTo !== null && (
+              <span className="text-muted-foreground flex-shrink-0">W-{job.assignedTo + 1}</span>
+            )}
+            <span className={`flex-shrink-0 ${jobStatusColor(job.status)}`}>
+              {job.status === "queued" && "queued"}
+              {job.status === "building" && "building"}
+              {job.status === "done" && "done"}
+              {job.status === "failed" && "failed"}
+            </span>
+          </motion.div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Build Time Comparison
+// ---------------------------------------------------------------------------
+
+function BuildTimeComparison({ localSec, remoteSec }: { localSec: number; remoteSec: number }) {
+  if (localSec === 0 || remoteSec === 0) return null;
+
+  const speedup = (localSec / remoteSec).toFixed(1);
+  const remoteWidthPct = (remoteSec / localSec) * 100;
+
+  return (
+    <div className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-3">
+      <div className="flex items-center gap-2 mb-3">
+        <Clock className="h-3 w-3 text-emerald-400" />
+        <span className="text-xs font-semibold text-white/60 uppercase tracking-wider">
+          Build Time Comparison
+        </span>
+        <span className="ml-auto text-xs font-bold text-emerald-400">{speedup}x faster</span>
+      </div>
+      <div className="space-y-2">
+        {/* Local */}
+        <div className="flex items-center gap-2">
+          <span className="text-xs font-mono text-muted-foreground w-12 flex-shrink-0">Local</span>
+          <div className="flex-1 h-5 rounded-md bg-white/[0.04] border border-white/[0.06] overflow-hidden relative">
+            <motion.div
+              className="h-full bg-gradient-to-r from-red-500/40 to-orange-500/40 rounded-md"
+              initial={{ width: "0%" }}
+              animate={{ width: "100%" }}
+              transition={{ duration: 1.5, ease: "easeOut" }}
+            />
+            <span className="absolute inset-0 flex items-center justify-center text-xs font-bold text-white/70">
+              {Math.floor(localSec / 60)}m {localSec % 60}s
+            </span>
+          </div>
+        </div>
+        {/* Remote */}
+        <div className="flex items-center gap-2">
+          <span className="text-xs font-mono text-emerald-400/80 w-12 flex-shrink-0">RCH</span>
+          <div className="flex-1 h-5 rounded-md bg-white/[0.04] border border-white/[0.06] overflow-hidden relative">
+            <motion.div
+              className="h-full bg-gradient-to-r from-emerald-500/50 to-teal-500/50 rounded-md"
+              initial={{ width: "0%" }}
+              animate={{ width: `${remoteWidthPct}%` }}
+              transition={{ duration: 0.8, ease: "easeOut", delay: 0.3 }}
+            />
+            <span className="absolute left-0 inset-y-0 flex items-center pl-2 text-xs font-bold text-emerald-300/90">
+              {remoteSec}s
+            </span>
+          </div>
+        </div>
+      </div>
+      <div className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground">
+        <Zap className="h-2.5 w-2.5 text-emerald-400" />
+        <span>8 workers, 320 total CPU cores vs 8-core local machine</span>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Artifact Transfer
+// ---------------------------------------------------------------------------
+
+function ArtifactTransfer({ mb }: { mb: number }) {
+  if (mb === 0) return null;
+
+  return (
+    <div className="rounded-xl border border-teal-400/20 bg-teal-500/[0.04] p-3">
+      <div className="flex items-center gap-2 mb-2">
+        <Package className="h-3 w-3 text-teal-400" />
+        <span className="text-xs font-semibold text-white/60 uppercase tracking-wider">
+          Artifact Sync
+        </span>
+      </div>
+      <div className="flex items-center gap-3">
+        <div className="flex-1">
+          <div className="h-2 rounded-full bg-white/[0.06] overflow-hidden">
+            <motion.div
+              className="h-full rounded-full bg-gradient-to-r from-teal-400/60 to-emerald-400/60"
+              initial={{ width: "0%" }}
+              animate={{ width: "100%" }}
+              transition={{ duration: 1.5, ease: "easeOut" }}
+            />
+          </div>
+        </div>
+        <span className="text-xs font-mono text-teal-300">{mb} MB</span>
+      </div>
+      <div className="mt-1.5 flex items-center gap-4 text-xs text-muted-foreground font-mono">
+        <span>
+          zstd: {mb} MB -&gt; {Math.round(mb * 0.28)} MB
+        </span>
+        <span>1.8s transfer</span>
+        <span>13.3 MB/s</span>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Mini Terminal
+// ---------------------------------------------------------------------------
+
+function MiniTerminal({ lines }: { lines: string[] }) {
+  const scrollRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (scrollRef.current) {
+      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+    }
+  }, [lines]);
+
+  return (
+    <div className="rounded-xl border border-white/[0.08] bg-black/40 overflow-hidden">
+      <div className="flex items-center gap-1.5 px-3 py-1.5 bg-white/[0.03] border-b border-white/[0.06]">
+        <div className="w-2 h-2 rounded-full bg-red-400/60" />
+        <div className="w-2 h-2 rounded-full bg-amber-400/60" />
+        <div className="w-2 h-2 rounded-full bg-emerald-400/60" />
+        <span className="ml-2 text-xs text-muted-foreground font-mono">rch terminal</span>
+      </div>
+      <div ref={scrollRef} className="p-3 max-h-40 overflow-y-auto">
+        <AnimatePresence mode="sync">
+          {lines.map((line, i) => (
+            <motion.div
+              key={`${i}-${line}`}
+              initial={{ opacity: 0, y: 4 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.2, delay: i * 0.03 }}
+              className={`text-xs font-mono leading-relaxed ${
+                line.startsWith("$")
+                  ? "text-emerald-400"
+                  : line.includes("WARNING") || line.includes("FAIL")
+                    ? "text-red-400"
+                    : line.includes("OK") || line.includes("success") || line.includes("Finished")
+                      ? "text-emerald-300/80"
+                      : line.includes("[rch]")
+                        ? "text-blue-300/70"
+                        : line.includes("[vps-")
+                          ? "text-amber-300/60"
+                          : line === ""
+                            ? ""
+                            : "text-muted-foreground"
+              }`}
+            >
+              {line || "\u00A0"}
+            </motion.div>
+          ))}
+        </AnimatePresence>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Main Dashboard Component
+// ---------------------------------------------------------------------------
 
 function InteractiveFleetDashboard() {
   const [scenarioIdx, setScenarioIdx] = useState(0);
   const scenario = SCENARIOS[scenarioIdx];
+  const colors = COLOR_MAP[scenario.color] ?? COLOR_MAP.emerald;
+  const ref = useRef<HTMLDivElement>(null);
+  const inView = useInView(ref, { amount: 0.15 });
 
   const handleStepBack = useCallback(() => {
     setScenarioIdx((prev) => (prev > 0 ? prev - 1 : SCENARIOS.length - 1));
@@ -690,336 +1346,210 @@ function InteractiveFleetDashboard() {
     setScenarioIdx((prev) => (prev < SCENARIOS.length - 1 ? prev + 1 : 0));
   }, []);
 
+  const handleSelectScenario = useCallback((i: number) => {
+    setScenarioIdx(i);
+  }, []);
+
   // Fleet summary stats
-  const { workers } = scenario;
-  const online = workers.filter((w) => w.health !== "offline");
-  const stats = [
-    { label: "Fleet", value: `${online.length}/8` },
-    { label: "Cores", value: online.reduce((sum, w) => sum + w.cpuCores, 0) },
-    {
-      label: "Active",
-      value: workers.filter((w) => w.health === "building" || w.health === "syncing").length,
-    },
-    {
-      label: "Avg CPU",
-      value: `${Math.round(workers.reduce((sum, w) => sum + w.cpuPct, 0) / workers.length)}%`,
-    },
-  ];
+  const onlineCount = scenario.workers.filter((w) => w.health !== "offline").length;
+  const totalCores = scenario.workers.reduce(
+    (sum, w) => sum + (w.health !== "offline" ? w.cpuCores : 0),
+    0,
+  );
+  const activeBuildCount = scenario.workers.filter(
+    (w) => w.health === "building" || w.health === "syncing",
+  ).length;
+  const avgCpu =
+    scenario.workers.length > 0
+      ? Math.round(scenario.workers.reduce((s, w) => s + w.cpuPct, 0) / scenario.workers.length)
+      : 0;
 
   return (
-    <div className="overflow-hidden rounded-lg border border-border bg-card">
-      {/* Header */}
-      <div className="border-b border-border px-4 py-3 sm:px-5">
-        <h3 className="font-mono text-sm font-bold text-foreground">
-          Compilation Fleet Dashboard
-        </h3>
-        <p className="mt-0.5 text-sm text-muted-foreground">
-          Step through scenarios to see how RCH manages remote compilation across a worker fleet
-        </p>
-      </div>
+    <div
+      ref={ref}
+      className="relative rounded-2xl border border-white/[0.08] bg-white/[0.02] backdrop-blur-xl overflow-hidden"
+    >
+      {/* Background glows */}
+      <div className="absolute top-0 left-1/4 w-64 h-64 bg-blue-500/[0.06] rounded-full blur-3xl pointer-events-none" />
+      <div className="absolute bottom-0 right-1/4 w-48 h-48 bg-violet-500/[0.06] rounded-full blur-3xl pointer-events-none" />
 
-      {/* Scenarios */}
-      <div className="grid grid-cols-2 border-b border-border px-2 py-1 sm:grid-cols-3 sm:px-3">
-        {SCENARIOS.map((s, i) => (
-          <button
-            key={s.id}
-            type="button"
-            onClick={() => setScenarioIdx(i)}
-            aria-pressed={scenarioIdx === i}
-            className={cn(
-              "min-h-11 rounded-sm px-2 text-left text-sm transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-              scenarioIdx === i
-                ? "font-semibold text-primary"
-                : "text-muted-foreground hover:text-foreground",
-            )}
-          >
-            {s.label}
-          </button>
-        ))}
-      </div>
+      {/* Scenario-based border flash */}
+      <AnimatePresence>
+        {scenario.id === "failure" && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={inView ? { opacity: [0, 0.4, 0] } : { opacity: 0 }}
+            exit={{ opacity: 0 }}
+            transition={inView ? { duration: 1.5, repeat: Infinity } : { duration: 0.2 }}
+            className="absolute inset-0 bg-red-500/10 rounded-2xl pointer-events-none z-10"
+          />
+        )}
+      </AnimatePresence>
 
-      {/* Description + controls */}
-      <div className="flex flex-col gap-4 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-        <p className="min-w-0 text-[0.9375rem] leading-relaxed text-muted-foreground max-sm:min-h-[6rem]">
-          {scenario.description}
-        </p>
-        <div className="grid shrink-0 grid-cols-2 gap-2">
-          <button
+      <div className="relative p-5 sm:p-6 space-y-4">
+        {/* Header */}
+        <div className="text-center space-y-1">
+          <div className="flex items-center justify-center gap-2">
+            <Sparkles className="h-4 w-4 text-blue-400" />
+            <p className="text-sm font-semibold text-white/90">Compilation Fleet Dashboard</p>
+            <Sparkles className="h-4 w-4 text-blue-400" />
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Step through scenarios to see how RCH manages remote compilation across a worker fleet
+          </p>
+        </div>
+
+        {/* Scenario stepper */}
+        <div className="flex items-center justify-center gap-2">
+          <motion.button
             type="button"
             onClick={handleStepBack}
             aria-label="Previous scenario"
-            className={CONTROL_BUTTON}
+            whileHover={{ scale: 1.1 }}
+            whileTap={{ scale: 0.9 }}
+            transition={SPRING}
+            className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-1.5 text-muted-foreground hover:text-white/70 transition-colors"
           >
-            <ChevronLeft className="size-4" aria-hidden="true" />
-          </button>
-          <button
+            <ChevronLeft className="h-4 w-4" />
+          </motion.button>
+
+          <div className="flex flex-wrap justify-center gap-1.5">
+            {SCENARIOS.map((s, i) => {
+              const Icon = s.icon;
+              const isActive = scenarioIdx === i;
+              const sColors = COLOR_MAP[s.color] ?? COLOR_MAP.emerald;
+              return (
+                <motion.button
+                  key={s.id}
+                  type="button"
+                  onClick={() => handleSelectScenario(i)}
+                  aria-label={s.label}
+                  aria-pressed={isActive}
+                  whileHover={{ scale: 1.05 }}
+                  whileTap={{ scale: 0.95 }}
+                  transition={SPRING}
+                  className={`rounded-xl border px-2 py-1.5 text-xs font-medium transition-colors flex items-center gap-1 ${
+                    isActive
+                      ? `${sColors.border} ${sColors.bg} ${sColors.text}`
+                      : "border-white/[0.06] bg-white/[0.02] text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  <Icon className="h-3 w-3" />
+                  <span className="hidden sm:inline">{s.label}</span>
+                </motion.button>
+              );
+            })}
+          </div>
+
+          <motion.button
             type="button"
             onClick={handleStepForward}
             aria-label="Next scenario"
-            className={cn(
-              CONTROL_BUTTON,
-              "border-primary bg-primary text-primary-foreground hover:bg-primary/90",
-            )}
+            whileHover={{ scale: 1.1 }}
+            whileTap={{ scale: 0.9 }}
+            transition={SPRING}
+            className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-1.5 text-muted-foreground hover:text-white/70 transition-colors"
           >
-            <ChevronRight className="size-4" aria-hidden="true" />
-          </button>
+            <ChevronRight className="h-4 w-4" />
+          </motion.button>
         </div>
-      </div>
 
-      {/* Route: local machine, dispatcher, workers */}
-      <div className="border-t border-border px-4 py-4 sm:px-5">
-        <h4 className="sr-only">Network Topology</h4>
-        <div className="flex items-center text-sm font-semibold leading-tight text-foreground">
-          {["Local Machine", "RCH Dispatcher", "8 workers"].map((stop, i) => (
-            <Fragment key={stop}>
-              {i > 0 && <FlowArrow flow={scenario.flow} showLabel={i === 2} />}
-              <span className="max-sm:w-min">{stop}</span>
-            </Fragment>
+        {/* Step indicator dots */}
+        <div className="flex items-center justify-center gap-1.5">
+          {SCENARIOS.map((_, i) => (
+            <motion.div
+              key={i}
+              animate={{
+                scale: scenarioIdx === i ? 1.4 : 1,
+                backgroundColor:
+                  scenarioIdx === i
+                    ? (COLOR_MAP[SCENARIOS[i].color]?.dot ?? "#3b82f6")
+                    : "rgba(255,255,255,0.15)",
+              }}
+              transition={SPRING}
+              className="w-1.5 h-1.5 rounded-full"
+            />
           ))}
         </div>
-      </div>
 
-      {/* Fleet summary */}
-      <dl className="flex flex-wrap gap-x-8 gap-y-1 border-t border-border px-4 py-3 text-sm sm:px-5">
-        {stats.map((stat) => (
-          <div key={stat.label} className="flex gap-2">
-            <dt className="text-muted-foreground">{stat.label}</dt>
-            <dd className="font-mono text-foreground">{stat.value}</dd>
-          </div>
-        ))}
-      </dl>
-
-      {/* Workers */}
-      <table className="w-full border-t border-border text-left font-mono text-xs text-muted-foreground">
-        <thead>
-          <tr className="border-b border-border *:py-2 *:font-normal *:max-sm:px-1.5 *:sm:px-3">
-            <th className="max-sm:pl-4! sm:pl-5!">Worker</th>
-            <th className="text-right max-sm:hidden">Cores</th>
-            <th className="max-sm:text-right">CPU</th>
-            <th className="max-sm:text-right">RAM</th>
-            <th className="max-sm:pr-4! max-sm:text-right">Build</th>
-            <th className="max-sm:hidden sm:pr-5!">Status</th>
-          </tr>
-        </thead>
-        <tbody>
-          {workers.map((worker) => {
-            const isOffline = worker.health === "offline";
-            const status = (
-              <span
-                className={cn(
-                  "flex items-center gap-1.5 sm:whitespace-nowrap",
-                  HEALTH_TEXT[worker.health],
-                )}
-              >
-                <HealthIcon health={worker.health} />
-                {worker.job || worker.health}
-              </span>
-            );
-            return (
-              <tr
-                key={worker.id}
-                className="border-b border-border/50 align-top *:py-2.5 *:max-sm:px-1.5 *:sm:px-3"
-              >
-                <td className="max-sm:pl-4! sm:pl-5!">
-                  <span className="mr-2">W-{worker.id + 1}</span>
-                  <span className="text-foreground">{worker.name.replace("vps-", "")}</span>
-                  <span className="mt-1 block whitespace-nowrap max-sm:hidden">
-                    {worker.host}{" "}
-                    <span className={cn("ml-1", isOffline && "text-destructive")}>
-                      {isOffline ? "timeout" : `${worker.latencyMs}ms`}
-                    </span>
-                  </span>
-                  <span className="mt-1 block sm:hidden">{status}</span>
-                </td>
-                <td className="text-right max-sm:hidden">{worker.cpuCores}</td>
-                <td className="max-sm:text-right sm:w-[13%]">
-                  <span className={worker.cpuPct > 80 ? "text-amber" : undefined}>
-                    {worker.cpuPct}%
-                  </span>
-                  <Meter
-                    value={worker.cpuPct}
-                    fill={worker.cpuPct > 80 ? "bg-amber" : "bg-muted-foreground"}
-                  />
-                </td>
-                <td className="max-sm:text-right sm:w-[13%]">
-                  {worker.ramPct}%
-                  <Meter value={worker.ramPct} fill="bg-muted-foreground" />
-                </td>
-                <td className="max-sm:pr-4! max-sm:text-right sm:w-[13%]">
-                  {worker.buildProgress > 0 ? (
-                    <>
-                      <span className={isOffline ? "text-destructive" : "text-foreground"}>
-                        {worker.buildProgress}%
-                      </span>
-                      <Meter
-                        value={worker.buildProgress}
-                        fill={
-                          isOffline
-                            ? "bg-destructive"
-                            : worker.health === "done"
-                              ? "bg-green"
-                              : "bg-primary"
-                        }
-                      />
-                    </>
-                  ) : (
-                    "-"
-                  )}
-                </td>
-                <td className="max-sm:hidden sm:w-[27%] sm:pr-5!">{status}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-
-      {/* Build queue */}
-      <div className="px-4 py-4 sm:min-h-[8.5rem] sm:px-5">
-        <h4 className={PANEL_TITLE}>
-          Build Queue
-          {scenario.buildQueue.length > 0 && (
-            <span className="ml-2 font-normal text-muted-foreground">
-              {scenario.buildQueue.length} jobs
-            </span>
-          )}
-        </h4>
-        {scenario.buildQueue.length === 0 ? (
-          <p className="mt-2 text-sm text-muted-foreground">No jobs in queue</p>
-        ) : (
-          <ul className="mt-2 grid gap-x-10 gap-y-1.5 font-mono text-xs text-muted-foreground sm:grid-flow-col sm:grid-cols-2 sm:grid-rows-3">
-            {scenario.buildQueue.map((job) => (
-              <li key={job.id} className="flex gap-3">
-                <span>{job.id}</span>
-                <span className="min-w-0 flex-1 truncate text-foreground">{job.crate}</span>
-                {job.assignedTo !== null && <span>W-{job.assignedTo + 1}</span>}
-                <span
-                  className={cn(
-                    "w-[8ch] text-right",
-                    job.status === "building" && "text-amber",
-                    job.status === "done" && "text-green",
-                  )}
-                >
-                  {job.status}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-
-      {/* Terminal */}
-      <div className="border-t border-border bg-background px-4 py-3 font-mono text-xs leading-5 sm:min-h-[13rem] sm:px-5">
-        <p className="mb-1 text-muted-foreground">rch terminal</p>
-        {scenario.terminalLines.map((line, i) => (
-          <p
-            key={`${i}-${line}`}
-            className={cn(
-              "[overflow-wrap:anywhere] sm:whitespace-pre-wrap",
-              line.startsWith("$")
-                ? "text-foreground"
-                : line.includes("WARNING") || line.includes("FAIL")
-                  ? "text-destructive"
-                  : line.includes("success") || line.includes("Finished")
-                    ? "text-green"
-                    : "text-muted-foreground",
-            )}
+        {/* Scenario description */}
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={scenario.id}
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={SPRING}
+            className={`rounded-xl border px-4 py-2.5 ${colors.border} ${colors.bg}`}
           >
-            {line || "\u00A0"}
-          </p>
-        ))}
-      </div>
+            <p className={`text-xs font-medium ${colors.text}`}>{scenario.description}</p>
+          </motion.div>
+        </AnimatePresence>
 
-      {scenario.localTimeSec > 0 && (
-        <BuildTimeComparison
-          localSec={scenario.localTimeSec}
-          remoteSec={scenario.remoteTimeSec}
-        />
-      )}
-
-      {scenario.artifactsMb > 0 && (
-        <div className="border-t border-border px-4 py-4 sm:px-5">
-          <h4 className={PANEL_TITLE}>
-            Artifact Sync
-            <span className="ml-2 font-normal text-muted-foreground">
-              {scenario.artifactsMb} MB
-            </span>
-          </h4>
-          <p className="mt-1 flex flex-wrap gap-x-5 font-mono text-xs leading-5 text-muted-foreground">
-            <span>
-              zstd: {scenario.artifactsMb} MB -&gt; {Math.round(scenario.artifactsMb * 0.28)} MB
-            </span>
-            <span>1.8s transfer</span>
-            <span>13.3 MB/s</span>
-          </p>
+        {/* Fleet summary bar */}
+        <div className="flex flex-wrap items-center justify-center gap-3 sm:gap-6 text-xs font-mono">
+          <div className="flex items-center gap-1.5">
+            <Server className="h-3 w-3 text-emerald-400" />
+            <span className="text-muted-foreground">Fleet:</span>
+            <span className="text-emerald-400 font-bold">{onlineCount}/8</span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <Cpu className="h-3 w-3 text-blue-400" />
+            <span className="text-muted-foreground">Cores:</span>
+            <span className="text-blue-400 font-bold">{totalCores}</span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <Activity className="h-3 w-3 text-amber-400" />
+            <span className="text-muted-foreground">Active:</span>
+            <span className="text-amber-400 font-bold">{activeBuildCount}</span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <Zap className="h-3 w-3 text-violet-400" />
+            <span className="text-muted-foreground">Avg CPU:</span>
+            <span className="text-violet-400 font-bold">{avgCpu}%</span>
+          </div>
         </div>
-      )}
-    </div>
-  );
-}
 
-/** A line between two stops, labelled with what is moving and which way. */
-function FlowArrow({ flow, showLabel }: { flow: FleetScenario["flow"]; showLabel: boolean }) {
-  const tone = flow ? "text-primary" : "text-border";
-  return (
-    <span className={cn("relative mx-2 flex min-w-8 flex-1 items-center sm:mx-4", tone)}>
-      {flow?.direction === "back" && (
-        <ChevronLeft className="-mr-2.5 size-4 shrink-0" aria-hidden="true" />
-      )}
-      <span className="h-px flex-1 bg-current" aria-hidden="true" />
-      {flow?.direction === "out" && (
-        <ChevronRight className="-ml-2.5 size-4 shrink-0" aria-hidden="true" />
-      )}
-      {flow && showLabel && (
-        <span className="absolute inset-x-0 bottom-full text-center text-xs font-normal">
-          {flow.label}
-        </span>
-      )}
-    </span>
-  );
-}
-
-function BuildTimeComparison({ localSec, remoteSec }: { localSec: number; remoteSec: number }) {
-  const rows = [
-    {
-      label: "Local",
-      time: `${Math.floor(localSec / 60)}m ${localSec % 60}s`,
-      width: 100,
-      fill: "bg-muted-foreground",
-    },
-    {
-      label: "RCH",
-      time: `${remoteSec}s`,
-      width: (remoteSec / localSec) * 100,
-      fill: "bg-green",
-    },
-  ];
-
-  return (
-    <div className="border-t border-border px-4 py-4 sm:px-5">
-      <h4 className={cn(PANEL_TITLE, "flex justify-between gap-3")}>
-        Build Time Comparison
-        <span className="text-green">{(localSec / remoteSec).toFixed(1)}x faster</span>
-      </h4>
-      <dl className="mt-3 space-y-2 font-mono text-xs">
-        {rows.map((row) => (
-          <div
-            key={row.label}
-            className="grid grid-cols-[3rem_minmax(0,1fr)_3.5rem] items-center gap-2"
+        {/* Main grid: SVG topology + worker grid */}
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={scenario.id}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.25 }}
           >
-            <dt className="text-muted-foreground">{row.label}</dt>
-            <dd className="col-start-3 text-right text-foreground">{row.time}</dd>
-            <dd className="col-start-2 row-start-1" aria-hidden="true">
-              <span
-                className={cn("block h-2 rounded-[2px]", row.fill)}
-                style={{ width: `${row.width}%` }}
+            {/* Network topology */}
+            <NetworkTopology scenario={scenario} />
+
+            {/* Worker grid: 8 cards in 4x2 */}
+            <div className="mt-4 grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {scenario.workers.map((w, idx) => (
+                <WorkerCard key={w.id} worker={w} index={idx} />
+              ))}
+            </div>
+
+            {/* Lower section: queue + terminal side by side */}
+            <div className="mt-4 grid grid-cols-1 lg:grid-cols-2 gap-3">
+              <BuildQueue jobs={scenario.buildQueue} />
+              <MiniTerminal lines={scenario.terminalLines} />
+            </div>
+
+            {/* Build time comparison (only for scenarios with timing data) */}
+            <div className="mt-3">
+              <BuildTimeComparison
+                localSec={scenario.localTimeSec}
+                remoteSec={scenario.remoteTimeSec}
               />
-            </dd>
-          </div>
-        ))}
-      </dl>
-      <p className="mt-2.5 text-sm text-muted-foreground">
-        8 workers, 320 total CPU cores vs 8-core local machine
-      </p>
+            </div>
+
+            {/* Artifact transfer (only for complete scenario) */}
+            <div className="mt-3">
+              <ArtifactTransfer mb={scenario.artifactsMb} />
+            </div>
+          </motion.div>
+        </AnimatePresence>
+      </div>
     </div>
   );
 }

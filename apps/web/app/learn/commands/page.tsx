@@ -1,23 +1,31 @@
 "use client";
 
-import { Check, Copy } from "lucide-react";
+import {
+  ArrowLeft,
+  Bot,
+  ChevronRight,
+  Cloud,
+  Code2,
+  Cpu,
+  GitBranch,
+  Home,
+  Search,
+  Sparkles,
+  Terminal,
+  Wrench,
+} from "lucide-react";
 import Link from "next/link";
-import { Fragment, useMemo, useRef, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { AgentRoster } from "@/components/agent-roster";
-import { PageIntro } from "@/components/site/page-intro";
-import { SiteFooter } from "@/components/site/site-footer";
-import { SiteHeader } from "@/components/site/site-header";
-import { FilterBar, Highlight, NoMatches } from "@/components/tldr/filter-bar";
-import { CopyStatus } from "@/components/ui/code-block";
-import { commandCopyAnalyticsProperties, trackInteraction } from "@/lib/analytics";
+import { CommandCard } from "@/components/command-card";
+import { motion } from "@/components/motion";
 import {
   ALL_COMMANDS as GENERATED_COMMANDS,
   getManifestCommandByCliName,
   getManifestCommandDocsUrl,
 } from "@/lib/commands";
+import { springs, staggerDelay } from "@/lib/design-tokens";
 import { defaultManifestAgents, manifestAgents } from "@/lib/generated/manifest-web-index";
-import { useCopyFeedback } from "@/lib/hooks/useCopyFeedback";
-import { useDetectedOS, useUserOS } from "@/lib/userPreferences";
 
 type CommandCategory = "agents" | "stack" | "search" | "git" | "system" | "languages" | "cloud";
 
@@ -36,62 +44,64 @@ type CommandEntry = {
 const CATEGORY_META: Array<{
   id: CommandCategory;
   name: string;
-  /** For the filter row, which has to hold all of them. */
-  shortName: string;
   description: string;
+  icon: ReactNode;
+  gradient: string;
 }> = [
   {
     id: "agents",
     name: "AI Agents",
-    shortName: "Agents",
     // Counted from the manifest so this line cannot outlive the roster it
     // describes (the prose used to say "three" while the manifest shipped
     // seven agent modules).
     description: `${defaultManifestAgents.length} agents installed by default, ${
       manifestAgents.length - defaultManifestAgents.length
-    } more you can opt into`,
+    } more you can opt into (aliases included)`,
+    icon: <Bot className="h-5 w-5" />,
+    gradient: "from-violet-500/20 to-purple-500/20",
   },
   {
     id: "stack",
     name: "Agent Flywheel Stack",
-    shortName: "Stack",
-    description: "Coordination, planning, memory and safety tools for agents",
+    description: "The 10-tool orchestration stack (plus utilities)",
+    icon: <Terminal className="h-5 w-5" />,
+    gradient: "from-primary/20 to-blue-500/20",
   },
   {
     id: "search",
     name: "Search & Navigation",
-    shortName: "Search",
     description: "Find code and jump around fast",
+    icon: <Search className="h-5 w-5" />,
+    gradient: "from-emerald-500/20 to-teal-500/20",
   },
   {
     id: "git",
     name: "Git & Repo Tools",
-    shortName: "Git",
     description: "Version control and GitHub workflows",
+    icon: <GitBranch className="h-5 w-5" />,
+    gradient: "from-orange-500/20 to-amber-500/20",
   },
   {
     id: "system",
-    name: "System & Terminal",
-    shortName: "System",
-    description: "Everyday terminal helpers",
+    name: "System & Terminal UX",
+    description: "Everyday terminal helpers installed by ACFS",
+    icon: <Wrench className="h-5 w-5" />,
+    gradient: "from-pink-500/20 to-rose-500/20",
   },
   {
     id: "languages",
     name: "Languages & Runtimes",
-    shortName: "Languages",
     description: "Bun, Python (uv), Rust, Go",
+    icon: <Code2 className="h-5 w-5" />,
+    gradient: "from-cyan-500/20 to-sky-500/20",
   },
   {
     id: "cloud",
     name: "Cloud & Infra",
-    shortName: "Cloud",
     description: "Deploy, DNS, secrets, databases",
+    icon: <Cloud className="h-5 w-5" />,
+    gradient: "from-indigo-500/20 to-violet-500/20",
   },
-];
-
-const FILTER_OPTIONS: Array<{ id: CategoryFilter; label: string }> = [
-  { id: "all", label: "All" },
-  ...CATEGORY_META.map(({ id, shortName }) => ({ id, label: shortName })),
 ];
 
 const COMMANDS: CommandEntry[] = [
@@ -463,126 +473,133 @@ function toAnchorId(value: string): string {
     .replace(/^-+|-+$/g, "");
 }
 
-/** A description, with its `backticked` parts set as code. */
-function Description({ text, query }: { text: string; query: string }) {
-  return text.split("`").map((part, i) =>
-    i % 2 === 1 ? (
-      <code key={i} className="font-mono text-[0.8125rem] text-foreground">
-        <Highlight text={part} query={query} />
-      </code>
-    ) : (
-      <Highlight key={i} text={part} query={query} />
-    ),
+function CategoryChip({
+  label,
+  isSelected,
+  onClick,
+}: {
+  label: string;
+  isSelected: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <motion.button
+      type="button"
+      onClick={onClick}
+      whileHover={{ scale: 1.03 }}
+      whileTap={{ scale: 0.97 }}
+      transition={springs.stiff}
+      className={`rounded-full border px-5 py-2.5 text-sm font-medium transition duration-300 ${
+        isSelected
+          ? "border-primary/50 bg-gradient-to-r from-primary/20 to-violet-500/20 text-white shadow-[0_0_20px_rgba(var(--primary-rgb),0.3)]"
+          : "border-white/[0.08] bg-white/[0.03] text-white/60 hover:border-white/20 hover:bg-white/[0.06] hover:text-white/80"
+      }`}
+    >
+      {label}
+    </motion.button>
   );
 }
 
-/** An example line. A flag never breaks after its own dashes. */
-function Example({ text }: { text: string }) {
-  return text.split(" ").map((word, i) => (
-    <Fragment key={i}>
-      {i > 0 && " "}
-      {word.startsWith("-") ? <span className="whitespace-nowrap">{word}</span> : word}
-    </Fragment>
-  ));
-}
-
-function CommandRow({
-  command,
-  query,
-  os,
+function CategoryCard({
+  title,
+  description,
+  icon,
+  commands,
+  gradient,
+  index = 0,
 }: {
-  command: CommandEntry;
-  query: string;
-  /** For the copy event only. */
-  os: string;
+  title: string;
+  description: string;
+  icon: ReactNode;
+  commands: CommandEntry[];
+  gradient: string;
+  index?: number;
 }) {
-  const { state: copyState, copy } = useCopyFeedback();
-  const copied = copyState === "copied";
-  const codeRef = useRef<HTMLElement | null>(null);
-  const anchorId = toAnchorId(command.name);
-
-  const handleCopy = async () => {
-    const copiedOk = await copy(command.example, { selectOnFailure: codeRef.current });
-    if (!copiedOk) return;
-    trackInteraction("copy", "command-card", "command", {
-      ...commandCopyAnalyticsProperties(command.example),
-      run_location: undefined,
-      os,
-    });
-  };
-
   return (
-    <li
-      id={anchorId}
-      className="grid scroll-mt-[9.5rem] grid-cols-[minmax(0,1fr)_auto] gap-x-8 py-1.5 text-sm leading-6 target:bg-muted md:scroll-mt-[7.5rem] lg:grid-cols-[13rem_minmax(0,1fr)_minmax(0,1.1fr)_2.5rem] lg:py-0"
+    <motion.div
+      initial={{ opacity: 0, y: 30 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ ...springs.smooth, delay: staggerDelay(index, 0.08) }}
     >
-      <p className="flex min-w-0 flex-wrap items-baseline gap-x-2.5 py-2.5 lg:block">
-        <a
-          href={`#${anchorId}`}
-          title="Link to this command"
-          className="font-mono text-[0.9375rem] font-bold text-foreground underline-offset-4 [overflow-wrap:anywhere] hover:underline focus-visible:rounded-sm focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <code>
-            <Highlight text={command.name} query={query} />
-          </code>
-        </a>
-        {/* Some, like `cargo`, are their own full name */}
-        {command.fullName.toLowerCase() !== command.name.toLowerCase() && (
-          <span className="text-muted-foreground lg:block">
-            <Highlight text={command.fullName} query={query} />
-          </span>
-        )}
-      </p>
+      <div className="group relative overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.02] backdrop-blur-xl transition duration-500 hover:border-white/[0.15] hover:bg-white/[0.04]">
+        {/* Gradient glow on hover */}
+        <div
+          className={`absolute inset-0 bg-gradient-to-br ${gradient} opacity-0 group-hover:opacity-100 transition-opacity duration-500`}
+        />
 
-      <p className="max-w-prose text-secondary-foreground max-lg:col-span-2 lg:py-2.5">
-        <Description text={command.description} query={query} />
-      </p>
-
-      <div className="min-w-0 max-lg:col-span-2">
-        <div className="flex items-start justify-between gap-2">
-          <p className="min-w-0 py-2.5 font-mono text-[0.8125rem] [overflow-wrap:anywhere]">
-            <span className="select-none text-green" aria-hidden="true">
-              ${" "}
-            </span>
-            <code ref={codeRef}>
-              <Example text={command.example} />
-            </code>
-          </p>
-          <button
-            type="button"
-            onClick={handleCopy}
-            aria-label={copied ? "Copied!" : `Copy ${command.example}`}
-            className="inline-flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring max-lg:-mr-3.5"
-          >
-            {copied ? (
-              <Check className="size-4 text-green" aria-hidden="true" />
-            ) : (
-              <Copy className="size-4" aria-hidden="true" />
-            )}
-          </button>
+        {/* Header */}
+        <div className="relative border-b border-white/[0.06] p-6">
+          <div className="flex items-start gap-5">
+            {/* Icon with glow */}
+            <div className="relative shrink-0">
+              <div
+                className={`absolute inset-0 bg-gradient-to-br ${gradient} rounded-xl blur-xl opacity-50 group-hover:opacity-80 transition-opacity duration-500 scale-110`}
+              />
+              <motion.div
+                className="relative flex h-12 w-12 items-center justify-center rounded-xl bg-white/[0.08] border border-white/[0.12] text-white transition duration-300 group-hover:scale-110"
+                whileHover={{ rotate: 5 }}
+                transition={springs.stiff}
+              >
+                {icon}
+              </motion.div>
+            </div>
+            <div className="min-w-0">
+              <h2 className="text-xl font-bold text-white">{title}</h2>
+              <p className="mt-1 text-sm text-white/50">{description}</p>
+            </div>
+          </div>
         </div>
-        <CopyStatus state={copyState} className="pb-2" />
-      </div>
 
-      {command.learnMoreHref && (
-        <Link
-          href={command.learnMoreHref}
-          className="inline-flex min-h-11 items-center self-start justify-self-end font-medium text-primary underline decoration-primary/40 underline-offset-4 transition-colors hover:decoration-primary focus-visible:rounded-sm focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring max-lg:col-start-2 max-lg:row-start-1"
-        >
-          Docs
-          <span className="sr-only"> for {command.fullName}</span>
-        </Link>
-      )}
-    </li>
+        {/* Commands */}
+        <div className="relative space-y-6 p-6">
+          {commands.map((cmd) => {
+            const anchorId = toAnchorId(cmd.name);
+            return (
+              <div
+                key={`${cmd.category}:${cmd.name}`}
+                id={anchorId}
+                className="scroll-mt-28 group/cmd"
+              >
+                <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="min-w-0">
+                    <div className="flex items-baseline gap-3">
+                      <code className="font-mono text-lg font-bold text-white">{cmd.name}</code>
+                      <span className="text-sm font-medium text-white/60">{cmd.fullName}</span>
+                    </div>
+                    <p className="mt-1 text-sm text-white/50 leading-relaxed">{cmd.description}</p>
+                  </div>
+                  <div className="flex items-center gap-4 shrink-0">
+                    <Link
+                      href={`#${anchorId}`}
+                      className="inline-flex min-h-[24px] min-w-[24px] items-center text-xs text-white/50 hover:text-white/70 transition-colors font-mono"
+                    >
+                      #{anchorId}
+                    </Link>
+                    {cmd.learnMoreHref && (
+                      <Link
+                        href={cmd.learnMoreHref}
+                        className="group/link flex min-h-[24px] items-center gap-1 text-sm font-medium text-primary hover:text-primary/80 transition-colors"
+                      >
+                        <span>Docs</span>
+                        <ChevronRight className="h-3.5 w-3.5 transition-transform group-hover/link:translate-x-0.5" />
+                      </Link>
+                    )}
+                  </div>
+                </div>
+
+                <CommandCard command={cmd.example} description="Example" />
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </motion.div>
   );
 }
 
 export default function CommandReferencePage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [category, setCategory] = useState<CategoryFilter>("all");
-  const [storedOS] = useUserOS();
-  const detectedOS = useDetectedOS();
-  const os = storedOS ?? detectedOS ?? "mac";
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
 
@@ -623,105 +640,204 @@ export default function CommandReferencePage() {
     return groups;
   }, [filteredCommands]);
 
-  const isFiltered = normalizedQuery !== "" || category !== "all";
+  const hasAnyResults = filteredCommands.length > 0;
 
   return (
-    <>
-      <SiteHeader themeable sticky={false} />
+    <main
+      id="main-content"
+      tabIndex={-1}
+      className="text-aa-floor min-h-screen bg-black relative overflow-x-clip"
+    >
+      {/* Dramatic ambient background */}
+      <div className="fixed inset-0 pointer-events-none">
+        {/* Large primary orb */}
+        <div className="absolute w-[700px] h-[700px] bg-primary/10 blur-[180px] rounded-full -top-48 left-1/4 hidden sm:block sm:animate-float" />
+        {/* Secondary orb */}
+        <div
+          className="absolute w-[500px] h-[500px] bg-violet-500/10 blur-[150px] rounded-full top-1/2 -right-32 hidden sm:block sm:animate-float"
+          style={{ animationDelay: "2s" }}
+        />
+        {/* Tertiary orb */}
+        <div
+          className="absolute w-[400px] h-[400px] bg-emerald-500/8 blur-[120px] rounded-full bottom-0 left-0 hidden sm:block sm:animate-float"
+          style={{ animationDelay: "4s" }}
+        />
+        {/* Grid */}
+        <div className="absolute inset-0 bg-[linear-gradient(to_right,rgba(255,255,255,0.02)_1px,transparent_1px),linear-gradient(to_bottom,rgba(255,255,255,0.02)_1px,transparent_1px)] bg-[size:80px_80px]" />
+      </div>
 
-      <main id="main-content" tabIndex={-1}>
-        <div className="mx-auto max-w-6xl px-5 sm:px-8">
-          <PageIntro title="Command Reference" className="pb-6 sm:pb-8">
-            The {ALL_COMMAND_ENTRIES.length} commands you will use most on your server, each with an
-            example to copy. The coding agents have{" "}
-            <a
-              href="#compatible-agents"
-              className="font-medium text-primary underline decoration-primary/40 underline-offset-4 transition-colors hover:decoration-primary focus-visible:rounded-sm focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              their own list
-            </a>{" "}
-            at the end.
-          </PageIntro>
-
-          {/* The search stays in view for as long as this box does */}
-          <div>
-            <FilterBar
-              query={searchQuery}
-              onQueryChange={setSearchQuery}
-              searchLabel="Search commands"
-              placeholder="Search commands"
-              filterLabel="Command category"
-              options={FILTER_OPTIONS}
-              active={category}
-              onSelect={setCategory}
-              status={isFiltered ? `${filteredCommands.length} of ${ALL_COMMAND_ENTRIES.length}` : ""}
-            />
-
-            {filteredCommands.length === 0 && (
-              <NoMatches
-                action="Show every command"
-                onReset={() => {
-                  setSearchQuery("");
-                  setCategory("all");
-                }}
-              >
-                No commands match your search. Try a shorter word.
-              </NoMatches>
-            )}
-
-            {CATEGORY_META.map((meta) => {
-              const commands = grouped[meta.id];
-              if (commands.length === 0) return null;
-              return (
-                <section key={meta.id} aria-labelledby={`category-${meta.id}`} className="pb-8">
-                  {/* Sits right under the filter bar, whose heights these are */}
-                  <div className="sticky top-[6.3125rem] z-10 flex flex-wrap items-baseline gap-x-4 border-b border-border bg-background pb-2.5 pt-4 md:top-[4.3125rem]">
-                    <h2
-                      id={`category-${meta.id}`}
-                      className="font-mono text-lg font-bold leading-6 tracking-tight"
-                    >
-                      {meta.name}
-                    </h2>
-                    <p className="text-sm text-muted-foreground max-md:sr-only">
-                      {meta.description}
-                    </p>
-                  </div>
-                  <ul className="divide-y divide-border">
-                    {commands.map((command) => (
-                      <CommandRow
-                        key={`${command.category}:${command.name}`}
-                        command={command}
-                        query={searchQuery}
-                        os={os}
-                      />
-                    ))}
-                  </ul>
-                </section>
-              );
-            })}
-          </div>
-
-          {/* Compatible agents roster - generated from acfs.manifest.yaml */}
-          <section
-            id="compatible-agents"
-            aria-labelledby="compatible-agents-heading"
-            className="scroll-mt-4 border-t border-border pb-16 pt-10 sm:pb-24 sm:pt-12"
+      <div className="relative mx-auto max-w-6xl px-5 py-8 sm:px-8 md:px-12 lg:py-12">
+        {/* Header navigation */}
+        <motion.header
+          className="mb-10 flex items-center justify-between"
+          initial={{ opacity: 0, y: -10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={springs.smooth}
+        >
+          <Link
+            href="/learn"
+            className="group flex items-center gap-3 text-white/50 transition duration-300 hover:text-white"
           >
-            <h2
-              id="compatible-agents-heading"
-              className="font-mono text-2xl font-bold leading-tight tracking-[-0.04em]"
-            >
-              Compatible Agents
-            </h2>
-            <p className="mb-6 mt-3 max-w-2xl leading-relaxed text-muted-foreground">
-              Every coding agent the installer can set up, and how to turn each one on.
-            </p>
-            <AgentRoster variant="glass" />
-          </section>
-        </div>
-      </main>
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/[0.05] border border-white/[0.08] transition duration-300 group-hover:scale-110 group-hover:bg-white/[0.1]">
+              <ArrowLeft className="h-4 w-4" />
+            </div>
+            <span className="text-sm font-medium">Learning Hub</span>
+          </Link>
+          <Link
+            href="/"
+            className="group flex items-center gap-3 text-white/50 transition duration-300 hover:text-white"
+          >
+            <span className="text-sm font-medium">Home</span>
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/[0.05] border border-white/[0.08] transition duration-300 group-hover:scale-110 group-hover:bg-white/[0.1]">
+              <Home className="h-4 w-4" />
+            </div>
+          </Link>
+        </motion.header>
 
-      <SiteFooter />
-    </>
+        {/* Hero section */}
+        <motion.section
+          className="mb-12 text-center"
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ ...springs.smooth, delay: 0.1 }}
+        >
+          {/* Icon with glow */}
+          <motion.div
+            className="mb-6 inline-flex"
+            initial={{ scale: 0.8, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            transition={{ ...springs.bouncy, delay: 0.2 }}
+          >
+            <div className="relative">
+              <div className="absolute inset-0 bg-gradient-to-br from-primary to-violet-500 rounded-2xl blur-xl opacity-50" />
+              <div className="relative flex h-18 w-18 items-center justify-center rounded-2xl bg-gradient-to-br from-primary/30 to-violet-500/30 border border-white/20 shadow-2xl shadow-primary/20">
+                <Cpu className="h-9 w-9 text-white drop-shadow-lg" />
+              </div>
+              <Sparkles className="absolute -right-2 -top-2 h-5 w-5 text-primary animate-pulse" />
+            </div>
+          </motion.div>
+
+          <h1 className="mb-4 text-4xl sm:text-5xl font-bold tracking-tight">
+            <span className="bg-gradient-to-br from-white via-white to-white/50 bg-clip-text text-transparent">
+              Command Reference
+            </span>
+          </h1>
+          <p className="mx-auto max-w-2xl text-lg text-white/50 leading-relaxed">
+            A quick, searchable list of the commands you&apos;ll use most in an ACFS environment.
+          </p>
+        </motion.section>
+
+        {/* Search - stunning glassmorphic */}
+        <motion.div
+          className="relative mb-8"
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ ...springs.smooth, delay: 0.2 }}
+        >
+          <div className="group relative">
+            {/* Glow on focus */}
+            <div className="absolute -inset-1 rounded-2xl bg-gradient-to-r from-primary/30 via-violet-500/20 to-primary/30 blur-lg opacity-0 group-focus-within:opacity-100 transition-opacity duration-500" />
+
+            <div className="relative">
+              <Search className="absolute left-5 top-1/2 h-5 w-5 -translate-y-1/2 text-white/50 transition-colors group-focus-within:text-primary" />
+              <input
+                type="text"
+                placeholder="Search commands..."
+                aria-label="Search commands"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full rounded-xl border border-white/[0.08] bg-white/[0.03] py-4 pl-14 pr-5 text-white placeholder:text-white/50 backdrop-blur-xl transition duration-300 focus:border-primary/50 focus:bg-white/[0.05] focus:outline-hidden focus:shadow-[0_0_30px_rgba(var(--primary-rgb),0.15)]"
+              />
+            </div>
+          </div>
+        </motion.div>
+
+        {/* Category filters */}
+        <motion.div
+          className="mb-12 flex flex-wrap gap-2 justify-center"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ ...springs.smooth, delay: 0.3 }}
+        >
+          <CategoryChip
+            label="All"
+            isSelected={category === "all"}
+            onClick={() => setCategory("all")}
+          />
+          {CATEGORY_META.map((c) => (
+            <CategoryChip
+              key={c.id}
+              label={c.name}
+              isSelected={category === c.id}
+              onClick={() => setCategory(c.id)}
+            />
+          ))}
+        </motion.div>
+
+        {/* Compatible agents roster - generated from acfs.manifest.yaml */}
+        <motion.section
+          id="compatible-agents"
+          className="mb-12 scroll-mt-24"
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ ...springs.smooth, delay: 0.35 }}
+        >
+          <div className="mb-4 flex items-center gap-3">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.05]">
+              <Bot className="h-4 w-4 text-white" />
+            </div>
+            <div>
+              <h2 className="text-xl font-semibold text-white">Compatible Agents</h2>
+              <p className="text-sm text-white/50">
+                Every coding agent ACFS can install, and how to turn each one on.
+              </p>
+            </div>
+          </div>
+          <AgentRoster variant="glass" />
+        </motion.section>
+
+        {/* Content */}
+        <div className="space-y-8">
+          {hasAnyResults ? (
+            CATEGORY_META.map((meta, idx) => {
+              const cmds = grouped[meta.id];
+              if (cmds.length === 0) return null;
+              return (
+                <CategoryCard
+                  key={meta.id}
+                  title={meta.name}
+                  description={meta.description}
+                  icon={meta.icon}
+                  commands={cmds}
+                  gradient={meta.gradient}
+                  index={idx}
+                />
+              );
+            })
+          ) : (
+            <motion.div
+              className="py-20 text-center"
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={springs.smooth}
+            >
+              <div className="relative inline-flex mb-6">
+                <div className="absolute inset-0 bg-white/10 rounded-2xl blur-xl" />
+                <div className="relative flex h-16 w-16 items-center justify-center rounded-2xl bg-white/[0.05] border border-white/[0.08]">
+                  <Search className="h-8 w-8 text-white/50" />
+                </div>
+              </div>
+              <p className="text-lg text-white/60">No commands match your search.</p>
+              <p className="text-sm text-white/25 mt-2">
+                Try a different keyword or clear the filter.
+              </p>
+            </motion.div>
+          )}
+        </div>
+
+        {/* Footer spacer */}
+        <div className="h-20" />
+      </div>
+    </main>
   );
 }

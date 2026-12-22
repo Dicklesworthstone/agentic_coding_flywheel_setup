@@ -1,23 +1,26 @@
 "use client";
 
 import {
+  ArrowRight,
   BarChart3,
   Braces,
-  Check,
   ChevronLeft,
   ChevronRight,
-  Loader2,
+  Component,
+  Database,
+  FileCode,
+  Gauge,
   Minimize2,
   Play,
   RotateCcw,
   Settings,
   Shield,
+  Sparkles,
   Terminal,
   Zap,
 } from "lucide-react";
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useInView } from "@/components/motion";
-import { cn } from "@/lib/utils";
 import {
   CodeBlock,
   CommandList,
@@ -30,6 +33,10 @@ import {
   Section,
   TipBox,
 } from "./lesson-components";
+
+function InteractiveTokenCompressor() {
+  return <InteractiveTokenCompressorImpl />;
+}
 
 export function TruLesson() {
   return (
@@ -60,27 +67,33 @@ export function TruLesson() {
               icon={<Minimize2 className="h-5 w-5" />}
               title="Fewer Tokens"
               description="Tabular data shrinks 40-60%"
+              gradient="from-blue-500/20 to-indigo-500/20"
             />
             <FeatureCard
               icon={<Braces className="h-5 w-5" />}
               title="JSON In, JSON Out"
               description="Encode and decode, spec-first"
+              gradient="from-violet-500/20 to-purple-500/20"
             />
             <FeatureCard
               icon={<BarChart3 className="h-5 w-5" />}
               title="Token Estimates"
               description="--stats shows before/after"
+              gradient="from-emerald-500/20 to-teal-500/20"
             />
             <FeatureCard
               icon={<Zap className="h-5 w-5" />}
               title="Rust Speed"
               description="Native binary, streaming decode"
+              gradient="from-amber-500/20 to-orange-500/20"
             />
           </FeatureGrid>
         </div>
       </Section>
 
-      <InteractiveTokenCompressor />
+      <div className="mt-8">
+        <InteractiveTokenCompressor />
+      </div>
 
       <Divider />
 
@@ -184,30 +197,33 @@ users[4]{id,name,role,active}:
           in an agent&apos;s context.
         </Paragraph>
 
-        <dl className="divide-y divide-border border-y border-border">
-          <RuledRow term="TRU + CASS">
-            Encode <code>cass search --json</code> results before quoting them to an agent
-          </RuledRow>
-          <RuledRow term="TRU + UBS">
-            UBS can emit its findings as TOON directly (it uses <code>toon</code> under the hood)
-          </RuledRow>
-          <RuledRow term="TRU + ACFS doctor">
-            <code>acfs doctor --toon</code> prints the health report in TOON for agents
-          </RuledRow>
-          <RuledRow term="TRU + gh / jq">
-            Pipe issue lists, PR metadata and CI payloads through <code>toon</code> in scripts
-          </RuledRow>
-        </dl>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/30">
+            <span className="text-emerald-400 font-semibold">TRU + CASS</span>
+            <p className="text-white/80 text-sm mt-1">
+              Encode <code>cass search --json</code> results before quoting them to an agent
+            </p>
+          </div>
+          <div className="p-3 rounded-lg bg-blue-500/10 border border-blue-500/30">
+            <span className="text-blue-400 font-semibold">TRU + UBS</span>
+            <p className="text-white/80 text-sm mt-1">
+              UBS can emit its findings as TOON directly (it uses <code>toon</code> under the hood)
+            </p>
+          </div>
+          <div className="p-3 rounded-lg bg-violet-500/10 border border-violet-500/30">
+            <span className="text-violet-400 font-semibold">TRU + ACFS doctor</span>
+            <p className="text-white/80 text-sm mt-1">
+              <code>acfs doctor --toon</code> prints the health report in TOON for agents
+            </p>
+          </div>
+          <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/30">
+            <span className="text-amber-400 font-semibold">TRU + gh / jq</span>
+            <p className="text-white/80 text-sm mt-1">
+              Pipe issue lists, PR metadata and CI payloads through <code>toon</code> in scripts
+            </p>
+          </div>
+        </div>
       </Section>
-    </div>
-  );
-}
-
-function RuledRow({ term, children }: { term: string; children: ReactNode }) {
-  return (
-    <div className="grid gap-x-6 gap-y-0.5 py-3 sm:grid-cols-[11rem_minmax(0,1fr)]">
-      <dt className="font-semibold text-foreground">{term}</dt>
-      <dd className="text-muted-foreground">{children}</dd>
     </div>
   );
 }
@@ -220,10 +236,13 @@ interface CodeSample {
   id: string;
   lang: string;
   label: string;
+  icon: React.ReactNode;
   original: string;
   compressed: string;
   originalTokens: number;
   compressedTokens: number;
+  color: string;
+  gradient: string;
 }
 
 // Outputs and token estimates below come from `toon --stats` (toon_rust 0.2.4).
@@ -232,6 +251,9 @@ const CODE_SAMPLES: CodeSample[] = [
     id: "users-table",
     lang: "JSON",
     label: "Array of records",
+    icon: <Database className="h-3.5 w-3.5" />,
+    color: "text-blue-400",
+    gradient: "from-blue-500/20 to-cyan-500/20",
     original: `{
   "users": [
     { "id": 1, "name": "Alice", "role": "admin", "active": true },
@@ -252,6 +274,9 @@ const CODE_SAMPLES: CodeSample[] = [
     id: "search-results",
     lang: "JSON",
     label: "Search results",
+    icon: <FileCode className="h-3.5 w-3.5" />,
+    color: "text-emerald-400",
+    gradient: "from-emerald-500/20 to-teal-500/20",
     original: `{
   "query": "flaky tests",
   "total": 3,
@@ -274,6 +299,9 @@ results[3]{file,line,score,snippet}:
     id: "service-config",
     lang: "JSON",
     label: "Nested config",
+    icon: <Component className="h-3.5 w-3.5" />,
+    color: "text-violet-400",
+    gradient: "from-violet-500/20 to-purple-500/20",
     original: `{
   "service": "billing-api",
   "env": "production",
@@ -352,33 +380,79 @@ function AnimatedCounter({
 }
 
 // ---------------------------------------------------------------------------
-// Token comparison: before and after, drawn to the same scale
+// Compression gauge / dial
 // ---------------------------------------------------------------------------
-function TokenBar({
-  label,
-  tokens,
-  percent,
-  tone,
-}: {
-  label: string;
-  tokens: number;
-  percent: number;
-  tone: string;
-}) {
+function CompressionGauge({ percentage, isActive }: { percentage: number; isActive: boolean }) {
+  const radius = 52;
+  const stroke = 8;
+  const circumference = 2 * Math.PI * radius;
+  const offset = circumference - (percentage / 100) * circumference;
+
   return (
-    <div className="grid grid-cols-[3.5rem_minmax(0,1fr)_5rem] items-center gap-3 text-sm">
-      <span className="text-muted-foreground">{label}</span>
-      <span className="h-3 overflow-hidden rounded-sm bg-muted">
-        <motion.span
-          className={cn("block h-full", tone)}
-          initial={{ width: "0%" }}
-          animate={{ width: `${percent}%` }}
-          transition={{ type: "spring", stiffness: 100, damping: 20 }}
+    <div className="relative flex items-center justify-center">
+      <svg width="130" height="130" viewBox="0 0 130 130" className="-rotate-90">
+        {/* Background arc */}
+        <circle
+          cx="65"
+          cy="65"
+          r={radius}
+          fill="none"
+          stroke="rgba(255,255,255,0.06)"
+          strokeWidth={stroke}
+          strokeLinecap="round"
         />
-      </span>
-      <span className="text-right font-mono text-xs text-foreground">
-        {tokens.toLocaleString()} tokens
-      </span>
+        {/* Active arc */}
+        <motion.circle
+          cx="65"
+          cy="65"
+          r={radius}
+          fill="none"
+          stroke="url(#gaugeGradient)"
+          strokeWidth={stroke}
+          strokeLinecap="round"
+          strokeDasharray={circumference}
+          initial={{ strokeDashoffset: circumference }}
+          animate={{
+            strokeDashoffset: isActive ? offset : circumference,
+          }}
+          transition={{ type: "spring", stiffness: 40, damping: 15, delay: 0.3 }}
+        />
+        <defs>
+          <linearGradient id="gaugeGradient" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stopColor="#34d399" />
+            <stop offset="50%" stopColor="#22d3ee" />
+            <stop offset="100%" stopColor="#818cf8" />
+          </linearGradient>
+        </defs>
+      </svg>
+      <div className="absolute inset-0 flex flex-col items-center justify-center">
+        <AnimatePresence mode="wait">
+          {isActive ? (
+            <motion.div
+              key="active"
+              initial={{ opacity: 0, scale: 0.5 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.5 }}
+              transition={{ type: "spring", stiffness: 200, damping: 25 }}
+              className="text-center"
+            >
+              <span className="text-2xl font-bold font-mono text-emerald-400">{percentage}%</span>
+              <p className="text-xs text-muted-foreground uppercase tracking-wider mt-0.5">reduced</p>
+            </motion.div>
+          ) : (
+            <motion.div
+              key="idle"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="text-center"
+            >
+              <Gauge className="h-6 w-6 text-muted-foreground mx-auto" />
+              <p className="text-xs text-muted-foreground mt-1">Ratio</p>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
     </div>
   );
 }
@@ -389,9 +463,11 @@ function TokenBar({
 function ContextWindowBar({
   originalTokens,
   savedTokens,
+  isActive,
 }: {
   originalTokens: number;
   savedTokens: number;
+  isActive: boolean;
 }) {
   const contextWindowSize = 128000;
   const recoveredPct = (savedTokens / contextWindowSize) * 100;
@@ -399,28 +475,54 @@ function ContextWindowBar({
 
   return (
     <div className="space-y-2">
-      <p className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
-        <span className="font-semibold text-foreground">128k Context Window</span>
-        <span className="font-mono text-xs text-green">
-          +{savedTokens.toLocaleString()} tokens recovered
+      <div className="flex items-center justify-between text-xs">
+        <span className="text-muted-foreground uppercase tracking-wider font-semibold">
+          128k Context Window
         </span>
-      </p>
-      <div className="relative h-3 overflow-hidden rounded-sm bg-muted">
-        {/* Used portion */}
-        <div
-          className="absolute inset-y-0 left-0 bg-muted-foreground"
-          style={{ width: `${usedPct}%` }}
-        />
-        {/* Recovered portion */}
-        <motion.div
-          className="absolute inset-y-0 bg-green"
-          style={{ left: `${usedPct - recoveredPct}%` }}
-          initial={{ width: 0 }}
-          animate={{ width: `${recoveredPct}%` }}
-          transition={{ type: "spring", stiffness: 60, damping: 18, delay: 0.5 }}
-        />
+        <AnimatePresence mode="wait">
+          {isActive && (
+            <motion.span
+              initial={{ opacity: 0, x: 10 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: 10 }}
+              transition={{ type: "spring", stiffness: 200, damping: 25 }}
+              className="text-emerald-400 font-mono"
+            >
+              +{savedTokens.toLocaleString()} tokens recovered
+            </motion.span>
+          )}
+        </AnimatePresence>
       </div>
-      <div className="flex justify-between font-mono text-xs text-muted-foreground">
+      <div className="relative h-6 rounded-full bg-white/[0.04] border border-white/[0.06] overflow-hidden">
+        {/* Used portion */}
+        <motion.div
+          className="absolute inset-y-0 left-0 rounded-full bg-white/[0.08]"
+          initial={{ width: `${usedPct}%` }}
+          animate={{ width: `${usedPct}%` }}
+        />
+        {/* Recovered portion - glowing */}
+        <AnimatePresence>
+          {isActive && (
+            <motion.div
+              className="absolute inset-y-0 rounded-full"
+              style={{ left: `${usedPct - recoveredPct}%` }}
+              initial={{ width: 0, opacity: 0 }}
+              animate={{ width: `${recoveredPct}%`, opacity: 1 }}
+              exit={{ width: 0, opacity: 0 }}
+              transition={{ type: "spring", stiffness: 60, damping: 18, delay: 0.5 }}
+            >
+              <div className="h-full rounded-full bg-gradient-to-r from-emerald-500/40 to-cyan-500/40 shadow-[0_0_20px_rgba(52,211,153,0.3)]" />
+            </motion.div>
+          )}
+        </AnimatePresence>
+        {/* Scale marks */}
+        <div className="absolute inset-0 flex items-center justify-between px-1">
+          {[0, 25, 50, 75, 100].map((mark) => (
+            <div key={mark} className="w-px h-2 bg-white/[0.08]" />
+          ))}
+        </div>
+      </div>
+      <div className="flex justify-between text-xs text-muted-foreground font-mono">
         <span>0</span>
         <span>32k</span>
         <span>64k</span>
@@ -432,69 +534,152 @@ function ContextWindowBar({
 }
 
 // ---------------------------------------------------------------------------
-// Compression phase indicator
+// Particle burst effect
 // ---------------------------------------------------------------------------
-type CompressionPhase = "idle" | "scanning" | "tokenizing" | "compressing" | "optimizing" | "done";
+function ParticleBurst({ isActive }: { isActive: boolean }) {
+  const [particles] = useState(() =>
+    Array.from({ length: 12 }, (_, i) => ({
+      id: i,
+      angle: (i / 12) * 360,
+      distance: 30 + ((i * 7 + 3) % 11) * 4,
+      size: 2 + ((i * 3 + 1) % 5) * 0.6,
+      delay: ((i * 5 + 2) % 12) * 0.025,
+      duration: 0.6 + ((i * 4 + 1) % 10) * 0.04,
+    })),
+  );
 
-const PHASE_LABEL: Record<CompressionPhase, string> = {
-  idle: "Ready",
-  scanning: "Parsing JSON...",
-  tokenizing: "Detecting uniform arrays...",
-  compressing: "Dropping quotes and braces...",
-  optimizing: "Writing tabular rows...",
-  done: "Encoded to TOON",
-};
-
-function PhaseIndicator({ phase, active }: { phase: CompressionPhase; active: boolean }) {
-  const isRunning = phase !== "idle" && phase !== "done";
   return (
-    <span
-      className={cn(
-        "flex items-center gap-2 text-sm",
-        phase === "done" ? "text-green" : isRunning ? "text-primary" : "text-muted-foreground",
-      )}
-    >
-      {isRunning && (
-        <Loader2
-          className={cn("size-4 shrink-0", active && "motion-safe:animate-spin")}
-          aria-hidden="true"
-        />
-      )}
-      {phase === "done" && <Check className="size-4 shrink-0" aria-hidden="true" />}
-      {PHASE_LABEL[phase]}
-    </span>
+    <AnimatePresence>
+      {isActive &&
+        particles.map((p) => {
+          const rad = (p.angle * Math.PI) / 180;
+          const x = Math.cos(rad) * p.distance;
+          const y = Math.sin(rad) * p.distance;
+          return (
+            <motion.div
+              key={p.id}
+              className="absolute rounded-full bg-emerald-400"
+              style={{
+                width: p.size,
+                height: p.size,
+                left: "50%",
+                top: "50%",
+              }}
+              initial={{ x: 0, y: 0, opacity: 1, scale: 1 }}
+              animate={{ x, y, opacity: 0, scale: 0 }}
+              exit={{ opacity: 0 }}
+              transition={{
+                duration: p.duration,
+                delay: p.delay,
+                ease: "easeOut",
+              }}
+            />
+          );
+        })}
+    </AnimatePresence>
   );
 }
 
 // ---------------------------------------------------------------------------
-// Source sample: dims while its punctuation is being dropped
+// Compression phase indicator
 // ---------------------------------------------------------------------------
-function SourceCode({ code, phase }: { code: string; phase: CompressionPhase }) {
+type CompressionPhase = "idle" | "scanning" | "tokenizing" | "compressing" | "optimizing" | "done";
+
+const PHASE_CONFIG: Record<CompressionPhase, { label: string; color: string }> = {
+  idle: { label: "Ready", color: "text-muted-foreground" },
+  scanning: { label: "Parsing JSON...", color: "text-blue-400" },
+  tokenizing: { label: "Detecting uniform arrays...", color: "text-cyan-400" },
+  compressing: { label: "Dropping quotes and braces...", color: "text-violet-400" },
+  optimizing: { label: "Writing tabular rows...", color: "text-amber-400" },
+  done: { label: "Encoded to TOON", color: "text-emerald-400" },
+};
+
+function PhaseIndicator({ phase, active }: { phase: CompressionPhase; active: boolean }) {
+  const config = PHASE_CONFIG[phase];
+  return (
+    <AnimatePresence mode="wait">
+      <motion.div
+        key={phase}
+        initial={{ opacity: 0, y: 6 }}
+        animate={{ opacity: 1, y: 0 }}
+        exit={{ opacity: 0, y: -6 }}
+        transition={{ type: "spring", stiffness: 200, damping: 25 }}
+        className={`flex items-center gap-2 text-xs font-medium ${config.color}`}
+      >
+        {phase !== "idle" && phase !== "done" && (
+          <motion.div
+            animate={active ? { rotate: 360 } : { rotate: 0 }}
+            transition={
+              active ? { duration: 1, repeat: Infinity, ease: "linear" } : { duration: 0.2 }
+            }
+          >
+            <Minimize2 className="h-3 w-3" />
+          </motion.div>
+        )}
+        {phase === "done" && <Sparkles className="h-3 w-3" />}
+        <span>{config.label}</span>
+      </motion.div>
+    </AnimatePresence>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Token highlight overlay for original code
+// ---------------------------------------------------------------------------
+function HighlightedCode({ code, phase }: { code: string; phase: CompressionPhase }) {
+  const lines = code.split("\n");
+  const isScanning = phase === "scanning" || phase === "tokenizing";
   const isCompressing = phase === "compressing" || phase === "optimizing";
 
   return (
     <pre
-      className={cn(
-        "max-h-72 overflow-auto p-4 font-mono text-xs leading-relaxed transition-colors duration-300 focus-visible:-outline-offset-2 sm:px-5",
-        isCompressing ? "text-muted-foreground" : "text-foreground",
-      )}
+      className="p-4 text-xs font-mono leading-relaxed overflow-x-auto max-h-72 overflow-y-auto focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary/60"
       tabIndex={0}
       role="region"
       aria-label="Source sample (scrollable)"
     >
-      {code}
+      {lines.map((line, lineIdx) => (
+        <div key={lineIdx} className="relative">
+          <motion.span
+            animate={{
+              color: isCompressing ? "rgba(255,255,255,0.3)" : "rgba(255,255,255,0.7)",
+            }}
+            transition={{ duration: 0.4 }}
+          >
+            {line}
+          </motion.span>
+          {/* Scan line effect */}
+          <AnimatePresence>
+            {isScanning && (
+              <motion.div
+                className="absolute inset-0 bg-blue-400/[0.06] rounded"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: [0, 1, 0] }}
+                exit={{ opacity: 0 }}
+                transition={{
+                  duration: 0.6,
+                  delay: lineIdx * 0.05,
+                  repeat: 0,
+                }}
+              />
+            )}
+          </AnimatePresence>
+          {line === "" && "\n"}
+        </div>
+      ))}
     </pre>
   );
 }
 
 // ---------------------------------------------------------------------------
-// Main Interactive Token Compressor
+// Main Interactive Token Compressor Implementation
 // ---------------------------------------------------------------------------
-function InteractiveTokenCompressor() {
+function InteractiveTokenCompressorImpl() {
   const [selectedSample, setSelectedSample] = useState(0);
   const [phase, setPhase] = useState<CompressionPhase>("idle");
   const [displayedTokens, setDisplayedTokens] = useState(0);
   const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const [showParticles, setShowParticles] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const inView = useInView(rootRef, { amount: 0.15 });
 
@@ -519,6 +704,7 @@ function InteractiveTokenCompressor() {
     clearTimers();
     setPhase("idle");
     setDisplayedTokens(sample.originalTokens);
+    setShowParticles(false);
 
     // Phase sequence with delays
     const schedule = (fn: () => void, ms: number) => {
@@ -539,13 +725,16 @@ function InteractiveTokenCompressor() {
     schedule(() => {
       setPhase("done");
       setDisplayedTokens(sample.compressedTokens);
+      setShowParticles(true);
     }, 2500);
+    schedule(() => setShowParticles(false), 3500);
   }, [clearTimers, isRunning, sample]);
 
   const handleReset = useCallback(() => {
     clearTimers();
     setPhase("idle");
     setDisplayedTokens(0);
+    setShowParticles(false);
   }, [clearTimers]);
 
   const handleSelectSample = useCallback(
@@ -554,6 +743,7 @@ function InteractiveTokenCompressor() {
       setSelectedSample(idx);
       setPhase("idle");
       setDisplayedTokens(0);
+      setShowParticles(false);
     },
     [clearTimers],
   );
@@ -571,188 +761,479 @@ function InteractiveTokenCompressor() {
   useEffect(() => clearTimers, [clearTimers]);
 
   return (
-    <div ref={rootRef} className="overflow-hidden rounded-lg border border-border bg-card">
-      {/* Header */}
-      <div className="p-4 sm:p-5">
-        <p className="font-semibold text-foreground">JSON to TOON Laboratory</p>
-        <p className="mt-1 max-w-[65ch] text-sm text-muted-foreground">
-          Pick a JSON payload, encode it, and watch the token estimate drop. Outputs and counts are
-          real <code>toon --stats</code> results.
-        </p>
+    <div
+      ref={rootRef}
+      className="relative rounded-3xl border border-white/[0.08] bg-gradient-to-br from-white/[0.02] to-transparent backdrop-blur-xl overflow-hidden"
+    >
+      {/* Background glows */}
+      <div className="absolute top-0 left-1/4 w-96 h-96 bg-blue-500/[0.03] rounded-full blur-3xl pointer-events-none" />
+      <div className="absolute bottom-0 right-1/4 w-72 h-72 bg-indigo-500/[0.03] rounded-full blur-3xl pointer-events-none" />
+      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-64 h-64 bg-emerald-500/[0.02] rounded-full blur-3xl pointer-events-none" />
+
+      <div className="relative p-6 sm:p-8 space-y-6">
+        {/* Header */}
+        <div className="text-center space-y-2">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-white/[0.08] bg-white/[0.02]">
+            <Sparkles className="h-3.5 w-3.5 text-emerald-400" />
+            <span className="text-xs font-semibold text-white/70">
+              JSON to TOON Laboratory
+            </span>
+          </div>
+          <p className="text-xs text-muted-foreground max-w-md mx-auto">
+            Pick a JSON payload, encode it, and watch the token estimate drop. Outputs and counts are
+            real <code>toon --stats</code> results.
+          </p>
+        </div>
 
         {/* Sample stepper */}
-        <div className="mt-4 grid gap-2 sm:flex sm:flex-wrap">
+        <div className="flex items-center gap-3 justify-center">
+          <motion.button
+            type="button"
+            onClick={handlePrev}
+            aria-label="Previous sample"
+            whileHover={{ scale: 1.1 }}
+            whileTap={{ scale: 0.9 }}
+            transition={{ type: "spring", stiffness: 200, damping: 25 }}
+            className="flex items-center justify-center w-8 h-8 rounded-xl border border-white/[0.08] bg-white/[0.02] text-muted-foreground hover:text-white/80 transition-colors"
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </motion.button>
+
+          <div className="flex flex-wrap justify-center gap-1.5">
+            {CODE_SAMPLES.map((s, i) => (
+              <motion.button
+                key={s.id}
+                type="button"
+                onClick={() => handleSelectSample(i)}
+                aria-pressed={selectedSample === i}
+                whileHover={{ scale: 1.05 }}
+                whileTap={{ scale: 0.95 }}
+                transition={{ type: "spring", stiffness: 200, damping: 25 }}
+                className={`flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                  selectedSample === i
+                    ? `border-white/[0.15] bg-white/[0.06] ${s.color}`
+                    : "border-white/[0.06] bg-white/[0.01] text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {s.icon}
+                {/* Label is visually hidden (not removed) below sm, where the
+                    short format tag shows, so the name always includes what is
+                    visible. */}
+                <span className="sr-only sm:not-sr-only">{s.label}</span>
+                <span className="sm:hidden"> {s.lang}</span>
+              </motion.button>
+            ))}
+          </div>
+
+          <motion.button
+            type="button"
+            onClick={handleNext}
+            aria-label="Next sample"
+            whileHover={{ scale: 1.1 }}
+            whileTap={{ scale: 0.9 }}
+            transition={{ type: "spring", stiffness: 200, damping: 25 }}
+            className="flex items-center justify-center w-8 h-8 rounded-xl border border-white/[0.08] bg-white/[0.02] text-muted-foreground hover:text-white/80 transition-colors"
+          >
+            <ChevronRight className="h-4 w-4" />
+          </motion.button>
+        </div>
+
+        {/* Sample info bar */}
+        <div className="flex items-center justify-between px-2">
+          <div className="flex items-center gap-2">
+            <div
+              className={`w-2 h-2 rounded-full ${isCompressed ? "bg-emerald-400" : isRunning ? "bg-blue-400 animate-pulse" : "bg-white/20"}`}
+            />
+            <span className="text-xs text-white/60 font-medium">{sample.label}</span>
+            <span className="text-xs text-muted-foreground font-mono">{sample.lang}</span>
+          </div>
+          <PhaseIndicator phase={phase} active={inView} />
+        </div>
+
+        {/* Split panel: original and compressed */}
+        <div className="grid gap-4 lg:grid-cols-2">
+          {/* Original code panel */}
+          <div className="rounded-2xl border border-white/[0.08] bg-white/[0.02] overflow-hidden">
+            <div className="flex items-center justify-between px-4 py-2.5 border-b border-white/[0.06] bg-white/[0.01]">
+              <div className="flex items-center gap-2">
+                <div className="flex gap-1">
+                  <div className="w-2 h-2 rounded-full bg-red-400/50" />
+                  <div className="w-2 h-2 rounded-full bg-yellow-400/50" />
+                  <div className="w-2 h-2 rounded-full bg-green-400/50" />
+                </div>
+                <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                  JSON Input
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-mono text-muted-foreground">
+                  {sample.originalTokens.toLocaleString()} tokens
+                </span>
+                <FileCode className="h-3 w-3 text-muted-foreground" />
+              </div>
+            </div>
+            <HighlightedCode code={sample.original} phase={phase} />
+          </div>
+
+          {/* Compressed output panel */}
+          <div className="rounded-2xl border border-white/[0.08] bg-white/[0.02] overflow-hidden relative">
+            <div className="flex items-center justify-between px-4 py-2.5 border-b border-white/[0.06] bg-white/[0.01]">
+              <div className="flex items-center gap-2">
+                <div className="flex gap-1">
+                  <div className="w-2 h-2 rounded-full bg-red-400/50" />
+                  <div className="w-2 h-2 rounded-full bg-yellow-400/50" />
+                  <div className="w-2 h-2 rounded-full bg-green-400/50" />
+                </div>
+                <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                  TOON Output
+                </span>
+              </div>
+              <AnimatePresence mode="wait">
+                {isCompressed && (
+                  <motion.div
+                    key="token-count-compressed"
+                    initial={{ opacity: 0, y: -4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: 4 }}
+                    transition={{ type: "spring", stiffness: 200, damping: 25 }}
+                    className="flex items-center gap-2"
+                  >
+                    <span className="text-xs font-mono text-emerald-400">
+                      {sample.compressedTokens.toLocaleString()} tokens
+                    </span>
+                    <Zap className="h-3 w-3 text-emerald-400" />
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+            <div className="relative min-h-[200px]">
+              <AnimatePresence mode="wait">
+                {isRunning && (
+                  <motion.div
+                    key="compressing-animation"
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    className="absolute inset-0 flex flex-col items-center justify-center gap-4 p-6"
+                  >
+                    {/* Pulsing compression icon */}
+                    <div className="relative">
+                      <motion.div
+                        animate={
+                          inView
+                            ? { scale: [1, 1.3, 1], opacity: [0.3, 0.6, 0.3] }
+                            : { scale: 1, opacity: 0.3 }
+                        }
+                        transition={
+                          inView ? { duration: 1.5, repeat: Infinity } : { duration: 0.2 }
+                        }
+                        className="absolute inset-0 rounded-full bg-blue-500/20 blur-xl"
+                        style={{ width: 60, height: 60, left: -10, top: -10 }}
+                      />
+                      <motion.div
+                        animate={inView ? { rotate: 360 } : { rotate: 0 }}
+                        transition={
+                          inView
+                            ? { duration: 2, repeat: Infinity, ease: "linear" }
+                            : { duration: 0.2 }
+                        }
+                      >
+                        <Minimize2 className="h-10 w-10 text-blue-400/80" />
+                      </motion.div>
+                    </div>
+                    {/* Live token counter */}
+                    <div className="text-center">
+                      <p className="text-xs text-muted-foreground uppercase tracking-wider mb-1">
+                        Token Count
+                      </p>
+                      <AnimatedCounter
+                        value={displayedTokens}
+                        duration={0.6}
+                        className="text-2xl font-bold font-mono text-blue-300"
+                      />
+                    </div>
+                    {/* Progress dots */}
+                    <div className="flex gap-1.5">
+                      {[0, 1, 2, 3].map((i) => (
+                        <motion.div
+                          key={i}
+                          className="w-1.5 h-1.5 rounded-full bg-blue-400"
+                          animate={inView ? { opacity: [0.2, 1, 0.2] } : { opacity: 0.2 }}
+                          transition={
+                            inView
+                              ? { duration: 0.8, repeat: Infinity, delay: i * 0.15 }
+                              : { duration: 0.2 }
+                          }
+                        />
+                      ))}
+                    </div>
+                  </motion.div>
+                )}
+                {isCompressed && (
+                  <motion.pre
+                    key="compressed-result"
+                    initial={{ opacity: 0, scale: 0.95, y: 10 }}
+                    animate={{ opacity: 1, scale: 1, y: 0 }}
+                    transition={{ type: "spring", stiffness: 200, damping: 25 }}
+                    className="p-4 text-xs text-emerald-300/80 font-mono leading-relaxed overflow-x-auto max-h-72 overflow-y-auto focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary/60"
+                    tabIndex={0}
+                    role="region"
+                    aria-label="Compressed output (scrollable)"
+                  >
+                    {sample.compressed}
+                  </motion.pre>
+                )}
+                {phase === "idle" && (
+                  <motion.div
+                    key="placeholder-idle"
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    className="absolute inset-0 flex flex-col items-center justify-center gap-3"
+                  >
+                    <div className="w-16 h-16 rounded-2xl border border-dashed border-white/[0.1] flex items-center justify-center">
+                      <Minimize2 className="h-6 w-6 text-muted-foreground" />
+                    </div>
+                    <span className="text-xs text-muted-foreground">
+                      Click &ldquo;Encode&rdquo; to see the result
+                    </span>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          </div>
+        </div>
+
+        {/* Stats dashboard - appears after compression */}
+        <AnimatePresence>
+          {isCompressed && (
+            <motion.div
+              initial={{ opacity: 0, y: 20, height: 0 }}
+              animate={{ opacity: 1, y: 0, height: "auto" }}
+              exit={{ opacity: 0, y: 20, height: 0 }}
+              transition={{ type: "spring", stiffness: 200, damping: 25 }}
+              className="space-y-4 overflow-hidden"
+            >
+              {/* Stats row with gauge */}
+              <div className="rounded-2xl border border-emerald-500/20 bg-emerald-500/[0.04] p-5">
+                <div className="grid gap-6 sm:grid-cols-[1fr_auto_1fr]">
+                  {/* Token comparison */}
+                  <div className="flex flex-col items-center justify-center gap-4">
+                    <div className="flex items-center gap-4">
+                      {/* Before */}
+                      <div className="text-center">
+                        <p className="text-xs text-muted-foreground uppercase tracking-wider mb-1">
+                          Before
+                        </p>
+                        <motion.div
+                          initial={{ scale: 1.2, opacity: 0 }}
+                          animate={{ scale: 1, opacity: 1 }}
+                          transition={{ type: "spring", stiffness: 200, damping: 25 }}
+                        >
+                          <span className="text-xl font-bold font-mono text-white/70">
+                            {sample.originalTokens.toLocaleString()}
+                          </span>
+                        </motion.div>
+                        <p className="text-xs text-muted-foreground">tokens</p>
+                      </div>
+
+                      {/* Arrow */}
+                      <motion.div
+                        initial={{ scale: 0, opacity: 0 }}
+                        animate={{ scale: 1, opacity: 1 }}
+                        transition={{ type: "spring", stiffness: 200, damping: 25, delay: 0.1 }}
+                        className="relative"
+                      >
+                        <ArrowRight className="h-5 w-5 text-emerald-400/60" />
+                        <ParticleBurst isActive={showParticles} />
+                      </motion.div>
+
+                      {/* After */}
+                      <div className="text-center">
+                        <p className="text-xs text-muted-foreground uppercase tracking-wider mb-1">
+                          After
+                        </p>
+                        <motion.div
+                          initial={{ scale: 1.2, opacity: 0 }}
+                          animate={{ scale: 1, opacity: 1 }}
+                          transition={{ type: "spring", stiffness: 200, damping: 25, delay: 0.15 }}
+                        >
+                          <span className="text-xl font-bold font-mono text-emerald-400">
+                            {sample.compressedTokens.toLocaleString()}
+                          </span>
+                        </motion.div>
+                        <p className="text-xs text-emerald-400/50">tokens</p>
+                      </div>
+                    </div>
+
+                    {/* Saved tokens badge */}
+                    <motion.div
+                      initial={{ opacity: 0, y: 10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ type: "spring", stiffness: 200, damping: 25, delay: 0.25 }}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/20"
+                    >
+                      <Sparkles className="h-3 w-3 text-emerald-400" />
+                      <span className="text-xs font-semibold text-emerald-400">
+                        {savedTokens.toLocaleString()} tokens saved
+                      </span>
+                    </motion.div>
+                  </div>
+
+                  {/* Gauge */}
+                  <div className="flex items-center justify-center">
+                    <CompressionGauge percentage={reductionPct} isActive={isCompressed} />
+                  </div>
+
+                  {/* Bar chart comparison */}
+                  <div className="flex items-center justify-center">
+                    <div className="flex items-end gap-3 h-32">
+                      {/* Before bar */}
+                      <div className="flex flex-col items-center gap-1.5">
+                        <span className="text-xs font-mono text-muted-foreground">
+                          {sample.originalTokens}
+                        </span>
+                        <motion.div
+                          initial={{ height: 0 }}
+                          animate={{ height: 80 }}
+                          transition={{ type: "spring", stiffness: 100, damping: 20, delay: 0.1 }}
+                          className="w-10 rounded-t-lg bg-gradient-to-t from-white/[0.08] to-white/[0.15]"
+                        />
+                        <span className="text-xs text-muted-foreground font-medium">Before</span>
+                      </div>
+                      {/* After bar */}
+                      <div className="flex flex-col items-center gap-1.5">
+                        <span className="text-xs font-mono text-emerald-400/80">
+                          {sample.compressedTokens}
+                        </span>
+                        <motion.div
+                          initial={{ height: 80 }}
+                          animate={{ height: 80 * (1 - reductionPct / 100) }}
+                          transition={{ type: "spring", stiffness: 100, damping: 20, delay: 0.3 }}
+                          className="w-10 rounded-t-lg bg-gradient-to-t from-emerald-500/30 to-emerald-400/50"
+                        />
+                        <span className="text-xs text-emerald-400/60 font-medium">After</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Context window savings bar */}
+              <div className="rounded-2xl border border-white/[0.08] bg-white/[0.02] p-5">
+                <ContextWindowBar
+                  originalTokens={sample.originalTokens}
+                  savedTokens={savedTokens}
+                  isActive={isCompressed}
+                />
+              </div>
+
+              {/* Compression breakdown */}
+              <div className="rounded-2xl border border-white/[0.08] bg-white/[0.02] p-5 space-y-3">
+                <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                  Where The Savings Come From
+                </p>
+                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                  {[
+                    { label: "Unquoted keys and strings", pct: "\u201c\u201d", color: "bg-blue-400" },
+                    { label: "No braces or brackets", pct: "{ }", color: "bg-violet-400" },
+                    { label: "One header row per array", pct: "[n]{…}", color: "bg-amber-400" },
+                    { label: "One CSV-like line per record", pct: "a,b,c", color: "bg-emerald-400" },
+                  ].map((technique, i) => (
+                    <motion.div
+                      key={technique.label}
+                      initial={{ opacity: 0, x: -10 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      transition={{
+                        type: "spring",
+                        stiffness: 200,
+                        damping: 25,
+                        delay: 0.1 * i,
+                      }}
+                      className="flex items-center gap-2 p-2 rounded-lg bg-white/[0.02]"
+                    >
+                      <div className={`w-1.5 h-6 rounded-full ${technique.color}/40`} />
+                      <div className="flex-1 min-w-0">
+                        <p className="text-xs text-white/60 truncate">{technique.label}</p>
+                        <p className="text-xs font-bold font-mono text-white/80">{technique.pct}</p>
+                      </div>
+                    </motion.div>
+                  ))}
+                </div>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Controls */}
+        <div className="flex items-center justify-center gap-3">
+          <motion.button
+            type="button"
+            onClick={handleCompress}
+            whileHover={{ scale: 1.04 }}
+            whileTap={{ scale: 0.96 }}
+            transition={{ type: "spring", stiffness: 200, damping: 25 }}
+            disabled={isRunning}
+            className={`flex items-center gap-2 rounded-2xl border px-6 py-2.5 text-sm font-medium transition-colors ${
+              isRunning
+                ? "border-white/[0.06] bg-white/[0.02] text-muted-foreground cursor-wait"
+                : "border-blue-500/30 bg-blue-500/10 text-blue-300 hover:bg-blue-500/20"
+            }`}
+          >
+            {isRunning ? (
+              <>
+                <motion.div
+                  animate={inView ? { rotate: 360 } : { rotate: 0 }}
+                  transition={
+                    inView ? { duration: 1, repeat: Infinity, ease: "linear" } : { duration: 0.2 }
+                  }
+                >
+                  <Minimize2 className="h-4 w-4" />
+                </motion.div>
+                Encoding...
+              </>
+            ) : (
+              <>
+                <Zap className="h-4 w-4" />
+                {isCompressed ? "Re-Encode" : "Encode"}
+              </>
+            )}
+          </motion.button>
+
+          <AnimatePresence>
+            {isCompressed && (
+              <motion.button
+                type="button"
+                onClick={handleReset}
+                initial={{ opacity: 0, scale: 0.8 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.8 }}
+                transition={{ type: "spring", stiffness: 200, damping: 25 }}
+                whileHover={{ scale: 1.04 }}
+                whileTap={{ scale: 0.96 }}
+                className="flex items-center gap-2 rounded-2xl border border-white/[0.08] bg-white/[0.02] px-5 py-2.5 text-sm font-medium text-muted-foreground hover:text-white/70 transition-colors"
+              >
+                <RotateCcw className="h-4 w-4" />
+                Reset
+              </motion.button>
+            )}
+          </AnimatePresence>
+        </div>
+
+        {/* Step counter */}
+        <div className="flex items-center justify-center gap-1.5">
           {CODE_SAMPLES.map((s, i) => (
             <button
               key={s.id}
               type="button"
+              aria-label={`Sample ${i + 1}: ${s.label}`}
+              aria-current={i === selectedSample ? "step" : undefined}
               onClick={() => handleSelectSample(i)}
-              aria-pressed={selectedSample === i}
-              className={cn(
-                "min-h-11 rounded-md border px-3 text-sm font-medium transition-colors",
-                selectedSample === i
-                  ? "border-primary text-primary"
-                  : "border-border text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {s.label}
-            </button>
+              className={`w-1.5 h-1.5 rounded-full transition-colors ${
+                i === selectedSample ? "bg-white/60" : "bg-white/15 hover:bg-white/25"
+              }`}
+            />
           ))}
-        </div>
-      </div>
-
-      {/* Split panel: original and compressed */}
-      <div className="grid divide-border border-y border-border bg-background max-lg:divide-y lg:grid-cols-2 lg:divide-x">
-        {/* Original code panel */}
-        <div className="min-w-0">
-          <p className="flex items-baseline justify-between gap-3 border-b border-border px-4 py-2 text-sm sm:px-5">
-            <span className="text-foreground">JSON Input</span>
-            <span className="font-mono text-xs text-muted-foreground">
-              {sample.originalTokens.toLocaleString()} tokens
-            </span>
-          </p>
-          <SourceCode code={sample.original} phase={phase} />
-        </div>
-
-        {/* Compressed output panel */}
-        <div className="min-w-0">
-          <p className="flex items-baseline justify-between gap-3 border-b border-border px-4 py-2 text-sm sm:px-5">
-            <span className="text-foreground">TOON Output</span>
-            {isCompressed && (
-              <span className="font-mono text-xs text-green">
-                {sample.compressedTokens.toLocaleString()} tokens
-              </span>
-            )}
-          </p>
-          <div className="lg:min-h-[200px]">
-            {isRunning && (
-              <p className="flex items-baseline gap-2 p-4 text-sm text-muted-foreground sm:px-5">
-                Token Count
-                <AnimatedCounter
-                  value={displayedTokens}
-                  duration={0.6}
-                  className="font-mono text-2xl font-bold text-foreground"
-                />
-              </p>
-            )}
-            {isCompressed && (
-              <motion.pre
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                transition={{ duration: 0.2 }}
-                className="max-h-72 overflow-auto p-4 font-mono text-xs leading-relaxed text-foreground focus-visible:-outline-offset-2 sm:px-5"
-                tabIndex={0}
-                role="region"
-                aria-label="Compressed output (scrollable)"
-              >
-                {sample.compressed}
-              </motion.pre>
-            )}
-            {phase === "idle" && (
-              <p className="p-4 text-sm text-muted-foreground sm:px-5">
-                Click &ldquo;Encode&rdquo; to see the result
-              </p>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* Stats dashboard - appears after compression */}
-      <AnimatePresence initial={false}>
-        {isCompressed && (
-          <motion.div
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: "auto" }}
-            exit={{ opacity: 0, height: 0 }}
-            transition={{ duration: 0.25 }}
-            className="overflow-hidden"
-          >
-            <div className="space-y-6 border-b border-border p-4 sm:p-5">
-              <div className="space-y-2">
-                <p className="text-sm font-semibold text-green">
-                  {savedTokens.toLocaleString()} tokens saved, {reductionPct}% reduced
-                </p>
-                <TokenBar
-                  label="Before"
-                  tokens={sample.originalTokens}
-                  percent={100}
-                  tone="bg-muted-foreground"
-                />
-                <TokenBar
-                  label="After"
-                  tokens={sample.compressedTokens}
-                  percent={100 - reductionPct}
-                  tone="bg-green"
-                />
-              </div>
-
-              <ContextWindowBar originalTokens={sample.originalTokens} savedTokens={savedTokens} />
-
-              {/* Compression breakdown */}
-              <div>
-                <p className="text-sm font-semibold text-foreground">Where The Savings Come From</p>
-                <ul className="mt-2 grid gap-x-8 text-sm sm:grid-cols-2">
-                  {[
-                    { label: "Unquoted keys and strings", mark: "\u201c\u201d" },
-                    { label: "No braces or brackets", mark: "{ }" },
-                    { label: "One header row per array", mark: "[n]{…}" },
-                    { label: "One CSV-like line per record", mark: "a,b,c" },
-                  ].map((technique) => (
-                    <li
-                      key={technique.label}
-                      className="flex items-baseline justify-between gap-3 border-t border-border py-2"
-                    >
-                      <span className="text-muted-foreground">{technique.label}</span>
-                      <span className="font-mono text-foreground">{technique.mark}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* Controls */}
-      <div className="flex flex-wrap items-center gap-2 px-4 py-3 sm:px-5">
-        <button
-          type="button"
-          onClick={handleCompress}
-          disabled={isRunning}
-          className="flex min-h-11 items-center gap-2 rounded-md bg-primary px-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-wait disabled:opacity-60"
-        >
-          {isRunning ? "Encoding..." : isCompressed ? "Re-Encode" : "Encode"}
-        </button>
-        {isCompressed && (
-          <button
-            type="button"
-            onClick={handleReset}
-            className="flex min-h-11 items-center gap-2 rounded-md border border-border px-4 text-sm font-semibold text-foreground transition-colors hover:bg-muted"
-          >
-            <RotateCcw className="size-4" aria-hidden="true" />
-            Reset
-          </button>
-        )}
-        <div className="ml-auto flex">
-          <button
-            type="button"
-            onClick={handlePrev}
-            aria-label="Previous sample"
-            className="flex size-11 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground"
-          >
-            <ChevronLeft className="size-5" aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            onClick={handleNext}
-            aria-label="Next sample"
-            className="flex size-11 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground"
-          >
-            <ChevronRight className="size-5" aria-hidden="true" />
-          </button>
-        </div>
-        <div className="basis-full sm:order-first sm:mr-2 sm:basis-auto">
-          <PhaseIndicator phase={phase} active={inView} />
         </div>
       </div>
     </div>

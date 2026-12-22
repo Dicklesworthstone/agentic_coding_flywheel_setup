@@ -1,18 +1,30 @@
 "use client";
 
 import {
+  Activity,
   AlertCircle,
+  BarChart3,
   ChevronLeft,
   ChevronRight,
+  Circle,
+  Clock,
+  Cpu,
   Eye,
+  FileText,
+  Hash,
+  Monitor,
   Pause,
   Play,
   Search,
+  Settings,
   Shield,
+  Terminal,
+  Timer,
+  TrendingUp,
   Zap,
 } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
-import { cn } from "@/lib/utils";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { AnimatePresence, motion, useInView } from "@/components/motion";
 import {
   CodeBlock,
   CommandList,
@@ -21,7 +33,6 @@ import {
   FeatureGrid,
   GoalBanner,
   Highlight,
-  InlineCode,
   Paragraph,
   Section,
   TipBox,
@@ -36,7 +47,7 @@ export function WaLesson() {
       </GoalBanner>
 
       {/* Section 1: What Is FrankenTerm */}
-      <Section title="What Is FrankenTerm?">
+      <Section title="What Is FrankenTerm?" icon={<Monitor className="h-5 w-5" />} delay={0.1}>
         <Paragraph>
           <Highlight>FrankenTerm (ft)</Highlight>, the successor to WezTerm Automata (wa), is a
           swarm-native terminal platform that captures pane output in real time, detects agent
@@ -48,9 +59,9 @@ export function WaLesson() {
           history of every pane, and lets one agent drive another through a policy gate.
         </Paragraph>
         <Paragraph>
-          The old <InlineCode>wezterm_automata</InlineCode> repository now redirects to
-          FrankenTerm, and there is no <InlineCode>wa</InlineCode> binary anymore. ACFS does not
-          install ft; install it separately with FrankenTerm&apos;s own signed installer:
+          The old <code>wezterm_automata</code> repository now redirects to FrankenTerm, and there
+          is no <code>wa</code> binary anymore. ACFS does not install ft; install it separately
+          with FrankenTerm&apos;s own signed installer:
         </Paragraph>
 
         <CodeBlock
@@ -58,41 +69,49 @@ export function WaLesson() {
           filename="Install FrankenTerm (not part of ACFS)"
         />
 
-        <FeatureGrid>
-          <FeatureCard
-            icon={<Eye className="h-5 w-5" />}
-            title="Real-time Observation"
-            description="Low-latency pane delta capture"
-          />
-          <FeatureCard
-            icon={<Zap className="h-5 w-5" />}
-            title="Pattern Detection"
-            description="Recognizes agent state changes"
-          />
-          <FeatureCard
-            icon={<Search className="h-5 w-5" />}
-            title="Full-Text Search"
-            description="Lexical (FTS5), semantic, or hybrid"
-          />
-          <FeatureCard
-            icon={<Shield className="h-5 w-5" />}
-            title="Policy Gate"
-            description="Approvals & audit trail on every send"
-          />
-        </FeatureGrid>
+        <div className="mt-8">
+          <FeatureGrid>
+            <FeatureCard
+              icon={<Eye className="h-5 w-5" />}
+              title="Real-time Observation"
+              description="Low-latency pane delta capture"
+              gradient="from-cyan-500/20 to-teal-500/20"
+            />
+            <FeatureCard
+              icon={<Zap className="h-5 w-5" />}
+              title="Pattern Detection"
+              description="Recognizes agent state changes"
+              gradient="from-violet-500/20 to-purple-500/20"
+            />
+            <FeatureCard
+              icon={<Search className="h-5 w-5" />}
+              title="Full-Text Search"
+              description="Lexical (FTS5), semantic, or hybrid"
+              gradient="from-emerald-500/20 to-teal-500/20"
+            />
+            <FeatureCard
+              icon={<Shield className="h-5 w-5" />}
+              title="Policy Gate"
+              description="Approvals & audit trail on every send"
+              gradient="from-amber-500/20 to-orange-500/20"
+            />
+          </FeatureGrid>
+        </div>
       </Section>
 
       <Divider />
 
       {/* Section 2: How It Works */}
-      <Section title="How It Works">
+      <Section title="How It Works" icon={<Play className="h-5 w-5" />} delay={0.15}>
         <Paragraph>
-          ft runs a watcher (<InlineCode>ft watch</InlineCode>) that observes every pane on its own
-          terminal engine (a vendored, in-tree fork of WezTerm&apos;s mux), detects patterns, and
-          exposes a Robot Mode API for agent integration.
+          ft runs a watcher (<code>ft watch</code>) that observes every pane on its own terminal
+          engine (a vendored, in-tree fork of WezTerm&apos;s mux), detects patterns, and exposes a
+          Robot Mode API for agent integration.
         </Paragraph>
 
-        <InteractiveTerminalObserver />
+        <div className="mt-8">
+          <InteractiveTerminalObserver />
+        </div>
 
         <CodeBlock
           code={`# ft watch observes terminal panes
@@ -117,7 +136,7 @@ A workflow or your orchestrator reacts (policy-gated)`}
       <Divider />
 
       {/* Section 3: Quick Start */}
-      <Section title="Quick Start">
+      <Section title="Quick Start" icon={<Terminal className="h-5 w-5" />} delay={0.2}>
         <Paragraph>Get started with these essential commands.</Paragraph>
 
         <CommandList
@@ -138,7 +157,7 @@ A workflow or your orchestrator reacts (policy-gated)`}
       <Divider />
 
       {/* Section 4: Robot Mode */}
-      <Section title="Robot Mode API">
+      <Section title="Robot Mode API" icon={<Activity className="h-5 w-5" />} delay={0.25}>
         <Paragraph>
           Robot Mode provides a JSON (or lower-token TOON) API for machine-to-machine
           communication. Pane IDs are numeric.
@@ -173,56 +192,83 @@ ft robot send 43 "Start next task"`}
       <Divider />
 
       {/* Section 5: Pattern Detection */}
-      <Section title="Pattern Detection">
+      <Section title="Pattern Detection" icon={<Eye className="h-5 w-5" />} delay={0.3}>
         <Paragraph>ft&apos;s built-in rule packs detect state transitions for common AI agents.</Paragraph>
 
-        <Definitions
-          rows={[
-            ["Claude Code", "Usage and rate limits, approvals, compaction, session end"],
-            ["Codex CLI", "Usage warnings and limits, rate limits, auth"],
-            ["Gemini CLI", "Usage limits, rate limits, auth prompts"],
-            [
-              "Custom Patterns",
-              <>
-                Add TOML rule packs; check them with <InlineCode>ft rules test</InlineCode>
-              </>,
-            ],
-          ]}
-        />
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="p-3 rounded-lg bg-cyan-500/10 border border-cyan-500/30">
+            <span className="text-cyan-400 font-semibold">Claude Code</span>
+            <p className="text-white/80 text-sm mt-1">
+              Usage and rate limits, approvals, compaction, session end
+            </p>
+          </div>
+          <div className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/30">
+            <span className="text-emerald-400 font-semibold">Codex CLI</span>
+            <p className="text-white/80 text-sm mt-1">Usage warnings and limits, rate limits, auth</p>
+          </div>
+          <div className="p-3 rounded-lg bg-violet-500/10 border border-violet-500/30">
+            <span className="text-violet-400 font-semibold">Gemini CLI</span>
+            <p className="text-white/80 text-sm mt-1">Usage limits, rate limits, auth prompts</p>
+          </div>
+          <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/30">
+            <span className="text-amber-400 font-semibold">Custom Patterns</span>
+            <p className="text-white/80 text-sm mt-1">
+              Add TOML rule packs; check them with <code>ft rules test</code>
+            </p>
+          </div>
+        </div>
       </Section>
 
       <Divider />
 
       {/* Section 6: Tool Integration */}
-      <Section title="Tool Integration">
+      <Section title="Tool Integration" icon={<Zap className="h-5 w-5" />} delay={0.35}>
         <Paragraph>How ft relates to other flywheel tools.</Paragraph>
 
-        <Definitions
-          rows={[
-            [
-              "ft and NTM",
-              "ft and NTM are separate, adjacent tools. ft runs its own terminal engine rather than tmux, so it observes FrankenTerm panes, not the tmux sessions NTM spawns.",
-            ],
-            [
-              "ft + Agent Mail",
-              "Agent Mail file reservations are one of ft's built-in coordination primitives, so agents driven through ft can avoid editing the same files.",
-            ],
-            [
-              "ft + Beads",
-              <>
-                Incident bundles from <InlineCode>ft reproduce export</InlineCode> include a Beads
-                coordination snapshot, so a reviewer can see what work was in flight when something
-                broke.
-              </>,
-            ],
-          ]}
-        />
+        <div className="space-y-4">
+          <motion.div
+            initial={{ opacity: 0, x: -20 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ delay: 0.4 }}
+            className="p-4 rounded-xl border border-border/50 bg-card/30"
+          >
+            <h3 className="font-semibold text-primary mb-2">ft and NTM</h3>
+            <p className="text-muted-foreground text-sm">
+              ft and NTM are separate, adjacent tools. ft runs its own terminal engine rather than
+              tmux, so it observes FrankenTerm panes, not the tmux sessions NTM spawns.
+            </p>
+          </motion.div>
+          <motion.div
+            initial={{ opacity: 0, x: -20 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ delay: 0.45 }}
+            className="p-4 rounded-xl border border-border/50 bg-card/30"
+          >
+            <h3 className="font-semibold text-primary mb-2">ft + Agent Mail</h3>
+            <p className="text-muted-foreground text-sm">
+              Agent Mail file reservations are one of ft&apos;s built-in coordination primitives,
+              so agents driven through ft can avoid editing the same files.
+            </p>
+          </motion.div>
+          <motion.div
+            initial={{ opacity: 0, x: -20 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ delay: 0.5 }}
+            className="p-4 rounded-xl border border-border/50 bg-card/30"
+          >
+            <h3 className="font-semibold text-primary mb-2">ft + Beads</h3>
+            <p className="text-muted-foreground text-sm">
+              Incident bundles from <code>ft reproduce export</code> include a Beads coordination
+              snapshot, so a reviewer can see what work was in flight when something broke.
+            </p>
+          </motion.div>
+        </div>
       </Section>
 
       <Divider />
 
       {/* Section 7: Diagnostics */}
-      <Section title="Diagnostics">
+      <Section title="Diagnostics" icon={<Settings className="h-5 w-5" />} delay={0.4}>
         <Paragraph>Troubleshoot issues with built-in diagnostics.</Paragraph>
 
         <CommandList
@@ -235,46 +281,29 @@ ft robot send 43 "Start next task"`}
         />
 
         <TipBox variant="info">
-          Run <InlineCode>ft doctor</InlineCode> if pattern detection isn&apos;t working. It checks
-          the environment and reports which mux backend ft can reach. There is no{" "}
-          <InlineCode>logs</InlineCode> command; use <InlineCode>ft triage</InlineCode> and{" "}
-          <InlineCode>ft robot events</InlineCode> instead.
+          Run <code>ft doctor</code> if pattern detection isn&apos;t working. It checks the
+          environment and reports which mux backend ft can reach. There is no <code>logs</code>{" "}
+          command; use <code>ft triage</code> and <code>ft robot events</code> instead.
         </TipBox>
       </Section>
     </div>
   );
 }
 
-function Definitions({ rows }: { rows: [string, ReactNode][] }) {
-  return (
-    <dl className="divide-y divide-border border-y border-border">
-      {rows.map(([term, detail]) => (
-        <div key={term} className="grid gap-x-6 gap-y-1 py-3.5 sm:grid-cols-[10rem_minmax(0,1fr)]">
-          <dt className="font-semibold text-foreground">{term}</dt>
-          <dd className="text-[0.9375rem] leading-relaxed text-muted-foreground">{detail}</dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
-
 /* =============================================================================
- * InteractiveTerminalObserver
+ * InteractiveTerminalObserver — Agent Workspace Observatory
  *
- * Multi-pane view showing what agents are doing across FrankenTerm panes, with
- * file activity, per-pane metrics, a timeline, and the ft commands that report it.
+ * Multi-pane view showing what agents are doing across FrankenTerm panes with
+ * activity heatmap, productivity metrics, timeline, and ft commands.
  * ========================================================================== */
 
-type Tone = "ok" | "warn" | "bad";
-
-/** Shell prompts ("$ ") and added code ("+ ") are coloured by prefix; tone marks the rest. */
-type PaneLine = string | { text: string; tone: Tone };
+// --- Types ---
 
 interface AgentPaneData {
   id: number;
   name: string;
   status: "active" | "idle" | "error" | "complete" | "rate-limited";
-  lines: PaneLine[];
+  lines: { text: string; color: string }[];
   linesChanged: number;
   filesTouched: number;
   commandsRun: number;
@@ -304,18 +333,7 @@ interface Scenario {
   alertMessage: string | null;
 }
 
-function idlePane(id: number): AgentPaneData {
-  return {
-    id,
-    name: "idle",
-    status: "idle",
-    lines: ["$ _"],
-    linesChanged: 0,
-    filesTouched: 0,
-    commandsRun: 0,
-    progress: 0,
-  };
-}
+// --- Scenario data ---
 
 const SCENARIOS: Scenario[] = [
   {
@@ -327,20 +345,47 @@ const SCENARIOS: Scenario[] = [
         name: "claude-code",
         status: "active",
         lines: [
-          "$ cd api-server && claude",
-          "Reading src/routes/users.ts...",
-          "Analyzing authentication flow...",
-          "Writing src/middleware/auth.ts",
-          "+ export function validateToken()",
+          { text: "$ cd api-server && claude", color: "text-emerald-400" },
+          { text: "Reading src/routes/users.ts...", color: "text-white/70" },
+          { text: "Analyzing authentication flow...", color: "text-white/70" },
+          { text: "Writing src/middleware/auth.ts", color: "text-cyan-400" },
+          { text: "+ export function validateToken()", color: "text-emerald-400" },
         ],
         linesChanged: 47,
         filesTouched: 3,
         commandsRun: 12,
         progress: 35,
       },
-      idlePane(43),
-      idlePane(44),
-      idlePane(45),
+      {
+        id: 43,
+        name: "idle",
+        status: "idle",
+        lines: [{ text: "$ _", color: "text-muted-foreground" }],
+        linesChanged: 0,
+        filesTouched: 0,
+        commandsRun: 0,
+        progress: 0,
+      },
+      {
+        id: 44,
+        name: "idle",
+        status: "idle",
+        lines: [{ text: "$ _", color: "text-muted-foreground" }],
+        linesChanged: 0,
+        filesTouched: 0,
+        commandsRun: 0,
+        progress: 0,
+      },
+      {
+        id: 45,
+        name: "idle",
+        status: "idle",
+        lines: [{ text: "$ _", color: "text-muted-foreground" }],
+        linesChanged: 0,
+        filesTouched: 0,
+        commandsRun: 0,
+        progress: 0,
+      },
     ],
     files: [
       { path: "src/routes/users.ts", heat: 0.8, agent: 42 },
@@ -370,10 +415,10 @@ const SCENARIOS: Scenario[] = [
         name: "claude-code",
         status: "active",
         lines: [
-          "$ cd api-server && claude",
-          "Writing src/routes/products.ts",
-          "+ export async function getProducts()",
-          "+ export async function createProduct()",
+          { text: "$ cd api-server && claude", color: "text-emerald-400" },
+          { text: "Writing src/routes/products.ts", color: "text-cyan-400" },
+          { text: "+ export async function getProducts()", color: "text-emerald-400" },
+          { text: "+ export async function createProduct()", color: "text-emerald-400" },
         ],
         linesChanged: 124,
         filesTouched: 8,
@@ -385,9 +430,9 @@ const SCENARIOS: Scenario[] = [
         name: "claude-code",
         status: "active",
         lines: [
-          "$ cd frontend && claude",
-          "Writing components/ProductCard.tsx",
-          "+ function ProductCard({ product })",
+          { text: "$ cd frontend && claude", color: "text-emerald-400" },
+          { text: "Writing components/ProductCard.tsx", color: "text-cyan-400" },
+          { text: "+ function ProductCard({ product })", color: "text-emerald-400" },
         ],
         linesChanged: 89,
         filesTouched: 5,
@@ -399,9 +444,9 @@ const SCENARIOS: Scenario[] = [
         name: "codex",
         status: "active",
         lines: [
-          '$ codex "write tests"',
-          "Creating tests/products.test.ts",
-          '+ describe("Products API", () => {',
+          { text: '$ codex "write tests"', color: "text-violet-400" },
+          { text: "Creating tests/products.test.ts", color: "text-cyan-400" },
+          { text: '+ describe("Products API", () => {', color: "text-emerald-400" },
         ],
         linesChanged: 67,
         filesTouched: 4,
@@ -412,7 +457,11 @@ const SCENARIOS: Scenario[] = [
         id: 45,
         name: "claude-code",
         status: "active",
-        lines: ["$ cd docs && claude", "Writing docs/api-reference.md", "## Products Endpoint"],
+        lines: [
+          { text: "$ cd docs && claude", color: "text-emerald-400" },
+          { text: "Writing docs/api-reference.md", color: "text-cyan-400" },
+          { text: "## Products Endpoint", color: "text-white/70" },
+        ],
         linesChanged: 156,
         filesTouched: 6,
         commandsRun: 41,
@@ -453,7 +502,10 @@ const SCENARIOS: Scenario[] = [
         id: 42,
         name: "claude-code",
         status: "active",
-        lines: ["$ cd api-server && claude", "Refactoring database layer..."],
+        lines: [
+          { text: "$ cd api-server && claude", color: "text-emerald-400" },
+          { text: "Refactoring database layer...", color: "text-white/70" },
+        ],
         linesChanged: 201,
         filesTouched: 11,
         commandsRun: 45,
@@ -463,7 +515,10 @@ const SCENARIOS: Scenario[] = [
         id: 43,
         name: "claude-code",
         status: "active",
-        lines: ["$ cd frontend && claude", "Building search component..."],
+        lines: [
+          { text: "$ cd frontend && claude", color: "text-emerald-400" },
+          { text: "Building search component...", color: "text-white/70" },
+        ],
         linesChanged: 98,
         filesTouched: 6,
         commandsRun: 28,
@@ -474,11 +529,11 @@ const SCENARIOS: Scenario[] = [
         name: "codex",
         status: "error",
         lines: [
-          '$ codex "fix lint"',
-          { text: "Fixing src/utils.ts...", tone: "warn" },
-          { text: "ESLint: 3 errors remaining", tone: "bad" },
-          { text: "Fixing src/utils.ts... (retry)", tone: "warn" },
-          { text: "ESLint: 3 errors remaining", tone: "bad" },
+          { text: '$ codex "fix lint"', color: "text-violet-400" },
+          { text: "Fixing src/utils.ts...", color: "text-yellow-400" },
+          { text: "ESLint: 3 errors remaining", color: "text-red-400" },
+          { text: "Fixing src/utils.ts... (retry)", color: "text-yellow-400" },
+          { text: "ESLint: 3 errors remaining", color: "text-red-400" },
         ],
         linesChanged: 12,
         filesTouched: 1,
@@ -490,8 +545,8 @@ const SCENARIOS: Scenario[] = [
         name: "claude-code",
         status: "complete",
         lines: [
-          "$ cd docs && claude",
-          { text: "Task complete. All docs updated.", tone: "ok" },
+          { text: "$ cd docs && claude", color: "text-emerald-400" },
+          { text: "Task complete. All docs updated.", color: "text-emerald-400" },
         ],
         linesChanged: 312,
         filesTouched: 14,
@@ -518,7 +573,7 @@ const SCENARIOS: Scenario[] = [
       "3. 14:40 pane:44  ESLint: 3 errors remaining",
     ],
     alertMessage:
-      "Same lint error keeps repeating on pane #44: the agent is retrying the same fix. Consider intervention.",
+      "Same lint error keeps repeating on pane #44 -- the agent is retrying the same fix. Consider intervention.",
   },
   {
     label: "Agent Making Progress",
@@ -529,11 +584,11 @@ const SCENARIOS: Scenario[] = [
         name: "claude-code",
         status: "active",
         lines: [
-          "$ cd payments && claude",
-          "Created src/payments/stripe.ts",
-          "Created src/payments/webhook.ts",
-          { text: "Running tests... 14/14 passing", tone: "ok" },
-          "Writing integration tests...",
+          { text: "$ cd payments && claude", color: "text-emerald-400" },
+          { text: "Created src/payments/stripe.ts", color: "text-cyan-400" },
+          { text: "Created src/payments/webhook.ts", color: "text-cyan-400" },
+          { text: "Running tests... 14/14 passing", color: "text-emerald-400" },
+          { text: "Writing integration tests...", color: "text-white/70" },
         ],
         linesChanged: 289,
         filesTouched: 9,
@@ -544,18 +599,33 @@ const SCENARIOS: Scenario[] = [
         id: 43,
         name: "claude-code",
         status: "active",
-        lines: ["$ cd checkout-ui && claude", "Building PaymentForm component"],
+        lines: [
+          { text: "$ cd checkout-ui && claude", color: "text-emerald-400" },
+          { text: "Building PaymentForm component", color: "text-white/70" },
+        ],
         linesChanged: 145,
         filesTouched: 7,
         commandsRun: 26,
         progress: 52,
       },
-      idlePane(44),
+      {
+        id: 44,
+        name: "idle",
+        status: "idle",
+        lines: [{ text: "$ _", color: "text-muted-foreground" }],
+        linesChanged: 0,
+        filesTouched: 0,
+        commandsRun: 0,
+        progress: 0,
+      },
       {
         id: 45,
         name: "claude-code",
         status: "active",
-        lines: ["$ cd infra && claude", "Configuring Stripe webhooks..."],
+        lines: [
+          { text: "$ cd infra && claude", color: "text-emerald-400" },
+          { text: "Configuring Stripe webhooks...", color: "text-white/70" },
+        ],
         linesChanged: 78,
         filesTouched: 4,
         commandsRun: 19,
@@ -593,10 +663,10 @@ const SCENARIOS: Scenario[] = [
         name: "claude-code",
         status: "rate-limited",
         lines: [
-          "$ cd api-server && claude",
-          "Writing src/routes/orders.ts...",
-          { text: "ERROR: Rate limit exceeded (429)", tone: "bad" },
-          { text: "Retrying in 58 seconds...", tone: "warn" },
+          { text: "$ cd api-server && claude", color: "text-emerald-400" },
+          { text: "Writing src/routes/orders.ts...", color: "text-white/70" },
+          { text: "ERROR: Rate limit exceeded (429)", color: "text-red-400" },
+          { text: "Retrying in 58 seconds...", color: "text-yellow-400" },
         ],
         linesChanged: 167,
         filesTouched: 7,
@@ -608,10 +678,10 @@ const SCENARIOS: Scenario[] = [
         name: "claude-code",
         status: "active",
         lines: [
-          { text: "--- Task handed over from pane #42 ---", tone: "warn" },
-          "$ cd api-server && claude",
-          "Continuing orders.ts from pane #42",
-          "Writing remaining routes...",
+          { text: "--- Task handed over from pane #42 ---", color: "text-amber-400" },
+          { text: "$ cd api-server && claude", color: "text-emerald-400" },
+          { text: "Continuing orders.ts from pane #42", color: "text-cyan-400" },
+          { text: "Writing remaining routes...", color: "text-white/70" },
         ],
         linesChanged: 34,
         filesTouched: 2,
@@ -623,15 +693,24 @@ const SCENARIOS: Scenario[] = [
         name: "codex",
         status: "active",
         lines: [
-          '$ codex "write tests"',
-          { text: "Running test suite... 22/22 pass", tone: "ok" },
+          { text: '$ codex "write tests"', color: "text-violet-400" },
+          { text: "Running test suite... 22/22 pass", color: "text-emerald-400" },
         ],
         linesChanged: 88,
         filesTouched: 5,
         commandsRun: 24,
         progress: 68,
       },
-      idlePane(45),
+      {
+        id: 45,
+        name: "idle",
+        status: "idle",
+        lines: [{ text: "$ _", color: "text-muted-foreground" }],
+        linesChanged: 0,
+        filesTouched: 0,
+        commandsRun: 0,
+        progress: 0,
+      },
     ],
     files: [
       { path: "src/routes/orders.ts", heat: 1.0, agent: 42 },
@@ -651,7 +730,7 @@ const SCENARIOS: Scenario[] = [
       '{"ok":true,"data":{"pane_id":43,...}}',
     ],
     alertMessage:
-      "Rate limit on pane #42: ft recorded the event; the task was re-sent to pane #43 with ft robot send.",
+      "Rate limit on pane #42 -- ft recorded the event; the task was re-sent to pane #43 with ft robot send.",
   },
   {
     label: "Agent Completing Task",
@@ -662,10 +741,10 @@ const SCENARIOS: Scenario[] = [
         name: "claude-code",
         status: "complete",
         lines: [
-          "$ cd api-server && claude",
-          { text: "All routes implemented", tone: "ok" },
-          { text: "All 38 tests passing", tone: "ok" },
-          { text: "Task complete. Notifying swarm.", tone: "ok" },
+          { text: "$ cd api-server && claude", color: "text-emerald-400" },
+          { text: "All routes implemented", color: "text-emerald-400" },
+          { text: "All 38 tests passing", color: "text-emerald-400" },
+          { text: "Task complete. Notifying swarm.", color: "text-emerald-400" },
         ],
         linesChanged: 512,
         filesTouched: 18,
@@ -677,9 +756,9 @@ const SCENARIOS: Scenario[] = [
         name: "claude-code",
         status: "active",
         lines: [
-          { text: "--- Triggered by pane #42 completion ---", tone: "warn" },
-          "$ cd integration && claude",
-          "Running full integration suite...",
+          { text: "--- Triggered by pane #42 completion ---", color: "text-amber-400" },
+          { text: "$ cd integration && claude", color: "text-emerald-400" },
+          { text: "Running full integration suite...", color: "text-white/70" },
         ],
         linesChanged: 23,
         filesTouched: 2,
@@ -691,9 +770,9 @@ const SCENARIOS: Scenario[] = [
         name: "codex",
         status: "active",
         lines: [
-          { text: "--- Triggered by pane #42 completion ---", tone: "warn" },
-          '$ codex "update changelog"',
-          "Generating CHANGELOG entry...",
+          { text: "--- Triggered by pane #42 completion ---", color: "text-amber-400" },
+          { text: '$ codex "update changelog"', color: "text-violet-400" },
+          { text: "Generating CHANGELOG entry...", color: "text-white/70" },
         ],
         linesChanged: 15,
         filesTouched: 1,
@@ -705,9 +784,9 @@ const SCENARIOS: Scenario[] = [
         name: "claude-code",
         status: "active",
         lines: [
-          { text: "--- Triggered by pane #42 completion ---", tone: "warn" },
-          "$ cd deploy && claude",
-          "Preparing staging deployment...",
+          { text: "--- Triggered by pane #42 completion ---", color: "text-amber-400" },
+          { text: "$ cd deploy && claude", color: "text-emerald-400" },
+          { text: "Preparing staging deployment...", color: "text-white/70" },
         ],
         linesChanged: 8,
         filesTouched: 1,
@@ -739,382 +818,654 @@ const SCENARIOS: Scenario[] = [
   },
 ];
 
-const LAST_SCENARIO = SCENARIOS.length - 1;
+// --- Color helpers ---
 
-const STATUS: Record<AgentPaneData["status"], { label: string; text: string; bar: string }> = {
-  active: { label: "Active", text: "text-primary", bar: "bg-primary" },
-  idle: { label: "Idle", text: "text-muted-foreground", bar: "bg-muted-foreground" },
-  error: { label: "Error", text: "text-destructive", bar: "bg-destructive" },
-  complete: { label: "Complete", text: "text-green", bar: "bg-green" },
-  "rate-limited": { label: "Rate limited", text: "text-amber", bar: "bg-amber" },
+const STATUS_COLORS: Record<
+  AgentPaneData["status"],
+  { border: string; bg: string; text: string; dot: string }
+> = {
+  active: {
+    border: "border-emerald-500/40",
+    bg: "bg-emerald-500/5",
+    text: "text-emerald-400",
+    dot: "bg-emerald-400",
+  },
+  idle: {
+    border: "border-white/[0.08]",
+    bg: "bg-white/[0.01]",
+    text: "text-muted-foreground",
+    dot: "bg-white/20",
+  },
+  error: {
+    border: "border-red-500/40",
+    bg: "bg-red-500/5",
+    text: "text-red-400",
+    dot: "bg-red-400",
+  },
+  complete: {
+    border: "border-cyan-500/40",
+    bg: "bg-cyan-500/5",
+    text: "text-cyan-400",
+    dot: "bg-cyan-400",
+  },
+  "rate-limited": {
+    border: "border-amber-500/40",
+    bg: "bg-amber-500/5",
+    text: "text-amber-400",
+    dot: "bg-amber-400",
+  },
 };
 
-const TONE: Record<Tone, string> = {
-  ok: "text-green",
-  warn: "text-amber",
-  bad: "text-destructive",
+const TIMELINE_COLORS: Record<TimelineEvent["type"], string> = {
+  info: "text-cyan-400",
+  warning: "text-amber-400",
+  error: "text-red-400",
+  success: "text-emerald-400",
 };
 
-const EVENT_TONE: Record<TimelineEvent["type"], string> = {
-  info: "text-foreground",
-  warning: "text-amber",
-  error: "text-destructive",
-  success: "text-green",
+const TIMELINE_DOTS: Record<TimelineEvent["type"], string> = {
+  info: "bg-cyan-400",
+  warning: "bg-amber-400",
+  error: "bg-red-400",
+  success: "bg-emerald-400",
 };
 
-/** Agents keep one colour across the site: Claude amber, Codex green. */
-function agentColor(name: string) {
-  return name === "claude-code"
-    ? "text-amber"
-    : name === "codex"
-      ? "text-green"
-      : "text-muted-foreground";
-}
+// --- Sub-components ---
 
-const CONTROL_BUTTON =
-  "inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-md border border-border px-3 text-sm font-medium text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring";
-
-const PANEL = "border-t border-border px-4 py-4 sm:px-5";
-const PANEL_TITLE = "text-sm font-semibold text-foreground";
-
-type ObservatoryTab = "panes" | "metrics" | "timeline";
-
-const TABS: { key: ObservatoryTab; label: string }[] = [
-  { key: "panes", label: "Agent Panes" },
-  { key: "metrics", label: "Metrics" },
-  { key: "timeline", label: "Timeline" },
-];
-
-function InteractiveTerminalObserver() {
-  const [scenarioIdx, setScenarioIdx] = useState(0);
-  const [playing, setPlaying] = useState(false);
-  const [activeTab, setActiveTab] = useState<ObservatoryTab>("panes");
-
-  const scenario = SCENARIOS[scenarioIdx];
-
-  // Auto-play steps through the scenarios once, then stops on the last one.
-  useEffect(() => {
-    if (!playing) return;
-    const timer = setTimeout(() => {
-      setScenarioIdx(scenarioIdx + 1);
-      if (scenarioIdx + 1 >= LAST_SCENARIO) setPlaying(false);
-    }, 4000);
-    return () => clearTimeout(timer);
-  }, [playing, scenarioIdx]);
-
-  const goTo = (idx: number) => {
-    setPlaying(false);
-    setScenarioIdx(idx);
-  };
-
-  const togglePlay = () => {
-    if (!playing && scenarioIdx === LAST_SCENARIO) setScenarioIdx(0);
-    setPlaying(!playing);
-  };
-
+function AgentMiniPane({
+  pane,
+  index,
+  active,
+}: {
+  pane: AgentPaneData;
+  index: number;
+  active: boolean;
+}) {
+  const colors = STATUS_COLORS[pane.status];
   return (
-    <div className="overflow-hidden rounded-lg border border-border bg-card">
-      {/* Header */}
-      <div className="flex items-baseline justify-between gap-4 border-b border-border px-4 py-3 sm:px-5">
-        <h3 className="font-mono text-sm font-bold text-foreground">FrankenTerm Observatory</h3>
-        <span className="shrink-0 font-mono text-xs text-muted-foreground">
-          {scenarioIdx + 1}/{SCENARIOS.length}
-        </span>
-      </div>
-
-      {/* Scenarios */}
-      <div className="grid grid-cols-2 border-b border-border px-2 py-1 sm:grid-cols-3 sm:px-3">
-        {SCENARIOS.map((s, i) => (
-          <button
-            key={s.label}
-            type="button"
-            onClick={() => goTo(i)}
-            aria-label={`Go to scenario ${i + 1}: ${s.label}`}
-            aria-current={i === scenarioIdx ? "step" : undefined}
-            className={cn(
-              "min-h-11 rounded-sm px-2 text-left text-sm leading-snug transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-              i === scenarioIdx
-                ? "font-semibold text-primary"
-                : "text-muted-foreground hover:text-foreground",
-            )}
-          >
-            {s.label}
-          </button>
-        ))}
-      </div>
-
-      {/* Description + controls */}
-      <div className="flex flex-col gap-4 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-        <p className="min-w-0 text-[0.9375rem] leading-relaxed text-foreground max-sm:min-h-[4.5rem] sm:flex sm:min-h-12 sm:items-center">
-          {scenario.description}
-        </p>
-        <div className="flex shrink-0 gap-2">
-          <button
-            type="button"
-            onClick={() => goTo(scenarioIdx - 1)}
-            disabled={scenarioIdx === 0}
-            aria-label="Previous scenario"
-            className={CONTROL_BUTTON}
-          >
-            <ChevronLeft className="size-4" aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            onClick={togglePlay}
-            className={cn(
-              CONTROL_BUTTON,
-              "min-w-24 border-primary bg-primary text-primary-foreground hover:bg-primary/90 max-sm:flex-1",
-            )}
-          >
-            {playing ? (
-              <Pause className="size-4" aria-hidden="true" />
-            ) : (
-              <Play className="size-4" aria-hidden="true" />
-            )}
-            {playing ? "Pause" : "Play"}
-          </button>
-          <button
-            type="button"
-            onClick={() => goTo(scenarioIdx + 1)}
-            disabled={scenarioIdx === LAST_SCENARIO}
-            aria-label="Next scenario"
-            className={CONTROL_BUTTON}
-          >
-            <ChevronRight className="size-4" aria-hidden="true" />
-          </button>
+    <motion.div
+      initial={{ opacity: 0, scale: 0.95 }}
+      animate={{ opacity: 1, scale: 1 }}
+      transition={{ type: "spring", stiffness: 200, damping: 25, delay: index * 0.08 }}
+      className={`rounded-lg border ${colors.border} ${colors.bg} overflow-hidden`}
+    >
+      {/* Pane title bar */}
+      <div className="flex items-center gap-1.5 px-2.5 py-1.5 border-b border-white/[0.06] bg-black/40">
+        <div className="flex gap-1">
+          <div className="h-1.5 w-1.5 rounded-full bg-red-500/50" />
+          <div className="h-1.5 w-1.5 rounded-full bg-yellow-500/50" />
+          <div className="h-1.5 w-1.5 rounded-full bg-green-500/50" />
         </div>
-      </div>
-
-      {scenario.alertMessage && (
-        <p className="flex items-start gap-2 border-t border-border px-4 py-3 text-sm leading-relaxed text-destructive sm:px-5">
-          <AlertCircle className="mt-1 size-3.5 shrink-0" aria-hidden="true" />
-          {scenario.alertMessage}
-        </p>
-      )}
-
-      {/* Views */}
-      <div className="flex gap-5 border-t border-border px-4 sm:px-5">
-        {TABS.map((tab) => (
-          <button
-            key={tab.key}
-            type="button"
-            aria-pressed={activeTab === tab.key}
-            onClick={() => setActiveTab(tab.key)}
-            className={cn(
-              "-mb-px min-h-11 border-b-2 text-sm font-medium transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
-              activeTab === tab.key
-                ? "border-primary text-primary"
-                : "border-transparent text-muted-foreground hover:text-foreground",
-            )}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
-
-      {activeTab === "panes" && (
-        <div className="grid gap-px border-t border-border bg-border sm:grid-cols-2">
-          {scenario.panes.map((pane) => (
-            <AgentPane key={pane.id} pane={pane} />
-          ))}
-        </div>
-      )}
-      {activeTab === "metrics" && <MetricsTable panes={scenario.panes} />}
-      {activeTab === "timeline" && (
-        <>
-          <EventTimeline events={scenario.timeline} />
-          <AgentActivity panes={scenario.panes} />
-        </>
-      )}
-      {activeTab !== "timeline" && <FileActivityList files={scenario.files} />}
-
-      {/* What the operator sees */}
-      <div className="border-t border-border bg-background px-4 py-3 font-mono text-xs leading-5 sm:px-5">
-        <p className="mb-1 text-muted-foreground">operator shell (ft)</p>
-        {scenario.monitorOutput.map((line) => (
-          <p
-            key={line}
-            className={cn(
-              "[overflow-wrap:anywhere] sm:whitespace-pre-wrap",
-              line.startsWith("$")
-                ? "text-foreground"
-                : line.includes("rate_limit") || line.includes("errors remaining")
-                  ? "text-destructive"
-                  : line.includes('"matched":true') ||
-                      line.includes('"ok":true') ||
-                      line.endsWith("tests passing")
-                    ? "text-green"
-                    : "text-muted-foreground",
-            )}
-          >
-            {line}
-          </p>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function AgentPane({ pane }: { pane: AgentPaneData }) {
-  const status = STATUS[pane.status];
-  return (
-    <div className="flex min-w-0 flex-col bg-background px-4 py-3 font-mono text-xs sm:px-5">
-      <p className="flex items-baseline justify-between gap-3">
-        <span className="text-muted-foreground">
-          pane #{pane.id}{" "}
-          {pane.name !== "idle" && <span className={agentColor(pane.name)}>{pane.name}</span>}
+        <span className="text-xs text-muted-foreground font-mono ml-1 flex-1 truncate">
+          pane #{pane.id} -- {pane.name}
         </span>
-        <span className={status.text}>{status.label}</span>
-      </p>
-      <div className="mt-2 flex-1 leading-5 sm:min-h-24">
-        {pane.lines.map((line, i) => {
-          const text = typeof line === "string" ? line : line.text;
-          return (
-            <p
-              key={i}
-              className={cn(
-                "[overflow-wrap:anywhere]",
-                typeof line !== "string"
-                  ? TONE[line.tone]
-                  : pane.status !== "idle" && text.startsWith("$")
-                    ? "text-foreground"
-                    : text.startsWith("+")
-                      ? "text-green"
-                      : "text-muted-foreground",
-              )}
-            >
-              {text}
-            </p>
-          );
-        })}
+        <motion.div
+          className={`h-1.5 w-1.5 rounded-full ${colors.dot}`}
+          animate={
+            !active
+              ? { opacity: 1, scale: 1 }
+              : pane.status === "active"
+                ? { opacity: [0.5, 1, 0.5] }
+                : pane.status === "error" || pane.status === "rate-limited"
+                  ? { opacity: [0.4, 1, 0.4], scale: [1, 1.3, 1] }
+                  : {}
+          }
+          transition={active ? { duration: 1.5, repeat: Infinity } : { duration: 0.2 }}
+        />
       </div>
+      {/* Pane terminal content */}
+      <div className="p-2 font-mono text-xs leading-relaxed min-h-[56px] max-h-[88px] overflow-y-auto">
+        {pane.lines.map((line, i) => (
+          <div key={i} className={`${line.color} truncate`}>
+            {line.text}
+          </div>
+        ))}
+        {pane.status === "active" && (
+          <motion.span
+            className="inline-block w-1.5 h-2.5 bg-emerald-400/80 mt-0.5"
+            animate={active ? { opacity: [1, 0, 1] } : { opacity: 1 }}
+            transition={active ? { duration: 1, repeat: Infinity } : { duration: 0.2 }}
+          />
+        )}
+      </div>
+      {/* Progress bar */}
       {pane.progress > 0 && (
-        <div className="mt-3 flex items-center gap-3">
-          <span className="block h-1 flex-1 bg-muted" aria-hidden="true">
-            <span
-              className={cn("block h-full", status.bar)}
-              style={{ width: `${pane.progress}%` }}
+        <div className="px-2 pb-1.5">
+          <div className="h-1 rounded-full bg-white/[0.06] overflow-hidden">
+            <motion.div
+              className={`h-full rounded-full ${
+                pane.status === "complete"
+                  ? "bg-cyan-400"
+                  : pane.status === "error"
+                    ? "bg-red-400"
+                    : pane.status === "rate-limited"
+                      ? "bg-amber-400"
+                      : "bg-emerald-400"
+              }`}
+              initial={{ width: 0 }}
+              animate={{ width: `${pane.progress}%` }}
+              transition={{ type: "spring", stiffness: 200, damping: 25 }}
             />
-          </span>
-          <span className={status.text}>{pane.progress}%</span>
+          </div>
+          <div className={`text-xs mt-0.5 ${colors.text}`}>{pane.progress}%</div>
         </div>
       )}
+    </motion.div>
+  );
+}
+
+function ActivityHeatmap({ files }: { files: FileActivity[] }) {
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-center gap-1.5 text-xs text-muted-foreground uppercase tracking-wider">
+        <FileText className="h-3 w-3" />
+        <span>File Activity</span>
+      </div>
+      {files.map((file, i) => (
+        <motion.div
+          key={`${file.path}-${file.agent}-${i}`}
+          initial={{ opacity: 0, x: -8 }}
+          animate={{ opacity: 1, x: 0 }}
+          transition={{ type: "spring", stiffness: 200, damping: 25, delay: i * 0.05 }}
+          className="flex items-center gap-2"
+        >
+          <div className="flex-1 min-w-0">
+            <div className="text-xs font-mono text-white/60 truncate">{file.path}</div>
+          </div>
+          <div className="w-16 h-2 rounded-full bg-white/[0.04] overflow-hidden flex-shrink-0">
+            <motion.div
+              className="h-full rounded-full"
+              style={{
+                background: `linear-gradient(90deg, rgba(34,211,238,${0.3 + file.heat * 0.5}) 0%, rgba(139,92,246,${0.3 + file.heat * 0.5}) 100%)`,
+              }}
+              initial={{ width: 0 }}
+              animate={{ width: `${file.heat * 100}%` }}
+              transition={{ type: "spring", stiffness: 200, damping: 25, delay: i * 0.05 + 0.2 }}
+            />
+          </div>
+          <span className="text-xs text-muted-foreground w-4 text-right font-mono flex-shrink-0">
+            #{file.agent}
+          </span>
+        </motion.div>
+      ))}
     </div>
   );
 }
 
-function FileActivityList({ files }: { files: FileActivity[] }) {
-  return (
-    <div className={PANEL}>
-      <h4 className={PANEL_TITLE}>File Activity</h4>
-      <ul className="mt-2 space-y-1.5 font-mono text-xs">
-        {files.map((file) => (
-          <li
-            key={`${file.path}-${file.agent}`}
-            className="grid grid-cols-[minmax(0,1fr)_4rem_1.75rem] items-center gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_1.75rem]"
-          >
-            <span className="text-foreground [overflow-wrap:anywhere]">{file.path}</span>
-            <span className="block h-1.5 bg-muted" aria-hidden="true">
-              <span className="block h-full bg-primary" style={{ width: `${file.heat * 100}%` }} />
-            </span>
-            <span className="text-right text-muted-foreground">#{file.agent}</span>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
+function MetricsBar({ panes }: { panes: AgentPaneData[] }) {
+  const totalLines = panes.reduce((s, p) => s + p.linesChanged, 0);
+  const totalFiles = panes.reduce((s, p) => s + p.filesTouched, 0);
+  const totalCommands = panes.reduce((s, p) => s + p.commandsRun, 0);
+  const activeAgents = panes.filter((p) => p.status === "active").length;
 
-function MetricsTable({ panes }: { panes: AgentPaneData[] }) {
-  const sum = (key: "linesChanged" | "filesTouched" | "commandsRun") =>
-    panes.reduce((total, pane) => total + pane[key], 0);
+  const metrics = [
+    {
+      icon: <TrendingUp className="h-3 w-3" />,
+      label: "Lines",
+      value: totalLines,
+      color: "text-emerald-400",
+    },
+    {
+      icon: <FileText className="h-3 w-3" />,
+      label: "Files",
+      value: totalFiles,
+      color: "text-cyan-400",
+    },
+    {
+      icon: <Terminal className="h-3 w-3" />,
+      label: "Cmds",
+      value: totalCommands,
+      color: "text-violet-400",
+    },
+    {
+      icon: <Cpu className="h-3 w-3" />,
+      label: "Active",
+      value: activeAgents,
+      color: "text-amber-400",
+    },
+  ];
 
   return (
-    <div className={PANEL}>
-      <h4 className={PANEL_TITLE}>Per-Agent Breakdown</h4>
-      <table className="mt-2 w-full text-right font-mono text-xs text-foreground">
-        <thead>
-          <tr className="border-b border-border text-muted-foreground *:py-1.5 *:font-normal">
-            <th className="text-left">Pane</th>
-            <th>Lines</th>
-            <th>Files</th>
-            <th>Cmds</th>
-            <th>Done</th>
-          </tr>
-        </thead>
-        <tbody>
-          {panes.map((pane) => (
-            <tr key={pane.id} className="border-b border-border/50 *:py-2">
-              <td className="text-left">
-                #{pane.id}{" "}
-                <span className={cn("max-sm:block", agentColor(pane.name))}>{pane.name}</span>
-              </td>
-              <td>{pane.linesChanged}</td>
-              <td>{pane.filesTouched}</td>
-              <td>{pane.commandsRun}</td>
-              <td className={STATUS[pane.status].text}>{pane.progress}%</td>
-            </tr>
-          ))}
-        </tbody>
-        <tfoot>
-          <tr className="font-bold *:pt-2">
-            <td className="text-left">Total</td>
-            <td>{sum("linesChanged")}</td>
-            <td>{sum("filesTouched")}</td>
-            <td>{sum("commandsRun")}</td>
-            <td>{panes.filter((p) => p.status === "active").length} active</td>
-          </tr>
-        </tfoot>
-      </table>
+    <div className="grid grid-cols-4 gap-2">
+      {metrics.map((m, i) => (
+        <motion.div
+          key={m.label}
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ type: "spring", stiffness: 200, damping: 25, delay: i * 0.06 }}
+          className="text-center p-2 rounded-lg border border-white/[0.06] bg-white/[0.02]"
+        >
+          <div className={`flex items-center justify-center gap-1 ${m.color}`}>
+            {m.icon}
+            <span className="text-sm font-bold font-mono">{m.value}</span>
+          </div>
+          <div className="text-xs text-muted-foreground mt-0.5">{m.label}</div>
+        </motion.div>
+      ))}
     </div>
   );
 }
 
 function EventTimeline({ events }: { events: TimelineEvent[] }) {
   return (
-    <div className={PANEL}>
-      <h4 className="sr-only">Timeline</h4>
-      <ol className="space-y-1.5 text-sm">
-        {events.map((evt) => (
-          <li
-            key={evt.time + evt.event}
-            className="grid grid-cols-[2.75rem_2rem_minmax(0,1fr)] items-baseline gap-x-2"
+    <div className="space-y-1.5">
+      <div className="flex items-center gap-1.5 text-xs text-muted-foreground uppercase tracking-wider">
+        <Clock className="h-3 w-3" />
+        <span>Timeline</span>
+      </div>
+      <div className="space-y-1">
+        {events.map((evt, i) => (
+          <motion.div
+            key={i}
+            initial={{ opacity: 0, x: 8 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ type: "spring", stiffness: 200, damping: 25, delay: i * 0.06 }}
+            className="flex items-start gap-2 text-xs"
           >
-            <span className="font-mono text-xs text-muted-foreground">{evt.time}</span>
-            <span className="font-mono text-xs text-muted-foreground">#{evt.agent}</span>
-            <span className={cn("[overflow-wrap:anywhere]", EVENT_TONE[evt.type])}>
+            <span className="text-muted-foreground font-mono w-8 flex-shrink-0">{evt.time}</span>
+            <div className="flex items-center gap-1.5 mt-0.5 flex-shrink-0">
+              <div className={`h-1.5 w-1.5 rounded-full ${TIMELINE_DOTS[evt.type]}`} />
+              <Hash className="h-2.5 w-2.5 text-muted-foreground" />
+              <span className="text-muted-foreground font-mono">{evt.agent}</span>
+            </div>
+            <span className={`${TIMELINE_COLORS[evt.type]} flex-1 min-w-0 truncate`}>
               {evt.event}
             </span>
-          </li>
+          </motion.div>
         ))}
-      </ol>
+      </div>
     </div>
   );
 }
 
-function AgentActivity({ panes }: { panes: AgentPaneData[] }) {
+function MonitorTerminal({ lines, active }: { lines: string[]; active: boolean }) {
   return (
-    <div className={PANEL}>
-      <h4 className={PANEL_TITLE}>Agent Activity (last hour)</h4>
-      <ul className="mt-3 space-y-2">
-        {panes.map((pane, row) => {
-          const status = STATUS[pane.status];
-          return (
-            <li key={pane.id} className="flex items-center gap-3 font-mono text-xs">
-              <span className="w-7 text-muted-foreground">#{pane.id}</span>
-              <span className="flex h-5 flex-1 items-end gap-0.5" aria-hidden="true">
-                {Array.from({ length: 20 }, (_, bar) => {
-                  // Same bars every time: derived from the pane id and bar position.
-                  const seed = (pane.id * 7 + bar * 13 + row * 3) % 17;
-                  const height = pane.status === "idle" ? 1 : Math.max(2, (seed / 17) * 20);
-                  return <span key={bar} className={cn("flex-1", status.bar)} style={{ height }} />;
+    <div className="rounded-lg border border-white/[0.08] bg-black/60 overflow-hidden">
+      <div className="flex items-center gap-1.5 px-3 py-1.5 border-b border-white/[0.06] bg-white/[0.02]">
+        <BarChart3 className="h-3 w-3 text-cyan-400" />
+        <span className="text-xs text-muted-foreground font-mono">operator shell (ft)</span>
+      </div>
+      <div className="p-2.5 font-mono text-xs leading-relaxed space-y-0.5">
+        {lines.map((line, i) => (
+          <motion.div
+            key={i}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ delay: i * 0.08 }}
+            className={
+              line.startsWith("$")
+                ? "text-emerald-400"
+                : line.includes("rate_limit") || line.includes("errors remaining")
+                  ? "text-red-400"
+                  : line.includes('"matched":true') ||
+                      line.includes('"ok":true') ||
+                      line.includes("passing")
+                    ? "text-emerald-400"
+                    : line.startsWith("Search results") || line.startsWith("Panes (")
+                      ? "text-amber-400"
+                      : "text-white/60"
+            }
+          >
+            {line}
+          </motion.div>
+        ))}
+        <motion.span
+          className="inline-block w-1.5 h-2.5 bg-cyan-400/80 mt-0.5"
+          animate={active ? { opacity: [1, 0, 1] } : { opacity: 1 }}
+          transition={active ? { duration: 1, repeat: Infinity } : { duration: 0.2 }}
+        />
+      </div>
+    </div>
+  );
+}
+
+// --- Tabs ---
+
+type ObservatoryTab = "panes" | "metrics" | "timeline";
+
+const TAB_CONFIG: { key: ObservatoryTab; label: string; icon: React.ReactNode }[] = [
+  { key: "panes", label: "Agent Panes", icon: <Monitor className="h-3 w-3" /> },
+  { key: "metrics", label: "Metrics", icon: <BarChart3 className="h-3 w-3" /> },
+  { key: "timeline", label: "Timeline", icon: <Timer className="h-3 w-3" /> },
+];
+
+// --- Main component ---
+
+function InteractiveTerminalObserver() {
+  const [scenarioIdx, setScenarioIdx] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [activeTab, setActiveTab] = useState<ObservatoryTab>("panes");
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const inView = useInView(rootRef, { amount: 0.15 });
+
+  const totalScenarios = SCENARIOS.length;
+  const scenario = SCENARIOS[scenarioIdx];
+
+  // Auto-play timer
+  useEffect(() => {
+    if (!playing) return;
+    if (scenarioIdx >= totalScenarios - 1) {
+      setTimeout(() => setPlaying(false), 0);
+      return;
+    }
+    timerRef.current = setTimeout(() => {
+      setScenarioIdx((s) => Math.min(s + 1, totalScenarios - 1));
+    }, 4000);
+    return () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+    };
+  }, [playing, scenarioIdx, totalScenarios]);
+
+  const goNext = useCallback(() => {
+    setPlaying(false);
+    setScenarioIdx((s) => Math.min(s + 1, totalScenarios - 1));
+  }, [totalScenarios]);
+
+  const goPrev = useCallback(() => {
+    setPlaying(false);
+    setScenarioIdx((s) => Math.max(s - 1, 0));
+  }, []);
+
+  const togglePlay = useCallback(() => {
+    if (scenarioIdx >= totalScenarios - 1 && !playing) {
+      setScenarioIdx(0);
+      setPlaying(true);
+    } else {
+      setPlaying((p) => !p);
+    }
+  }, [scenarioIdx, totalScenarios, playing]);
+
+  return (
+    <div
+      ref={rootRef}
+      className="relative rounded-2xl border border-white/[0.08] bg-white/[0.02] backdrop-blur-xl overflow-hidden"
+    >
+      {/* Background glows */}
+      <div className="absolute top-0 left-1/4 w-64 h-64 bg-cyan-500/8 rounded-full blur-3xl pointer-events-none" />
+      <div className="absolute bottom-0 right-1/4 w-48 h-48 bg-violet-500/8 rounded-full blur-3xl pointer-events-none" />
+      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-40 h-40 bg-emerald-500/5 rounded-full blur-3xl pointer-events-none" />
+
+      {/* Header: Scenario label + description */}
+      <div className="relative px-4 pt-4 pb-2 sm:px-6 sm:pt-5 sm:pb-3">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
+          <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-black/40 border border-white/[0.08] font-mono text-sm flex-shrink-0">
+            <Eye className="h-3.5 w-3.5 text-violet-400" />
+            <span className="text-violet-400 text-xs">FrankenTerm Observatory</span>
+          </div>
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={scenarioIdx}
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ type: "spring", stiffness: 300, damping: 25 }}
+              className="flex-1 min-w-0"
+            >
+              <div className="text-white/90 text-sm font-medium">{scenario.label}</div>
+              <div className="text-muted-foreground text-xs">{scenario.description}</div>
+            </motion.div>
+          </AnimatePresence>
+          {/* Scenario counter */}
+          <div className="text-xs text-muted-foreground font-mono flex-shrink-0 hidden sm:block">
+            {scenarioIdx + 1}/{totalScenarios}
+          </div>
+        </div>
+      </div>
+
+      {/* Alert banner */}
+      <AnimatePresence>
+        {scenario.alertMessage && (
+          <motion.div
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: "auto" }}
+            exit={{ opacity: 0, height: 0 }}
+            transition={{ type: "spring", stiffness: 200, damping: 25 }}
+            className="relative mx-4 sm:mx-6"
+          >
+            <div className="flex items-start gap-2 px-3 py-2 rounded-lg bg-red-500/10 border border-red-500/30 mb-2">
+              <AlertCircle className="h-3.5 w-3.5 text-red-400 flex-shrink-0 mt-0.5" />
+              <span className="text-red-400 text-xs leading-relaxed">{scenario.alertMessage}</span>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Tab bar */}
+      <div className="relative px-4 sm:px-6 pb-2">
+        <div className="flex gap-1 p-1 rounded-lg bg-black/30 border border-white/[0.06]">
+          {TAB_CONFIG.map((tab) => (
+            <button
+              key={tab.key}
+              type="button"
+              aria-label={tab.label}
+              aria-pressed={activeTab === tab.key}
+              onClick={() => setActiveTab(tab.key)}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition ${
+                activeTab === tab.key
+                  ? "bg-white/[0.08] text-white shadow-sm"
+                  : "text-muted-foreground hover:text-foreground hover:bg-white/[0.03]"
+              }`}
+            >
+              {tab.icon}
+              <span className="hidden sm:inline">{tab.label}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Tab content */}
+      <div className="relative px-4 pb-3 sm:px-6">
+        <AnimatePresence mode="wait">
+          {activeTab === "panes" && (
+            <motion.div
+              key={`panes-${scenarioIdx}`}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.15 }}
+            >
+              {/* 2x2 grid of agent panes */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-3">
+                {scenario.panes.map((pane, i) => (
+                  <AgentMiniPane key={pane.id} pane={pane} index={i} active={inView} />
+                ))}
+              </div>
+
+              {/* Bottom row: heatmap + monitor */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div className="p-3 rounded-lg border border-white/[0.06] bg-black/30">
+                  <ActivityHeatmap files={scenario.files} />
+                </div>
+                <MonitorTerminal lines={scenario.monitorOutput} active={inView} />
+              </div>
+            </motion.div>
+          )}
+
+          {activeTab === "metrics" && (
+            <motion.div
+              key={`metrics-${scenarioIdx}`}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.15 }}
+              className="space-y-3"
+            >
+              {/* Aggregate metrics */}
+              <MetricsBar panes={scenario.panes} />
+
+              {/* Per-agent breakdown */}
+              <div className="space-y-2">
+                <div className="flex items-center gap-1.5 text-xs text-muted-foreground uppercase tracking-wider px-1">
+                  <Activity className="h-3 w-3" />
+                  <span>Per-Agent Breakdown</span>
+                </div>
+                {scenario.panes.map((pane, i) => {
+                  const colors = STATUS_COLORS[pane.status];
+                  return (
+                    <motion.div
+                      key={pane.id}
+                      initial={{ opacity: 0, x: -10 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      transition={{ type: "spring", stiffness: 200, damping: 25, delay: i * 0.06 }}
+                      className={`flex items-center gap-3 p-2.5 rounded-lg border ${colors.border} ${colors.bg}`}
+                    >
+                      <div className="flex items-center gap-1.5 w-20 flex-shrink-0">
+                        <Circle className={`h-2 w-2 ${colors.text}`} />
+                        <span className="text-xs font-mono text-white/60">#{pane.id}</span>
+                      </div>
+                      <div className="flex-1 grid grid-cols-3 gap-2 text-center">
+                        <div>
+                          <div className="text-xs font-mono text-emerald-400">
+                            {pane.linesChanged}
+                          </div>
+                          <div className="text-xs text-muted-foreground">lines</div>
+                        </div>
+                        <div>
+                          <div className="text-xs font-mono text-cyan-400">{pane.filesTouched}</div>
+                          <div className="text-xs text-muted-foreground">files</div>
+                        </div>
+                        <div>
+                          <div className="text-xs font-mono text-violet-400">
+                            {pane.commandsRun}
+                          </div>
+                          <div className="text-xs text-muted-foreground">cmds</div>
+                        </div>
+                      </div>
+                      <div className="w-12 flex-shrink-0 text-right">
+                        <span className={`text-xs font-mono ${colors.text}`}>{pane.progress}%</span>
+                      </div>
+                    </motion.div>
+                  );
                 })}
-              </span>
-              <span className={cn("w-24 text-right", status.text)}>{status.label}</span>
-            </li>
-          );
-        })}
-      </ul>
+              </div>
+
+              {/* Heatmap in metrics tab too */}
+              <div className="p-3 rounded-lg border border-white/[0.06] bg-black/30">
+                <ActivityHeatmap files={scenario.files} />
+              </div>
+            </motion.div>
+          )}
+
+          {activeTab === "timeline" && (
+            <motion.div
+              key={`timeline-${scenarioIdx}`}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.15 }}
+              className="space-y-3"
+            >
+              {/* Timeline events */}
+              <div className="p-3 rounded-lg border border-white/[0.06] bg-black/30">
+                <EventTimeline events={scenario.timeline} />
+              </div>
+
+              {/* Activity sparkline visualization */}
+              <div className="p-3 rounded-lg border border-white/[0.06] bg-black/30">
+                <div className="flex items-center gap-1.5 text-xs text-muted-foreground uppercase tracking-wider mb-2">
+                  <Activity className="h-3 w-3" />
+                  <span>Agent Activity (last hour)</span>
+                </div>
+                <div className="space-y-2">
+                  {scenario.panes.map((pane, pi) => {
+                    const colors = STATUS_COLORS[pane.status];
+                    return (
+                      <div key={pane.id} className="flex items-center gap-2">
+                        <span className="text-xs font-mono text-muted-foreground w-6">#{pane.id}</span>
+                        <div className="flex-1 flex items-end gap-px h-4">
+                          {Array.from({ length: 20 }).map((_, bi) => {
+                            // Deterministic bar height based on pane id and bar index
+                            const seed = (pane.id * 7 + bi * 13 + pi * 3) % 17;
+                            const isActive =
+                              pane.status === "active" ||
+                              pane.status === "complete" ||
+                              pane.status === "error" ||
+                              pane.status === "rate-limited";
+                            const height = isActive ? Math.max(2, (seed / 17) * 16) : 1;
+                            return (
+                              <motion.div
+                                key={bi}
+                                initial={{ height: 0 }}
+                                animate={{ height }}
+                                transition={{
+                                  type: "spring",
+                                  stiffness: 200,
+                                  damping: 25,
+                                  delay: bi * 0.02 + pi * 0.1,
+                                }}
+                                className={`flex-1 rounded-sm ${isActive ? colors.dot : "bg-white/[0.06]"}`}
+                                style={{ opacity: isActive ? 0.3 + (seed / 17) * 0.7 : 0.15 }}
+                              />
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Monitor output */}
+              <MonitorTerminal lines={scenario.monitorOutput} active={inView} />
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+
+      {/* Controls */}
+      <div className="relative flex items-center justify-center gap-4 px-6 pb-3 pt-1">
+        <button
+          type="button"
+          onClick={goPrev}
+          disabled={scenarioIdx === 0}
+          className="flex h-8 w-8 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.02] text-white/60 transition hover:bg-white/[0.06] hover:text-white disabled:opacity-30 disabled:cursor-not-allowed"
+          aria-label="Previous scenario"
+        >
+          <ChevronLeft className="h-4 w-4" />
+        </button>
+
+        <button
+          type="button"
+          onClick={togglePlay}
+          className="flex h-10 w-10 items-center justify-center rounded-full border border-primary/30 bg-primary/10 text-primary transition hover:bg-primary/20"
+          aria-label={playing ? "Pause" : "Play"}
+        >
+          {playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+        </button>
+
+        <button
+          type="button"
+          onClick={goNext}
+          disabled={scenarioIdx >= totalScenarios - 1}
+          className="flex h-8 w-8 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.02] text-white/60 transition hover:bg-white/[0.06] hover:text-white disabled:opacity-30 disabled:cursor-not-allowed"
+          aria-label="Next scenario"
+        >
+          <ChevronRight className="h-4 w-4" />
+        </button>
+      </div>
+
+      {/* Scenario indicator dots */}
+      <div className="relative flex items-center justify-center gap-2 pb-5">
+        {SCENARIOS.map((s, i) => (
+          <button
+            key={i}
+            type="button"
+            onClick={() => {
+              setPlaying(false);
+              setScenarioIdx(i);
+            }}
+            className={`h-2 rounded-full transition-[width,background-color] duration-300 ${
+              i === scenarioIdx
+                ? "w-6 bg-primary"
+                : i < scenarioIdx
+                  ? "w-2 bg-white/30"
+                  : "w-2 bg-white/10"
+            }`}
+            aria-label={`Go to scenario ${i + 1}: ${s.label}`}
+          />
+        ))}
+      </div>
     </div>
   );
 }

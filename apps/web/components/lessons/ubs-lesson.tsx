@@ -2,13 +2,20 @@
 
 import {
   AlertTriangle,
+  ArrowRight,
+  BarChart3,
   Bug,
-  Check,
   CheckCircle,
   ChevronRight,
+  Code,
+  Eye,
   FileCode,
+  FolderOpen,
   GitCommit,
+  Lightbulb,
+  Lock,
   Play,
+  RefreshCw,
   RotateCcw,
   Search,
   Shield,
@@ -18,8 +25,7 @@ import {
   Zap,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import { AnimatePresence, motion, springs, useInView } from "@/components/motion";
 import {
   CodeBlock,
   CommandList,
@@ -28,53 +34,10 @@ import {
   FeatureGrid,
   GoalBanner,
   Highlight,
-  InlineCode,
   Paragraph,
   Section,
   TipBox,
 } from "./lesson-components";
-
-const OUTPUT_PARTS = [
-  ["file:line:col", "Exact location of the issue"],
-  ["\ud83d\udca1", "Suggested fix"],
-  ["Exit code 0/1", "Pass (safe) / Fail (needs fixes)"],
-] as const;
-
-const SEVERITY_GUIDE = [
-  {
-    level: "Critical",
-    tone: "text-destructive",
-    action: "Always fix immediately",
-    examples: [
-      "Null safety violations",
-      "XSS/Injection vulnerabilities",
-      "Async/await issues",
-      "Memory leaks",
-    ],
-  },
-  {
-    level: "Important",
-    tone: "text-amber",
-    action: "Fix before production",
-    examples: [
-      "Type narrowing issues",
-      "Division by zero risks",
-      "Resource leaks",
-      "Missing error handling",
-    ],
-  },
-  {
-    level: "Contextual",
-    tone: "text-foreground",
-    action: "Use judgment",
-    examples: [
-      "TODO/FIXME comments",
-      "Console.log statements",
-      "Unused variables",
-      "Magic numbers",
-    ],
-  },
-] as const;
 
 export function UbsLesson() {
   return (
@@ -92,38 +55,59 @@ export function UbsLesson() {
           Think of it as a code review bot that catches issues in seconds, not hours.
         </Paragraph>
 
-        <FeatureGrid>
-          <FeatureCard
-            icon={<Shield className="h-5 w-5" />}
-            title="Security Scanning"
-            description="XSS, injection, and OWASP vulnerabilities"
-          />
-          <FeatureCard
-            icon={<Bug className="h-5 w-5" />}
-            title="Bug Detection"
-            description="Null safety, async/await, type issues"
-          />
-          <FeatureCard
-            icon={<Zap className="h-5 w-5" />}
-            title="Fast Feedback"
-            description="Scan a file in under 1 second"
-          />
-          <FeatureCard
-            icon={<FileCode className="h-5 w-5" />}
-            title="Multi-Language"
-            description="TypeScript, Python, Rust, Go, and more"
-          />
-        </FeatureGrid>
+        <div className="mt-8">
+          <FeatureGrid>
+            <FeatureCard
+              icon={<Shield className="h-5 w-5" />}
+              title="Security Scanning"
+              description="XSS, injection, and OWASP vulnerabilities"
+              gradient="from-red-500/20 to-rose-500/20"
+            />
+            <FeatureCard
+              icon={<Bug className="h-5 w-5" />}
+              title="Bug Detection"
+              description="Null safety, async/await, type issues"
+              gradient="from-amber-500/20 to-orange-500/20"
+            />
+            <FeatureCard
+              icon={<Zap className="h-5 w-5" />}
+              title="Fast Feedback"
+              description="Scan a file in under 1 second"
+              gradient="from-primary/20 to-violet-500/20"
+            />
+            <FeatureCard
+              icon={<FileCode className="h-5 w-5" />}
+              title="Multi-Language"
+              description="TypeScript, Python, Rust, Go, and more"
+              gradient="from-emerald-500/20 to-teal-500/20"
+            />
+          </FeatureGrid>
+        </div>
       </Section>
 
       <Divider />
 
       {/* The Golden Rule */}
       <Section title="The Golden Rule" icon={<GitCommit className="h-5 w-5" />} delay={0.15}>
-        <p className="text-lg font-semibold text-foreground">
-          Run <InlineCode>ubs</InlineCode> before every commit.
-        </p>
-        <Paragraph>Exit 0 = safe to commit. Exit &gt;0 = fix issues first.</Paragraph>
+        <motion.div
+          initial={{ opacity: 0, scale: 0.95 }}
+          animate={{ opacity: 1, scale: 1 }}
+          className="relative p-6 rounded-2xl border border-amber-500/30 bg-gradient-to-br from-amber-500/10 to-orange-500/10"
+        >
+          <div className="flex items-center gap-4">
+            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-amber-500/20 text-amber-400">
+              <Lightbulb className="h-6 w-6" />
+            </div>
+            <div>
+              <p className="text-lg font-bold text-white">
+                Run <code className="text-amber-400">ubs</code> before every commit.
+              </p>
+              <p className="text-white/60 mt-1">
+                Exit 0 = safe to commit. Exit &gt;0 = fix issues first.
+              </p>
+            </div>
+          </div>
+        </motion.div>
       </Section>
 
       <Divider />
@@ -155,10 +139,12 @@ export function UbsLesson() {
           ]}
         />
 
-        <TipBox variant="tip">
-          Always scope to changed files when possible. <InlineCode>ubs file.ts</InlineCode> runs in
-          under 1 second, while <InlineCode>ubs .</InlineCode> may take 30+ seconds.
-        </TipBox>
+        <div className="mt-6">
+          <TipBox variant="tip">
+            Always scope to changed files when possible. <code>ubs file.ts</code> runs in under 1
+            second, while <code>ubs .</code> may take 30+ seconds.
+          </TipBox>
+        </div>
       </Section>
 
       <Divider />
@@ -167,8 +153,9 @@ export function UbsLesson() {
       <Section title="Understanding Output" icon={<Search className="h-5 w-5" />} delay={0.25}>
         <Paragraph>UBS output follows a consistent format:</Paragraph>
 
-        <CodeBlock
-          code={`\u26a0\ufe0f  Null Safety (3 errors)
+        <div className="mt-6">
+          <CodeBlock
+            code={`\u26a0\ufe0f  Null Safety (3 errors)
     src/api/users.ts:42:5 \u2013 Possible null dereference
     \ud83d\udca1 Use optional chaining: user?.profile
 
@@ -180,43 +167,71 @@ export function UbsLesson() {
     \ud83d\udca1 Use parameterized queries instead of string concat
 
 Exit code: 1`}
-          language="text"
-          filename="ubs output"
-        />
+            language="text"
+            filename="ubs output"
+          />
+        </div>
 
-        <dl className="divide-y divide-border border-y border-border">
-          {OUTPUT_PARTS.map(([pattern, meaning]) => (
-            <div
-              key={pattern}
-              className="grid grid-cols-[8.5rem_minmax(0,1fr)] items-baseline gap-x-4 py-3"
-            >
-              <dt className="font-mono text-sm text-foreground">{pattern}</dt>
-              <dd className="text-[0.9375rem] text-muted-foreground">{meaning}</dd>
-            </div>
-          ))}
-        </dl>
+        <div className="mt-6 space-y-4">
+          <OutputExplainer
+            pattern="file:line:col"
+            meaning="Exact location of the issue"
+            color="text-emerald-400"
+          />
+          <OutputExplainer pattern="\ud83d\udca1" meaning="Suggested fix" color="text-amber-400" />
+          <OutputExplainer
+            pattern="Exit code 0/1"
+            meaning="Pass (safe) / Fail (needs fixes)"
+            color="text-primary"
+          />
+        </div>
       </Section>
 
       <Divider />
 
       {/* Bug Severity */}
       <Section title="Bug Severity Guide" icon={<AlertTriangle className="h-5 w-5" />} delay={0.3}>
-        <dl className="divide-y divide-border border-y border-border">
-          {SEVERITY_GUIDE.map((severity) => (
-            <div
-              key={severity.level}
-              className="grid gap-x-6 gap-y-1 py-4 sm:grid-cols-[12rem_minmax(0,1fr)]"
-            >
-              <dt>
-                <span className={cn("block font-semibold", severity.tone)}>{severity.level}</span>
-                <span className="text-sm text-foreground">{severity.action}</span>
-              </dt>
-              <dd className="text-[0.9375rem] leading-relaxed text-muted-foreground">
-                {severity.examples.join(", ")}
-              </dd>
-            </div>
-          ))}
-        </dl>
+        <div className="space-y-4">
+          <SeverityCard
+            level="Critical"
+            icon={<XCircle className="h-5 w-5" />}
+            color="from-red-500/20 to-rose-500/20"
+            border="border-red-500/30"
+            examples={[
+              "Null safety violations",
+              "XSS/Injection vulnerabilities",
+              "Async/await issues",
+              "Memory leaks",
+            ]}
+            action="Always fix immediately"
+          />
+          <SeverityCard
+            level="Important"
+            icon={<AlertTriangle className="h-5 w-5" />}
+            color="from-amber-500/20 to-orange-500/20"
+            border="border-amber-500/30"
+            examples={[
+              "Type narrowing issues",
+              "Division by zero risks",
+              "Resource leaks",
+              "Missing error handling",
+            ]}
+            action="Fix before production"
+          />
+          <SeverityCard
+            level="Contextual"
+            icon={<CheckCircle className="h-5 w-5" />}
+            color="from-primary/20 to-violet-500/20"
+            border="border-primary/30"
+            examples={[
+              "TODO/FIXME comments",
+              "Console.log statements",
+              "Unused variables",
+              "Magic numbers",
+            ]}
+            action="Use judgment"
+          />
+        </div>
       </Section>
 
       <Divider />
@@ -230,23 +245,27 @@ Exit code: 1`}
 
       {/* Pre-Commit Hook */}
       <Section title="Pre-Commit Integration" icon={<GitCommit className="h-5 w-5" />} delay={0.4}>
-        <Paragraph>Add UBS to your pre-commit workflow:</Paragraph>
+        <Paragraph>For maximum safety, add UBS to your pre-commit workflow:</Paragraph>
 
-        <CodeBlock
-          code={`# In your workflow:
+        <div className="mt-6">
+          <CodeBlock
+            code={`# In your workflow:
 $ git add .
 $ ubs $(git diff --name-only --cached)
 # If exit 0: proceed with commit
 # If exit 1: fix issues first
 
 $ git commit -m "feat: add user auth"`}
-          showLineNumbers
-        />
+            showLineNumbers
+          />
+        </div>
 
-        <TipBox variant="info">
-          ACFS agents are trained to run <InlineCode>ubs</InlineCode> automatically before
-          committing. You get this protection by default.
-        </TipBox>
+        <div className="mt-6">
+          <TipBox variant="info">
+            ACFS agents are trained to run <code>ubs</code> automatically before committing. You get
+            this protection by default!
+          </TipBox>
+        </div>
       </Section>
 
       <Divider />
@@ -270,7 +289,85 @@ $ ubs --help`}
 }
 
 // =============================================================================
-// INTERACTIVE BUG SCANNER
+// OUTPUT EXPLAINER
+// =============================================================================
+function OutputExplainer({
+  pattern,
+  meaning,
+  color,
+}: {
+  pattern: string;
+  meaning: string;
+  color: string;
+}) {
+  return (
+    <motion.div
+      initial={{ opacity: 0, x: -10 }}
+      animate={{ opacity: 1, x: 0 }}
+      whileHover={{ x: 4 }}
+      className="group flex items-center gap-4 p-4 rounded-xl bg-white/[0.02] border border-white/[0.06] backdrop-blur-xl transition duration-300 hover:border-white/[0.12] hover:bg-white/[0.04]"
+    >
+      <code className={`font-mono text-sm font-medium ${color}`}>{pattern}</code>
+      <span className="text-muted-foreground group-hover:text-white/70 transition-colors">{"\u2192"}</span>
+      <span className="text-white/60 group-hover:text-white/80 transition-colors">{meaning}</span>
+    </motion.div>
+  );
+}
+
+// =============================================================================
+// SEVERITY CARD
+// =============================================================================
+function SeverityCard({
+  level,
+  icon,
+  color,
+  border,
+  examples,
+  action,
+}: {
+  level: string;
+  icon: React.ReactNode;
+  color: string;
+  border: string;
+  examples: string[];
+  action: string;
+}) {
+  return (
+    <motion.div
+      initial={{ opacity: 0, x: -20 }}
+      animate={{ opacity: 1, x: 0 }}
+      whileHover={{ y: -4, scale: 1.02 }}
+      className={`group relative rounded-2xl border ${border} bg-gradient-to-br ${color} p-6 backdrop-blur-xl overflow-hidden transition duration-500 hover:border-white/[0.2]`}
+    >
+      {/* Decorative glow */}
+      <div className="absolute -top-10 -right-10 w-32 h-32 bg-white/10 rounded-full blur-3xl opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
+
+      <div className="relative flex items-start gap-4">
+        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-white/10 text-white shadow-lg">
+          {icon}
+        </div>
+        <div className="flex-1">
+          <h3 className="font-bold text-white text-lg mb-3">{level}</h3>
+          <ul className="space-y-2 mb-4">
+            {examples.map((ex, i) => (
+              <li key={i} className="text-sm text-white/70 flex items-center gap-2">
+                <span className="w-1.5 h-1.5 rounded-full bg-white/50" />
+                {ex}
+              </li>
+            ))}
+          </ul>
+          <p className="text-sm font-semibold text-white/90 flex items-center gap-2">
+            <Zap className="h-4 w-4" />
+            {action}
+          </p>
+        </div>
+      </div>
+    </motion.div>
+  );
+}
+
+// =============================================================================
+// INTERACTIVE BUG SCANNER - WAR ROOM EDITION
 // =============================================================================
 
 // --- Scenario Types ---
@@ -291,6 +388,7 @@ interface ScanFinding {
 
 interface ScanFile {
   name: string;
+  icon: "file" | "lock" | "code" | "folder";
   linesScanned: number;
 }
 
@@ -313,7 +411,7 @@ const SCENARIOS: ScanScenario[] = [
     label: "Clean Code",
     description: "A well-written file passes with zero findings",
     command: "ubs src/utils/helpers.ts",
-    files: [{ name: "src/utils/helpers.ts", linesScanned: 84 }],
+    files: [{ name: "src/utils/helpers.ts", icon: "code", linesScanned: 84 }],
     findings: [],
     exitCode: 0,
     ciMode: false,
@@ -323,7 +421,7 @@ const SCENARIOS: ScanScenario[] = [
     label: "SQL Injection",
     description: "Detects string interpolation in database queries",
     command: "ubs src/api/users.ts",
-    files: [{ name: "src/api/users.ts", linesScanned: 127 }],
+    files: [{ name: "src/api/users.ts", icon: "file", linesScanned: 127 }],
     findings: [
       {
         id: 0,
@@ -356,7 +454,7 @@ const SCENARIOS: ScanScenario[] = [
     label: "Unquoted Variable",
     description: "Catches unquoted shell variable that can cause word splitting",
     command: "ubs scripts/deploy.sh",
-    files: [{ name: "scripts/deploy.sh", linesScanned: 53 }],
+    files: [{ name: "scripts/deploy.sh", icon: "code", linesScanned: 53 }],
     findings: [
       {
         id: 0,
@@ -378,7 +476,7 @@ const SCENARIOS: ScanScenario[] = [
     label: "Resource Leak",
     description: "Finds unclosed file handles and connections",
     command: "ubs src/db/connection.ts",
-    files: [{ name: "src/db/connection.ts", linesScanned: 98 }],
+    files: [{ name: "src/db/connection.ts", icon: "lock", linesScanned: 98 }],
     findings: [
       {
         id: 0,
@@ -412,9 +510,9 @@ const SCENARIOS: ScanScenario[] = [
     description: "Strict mode that fails on contextual findings too",
     command: "ubs --fail-on-warning src/components/",
     files: [
-      { name: "src/components/Header.tsx", linesScanned: 45 },
-      { name: "src/components/Footer.tsx", linesScanned: 32 },
-      { name: "src/components/Nav.tsx", linesScanned: 67 },
+      { name: "src/components/Header.tsx", icon: "file", linesScanned: 45 },
+      { name: "src/components/Footer.tsx", icon: "file", linesScanned: 32 },
+      { name: "src/components/Nav.tsx", icon: "file", linesScanned: 67 },
     ],
     findings: [
       {
@@ -449,12 +547,12 @@ const SCENARIOS: ScanScenario[] = [
     description: "Full project scan discovers issues across many files",
     command: "ubs .",
     files: [
-      { name: "src/api/users.ts", linesScanned: 127 },
-      { name: "src/api/auth.ts", linesScanned: 89 },
-      { name: "src/db/connection.ts", linesScanned: 98 },
-      { name: "src/utils/helpers.ts", linesScanned: 84 },
-      { name: "src/components/App.tsx", linesScanned: 156 },
-      { name: "scripts/deploy.sh", linesScanned: 53 },
+      { name: "src/api/users.ts", icon: "file", linesScanned: 127 },
+      { name: "src/api/auth.ts", icon: "lock", linesScanned: 89 },
+      { name: "src/db/connection.ts", icon: "lock", linesScanned: 98 },
+      { name: "src/utils/helpers.ts", icon: "code", linesScanned: 84 },
+      { name: "src/components/App.tsx", icon: "file", linesScanned: 156 },
+      { name: "scripts/deploy.sh", icon: "code", linesScanned: 53 },
     ],
     findings: [
       {
@@ -518,23 +616,56 @@ const SCENARIOS: ScanScenario[] = [
   },
 ];
 
-const SEVERITIES = ["critical", "important", "contextual"] as const;
-
-const SEVERITY_CONFIG: Record<SeverityLevel, { text: string; bar: string; label: string }> = {
-  critical: { text: "text-destructive", bar: "bg-destructive", label: "Critical" },
-  important: { text: "text-amber", bar: "bg-amber", label: "Important" },
-  contextual: { text: "text-muted-foreground", bar: "bg-muted-foreground", label: "Contextual" },
+const SEVERITY_CONFIG: Record<
+  SeverityLevel,
+  { border: string; bg: string; text: string; dot: string; label: string }
+> = {
+  critical: {
+    border: "border-red-500/40",
+    bg: "bg-red-500/10",
+    text: "text-red-400",
+    dot: "bg-red-500",
+    label: "CRITICAL",
+  },
+  important: {
+    border: "border-amber-500/40",
+    bg: "bg-amber-500/10",
+    text: "text-amber-400",
+    dot: "bg-amber-500",
+    label: "IMPORTANT",
+  },
+  contextual: {
+    border: "border-blue-500/40",
+    bg: "bg-blue-500/10",
+    text: "text-blue-400",
+    dot: "bg-blue-500",
+    label: "CONTEXTUAL",
+  },
 };
 
 type WarRoomPhase = "idle" | "scanning" | "results" | "inspect" | "fixing" | "rescan" | "done";
 
-const FIX_WORKFLOW_STEPS = ["Read Finding", "Navigate", "Apply Fix", "Re-scan", "Pass"];
+const FIX_WORKFLOW_STEPS = [
+  { icon: Eye, label: "Read Finding" },
+  { icon: FileCode, label: "Navigate" },
+  { icon: Wrench, label: "Apply Fix" },
+  { icon: RefreshCw, label: "Re-scan" },
+  { icon: CheckCircle, label: "Pass" },
+];
 
-function terminalLineTone(line: string): string {
-  if (line.includes("[!]")) return "text-destructive";
-  if (line.includes("[ok]") || line.includes("Exit code: 0")) return "text-green";
-  if (line.includes("Exit code:")) return "text-destructive";
-  return "text-muted-foreground";
+// --- File icon helper ---
+
+function FileIcon({ type }: { type: ScanFile["icon"] }) {
+  switch (type) {
+    case "lock":
+      return <Lock className="h-3 w-3 text-amber-400/70" />;
+    case "code":
+      return <Code className="h-3 w-3 text-emerald-400/70" />;
+    case "folder":
+      return <FolderOpen className="h-3 w-3 text-blue-400/70" />;
+    default:
+      return <FileCode className="h-3 w-3 text-muted-foreground" />;
+  }
 }
 
 // --- Main Component ---
@@ -551,6 +682,8 @@ function InteractiveBugScanner() {
   const scanIntervalRef = useRef<number | null>(null);
   const fixTimersRef = useRef<number[]>([]);
   const terminalRef = useRef<HTMLDivElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const inView = useInView(rootRef, { amount: 0.15 });
 
   const scenario = SCENARIOS[scenarioIdx];
 
@@ -628,13 +761,9 @@ function InteractiveBugScanner() {
       progress += 4;
       if (progress > 100) progress = 100;
 
-      // React may run the updater after the counters below have moved on to the
-      // next file, so it gets this tick's values, not the live variables.
-      const tickFile = fileIdx;
-      const tickProgress = progress;
       setFileProgress((prev) => {
         const next = [...prev];
-        next[tickFile] = tickProgress;
+        next[fileIdx] = progress;
         return next;
       });
 
@@ -741,350 +870,752 @@ function InteractiveBugScanner() {
   }, [scenario, addTerminalLine, clearAsyncWork, queueUiTimer]);
 
   // --- Severity heatmap data ---
-  const heatmapData = scenario.files
-    .map((file) => {
-      const found = scenario.findings.filter((f) => f.file === file.name);
-      const count = (severity: SeverityLevel) =>
-        found.filter((f) => f.severity === severity).length;
-      return {
-        file: file.name,
-        critical: count("critical"),
-        important: count("important"),
-        contextual: count("contextual"),
-        total: found.length,
-      };
-    })
-    .filter((row) => row.total > 0);
-  const maxFindings = Math.max(...heatmapData.map((row) => row.total), 1);
+  const heatmapData = scenario.files.map((file) => {
+    const fileFindings = scenario.findings.filter((f) => f.file === file.name);
+    const critCount = fileFindings.filter((f) => f.severity === "critical").length;
+    const impCount = fileFindings.filter((f) => f.severity === "important").length;
+    const ctxCount = fileFindings.filter((f) => f.severity === "contextual").length;
+    return {
+      file: file.name,
+      critical: critCount,
+      important: impCount,
+      contextual: ctxCount,
+      total: fileFindings.length,
+    };
+  });
 
   const hasFindings = scenario.findings.length > 0;
   const showHeatmap = (phase === "results" || phase === "inspect") && hasFindings;
-  const scanPercent = Math.round(
-    ((fileProgress.filter((p) => p >= 100).length + (fileProgress[currentFileIdx] ?? 0) / 100) /
-      scenario.files.length) *
-      100,
-  );
 
   return (
-    <div className="overflow-hidden rounded-lg border border-border bg-card">
-      {/* Scenario selector */}
-      <div className="flex overflow-x-auto border-b border-border px-1 sm:px-2">
+    <div
+      ref={rootRef}
+      className="relative rounded-2xl border border-white/[0.08] bg-white/[0.02] backdrop-blur-xl overflow-hidden"
+    >
+      {/* Scenario Selector */}
+      <div className="flex items-center gap-1.5 px-3 py-2.5 border-b border-white/[0.08] bg-white/[0.02] overflow-x-auto scrollbar-none">
         {SCENARIOS.map((sc, i) => (
-          <button
+          <motion.button
             key={sc.id}
-            type="button"
-            aria-pressed={i === scenarioIdx}
             onClick={() => selectScenario(i)}
-            className={cn(
-              "min-h-11 shrink-0 border-b-2 px-3 text-sm transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+            whileHover={{ scale: 1.04 }}
+            whileTap={{ scale: 0.96 }}
+            transition={springs.snappy}
+            className={`shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition ${
               i === scenarioIdx
-                ? "border-primary font-semibold text-foreground"
-                : "border-transparent text-muted-foreground hover:text-foreground",
-            )}
+                ? "bg-primary/20 text-primary border border-primary/30"
+                : "bg-white/[0.03] text-muted-foreground border border-white/[0.06] hover:text-foreground hover:bg-white/[0.06]"
+            }`}
           >
-            {sc.label}
-          </button>
+            {sc.exitCode === 0 ? (
+              <CheckCircle className="h-3 w-3" />
+            ) : (
+              <AlertTriangle className="h-3 w-3" />
+            )}
+            <span className="hidden sm:inline">{sc.label}</span>
+            <span className="sm:hidden">{sc.label.split(" ")[0]}</span>
+          </motion.button>
         ))}
       </div>
 
-      {/* What this scenario shows */}
-      <div className="border-b border-border px-4 py-3.5 sm:px-5">
-        <p className="text-sm leading-relaxed text-muted-foreground">
-          {scenario.description}
-          {scenario.ciMode && (
-            <span className="block text-amber">CI strict mode: --fail-on-warning</span>
-          )}
-        </p>
+      {/* Scenario Description Bar */}
+      <div className="flex items-center gap-3 px-4 py-2 border-b border-white/[0.06] bg-white/[0.01]">
+        <div className="flex items-center gap-2 flex-1 min-w-0">
+          <Terminal className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+          <code className="text-xs text-primary/80 font-mono truncate">{scenario.command}</code>
+        </div>
+        <span className="text-xs text-muted-foreground shrink-0">{scenario.description}</span>
       </div>
 
-      <div className="grid lg:min-h-[360px] lg:grid-cols-2">
-        {/* Files, where the findings are, and the terminal */}
-        <div className="min-w-0 space-y-5 px-4 py-4 sm:px-5">
-          <div>
-            <p className="mb-1 text-sm font-semibold text-foreground">
+      <div className="grid grid-cols-1 lg:grid-cols-[1fr_1px_1fr] min-h-[420px]">
+        {/* Left Panel: File Scanner + Code */}
+        <div className="relative p-4 overflow-hidden">
+          {/* File scanning visualization */}
+          <div className="flex items-center gap-2 mb-3 text-muted-foreground text-xs">
+            <FolderOpen className="h-3.5 w-3.5" />
+            <span>
               {phase === "scanning"
                 ? "Scanning Files..."
                 : phase === "idle"
                   ? "Files to Scan"
                   : `${scenario.files.length} File${scenario.files.length !== 1 ? "s" : ""} Scanned`}
-            </p>
-            <ul>
-              {scenario.files.map((file, i) => {
-                const prog = fileProgress[i] ?? 0;
-                const isDone = prog >= 100;
-                const issues = isDone
-                  ? scenario.findings.filter((f) => f.file === file.name).length
-                  : 0;
-
-                return (
-                  <li key={file.name} className="py-1.5">
-                    <div className="flex items-center gap-2 text-xs">
-                      <span className="min-w-0 flex-1 truncate font-mono text-secondary-foreground">
-                        {file.name}
-                      </span>
-                      <span className="shrink-0 text-muted-foreground">
-                        {file.linesScanned} lines
-                      </span>
-                      <span className="flex w-7 shrink-0 items-center justify-end gap-1">
-                        {issues > 0 ? (
-                          <>
-                            <span className="text-destructive">{issues}</span>
-                            <XCircle className="size-3.5 text-destructive" aria-hidden="true" />
-                          </>
-                        ) : (
-                          isDone && <Check className="size-3.5 text-green" aria-hidden="true" />
-                        )}
-                      </span>
-                    </div>
-                    {(phase === "scanning" || isDone) && (
-                      <div className="mt-1 h-0.5 bg-border">
-                        <div
-                          className={cn(
-                            "h-full",
-                            issues > 0 ? "bg-destructive" : isDone ? "bg-green" : "bg-primary",
-                          )}
-                          style={{ width: `${prog}%` }}
-                        />
-                      </div>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
+            </span>
           </div>
 
-          {showHeatmap && (
-            <div>
-              <p className="mb-2 text-sm font-semibold text-foreground">Severity Heatmap</p>
-              <ul className="space-y-1.5 text-xs">
-                {heatmapData.map((row) => (
-                  <li key={row.file} className="flex items-center gap-2">
-                    <span className="w-24 shrink-0 truncate font-mono text-muted-foreground">
-                      {row.file.split("/").pop()}
-                    </span>
-                    <span className="flex h-2 flex-1">
-                      {SEVERITIES.map((severity) => (
-                        <span
-                          key={severity}
-                          className={SEVERITY_CONFIG[severity].bar}
-                          style={{ width: `${(row[severity] / maxFindings) * 100}%` }}
-                        />
-                      ))}
-                    </span>
-                    <span className="shrink-0 font-mono text-foreground">{row.total}</span>
-                  </li>
-                ))}
-              </ul>
-              <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                {SEVERITIES.map((severity) => (
-                  <span key={severity} className="flex items-center gap-1.5">
-                    <span
-                      aria-hidden="true"
-                      className={cn("size-2", SEVERITY_CONFIG[severity].bar)}
-                    />
-                    {SEVERITY_CONFIG[severity].label}
-                  </span>
-                ))}
-              </p>
-            </div>
-          )}
+          {/* File List with Progress Bars */}
+          <div className="space-y-1.5 mb-4">
+            {scenario.files.map((file, i) => {
+              const prog = fileProgress[i] ?? 0;
+              const isDone = prog >= 100;
+              const isActive = phase === "scanning" && i === currentFileIdx;
+              const fileFindings = scenario.findings.filter((f) => f.file === file.name);
+              const hasIssues = isDone && fileFindings.length > 0;
 
-          <div>
-            <p className="mb-2 text-sm font-semibold text-foreground">Terminal</p>
+              return (
+                <motion.div
+                  key={file.name}
+                  initial={{ opacity: 0, x: -12 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{ ...springs.smooth, delay: i * 0.06 }}
+                  className={`relative group rounded-lg border p-2.5 transition ${
+                    isActive
+                      ? "border-primary/40 bg-primary/5"
+                      : hasIssues
+                        ? "border-red-500/20 bg-red-500/5"
+                        : isDone
+                          ? "border-emerald-500/20 bg-emerald-500/5"
+                          : "border-white/[0.06] bg-white/[0.02]"
+                  }`}
+                >
+                  <div className="flex items-center gap-2 mb-1">
+                    <FileIcon type={file.icon} />
+                    <span className="text-xs font-mono text-white/60 truncate flex-1">
+                      {file.name}
+                    </span>
+                    <span className="text-xs text-muted-foreground">{file.linesScanned} lines</span>
+                    {isDone && !hasIssues && (
+                      <motion.span
+                        initial={{ scale: 0 }}
+                        animate={{ scale: 1 }}
+                        transition={springs.snappy}
+                      >
+                        <CheckCircle className="h-3 w-3 text-emerald-400" />
+                      </motion.span>
+                    )}
+                    {hasIssues && (
+                      <motion.span
+                        initial={{ scale: 0 }}
+                        animate={{ scale: 1 }}
+                        transition={springs.snappy}
+                        className="flex items-center gap-1"
+                      >
+                        <XCircle className="h-3 w-3 text-red-400" />
+                        <span className="text-xs text-red-400">{fileFindings.length}</span>
+                      </motion.span>
+                    )}
+                  </div>
+
+                  {/* Progress bar */}
+                  {(phase === "scanning" || isDone) && (
+                    <div className="h-1 rounded-full bg-white/[0.06] overflow-hidden">
+                      <motion.div
+                        className={`h-full rounded-full ${
+                          hasIssues
+                            ? "bg-gradient-to-r from-red-500 to-rose-500"
+                            : isDone
+                              ? "bg-gradient-to-r from-emerald-500 to-teal-500"
+                              : "bg-gradient-to-r from-primary to-violet-500"
+                        }`}
+                        initial={{ width: "0%" }}
+                        animate={{ width: `${prog}%` }}
+                        transition={springs.quick}
+                      />
+                    </div>
+                  )}
+
+                  {/* Scan line shimmer */}
+                  {isActive && (
+                    <motion.div
+                      className="absolute inset-0 rounded-lg bg-gradient-to-r from-transparent via-primary/10 to-transparent"
+                      animate={inView ? { x: ["-100%", "100%"] } : { x: "-100%" }}
+                      transition={
+                        inView
+                          ? { duration: 1.2, repeat: Infinity, ease: "linear" }
+                          : { duration: 0.2 }
+                      }
+                    />
+                  )}
+                </motion.div>
+              );
+            })}
+          </div>
+
+          {/* Severity Heatmap */}
+          <AnimatePresence>
+            {showHeatmap && (
+              <motion.div
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: "auto" }}
+                exit={{ opacity: 0, height: 0 }}
+                transition={springs.smooth}
+                className="overflow-hidden"
+              >
+                <div className="flex items-center gap-2 mb-2 text-muted-foreground text-xs">
+                  <BarChart3 className="h-3.5 w-3.5" />
+                  <span>Severity Heatmap</span>
+                </div>
+                <div className="space-y-1">
+                  {heatmapData
+                    .filter((d) => d.total > 0)
+                    .map((row) => {
+                      const maxFindings = Math.max(...heatmapData.map((d) => d.total), 1);
+                      const pct = Math.round((row.total / maxFindings) * 100);
+
+                      return (
+                        <motion.div
+                          key={row.file}
+                          initial={{ opacity: 0, x: -8 }}
+                          animate={{ opacity: 1, x: 0 }}
+                          className="flex items-center gap-2"
+                        >
+                          <span className="text-xs font-mono text-muted-foreground w-28 truncate text-right shrink-0">
+                            {row.file.split("/").pop()}
+                          </span>
+                          <div className="flex-1 h-3 rounded-full bg-white/[0.04] overflow-hidden flex">
+                            {row.critical > 0 && (
+                              <motion.div
+                                className="h-full bg-red-500"
+                                initial={{ width: 0 }}
+                                animate={{
+                                  width: `${(row.critical / row.total) * pct}%`,
+                                }}
+                                transition={springs.smooth}
+                              />
+                            )}
+                            {row.important > 0 && (
+                              <motion.div
+                                className="h-full bg-amber-500"
+                                initial={{ width: 0 }}
+                                animate={{
+                                  width: `${(row.important / row.total) * pct}%`,
+                                }}
+                                transition={springs.smooth}
+                              />
+                            )}
+                            {row.contextual > 0 && (
+                              <motion.div
+                                className="h-full bg-blue-500"
+                                initial={{ width: 0 }}
+                                animate={{
+                                  width: `${(row.contextual / row.total) * pct}%`,
+                                }}
+                                transition={springs.smooth}
+                              />
+                            )}
+                          </div>
+                          <span className="text-xs text-muted-foreground w-4 text-right">
+                            {row.total}
+                          </span>
+                        </motion.div>
+                      );
+                    })}
+                  <div className="flex items-center gap-3 mt-1.5">
+                    <div className="flex items-center gap-1">
+                      <span className="w-2 h-2 rounded-full bg-red-500" />
+                      <span className="text-xs text-muted-foreground">Critical</span>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <span className="w-2 h-2 rounded-full bg-amber-500" />
+                      <span className="text-xs text-muted-foreground">Important</span>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <span className="w-2 h-2 rounded-full bg-blue-500" />
+                      <span className="text-xs text-muted-foreground">Contextual</span>
+                    </div>
+                  </div>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          {/* Mini Terminal */}
+          <div className="mt-3">
+            <div className="flex items-center gap-2 mb-1.5 text-muted-foreground text-xs">
+              <Terminal className="h-3.5 w-3.5" />
+              <span>Terminal</span>
+            </div>
             <div
               ref={terminalRef}
-              className="h-28 overflow-y-auto rounded-md bg-background p-3 font-mono text-xs leading-relaxed [overflow-wrap:anywhere]"
+              className="h-28 rounded-lg bg-black/40 border border-white/[0.06] p-2 overflow-y-auto font-mono text-xs leading-relaxed scrollbar-thin scrollbar-thumb-white/10"
             >
               {terminalLines.length === 0 ? (
-                <p className="text-foreground">$ {scenario.command}</p>
+                <span className="text-muted-foreground">
+                  $ {scenario.command}
+                  <motion.span
+                    animate={inView ? { opacity: [1, 0, 1] } : { opacity: 1 }}
+                    transition={
+                      inView ? { duration: 1, repeat: Infinity, ease: "linear" } : { duration: 0.2 }
+                    }
+                    className="inline-block w-1.5 h-3 bg-white/40 ml-0.5 align-middle"
+                  />
+                </span>
               ) : (
                 terminalLines.map((line, i) => (
-                  <p key={i} className={terminalLineTone(line)}>
+                  <motion.div
+                    key={i}
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    transition={{ duration: 0.15 }}
+                    className={
+                      line.includes("[!]")
+                        ? "text-red-400/80"
+                        : line.includes("[ok]")
+                          ? "text-emerald-400/80"
+                          : line.includes("Exit code: 0")
+                            ? "text-emerald-400"
+                            : line.includes("Exit code:")
+                              ? "text-red-400"
+                              : "text-muted-foreground"
+                    }
+                  >
                     {line || "\u00A0"}
-                  </p>
+                  </motion.div>
                 ))
               )}
             </div>
           </div>
         </div>
 
-        {/* The scan, its findings, and the fix. First on a phone, so what a
-            button does appears where the button was. */}
-        <div className="min-w-0 border-border px-4 py-4 max-lg:order-first max-lg:border-b sm:px-5 lg:border-l">
-          {phase === "idle" && (
-            <>
-              <p className="mb-3 text-sm font-semibold text-foreground">{scenario.label} Scenario</p>
-              <Button disableMotion className="max-sm:w-full" onClick={startScan}>
-                <Play aria-hidden="true" />
-                Run UBS Scan
-              </Button>
-            </>
-          )}
+        {/* Divider */}
+        <div className="hidden lg:block bg-white/[0.08]" />
 
-          {phase === "scanning" && (
-            <>
-              <p className="text-sm font-semibold text-foreground">
-                Scanning {scenario.files.length} file
-                {scenario.files.length !== 1 ? "s" : ""}...
-              </p>
-              <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-border">
-                <div
-                  className="h-full rounded-full bg-primary"
-                  style={{ width: `${scanPercent}%` }}
-                />
-              </div>
-              <p className="mt-2 font-mono text-xs text-muted-foreground">
-                {currentFileIdx < scenario.files.length
-                  ? scenario.files[currentFileIdx].name
-                  : "Finalizing..."}
-              </p>
-            </>
-          )}
-
-          {(phase === "results" || phase === "inspect") && (
-            <>
-              <p className="flex items-baseline justify-between gap-3 text-sm">
-                <span
-                  className={cn(
-                    "font-mono font-bold",
-                    scenario.exitCode === 0 ? "text-green" : "text-destructive",
-                  )}
-                >
-                  Exit {scenario.exitCode}
-                </span>
-                <span className="text-muted-foreground">
-                  {scenario.findings.length} finding
-                  {scenario.findings.length !== 1 ? "s" : ""}
-                </span>
-              </p>
-
-              <ul className="mt-3 divide-y divide-border border-y border-border">
-                {scenario.findings.map((finding, i) => {
-                  if (!visibleFindings.includes(i)) return null;
-                  const severity = SEVERITY_CONFIG[finding.severity];
-                  const isSelected = selectedFinding === finding.id;
-
-                  return (
-                    <li key={finding.id}>
-                      <button
-                        type="button"
-                        aria-expanded={isSelected}
-                        onClick={() => inspectFinding(finding.id)}
-                        className="block w-full py-2.5 text-left text-xs leading-relaxed transition-colors hover:bg-muted focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-                      >
-                        <span className="flex items-baseline justify-between gap-3">
-                          <span className="text-sm font-semibold text-foreground">
-                            {finding.title}
-                          </span>
-                          <span className={cn("shrink-0", severity.text)}>{severity.label}</span>
-                        </span>
-                        <span className="block text-muted-foreground">{finding.description}</span>
-                        <span className="block font-mono text-muted-foreground">
-                          {finding.file.split("/").pop()}:{finding.line}:{finding.col}
-                        </span>
-                      </button>
-                      {isSelected && (
-                        <dl className="space-y-2 pb-3 text-xs">
-                          <div>
-                            <dt className="text-destructive">Bug</dt>
-                            <dd className="mt-1 whitespace-pre-wrap rounded-md bg-background p-2.5 font-mono leading-relaxed text-secondary-foreground [overflow-wrap:anywhere]">
-                              {finding.codeSnippet}
-                            </dd>
-                          </div>
-                          <div>
-                            <dt className="text-green">Fix</dt>
-                            <dd className="mt-1 whitespace-pre-wrap rounded-md bg-background p-2.5 font-mono leading-relaxed text-secondary-foreground [overflow-wrap:anywhere]">
-                              {finding.fix}
-                            </dd>
-                          </div>
-                        </dl>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-
-              {visibleFindings.length === scenario.findings.length && hasFindings && (
-                <Button disableMotion className="mt-4 max-sm:w-full" onClick={startFixWorkflow}>
-                  <Wrench aria-hidden="true" />
-                  Fix All Issues
-                </Button>
-              )}
-            </>
-          )}
-
-          {phase === "fixing" && (
-            <>
-              <p className="text-sm font-semibold text-foreground">Fix Workflow</p>
-              <ol className="mt-2 text-sm">
-                {FIX_WORKFLOW_STEPS.map((label, i) => {
-                  const isComplete = fixStep > i;
-                  const isCurrent = fixStep === i;
-
-                  return (
-                    <li
-                      key={label}
-                      className={cn(
-                        "flex items-center gap-3 py-1.5",
-                        isCurrent
-                          ? "font-semibold text-primary"
-                          : isComplete
-                            ? "text-foreground"
-                            : "text-muted-foreground",
-                      )}
-                    >
-                      <span
-                        aria-hidden="true"
-                        className="flex w-4 shrink-0 justify-center font-mono text-xs"
-                      >
-                        {isComplete ? <Check className="size-4 text-green" /> : i + 1}
-                      </span>
-                      {label}
-                      {isComplete && <span className="ml-auto text-xs text-green">Done</span>}
-                    </li>
-                  );
-                })}
-              </ol>
-
-              {fixStep >= 3 && (
-                <ul className="mt-3 space-y-1.5 border-t border-border pt-3 text-sm">
-                  {scenario.findings.map((f) => (
-                    <li key={f.id} className="flex justify-between gap-3 text-muted-foreground">
-                      <span className="line-through">{f.title}</span>
-                      <span className="text-xs text-green">Fixed</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </>
-          )}
-
-          {phase === "done" && (
-            <>
-              <p className="flex items-center gap-2 font-mono text-xl font-bold text-green">
-                <CheckCircle className="size-5" aria-hidden="true" />
-                Exit 0
-              </p>
-              <p className="mt-2 text-sm text-foreground">
-                {hasFindings ? "All issues fixed, safe to commit" : "No issues found, clean code"}
-              </p>
-              <p className="mt-1 font-mono text-xs text-muted-foreground">
-                0 findings | safe to commit
-              </p>
-              <div className="mt-4 flex flex-wrap gap-2">
-                <Button variant="outline" disableMotion onClick={resetState}>
-                  <RotateCcw aria-hidden="true" />
-                  Reset
-                </Button>
-                {scenarioIdx < SCENARIOS.length - 1 && (
-                  <Button disableMotion onClick={() => selectScenario(scenarioIdx + 1)}>
-                    Next Scenario
-                    <ChevronRight aria-hidden="true" />
-                  </Button>
+        {/* Right Panel: Results + Actions */}
+        <div className="p-4 border-t lg:border-t-0 border-white/[0.08]">
+          <AnimatePresence mode="wait">
+            {/* IDLE STATE */}
+            {phase === "idle" && (
+              <motion.div
+                key="idle"
+                initial={{ opacity: 0, scale: 0.95 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.95 }}
+                transition={springs.smooth}
+                className="flex flex-col items-center justify-center h-full min-h-[380px] gap-5"
+              >
+                <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-primary/10 border border-primary/20">
+                  <Bug className="h-8 w-8 text-primary" />
+                </div>
+                <div className="text-center">
+                  <p className="text-white/70 text-sm font-medium">{scenario.label} Scenario</p>
+                  <p className="text-muted-foreground text-xs mt-1 max-w-[240px]">{scenario.description}</p>
+                </div>
+                {scenario.ciMode && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/20"
+                  >
+                    <Shield className="h-3 w-3 text-amber-400" />
+                    <span className="text-xs text-amber-400 font-medium">
+                      CI strict mode: --fail-on-warning
+                    </span>
+                  </motion.div>
                 )}
-              </div>
-            </>
-          )}
+                <motion.button
+                  onClick={startScan}
+                  whileHover={{ scale: 1.05 }}
+                  whileTap={{ scale: 0.96 }}
+                  transition={springs.snappy}
+                  className="flex items-center gap-2 px-6 py-3 rounded-xl bg-primary/20 text-primary border border-primary/30 text-sm font-medium hover:bg-primary/30 transition-colors"
+                >
+                  <Play className="h-4 w-4" />
+                  Run UBS Scan
+                </motion.button>
+              </motion.div>
+            )}
+
+            {/* SCANNING STATE */}
+            {phase === "scanning" && (
+              <motion.div
+                key="scanning"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={springs.smooth}
+                className="flex flex-col items-center justify-center h-full min-h-[380px] gap-4"
+              >
+                <motion.div
+                  animate={inView ? { rotate: 360 } : { rotate: 0 }}
+                  transition={
+                    inView ? { duration: 2, repeat: Infinity, ease: "linear" } : { duration: 0.2 }
+                  }
+                >
+                  <Search className="h-10 w-10 text-primary" />
+                </motion.div>
+                <p className="text-white/60 text-sm font-medium">
+                  Scanning {scenario.files.length} file
+                  {scenario.files.length !== 1 ? "s" : ""}...
+                </p>
+                <div className="w-56 h-2 rounded-full bg-white/[0.06] overflow-hidden">
+                  <motion.div
+                    className="h-full rounded-full bg-gradient-to-r from-primary to-violet-500"
+                    animate={{
+                      width: `${
+                        scenario.files.length > 0
+                          ? Math.round(
+                              ((fileProgress.filter((p) => p >= 100).length +
+                                (fileProgress[currentFileIdx] ?? 0) / 100) /
+                                scenario.files.length) *
+                                100,
+                            )
+                          : 0
+                      }%`,
+                    }}
+                    transition={springs.quick}
+                  />
+                </div>
+                <p className="text-xs text-muted-foreground font-mono">
+                  {currentFileIdx < scenario.files.length
+                    ? scenario.files[currentFileIdx].name
+                    : "Finalizing..."}
+                </p>
+              </motion.div>
+            )}
+
+            {/* RESULTS STATE */}
+            {(phase === "results" || phase === "inspect") && (
+              <motion.div
+                key="results"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={springs.smooth}
+                className="space-y-2 h-full"
+              >
+                {/* Exit code banner */}
+                <motion.div
+                  initial={{ opacity: 0, y: -8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  className={`flex items-center gap-2 p-2.5 rounded-lg border ${
+                    scenario.exitCode === 0
+                      ? "border-emerald-500/30 bg-emerald-500/10"
+                      : "border-red-500/30 bg-red-500/10"
+                  }`}
+                >
+                  {scenario.exitCode === 0 ? (
+                    <CheckCircle className="h-4 w-4 text-emerald-400" />
+                  ) : (
+                    <XCircle className="h-4 w-4 text-red-400" />
+                  )}
+                  <span
+                    className={`text-sm font-medium ${
+                      scenario.exitCode === 0 ? "text-emerald-400" : "text-red-400"
+                    }`}
+                  >
+                    Exit {scenario.exitCode}
+                  </span>
+                  <span className="text-xs text-muted-foreground ml-auto font-mono">
+                    {scenario.findings.length} finding
+                    {scenario.findings.length !== 1 ? "s" : ""}
+                  </span>
+                </motion.div>
+
+                {/* Finding cards */}
+                <div className="space-y-1.5 max-h-[200px] overflow-y-auto scrollbar-thin scrollbar-thumb-white/10 pr-1">
+                  {scenario.findings.map((finding, i) => {
+                    const styles = SEVERITY_CONFIG[finding.severity];
+                    const isVisible = visibleFindings.includes(i);
+                    const isSelected = selectedFinding === finding.id;
+
+                    return (
+                      <AnimatePresence key={finding.id}>
+                        {isVisible && (
+                          <motion.button
+                            initial={{ opacity: 0, y: 12, scale: 0.95 }}
+                            animate={{ opacity: 1, y: 0, scale: 1 }}
+                            transition={springs.smooth}
+                            onClick={() => inspectFinding(finding.id)}
+                            className={`w-full text-left rounded-xl border transition ${
+                              isSelected
+                                ? `${styles.border} ${styles.bg} ring-1 ${styles.border}`
+                                : "border-white/[0.08] bg-white/[0.02] hover:border-white/[0.12] hover:bg-white/[0.04]"
+                            }`}
+                          >
+                            <div className="p-2.5">
+                              <div className="flex items-center gap-2">
+                                <span className={`w-2 h-2 rounded-full ${styles.dot} shrink-0`} />
+                                <span className={`text-xs font-bold ${styles.text}`}>
+                                  {finding.title}
+                                </span>
+                                <span
+                                  className={`text-xs px-1.5 py-0.5 rounded-full ${styles.bg} ${styles.text} font-bold uppercase tracking-wider`}
+                                >
+                                  {styles.label}
+                                </span>
+                                <span className="text-xs text-muted-foreground ml-auto font-mono shrink-0">
+                                  {finding.file.split("/").pop()}:{finding.line}:{finding.col}
+                                </span>
+                              </div>
+                              <p className="text-xs text-muted-foreground mt-1 ml-4">
+                                {finding.description}
+                              </p>
+                            </div>
+
+                            {/* Expanded code snippet */}
+                            <AnimatePresence>
+                              {isSelected && (
+                                <motion.div
+                                  initial={{
+                                    opacity: 0,
+                                    height: 0,
+                                  }}
+                                  animate={{
+                                    opacity: 1,
+                                    height: "auto",
+                                  }}
+                                  exit={{
+                                    opacity: 0,
+                                    height: 0,
+                                  }}
+                                  transition={springs.smooth}
+                                  className="overflow-hidden border-t border-white/[0.06]"
+                                >
+                                  <div className="p-2.5 space-y-2">
+                                    <div>
+                                      <span className="text-xs text-red-400/60 uppercase tracking-wider font-bold">
+                                        Bug
+                                      </span>
+                                      <pre className="mt-0.5 text-xs text-red-300/80 font-mono bg-red-500/5 rounded p-1.5 overflow-x-auto">
+                                        {finding.codeSnippet}
+                                      </pre>
+                                    </div>
+                                    <div>
+                                      <span className="text-xs text-emerald-400/60 uppercase tracking-wider font-bold">
+                                        Fix
+                                      </span>
+                                      <pre className="mt-0.5 text-xs text-emerald-300/80 font-mono bg-emerald-500/5 rounded p-1.5 overflow-x-auto">
+                                        {finding.fix}
+                                      </pre>
+                                    </div>
+                                  </div>
+                                </motion.div>
+                              )}
+                            </AnimatePresence>
+                          </motion.button>
+                        )}
+                      </AnimatePresence>
+                    );
+                  })}
+                </div>
+
+                {/* Fix all button */}
+                {visibleFindings.length === scenario.findings.length &&
+                  scenario.findings.length > 0 && (
+                    <motion.button
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ ...springs.smooth, delay: 0.3 }}
+                      onClick={startFixWorkflow}
+                      whileHover={{ scale: 1.03 }}
+                      whileTap={{ scale: 0.97 }}
+                      className="w-full mt-2 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 text-sm font-medium hover:bg-emerald-500/30 transition-colors"
+                    >
+                      <Wrench className="h-4 w-4" />
+                      Fix All Issues
+                      <ArrowRight className="h-3.5 w-3.5 ml-1" />
+                    </motion.button>
+                  )}
+              </motion.div>
+            )}
+
+            {/* FIXING STATE */}
+            {phase === "fixing" && (
+              <motion.div
+                key="fixing"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={springs.smooth}
+                className="space-y-4 h-full"
+              >
+                <div className="flex items-center gap-2 mb-2">
+                  <Wrench className="h-4 w-4 text-primary" />
+                  <span className="text-sm font-medium text-white/70">Fix Workflow</span>
+                </div>
+
+                {/* Fix workflow stepper */}
+                <div className="space-y-1.5">
+                  {FIX_WORKFLOW_STEPS.map((ws, i) => {
+                    const StepIcon = ws.icon;
+                    const isComplete = fixStep > i;
+                    const isCurrent = fixStep === i;
+
+                    return (
+                      <motion.div
+                        key={ws.label}
+                        initial={{ opacity: 0, x: -12 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        transition={{
+                          ...springs.smooth,
+                          delay: i * 0.08,
+                        }}
+                        className={`flex items-center gap-3 p-2.5 rounded-lg border transition ${
+                          isCurrent
+                            ? "border-primary/40 bg-primary/10"
+                            : isComplete
+                              ? "border-emerald-500/20 bg-emerald-500/5"
+                              : "border-white/[0.06] bg-white/[0.02]"
+                        }`}
+                      >
+                        <div
+                          className={`flex h-7 w-7 items-center justify-center rounded-lg shrink-0 ${
+                            isComplete
+                              ? "bg-emerald-500/20"
+                              : isCurrent
+                                ? "bg-primary/20"
+                                : "bg-white/[0.04]"
+                          }`}
+                        >
+                          {isComplete ? (
+                            <CheckCircle className="h-3.5 w-3.5 text-emerald-400" />
+                          ) : (
+                            <StepIcon
+                              className={`h-3.5 w-3.5 ${
+                                isCurrent ? "text-primary" : "text-muted-foreground"
+                              }`}
+                            />
+                          )}
+                        </div>
+                        <span
+                          className={`text-xs font-medium ${
+                            isComplete
+                              ? "text-emerald-400/80"
+                              : isCurrent
+                                ? "text-white/80"
+                                : "text-muted-foreground"
+                          }`}
+                        >
+                          {ws.label}
+                        </span>
+                        {isCurrent && (
+                          <motion.div
+                            className="ml-auto flex items-center gap-1"
+                            animate={inView ? { opacity: [0.4, 1, 0.4] } : { opacity: 1 }}
+                            transition={
+                              inView ? { duration: 1.5, repeat: Infinity } : { duration: 0.2 }
+                            }
+                          >
+                            <ChevronRight className="h-3 w-3 text-primary" />
+                          </motion.div>
+                        )}
+                        {isComplete && (
+                          <span className="ml-auto text-xs text-emerald-400/60">Done</span>
+                        )}
+                      </motion.div>
+                    );
+                  })}
+                </div>
+
+                {/* Fixed findings summary */}
+                {fixStep >= 3 && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={springs.smooth}
+                    className="space-y-1"
+                  >
+                    {scenario.findings.map((f) => (
+                      <div
+                        key={f.id}
+                        className="flex items-center gap-2 p-2 rounded-lg border border-emerald-500/15 bg-emerald-500/5"
+                      >
+                        <CheckCircle className="h-3 w-3 text-emerald-400 shrink-0" />
+                        <span className="text-xs text-emerald-400/70 line-through">
+                          {f.title}
+                        </span>
+                        <span className="text-xs text-emerald-400/40 ml-auto">Fixed</span>
+                      </div>
+                    ))}
+                  </motion.div>
+                )}
+              </motion.div>
+            )}
+
+            {/* DONE STATE */}
+            {phase === "done" && (
+              <motion.div
+                key="done"
+                initial={{ opacity: 0, scale: 0.9 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0 }}
+                transition={springs.smooth}
+                className="flex flex-col items-center justify-center h-full min-h-[380px] gap-4"
+              >
+                {/* Success animation */}
+                <motion.div
+                  initial={{ scale: 0 }}
+                  animate={{ scale: 1 }}
+                  transition={{
+                    type: "spring",
+                    stiffness: 200,
+                    damping: 25,
+                    delay: 0.1,
+                  }}
+                  className="relative"
+                >
+                  <motion.div
+                    className="absolute inset-0 rounded-full bg-emerald-500/20"
+                    animate={
+                      inView
+                        ? { scale: [1, 1.5, 1], opacity: [0.5, 0, 0.5] }
+                        : { scale: 1, opacity: 0.5 }
+                    }
+                    transition={
+                      inView
+                        ? { duration: 2, repeat: Infinity, ease: "easeInOut" }
+                        : { duration: 0.2 }
+                    }
+                  />
+                  <div className="relative flex h-20 w-20 items-center justify-center rounded-full bg-emerald-500/20 border border-emerald-500/30">
+                    <CheckCircle className="h-10 w-10 text-emerald-400" />
+                  </div>
+                </motion.div>
+
+                {/* Exit code badge */}
+                <motion.div
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ ...springs.smooth, delay: 0.2 }}
+                  className="text-center"
+                >
+                  <p className="text-2xl font-bold text-emerald-400">Exit 0</p>
+                  <p className="text-sm text-muted-foreground mt-1">
+                    {hasFindings
+                      ? "All issues fixed -- safe to commit!"
+                      : "No issues found -- clean code!"}
+                  </p>
+                </motion.div>
+
+                <motion.div
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  transition={{ ...springs.smooth, delay: 0.3 }}
+                  className="flex items-center gap-2 px-4 py-2 rounded-full bg-emerald-500/10 border border-emerald-500/20"
+                >
+                  <Shield className="h-3.5 w-3.5 text-emerald-400" />
+                  <span className="text-xs text-emerald-400 font-mono">
+                    0 findings | safe to commit
+                  </span>
+                </motion.div>
+
+                {/* Action buttons */}
+                <div className="flex items-center gap-3 mt-2">
+                  <motion.button
+                    onClick={resetState}
+                    whileHover={{ scale: 1.04 }}
+                    whileTap={{ scale: 0.96 }}
+                    transition={springs.snappy}
+                    className="flex items-center gap-2 px-4 py-2 rounded-xl bg-white/[0.04] text-muted-foreground border border-white/[0.08] text-xs hover:bg-white/[0.08] hover:text-white/70 transition-colors"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    Reset
+                  </motion.button>
+                  {scenarioIdx < SCENARIOS.length - 1 && (
+                    <motion.button
+                      onClick={() => selectScenario(scenarioIdx + 1)}
+                      whileHover={{ scale: 1.04 }}
+                      whileTap={{ scale: 0.96 }}
+                      transition={springs.snappy}
+                      className="flex items-center gap-2 px-4 py-2 rounded-xl bg-primary/20 text-primary border border-primary/30 text-xs hover:bg-primary/30 transition-colors"
+                    >
+                      Next Scenario
+                      <ChevronRight className="h-3.5 w-3.5" />
+                    </motion.button>
+                  )}
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
       </div>
     </div>

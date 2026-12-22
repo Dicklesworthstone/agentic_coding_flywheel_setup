@@ -11,11 +11,11 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   isSshRehearsalSecret,
-  type SshRehearsalLineKind,
   sshRehearsalCommand,
   sshRehearsalPrompt,
   startSshRehearsal,
   stepSshRehearsal,
+  type SshRehearsalLineKind,
 } from "@/lib/sshRehearsal";
 import { cn } from "@/lib/utils";
 
@@ -60,27 +60,26 @@ export function SshRehearsal({ target, host }: { target: string; host: string })
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       <Button
         type="button"
         variant="outline"
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
         onClick={() => setOpen((value) => !value)}
-        disableMotion
       >
         {open ? "Hide the practice terminal" : "Practice this login first"}
         <ChevronDown
           aria-hidden="true"
-          className={cn("size-4 transition-transform", open && "rotate-180")}
+          className={cn("h-4 w-4 transition-transform", open && "rotate-180")}
         />
       </Button>
 
       {open && (
-        <div id={panelId} className="space-y-3">
-          <p className="max-w-[62ch] text-sm leading-relaxed text-muted-foreground">
-            Practice only: this connects nowhere. At the password prompt, type anything except your
-            real password.
+        <div id={panelId} className="space-y-3 rounded-xl border border-border/60 bg-card/50 p-4">
+          <p className="text-sm text-muted-foreground">
+            Practice only: this connects nowhere. At the password prompt, type anything except
+            your real password.
           </p>
 
           <div
@@ -89,7 +88,7 @@ export function SshRehearsal({ target, host }: { target: string; host: string })
             aria-live="polite"
             aria-label="Practice terminal output"
             tabIndex={0}
-            className="dark max-h-72 overflow-y-auto rounded-lg border border-border bg-background p-4 font-mono text-sm leading-relaxed text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+            className="dark max-h-72 overflow-y-auto rounded-lg bg-[oklch(0.08_0.015_260)] p-3 font-mono text-sm focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
           >
             {state.lines.map((line, index) => (
               <p
@@ -108,10 +107,7 @@ export function SshRehearsal({ target, host }: { target: string; host: string })
               submit();
             }}
           >
-            <label
-              htmlFor={inputId}
-              className="block break-words font-mono text-sm text-foreground"
-            >
+            <label htmlFor={inputId} className="block break-words font-mono text-sm">
               {prompt}
             </label>
             <div className="flex gap-2">
@@ -130,18 +126,18 @@ export function SshRehearsal({ target, host }: { target: string; host: string })
                 data-lpignore="true"
                 aria-describedby={secret ? hintId : undefined}
                 className={cn(
-                  "h-11 min-w-0 flex-1 rounded-lg border border-border bg-background px-3 font-mono text-base text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring sm:text-sm",
+                  "min-w-0 flex-1 rounded-lg border border-border bg-background px-3 py-2 font-mono text-sm focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
                   // A real terminal shows nothing at all for a typed password.
                   secret && "text-transparent caret-transparent",
                 )}
               />
-              <Button type="submit" className="shrink-0" disableMotion>
-                <CornerDownLeft aria-hidden="true" className="size-4" />
+              <Button type="submit" size="sm" className="h-auto shrink-0">
+                <CornerDownLeft aria-hidden="true" className="h-4 w-4" />
                 Enter
               </Button>
             </div>
             {secret && (
-              <p id={hintId} className="text-sm leading-relaxed text-muted-foreground">
+              <p id={hintId} className="text-xs text-muted-foreground">
                 Nothing appears as you type a password, not even dots. That&apos;s normal: type it
                 and press Enter.
               </p>
@@ -153,18 +149,18 @@ export function SshRehearsal({ target, host }: { target: string; host: string })
               <Button
                 type="button"
                 variant="secondary"
+                size="sm"
                 onClick={() => {
                   setInput(sshRehearsalCommand(state));
                   inputRef.current?.focus();
                 }}
-                disableMotion
               >
-                <ClipboardPaste aria-hidden="true" className="size-4" />
+                <ClipboardPaste aria-hidden="true" className="h-4 w-4" />
                 Paste the ssh command
               </Button>
             )}
-            <Button type="button" variant="ghost" onClick={restart} disableMotion>
-              <RotateCcw aria-hidden="true" className="size-4" />
+            <Button type="button" variant="ghost" size="sm" onClick={restart}>
+              <RotateCcw aria-hidden="true" className="h-4 w-4" />
               Restart
             </Button>
           </div>

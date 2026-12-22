@@ -1,9 +1,10 @@
 "use client";
 
+import { KeyRound, ShieldCheck, Terminal } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { DetailsSection } from "@/components/alert-card";
+import { AlertCard, OutputPreview } from "@/components/alert-card";
 import { CommandCard } from "@/components/command-card";
 import { Jargon } from "@/components/jargon";
 import {
@@ -15,8 +16,6 @@ import {
   SimplerGuide,
 } from "@/components/simpler-guide";
 import { Button } from "@/components/ui/button";
-import { Code, INLINE_LINK } from "@/components/wizard/inline";
-import { STEP_HEADING, StepHeader, StepLoading } from "@/components/wizard/step-header";
 import { buildKeyRepairCommands, buildSshKeyLoginCommands } from "@/lib/commandBuilder";
 import { useWizardAnalytics } from "@/lib/hooks/useWizardAnalytics";
 import { useSSHUsername, useVPSIP } from "@/lib/userPreferences";
@@ -61,7 +60,11 @@ export default function VerifyKeyConnectionPage() {
   });
 
   if (!ready || !vpsIP) {
-    return <StepLoading />;
+    return (
+      <div className="flex items-center justify-center py-12">
+        <KeyRound className="h-8 w-8 animate-pulse text-muted-foreground" />
+      </div>
+    );
   }
 
   const effectiveUsername = sshUsername.trim() || "ubuntu";
@@ -76,37 +79,46 @@ export default function VerifyKeyConnectionPage() {
   const keyRepair = buildKeyRepairCommands(effectiveUsername, vpsIP);
 
   return (
-    <div className="space-y-10">
-      <StepHeader
-        step={11}
-        time="about 1 minute"
-        lead={
-          <>
-            Check that the installer set up your <Jargon term="ssh">SSH</Jargon> key correctly, so
-            you never need the password again.
-          </>
-        }
-      >
-        Verify <span className="whitespace-nowrap">key-based</span> connection
-      </StepHeader>
-
-      <section className="space-y-4">
-        <div>
-          <h2 className={STEP_HEADING}>1. Disconnect</h2>
-          <p className="mt-2 max-w-[62ch] text-muted-foreground">
-            Exit your current SSH session to return to your local terminal.
-          </p>
+    <div className="space-y-8">
+      {/* Header */}
+      <div className="space-y-2">
+        <div className="flex items-center gap-3">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/20">
+            <KeyRound className="h-5 w-5 text-primary" />
+          </div>
+          <div>
+            <h1 className="bg-gradient-to-r from-foreground via-foreground to-muted-foreground bg-clip-text text-2xl font-bold tracking-tight text-transparent sm:text-3xl">
+              Verify key-based connection
+            </h1>
+            <p className="text-sm text-muted-foreground">~1 min</p>
+          </div>
         </div>
+        <p className="text-muted-foreground">
+          Make sure your <Jargon term="ssh">SSH</Jargon> key works so you never need the password
+          again.
+        </p>
+      </div>
+
+      <AlertCard variant="info" icon={ShieldCheck} title="Why this matters">
+        This confirms the installer set up your key correctly and that future logins are fast and
+        secure.
+      </AlertCard>
+
+      {/* Step 1: Disconnect */}
+      <div className="space-y-3">
+        <h2 className="text-xl font-semibold">Step 1: Disconnect</h2>
+        <p className="text-sm text-muted-foreground">
+          Exit your current SSH session to return to your local terminal.
+        </p>
         <CommandCard command="exit" description="Close the current session" runLocation="vps" />
-      </section>
+      </div>
 
-      <section className="space-y-4">
-        <div>
-          <h2 className={STEP_HEADING}>2. Reconnect using your SSH key</h2>
-          <p className="mt-2 max-w-[62ch] text-muted-foreground">
-            Connect without a password prompt, using the key you generated earlier.
-          </p>
-        </div>
+      {/* Step 2: Reconnect with key */}
+      <div className="space-y-3">
+        <h2 className="text-xl font-semibold">Step 2: Reconnect using your SSH key</h2>
+        <p className="text-sm text-muted-foreground">
+          Connect without a password prompt using the key you generated earlier.
+        </p>
         <CommandCard
           command={sshKeyCommand}
           windowsCommand={sshKeyCommandWindows}
@@ -115,121 +127,126 @@ export default function VerifyKeyConnectionPage() {
           showCheckbox
           persistKey="verify-key-connection"
         />
+      </div>
 
-        {/* Success indicator */}
-        <div>
-          <h3 className="text-sm font-semibold text-foreground">You&apos;ll know it worked when</h3>
-          <ul className="mt-2 list-disc space-y-1.5 pl-5 text-muted-foreground marker:text-green">
-            <li>You were not asked for a password</li>
-            <li>
-              Your prompt shows <Code>{userPrompt}vps:~$</Code>
-            </li>
-          </ul>
+      {/* Success indicator */}
+      <OutputPreview title="Success looks like:">
+        <div className="space-y-2 text-sm">
+          <p className="text-green">• You were not asked for a password</p>
+          <p className="text-green">• Your prompt shows: {userPrompt}vps:~$</p>
         </div>
-      </section>
-
-      {/* Troubleshooting */}
-      <section>
-        <h2 className="font-mono text-base font-bold tracking-tight text-foreground">
-          If something goes wrong
-        </h2>
-        <div className="mt-3">
-          <DetailsSection summary="It still asks for a password">
-            <div className="space-y-4 text-sm leading-relaxed text-muted-foreground">
-              <div className="space-y-3">
-                <p className="max-w-[68ch]">
-                  If you can still sign in as {effectiveUsername}, copy your local ACFS public key
-                  into that account:
-                </p>
-                <CommandCard {...keyRepair.user} />
-                <p>
-                  This uses the {effectiveUsername} account and does not ask for the VPS root
-                  password.
-                </p>
-              </div>
-              <div className="space-y-3 pt-2">
-                <p>If that cannot connect, use the root fallback:</p>
-                <CommandCard {...keyRepair.root} />
-                <p className="max-w-[68ch]">
-                  This asks for the VPS root password once. ACFS skips exact duplicate public key
-                  lines on reruns.
-                </p>
-              </div>
-            </div>
-          </DetailsSection>
-          <DetailsSection summary="Permission denied (publickey)">
-            <div className="space-y-3 text-sm leading-relaxed text-muted-foreground">
-              <p>Your key file permissions may be too open. Fix with:</p>
-              <CommandCard command="chmod 600 ~/.ssh/acfs_ed25519" runLocation="local" />
-            </div>
-          </DetailsSection>
-          <DetailsSection summary="Connection refused">
-            <p className="text-sm leading-relaxed text-muted-foreground">
-              Your VPS might still be rebooting. Wait 1-2 minutes and try again.
-            </p>
-          </DetailsSection>
-        </div>
-      </section>
+      </OutputPreview>
 
       {/* Windows Terminal tip */}
-      <p className="max-w-[62ch] text-sm leading-relaxed text-muted-foreground">
+      <div className="rounded-xl border border-primary/30 bg-primary/8 p-4">
         <Link
           href={withCurrentSearch("/wizard/windows-terminal-setup?from=verify-key-connection")}
-          className={INLINE_LINK}
+          className="flex items-start gap-3"
         >
-          Windows user? Set up one-click VPS access
+          <Terminal className="mt-0.5 h-5 w-5 text-primary" />
+          <div>
+            <p className="font-medium text-foreground">Windows User? Set up one-click VPS access</p>
+            <p className="text-sm text-muted-foreground">
+              Create a Windows Terminal profile to connect to your VPS with a single click →
+            </p>
+          </div>
         </Link>
-        . It creates a Windows Terminal profile that connects to your VPS with a single click.
-      </p>
+      </div>
+
+      {/* Troubleshooting */}
+      <div className="space-y-3">
+        <h2 className="text-xl font-semibold">Troubleshooting</h2>
+        <div className="space-y-3">
+          <AlertCard variant="warning" title="Still asks for a password?">
+            <div className="space-y-2">
+              <p>
+                If you can still sign in as {effectiveUsername}, copy your local ACFS public key
+                into that account:
+              </p>
+              <CommandCard {...keyRepair.user} />
+              <p className="text-xs text-muted-foreground">
+                This uses the {effectiveUsername} account and does not ask for the VPS root
+                password.
+              </p>
+              <p className="pt-2">If that cannot connect, use the root fallback:</p>
+              <CommandCard {...keyRepair.root} />
+              <p className="text-xs text-muted-foreground">
+                This asks for the VPS root password once. ACFS skips exact duplicate public key
+                lines on reruns.
+              </p>
+            </div>
+          </AlertCard>
+          <AlertCard variant="warning" title="Permission denied (publickey)">
+            Your key file permissions may be too open. Fix with:
+            <div className="mt-2">
+              <CommandCard command="chmod 600 ~/.ssh/acfs_ed25519" runLocation="local" />
+            </div>
+          </AlertCard>
+          <AlertCard variant="warning" title="Connection refused">
+            Your VPS might still be rebooting. Wait 1-2 minutes and try again.
+          </AlertCard>
+        </div>
+      </div>
 
       {/* Beginner Guide */}
       <SimplerGuide>
-        <div className="space-y-8">
-          <GuideExplain term="key-based authentication">
+        <div className="space-y-6">
+          <GuideExplain term="Key-based authentication">
             Instead of typing a password, your computer proves it has a secret key that matches the
             public key stored on your VPS. It&apos;s faster and more secure than passwords.
           </GuideExplain>
 
-          <GuideSection title="Step by step">
-            <div className="space-y-5">
+          <GuideSection title="Step-by-step verification">
+            <div className="space-y-4">
               <GuideStep number={1} title="Exit the current session">
-                Type <Code>exit</Code> and press Enter to return to your local terminal.
+                Type <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">exit</code>{" "}
+                and press Enter to return to your local terminal.
               </GuideStep>
 
               <GuideStep number={2} title="Reconnect with your key">
-                Paste the SSH command above (the one with <Code>-i</Code>) and press Enter. You
-                should not be asked for a password.
+                Paste the SSH command above (with{" "}
+                <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">-i</code>) and
+                press Enter. You should NOT be asked for a password.
               </GuideStep>
 
               <GuideStep number={3} title="Confirm the prompt">
-                Look for <Code>{userPrompt}</Code> and a <Code>$</Code> at the end.
+                Look for{" "}
+                <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">
+                  {userPrompt}
+                </code>{" "}
+                and a<code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">$</code> at
+                the end.
               </GuideStep>
             </div>
           </GuideSection>
 
           <GuideTip>
-            If you see a password prompt, stop and fix it now. It saves you login trouble later.
+            If you see a password prompt, stop and fix it now—this step prevents future login
+            headaches.
           </GuideTip>
 
           <GuideCaution>
             <strong>Using a different key?</strong> Make sure you&apos;re pointing to the same key
-            you created earlier: <Code>~/.ssh/acfs_ed25519</Code>.
+            you created earlier:
+            <code className="ml-1 rounded bg-muted px-1.5 py-0.5 font-mono text-xs">
+              ~/.ssh/acfs_ed25519
+            </code>
+            .
           </GuideCaution>
         </div>
       </SimplerGuide>
 
       {/* Continue button */}
-      <div className="flex justify-end">
+      <div className="flex justify-end pt-4">
         <Button
           ref={forwardCtaRef}
           data-wizard-primary-cta
           onClick={handleContinue}
           disabled={isNavigating}
           size="lg"
-          className="w-full sm:w-auto"
           disableMotion
         >
-          {isNavigating ? "Loading…" : "My key works, continue"}
+          {isNavigating ? "Loading..." : "My key works, continue"}
         </Button>
       </div>
     </div>

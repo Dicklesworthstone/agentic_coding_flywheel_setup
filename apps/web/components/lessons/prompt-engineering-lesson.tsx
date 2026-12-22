@@ -2,24 +2,31 @@
 
 import {
   Anchor,
+  ArrowRight,
+  BarChart3,
+  BookOpen,
   Brain,
-  Check,
   CheckSquare,
+  ChevronRight,
   Clock,
+  Code2,
   Eye,
   FileText,
+  Gauge,
   Layers,
   Lightbulb,
+  List,
   Maximize2,
   Play,
-  Plus,
   RotateCcw,
+  Shield,
+  Sparkles,
   Target,
+  Terminal,
   Zap,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, springs, useInView } from "@/components/motion";
-import { cn } from "@/lib/utils";
 import {
   CodeBlock,
   Divider,
@@ -38,7 +45,7 @@ export function PromptEngineeringLesson() {
       <GoalBanner>Master the art of directing AI agents with precision and intention.</GoalBanner>
 
       {/* Introduction */}
-      <Section title="Why Prompting Matters">
+      <Section title="Why Prompting Matters" icon={<Sparkles className="h-5 w-5" />} delay={0.1}>
         <Paragraph>
           The difference between a mediocre agent session and a brilliant one often comes down to{" "}
           <Highlight>how you direct the agent</Highlight>. This lesson dissects the patterns that
@@ -89,19 +96,17 @@ export function PromptEngineeringLesson() {
           <Highlight>Stacked modifiers</Highlight> signal that this task deserves maximum attention:
         </Paragraph>
 
-        <RuledList
-          items={[
-            { title: "“super carefully”", detail: "Elevates attention above baseline" },
-            {
-              title: "“super careful, methodical, and critical”",
-              detail: "Triple-stacking for maximum precision",
-            },
-            {
-              title: "“systematically and meticulously and intelligently”",
-              detail: "Emphasizes both process and quality",
-            },
-          ]}
-        />
+        <div className="mt-6 space-y-4">
+          <IntensityExample phrase="super carefully" effect="Elevates attention above baseline" />
+          <IntensityExample
+            phrase="super careful, methodical, and critical"
+            effect="Triple-stacking for maximum precision"
+          />
+          <IntensityExample
+            phrase="systematically and meticulously and intelligently"
+            effect="Emphasizes both process and quality"
+          />
+        </div>
 
         <div className="mt-6">
           <CodeBlock
@@ -148,9 +153,9 @@ correct them."`}
           Models tend to take shortcuts. Explicit scope directives push against premature narrowing:
         </Paragraph>
 
-        <div className="grid gap-x-10 gap-y-6 md:grid-cols-2">
-          <PhraseColumn
-            title="Breadth"
+        <div className="mt-6 grid gap-4 md:grid-cols-2">
+          <ScopeCard
+            direction="expand"
             phrases={[
               "take ALL of that",
               "Don't restrict yourself",
@@ -158,8 +163,8 @@ correct them."`}
               "comprehensive and granular",
             ]}
           />
-          <PhraseColumn
-            title="Depth"
+          <ScopeCard
+            direction="deepen"
             phrases={[
               "go super deep",
               "deeply investigate and understand",
@@ -202,17 +207,21 @@ or which they are imported by."`}
           own output before finalizing:
         </Paragraph>
 
-        <RuledList
-          items={[
-            { title: "“Are you sure it makes sense?”", detail: "Basic sanity check" },
-            { title: "“Is it optimal?”", detail: "Pushes beyond ‘good enough’" },
-            {
-              title: "“Could we change anything to make the system work better for users?”",
-              detail: "User-centric optimization",
-            },
-            { title: "“Check over each bead super carefully”", detail: "Item-by-item review" },
-          ]}
-        />
+        <div className="mt-6 space-y-4">
+          <VerificationQuestion
+            question="Are you sure it makes sense?"
+            purpose="Basic sanity check"
+          />
+          <VerificationQuestion question="Is it optimal?" purpose="Pushes beyond 'good enough'" />
+          <VerificationQuestion
+            question="Could we change anything to make the system work better for users?"
+            purpose="User-centric optimization"
+          />
+          <VerificationQuestion
+            question="Check over each bead super carefully"
+            purpose="Item-by-item review"
+          />
+        </div>
 
         <div className="mt-6">
           <CodeBlock
@@ -249,25 +258,23 @@ before we start implementing these things!"`}
           prior assumptions or confirmation bias:
         </Paragraph>
 
-        <RuledList
-          items={[
-            {
-              title: "Explicit Reset",
-              example: 'with "fresh eyes"',
-              detail: "Signals to discard prior assumptions",
-            },
-            {
-              title: "Random Exploration",
-              example: '"randomly explore the code files"',
-              detail: "Avoids tunnel vision on expected locations",
-            },
-            {
-              title: "Peer Framing",
-              example: '"reviewing code written by your fellow agents"',
-              detail: "Creates psychological distance from own work",
-            },
-          ]}
-        />
+        <div className="mt-6 space-y-4">
+          <FreshEyesCard
+            technique="Explicit Reset"
+            example='with "fresh eyes"'
+            mechanism="Signals to discard prior assumptions"
+          />
+          <FreshEyesCard
+            technique="Random Exploration"
+            example='"randomly explore the code files"'
+            mechanism="Avoids tunnel vision on expected locations"
+          />
+          <FreshEyesCard
+            technique="Peer Framing"
+            example='"reviewing code written by your fellow agents"'
+            mechanism="Creates psychological distance from own work"
+          />
+        </div>
 
         <div className="mt-6">
           <CodeBlock
@@ -315,19 +322,20 @@ serves the over-arching goals of the project)."`}
           />
         </div>
 
-        <RuledList
-          items={[
-            {
-              title: "Future Self",
-              detail: "Write as if explaining to someone with no context",
-            },
-            {
-              title: "Self-Contained",
-              detail: "Output should work independently of current conversation",
-            },
-            { title: "Over-Arching Goals", detail: "Connect current work to bigger picture" },
-          ]}
-        />
+        <div className="mt-6 space-y-3">
+          <TemporalConcept
+            concept="Future Self"
+            description="Write as if explaining to someone with no context"
+          />
+          <TemporalConcept
+            concept="Self-Contained"
+            description="Output should work independently of current conversation"
+          />
+          <TemporalConcept
+            concept="Over-Arching Goals"
+            description="Connect current work to bigger picture"
+          />
+        </div>
       </Section>
 
       <Divider />
@@ -404,22 +412,20 @@ to do a super careful, methodical check..."`}
           />
         </div>
 
-        <RuledList
-          items={[
-            {
-              title: "Understand Before Fixing",
-              detail: "Trace execution flows and dependencies first",
-            },
-            {
-              title: "Root Cause Over Symptom",
-              detail: "Diagnose underlying issues, not surface manifestations",
-            },
-            {
-              title: "Larger Context",
-              detail: "Understand how code fits into overall workflows",
-            },
-          ]}
-        />
+        <div className="mt-6 space-y-3">
+          <PrincipleCard
+            principle="Understand Before Fixing"
+            description="Trace execution flows and dependencies first"
+          />
+          <PrincipleCard
+            principle="Root Cause Over Symptom"
+            description="Diagnose underlying issues, not surface manifestations"
+          />
+          <PrincipleCard
+            principle="Larger Context"
+            description="Understand how code fits into overall workflows"
+          />
+        </div>
       </Section>
 
       <Divider />
@@ -460,12 +466,7 @@ Be sure to comply with ALL rules in AGENTS.md."`}
 
       {/* Quick Reference */}
       <Section title="Quick Reference" icon={<FileText className="h-5 w-5" />} delay={0.55}>
-        <div className="divide-y divide-border border-y border-border">
-          <div className="grid gap-6 py-2 text-sm text-muted-foreground max-sm:hidden sm:grid-cols-[9rem_minmax(0,1fr)_minmax(0,1.2fr)]">
-            <span>Pattern</span>
-            <span>When</span>
-            <span>Key Phrases</span>
-          </div>
+        <div className="space-y-4">
           <QuickRefItem
             pattern="Intensity"
             when="Tasks requiring maximum precision"
@@ -508,39 +509,139 @@ Be sure to comply with ALL rules in AGENTS.md."`}
 }
 
 // =============================================================================
-// RULED LIST - A phrase or principle, and what it does
+// INTENSITY EXAMPLE
 // =============================================================================
-function RuledList({ items }: { items: { title: string; example?: string; detail: string }[] }) {
+function IntensityExample({ phrase, effect }: { phrase: string; effect: string }) {
   return (
-    <ul className="divide-y divide-border border-y border-border">
-      {items.map((item) => (
-        <li key={item.title} className="py-3">
-          <p className="font-semibold text-foreground">{item.title}</p>
-          {item.example && (
-            <p className="mt-1 font-mono text-sm text-secondary-foreground">{item.example}</p>
-          )}
-          <p className="mt-0.5 text-muted-foreground">{item.detail}</p>
-        </li>
-      ))}
-    </ul>
+    <motion.div
+      initial={{ opacity: 0, x: -10 }}
+      animate={{ opacity: 1, x: 0 }}
+      whileHover={{ x: 4 }}
+      className="group flex items-center gap-4 p-4 rounded-xl border border-primary/20 bg-primary/5 transition duration-300 hover:border-primary/40"
+    >
+      <code className="text-primary font-mono font-medium">&quot;{phrase}&quot;</code>
+      <span className="text-white/60">→</span>
+      <span className="text-white/70">{effect}</span>
+    </motion.div>
   );
 }
 
 // =============================================================================
-// PHRASE COLUMN - Phrases that push scope one way
+// SCOPE CARD
 // =============================================================================
-function PhraseColumn({ title, phrases }: { title: string; phrases: string[] }) {
+function ScopeCard({ direction, phrases }: { direction: "expand" | "deepen"; phrases: string[] }) {
+  const isExpand = direction === "expand";
   return (
-    <div>
-      <h3 className="font-semibold text-foreground">{title}</h3>
-      <ul className="mt-2 divide-y divide-border border-y border-border">
+    <motion.div
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      whileHover={{ y: -4, scale: 1.02 }}
+      className={`group rounded-2xl border p-5 backdrop-blur-xl transition duration-300 ${
+        isExpand
+          ? "border-emerald-500/20 bg-emerald-500/5 hover:border-emerald-500/40"
+          : "border-blue-500/20 bg-blue-500/5 hover:border-blue-500/40"
+      }`}
+    >
+      <h3 className={`font-bold mb-3 ${isExpand ? "text-emerald-400" : "text-blue-400"}`}>
+        {isExpand ? "Breadth" : "Depth"}
+      </h3>
+      <ul className="space-y-2">
         {phrases.map((phrase) => (
-          <li key={phrase} className="py-2 font-mono text-sm text-secondary-foreground">
+          <li key={phrase} className="text-sm text-white/60 font-mono">
             &quot;{phrase}&quot;
           </li>
         ))}
       </ul>
-    </div>
+    </motion.div>
+  );
+}
+
+// =============================================================================
+// VERIFICATION QUESTION
+// =============================================================================
+function VerificationQuestion({ question, purpose }: { question: string; purpose: string }) {
+  return (
+    <motion.div
+      initial={{ opacity: 0, x: -10 }}
+      animate={{ opacity: 1, x: 0 }}
+      whileHover={{ x: 4, scale: 1.01 }}
+      className="group flex items-start gap-4 p-4 rounded-xl border border-amber-500/20 bg-amber-500/5 transition duration-300 hover:border-amber-500/40"
+    >
+      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-amber-500/20 text-amber-400">
+        ?
+      </div>
+      <div>
+        <p className="font-medium text-amber-300 italic">&quot;{question}&quot;</p>
+        <p className="text-sm text-muted-foreground mt-1">{purpose}</p>
+      </div>
+    </motion.div>
+  );
+}
+
+// =============================================================================
+// FRESH EYES CARD
+// =============================================================================
+function FreshEyesCard({
+  technique,
+  example,
+  mechanism,
+}: {
+  technique: string;
+  example: string;
+  mechanism: string;
+}) {
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      whileHover={{ x: 4, scale: 1.01 }}
+      className="group rounded-2xl border border-violet-500/20 bg-violet-500/5 p-5 backdrop-blur-xl transition duration-300 hover:border-violet-500/40"
+    >
+      <div className="flex items-center gap-3 mb-3">
+        <Eye className="h-5 w-5 text-violet-400" />
+        <h3 className="font-bold text-violet-300">{technique}</h3>
+      </div>
+      <code className="text-sm text-white/70 font-mono">{example}</code>
+      <p className="text-sm text-muted-foreground mt-2">{mechanism}</p>
+    </motion.div>
+  );
+}
+
+// =============================================================================
+// TEMPORAL CONCEPT
+// =============================================================================
+function TemporalConcept({ concept, description }: { concept: string; description: string }) {
+  return (
+    <motion.div
+      initial={{ opacity: 0, x: -10 }}
+      animate={{ opacity: 1, x: 0 }}
+      whileHover={{ x: 4 }}
+      className="group flex items-center gap-4 p-3 rounded-lg border border-white/[0.08] bg-white/[0.02] transition duration-300 hover:border-white/[0.15]"
+    >
+      <Clock className="h-4 w-4 text-primary shrink-0" />
+      <span className="font-medium text-white">{concept}</span>
+      <span className="text-muted-foreground">--</span>
+      <span className="text-sm text-muted-foreground">{description}</span>
+    </motion.div>
+  );
+}
+
+// =============================================================================
+// PRINCIPLE CARD
+// =============================================================================
+function PrincipleCard({ principle, description }: { principle: string; description: string }) {
+  return (
+    <motion.div
+      initial={{ opacity: 0, x: -10 }}
+      animate={{ opacity: 1, x: 0 }}
+      whileHover={{ x: 4 }}
+      className="group flex items-center gap-4 p-3 rounded-lg border border-blue-500/20 bg-blue-500/5 transition duration-300 hover:border-blue-500/40"
+    >
+      <Layers className="h-4 w-4 text-blue-400 shrink-0" />
+      <span className="font-medium text-blue-300">{principle}</span>
+      <span className="text-muted-foreground">--</span>
+      <span className="text-sm text-muted-foreground">{description}</span>
+    </motion.div>
   );
 }
 
@@ -560,6 +661,12 @@ interface Technique {
   id: TechniqueId;
   label: string;
   shortLabel: string;
+  icon: React.ReactNode;
+  color: string;
+  dotColor: string;
+  bgColor: string;
+  borderColor: string;
+  hoverBorder: string;
   description: string;
   effectiveness: number;
   tokenCost: number;
@@ -575,6 +682,12 @@ const TECHNIQUES: Technique[] = [
     id: "system",
     label: "System Prompts",
     shortLabel: "System",
+    icon: <BookOpen className="h-4 w-4" />,
+    color: "text-violet-400",
+    dotColor: "bg-violet-400",
+    bgColor: "bg-violet-500/10",
+    borderColor: "border-violet-500/20",
+    hoverBorder: "hover:border-violet-500/40",
     description:
       "Set the agent's role, persona, and operating constraints before it sees the user task.",
     effectiveness: 95,
@@ -592,6 +705,12 @@ const TECHNIQUES: Technique[] = [
     id: "fewShot",
     label: "Few-Shot Examples",
     shortLabel: "Few-Shot",
+    icon: <List className="h-4 w-4" />,
+    color: "text-emerald-400",
+    dotColor: "bg-emerald-400",
+    bgColor: "bg-emerald-500/10",
+    borderColor: "border-emerald-500/20",
+    hoverBorder: "hover:border-emerald-500/40",
     description:
       "Provide 2-3 input/output examples so the agent learns the exact format and style you want.",
     effectiveness: 88,
@@ -610,6 +729,12 @@ const TECHNIQUES: Technique[] = [
     id: "chainOfThought",
     label: "Chain-of-Thought",
     shortLabel: "CoT",
+    icon: <Brain className="h-4 w-4" />,
+    color: "text-amber-400",
+    dotColor: "bg-amber-400",
+    bgColor: "bg-amber-500/10",
+    borderColor: "border-amber-500/20",
+    hoverBorder: "hover:border-amber-500/40",
     description:
       "Ask the agent to reason step-by-step before producing a final answer, dramatically reducing errors.",
     effectiveness: 92,
@@ -628,6 +753,12 @@ const TECHNIQUES: Technique[] = [
     id: "constraints",
     label: "Constraints & Guardrails",
     shortLabel: "Guards",
+    icon: <Shield className="h-4 w-4" />,
+    color: "text-rose-400",
+    dotColor: "bg-rose-400",
+    bgColor: "bg-rose-500/10",
+    borderColor: "border-rose-500/20",
+    hoverBorder: "hover:border-rose-500/40",
     description:
       "Set explicit boundaries on what the agent must NOT do, preventing costly mistakes before they happen.",
     effectiveness: 90,
@@ -646,6 +777,12 @@ const TECHNIQUES: Technique[] = [
     id: "outputFormat",
     label: "Output Formatting",
     shortLabel: "Format",
+    icon: <Code2 className="h-4 w-4" />,
+    color: "text-cyan-400",
+    dotColor: "bg-cyan-400",
+    bgColor: "bg-cyan-500/10",
+    borderColor: "border-cyan-500/20",
+    hoverBorder: "hover:border-cyan-500/40",
     description:
       "Specify the exact structure, format, and sections you expect in the response for machine-parseable output.",
     effectiveness: 85,
@@ -664,6 +801,12 @@ const TECHNIQUES: Technique[] = [
     id: "contextMgmt",
     label: "Context Management",
     shortLabel: "Context",
+    icon: <Anchor className="h-4 w-4" />,
+    color: "text-indigo-400",
+    dotColor: "bg-indigo-400",
+    bgColor: "bg-indigo-500/10",
+    borderColor: "border-indigo-500/20",
+    hoverBorder: "hover:border-indigo-500/40",
     description:
       "Strategically load, refresh, and prioritize context to keep the agent grounded across long sessions.",
     effectiveness: 93,
@@ -852,108 +995,185 @@ function InteractivePromptLab() {
   useEffect(() => clearPendingTerminalWork, [clearPendingTerminalWork]);
 
   const tabs = [
-    { id: "builder" as const, label: "Prompt Builder" },
-    { id: "compare" as const, label: "Before / After" },
-    { id: "anatomy" as const, label: "Anatomy & Tokens" },
-    { id: "terminal" as const, label: "Live Terminal" },
+    { id: "builder" as const, label: "Prompt Builder", icon: <Layers className="h-3.5 w-3.5" /> },
+    {
+      id: "compare" as const,
+      label: "Before / After",
+      icon: <ArrowRight className="h-3.5 w-3.5" />,
+    },
+    {
+      id: "anatomy" as const,
+      label: "Anatomy & Tokens",
+      icon: <BarChart3 className="h-3.5 w-3.5" />,
+    },
+    { id: "terminal" as const, label: "Live Terminal", icon: <Terminal className="h-3.5 w-3.5" /> },
   ];
 
   return (
-    <div className="overflow-hidden rounded-lg border border-border bg-card">
+    <div className="rounded-2xl border border-white/[0.08] bg-white/[0.02] backdrop-blur-xl overflow-hidden">
       {/* Header */}
-      <div className="p-4 sm:p-5">
-        <h3 className="font-semibold text-foreground">Interactive Prompt Engineering Lab</h3>
-        <p className="mt-1 text-sm text-muted-foreground">
+      <div className="p-6 pb-0">
+        <div className="flex items-center gap-3 mb-1">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-primary/30 to-violet-500/30 border border-primary/20">
+            <Sparkles className="h-4 w-4 text-primary" />
+          </div>
+          <h3 className="font-bold text-white text-lg">Interactive Prompt Engineering Lab</h3>
+        </div>
+        <p className="text-sm text-muted-foreground mt-1 mb-4">
           Toggle techniques, watch prompts build layer by layer, and compare agent output quality.
         </p>
 
         {/* Technique toggles */}
-        <div className="mt-4 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+        <div className="flex flex-wrap gap-2 mb-4">
           {TECHNIQUES.map((t) => {
             const isEnabled = enabledTechniques.has(t.id);
+            const isActive = activeTechnique === t.id;
             return (
-              <button
+              <motion.button
                 key={t.id}
-                type="button"
-                aria-pressed={isEnabled}
                 onClick={() => toggleTechnique(t.id)}
-                className={cn(
-                  "flex min-h-11 items-center gap-2 rounded-md border px-3 text-sm font-medium transition-colors",
-                  isEnabled
-                    ? "border-primary text-primary"
-                    : "border-border text-muted-foreground hover:text-foreground",
-                )}
+                whileHover={{ scale: 1.04 }}
+                whileTap={{ scale: 0.97 }}
+                transition={springs.snappy}
+                className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium border transition duration-200 ${
+                  isActive && isEnabled
+                    ? `${t.borderColor} ${t.bgColor} ${t.color} ring-1 ring-white/10`
+                    : isEnabled
+                      ? `${t.borderColor} ${t.bgColor} ${t.color}`
+                      : "border-white/[0.06] bg-white/[0.01] text-muted-foreground hover:text-foreground"
+                }`}
               >
-                {isEnabled ? (
-                  <Check className="size-4 shrink-0" aria-hidden="true" />
-                ) : (
-                  <Plus className="size-4 shrink-0" aria-hidden="true" />
+                {t.icon}
+                <span>{t.shortLabel}</span>
+                {isEnabled && (
+                  <motion.span
+                    initial={{ scale: 0 }}
+                    animate={{ scale: 1 }}
+                    className={`ml-0.5 h-1.5 w-1.5 rounded-full ${t.dotColor}`}
+                  />
                 )}
-                {t.shortLabel}
-              </button>
+              </motion.button>
             );
           })}
         </div>
-      </div>
 
-      {/* Tab bar */}
-      <div className="grid grid-cols-2 border-y border-border px-4 sm:flex sm:gap-6 sm:px-5">
-        {tabs.map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            onClick={() => setActiveTab(tab.id)}
-            className={cn(
-              "min-h-11 text-left text-sm font-medium transition-colors sm:-mb-px sm:border-b-2",
-              activeTab === tab.id
-                ? "text-primary sm:border-primary"
-                : "text-muted-foreground hover:text-foreground sm:border-transparent",
-            )}
-          >
-            {tab.label}
-          </button>
-        ))}
+        {/* Tab bar */}
+        <div className="flex gap-1 border-b border-white/[0.06]">
+          {tabs.map((tab) => (
+            <button
+              key={tab.id}
+              onClick={() => setActiveTab(tab.id)}
+              className={`flex items-center gap-1.5 px-3 py-2 text-xs font-medium transition-colors duration-200 border-b-2 -mb-px ${
+                activeTab === tab.id
+                  ? "border-primary text-primary"
+                  : "border-transparent text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              {tab.icon}
+              {tab.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* Tab content */}
-      <div className="p-4 sm:p-5">
-        {activeTab === "builder" && (
-          <PromptBuilderPanel
-            techniques={enabledList}
-            step={builderStep}
-            onAdvance={advanceBuilder}
-            onReset={resetBuilder}
-          />
-        )}
-        {activeTab === "compare" && <BeforeAfterPanel technique={technique} />}
-        {activeTab === "anatomy" && (
-          <AnatomyPanel
-            techniques={TECHNIQUES}
-            enabledTechniques={enabledTechniques}
-            totalTokens={totalTokens}
-            avgEffectiveness={avgEffectiveness}
-          />
-        )}
-        {activeTab === "terminal" && (
-          <TerminalPanel
-            lines={terminalLines}
-            isAnimating={isAnimatingTerminal}
-            onRun={runTerminal}
-            terminalRef={terminalRef}
-            enabledCount={enabledList.length}
-          />
-        )}
+      <div className="p-6">
+        <AnimatePresence mode="wait">
+          {activeTab === "builder" && (
+            <motion.div
+              key="builder"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={springs.smooth}
+            >
+              <PromptBuilderPanel
+                techniques={enabledList}
+                step={builderStep}
+                onAdvance={advanceBuilder}
+                onReset={resetBuilder}
+              />
+            </motion.div>
+          )}
+          {activeTab === "compare" && (
+            <motion.div
+              key="compare"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={springs.smooth}
+            >
+              <BeforeAfterPanel technique={technique} />
+            </motion.div>
+          )}
+          {activeTab === "anatomy" && (
+            <motion.div
+              key="anatomy"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={springs.smooth}
+            >
+              <AnatomyPanel
+                techniques={TECHNIQUES}
+                enabledTechniques={enabledTechniques}
+                totalTokens={totalTokens}
+                avgEffectiveness={avgEffectiveness}
+              />
+            </motion.div>
+          )}
+          {activeTab === "terminal" && (
+            <motion.div
+              key="terminal"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={springs.smooth}
+            >
+              <TerminalPanel
+                lines={terminalLines}
+                isAnimating={isAnimatingTerminal}
+                onRun={runTerminal}
+                terminalRef={terminalRef}
+                enabledCount={enabledList.length}
+              />
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
 
       {/* Technique detail strip */}
-      <div className="border-t border-border p-4 text-sm sm:px-5">
-        <p className="flex flex-wrap items-baseline justify-between gap-x-4">
-          <span className="font-semibold text-foreground">{technique.label}</span>
-          <span className="font-mono text-xs text-muted-foreground">
-            {technique.effectiveness}% · {technique.tokenCost} tokens
-          </span>
-        </p>
-        <p className="mt-1 leading-relaxed text-muted-foreground">{technique.description}</p>
+      <div className="px-6 pb-6">
+        <motion.div
+          layout
+          className={`rounded-xl border p-4 ${technique.borderColor} ${technique.bgColor} backdrop-blur-xl`}
+        >
+          <div className="flex items-start gap-3">
+            <div
+              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border ${technique.borderColor} ${technique.bgColor} ${technique.color}`}
+            >
+              {technique.icon}
+            </div>
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center gap-2 mb-1">
+                <span className={`font-semibold text-sm ${technique.color}`}>
+                  {technique.label}
+                </span>
+                <span className={`h-1.5 w-1.5 rounded-full ${technique.dotColor}`} />
+              </div>
+              <p className="text-xs text-muted-foreground leading-relaxed">{technique.description}</p>
+            </div>
+            <div className="flex flex-col items-end gap-1 shrink-0">
+              <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                <Gauge className="h-3 w-3" />
+                <span>{technique.effectiveness}%</span>
+              </div>
+              <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                <span>{technique.tokenCost} tokens</span>
+              </div>
+            </div>
+          </div>
+        </motion.div>
       </div>
     </div>
   );
@@ -979,42 +1199,61 @@ function PromptBuilderPanel({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <span className="text-sm text-muted-foreground">
+      <div className="flex items-center justify-between mb-2">
+        <span className="text-xs text-muted-foreground uppercase tracking-wider font-medium">
           Building prompt layer by layer ({step}/{techniques.length})
         </span>
         <div className="flex gap-2">
           {isComplete && (
-            <button
-              type="button"
+            <motion.button
+              initial={{ opacity: 0, scale: 0.9 }}
+              animate={{ opacity: 1, scale: 1 }}
               onClick={onReset}
-              className="flex min-h-11 items-center gap-2 rounded-md border border-border px-4 text-sm font-semibold text-foreground transition-colors hover:bg-muted"
+              className="flex items-center gap-1 px-3 py-1.5 rounded-lg border border-white/[0.08] bg-white/[0.02] text-xs text-muted-foreground hover:text-white/70 transition-colors"
             >
-              <RotateCcw className="size-4" aria-hidden="true" />
+              <RotateCcw className="h-3 w-3" />
               Reset
-            </button>
+            </motion.button>
           )}
-          {/* Before the first layer "Start Building" is the same action. */}
           {hasMore && (
-            <button
-              type="button"
+            <motion.button
+              whileHover={{ scale: 1.04 }}
+              whileTap={{ scale: 0.97 }}
               onClick={onAdvance}
-              className="flex min-h-11 items-center gap-2 rounded-md bg-primary px-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
+              className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-primary/20 border border-primary/30 text-xs font-medium text-primary hover:bg-primary/30 transition-colors"
             >
-              <Play className="size-4" aria-hidden="true" />
-              {step === 0 ? "Start Building" : "Add Next Layer"}
-            </button>
+              <Play className="h-3 w-3" />
+              Add Next Layer
+            </motion.button>
+          )}
+          {step === 0 && techniques.length > 0 && (
+            <motion.button
+              whileHover={{ scale: 1.04 }}
+              whileTap={{ scale: 0.97 }}
+              onClick={onAdvance}
+              className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-primary/20 border border-primary/30 text-xs font-medium text-primary hover:bg-primary/30 transition-colors"
+            >
+              <Play className="h-3 w-3" />
+              Start Building
+            </motion.button>
           )}
         </div>
       </div>
 
       {/* Prompt preview area */}
-      <div className="min-h-[200px] rounded-md border border-border bg-background p-4 font-mono text-xs">
+      <div className="rounded-xl border border-white/[0.08] bg-black/40 p-4 font-mono text-sm min-h-[200px]">
         {step === 0 && (
-          <p className="leading-relaxed text-muted-foreground">
-            Click &quot;Start Building&quot; to watch prompt layers stack up. Toggle techniques
-            above to customize which layers appear.
-          </p>
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            className="flex items-center justify-center h-[160px]"
+          >
+            <p className="text-muted-foreground text-center text-xs">
+              Click &quot;Start Building&quot; to watch prompt layers stack up.
+              <br />
+              Toggle techniques above to customize which layers appear.
+            </p>
+          </motion.div>
         )}
 
         <AnimatePresence mode="popLayout">
@@ -1030,14 +1269,19 @@ function PromptBuilderPanel({
                 damping: 25,
                 delay: 0.05,
               }}
-              className="overflow-hidden border-t border-border py-3 first:border-t-0 first:pt-0"
+              className="mb-3 last:mb-0"
             >
-              <p className="font-semibold text-primary">
-                Layer {i + 1}: {t.label}
-              </p>
-              <pre className="mt-1 whitespace-pre-wrap font-mono leading-relaxed text-muted-foreground">
-                {t.promptLayer}
-              </pre>
+              <div className={`rounded-lg border p-3 ${t.borderColor} ${t.bgColor}`}>
+                <div className="flex items-center gap-2 mb-1.5">
+                  <span className={`${t.dotColor} h-2 w-2 rounded-full`} />
+                  <span className={`text-xs uppercase tracking-wider font-semibold ${t.color}`}>
+                    Layer {i + 1}: {t.label}
+                  </span>
+                </div>
+                <pre className="text-xs text-white/60 whitespace-pre-wrap leading-relaxed">
+                  {t.promptLayer}
+                </pre>
+              </div>
             </motion.div>
           ))}
         </AnimatePresence>
@@ -1047,20 +1291,27 @@ function PromptBuilderPanel({
             initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.2, ...springs.smooth }}
-            className="border-t border-border pt-3"
+            className="mt-3 pt-3 border-t border-white/[0.06]"
           >
-            <p className="font-semibold text-foreground">User Task</p>
-            <pre className="mt-1 whitespace-pre-wrap font-mono text-muted-foreground">
-              Now execute the task with all layers applied...
-            </pre>
+            <div className="rounded-lg border border-emerald-500/20 bg-emerald-500/5 p-3">
+              <div className="flex items-center gap-2 mb-1">
+                <span className="h-2 w-2 rounded-full bg-emerald-400" />
+                <span className="text-xs uppercase tracking-wider font-semibold text-emerald-400">
+                  User Task
+                </span>
+              </div>
+              <pre className="text-xs text-white/60 whitespace-pre-wrap">
+                Now execute the task with all layers applied...
+              </pre>
+            </div>
           </motion.div>
         )}
       </div>
 
       {/* Progress bar */}
-      <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+      <div className="h-1.5 rounded-full bg-white/[0.04] overflow-hidden">
         <motion.div
-          className="h-full rounded-full bg-primary"
+          className="h-full rounded-full bg-gradient-to-r from-primary/60 to-violet-500/60"
           initial={{ width: "0%" }}
           animate={{
             width: techniques.length > 0 ? `${(step / techniques.length) * 100}%` : "0%",
@@ -1077,65 +1328,84 @@ function PromptBuilderPanel({
 // =============================================================================
 function BeforeAfterPanel({ technique }: { technique: Technique }) {
   return (
-    <div className="space-y-5">
-      <p className="text-sm text-muted-foreground">
-        Compare agent output quality without vs with the{" "}
-        <span className="text-foreground">{technique.label}</span> technique applied.
+    <div className="space-y-4">
+      <p className="text-xs text-muted-foreground mb-3">
+        Compare agent output quality <span className="text-rose-400">without</span> vs{" "}
+        <span className="text-emerald-400">with</span> the{" "}
+        <span className={technique.color}>{technique.label}</span> technique applied.
       </p>
 
-      <div className="grid gap-6 md:grid-cols-2">
-        {[
-          {
-            title: `Without ${technique.shortLabel}`,
-            tone: "text-destructive",
-            prompt: technique.withoutText,
-            output: technique.agentOutputBefore,
-          },
-          {
-            title: `With ${technique.shortLabel}`,
-            tone: "text-green",
-            prompt: technique.withText,
-            output: technique.agentOutputAfter,
-          },
-        ].map((side) => (
-          <div key={side.title} className="min-w-0 text-sm">
-            <p className={cn("font-semibold", side.tone)}>{side.title}</p>
-            <p className="mt-2 border-t border-border pt-2 text-muted-foreground">Prompt</p>
-            <p className="mt-1 whitespace-pre-wrap font-mono text-xs leading-relaxed text-foreground">
-              {side.prompt}
-            </p>
-            <p className="mt-3 border-t border-border pt-2 text-muted-foreground">Agent Output</p>
-            <pre className="mt-1 whitespace-pre-wrap font-mono text-xs leading-relaxed text-foreground">
-              {side.output}
+      <div className="grid gap-4 md:grid-cols-2">
+        {/* Without technique */}
+        <div className="rounded-xl border border-rose-500/20 bg-rose-500/[0.03] p-4 backdrop-blur-xl">
+          <div className="flex items-center gap-2 mb-3">
+            <div className="h-2 w-2 rounded-full bg-rose-400" />
+            <span className="text-xs font-semibold uppercase tracking-wider text-rose-400">
+              Without {technique.shortLabel}
+            </span>
+          </div>
+          <div className="mb-3 rounded-lg border border-white/[0.06] bg-black/30 p-3">
+            <span className="text-xs text-muted-foreground uppercase tracking-wider">Prompt</span>
+            <p className="font-mono text-xs text-muted-foreground mt-1">{technique.withoutText}</p>
+          </div>
+          <div className="rounded-lg border border-white/[0.06] bg-black/30 p-3">
+            <span className="text-xs text-muted-foreground uppercase tracking-wider">Agent Output</span>
+            <pre className="font-mono text-xs text-rose-300/60 mt-1 whitespace-pre-wrap leading-relaxed">
+              {technique.agentOutputBefore}
             </pre>
           </div>
-        ))}
+        </div>
+
+        {/* With technique */}
+        <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/[0.03] p-4 backdrop-blur-xl">
+          <div className="flex items-center gap-2 mb-3">
+            <div className="h-2 w-2 rounded-full bg-emerald-400" />
+            <span className="text-xs font-semibold uppercase tracking-wider text-emerald-400">
+              With {technique.shortLabel}
+            </span>
+          </div>
+          <div className="mb-3 rounded-lg border border-white/[0.06] bg-black/30 p-3">
+            <span className="text-xs text-muted-foreground uppercase tracking-wider">Prompt</span>
+            <p className="font-mono text-xs text-muted-foreground mt-1">{technique.withText}</p>
+          </div>
+          <div className="rounded-lg border border-white/[0.06] bg-black/30 p-3">
+            <span className="text-xs text-muted-foreground uppercase tracking-wider">Agent Output</span>
+            <pre className="font-mono text-xs text-emerald-300/60 mt-1 whitespace-pre-wrap leading-relaxed">
+              {technique.agentOutputAfter}
+            </pre>
+          </div>
+        </div>
       </div>
 
       {/* Effectiveness score comparison */}
-      <div className="grid gap-4 border-t border-border pt-4 text-xs sm:grid-cols-2 sm:gap-6">
-        <div>
-          <div className="mb-1 flex items-center justify-between text-destructive">
-            <span>Without</span>
-            <span className="font-mono">~40%</span>
+      <div className="flex items-center gap-4 pt-2 border-t border-white/[0.06]">
+        <div className="flex-1">
+          <div className="flex items-center justify-between mb-1">
+            <span className="text-xs text-rose-400 uppercase tracking-wider font-medium">
+              Without
+            </span>
+            <span className="text-xs text-rose-400/60">~40%</span>
           </div>
-          <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+          <div className="h-2 rounded-full bg-white/[0.04] overflow-hidden">
             <motion.div
-              className="h-full rounded-full bg-destructive"
+              className="h-full rounded-full bg-rose-500/40"
               initial={{ width: "0%" }}
               animate={{ width: "40%" }}
               transition={{ delay: 0.3, duration: 0.8, ease: "easeOut" }}
             />
           </div>
         </div>
-        <div>
-          <div className="mb-1 flex items-center justify-between text-green">
-            <span>With {technique.shortLabel}</span>
-            <span className="font-mono">{technique.effectiveness}%</span>
+        <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
+        <div className="flex-1">
+          <div className="flex items-center justify-between mb-1">
+            <span className="text-xs text-emerald-400 uppercase tracking-wider font-medium">
+              With {technique.shortLabel}
+            </span>
+            <span className="text-xs text-emerald-400/60">{technique.effectiveness}%</span>
           </div>
-          <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+          <div className="h-2 rounded-full bg-white/[0.04] overflow-hidden">
             <motion.div
-              className="h-full rounded-full bg-green"
+              className="h-full rounded-full bg-emerald-500/60"
               initial={{ width: "0%" }}
               animate={{ width: `${technique.effectiveness}%` }}
               transition={{ delay: 0.5, duration: 0.8, ease: "easeOut" }}
@@ -1168,20 +1438,21 @@ function AnatomyPanel({
     <div className="space-y-5">
       {/* Token budget bar */}
       <div>
-        <div className="mb-2 flex items-center justify-between text-sm">
-          <h4 className="font-semibold text-foreground">Token Budget</h4>
-          <span
-            className={cn(
-              "font-mono text-xs",
-              isOverBudget ? "text-destructive" : "text-muted-foreground",
-            )}
-          >
+        <div className="flex items-center justify-between mb-2">
+          <span className="text-xs text-muted-foreground uppercase tracking-wider font-medium">
+            Token Budget
+          </span>
+          <span className={`text-xs font-mono ${isOverBudget ? "text-rose-400" : "text-muted-foreground"}`}>
             {totalTokens} / {MAX_CONTEXT_TOKENS} tokens
           </span>
         </div>
-        <div className="relative h-4 overflow-hidden rounded-sm bg-muted">
+        <div className="h-4 rounded-full bg-white/[0.04] overflow-hidden relative">
           <motion.div
-            className={cn("h-full", isOverBudget ? "bg-destructive" : "bg-primary")}
+            className={`h-full rounded-full ${
+              isOverBudget
+                ? "bg-gradient-to-r from-rose-500/60 to-rose-400/60"
+                : "bg-gradient-to-r from-primary/50 to-violet-500/50"
+            }`}
             initial={{ width: "0%" }}
             animate={{ width: `${tokenPercent}%` }}
             transition={springs.smooth}
@@ -1192,9 +1463,11 @@ function AnatomyPanel({
               if (!enabledTechniques.has(t.id)) return null;
               const w = (t.tokenCost / MAX_CONTEXT_TOKENS) * 100;
               return (
-                <div
+                <motion.div
                   key={t.id}
-                  className="h-full border-r-2 border-card"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  className={`h-full ${t.bgColor} border-r border-black/20`}
                   style={{ width: `${w}%` }}
                   title={`${t.label}: ${t.tokenCost} tokens`}
                 />
@@ -1202,78 +1475,135 @@ function AnatomyPanel({
             })}
           </div>
         </div>
+        {/* Token legend */}
+        <div className="flex flex-wrap gap-x-3 gap-y-1 mt-2">
+          {techniques.map((t) => (
+            <div
+              key={t.id}
+              className={`flex items-center gap-1 text-xs ${
+                enabledTechniques.has(t.id) ? t.color : "text-muted-foreground"
+              }`}
+            >
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  enabledTechniques.has(t.id) ? t.dotColor : "bg-white/10"
+                }`}
+              />
+              <span>
+                {t.shortLabel} ({t.tokenCost})
+              </span>
+            </div>
+          ))}
+        </div>
       </div>
 
       {/* Prompt anatomy diagram */}
-      <AnatomyBars
-        title="Prompt Anatomy"
-        rows={techniques.map((t) => ({
-          label: t.shortLabel,
-          enabled: enabledTechniques.has(t.id),
-          percent: (t.tokenCost / MAX_CONTEXT_TOKENS) * 100,
-          value: `${t.tokenCost}t`,
-        }))}
-      />
-
-      {/* Effectiveness bars per technique */}
-      <AnatomyBars
-        title="Technique Effectiveness"
-        rows={techniques.map((t) => ({
-          label: t.shortLabel,
-          enabled: enabledTechniques.has(t.id),
-          percent: t.effectiveness,
-          value: `${t.effectiveness}%`,
-        }))}
-      />
+      <div className="rounded-xl border border-white/[0.08] bg-black/30 p-4">
+        <h4 className="text-xs text-muted-foreground uppercase tracking-wider font-semibold mb-3">
+          Prompt Anatomy
+        </h4>
+        <div className="space-y-1.5">
+          {techniques.map((t, idx) => {
+            const isEnabled = enabledTechniques.has(t.id);
+            return (
+              <motion.div
+                key={t.id}
+                initial={{ opacity: 0, x: -10 }}
+                animate={{
+                  opacity: isEnabled ? 1 : 0.3,
+                  x: 0,
+                }}
+                transition={{ delay: idx * 0.05, ...springs.smooth }}
+                className={`flex items-center gap-3 rounded-lg p-2.5 border transition duration-200 ${
+                  isEnabled
+                    ? `${t.borderColor} ${t.bgColor}`
+                    : "border-white/[0.04] bg-white/[0.01]"
+                }`}
+              >
+                <div className="flex items-center gap-2 w-28 shrink-0">
+                  <span
+                    className={`${isEnabled ? t.dotColor : "bg-white/10"} h-2 w-2 rounded-full`}
+                  />
+                  <span className={`text-xs font-medium ${isEnabled ? t.color : "text-muted-foreground"}`}>
+                    {t.shortLabel}
+                  </span>
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="h-1.5 rounded-full bg-white/[0.04] overflow-hidden">
+                    <motion.div
+                      className={`h-full rounded-full ${isEnabled ? t.dotColor : "bg-white/[0.06]"}`}
+                      initial={{ width: "0%" }}
+                      animate={{
+                        width: isEnabled ? `${(t.tokenCost / MAX_CONTEXT_TOKENS) * 100}%` : "0%",
+                      }}
+                      transition={{ delay: idx * 0.08, ...springs.smooth }}
+                    />
+                  </div>
+                </div>
+                <span
+                  className={`text-xs font-mono w-12 text-right ${isEnabled ? "text-muted-foreground" : "text-muted-foreground"}`}
+                >
+                  {t.tokenCost}t
+                </span>
+              </motion.div>
+            );
+          })}
+        </div>
+      </div>
 
       {/* Effectiveness scores */}
-      <dl className="flex flex-wrap gap-x-8 gap-y-2 border-t border-border pt-4 text-sm">
-        <div className="flex items-baseline gap-2">
-          <dt className="text-muted-foreground">Avg Effectiveness</dt>
-          <dd className="font-mono font-bold text-foreground">{avgEffectiveness}%</dd>
+      <div className="grid grid-cols-2 gap-3">
+        <div className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-4 text-center">
+          <Gauge className="h-5 w-5 text-primary mx-auto mb-2" />
+          <div className="text-2xl font-bold text-white">{avgEffectiveness}%</div>
+          <div className="text-xs text-muted-foreground uppercase tracking-wider mt-1">
+            Avg Effectiveness
+          </div>
         </div>
-        <div className="flex items-baseline gap-2">
-          <dt className="text-muted-foreground">Active Techniques</dt>
-          <dd className="font-mono font-bold text-foreground">{enabledTechniques.size}</dd>
+        <div className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-4 text-center">
+          <BarChart3 className="h-5 w-5 text-violet-400 mx-auto mb-2" />
+          <div className="text-2xl font-bold text-white">{enabledTechniques.size}</div>
+          <div className="text-xs text-muted-foreground uppercase tracking-wider mt-1">
+            Active Techniques
+          </div>
         </div>
-      </dl>
-    </div>
-  );
-}
+      </div>
 
-function AnatomyBars({
-  title,
-  rows,
-}: {
-  title: string;
-  rows: { label: string; enabled: boolean; percent: number; value: string }[];
-}) {
-  return (
-    <div>
-      <h4 className="text-sm font-semibold text-foreground">{title}</h4>
-      <ul className="mt-2 space-y-2">
-        {rows.map((row) => (
-          <li key={row.label} className="flex items-center gap-3 text-xs">
-            <span
-              className={cn(
-                "w-16 shrink-0",
-                row.enabled ? "text-foreground" : "text-muted-foreground",
-              )}
-            >
-              {row.label}
-            </span>
-            <span className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-muted">
-              <motion.span
-                className="block h-full rounded-full bg-primary"
-                initial={{ width: "0%" }}
-                animate={{ width: row.enabled ? `${row.percent}%` : "0%" }}
-                transition={springs.smooth}
-              />
-            </span>
-            <span className="w-10 text-right font-mono text-muted-foreground">{row.value}</span>
-          </li>
-        ))}
-      </ul>
+      {/* Effectiveness bars per technique */}
+      <div className="space-y-2">
+        <h4 className="text-xs text-muted-foreground uppercase tracking-wider font-medium">
+          Technique Effectiveness
+        </h4>
+        {techniques.map((t, idx) => {
+          const isEnabled = enabledTechniques.has(t.id);
+          return (
+            <div key={t.id} className="flex items-center gap-3">
+              <span className={`text-xs w-16 shrink-0 ${isEnabled ? t.color : "text-muted-foreground"}`}>
+                {t.shortLabel}
+              </span>
+              <div className="flex-1 h-2 rounded-full bg-white/[0.04] overflow-hidden">
+                <motion.div
+                  className={`h-full rounded-full ${isEnabled ? t.dotColor : "bg-white/[0.06]"}`}
+                  initial={{ width: "0%" }}
+                  animate={{
+                    width: isEnabled ? `${t.effectiveness}%` : "0%",
+                  }}
+                  transition={{
+                    delay: idx * 0.06,
+                    duration: 0.6,
+                    ease: "easeOut",
+                  }}
+                />
+              </div>
+              <span
+                className={`text-xs font-mono w-8 text-right ${isEnabled ? "text-muted-foreground" : "text-muted-foreground"}`}
+              >
+                {t.effectiveness}%
+              </span>
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }
@@ -1298,41 +1628,63 @@ function TerminalPanel({
   const inView = useInView(ref, { amount: 0.15 });
   return (
     <div ref={ref} className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <span className="text-sm text-muted-foreground">
+      <div className="flex items-center justify-between">
+        <span className="text-xs text-muted-foreground">
           Simulated agent session with {enabledCount} technique
           {enabledCount !== 1 ? "s" : ""}
         </span>
-        <button
-          type="button"
+        <motion.button
+          whileHover={{ scale: 1.04 }}
+          whileTap={{ scale: 0.97 }}
           onClick={onRun}
           disabled={isAnimating}
-          className="flex min-h-11 items-center gap-2 rounded-md bg-primary px-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-60"
+          className={`flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+            isAnimating
+              ? "bg-white/[0.04] text-muted-foreground cursor-not-allowed"
+              : "bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/30"
+          }`}
         >
-          {!isAnimating && <Play className="size-4" aria-hidden="true" />}
-          {isAnimating ? "Running..." : "Run Simulation"}
-        </button>
+          {isAnimating ? (
+            <>
+              <span className="h-3 w-3 rounded-full border-2 border-emerald-400/30 border-t-emerald-400 animate-spin" />
+              Running...
+            </>
+          ) : (
+            <>
+              <Play className="h-3 w-3" />
+              Run Simulation
+            </>
+          )}
+        </motion.button>
       </div>
 
       {/* Terminal window */}
-      <div className="overflow-hidden rounded-md border border-border bg-background">
+      <div className="rounded-xl border border-white/[0.08] bg-black/60 overflow-hidden">
         {/* Title bar */}
-        <p className="border-b border-border px-4 py-2 font-mono text-xs text-muted-foreground">
-          prompt-lab ~ agent-session
-        </p>
+        <div className="flex items-center gap-2 px-4 py-2 border-b border-white/[0.06] bg-white/[0.02]">
+          <div className="flex gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-full bg-rose-500/60" />
+            <span className="h-2.5 w-2.5 rounded-full bg-amber-500/60" />
+            <span className="h-2.5 w-2.5 rounded-full bg-emerald-500/60" />
+          </div>
+          <span className="text-xs text-muted-foreground font-mono ml-2">
+            prompt-lab ~ agent-session
+          </span>
+        </div>
 
         {/* Terminal body */}
         <div
           ref={terminalRef}
-          tabIndex={0}
-          role="region"
-          aria-label="Simulated agent session output"
-          className="max-h-[360px] min-h-[240px] overflow-y-auto p-4 font-mono text-xs"
+          className="p-4 font-mono text-xs min-h-[240px] max-h-[360px] overflow-y-auto scrollbar-thin scrollbar-thumb-white/10"
         >
           {lines.length === 0 && !isAnimating && (
-            <p className="text-muted-foreground">
-              Click &quot;Run Simulation&quot; to see your prompt techniques in action.
-            </p>
+            <div className="flex items-center justify-center h-[200px]">
+              <p className="text-muted-foreground text-center">
+                Click &quot;Run Simulation&quot; to see your prompt
+                <br />
+                techniques in action.
+              </p>
+            </div>
           )}
 
           <AnimatePresence mode="popLayout">
@@ -1349,13 +1701,13 @@ function TerminalPanel({
                 className="mb-1"
               >
                 {line.type === "divider" ? (
-                  <div className="my-2 border-t border-border" />
+                  <div className="border-t border-white/[0.06] my-2" />
                 ) : line.type === "system" ? (
-                  <span className="text-muted-foreground">{line.text}</span>
+                  <span className="text-amber-400/60">{line.text}</span>
                 ) : line.type === "prompt" ? (
-                  <span className="text-primary">{line.text}</span>
+                  <span className="text-emerald-400/70">{line.text}</span>
                 ) : (
-                  <span className="whitespace-pre-wrap text-foreground">{line.text}</span>
+                  <span className="text-cyan-300/60 whitespace-pre-wrap">{line.text}</span>
                 )}
               </motion.div>
             ))}
@@ -1366,7 +1718,7 @@ function TerminalPanel({
               initial={{ opacity: 0 }}
               animate={inView ? { opacity: [0.2, 1, 0.2] } : { opacity: 1 }}
               transition={inView ? { repeat: Infinity, duration: 1 } : { duration: 0.2 }}
-              className="ml-0.5 inline-block h-3.5 w-2 bg-primary"
+              className="inline-block w-2 h-3.5 bg-emerald-400/60 ml-0.5"
             />
           )}
         </div>
@@ -1388,10 +1740,24 @@ function QuickRefItem({
   key_phrases: string;
 }) {
   return (
-    <div className="grid gap-x-6 gap-y-1 py-3 sm:grid-cols-[9rem_minmax(0,1fr)_minmax(0,1.2fr)]">
-      <p className="font-semibold text-foreground">{pattern}</p>
-      <p className="text-[0.9375rem] text-muted-foreground">{when}</p>
-      <p className="font-mono text-sm text-secondary-foreground">{key_phrases}</p>
-    </div>
+    <motion.div
+      initial={{ opacity: 0, x: -10 }}
+      animate={{ opacity: 1, x: 0 }}
+      whileHover={{ x: 4, scale: 1.01 }}
+      className="group grid grid-cols-3 gap-4 p-4 rounded-xl border border-white/[0.08] bg-white/[0.02] transition duration-300 hover:border-primary/30"
+    >
+      <div>
+        <span className="text-xs text-white/60 uppercase">Pattern</span>
+        <p className="font-bold text-primary">{pattern}</p>
+      </div>
+      <div>
+        <span className="text-xs text-white/60 uppercase">When</span>
+        <p className="text-sm text-white/70">{when}</p>
+      </div>
+      <div>
+        <span className="text-xs text-white/60 uppercase">Key Phrases</span>
+        <p className="text-xs text-muted-foreground font-mono">{key_phrases}</p>
+      </div>
+    </motion.div>
   );
 }

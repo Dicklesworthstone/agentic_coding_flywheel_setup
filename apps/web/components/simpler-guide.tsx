@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Check, ChevronDown, Download, TriangleAlert } from "lucide-react";
+import { ArrowRight, Check, ChevronDown, Download, HelpCircle, Lightbulb } from "lucide-react";
 import { type ReactNode, useCallback, useState } from "react";
 import { AnimatePresence, motion, springs } from "@/components/motion";
 import { Button } from "@/components/ui/button";
@@ -12,8 +12,8 @@ interface SimplerGuideProps {
 }
 
 /**
- * "Make it simpler for me" disclosure: the same step told slowly, with every
- * word explained. One quiet ruled row until it is opened.
+ * "Make it simpler for me" collapsible section.
+ * Provides beginner-friendly explanations with a friendly, approachable design.
  */
 export function SimplerGuide({ children, className }: SimplerGuideProps) {
   const [isOpen, setIsOpen] = useState(false);
@@ -21,30 +21,53 @@ export function SimplerGuide({ children, className }: SimplerGuideProps) {
   const toggle = useCallback(() => setIsOpen((prev) => !prev), []);
 
   return (
-    <div className={cn("border-y border-border", className)}>
+    <div
+      className={cn(
+        "rounded-2xl border-2 border-dashed transition duration-300",
+        isOpen
+          ? "border-purple bg-purple/5"
+          : "border-border/40 bg-muted/20 hover:border-purple/50 hover:bg-purple/3",
+        className,
+      )}
+    >
+      {/* Toggle button */}
       <button
         type="button"
         onClick={toggle}
-        className="group flex w-full items-center justify-between gap-4 rounded-sm py-4 text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+        className="flex w-full items-center justify-between gap-3 p-4 text-left"
         aria-expanded={isOpen}
       >
-        <span className="min-w-0">
-          <span className="block font-mono text-base font-bold tracking-tight text-foreground group-hover:text-primary">
-            Make it simpler for me
-          </span>
-          <span className="mt-0.5 block text-sm text-muted-foreground">
-            {isOpen
-              ? "Click to collapse"
-              : "Never done this before? Read the slow version, with every term explained."}
-          </span>
-        </span>
-        <ChevronDown
-          className={cn(
-            "size-5 shrink-0 text-muted-foreground transition-transform duration-200",
-            isOpen && "rotate-180",
-          )}
-          aria-hidden="true"
-        />
+        <div className="flex items-center gap-3">
+          <div
+            className={cn(
+              "flex h-10 w-10 items-center justify-center rounded-full transition-colors",
+              isOpen ? "bg-purple text-primary-foreground" : "bg-purple/15 text-purple",
+            )}
+          >
+            <HelpCircle className="h-5 w-5" />
+          </div>
+          <div>
+            <p
+              className={cn(
+                "font-semibold transition-colors",
+                isOpen ? "text-purple" : "text-foreground",
+              )}
+            >
+              Make it simpler for me
+            </p>
+            <p className="text-sm text-muted-foreground">
+              {isOpen ? "Click to collapse" : "New to computers? Click for extra help"}
+            </p>
+          </div>
+        </div>
+        <motion.div animate={{ rotate: isOpen ? 180 : 0 }} transition={springs.snappy}>
+          <ChevronDown
+            className={cn(
+              "h-5 w-5 transition-colors",
+              isOpen ? "text-purple" : "text-muted-foreground",
+            )}
+          />
+        </motion.div>
       </button>
 
       {/* Expandable content */}
@@ -55,9 +78,10 @@ export function SimplerGuide({ children, className }: SimplerGuideProps) {
             animate={{ height: "auto", opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
             transition={springs.smooth}
-            className="overflow-hidden"
           >
-            <div className="max-w-[68ch] pb-8 pt-3">{children}</div>
+            <div className="border-t-2 border-dashed border-purple/30 px-4 pb-6 pt-4">
+              {children}
+            </div>
           </motion.div>
         )}
       </AnimatePresence>
@@ -65,25 +89,27 @@ export function SimplerGuide({ children, className }: SimplerGuideProps) {
   );
 }
 
-/** Body text shared by every block in the guide: full-size, not fine print. */
-const guideBody = "text-base leading-relaxed text-muted-foreground [&_strong]:text-foreground";
-
 /**
- * A titled section within the simpler guide.
+ * A section within the simpler guide with a title and optional icon.
  */
 export function GuideSection({
   title,
+  icon: Icon = Lightbulb,
   children,
   className,
 }: {
   title: string;
+  icon?: React.ElementType;
   children: ReactNode;
   className?: string;
 }) {
   return (
     <div className={cn("space-y-3", className)}>
-      <h3 className="font-mono text-base font-bold tracking-tight text-foreground">{title}</h3>
-      <div className={guideBody}>{children}</div>
+      <div className="flex items-center gap-2">
+        <Icon className="h-5 w-5 shrink-0 text-amber" />
+        <h3 className="font-semibold text-foreground">{title}</h3>
+      </div>
+      <div className="text-sm leading-relaxed text-muted-foreground">{children}</div>
     </div>
   );
 }
@@ -103,13 +129,13 @@ export function GuideStep({
   className?: string;
 }) {
   return (
-    <div className={cn("flex gap-3 sm:gap-4", className)}>
-      <span className="w-6 shrink-0 font-mono text-base font-bold leading-relaxed text-primary">
-        {number}.
-      </span>
-      <div className="min-w-0 flex-1 space-y-1">
-        <p className="text-base font-semibold leading-relaxed text-foreground">{title}</p>
-        <div className={guideBody}>{children}</div>
+    <div className={cn("flex gap-4", className)}>
+      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-purple text-sm font-bold text-primary-foreground">
+        {number}
+      </div>
+      <div className="min-w-0 flex-1 space-y-2 pt-1">
+        <p className="font-medium text-foreground">{title}</p>
+        <div className="text-sm leading-relaxed text-muted-foreground">{children}</div>
       </div>
     </div>
   );
@@ -120,16 +146,15 @@ export function GuideStep({
  */
 export function GuideCheck({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <div className={cn("flex items-start gap-3", className)}>
-      <Check className="mt-1 size-4 shrink-0 text-green" aria-hidden="true" />
-      <span className={guideBody}>{children}</span>
+    <div className={cn("flex items-start gap-2", className)}>
+      <Check className="mt-0.5 h-4 w-4 shrink-0 text-green" />
+      <span className="text-sm text-muted-foreground">{children}</span>
     </div>
   );
 }
 
 /**
- * A plain-language definition. `term` is a noun phrase ("a VPS") or, when it
- * already ends in a question mark, the whole heading.
+ * A "what this means" explanation box.
  */
 export function GuideExplain({
   term,
@@ -141,11 +166,14 @@ export function GuideExplain({
   className?: string;
 }) {
   return (
-    <div className={cn("space-y-3", className)}>
-      <p className="font-mono text-base font-bold tracking-tight text-foreground">
-        {term.endsWith("?") ? term : `What is ${term}?`}
-      </p>
-      <div className={guideBody}>{children}</div>
+    <div
+      className={cn(
+        "overflow-hidden rounded-xl border border-primary/30 bg-primary/8 p-4",
+        className,
+      )}
+    >
+      <p className="mb-2 font-medium text-primary">What is &quot;{term}&quot;?</p>
+      <div className="text-sm leading-relaxed text-muted-foreground">{children}</div>
     </div>
   );
 }
@@ -155,8 +183,8 @@ export function GuideExplain({
  */
 export function GuideArrow({ children }: { children: ReactNode }) {
   return (
-    <div className="flex items-center gap-2 text-base">
-      <ArrowRight className="size-4 shrink-0 text-primary" aria-hidden="true" />
+    <div className="flex items-center gap-2 rounded-lg bg-muted/50 px-3 py-2 text-sm">
+      <ArrowRight className="h-4 w-4 text-primary" />
       <span className="font-medium text-foreground">{children}</span>
     </div>
   );
@@ -195,41 +223,54 @@ export function DirectDownloadButton({
     <Button
       variant="default"
       size="lg"
-      className={cn("h-auto min-h-14 whitespace-normal py-3", className)}
+      className={cn(
+        "group h-auto flex-col gap-1 py-4",
+        // Green via the theme token so the label (primary-foreground: dark on
+        // the dark theme's bright green, white on the light theme's deep
+        // green) stays readable in both themes.
+        "bg-green text-primary-foreground hover:bg-green/90 active:bg-green/85",
+        "shadow-lg shadow-green/30",
+        className,
+      )}
       onClick={handleClick}
     >
-      <Download className="size-5" aria-hidden="true" />
-      <span className="text-left leading-tight">
-        <span className="block text-base font-semibold">{label}</span>
-        {sublabel && <span className="mt-0.5 block text-xs font-normal">{sublabel}</span>}
-      </span>
+      <div className="flex items-center gap-2">
+        <Download className="h-5 w-5" />
+        <span className="text-base font-semibold">{label}</span>
+      </div>
+      {sublabel && <span className="text-xs font-normal opacity-90">{sublabel}</span>}
     </Button>
   );
 }
 
 /**
- * A warning for beginners: the one coloured mark inside the guide.
+ * A warning/caution box for beginners.
  */
 export function GuideCaution({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <div className={cn("flex gap-3 border-t border-border pt-5", className)}>
-      <TriangleAlert className="mt-1 size-5 shrink-0 text-amber" aria-hidden="true" />
-      <div className="min-w-0">
-        <p className="text-base font-semibold text-foreground">Important</p>
-        <div className={cn("mt-1", guideBody)}>{children}</div>
-      </div>
+    <div
+      className={cn("overflow-hidden rounded-xl border border-amber/30 bg-amber/8 p-4", className)}
+    >
+      <p className="mb-2 flex items-center gap-2 font-medium text-amber">
+        <span className="text-lg">⚠️</span> Important
+      </p>
+      <div className="text-sm leading-relaxed text-muted-foreground">{children}</div>
     </div>
   );
 }
 
 /**
- * A tip for beginners, set off by a rule rather than a box.
+ * A tip/hint box for beginners.
  */
 export function GuideTip({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <div className={cn("border-t border-border pt-5", className)}>
-      <p className="text-base font-semibold text-foreground">Tip</p>
-      <div className={cn("mt-1", guideBody)}>{children}</div>
+    <div
+      className={cn("overflow-hidden rounded-xl border border-green/30 bg-green/8 p-4", className)}
+    >
+      <p className="mb-2 flex items-center gap-2 font-medium text-green">
+        <span className="text-lg">💡</span> Tip
+      </p>
+      <div className="text-sm leading-relaxed text-muted-foreground">{children}</div>
     </div>
   );
 }

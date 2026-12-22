@@ -2,10 +2,12 @@
 
 import {
   Activity,
+  CheckCircle2,
   ClipboardCheck,
   Clock,
   Gauge,
   LayoutDashboard,
+  Shield,
   Stethoscope,
 } from "lucide-react";
 import {
@@ -15,7 +17,6 @@ import {
   FeatureGrid,
   GoalBanner,
   Highlight,
-  InlineCode,
   Paragraph,
   Section,
   TipBox,
@@ -26,7 +27,7 @@ export function AcfsDoctorLesson() {
     <div className="space-y-8">
       <GoalBanner>
         Keep your ACFS environment healthy with doctor checks, automated nightly updates, and
-        workspace management.
+        workspace management — the maintenance tools that prevent environment drift.
       </GoalBanner>
 
       {/* Section 1: Why Maintenance Matters */}
@@ -74,7 +75,7 @@ export function AcfsDoctorLesson() {
         <Paragraph>
           The <Highlight>acfs doctor</Highlight> command runs health checks on every component
           installed by ACFS. It checks binary existence, version constraints, and configuration
-          validity.
+          validity — giving you a quick snapshot of your entire environment.
         </Paragraph>
 
         <div className="mt-6">
@@ -113,8 +114,8 @@ acfs doctor --deep`}
 
         <div className="mt-6">
           <TipBox variant="tip">
-            Run <InlineCode>acfs doctor</InlineCode> at the start of every session. It takes under 5
-            seconds and catches issues before they waste hours of agent time.
+            Run <code className="text-amber-300">acfs doctor</code> at the start of every session.
+            It takes under 5 seconds and catches issues before they waste hours of agent time.
           </TipBox>
         </div>
       </Section>
@@ -195,8 +196,8 @@ ntm attach myproject`}
         <div className="mt-6">
           <TipBox variant="tip">
             The workspace is designed so you can SSH in, run{" "}
-            <InlineCode>ntm attach myproject</InlineCode> (or <InlineCode>tmux attach</InlineCode>),
-            and immediately start working.
+            <code className="text-amber-300">ntm attach myproject</code> (or{" "}
+            <code className="text-amber-300">tmux attach</code>), and immediately start working.
             Agent sessions persist across disconnections.
           </TipBox>
         </div>
@@ -254,7 +255,7 @@ srps-reload-rules`}
           A practical maintenance routine that keeps your environment healthy with minimal effort.
         </Paragraph>
 
-        <ul className="divide-y divide-border border-y border-border">
+        <div className="mt-6 space-y-3">
           <ChecklistItem
             frequency="Daily"
             task="Run acfs doctor at session start"
@@ -280,12 +281,11 @@ srps-reload-rules`}
             task="Check disk space with df -h and clean old builds"
             detail="Prevent disk pressure"
           />
-        </ul>
+        </div>
 
-        <Paragraph>
-          Five seconds of <InlineCode>acfs doctor</InlineCode> at session start prevents hours of
-          debugging broken tools. Let the nightly timer handle updates so you can focus on building.
-        </Paragraph>
+        <div className="mt-8">
+          <SummaryCard />
+        </div>
       </Section>
     </div>
   );
@@ -303,13 +303,55 @@ function ChecklistItem({
   task: string;
   detail: string;
 }) {
+  const colorMap: Record<string, string> = {
+    Daily: "text-emerald-400 bg-emerald-500/10 border-emerald-500/30",
+    Weekly: "text-amber-400 bg-amber-500/10 border-amber-500/30",
+    Monthly: "text-violet-400 bg-violet-500/10 border-violet-500/30",
+  };
+
+  const badgeClass = colorMap[frequency] || colorMap.Daily;
+
   return (
-    <li className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-4 py-3 sm:grid-cols-[6rem_minmax(0,1fr)]">
-      <span className="text-[0.9375rem] leading-relaxed text-muted-foreground">{frequency}</span>
-      <div>
-        <p className="font-semibold leading-snug text-foreground [overflow-wrap:anywhere]">{task}</p>
-        <p className="mt-0.5 text-[0.9375rem] leading-relaxed text-muted-foreground">{detail}</p>
+    <div className="group flex items-center gap-4 p-4 rounded-xl border border-white/[0.08] bg-white/[0.02] backdrop-blur-xl transition duration-300 hover:border-white/[0.15] hover:bg-white/[0.04]">
+      <div className="flex items-center gap-3 shrink-0">
+        <CheckCircle2 className="h-5 w-5 text-muted-foreground group-hover:text-emerald-400 transition-colors" />
+        <span
+          className={`inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-medium ${badgeClass}`}
+        >
+          {frequency}
+        </span>
       </div>
-    </li>
+      <div className="flex-1 min-w-0">
+        <span className="text-sm text-white/80 group-hover:text-white transition-colors">
+          {task}
+        </span>
+        <span className="text-xs text-muted-foreground block mt-0.5">{detail}</span>
+      </div>
+    </div>
+  );
+}
+
+// =============================================================================
+// SUMMARY CARD
+// =============================================================================
+function SummaryCard() {
+  return (
+    <div className="relative rounded-2xl border border-emerald-500/30 bg-gradient-to-br from-emerald-500/10 to-teal-500/10 p-6 backdrop-blur-xl overflow-hidden">
+      <div className="absolute top-0 right-0 w-32 h-32 bg-emerald-500/20 rounded-full blur-3xl" />
+      <div className="relative">
+        <div className="flex items-center gap-3 mb-3">
+          <Shield className="h-5 w-5 text-emerald-400" />
+          <h3 className="font-bold text-white">Bottom Line</h3>
+        </div>
+        <p className="text-white/70 leading-relaxed">
+          Good maintenance is invisible. Five seconds of{" "}
+          <code className="text-emerald-300 bg-emerald-500/10 px-1.5 py-0.5 rounded text-sm">
+            acfs doctor
+          </code>{" "}
+          at session start prevents hours of debugging broken tools. Let the nightly timer handle
+          updates so you can focus on building.
+        </p>
+      </div>
+    </div>
   );
 }

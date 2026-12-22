@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * HelpPanel: contextual "Need help?" dialog for the wizard.
+ * HelpPanel — Contextual "Need help?" dialog for the wizard.
  *
  * Shows step-specific troubleshooting, tips, and a debug info export.
  * Uses the native <dialog> element for built-in focus trap and Escape handling.
@@ -9,11 +9,10 @@
  * @see bd-1yfv
  */
 
-import { Check, ChevronDown, Copy, HelpCircle, X } from "lucide-react";
+import { Check, ChevronRight, Copy, HelpCircle, Lightbulb, X } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { INLINE_LINK } from "@/components/wizard/inline";
 import { getDebugInfo, STEP_HELP, type StepHelp } from "@/lib/stepHelp";
 import { copyTextToClipboard } from "@/lib/utils";
 
@@ -21,7 +20,7 @@ const DEFAULT_HELP: StepHelp = {
   commonIssues: [],
   tips: [
     "Make sure you're following the steps in order.",
-    "If a command fails, try running it again. Transient errors are common.",
+    "If a command fails, try running it again — transient errors are common.",
     "Check that you're running commands in the right place (local terminal vs. VPS).",
   ],
 };
@@ -37,8 +36,6 @@ interface HelpPanelProps {
 }
 
 type CopyState = "idle" | "copied" | "failed";
-
-const SECTION_HEADING = "font-mono text-base font-bold tracking-tight text-foreground";
 
 export function HelpPanel({ currentStep, title }: HelpPanelProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -82,7 +79,7 @@ export function HelpPanel({ currentStep, title }: HelpPanelProps) {
     }
     if (!copiedOk) {
       // Clipboard blocked (strict privacy modes, some in-app webviews):
-      // say so, and keep the message until the next attempt. The debug
+      // say so, and keep the message until the next attempt — the debug
       // text is rendered below so it can be selected and copied by hand.
       setCopyState("failed");
       return;
@@ -99,14 +96,14 @@ export function HelpPanel({ currentStep, title }: HelpPanelProps) {
       {/* Trigger button */}
       <Button
         variant="ghost"
+        size="sm"
         onClick={openDialog}
         // Below `sm` the label is hidden and this is an icon-only control in
         // the mobile header, so it takes the 44px icon-button footprint there.
-        className="w-11 px-0 text-muted-foreground hover:text-foreground sm:w-auto sm:px-3"
+        className="h-11 w-11 gap-1.5 px-0 text-muted-foreground hover:text-foreground sm:h-9 sm:w-auto sm:px-4"
         aria-label="Need help?"
-        disableMotion
       >
-        <HelpCircle className="size-4" aria-hidden="true" />
+        <HelpCircle className="h-4 w-4" />
         <span className="hidden sm:inline">Need help?</span>
       </Button>
 
@@ -114,7 +111,7 @@ export function HelpPanel({ currentStep, title }: HelpPanelProps) {
       <dialog
         ref={dialogRef}
         aria-labelledby={headingId}
-        className="m-auto w-[calc(100%-2rem)] max-w-xl rounded-xl border border-border bg-background p-0 text-left text-foreground backdrop:bg-background/80"
+        className="m-auto w-full max-w-lg rounded-xl border border-border bg-background p-0 text-foreground shadow-2xl backdrop:bg-black/50 backdrop:backdrop-blur-sm"
         onClick={(e) => {
           // Close on backdrop click
           if (e.target === dialogRef.current) closeDialog();
@@ -122,41 +119,43 @@ export function HelpPanel({ currentStep, title }: HelpPanelProps) {
         onClose={() => setIsOpen(false)}
       >
         {isOpen && (
-          <div className="flex max-h-[80dvh] flex-col">
+          <div className="flex max-h-[80vh] flex-col">
             {/* Header */}
-            <div className="flex items-center justify-between border-b border-border py-2 pl-5 pr-2 sm:pl-6">
-              <h2 id={headingId} className="font-mono text-lg font-bold tracking-tight">
+            <div className="flex items-center justify-between border-b border-border/50 px-6 py-4">
+              <h2 id={headingId} className="flex items-center gap-2 text-lg font-semibold">
+                <HelpCircle className="h-5 w-5 text-primary" />
                 {dialogTitle}
               </h2>
               <button
-                type="button"
                 onClick={closeDialog}
-                className="flex size-11 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                className="flex h-10 w-10 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-hidden"
                 aria-label="Close"
               >
-                <X className="size-4" aria-hidden="true" />
+                <X className="h-4 w-4" />
               </button>
             </div>
 
             {/* Scrollable content */}
-            <div className="flex-1 space-y-8 overflow-y-auto overscroll-contain px-5 py-6 sm:px-6">
+            <div className="flex-1 overflow-y-auto px-6 py-4 space-y-6">
               {/* Common Issues */}
               {hasIssues && (
                 <section>
-                  <h3 className={SECTION_HEADING}>Common issues</h3>
-                  <div className="mt-3 divide-y divide-border border-y border-border">
+                  <h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+                    Common Issues
+                  </h3>
+                  <div className="space-y-3">
                     {help.commonIssues.map((issue) => (
-                      <details key={issue.symptom} className="group">
-                        <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-4 rounded-sm py-3 text-sm font-medium text-foreground transition-colors hover:text-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
-                          <span className="min-w-0">{issue.symptom}</span>
-                          <ChevronDown
-                            className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-open:rotate-180"
-                            aria-hidden="true"
-                          />
+                      <details
+                        key={issue.symptom}
+                        className="group rounded-lg border border-border/50 bg-muted/30"
+                      >
+                        <summary className="flex cursor-pointer items-center gap-2 px-4 py-3 text-sm font-medium text-foreground rounded-lg focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset">
+                          <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-90" />
+                          {issue.symptom}
                         </summary>
-                        <p className="pb-4 text-sm leading-relaxed text-muted-foreground">
+                        <div className="border-t border-border/30 px-4 py-3 text-sm text-muted-foreground">
                           {issue.solution}
-                        </p>
+                        </div>
                       </details>
                     ))}
                   </div>
@@ -166,56 +165,67 @@ export function HelpPanel({ currentStep, title }: HelpPanelProps) {
               {/* Tips */}
               {hasTips && (
                 <section>
-                  <h3 className={SECTION_HEADING}>Tips</h3>
-                  <ul className="mt-2 list-disc space-y-2 pl-5 text-sm leading-relaxed text-muted-foreground">
+                  <h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+                    Tips
+                  </h3>
+                  <ul className="space-y-2">
                     {help.tips.map((tip) => (
-                      <li key={tip}>{tip}</li>
+                      <li
+                        key={tip}
+                        className="flex items-start gap-2 text-sm text-muted-foreground"
+                      >
+                        <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-amber" />
+                        {tip}
+                      </li>
                     ))}
                   </ul>
                 </section>
               )}
 
-              <p className="text-sm leading-relaxed text-muted-foreground">
+              <p className="text-sm text-muted-foreground">
                 Still stuck? The{" "}
-                <Link href="/troubleshooting" className={INLINE_LINK}>
+                <Link href="/troubleshooting" className="font-medium text-primary hover:underline">
                   troubleshooting guide
                 </Link>{" "}
                 covers SSH, installer, disk-space and agent sign-in problems step by step.
               </p>
 
               {/* Debug Info */}
-              <section className="border-t border-border pt-5">
-                <h3 className={SECTION_HEADING}>Asking someone for help?</h3>
-                <p className="mb-4 mt-1 text-sm leading-relaxed text-muted-foreground">
-                  Send them this debug info, so they can see where you are.
+              <section className="rounded-lg border border-border/50 bg-muted/20 p-4">
+                <h3 className="mb-2 text-sm font-semibold text-muted-foreground">
+                  Share Debug Info
+                </h3>
+                <p className="mb-3 text-xs text-muted-foreground">
+                  Copy this information when asking for help — it helps us diagnose the issue
+                  faster.
                 </p>
-                <Button variant="outline" onClick={copyDebugInfo} disableMotion>
+                <Button variant="outline" size="sm" onClick={copyDebugInfo} className="gap-1.5">
                   {copyState === "copied" ? (
                     <>
-                      <Check className="size-4 text-green" aria-hidden="true" />
+                      <Check className="h-3.5 w-3.5 text-green" />
                       Copied
                     </>
                   ) : (
                     <>
-                      <Copy className="size-4" aria-hidden="true" />
+                      <Copy className="h-3.5 w-3.5" />
                       Copy Debug Info
                     </>
                   )}
                 </Button>
                 {/* Live region: announces the outcome to screen readers and
                   gives a visible failure path when the clipboard is blocked. */}
-                <p role="status" className={copyState === "failed" ? "mt-3 text-sm" : "sr-only"}>
+                <p role="status" className={copyState === "failed" ? "mt-2 text-xs" : "sr-only"}>
                   {copyState === "copied" && (
                     <span className="text-muted-foreground">Copied to clipboard.</span>
                   )}
                   {copyState === "failed" && (
                     <span className="text-destructive">
-                      Copy failed. Select the text below and copy it manually.
+                      Copy failed — select the text and copy it manually.
                     </span>
                   )}
                 </p>
                 {copyState === "failed" && (
-                  <pre className="mt-2 max-h-40 select-all overflow-auto rounded-lg border border-border bg-card px-3 py-2 font-mono text-xs text-foreground">
+                  <pre className="mt-2 max-h-40 overflow-auto rounded-md border border-border/50 bg-background px-3 py-2 font-mono text-xs text-foreground select-all">
                     {getDebugInfo(currentStep)}
                   </pre>
                 )}

@@ -92,8 +92,7 @@ function fixture(selection = { profile: "full" }) {
     "lucide-react": new Proxy({}, { get: (_target, name) => `icon-${String(name)}` }),
     "@/components/ui/button": { Button: "button" },
     "@/components/ui/checkbox": { Checkbox: "checkbox" },
-    "@/components/alert-card": { AlertCard: "alert", DetailsSection: "details-section" },
-    "@/components/wizard/step-header": { StepHeader: "step-header", StepLoading: "step-loading", STEP_HEADING: "" },
+    "@/components/alert-card": { AlertCard: "alert" },
     "@/components/jargon": { Jargon: "jargon" },
     "@/components/simpler-guide": Object.fromEntries(
       ["GuideExplain", "GuideSection", "GuideStep", "GuideTip", "SimplerGuide"].map((name) => [name, name]),

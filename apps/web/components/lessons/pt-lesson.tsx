@@ -3,22 +3,31 @@
 import {
   Activity,
   AlertTriangle,
+  CheckCircle,
   ChevronLeft,
   ChevronRight,
+  Cpu,
   Crosshair,
+  Flame,
+  Gauge,
+  Ghost,
+  HardDrive,
   Play,
   RotateCcw,
   Search,
   Shield,
   Skull,
   Terminal,
+  TreePine,
+  XCircle,
+  Zap,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import { AnimatePresence, motion, springs, useInView } from "@/components/motion";
 import {
   CodeBlock,
   CommandList,
+  DiagramScroller,
   Divider,
   FeatureCard,
   FeatureGrid,
@@ -29,10 +38,12 @@ import {
   TipBox,
 } from "./lesson-components";
 
+const SPRING = { type: "spring" as const, stiffness: 200, damping: 25 };
+
 export function PtLesson() {
   return (
     <div className="space-y-8">
-      <GoalBanner>Find and stop abandoned or runaway processes with Process Triage.</GoalBanner>
+      <GoalBanner>Master intelligent process management with Process Triage.</GoalBanner>
 
       {/* Section 1: What Is PT */}
       <Section title="What Is Process Triage?" icon={<Activity className="h-5 w-5" />} delay={0.1}>
@@ -46,28 +57,34 @@ export function PtLesson() {
           over time. It requires explicit confirmation and attempts graceful SIGTERM first.
         </Paragraph>
 
-        <FeatureGrid>
-          <FeatureCard
-            icon={<Search className="h-5 w-5" />}
-            title="Smart Search"
-            description="Find processes by name, PID, or resource usage"
-          />
-          <FeatureCard
-            icon={<Activity className="h-5 w-5" />}
-            title="Resource Analysis"
-            description="See CPU, memory, and I/O at a glance"
-          />
-          <FeatureCard
-            icon={<AlertTriangle className="h-5 w-5" />}
-            title="Problem Detection"
-            description="Identify runaway and zombie processes"
-          />
-          <FeatureCard
-            icon={<Shield className="h-5 w-5" />}
-            title="Safe Actions"
-            description="Signal processes with confirmation"
-          />
-        </FeatureGrid>
+        <div className="mt-8">
+          <FeatureGrid>
+            <FeatureCard
+              icon={<Search className="h-5 w-5" />}
+              title="Smart Search"
+              description="Find processes by name, PID, or resource usage"
+              gradient="from-lime-500/20 to-green-500/20"
+            />
+            <FeatureCard
+              icon={<Activity className="h-5 w-5" />}
+              title="Resource Analysis"
+              description="See CPU, memory, and I/O at a glance"
+              gradient="from-blue-500/20 to-indigo-500/20"
+            />
+            <FeatureCard
+              icon={<AlertTriangle className="h-5 w-5" />}
+              title="Problem Detection"
+              description="Identify runaway and zombie processes"
+              gradient="from-amber-500/20 to-orange-500/20"
+            />
+            <FeatureCard
+              icon={<Shield className="h-5 w-5" />}
+              title="Safe Actions"
+              description="Signal processes with confirmation"
+              gradient="from-red-500/20 to-rose-500/20"
+            />
+          </FeatureGrid>
+        </div>
       </Section>
 
       <Divider />
@@ -166,6 +183,7 @@ interface SystemResources {
 interface Scenario {
   id: string;
   label: string;
+  icon: React.ReactNode;
   description: string;
   terminalLines: string[];
   processes: SimProcess[];
@@ -176,6 +194,7 @@ const SCENARIOS: Scenario[] = [
   {
     id: "normal",
     label: "Normal System",
+    icon: <CheckCircle className="h-4 w-4" />,
     description:
       "Healthy system with typical development workloads. All processes within expected ranges.",
     terminalLines: [
@@ -286,6 +305,7 @@ const SCENARIOS: Scenario[] = [
   {
     id: "runaway-cargo",
     label: "Runaway Build",
+    icon: <Flame className="h-4 w-4" />,
     description: "A cargo build process is consuming all CPU cores and thrashing swap.",
     terminalLines: [
       "$ pt agent plan --format md",
@@ -398,6 +418,7 @@ const SCENARIOS: Scenario[] = [
   {
     id: "memory-leak",
     label: "Memory Leak",
+    icon: <Zap className="h-4 w-4" />,
     description: "A Node.js process has a memory leak, slowly consuming all available RAM.",
     terminalLines: [
       "$ pt agent plan --format md",
@@ -509,6 +530,7 @@ const SCENARIOS: Scenario[] = [
   {
     id: "zombies",
     label: "Zombie Horde",
+    icon: <Ghost className="h-4 w-4" />,
     description: "Multiple zombie processes left behind by crashed parent scripts.",
     terminalLines: [
       "$ pt",
@@ -620,6 +642,7 @@ const SCENARIOS: Scenario[] = [
   {
     id: "disk-io",
     label: "Disk I/O Bottleneck",
+    icon: <HardDrive className="h-4 w-4" />,
     description: "Saturated disk I/O from concurrent heavy writes blocking all processes.",
     terminalLines: [
       "$ pt agent plan --format md",
@@ -731,6 +754,7 @@ const SCENARIOS: Scenario[] = [
   {
     id: "triage-kill",
     label: "Triage & Kill",
+    icon: <Skull className="h-4 w-4" />,
     description:
       "Practice the full triage workflow: identify, score, confirm, and kill problematic processes.",
     terminalLines: [
@@ -848,29 +872,42 @@ const SCENARIOS: Scenario[] = [
 // Helpers
 // ---------------------------------------------------------------------------
 
-const VERDICT: Record<SimProcess["verdict"], { label: string; tone: string }> = {
-  safe: { label: "Safe", tone: "text-green" },
-  suspicious: { label: "Suspicious", tone: "text-amber" },
-  kill: { label: "Kill Recommended", tone: "text-destructive" },
-};
-
-const STATE: Record<SimProcess["state"], { letter: string; tone: string }> = {
-  running: { letter: "R", tone: "text-green" },
-  sleeping: { letter: "S", tone: "text-muted-foreground" },
-  zombie: { letter: "Z", tone: "text-destructive" },
-  "disk-wait": { letter: "D", tone: "text-amber" },
-};
-
-function dangerTone(score: number): { bar: string; text: string } {
-  if (score >= 0.7) return { bar: "bg-destructive", text: "text-destructive" };
-  if (score >= 0.4) return { bar: "bg-amber", text: "text-amber" };
-  return { bar: "bg-green", text: "text-green" };
+function getDangerColor(score: number): string {
+  if (score >= 0.7) return "bg-red-500";
+  if (score >= 0.4) return "bg-amber-500";
+  return "bg-emerald-500";
 }
 
-function meterTone(pct: number): string {
-  if (pct >= 90) return "bg-destructive";
-  if (pct >= 70) return "bg-amber";
-  return "bg-green";
+function getDangerTextColor(score: number): string {
+  if (score >= 0.7) return "text-red-400";
+  if (score >= 0.4) return "text-amber-400";
+  return "text-emerald-400";
+}
+
+function getStateColor(state: SimProcess["state"]): string {
+  switch (state) {
+    case "running":
+      return "text-emerald-400";
+    case "sleeping":
+      return "text-blue-400";
+    case "zombie":
+      return "text-red-400";
+    case "disk-wait":
+      return "text-amber-400";
+  }
+}
+
+function getStateLabel(state: SimProcess["state"]): string {
+  switch (state) {
+    case "running":
+      return "R";
+    case "sleeping":
+      return "S";
+    case "zombie":
+      return "Z";
+    case "disk-wait":
+      return "D";
+  }
 }
 
 function formatMem(mb: number): string {
@@ -884,50 +921,289 @@ function formatIO(mbps: number): string {
   return `${mbps.toFixed(2)}`;
 }
 
-/** pt colours its warnings with ANSI codes; show the colour, not the code. */
-function terminalLine(line: string): { text: string; tone: string } {
-  if (line.startsWith("\x1b[31m")) return { text: line.slice(5, -4), tone: "text-destructive" };
-  if (line.startsWith("\x1b[33m")) return { text: line.slice(5, -4), tone: "text-amber" };
-  if (line.startsWith("$")) return { text: line, tone: "text-foreground" };
-  if (line.includes("Recommendation")) return { text: line, tone: "text-amber" };
-  if (/terminated|nominal/.test(line)) return { text: line, tone: "text-green" };
-  return { text: line || "\u00A0", tone: "text-muted-foreground" };
+function getGaugeColor(pct: number): string {
+  if (pct >= 90) return "#ef4444";
+  if (pct >= 70) return "#f59e0b";
+  return "#10b981";
 }
 
-/** Parents first, each followed by its children one level deeper. */
-function processTree(processes: SimProcess[]): { proc: SimProcess; depth: number }[] {
-  const branch = (proc: SimProcess, depth: number): { proc: SimProcess; depth: number }[] => [
-    { proc, depth },
-    ...processes
-      .filter((p) => p.ppid === proc.pid && p.pid !== proc.pid)
-      .flatMap((child) => branch(child, depth + 1)),
-  ];
-  return processes
-    .filter((p) => !processes.some((parent) => parent.pid === p.ppid))
-    .flatMap((root) => branch(root, 0));
-}
+// ---------------------------------------------------------------------------
+// Resource Gauge SVG
+// ---------------------------------------------------------------------------
 
-function ResourceMeter({ label, pct, detail }: { label: string; pct: number; detail: string }) {
+function ResourceGauge({
+  label,
+  value,
+  max,
+  unit,
+  icon,
+}: {
+  label: string;
+  value: number;
+  max: number;
+  unit: string;
+  icon: React.ReactNode;
+}) {
+  const pct = Math.min((value / max) * 100, 100);
+  const radius = 32;
+  const circumference = 2 * Math.PI * radius;
+  const strokeDashoffset = circumference - (pct / 100) * circumference;
+  const color = getGaugeColor(pct);
+
   return (
-    <div className="col-span-2 sm:col-span-1">
-      <dt className="text-muted-foreground">{label}</dt>
-      <dd>
-        <span className="font-mono font-bold text-foreground">{pct.toFixed(0)}%</span>
-        <span className="my-1.5 block h-1 bg-border">
-          <span className={cn("block h-full", meterTone(pct))} style={{ width: `${pct}%` }} />
-        </span>
-        <span className="block font-mono text-xs text-muted-foreground">{detail}</span>
-      </dd>
+    <div className="flex flex-col items-center gap-1.5">
+      <div className="relative w-20 h-20">
+        <svg viewBox="0 0 80 80" className="w-full h-full -rotate-90">
+          <circle
+            cx="40"
+            cy="40"
+            r={radius}
+            fill="none"
+            stroke="white"
+            strokeOpacity={0.06}
+            strokeWidth={6}
+          />
+          <motion.circle
+            cx="40"
+            cy="40"
+            r={radius}
+            fill="none"
+            stroke={color}
+            strokeWidth={6}
+            strokeLinecap="round"
+            strokeDasharray={circumference}
+            initial={{ strokeDashoffset: circumference }}
+            animate={{ strokeDashoffset }}
+            transition={SPRING}
+          />
+        </svg>
+        <div className="absolute inset-0 flex flex-col items-center justify-center">
+          <span className="text-muted-foreground">{icon}</span>
+          <span className="text-xs font-mono font-bold text-white/80 mt-0.5">
+            {pct.toFixed(0)}%
+          </span>
+        </div>
+      </div>
+      <div className="text-center">
+        <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+          {label}
+        </div>
+        <div className="text-xs font-mono text-muted-foreground">
+          {formatMem(value)}/{formatMem(max)} {unit}
+        </div>
+      </div>
     </div>
   );
 }
 
-const STEP_BUTTON =
-  "flex size-11 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-40";
+// ---------------------------------------------------------------------------
+// Process Tree
+// ---------------------------------------------------------------------------
 
-/** On a phone the process name takes its own line above the numbers. */
-const PROCESS_ROW =
-  "grid grid-cols-[2.75rem_1rem_repeat(3,minmax(0,1fr))_3.5rem] items-center gap-x-2 px-4 text-xs sm:grid-cols-[2.75rem_1rem_minmax(0,1fr)_3.5rem_3.5rem_3.5rem_7rem] sm:gap-x-3 sm:px-5";
+function ProcessTree({ processes }: { processes: SimProcess[] }) {
+  const roots = processes.filter((p) => !processes.some((pp) => pp.pid === p.ppid));
+  const children = (ppid: number) => processes.filter((p) => p.ppid === ppid && p.pid !== ppid);
+
+  return (
+    <div className="space-y-1 font-mono text-xs">
+      {roots.map((root) => (
+        <div key={root.pid}>
+          <div className="flex items-center gap-2">
+            <span className={`font-bold ${getStateColor(root.state)}`}>
+              {getStateLabel(root.state)}
+            </span>
+            <span className="text-muted-foreground">{root.pid}</span>
+            <span className="text-white/70">{root.name}</span>
+          </div>
+          {children(root.pid).map((child, ci) => {
+            const isLast = ci === children(root.pid).length - 1;
+            return (
+              <motion.div
+                key={child.pid}
+                initial={{ opacity: 0, x: -8 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ ...SPRING, delay: ci * 0.05 }}
+                className="flex items-center gap-2 ml-4"
+              >
+                <span className="text-muted-foreground">{isLast ? "\u2514\u2500" : "\u251C\u2500"}</span>
+                <span className={`font-bold ${getStateColor(child.state)}`}>
+                  {getStateLabel(child.state)}
+                </span>
+                <span className="text-muted-foreground">{child.pid}</span>
+                <span className="text-white/60">{child.name}</span>
+              </motion.div>
+            );
+          })}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Mini Terminal
+// ---------------------------------------------------------------------------
+
+function MiniTerminal({ lines }: { lines: string[] }) {
+  return (
+    <div className="rounded-xl border border-white/[0.08] bg-black/40 overflow-hidden">
+      <div className="flex items-center gap-1.5 px-3 py-2 border-b border-white/[0.06] bg-white/[0.02]">
+        <div className="w-2.5 h-2.5 rounded-full bg-red-500/60" />
+        <div className="w-2.5 h-2.5 rounded-full bg-amber-500/60" />
+        <div className="w-2.5 h-2.5 rounded-full bg-emerald-500/60" />
+        <span className="text-xs text-muted-foreground ml-2 font-mono">terminal</span>
+      </div>
+      <div className="p-3 space-y-0.5 max-h-44 overflow-y-auto">
+        {lines.map((line, i) => (
+          <motion.div
+            key={i}
+            initial={{ opacity: 0, x: -6 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ ...SPRING, delay: i * 0.08 }}
+            className={`font-mono text-xs leading-relaxed ${
+              line.startsWith("$")
+                ? "text-emerald-400"
+                : line.includes("!!") || line.includes("WARNING")
+                  ? "text-red-400"
+                  : line.includes("Recommendation")
+                    ? "text-amber-300"
+                    : line.includes("terminated") || line.includes("nominal")
+                      ? "text-emerald-400"
+                      : "text-muted-foreground"
+            }`}
+          >
+            {line || "\u00A0"}
+          </motion.div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// CPU/Memory Bar
+// ---------------------------------------------------------------------------
+
+function UsageBar({
+  value,
+  max,
+  color,
+  pulse,
+}: {
+  value: number;
+  max: number;
+  color: string;
+  pulse?: boolean;
+}) {
+  const pct = Math.min((value / max) * 100, 100);
+  return (
+    <div className="flex items-center gap-1.5 w-full">
+      <div className="flex-1 h-1.5 rounded-full bg-white/[0.06] overflow-hidden">
+        <motion.div
+          className={`h-full rounded-full ${color}`}
+          initial={{ width: "0%" }}
+          animate={{ width: `${pct}%` }}
+          transition={SPRING}
+          style={pulse ? { animation: "pulse 1.5s cubic-bezier(0.4,0,0.6,1) infinite" } : undefined}
+        />
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Kill Confirmation Dialog
+// ---------------------------------------------------------------------------
+
+function KillDialog({
+  proc,
+  onConfirm,
+  onCancel,
+}: {
+  proc: SimProcess;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  return (
+    <motion.div
+      initial={{ opacity: 0, scale: 0.95 }}
+      animate={{ opacity: 1, scale: 1 }}
+      exit={{ opacity: 0, scale: 0.95 }}
+      transition={SPRING}
+      className="absolute inset-0 z-20 flex items-center justify-center bg-black/60 backdrop-blur-sm rounded-3xl"
+    >
+      <motion.div
+        initial={{ y: 20 }}
+        animate={{ y: 0 }}
+        transition={SPRING}
+        className="mx-4 max-w-sm w-full rounded-2xl border border-red-500/30 bg-gradient-to-b from-red-950/80 to-black/90 p-6 shadow-2xl shadow-red-500/10"
+      >
+        <div className="flex items-center gap-3 mb-4">
+          <div className="w-10 h-10 rounded-xl bg-red-500/20 border border-red-500/30 flex items-center justify-center">
+            <Skull className="h-5 w-5 text-red-400" />
+          </div>
+          <div>
+            <h3 className="text-sm font-semibold text-red-300">Kill Process?</h3>
+            <p className="text-xs text-muted-foreground">This action cannot be undone</p>
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-3 mb-4 space-y-1">
+          <div className="flex justify-between text-xs">
+            <span className="text-muted-foreground">PID</span>
+            <span className="font-mono text-white/70">{proc.pid}</span>
+          </div>
+          <div className="flex justify-between text-xs">
+            <span className="text-muted-foreground">Process</span>
+            <span className="font-mono text-white/70">{proc.name}</span>
+          </div>
+          <div className="flex justify-between text-xs">
+            <span className="text-muted-foreground">Signal</span>
+            <span className="font-mono text-amber-400">SIGTERM (15)</span>
+          </div>
+          <div className="flex justify-between text-xs">
+            <span className="text-muted-foreground">Fallback</span>
+            <span className="font-mono text-red-400">SIGKILL (9) after 5s</span>
+          </div>
+        </div>
+
+        {proc.state === "zombie" && (
+          <div className="rounded-lg border border-amber-500/20 bg-amber-500/5 p-2.5 mb-4 flex items-start gap-2">
+            <AlertTriangle className="h-3.5 w-3.5 text-amber-400 mt-0.5 shrink-0" />
+            <p className="text-xs text-amber-300/80 leading-relaxed">
+              Zombie processes cannot be killed directly. PT will signal the parent process (PID{" "}
+              {proc.ppid}) instead.
+            </p>
+          </div>
+        )}
+
+        <div className="flex gap-2">
+          <motion.button
+            type="button"
+            onClick={onCancel}
+            whileHover={{ scale: 1.03 }}
+            whileTap={{ scale: 0.97 }}
+            transition={SPRING}
+            className="flex-1 py-2 rounded-xl border border-white/[0.08] bg-white/[0.04] text-xs text-muted-foreground hover:bg-white/[0.08] transition-colors"
+          >
+            Cancel
+          </motion.button>
+          <motion.button
+            type="button"
+            onClick={onConfirm}
+            whileHover={{ scale: 1.03 }}
+            whileTap={{ scale: 0.97 }}
+            transition={SPRING}
+            className="flex-1 py-2 rounded-xl border border-red-500/30 bg-red-500/20 text-xs text-red-300 font-semibold hover:bg-red-500/30 transition-colors flex items-center justify-center gap-1.5"
+          >
+            <Skull className="h-3.5 w-3.5" />
+            Confirm Kill
+          </motion.button>
+        </div>
+      </motion.div>
+    </motion.div>
+  );
+}
 
 // ---------------------------------------------------------------------------
 // Main Interactive Dashboard
@@ -941,28 +1217,32 @@ function InteractiveProcessTriageDashboard() {
   const [triageRunning, setTriageRunning] = useState(false);
   const [scoredCount, setScoredCount] = useState(0);
   const [triageDone, setTriageDone] = useState(false);
-  const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const ref = useRef<HTMLDivElement>(null);
+  const inView = useInView(ref, { amount: 0.15 });
 
   const scenario = SCENARIOS[step];
   const totalSteps = SCENARIOS.length;
 
-  const clearTimers = useCallback(() => {
-    timersRef.current.forEach(clearTimeout);
-    timersRef.current = [];
+  // Cleanup timers on unmount
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+    };
   }, []);
 
-  // Cleanup timers on unmount
-  useEffect(() => clearTimers, [clearTimers]);
-
   const resetScenarioState = useCallback(() => {
-    clearTimers();
+    if (timerRef.current) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
     setSelectedPid(null);
     setKilledPids(new Set());
     setKillDialogPid(null);
     setTriageRunning(false);
     setScoredCount(0);
     setTriageDone(false);
-  }, [clearTimers]);
+  }, []);
 
   const goToStep = useCallback(
     (newStep: number) => {
@@ -974,23 +1254,33 @@ function InteractiveProcessTriageDashboard() {
 
   const runTriage = useCallback(() => {
     if (triageRunning || triageDone) return;
-    resetScenarioState();
     setTriageRunning(true);
+    setScoredCount(0);
+    setTriageDone(false);
+    setSelectedPid(null);
+    setKilledPids(new Set());
+    setKillDialogPid(null);
 
     const procs = SCENARIOS[step].processes;
     procs.forEach((_, i) => {
-      timersRef.current.push(setTimeout(() => setScoredCount(i + 1), (i + 1) * 400));
-    });
-    timersRef.current.push(
-      setTimeout(
+      const t = setTimeout(
         () => {
-          setTriageRunning(false);
-          setTriageDone(true);
+          setScoredCount(i + 1);
+          if (i === procs.length - 1) {
+            timerRef.current = setTimeout(() => {
+              setTriageRunning(false);
+              setTriageDone(true);
+            }, 350);
+          }
         },
-        procs.length * 400 + 350,
-      ),
-    );
-  }, [step, triageRunning, triageDone, resetScenarioState]);
+        (i + 1) * 400,
+      );
+      // Store the last process timer for cleanup
+      if (i === procs.length - 1) {
+        timerRef.current = t;
+      }
+    });
+  }, [step, triageRunning, triageDone]);
 
   const handleKillConfirm = useCallback(() => {
     if (killDialogPid === null) return;
@@ -1004,362 +1294,542 @@ function InteractiveProcessTriageDashboard() {
   }, [killDialogPid]);
 
   const sortedProcesses = [...scenario.processes].sort((a, b) => b.dangerScore - a.dangerScore);
-  const countOf = (verdict: SimProcess["verdict"]) =>
-    scenario.processes.filter((p) => p.verdict === verdict).length;
+  const killablePids = scenario.processes.filter((p) => p.verdict === "kill").map((p) => p.pid);
+  const suspiciousPids = scenario.processes
+    .filter((p) => p.verdict === "suspicious")
+    .map((p) => p.pid);
+  const safePids = scenario.processes.filter((p) => p.verdict === "safe").map((p) => p.pid);
+  const killDialogProc = scenario.processes.find((p) => p.pid === killDialogPid);
   const res = scenario.resources;
 
   return (
-    <div className="overflow-hidden rounded-lg border border-border bg-card">
-      <div className="border-b border-border px-4 py-3 sm:px-5">
-        <h3 className="font-mono text-sm font-bold text-foreground">Process Triage Dashboard</h3>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Navigate scenarios to see how PT diagnoses different system states
-        </p>
-      </div>
+    <div
+      ref={ref}
+      className="relative rounded-3xl border border-white/[0.08] bg-gradient-to-br from-white/[0.02] to-transparent backdrop-blur-xl overflow-hidden"
+    >
+      {/* Background glows */}
+      <div className="absolute top-0 left-1/4 w-64 h-64 bg-red-500/[0.03] rounded-full blur-3xl pointer-events-none" />
+      <div className="absolute bottom-0 right-1/4 w-48 h-48 bg-emerald-500/[0.03] rounded-full blur-3xl pointer-events-none" />
+      <div className="absolute top-1/2 right-0 w-56 h-56 bg-blue-500/[0.02] rounded-full blur-3xl pointer-events-none" />
 
-      {/* Scenarios */}
-      <div className="flex overflow-x-auto border-b border-border px-1 sm:px-2">
-        {SCENARIOS.map((s, i) => (
-          <button
-            key={s.id}
-            type="button"
-            onClick={() => goToStep(i)}
-            aria-label={`Scenario ${i + 1}: ${s.label}`}
-            aria-pressed={i === step}
-            className={cn(
-              "min-h-11 shrink-0 border-b-2 px-3 text-sm transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-              i === step
-                ? "border-primary font-semibold text-foreground"
-                : "border-transparent text-muted-foreground hover:text-foreground",
-            )}
-          >
-            {s.label}
-          </button>
-        ))}
-      </div>
-
-      <div className="flex items-start justify-between gap-4 border-b border-border py-2 pl-4 pr-2 sm:pl-5">
-        <div className="py-2 text-sm leading-relaxed">
-          <p className="font-semibold text-foreground">
-            {scenario.label}{" "}
-            <span className="ml-1 text-xs font-normal text-muted-foreground">
-              Step {step + 1}/{totalSteps}
-            </span>
+      <div className="relative p-5 sm:p-8 space-y-5">
+        {/* Header */}
+        <div className="text-center">
+          <p className="text-sm font-semibold text-white/80">Process Triage Dashboard</p>
+          <p className="text-xs text-muted-foreground mt-1">
+            Navigate scenarios to see how PT diagnoses different system states
           </p>
-          <p className="text-muted-foreground">{scenario.description}</p>
         </div>
-        <div className="flex shrink-0">
-          <button
+
+        {/* Stepper */}
+        <div className="flex items-center justify-center gap-2">
+          <motion.button
             type="button"
             onClick={() => goToStep(Math.max(0, step - 1))}
             aria-label="Previous scenario"
             disabled={step === 0}
-            className={STEP_BUTTON}
+            whileHover={{ scale: 1.08 }}
+            whileTap={{ scale: 0.92 }}
+            transition={SPRING}
+            className="p-1.5 rounded-lg border border-white/[0.08] bg-white/[0.02] text-muted-foreground hover:text-white/70 hover:bg-white/[0.06] disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
           >
-            <ChevronLeft className="size-4" aria-hidden="true" />
-          </button>
-          <button
+            <ChevronLeft className="h-4 w-4" />
+          </motion.button>
+
+          <div className="flex gap-1.5">
+            {SCENARIOS.map((s, i) => (
+              <motion.button
+                key={s.id}
+                type="button"
+                onClick={() => goToStep(i)}
+                aria-label={`Scenario ${i + 1}: ${s.label}`}
+                aria-pressed={i === step}
+                whileHover={{ scale: 1.15 }}
+                whileTap={{ scale: 0.9 }}
+                transition={SPRING}
+                className={`relative flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition ${
+                  i === step
+                    ? "bg-primary/20 border border-primary/30 text-primary"
+                    : "bg-white/[0.02] border border-white/[0.06] text-muted-foreground hover:text-foreground hover:border-white/[0.12]"
+                }`}
+              >
+                {s.icon}
+                <span className="hidden sm:inline">{s.label}</span>
+                <span className="sm:hidden">{i + 1}</span>
+              </motion.button>
+            ))}
+          </div>
+
+          <motion.button
             type="button"
             onClick={() => goToStep(Math.min(totalSteps - 1, step + 1))}
             aria-label="Next scenario"
             disabled={step === totalSteps - 1}
-            className={STEP_BUTTON}
+            whileHover={{ scale: 1.08 }}
+            whileTap={{ scale: 0.92 }}
+            transition={SPRING}
+            className="p-1.5 rounded-lg border border-white/[0.08] bg-white/[0.02] text-muted-foreground hover:text-white/70 hover:bg-white/[0.06] disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
           >
-            <ChevronRight className="size-4" aria-hidden="true" />
-          </button>
-        </div>
-      </div>
-
-      {/* System resources */}
-      <div className="px-4 py-4 sm:px-5">
-        <p className="text-sm font-semibold text-foreground">System Resources</p>
-        <dl className="mt-3 grid grid-cols-6 gap-x-5 gap-y-4 text-sm sm:grid-cols-5 sm:gap-x-6">
-          <ResourceMeter label="CPU" pct={res.cpuUsage} detail={`${res.cpuCores} cores`} />
-          <ResourceMeter
-            label="RAM"
-            pct={(res.ramUsed / res.ramTotal) * 100}
-            detail={`${formatMem(res.ramUsed)}/${formatMem(res.ramTotal)}`}
-          />
-          <ResourceMeter
-            label="Swap"
-            pct={(res.swapUsed / res.swapTotal) * 100}
-            detail={`${formatMem(res.swapUsed)}/${formatMem(res.swapTotal)}`}
-          />
-          <div className="col-span-3 sm:col-span-1">
-            <dt className="text-muted-foreground">Load Avg</dt>
-            <dd className="mt-0.5 font-mono text-xs leading-5 text-foreground">
-              {res.loadAvg.map((v) => v.toFixed(2)).join(" ")}
-            </dd>
-          </div>
-          <div className="col-span-3 sm:col-span-1">
-            <dt className="text-muted-foreground">Disk I/O</dt>
-            <dd className="mt-0.5 font-mono text-xs leading-5 text-foreground">
-              {formatIO(res.diskRead)} MB/s read
-              <br />
-              {formatIO(res.diskWrite)} MB/s write
-            </dd>
-          </div>
-        </dl>
-      </div>
-
-      {/* Triage */}
-      <div className="flex min-h-[4.75rem] flex-wrap items-center gap-x-5 gap-y-3 border-t border-border px-4 py-4 sm:px-5">
-        {triageDone ? (
-          <>
-            <Button variant="outline" disableMotion onClick={resetScenarioState}>
-              <RotateCcw aria-hidden="true" />
-              Re-run
-            </Button>
-            <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-              <span className="text-green">Safe: {countOf("safe")}</span>
-              <span className="text-amber">Suspicious: {countOf("suspicious")}</span>
-              <span className="text-destructive">Kill: {countOf("kill")}</span>
-              {killedPids.size > 0 && (
-                <span className="text-foreground">Killed: {killedPids.size}</span>
-              )}
-            </p>
-          </>
-        ) : triageRunning ? (
-          <p className="text-sm text-muted-foreground">
-            Scoring processes{" "}
-            <span className="font-mono text-foreground">
-              {scoredCount}/{scenario.processes.length}
-            </span>
-          </p>
-        ) : (
-          <Button disableMotion className="max-sm:w-full" onClick={runTriage}>
-            <Crosshair aria-hidden="true" />
-            Run Triage
-          </Button>
-        )}
-      </div>
-
-      {/* Process table */}
-      <div className="border-t border-border">
-        <div className={cn(PROCESS_ROW, "py-2 text-muted-foreground")}>
-          <span>PID</span>
-          <span>S</span>
-          <span className="max-sm:hidden">Process</span>
-          <span className="text-right">CPU%</span>
-          <span className="text-right">MEM</span>
-          <span className="text-right">I/O</span>
-          <span className="text-right">Danger</span>
+            <ChevronRight className="h-4 w-4" />
+          </motion.button>
         </div>
 
-        <ul className="divide-y divide-border border-t border-border">
-          {sortedProcesses.map((proc, i) => {
-            const isScored = triageDone || i < scoredCount;
-            const isKilled = killedPids.has(proc.pid);
-            const isSelected = selectedPid === proc.pid && isScored && !isKilled;
-            const danger = dangerTone(proc.dangerScore);
-            const io = proc.ioRead + proc.ioWrite;
-
-            return (
-              <li key={proc.pid}>
-                <button
-                  type="button"
-                  aria-expanded={isSelected}
-                  disabled={!isScored || isKilled}
-                  onClick={() => {
-                    setKillDialogPid(null);
-                    setSelectedPid(isSelected ? null : proc.pid);
-                  }}
-                  className={cn(
-                    PROCESS_ROW,
-                    "min-h-11 w-full py-2 text-left font-mono text-muted-foreground transition-colors enabled:hover:bg-muted focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-                    isSelected && "bg-muted",
-                  )}
-                >
-                  <span>{proc.pid}</span>
-                  <span className={cn("font-bold", STATE[proc.state].tone)}>
-                    {STATE[proc.state].letter}
-                  </span>
-                  <span className="flex min-w-0 items-center gap-2 max-sm:order-first max-sm:col-span-full max-sm:mb-0.5">
-                    <span className={cn("truncate", isKilled ? "line-through" : "text-foreground")}>
-                      {proc.name}
-                    </span>
-                    {isKilled && <span className="font-bold text-destructive">KILLED</span>}
-                  </span>
-                  <span className={cn("text-right", proc.cpu > 50 && "text-destructive")}>
-                    {proc.cpu.toFixed(1)}
-                  </span>
-                  <span className={cn("text-right", proc.memory > 2000 && "text-amber")}>
-                    {formatMem(proc.memory)}
-                  </span>
-                  <span className="text-right">{io > 0 ? formatIO(io) : "-"}</span>
-                  <span className="flex items-center justify-end gap-2">
-                    <span className="h-1.5 flex-1 bg-border max-sm:hidden">
-                      <span
-                        className={cn("block h-full transition-[width]", danger.bar)}
-                        style={{ width: isScored ? `${proc.dangerScore * 100}%` : "0%" }}
-                      />
-                    </span>
-                    <span className={cn("w-5 text-right", isScored && danger.text)}>
-                      {isScored ? (proc.dangerScore * 100).toFixed(0) : "--"}
-                    </span>
-                  </span>
-                </button>
-
-                {isSelected && (
-                  <ProcessDetail
-                    proc={proc}
-                    isConfirming={killDialogPid === proc.pid}
-                    onKill={() => setKillDialogPid(proc.pid)}
-                    onConfirm={handleKillConfirm}
-                    onCancel={() => setKillDialogPid(null)}
-                  />
-                )}
-              </li>
-            );
-          })}
-        </ul>
-        <p className="border-t border-border px-4 py-2.5 text-xs text-muted-foreground sm:px-5">
-          S is the process state: R running, S sleeping, D disk wait, Z zombie. I/O is in MB/s.
-        </p>
-      </div>
-
-      {/* Process tree and terminal */}
-      <div className="grid gap-x-8 gap-y-5 border-t border-border px-4 py-4 sm:px-5 md:grid-cols-2">
-        <div className="min-w-0">
-          <p className="text-sm font-semibold text-foreground">Process Tree</p>
-          <ul className="mt-2 space-y-1 font-mono text-xs">
-            {processTree(scenario.processes).map(({ proc, depth }) => (
-              <li
-                key={proc.pid}
-                className="flex gap-2"
-                style={{ paddingLeft: `${Math.max(depth - 1, 0) * 1.5}rem` }}
-              >
-                {depth > 0 && (
-                  <span aria-hidden="true" className="text-muted-foreground">
-                    {"\u2514\u2500"}
-                  </span>
-                )}
-                <span className={cn("font-bold", STATE[proc.state].tone)}>
-                  {STATE[proc.state].letter}
+        {/* Scenario Description */}
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={scenario.id}
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={SPRING}
+          >
+            <div className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-4">
+              <div className="flex items-center gap-2 mb-2">
+                <span className="text-primary">{scenario.icon}</span>
+                <span className="text-sm font-semibold text-white/80">{scenario.label}</span>
+                <span className="text-xs text-muted-foreground ml-auto">
+                  Step {step + 1}/{totalSteps}
                 </span>
-                <span className="text-muted-foreground">{proc.pid}</span>
-                <span className="min-w-0 truncate text-foreground">{proc.name}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
+              </div>
+              <p className="text-xs text-muted-foreground leading-relaxed">{scenario.description}</p>
+            </div>
+          </motion.div>
+        </AnimatePresence>
 
-        <div className="min-w-0">
-          <p className="text-sm font-semibold text-foreground">Terminal</p>
-          <div className="mt-2 rounded-md bg-background p-3 font-mono text-xs leading-relaxed [overflow-wrap:anywhere]">
-            {scenario.terminalLines.map((line, i) => {
-              const { text, tone } = terminalLine(line);
-              return (
-                <p key={i} className={tone}>
-                  {text}
-                </p>
-              );
-            })}
-          </div>
-        </div>
+        {/* Resource Gauges + Actions */}
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={`res-${scenario.id}`}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2 }}
+          >
+            <div className="grid grid-cols-1 lg:grid-cols-[1fr_auto] gap-4">
+              {/* Gauges */}
+              <div className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-4">
+                <div className="flex items-center gap-2 mb-3">
+                  <Gauge className="h-3.5 w-3.5 text-muted-foreground" />
+                  <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                    System Resources
+                  </span>
+                </div>
+                <div className="flex flex-wrap justify-around gap-4">
+                  <ResourceGauge
+                    label="CPU"
+                    value={res.cpuUsage}
+                    max={100}
+                    unit=""
+                    icon={<Cpu className="h-3.5 w-3.5" />}
+                  />
+                  <ResourceGauge
+                    label="RAM"
+                    value={res.ramUsed}
+                    max={res.ramTotal}
+                    unit=""
+                    icon={<Activity className="h-3.5 w-3.5" />}
+                  />
+                  <ResourceGauge
+                    label="Swap"
+                    value={res.swapUsed}
+                    max={res.swapTotal}
+                    unit=""
+                    icon={<HardDrive className="h-3.5 w-3.5" />}
+                  />
+                  <div className="flex flex-col items-center gap-1.5 justify-center">
+                    <div className="text-center space-y-1">
+                      <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                        Load Avg
+                      </div>
+                      <div className="font-mono text-xs text-white/70">
+                        {res.loadAvg.map((v) => v.toFixed(2)).join(" ")}
+                      </div>
+                      <div className="text-xs text-muted-foreground">{res.cpuCores} cores</div>
+                    </div>
+                    <div className="text-center space-y-1 mt-1">
+                      <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                        Disk I/O
+                      </div>
+                      <div className="flex gap-3 text-xs font-mono">
+                        <span className="text-emerald-400">
+                          {"\u2191"}
+                          {formatIO(res.diskRead)} MB/s
+                        </span>
+                        <span className="text-amber-400">
+                          {"\u2193"}
+                          {formatIO(res.diskWrite)} MB/s
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Actions + Triage button */}
+              <div className="flex flex-col gap-3 min-w-[140px]">
+                {!triageDone && !triageRunning && (
+                  <motion.button
+                    type="button"
+                    onClick={runTriage}
+                    whileHover={{ scale: 1.04 }}
+                    whileTap={{ scale: 0.96 }}
+                    transition={SPRING}
+                    className="flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-primary/20 text-primary border border-primary/30 text-sm font-medium hover:bg-primary/30 transition-colors"
+                  >
+                    <Crosshair className="h-4 w-4" />
+                    Run Triage
+                  </motion.button>
+                )}
+                {triageRunning && (
+                  <motion.div
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    transition={springs.smooth}
+                    className="flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-400 text-sm font-medium"
+                  >
+                    <motion.div
+                      animate={inView ? { rotate: 360 } : { rotate: 0 }}
+                      transition={
+                        inView
+                          ? { duration: 1.5, repeat: Infinity, ease: "linear" }
+                          : { duration: 0.2 }
+                      }
+                    >
+                      <Search className="h-4 w-4" />
+                    </motion.div>
+                    {scoredCount}/{scenario.processes.length}
+                  </motion.div>
+                )}
+                {triageDone && (
+                  <motion.button
+                    type="button"
+                    onClick={resetScenarioState}
+                    initial={{ opacity: 0, scale: 0.9 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    whileHover={{ scale: 1.04 }}
+                    whileTap={{ scale: 0.96 }}
+                    transition={SPRING}
+                    className="flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-white/[0.04] text-muted-foreground border border-white/[0.08] text-xs hover:bg-white/[0.08] hover:text-white/70 transition-colors"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    Re-run
+                  </motion.button>
+                )}
+
+                {/* Summary badges */}
+                {triageDone && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={SPRING}
+                    className="flex flex-col gap-1.5"
+                  >
+                    <div className="flex items-center gap-1.5 text-xs">
+                      <div className="h-2 w-2 rounded-full bg-emerald-500" />
+                      <span className="text-muted-foreground">Safe: {safePids.length}</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 text-xs">
+                      <div className="h-2 w-2 rounded-full bg-amber-500" />
+                      <span className="text-muted-foreground">Suspicious: {suspiciousPids.length}</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 text-xs">
+                      <div className="h-2 w-2 rounded-full bg-red-500" />
+                      <span className="text-muted-foreground">Kill: {killablePids.length}</span>
+                    </div>
+                    {killedPids.size > 0 && (
+                      <div className="flex items-center gap-1.5 text-xs">
+                        <Skull className="h-2.5 w-2.5 text-muted-foreground" />
+                        <span className="text-muted-foreground">Killed: {killedPids.size}</span>
+                      </div>
+                    )}
+                  </motion.div>
+                )}
+              </div>
+            </div>
+          </motion.div>
+        </AnimatePresence>
+
+        {/* Process Table */}
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={`procs-${scenario.id}`}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2 }}
+          >
+            <div className="rounded-xl border border-white/[0.08] bg-white/[0.02] overflow-hidden">
+              <DiagramScroller label="Process triage table" minWidth={560}>
+              {/* Table header */}
+              <div className="grid grid-cols-[44px_36px_1fr_52px_52px_44px_64px] gap-1.5 px-3 py-2 border-b border-white/[0.06] text-xs uppercase tracking-wider text-muted-foreground font-semibold bg-white/[0.01]">
+                <span>PID</span>
+                <span>S</span>
+                <span>Process</span>
+                <span className="text-right">CPU%</span>
+                <span className="text-right">MEM</span>
+                <span className="text-right">I/O</span>
+                <span className="text-right">Danger</span>
+              </div>
+
+              {/* Rows */}
+              <div className="divide-y divide-white/[0.04]">
+                {sortedProcesses.map((proc, i) => {
+                  const isScored = triageDone || i < scoredCount;
+                  const isKilled = killedPids.has(proc.pid);
+                  const isSelected = selectedPid === proc.pid;
+                  const highCpu = proc.cpu > 50;
+                  const highMem = proc.memory > 2000;
+
+                  return (
+                    <div key={proc.pid}>
+                      <motion.button
+                        type="button"
+                        layout
+                        onClick={() => {
+                          if (isScored && !isKilled) {
+                            setSelectedPid(isSelected ? null : proc.pid);
+                          }
+                        }}
+                        transition={SPRING}
+                        className={`w-full text-left px-3 py-2.5 transition-colors ${
+                          isKilled
+                            ? "opacity-30"
+                            : isSelected
+                              ? "bg-white/[0.04]"
+                              : "hover:bg-white/[0.03]"
+                        }`}
+                      >
+                        <div className="grid grid-cols-[44px_36px_1fr_52px_52px_44px_64px] gap-1.5 items-center">
+                          <span className="font-mono text-xs text-muted-foreground">{proc.pid}</span>
+                          <span
+                            className={`font-mono text-xs font-bold ${getStateColor(proc.state)}`}
+                          >
+                            {getStateLabel(proc.state)}
+                          </span>
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span
+                              className={`text-xs truncate ${isKilled ? "line-through text-muted-foreground" : "text-white/70"}`}
+                            >
+                              {proc.name}
+                            </span>
+                            {isKilled && (
+                              <motion.span
+                                initial={{ scale: 0 }}
+                                animate={{ scale: 1 }}
+                                transition={springs.snappy}
+                                className="shrink-0 rounded-full bg-red-500/20 border border-red-500/30 px-1.5 py-0.5 text-xs text-red-400 font-bold"
+                              >
+                                KILLED
+                              </motion.span>
+                            )}
+                          </div>
+                          {/* CPU with bar */}
+                          <div className="text-right">
+                            <span
+                              className={`font-mono text-xs ${highCpu ? "text-red-400" : "text-muted-foreground"}`}
+                            >
+                              {proc.cpu.toFixed(1)}
+                            </span>
+                            <UsageBar
+                              value={proc.cpu}
+                              max={100}
+                              color={highCpu ? "bg-red-500" : "bg-blue-500"}
+                              pulse={highCpu && !isKilled}
+                            />
+                          </div>
+                          {/* Memory */}
+                          <div className="text-right">
+                            <span
+                              className={`font-mono text-xs ${highMem ? "text-amber-400" : "text-muted-foreground"}`}
+                            >
+                              {formatMem(proc.memory)}
+                            </span>
+                            <UsageBar
+                              value={proc.memory}
+                              max={8192}
+                              color={highMem ? "bg-amber-500" : "bg-indigo-500"}
+                            />
+                          </div>
+                          {/* I/O */}
+                          <span className="text-right font-mono text-xs text-muted-foreground">
+                            {proc.ioRead + proc.ioWrite > 0
+                              ? `${formatIO(proc.ioRead + proc.ioWrite)}`
+                              : "-"}
+                          </span>
+                          {/* Danger score */}
+                          <div className="flex items-center gap-1">
+                            <div className="flex-1 h-1.5 rounded-full bg-white/[0.06] overflow-hidden">
+                              <motion.div
+                                className={`h-full rounded-full ${isScored ? getDangerColor(proc.dangerScore) : "bg-white/[0.08]"}`}
+                                initial={{ width: "0%" }}
+                                animate={{ width: isScored ? `${proc.dangerScore * 100}%` : "0%" }}
+                                transition={SPRING}
+                              />
+                            </div>
+                            <span
+                              className={`text-xs font-mono w-5 text-right ${isScored ? getDangerTextColor(proc.dangerScore) : "text-muted-foreground"}`}
+                            >
+                              {isScored ? (proc.dangerScore * 100).toFixed(0) : "--"}
+                            </span>
+                          </div>
+                        </div>
+                      </motion.button>
+
+                      {/* Expanded detail panel */}
+                      <AnimatePresence>
+                        {isSelected && isScored && !isKilled && (
+                          <motion.div
+                            key={`detail-${proc.pid}`}
+                            initial={{ opacity: 0, height: 0 }}
+                            animate={{ opacity: 1, height: "auto" }}
+                            exit={{ opacity: 0, height: 0 }}
+                            transition={SPRING}
+                            className="overflow-hidden"
+                          >
+                            <div
+                              className={`mx-3 mb-3 rounded-xl border p-4 ${
+                                proc.verdict === "kill"
+                                  ? "border-red-500/20 bg-red-500/[0.04]"
+                                  : proc.verdict === "suspicious"
+                                    ? "border-amber-500/20 bg-amber-500/[0.04]"
+                                    : "border-emerald-500/20 bg-emerald-500/[0.04]"
+                              }`}
+                            >
+                              <div className="flex items-center gap-2 mb-2">
+                                {proc.verdict === "kill" && (
+                                  <XCircle className="h-4 w-4 text-red-400" />
+                                )}
+                                {proc.verdict === "suspicious" && (
+                                  <AlertTriangle className="h-4 w-4 text-amber-400" />
+                                )}
+                                {proc.verdict === "safe" && (
+                                  <CheckCircle className="h-4 w-4 text-emerald-400" />
+                                )}
+                                <span
+                                  className={`text-xs font-semibold ${
+                                    proc.verdict === "kill"
+                                      ? "text-red-400"
+                                      : proc.verdict === "suspicious"
+                                        ? "text-amber-400"
+                                        : "text-emerald-400"
+                                  }`}
+                                >
+                                  {proc.verdict === "kill"
+                                    ? "Kill Recommended"
+                                    : proc.verdict === "suspicious"
+                                      ? "Suspicious"
+                                      : "Safe"}
+                                </span>
+                                <span className="text-xs text-muted-foreground ml-auto font-mono">
+                                  Score: {(proc.dangerScore * 100).toFixed(0)} | Uptime:{" "}
+                                  {proc.uptime} | PPID: {proc.ppid}
+                                </span>
+                              </div>
+                              <p className="text-xs text-muted-foreground leading-relaxed mb-3">
+                                {proc.reason}
+                              </p>
+
+                              {/* Resource detail */}
+                              <div className="grid grid-cols-4 gap-3 mb-3">
+                                <div className="text-center">
+                                  <div className="text-xs text-muted-foreground uppercase">CPU</div>
+                                  <div className="text-xs font-mono text-white/60">
+                                    {proc.cpu.toFixed(1)}%
+                                  </div>
+                                </div>
+                                <div className="text-center">
+                                  <div className="text-xs text-muted-foreground uppercase">Memory</div>
+                                  <div className="text-xs font-mono text-white/60">
+                                    {formatMem(proc.memory)}
+                                  </div>
+                                </div>
+                                <div className="text-center">
+                                  <div className="text-xs text-muted-foreground uppercase">
+                                    I/O Read
+                                  </div>
+                                  <div className="text-xs font-mono text-white/60">
+                                    {formatIO(proc.ioRead)} MB/s
+                                  </div>
+                                </div>
+                                <div className="text-center">
+                                  <div className="text-xs text-muted-foreground uppercase">
+                                    I/O Write
+                                  </div>
+                                  <div className="text-xs font-mono text-white/60">
+                                    {formatIO(proc.ioWrite)} MB/s
+                                  </div>
+                                </div>
+                              </div>
+
+                              {/* Kill button for dangerous processes */}
+                              {(proc.verdict === "kill" || proc.verdict === "suspicious") && (
+                                <motion.button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setKillDialogPid(proc.pid);
+                                  }}
+                                  whileHover={{ scale: 1.03 }}
+                                  whileTap={{ scale: 0.97 }}
+                                  transition={SPRING}
+                                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-500/15 text-red-400 border border-red-500/25 text-xs font-medium hover:bg-red-500/25 transition-colors"
+                                >
+                                  <Skull className="h-3.5 w-3.5" />
+                                  Kill Process
+                                </motion.button>
+                              )}
+                            </div>
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
+                    </div>
+                  );
+                })}
+              </div>
+              </DiagramScroller>
+            </div>
+          </motion.div>
+        </AnimatePresence>
+
+        {/* Bottom panels: Process Tree + Terminal */}
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={`bottom-${scenario.id}`}
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -10 }}
+            transition={{ ...SPRING, delay: 0.1 }}
+            className="grid grid-cols-1 md:grid-cols-2 gap-4"
+          >
+            {/* Process Tree */}
+            <div className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-4">
+              <div className="flex items-center gap-2 mb-3">
+                <TreePine className="h-3.5 w-3.5 text-muted-foreground" />
+                <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                  Process Tree
+                </span>
+              </div>
+              <ProcessTree processes={scenario.processes} />
+            </div>
+
+            {/* Terminal Output */}
+            <div>
+              <MiniTerminal lines={scenario.terminalLines} />
+            </div>
+          </motion.div>
+        </AnimatePresence>
       </div>
-    </div>
-  );
-}
 
-// ---------------------------------------------------------------------------
-// Selected process: evidence, then the kill confirmation in the same place
-// ---------------------------------------------------------------------------
-
-function ProcessDetail({
-  proc,
-  isConfirming,
-  onKill,
-  onConfirm,
-  onCancel,
-}: {
-  proc: SimProcess;
-  isConfirming: boolean;
-  onKill: () => void;
-  onConfirm: () => void;
-  onCancel: () => void;
-}) {
-  const verdict = VERDICT[proc.verdict];
-
-  return (
-    <div className="space-y-3 border-t border-border px-4 py-4 text-sm sm:px-5">
-      <p className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <span className={cn("font-semibold", verdict.tone)}>{verdict.label}</span>
-        <span className="font-mono text-xs text-muted-foreground">
-          Score: {(proc.dangerScore * 100).toFixed(0)} | Uptime: {proc.uptime} | PPID: {proc.ppid}
-        </span>
-      </p>
-      <p className="leading-relaxed text-foreground">{proc.reason}</p>
-      <DetailList
-        items={[
-          ["CPU", `${proc.cpu.toFixed(1)}%`],
-          ["Memory", formatMem(proc.memory)],
-          ["I/O Read", `${formatIO(proc.ioRead)} MB/s`],
-          ["I/O Write", `${formatIO(proc.ioWrite)} MB/s`],
-        ]}
-      />
-
-      {proc.verdict !== "safe" && !isConfirming && (
-        <Button
-          variant="outline"
-          disableMotion
-          className="border-destructive text-destructive"
-          onClick={onKill}
-        >
-          <Skull aria-hidden="true" />
-          Kill Process
-        </Button>
-      )}
-
-      {isConfirming && (
-        <div className="space-y-3 border-t border-border pt-3">
-          <p>
-            <span className="font-semibold text-destructive">Kill Process?</span>{" "}
-            <span className="text-muted-foreground">This action cannot be undone</span>
-          </p>
-          <DetailList
-            items={[
-              ["PID", String(proc.pid)],
-              ["Process", proc.name],
-              ["Signal", "SIGTERM (15)"],
-              ["Fallback", "SIGKILL (9) after 5s"],
-            ]}
+      {/* Kill confirmation dialog overlay */}
+      <AnimatePresence>
+        {killDialogPid !== null && killDialogProc && (
+          <KillDialog
+            proc={killDialogProc}
+            onConfirm={handleKillConfirm}
+            onCancel={() => setKillDialogPid(null)}
           />
-          {proc.state === "zombie" && (
-            <p className="leading-relaxed text-amber">
-              Zombie processes cannot be killed directly. PT will signal the parent process (PID{" "}
-              {proc.ppid}) instead.
-            </p>
-          )}
-          <div className="flex gap-2">
-            <Button variant="outline" disableMotion className="max-sm:flex-1" onClick={onCancel}>
-              Cancel
-            </Button>
-            <Button
-              variant="outline"
-              disableMotion
-              className="border-destructive text-destructive max-sm:flex-1"
-              onClick={onConfirm}
-            >
-              <Skull aria-hidden="true" />
-              Confirm Kill
-            </Button>
-          </div>
-        </div>
-      )}
+        )}
+      </AnimatePresence>
     </div>
-  );
-}
-
-function DetailList({ items }: { items: [string, string][] }) {
-  return (
-    <dl className="grid grid-cols-2 gap-x-6 gap-y-2 text-xs sm:grid-cols-4">
-      {items.map(([label, value]) => (
-        <div key={label}>
-          <dt className="text-muted-foreground">{label}</dt>
-          <dd className="font-mono text-foreground">{value}</dd>
-        </div>
-      ))}
-    </dl>
   );
 }

@@ -1,19 +1,30 @@
 "use client";
 
 import {
+  Activity,
   AlertTriangle,
-  ArrowRight,
+  ArrowDownRight,
+  ArrowLeftRight,
+  ArrowUpRight,
   BarChart3,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Clock,
   DollarSign,
-  Info,
+  Flame,
+  Gauge,
   PieChart,
+  Play,
+  RefreshCw,
+  Shield,
+  Sparkles,
+  Terminal,
+  TrendingUp,
+  Zap,
 } from "lucide-react";
-import { useCallback, useMemo, useState } from "react";
-import { cn } from "@/lib/utils";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { AnimatePresence, motion, useInView } from "@/components/motion";
 import {
   CodeBlock,
   CommandList,
@@ -22,21 +33,14 @@ import {
   FeatureGrid,
   GoalBanner,
   Highlight,
-  InlineCode,
   Paragraph,
   Section,
   TipBox,
 } from "./lesson-components";
 
-const PAIRINGS = [
-  { name: "CAUT + RANO", detail: "RANO shows raw traffic; CAUT shows quota and cost" },
-  {
-    name: "CAUT + CAAM",
-    detail: "Check remaining quota per provider before CAAM switches accounts",
-  },
-  { name: "CAUT + NTM", detail: "Check provider quota before spawning a swarm" },
-  { name: "CAUT + TRU", detail: "Measure TRU compression savings in real tokens" },
-];
+function InteractiveCostDashboard() {
+  return <InteractiveCostDashboardImpl />;
+}
 
 export function CautLesson() {
   return (
@@ -46,7 +50,7 @@ export function CautLesson() {
       </GoalBanner>
 
       {/* Section 1: What Is CAUT */}
-      <Section title="What Is CAUT?">
+      <Section title="What Is CAUT?" icon={<BarChart3 className="h-5 w-5" />} delay={0.1}>
         <Paragraph>
           <Highlight>CAUT (Coding Agent Usage Tracker)</Highlight> checks remaining quota,
           rate-limit windows, and credits across 16 coding-agent providers (Codex, Claude, Gemini,
@@ -54,40 +58,48 @@ export function CautLesson() {
         </Paragraph>
         <Paragraph>
           When running multiple agents simultaneously, quota and costs can run out quickly. CAUT
-          shows which providers are close to their limits and which sessions cost the most, helping
-          you optimize your workflow.
+          shows which providers are close to their limits and which sessions cost the most,
+          helping you optimize your workflow.
         </Paragraph>
 
-        <FeatureGrid>
-          <FeatureCard
-            icon={<DollarSign className="h-5 w-5" />}
-            title="Cost Tracking"
-            description="Per-provider spend analysis"
-          />
-          <FeatureCard
-            icon={<PieChart className="h-5 w-5" />}
-            title="Usage Breakdown"
-            description="Input vs output tokens"
-          />
-          <FeatureCard
-            icon={<Clock className="h-5 w-5" />}
-            title="Time Series"
-            description="Historical usage trends"
-          />
-          <FeatureCard
-            icon={<BarChart3 className="h-5 w-5" />}
-            title="Multi-Agent"
-            description="Track across all sessions"
-          />
-        </FeatureGrid>
+        <div className="mt-8">
+          <FeatureGrid>
+            <FeatureCard
+              icon={<DollarSign className="h-5 w-5" />}
+              title="Cost Tracking"
+              description="Per-provider spend analysis"
+              gradient="from-blue-500/20 to-indigo-500/20"
+            />
+            <FeatureCard
+              icon={<PieChart className="h-5 w-5" />}
+              title="Usage Breakdown"
+              description="Input vs output tokens"
+              gradient="from-violet-500/20 to-purple-500/20"
+            />
+            <FeatureCard
+              icon={<Clock className="h-5 w-5" />}
+              title="Time Series"
+              description="Historical usage trends"
+              gradient="from-emerald-500/20 to-teal-500/20"
+            />
+            <FeatureCard
+              icon={<BarChart3 className="h-5 w-5" />}
+              title="Multi-Agent"
+              description="Track across all sessions"
+              gradient="from-amber-500/20 to-orange-500/20"
+            />
+          </FeatureGrid>
+        </div>
 
-        <InteractiveCostDashboard />
+        <div className="mt-8">
+          <InteractiveCostDashboard />
+        </div>
       </Section>
 
       <Divider />
 
       {/* Section 2: Quick Start */}
-      <Section title="Quick Start">
+      <Section title="Quick Start" icon={<Play className="h-5 w-5" />} delay={0.15}>
         <Paragraph>Get a quick overview of your usage.</Paragraph>
 
         <CodeBlock
@@ -106,15 +118,14 @@ caut session --list`}
         />
 
         <TipBox variant="tip">
-          Run <InlineCode>caut usage</InlineCode> at the end of each day to understand your usage
-          patterns.
+          Run <code>caut usage</code> at the end of each day to understand your usage patterns.
         </TipBox>
       </Section>
 
       <Divider />
 
       {/* Section 3: Commands */}
-      <Section title="Essential Commands">
+      <Section title="Essential Commands" icon={<Terminal className="h-5 w-5" />} delay={0.2}>
         <CommandList
           commands={[
             {
@@ -139,7 +150,7 @@ caut session --list`}
       <Divider />
 
       {/* Section 4: Cost Optimization */}
-      <Section title="Cost Optimization">
+      <Section title="Cost Optimization" icon={<DollarSign className="h-5 w-5" />} delay={0.25}>
         <Paragraph>Use CAUT data to optimize your agent spending.</Paragraph>
 
         <CodeBlock
@@ -161,20 +172,31 @@ caut doctor`}
       <Divider />
 
       {/* Section 5: Integration */}
-      <Section title="Flywheel Integration">
-        <dl className="divide-y divide-border border-y border-border">
-          {PAIRINGS.map((pairing) => (
-            <div
-              key={pairing.name}
-              className="grid gap-x-6 gap-y-1 py-3.5 sm:grid-cols-[9rem_minmax(0,1fr)]"
-            >
-              <dt className="font-semibold text-foreground">{pairing.name}</dt>
-              <dd className="text-[0.9375rem] leading-relaxed text-muted-foreground">
-                {pairing.detail}
-              </dd>
-            </div>
-          ))}
-        </dl>
+      <Section title="Flywheel Integration" icon={<Shield className="h-5 w-5" />} delay={0.3}>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/30">
+            <span className="text-emerald-400 font-semibold">CAUT + RANO</span>
+            <p className="text-white/80 text-sm mt-1">
+              RANO shows raw traffic; CAUT shows quota and cost
+            </p>
+          </div>
+          <div className="p-3 rounded-lg bg-blue-500/10 border border-blue-500/30">
+            <span className="text-blue-400 font-semibold">CAUT + CAAM</span>
+            <p className="text-white/80 text-sm mt-1">
+              Check remaining quota per provider before CAAM switches accounts
+            </p>
+          </div>
+          <div className="p-3 rounded-lg bg-violet-500/10 border border-violet-500/30">
+            <span className="text-violet-400 font-semibold">CAUT + NTM</span>
+            <p className="text-white/80 text-sm mt-1">Check provider quota before spawning a swarm</p>
+          </div>
+          <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/30">
+            <span className="text-amber-400 font-semibold">CAUT + TRU</span>
+            <p className="text-white/80 text-sm mt-1">
+              Measure TRU compression savings in real tokens
+            </p>
+          </div>
+        </div>
       </Section>
     </div>
   );
@@ -184,11 +206,22 @@ caut doctor`}
 // INTERACTIVE COST OPERATIONS CENTER
 // =============================================================================
 
-type ProviderId = "anthropic" | "openai" | "google";
+const SPRING = { type: "spring" as const, stiffness: 200, damping: 25 };
+const SPRING_SNAPPY = { type: "spring" as const, stiffness: 400, damping: 35 };
 
-interface ProviderUsage {
-  cost: number;
+interface ProviderState {
+  id: string;
+  name: string;
+  color: string;
+  bgColor: string;
+  borderColor: string;
+  gradientFrom: string;
+  gradientTo: string;
+  dotColor: string;
+  costPerMToken: number;
+  currentCost: number;
   tokensK: number;
+  sparkline: number[];
   rateLimited: boolean;
   accountName: string;
 }
@@ -196,11 +229,16 @@ interface ProviderUsage {
 interface ScenarioStep {
   id: string;
   label: string;
+  icon: React.ReactNode;
   description: string;
   budgetUsed: number; // 0-100
   totalCost: number;
   savings: number;
-  providers: Record<ProviderId, ProviderUsage>;
+  providers: {
+    anthropic: { cost: number; tokensK: number; rateLimited: boolean; accountName: string };
+    openai: { cost: number; tokensK: number; rateLimited: boolean; accountName: string };
+    google: { cost: number; tokensK: number; rateLimited: boolean; accountName: string };
+  };
   alerts: AlertItem[];
   logLines: string[];
 }
@@ -214,6 +252,7 @@ const SCENARIO_STEPS: ScenarioStep[] = [
   {
     id: "normal",
     label: "Normal Spend",
+    icon: <Activity className="h-3.5 w-3.5" />,
     description: "All providers running within budget. Steady token flow across 3 agents.",
     budgetUsed: 28,
     totalCost: 14.2,
@@ -233,6 +272,7 @@ const SCENARIO_STEPS: ScenarioStep[] = [
   {
     id: "budget-alert",
     label: "Budget Alert",
+    icon: <AlertTriangle className="h-3.5 w-3.5" />,
     description: "Anthropic spend approaching daily budget threshold. CAUT fires a warning.",
     budgetUsed: 62,
     totalCost: 31.4,
@@ -255,6 +295,7 @@ const SCENARIO_STEPS: ScenarioStep[] = [
   {
     id: "cost-spike",
     label: "Cost Spike",
+    icon: <Flame className="h-3.5 w-3.5" />,
     description: "Agent swarm spawned 5 new sessions. Token burn rate triples in minutes.",
     budgetUsed: 84,
     totalCost: 42.1,
@@ -279,6 +320,7 @@ const SCENARIO_STEPS: ScenarioStep[] = [
   {
     id: "account-switch",
     label: "Account Switch",
+    icon: <ArrowLeftRight className="h-3.5 w-3.5" />,
     description: "CAAM rotates Anthropic to a backup account. Cost tracking seamlessly follows.",
     budgetUsed: 84,
     totalCost: 42.1,
@@ -302,6 +344,7 @@ const SCENARIO_STEPS: ScenarioStep[] = [
   {
     id: "rate-limit",
     label: "Rate Limit Hit",
+    icon: <Shield className="h-3.5 w-3.5" />,
     description:
       "OpenAI account hits its limit. CAAM swaps to backup while CAUT shows when the window resets.",
     budgetUsed: 88,
@@ -327,6 +370,7 @@ const SCENARIO_STEPS: ScenarioStep[] = [
   {
     id: "optimization",
     label: "Optimization",
+    icon: <Sparkles className="h-3.5 w-3.5" />,
     description:
       "Acting on CAUT's numbers, you shift heavy tasks to cheaper providers and reuse cached context.",
     budgetUsed: 64,
@@ -351,39 +395,6 @@ const SCENARIO_STEPS: ScenarioStep[] = [
     ],
   },
 ];
-
-const PROVIDERS: {
-  id: ProviderId;
-  name: string;
-  volatility: number;
-  bar: string;
-  line: string;
-}[] = [
-  {
-    id: "anthropic",
-    name: "Anthropic (Claude)",
-    volatility: 8,
-    bar: "bg-amber",
-    line: "stroke-amber",
-  },
-  { id: "openai", name: "OpenAI (GPT)", volatility: 6, bar: "bg-green", line: "stroke-green" },
-  {
-    id: "google",
-    name: "Google (Gemini)",
-    volatility: 5,
-    bar: "bg-primary",
-    line: "stroke-primary",
-  },
-];
-
-const CONTROL_BUTTON =
-  "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md border border-border px-3 text-sm font-medium text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring sm:px-4";
-
-const PANEL_TITLE = "text-sm font-semibold text-foreground";
-
-function formatTokens(tokensK: number): string {
-  return tokensK >= 1000 ? `${(tokensK / 1000).toFixed(1)}M` : `${tokensK}K`;
-}
 
 function hashSeed(seedKey: string): number {
   let hash = 2166136261;
@@ -416,9 +427,19 @@ function generateSparkline(
   return result;
 }
 
-function SparklineChart({ data, className }: { data: number[]; className: string }) {
-  const width = 80;
-  const height = 20;
+// SVG sparkline mini-chart
+function SparklineChart({
+  data,
+  color,
+  width = 120,
+  height = 32,
+}: {
+  data: number[];
+  color: string;
+  width?: number;
+  height?: number;
+}) {
+  const gradientId = useId();
   if (data.length < 2) return null;
   const max = Math.max(...data);
   const min = Math.min(...data);
@@ -432,12 +453,21 @@ function SparklineChart({ data, className }: { data: number[]; className: string
     })
     .join(" ");
 
+  const areaPoints = `0,${height} ${points} ${width},${height}`;
+
   return (
-    <svg width={width} height={height} className="overflow-visible" aria-hidden="true">
+    <svg width={width} height={height} className="overflow-visible">
+      <defs>
+        <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor={color} stopOpacity={0.3} />
+          <stop offset="100%" stopColor={color} stopOpacity={0.0} />
+        </linearGradient>
+      </defs>
+      <polygon points={areaPoints} fill={`url(#${gradientId})`} />
       <polyline
         points={points}
         fill="none"
-        className={className}
+        stroke={color}
         strokeWidth={1.5}
         strokeLinecap="round"
         strokeLinejoin="round"
@@ -446,287 +476,814 @@ function SparklineChart({ data, className }: { data: number[]; className: string
   );
 }
 
-const ALERT_STYLES = {
-  info: { text: "text-muted-foreground", Icon: Info },
-  warn: { text: "text-amber", Icon: AlertTriangle },
-  error: { text: "text-destructive", Icon: AlertTriangle },
-  success: { text: "text-green", Icon: CheckCircle2 },
-};
-
-function InteractiveCostDashboard() {
-  const [stepIndex, setStepIndex] = useState(0);
-
-  const step = SCENARIO_STEPS[stepIndex];
-  const previousStep = SCENARIO_STEPS[Math.max(0, stepIndex - 1)];
-
-  const providers = useMemo(
-    () =>
-      PROVIDERS.map((provider) => {
-        const usage = step.providers[provider.id];
-        return {
-          ...provider,
-          ...usage,
-          sparkline: generateSparkline(
-            usage.tokensK / 20,
-            provider.volatility,
-            12,
-            `${step.id}:${provider.id}`,
-          ),
-        };
-      }),
-    [step],
-  );
-
-  const totalTokensK = providers.reduce((sum, provider) => sum + provider.tokensK, 0);
-  const budgetTone =
-    step.budgetUsed < 50
-      ? { text: "text-green", bar: "bg-green" }
-      : step.budgetUsed < 75
-        ? { text: "text-amber", bar: "bg-amber" }
-        : { text: "text-destructive", bar: "bg-destructive" };
-
-  const goTo = useCallback((next: number) => {
-    setStepIndex(Math.max(0, Math.min(SCENARIO_STEPS.length - 1, next)));
-  }, []);
+// Animated bar chart for provider costs
+function ProviderBar({
+  provider,
+  maxCost,
+  isHighlighted,
+}: {
+  provider: ProviderState;
+  maxCost: number;
+  isHighlighted: boolean;
+}) {
+  const barWidth = maxCost > 0 ? (provider.currentCost / maxCost) * 100 : 0;
 
   return (
-    <div className="overflow-hidden rounded-lg border border-border bg-card">
-      {/* Header */}
-      <div className="border-b border-border px-4 py-3 sm:px-5">
-        <h3 className="font-mono text-sm font-bold text-foreground">Cost Operations Center</h3>
-        <p className="mt-0.5 text-sm text-muted-foreground">
-          Step through scenarios to see how CAUT tracks costs, detects spikes, and applies
-          optimizations in real time.
-        </p>
-      </div>
-
-      {/* Scenarios */}
-      <div className="grid grid-cols-2 border-b border-border px-2 py-1 sm:grid-cols-3 sm:px-3">
-        {SCENARIO_STEPS.map((s, idx) => (
-          <button
-            key={s.id}
-            type="button"
-            onClick={() => goTo(idx)}
-            aria-current={stepIndex === idx ? "step" : undefined}
-            className={cn(
-              "min-h-11 rounded-sm px-2 text-left text-sm transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-              stepIndex === idx
-                ? "font-semibold text-primary"
-                : "text-muted-foreground hover:text-foreground",
-            )}
+    <motion.div
+      layout
+      transition={SPRING}
+      className={`rounded-xl border p-3 transition-colors ${
+        isHighlighted
+          ? `${provider.borderColor} ${provider.bgColor}`
+          : "border-white/[0.08] bg-white/[0.02] hover:border-white/[0.12]"
+      }`}
+    >
+      <div className="flex items-center justify-between mb-1.5">
+        <div className="flex items-center gap-2">
+          <div
+            className={`h-2.5 w-2.5 rounded-full bg-gradient-to-r ${provider.gradientFrom} ${provider.gradientTo}`}
+          />
+          <span
+            className={`text-sm font-semibold ${isHighlighted ? provider.color : "text-white/70"}`}
           >
-            {s.label}
-          </button>
-        ))}
-      </div>
-
-      {/* Current step + controls */}
-      <div className="flex flex-col gap-4 border-b border-border px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-        <div className="min-w-0 max-sm:min-h-[5.75rem] sm:min-h-[4.5rem]">
-          <p className="font-semibold leading-snug text-foreground">
-            {step.label}
-            <span className="ml-3 font-mono text-xs font-normal text-muted-foreground">
-              Step {stepIndex + 1}/{SCENARIO_STEPS.length}
-            </span>
-          </p>
-          <p className="mt-0.5 text-[0.9375rem] leading-relaxed text-muted-foreground">
-            {step.description}
-          </p>
-        </div>
-        <div className="grid shrink-0 grid-cols-2 gap-2">
-          <button
-            type="button"
-            onClick={() => goTo(stepIndex - 1)}
-            aria-label="Previous step"
-            disabled={stepIndex === 0}
-            className={CONTROL_BUTTON}
-          >
-            <ChevronLeft className="size-4" aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            onClick={() => goTo(stepIndex + 1)}
-            aria-label="Next step"
-            disabled={stepIndex === SCENARIO_STEPS.length - 1}
-            className={cn(
-              CONTROL_BUTTON,
-              "border-primary bg-primary text-primary-foreground hover:bg-primary/90",
-            )}
-          >
-            <ChevronRight className="size-4" aria-hidden="true" />
-          </button>
-        </div>
-      </div>
-
-      {/* Totals */}
-      <dl className="grid grid-cols-2 gap-x-6 gap-y-5 border-b border-border px-4 py-4 text-sm sm:px-5 md:grid-cols-4">
-        <div>
-          <dt className="text-muted-foreground">Total Spend</dt>
-          <dd className="font-mono text-2xl font-bold text-foreground">
-            ${step.totalCost.toFixed(2)}
-          </dd>
-          <dd className={step.totalCost > 30 ? "text-destructive" : "text-green"}>
-            {step.totalCost > 30 ? "Above daily average" : "Within normal range"}
-          </dd>
-        </div>
-        <div>
-          <dt className="text-muted-foreground">Total Tokens</dt>
-          <dd className="font-mono text-2xl font-bold text-foreground">
-            {formatTokens(totalTokensK)}
-          </dd>
-          <dd className="text-muted-foreground">
-            Across {providers.filter((p) => !p.rateLimited).length} active providers
-          </dd>
-        </div>
-        <div>
-          <dt className="text-muted-foreground">Daily Budget</dt>
-          <dd className={cn("font-mono text-2xl font-bold", budgetTone.text)}>
-            {step.budgetUsed}%
-          </dd>
-          <dd>
-            <span
-              className="my-1.5 block h-1.5 overflow-hidden rounded-full bg-muted"
-              aria-hidden="true"
+            {provider.name}
+          </span>
+          {provider.rateLimited && (
+            <motion.span
+              initial={{ opacity: 0, scale: 0.8 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={SPRING_SNAPPY}
+              className="text-xs font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-red-500/20 text-red-400 border border-red-500/30"
             >
-              <span
-                className={cn(
-                  "block h-full transition-[width] duration-500 motion-reduce:transition-none",
-                  budgetTone.bar,
-                )}
-                style={{ width: `${step.budgetUsed}%` }}
-              />
-            </span>
-            <span className="flex justify-between font-mono text-xs text-muted-foreground">
-              <span>$0</span>
-              <span>$50 limit</span>
-            </span>
-          </dd>
+              Rate Limited
+            </motion.span>
+          )}
         </div>
-        <div>
-          <dt className="text-muted-foreground">Savings Recovered</dt>
-          <dd
-            className={cn(
-              "font-mono text-2xl font-bold",
-              step.savings > 0 ? "text-green" : "text-muted-foreground",
-            )}
-          >
-            ${step.savings.toFixed(2)}
-          </dd>
-          <dd className="text-muted-foreground">
-            {step.savings > 0
-              ? "Prompt caching + provider shifting"
-              : "No optimizations applied yet"}
-          </dd>
+        <div className="flex items-center gap-3">
+          <span className="text-xs text-muted-foreground font-mono">{provider.accountName}</span>
+          <span className={`text-xs font-semibold font-mono ${provider.color}`}>
+            ${provider.currentCost.toFixed(2)}
+          </span>
         </div>
-      </dl>
+      </div>
 
-      {/* Providers: one bar for the split, one row each for the detail */}
-      <div className="border-b border-border px-4 pt-4 sm:px-5">
-        <h4 className={PANEL_TITLE}>Provider Breakdown</h4>
-        <div
-          className="mt-3 flex h-2 gap-px overflow-hidden rounded-full"
-          role="img"
-          aria-label={`Cost Distribution: ${providers
-            .map((p) => `${p.name} $${p.cost.toFixed(2)}`)
-            .join(", ")}`}
+      {/* Cost bar */}
+      <div className="h-2 rounded-full bg-white/[0.06] overflow-hidden mb-2">
+        <motion.div
+          initial={{ width: 0 }}
+          animate={{ width: `${barWidth}%` }}
+          transition={{ type: "spring", stiffness: 100, damping: 20 }}
+          className={`h-full rounded-full bg-gradient-to-r ${provider.gradientFrom} ${provider.gradientTo} ${
+            provider.rateLimited ? "opacity-50" : ""
+          }`}
+        />
+      </div>
+
+      {/* Token count + sparkline */}
+      <div className="flex items-center justify-between">
+        <span className="text-xs text-muted-foreground font-mono">
+          {provider.tokensK >= 1000
+            ? `${(provider.tokensK / 1000).toFixed(1)}M`
+            : `${provider.tokensK}K`}{" "}
+          tokens
+        </span>
+        <SparklineChart
+          data={provider.sparkline}
+          color={provider.dotColor}
+          width={80}
+          height={20}
+        />
+      </div>
+    </motion.div>
+  );
+}
+
+// Budget gauge / thermometer
+function BudgetGauge({ percent }: { percent: number }) {
+  const clampedPercent = Math.min(100, Math.max(0, percent));
+
+  const getGaugeColor = (pct: number): string => {
+    if (pct < 50) return "from-emerald-500 to-emerald-400";
+    if (pct < 75) return "from-amber-500 to-yellow-400";
+    return "from-red-500 to-orange-400";
+  };
+
+  const getGlowColor = (pct: number): string => {
+    if (pct < 50) return "bg-emerald-500/20";
+    if (pct < 75) return "bg-amber-500/20";
+    return "bg-red-500/20";
+  };
+
+  const getTextColor = (pct: number): string => {
+    if (pct < 50) return "text-emerald-400";
+    if (pct < 75) return "text-amber-400";
+    return "text-red-400";
+  };
+
+  const getLabelColor = (pct: number): string => {
+    if (pct < 50) return "text-emerald-400/80";
+    if (pct < 75) return "text-amber-400/80";
+    return "text-red-400/80";
+  };
+
+  const rootRef = useRef<HTMLDivElement>(null);
+  const inView = useInView(rootRef, { amount: 0.15 });
+
+  return (
+    <div ref={rootRef} className="rounded-xl border border-white/[0.08] bg-black/30 p-4">
+      <div className="flex items-center justify-between mb-3">
+        <div className="flex items-center gap-2">
+          <Gauge className="h-3.5 w-3.5 text-muted-foreground" />
+          <span className="text-xs uppercase tracking-wider text-muted-foreground font-medium">
+            Daily Budget
+          </span>
+        </div>
+        <motion.span
+          key={`budget-${clampedPercent}`}
+          initial={{ opacity: 0, scale: 0.8 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={SPRING_SNAPPY}
+          className={`text-lg font-bold font-mono ${getTextColor(clampedPercent)}`}
         >
-          {providers.map((provider) => (
-            <span
-              key={provider.id}
-              className={cn(
-                "transition-[flex-grow] duration-500 motion-reduce:transition-none",
-                provider.bar,
-              )}
-              style={{ flexGrow: provider.cost, flexBasis: 0 }}
+          {clampedPercent}%
+        </motion.span>
+      </div>
+
+      {/* Thermometer bar */}
+      <div className="relative h-4 rounded-full bg-white/[0.06] overflow-hidden">
+        <motion.div
+          initial={{ width: 0 }}
+          animate={{ width: `${clampedPercent}%` }}
+          transition={{ type: "spring", stiffness: 80, damping: 18 }}
+          className={`h-full rounded-full bg-gradient-to-r ${getGaugeColor(clampedPercent)} relative`}
+        >
+          {/* Animated glow at the end */}
+          <motion.div
+            animate={inView ? { opacity: [0.5, 1, 0.5] } : { opacity: 0.5 }}
+            transition={inView ? { duration: 1.5, repeat: Infinity } : { duration: 0.2 }}
+            className={`absolute right-0 top-0 h-full w-4 ${getGlowColor(clampedPercent)} blur-sm`}
+          />
+        </motion.div>
+
+        {/* Tick marks */}
+        <div className="absolute inset-0 flex items-center">
+          {[25, 50, 75].map((mark) => (
+            <div
+              key={mark}
+              className="absolute h-full w-px bg-white/[0.1]"
+              style={{ left: `${mark}%` }}
             />
           ))}
         </div>
-        <ul className="mt-1 divide-y divide-border/50">
-          {providers.map((provider) => {
-            const previousAccount = previousStep.providers[provider.id].accountName;
-            return (
-              <li
-                key={provider.id}
-                className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-0.5 py-3 sm:grid-cols-[minmax(0,1fr)_5rem_6.5rem_4rem]"
-              >
-                <div className="min-w-0">
-                  <p className="flex items-center gap-2 text-sm font-semibold text-foreground">
-                    <span
-                      className={cn("size-2 shrink-0 rounded-[2px]", provider.bar)}
-                      aria-hidden="true"
-                    />
-                    {provider.name}
-                    {provider.rateLimited && (
-                      <span className="font-normal text-destructive">Rate Limited</span>
-                    )}
-                  </p>
-                  <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 pl-4 font-mono text-xs text-muted-foreground">
-                    {previousAccount !== provider.accountName && (
-                      <>
-                        <span className="line-through">{previousAccount}</span>
-                        <ArrowRight className="size-3" aria-label="switched to" />
-                      </>
-                    )}
-                    <span
-                      className={cn(
-                        previousAccount !== provider.accountName && "font-bold text-primary",
-                      )}
-                    >
-                      {provider.accountName}
-                    </span>
-                  </p>
-                </div>
-                <span className="max-sm:hidden">
-                  <SparklineChart data={provider.sparkline} className={provider.line} />
-                </span>
-                <p className="text-right font-mono max-sm:col-start-2 max-sm:row-start-1 sm:contents">
-                  <span className="block text-xs text-muted-foreground max-sm:hidden sm:text-right">
-                    {formatTokens(provider.tokensK)} tokens
-                  </span>
-                  <span className="block text-sm font-bold text-foreground sm:text-right">
-                    ${provider.cost.toFixed(2)}
-                  </span>
-                  <span className="block text-xs text-muted-foreground sm:hidden">
-                    {formatTokens(provider.tokensK)} tokens
-                  </span>
-                </p>
-              </li>
-            );
-          })}
-        </ul>
       </div>
 
-      {/* Alerts */}
-      <div className="min-h-[7.75rem] border-b border-border px-4 py-4 sm:px-5">
-        <h4 className={PANEL_TITLE}>
-          Alerts{" "}
-          <span className="font-mono text-xs font-normal text-muted-foreground">
-            {step.alerts.length}
+      {/* Labels */}
+      <div className="flex justify-between mt-1.5">
+        <span className="text-xs text-muted-foreground font-mono">$0</span>
+        <span className={`text-xs font-mono ${getLabelColor(clampedPercent)}`}>$50 limit</span>
+      </div>
+    </div>
+  );
+}
+
+// Savings counter with tick-up animation
+function SavingsCounter({ target }: { target: number }) {
+  const [displayed, setDisplayed] = useState(0);
+  const rafRef = useRef<number | null>(null);
+  const startTimeRef = useRef<number | null>(null);
+  const startValueRef = useRef(0);
+
+  useEffect(() => {
+    startValueRef.current = displayed;
+    startTimeRef.current = null;
+
+    const animate = (timestamp: number) => {
+      if (startTimeRef.current === null) {
+        startTimeRef.current = timestamp;
+      }
+      const elapsed = timestamp - startTimeRef.current;
+      const duration = 800;
+      const progress = Math.min(elapsed / duration, 1);
+      const eased = 1 - (1 - progress) ** 3;
+      const current = startValueRef.current + (target - startValueRef.current) * eased;
+
+      setDisplayed(current);
+
+      if (progress < 1) {
+        rafRef.current = requestAnimationFrame(animate);
+      }
+    };
+
+    rafRef.current = requestAnimationFrame(animate);
+    return () => {
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current);
+      }
+    };
+    // We intentionally only re-run when target changes
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [target]);
+
+  return (
+    <div className="rounded-xl border border-white/[0.08] bg-black/30 p-4">
+      <div className="flex items-center gap-2 mb-2">
+        <TrendingUp className="h-3.5 w-3.5 text-emerald-400/60" />
+        <span className="text-xs uppercase tracking-wider text-muted-foreground font-medium">
+          Savings Recovered
+        </span>
+      </div>
+      <div className="flex items-baseline gap-1">
+        <motion.span
+          key={`savings-${target}`}
+          initial={{ scale: 1.2, color: "rgb(52, 211, 153)" }}
+          animate={{ scale: 1, color: target > 0 ? "rgb(52, 211, 153)" : "rgba(255,255,255,0.5)" }}
+          transition={SPRING}
+          className="text-2xl font-bold font-mono"
+        >
+          ${displayed.toFixed(2)}
+        </motion.span>
+        {target > 0 && (
+          <motion.span
+            initial={{ opacity: 0, x: -4 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={SPRING}
+            className="text-xs text-emerald-400/80 font-medium"
+          >
+            saved
+          </motion.span>
+        )}
+      </div>
+      {target > 0 ? (
+        <div className="flex items-center gap-1 mt-1">
+          <ArrowDownRight className="h-3 w-3 text-emerald-400/60" />
+          <span className="text-xs text-emerald-400/80 font-medium">
+            Prompt caching + provider shifting
           </span>
-        </h4>
-        <ul className="mt-2 space-y-1.5">
-          {step.alerts.map((alert) => {
-            const { text, Icon } = ALERT_STYLES[alert.level];
-            return (
-              <li key={alert.message} className={cn("flex items-start gap-2 text-sm", text)}>
-                <Icon className="mt-0.5 size-4 shrink-0" aria-label={alert.level} />
-                {alert.message}
-              </li>
-            );
-          })}
-        </ul>
-      </div>
+        </div>
+      ) : (
+        <div className="flex items-center gap-1 mt-1">
+          <span className="text-xs text-muted-foreground font-medium">
+            No optimizations applied yet
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}
 
-      {/* Log */}
-      <div className="min-h-[9.5rem] bg-background px-4 py-3 sm:px-5">
-        <h4 className="text-sm text-muted-foreground">Live Feed</h4>
-        <ul className="mt-1.5 space-y-1 font-mono text-xs leading-relaxed text-secondary-foreground">
-          {step.logLines.map((line) => (
-            <li key={line} className="whitespace-pre-wrap">
+// Alert log panel
+function AlertPanel({ alerts }: { alerts: AlertItem[] }) {
+  const levelStyles: Record<string, { border: string; text: string; icon: React.ReactNode }> = {
+    info: {
+      border: "border-blue-500/30",
+      text: "text-blue-400",
+      icon: <Activity className="h-3 w-3" />,
+    },
+    warn: {
+      border: "border-amber-500/30",
+      text: "text-amber-400",
+      icon: <AlertTriangle className="h-3 w-3" />,
+    },
+    error: {
+      border: "border-red-500/30",
+      text: "text-red-400",
+      icon: <Flame className="h-3 w-3" />,
+    },
+    success: {
+      border: "border-emerald-500/30",
+      text: "text-emerald-400",
+      icon: <CheckCircle2 className="h-3 w-3" />,
+    },
+  };
+
+  return (
+    <div className="space-y-1.5">
+      <AnimatePresence mode="popLayout">
+        {alerts.map((alert, idx) => {
+          const style = levelStyles[alert.level] ?? levelStyles.info;
+          return (
+            <motion.div
+              key={`${alert.level}-${alert.message}`}
+              initial={{ opacity: 0, x: -12, height: 0 }}
+              animate={{ opacity: 1, x: 0, height: "auto" }}
+              exit={{ opacity: 0, x: 12, height: 0 }}
+              transition={{ ...SPRING, delay: idx * 0.08 }}
+              className={`flex items-start gap-2 px-3 py-2 rounded-lg border bg-black/20 ${style.border}`}
+            >
+              <span className={`${style.text} mt-0.5 shrink-0`}>{style.icon}</span>
+              <span className={`text-xs font-mono ${style.text}`}>{alert.message}</span>
+            </motion.div>
+          );
+        })}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+// Live log terminal
+function LiveLog({ lines }: { lines: string[] }) {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const inView = useInView(rootRef, { amount: 0.15 });
+
+  return (
+    <div
+      ref={rootRef}
+      className="rounded-xl border border-white/[0.08] bg-black/50 overflow-hidden"
+    >
+      <div className="flex items-center gap-2 px-3 py-2 border-b border-white/[0.06] bg-white/[0.02]">
+        <Terminal className="h-3 w-3 text-muted-foreground" />
+        <span className="text-xs uppercase tracking-wider text-muted-foreground font-medium">
+          Live Feed
+        </span>
+        <motion.div
+          animate={inView ? { opacity: [1, 0.3, 1] } : { opacity: 1 }}
+          transition={inView ? { duration: 1.2, repeat: Infinity } : { duration: 0.2 }}
+          className="h-1.5 w-1.5 rounded-full bg-emerald-500 ml-auto"
+        />
+      </div>
+      <div
+        className="p-3 space-y-0.5 max-h-32 overflow-y-auto focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary/60"
+        tabIndex={0}
+        role="region"
+        aria-label="Terminal output (scrollable)"
+      >
+        <AnimatePresence mode="popLayout">
+          {lines.map((line, idx) => (
+            <motion.div
+              key={`${line}-${idx}`}
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              transition={{ ...SPRING, delay: idx * 0.06 }}
+              className="text-xs font-mono text-muted-foreground leading-relaxed whitespace-nowrap"
+            >
+              <span className="text-muted-foreground select-none">$ </span>
               {line}
-            </li>
+            </motion.div>
           ))}
-        </ul>
+        </AnimatePresence>
+      </div>
+    </div>
+  );
+}
+
+// Account switcher animation
+function AccountSwitcher({
+  fromAccount,
+  toAccount,
+  isAnimating,
+}: {
+  fromAccount: string;
+  toAccount: string;
+  isAnimating: boolean;
+}) {
+  if (!isAnimating || fromAccount === toAccount) return null;
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, scaleY: 0 }}
+      animate={{ opacity: 1, scaleY: 1 }}
+      exit={{ opacity: 0, scaleY: 0 }}
+      transition={SPRING}
+      className="flex items-center justify-center gap-3 px-4 py-3 rounded-xl border border-violet-500/30 bg-violet-500/10"
+    >
+      <motion.span
+        initial={{ x: 0 }}
+        animate={{ x: -8, opacity: 0.4 }}
+        transition={{ ...SPRING, delay: 0.2 }}
+        className="text-xs font-mono text-violet-300 line-through"
+      >
+        {fromAccount}
+      </motion.span>
+      <motion.div
+        initial={{ scale: 0 }}
+        animate={{ scale: 1, rotate: 360 }}
+        transition={{ ...SPRING_SNAPPY, delay: 0.3 }}
+      >
+        <RefreshCw className="h-3.5 w-3.5 text-violet-400" />
+      </motion.div>
+      <motion.span
+        initial={{ x: 8, opacity: 0 }}
+        animate={{ x: 0, opacity: 1 }}
+        transition={{ ...SPRING, delay: 0.4 }}
+        className="text-xs font-mono text-violet-300 font-bold"
+      >
+        {toAccount}
+      </motion.span>
+    </motion.div>
+  );
+}
+
+function InteractiveCostDashboardImpl() {
+  const [stepIndex, setStepIndex] = useState(0);
+  const [previousStepIndex, setPreviousStepIndex] = useState(0);
+  const [showAccountSwitch, setShowAccountSwitch] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const inView = useInView(rootRef, { amount: 0.15 });
+
+  const step = SCENARIO_STEPS[stepIndex];
+
+  // Build sparkline data for each provider based on current step
+  const providerStates: ProviderState[] = useMemo(() => {
+    const pData = step.providers;
+    return [
+      {
+        id: "anthropic",
+        name: "Anthropic (Claude)",
+        color: "text-orange-400",
+        bgColor: "bg-orange-500/10",
+        borderColor: "border-orange-500/30",
+        gradientFrom: "from-orange-500",
+        gradientTo: "to-amber-500",
+        dotColor: "#f97316",
+        costPerMToken: 15,
+        currentCost: pData.anthropic.cost,
+        tokensK: pData.anthropic.tokensK,
+        sparkline: generateSparkline(pData.anthropic.tokensK / 20, 8, 12, `${step.id}:anthropic`),
+        rateLimited: pData.anthropic.rateLimited,
+        accountName: pData.anthropic.accountName,
+      },
+      {
+        id: "openai",
+        name: "OpenAI (GPT)",
+        color: "text-emerald-400",
+        bgColor: "bg-emerald-500/10",
+        borderColor: "border-emerald-500/30",
+        gradientFrom: "from-emerald-500",
+        gradientTo: "to-teal-500",
+        dotColor: "#34d399",
+        costPerMToken: 10,
+        currentCost: pData.openai.cost,
+        tokensK: pData.openai.tokensK,
+        sparkline: generateSparkline(pData.openai.tokensK / 20, 6, 12, `${step.id}:openai`),
+        rateLimited: pData.openai.rateLimited,
+        accountName: pData.openai.accountName,
+      },
+      {
+        id: "google",
+        name: "Google (Gemini)",
+        color: "text-blue-400",
+        bgColor: "bg-blue-500/10",
+        borderColor: "border-blue-500/30",
+        gradientFrom: "from-blue-500",
+        gradientTo: "to-indigo-500",
+        dotColor: "#60a5fa",
+        costPerMToken: 7,
+        currentCost: pData.google.cost,
+        tokensK: pData.google.tokensK,
+        sparkline: generateSparkline(pData.google.tokensK / 20, 5, 12, `${step.id}:google`),
+        rateLimited: pData.google.rateLimited,
+        accountName: pData.google.accountName,
+      },
+    ];
+  }, [step]);
+
+  const maxCost = Math.max(...providerStates.map((p) => p.currentCost));
+
+  // Detect account switch scenario
+  const isAccountStep = step.id === "account-switch" || step.id === "rate-limit";
+  useEffect(() => {
+    if (!isAccountStep) return;
+
+    const showTimer = setTimeout(() => setShowAccountSwitch(true), 0);
+    const hideTimer = setTimeout(() => setShowAccountSwitch(false), 3000);
+    return () => {
+      clearTimeout(showTimer);
+      clearTimeout(hideTimer);
+    };
+  }, [isAccountStep, stepIndex]);
+
+  const setScenarioStep = useCallback((nextStep: number | ((current: number) => number)) => {
+    setStepIndex((current) => {
+      const resolved = typeof nextStep === "function" ? nextStep(current) : nextStep;
+      const clamped = Math.max(0, Math.min(SCENARIO_STEPS.length - 1, resolved));
+      if (clamped !== current) {
+        setPreviousStepIndex(current);
+        setShowAccountSwitch(false);
+      }
+      return clamped;
+    });
+  }, []);
+
+  const goNext = useCallback(() => {
+    setScenarioStep((prev) => prev + 1);
+  }, [setScenarioStep]);
+
+  const goPrev = useCallback(() => {
+    setScenarioStep((prev) => prev - 1);
+  }, [setScenarioStep]);
+
+  // Determine account switch info for the animation
+  const prevStep = SCENARIO_STEPS[previousStepIndex];
+  const isAccountSwitchStep = step.id === "account-switch";
+  const isRateLimitStep = step.id === "rate-limit";
+  const accountSwitchFrom = isRateLimitStep
+    ? (prevStep?.providers.openai.accountName ?? "")
+    : (prevStep?.providers.anthropic.accountName ?? "");
+  const accountSwitchTo = isRateLimitStep
+    ? step.providers.openai.accountName
+    : step.providers.anthropic.accountName;
+
+  return (
+    <div
+      ref={rootRef}
+      className="relative rounded-2xl border border-white/[0.08] bg-white/[0.02] backdrop-blur-xl overflow-hidden"
+    >
+      {/* Decorative glows */}
+      <div className="absolute top-0 left-1/4 w-64 h-64 bg-orange-500/5 rounded-full blur-3xl pointer-events-none" />
+      <div className="absolute bottom-0 right-1/4 w-48 h-48 bg-blue-500/5 rounded-full blur-3xl pointer-events-none" />
+      <div className="absolute top-1/2 left-0 w-32 h-32 bg-emerald-500/5 rounded-full blur-3xl pointer-events-none" />
+
+      <div className="relative p-5 sm:p-6 space-y-5">
+        {/* Header */}
+        <div className="flex items-center justify-between flex-wrap gap-3">
+          <div className="flex items-center gap-2">
+            <motion.div
+              animate={inView ? { rotate: [0, 360] } : { rotate: 0 }}
+              transition={
+                inView ? { duration: 20, repeat: Infinity, ease: "linear" } : { duration: 0.2 }
+              }
+            >
+              <Activity className="h-4 w-4 text-muted-foreground" />
+            </motion.div>
+            <span className="text-xs font-semibold text-white/60 uppercase tracking-wider">
+              Cost Operations Center
+            </span>
+            <motion.div
+              animate={inView ? { opacity: [1, 0.3, 1] } : { opacity: 1 }}
+              transition={inView ? { duration: 1.5, repeat: Infinity } : { duration: 0.2 }}
+              className="h-1.5 w-1.5 rounded-full bg-emerald-500"
+            />
+            <span className="text-xs text-emerald-400/80 font-medium">LIVE</span>
+          </div>
+        </div>
+
+        {/* Scenario stepper */}
+        <div className="space-y-3">
+          {/* Step pills */}
+          <div className="flex gap-1.5 overflow-x-auto pb-1 scrollbar-none">
+            {SCENARIO_STEPS.map((s, idx) => (
+              <motion.button
+                key={s.id}
+                onClick={() => setScenarioStep(idx)}
+                whileHover={{ scale: 1.04 }}
+                whileTap={{ scale: 0.96 }}
+                transition={SPRING_SNAPPY}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors border ${
+                  stepIndex === idx
+                    ? "bg-white/[0.1] text-white border-white/[0.15]"
+                    : "text-muted-foreground hover:text-white/55 border-transparent hover:border-white/[0.06]"
+                }`}
+              >
+                {s.icon}
+                {s.label}
+              </motion.button>
+            ))}
+          </div>
+
+          {/* Step navigation + description */}
+          <div className="flex items-center gap-3">
+            <motion.button
+              type="button"
+              onClick={goPrev}
+              aria-label="Previous step"
+              disabled={stepIndex === 0}
+              whileHover={{ scale: 1.1 }}
+              whileTap={{ scale: 0.9 }}
+              transition={SPRING_SNAPPY}
+              className="h-7 w-7 rounded-lg border border-white/[0.08] bg-white/[0.02] flex items-center justify-center text-muted-foreground hover:text-white/70 disabled:opacity-20 disabled:hover:text-muted-foreground shrink-0"
+            >
+              <ChevronLeft className="h-3.5 w-3.5" />
+            </motion.button>
+
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={step.id}
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={SPRING}
+                className="flex-1 min-w-0"
+              >
+                <div className="flex items-center gap-2 mb-0.5">
+                  <span className="text-xs font-semibold text-white/80">{step.label}</span>
+                  <span className="text-xs text-muted-foreground font-mono">
+                    Step {stepIndex + 1}/{SCENARIO_STEPS.length}
+                  </span>
+                </div>
+                <p className="text-xs text-muted-foreground leading-relaxed line-clamp-2">
+                  {step.description}
+                </p>
+              </motion.div>
+            </AnimatePresence>
+
+            <motion.button
+              type="button"
+              onClick={goNext}
+              aria-label="Next step"
+              disabled={stepIndex === SCENARIO_STEPS.length - 1}
+              whileHover={{ scale: 1.1 }}
+              whileTap={{ scale: 0.9 }}
+              transition={SPRING_SNAPPY}
+              className="h-7 w-7 rounded-lg border border-white/[0.08] bg-white/[0.02] flex items-center justify-center text-muted-foreground hover:text-white/70 disabled:opacity-20 disabled:hover:text-muted-foreground shrink-0"
+            >
+              <ChevronRight className="h-3.5 w-3.5" />
+            </motion.button>
+          </div>
+        </div>
+
+        {/* Account switch animation overlay */}
+        <AnimatePresence>
+          {showAccountSwitch && (isAccountSwitchStep || isRateLimitStep) && (
+            <AccountSwitcher
+              fromAccount={accountSwitchFrom}
+              toAccount={accountSwitchTo}
+              isAnimating={showAccountSwitch}
+            />
+          )}
+        </AnimatePresence>
+
+        {/* Main dashboard grid */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {/* Total cost card */}
+          <motion.div
+            layout
+            transition={SPRING}
+            className="rounded-xl border border-white/[0.08] bg-black/30 p-4"
+          >
+            <div className="flex items-center gap-2 mb-2">
+              <DollarSign className="h-3.5 w-3.5 text-muted-foreground" />
+              <span className="text-xs uppercase tracking-wider text-muted-foreground font-medium">
+                Total Spend
+              </span>
+            </div>
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={`cost-${step.id}`}
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -8 }}
+                transition={SPRING}
+                className="text-2xl font-bold text-white/90 font-mono"
+              >
+                ${step.totalCost.toFixed(2)}
+              </motion.div>
+            </AnimatePresence>
+            <div className="flex items-center gap-1 mt-1">
+              {step.totalCost > 30 ? (
+                <>
+                  <ArrowUpRight className="h-3 w-3 text-red-400/60" />
+                  <span className="text-xs text-red-400/80 font-medium">
+                    Above daily average
+                  </span>
+                </>
+              ) : (
+                <>
+                  <ArrowDownRight className="h-3 w-3 text-emerald-400/60" />
+                  <span className="text-xs text-emerald-400/80 font-medium">
+                    Within normal range
+                  </span>
+                </>
+              )}
+            </div>
+          </motion.div>
+
+          {/* Total tokens card */}
+          <motion.div
+            layout
+            transition={SPRING}
+            className="rounded-xl border border-white/[0.08] bg-black/30 p-4"
+          >
+            <div className="flex items-center gap-2 mb-2">
+              <Zap className="h-3.5 w-3.5 text-amber-400/60" />
+              <span className="text-xs uppercase tracking-wider text-muted-foreground font-medium">
+                Total Tokens
+              </span>
+            </div>
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={`tokens-${step.id}`}
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -8 }}
+                transition={SPRING}
+                className="text-2xl font-bold text-white/90 font-mono"
+              >
+                {(() => {
+                  const total =
+                    step.providers.anthropic.tokensK +
+                    step.providers.openai.tokensK +
+                    step.providers.google.tokensK;
+                  return total >= 1000 ? `${(total / 1000).toFixed(1)}M` : `${total}K`;
+                })()}
+              </motion.div>
+            </AnimatePresence>
+            <div className="flex items-center gap-1 mt-1">
+              <BarChart3 className="h-3 w-3 text-muted-foreground" />
+              <span className="text-xs text-muted-foreground font-medium">
+                Across {providerStates.filter((p) => !p.rateLimited).length} active providers
+              </span>
+            </div>
+          </motion.div>
+        </div>
+
+        {/* Budget gauge + Savings counter side by side */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <BudgetGauge percent={step.budgetUsed} />
+          <SavingsCounter target={step.savings} />
+        </div>
+
+        {/* Provider breakdown bars */}
+        <div className="space-y-3">
+          <div className="flex items-center gap-2">
+            <PieChart className="h-4 w-4 text-muted-foreground" />
+            <span className="text-xs font-semibold text-white/60 uppercase tracking-wider">
+              Provider Breakdown
+            </span>
+          </div>
+
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={step.id}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.15 }}
+              className="space-y-2"
+            >
+              {providerStates.map((provider) => (
+                <ProviderBar
+                  key={provider.id}
+                  provider={provider}
+                  maxCost={maxCost}
+                  isHighlighted={provider.rateLimited}
+                />
+              ))}
+            </motion.div>
+          </AnimatePresence>
+        </div>
+
+        {/* Cost distribution mini-chart */}
+        <div className="rounded-xl border border-white/[0.08] bg-black/30 p-4">
+          <div className="flex items-center gap-2 mb-3">
+            <BarChart3 className="h-3.5 w-3.5 text-muted-foreground" />
+            <span className="text-xs uppercase tracking-wider text-muted-foreground font-medium">
+              Cost Distribution
+            </span>
+          </div>
+          <div className="flex items-end gap-1 h-16">
+            {providerStates.map((provider) => {
+              const heightPct = maxCost > 0 ? (provider.currentCost / maxCost) * 100 : 0;
+              return (
+                <div key={provider.id} className="flex-1 flex flex-col items-center gap-1">
+                  <motion.div
+                    initial={{ height: 0 }}
+                    animate={{ height: `${heightPct}%` }}
+                    transition={{ type: "spring", stiffness: 100, damping: 18 }}
+                    className={`w-full rounded-t-md bg-gradient-to-t ${provider.gradientFrom} ${provider.gradientTo} ${
+                      provider.rateLimited ? "opacity-40" : "opacity-80"
+                    } min-h-[2px]`}
+                  />
+                  <span className="text-xs text-muted-foreground font-mono truncate w-full text-center">
+                    {provider.name.split(" ")[0]}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Alerts panel */}
+        <div className="space-y-2">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="h-4 w-4 text-muted-foreground" />
+            <span className="text-xs font-semibold text-white/60 uppercase tracking-wider">
+              Alerts
+            </span>
+            <motion.span
+              key={`alert-count-${step.alerts.length}-${step.id}`}
+              initial={{ scale: 0.8, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              transition={SPRING_SNAPPY}
+              className="text-xs font-mono text-muted-foreground bg-white/[0.05] px-1.5 py-0.5 rounded"
+            >
+              {step.alerts.length}
+            </motion.span>
+          </div>
+          <AlertPanel alerts={step.alerts} />
+        </div>
+
+        {/* Live log */}
+        <LiveLog lines={step.logLines} />
+
+        {/* Footer tip */}
+        <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-white/[0.03] border border-white/[0.06]">
+          <TrendingUp className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+          <span className="text-xs text-muted-foreground">
+            Step through scenarios to see how CAUT tracks costs, detects spikes, and applies
+            optimizations in real time.
+          </span>
+        </div>
       </div>
     </div>
   );

@@ -3,20 +3,18 @@
 import {
   AlignLeft,
   CheckCircle2,
-  Circle,
   Copy,
   Eye,
   Play,
   RotateCcw,
   Settings,
   Shield,
+  Sparkles,
   Terminal,
   Wand2,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "@/components/motion";
-import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
 import {
   CodeBlock,
   CommandList,
@@ -158,35 +156,35 @@ aadc --diff diagram.txt`}
           language-tagged code fences alone.
         </TipBox>
 
-        <InteractiveDiagramFixer />
+        <div className="mt-8">
+          <InteractiveDiagramFixer />
+        </div>
       </Section>
 
       <Divider />
 
       {/* Section 5: Integration */}
       <Section title="Flywheel Integration" icon={<Shield className="h-5 w-5" />} delay={0.3}>
-        <FeatureGrid>
-          <FeatureCard
-            icon={null}
-            title="AADC + Agents"
-            description="Post-process agent diagram output"
-          />
-          <FeatureCard
-            icon={null}
-            title="AADC + S2P"
-            description="Clean diagrams before including in prompts"
-          />
-          <FeatureCard
-            icon={null}
-            title="AADC + CSCTF"
-            description="Fix diagrams in archived conversations"
-          />
-          <FeatureCard
-            icon={null}
-            title="AADC + CM"
-            description="Clean architecture diagrams in memory files"
-          />
-        </FeatureGrid>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/30">
+            <span className="text-emerald-400 font-semibold">AADC + Agents</span>
+            <p className="text-white/80 text-sm mt-1">Post-process agent diagram output</p>
+          </div>
+          <div className="p-3 rounded-lg bg-blue-500/10 border border-blue-500/30">
+            <span className="text-blue-400 font-semibold">AADC + S2P</span>
+            <p className="text-white/80 text-sm mt-1">Clean diagrams before including in prompts</p>
+          </div>
+          <div className="p-3 rounded-lg bg-violet-500/10 border border-violet-500/30">
+            <span className="text-violet-400 font-semibold">AADC + CSCTF</span>
+            <p className="text-white/80 text-sm mt-1">Fix diagrams in archived conversations</p>
+          </div>
+          <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/30">
+            <span className="text-amber-400 font-semibold">AADC + CM</span>
+            <p className="text-white/80 text-sm mt-1">
+              Clean architecture diagrams in memory files
+            </p>
+          </div>
+        </div>
       </Section>
     </div>
   );
@@ -199,6 +197,7 @@ aadc --diff diagram.txt`}
 interface DiagramScenario {
   id: string;
   label: string;
+  icon: string;
   broken: string[];
   fixed: string[];
   issues: string[];
@@ -217,6 +216,7 @@ const DIAGRAM_SCENARIOS: DiagramScenario[] = [
   {
     id: "ascii-box",
     label: "ASCII Box",
+    icon: "+",
     file: "diagram.txt",
     blocks: 1,
     confidence: 100,
@@ -239,6 +239,7 @@ const DIAGRAM_SCENARIOS: DiagramScenario[] = [
   {
     id: "unicode-box",
     label: "Unicode Box",
+    icon: "#",
     file: "architecture.md",
     blocks: 1,
     confidence: 100,
@@ -261,6 +262,7 @@ const DIAGRAM_SCENARIOS: DiagramScenario[] = [
   {
     id: "missing-border",
     label: "Missing Border",
+    icon: "|",
     file: "services.txt",
     blocks: 1,
     confidence: 84,
@@ -283,6 +285,7 @@ const DIAGRAM_SCENARIOS: DiagramScenario[] = [
   {
     id: "edited-box",
     label: "After an Edit",
+    icon: "=",
     file: "CHECKLIST.md",
     blocks: 1,
     confidence: 100,
@@ -307,6 +310,7 @@ const DIAGRAM_SCENARIOS: DiagramScenario[] = [
   {
     id: "gfm-table",
     label: "Markdown Table",
+    icon: "~",
     file: "README.md",
     blocks: 0,
     broken: [
@@ -346,9 +350,6 @@ function computeCharDiffs(
 
 const CHAR_DELAY_MS = 18;
 const LINE_PAUSE_MS = 120;
-
-const PANE =
-  "min-h-[180px] overflow-x-auto rounded-md bg-background p-3 font-mono text-xs leading-relaxed";
 
 function InteractiveDiagramFixerImpl() {
   const [scenarioIndex, setScenarioIndex] = useState(0);
@@ -528,7 +529,6 @@ function InteractiveDiagramFixerImpl() {
   }, [phase, scenario, repairedLineCount, repairedCharCount]);
 
   const liveLines = buildLiveLines();
-  const isRunning = phase === "scanning" || phase === "repairing";
 
   // Compute overall repair progress (0..1)
   const totalChars = scenario.fixed.reduce((sum, l) => sum + l.length, 0);
@@ -543,88 +543,116 @@ function InteractiveDiagramFixerImpl() {
         : Math.min(repairedCharsTotal / Math.max(totalChars, 1), 1);
 
   return (
-    <div className="overflow-hidden rounded-lg border border-border bg-card">
-      {/* Header: what this is, and the action */}
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3 sm:px-5">
-        <h3 className="font-mono text-sm font-bold text-foreground">ASCII Art Repair Studio</h3>
-        <Button
-          disableMotion
-          variant={phase === "done" ? "outline" : "default"}
-          onClick={handleRunFix}
-          disabled={isRunning}
-        >
-          {phase === "scanning" ? (
-            "Scanning diagram..."
-          ) : phase === "repairing" ? (
-            "Padding right borders..."
-          ) : phase === "done" ? (
-            <>
-              <RotateCcw aria-hidden="true" />
-              Reset &amp; Try Again
-            </>
-          ) : (
-            <>
-              <Play aria-hidden="true" />
-              Run aadc
-            </>
-          )}
-        </Button>
-      </div>
+    <div className="relative rounded-2xl border border-white/[0.08] bg-white/[0.02] backdrop-blur-xl overflow-hidden">
+      {/* Decorative glows */}
+      <div className="absolute top-0 right-1/4 w-48 h-48 bg-violet-500/5 rounded-full blur-3xl pointer-events-none" />
+      <div className="absolute bottom-0 left-1/4 w-32 h-32 bg-emerald-500/5 rounded-full blur-3xl pointer-events-none" />
+      <div className="absolute top-1/2 left-0 w-64 h-64 bg-blue-500/3 rounded-full blur-3xl pointer-events-none" />
 
-      {/* Scenario selector */}
-      <div className="flex overflow-x-auto border-b border-border px-1 sm:px-2">
-        {DIAGRAM_SCENARIOS.map((sc, i) => (
-          <button
-            key={sc.id}
-            type="button"
-            aria-pressed={scenarioIndex === i}
-            onClick={() => handleSelectScenario(i)}
-            className={cn(
-              "min-h-11 shrink-0 border-b-2 px-3 text-sm transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-              scenarioIndex === i
-                ? "border-primary font-semibold text-foreground"
-                : "border-transparent text-muted-foreground hover:text-foreground",
-            )}
-          >
-            {sc.label}
-          </button>
-        ))}
-      </div>
-
-      <div className="space-y-5 px-4 py-4 sm:px-5 sm:py-5">
-        {/* Diagram health */}
-        <div className="space-y-2">
-          <div className="flex items-baseline justify-between gap-3 text-sm">
-            <span className="text-muted-foreground">
-              Diagram Health <span className="font-mono text-foreground">{healthScore}%</span>
-            </span>
-            <span
-              className={
-                phase === "done"
-                  ? "text-green"
-                  : isRunning
-                    ? "text-amber"
-                    : scenario.blocks === 0
-                      ? "text-muted-foreground"
-                      : "text-destructive"
-              }
-            >
-              {phase === "done"
-                ? scenario.blocks === 0
-                  ? "Left Untouched"
-                  : "Repaired"
-                : phase === "repairing"
-                  ? "Repairing..."
-                  : phase === "scanning"
-                    ? "Scanning..."
-                    : scenario.blocks === 0
-                      ? "Not a Diagram"
-                      : "Broken"}
+      <div className="relative p-5 space-y-4">
+        {/* Header row */}
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Wand2 className="h-4 w-4 text-violet-400/60" />
+            <span className="text-xs font-semibold text-white/60 uppercase tracking-wider">
+              ASCII Art Repair Studio
             </span>
           </div>
-          <div className="h-1.5 overflow-hidden rounded-full bg-border">
+          <AnimatePresence mode="wait">
             <motion.div
-              className={cn("h-full rounded-full", healthScore >= 100 ? "bg-green" : "bg-amber")}
+              key={phase}
+              initial={{ opacity: 0, scale: 0.8 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.8 }}
+              transition={{ type: "spring", stiffness: 200, damping: 25 }}
+              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full border ${
+                phase === "done"
+                  ? "bg-emerald-500/10 border-emerald-500/30"
+                  : phase === "repairing" || phase === "scanning"
+                    ? "bg-amber-500/10 border-amber-500/30"
+                    : "bg-red-500/10 border-red-500/30"
+              }`}
+            >
+              {phase === "done" ? (
+                <CheckCircle2 className="h-3 w-3 text-emerald-400" />
+              ) : phase === "repairing" || phase === "scanning" ? (
+                <Sparkles className="h-3 w-3 text-amber-400 animate-pulse" />
+              ) : (
+                <AlignLeft className="h-3 w-3 text-red-400" />
+              )}
+              <span
+                className={`text-xs font-medium ${
+                  phase === "done"
+                    ? "text-emerald-400"
+                    : phase === "repairing" || phase === "scanning"
+                      ? "text-amber-400"
+                      : "text-red-400"
+                }`}
+              >
+                {phase === "done"
+                  ? scenario.blocks === 0
+                    ? "Left Untouched"
+                    : "Repaired"
+                  : phase === "repairing"
+                    ? "Repairing..."
+                    : phase === "scanning"
+                      ? "Scanning..."
+                      : scenario.blocks === 0
+                        ? "Not a Diagram"
+                        : "Broken"}
+              </span>
+            </motion.div>
+          </AnimatePresence>
+        </div>
+
+        {/* Scenario selector stepper */}
+        <div className="flex gap-1 rounded-lg border border-white/[0.08] bg-black/30 p-1 overflow-x-auto">
+          {DIAGRAM_SCENARIOS.map((sc, i) => (
+            <motion.button
+              key={sc.id}
+              onClick={() => handleSelectScenario(i)}
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.98 }}
+              transition={{ type: "spring", stiffness: 200, damping: 25 }}
+              className={`flex-shrink-0 px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                scenarioIndex === i
+                  ? "bg-white/[0.1] text-white border border-white/[0.1]"
+                  : "text-muted-foreground hover:text-foreground border border-transparent"
+              }`}
+            >
+              <span className="mr-1 font-mono opacity-50">{sc.icon}</span>
+              {sc.label}
+            </motion.button>
+          ))}
+        </div>
+
+        {/* Diagram health score gauge */}
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between">
+            <span className="text-xs uppercase tracking-wider text-muted-foreground font-medium">
+              Diagram Health
+            </span>
+            <span
+              className={`text-xs font-mono font-bold ${
+                healthScore >= 100
+                  ? "text-emerald-400"
+                  : healthScore > 0
+                    ? "text-amber-400"
+                    : "text-red-400"
+              }`}
+            >
+              {healthScore}%
+            </span>
+          </div>
+          <div className="h-2 rounded-full bg-black/40 border border-white/[0.06] overflow-hidden">
+            <motion.div
+              className={`h-full rounded-full ${
+                healthScore >= 100
+                  ? "bg-gradient-to-r from-emerald-500 to-emerald-400"
+                  : healthScore > 0
+                    ? "bg-gradient-to-r from-amber-500 to-amber-400"
+                    : "bg-red-500/50"
+              }`}
               initial={{ width: "0%" }}
               animate={{ width: `${healthScore}%` }}
               transition={{ type: "spring", stiffness: 200, damping: 25 }}
@@ -633,11 +661,16 @@ function InteractiveDiagramFixerImpl() {
         </div>
 
         {/* Main content: split panes */}
-        <div className="grid gap-5 lg:grid-cols-2">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
           {/* Left pane: live repair view */}
-          <div className="min-w-0">
-            <p className="mb-2 text-sm font-semibold text-foreground">Live Repair View</p>
-            <div className={PANE}>
+          <div className="space-y-2">
+            <div className="flex items-center gap-2 px-1">
+              <Eye className="h-3 w-3 text-muted-foreground" />
+              <span className="text-xs uppercase tracking-wider text-muted-foreground font-medium">
+                Live Repair View
+              </span>
+            </div>
+            <div className="rounded-xl border border-white/[0.08] bg-black/50 p-3 font-mono text-xs leading-relaxed overflow-x-auto min-h-[180px]">
               <AnimatePresence mode="wait">
                 <motion.div
                   key={`live-${scenarioIndex}`}
@@ -650,29 +683,54 @@ function InteractiveDiagramFixerImpl() {
                     const isFullyRepaired =
                       i < repairedLineCount && phase !== "idle" && phase !== "scanning";
                     const isCurrentLine = i === repairedLineCount && phase === "repairing";
+                    const isStillBroken = !isFullyRepaired && !isCurrentLine;
 
                     return (
-                      <div key={`live-line-${scenarioIndex}-${i}`} className="whitespace-pre">
+                      <div
+                        key={`live-line-${scenarioIndex}-${i}`}
+                        className="relative whitespace-pre"
+                      >
                         {/* Line number gutter */}
-                        <span className="mr-2 inline-block w-5 select-none text-right text-muted-foreground">
+                        <span className="inline-block w-5 text-right mr-2 text-muted-foreground select-none text-xs">
                           {i + 1}
                         </span>
                         {isCurrentLine ? (
                           // Character-by-character repair highlighting
                           <>
-                            <span className="text-green">{line.substring(0, repairedCharCount)}</span>
-                            <span className="bg-green/20 text-green">
+                            <span className="text-emerald-400/90">
+                              {line.substring(0, repairedCharCount)}
+                            </span>
+                            <span className="bg-emerald-400/20 text-emerald-300 border-b border-emerald-400/40">
                               {line[repairedCharCount] ?? ""}
                             </span>
-                            <span className="text-foreground">
+                            <span className="text-muted-foreground">
                               {line.substring(repairedCharCount + 1)}
                             </span>
                           </>
                         ) : (
-                          <span className={isFullyRepaired ? "text-green" : "text-foreground"}>
+                          <span
+                            className={
+                              isFullyRepaired
+                                ? "text-emerald-400/80"
+                                : isStillBroken && (phase === "repairing" || phase === "done")
+                                  ? "text-muted-foreground"
+                                  : "text-muted-foreground"
+                            }
+                          >
                             {line}
                           </span>
                         )}
+                        {/* Flash highlight on just-completed lines */}
+                        {isFullyRepaired &&
+                          i === repairedLineCount - 1 &&
+                          phase === "repairing" && (
+                            <motion.span
+                              initial={{ opacity: 0.4 }}
+                              animate={{ opacity: 0 }}
+                              transition={{ duration: 0.5 }}
+                              className="absolute inset-0 bg-emerald-400/8 rounded pointer-events-none"
+                            />
+                          )}
                       </div>
                     );
                   })}
@@ -682,11 +740,14 @@ function InteractiveDiagramFixerImpl() {
           </div>
 
           {/* Right pane: diff view */}
-          <div className="min-w-0">
-            <p className="mb-2 text-sm font-semibold text-foreground">
-              {showDiff ? "Diff View" : "Original Input"}
-            </p>
-            <div className={PANE}>
+          <div className="space-y-2">
+            <div className="flex items-center gap-2 px-1">
+              <Settings className="h-3 w-3 text-muted-foreground" />
+              <span className="text-xs uppercase tracking-wider text-muted-foreground font-medium">
+                {showDiff ? "Diff View" : "Original Input"}
+              </span>
+            </div>
+            <div className="rounded-xl border border-white/[0.08] bg-black/50 p-3 font-mono text-xs leading-relaxed overflow-x-auto min-h-[180px]">
               <AnimatePresence mode="wait">
                 {showDiff ? (
                   <motion.div
@@ -703,7 +764,9 @@ function InteractiveDiagramFixerImpl() {
                       if (!hasChanges) {
                         return (
                           <div key={`diff-same-${i}`} className="whitespace-pre text-muted-foreground">
-                            <span className="mr-1 inline-block w-4 select-none"> </span>
+                            <span className="inline-block w-4 text-right mr-1 text-muted-foreground select-none text-xs">
+                              {" "}
+                            </span>
                             {fixedLine}
                           </div>
                         );
@@ -714,17 +777,25 @@ function InteractiveDiagramFixerImpl() {
                       return (
                         <div key={`diff-changed-${i}`}>
                           {/* Removed line */}
-                          <div className="whitespace-pre text-destructive">
-                            <span className="mr-1 inline-block w-4 select-none text-right">-</span>
-                            {brokenLine}
+                          <div className="whitespace-pre bg-red-500/5 rounded-sm">
+                            <span className="inline-block w-4 text-right mr-1 text-red-400/40 select-none text-xs">
+                              -
+                            </span>
+                            <span className="text-red-400/60">{brokenLine}</span>
                           </div>
                           {/* Added line with char-level highlighting */}
-                          <div className="whitespace-pre text-green">
-                            <span className="mr-1 inline-block w-4 select-none text-right">+</span>
+                          <div className="whitespace-pre bg-emerald-500/5 rounded-sm">
+                            <span className="inline-block w-4 text-right mr-1 text-emerald-400/40 select-none text-xs">
+                              +
+                            </span>
                             {charDiffs.map((cd, ci) => (
                               <span
                                 key={`cd-${i}-${ci}`}
-                                className={cd.status === "added" ? "bg-green/20" : undefined}
+                                className={
+                                  cd.status === "added"
+                                    ? "text-emerald-300 bg-emerald-400/15"
+                                    : "text-emerald-400/60"
+                                }
                               >
                                 {cd.char}
                               </span>
@@ -743,8 +814,8 @@ function InteractiveDiagramFixerImpl() {
                     transition={{ duration: 0.15 }}
                   >
                     {scenario.broken.map((line, i) => (
-                      <div key={`broken-line-${i}`} className="whitespace-pre text-foreground">
-                        <span className="mr-2 inline-block w-5 select-none text-right text-muted-foreground">
+                      <div key={`broken-line-${i}`} className="whitespace-pre text-muted-foreground">
+                        <span className="inline-block w-5 text-right mr-2 text-muted-foreground select-none text-xs">
                           {i + 1}
                         </span>
                         {line}
@@ -758,9 +829,11 @@ function InteractiveDiagramFixerImpl() {
         </div>
 
         {/* Issues detected */}
-        <div>
-          <p className="mb-1 text-sm font-semibold text-foreground">Issues Detected</p>
-          <ul className="space-y-1 text-sm">
+        <div className="space-y-2">
+          <span className="text-xs uppercase tracking-wider text-muted-foreground font-medium">
+            Issues Detected
+          </span>
+          <div className="flex flex-wrap gap-2">
             {scenario.issues.map((issue, i) => {
               // A scenario aadc leaves alone (blocks === 0) has nothing to resolve
               const issueResolved =
@@ -769,31 +842,45 @@ function InteractiveDiagramFixerImpl() {
                   (phase === "repairing" && repairProgress > (i + 1) / scenario.issues.length));
 
               return (
-                <li
+                <motion.span
                   key={`${scenarioIndex}-issue-${i}`}
-                  className={cn(
-                    "flex items-center gap-2 text-muted-foreground",
-                    issueResolved && "line-through",
-                  )}
+                  initial={{ opacity: 0, scale: 0.9 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  transition={{
+                    type: "spring",
+                    stiffness: 200,
+                    damping: 25,
+                    delay: i * 0.05,
+                  }}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-medium transition duration-300 ${
+                    issueResolved
+                      ? "border-emerald-500/20 bg-emerald-500/5 text-emerald-400/70 line-through"
+                      : "border-white/[0.08] bg-white/[0.02] text-muted-foreground"
+                  }`}
                 >
                   {issueResolved ? (
-                    <CheckCircle2 className="size-4 shrink-0 text-green" aria-hidden="true" />
+                    <CheckCircle2 className="h-3 w-3 text-emerald-400/60" />
                   ) : (
-                    <Circle className="size-4 shrink-0" aria-hidden="true" />
+                    <Eye className="h-3 w-3 text-muted-foreground" />
                   )}
                   {issue}
-                </li>
+                </motion.span>
               );
             })}
-          </ul>
+          </div>
         </div>
 
         {/* Mini terminal */}
-        <div>
-          <p className="mb-2 text-sm font-semibold text-foreground">Terminal Output</p>
+        <div className="space-y-2">
+          <div className="flex items-center gap-2 px-1">
+            <Terminal className="h-3 w-3 text-muted-foreground" />
+            <span className="text-xs uppercase tracking-wider text-muted-foreground font-medium">
+              Terminal Output
+            </span>
+          </div>
           <div
             ref={terminalRef}
-            className="max-h-[140px] overflow-auto rounded-md bg-background p-3 font-mono text-xs leading-relaxed"
+            className="rounded-xl border border-white/[0.08] bg-black/60 p-3 font-mono text-xs leading-relaxed max-h-[140px] overflow-y-auto overflow-x-auto"
           >
             {terminalLines.length === 0 ? (
               <span className="text-muted-foreground">$ waiting for command...</span>
@@ -804,42 +891,94 @@ function InteractiveDiagramFixerImpl() {
                 const isSuccess = line.includes("applied") || line.includes("Converged");
 
                 return (
-                  <div
+                  <motion.div
                     key={`term-${i}`}
-                    className={cn(
-                      "whitespace-pre",
+                    initial={{ opacity: 0, x: -4 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    transition={{ duration: 0.15 }}
+                    className={`whitespace-pre ${
                       isCommand
-                        ? "text-foreground"
+                        ? "text-cyan-400/80"
                         : isError
-                          ? "text-amber"
+                          ? "text-amber-400/70"
                           : isSuccess
-                            ? "text-green"
-                            : "text-muted-foreground",
-                    )}
+                            ? "text-emerald-400/70"
+                            : "text-muted-foreground"
+                    }`}
                   >
                     {line}
-                  </div>
+                  </motion.div>
                 );
               })
+            )}
+            {/* Blinking cursor */}
+            {(phase === "scanning" || phase === "repairing") && (
+              <span className="inline-block w-1.5 h-3 bg-white/40 animate-pulse ml-0.5" />
             )}
           </div>
         </div>
 
-        {/* Repair progress (only while running) */}
-        {isRunning && (
-          <div className="space-y-1.5">
-            <div className="flex items-baseline justify-between gap-3 text-sm text-muted-foreground">
-              <span>Repair progress</span>
-              <span className="font-mono">{Math.round(repairProgress * 100)}%</span>
+        {/* Repair progress bar (only during repair) */}
+        {(phase === "repairing" || phase === "scanning") && (
+          <motion.div
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: "auto" }}
+            exit={{ opacity: 0, height: 0 }}
+            className="space-y-1"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-xs text-muted-foreground">Repair progress</span>
+              <span className="text-xs font-mono text-muted-foreground">
+                {Math.round(repairProgress * 100)}%
+              </span>
             </div>
-            <div className="h-1 overflow-hidden rounded-full bg-border">
-              <div
-                className="h-full rounded-full bg-primary"
+            <div className="h-1 rounded-full bg-black/40 overflow-hidden">
+              <motion.div
+                className="h-full rounded-full bg-gradient-to-r from-violet-500 to-cyan-400"
                 style={{ width: `${repairProgress * 100}%` }}
+                transition={{ duration: 0.1 }}
               />
             </div>
-          </div>
+          </motion.div>
         )}
+
+        {/* Action button */}
+        <motion.button
+          onClick={handleRunFix}
+          whileHover={{ scale: 1.02 }}
+          whileTap={{ scale: 0.98 }}
+          transition={{ type: "spring", stiffness: 200, damping: 25 }}
+          disabled={phase === "scanning" || phase === "repairing"}
+          className={`w-full py-3 rounded-xl border font-medium text-sm flex items-center justify-center gap-2 transition-colors ${
+            phase === "scanning" || phase === "repairing"
+              ? "border-white/[0.06] bg-white/[0.02] text-muted-foreground cursor-not-allowed"
+              : phase === "done"
+                ? "border-amber-500/30 bg-amber-500/10 text-amber-400 hover:bg-amber-500/15"
+                : "border-emerald-500/30 bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/15"
+          }`}
+        >
+          {phase === "scanning" ? (
+            <>
+              <Sparkles className="h-4 w-4 animate-pulse" />
+              Scanning diagram...
+            </>
+          ) : phase === "repairing" ? (
+            <>
+              <Sparkles className="h-4 w-4 animate-pulse" />
+              Padding right borders...
+            </>
+          ) : phase === "done" ? (
+            <>
+              <RotateCcw className="h-4 w-4" />
+              Reset &amp; Try Again
+            </>
+          ) : (
+            <>
+              <Play className="h-4 w-4" />
+              Run aadc
+            </>
+          )}
+        </motion.button>
       </div>
     </div>
   );

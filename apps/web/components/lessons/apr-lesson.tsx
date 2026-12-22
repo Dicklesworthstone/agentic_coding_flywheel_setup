@@ -2,20 +2,27 @@
 
 import {
   AlertTriangle,
+  ArrowRight,
   Brain,
   Check,
+  ChevronRight,
+  Eye,
   FileText,
+  Gauge,
   MessageSquare,
   Pause,
+  PenLine,
   Play,
   RefreshCw,
+  Search,
+  Shield,
+  Sparkles,
   Terminal,
   X,
   Zap,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useInView, useReducedMotion } from "@/components/motion";
-import { cn } from "@/lib/utils";
+import { AnimatePresence, motion, useInView } from "@/components/motion";
 import {
   CodeBlock,
   CommandList,
@@ -159,7 +166,7 @@ apr integrate 2 --copy`}
 interface ReviewCheck {
   category: string;
   label: string;
-  status: "pass" | "fail" | "warn";
+  status: "pass" | "fail" | "warn" | "pending";
   detail: string;
 }
 
@@ -179,6 +186,8 @@ interface IterationData {
   id: number;
   title: string;
   subtitle: string;
+  icon: React.ReactNode;
+  color: string;
   quality: number;
   planLines: PlanLine[];
   checks: ReviewCheck[];
@@ -194,6 +203,8 @@ const ITERATION_DATA: IterationData[] = [
     id: 1,
     title: "Initial Draft",
     subtitle: "Raw specification from LLM",
+    icon: <PenLine className="h-4 w-4" />,
+    color: "#ef4444",
     quality: 28,
     planLines: [
       { text: "# Auth Service Plan", status: "unchanged" },
@@ -272,6 +283,8 @@ const ITERATION_DATA: IterationData[] = [
     id: 2,
     title: "Architecture Review",
     subtitle: "Endpoints, data models, structure",
+    icon: <Search className="h-4 w-4" />,
+    color: "#f97316",
     quality: 45,
     planLines: [
       { text: "# Auth Service Plan", status: "unchanged" },
@@ -360,6 +373,8 @@ const ITERATION_DATA: IterationData[] = [
     id: 3,
     title: "Edge Case Analysis",
     subtitle: "Error handling, validation, boundaries",
+    icon: <AlertTriangle className="h-4 w-4" />,
+    color: "#eab308",
     quality: 62,
     planLines: [
       { text: "# Auth Service Plan", status: "unchanged" },
@@ -463,6 +478,8 @@ const ITERATION_DATA: IterationData[] = [
     id: 4,
     title: "Performance Optimization",
     subtitle: "Rate limits, caching, indexing",
+    icon: <Gauge className="h-4 w-4" />,
+    color: "#22c55e",
     quality: 78,
     planLines: [
       { text: "# Auth Service Plan", status: "unchanged" },
@@ -579,6 +596,8 @@ const ITERATION_DATA: IterationData[] = [
     id: 5,
     title: "Security Audit",
     subtitle: "Hardening, secrets, threat model",
+    icon: <Shield className="h-4 w-4" />,
+    color: "#3b82f6",
     quality: 90,
     planLines: [
       { text: "# Auth Service Plan (v5 - security hardened)", status: "modified" },
@@ -696,6 +715,8 @@ const ITERATION_DATA: IterationData[] = [
     id: 6,
     title: "Final Polish",
     subtitle: "Converged -- production-ready spec",
+    icon: <Sparkles className="h-4 w-4" />,
+    color: "#a855f7",
     quality: 97,
     planLines: [
       { text: "# Auth Service Plan (v6 - final)", status: "modified" },
@@ -816,31 +837,83 @@ const ITERATION_DATA: IterationData[] = [
 
 // --- Helpers ---
 
-const VERDICTS = {
-  pass: { Icon: Check, color: "text-green" },
-  praise: { Icon: Check, color: "text-green" },
-  warn: { Icon: AlertTriangle, color: "text-amber" },
-  suggestion: { Icon: AlertTriangle, color: "text-amber" },
-  fail: { Icon: X, color: "text-destructive" },
-  issue: { Icon: X, color: "text-destructive" },
-};
-
-function VerdictIcon({ verdict }: { verdict: keyof typeof VERDICTS }) {
-  const { Icon, color } = VERDICTS[verdict];
-  return (
-    <>
-      <Icon className={cn("mt-0.5 h-4 w-4 shrink-0", color)} aria-hidden="true" />
-      <span className="sr-only">{verdict}</span>
-    </>
-  );
+function getCheckIcon(status: ReviewCheck["status"]) {
+  switch (status) {
+    case "pass":
+      return <Check className="h-3 w-3 text-emerald-400" />;
+    case "fail":
+      return <X className="h-3 w-3 text-red-400" />;
+    case "warn":
+      return <AlertTriangle className="h-3 w-3 text-amber-400" />;
+    case "pending":
+      return <RefreshCw className="h-3 w-3 text-muted-foreground animate-spin" />;
+  }
 }
 
-const LINE_STYLES: Record<PlanLine["status"], { char: string; mark: string; row: string }> = {
-  added: { char: "+", mark: "text-green", row: "bg-green/10 text-foreground" },
-  removed: { char: "-", mark: "text-destructive", row: "bg-destructive/10 text-muted-foreground" },
-  modified: { char: "~", mark: "text-amber", row: "bg-amber/10 text-foreground" },
-  unchanged: { char: " ", mark: "", row: "text-muted-foreground" },
-};
+function getCheckBg(status: ReviewCheck["status"]) {
+  switch (status) {
+    case "pass":
+      return "bg-emerald-500/10 border-emerald-500/20";
+    case "fail":
+      return "bg-red-500/10 border-red-500/20";
+    case "warn":
+      return "bg-amber-500/10 border-amber-500/20";
+    case "pending":
+      return "bg-white/[0.03] border-white/[0.08]";
+  }
+}
+
+function getCommentColor(type: ReviewerComment["type"]) {
+  switch (type) {
+    case "issue":
+      return {
+        bg: "bg-red-500/10",
+        border: "border-red-500/25",
+        text: "text-red-300",
+        icon: <X className="h-3 w-3 text-red-400" />,
+      };
+    case "suggestion":
+      return {
+        bg: "bg-amber-500/10",
+        border: "border-amber-500/25",
+        text: "text-amber-300",
+        icon: <AlertTriangle className="h-3 w-3 text-amber-400" />,
+      };
+    case "praise":
+      return {
+        bg: "bg-emerald-500/10",
+        border: "border-emerald-500/25",
+        text: "text-emerald-300",
+        icon: <Check className="h-3 w-3 text-emerald-400" />,
+      };
+  }
+}
+
+function getLineBg(status: PlanLine["status"]) {
+  switch (status) {
+    case "added":
+      return "bg-emerald-500/[0.08]";
+    case "removed":
+      return "bg-red-500/[0.08]";
+    case "modified":
+      return "bg-amber-500/[0.06]";
+    case "unchanged":
+      return "";
+  }
+}
+
+function getLinePrefix(status: PlanLine["status"]) {
+  switch (status) {
+    case "added":
+      return { char: "+", color: "text-emerald-400" };
+    case "removed":
+      return { char: "-", color: "text-red-400" };
+    case "modified":
+      return { char: "~", color: "text-amber-400" };
+    case "unchanged":
+      return { char: " ", color: "text-muted-foreground" };
+  }
+}
 
 // --- Sub-components ---
 
@@ -851,33 +924,76 @@ function QualityChart({
   iterations: IterationData[];
   currentIdx: number;
 }) {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const inView = useInView(rootRef, { amount: 0.15 });
+
   return (
-    <div className="min-w-0 p-4 sm:p-5">
-      <p className="flex justify-between gap-3 text-sm font-semibold text-foreground">
-        Quality Progression
-        <span className="font-mono text-primary">{iterations[currentIdx].quality}%</span>
-      </p>
-      <div className="mt-4 flex gap-2 text-center text-xs text-muted-foreground">
-        {iterations.map((iter, i) => (
-          <div key={iter.id} className="flex-1">
-            <div className="flex h-56 flex-col justify-end border-b border-border md:h-72">
-              {i <= currentIdx && (
-                <>
-                  <span
-                    className={cn("mb-1 font-mono", i === currentIdx && "text-primary")}
-                  >
-                    {iter.quality}
-                  </span>
-                  <div
-                    className={i === currentIdx ? "bg-primary" : "bg-muted-foreground/40"}
-                    style={{ height: `${iter.quality * 0.9}%` }}
+    <div ref={rootRef} className="rounded-xl border border-white/[0.08] bg-black/30 p-4 space-y-3">
+      <div className="flex items-center justify-between">
+        <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+          Quality Progression
+        </span>
+        <motion.span
+          key={iterations[currentIdx].quality}
+          initial={{ scale: 0.8, opacity: 0 }}
+          animate={{ scale: 1, opacity: 1 }}
+          transition={{ type: "spring", stiffness: 200, damping: 25 }}
+          className="text-sm font-bold"
+          style={{ color: iterations[currentIdx].color }}
+        >
+          {iterations[currentIdx].quality}%
+        </motion.span>
+      </div>
+
+      {/* Bar chart */}
+      <div className="flex items-end gap-1 h-20">
+        {iterations.map((iter, i) => {
+          const isVisible = i <= currentIdx;
+          const height = isVisible ? `${iter.quality}%` : "0%";
+          return (
+            <div key={iter.id} className="flex-1 flex flex-col items-center gap-1">
+              <motion.div
+                className="w-full rounded-t-sm relative overflow-hidden"
+                style={{ backgroundColor: isVisible ? iter.color : "transparent" }}
+                animate={{ height, opacity: isVisible ? 1 : 0.15 }}
+                transition={{
+                  type: "spring",
+                  stiffness: 200,
+                  damping: 25,
+                  delay: isVisible ? i * 0.05 : 0,
+                }}
+              >
+                {isVisible && i === currentIdx && (
+                  <motion.div
+                    className="absolute inset-0 bg-white/10"
+                    animate={inView ? { opacity: [0, 0.3, 0] } : { opacity: 0 }}
+                    transition={inView ? { duration: 2, repeat: Infinity } : { duration: 0.2 }}
                   />
-                </>
-              )}
+                )}
+              </motion.div>
+              <span
+                className="text-xs font-mono transition-colors duration-300"
+                style={{ color: isVisible ? iter.color : "rgba(255,255,255,0.2)" }}
+              >
+                {isVisible ? `${iter.quality}` : ""}
+              </span>
             </div>
-            <p className={cn("mt-1.5 font-mono", i === currentIdx && "text-primary")}>
-              P{iter.id}
-            </p>
+          );
+        })}
+      </div>
+
+      {/* Labels */}
+      <div className="flex gap-1">
+        {iterations.map((iter, i) => (
+          <div
+            key={iter.id}
+            className="flex-1 text-center text-xs font-medium transition-colors duration-300"
+            style={{
+              color: i <= currentIdx ? iter.color : "rgba(255,255,255,0.15)",
+              opacity: i === currentIdx ? 1 : 0.6,
+            }}
+          >
+            P{iter.id}
           </div>
         ))}
       </div>
@@ -885,32 +1001,45 @@ function QualityChart({
   );
 }
 
-function ReviewPanel({ checks }: { checks: ReviewCheck[] }) {
+function ReviewPanel({ checks, animateIn }: { checks: ReviewCheck[]; animateIn: boolean }) {
   const passCount = checks.filter((c) => c.status === "pass").length;
   const failCount = checks.filter((c) => c.status === "fail").length;
   const warnCount = checks.filter((c) => c.status === "warn").length;
 
   return (
-    <div>
-      <p className="mb-2 flex flex-wrap justify-between gap-x-3 text-sm font-semibold text-foreground">
-        Automated Checks
-        <span className="flex gap-3 font-mono text-xs font-normal leading-5">
-          {passCount > 0 && <span className="text-green">{passCount} pass</span>}
-          {warnCount > 0 && <span className="text-amber">{warnCount} warn</span>}
-          {failCount > 0 && <span className="text-destructive">{failCount} fail</span>}
+    <div className="rounded-xl border border-white/[0.08] bg-black/30 p-4 space-y-3">
+      <div className="flex items-center justify-between">
+        <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
+          <Eye className="h-3 w-3" />
+          Automated Checks
         </span>
-      </p>
-      <ul className="divide-y divide-border border-y border-border text-sm">
-        {checks.map((check) => (
-          <li key={`${check.category}-${check.label}`} className="flex gap-2.5 py-2">
-            <VerdictIcon verdict={check.status} />
-            <span className="min-w-0">
-              <span className="block text-foreground">{check.label}</span>
-              <span className="block text-xs text-muted-foreground">{check.detail}</span>
-            </span>
-          </li>
+        <div className="flex items-center gap-2 text-xs font-mono">
+          {passCount > 0 && <span className="text-emerald-400">{passCount} pass</span>}
+          {warnCount > 0 && <span className="text-amber-400">{warnCount} warn</span>}
+          {failCount > 0 && <span className="text-red-400">{failCount} fail</span>}
+        </div>
+      </div>
+
+      <div className="space-y-1.5">
+        {checks.map((check, i) => (
+          <motion.div
+            key={`${check.category}-${check.label}`}
+            initial={animateIn ? { opacity: 0, x: -8 } : false}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{
+              type: "spring",
+              stiffness: 200,
+              damping: 25,
+              delay: animateIn ? i * 0.06 : 0,
+            }}
+            className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg border text-xs ${getCheckBg(check.status)}`}
+          >
+            <div className="flex-shrink-0">{getCheckIcon(check.status)}</div>
+            <span className="font-medium text-white/70 flex-1">{check.label}</span>
+            <span className="text-muted-foreground text-xs hidden sm:inline">{check.detail}</span>
+          </motion.div>
         ))}
-      </ul>
+      </div>
     </div>
   );
 }
@@ -919,10 +1048,14 @@ function PlanDocument({
   lines,
   comments,
   showComments,
+  animateIn,
+  iterColor,
 }: {
   lines: PlanLine[];
   comments: ReviewerComment[];
   showComments: boolean;
+  animateIn: boolean;
+  iterColor: string;
 }) {
   // Map comments to line indices for annotation display
   const commentsByLine: Record<number, ReviewerComment[]> = {};
@@ -932,54 +1065,108 @@ function PlanDocument({
   }
 
   return (
-    <div>
-      <p className="flex justify-between gap-3 border-t border-border px-4 py-2.5 font-mono text-xs text-muted-foreground sm:px-5">
-        plan.md
-        <span>{lines.filter((l) => l.status !== "removed").length} lines</span>
-      </p>
+    <div
+      className="rounded-xl border overflow-hidden transition-colors duration-500"
+      style={{ borderColor: `${iterColor}25` }}
+    >
+      {/* File header */}
+      <div
+        className="px-3 py-2 border-b flex items-center gap-2 transition-colors duration-500"
+        style={{ borderColor: `${iterColor}15`, backgroundColor: `${iterColor}06` }}
+      >
+        <FileText className="h-3 w-3" style={{ color: iterColor }} />
+        <span className="text-xs font-semibold text-white/60 uppercase tracking-wider">
+          plan.md
+        </span>
+        <div className="flex-1" />
+        <span className="text-xs font-mono text-muted-foreground">
+          {lines.filter((l) => l.status !== "removed").length} lines
+        </span>
+      </div>
 
       {/* Plan content with diff markers */}
       <div
-        className="h-96 overflow-y-auto border-y border-border bg-background py-2 font-mono text-xs leading-5 focus-visible:-outline-offset-2"
+        className="max-h-[320px] overflow-y-auto focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary/60"
         tabIndex={0}
         role="region"
         aria-label="Plan content (scrollable)"
       >
         {lines.map((line, i) => {
-          const style = LINE_STYLES[line.status];
+          const prefix = getLinePrefix(line.status);
           const lineComments = showComments ? commentsByLine[i] || [] : [];
+          const isRemoved = line.status === "removed";
 
           return (
-            <div key={i}>
-              <div className={cn("flex pr-4", style.row)}>
-                <span className="w-9 shrink-0 select-none text-right text-muted-foreground">
+            <motion.div
+              key={`line-${i}-${line.text.slice(0, 20)}`}
+              initial={animateIn ? { opacity: 0, x: -4 } : false}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{
+                type: "spring",
+                stiffness: 200,
+                damping: 25,
+                delay: animateIn ? i * 0.02 : 0,
+              }}
+            >
+              <div className={`flex items-start px-1 ${getLineBg(line.status)}`}>
+                {/* Line number */}
+                <span className="w-6 text-right text-xs font-mono text-muted-foreground select-none py-0.5 flex-shrink-0">
                   {i + 1}
                 </span>
-                <span className={cn("w-6 shrink-0 select-none text-center", style.mark)}>
-                  {style.char}
-                </span>
+                {/* Diff prefix */}
                 <span
-                  className={cn(
-                    "min-w-0 flex-1 whitespace-pre-wrap break-words",
-                    line.status === "removed" && "line-through",
-                  )}
+                  className={`w-4 text-center text-xs font-mono ${prefix.color} select-none py-0.5 flex-shrink-0`}
+                >
+                  {prefix.char}
+                </span>
+                {/* Content */}
+                <span
+                  className={`flex-1 text-xs font-mono py-0.5 ${
+                    isRemoved
+                      ? "text-red-400/50 line-through"
+                      : line.status === "added"
+                        ? "text-emerald-300/80"
+                        : line.status === "modified"
+                          ? "text-amber-200/80"
+                          : "text-white/60"
+                  }`}
                 >
                   {line.text || "\u00A0"}
                 </span>
+                {/* Comment indicator */}
+                {lineComments.length > 0 && (
+                  <span className="flex-shrink-0 px-1 py-0.5">
+                    <MessageSquare className="h-3 w-3 text-amber-400/60" />
+                  </span>
+                )}
               </div>
-              {lineComments.map((comment, ci) => (
-                <div
-                  key={ci}
-                  className="my-1.5 ml-[3.75rem] mr-4 flex max-w-[34rem] gap-2 rounded-md border border-border bg-card px-3 py-2 font-sans"
-                >
-                  <VerdictIcon verdict={comment.type} />
-                  <p className="min-w-0 text-foreground">
-                    <span className="block text-muted-foreground">{comment.author}</span>
-                    {comment.text}
-                  </p>
-                </div>
-              ))}
-            </div>
+              {/* Inline comments */}
+              <AnimatePresence>
+                {lineComments.map((comment, ci) => {
+                  const cStyle = getCommentColor(comment.type);
+                  return (
+                    <motion.div
+                      key={`comment-${i}-${ci}`}
+                      initial={{ opacity: 0, height: 0 }}
+                      animate={{ opacity: 1, height: "auto" }}
+                      exit={{ opacity: 0, height: 0 }}
+                      transition={{ type: "spring", stiffness: 200, damping: 25 }}
+                      className={`ml-10 mr-2 mb-1 px-2.5 py-1.5 rounded-lg border ${cStyle.bg} ${cStyle.border}`}
+                    >
+                      <div className="flex items-start gap-1.5">
+                        <div className="flex-shrink-0 mt-0.5">{cStyle.icon}</div>
+                        <div>
+                          <span className="text-xs font-semibold text-muted-foreground block">
+                            {comment.author}
+                          </span>
+                          <span className={`text-xs ${cStyle.text}`}>{comment.text}</span>
+                        </div>
+                      </div>
+                    </motion.div>
+                  );
+                })}
+              </AnimatePresence>
+            </motion.div>
           );
         })}
       </div>
@@ -987,29 +1174,108 @@ function PlanDocument({
   );
 }
 
-function MiniTerminal({ lines }: { lines: string[] }) {
+function MiniTerminal({ lines, animateIn }: { lines: string[]; animateIn: boolean }) {
   return (
-    <pre
-      className="max-h-80 overflow-y-auto whitespace-pre-wrap rounded-md border border-border bg-background p-3 font-mono text-xs leading-5 text-muted-foreground"
-      tabIndex={0}
-      role="region"
-      aria-label="Terminal output (scrollable)"
-    >
-      {lines.map((line, i) => (
-        <span
-          key={i}
-          className={cn(
-            "block min-h-5",
-            line.startsWith("$") && "text-foreground",
-            (line.includes("[PASS]") || line.includes("[DONE]")) && "text-green",
-            line.includes("[FAIL]") && "text-destructive",
-            line.includes("[WARN]") && "text-amber",
-          )}
-        >
-          {line}
-        </span>
-      ))}
-    </pre>
+    <div className="rounded-xl border border-white/[0.08] bg-black/50 overflow-hidden">
+      <div className="px-3 py-1.5 border-b border-white/[0.06] flex items-center gap-2">
+        <div className="flex gap-1">
+          <div className="h-2 w-2 rounded-full bg-red-500/60" />
+          <div className="h-2 w-2 rounded-full bg-amber-500/60" />
+          <div className="h-2 w-2 rounded-full bg-emerald-500/60" />
+        </div>
+        <span className="text-xs font-mono text-muted-foreground">terminal</span>
+      </div>
+      <div
+        className="p-3 space-y-0.5 max-h-[160px] overflow-y-auto focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary/60"
+        tabIndex={0}
+        role="region"
+        aria-label="Terminal output (scrollable)"
+      >
+        {lines.map((line, i) => {
+          const isCommand = line.startsWith("$");
+          const isPass = line.includes("[PASS]");
+          const isFail = line.includes("[FAIL]");
+          const isWarn = line.includes("[WARN]");
+          const isDone = line.includes("[DONE]");
+          const isInfo = line.includes("[INFO]");
+
+          let lineColor = "text-muted-foreground";
+          if (isCommand) lineColor = "text-white/80";
+          if (isPass) lineColor = "text-emerald-400/80";
+          if (isFail) lineColor = "text-red-400/80";
+          if (isWarn) lineColor = "text-amber-400/80";
+          if (isDone) lineColor = "text-purple-400/80";
+          if (isInfo) lineColor = "text-blue-400/80";
+
+          return (
+            <motion.div
+              key={`term-${i}`}
+              initial={animateIn ? { opacity: 0, x: -6 } : false}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{
+                type: "spring",
+                stiffness: 200,
+                damping: 25,
+                delay: animateIn ? i * 0.08 : 0,
+              }}
+              className={`text-xs font-mono ${lineColor} leading-relaxed`}
+            >
+              {line || "\u00A0"}
+            </motion.div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function IterationNav({
+  iterations,
+  currentIdx,
+  onSelect,
+}: {
+  iterations: IterationData[];
+  currentIdx: number;
+  onSelect: (idx: number) => void;
+}) {
+  return (
+    <div className="flex items-center gap-1 overflow-x-auto pb-1">
+      {iterations.map((iter, i) => {
+        const isCurrent = i === currentIdx;
+        const isPast = i < currentIdx;
+        return (
+          <motion.button
+            type="button"
+            key={iter.id}
+            onClick={() => onSelect(i)}
+            whileHover={{ scale: 1.05 }}
+            whileTap={{ scale: 0.95 }}
+            transition={{ type: "spring", stiffness: 400, damping: 25 }}
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg transition-colors text-xs font-medium border flex-shrink-0"
+            style={{
+              backgroundColor: isCurrent ? `${iter.color}15` : "transparent",
+              borderColor: isCurrent
+                ? `${iter.color}30`
+                : isPast
+                  ? `${iter.color}10`
+                  : "rgba(255,255,255,0.05)",
+              color: isCurrent ? iter.color : isPast ? `${iter.color}` : "rgba(255,255,255,0.3)",
+              opacity: isCurrent ? 1 : isPast ? 0.7 : 0.4,
+            }}
+          >
+            <div
+              className="h-2 w-2 rounded-full flex-shrink-0 transition duration-300"
+              style={{
+                backgroundColor: iter.color,
+                transform: isCurrent ? "scale(1.3)" : "scale(1)",
+              }}
+            />
+            <span className="hidden sm:inline">{iter.title}</span>
+            <span className="sm:hidden">P{iter.id}</span>
+          </motion.button>
+        );
+      })}
+    </div>
   );
 }
 
@@ -1019,31 +1285,36 @@ type ActiveTab = "checks" | "terminal" | "comments";
 // --- Main Component ---
 
 function InteractiveRefinementLoop() {
-  const rootRef = useRef<HTMLDivElement>(null);
-  const inView = useInView(rootRef, { amount: 0.15 });
-  const reduceMotion = useReducedMotion();
   const [currentIdx, setCurrentIdx] = useState(0);
-  // null until the reader presses Play or Pause: plays by itself unless motion is reduced.
-  const [playChoice, setPlayChoice] = useState<boolean | null>(null);
+  const [isPlaying, setIsPlaying] = useState(true);
   const [showComments, setShowComments] = useState(true);
   const [activeTab, setActiveTab] = useState<ActiveTab>("checks");
+  const [animateKey, setAnimateKey] = useState(0);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const iteration = ITERATION_DATA[currentIdx];
   const totalIterations = ITERATION_DATA.length;
-  const isLastPass = currentIdx === totalIterations - 1;
-  const isPlaying = (playChoice ?? !reduceMotion) && !isLastPass;
 
-  // Advance while on screen, and stop at the converged plan.
+  // Auto-advance
   useEffect(() => {
-    if (!isPlaying || !inView) return;
-    const timer = setTimeout(() => setCurrentIdx(currentIdx + 1), 4500);
-    return () => clearTimeout(timer);
-  }, [isPlaying, inView, currentIdx]);
+    if (!isPlaying) return;
+    timerRef.current = setTimeout(() => {
+      setCurrentIdx((prev) => (prev < totalIterations - 1 ? prev + 1 : 0));
+      setAnimateKey((prev) => prev + 1);
+    }, 4500);
+    return () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+    };
+  }, [isPlaying, currentIdx, totalIterations]);
+
+  const goToIteration = useCallback((idx: number) => {
+    setCurrentIdx(idx);
+    setAnimateKey((prev) => prev + 1);
+  }, []);
 
   const togglePlay = useCallback(() => {
-    if (isLastPass) setCurrentIdx(0);
-    setPlayChoice(!isPlaying);
-  }, [isLastPass, isPlaying]);
+    setIsPlaying((prev) => !prev);
+  }, []);
 
   const toggleComments = useCallback(() => {
     setShowComments((prev) => !prev);
@@ -1054,153 +1325,355 @@ function InteractiveRefinementLoop() {
   const totalChecks = iteration.checks.length;
   const commentCount = iteration.comments.length;
 
+  // Progress across all iterations
+  const progressPercent = ((currentIdx + 1) / totalIterations) * 100;
+
   return (
-    <div ref={rootRef} className="overflow-hidden rounded-lg border border-border bg-card">
-      <div className="p-4 sm:p-5">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h3 className="font-semibold text-foreground">
-              Pass {iteration.id}: {iteration.title}
-            </h3>
-            <p className="mt-1 text-sm text-muted-foreground">{iteration.subtitle}</p>
+    <div className="relative rounded-3xl border border-white/[0.08] bg-gradient-to-br from-white/[0.02] to-transparent backdrop-blur-xl overflow-hidden">
+      {/* Background glows */}
+      <div
+        className="absolute top-0 left-1/4 w-72 h-72 rounded-full blur-3xl pointer-events-none transition-colors duration-1000"
+        style={{ backgroundColor: `${iteration.color}08` }}
+      />
+      <div
+        className="absolute bottom-0 right-1/4 w-56 h-56 rounded-full blur-3xl pointer-events-none transition-colors duration-1000"
+        style={{ backgroundColor: `${iteration.color}05` }}
+      />
+      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-96 h-96 bg-violet-500/[0.03] rounded-full blur-3xl pointer-events-none" />
+
+      <div className="relative p-5 sm:p-8 space-y-5">
+        {/* Header */}
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <div className="flex items-center gap-3">
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={currentIdx}
+                initial={{ scale: 0.8, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                exit={{ scale: 0.8, opacity: 0 }}
+                transition={{ type: "spring", stiffness: 200, damping: 25 }}
+                className="flex items-center gap-2.5"
+              >
+                <span
+                  className="inline-flex items-center justify-center h-9 w-9 rounded-xl text-sm font-bold text-white border-2 transition-colors duration-500"
+                  style={{ borderColor: iteration.color, backgroundColor: `${iteration.color}15` }}
+                >
+                  {iteration.icon}
+                </span>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-bold text-white/90">
+                      Pass {iteration.id}: {iteration.title}
+                    </span>
+                    <span
+                      className="text-xs px-2 py-0.5 rounded-full font-semibold transition-colors duration-500"
+                      style={{ color: iteration.color, backgroundColor: `${iteration.color}15` }}
+                    >
+                      {iteration.quality}%
+                    </span>
+                  </div>
+                  <span className="text-xs text-muted-foreground">{iteration.subtitle}</span>
+                </div>
+              </motion.div>
+            </AnimatePresence>
           </div>
 
-          <div className="flex gap-2">
-            <button
+          <div className="flex items-center gap-2">
+            {/* Toggle comments */}
+            <motion.button
               type="button"
               onClick={toggleComments}
+              aria-label="Comments"
               aria-pressed={showComments}
-              className={cn(
-                "flex min-h-11 items-center gap-2 rounded-md border px-3 text-sm font-medium transition-colors",
+              whileHover={{ scale: 1.05 }}
+              whileTap={{ scale: 0.95 }}
+              transition={{ type: "spring", stiffness: 400, damping: 25 }}
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-colors ${
                 showComments
-                  ? "border-primary text-primary"
-                  : "border-border text-muted-foreground hover:text-foreground",
-              )}
+                  ? "border-amber-500/30 bg-amber-500/10 text-amber-300"
+                  : "border-white/[0.1] bg-white/[0.04] text-muted-foreground"
+              }`}
             >
-              <MessageSquare className="h-4 w-4" />
-              Comments
-            </button>
-            <button
+              <MessageSquare className="h-3 w-3" />
+              <span className="hidden sm:inline">Comments</span>
+            </motion.button>
+
+            {/* Play/Pause */}
+            <motion.button
               type="button"
               onClick={togglePlay}
-              className="flex min-h-11 w-24 items-center justify-center gap-2 rounded-md border border-border text-sm font-semibold text-foreground transition-colors hover:bg-muted"
+              whileHover={{ scale: 1.05 }}
+              whileTap={{ scale: 0.95 }}
+              transition={{ type: "spring", stiffness: 400, damping: 25 }}
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-white/[0.1] bg-white/[0.04] text-white/70 hover:text-white hover:border-white/[0.2] transition-colors text-xs font-medium"
             >
-              {isPlaying ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+              {isPlaying ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
               {isPlaying ? "Pause" : "Play"}
-            </button>
+            </motion.button>
           </div>
         </div>
 
-        <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
-          {ITERATION_DATA.map((iter, i) => (
-            <button
-              key={iter.id}
-              type="button"
-              aria-pressed={i === currentIdx}
-              onClick={() => {
-                // A pass picked by hand stays put to be read.
-                setCurrentIdx(i);
-                setPlayChoice(false);
-              }}
-              className={cn(
-                "min-h-11 rounded-md border px-3 py-2 text-left text-sm font-medium transition-colors",
-                i === currentIdx
-                  ? "border-primary text-primary"
-                  : i < currentIdx
-                    ? "border-border text-foreground"
-                    : "border-border text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {iter.id}. {iter.title}
-            </button>
-          ))}
-        </div>
-
-        <p className="mt-4 flex justify-between gap-3 text-sm text-muted-foreground">
-          Convergence
-          <span className="font-mono text-foreground">{iteration.quality}%</span>
-        </p>
-        <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted">
-          <div
-            className="h-full bg-primary transition-[width] duration-300"
-            style={{ width: `${iteration.quality}%` }}
+        {/* Progress bar */}
+        <div className="w-full h-1.5 rounded-full bg-white/[0.06] overflow-hidden">
+          <motion.div
+            className="h-full rounded-full"
+            style={{ backgroundColor: iteration.color }}
+            animate={{ width: `${progressPercent}%` }}
+            transition={{ type: "spring", stiffness: 200, damping: 25 }}
           />
         </div>
-      </div>
 
-      <PlanDocument
-        lines={iteration.planLines}
-        comments={iteration.comments}
-        showComments={showComments}
-      />
+        {/* Iteration navigation */}
+        <IterationNav
+          iterations={ITERATION_DATA}
+          currentIdx={currentIdx}
+          onSelect={goToIteration}
+        />
 
-      <div className="flex flex-wrap justify-between gap-x-6 gap-y-2 border-b border-border px-4 py-3 text-sm sm:px-5">
-        <p className="text-foreground">{iteration.changeSummary}</p>
-        <p className="flex flex-wrap gap-x-4 text-muted-foreground">
-          <span>
-            <span className="font-mono text-green">+</span> Added
-          </span>
-          <span>
-            <span className="font-mono text-destructive">-</span> Removed
-          </span>
-          <span>
-            <span className="font-mono text-amber">~</span> Modified
-          </span>
-          <span>Unchanged</span>
-        </p>
-      </div>
-
-      <div className="grid max-md:divide-y max-md:divide-border md:grid-cols-2 md:divide-x md:divide-border">
-        <QualityChart iterations={ITERATION_DATA} currentIdx={currentIdx} />
-
-        <div className="min-w-0 md:min-h-[27rem]">
-          <div className="flex gap-6 border-b border-border px-4 sm:px-5">
-            {(
-              [
-                { key: "checks", label: "Checks", badge: `${passCount}/${totalChecks}` },
-                { key: "terminal", label: "Terminal", badge: null },
-                { key: "comments", label: "Reviews", badge: `${commentCount}` },
-              ] as const
-            ).map((tab) => (
-              <button
-                key={tab.key}
-                type="button"
-                aria-pressed={activeTab === tab.key}
-                onClick={() => setActiveTab(tab.key)}
-                className={cn(
-                  "-mb-px min-h-11 border-b-2 text-sm font-medium transition-colors focus-visible:-outline-offset-2",
-                  activeTab === tab.key
-                    ? "border-primary text-primary"
-                    : "border-transparent text-muted-foreground hover:text-foreground",
-                )}
+        {/* Main content grid */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          {/* Left column: Plan document (wider) */}
+          <div className="lg:col-span-7 space-y-4">
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={`plan-${animateKey}`}
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -8 }}
+                transition={{ type: "spring", stiffness: 200, damping: 25 }}
               >
-                {tab.label}
-                {tab.badge && <span className="ml-1.5 font-mono text-xs">{tab.badge}</span>}
-              </button>
-            ))}
+                <PlanDocument
+                  lines={iteration.planLines}
+                  comments={iteration.comments}
+                  showComments={showComments}
+                  animateIn={true}
+                  iterColor={iteration.color}
+                />
+              </motion.div>
+            </AnimatePresence>
+
+            {/* Change summary */}
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={`summary-${currentIdx}`}
+                initial={{ opacity: 0, y: 4 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ type: "spring", stiffness: 200, damping: 25 }}
+                className="flex items-start gap-2 px-3 py-2 rounded-lg border border-white/[0.06] bg-white/[0.02]"
+              >
+                <ArrowRight className="h-3 w-3 text-muted-foreground mt-0.5 flex-shrink-0" />
+                <span className="text-xs text-muted-foreground">{iteration.changeSummary}</span>
+              </motion.div>
+            </AnimatePresence>
+
+            {/* Diff legend */}
+            <div className="flex flex-wrap gap-3 px-1 text-xs font-mono text-muted-foreground">
+              <span className="flex items-center gap-1">
+                <span className="inline-block w-2 h-2 rounded-sm bg-emerald-500/40" /> Added
+              </span>
+              <span className="flex items-center gap-1">
+                <span className="inline-block w-2 h-2 rounded-sm bg-red-500/40" /> Removed
+              </span>
+              <span className="flex items-center gap-1">
+                <span className="inline-block w-2 h-2 rounded-sm bg-amber-500/40" /> Modified
+              </span>
+              <span className="flex items-center gap-1">
+                <span className="inline-block w-2 h-2 rounded-sm bg-white/10" /> Unchanged
+              </span>
+            </div>
           </div>
 
-          <div className="p-4 sm:p-5">
-            {activeTab === "checks" && <ReviewPanel checks={iteration.checks} />}
-            {activeTab === "terminal" && <MiniTerminal lines={iteration.terminalLines} />}
-            {activeTab === "comments" && (
-              <ul className="divide-y divide-border border-y border-border text-sm">
-                {iteration.comments.map((comment, ci) => (
-                  <li key={ci} className="flex gap-2.5 py-3">
-                    <VerdictIcon verdict={comment.type} />
-                    <div className="min-w-0 flex-1">
-                      <p className="flex justify-between gap-3 text-muted-foreground">
-                        {comment.author}
-                        <span className="shrink-0 font-mono text-xs leading-5">
-                          line {comment.line + 1}
-                        </span>
-                      </p>
-                      <p className="mt-0.5 text-foreground">{comment.text}</p>
-                    </div>
-                  </li>
+          {/* Right column: Quality + Checks/Terminal */}
+          <div className="lg:col-span-5 space-y-4">
+            {/* Quality chart */}
+            <QualityChart iterations={ITERATION_DATA} currentIdx={currentIdx} />
+
+            {/* Tabbed panel: Checks / Terminal / Comments */}
+            <div className="rounded-xl border border-white/[0.08] bg-black/20 overflow-hidden">
+              {/* Tab bar */}
+              <div className="flex border-b border-white/[0.06]">
+                {(
+                  [
+                    {
+                      key: "checks" as ActiveTab,
+                      label: "Checks",
+                      icon: <Eye className="h-3 w-3" />,
+                      badge: `${passCount}/${totalChecks}`,
+                    },
+                    {
+                      key: "terminal" as ActiveTab,
+                      label: "Terminal",
+                      icon: <Terminal className="h-3 w-3" />,
+                      badge: null,
+                    },
+                    {
+                      key: "comments" as ActiveTab,
+                      label: "Reviews",
+                      icon: <MessageSquare className="h-3 w-3" />,
+                      badge: `${commentCount}`,
+                    },
+                  ] as const
+                ).map((tab) => (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    aria-pressed={activeTab === tab.key}
+                    onClick={() => setActiveTab(tab.key)}
+                    className={`flex-1 flex items-center justify-center gap-1.5 px-2 py-2 text-xs font-medium transition-colors border-b-2 ${
+                      activeTab === tab.key
+                        ? "text-white/80 border-white/30 bg-white/[0.03]"
+                        : "text-muted-foreground border-transparent hover:text-muted-foreground"
+                    }`}
+                  >
+                    {tab.icon}
+                    {/* Visually hidden (not removed) below sm, so the tab keeps
+                        its name on phones without an aria-label override. */}
+                    <span className="sr-only sm:not-sr-only">{tab.label}</span>
+                    {tab.badge && (
+                      <span className="text-xs px-1.5 py-0.5 rounded-full bg-white/[0.06] text-muted-foreground">
+                        {tab.badge}
+                      </span>
+                    )}
+                  </button>
                 ))}
-              </ul>
-            )}
+              </div>
+
+              {/* Tab content */}
+              <div className="p-3">
+                <AnimatePresence mode="wait">
+                  {activeTab === "checks" && (
+                    <motion.div
+                      key={`checks-${animateKey}`}
+                      initial={{ opacity: 0, y: 4 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -4 }}
+                      transition={{ type: "spring", stiffness: 200, damping: 25 }}
+                    >
+                      <ReviewPanel checks={iteration.checks} animateIn={true} />
+                    </motion.div>
+                  )}
+                  {activeTab === "terminal" && (
+                    <motion.div
+                      key={`terminal-${animateKey}`}
+                      initial={{ opacity: 0, y: 4 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -4 }}
+                      transition={{ type: "spring", stiffness: 200, damping: 25 }}
+                    >
+                      <MiniTerminal lines={iteration.terminalLines} animateIn={true} />
+                    </motion.div>
+                  )}
+                  {activeTab === "comments" && (
+                    <motion.div
+                      key={`comments-${animateKey}`}
+                      initial={{ opacity: 0, y: 4 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -4 }}
+                      transition={{ type: "spring", stiffness: 200, damping: 25 }}
+                    >
+                      <div className="space-y-2">
+                        {iteration.comments.map((comment, ci) => {
+                          const cStyle = getCommentColor(comment.type);
+                          return (
+                            <motion.div
+                              key={`review-comment-${ci}`}
+                              initial={{ opacity: 0, x: -6 }}
+                              animate={{ opacity: 1, x: 0 }}
+                              transition={{
+                                type: "spring",
+                                stiffness: 200,
+                                damping: 25,
+                                delay: ci * 0.08,
+                              }}
+                              className={`px-3 py-2 rounded-lg border ${cStyle.bg} ${cStyle.border}`}
+                            >
+                              <div className="flex items-start gap-2">
+                                <div className="flex-shrink-0 mt-0.5">{cStyle.icon}</div>
+                                <div className="flex-1">
+                                  <div className="flex items-center gap-2 mb-0.5">
+                                    <span className="text-xs font-bold text-muted-foreground">
+                                      {comment.author}
+                                    </span>
+                                    <span className="text-xs font-mono text-muted-foreground">
+                                      line {comment.line + 1}
+                                    </span>
+                                  </div>
+                                  <span className={`text-xs ${cStyle.text}`}>
+                                    {comment.text}
+                                  </span>
+                                </div>
+                              </div>
+                            </motion.div>
+                          );
+                        })}
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+            </div>
+
+            {/* Mini terminal always visible at bottom right */}
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={`mini-term-${animateKey}`}
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ type: "spring", stiffness: 200, damping: 25 }}
+              >
+                <MiniTerminal lines={iteration.terminalLines} animateIn={true} />
+              </motion.div>
+            </AnimatePresence>
+          </div>
+        </div>
+
+        {/* Bottom: Convergence timeline */}
+        <div className="pt-3 border-t border-white/[0.06]">
+          <div className="flex items-center gap-3">
+            <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider flex-shrink-0">
+              Convergence
+            </span>
+            <div className="flex-1 flex items-center gap-0.5">
+              {ITERATION_DATA.map((iter, i) => {
+                const isActive = i <= currentIdx;
+                const isCurrent = i === currentIdx;
+                return (
+                  <div key={iter.id} className="flex items-center flex-1">
+                    <motion.div
+                      className="h-2 flex-1 rounded-full transition-colors duration-500"
+                      style={{
+                        backgroundColor: isActive ? iter.color : "rgba(255,255,255,0.04)",
+                      }}
+                      animate={{
+                        opacity: isActive ? (isCurrent ? 1 : 0.6) : 0.2,
+                      }}
+                      transition={{ type: "spring", stiffness: 200, damping: 25 }}
+                    />
+                    {i < ITERATION_DATA.length - 1 && (
+                      <ChevronRight
+                        className="h-3 w-3 flex-shrink-0 transition-colors duration-300"
+                        style={{
+                          color: isActive ? iter.color : "rgba(255,255,255,0.1)",
+                          opacity: isActive ? 0.6 : 0.2,
+                        }}
+                      />
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            <motion.span
+              key={iteration.quality}
+              initial={{ scale: 0.8, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              transition={{ type: "spring", stiffness: 200, damping: 25 }}
+              className="text-xs font-bold flex-shrink-0"
+              style={{ color: iteration.color }}
+            >
+              {iteration.quality}%
+            </motion.span>
           </div>
         </div>
       </div>

@@ -1,48 +1,49 @@
 "use client";
 
-import { AlertTriangle, Check, ChevronRight, Copy } from "lucide-react";
+import { AlertTriangle, Check, ChevronRight, Copy, Lightbulb, Sparkles, Zap } from "lucide-react";
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
+import { motion } from "@/components/motion";
 import {
   CodeBlock as SharedCodeBlock,
   type CodeBlockProps as SharedCodeBlockProps,
 } from "@/components/ui/code-block";
-import { LESSONS } from "@/lib/lessons";
-import { cn, copyTextToClipboard, handleHorizontalScrollKeyDown } from "@/lib/utils";
-
-/*
- * The shared vocabulary of the 65 lessons. A lesson is a page to read, so these
- * are type, space and hairlines: nothing here fades in, glows or lifts. Some
- * props (icon, gradient, delay) are still accepted because every lesson passes
- * them, but they are no longer drawn.
- */
+import { copyTextToClipboard, handleHorizontalScrollKeyDown } from "@/lib/utils";
 
 // =============================================================================
-// SECTION - One titled part of a lesson
+// SECTION COMPONENT - Beautiful section dividers with gradient headers
 // =============================================================================
 interface SectionProps {
   title: string;
-  /** Not drawn. */
   icon?: ReactNode;
   children: ReactNode;
-  /** Not used: sections are visible without waiting for an entrance. */
   delay?: number;
 }
 
-// The vertical margins of Section and Divider collapse into each other, so a
-// lesson keeps one rhythm whether or not it puts a rule between its sections.
-export function Section({ title, children }: SectionProps) {
+export function Section({ title, icon, children, delay = 0 }: SectionProps) {
   return (
-    <section className="my-10 first:mt-0 sm:my-12">
-      <h2 className="mb-5 font-mono text-2xl font-bold leading-tight tracking-[-0.04em] text-foreground">
-        {title}
-      </h2>
-      <div className="space-y-5">{children}</div>
-    </section>
+    <motion.section
+      initial={{ opacity: 0, y: 30 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.6, delay }}
+      className="relative mb-16"
+    >
+      {/* Section header with gradient line */}
+      <div className="flex items-center gap-4 mb-8">
+        {icon && (
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-primary/20 to-violet-500/20 border border-primary/30 text-primary">
+            {icon}
+          </div>
+        )}
+        <h2 className="text-2xl md:text-3xl font-bold text-white tracking-tight">{title}</h2>
+        <div className="flex-1 h-px bg-gradient-to-r from-white/20 to-transparent" />
+      </div>
+      <div className="space-y-6">{children}</div>
+    </motion.section>
   );
 }
 
 // =============================================================================
-// PARAGRAPH - Body text, held to a readable measure
+// PARAGRAPH - Beautifully styled text
 // =============================================================================
 interface ParagraphProps {
   children: ReactNode;
@@ -51,12 +52,7 @@ interface ParagraphProps {
 
 export function Paragraph({ children, highlight }: ParagraphProps) {
   return (
-    <p
-      className={cn(
-        "max-w-[65ch] text-base leading-[1.7]",
-        highlight ? "text-foreground" : "text-secondary-foreground",
-      )}
-    >
+    <p className={`text-lg leading-relaxed ${highlight ? "text-white/80" : "text-white/60"}`}>
       {children}
     </p>
   );
@@ -74,73 +70,114 @@ export function CodeBlock(props: Omit<SharedCodeBlockProps, "variant" | "copyabl
 // =============================================================================
 export function InlineCode({ children }: { children: ReactNode }) {
   return (
-    // max(): stays at the 12px floor when it sits inside small text.
-    <code className="rounded-sm bg-muted px-1.5 py-0.5 font-mono text-[length:max(0.75rem,0.88em)] text-foreground">
+    <code className="px-2 py-1 rounded-lg bg-primary/10 border border-primary/20 text-primary text-sm font-mono font-medium">
       {children}
     </code>
   );
 }
 
 // =============================================================================
-// FEATURE LIST - Names and what they do, as ruled entries
+// FEATURE CARD - Highlight key features/tools
 // =============================================================================
 interface FeatureCardProps {
-  /** Not drawn. */
   icon: ReactNode;
   title: string;
   description: string;
-  /** Not drawn. */
   gradient?: string;
 }
 
-export function FeatureCard({ title, description }: FeatureCardProps) {
+export function FeatureCard({
+  icon,
+  title,
+  description,
+  gradient = "from-primary/20 to-violet-500/20",
+}: FeatureCardProps) {
   return (
-    <div className="min-w-0 border-t border-border py-4">
-      <h3 className="font-semibold leading-snug text-foreground">{title}</h3>
-      <p className="mt-1 text-[0.9375rem] leading-relaxed text-muted-foreground">{description}</p>
-    </div>
+    <motion.div
+      whileHover={{ y: -4, scale: 1.02 }}
+      className="group relative rounded-2xl border border-white/[0.08] bg-white/[0.02] p-6 backdrop-blur-xl transition duration-500 hover:border-white/[0.15] hover:bg-white/[0.04]"
+    >
+      {/* Gradient overlay on hover */}
+      <div
+        className={`absolute inset-0 rounded-2xl bg-gradient-to-br ${gradient} opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-500`}
+      />
+
+      <div className="relative flex items-start gap-4">
+        <div
+          className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br ${gradient} border border-white/10 text-white`}
+        >
+          {icon}
+        </div>
+        <div>
+          <h3 className="font-bold text-white mb-1">{title}</h3>
+          <p className="text-sm text-muted-foreground">{description}</p>
+        </div>
+      </div>
+    </motion.div>
   );
 }
 
+// =============================================================================
+// FEATURE GRID - Grid of feature cards
+// =============================================================================
 export function FeatureGrid({ children }: { children: ReactNode }) {
-  return <div className="grid gap-x-10 sm:grid-cols-2">{children}</div>;
+  return <div className="grid gap-4 sm:grid-cols-2">{children}</div>;
 }
 
 // =============================================================================
-// TIP BOX - An aside
+// TIP BOX - Helpful tips with icon
 // =============================================================================
 interface TipBoxProps {
   children: ReactNode;
   variant?: "tip" | "warning" | "info";
 }
 
-const TIP_TITLE = { tip: "Tip", warning: "Warning", info: "Note" } as const;
-
 export function TipBox({ children, variant = "tip" }: TipBoxProps) {
-  const isWarning = variant === "warning";
+  const config = {
+    tip: {
+      icon: <Lightbulb className="h-5 w-5" />,
+      gradient: "from-amber-500/20 to-orange-500/20",
+      border: "border-amber-500/30",
+      iconColor: "text-amber-400",
+      title: "Pro Tip",
+    },
+    warning: {
+      icon: <AlertTriangle className="h-5 w-5" />,
+      gradient: "from-red-500/20 to-rose-500/20",
+      border: "border-red-500/30",
+      iconColor: "text-red-400",
+      title: "Warning",
+    },
+    info: {
+      icon: <Sparkles className="h-5 w-5" />,
+      gradient: "from-primary/20 to-violet-500/20",
+      border: "border-primary/30",
+      iconColor: "text-primary",
+      title: "Note",
+    },
+  };
+
+  const c = config[variant];
+
   return (
     <div
-      className={cn(
-        "rounded-lg border bg-card px-4 py-3.5 sm:px-5 sm:py-4",
-        isWarning ? "border-amber/50" : "border-border",
-      )}
+      className={`relative rounded-2xl border ${c.border} bg-gradient-to-br ${c.gradient} p-5 backdrop-blur-xl`}
     >
-      <p
-        className={cn(
-          "flex items-center gap-2 font-mono text-sm font-bold",
-          isWarning ? "text-amber" : "text-foreground",
-        )}
-      >
-        {isWarning && <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />}
-        {TIP_TITLE[variant]}
-      </p>
-      <div className="mt-1.5 leading-relaxed text-secondary-foreground">{children}</div>
+      <div className="flex gap-4">
+        <div className={`shrink-0 ${c.iconColor}`}>{c.icon}</div>
+        <div>
+          <span className={`text-sm font-bold ${c.iconColor} uppercase tracking-wider`}>
+            {c.title}
+          </span>
+          <div className="mt-2 text-white/70">{children}</div>
+        </div>
+      </div>
     </div>
   );
 }
 
 // =============================================================================
-// COMMAND LIST - Commands to copy, each with what it does
+// COMMAND LIST - Interactive list of commands
 // =============================================================================
 interface Command {
   command: string;
@@ -179,36 +216,43 @@ export function CommandList({ commands }: CommandListProps) {
   };
 
   return (
-    <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border">
+    <div className="space-y-3">
       {commands.map((cmd, i) => (
-        <li key={i} className="grid sm:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+        <motion.div
+          key={i}
+          initial={{ opacity: 0, x: -20 }}
+          animate={{ opacity: 1, x: 0 }}
+          transition={{ delay: i * 0.1 }}
+          className="group flex items-center gap-4 rounded-xl border border-white/[0.08] bg-white/[0.02] p-4 transition duration-300 hover:border-white/[0.15] hover:bg-white/[0.04]"
+        >
           <button
             type="button"
             onClick={() => handleCopy(cmd.command, i)}
-            className="flex min-h-11 min-w-0 items-start gap-2 bg-card py-2.5 pl-4 pr-3 text-left font-mono text-[0.8125rem] leading-6 text-foreground transition-colors hover:bg-muted focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            className="flex items-center gap-2 px-3 py-2 rounded-lg bg-black/40 border border-white/[0.08] font-mono text-sm text-emerald-400 transition duration-300 hover:bg-black/60 hover:border-emerald-500/30"
           >
             {/* Named "Copy command: $ <command>": a bare aria-label hid which
                 command each button copies and dropped the visible text. */}
             <span className="sr-only">{copiedIndex === i ? "Copied: " : "Copy command: "}</span>
-            <span className="text-green">$</span>
-            <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{cmd.command}</span>
+            <span className="text-muted-foreground">$</span>
+            <span>{cmd.command}</span>
             {copiedIndex === i ? (
-              <Check className="mt-1 size-4 shrink-0 text-green" aria-hidden="true" />
+              <Check className="h-4 w-4 text-emerald-400" aria-hidden="true" />
             ) : (
-              <Copy className="mt-1 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+              <Copy
+                className="h-4 w-4 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity"
+                aria-hidden="true"
+              />
             )}
           </button>
-          <p className="px-4 py-2.5 text-sm leading-6 text-muted-foreground max-sm:border-t max-sm:border-border/50 max-sm:pt-2 sm:border-l sm:border-border">
-            {cmd.description}
-          </p>
-        </li>
+          <span className="text-muted-foreground text-sm">{cmd.description}</span>
+        </motion.div>
       ))}
-    </ul>
+    </div>
   );
 }
 
 // =============================================================================
-// STEP LIST - Numbered steps
+// STEP LIST - Numbered steps with visual indicators
 // =============================================================================
 interface Step {
   title: string;
@@ -227,23 +271,28 @@ interface StepListProps {
 export function StepList({ steps, headingLevel = 3 }: StepListProps) {
   const StepHeading = headingLevel === 4 ? "h4" : "h3";
   return (
-    <ol className="space-y-4">
+    <div className="relative space-y-6">
+      {/* Connecting line */}
+      <div className="absolute left-5 top-10 bottom-10 w-px bg-gradient-to-b from-primary/50 via-white/10 to-emerald-500/50" />
+
       {steps.map((step, i) => (
-        <li key={i} className="grid grid-cols-[2rem_minmax(0,1fr)]">
-          <span aria-hidden="true" className="font-mono text-sm leading-6 text-primary">
+        <motion.div
+          key={i}
+          initial={{ opacity: 0, x: -20 }}
+          animate={{ opacity: 1, x: 0 }}
+          transition={{ delay: i * 0.15 }}
+          className="relative flex items-start gap-5 pl-2"
+        >
+          <div className="relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-primary to-violet-500 text-white text-sm font-bold shadow-lg shadow-primary/30">
             {i + 1}
-          </span>
-          <div>
-            <StepHeading className="font-semibold leading-6 text-foreground">{step.title}</StepHeading>
-            {step.description && (
-              <p className="mt-0.5 text-[0.9375rem] leading-relaxed text-muted-foreground">
-                {step.description}
-              </p>
-            )}
           </div>
-        </li>
+          <div className="pt-1">
+            <StepHeading className="font-semibold text-white">{step.title}</StepHeading>
+            {step.description && <p className="mt-1 text-muted-foreground text-sm">{step.description}</p>}
+          </div>
+        </motion.div>
       ))}
-    </ol>
+    </div>
   );
 }
 
@@ -254,16 +303,22 @@ interface DiagramBoxProps {
   label: string;
   sublabel?: string;
   icon?: ReactNode;
-  /** Not drawn. */
   gradient?: string;
 }
 
-export function DiagramBox({ label, sublabel, icon }: DiagramBoxProps) {
+export function DiagramBox({
+  label,
+  sublabel,
+  icon,
+  gradient = "from-primary/20 to-violet-500/20",
+}: DiagramBoxProps) {
   return (
-    <div className="flex flex-col items-center justify-center rounded-lg border border-border bg-card p-4 text-center">
-      {icon && <div className="mb-2 text-muted-foreground">{icon}</div>}
-      <span className="text-sm font-semibold text-foreground">{label}</span>
-      {sublabel && <span className="mt-1 text-xs text-muted-foreground">{sublabel}</span>}
+    <div
+      className={`relative flex flex-col items-center justify-center rounded-2xl border border-white/[0.1] bg-gradient-to-br ${gradient} p-4 backdrop-blur-xl text-center`}
+    >
+      {icon && <div className="text-white mb-2">{icon}</div>}
+      <span className="font-bold text-white text-sm">{label}</span>
+      {sublabel && <span className="text-xs text-muted-foreground mt-1">{sublabel}</span>}
     </div>
   );
 }
@@ -285,7 +340,7 @@ export function DiagramScroller({
 }) {
   return (
     <div
-      className="scroll-fade overflow-x-auto pb-2 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+      className="overflow-x-auto pb-2 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary/60"
       tabIndex={0}
       onKeyDown={handleHorizontalScrollKeyDown}
       role="region"
@@ -315,7 +370,11 @@ export function DiagramArrow({ direction = "right" }: { direction?: "right" | "d
 // HIGHLIGHT TEXT - Readable lesson emphasis
 // =============================================================================
 export function Highlight({ children }: { children: ReactNode }) {
-  return <span className="font-semibold text-foreground">{children}</span>;
+  return (
+    <span className="font-semibold text-violet-300">
+      {children}
+    </span>
+  );
 }
 
 // =============================================================================
@@ -327,46 +386,58 @@ interface BulletListProps {
 
 export function BulletList({ items }: BulletListProps) {
   return (
-    <ul className="max-w-[65ch] space-y-2">
+    <ul className="space-y-3">
       {items.map((item, i) => (
-        <li key={i} className="flex items-start gap-3 leading-[1.7]">
-          <span
-            aria-hidden="true"
-            className="mt-[0.7em] size-1.5 shrink-0 rounded-full bg-muted-foreground"
-          />
-          <span className="min-w-0 text-secondary-foreground">{item}</span>
-        </li>
+        <motion.li
+          key={i}
+          initial={{ opacity: 1, x: -10 }}
+          animate={{ opacity: 1, x: 0 }}
+          transition={{ delay: i * 0.1 }}
+          className="flex items-start gap-3"
+        >
+          <div className="mt-2 h-1.5 w-1.5 rounded-full bg-primary shrink-0" />
+          <span className="text-white/70">{item}</span>
+        </motion.li>
       ))}
     </ul>
   );
 }
 
 // =============================================================================
-// DIVIDER - A hairline between sections
+// DIVIDER - Section divider
 // =============================================================================
 export function Divider() {
-  return <hr className="my-10 border-border sm:my-12" />;
+  return (
+    <div className="my-12 h-px bg-gradient-to-r from-transparent via-white/10 to-transparent" />
+  );
 }
 
 // =============================================================================
-// GOAL BANNER - What the reader can do at the end of the lesson
+// GOAL BANNER - Lesson goal display
 // =============================================================================
 interface GoalBannerProps {
   children: ReactNode;
 }
 
-const comparable = (text: string) => text.toLowerCase().replace(/[^a-z0-9 ]/g, "").trim();
-const LESSON_LEDES = new Set(LESSONS.map((lesson) => comparable(lesson.description)));
-
 export function GoalBanner({ children }: GoalBannerProps) {
-  // The page header already prints the lesson's description; do not say the
-  // same sentence twice in a row.
-  if (typeof children === "string" && LESSON_LEDES.has(comparable(children))) return null;
-
   return (
-    <p className="mb-10 max-w-[65ch] text-base leading-[1.7] text-secondary-foreground sm:mb-12">
-      <span className="font-semibold text-foreground">Goal: </span>
-      {children}
-    </p>
+    <motion.div
+      initial={{ opacity: 0, scale: 0.95 }}
+      animate={{ opacity: 1, scale: 1 }}
+      className="relative mb-12 rounded-2xl border border-primary/30 bg-gradient-to-br from-primary/10 via-primary/5 to-violet-500/10 p-6 backdrop-blur-xl overflow-hidden"
+    >
+      {/* Decorative glow */}
+      <div className="absolute -top-20 -right-20 w-40 h-40 bg-primary/30 rounded-full blur-3xl" />
+
+      <div className="relative flex items-center gap-4">
+        <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-violet-500 shadow-lg shadow-primary/30">
+          <Zap className="h-6 w-6 text-white" />
+        </div>
+        <div>
+          <span className="text-xs font-bold text-primary uppercase tracking-wider">Goal</span>
+          <p className="text-lg text-white font-medium">{children}</p>
+        </div>
+      </div>
+    </motion.div>
   );
 }

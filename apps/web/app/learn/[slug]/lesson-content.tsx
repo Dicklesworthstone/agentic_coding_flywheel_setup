@@ -1,16 +1,23 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, Check, ChevronLeft, ChevronRight, Lock } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  BookOpen,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  GraduationCap,
+  Home,
+  Lock,
+  Sparkles,
+  Star,
+  Zap,
+} from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import {
-  type CSSProperties,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   CompletionToast,
   FinalCelebrationModal,
@@ -31,7 +38,7 @@ import {
   type Lesson,
   useCompletedLessons,
 } from "@/lib/lessonProgress";
-import { cn, isInteractiveKeyboardTarget } from "@/lib/utils";
+import { isInteractiveKeyboardTarget } from "@/lib/utils";
 import {
   getStepBySlug,
   TOTAL_STEPS as TOTAL_WIZARD_STEPS,
@@ -67,9 +74,6 @@ function saveSidebarScrollTop(scrollTop: number): void {
   }
 }
 
-const focusRing =
-  "focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
-
 // Reading progress hook
 function useReadingProgress() {
   const [progress, setProgress] = useState(0);
@@ -90,7 +94,17 @@ function useReadingProgress() {
   return progress;
 }
 
-/** Every lesson, with the one being read marked. Wide screens only. */
+// Animated orb component
+function FloatingOrb({ className, delay = 0 }: { className: string; delay?: number }) {
+  return (
+    <div
+      className={`absolute rounded-full pointer-events-none animate-float ${className}`}
+      style={{ animationDelay: `${delay}s` }}
+    />
+  );
+}
+
+// Stunning sidebar with depth and premium feel
 function LessonSidebar({
   completedLessons,
   currentLessonId,
@@ -98,6 +112,7 @@ function LessonSidebar({
   completedLessons: number[];
   currentLessonId: number;
 }) {
+  const progressPercent = Math.round((completedLessons.length / LESSONS.length) * 100);
   const navRef = useRef<HTMLElement | null>(null);
   const currentLessonRef = useRef<HTMLLIElement | null>(null);
 
@@ -158,96 +173,234 @@ function LessonSidebar({
   return (
     <aside
       data-testid="lesson-sidebar"
-      className="fixed inset-y-0 left-0 z-30 hidden w-72 flex-col border-r border-border bg-background xl:flex"
+      className="fixed inset-y-0 left-0 z-30 hidden w-80 xl:block"
     >
-      <div className="border-b border-border px-5 pb-5 pt-4">
-        <Link
-          href="/learn"
-          className={cn(
-            "-mx-2 inline-flex min-h-11 items-center gap-2 rounded-md px-2 font-mono text-[0.9375rem] font-bold tracking-tight text-foreground transition-colors hover:text-primary",
-            focusRing,
-          )}
-        >
-          <ArrowLeft className="size-4" aria-hidden="true" />
-          Learning Hub
-        </Link>
-        <p className="mt-2 text-sm text-muted-foreground">
-          {completedLessons.length} of {LESSONS.length} lessons done
-        </p>
-        <div aria-hidden="true" className="mt-2.5 h-1 bg-muted">
-          <div
-            className="h-full bg-primary transition-[width] duration-300 motion-reduce:transition-none"
-            style={{ width: `${(completedLessons.length / LESSONS.length) * 100}%` }}
-          />
-        </div>
-      </div>
+      {/* Multi-layer glass effect */}
+      <div className="relative h-full">
+        {/* Background layer */}
+        <div className="absolute inset-0 bg-gradient-to-b from-black via-black/95 to-black" />
 
-      <nav
-        ref={navRef}
-        aria-label="Lessons"
-        className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-3 scrollbar-hide"
-      >
-        <ul>
-          {LESSONS.map((lesson) => {
-            const status = getLessonStatus(lesson.id, completedLessons);
-            const isCompleted = status === "completed";
-            const isCurrent = lesson.id === currentLessonId;
-            const isAccessible = status !== "locked";
+        {/* Glass layer */}
+        <div className="absolute inset-0 backdrop-blur-3xl" />
 
-            return (
-              <li key={lesson.id} ref={isCurrent ? currentLessonRef : undefined}>
-                <Link
-                  href={isAccessible ? `/learn/${lesson.slug}` : "#"}
-                  aria-disabled={!isAccessible}
-                  aria-current={isCurrent ? "page" : undefined}
-                  tabIndex={isAccessible ? 0 : -1}
-                  className={cn(
-                    "grid min-h-10 grid-cols-[1.5rem_minmax(0,1fr)_1rem] items-center gap-2 rounded-md px-2 text-sm transition-colors",
-                    focusRing,
-                    isCurrent
-                      ? "bg-muted font-semibold text-foreground"
-                      : isAccessible
-                        ? "text-secondary-foreground hover:bg-muted hover:text-foreground"
-                        : "cursor-not-allowed text-muted-foreground",
-                  )}
-                  onClick={(event) => {
-                    if (!isAccessible) {
-                      event.preventDefault();
-                    }
-                  }}
-                >
-                  <span
-                    className={cn(
-                      "text-right font-mono text-xs tabular-nums",
-                      isCurrent ? "font-bold text-primary" : "text-muted-foreground",
-                    )}
-                  >
-                    {lesson.id + 1}
+        {/* Gradient overlay */}
+        <div className="absolute inset-0 bg-gradient-to-br from-primary/[0.08] via-transparent to-emerald-500/[0.05]" />
+
+        {/* Border */}
+        <div className="absolute inset-y-0 right-0 w-px bg-gradient-to-b from-white/[0.15] via-white/[0.08] to-white/[0.15]" />
+
+        <div className="relative flex h-full flex-col">
+          {/* Header with dramatic glow */}
+          <div className="relative p-8 pb-6">
+            {/* Ambient orbs */}
+            <FloatingOrb className="w-32 h-32 bg-primary/30 blur-[60px] -top-10 -left-10" />
+            <FloatingOrb
+              className="w-24 h-24 bg-violet-500/20 blur-[50px] top-10 right-0"
+              delay={1}
+            />
+
+            <Link
+              href="/learn"
+              className="group relative flex items-center gap-4 transition-transform duration-500 hover:translate-x-1"
+            >
+              {/* Icon with 3D effect */}
+              <div className="relative">
+                {/* Glow */}
+                <div className="absolute inset-0 bg-gradient-to-br from-primary to-violet-500 rounded-2xl blur-xl opacity-50 group-hover:opacity-80 transition-opacity duration-500 scale-110" />
+                {/* Shadow */}
+                <div className="absolute inset-0 bg-primary/20 rounded-2xl blur-md translate-y-2" />
+                {/* Icon container */}
+                <div className="relative flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-primary/30 via-primary/20 to-violet-500/20 border border-white/20 shadow-2xl shadow-primary/20 transition duration-500 group-hover:scale-110 group-hover:shadow-primary/40">
+                  <GraduationCap className="h-7 w-7 text-white drop-shadow-lg" />
+                </div>
+              </div>
+
+              <div>
+                <span className="block text-lg font-bold tracking-tight bg-gradient-to-r from-white via-white to-white/60 bg-clip-text text-transparent">
+                  Learning Hub
+                </span>
+                <span className="text-xs text-white/60 uppercase tracking-[0.2em] font-medium">
+                  ACFS Academy
+                </span>
+              </div>
+            </Link>
+          </div>
+
+          {/* Premium progress card */}
+          <div className="mx-6 mb-8">
+            <div className="relative overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03] p-5 backdrop-blur-xl">
+              {/* Inner glow */}
+              <div className="absolute inset-0 bg-gradient-to-br from-primary/10 via-transparent to-emerald-500/5" />
+
+              <div className="relative">
+                <div className="flex items-center justify-between mb-4">
+                  <div className="flex items-center gap-2">
+                    <Star className="h-4 w-4 text-primary" />
+                    <span className="text-sm font-medium text-white/80">Progress</span>
+                  </div>
+                  <span className="font-mono text-xl font-bold bg-gradient-to-r from-primary to-emerald-400 bg-clip-text text-transparent">
+                    {progressPercent}%
                   </span>
-                  <span className="truncate">{lesson.title}</span>
-                  {isCompleted && (
-                    <span>
-                      <Check className="size-4 text-green" aria-hidden="true" />
-                      <span className="sr-only">Completed</span>
-                    </span>
-                  )}
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
-      </nav>
+                </div>
 
-      <div className="border-t border-border px-5 py-2">
-        <Link
-          href="/"
-          className={cn(
-            "-mx-2 inline-flex min-h-11 items-center rounded-md px-2 text-sm text-muted-foreground transition-colors hover:text-foreground",
-            focusRing,
-          )}
-        >
-          Back to Home
-        </Link>
+                {/* Multi-layer progress bar */}
+                <div className="relative h-3 rounded-full overflow-hidden">
+                  {/* Track */}
+                  <div className="absolute inset-0 bg-white/[0.06]" />
+                  {/* Glow layer */}
+                  <div
+                    className="absolute inset-y-0 left-0 bg-gradient-to-r from-primary via-violet-500 to-emerald-400 blur-sm opacity-70 transition-[width] duration-1000"
+                    style={{ width: `${progressPercent}%` }}
+                  />
+                  {/* Fill */}
+                  <div
+                    className="absolute inset-y-0 left-0 rounded-full bg-gradient-to-r from-primary via-violet-500 to-emerald-400 transition-[width] duration-1000"
+                    style={{ width: `${progressPercent}%` }}
+                  />
+                  {/* Shimmer */}
+                  <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/30 to-transparent -translate-x-full animate-[shimmer_2s_infinite]" />
+                  {/* Leading glow dot */}
+                  {progressPercent > 0 && progressPercent < 100 && (
+                    <div
+                      className="absolute top-1/2 -translate-y-1/2 w-4 h-4 bg-white rounded-full shadow-[0_0_15px_5px_rgba(255,255,255,0.8)] animate-pulse transition-[left] duration-1000"
+                      style={{ left: `calc(${progressPercent}% - 8px)` }}
+                    />
+                  )}
+                </div>
+
+                <div className="flex items-center justify-between mt-4 text-xs">
+                  <span className="text-white/60">
+                    {completedLessons.length} of {LESSONS.length}
+                  </span>
+                  <span className="text-emerald-400/80">
+                    {LESSONS.length - completedLessons.length} remaining
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Lesson list with timeline */}
+          <nav
+            ref={navRef}
+            aria-label="Lessons"
+            className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 scrollbar-hide"
+          >
+            <div className="relative">
+              {/* Timeline track. Kept outside the <ul> so the list markup stays valid. */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute left-[34px] top-6 bottom-6 w-0.5 bg-gradient-to-b from-primary/30 via-white/[0.08] to-emerald-500/30"
+              />
+
+              <ul className="relative space-y-1 py-2">
+                {LESSONS.map((lesson) => {
+                  const status = getLessonStatus(lesson.id, completedLessons);
+                  const isCompleted = status === "completed";
+                  const isCurrent = lesson.id === currentLessonId;
+                  const isAccessible = status !== "locked";
+
+                  return (
+                    <li
+                      key={lesson.id}
+                      ref={isCurrent ? currentLessonRef : undefined}
+                      className="relative"
+                    >
+                      <Link
+                        href={isAccessible ? `/learn/${lesson.slug}` : "#"}
+                        aria-disabled={!isAccessible}
+                        aria-current={isCurrent ? "page" : undefined}
+                        tabIndex={isAccessible ? 0 : -1}
+                        className={`group relative flex items-center gap-4 rounded-xl px-4 py-4 transition duration-500 ${
+                          isCurrent
+                            ? "bg-gradient-to-r from-primary/20 via-primary/10 to-transparent shadow-[inset_0_0_30px_rgba(var(--primary-rgb),0.1)]"
+                            : isAccessible
+                              ? "hover:bg-white/[0.03]"
+                              : "cursor-not-allowed opacity-60"
+                        }`}
+                        onClick={(event) => {
+                          if (!isAccessible) {
+                            event.preventDefault();
+                          }
+                        }}
+                      >
+                        {/* Timeline node */}
+                        <div className="relative z-10">
+                          {/* Outer glow ring */}
+                          {(isCurrent || isCompleted) && (
+                            <div
+                              className={`absolute -inset-1 rounded-full ${
+                                isCompleted
+                                  ? "bg-gradient-to-br from-emerald-400 to-emerald-600"
+                                  : "bg-gradient-to-br from-primary to-violet-500"
+                              } opacity-50 blur-md animate-pulse`}
+                            />
+                          )}
+
+                          <div
+                            className={`relative flex h-8 w-8 items-center justify-center rounded-full text-xs font-bold border-2 transition duration-500 ${
+                              isCompleted
+                                ? "bg-gradient-to-br from-emerald-400 to-emerald-600 border-emerald-400/50 text-white shadow-[0_0_20px_rgba(16,185,129,0.5)]"
+                                : isCurrent
+                                  ? "bg-gradient-to-br from-primary to-violet-500 border-primary/50 text-white shadow-[0_0_20px_rgba(var(--primary-rgb),0.5)]"
+                                  : "bg-white/[0.05] border-white/10 text-white/60 group-hover:border-white/30 group-hover:bg-white/[0.08] group-hover:text-white/80"
+                            }`}
+                          >
+                            {isCompleted ? (
+                              <Check className="h-4 w-4 drop-shadow-lg" strokeWidth={3} />
+                            ) : (
+                              <span className="tabular-nums">{lesson.id + 1}</span>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Content */}
+                        <div className="flex-1 min-w-0">
+                          <span
+                            className={`block truncate text-sm font-medium transition duration-300 ${
+                              isCurrent
+                                ? "text-white"
+                                : isCompleted
+                                  ? "text-white/70"
+                                  : "text-muted-foreground group-hover:text-white/80"
+                            }`}
+                          >
+                            {lesson.title}
+                          </span>
+                          <span className="flex items-center gap-1.5 text-xs text-white/60 mt-1">
+                            <Clock className="h-3 w-3" />
+                            {lesson.duration}
+                          </span>
+                        </div>
+
+                        {/* Active indicator */}
+                        {isCurrent && (
+                          <div className="flex items-center gap-1 text-xs font-medium text-primary">
+                            <span className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse" />
+                            NOW
+                          </div>
+                        )}
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          </nav>
+
+          {/* Footer */}
+          <div className="p-6 border-t border-white/[0.05]">
+            <Link
+              href="/"
+              className="group flex items-center gap-4 text-sm text-white/60 transition duration-500 hover:text-white/90"
+            >
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/[0.03] border border-white/[0.08] transition duration-500 group-hover:scale-110 group-hover:bg-white/[0.08] group-hover:border-white/20">
+                <Home className="h-5 w-5 transition-transform duration-500 group-hover:-translate-y-0.5" />
+              </div>
+              <span className="font-medium">Back to Home</span>
+            </Link>
+          </div>
+        </div>
       </div>
     </aside>
   );
@@ -419,76 +572,98 @@ export function LessonContent({ lesson }: Props) {
 
   if (isLocked) {
     return (
-      <div className="dark min-h-screen bg-background text-foreground">
-        <main
-          id="main-content"
-          tabIndex={-1}
-          className="mx-auto flex min-h-screen max-w-2xl flex-col justify-center px-5 py-16 sm:px-8"
-        >
-          <p className="flex items-center gap-2 font-mono text-sm font-bold text-amber">
-            <Lock className="size-4" aria-hidden="true" />
-            Lesson Locked
-          </p>
-          <h1 className="mt-4 font-mono text-3xl font-bold leading-[1.15] tracking-[-0.045em]">
-            {lesson.title}
-          </h1>
-          <p className="mt-4 text-lg leading-relaxed text-muted-foreground">
-            Finish{" "}
-            <span className="font-semibold text-foreground">
-              {nextAvailableLesson?.title ?? "the current lesson"}
-            </span>{" "}
-            first. Lessons open one at a time, in order.
-          </p>
-          <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-            <Button asChild size="lg">
-              <Link href={`/learn/${nextAvailableLesson?.slug ?? lesson.slug}`}>
+      <div className="min-h-screen bg-black relative overflow-x-clip">
+        <div className="fixed inset-0 pointer-events-none">
+          <FloatingOrb className="w-[700px] h-[700px] bg-primary/10 blur-[180px] -top-48 left-1/4" />
+          <FloatingOrb
+            className="w-[420px] h-[420px] bg-violet-500/10 blur-[120px] bottom-0 right-0"
+            delay={2}
+          />
+          <div className="absolute inset-0 bg-[radial-gradient(ellipse_80%_50%_at_50%_-20%,_rgba(var(--primary-rgb),0.15),_transparent)]" />
+        </div>
+
+        <div className="relative mx-auto flex min-h-screen max-w-3xl items-center justify-center px-6 py-16">
+          <div className="w-full rounded-3xl border border-amber-500/20 bg-gradient-to-br from-white/[0.08] via-white/[0.03] to-white/[0.05] p-10 backdrop-blur-2xl">
+            <div className="mb-6 flex h-16 w-16 items-center justify-center rounded-2xl border border-amber-500/30 bg-amber-500/10 text-amber-300 shadow-[0_0_40px_rgba(245,158,11,0.2)]">
+              <Lock className="h-7 w-7" />
+            </div>
+            <p className="mb-3 text-sm font-semibold uppercase tracking-[0.25em] text-amber-300/80">
+              Lesson Locked
+            </p>
+            <h1 className="mb-4 text-4xl font-bold tracking-tight text-white">{lesson.title}</h1>
+            <p className="mb-8 text-lg leading-relaxed text-white/65">
+              Finish{" "}
+              <span className="font-semibold text-white">
+                {nextAvailableLesson?.title ?? "the current lesson"}
+              </span>{" "}
+              first to keep the curriculum in sequence. The learning hub only unlocks one new lesson
+              at a time.
+            </p>
+            <div className="flex flex-col gap-3 sm:flex-row">
+              <Link
+                href={`/learn/${nextAvailableLesson?.slug ?? lesson.slug}`}
+                className="inline-flex items-center justify-center gap-2 rounded-xl border border-primary/40 bg-primary/15 px-5 py-3 font-semibold text-white transition duration-300 hover:bg-primary/25"
+              >
                 Go to Current Lesson
-                <ArrowRight className="size-4" aria-hidden="true" />
+                <ArrowRight className="h-4 w-4" />
               </Link>
-            </Button>
-            <Button asChild size="lg" variant="outline">
-              <Link href="/learn">Back to Learning Hub</Link>
-            </Button>
+              <Link
+                href="/learn"
+                className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-5 py-3 font-semibold text-white/80 transition duration-300 hover:bg-white/[0.08] hover:text-white"
+              >
+                <ArrowLeft className="h-4 w-4" />
+                Back to Learning Hub
+              </Link>
+            </div>
           </div>
-        </main>
+        </div>
       </div>
     );
   }
 
   return (
-    // The lesson bodies hardcode dark colours, so this page is a dark island
-    // in both themes, whatever its layout does. Those colours were chosen for
-    // contrast on pure black (the indigo labels in "The Flywheel Loop" fall
-    // under 4.5:1 on the usual background), so black is the background here.
-    <div
-      className="dark min-h-screen overflow-x-clip bg-background text-foreground"
-      style={{ "--background": "#000" } as CSSProperties}
-    >
-      {/* How far down the page the reader is */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed left-0 top-0 z-50 h-0.5 bg-primary"
-        style={{ width: `${readingProgress}%` }}
-      />
+    <div className="min-h-screen bg-black relative overflow-x-clip">
+      {/* Dramatic ambient background */}
+      <div className="fixed inset-0 pointer-events-none">
+        {/* Large primary orb */}
+        <FloatingOrb className="w-[800px] h-[800px] bg-primary/10 blur-[200px] -top-64 left-1/4" />
+        {/* Secondary orb */}
+        <FloatingOrb
+          className="w-[600px] h-[600px] bg-violet-500/10 blur-[150px] top-1/3 -right-32"
+          delay={2}
+        />
+        {/* Emerald accent */}
+        <FloatingOrb
+          className="w-[400px] h-[400px] bg-emerald-500/8 blur-[100px] bottom-0 left-0"
+          delay={4}
+        />
+        {/* Center gradient */}
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_80%_50%_at_50%_-20%,_rgba(var(--primary-rgb),0.15),_transparent)]" />
+        {/* Grid pattern */}
+        <div className="absolute inset-0 bg-[linear-gradient(to_right,rgba(255,255,255,0.02)_1px,transparent_1px),linear-gradient(to_bottom,rgba(255,255,255,0.02)_1px,transparent_1px)] bg-[size:100px_100px]" />
+      </div>
 
-      {saveError && (
-        // Fixed, because the button that failed may be the phone's bottom bar
-        // while the end of the lesson is several screens away.
+      {/* Premium reading progress bar */}
+      <div className="fixed left-0 right-0 top-0 z-50 h-1.5">
+        <div className="h-full bg-black/80 backdrop-blur-sm" />
+        {/* Glow track */}
         <div
-          role="alert"
-          className="fixed inset-x-4 bottom-24 z-40 mx-auto flex max-w-lg items-start gap-3 rounded-lg border border-destructive bg-card py-2 pl-4 pr-2 text-sm leading-relaxed xl:bottom-8"
-        >
-          <p className="py-2">{saveError}</p>
-          <Button
-            variant="ghost"
-            className="ml-auto px-3"
-            onClick={() => setSaveError(null)}
-            disableMotion
-          >
-            Dismiss
-          </Button>
-        </div>
-      )}
+          className="absolute inset-y-0 left-0 bg-gradient-to-r from-primary via-violet-500 to-emerald-400 blur-sm opacity-80 transition-[width] duration-200"
+          style={{ width: `${readingProgress}%` }}
+        />
+        {/* Main bar */}
+        <div
+          className="absolute inset-y-0 left-0 bg-gradient-to-r from-primary via-violet-500 to-emerald-400 transition-[width] duration-200"
+          style={{ width: `${readingProgress}%` }}
+        />
+        {/* Leading glow */}
+        {readingProgress > 0 && readingProgress < 100 && (
+          <div
+            className="absolute top-1/2 -translate-y-1/2 w-5 h-5 bg-white rounded-full shadow-[0_0_20px_10px_rgba(255,255,255,0.9)] transition-[left] duration-200"
+            style={{ left: `calc(${readingProgress}% - 10px)` }}
+          />
+        )}
+      </div>
 
       <CompletionToast message={toastMessage} isVisible={showToast} />
       <FinalCelebrationModal
@@ -503,236 +678,366 @@ export function LessonContent({ lesson }: Props) {
       {/* The sidebar is position: fixed on xl screens (the page root's
           overflow-x-hidden broke position: sticky by making it a clipping
           ancestor), so reserve its width here to keep the article clear. */}
-      <div className="xl:pl-72">
+      <div className="relative flex xl:pl-80">
         <LessonSidebar completedLessons={completedLessons} currentLessonId={lesson.id} />
 
         {/* id="main-content" is the target of the layout's skip link.
             Lesson text uses semantic colors without an inherited alpha floor. */}
-        <main id="main-content" tabIndex={-1} className="min-w-0">
-          <div className="sticky top-0 z-20 border-b border-border bg-background xl:hidden">
-            <div className="mx-auto flex h-13 max-w-[51rem] items-center justify-between px-5 sm:px-8">
-              <Link
-                href="/learn"
-                className={cn(
-                  "-ml-2 inline-flex min-h-11 items-center gap-2 rounded-md px-2 text-sm font-medium text-secondary-foreground transition-colors hover:text-foreground",
-                  focusRing,
-                )}
-              >
-                <ArrowLeft className="size-4" aria-hidden="true" />
-                Learning Hub
-              </Link>
-              <p className="font-mono text-sm tabular-nums text-muted-foreground">
-                <span className="sr-only">Lesson </span>
-                <span className="font-bold text-foreground">{lesson.id + 1}</span> /{" "}
-                {LESSONS.length}
-              </p>
+        <main id="main-content" tabIndex={-1} className="flex-1 min-w-0">
+          {/* Mobile header - ultra premium */}
+          <div className="sticky top-0 z-20 xl:hidden">
+            <div className="relative border-b border-white/[0.08]">
+              <div className="absolute inset-0 bg-black/80 backdrop-blur-2xl" />
+              <div className="relative flex items-center justify-between px-5 py-4">
+                <Link
+                  href="/learn"
+                  className="group flex items-center gap-3 text-white/60 transition duration-300 hover:text-white"
+                >
+                  <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/[0.05] border border-white/[0.08] transition duration-300 group-hover:scale-110 group-hover:bg-white/[0.1]">
+                    <ArrowLeft className="h-4 w-4" />
+                  </div>
+                  <span className="text-sm font-medium">Back</span>
+                </Link>
+                <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-2 px-3 py-2 rounded-full bg-white/[0.05] border border-white/[0.08]">
+                    <span className="text-sm font-bold text-primary tabular-nums">
+                      {lesson.id + 1}
+                    </span>
+                    <span className="text-muted-foreground">/</span>
+                    <span className="text-sm text-white/60 tabular-nums">{LESSONS.length}</span>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
 
-          <div className="mx-auto max-w-[51rem] px-5 pb-12 pt-8 sm:px-8 sm:pt-12 xl:pb-20 xl:pt-20">
-            <header className="border-b border-border pb-8">
-              <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
-                <span className="max-xl:hidden">
-                  Lesson {lesson.id + 1} of {LESSONS.length}
-                </span>
-                <span>{lesson.duration}</span>
-                {isCompleted && (
-                  <span className="inline-flex items-center gap-1.5 text-green">
-                    <Check className="size-4" aria-hidden="true" />
-                    Completed
+          {/* Main content area */}
+          <div className="px-6 py-12 md:px-12 md:py-20 lg:px-24 lg:py-28">
+            <div className="mx-auto max-w-[760px]">
+              {/* Stunning lesson hero */}
+              <header className="relative mb-20">
+                {/* Decorative elements */}
+                <div className="absolute -top-32 -right-32 w-64 h-64 bg-gradient-to-br from-primary/20 to-transparent rounded-full blur-3xl pointer-events-none" />
+
+                {/* Meta badges */}
+                <div className="flex flex-wrap items-center gap-3 mb-8">
+                  <div className="group flex items-center gap-2.5 px-4 py-2 rounded-full bg-gradient-to-r from-primary/20 to-violet-500/20 border border-primary/30 shadow-[0_0_30px_-5px_rgba(var(--primary-rgb),0.3)] transition duration-500 hover:scale-105 hover:shadow-[0_0_40px_-5px_rgba(var(--primary-rgb),0.5)]">
+                    <BookOpen className="h-4 w-4 text-primary" />
+                    <span className="text-sm font-semibold text-white">Lesson {lesson.id + 1}</span>
+                  </div>
+                  <div className="flex items-center gap-2 px-4 py-2 rounded-full bg-white/[0.03] border border-white/[0.08] text-muted-foreground">
+                    <Clock className="h-4 w-4" />
+                    <span className="text-sm">{lesson.duration}</span>
+                  </div>
+                  {isCompleted && (
+                    <div className="flex items-center gap-2 px-4 py-2 rounded-full bg-gradient-to-r from-emerald-500/20 to-emerald-600/20 border border-emerald-500/30 shadow-[0_0_20px_-5px_rgba(16,185,129,0.5)]">
+                      <Check className="h-4 w-4 text-emerald-400" />
+                      <span className="text-sm font-semibold text-emerald-400">Completed</span>
+                    </div>
+                  )}
+                </div>
+
+                {/* Title with dramatic gradient */}
+                <h1 className="text-4xl sm:text-5xl lg:text-6xl font-bold tracking-tight mb-8 leading-[1.1]">
+                  <span className="bg-gradient-to-br from-white via-white to-white/50 bg-clip-text text-transparent">
+                    {lesson.title}
                   </span>
-                )}
-              </p>
-              <h1 className="mt-3 font-mono text-3xl font-bold leading-[1.15] tracking-[-0.045em]">
-                {lesson.title}
-              </h1>
-              <p className="mt-3 max-w-2xl text-lg leading-relaxed text-muted-foreground">
-                {lesson.description}
-              </p>
+                </h1>
+
+                {/* Description with premium typography */}
+                <p className="text-xl lg:text-2xl text-muted-foreground leading-relaxed font-light">
+                  {lesson.description}
+                </p>
+
+                {/* Decorative line */}
+                <div className="mt-12 h-px bg-gradient-to-r from-primary/50 via-white/10 to-transparent" />
+              </header>
+
+              {/* Setup prompt - stunning glassmorphic card */}
               {!isWizardComplete && (
-                <p className="mt-4 text-sm leading-relaxed text-muted-foreground">
-                  Still setting up?{" "}
-                  <Link
-                    href={`/wizard/${wizardStepSlug}`}
-                    className="font-medium text-primary underline decoration-primary/40 underline-offset-4 transition-colors hover:decoration-primary focus-visible:rounded-sm focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring max-xl:inline-flex max-xl:min-h-11 max-xl:items-center"
-                  >
-                    Go to {wizardStepTitle}
-                  </Link>
-                </p>
+                <div className="group relative mb-16">
+                  {/* Outer glow */}
+                  <div className="absolute -inset-1 rounded-3xl bg-gradient-to-r from-amber-500/30 via-orange-500/20 to-amber-500/30 blur-xl opacity-50 group-hover:opacity-80 transition-opacity duration-500" />
+
+                  <div className="relative overflow-hidden rounded-2xl border border-amber-500/30 bg-gradient-to-br from-amber-500/10 via-black/40 to-orange-500/5 backdrop-blur-2xl p-8">
+                    {/* Animated accent */}
+                    <div className="absolute top-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-amber-400/70 to-transparent" />
+                    <div className="absolute inset-0 bg-gradient-to-r from-amber-500/5 via-transparent to-orange-500/5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-500" />
+
+                    <div className="relative flex gap-6">
+                      <div className="relative shrink-0">
+                        {/* Glow */}
+                        <div className="absolute inset-0 bg-gradient-to-br from-amber-400 to-orange-500 rounded-2xl blur-xl opacity-40 group-hover:opacity-70 transition-opacity duration-500 scale-110" />
+                        <div className="relative flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-400/30 to-orange-500/30 border border-amber-400/40 shadow-2xl shadow-amber-500/20 transition-transform duration-500 group-hover:scale-110">
+                          <Sparkles className="h-7 w-7 text-amber-300 drop-shadow-lg" />
+                        </div>
+                      </div>
+                      <div className="flex-1">
+                        <h2 className="text-xl font-bold text-white mb-2">New to ACFS?</h2>
+                        <p className="text-muted-foreground mb-6 leading-relaxed">
+                          Complete the setup wizard first to get the most from these lessons.
+                        </p>
+                        <Link
+                          href={`/wizard/${wizardStepSlug}`}
+                          className="inline-flex items-center gap-3 px-5 py-3 rounded-xl bg-gradient-to-r from-amber-500/20 to-orange-500/20 border border-amber-400/30 text-amber-300 font-semibold transition duration-300 hover:from-amber-500/30 hover:to-orange-500/30 hover:scale-105 hover:shadow-[0_0_30px_rgba(245,158,11,0.3)]"
+                        >
+                          <span>Go to {wizardStepTitle}</span>
+                          <ArrowRight className="h-5 w-5" />
+                        </Link>
+                      </div>
+                    </div>
+                  </div>
+                </div>
               )}
-            </header>
 
-            {/* The interactive figures inside the lesson bodies carry blurred
-                colour orbs and frosted panels. Both are pure decoration, and
-                every orb is an absolutely positioned empty div, so they are
-                switched off here once for all 65 lessons. shrink-0: on phones
-                globals.css lets every flex child shrink to nothing, which made
-                the labels in the figures' scrolling tab strips overlap. */}
-            <article className="pt-8 sm:pt-10 max-md:[&_.flex.overflow-x-auto>*]:shrink-0 [&_.backdrop-blur-sm]:backdrop-blur-none [&_.backdrop-blur-xl]:backdrop-blur-none [&_.blur-2xl]:hidden [&_.blur-3xl]:hidden [&_.blur-xl]:hidden">
-              <ErrorBoundary backLink="/learn" backLinkLabel="Learning Hub">
-                {lessonContent ? (
-                  lessonContent
-                ) : (
-                  <p className="text-muted-foreground">
-                    Lesson content not found for: {lesson.slug}
-                  </p>
-                )}
-              </ErrorBoundary>
-            </article>
-
-            <section
-              aria-labelledby="lesson-end-heading"
-              className="mt-14 flex flex-col gap-6 border-t border-border pt-8 sm:flex-row sm:items-center sm:justify-between"
-            >
-              <div>
-                <h2
-                  id="lesson-end-heading"
-                  className="font-mono text-xl font-bold tracking-[-0.03em]"
-                >
-                  {isCompleted ? "Lesson complete" : "Finished this lesson?"}
-                </h2>
-                <p className="mt-1.5 text-muted-foreground">
-                  {isCompleted
-                    ? completionNextLesson
-                      ? `Continue with ${completionNextLesson.title}.`
-                      : "You've completed the entire curriculum!"
-                    : "Mark it complete to save your place and open the next one."}
-                </p>
-              </div>
-              <Button
-                onClick={() => {
-                  void handleMarkComplete();
-                }}
-                disabled={!hasLoaded || isMarkingComplete || (isCompleted && !completionNextLesson)}
-                size="lg"
-                className="max-sm:w-full"
-              >
-                {isCompleted ? (
-                  completionNextLesson ? (
-                    <>
-                      Next Lesson
-                      <ArrowRight className="size-4" aria-hidden="true" />
-                    </>
+              {/* Custom lesson content with error boundary */}
+              <article>
+                <ErrorBoundary backLink="/learn" backLinkLabel="Learning Hub">
+                  {lessonContent ? (
+                    lessonContent
                   ) : (
-                    <>
-                      All Complete
-                      <Check className="size-4" aria-hidden="true" />
-                    </>
-                  )
-                ) : (
-                  <>
-                    {isMarkingComplete ? "Saving..." : "Mark Complete"}
-                    <Check className="size-4" aria-hidden="true" />
-                  </>
-                )}
-              </Button>
-            </section>
+                    <div className="rounded-2xl border border-amber-500/30 bg-gradient-to-br from-amber-500/10 to-orange-500/10 p-8 text-center">
+                      <p className="text-white/70">Lesson content not found for: {lesson.slug}</p>
+                    </div>
+                  )}
+                </ErrorBoundary>
+              </article>
 
-            {(accessiblePrevLesson || accessibleNextLesson) && (
-              <nav
-                aria-label="Previous and next lesson"
-                className="mt-8 hidden grid-cols-2 border-y border-border lg:grid"
-              >
+              {/* Jaw-dropping completion card */}
+              <div className="mt-28 relative group">
+                {/* Multi-layer glow */}
+                <div
+                  className={`absolute -inset-2 rounded-[28px] transition duration-700 ${
+                    isCompleted
+                      ? "bg-gradient-to-r from-emerald-500/40 via-emerald-400/30 to-emerald-500/40 blur-2xl opacity-100"
+                      : "bg-gradient-to-r from-primary/40 via-violet-500/30 to-primary/40 blur-2xl opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
+                  }`}
+                />
+
+                <div className="relative overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-br from-white/[0.08] via-white/[0.03] to-white/[0.05] backdrop-blur-2xl p-10">
+                  {/* Animated gradient border */}
+                  <div className="absolute inset-0 rounded-3xl bg-gradient-to-r from-primary via-violet-500 to-emerald-400 opacity-20 blur-3xl animate-[spin_10s_linear_infinite]" />
+
+                  {/* Top accent line */}
+                  <div
+                    className={`absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent ${
+                      isCompleted ? "via-emerald-400/80" : "via-primary/80"
+                    } to-transparent`}
+                  />
+
+                  <div className="relative flex flex-col sm:flex-row sm:items-center sm:justify-between gap-8">
+                    <div className="flex items-start gap-6">
+                      {/* Stunning icon */}
+                      <div className="relative shrink-0">
+                        <div
+                          className={`absolute inset-0 rounded-2xl blur-xl transition-opacity duration-500 ${
+                            isCompleted
+                              ? "bg-gradient-to-br from-emerald-400 to-emerald-600 opacity-60"
+                              : "bg-gradient-to-br from-primary to-violet-500 opacity-50 group-hover:opacity-80"
+                          }`}
+                        />
+                        <div
+                          className={`relative flex h-16 w-16 items-center justify-center rounded-2xl border-2 transition duration-500 ${
+                            isCompleted
+                              ? "bg-gradient-to-br from-emerald-400/20 to-emerald-600/20 border-emerald-400/50 shadow-[0_0_40px_rgba(16,185,129,0.5)]"
+                              : "bg-gradient-to-br from-primary/20 to-violet-500/20 border-primary/50 shadow-[0_0_40px_rgba(var(--primary-rgb),0.3)] group-hover:shadow-[0_0_50px_rgba(var(--primary-rgb),0.5)]"
+                          }`}
+                        >
+                          {isCompleted ? (
+                            <Check
+                              className="h-7 w-7 text-emerald-400 drop-shadow-[0_0_10px_rgba(16,185,129,0.8)]"
+                              strokeWidth={3}
+                            />
+                          ) : (
+                            <Zap className="h-7 w-7 text-primary drop-shadow-[0_0_10px_rgba(var(--primary-rgb),0.8)]" />
+                          )}
+                        </div>
+                      </div>
+
+                      <div>
+                        <h3 className="text-2xl font-bold text-white mb-2">
+                          {isCompleted ? "Lesson mastered!" : "Ready to level up?"}
+                        </h3>
+                        <p className="text-muted-foreground text-lg">
+                          {isCompleted
+                            ? completionNextLesson
+                              ? "Continue with your unfinished learning."
+                              : "You've completed the entire curriculum!"
+                            : "Mark complete to track your learning progress."}
+                        </p>
+                        {saveError && (
+                          <div className="mt-4 rounded-2xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">
+                            {saveError}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    <Button
+                      onClick={() => {
+                        void handleMarkComplete();
+                      }}
+                      disabled={!hasLoaded || isMarkingComplete || (isCompleted && !completionNextLesson)}
+                      size="lg"
+                      className={`shrink-0 h-14 px-8 text-lg font-semibold rounded-xl transition duration-500 ${
+                        isCompleted
+                          ? "bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-400 hover:to-emerald-500 shadow-[0_0_40px_rgba(16,185,129,0.5)] hover:shadow-[0_0_50px_rgba(16,185,129,0.7)] hover:scale-105"
+                          : "bg-gradient-to-r from-primary to-violet-500 hover:from-primary/90 hover:to-violet-400 shadow-[0_0_40px_rgba(var(--primary-rgb),0.4)] hover:shadow-[0_0_50px_rgba(var(--primary-rgb),0.6)] hover:scale-105"
+                      }`}
+                    >
+                      {isCompleted ? (
+                        completionNextLesson ? (
+                          <span className="flex items-center gap-3">
+                            Next Lesson
+                            <ArrowRight className="h-5 w-5" />
+                          </span>
+                        ) : (
+                          <span className="flex items-center gap-3">
+                            All Complete
+                            <Star className="h-5 w-5" />
+                          </span>
+                        )
+                      ) : (
+                        <span className="flex items-center gap-3">
+                          {isMarkingComplete ? "Saving..." : "Mark Complete"}
+                          <Check className="h-5 w-5" />
+                        </span>
+                      )}
+                    </Button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Beautiful navigation cards */}
+              <nav className="hidden lg:grid grid-cols-2 gap-6 mt-16">
                 {accessiblePrevLesson ? (
                   <Link
                     href={`/learn/${accessiblePrevLesson.slug}`}
-                    className={cn(
-                      "group py-5 pr-6 transition-colors hover:text-primary",
-                      focusRing,
-                    )}
+                    className="group relative overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.02] p-6 transition duration-500 hover:bg-white/[0.05] hover:border-white/20 hover:shadow-[0_0_40px_rgba(255,255,255,0.05)] hover:-translate-y-1 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-hidden"
                   >
-                    <span className="block text-sm text-muted-foreground">Previous</span>
-                    <span className="mt-1 block font-semibold">{accessiblePrevLesson.title}</span>
+                    <div className="absolute inset-0 bg-gradient-to-r from-white/[0.05] to-transparent opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-500" />
+                    <div className="relative flex items-center gap-5">
+                      <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-white/[0.05] border border-white/[0.08] transition duration-500 group-hover:scale-110 group-hover:bg-white/[0.1] group-hover:border-white/20">
+                        <ChevronLeft className="h-6 w-6 text-white/60 transition duration-500 group-hover:text-white group-hover:-translate-x-1" />
+                      </div>
+                      <div>
+                        <div className="text-xs text-muted-foreground mb-1 uppercase tracking-wider font-medium">
+                          Previous
+                        </div>
+                        <div className="text-lg font-semibold text-white/80 transition-colors group-hover:text-white">
+                          {accessiblePrevLesson.title}
+                        </div>
+                      </div>
+                    </div>
                   </Link>
                 ) : (
-                  <span />
+                  <div />
                 )}
-                {accessibleNextLesson && (
+                {accessibleNextLesson ? (
                   <Link
                     href={`/learn/${accessibleNextLesson.slug}`}
-                    className={cn(
-                      "group border-l border-border py-5 pl-6 text-right transition-colors hover:text-primary",
-                      focusRing,
-                    )}
+                    className="group relative overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.02] p-6 transition duration-500 hover:bg-white/[0.05] hover:border-white/20 hover:shadow-[0_0_40px_rgba(255,255,255,0.05)] hover:-translate-y-1 text-right focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-hidden"
                   >
-                    <span className="block text-sm text-muted-foreground">Next</span>
-                    <span className="mt-1 block font-semibold">{accessibleNextLesson.title}</span>
+                    <div className="absolute inset-0 bg-gradient-to-l from-white/[0.05] to-transparent opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-500" />
+                    <div className="relative flex items-center justify-end gap-5">
+                      <div>
+                        <div className="text-xs text-muted-foreground mb-1 uppercase tracking-wider font-medium">
+                          Next
+                        </div>
+                        <div className="text-lg font-semibold text-white/80 transition-colors group-hover:text-white">
+                          {accessibleNextLesson.title}
+                        </div>
+                      </div>
+                      <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-white/[0.05] border border-white/[0.08] transition duration-500 group-hover:scale-110 group-hover:bg-white/[0.1] group-hover:border-white/20">
+                        <ChevronRight className="h-6 w-6 text-white/60 transition duration-500 group-hover:text-white group-hover:translate-x-1" />
+                      </div>
+                    </div>
                   </Link>
+                ) : (
+                  <div />
                 )}
               </nav>
-            )}
+            </div>
           </div>
 
-          {/* Clears the fixed bar below */}
-          <div aria-hidden="true" className="h-20 xl:hidden" />
+          <div className="h-32 xl:hidden" />
         </main>
       </div>
 
-      {/* Bottom bar for phones and tablets (a landmark: it sits outside <main>) */}
-      <nav
-        aria-label="Lesson navigation"
-        className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background pb-safe pt-3 xl:hidden"
-      >
-        <div className="mx-auto flex max-w-[51rem] items-center gap-3 px-5 sm:px-8">
-          <Button
-            variant="outline"
-            size="icon-lg"
-            disabled={!accessiblePrevLesson}
-            asChild={!!accessiblePrevLesson}
-            aria-label="Previous lesson"
-          >
-            {accessiblePrevLesson ? (
-              <Link href={`/learn/${accessiblePrevLesson.slug}`} aria-label="Previous lesson">
-                <ChevronLeft className="size-5" />
-              </Link>
-            ) : (
-              <ChevronLeft className="size-5" />
-            )}
-          </Button>
+      {/* Premium mobile navigation (a landmark: it sits outside <main>) */}
+      <nav aria-label="Lesson navigation" className="fixed inset-x-0 bottom-0 z-30 xl:hidden pb-safe">
+        <div className="relative">
+          {/* Glow backdrop */}
+          <div className="absolute inset-0 bg-gradient-to-t from-black via-black/95 to-transparent backdrop-blur-2xl" />
+          {/* Top accent */}
+          <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/20 to-transparent" />
 
-          <Button
-            size="lg"
-            className="min-w-0 flex-1"
-            onClick={() => {
-              void handleMarkComplete();
-            }}
-            disabled={!hasLoaded || isMarkingComplete || (isCompleted && !completionNextLesson)}
-          >
-            {isCompleted ? (
-              completionNextLesson ? (
-                <>
-                  Next
-                  <ArrowRight className="size-4" aria-hidden="true" />
-                </>
+          <div className="relative flex items-center gap-4 p-5">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-14 w-14 shrink-0 rounded-2xl border border-white/[0.08] bg-white/[0.03] hover:bg-white/[0.08] hover:border-white/20 transition duration-300 hover:scale-105"
+              disabled={!accessiblePrevLesson}
+              asChild={!!accessiblePrevLesson}
+              aria-label="Previous lesson"
+            >
+              {accessiblePrevLesson ? (
+                <Link href={`/learn/${accessiblePrevLesson.slug}`} aria-label="Previous lesson">
+                  <ChevronLeft className="h-6 w-6" />
+                </Link>
               ) : (
-                <>
-                  Done
-                  <Check className="size-4" aria-hidden="true" />
-                </>
-              )
-            ) : (
-              <>
-                {isMarkingComplete ? "Saving..." : "Complete"}
-                <Check className="size-4" aria-hidden="true" />
-              </>
-            )}
-          </Button>
+                <ChevronLeft className="h-6 w-6" />
+              )}
+            </Button>
 
-          <Button
-            variant="outline"
-            size="icon-lg"
-            disabled={!accessibleNextLesson}
-            asChild={!!accessibleNextLesson}
-            aria-label="Next lesson"
-          >
-            {accessibleNextLesson ? (
-              <Link href={`/learn/${accessibleNextLesson.slug}`} aria-label="Next lesson">
-                <ChevronRight className="size-5" />
-              </Link>
-            ) : (
-              <ChevronRight className="size-5" />
-            )}
-          </Button>
+            <Button
+              className={`h-14 flex-1 rounded-2xl text-lg font-semibold transition duration-500 ${
+                isCompleted
+                  ? "bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-400 hover:to-emerald-500 shadow-[0_0_30px_rgba(16,185,129,0.5)]"
+                  : "bg-gradient-to-r from-primary to-violet-500 hover:from-primary/90 hover:to-violet-400 shadow-[0_0_30px_rgba(var(--primary-rgb),0.5)]"
+              }`}
+              onClick={() => {
+                void handleMarkComplete();
+              }}
+              disabled={!hasLoaded || isMarkingComplete || (isCompleted && !completionNextLesson)}
+            >
+              {isCompleted ? (
+                completionNextLesson ? (
+                  <span className="flex items-center gap-2">
+                    Next
+                    <ArrowRight className="h-5 w-5" />
+                  </span>
+                ) : (
+                  <span className="flex items-center gap-2">
+                    Done
+                    <Star className="h-5 w-5" />
+                  </span>
+                )
+              ) : (
+                <span className="flex items-center gap-2">
+                  {isMarkingComplete ? "Saving..." : "Complete"}
+                  <Check className="h-5 w-5" />
+                </span>
+              )}
+            </Button>
+
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-14 w-14 shrink-0 rounded-2xl border border-white/[0.08] bg-white/[0.03] hover:bg-white/[0.08] hover:border-white/20 transition duration-300 hover:scale-105"
+              disabled={!accessibleNextLesson}
+              asChild={!!accessibleNextLesson}
+              aria-label="Next lesson"
+            >
+              {accessibleNextLesson ? (
+                <Link href={`/learn/${accessibleNextLesson.slug}`} aria-label="Next lesson">
+                  <ChevronRight className="h-6 w-6" />
+                </Link>
+              ) : (
+                <ChevronRight className="h-6 w-6" />
+              )}
+            </Button>
+          </div>
         </div>
       </nav>
     </div>

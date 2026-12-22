@@ -1,39 +1,27 @@
 "use client";
 
-import { ArrowLeft, Check, Copy } from "lucide-react";
+import {
+  ArrowLeft,
+  Check,
+  Copy,
+  ExternalLink,
+  Plus,
+  RefreshCw,
+  Save,
+  Settings,
+  Terminal,
+} from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { type ReactNode, Suspense, useCallback, useEffect, useRef, useState } from "react";
-import { DetailsSection, OutputPreview } from "@/components/alert-card";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { AlertCard, OutputPreview } from "@/components/alert-card";
 import { GuideExplain, GuideSection, GuideTip, SimplerGuide } from "@/components/simpler-guide";
 import { Button } from "@/components/ui/button";
 import { CodeBlock } from "@/components/ui/code-block";
-import { Code, INLINE_LINK, Kbd } from "@/components/wizard/inline";
-import { STEP_HEADING, StepHeader, StepLoading } from "@/components/wizard/step-header";
 import { buildWindowsTerminalProfileSshCommand, formatSshTarget } from "@/lib/commandBuilder";
 import { useWizardAnalytics } from "@/lib/hooks/useWizardAnalytics";
 import { useSSHUsername, useVPSIP } from "@/lib/userPreferences";
-import { cn, copyTextToClipboard, withCurrentSearch } from "@/lib/utils";
+import { copyTextToClipboard, withCurrentSearch } from "@/lib/utils";
 import { ACFS_RECOMMENDED_UBUNTU } from "@/lib/vpsProviders";
-
-/** One numbered step: number and title on a line, everything else under it. */
-function SetupStep({
-  number,
-  title,
-  children,
-}: {
-  number: number;
-  title: string;
-  children: ReactNode;
-}) {
-  return (
-    <li className="py-6">
-      <h3 className="font-mono text-base font-bold tracking-tight text-foreground">
-        {number}. {title}
-      </h3>
-      <div className="mt-2 max-w-[62ch] space-y-2 text-muted-foreground">{children}</div>
-    </li>
-  );
-}
 
 function WindowsTerminalSetupContent() {
   const router = useRouter();
@@ -128,201 +116,269 @@ function WindowsTerminalSetupContent() {
   };
 
   if (!ready || !vpsIP) {
-    return <StepLoading />;
+    return (
+      <div className="flex items-center justify-center py-12">
+        <RefreshCw className="h-8 w-8 animate-spin text-muted-foreground" />
+      </div>
+    );
   }
 
   return (
-    <div className="space-y-10">
-      <StepHeader
-        time="about 3 minutes"
-        lead="Add a profile to Windows Terminal and you can connect to your VPS with a single click, instead of opening PowerShell and typing your SSH command every time."
-      >
-        Windows Terminal: <span className="whitespace-nowrap">one-click</span> VPS access
-      </StepHeader>
+    <div className="space-y-8">
+      {/* Header */}
+      <div className="space-y-2">
+        <div className="flex items-center gap-3">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/20">
+            <Terminal className="h-5 w-5 text-primary" />
+          </div>
+          <div>
+            <h1 className="bg-gradient-to-r from-foreground via-foreground to-muted-foreground bg-clip-text text-2xl font-bold tracking-tight text-transparent sm:text-3xl">
+              Windows Terminal: One-Click VPS Access
+            </h1>
+            <p className="text-sm text-muted-foreground">~3 min (optional but very helpful)</p>
+          </div>
+        </div>
+        <p className="text-muted-foreground">
+          Set up a custom profile in Windows Terminal so you can connect to your VPS with a single
+          click.
+        </p>
+      </div>
 
-      <section>
-        <h2 className={STEP_HEADING}>Add the profile</h2>
-        <ol className="mt-4 divide-y divide-border border-y border-border">
-          <SetupStep number={1} title="Open Windows Terminal settings">
-            <p>
-              Open Windows Terminal, then press <Kbd>Ctrl</Kbd> + <Kbd>,</Kbd> (comma) to open
-              Settings.
-            </p>
-            <p>
-              Or click the dropdown arrow (▼) next to the tab bar and select
-              &quot;Settings&quot;.
-            </p>
-          </SetupStep>
+      {/* Why this is helpful */}
+      <AlertCard variant="success" icon={Terminal} title="Why set this up?">
+        <div className="space-y-2">
+          <p>Instead of opening PowerShell and typing your SSH command every time, you can:</p>
+          <ul className="list-disc list-inside space-y-1 text-sm">
+            <li>Click a tab in Windows Terminal to instantly connect to your VPS</li>
+            <li>Give it a custom name like &quot;My VPS&quot; or &quot;ACFS Server&quot;</li>
+            <li>Optionally set it as your default profile</li>
+          </ul>
+        </div>
+      </AlertCard>
 
-          <SetupStep number={2} title="Add a new profile">
-            <p>
-              In the left sidebar, scroll down and click{" "}
-              <strong className="font-semibold text-foreground">+ Add a new profile</strong>, then
-              click <strong className="font-semibold text-foreground">New empty profile</strong>.
-            </p>
-          </SetupStep>
+      {/* Step by Step */}
+      <div className="space-y-6">
+        <h2 className="text-xl font-semibold flex items-center gap-2">
+          <Settings className="h-5 w-5 text-primary" />
+          Step-by-Step Setup
+        </h2>
 
-          <SetupStep number={3} title="Fill in the profile">
-            <div className="space-y-6 pt-2">
-              <div>
-                <p className="mb-2 text-sm font-semibold text-foreground">Command line</p>
-                <div className="flex items-stretch overflow-hidden rounded-lg border border-border bg-card">
-                  <code
-                    className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap px-4 py-4 font-mono text-sm text-foreground scrollbar-hide focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-                    tabIndex={0}
-                    role="region"
-                    aria-label="Command line for the profile"
-                  >
-                    {sshCommandLine}
-                  </code>
-                  <Button
-                    variant="ghost"
-                    className={cn(
-                      "h-auto min-h-13 shrink-0 rounded-none border-l border-border px-4 text-primary hover:text-primary focus-visible:ring-inset focus-visible:ring-offset-0 sm:min-w-26",
-                      copied && "text-green hover:text-green",
-                    )}
-                    onClick={handleCopy}
-                    aria-label={copied ? "Copied" : "Copy command line"}
-                    disableMotion
-                  >
-                    {copied ? (
-                      <Check className="size-4 text-green" aria-hidden="true" />
-                    ) : (
-                      <Copy className="size-4" aria-hidden="true" />
-                    )}
-                    {copied ? "Copied" : "Copy"}
-                  </Button>
-                </div>
-                <p className="mt-2 text-sm">
-                  This is your own SSH command, with your VPS IP ({displayIP}) filled in.
-                </p>
-              </div>
-              <div>
-                <p className="mb-2 text-sm font-semibold text-foreground">Name</p>
-                <CodeBlock code="My VPS" variant="compact" />
-                <p className="mt-2 text-sm">
-                  Or whatever you prefer, like &quot;ACFS Server&quot; or &quot;Ubuntu VPS&quot;.
-                </p>
-              </div>
-              <div>
-                <p className="mb-2 text-sm font-semibold text-foreground">
-                  Starting directory (optional)
-                </p>
-                <CodeBlock code="%USERPROFILE%" variant="compact" />
-              </div>
-              <div>
-                <p className="mb-1 text-sm font-semibold text-foreground">Icon (optional)</p>
-                <p className="text-sm">
-                  You can pick any icon. The penguin emoji or a cloud works well for a Linux
-                  server.
-                </p>
-              </div>
+        {/* Step 1 */}
+        <div className="space-y-3 rounded-xl border border-border/50 bg-card/50 p-4">
+          <div className="flex items-center gap-3">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground font-bold">
+              1
             </div>
-          </SetupStep>
+            <h3 className="font-semibold">Open Windows Terminal Settings</h3>
+          </div>
+          <p className="text-sm text-muted-foreground pl-11">
+            Open Windows Terminal, then press{" "}
+            <kbd className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">Ctrl</kbd>
+            {" + "}
+            <kbd className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">,</kbd> (comma) to
+            open Settings.
+          </p>
+          <p className="text-sm text-muted-foreground pl-11">
+            Or click the dropdown arrow (▼) next to the tab bar and select &quot;Settings&quot;.
+          </p>
+        </div>
 
-          <SetupStep number={4} title="Save and test">
-            <p>
-              Click <strong className="font-semibold text-foreground">Save</strong> at the bottom of
-              the page.
-            </p>
-            <p>
-              Now click the dropdown arrow (▼) next to your tabs. You should see your new &quot;My
-              VPS&quot; profile. Click it to connect.
-            </p>
-          </SetupStep>
-        </ol>
-      </section>
+        {/* Step 2 */}
+        <div className="space-y-3 rounded-xl border border-border/50 bg-card/50 p-4">
+          <div className="flex items-center gap-3">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground font-bold">
+              2
+            </div>
+            <h3 className="font-semibold">Add a New Profile</h3>
+          </div>
+          <p className="text-sm text-muted-foreground pl-11">
+            In the left sidebar, scroll down and click{" "}
+            <span className="inline-flex items-center gap-1 rounded bg-muted px-1.5 py-0.5 font-medium">
+              <Plus className="h-3 w-3" /> Add a new profile
+            </span>
+          </p>
+          <p className="text-sm text-muted-foreground pl-11">
+            Then click &quot;New empty profile&quot;.
+          </p>
+        </div>
+
+        {/* Step 3 */}
+        <div className="space-y-3 rounded-xl border border-border/50 bg-card/50 p-4">
+          <div className="flex items-center gap-3">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground font-bold">
+              3
+            </div>
+            <h3 className="font-semibold">Configure the Profile</h3>
+          </div>
+          <div className="pl-11 space-y-4">
+            <div>
+              <p className="text-sm font-medium mb-2">Name:</p>
+              <CodeBlock code="My VPS" variant="compact" />
+              <p className="text-xs text-muted-foreground mt-1">
+                (or whatever name you prefer, like &quot;ACFS Server&quot; or &quot;Ubuntu
+                VPS&quot;)
+              </p>
+            </div>
+            <div>
+              <p className="text-sm font-medium mb-2">Command line:</p>
+              <div className="relative">
+                <code className="block rounded bg-muted px-3 py-2 pr-12 font-mono text-sm overflow-x-auto">
+                  {sshCommandLine}
+                </code>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="absolute right-1 top-1/2 -translate-y-1/2 h-8 w-8"
+                  onClick={handleCopy}
+                  aria-label={copied ? "Copied" : "Copy command line"}
+                >
+                  {copied ? <Check className="h-4 w-4 text-green" /> : <Copy className="h-4 w-4" />}
+                </Button>
+              </div>
+              <p className="text-xs text-muted-foreground mt-1">
+                This is your personalized SSH command with your VPS IP ({displayIP}).
+              </p>
+            </div>
+            <div>
+              <p className="text-sm font-medium mb-2">Starting directory (optional):</p>
+              <CodeBlock code="%USERPROFILE%" variant="compact" />
+            </div>
+            <div>
+              <p className="text-sm font-medium mb-2">Icon (optional):</p>
+              <p className="text-sm text-muted-foreground">
+                You can pick any icon. The &quot;penguin&quot; emoji (🐧) or a cloud (☁️) work nicely
+                for a Linux server.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* Step 4 */}
+        <div className="space-y-3 rounded-xl border border-border/50 bg-card/50 p-4">
+          <div className="flex items-center gap-3">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground font-bold">
+              4
+            </div>
+            <h3 className="font-semibold">Save and Test</h3>
+          </div>
+          <p className="text-sm text-muted-foreground pl-11">
+            Click{" "}
+            <span className="inline-flex items-center gap-1 rounded bg-primary/20 px-1.5 py-0.5 font-medium text-primary">
+              <Save className="h-3 w-3" /> Save
+            </span>{" "}
+            at the bottom of the page.
+          </p>
+          <p className="text-sm text-muted-foreground pl-11">
+            Now click the dropdown arrow (▼) next to your tabs — you should see your new &quot;My
+            VPS&quot; profile! Click it to connect.
+          </p>
+        </div>
+      </div>
 
       {/* What you'll see */}
-      <OutputPreview title="What you should see when you click the profile">
-        <div className="space-y-1">
-          <p className="text-muted-foreground">
-            Connecting to {formatSshTarget(effectiveUsername, displayIP)}...
-          </p>
-          <p>Welcome to Ubuntu {ACFS_RECOMMENDED_UBUNTU} LTS</p>
+      <OutputPreview title="When you click your new profile:">
+        <div className="space-y-1 font-mono text-xs">
+          <p className="text-muted-foreground">Connecting to {formatSshTarget(effectiveUsername, displayIP)}...</p>
+          <p className="text-green">Welcome to Ubuntu {ACFS_RECOMMENDED_UBUNTU} LTS</p>
           <p className="text-green">{effectiveUsername}@vps:~$</p>
         </div>
       </OutputPreview>
 
       {/* Optional: Make it default */}
-      <DetailsSection summary="Optional: make it your default profile">
-        <div className="max-w-[68ch] space-y-3 text-sm leading-relaxed text-muted-foreground">
-          <p>If you want Windows Terminal to open directly to your VPS every time:</p>
-          <ol className="list-decimal space-y-1.5 pl-5">
+      <AlertCard variant="info" icon={Settings} title="Optional: Make it your default profile">
+        <div className="space-y-2 text-sm">
+          <p>If you want Windows Terminal to open directly to your VPS:</p>
+          <ol className="list-decimal list-inside space-y-1">
             <li>Go to Settings → Startup</li>
             <li>Under &quot;Default profile&quot;, select your new &quot;My VPS&quot; profile</li>
             <li>Click Save</li>
           </ol>
+          <p className="text-muted-foreground">
+            Now every time you open Windows Terminal, it will connect to your VPS automatically!
+          </p>
         </div>
-      </DetailsSection>
+      </AlertCard>
 
       {/* Beginner Guide */}
       <SimplerGuide>
-        <div className="space-y-8">
-          <GuideExplain term="Windows Terminal">
-            <p>
-              Windows Terminal is Microsoft&apos;s modern terminal app. It&apos;s better than the
-              old Command Prompt because it supports tabs, colors, and customization.
-            </p>
-            <p className="mt-3">
-              If you don&apos;t have it installed, you can get it free from the{" "}
-              <a
-                href="https://apps.microsoft.com/detail/9n0dx20hk701"
-                target="_blank"
-                rel="noopener noreferrer"
-                className={INLINE_LINK}
-              >
-                Microsoft Store
-                <span className="sr-only"> (opens in new tab)</span>
-              </a>
-              .
-            </p>
+        <div className="space-y-6">
+          <GuideExplain term="What is Windows Terminal?">
+            Windows Terminal is Microsoft&apos;s modern terminal app. It&apos;s better than the old
+            Command Prompt because it supports tabs, colors, and customization.
+            <br />
+            <br />
+            If you don&apos;t have it installed, you can get it free from the{" "}
+            <a
+              href="https://apps.microsoft.com/detail/9n0dx20hk701"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 text-primary hover:underline"
+            >
+              Microsoft Store
+              <ExternalLink className="h-3 w-3" aria-hidden="true" />
+              <span className="sr-only"> (opens in new tab)</span>
+            </a>
+            .
           </GuideExplain>
 
-          <GuideSection title="If it does not connect">
+          <GuideSection title="Troubleshooting">
             <div className="space-y-4">
-              <p>
-                <strong>&quot;Permission denied&quot;.</strong> Make sure your SSH key file exists
-                at <Code>%USERPROFILE%\.ssh\acfs_ed25519</Code>. If you used a different key name,
-                update the command line accordingly.
-              </p>
-              <p>
-                <strong>&quot;Connection refused&quot;.</strong> Double-check that your VPS IP (
-                {displayIP}) is correct and the server is running.
-              </p>
-              <p>
-                <strong>&quot;Host key verification failed&quot;.</strong> This can happen if you
-                rebuilt your VPS. You may need to remove the old key from{" "}
-                <Code>%USERPROFILE%\.ssh\known_hosts</Code>.
-              </p>
+              <div>
+                <p className="font-medium">&quot;Permission denied&quot; error</p>
+                <p className="text-sm text-muted-foreground">
+                  Make sure your SSH key file exists at{" "}
+                  <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">
+                    %USERPROFILE%\.ssh\acfs_ed25519
+                  </code>
+                  . If you used a different key name, update the command line accordingly.
+                </p>
+              </div>
+              <div>
+                <p className="font-medium">&quot;Connection refused&quot; error</p>
+                <p className="text-sm text-muted-foreground">
+                  Double-check that your VPS IP ({displayIP}) is correct and the server is running.
+                </p>
+              </div>
+              <div>
+                <p className="font-medium">&quot;Host key verification failed&quot;</p>
+                <p className="text-sm text-muted-foreground">
+                  This can happen if you rebuilt your VPS. You may need to remove the old key from{" "}
+                  <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">
+                    %USERPROFILE%\.ssh\known_hosts
+                  </code>
+                  .
+                </p>
+              </div>
             </div>
           </GuideSection>
 
           <GuideTip>
-            You can create multiple profiles for different servers. Repeat these steps with
+            You can create multiple profiles for different servers! Just repeat these steps with
             different names and IP addresses.
           </GuideTip>
         </div>
       </SimplerGuide>
 
       {/* Back button */}
-      <Button
-        onClick={handleBack}
-        variant="outline"
-        size="lg"
-        className="w-full sm:w-auto"
-        disableMotion
-      >
-        <ArrowLeft aria-hidden="true" />
-        Back to previous page
-      </Button>
+      <div className="flex justify-start pt-4">
+        <Button onClick={handleBack} variant="outline" size="lg" disableMotion>
+          <ArrowLeft className="mr-2 h-4 w-4" />
+          Back to previous page
+        </Button>
+      </div>
     </div>
   );
 }
 
 export default function WindowsTerminalSetupPage() {
   return (
-    <Suspense fallback={<StepLoading />}>
+    <Suspense
+      fallback={
+        <div className="flex items-center justify-center py-12">
+          <RefreshCw className="h-8 w-8 animate-spin text-muted-foreground" />
+        </div>
+      }
+    >
       <WindowsTerminalSetupContent />
     </Suspense>
   );

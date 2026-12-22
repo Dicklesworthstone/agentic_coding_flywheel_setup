@@ -1,9 +1,10 @@
 "use client";
 
+import { BookOpen, Check, RefreshCw, UserCheck } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { DetailsSection } from "@/components/alert-card";
+import { AlertCard, OutputPreview } from "@/components/alert-card";
 import { CommandCard } from "@/components/command-card";
 import { Jargon } from "@/components/jargon";
 import {
@@ -14,15 +15,13 @@ import {
   SimplerGuide,
 } from "@/components/simpler-guide";
 import { Button } from "@/components/ui/button";
-import { ExistingServerReconnect } from "@/components/wizard/existing-server-reconnect";
-import { Code, INLINE_LINK, Kbd } from "@/components/wizard/inline";
-import { STEP_HEADING, StepHeader, StepLoading } from "@/components/wizard/step-header";
 import {
   buildKeyRepairCommands,
   buildSshKeyLoginCommands,
   SSH_KEY_PATH_WINDOWS_POWERSHELL,
 } from "@/lib/commandBuilder";
 import { useWizardAnalytics } from "@/lib/hooks/useWizardAnalytics";
+import { ExistingServerReconnect } from "@/components/wizard/existing-server-reconnect";
 import { EXISTING_VPS, useCreateVPSChecklist, useSSHUsername, useVPSIP } from "@/lib/userPreferences";
 import { withCurrentSearch } from "@/lib/utils";
 import { markStepComplete, useWizardForwardNav } from "@/lib/wizardSteps";
@@ -74,43 +73,27 @@ export default function ReconnectUbuntuPage() {
   });
 
   if (!ready || !vpsIP) {
-    return <StepLoading />;
+    return (
+      <div className="flex items-center justify-center py-12">
+        <RefreshCw className="h-8 w-8 animate-spin text-muted-foreground" />
+      </div>
+    );
   }
 
   const effectiveUsername = sshUsername.trim() || "ubuntu";
-  const continueButton = (
-    <div className="flex justify-end">
-      <Button
-        ref={forwardCtaRef}
-        data-wizard-primary-cta
-        onClick={handleContinue}
-        disabled={isNavigating}
-        size="lg"
-        className="w-full sm:w-auto"
-        disableMotion
-      >
-        {isNavigating ? "Loading…" : forwardLabel}
-      </Button>
-    </div>
-  );
-
   if (checklist.includes(EXISTING_VPS)) {
     return (
-      <div className="space-y-10">
-        <StepHeader
-          step={10}
-          time="about 1 minute"
-          lead={
-            <>
-              Before you close the admin session you already have, check that the new{" "}
-              <Code>{effectiveUsername}</Code> login works.
-            </>
-          }
-        >
-          Reconnect to your existing VPS
-        </StepHeader>
+      <div className="space-y-6">
+        <h1 className="text-2xl font-bold">Reconnect to your existing VPS</h1>
         <ExistingServerReconnect username={effectiveUsername} host={vpsIP} />
-        {continueButton}
+        <Button
+          ref={forwardCtaRef}
+          data-wizard-primary-cta
+          disabled={isNavigating}
+          onClick={handleContinue}
+        >
+          {forwardLabel}
+        </Button>
       </div>
     );
   }
@@ -125,209 +108,254 @@ export default function ReconnectUbuntuPage() {
   const keyRepair = buildKeyRepairCommands(effectiveUsername, vpsIP);
 
   return (
-    <div className="space-y-10">
-      <StepHeader
-        step={10}
-        time="about 1 minute"
-        lead={
-          <>
-            If you ran the installer as <Jargon term="root-user">root</Jargon>, reconnect as your
-            normal SSH user, <Code>{effectiveUsername}</Code>, to get the full shell.
-          </>
-        }
-      >
-        Reconnect with your SSH user
-      </StepHeader>
-
-      {/* Already on the right account? */}
-      <div className="flex flex-col gap-4 border-y border-border py-4 sm:flex-row sm:items-center sm:justify-between">
-        <p className="min-w-0 text-sm leading-relaxed text-muted-foreground">
-          <strong className="text-foreground">Already connected as {effectiveUsername}?</strong> If
-          your prompt starts with <Code>{userPrompt}</Code>, you can skip this step.
+    <div className="space-y-8">
+      {/* Header */}
+      <div className="space-y-2">
+        <div className="flex items-center gap-3">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/20">
+            <UserCheck className="h-5 w-5 text-primary" />
+          </div>
+          <div>
+            <h1 className="bg-gradient-to-r from-foreground via-foreground to-muted-foreground bg-clip-text text-2xl font-bold tracking-tight text-transparent sm:text-3xl">
+              Reconnect with your SSH user
+            </h1>
+            <p className="text-sm text-muted-foreground">~1 min</p>
+          </div>
+        </div>
+        <p className="text-muted-foreground">
+          If you ran the installer as <Jargon term="root-user">root</Jargon>, reconnect as your
+          normal SSH user (
+          <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">
+            {effectiveUsername}
+          </code>
+          ) to get the full shell experience.
         </p>
-        <Button
-          variant="outline"
-          className="shrink-0"
-          onClick={handleSkip}
-          disabled={isNavigating}
-          disableMotion
-        >
-          Skip, I&apos;m already {effectiveUsername}
-        </Button>
+      </div>
+
+      {/* Already ubuntu? */}
+      <div className="rounded-xl border border-green/30 bg-green/8 p-4">
+        <div className="flex items-start gap-3">
+          <Check className="mt-0.5 h-5 w-5 text-green" />
+          <div>
+            <p className="font-medium text-foreground">Already connected as {effectiveUsername}?</p>
+            <p className="text-sm text-muted-foreground">
+              If your prompt shows{" "}
+              <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">{userPrompt}</code>
+              , you can skip this step.
+            </p>
+            <Button
+              variant="outline"
+              size="sm"
+              className="mt-2"
+              onClick={handleSkip}
+              disabled={isNavigating}
+            >
+              Skip, I&apos;m already {effectiveUsername}
+            </Button>
+          </div>
+        </div>
       </div>
 
       {/* Reconnect steps */}
-      <section className="space-y-4">
-        <div>
-          <h2 className={STEP_HEADING}>1. Close the root session</h2>
-          <p className="mt-2 max-w-[62ch] text-muted-foreground">
-            Type this in the terminal that is connected to your VPS. It hangs up and puts you back
-            on your own computer.
+      <div className="space-y-4">
+        <h2 className="text-xl font-semibold">If you connected as root:</h2>
+
+        <div className="space-y-3">
+          <p className="text-sm text-muted-foreground">
+            1. Type <code className="rounded bg-muted px-1">exit</code> to close the current session
           </p>
+          <CommandCard command="exit" description="Close root session" runLocation="vps" />
         </div>
-        <CommandCard command="exit" description="Close root session" runLocation="vps" />
-      </section>
 
-      <section className="space-y-4">
-        <div>
-          <h2 className={STEP_HEADING}>2. Reconnect as {effectiveUsername}</h2>
-          <p className="mt-2 max-w-[62ch] text-muted-foreground">
-            This command uses your SSH key instead of a password, so you should connect immediately
-            without typing one. The installer set this up for you.
-          </p>
-        </div>
-        <CommandCard
-          command={sshCommand}
-          windowsCommand={sshCommandWindows}
-          description={`Reconnect as ${effectiveUsername}`}
-          runLocation="local"
-          showCheckbox
-          persistKey="reconnect-ubuntu"
-        />
+        <div className="space-y-3">
+          <p className="text-sm text-muted-foreground">2. Reconnect as {effectiveUsername}:</p>
 
-        {/* Verification */}
-        <div>
-          <h3 className="text-sm font-semibold text-foreground">You&apos;ll know it worked when</h3>
-          <ul className="mt-2 list-disc space-y-1.5 pl-5 text-muted-foreground marker:text-green">
-            <li>
-              Your prompt shows <Code>{userPrompt}</Code> (not <Code>root@</Code>)
-            </li>
-            <li>You see the colorful powerlevel10k prompt</li>
-          </ul>
-        </div>
-      </section>
+          <div className="space-y-3">
+            <h3 className="font-semibold">Notice something different?</h3>
+            <p className="text-sm text-muted-foreground">
+              This SSH command uses your SSH key (the{" "}
+              <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">
+                -i ~/.ssh/acfs_ed25519
+              </code>{" "}
+              part — or on Windows{" "}
+              <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">
+                -i {SSH_KEY_PATH_WINDOWS_POWERSHELL}
+              </code>
+              ) instead of a password. The installer set this up for you.
+            </p>
+            <AlertCard variant="success" title="No password needed!">
+              When you run this command, you should connect immediately without typing a password.
+              SSH keys are more secure <strong>and</strong> more convenient.
+            </AlertCard>
+          </div>
 
-      {/* Help, in the order it can come up */}
-      <div>
-        <DetailsSection summary="Permission denied, or it asks for a password">
-          <div className="space-y-4 text-sm leading-relaxed text-muted-foreground">
-            <p>This means one of two things:</p>
-            <ol className="max-w-[68ch] list-decimal space-y-2 pl-5">
-              <li>
-                <strong className="text-foreground">
-                  The SSH key wasn&apos;t set up correctly.
-                </strong>{" "}
-                The installer needs to complete successfully for this to work.
-              </li>
-              <li>
-                <strong className="text-foreground">
-                  You&apos;re using the wrong credentials.
-                </strong>{" "}
-                Your configured SSH user (<Code>{effectiveUsername}</Code>) uses your SSH key, not
-                the root password.
-              </li>
-            </ol>
-            <div className="space-y-3 pt-2">
-              <p className="font-semibold text-foreground">
+          <CommandCard
+            command={sshCommand}
+            windowsCommand={sshCommandWindows}
+            description={`Reconnect as ${effectiveUsername}`}
+            runLocation="local"
+            showCheckbox
+            persistKey="reconnect-ubuntu"
+          />
+
+          {/* Common mistake: using wrong credentials */}
+          <AlertCard variant="error" title="Getting 'Permission denied' or asked for password?">
+            <div className="space-y-2 text-sm">
+              <p>This means one of two things:</p>
+              <ol className="list-decimal list-inside space-y-1 mt-2">
+                <li>
+                  <strong className="text-foreground">SSH key wasn&apos;t set up correctly</strong>{" "}
+                  — the installer needs to complete successfully for this to work
+                </li>
+                <li>
+                  <strong className="text-foreground">
+                    You&apos;re using the wrong credentials
+                  </strong>{" "}
+                  — your configured SSH user (
+                  <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">
+                    {effectiveUsername}
+                  </code>
+                  ) uses your <em>SSH key</em>, NOT the root password
+                </li>
+              </ol>
+              <p className="mt-3 font-medium text-foreground">
                 If you can still sign in as {effectiveUsername}, copy your key into that account
-                first
+                first:
               </p>
-              <CommandCard {...keyRepair.user} />
-              <p>
+              <CommandCard {...keyRepair.user} className="mt-2" />
+              <p className="mt-2 text-xs text-muted-foreground">
                 This uses the {effectiveUsername} account and does not ask for the VPS root
                 password.
               </p>
-            </div>
-            <div className="space-y-3 pt-2">
-              <p className="font-semibold text-foreground">
-                If that cannot connect, use the root fallback
+              <p className="mt-3 font-medium text-foreground">
+                If that cannot connect, use the root fallback:
               </p>
-              <CommandCard {...keyRepair.root} />
-              <p>
-                This asks for the VPS root password once. Then retry the SSH command in step 2.
+              <CommandCard {...keyRepair.root} className="mt-2" />
+              <p className="mt-2 text-xs text-muted-foreground">
+                This asks for the VPS root password once. Then retry the SSH command above.
               </p>
             </div>
-          </div>
-        </DetailsSection>
-
-        <DetailsSection summary="A Powerlevel10k configuration wizard opens">
-          <div className="max-w-[68ch] space-y-3 text-sm leading-relaxed text-muted-foreground">
-            <p>
-              The first time you connect, it may ask about fonts and prompt style. Press{" "}
-              <Kbd>q</Kbd> to quit and use defaults (recommended for now), or go through it if you
-              want to customize how your prompt looks.
-            </p>
-            <p>
-              You can always run <Code>p10k configure</Code> later.
-            </p>
-          </div>
-        </DetailsSection>
-
-        <DetailsSection summary="What is different about this SSH command?">
-          <p className="max-w-[68ch] text-sm leading-relaxed text-muted-foreground">
-            The <Code>-i ~/.ssh/acfs_ed25519</Code> part (on Windows,{" "}
-            <Code>-i {SSH_KEY_PATH_WINDOWS_POWERSHELL}</Code>) tells SSH to use the key you created
-            in step 3. SSH keys are more secure than passwords, and there is nothing to type.
-          </p>
-        </DetailsSection>
+          </AlertCard>
+        </div>
       </div>
+
+      {/* Verification */}
+      <OutputPreview title="You'll know it worked when:">
+        <ul className="space-y-1 text-sm">
+          <li className="text-green">
+            • Your prompt shows <code className="text-muted-foreground">{userPrompt}</code> (not{" "}
+            <code className="text-muted-foreground">root@</code>)
+          </li>
+          <li className="text-green">• You see the colorful powerlevel10k prompt</li>
+          <li className="text-green">• The shell feels more responsive</li>
+        </ul>
+      </OutputPreview>
+
+      <AlertCard variant="tip" title="Prompt customization wizard?">
+        <p>
+          The first time you connect, you might see a &quot;Powerlevel10k configuration wizard&quot;
+          asking about fonts and prompt style.
+        </p>
+        <ul className="mt-2 list-disc space-y-1 pl-5">
+          <li>
+            Press <kbd className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">q</kbd> to quit
+            and use defaults (recommended for now)
+          </li>
+          <li>Or go through it if you want to customize how your prompt looks</li>
+        </ul>
+        <p className="mt-2 text-xs text-muted-foreground">
+          You can always run{" "}
+          <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">p10k configure</code>{" "}
+          later to customize.
+        </p>
+      </AlertCard>
 
       {/* Beginner Guide */}
       <SimplerGuide>
-        <div className="space-y-8">
+        <div className="space-y-6">
           <GuideExplain term="Why reconnect with your SSH user?">
-            <p>
-              During installation, you may have connected as &quot;root&quot;, the super-admin
-              account. Your normal SSH user is better from here on, for two reasons:
-            </p>
-            <p className="mt-3">
-              <strong>Safety.</strong> Day-to-day ACFS work should happen from a non-root login
-              whenever possible. That keeps routine commands away from the most dangerous account.
-            </p>
-            <p className="mt-3">
-              <strong>Better experience.</strong> The installer set up special features (like the
-              colorful prompt) for your configured SSH user.
-            </p>
+            During installation, you may have connected as &quot;root&quot;, the super-admin
+            account. Now we want you to use your normal SSH user instead because:
+            <br />
+            <br />
+            <strong>1. Safety:</strong> Day-to-day ACFS work should happen from a non-root login
+            whenever possible. That keeps routine commands away from the most dangerous account.
+            <br />
+            <br />
+            <strong>2. Better experience:</strong> The installer set up special features (like the
+            colorful prompt) for your configured SSH user.
           </GuideExplain>
 
           <GuideSection title="How do I know which user I am?">
             <p>Look at your terminal prompt:</p>
-            <ul className="mt-2 list-disc space-y-2 pl-5">
+            <ul className="mt-2 space-y-2">
               <li>
-                <Code>root@vps:~#</Code> means you&apos;re logged in as root (note the{" "}
-                <strong>#</strong> symbol)
+                <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">root@vps:~#</code>
+                means you&apos;re logged in as root (note the <strong>#</strong> symbol)
               </li>
               <li>
-                <Code>{userPrompt}vps:~$</Code> means you&apos;re logged in as {effectiveUsername}{" "}
-                (note the <strong>$</strong> symbol)
+                <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">
+                  {userPrompt}vps:~$
+                </code>
+                means you&apos;re logged in as {effectiveUsername} (note the <strong>$</strong>{" "}
+                symbol)
               </li>
             </ul>
           </GuideSection>
 
-          <GuideSection title="Switching users, step by step">
-            <div className="space-y-5">
+          <GuideSection title="Step-by-step: switching users">
+            <div className="space-y-4">
               <GuideStep number={1} title="Disconnect from the current session">
-                Type <Code>exit</Code> and press Enter. This closes your connection to the VPS.
+                Type <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">exit</code>
+                and press Enter. This closes your connection to the VPS.
               </GuideStep>
 
               <GuideStep number={2} title={`Connect as ${effectiveUsername}`}>
-                Copy and paste the SSH command shown above (the one with <Code>{userPrompt}</Code>)
-                and press Enter.
+                Copy and paste the SSH command shown above (the one with{" "}
+                <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">{userPrompt}</code>
+                ) and press Enter.
               </GuideStep>
 
-              <GuideStep number={3} title="Verify you're using the right user">
-                Your prompt should now show <Code>{userPrompt}</Code> at the beginning. It may also
-                be more colorful than before.
+              <GuideStep number={3} title="Verify you&apos;re using the right user">
+                Your prompt should now show{" "}
+                <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">{userPrompt}</code>{" "}
+                at the beginning. You might also see a fancy colorful prompt!
               </GuideStep>
             </div>
           </GuideSection>
 
           <GuideTip>
-            If you were already connected as {effectiveUsername}, click &quot;Skip&quot; at the top
-            of this page. You don&apos;t need to do anything else here.
+            If you were already connected as {effectiveUsername} (skip button above applies to you),
+            just click &quot;Skip&quot; or &quot;Continue&quot;; you don&apos;t need to do anything!
           </GuideTip>
 
-          <p className="text-base leading-relaxed text-muted-foreground">
-            New to Linux?{" "}
-            <Link href="/learn/linux-basics" className={INLINE_LINK}>
-              Learn the basics of navigating the filesystem
+          <div className="rounded-lg border border-primary/20 bg-primary/5 p-4">
+            <Link href="/learn/linux-basics" className="flex items-center gap-3 text-sm">
+              <BookOpen className="h-5 w-5 text-primary" />
+              <div>
+                <span className="font-medium text-foreground">New to Linux?</span>
+                <p className="text-muted-foreground">
+                  Learn the basics of navigating the filesystem →
+                </p>
+              </div>
             </Link>
-            .
-          </p>
+          </div>
         </div>
       </SimplerGuide>
 
-      {continueButton}
+      {/* Continue button */}
+      <div className="flex justify-end pt-4">
+        <Button
+          ref={forwardCtaRef}
+          data-wizard-primary-cta
+          onClick={handleContinue}
+          disabled={isNavigating}
+          size="lg"
+          disableMotion
+        >
+          {isNavigating ? "Loading..." : forwardLabel}
+        </Button>
+      </div>
     </div>
   );
 }

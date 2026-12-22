@@ -5,12 +5,21 @@ import {
   AlertTriangle,
   ChevronLeft,
   ChevronRight,
+  Database,
+  FileWarning,
+  FolderTree,
+  Gauge,
   HardDrive,
+  Play,
   RotateCcw,
   Shield,
+  Sparkles,
+  Terminal,
+  Trash2,
+  Zap,
 } from "lucide-react";
-import { useState } from "react";
-import { cn } from "@/lib/utils";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { AnimatePresence, motion, useInView } from "@/components/motion";
 import {
   CodeBlock,
   CommandList,
@@ -24,13 +33,19 @@ import {
   TipBox,
 } from "./lesson-components";
 
+const InteractiveDiskPressure = InteractiveDiskPressureImpl;
+
 export function SbhLesson() {
   return (
     <div className="space-y-8">
       <GoalBanner>Protect your disk from pressure spikes with Storage Ballast Helper.</GoalBanner>
 
       {/* Section 1: What Is SBH */}
-      <Section title="What Is Storage Ballast Helper?">
+      <Section
+        title="What Is Storage Ballast Helper?"
+        icon={<HardDrive className="h-5 w-5" />}
+        delay={0.1}
+      >
         <Paragraph>
           <Highlight>SBH (Storage Ballast Helper)</Highlight> is a cross-platform disk-pressure
           defense tool designed for AI coding workloads. It pre-allocates a &ldquo;ballast&rdquo;
@@ -42,36 +57,44 @@ export function SbhLesson() {
           thresholds.
         </Paragraph>
 
-        <FeatureGrid>
-          <FeatureCard
-            icon={<HardDrive className="h-5 w-5" />}
-            title="Ballast Files"
-            description="Pre-allocated space released under pressure"
-          />
-          <FeatureCard
-            icon={<Activity className="h-5 w-5" />}
-            title="Monitoring"
-            description="Continuous disk usage tracking with alerts"
-          />
-          <FeatureCard
-            icon={<AlertTriangle className="h-5 w-5" />}
-            title="Auto-Release"
-            description="Ballast freed automatically at critical thresholds"
-          />
-          <FeatureCard
-            icon={<Shield className="h-5 w-5" />}
-            title="Safe Recovery"
-            description="Prevents out-of-space crashes and data loss"
-          />
-        </FeatureGrid>
-
-        <InteractiveDiskPressure />
+        <div className="mt-8">
+          <FeatureGrid>
+            <FeatureCard
+              icon={<HardDrive className="h-5 w-5" />}
+              title="Ballast Files"
+              description="Pre-allocated space released under pressure"
+              gradient="from-blue-500/20 to-indigo-500/20"
+            />
+            <FeatureCard
+              icon={<Activity className="h-5 w-5" />}
+              title="Monitoring"
+              description="Continuous disk usage tracking with alerts"
+              gradient="from-green-500/20 to-emerald-500/20"
+            />
+            <FeatureCard
+              icon={<AlertTriangle className="h-5 w-5" />}
+              title="Auto-Release"
+              description="Ballast freed automatically at critical thresholds"
+              gradient="from-amber-500/20 to-orange-500/20"
+            />
+            <FeatureCard
+              icon={<Shield className="h-5 w-5" />}
+              title="Safe Recovery"
+              description="Prevents out-of-space crashes and data loss"
+              gradient="from-red-500/20 to-rose-500/20"
+            />
+          </FeatureGrid>
+        </div>
       </Section>
+
+      <div className="mt-8">
+        <InteractiveDiskPressure />
+      </div>
 
       <Divider />
 
       {/* Section 2: Essential Commands */}
-      <Section title="Essential Commands">
+      <Section title="Essential Commands" icon={<Terminal className="h-5 w-5" />} delay={0.2}>
         <CommandList
           commands={[
             { command: "sbh status", description: "Show disk usage and ballast state" },
@@ -99,7 +122,7 @@ export function SbhLesson() {
       <Divider />
 
       {/* Section 3: Common Scenarios */}
-      <Section title="Common Scenarios">
+      <Section title="Common Scenarios" icon={<Play className="h-5 w-5" />} delay={0.3}>
         <CodeBlock
           code={`# Check current disk pressure
 sbh status
@@ -122,6 +145,38 @@ sbh emergency`}
 // Interactive Disk Pressure Monitoring Dashboard
 // ---------------------------------------------------------------------------
 
+const SPRING = { type: "spring" as const, stiffness: 200, damping: 25 };
+
+/** SVG arc path helper for donut charts */
+function describeArc(
+  cx: number,
+  cy: number,
+  r: number,
+  startAngle: number,
+  endAngle: number,
+): string {
+  const clampedEnd = Math.min(endAngle, startAngle + 359.999);
+  const startRad = ((clampedEnd - 90) * Math.PI) / 180;
+  const endRad = ((startAngle - 90) * Math.PI) / 180;
+  const x1 = cx + r * Math.cos(endRad);
+  const y1 = cy + r * Math.sin(endRad);
+  const x2 = cx + r * Math.cos(startRad);
+  const y2 = cy + r * Math.sin(startRad);
+  const largeArc = clampedEnd - startAngle > 180 ? 1 : 0;
+  return `M ${x1} ${y1} A ${r} ${r} 0 ${largeArc} 1 ${x2} ${y2}`;
+}
+
+/** Get color for usage percentage */
+function usageColor(pct: number): { stroke: string; text: string; bg: string; label: string } {
+  if (pct >= 97)
+    return { stroke: "#ef4444", text: "text-red-400", bg: "bg-red-500", label: "CRITICAL" };
+  if (pct >= 90)
+    return { stroke: "#f59e0b", text: "text-amber-400", bg: "bg-amber-500", label: "WARNING" };
+  if (pct >= 75)
+    return { stroke: "#eab308", text: "text-yellow-400", bg: "bg-yellow-500", label: "ELEVATED" };
+  return { stroke: "#22c55e", text: "text-emerald-400", bg: "bg-emerald-500", label: "HEALTHY" };
+}
+
 interface MountPoint {
   path: string;
   totalGb: number;
@@ -131,6 +186,7 @@ interface MountPoint {
 interface DiskCategory {
   name: string;
   sizeGb: number;
+  color: string;
 }
 
 interface AlertEntry {
@@ -142,21 +198,23 @@ interface AlertEntry {
 interface Scenario {
   id: string;
   label: string;
+  icon: typeof HardDrive;
+  color: string;
   description: string;
   mounts: MountPoint[];
   categories: DiskCategory[];
   alerts: AlertEntry[];
   terminalLines: string[];
-  ballastStatus: "reserved" | "released";
+  ballastStatus: "reserved" | "releasing" | "released" | "reclaiming";
   ballastGb: number;
 }
-
-const BALLAST_CAPACITY_GB = 7;
 
 const SCENARIOS: Scenario[] = [
   {
     id: "normal",
     label: "Normal",
+    icon: Activity,
+    color: "emerald",
     description: "System running smoothly. All mount points healthy with ballast reserved.",
     mounts: [
       { path: "/", totalGb: 50, usedGb: 28.4 },
@@ -165,13 +223,13 @@ const SCENARIOS: Scenario[] = [
       { path: "/var/log", totalGb: 20, usedGb: 6.3 },
     ],
     categories: [
-      { name: "Build artifacts", sizeGb: 12.5 },
-      { name: "Node modules", sizeGb: 8.2 },
-      { name: "Docker images", sizeGb: 14.3 },
-      { name: "Logs", sizeGb: 6.3 },
-      { name: "Cargo cache", sizeGb: 5.8 },
-      { name: "Ballast", sizeGb: 7.0 },
-      { name: "Other", sizeGb: 24.5 },
+      { name: "Build artifacts", sizeGb: 12.5, color: "#3b82f6" },
+      { name: "Node modules", sizeGb: 8.2, color: "#8b5cf6" },
+      { name: "Docker images", sizeGb: 14.3, color: "#06b6d4" },
+      { name: "Logs", sizeGb: 6.3, color: "#f59e0b" },
+      { name: "Cargo cache", sizeGb: 5.8, color: "#ef4444" },
+      { name: "Ballast", sizeGb: 7.0, color: "#22c55e" },
+      { name: "Other", sizeGb: 24.5, color: "#6b7280" },
     ],
     alerts: [
       { time: "14:32", message: "sbh status: all mounts healthy", severity: "info" },
@@ -201,6 +259,8 @@ const SCENARIOS: Scenario[] = [
   {
     id: "log-growth",
     label: "Log Growth",
+    icon: FileWarning,
+    color: "amber",
     description: "Agent logs growing rapidly. /var/log approaching warning threshold.",
     mounts: [
       { path: "/", totalGb: 50, usedGb: 34.7 },
@@ -209,13 +269,13 @@ const SCENARIOS: Scenario[] = [
       { path: "/var/log", totalGb: 20, usedGb: 17.6 },
     ],
     categories: [
-      { name: "Build artifacts", sizeGb: 18.2 },
-      { name: "Node modules", sizeGb: 12.4 },
-      { name: "Docker images", sizeGb: 19.8 },
-      { name: "Logs", sizeGb: 17.6 },
-      { name: "Cargo cache", sizeGb: 9.1 },
-      { name: "Ballast", sizeGb: 7.0 },
-      { name: "Other", sizeGb: 30.7 },
+      { name: "Build artifacts", sizeGb: 18.2, color: "#3b82f6" },
+      { name: "Node modules", sizeGb: 12.4, color: "#8b5cf6" },
+      { name: "Docker images", sizeGb: 19.8, color: "#06b6d4" },
+      { name: "Logs", sizeGb: 17.6, color: "#f59e0b" },
+      { name: "Cargo cache", sizeGb: 9.1, color: "#ef4444" },
+      { name: "Ballast", sizeGb: 7.0, color: "#22c55e" },
+      { name: "Other", sizeGb: 30.7, color: "#6b7280" },
     ],
     alerts: [
       { time: "15:47", message: "/var/log at 88% - approaching threshold", severity: "warn" },
@@ -241,6 +301,8 @@ const SCENARIOS: Scenario[] = [
   {
     id: "cleanup",
     label: "Cleanup",
+    icon: Trash2,
+    color: "blue",
     description: "SBH's scored cleanup removed stale build artifacts and caches.",
     mounts: [
       { path: "/", totalGb: 50, usedGb: 31.2 },
@@ -249,13 +311,13 @@ const SCENARIOS: Scenario[] = [
       { path: "/var/log", totalGb: 20, usedGb: 8.4 },
     ],
     categories: [
-      { name: "Build artifacts", sizeGb: 10.1 },
-      { name: "Node modules", sizeGb: 12.4 },
-      { name: "Docker images", sizeGb: 19.8 },
-      { name: "Logs", sizeGb: 8.4 },
-      { name: "Cargo cache", sizeGb: 9.1 },
-      { name: "Ballast", sizeGb: 7.0 },
-      { name: "Other", sizeGb: 23.6 },
+      { name: "Build artifacts", sizeGb: 10.1, color: "#3b82f6" },
+      { name: "Node modules", sizeGb: 12.4, color: "#8b5cf6" },
+      { name: "Docker images", sizeGb: 19.8, color: "#06b6d4" },
+      { name: "Logs", sizeGb: 8.4, color: "#f59e0b" },
+      { name: "Cargo cache", sizeGb: 9.1, color: "#ef4444" },
+      { name: "Ballast", sizeGb: 7.0, color: "#22c55e" },
+      { name: "Other", sizeGb: 23.6, color: "#6b7280" },
     ],
     alerts: [
       { time: "16:02", message: "Cleanup complete: freed 19.2 GB total", severity: "success" },
@@ -285,6 +347,8 @@ const SCENARIOS: Scenario[] = [
   {
     id: "docker-prune",
     label: "Docker Prune",
+    icon: Database,
+    color: "cyan",
     description: "Docker images consuming massive space. Pruning unused layers and volumes.",
     mounts: [
       { path: "/", totalGb: 50, usedGb: 46.8 },
@@ -293,13 +357,13 @@ const SCENARIOS: Scenario[] = [
       { path: "/var/log", totalGb: 20, usedGb: 12.1 },
     ],
     categories: [
-      { name: "Build artifacts", sizeGb: 15.3 },
-      { name: "Node modules", sizeGb: 14.8 },
-      { name: "Docker images", sizeGb: 42.6 },
-      { name: "Logs", sizeGb: 12.1 },
-      { name: "Cargo cache", sizeGb: 11.2 },
-      { name: "Ballast", sizeGb: 7.0 },
-      { name: "Other", sizeGb: 36.2 },
+      { name: "Build artifacts", sizeGb: 15.3, color: "#3b82f6" },
+      { name: "Node modules", sizeGb: 14.8, color: "#8b5cf6" },
+      { name: "Docker images", sizeGb: 42.6, color: "#06b6d4" },
+      { name: "Logs", sizeGb: 12.1, color: "#f59e0b" },
+      { name: "Cargo cache", sizeGb: 11.2, color: "#ef4444" },
+      { name: "Ballast", sizeGb: 7.0, color: "#22c55e" },
+      { name: "Other", sizeGb: 36.2, color: "#6b7280" },
     ],
     alerts: [
       { time: "17:15", message: "/ at 94% - nearing critical threshold!", severity: "warn" },
@@ -325,6 +389,8 @@ const SCENARIOS: Scenario[] = [
   {
     id: "cache-purge",
     label: "Cache Purge",
+    icon: Zap,
+    color: "violet",
     description: "Build caches from parallel agent sessions filling disk. Purging stale entries.",
     mounts: [
       { path: "/", totalGb: 50, usedGb: 47.2 },
@@ -333,13 +399,13 @@ const SCENARIOS: Scenario[] = [
       { path: "/var/log", totalGb: 20, usedGb: 14.8 },
     ],
     categories: [
-      { name: "Build artifacts", sizeGb: 28.7 },
-      { name: "Node modules", sizeGb: 22.1 },
-      { name: "Docker images", sizeGb: 24.5 },
-      { name: "Logs", sizeGb: 14.8 },
-      { name: "Cargo cache", sizeGb: 31.4 },
-      { name: "Ballast", sizeGb: 7.0 },
-      { name: "Other", sizeGb: 33.4 },
+      { name: "Build artifacts", sizeGb: 28.7, color: "#3b82f6" },
+      { name: "Node modules", sizeGb: 22.1, color: "#8b5cf6" },
+      { name: "Docker images", sizeGb: 24.5, color: "#06b6d4" },
+      { name: "Logs", sizeGb: 14.8, color: "#f59e0b" },
+      { name: "Cargo cache", sizeGb: 31.4, color: "#ef4444" },
+      { name: "Ballast", sizeGb: 7.0, color: "#22c55e" },
+      { name: "Other", sizeGb: 33.4, color: "#6b7280" },
     ],
     alerts: [
       { time: "18:22", message: "/home at 91% - CRITICAL soon", severity: "critical" },
@@ -365,7 +431,9 @@ const SCENARIOS: Scenario[] = [
   {
     id: "emergency",
     label: "Emergency",
-    description: "CRITICAL: Disk full. Ballast auto-released. Emergency recovery in progress.",
+    icon: AlertTriangle,
+    color: "red",
+    description: "CRITICAL: Disk full! Ballast auto-released. Emergency recovery in progress.",
     mounts: [
       { path: "/", totalGb: 50, usedGb: 42.5 },
       { path: "/home", totalGb: 100, usedGb: 94.7 },
@@ -373,13 +441,13 @@ const SCENARIOS: Scenario[] = [
       { path: "/var/log", totalGb: 20, usedGb: 19.4 },
     ],
     categories: [
-      { name: "Build artifacts", sizeGb: 32.1 },
-      { name: "Node modules", sizeGb: 24.8 },
-      { name: "Docker images", sizeGb: 38.2 },
-      { name: "Logs", sizeGb: 19.4 },
-      { name: "Cargo cache", sizeGb: 28.9 },
-      { name: "Ballast", sizeGb: 0.0 },
-      { name: "Other", sizeGb: 23.0 },
+      { name: "Build artifacts", sizeGb: 32.1, color: "#3b82f6" },
+      { name: "Node modules", sizeGb: 24.8, color: "#8b5cf6" },
+      { name: "Docker images", sizeGb: 38.2, color: "#06b6d4" },
+      { name: "Logs", sizeGb: 19.4, color: "#f59e0b" },
+      { name: "Cargo cache", sizeGb: 28.9, color: "#ef4444" },
+      { name: "Ballast", sizeGb: 0.0, color: "#22c55e" },
+      { name: "Other", sizeGb: 23.0, color: "#6b7280" },
     ],
     alerts: [
       {
@@ -409,277 +477,765 @@ const SCENARIOS: Scenario[] = [
   },
 ];
 
-const CONTROL_BUTTON =
-  "inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-md border border-border px-3 text-sm font-medium text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring";
-
-const PANEL = "min-w-0 px-4 py-4 sm:px-5";
-const PANEL_TITLE = "text-sm font-semibold text-foreground";
-
-/** Marks drawn on every usage bar; the same numbers decide the status word and colour. */
-const THRESHOLDS = { elevated: 75, warning: 90, critical: 95 };
-
-function usageStatus(pct: number): { label: string; text: string; bar: string } {
-  if (pct >= THRESHOLDS.critical)
-    return { label: "Critical", text: "text-destructive", bar: "bg-destructive" };
-  if (pct >= THRESHOLDS.warning) return { label: "Warning", text: "text-amber", bar: "bg-amber" };
-  if (pct >= THRESHOLDS.elevated) return { label: "Elevated", text: "text-amber", bar: "bg-amber" };
-  return { label: "Healthy", text: "text-green", bar: "bg-green" };
-}
-
-const SEVERITY: Record<AlertEntry["severity"], { mark: string; tone: string }> = {
-  info: { mark: "-", tone: "text-muted-foreground" },
-  warn: { mark: "!", tone: "text-amber" },
-  critical: { mark: "!!!", tone: "text-destructive" },
-  success: { mark: "+", tone: "text-green" },
+const COLOR_MAP: Record<string, { border: string; bg: string; text: string }> = {
+  emerald: { border: "border-emerald-500/30", bg: "bg-emerald-500/10", text: "text-emerald-300" },
+  amber: { border: "border-amber-500/30", bg: "bg-amber-500/10", text: "text-amber-300" },
+  blue: { border: "border-blue-500/30", bg: "bg-blue-500/10", text: "text-blue-300" },
+  cyan: { border: "border-cyan-500/30", bg: "bg-cyan-500/10", text: "text-cyan-300" },
+  violet: { border: "border-violet-500/30", bg: "bg-violet-500/10", text: "text-violet-300" },
+  red: { border: "border-red-500/30", bg: "bg-red-500/10", text: "text-red-300" },
 };
 
-function UsageBar({
-  pct,
-  tone,
-  marks = false,
-}: {
-  pct: number;
-  tone: string;
-  marks?: boolean;
-}) {
+const SEVERITY_COLORS: Record<string, string> = {
+  info: "text-blue-400",
+  warn: "text-amber-400",
+  critical: "text-red-400",
+  success: "text-emerald-400",
+};
+
+// ---------------------------------------------------------------------------
+// Sub-components
+// ---------------------------------------------------------------------------
+
+/** Animated usage bar for a mount point */
+function MountBar({ mount }: { mount: MountPoint }) {
+  const pct = Math.round((mount.usedGb / mount.totalGb) * 100);
+  const colors = usageColor(pct);
+  const isCritical = pct >= 97;
+
   return (
-    <span className="relative block h-1.5 bg-muted" aria-hidden="true">
-      <span
-        className={cn(
-          "block h-full transition-[width] duration-500 motion-reduce:transition-none",
-          tone,
-        )}
-        style={{ width: `${pct}%` }}
-      />
-      {marks &&
-        Object.values(THRESHOLDS).map((mark) => (
-          <span
-            key={mark}
-            className="absolute -inset-y-0.5 w-px bg-muted-foreground"
-            style={{ left: `${mark}%` }}
-          />
-        ))}
-    </span>
+    <div className="space-y-1">
+      <div className="flex items-center justify-between text-xs">
+        <span className="font-mono text-white/60 font-medium">{mount.path}</span>
+        <span className={`font-mono font-semibold ${colors.text}`}>
+          {mount.usedGb.toFixed(1)}/{mount.totalGb} GB ({pct}%)
+        </span>
+      </div>
+      <div className="h-3 rounded-full bg-white/[0.06] overflow-hidden relative">
+        <motion.div
+          className={`h-full rounded-full ${isCritical ? "animate-pulse" : ""}`}
+          animate={{
+            width: `${pct}%`,
+            backgroundColor: colors.stroke,
+          }}
+          transition={SPRING}
+        />
+        {/* Threshold markers */}
+        <div className="absolute top-0 left-[75%] h-full w-px bg-yellow-500/30" />
+        <div className="absolute top-0 left-[90%] h-full w-px bg-red-500/40" />
+        <div className="absolute top-0 left-[95%] h-full w-px bg-red-500/60" />
+      </div>
+    </div>
   );
 }
 
-function InteractiveDiskPressure() {
-  const [scenarioIdx, setScenarioIdx] = useState(0);
-  const scenario = SCENARIOS[scenarioIdx];
+/** SVG donut chart showing category breakdown */
+function CategoryDonut({ categories, size = 180 }: { categories: DiskCategory[]; size?: number }) {
+  const total = categories.reduce((sum, c) => sum + c.sizeGb, 0);
+  const half = size / 2;
+  const radius = half - 20;
+  const segments: { path: string; color: string; name: string; pct: number }[] = [];
+  let currentAngle = 0;
 
-  const total = scenario.mounts.reduce((s, m) => s + m.totalGb, 0);
-  const used = scenario.mounts.reduce((s, m) => s + m.usedGb, 0);
-  const overallPct = Math.round((used / total) * 100);
-  const overall = usageStatus(overallPct);
-
-  const categories = [...scenario.categories].sort((a, b) => b.sizeGb - a.sizeGb);
-  const categoryTotal = categories.reduce((s, c) => s + c.sizeGb, 0);
-  const isReleased = scenario.ballastStatus === "released";
-
-  const step = (delta: number) =>
-    setScenarioIdx((prev) => (prev + delta + SCENARIOS.length) % SCENARIOS.length);
+  for (const cat of categories) {
+    const angle = (cat.sizeGb / total) * 360;
+    if (angle > 0.5) {
+      segments.push({
+        path: describeArc(half, half, radius, currentAngle, currentAngle + angle),
+        color: cat.color,
+        name: cat.name,
+        pct: Math.round((cat.sizeGb / total) * 100),
+      });
+    }
+    currentAngle += angle;
+  }
 
   return (
-    <div className="overflow-hidden rounded-lg border border-border bg-card">
-      {/* Header */}
-      <div className="border-b border-border px-4 py-3 sm:px-5">
-        <h3 className="font-mono text-sm font-bold text-foreground">
-          Disk Pressure Monitoring Dashboard
-        </h3>
-        <p className="mt-0.5 text-sm text-muted-foreground">
-          Step through scenarios to see how SBH monitors, warns, and recovers from disk pressure
-        </p>
-      </div>
+    <svg viewBox={`0 0 ${size} ${size}`} className="w-full h-full">
+      <defs>
+        <filter id="donut-glow" x="-50%" y="-50%" width="200%" height="200%">
+          <feGaussianBlur stdDeviation="3" result="blur" />
+          <feMerge>
+            <feMergeNode in="blur" />
+            <feMergeNode in="SourceGraphic" />
+          </feMerge>
+        </filter>
+      </defs>
+      {/* Background ring */}
+      <circle
+        cx={half}
+        cy={half}
+        r={radius}
+        fill="none"
+        stroke="rgba(255,255,255,0.04)"
+        strokeWidth={16}
+      />
+      {/* Category arcs */}
+      {segments.map((seg, i) => (
+        <path
+          key={i}
+          d={seg.path}
+          fill="none"
+          stroke={seg.color}
+          strokeWidth={16}
+          strokeLinecap="round"
+          filter="url(#donut-glow)"
+          style={{ opacity: 0.85 }}
+        />
+      ))}
+      {/* Center text */}
+      <text
+        x={half}
+        y={half - 6}
+        textAnchor="middle"
+        fill="white"
+        fontSize="18"
+        fontWeight="bold"
+        fontFamily="monospace"
+      >
+        {total.toFixed(0)} GB
+      </text>
+      <text
+        x={half}
+        y={half + 12}
+        textAnchor="middle"
+        fill="var(--muted-foreground)"
+        fontSize="14"
+        fontFamily="monospace"
+      >
+        total used
+      </text>
+    </svg>
+  );
+}
 
-      {/* Scenarios */}
-      <div className="grid grid-cols-2 border-b border-border px-2 py-1 sm:grid-cols-3 sm:px-3">
-        {SCENARIOS.map((s, i) => (
-          <button
-            key={s.id}
-            type="button"
-            onClick={() => setScenarioIdx(i)}
-            aria-pressed={i === scenarioIdx}
-            className={cn(
-              "min-h-11 rounded-sm px-2 text-left text-sm transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-              i === scenarioIdx
-                ? "font-semibold text-primary"
-                : "text-muted-foreground hover:text-foreground",
-            )}
-          >
-            {s.label}
-          </button>
-        ))}
-      </div>
+/** Treemap visualization of largest disk consumers */
+function FileTreemap({ categories }: { categories: DiskCategory[] }) {
+  const sorted = [...categories].sort((a, b) => b.sizeGb - a.sizeGb);
+  const total = sorted.reduce((s, c) => s + c.sizeGb, 0);
 
-      {/* Description + controls */}
-      <div className="flex flex-col gap-4 border-b border-border px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-        <p className="min-w-0 text-[0.9375rem] leading-relaxed text-foreground max-sm:min-h-[4.5rem] sm:min-h-12">
-          {scenario.description}
-        </p>
-        <div className="flex shrink-0 gap-2">
-          <button
-            type="button"
-            onClick={() => step(-1)}
-            aria-label="Previous scenario"
-            className={CONTROL_BUTTON}
+  return (
+    <div className="grid grid-cols-4 gap-1 h-full min-h-[100px]">
+      {sorted.map((cat, i) => {
+        const pct = (cat.sizeGb / total) * 100;
+        const span = pct > 20 ? 2 : 1;
+        return (
+          <motion.div
+            key={cat.name}
+            initial={{ opacity: 0, scale: 0.8 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ ...SPRING, delay: i * 0.05 }}
+            className="rounded-lg border border-white/[0.06] flex flex-col items-center justify-center p-1.5 min-h-[44px]"
+            style={{
+              gridColumn: `span ${span}`,
+              backgroundColor: `${cat.color}15`,
+              borderColor: `${cat.color}30`,
+            }}
           >
-            <ChevronLeft className="size-4" aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            onClick={() => step(1)}
-            aria-label="Next scenario"
-            className={CONTROL_BUTTON}
-          >
-            <ChevronRight className="size-4" aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setScenarioIdx(0)}
-            disabled={scenarioIdx === 0}
-            className={cn(CONTROL_BUTTON, "max-sm:flex-1")}
-          >
-            <RotateCcw className="size-4" aria-hidden="true" />
-            Reset to Normal
-          </button>
-        </div>
-      </div>
-
-      {/* Totals */}
-      <div className="grid border-b border-border max-md:divide-y max-md:divide-border md:grid-cols-2 md:divide-x md:divide-border">
-        <div className={PANEL}>
-          <div className="flex items-baseline justify-between gap-3">
-            <h4 className={PANEL_TITLE}>Overall Usage</h4>
-            <span className={cn("text-sm font-semibold", overall.text)}>{overall.label}</span>
-          </div>
-          <p className="mb-2 mt-1 text-sm text-muted-foreground">
-            <span className={cn("mr-2 font-mono text-2xl font-bold", overall.text)}>
-              {overallPct}%
+            <span className="text-xs font-mono font-semibold text-white/70 truncate w-full text-center">
+              {cat.name}
             </span>
-            aggregate, {used.toFixed(1)} of {total} GB
-          </p>
-          <UsageBar pct={overallPct} tone={overall.bar} marks />
-        </div>
-
-        <div className={PANEL}>
-          <div className="flex items-baseline justify-between gap-3">
-            <h4 className={PANEL_TITLE}>Ballast</h4>
-            <span
-              className={cn(
-                "text-sm font-semibold",
-                isReleased ? "text-destructive" : "text-green",
-              )}
-            >
-              {isReleased ? "Released" : "Reserved"}
+            <span className="w-full break-words text-center text-xs font-mono" style={{ color: cat.color }}>
+              {cat.sizeGb.toFixed(1)} GB
             </span>
-          </div>
-          <p className="mb-2 mt-1 min-h-10 text-sm text-muted-foreground">
-            {isReleased
-              ? "Ballast released. Run sbh ballast replenish after cleanup."
-              : `${scenario.ballastGb.toFixed(1)} GB reserved at /var/lib/sbh/ballast. Auto-releases under disk pressure.`}
-          </p>
-          <UsageBar pct={(scenario.ballastGb / BALLAST_CAPACITY_GB) * 100} tone="bg-green" />
+          </motion.div>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Category legend below donut */
+function CategoryLegend({ categories }: { categories: DiskCategory[] }) {
+  return (
+    <div className="grid grid-cols-2 gap-x-3 gap-y-1">
+      {categories.map((cat) => (
+        <div key={cat.name} className="flex items-center gap-1.5">
+          <div className="w-2 h-2 rounded-sm shrink-0" style={{ backgroundColor: cat.color }} />
+          <span className="text-xs text-muted-foreground truncate">{cat.name}</span>
+          <span className="text-xs font-mono text-muted-foreground ml-auto shrink-0">
+            {cat.sizeGb.toFixed(1)}
+          </span>
         </div>
-      </div>
+      ))}
+    </div>
+  );
+}
 
-      {/* Where the space is */}
-      <div className="grid border-b border-border max-md:divide-y max-md:divide-border md:grid-cols-2 md:divide-x md:divide-border">
-        <div className={PANEL}>
-          <h4 className={PANEL_TITLE}>Mount Points</h4>
-          <ul className="mt-3 space-y-4">
-            {scenario.mounts.map((mount) => {
-              const pct = Math.round((mount.usedGb / mount.totalGb) * 100);
-              const status = usageStatus(pct);
-              return (
-                <li key={mount.path} className="font-mono text-xs">
-                  <div className="mb-1.5 flex items-baseline justify-between gap-3">
-                    <span className="text-foreground">{mount.path}</span>
-                    <span className="text-muted-foreground">
-                      {mount.usedGb.toFixed(1)}/{mount.totalGb} GB{" "}
-                      <span className={cn("font-bold", status.text)}>({pct}%)</span>
-                    </span>
-                  </div>
-                  <UsageBar pct={pct} tone={status.bar} marks />
-                </li>
-              );
-            })}
-          </ul>
-          <p className="mt-4 text-sm text-muted-foreground">
-            Marks at {THRESHOLDS.elevated}%, {THRESHOLDS.warning}% and {THRESHOLDS.critical}%
-            critical.
-          </p>
+/** Alert ticker */
+function AlertTicker({ alerts }: { alerts: AlertEntry[] }) {
+  return (
+    <div
+      className="space-y-1 max-h-[120px] overflow-y-auto focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary/60"
+      tabIndex={0}
+      role="region"
+      aria-label="Alerts (scrollable)"
+    >
+      {alerts.map((alert, i) => (
+        <motion.div
+          key={`${alert.time}-${i}`}
+          initial={{ opacity: 0, x: -8 }}
+          animate={{ opacity: 1, x: 0 }}
+          transition={{ ...SPRING, delay: i * 0.08 }}
+          className="flex items-start gap-2 text-xs"
+        >
+          <span className="font-mono text-muted-foreground shrink-0">{alert.time}</span>
+          <span className={`${SEVERITY_COLORS[alert.severity]} font-mono`}>
+            {alert.severity === "critical"
+              ? "!!!"
+              : alert.severity === "warn"
+                ? "!"
+                : alert.severity === "success"
+                  ? "+"
+                  : "-"}
+          </span>
+          <span className="text-white/60">{alert.message}</span>
+        </motion.div>
+      ))}
+    </div>
+  );
+}
+
+/** Mini terminal panel */
+function MiniTerminal({ lines }: { lines: string[] }) {
+  return (
+    <div className="rounded-xl border border-white/[0.08] bg-black/40 overflow-hidden flex flex-col">
+      <div className="flex items-center gap-2 px-3 py-1.5 border-b border-white/[0.06] bg-white/[0.02]">
+        <div className="flex gap-1">
+          <div className="w-2 h-2 rounded-full bg-red-400/50" />
+          <div className="w-2 h-2 rounded-full bg-amber-400/50" />
+          <div className="w-2 h-2 rounded-full bg-emerald-400/50" />
         </div>
-
-        <div className={PANEL}>
-          <div className="flex items-baseline justify-between gap-3">
-            <h4 className={PANEL_TITLE}>Breakdown</h4>
-            <span className="font-mono text-xs text-muted-foreground">
-              {categoryTotal.toFixed(0)} GB total used
-            </span>
-          </div>
-          <ul className="mt-3 space-y-2 text-sm">
-            {categories.map((cat) => (
-              <li
-                key={cat.name}
-                className="grid grid-cols-[6.5rem_minmax(0,1fr)_4rem] items-center gap-3"
-              >
-                <span className="text-muted-foreground">{cat.name}</span>
-                <UsageBar
-                  pct={(cat.sizeGb / categories[0].sizeGb) * 100}
-                  tone={cat.name === "Ballast" ? "bg-green" : "bg-primary"}
-                />
-                <span className="text-right font-mono text-xs text-foreground">
-                  {cat.sizeGb.toFixed(1)} GB
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
+        <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider ml-1">
+          Terminal
+        </span>
       </div>
-
-      {/* Alerts */}
-      <div className={PANEL}>
-        <h4 className={PANEL_TITLE}>Alert Log</h4>
-        <ul className="mt-2 space-y-1 text-sm">
-          {scenario.alerts.map((alert) => {
-            const { mark, tone } = SEVERITY[alert.severity];
-            return (
-              <li
-                key={alert.time}
-                className="grid grid-cols-[2.75rem_1.5rem_minmax(0,1fr)] items-baseline gap-x-2"
-              >
-                <span className="font-mono text-xs text-muted-foreground">{alert.time}</span>
-                <span className={cn("font-mono text-xs font-bold", tone)}>
-                  <span aria-hidden="true">{mark}</span>
-                  <span className="sr-only">{alert.severity}</span>
-                </span>
-                <span className="text-foreground">{alert.message}</span>
-              </li>
-            );
-          })}
-        </ul>
-      </div>
-
-      {/* Terminal */}
-      <div className="border-t border-border bg-background px-4 py-3 font-mono text-xs leading-5 sm:px-5">
-        <p className="mb-1 text-muted-foreground">Terminal</p>
-        {scenario.terminalLines.map((line, i) => (
-          <p
-            key={`${scenario.id}-${i}`}
-            className={cn(
-              "[overflow-wrap:anywhere] sm:whitespace-pre-wrap",
+      <div
+        className="p-3 space-y-0.5 overflow-y-auto max-h-[220px] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary/60"
+        tabIndex={0}
+        role="region"
+        aria-label="Terminal output (scrollable)"
+      >
+        {lines.map((line, i) => (
+          <motion.div
+            key={i}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ delay: i * 0.04 }}
+            className={`text-xs font-mono leading-relaxed ${
               line.startsWith("$")
-                ? "text-foreground"
-                : line.startsWith("!") || line.includes("WARNING")
-                  ? "text-amber"
-                  : /freed|reclaimed/i.test(line)
-                    ? "text-green"
-                    : "text-muted-foreground",
-            )}
+                ? "text-emerald-400"
+                : line.startsWith("!")
+                  ? "text-red-400"
+                  : line.startsWith("+") ||
+                      line.includes("freed") ||
+                      line.includes("Freed") ||
+                      line.includes("Reclaimed")
+                    ? "text-emerald-400/80"
+                    : line.includes("WARNING") ||
+                        line.includes("CRITICAL") ||
+                        line.includes("EMERGENCY")
+                      ? "text-amber-400"
+                      : "text-muted-foreground"
+            }`}
           >
             {line || "\u00A0"}
-          </p>
+          </motion.div>
         ))}
+      </div>
+    </div>
+  );
+}
+
+/** Ballast status indicator */
+function BallastIndicator({ status, sizeGb }: { status: string; sizeGb: number }) {
+  const isReleased = status === "released";
+  const isReserved = status === "reserved";
+
+  return (
+    <div
+      className={`rounded-xl border p-3 transition-colors duration-300 ${
+        isReleased
+          ? "border-red-500/30 bg-red-500/[0.06]"
+          : "border-emerald-500/20 bg-emerald-500/[0.04]"
+      }`}
+    >
+      <div className="flex items-center gap-2">
+        <Shield className={`h-4 w-4 ${isReleased ? "text-red-400" : "text-emerald-400"}`} />
+        <span className="text-xs font-semibold text-white/60 uppercase tracking-wider">
+          Ballast
+        </span>
+        <motion.span
+          key={status}
+          initial={{ opacity: 0, scale: 0.8 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={SPRING}
+          className={`ml-auto text-xs font-mono px-2 py-0.5 rounded-full font-medium ${
+            isReleased
+              ? "bg-red-500/20 text-red-400"
+              : isReserved
+                ? "bg-emerald-500/20 text-emerald-400"
+                : "bg-amber-500/20 text-amber-400"
+          }`}
+        >
+          {status.toUpperCase()}
+        </motion.span>
+      </div>
+      <div className="mt-2 flex items-center gap-3">
+        <div className="flex-1 h-2 rounded-full bg-white/[0.06] overflow-hidden">
+          <motion.div
+            className="h-full rounded-full"
+            animate={{
+              width: `${(sizeGb / 7) * 100}%`,
+              backgroundColor: isReleased ? "#ef4444" : "#22c55e",
+            }}
+            transition={SPRING}
+          />
+        </div>
+        <span
+          className={`text-xs font-mono ${isReleased ? "text-red-400" : "text-emerald-400"}`}
+        >
+          {sizeGb.toFixed(1)} GB
+        </span>
+      </div>
+      <p className="text-xs text-muted-foreground mt-1.5">
+        {isReleased
+          ? "Ballast released! Run sbh ballast replenish after cleanup."
+          : `${sizeGb.toFixed(1)} GB reserved at /var/lib/sbh/ballast. Auto-releases under disk pressure.`}
+      </p>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Main interactive component
+// ---------------------------------------------------------------------------
+
+function InteractiveDiskPressureImpl() {
+  const [scenarioIdx, setScenarioIdx] = useState(0);
+  const [animatedMounts, setAnimatedMounts] = useState<MountPoint[]>(SCENARIOS[0].mounts);
+  const animRef = useRef(0);
+  const prevMountsRef = useRef<MountPoint[]>(SCENARIOS[0].mounts);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const inView = useInView(rootRef, { amount: 0.15 });
+
+  const scenario = SCENARIOS[scenarioIdx];
+  const colors = COLOR_MAP[scenario.color] ?? COLOR_MAP.emerald;
+
+  // Animate mount point values toward new targets
+  useEffect(() => {
+    const targetMounts = scenario.mounts;
+    const startMounts = prevMountsRef.current;
+    const duration = 900;
+    const t0 = performance.now();
+    let running = true;
+
+    function tick(now: number) {
+      if (!running) return;
+      const elapsed = now - t0;
+      const progress = Math.min(elapsed / duration, 1);
+      const ease = 1 - (1 - progress) ** 3;
+
+      const interpolated = targetMounts.map((target, i) => {
+        const start = startMounts[i] ?? target;
+        return {
+          path: target.path,
+          totalGb: target.totalGb,
+          usedGb: Math.round((start.usedGb + (target.usedGb - start.usedGb) * ease) * 10) / 10,
+        };
+      });
+
+      setAnimatedMounts(interpolated);
+
+      if (progress < 1) {
+        animRef.current = requestAnimationFrame(tick);
+      } else {
+        prevMountsRef.current = targetMounts;
+      }
+    }
+
+    animRef.current = requestAnimationFrame(tick);
+    return () => {
+      running = false;
+      cancelAnimationFrame(animRef.current);
+    };
+  }, [scenario.mounts]);
+
+  const handleSelectScenario = useCallback((idx: number) => {
+    setScenarioIdx(idx);
+  }, []);
+
+  const handleStepForward = useCallback(() => {
+    setScenarioIdx((prev) => (prev + 1) % SCENARIOS.length);
+  }, []);
+
+  const handleStepBack = useCallback(() => {
+    setScenarioIdx((prev) => (prev - 1 + SCENARIOS.length) % SCENARIOS.length);
+  }, []);
+
+  // Overall usage for the donut
+  const totalAllMounts = animatedMounts.reduce((s, m) => s + m.totalGb, 0);
+  const usedAllMounts = animatedMounts.reduce((s, m) => s + m.usedGb, 0);
+  const overallPct = Math.round((usedAllMounts / totalAllMounts) * 100);
+  const overallColors = usageColor(overallPct);
+  const gaugeAngle = (overallPct / 100) * 360;
+
+  const isEmergency = scenario.id === "emergency";
+
+  return (
+    <div
+      ref={rootRef}
+      className="relative rounded-3xl border border-white/[0.08] bg-gradient-to-br from-white/[0.02] to-transparent backdrop-blur-xl overflow-hidden"
+    >
+      {/* Background glows */}
+      <div className="absolute top-0 left-1/4 w-72 h-72 bg-blue-500/[0.03] rounded-full blur-3xl pointer-events-none" />
+      <div className="absolute bottom-0 right-1/4 w-56 h-56 bg-red-500/[0.02] rounded-full blur-3xl pointer-events-none" />
+      <div className="absolute top-1/2 left-1/2 w-48 h-48 bg-emerald-500/[0.02] rounded-full blur-3xl pointer-events-none -translate-x-1/2 -translate-y-1/2" />
+
+      {/* Emergency flash overlay */}
+      <AnimatePresence>
+        {isEmergency && (
+          <motion.div
+            key="emergency-flash"
+            initial={{ opacity: 0 }}
+            animate={inView ? { opacity: [0, 0.15, 0, 0.1, 0] } : { opacity: 0 }}
+            transition={inView ? { duration: 2, repeat: Infinity } : { duration: 0.2 }}
+            className="absolute inset-0 bg-red-500/20 rounded-3xl pointer-events-none z-10"
+          />
+        )}
+      </AnimatePresence>
+
+      <div className="relative p-6 sm:p-8 space-y-5">
+        {/* Header */}
+        <div className="text-center space-y-1">
+          <div className="flex items-center justify-center gap-2">
+            <Sparkles className="h-4 w-4 text-blue-400" />
+            <p className="text-sm font-semibold text-white/90">
+              Disk Pressure Monitoring Dashboard
+            </p>
+            <Sparkles className="h-4 w-4 text-blue-400" />
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Step through scenarios to see how SBH monitors, warns, and recovers from disk pressure
+          </p>
+        </div>
+
+        {/* Scenario stepper */}
+        <div className="flex items-center justify-center gap-2">
+          <motion.button
+            type="button"
+            onClick={handleStepBack}
+            aria-label="Previous scenario"
+            whileHover={{ scale: 1.1 }}
+            whileTap={{ scale: 0.9 }}
+            transition={SPRING}
+            className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-1.5 text-muted-foreground hover:text-white/70 transition-colors"
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </motion.button>
+
+          <div className="flex flex-wrap justify-center gap-1.5">
+            {SCENARIOS.map((s, i) => {
+              const Icon = s.icon;
+              const isActive = scenarioIdx === i;
+              const sColors = COLOR_MAP[s.color] ?? COLOR_MAP.emerald;
+              return (
+                <motion.button
+                  key={s.id}
+                  type="button"
+                  onClick={() => handleSelectScenario(i)}
+                  aria-label={s.label}
+                  aria-pressed={isActive}
+                  whileHover={{ scale: 1.05 }}
+                  whileTap={{ scale: 0.95 }}
+                  transition={SPRING}
+                  className={`rounded-xl border px-2.5 py-1.5 text-xs font-medium transition-colors flex items-center gap-1.5 ${
+                    isActive
+                      ? `${sColors.border} ${sColors.bg} ${sColors.text}`
+                      : "border-white/[0.06] bg-white/[0.02] text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  <Icon className="h-3 w-3" />
+                  <span className="hidden sm:inline">{s.label}</span>
+                </motion.button>
+              );
+            })}
+          </div>
+
+          <motion.button
+            type="button"
+            onClick={handleStepForward}
+            aria-label="Next scenario"
+            whileHover={{ scale: 1.1 }}
+            whileTap={{ scale: 0.9 }}
+            transition={SPRING}
+            className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-1.5 text-muted-foreground hover:text-white/70 transition-colors"
+          >
+            <ChevronRight className="h-4 w-4" />
+          </motion.button>
+        </div>
+
+        {/* Step indicator dots */}
+        <div className="flex items-center justify-center gap-1.5">
+          {SCENARIOS.map((_, i) => (
+            <motion.div
+              key={i}
+              animate={{
+                scale: scenarioIdx === i ? 1.3 : 1,
+                backgroundColor:
+                  scenarioIdx === i
+                    ? COLOR_MAP[SCENARIOS[i].color]?.text === "text-red-300"
+                      ? "#ef4444"
+                      : "#3b82f6"
+                    : "rgba(255,255,255,0.15)",
+              }}
+              transition={SPRING}
+              className="w-1.5 h-1.5 rounded-full"
+            />
+          ))}
+        </div>
+
+        {/* Scenario description */}
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={scenario.id}
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={SPRING}
+            className={`rounded-xl border px-4 py-2.5 ${colors.border} ${colors.bg}`}
+          >
+            <p className={`text-xs font-medium ${colors.text}`}>{scenario.description}</p>
+          </motion.div>
+        </AnimatePresence>
+
+        {/* Main dashboard grid */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          {/* LEFT: Donut gauge + category legend */}
+          <div className="space-y-3">
+            {/* Overall gauge */}
+            <div className="rounded-2xl border border-white/[0.08] bg-white/[0.02] p-4">
+              <div className="flex items-center gap-2 mb-3">
+                <Gauge className="h-4 w-4 text-muted-foreground" />
+                <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                  Overall Usage
+                </span>
+                <motion.span
+                  key={overallColors.label}
+                  initial={{ opacity: 0, scale: 0.8 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  transition={SPRING}
+                  className={`ml-auto text-xs font-mono font-bold px-2 py-0.5 rounded-full ${
+                    overallColors.label === "CRITICAL"
+                      ? "bg-red-500/20 text-red-400"
+                      : overallColors.label === "WARNING"
+                        ? "bg-amber-500/20 text-amber-400"
+                        : overallColors.label === "ELEVATED"
+                          ? "bg-yellow-500/20 text-yellow-400"
+                          : "bg-emerald-500/20 text-emerald-400"
+                  }`}
+                >
+                  {overallColors.label}
+                </motion.span>
+              </div>
+              <div className="w-36 h-36 mx-auto relative">
+                <svg viewBox="0 0 180 180" className="w-full h-full">
+                  <defs>
+                    <filter id="gauge-glow" x="-50%" y="-50%" width="200%" height="200%">
+                      <feGaussianBlur stdDeviation="4" result="blur" />
+                      <feMerge>
+                        <feMergeNode in="blur" />
+                        <feMergeNode in="SourceGraphic" />
+                      </feMerge>
+                    </filter>
+                  </defs>
+                  <circle
+                    cx={90}
+                    cy={90}
+                    r={70}
+                    fill="none"
+                    stroke="rgba(255,255,255,0.05)"
+                    strokeWidth={14}
+                  />
+                  <path
+                    d={describeArc(90, 90, 70, 0, gaugeAngle)}
+                    fill="none"
+                    stroke={overallColors.stroke}
+                    strokeWidth={14}
+                    strokeLinecap="round"
+                    filter="url(#gauge-glow)"
+                    style={{ transition: "stroke 0.4s ease" }}
+                  />
+                  <text
+                    x={90}
+                    y={82}
+                    textAnchor="middle"
+                    fill={overallColors.stroke}
+                    fontSize="26"
+                    fontWeight="bold"
+                    fontFamily="monospace"
+                    style={{ transition: "fill 0.4s ease" }}
+                  >
+                    {overallPct}%
+                  </text>
+                  <text
+                    x={90}
+                    y={100}
+                    textAnchor="middle"
+                    fill="var(--muted-foreground)"
+                    fontSize="15"
+                    fontFamily="monospace"
+                  >
+                    aggregate
+                  </text>
+                </svg>
+              </div>
+            </div>
+
+            {/* Ballast indicator */}
+            <BallastIndicator status={scenario.ballastStatus} sizeGb={scenario.ballastGb} />
+          </div>
+
+          {/* CENTER: Mount points + treemap */}
+          <div className="space-y-3">
+            {/* Mount point bars */}
+            <div className="rounded-2xl border border-white/[0.08] bg-white/[0.02] p-4 space-y-3">
+              <div className="flex items-center gap-2">
+                <HardDrive className="h-4 w-4 text-muted-foreground" />
+                <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                  Mount Points
+                </span>
+              </div>
+              <AnimatePresence mode="wait">
+                <motion.div
+                  key={scenario.id}
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.2 }}
+                  className="space-y-2.5"
+                >
+                  {animatedMounts.map((mount) => (
+                    <MountBar key={mount.path} mount={mount} />
+                  ))}
+                </motion.div>
+              </AnimatePresence>
+              {/* Threshold legend */}
+              <div className="flex items-center gap-3 pt-1 border-t border-white/[0.04]">
+                <div className="flex items-center gap-1">
+                  <div className="w-3 h-px bg-yellow-500/50" />
+                  <span className="text-xs text-muted-foreground">75%</span>
+                </div>
+                <div className="flex items-center gap-1">
+                  <div className="w-3 h-px bg-red-500/50" />
+                  <span className="text-xs text-muted-foreground">90%</span>
+                </div>
+                <div className="flex items-center gap-1">
+                  <div className="w-3 h-px bg-red-500/70" />
+                  <span className="text-xs text-muted-foreground">95% critical</span>
+                </div>
+              </div>
+            </div>
+
+            {/* File treemap */}
+            <div className="rounded-2xl border border-white/[0.08] bg-white/[0.02] p-4 space-y-2">
+              <div className="flex items-center gap-2">
+                <FolderTree className="h-4 w-4 text-muted-foreground" />
+                <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                  Space Treemap
+                </span>
+              </div>
+              <AnimatePresence mode="wait">
+                <motion.div
+                  key={scenario.id}
+                  initial={{ opacity: 0, scale: 0.97 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={SPRING}
+                >
+                  <FileTreemap categories={scenario.categories} />
+                </motion.div>
+              </AnimatePresence>
+            </div>
+          </div>
+
+          {/* RIGHT: Category donut + alerts */}
+          <div className="space-y-3">
+            {/* Category donut */}
+            <div className="rounded-2xl border border-white/[0.08] bg-white/[0.02] p-4 space-y-2">
+              <div className="flex items-center gap-2">
+                <Database className="h-4 w-4 text-muted-foreground" />
+                <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                  Breakdown
+                </span>
+              </div>
+              <div className="w-32 h-32 mx-auto">
+                <AnimatePresence mode="wait">
+                  <motion.div
+                    key={scenario.id}
+                    initial={{ opacity: 0, rotate: -10 }}
+                    animate={{ opacity: 1, rotate: 0 }}
+                    exit={{ opacity: 0 }}
+                    transition={SPRING}
+                    className="w-full h-full"
+                  >
+                    <CategoryDonut categories={scenario.categories} size={140} />
+                  </motion.div>
+                </AnimatePresence>
+              </div>
+              <CategoryLegend categories={scenario.categories} />
+            </div>
+
+            {/* Alert ticker */}
+            <div className="rounded-2xl border border-white/[0.08] bg-white/[0.02] p-3 space-y-2">
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="h-3.5 w-3.5 text-muted-foreground" />
+                <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                  Alert Log
+                </span>
+              </div>
+              <AnimatePresence mode="wait">
+                <motion.div
+                  key={scenario.id}
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.2 }}
+                >
+                  <AlertTicker alerts={scenario.alerts} />
+                </motion.div>
+              </AnimatePresence>
+            </div>
+          </div>
+        </div>
+
+        {/* Terminal panel (full width) */}
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={scenario.id}
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -10 }}
+            transition={SPRING}
+          >
+            <MiniTerminal lines={scenario.terminalLines} />
+          </motion.div>
+        </AnimatePresence>
+
+        {/* Reset button */}
+        <div className="flex justify-center">
+          <motion.button
+            type="button"
+            onClick={() => handleSelectScenario(0)}
+            whileHover={{ scale: 1.05 }}
+            whileTap={{ scale: 0.95 }}
+            transition={SPRING}
+            className="flex items-center gap-2 rounded-xl border border-white/[0.08] bg-white/[0.02] px-4 py-2 text-xs text-muted-foreground hover:text-foreground transition-colors"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            Reset to Normal
+          </motion.button>
+        </div>
       </div>
     </div>
   );

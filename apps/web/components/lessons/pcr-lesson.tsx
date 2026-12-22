@@ -19,8 +19,6 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "@/components/motion";
-import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
 import {
   CodeBlock,
   CommandList,
@@ -29,7 +27,6 @@ import {
   FeatureGrid,
   GoalBanner,
   Highlight,
-  InlineCode,
   Paragraph,
   Section,
   TipBox,
@@ -60,28 +57,34 @@ export function PcrLesson() {
           project guidelines.
         </Paragraph>
 
-        <FeatureGrid>
-          <FeatureCard
-            icon={<BellRing className="h-5 w-5" />}
-            title="Auto-Reminder"
-            description="Triggers on every context compaction event"
-          />
-          <FeatureCard
-            icon={<BookOpen className="h-5 w-5" />}
-            title="AGENTS.md Re-read"
-            description="Forces re-reading project guidelines"
-          />
-          <FeatureCard
-            icon={<RefreshCw className="h-5 w-5" />}
-            title="Context Recovery"
-            description="Restores lost project awareness after compaction"
-          />
-          <FeatureCard
-            icon={<FileText className="h-5 w-5" />}
-            title="Zero Config"
-            description="Installs as a Claude Code hook, works automatically"
-          />
-        </FeatureGrid>
+        <div className="mt-8">
+          <FeatureGrid>
+            <FeatureCard
+              icon={<BellRing className="h-5 w-5" />}
+              title="Auto-Reminder"
+              description="Triggers on every context compaction event"
+              gradient="from-rose-500/20 to-pink-500/20"
+            />
+            <FeatureCard
+              icon={<BookOpen className="h-5 w-5" />}
+              title="AGENTS.md Re-read"
+              description="Forces re-reading project guidelines"
+              gradient="from-blue-500/20 to-indigo-500/20"
+            />
+            <FeatureCard
+              icon={<RefreshCw className="h-5 w-5" />}
+              title="Context Recovery"
+              description="Restores lost project awareness after compaction"
+              gradient="from-green-500/20 to-emerald-500/20"
+            />
+            <FeatureCard
+              icon={<FileText className="h-5 w-5" />}
+              title="Zero Config"
+              description="Installs as a Claude Code hook, works automatically"
+              gradient="from-amber-500/20 to-yellow-500/20"
+            />
+          </FeatureGrid>
+        </div>
       </Section>
 
       <Divider />
@@ -108,12 +111,10 @@ export function PcrLesson() {
         />
 
         <TipBox>
-          Restart Claude Code after installing or repairing PCR so the updated{" "}
-          <InlineCode>SessionStart</InlineCode> hook configuration is loaded. If you are running
-          from a local copy of the installer script,{" "}
-          <InlineCode>./install-post-compact-reminder.sh --status</InlineCode> and{" "}
-          <InlineCode>--doctor</InlineCode> provide fuller health checks than the raw file probes
-          above.
+          Restart Claude Code after installing or repairing PCR so the updated `SessionStart` hook
+          configuration is loaded. If you are running from a local copy of the installer script,
+          `./install-post-compact-reminder.sh --status` and `--doctor` provide fuller health checks
+          than the raw file probes above.
         </TipBox>
       </Section>
 
@@ -152,12 +153,14 @@ echo '{"session_id":"demo","source":"compact"}' | \\
       {/* Section 4: Interactive Compaction Simulator */}
       <Section title="See PCR in Action" icon={<Zap className="h-5 w-5" />} delay={0.35}>
         <Paragraph>
-          Watch what happens when context compaction hits, with and without PCR. Click{" "}
+          Watch what happens when context compaction hits &mdash; with and without PCR. Click{" "}
           <Highlight>Fill Context</Highlight> to simulate a long session, then
           <Highlight> Compact</Highlight> to trigger compaction. Toggle PCR on/off to compare the
           outcomes.
         </Paragraph>
-        <CompactionSimulator />
+        <div className="mt-6">
+          <CompactionSimulator />
+        </div>
       </Section>
     </div>
   );
@@ -172,31 +175,109 @@ interface ContextItem {
   id: number;
   label: string;
   type: "rule" | "message" | "code";
+  color: string;
+  iconType: "shield" | "brain" | "file";
 }
 
 /** Project rules that the agent must remember. */
 const PROJECT_RULES: ContextItem[] = [
-  { id: 1, label: "Never delete files without permission", type: "rule" },
-  { id: 2, label: "Use bun, never npm", type: "rule" },
-  { id: 3, label: "Follow RCH offloading requirements", type: "rule" },
-  { id: 4, label: "Read AGENTS.md for task assignments", type: "rule" },
+  {
+    id: 1,
+    label: "Never delete files without permission",
+    type: "rule",
+    color: "text-rose-400",
+    iconType: "shield",
+  },
+  { id: 2, label: "Use bun, never npm", type: "rule", color: "text-rose-400", iconType: "shield" },
+  {
+    id: 3,
+    label: "Follow RCH offloading requirements",
+    type: "rule",
+    color: "text-rose-400",
+    iconType: "shield",
+  },
+  {
+    id: 4,
+    label: "Read AGENTS.md for task assignments",
+    type: "rule",
+    color: "text-rose-400",
+    iconType: "shield",
+  },
 ];
 
 /** Conversation messages that accumulate over time. */
 const SESSION_MESSAGES: ContextItem[] = [
-  { id: 10, label: "Implement auth middleware", type: "message" },
-  { id: 11, label: "Add PKCE flow support", type: "message" },
-  { id: 12, label: "Refactor token storage", type: "message" },
-  { id: 13, label: "Debug OAuth callback", type: "message" },
-  { id: 14, label: "Write integration tests", type: "message" },
-  { id: 15, label: "Update API documentation", type: "message" },
-  { id: 16, label: "Fix session expiry handling", type: "code" },
-  { id: 17, label: "Add rate limiting logic", type: "code" },
-  { id: 18, label: "Optimize DB queries", type: "code" },
-  { id: 19, label: "Configure CI pipeline", type: "code" },
+  {
+    id: 10,
+    label: "Implement auth middleware",
+    type: "message",
+    color: "text-blue-400",
+    iconType: "brain",
+  },
+  {
+    id: 11,
+    label: "Add PKCE flow support",
+    type: "message",
+    color: "text-blue-400",
+    iconType: "brain",
+  },
+  {
+    id: 12,
+    label: "Refactor token storage",
+    type: "message",
+    color: "text-blue-400",
+    iconType: "brain",
+  },
+  {
+    id: 13,
+    label: "Debug OAuth callback",
+    type: "message",
+    color: "text-blue-400",
+    iconType: "brain",
+  },
+  {
+    id: 14,
+    label: "Write integration tests",
+    type: "message",
+    color: "text-blue-400",
+    iconType: "brain",
+  },
+  {
+    id: 15,
+    label: "Update API documentation",
+    type: "message",
+    color: "text-blue-400",
+    iconType: "brain",
+  },
+  {
+    id: 16,
+    label: "Fix session expiry handling",
+    type: "code",
+    color: "text-emerald-400",
+    iconType: "file",
+  },
+  {
+    id: 17,
+    label: "Add rate limiting logic",
+    type: "code",
+    color: "text-emerald-400",
+    iconType: "file",
+  },
+  {
+    id: 18,
+    label: "Optimize DB queries",
+    type: "code",
+    color: "text-emerald-400",
+    iconType: "file",
+  },
+  {
+    id: 19,
+    label: "Configure CI pipeline",
+    type: "code",
+    color: "text-emerald-400",
+    iconType: "file",
+  },
 ];
-
-const ITEM_TAG = { rule: "[RULE]", message: "[MSG]", code: "[CODE]" } as const;
 
 type SimPhase =
   | "empty"
@@ -320,183 +401,289 @@ function CompactionSimulatorImpl() {
   }, [clearTransitionTimers]);
 
   // Compute context usage percentage
-  const maxItems = PROJECT_RULES.length + SESSION_MESSAGES.length;
-  const usagePercent = Math.round((contextItems.length / maxItems) * 100);
+  const maxTokens = PROJECT_RULES.length + SESSION_MESSAGES.length;
+  const usagePercent = Math.round((contextItems.length / maxTokens) * 100);
 
+  // Determine status label and color
   const statusInfo = getStatusInfo(phase, pcrEnabled);
-  const canToggle = phase === "empty" || phase === "full";
 
   return (
-    <div className="overflow-hidden rounded-lg border border-border bg-card">
-      {/* PCR toggle and the one action that applies now */}
-      <div className="flex min-h-16 items-center justify-between gap-4 border-b border-border px-4 py-2 sm:px-5">
-        <button
-          type="button"
-          aria-pressed={pcrEnabled}
-          aria-disabled={!canToggle}
-          onClick={() => {
-            if (canToggle) setPcrEnabled((prev) => !prev);
-          }}
-          className={cn(
-            "flex min-h-11 items-center gap-3 rounded-md text-left text-sm focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
-            !canToggle && "cursor-default",
-          )}
-        >
-          <span
-            aria-hidden="true"
-            className={cn(
-              "relative h-5 w-9 shrink-0 rounded-full transition-colors",
-              pcrEnabled ? "bg-green" : "bg-muted-foreground/40",
-            )}
+    <div className="relative rounded-2xl border border-white/[0.08] bg-white/[0.02] backdrop-blur-xl overflow-hidden">
+      {/* Decorative glows */}
+      <div className="absolute top-0 left-1/4 w-48 h-48 bg-rose-500/5 rounded-full blur-3xl pointer-events-none" />
+      <div className="absolute bottom-0 right-1/4 w-32 h-32 bg-blue-500/5 rounded-full blur-3xl pointer-events-none" />
+
+      <div className="relative p-6 space-y-5">
+        {/* Header row: PCR toggle + action buttons */}
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          {/* PCR Toggle */}
+          <motion.button
+            onClick={() => {
+              if (phase === "empty" || phase === "full") {
+                setPcrEnabled((prev) => !prev);
+              }
+            }}
+            whileHover={phase === "empty" || phase === "full" ? { scale: 1.02 } : {}}
+            whileTap={phase === "empty" || phase === "full" ? { scale: 0.98 } : {}}
+            transition={{ type: "spring", stiffness: 200, damping: 25 }}
+            className={`flex items-center gap-3 px-4 py-2.5 rounded-xl border transition duration-300 ${
+              pcrEnabled
+                ? "border-emerald-500/30 bg-emerald-500/10"
+                : "border-red-500/30 bg-red-500/10"
+            } ${phase === "empty" || phase === "full" ? "cursor-pointer" : "cursor-default opacity-60"}`}
           >
-            <span
-              className={cn(
-                "absolute left-0.5 top-0.5 size-4 rounded-full bg-background transition-transform",
-                pcrEnabled && "translate-x-4",
-              )}
-            />
-          </span>
-          <span>
-            <span className="font-semibold text-foreground">PCR Hook</span>{" "}
-            <span className={pcrEnabled ? "text-green" : "text-muted-foreground"}>
-              {pcrEnabled ? "Enabled" : "Disabled"}
-            </span>
-          </span>
-        </button>
-
-        {phase === "empty" && (
-          <Button disableMotion onClick={handleFillContext}>
-            Fill Context
-          </Button>
-        )}
-        {phase === "full" && (
-          <Button disableMotion onClick={handleCompact}>
-            <Shrink aria-hidden="true" />
-            Compact
-          </Button>
-        )}
-        {(phase === "compacted" || phase === "restored") && (
-          <Button variant="outline" disableMotion onClick={handleReset}>
-            <RotateCcw aria-hidden="true" />
-            Reset
-          </Button>
-        )}
-      </div>
-
-      {/* Context usage */}
-      <div className="space-y-3 border-b border-border px-4 py-4 sm:px-5">
-        <div className="flex items-baseline justify-between gap-3 text-sm text-muted-foreground">
-          <span>Context Window Usage</span>
-          <span className="font-mono text-xs">
-            {contextItems.length}/{maxItems} items
-          </span>
-        </div>
-        <div className="h-1.5 overflow-hidden rounded-full bg-border">
-          <motion.div
-            animate={{ width: `${usagePercent}%` }}
-            transition={{ type: "spring", stiffness: 100, damping: 20 }}
-            className={cn(
-              "h-full rounded-full transition-colors",
-              usagePercent >= 90 ? "bg-destructive" : usagePercent >= 60 ? "bg-amber" : "bg-primary",
+            {pcrEnabled ? (
+              <ShieldCheck className="h-5 w-5 text-emerald-400" />
+            ) : (
+              <ShieldAlert className="h-5 w-5 text-red-400" />
             )}
-          />
-        </div>
-        <p className={cn("flex items-start gap-2 text-sm", statusInfo.tone)}>
-          <statusInfo.Icon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-          {statusInfo.label}
-        </p>
-      </div>
-
-      {/* Context window contents */}
-      <div className="min-h-[200px] px-4 py-4 sm:px-5">
-        <p className="mb-2 text-sm font-semibold text-foreground">Agent Context Window</p>
-
-        {contextItems.length === 0 && phase === "empty" && (
-          <p className="text-sm text-muted-foreground">
-            Empty. Click &ldquo;Fill Context&rdquo; to simulate a session.
-          </p>
-        )}
-
-        <ul className="font-mono text-xs leading-5">
-          <AnimatePresence mode="popLayout">
-            {contextItems.map((item) => (
-              <motion.li
-                key={`${item.type}-${item.id}`}
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ type: "spring", stiffness: 200, damping: 25 }}
-                layout
-                className="grid grid-cols-[3.75rem_minmax(0,1fr)] py-1"
+            <div className="flex flex-col items-start">
+              <span className="text-xs font-semibold text-white/80">PCR Hook</span>
+              <span
+                className={`text-xs font-medium ${pcrEnabled ? "text-emerald-400" : "text-red-400"}`}
               >
-                <span className={item.type === "rule" ? "text-primary" : "text-muted-foreground"}>
-                  {ITEM_TAG[item.type]}
-                </span>
-                <span className={item.type === "rule" ? "text-foreground" : "text-muted-foreground"}>
-                  {item.label}
-                </span>
-              </motion.li>
-            ))}
-          </AnimatePresence>
-        </ul>
-      </div>
-
-      {/* PCR hook output */}
-      <AnimatePresence>
-        {pcrMessage && (
-          <motion.div
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: "auto" }}
-            exit={{ opacity: 0, height: 0 }}
-            transition={{ type: "spring", stiffness: 200, damping: 25 }}
-            className="overflow-hidden"
-          >
-            <div className="border-t border-border px-4 py-4 sm:px-5">
-              <p className="text-sm font-semibold text-foreground">PCR Hook Fired</p>
-              <code className="mt-2 block whitespace-pre-wrap font-mono text-xs leading-5 text-green">
-                {`[PCR] Context compaction detected.\n[PCR] Reminder: Re-read AGENTS.md now.\n[PCR] Restoring project rules and conventions...`}
-              </code>
+                {pcrEnabled ? "Enabled" : "Disabled"}
+              </span>
             </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* Outcome summary */}
-      <AnimatePresence>
-        {(phase === "compacted" || phase === "restored") && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ type: "spring", stiffness: 200, damping: 25 }}
-            className="border-t border-border px-4 py-4 sm:px-5"
-          >
-            <p
-              className={cn(
-                "flex items-center gap-2 font-semibold",
-                phase === "restored" ? "text-green" : "text-destructive",
-              )}
+            {/* Toggle track */}
+            <div
+              className={`relative w-10 h-5 rounded-full transition-colors duration-300 ${
+                pcrEnabled ? "bg-emerald-500/30" : "bg-red-500/30"
+              }`}
             >
-              {phase === "restored" ? (
-                <CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />
-              ) : (
-                <XCircle className="size-4 shrink-0" aria-hidden="true" />
-              )}
-              {phase === "restored" ? "Rules Restored Successfully" : "Rules Lost After Compaction"}
-            </p>
-            <p className="mt-1.5 max-w-[65ch] text-sm leading-relaxed text-muted-foreground">
-              {phase === "restored"
-                ? "PCR detected the compaction event and reminded the agent to re-read AGENTS.md. All project rules and conventions have been restored to the context window."
-                : "Without PCR, the agent has no reminder to re-read project rules. It will continue working but may violate conventions like using npm instead of bun, or deleting files without permission."}
-            </p>
-            {phase === "compacted" && !pcrEnabled && (
-              <p className="mt-2 text-sm text-foreground">
-                Toggle PCR on and reset to see how the hook prevents this.
-              </p>
+              <motion.div
+                animate={{ x: pcrEnabled ? 20 : 0 }}
+                transition={{ type: "spring", stiffness: 200, damping: 25 }}
+                className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full ${
+                  pcrEnabled ? "bg-emerald-400" : "bg-red-400"
+                }`}
+              />
+            </div>
+          </motion.button>
+
+          {/* Action buttons */}
+          <div className="flex items-center gap-2">
+            {phase === "empty" && (
+              <motion.button
+                initial={{ opacity: 0, scale: 0.9 }}
+                animate={{ opacity: 1, scale: 1 }}
+                onClick={handleFillContext}
+                whileHover={{ scale: 1.05 }}
+                whileTap={{ scale: 0.95 }}
+                transition={{ type: "spring", stiffness: 200, damping: 25 }}
+                className="flex items-center gap-2 px-4 py-2 rounded-lg bg-gradient-to-r from-blue-500/20 to-indigo-500/20 border border-blue-500/30 text-sm font-medium text-blue-300 hover:border-blue-500/50 transition-colors"
+              >
+                <Brain className="h-4 w-4" />
+                Fill Context
+              </motion.button>
             )}
-          </motion.div>
-        )}
-      </AnimatePresence>
+            {phase === "full" && (
+              <motion.button
+                initial={{ opacity: 0, scale: 0.9 }}
+                animate={{ opacity: 1, scale: 1 }}
+                onClick={handleCompact}
+                whileHover={{ scale: 1.05 }}
+                whileTap={{ scale: 0.95 }}
+                transition={{ type: "spring", stiffness: 200, damping: 25 }}
+                className="flex items-center gap-2 px-4 py-2 rounded-lg bg-gradient-to-r from-amber-500/20 to-orange-500/20 border border-amber-500/30 text-sm font-medium text-amber-300 hover:border-amber-500/50 transition-colors"
+              >
+                <Shrink className="h-4 w-4" />
+                Compact
+              </motion.button>
+            )}
+            {(phase === "compacted" || phase === "restored") && (
+              <motion.button
+                initial={{ opacity: 0, scale: 0.9 }}
+                animate={{ opacity: 1, scale: 1 }}
+                onClick={handleReset}
+                whileHover={{ scale: 1.05 }}
+                whileTap={{ scale: 0.95 }}
+                transition={{ type: "spring", stiffness: 200, damping: 25 }}
+                className="flex items-center gap-2 px-4 py-2 rounded-lg bg-gradient-to-r from-white/[0.06] to-white/[0.03] border border-white/[0.15] text-sm font-medium text-white/60 hover:border-white/[0.25] transition-colors"
+              >
+                <RotateCcw className="h-4 w-4" />
+                Reset
+              </motion.button>
+            )}
+          </div>
+        </div>
+
+        {/* Context usage bar */}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-xs uppercase tracking-wider text-muted-foreground font-medium">
+              Context Window Usage
+            </span>
+            <span className="text-xs text-muted-foreground font-mono">
+              {contextItems.length}/{maxTokens} tokens
+            </span>
+          </div>
+          <div className="h-2 rounded-full bg-white/[0.06] overflow-hidden">
+            <motion.div
+              animate={{ width: `${usagePercent}%` }}
+              transition={{ type: "spring", stiffness: 100, damping: 20 }}
+              className={`h-full rounded-full transition-colors duration-500 ${
+                usagePercent >= 90
+                  ? "bg-gradient-to-r from-red-500 to-orange-500"
+                  : usagePercent >= 60
+                    ? "bg-gradient-to-r from-amber-500 to-yellow-500"
+                    : "bg-gradient-to-r from-blue-500 to-indigo-500"
+              }`}
+            />
+          </div>
+        </div>
+
+        {/* Status indicator */}
+        <motion.div
+          animate={{
+            borderColor: statusInfo.borderClass,
+          }}
+          className={`flex items-center gap-2.5 px-4 py-2.5 rounded-xl border bg-black/30 transition-colors duration-500`}
+          style={{ borderColor: statusInfo.borderHex }}
+        >
+          <statusInfo.Icon className={`h-4 w-4 ${statusInfo.iconColor} shrink-0`} />
+          <span className={`text-xs font-medium ${statusInfo.textColor}`}>{statusInfo.label}</span>
+        </motion.div>
+
+        {/* Context window visualization */}
+        <div className="rounded-xl border border-white/[0.08] bg-black/40 p-4 min-h-[200px]">
+          <div className="flex items-center gap-2 mb-3">
+            <Brain className="h-4 w-4 text-muted-foreground" />
+            <span className="text-xs font-semibold text-white/60 uppercase tracking-wider">
+              Agent Context Window
+            </span>
+          </div>
+
+          {/* Context items */}
+          <div className="space-y-1.5">
+            {contextItems.length === 0 && phase === "empty" && (
+              <div className="flex items-center justify-center py-8">
+                <span className="text-xs text-muted-foreground font-mono">
+                  Empty context &mdash; click &ldquo;Fill Context&rdquo; to simulate a session
+                </span>
+              </div>
+            )}
+
+            <AnimatePresence mode="popLayout">
+              {contextItems.map((item) => (
+                <motion.div
+                  key={`${item.type}-${item.id}`}
+                  initial={{ opacity: 0, x: -16, scale: 0.95 }}
+                  animate={{ opacity: 1, x: 0, scale: 1 }}
+                  exit={{ opacity: 0, x: 16, scale: 0.9, height: 0, marginBottom: 0 }}
+                  transition={{ type: "spring", stiffness: 200, damping: 25 }}
+                  layout
+                  className={`flex items-center gap-2.5 px-3 py-1.5 rounded-lg border transition-colors duration-300 ${
+                    item.type === "rule"
+                      ? "border-rose-500/20 bg-rose-500/[0.06]"
+                      : item.type === "message"
+                        ? "border-blue-500/10 bg-blue-500/[0.03]"
+                        : "border-emerald-500/10 bg-emerald-500/[0.03]"
+                  }`}
+                >
+                  {item.iconType === "shield" && (
+                    <ShieldCheck className={`h-3 w-3 shrink-0 ${item.color}`} />
+                  )}
+                  {item.iconType === "brain" && (
+                    <Brain className={`h-3 w-3 shrink-0 ${item.color}`} />
+                  )}
+                  {item.iconType === "file" && (
+                    <FileText className={`h-3 w-3 shrink-0 ${item.color}`} />
+                  )}
+                  <span className={`text-xs font-mono ${item.color} opacity-80`}>
+                    {item.type === "rule"
+                      ? "[RULE] "
+                      : item.type === "message"
+                        ? "[MSG] "
+                        : "[CODE] "}
+                    {item.label}
+                  </span>
+                </motion.div>
+              ))}
+            </AnimatePresence>
+          </div>
+        </div>
+
+        {/* PCR Hook firing indicator */}
+        <AnimatePresence>
+          {pcrMessage && (
+            <motion.div
+              initial={{ opacity: 0, height: 0, y: 12 }}
+              animate={{ opacity: 1, height: "auto", y: 0 }}
+              exit={{ opacity: 0, height: 0, y: -8 }}
+              transition={{ type: "spring", stiffness: 200, damping: 25 }}
+              className="overflow-hidden"
+            >
+              <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/[0.06] p-4 space-y-2">
+                <div className="flex items-center gap-2">
+                  <motion.div
+                    animate={{ rotate: [0, -10, 10, -10, 0] }}
+                    transition={{ duration: 0.5, delay: 0.2 }}
+                  >
+                    <BellRing className="h-4 w-4 text-emerald-400" />
+                  </motion.div>
+                  <span className="text-xs font-semibold text-emerald-400 uppercase tracking-wider">
+                    PCR Hook Fired
+                  </span>
+                </div>
+                <div className="rounded-lg bg-black/40 border border-white/[0.06] p-3">
+                  <code className="text-xs text-emerald-300/80 font-mono leading-relaxed block">
+                    {`[PCR] Context compaction detected.\n[PCR] Reminder: Re-read AGENTS.md now.\n[PCR] Restoring project rules and conventions...`}
+                  </code>
+                </div>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Outcome summary */}
+        <AnimatePresence>
+          {(phase === "compacted" || phase === "restored") && (
+            <motion.div
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ type: "spring", stiffness: 200, damping: 25 }}
+              className={`rounded-xl border p-4 space-y-2 ${
+                phase === "restored"
+                  ? "border-emerald-500/20 bg-emerald-500/[0.04]"
+                  : "border-red-500/20 bg-red-500/[0.04]"
+              }`}
+            >
+              <div className="flex items-center gap-2">
+                {phase === "restored" ? (
+                  <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+                ) : (
+                  <XCircle className="h-4 w-4 text-red-400" />
+                )}
+                <span
+                  className={`text-sm font-semibold ${
+                    phase === "restored" ? "text-emerald-300" : "text-red-300"
+                  }`}
+                >
+                  {phase === "restored"
+                    ? "Rules Restored Successfully"
+                    : "Rules Lost After Compaction"}
+                </span>
+              </div>
+              <p
+                className={`text-xs leading-relaxed ${
+                  phase === "restored" ? "text-emerald-400/70" : "text-red-400/70"
+                }`}
+              >
+                {phase === "restored"
+                  ? "PCR detected the compaction event and reminded the agent to re-read AGENTS.md. All project rules and conventions have been restored to the context window."
+                  : "Without PCR, the agent has no reminder to re-read project rules. It will continue working but may violate conventions like using npm instead of bun, or deleting files without permission."}
+              </p>
+              {phase === "compacted" && !pcrEnabled && (
+                <p className="text-xs text-muted-foreground mt-1">
+                  Toggle PCR on and reset to see how the hook prevents this.
+                </p>
+              )}
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
     </div>
   );
 }
@@ -507,50 +694,74 @@ function getStatusInfo(phase: SimPhase, pcrEnabled: boolean) {
     case "empty":
       return {
         Icon: Brain,
-        tone: "text-muted-foreground",
-        label: "Agent idle, ready to start a session",
+        iconColor: "text-muted-foreground",
+        textColor: "text-muted-foreground",
+        borderClass: "rgba(255,255,255,0.08)",
+        borderHex: "rgba(255,255,255,0.08)",
+        label: "Agent idle — ready to start a session",
       };
     case "filling":
       return {
         Icon: Brain,
-        tone: "text-foreground",
-        label: "Agent working, context window filling up...",
+        iconColor: "text-blue-400",
+        textColor: "text-blue-300",
+        borderClass: "rgba(59,130,246,0.3)",
+        borderHex: "rgba(59,130,246,0.3)",
+        label: "Agent working — context window filling up...",
       };
     case "full":
       return {
         Icon: AlertTriangle,
-        tone: "text-amber",
-        label: "Context window full, compaction required",
+        iconColor: "text-amber-400",
+        textColor: "text-amber-300",
+        borderClass: "rgba(245,158,11,0.3)",
+        borderHex: "rgba(245,158,11,0.3)",
+        label: "Context window full — compaction required!",
       };
     case "compacting":
       return {
         Icon: Shrink,
-        tone: "text-amber",
-        label: "Compacting context, removing old messages...",
+        iconColor: "text-orange-400",
+        textColor: "text-orange-300",
+        borderClass: "rgba(249,115,22,0.3)",
+        borderHex: "rgba(249,115,22,0.3)",
+        label: "Compacting context — removing old messages...",
       };
     case "compacted":
       return pcrEnabled
         ? {
             Icon: BellRing,
-            tone: "text-foreground",
-            label: "Compaction complete, PCR hook will fire...",
+            iconColor: "text-emerald-400",
+            textColor: "text-emerald-300",
+            borderClass: "rgba(16,185,129,0.3)",
+            borderHex: "rgba(16,185,129,0.3)",
+            label: "Compaction complete — PCR hook will fire...",
           }
         : {
-            Icon: ShieldAlert,
-            tone: "text-destructive",
-            label: "Compaction complete, project rules lost",
+            Icon: XCircle,
+            iconColor: "text-red-400",
+            textColor: "text-red-300",
+            borderClass: "rgba(239,68,68,0.3)",
+            borderHex: "rgba(239,68,68,0.3)",
+            label: "Compaction complete — project rules lost!",
           };
     case "pcr-firing":
       return {
         Icon: BellRing,
-        tone: "text-foreground",
-        label: "PCR firing, reminding agent to re-read AGENTS.md...",
+        iconColor: "text-emerald-400",
+        textColor: "text-emerald-300",
+        borderClass: "rgba(16,185,129,0.3)",
+        borderHex: "rgba(16,185,129,0.3)",
+        label: "PCR firing — reminding agent to re-read AGENTS.md...",
       };
     case "restored":
       return {
-        Icon: ShieldCheck,
-        tone: "text-green",
-        label: "Context restored, agent has re-read project rules",
+        Icon: CheckCircle2,
+        iconColor: "text-emerald-400",
+        textColor: "text-emerald-300",
+        borderClass: "rgba(16,185,129,0.3)",
+        borderHex: "rgba(16,185,129,0.3)",
+        label: "Context restored — agent has re-read project rules",
       };
   }
 }

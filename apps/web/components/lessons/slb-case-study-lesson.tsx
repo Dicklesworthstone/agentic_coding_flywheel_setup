@@ -1,23 +1,35 @@
 "use client";
 
 import {
+  AlertTriangle,
+  ArrowRight,
+  Bot,
   CheckCircle2,
+  ChevronRight,
+  Clock,
+  Cloud,
+  Database,
+  FileKey,
+  FileText,
+  Gauge,
+  GitBranch,
   Key,
   LayoutDashboard,
   Lightbulb,
-  Loader2,
+  Lock,
   MessageSquare,
   Play,
   RefreshCw,
   RotateCcw,
   Shield,
   Terminal,
+  Trash2,
+  Unlock,
   XCircle,
   Zap,
 } from "lucide-react";
-import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useInView } from "@/components/motion";
-import { cn } from "@/lib/utils";
 import {
   BulletList,
   CodeBlock,
@@ -51,17 +63,9 @@ export function SlbCaseStudyLesson() {
           <Highlight>peer review from another agent</Highlight>?
         </Paragraph>
 
-        <figure className="max-w-[65ch] border-l-2 border-primary pl-4 sm:pl-5">
-          <blockquote className="leading-[1.7] text-foreground">
-            &quot;You know how in movies like WarGames they show how the two guys have to turn the
-            keys at the same time to arm the nuclear warheads? I want to make something like that
-            where for potentially damaging commands, the agents have to get one other agent to agree
-            with their reasoning and sign off on the command.&quot;
-          </blockquote>
-          <figcaption className="mt-2 text-sm text-muted-foreground">
-            The WarGames insight: a two-person rule for AI agents
-          </figcaption>
-        </figure>
+        <div className="mt-8">
+          <IdeaCard />
+        </div>
 
         <Paragraph>
           The idea was simple: like the &quot;two-person rule&quot; for nuclear launch codes, agents
@@ -84,16 +88,9 @@ export function SlbCaseStudyLesson() {
           <Highlight>start immediately</Highlight> while the idea is fresh.
         </Paragraph>
 
-        <h3 className="font-semibold text-foreground">December 13, 2025 Timeline</h3>
-        <RuledRows
-          rows={[
-            { term: "3:55 PM", detail: "Idea sparked from tweet" },
-            { term: "~4:30 PM", detail: "Initial plan drafted with Claude Code" },
-            { term: "5:25 PM", detail: "Plan document published" },
-            { term: "Evening", detail: "Multi-model feedback gathered" },
-            { term: "Night", detail: "Beads created, implementation started" },
-          ]}
-        />
+        <div className="mt-6">
+          <TimelineCard />
+        </div>
 
         <div className="mt-6">
           <TipBox variant="tip">
@@ -116,14 +113,28 @@ export function SlbCaseStudyLesson() {
           improvement:
         </Paragraph>
 
-        <RuledRows
-          rows={[
-            { term: "Claude Opus 4.5", detail: "Architecture refinement" },
-            { term: "Gemini 3 Deep Think", detail: "Edge case analysis" },
-            { term: "GPT 5.2 Pro", detail: "Security considerations" },
-            { term: "Claude (synthesis)", detail: "Combining all feedback" },
-          ]}
-        />
+        <div className="mt-6 grid gap-4 sm:grid-cols-2">
+          <FeedbackCard
+            model="Claude Opus 4.5"
+            focus="Architecture refinement"
+            color="from-amber-500/20 to-orange-500/20"
+          />
+          <FeedbackCard
+            model="Gemini 3 Deep Think"
+            focus="Edge case analysis"
+            color="from-blue-500/20 to-indigo-500/20"
+          />
+          <FeedbackCard
+            model="GPT 5.2 Pro"
+            focus="Security considerations"
+            color="from-emerald-500/20 to-teal-500/20"
+          />
+          <FeedbackCard
+            model="Claude (synthesis)"
+            focus="Combining all feedback"
+            color="from-violet-500/20 to-purple-500/20"
+          />
+        </div>
 
         <div className="mt-6">
           <Paragraph>
@@ -189,18 +200,9 @@ Use the br tool repeatedly to create the actual beads."`}
           />
         </div>
 
-        <h3 className="font-semibold text-foreground">Final Beads Structure</h3>
-        <Figures
-          items={[
-            { value: "14", label: "Epics" },
-            { value: "62", label: "Tasks" },
-            { value: "76", label: "Total Beads" },
-          ]}
-        />
-        <Paragraph>
-          Smaller than cass-memory&apos;s 693 beads, but still comprehensive enough to capture the
-          full implementation.
-        </Paragraph>
+        <div className="mt-8">
+          <BeadsResultCard />
+        </div>
 
         <div className="mt-6">
           <Paragraph>
@@ -232,7 +234,9 @@ to operate in 'plan space' before implementing!"`}
           coding agents:
         </Paragraph>
 
-        <RiskTiers />
+        <div className="mt-6">
+          <RiskTierCard />
+        </div>
 
         <div className="mt-8">
           <BulletList
@@ -289,14 +293,9 @@ detailed messages. Don't edit code. Push when done."`}
           />
         </div>
 
-        <h3 className="font-semibold text-foreground">Implementation Results</h3>
-        <Figures
-          items={[
-            { value: "268", label: "Total Commits" },
-            { value: "Go 1.21+", label: "Built In" },
-            { value: "~70%", label: "Day 1 Complete" },
-          ]}
-        />
+        <div className="mt-8">
+          <ResultsCard />
+        </div>
 
         <Paragraph>
           By dinner time, about two-thirds of the project was complete. The agent swarm continued
@@ -317,8 +316,8 @@ detailed messages. Don't edit code. Push when done."`}
           workflow optimizations:
         </Paragraph>
 
-        <div className="grid gap-x-10 gap-y-6 sm:grid-cols-2">
-          <ProjectColumn
+        <div className="mt-6 grid gap-4 sm:grid-cols-2">
+          <ComparisonCard
             title="Small Project (SLB)"
             items={[
               "76 beads (14 epics, 62 tasks)",
@@ -327,8 +326,9 @@ detailed messages. Don't edit code. Push when done."`}
               "Easier to track in bv",
               "One evening to ~70%",
             ]}
+            gradient="from-emerald-500/20 to-teal-500/20"
           />
-          <ProjectColumn
+          <ComparisonCard
             title="Large Project (cass-memory)"
             items={[
               "693 beads (14 epics, 350+ tasks)",
@@ -337,6 +337,7 @@ detailed messages. Don't edit code. Push when done."`}
               "Graph analysis critical",
               "One day to ~85%",
             ]}
+            gradient="from-violet-500/20 to-purple-500/20"
           />
         </div>
 
@@ -431,106 +432,282 @@ cc "Commit all changes with detailed messages."`}
 }
 
 // =============================================================================
-// RULED ROWS - A term and what happened or what it did
+// IDEA CARD - The tweet inspiration
 // =============================================================================
-function RuledRows({ rows }: { rows: { term: string; detail: string }[] }) {
+function IdeaCard() {
   return (
-    <dl className="divide-y divide-border border-y border-border">
-      {rows.map((row) => (
-        <div
-          key={row.term}
-          className="grid gap-x-6 gap-y-0.5 py-3 sm:grid-cols-[12rem_minmax(0,1fr)]"
-        >
-          <dt className="font-semibold text-foreground">{row.term}</dt>
-          <dd className="text-muted-foreground">{row.detail}</dd>
+    <motion.div
+      initial={{ opacity: 0, y: 20 }}
+      animate={{ opacity: 1, y: 0 }}
+      whileHover={{ y: -2, scale: 1.01 }}
+      className="group relative rounded-2xl border border-amber-500/30 bg-gradient-to-br from-amber-500/10 to-orange-500/10 p-6 backdrop-blur-xl overflow-hidden transition duration-300 hover:border-amber-500/50"
+    >
+      <div className="flex items-start gap-4">
+        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-amber-500 to-orange-500">
+          <Lightbulb className="h-6 w-6 text-white" />
         </div>
-      ))}
-    </dl>
+        <div>
+          <h3 className="font-bold text-white mb-2">The WarGames Insight</h3>
+          <p className="text-white/70 text-sm italic">
+            &quot;You know how in movies like WarGames they show how the two guys have to turn the
+            keys at the same time to arm the nuclear warheads? I want to make something like that
+            where for potentially damaging commands, the agents have to get one other agent to agree
+            with their reasoning and sign off on the command.&quot;
+          </p>
+          <div className="mt-3 flex items-center gap-2 text-xs text-muted-foreground">
+            <Key className="h-3 w-3" />
+            <span>Two-person rule for AI agents</span>
+          </div>
+        </div>
+      </div>
+    </motion.div>
   );
 }
 
 // =============================================================================
-// FIGURES - Three numbers in a row
+// TIMELINE CARD
 // =============================================================================
-function Figures({ items }: { items: { value: string; label: string }[] }) {
+function TimelineCard() {
+  const steps = [
+    { time: "3:55 PM", event: "Idea sparked from tweet", icon: Lightbulb },
+    { time: "~4:30 PM", event: "Initial plan drafted with Claude Code", icon: FileText },
+    { time: "5:25 PM", event: "Plan document published", icon: GitBranch },
+    { time: "Evening", event: "Multi-model feedback gathered", icon: MessageSquare },
+    { time: "Night", event: "Beads created, implementation started", icon: LayoutDashboard },
+  ];
+
   return (
-    <dl className="grid grid-cols-3 gap-x-4 border-y border-border py-4">
-      {items.map((item) => (
-        <div key={item.label} className="flex min-w-0 flex-col-reverse justify-end">
-          <dt className="text-sm text-muted-foreground">{item.label}</dt>
-          <dd className="font-mono text-xl font-bold tracking-tight text-foreground sm:text-2xl">
-            {item.value}
-          </dd>
-        </div>
-      ))}
-    </dl>
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      whileHover={{ y: -2 }}
+      className="relative rounded-2xl border border-white/[0.08] bg-white/[0.02] p-6 backdrop-blur-xl overflow-hidden transition duration-300 hover:border-white/[0.15]"
+    >
+      <h3 className="font-bold text-white mb-4 flex items-center gap-2">
+        <Clock className="h-5 w-5 text-primary" />
+        December 13, 2025 Timeline
+      </h3>
+
+      <div className="space-y-4">
+        {steps.map((step, i) => (
+          <motion.div
+            key={i}
+            initial={{ opacity: 0, x: -20 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ delay: i * 0.1 }}
+            whileHover={{ x: 6 }}
+            className="group flex items-center gap-4 p-2 -mx-2 rounded-lg transition duration-300 hover:bg-white/[0.02]"
+          >
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/20 group-hover:bg-primary/30 group-hover:shadow-lg group-hover:shadow-primary/20 transition">
+              <step.icon className="h-4 w-4 text-primary" />
+            </div>
+            <div className="flex-1 flex items-center gap-3">
+              <span className="text-xs font-mono text-muted-foreground w-20">{step.time}</span>
+              <ArrowRight className="h-3 w-3 text-muted-foreground group-hover:text-primary/60 transition-colors" />
+              <span className="text-sm text-white/70 group-hover:text-white/90 transition-colors">
+                {step.event}
+              </span>
+            </div>
+          </motion.div>
+        ))}
+      </div>
+    </motion.div>
   );
 }
 
 // =============================================================================
-// RISK TIERS - How many approvals each kind of command needs
+// FEEDBACK CARD
 // =============================================================================
-function RiskTiers() {
+function FeedbackCard({ model, focus, color }: { model: string; focus: string; color: string }) {
+  return (
+    <motion.div
+      initial={{ opacity: 0, scale: 0.95 }}
+      animate={{ opacity: 1, scale: 1 }}
+      whileHover={{ y: -4, scale: 1.02 }}
+      className={`group rounded-xl border border-white/[0.08] bg-gradient-to-br ${color} p-4 backdrop-blur-xl transition duration-300 hover:border-white/[0.15]`}
+    >
+      <div className="flex items-center gap-2 mb-2">
+        <Bot className="h-4 w-4 text-white/80 group-hover:scale-110 transition-transform" />
+        <span className="font-semibold text-white text-sm">{model}</span>
+      </div>
+      <p className="text-xs text-white/60 group-hover:text-white/80 transition-colors">{focus}</p>
+    </motion.div>
+  );
+}
+
+// =============================================================================
+// BEADS RESULT CARD
+// =============================================================================
+function BeadsResultCard() {
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      whileHover={{ y: -2, scale: 1.01 }}
+      className="group relative rounded-2xl border border-sky-500/30 bg-gradient-to-br from-sky-500/10 to-blue-500/10 p-6 backdrop-blur-xl overflow-hidden transition duration-300 hover:border-sky-500/50"
+    >
+      <div className="flex items-center gap-3 mb-4">
+        <LayoutDashboard className="h-5 w-5 text-sky-400" />
+        <h3 className="font-bold text-white">Final Beads Structure</h3>
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-3">
+        <div className="text-center p-4 rounded-xl bg-black/20">
+          <div className="text-2xl font-bold text-sky-400">14</div>
+          <div className="text-xs text-white/60">Epics</div>
+        </div>
+        <div className="text-center p-4 rounded-xl bg-black/20">
+          <div className="text-2xl font-bold text-sky-400">62</div>
+          <div className="text-xs text-white/60">Tasks</div>
+        </div>
+        <div className="text-center p-4 rounded-xl bg-black/20">
+          <div className="text-2xl font-bold text-sky-400">76</div>
+          <div className="text-xs text-white/60">Total Beads</div>
+        </div>
+      </div>
+
+      <p className="mt-4 text-sm text-white/60">
+        Smaller than cass-memory&apos;s 693 beads, but still comprehensive enough to capture the
+        full implementation.
+      </p>
+    </motion.div>
+  );
+}
+
+// =============================================================================
+// RISK TIER CARD
+// =============================================================================
+function RiskTierCard() {
   const tiers = [
     {
       name: "CRITICAL",
-      approvals: "2+ approvals",
+      approvals: "2+",
       examples: "System destruction, database drops",
-      tone: "text-destructive",
+      color: "from-red-500/20 to-rose-500/20",
+      border: "border-red-500/30",
     },
     {
       name: "DANGEROUS",
-      approvals: "1 approval",
+      approvals: "1",
       examples: "rm -rf ./build, git reset --hard",
-      tone: "text-amber",
+      color: "from-orange-500/20 to-amber-500/20",
+      border: "border-orange-500/30",
     },
     {
       name: "CAUTION",
       approvals: "Auto (30s)",
       examples: "Single file delete, branch remove",
-      tone: "text-foreground",
+      color: "from-yellow-500/20 to-amber-500/20",
+      border: "border-yellow-500/30",
     },
     {
       name: "SAFE",
       approvals: "Skip",
       examples: "Temp file cleanup, cache clear",
-      tone: "text-green",
+      color: "from-emerald-500/20 to-teal-500/20",
+      border: "border-emerald-500/30",
     },
   ];
 
   return (
-    <ul className="divide-y divide-border border-y border-border">
-      {tiers.map((tier) => (
-        <li
+    <div className="grid gap-3 sm:grid-cols-2">
+      {tiers.map((tier, i) => (
+        <motion.div
           key={tier.name}
-          className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-6 gap-y-0.5 py-3 sm:grid-cols-[8rem_minmax(0,1fr)_auto]"
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: i * 0.1 }}
+          whileHover={{ y: -2, scale: 1.02 }}
+          className={`group rounded-xl border ${tier.border} bg-gradient-to-br ${tier.color} p-4 backdrop-blur-xl transition duration-300 hover:border-opacity-80`}
         >
-          <span className={cn("font-mono text-sm font-bold leading-6", tier.tone)}>
-            {tier.name}
-          </span>
-          <span className="text-sm leading-6 text-foreground sm:order-last">{tier.approvals}</span>
-          <span className="text-muted-foreground max-sm:col-span-2">{tier.examples}</span>
-        </li>
+          <div className="flex items-center justify-between mb-2">
+            <span className="font-bold text-white text-sm">{tier.name}</span>
+            <span className="text-xs px-2 py-1 rounded bg-black/30 text-white/70 group-hover:bg-black/40 transition-colors">
+              {tier.approvals}
+              {/^\d/.test(tier.approvals)
+                ? tier.approvals === "1"
+                  ? " approval"
+                  : " approvals"
+                : ""}
+            </span>
+          </div>
+          <p className="text-xs text-white/60 group-hover:text-white/80 transition-colors">
+            {tier.examples}
+          </p>
+        </motion.div>
       ))}
-    </ul>
+    </div>
   );
 }
 
 // =============================================================================
-// PROJECT COLUMN - One side of the small vs large comparison
+// RESULTS CARD
 // =============================================================================
-function ProjectColumn({ title, items }: { title: string; items: string[] }) {
+function ResultsCard() {
   return (
-    <div>
-      <h3 className="font-semibold text-foreground">{title}</h3>
-      <ul className="mt-2 divide-y divide-border border-y border-border text-muted-foreground">
-        {items.map((item) => (
-          <li key={item} className="py-2">
+    <motion.div
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      whileHover={{ y: -2, scale: 1.01 }}
+      className="group relative rounded-2xl border border-emerald-500/30 bg-gradient-to-br from-emerald-500/10 to-teal-500/10 p-6 backdrop-blur-xl overflow-hidden transition duration-300 hover:border-emerald-500/50"
+    >
+      <div className="flex items-center gap-3 mb-4">
+        <CheckCircle2 className="h-5 w-5 text-emerald-400" />
+        <h3 className="font-bold text-white">Implementation Results</h3>
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-3">
+        <div className="text-center p-4 rounded-xl bg-black/20">
+          <div className="text-2xl font-bold text-emerald-400">268</div>
+          <div className="text-xs text-white/60">Total Commits</div>
+        </div>
+        <div className="text-center p-4 rounded-xl bg-black/20">
+          <div className="text-2xl font-bold text-emerald-400">Go 1.21+</div>
+          <div className="text-xs text-white/60">Built In</div>
+        </div>
+        <div className="text-center p-4 rounded-xl bg-black/20">
+          <div className="text-2xl font-bold text-emerald-400">~70%</div>
+          <div className="text-xs text-white/60">Day 1 Complete</div>
+        </div>
+      </div>
+    </motion.div>
+  );
+}
+
+// =============================================================================
+// COMPARISON CARD
+// =============================================================================
+function ComparisonCard({
+  title,
+  items,
+  gradient,
+}: {
+  title: string;
+  items: string[];
+  gradient: string;
+}) {
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      whileHover={{ y: -4, scale: 1.02 }}
+      className={`group rounded-xl border border-white/[0.08] bg-gradient-to-br ${gradient} p-5 backdrop-blur-xl transition duration-300 hover:border-white/[0.15]`}
+    >
+      <h3 className="font-bold text-white mb-3 group-hover:text-primary transition-colors">
+        {title}
+      </h3>
+      <ul className="space-y-2">
+        {items.map((item, i) => (
+          <li
+            key={i}
+            className="text-sm text-white/70 flex items-center gap-2 group-hover:text-white/80 transition-colors"
+          >
+            <div className="h-1.5 w-1.5 rounded-full bg-white/40 shrink-0 group-hover:bg-primary/60 transition-colors" />
             {item}
           </li>
         ))}
       </ul>
-    </div>
+    </motion.div>
   );
 }
 
@@ -554,6 +731,7 @@ interface LaunchScenario {
   title: string;
   command: string;
   risk: RiskLevel;
+  icon: React.ComponentType<{ className?: string }>;
   agentA: string;
   agentB: string;
   reasoning: string;
@@ -564,11 +742,31 @@ interface LaunchScenario {
   denyReason?: string;
 }
 
-/** `color` is the same colour as `text`, for the SVG drawings. */
-const RISK_CONFIG: Record<RiskLevel, { text: string; color: string; gaugePercent: number }> = {
-  CRITICAL: { text: "text-destructive", color: "var(--destructive)", gaugePercent: 95 },
-  DANGEROUS: { text: "text-amber", color: "var(--amber)", gaugePercent: 70 },
-  CAUTION: { text: "text-foreground", color: "var(--foreground)", gaugePercent: 40 },
+const RISK_CONFIG: Record<
+  RiskLevel,
+  { color: string; bgColor: string; borderColor: string; glowColor: string; gaugePercent: number }
+> = {
+  CRITICAL: {
+    color: "text-red-500",
+    bgColor: "bg-red-500/10",
+    borderColor: "border-red-500/30",
+    glowColor: "shadow-red-500/30",
+    gaugePercent: 95,
+  },
+  DANGEROUS: {
+    color: "text-orange-500",
+    bgColor: "bg-orange-500/10",
+    borderColor: "border-orange-500/30",
+    glowColor: "shadow-orange-500/30",
+    gaugePercent: 70,
+  },
+  CAUTION: {
+    color: "text-yellow-500",
+    bgColor: "bg-yellow-500/10",
+    borderColor: "border-yellow-500/30",
+    glowColor: "shadow-yellow-500/30",
+    gaugePercent: 40,
+  },
 };
 
 const LAUNCH_SCENARIOS: LaunchScenario[] = [
@@ -577,6 +775,7 @@ const LAUNCH_SCENARIOS: LaunchScenario[] = [
     title: "Database Migration",
     command: "psql -c 'ALTER TABLE users DROP COLUMN legacy_auth;'",
     risk: "CRITICAL",
+    icon: Database,
     agentA: "claude-cc-1",
     agentB: "claude-cc-2",
     reasoning:
@@ -612,6 +811,7 @@ const LAUNCH_SCENARIOS: LaunchScenario[] = [
     title: "Production Deploy",
     command: "kubectl apply -f deploy/production.yaml --namespace=prod",
     risk: "CRITICAL",
+    icon: Cloud,
     agentA: "claude-cc-2",
     agentB: "codex-1",
     reasoning:
@@ -648,6 +848,7 @@ const LAUNCH_SCENARIOS: LaunchScenario[] = [
     title: "Force Push to Main",
     command: "git push --force origin main",
     risk: "CRITICAL",
+    icon: GitBranch,
     agentA: "codex-2",
     agentB: "claude-cc-3",
     reasoning:
@@ -684,6 +885,7 @@ const LAUNCH_SCENARIOS: LaunchScenario[] = [
     title: "Infrastructure Teardown",
     command: "terraform destroy -auto-approve -target=module.staging",
     risk: "CRITICAL",
+    icon: Trash2,
     agentA: "claude-cc-1",
     agentB: "claude-cc-3",
     reasoning:
@@ -722,6 +924,7 @@ const LAUNCH_SCENARIOS: LaunchScenario[] = [
     title: "Secret Rotation",
     command: "vault write -f sys/rotate && vault write auth/token/tidy",
     risk: "DANGEROUS",
+    icon: FileKey,
     agentA: "claude-cc-3",
     agentB: "claude-cc-1",
     reasoning:
@@ -758,6 +961,7 @@ const LAUNCH_SCENARIOS: LaunchScenario[] = [
     title: "Emergency Rollback",
     command: "kubectl rollout undo deployment/api-server --namespace=prod",
     risk: "CAUTION",
+    icon: RotateCcw,
     agentA: "codex-1",
     agentB: "claude-cc-2",
     reasoning:
@@ -919,47 +1123,79 @@ function InteractiveBuildTimeline() {
   const riskConfig = RISK_CONFIG[scenario.risk];
 
   return (
-    <div ref={rootRef} className="overflow-hidden rounded-lg border border-border bg-card">
+    <motion.div
+      ref={rootRef}
+      initial={{ opacity: 0, y: 20 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ type: "spring", stiffness: 200, damping: 25 }}
+      className="relative rounded-2xl border border-white/[0.08] bg-white/[0.02] backdrop-blur-xl overflow-hidden"
+    >
       {/* Console Header */}
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 border-b border-border px-4 py-3 font-mono sm:px-5">
-        <span className="text-sm font-bold text-foreground">SLB Launch Console</span>
-        <span className="text-xs text-muted-foreground">slb v0.7.0 | two-person-rule</span>
+      <div className="flex items-center gap-3 px-5 py-3.5 border-b border-white/[0.06] bg-white/[0.01]">
+        <div className="flex items-center gap-1.5">
+          <div className="h-3 w-3 rounded-full bg-red-500/80" />
+          <div className="h-3 w-3 rounded-full bg-yellow-500/80" />
+          <div className="h-3 w-3 rounded-full bg-green-500/80" />
+        </div>
+        <div className="flex items-center gap-2 ml-2">
+          <Shield className="h-4 w-4 text-primary" />
+          <span className="text-sm font-mono font-bold text-white/90">SLB Launch Console</span>
+        </div>
+        <span className="ml-auto text-xs font-mono text-muted-foreground">
+          slb v0.7.0 | two-person-rule
+        </span>
       </div>
 
       {/* Scenario Selector */}
-      <div className="grid grid-cols-2 gap-2 p-4 sm:flex sm:flex-wrap sm:px-5">
-        {LAUNCH_SCENARIOS.map((s, i) => (
-          <button
-            key={s.id}
-            type="button"
-            onClick={() => handleScenarioChange(i)}
-            className={cn(
-              "min-h-11 rounded-md border px-3 py-1 text-sm font-medium leading-snug transition-colors",
-              i === selectedScenario
-                ? "border-primary text-primary"
-                : "border-border text-muted-foreground hover:text-foreground",
-            )}
-          >
-            {s.title}
-          </button>
-        ))}
+      <div className="px-5 py-3 border-b border-white/[0.06] overflow-x-auto">
+        <div className="flex gap-2 min-w-max">
+          {LAUNCH_SCENARIOS.map((s, i) => {
+            const ScenarioIcon = s.icon;
+            const rc = RISK_CONFIG[s.risk];
+            const isSelected = i === selectedScenario;
+            return (
+              <button
+                key={s.id}
+                onClick={() => handleScenarioChange(i)}
+                className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-mono transition duration-200 border ${
+                  isSelected
+                    ? `${rc.borderColor} ${rc.bgColor} ${rc.color}`
+                    : "border-white/[0.06] bg-white/[0.01] text-muted-foreground hover:text-white/70 hover:border-white/[0.12]"
+                }`}
+              >
+                <ScenarioIcon className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">{s.title}</span>
+                <span className="sm:hidden">{s.title.split(" ")[0]}</span>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
-      <div className="border-t border-border">
+      <div className="p-5 space-y-5">
         {/* Top row: Risk Gauge + Key-Turn SVG + Status */}
-        <div className="grid grid-cols-2 border-b border-border sm:grid-cols-3">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           {/* Risk Assessment Gauge */}
-          <div className="p-4 text-center">
-            <p className="mb-3 text-sm text-muted-foreground">Risk Assessment</p>
+          <div className={`rounded-xl border ${riskConfig.borderColor} ${riskConfig.bgColor} p-4`}>
+            <div className="flex items-center gap-2 mb-3">
+              <Gauge className="h-4 w-4 text-white/60" />
+              <span className="text-xs font-mono text-white/60 uppercase tracking-wider">
+                Risk Assessment
+              </span>
+            </div>
             <RiskGauge percent={riskConfig.gaugePercent} risk={scenario.risk} />
-            <p className={cn("mt-2 font-mono text-sm font-bold", riskConfig.text)}>
-              {scenario.risk}
-            </p>
+            <div className="mt-2 text-center">
+              <span className={`text-sm font-bold font-mono ${riskConfig.color}`}>
+                {scenario.risk}
+              </span>
+            </div>
           </div>
 
           {/* Key-Turn SVG Diagram */}
-          <div className="flex min-w-0 flex-col items-center border-l border-border p-4 text-center">
-            <p className="mb-3 text-sm text-muted-foreground">Dual-Key Authorization</p>
+          <div className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-4 flex flex-col items-center justify-center">
+            <span className="text-xs font-mono text-muted-foreground uppercase tracking-wider mb-3">
+              Dual-Key Authorization
+            </span>
             <KeyTurnSVG
               keyARotation={keyARotation}
               keyBRotation={keyBRotation}
@@ -969,8 +1205,13 @@ function InteractiveBuildTimeline() {
           </div>
 
           {/* Launch Status */}
-          <div className="border-border p-4 max-sm:col-span-2 max-sm:border-t sm:border-l sm:px-5">
-            <p className="mb-3 text-sm text-muted-foreground">Launch Status</p>
+          <div className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-4">
+            <div className="flex items-center gap-2 mb-3">
+              <Shield className="h-4 w-4 text-white/60" />
+              <span className="text-xs font-mono text-white/60 uppercase tracking-wider">
+                Launch Status
+              </span>
+            </div>
             <div className="space-y-2">
               <StatusRow label="Phase" value={phaseLabel} phase={phase} />
               <StatusRow label="Initiator" value={scenario.agentA} phase={phase} />
@@ -993,7 +1234,7 @@ function InteractiveBuildTimeline() {
         </div>
 
         {/* Dual Console View */}
-        <div className="grid divide-border max-sm:divide-y sm:grid-cols-2 sm:divide-x">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           {/* Agent A Console */}
           <AgentConsole
             agentName={scenario.agentA}
@@ -1002,6 +1243,8 @@ function InteractiveBuildTimeline() {
             command={scenario.command}
             reasoning={scenario.reasoning}
             isActive={phase !== "idle"}
+            accentColor="text-sky-400"
+            borderColor="border-sky-500/20"
           />
 
           {/* Agent B Console */}
@@ -1023,6 +1266,14 @@ function InteractiveBuildTimeline() {
               phase === "denied" ||
               phase === "aborted"
             }
+            accentColor={
+              phase === "denied" || phase === "aborted" ? "text-red-400" : "text-emerald-400"
+            }
+            borderColor={
+              phase === "denied" || phase === "aborted"
+                ? "border-red-500/20"
+                : "border-emerald-500/20"
+            }
           />
         </div>
 
@@ -1039,16 +1290,16 @@ function InteractiveBuildTimeline() {
         </AnimatePresence>
 
         {/* Bottom panels: Audit Trail + Terminal */}
-        <div className="grid divide-border border-t border-border bg-background max-lg:divide-y lg:grid-cols-2 lg:divide-x">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           {/* Audit Trail */}
-          <div
-            tabIndex={0}
-            role="region"
-            aria-label="Audit Trail"
-            className="max-h-56 min-w-0 overflow-y-auto p-4 focus-visible:-outline-offset-2 sm:px-5"
-          >
-            <p className="mb-2 text-sm text-muted-foreground">Audit Trail</p>
-            <div className="space-y-1 font-mono text-xs [overflow-wrap:anywhere]">
+          <div className="rounded-xl border border-white/[0.08] bg-black/30 p-4 max-h-56 overflow-y-auto">
+            <div className="flex items-center gap-2 mb-3">
+              <FileText className="h-4 w-4 text-muted-foreground" />
+              <span className="text-xs font-mono text-muted-foreground uppercase tracking-wider">
+                Audit Trail
+              </span>
+            </div>
+            <div className="space-y-1 font-mono text-xs">
               {phase === "idle" ? (
                 <span className="text-muted-foreground">Waiting for launch sequence...</span>
               ) : (
@@ -1060,11 +1311,11 @@ function InteractiveBuildTimeline() {
                     transition={{ type: "spring", stiffness: 300, damping: 25 }}
                     className={`leading-relaxed ${
                       entry.includes("DENIED") || entry.includes("BLOCKED")
-                        ? "text-destructive"
+                        ? "text-red-400/90"
                         : entry.includes("APPROVED")
-                          ? "text-green"
+                          ? "text-emerald-400/90"
                           : entry.includes("WARNING")
-                            ? "text-amber"
+                            ? "text-yellow-400/90"
                             : "text-muted-foreground"
                     }`}
                   >
@@ -1076,16 +1327,18 @@ function InteractiveBuildTimeline() {
           </div>
 
           {/* Mini Terminal */}
-          <div
-            tabIndex={0}
-            role="region"
-            aria-label="Terminal Output"
-            className="max-h-56 min-w-0 overflow-y-auto p-4 focus-visible:-outline-offset-2 sm:px-5"
-          >
-            <p className="mb-2 text-sm text-muted-foreground">Terminal Output</p>
-            <div className="space-y-1 font-mono text-xs [overflow-wrap:anywhere]">
+          <div className="rounded-xl border border-white/[0.08] bg-black/40 p-4 max-h-56 overflow-y-auto">
+            <div className="flex items-center gap-2 mb-3">
+              <Terminal className="h-4 w-4 text-emerald-400/60" />
+              <span className="text-xs font-mono text-muted-foreground uppercase tracking-wider">
+                Terminal Output
+              </span>
+            </div>
+            <div className="space-y-0.5 font-mono text-xs">
               {phase === "idle" ? (
-                <span className="text-muted-foreground">$ _</span>
+                <span className="text-emerald-400/40">
+                  $ <span className="animate-pulse">_</span>
+                </span>
               ) : (
                 scenario.terminalOutput.slice(0, terminalIndex).map((line, i) => (
                   <motion.div
@@ -1095,10 +1348,12 @@ function InteractiveBuildTimeline() {
                     transition={{ duration: 0.15 }}
                     className={`leading-relaxed ${
                       line.startsWith("$")
-                        ? "text-foreground"
+                        ? "text-emerald-400/80"
                         : line.includes("BLOCKED") || line.includes("DENIED")
-                          ? "text-destructive"
-                          : "text-muted-foreground"
+                          ? "text-red-400/80"
+                          : line.includes("SLB:")
+                            ? "text-sky-400/70"
+                            : "text-muted-foreground"
                     }`}
                   >
                     {line}
@@ -1110,33 +1365,38 @@ function InteractiveBuildTimeline() {
         </div>
 
         {/* Control Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 py-3 sm:px-5">
-          <p className="text-sm text-muted-foreground">
-            {scenario.title} | {scenario.risk} |{" "}
-            {scenario.outcome === "approved" ? "Will approve" : "Will deny"}
-          </p>
+        <div className="flex items-center justify-between pt-2 border-t border-white/[0.06]">
+          <div className="flex items-center gap-2 text-xs text-muted-foreground font-mono">
+            <ChevronRight className="h-3 w-3" />
+            <span>
+              {scenario.title} | {scenario.risk} |{" "}
+              {scenario.outcome === "approved" ? "Will approve" : "Will deny"}
+            </span>
+          </div>
           <div className="flex items-center gap-2">
             <button
-              type="button"
               onClick={resetSimulation}
-              className="flex min-h-11 items-center gap-2 rounded-md border border-border px-3 text-sm font-semibold text-foreground transition-colors hover:bg-muted sm:px-4"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-white/[0.08] bg-white/[0.02] text-xs font-mono text-muted-foreground hover:text-white/80 hover:border-white/[0.15] transition duration-200"
             >
-              <RotateCcw className="size-4" aria-hidden="true" />
+              <RotateCcw className="h-3 w-3" />
               Reset
             </button>
             <button
-              type="button"
               onClick={startSimulation}
               disabled={phase !== "idle"}
-              className="flex min-h-11 items-center gap-2 rounded-md bg-primary px-3 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50 sm:px-4"
+              className={`flex items-center gap-1.5 px-4 py-1.5 rounded-lg border text-xs font-mono font-bold transition duration-200 ${
+                phase !== "idle"
+                  ? "border-white/[0.06] bg-white/[0.01] text-muted-foreground cursor-not-allowed"
+                  : `${riskConfig.borderColor} ${riskConfig.bgColor} ${riskConfig.color} hover:brightness-125`
+              }`}
             >
-              <Key className="size-4" aria-hidden="true" />
+              <Key className="h-3 w-3" />
               Initiate Launch Sequence
             </button>
           </div>
         </div>
       </div>
-    </div>
+    </motion.div>
   );
 }
 
@@ -1144,7 +1404,12 @@ function InteractiveBuildTimeline() {
 // RISK GAUGE - SVG arc gauge showing danger level
 // =============================================================================
 function RiskGauge({ percent, risk }: { percent: number; risk: RiskLevel }) {
-  const strokeColor = RISK_CONFIG[risk].color;
+  const colorMap: Record<RiskLevel, string> = {
+    CRITICAL: "#ef4444",
+    DANGEROUS: "#f97316",
+    CAUTION: "#eab308",
+  };
+  const strokeColor = colorMap[risk];
 
   return (
     <div className="flex justify-center">
@@ -1153,7 +1418,7 @@ function RiskGauge({ percent, risk }: { percent: number; risk: RiskLevel }) {
         <path
           d="M 10 55 A 40 40 0 0 1 90 55"
           fill="none"
-          stroke="var(--border)"
+          stroke="rgba(255,255,255,0.08)"
           strokeWidth="6"
           strokeLinecap="round"
         />
@@ -1167,6 +1432,7 @@ function RiskGauge({ percent, risk }: { percent: number; risk: RiskLevel }) {
           initial={{ pathLength: 0 }}
           animate={{ pathLength: percent / 100 }}
           transition={{ type: "spring", stiffness: 100, damping: 20, delay: 0.3 }}
+          style={{ filter: `drop-shadow(0 0 6px ${strokeColor}40)` }}
         />
         {/* Percentage text */}
         <text
@@ -1175,8 +1441,8 @@ function RiskGauge({ percent, risk }: { percent: number; risk: RiskLevel }) {
           textAnchor="middle"
           fill={strokeColor}
           fontSize="16"
+          fontFamily="monospace"
           fontWeight="bold"
-          className="font-mono"
         >
           {percent}%
         </text>
@@ -1199,21 +1465,30 @@ function KeyTurnSVG({
   phase: ScenarioPhase;
   risk: RiskLevel;
 }) {
-  const activeColor = RISK_CONFIG[risk].color;
+  const colorMap: Record<RiskLevel, string> = {
+    CRITICAL: "#ef4444",
+    DANGEROUS: "#f97316",
+    CAUTION: "#eab308",
+  };
+  const activeColor = colorMap[risk];
   const isActive = phase !== "idle";
   const bothTurned = keyARotation > 0 && keyBRotation > 0;
 
   return (
-    <svg width="160" height="80" viewBox="0 0 160 80" className="max-sm:-mx-3">
+    <svg width="160" height="80" viewBox="0 0 160 80">
       {/* Connection line */}
-      <line
+      <motion.line
         x1="40"
         y1="40"
         x2="120"
         y2="40"
-        stroke={bothTurned ? activeColor : "var(--border)"}
+        stroke={bothTurned ? activeColor : "rgba(255,255,255,0.1)"}
         strokeWidth="2"
         strokeDasharray="4 4"
+        animate={{
+          opacity: isActive ? 1 : 0.3,
+        }}
+        transition={{ duration: 0.3 }}
       />
 
       {/* Key A */}
@@ -1224,14 +1499,14 @@ function KeyTurnSVG({
           cy="40"
           r="18"
           fill="none"
-          stroke={keyARotation > 0 ? activeColor : "var(--border)"}
+          stroke={keyARotation > 0 ? activeColor : "rgba(255,255,255,0.15)"}
           strokeWidth="2"
         />
         {/* Key shape */}
         <motion.g
           animate={{ rotate: keyARotation }}
           transition={{ type: "spring", stiffness: 200, damping: 25 }}
-          style={{ originX: 0.5, originY: 0.5 }}
+          style={{ originX: "40px", originY: "40px" }}
         >
           <rect
             x="36"
@@ -1239,14 +1514,14 @@ function KeyTurnSVG({
             width="8"
             height="28"
             rx="2"
-            fill={keyARotation > 0 ? activeColor : "var(--muted-foreground)"}
+            fill={keyARotation > 0 ? activeColor : "rgba(255,255,255,0.3)"}
           />
           <circle
             cx="40"
             cy="30"
             r="4"
             fill="none"
-            stroke={keyARotation > 0 ? activeColor : "var(--muted-foreground)"}
+            stroke={keyARotation > 0 ? activeColor : "rgba(255,255,255,0.3)"}
             strokeWidth="1.5"
           />
         </motion.g>
@@ -1255,9 +1530,9 @@ function KeyTurnSVG({
           x="40"
           y="74"
           textAnchor="middle"
-          fill="var(--muted-foreground)"
+          fill="rgba(255,255,255,0.6)"
           fontSize="12"
-          className="font-mono"
+          fontFamily="monospace"
         >
           KEY A
         </text>
@@ -1270,13 +1545,13 @@ function KeyTurnSVG({
           cy="40"
           r="18"
           fill="none"
-          stroke={keyBRotation > 0 ? activeColor : "var(--border)"}
+          stroke={keyBRotation > 0 ? activeColor : "rgba(255,255,255,0.15)"}
           strokeWidth="2"
         />
         <motion.g
           animate={{ rotate: keyBRotation }}
           transition={{ type: "spring", stiffness: 200, damping: 25 }}
-          style={{ originX: 0.5, originY: 0.5 }}
+          style={{ originX: "120px", originY: "40px" }}
         >
           <rect
             x="116"
@@ -1284,14 +1559,14 @@ function KeyTurnSVG({
             width="8"
             height="28"
             rx="2"
-            fill={keyBRotation > 0 ? activeColor : "var(--muted-foreground)"}
+            fill={keyBRotation > 0 ? activeColor : "rgba(255,255,255,0.3)"}
           />
           <circle
             cx="120"
             cy="30"
             r="4"
             fill="none"
-            stroke={keyBRotation > 0 ? activeColor : "var(--muted-foreground)"}
+            stroke={keyBRotation > 0 ? activeColor : "rgba(255,255,255,0.3)"}
             strokeWidth="1.5"
           />
         </motion.g>
@@ -1299,20 +1574,27 @@ function KeyTurnSVG({
           x="120"
           y="74"
           textAnchor="middle"
-          fill="var(--muted-foreground)"
+          fill="rgba(255,255,255,0.6)"
           fontSize="12"
-          className="font-mono"
+          fontFamily="monospace"
         >
           KEY B
         </text>
       </g>
 
       {/* Center status indicator */}
-      <circle
+      <motion.circle
         cx="80"
         cy="40"
         r="6"
-        fill={bothTurned ? activeColor : isActive ? "var(--muted-foreground)" : "var(--border)"}
+        fill={
+          bothTurned ? activeColor : isActive ? "rgba(255,255,255,0.2)" : "rgba(255,255,255,0.08)"
+        }
+        animate={{
+          scale: bothTurned ? [1, 1.3, 1] : 1,
+        }}
+        transition={{ duration: 0.6, repeat: bothTurned ? Infinity : 0, repeatDelay: 0.8 }}
+        style={{ filter: bothTurned ? `drop-shadow(0 0 8px ${activeColor})` : "none" }}
       />
     </svg>
   );
@@ -1328,6 +1610,8 @@ function AgentConsole({
   command,
   reasoning,
   isActive,
+  accentColor,
+  borderColor,
 }: {
   agentName: string;
   role: "INITIATOR" | "REVIEWER";
@@ -1335,19 +1619,25 @@ function AgentConsole({
   command: string;
   reasoning: string;
   isActive: boolean;
+  accentColor: string;
+  borderColor: string;
 }) {
-  const isDenied = role === "REVIEWER" && (phase === "denied" || phase === "aborted");
+  const RoleIcon = role === "INITIATOR" ? Unlock : Lock;
 
   return (
-    <div className="min-w-0 p-4 text-sm sm:px-5">
-      <p className="mb-3 flex items-baseline justify-between gap-3 font-mono text-xs">
-        <span
-          className={cn("font-bold", isActive ? "text-foreground" : "text-muted-foreground")}
-        >
+    <motion.div
+      animate={{
+        borderColor: isActive ? undefined : "rgba(255,255,255,0.08)",
+      }}
+      className={`rounded-xl border ${isActive ? borderColor : "border-white/[0.08]"} bg-black/20 p-4 transition-colors duration-500`}
+    >
+      <div className="flex items-center gap-2 mb-3">
+        <RoleIcon className={`h-3.5 w-3.5 ${isActive ? accentColor : "text-muted-foreground"}`} />
+        <span className={`text-xs font-mono font-bold ${isActive ? accentColor : "text-muted-foreground"}`}>
           {agentName}
         </span>
-        <span className="text-muted-foreground">{role}</span>
-      </p>
+        <span className="text-xs font-mono text-muted-foreground uppercase ml-auto">{role}</span>
+      </div>
 
       <AnimatePresence mode="wait">
         {!isActive ? (
@@ -1356,7 +1646,7 @@ function AgentConsole({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="text-muted-foreground"
+            className="text-xs font-mono text-muted-foreground py-4 text-center"
           >
             {role === "INITIATOR" ? "Ready to initiate..." : "Awaiting review request..."}
           </motion.div>
@@ -1367,98 +1657,182 @@ function AgentConsole({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -8 }}
             transition={{ type: "spring", stiffness: 200, damping: 25 }}
-            className="space-y-3"
+            className="space-y-2"
           >
             {role === "INITIATOR" && (
-              <div>
-                <p className="text-muted-foreground">Command</p>
-                <p className="mt-0.5 font-mono text-xs leading-relaxed text-foreground [overflow-wrap:anywhere]">
+              <div className="rounded-lg bg-black/30 px-3 py-2">
+                <span className="text-xs font-mono text-muted-foreground uppercase block mb-1">
+                  Command
+                </span>
+                <span className="text-xs font-mono text-emerald-400/80 break-all">
                   {command}
-                </p>
+                </span>
               </div>
             )}
-            <div>
-              <p className={isDenied ? "text-destructive" : "text-muted-foreground"}>
+            <div className="rounded-lg bg-black/20 px-3 py-2">
+              <span className="text-xs font-mono text-muted-foreground uppercase block mb-1">
                 {role === "INITIATOR"
                   ? "Reasoning"
-                  : isDenied
+                  : phase === "denied" || phase === "aborted"
                     ? "Denial Reason"
                     : "Review Comment"}
-              </p>
-              <p className="mt-0.5 leading-relaxed text-foreground">{reasoning}</p>
+              </span>
+              <span className="text-xs text-muted-foreground leading-relaxed block">{reasoning}</span>
             </div>
           </motion.div>
         )}
       </AnimatePresence>
-    </div>
-  );
-}
-
-// =============================================================================
-// OUTCOME STRIP - The one line that says where the request stands now
-// =============================================================================
-function OutcomeStrip({ children }: { children: ReactNode }) {
-  return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: 0.15 }}
-      className="border-t border-border p-4 sm:px-5"
-    >
-      {children}
     </motion.div>
   );
 }
 
+// =============================================================================
+// COUNTDOWN DISPLAY
+// =============================================================================
 function CountdownDisplay({ value, risk }: { value: number; risk: RiskLevel }) {
+  const colorMap: Record<RiskLevel, string> = {
+    CRITICAL: "text-red-400",
+    DANGEROUS: "text-orange-400",
+    CAUTION: "text-yellow-400",
+  };
+  const bgMap: Record<RiskLevel, string> = {
+    CRITICAL: "from-red-500/10 to-red-900/10",
+    DANGEROUS: "from-orange-500/10 to-orange-900/10",
+    CAUTION: "from-yellow-500/10 to-yellow-900/10",
+  };
+
   return (
-    <OutcomeStrip key="countdown">
-      <p className="flex items-baseline gap-3 font-mono font-bold">
-        <span className="text-sm text-foreground">Executing in</span>
-        <span className={cn("text-3xl leading-none", RISK_CONFIG[risk].text)}>{value}</span>
-      </p>
-    </OutcomeStrip>
+    <motion.div
+      key="countdown"
+      initial={{ opacity: 0, scale: 0.9 }}
+      animate={{ opacity: 1, scale: 1 }}
+      exit={{ opacity: 0, scale: 1.1 }}
+      transition={{ type: "spring", stiffness: 200, damping: 25 }}
+      className={`rounded-xl border border-white/[0.08] bg-gradient-to-r ${bgMap[risk]} p-6 text-center`}
+    >
+      <div className="flex items-center justify-center gap-3 mb-2">
+        <AlertTriangle className={`h-5 w-5 ${colorMap[risk]}`} />
+        <span className="text-sm font-mono font-bold text-white/70 uppercase tracking-wider">
+          Executing in
+        </span>
+      </div>
+      <AnimatePresence mode="wait">
+        <motion.div
+          key={value}
+          initial={{ opacity: 0, scale: 2, y: -20 }}
+          animate={{ opacity: 1, scale: 1, y: 0 }}
+          exit={{ opacity: 0, scale: 0.5, y: 20 }}
+          transition={{ type: "spring", stiffness: 300, damping: 20 }}
+          className={`text-5xl font-mono font-bold ${colorMap[risk]}`}
+          style={{
+            textShadow:
+              risk === "CRITICAL"
+                ? "0 0 30px rgba(239,68,68,0.5)"
+                : risk === "DANGEROUS"
+                  ? "0 0 30px rgba(249,115,22,0.5)"
+                  : "0 0 30px rgba(234,179,8,0.5)",
+          }}
+        >
+          {value}
+        </motion.div>
+      </AnimatePresence>
+    </motion.div>
   );
 }
 
+// =============================================================================
+// ABORT DISPLAY
+// =============================================================================
 function AbortDisplay({ reason }: { reason?: string }) {
   return (
-    <OutcomeStrip key="abort">
-      <p className="flex items-center gap-2 font-mono text-sm font-bold text-destructive">
-        <XCircle className="size-4 shrink-0" aria-hidden="true" />
-        LAUNCH ABORTED
-      </p>
-      {reason && <p className="mt-1 max-w-[65ch] text-sm text-foreground">{reason}</p>}
-    </OutcomeStrip>
+    <motion.div
+      key="abort"
+      initial={{ opacity: 0, scale: 0.9 }}
+      animate={{ opacity: 1, scale: 1 }}
+      exit={{ opacity: 0, scale: 0.95 }}
+      transition={{ type: "spring", stiffness: 200, damping: 25 }}
+      className="rounded-xl border border-red-500/30 bg-gradient-to-r from-red-500/10 to-red-900/10 p-5 text-center"
+    >
+      <motion.div
+        initial={{ scale: 0 }}
+        animate={{ scale: 1 }}
+        transition={{ type: "spring", stiffness: 300, damping: 20, delay: 0.1 }}
+        className="flex items-center justify-center gap-3 mb-3"
+      >
+        <XCircle className="h-8 w-8 text-red-400" />
+        <span className="text-lg font-mono font-bold text-red-400 uppercase tracking-wider">
+          LAUNCH ABORTED
+        </span>
+      </motion.div>
+      {reason && (
+        <motion.p
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.3 }}
+          className="text-sm text-red-400/70 font-mono max-w-md mx-auto"
+        >
+          {reason}
+        </motion.p>
+      )}
+    </motion.div>
   );
 }
 
+// =============================================================================
+// EXECUTING DISPLAY
+// =============================================================================
 function ExecutingDisplay({ active }: { active: boolean }) {
   return (
-    <OutcomeStrip key="executing">
-      <p className="flex items-center gap-2 font-mono text-sm font-bold text-foreground">
-        <Loader2
-          className={cn("size-4 shrink-0", active && "motion-safe:animate-spin")}
-          aria-hidden="true"
-        />
-        Executing command...
-      </p>
-    </OutcomeStrip>
+    <motion.div
+      key="executing"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      className="rounded-xl border border-amber-500/20 bg-gradient-to-r from-amber-500/5 to-orange-500/5 p-5 text-center"
+    >
+      <div className="flex items-center justify-center gap-3">
+        <motion.div
+          animate={active ? { rotate: 360 } : { rotate: 0 }}
+          transition={
+            active ? { duration: 1, repeat: Infinity, ease: "linear" } : { duration: 0.2 }
+          }
+        >
+          <Zap className="h-5 w-5 text-amber-400" />
+        </motion.div>
+        <span className="text-sm font-mono font-bold text-amber-400/80 uppercase tracking-wider">
+          Executing command...
+        </span>
+      </div>
+    </motion.div>
   );
 }
 
+// =============================================================================
+// COMPLETE DISPLAY
+// =============================================================================
 function CompleteDisplay({ command }: { command: string }) {
   return (
-    <OutcomeStrip key="complete">
-      <p className="flex items-center gap-2 font-mono text-sm font-bold text-green">
-        <CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />
-        Execution Complete
-      </p>
-      <p className="mt-1 font-mono text-xs text-muted-foreground [overflow-wrap:anywhere]">
-        {command}
-      </p>
-    </OutcomeStrip>
+    <motion.div
+      key="complete"
+      initial={{ opacity: 0, scale: 0.95 }}
+      animate={{ opacity: 1, scale: 1 }}
+      exit={{ opacity: 0, scale: 0.95 }}
+      transition={{ type: "spring", stiffness: 200, damping: 25 }}
+      className="rounded-xl border border-emerald-500/30 bg-gradient-to-r from-emerald-500/10 to-teal-500/10 p-5 text-center"
+    >
+      <motion.div
+        initial={{ scale: 0 }}
+        animate={{ scale: 1 }}
+        transition={{ type: "spring", stiffness: 300, damping: 20, delay: 0.1 }}
+        className="flex items-center justify-center gap-3 mb-2"
+      >
+        <CheckCircle2 className="h-6 w-6 text-emerald-400" />
+        <span className="text-sm font-mono font-bold text-emerald-400 uppercase tracking-wider">
+          Execution Complete
+        </span>
+      </motion.div>
+      <p className="text-xs font-mono text-emerald-400/50 break-all max-w-lg mx-auto">{command}</p>
+    </motion.div>
   );
 }
 
@@ -1476,17 +1850,17 @@ function StatusRow({
 }) {
   const valueColor =
     value === "EXECUTED"
-      ? "text-green"
+      ? "text-emerald-400"
       : value === "BLOCKED" || value === "DENIED"
-        ? "text-destructive"
+        ? "text-red-400"
         : phase === "idle"
           ? "text-muted-foreground"
-          : "text-foreground";
+          : "text-white/60";
 
   return (
-    <div className="flex items-baseline justify-between gap-3 text-xs">
-      <span className="text-muted-foreground">{label}</span>
-      <span className={cn("text-right font-mono font-bold", valueColor)}>{value}</span>
+    <div className="flex items-center justify-between">
+      <span className="text-xs font-mono text-muted-foreground uppercase">{label}</span>
+      <span className={`text-xs font-mono font-bold ${valueColor}`}>{value}</span>
     </div>
   );
 }

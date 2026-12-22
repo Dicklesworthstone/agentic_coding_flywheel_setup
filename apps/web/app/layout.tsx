@@ -109,6 +109,8 @@ export default function RootLayout({
         <a href="#main-content" className="skip-link">
           Skip to main content
         </a>
+        {/* Noise texture overlay */}
+        <div className="pointer-events-none fixed inset-0 z-50 bg-noise" />
         {/* GTM, Clarity, Vercel Analytics and Speed Insights; each loads only
             when its NEXT_PUBLIC_* variable is set (GA4 is AnalyticsProvider's). */}
         <Suspense fallback={null}>

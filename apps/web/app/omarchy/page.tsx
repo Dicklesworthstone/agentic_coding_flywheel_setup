@@ -908,7 +908,7 @@ export default function OmarchyPage() {
               transition={springs.smooth}
             >
               <p>
-                Six of these tools are the loop a working session runs through:{" "}
+                The inner ring is the loop a working session runs through:{" "}
                 <code className="font-mono text-[#9ece6a]">ntm</code> spawns the agents,{" "}
                 <code className="font-mono text-[#9ece6a]">am</code> lets them message each other
                 and reserve files, <code className="font-mono text-[#9ece6a]">bv</code> picks the
@@ -919,7 +919,7 @@ export default function OmarchyPage() {
                 into searchable history and procedural memory for the next one.
               </p>
               <p>
-                The others are the support crew: guards (<code className="font-mono">dcg</code>,{" "}
+                The outer ring is the support crew: guards (<code className="font-mono">dcg</code>,{" "}
                 <code className="font-mono">slb</code>), repo sync (
                 <code className="font-mono">ru</code>), account switching (
                 <code className="font-mono">caam</code>), and the rest. Builds go through{" "}

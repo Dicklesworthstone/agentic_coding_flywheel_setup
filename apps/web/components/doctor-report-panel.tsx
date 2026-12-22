@@ -28,18 +28,9 @@ const STATUS_LABELS: Record<DoctorReportModuleStatus, string> = {
   skip: "Check skipped",
   unreported: "No mapped checks",
 };
-const NOTE = "max-w-[68ch] text-sm leading-relaxed text-muted-foreground";
-const SUBHEADING = "font-mono text-base font-bold tracking-tight text-foreground";
-/** Same row as DetailsSection, with the chevron drawn in CSS. */
-const SUMMARY =
-  "flex min-h-12 cursor-pointer list-none items-center justify-between gap-4 rounded-sm py-3 text-sm font-medium text-foreground transition-colors hover:text-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring after:mr-1 after:size-2 after:shrink-0 after:-translate-y-0.5 after:rotate-45 after:border-b-[1.5px] after:border-r-[1.5px] after:border-muted-foreground after:transition-transform after:content-[''] group-open:after:translate-y-0.5 group-open:after:rotate-[225deg] [&::-webkit-details-marker]:hidden";
-/** The browser's own file picker, with its button made to match ours. */
-const FILE_INPUT =
-  "mt-2 block min-h-11 w-full cursor-pointer rounded-lg text-sm font-normal text-muted-foreground file:mr-4 file:h-11 file:cursor-pointer file:rounded-lg file:border file:border-solid file:border-border file:bg-transparent file:px-4 file:text-sm file:font-semibold file:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50";
-
 function CountSummary({ value }: { value: Readonly<DoctorReportCounts> }) {
   return (
-    <p className="text-sm text-muted-foreground">
+    <p className="text-sm">
       {value.pass} passed · {value.fail} failed · {value.warn} warnings · {value.timeout} timed out
       · {value.skip} skipped
     </p>
@@ -122,12 +113,12 @@ function DoctorReportContent({ context, keepUbuntuRelease, onFindingsChange }: {
     : null;
 
   return (
-    <details className="group border-y border-border">
-      <summary className={SUMMARY}>
+    <details className="rounded-xl border border-border/50 bg-card/30 p-4">
+      <summary className="min-h-11 cursor-pointer py-2 text-base font-semibold">
         Diagnose a doctor JSON report locally
       </summary>
-      <div className="space-y-5 pb-6 pt-1">
-        <p className={NOTE}>
+      <div className="mt-3 space-y-4">
+        <p className="text-sm text-muted-foreground">
           Compare an actual report with your selected installation. Run the command on the intended
           VPS as the configured account. Paste its JSON output from your terminal or choose a saved
           report. Failed checks can still produce a useful report. Omit terminal prompts and
@@ -138,16 +129,13 @@ function DoctorReportContent({ context, keepUbuntuRelease, onFindingsChange }: {
           description="Capture a doctor report on the VPS"
           runLocation="vps"
         />
-        <p className={NOTE}>
+        <p className="text-sm text-muted-foreground">
           Reports can contain private paths or credentials. This reader does not upload or persist
           the report, display raw details or suggested shell fixes, run commands, or mark the doctor
           checkbox complete. The report cannot prove which host or installation produced it; confirm
           its origin yourself.
         </p>
-        <label
-          htmlFor={`${id}-paste`}
-          className="block text-sm font-medium text-foreground"
-        >
+        <label htmlFor={`${id}-paste`} className="block space-y-2 text-sm">
           <span>Paste doctor JSON from your terminal (maximum 1 MiB)</span>
           <textarea
             id={`${id}-paste`}
@@ -163,13 +151,10 @@ function DoctorReportContent({ context, keepUbuntuRelease, onFindingsChange }: {
               void read(new Blob([source.slice(0, DOCTOR_REPORT_MAX_BYTES + 1)]));
             }}
             onChange={(event) => { event.currentTarget.value = ""; }}
-            className="mt-2 block w-full rounded-lg border border-border bg-background px-3 py-2.5 font-mono text-base font-normal text-foreground placeholder:text-muted-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring sm:text-sm"
+            className="block w-full rounded-md border bg-background p-2"
           />
         </label>
-        <label
-          htmlFor={`${id}-report`}
-          className="block text-sm font-medium text-foreground"
-        >
+        <label htmlFor={`${id}-report`} className="block space-y-2 text-sm">
           <span>Doctor JSON report (maximum 1 MiB)</span>
           <input
             id={`${id}-report`}
@@ -180,12 +165,12 @@ function DoctorReportContent({ context, keepUbuntuRelease, onFindingsChange }: {
               event.currentTarget.value = "";
               void read(file);
             }}
-            className={FILE_INPUT}
+            className="block min-h-11 w-full text-sm"
           />
         </label>
         {busy && (
           <p role="status" className="text-sm">
-            Reading and comparing the local doctor report…
+            Reading and comparing the local doctor report...
           </p>
         )}
         {error && (
@@ -199,19 +184,15 @@ function DoctorReportContent({ context, keepUbuntuRelease, onFindingsChange }: {
           </Button>
         )}
         {current && (
-          <div className="space-y-5 border-t border-border pt-6">
-            <h2 className="font-mono text-xl font-bold leading-tight tracking-[-0.03em] text-foreground">
-              Reported findings for your selection
-            </h2>
-            <p role="status" className="max-w-[68ch] font-medium text-foreground">
+          <div className="space-y-4 border-t border-border/50 pt-4">
+            <h2 className="text-lg font-semibold">Reported findings for your selection</h2>
+            <p role="status" className="text-sm">
               {needsAttention
                 ? "Findings, coverage gaps or context differences need review."
                 : "Mapped checks report passes. This is not a complete or authenticated verification of the installation."}
             </p>
-            <p className="break-all font-mono text-[0.8125rem] text-muted-foreground">
-              Report SHA-256: {current.sourceSha256}
-            </p>
-            <p className={NOTE}>
+            <p className="break-all font-mono text-xs">Report SHA-256: {current.sourceSha256}</p>
+            <p className="text-sm text-muted-foreground">
               Report timestamp: {current.reportedAt}. Reported OS: {current.reportedOS.id}{" "}
               {current.reportedOS.version}. Host identity and installation provenance are not
               verified.
@@ -242,84 +223,73 @@ function DoctorReportContent({ context, keepUbuntuRelease, onFindingsChange }: {
                 installation state.
               </p>
             )}
-            <div className="space-y-1">
-              <h3 className={SUBHEADING}>All checks in the report</h3>
+            <div className="space-y-2">
+              <h3 className="text-sm font-semibold">All checks in the report</h3>
               <CountSummary value={current.totals} />
             </div>
-            <p className={NOTE}>
+            <p className="text-sm text-muted-foreground">
               Each row aggregates only checks mapped to that module. A pass does not establish that
               every required check ran. Skipped, timed-out and absent checks remain unverified;
               unmapped checks may include important system or authentication findings. Inspect the
               original report privately for details.
             </p>
             <div
-              className="max-h-96 overflow-auto border-y border-border focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+              className="max-h-96 overflow-auto rounded-lg border border-border/50"
               tabIndex={0}
               role="region"
               aria-label="Selected module report results"
             >
               <table className="w-full text-left text-sm">
-                <caption className="py-2.5 text-left font-medium text-foreground">
+                <caption className="px-3 py-2 text-left">
                   Selected modules, including dependencies
                 </caption>
-                <thead className="text-muted-foreground">
+                <thead>
                   <tr>
-                    <th scope="col" className="py-2 pr-4 font-medium">
+                    <th scope="col" className="px-3 py-2">
                       Module
                     </th>
-                    <th scope="col" className="py-2 pr-4 font-medium">
+                    <th scope="col" className="px-3 py-2">
                       Reported result
                     </th>
-                    <th scope="col" className="py-2 text-right font-medium">
+                    <th scope="col" className="px-3 py-2">
                       Checks
                     </th>
                   </tr>
                 </thead>
                 <tbody>
                   {current.modules.map((module) => (
-                    <tr key={module.id} className="border-t border-border align-baseline">
-                      <th
-                        scope="row"
-                        className="break-all py-2 pr-4 font-mono text-[0.8125rem] font-normal"
-                      >
+                    <tr key={module.id} className="border-t border-border/30">
+                      <th scope="row" className="break-all px-3 py-2 font-mono text-xs font-normal">
                         {module.id}
                       </th>
-                      <td
-                        className={
-                          module.status === "fail"
-                            ? "py-2 pr-4 text-destructive"
-                            : "py-2 pr-4 text-muted-foreground"
-                        }
-                      >
-                        {STATUS_LABELS[module.status]}
-                      </td>
-                      <td className="py-2 text-right tabular-nums">{module.checkCount}</td>
+                      <td className="px-3 py-2">{STATUS_LABELS[module.status]}</td>
+                      <td className="px-3 py-2">{module.checkCount}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-            <div className="space-y-5">
-              <div className="space-y-1">
-                <h3 className={SUBHEADING}>Known modules outside your selection</h3>
+            <div className="space-y-3">
+              <div>
+                <h3 className="text-sm font-semibold">Known modules outside your selection</h3>
                 <CountSummary value={current.outsideSelection} />
               </div>
-              <div className="space-y-1">
-                <h3 className={SUBHEADING}>Unmapped / system checks</h3>
+              <div>
+                <h3 className="text-sm font-semibold">Unmapped / system checks</h3>
                 <CountSummary value={current.unmapped} />
               </div>
-              <p className={NOTE}>
+              <p className="text-sm text-muted-foreground">
                 Outside-selection findings do not authorize installing excluded modules. Unmapped
                 failures are not ignored or treated as successes. This comparison never executes a
                 report&apos;s fix field.
               </p>
             </div>
             {repairModules.length > 0 && (
-              <div className="space-y-3 border-t border-border pt-5">
-                <h3 className={SUBHEADING}>
+              <div className="space-y-2 rounded-lg border border-border/50 p-3">
+                <h3 className="text-sm font-semibold">
                   Review recovery for {repairModules.length} selected modules
                 </h3>
-                <p className="break-words font-mono text-[0.8125rem] text-foreground">
+                <p className="break-words font-mono text-xs">
                   {repairModules.map((module) => module.id).join(", ")}
                 </p>
                 {preview && (
@@ -329,7 +299,7 @@ function DoctorReportContent({ context, keepUbuntuRelease, onFindingsChange }: {
                       description="Preview repairs for these modules on your VPS"
                       runLocation="vps"
                     />
-                    <p className={NOTE}>
+                    <p className="text-sm text-muted-foreground">
                       Run this on the VPS that produced the report. Doctor checks its current state
                       and previews fixes for failures and warnings in the listed modules.
                       Review any manual steps it reports. If your Doctor rejects module selectors,
@@ -337,7 +307,7 @@ function DoctorReportContent({ context, keepUbuntuRelease, onFindingsChange }: {
                     </p>
                   </>
                 )}
-                <p className={NOTE}>
+                <p className="text-sm text-muted-foreground">
                   Inspect the private report and installation logs first. Wait for any active
                   install or upgrade to finish. The existing retry on this page preserves your exact
                   selected installation; a report alone is not permission to replay an installer or
@@ -345,7 +315,7 @@ function DoctorReportContent({ context, keepUbuntuRelease, onFindingsChange }: {
                 </p>
                 <Link
                   href={keepUbuntuRelease ? "#in-place-install" : withCurrentSearch("/wizard/run-installer")}
-                  className="inline-flex min-h-11 items-center text-sm font-medium text-primary underline decoration-primary/40 underline-offset-4 transition-colors hover:decoration-primary focus-visible:rounded-sm focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+                  className="inline-flex min-h-11 items-center underline"
                 >
                   Review the exact installation and recovery instructions
                 </Link>
@@ -371,14 +341,14 @@ export function DoctorReportPanel({ onFindingsChange, showUnavailableContext = t
     if (!showUnavailableContext) return null;
     return (
       <p role="status" className="text-sm text-muted-foreground">
-        Loading installation context for local report review…
+        Loading installation context for local report review...
       </p>
     );
   }
   if (!health.vpsIP || !health.reinstallCommand || !health.selectedPlan?.ok) {
     if (!showUnavailableContext) return null;
     return (
-      <p role="status" className={NOTE}>
+      <p role="status" className="text-sm text-muted-foreground">
         Review the target and selected installation before loading a doctor report. No report is
         read while the plan is blocked.
       </p>

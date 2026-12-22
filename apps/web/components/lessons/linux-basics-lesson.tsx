@@ -3,6 +3,7 @@
 import {
   CheckCircle2,
   ChevronRight,
+  Clock,
   Database,
   Eye,
   FileCode,
@@ -11,18 +12,26 @@ import {
   FileText,
   Folder,
   FolderOpen,
+  Globe,
+  HardDrive,
   Home,
   Key,
+  Lock,
   MapPin,
   Move,
+  Play,
   Plus,
   ScrollText,
   Search,
   Settings,
+  Shield,
+  Terminal,
   Trash2,
+  User,
+  Users,
 } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
-import { cn } from "@/lib/utils";
+import { AnimatePresence, motion } from "@/components/motion";
 import {
   CodeBlock,
   CommandList,
@@ -38,7 +47,7 @@ import {
 export function LinuxBasicsLesson() {
   return (
     <div className="space-y-8">
-      <GoalBanner>Navigate the filesystem in 3 minutes.</GoalBanner>
+      <GoalBanner>Navigate the filesystem like a pro in 3 minutes.</GoalBanner>
 
       {/* Where Am I */}
       <Section title="Where Am I?" icon={<MapPin className="h-5 w-5" />} delay={0.1}>
@@ -63,11 +72,11 @@ export function LinuxBasicsLesson() {
           <CodeBlock code="$ ls" />
         </div>
         <Paragraph>
-          With ACFS, this is aliased to <InlineCode>lsd</InlineCode>, which adds icons.
+          With ACFS, this is aliased to <InlineCode>lsd</InlineCode> which shows beautiful icons.
         </Paragraph>
 
         <div className="mt-8">
-          <h3 className="mb-4 text-lg font-semibold text-foreground">Try these variations:</h3>
+          <h3 className="text-lg font-semibold text-white mb-4">Try these variations:</h3>
           <CommandList
             commands={[
               { command: "ll", description: "Long format with details" },
@@ -104,7 +113,7 @@ export function LinuxBasicsLesson() {
           <TipBox variant="tip">
             With <Highlight>zoxide</Highlight> installed, you can use{" "}
             <InlineCode>z projects</InlineCode> to jump to <InlineCode>/data/projects</InlineCode>{" "}
-            after visiting it once.
+            after visiting it once!
           </TipBox>
         </div>
       </Section>
@@ -257,11 +266,13 @@ interface TreeNode {
 interface ScenarioDef {
   id: string;
   label: string;
+  icon: React.ReactNode;
   description: string;
   tree: TreeNode;
   defaultExpanded: string[];
   defaultSelected: string;
   terminalLines: string[];
+  color: string;
 }
 
 // ---- Scenario data ----
@@ -1193,15 +1204,18 @@ function buildScenarios(): ScenarioDef[] {
     {
       id: "home",
       label: "Home Tour",
+      icon: <Home className="h-3.5 w-3.5" />,
       description: "Explore your home directory and its dotfiles",
       tree: HOME_TREE,
       defaultExpanded: ["/", "/home", "/home/ubuntu"],
       defaultSelected: "/home/ubuntu",
       terminalLines: ["$ cd ~", "$ ls -la", "# Your home directory contains dotfiles and configs"],
+      color: "text-amber-400",
     },
     {
       id: "etc",
       label: "/etc Config",
+      icon: <Settings className="h-3.5 w-3.5" />,
       description: "System configuration files in /etc",
       tree: ETC_TREE,
       defaultExpanded: ["/", "/etc"],
@@ -1211,10 +1225,12 @@ function buildScenarios(): ScenarioDef[] {
         "# System-wide configuration lives here",
         "# Most files owned by root",
       ],
+      color: "text-blue-400",
     },
     {
       id: "varlog",
       label: "/var/log",
+      icon: <ScrollText className="h-3.5 w-3.5" />,
       description: "System logs for debugging",
       tree: VAR_LOG_TREE,
       defaultExpanded: ["/", "/var", "/var/log"],
@@ -1224,10 +1240,12 @@ function buildScenarios(): ScenarioDef[] {
         "# Watch logs in real time",
         "# Press Ctrl+C to stop",
       ],
+      color: "text-emerald-400",
     },
     {
       id: "navigate",
       label: "cd & ls",
+      icon: <Move className="h-3.5 w-3.5" />,
       description: "Navigate directories with cd and ls",
       tree: NAVIGATION_TREE,
       defaultExpanded: ["/", "/data", "/data/projects"],
@@ -1238,10 +1256,12 @@ function buildScenarios(): ScenarioDef[] {
         "$ cd ..   # go up one level",
         "$ cd -    # go to previous dir",
       ],
+      color: "text-violet-400",
     },
     {
       id: "search",
       label: "find & rg",
+      icon: <Search className="h-3.5 w-3.5" />,
       description: "Find files and search contents with find/rg",
       tree: SEARCH_TREE,
       defaultExpanded: [
@@ -1258,10 +1278,12 @@ function buildScenarios(): ScenarioDef[] {
         "src/config.ts: // TODO: env vars",
         '$ fd ".tsx" /data/projects/webapp/',
       ],
+      color: "text-pink-400",
     },
     {
       id: "permissions",
       label: "Permissions",
+      icon: <Shield className="h-3.5 w-3.5" />,
       description: "Understand rwx permission bits",
       tree: PERMS_TREE,
       defaultExpanded: ["/", "/home", "/home/ubuntu"],
@@ -1272,6 +1294,7 @@ function buildScenarios(): ScenarioDef[] {
         "$ chmod 600 secrets.env",
         "$ chmod +x deploy.sh",
       ],
+      color: "text-orange-400",
     },
   ];
 }
@@ -1343,98 +1366,182 @@ function InteractiveFilesystemTree() {
   }, [selectedPath]);
 
   return (
-    <div className="overflow-hidden rounded-lg border border-border bg-card">
-      <div className="p-4 sm:p-5">
-        <h3 className="font-semibold text-foreground">Filesystem Explorer</h3>
-        <p className="mt-1 text-sm text-muted-foreground">Click directories to explore</p>
-
-        <div className="mt-4 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
-          {scenarios.map((sc) => (
-            <button
-              key={sc.id}
-              type="button"
-              aria-pressed={sc.id === activeScenarioId}
-              onClick={() => switchScenario(sc.id)}
-              className={cn(
-                "min-h-11 rounded-md border px-3 text-sm font-medium transition-colors",
-                sc.id === activeScenarioId
-                  ? "border-primary text-primary"
-                  : "border-border text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {sc.label}
-            </button>
-          ))}
+    <motion.div
+      initial={{ opacity: 0, y: 16 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ delay: 0.2, duration: 0.5 }}
+      className="rounded-2xl border border-white/10 bg-white/[0.03] backdrop-blur-xl overflow-hidden"
+    >
+      {/* Header */}
+      <div className="flex items-center justify-between border-b border-white/10 px-5 py-3">
+        <div className="flex items-center gap-2">
+          <FolderOpen className="h-4 w-4 text-primary" />
+          <span className="text-sm font-medium text-white/80">Filesystem Explorer</span>
+          <span className="text-xs text-muted-foreground ml-1">Click directories to explore</span>
         </div>
-        <p className="mt-4 text-sm text-foreground">{activeScenario.description}</p>
+        <div className="flex items-center gap-1.5">
+          <div className="h-2.5 w-2.5 rounded-full bg-red-500/60" />
+          <div className="h-2.5 w-2.5 rounded-full bg-yellow-500/60" />
+          <div className="h-2.5 w-2.5 rounded-full bg-green-500/60" />
+        </div>
       </div>
 
-      {/* Breadcrumb trail */}
-      <div className="flex flex-wrap items-center gap-1 border-t border-border px-4 py-3 text-xs text-muted-foreground sm:px-5">
-        <span className="mr-1">Path:</span>
-        {breadcrumbs.map((segment, i) => (
-          <span key={i} className="flex min-w-0 items-center gap-1">
-            {i > 0 && <ChevronRight className="h-3 w-3 shrink-0" />}
-            <span
-              className={cn("font-mono", i === breadcrumbs.length - 1 && "text-primary")}
+      {/* Scenario selector tabs */}
+      <div className="border-b border-white/[0.06] px-3 py-2 flex gap-1.5 overflow-x-auto scrollbar-hide">
+        {scenarios.map((sc) => {
+          const isActive = sc.id === activeScenarioId;
+          return (
+            <button
+              key={sc.id}
+              onClick={() => switchScenario(sc.id)}
+              className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium whitespace-nowrap transition duration-200 ${
+                isActive
+                  ? "bg-white/10 text-white border border-white/15 shadow-sm"
+                  : "text-muted-foreground hover:text-white/70 hover:bg-white/[0.04] border border-transparent"
+              }`}
             >
-              {segment}
-            </span>
-          </span>
-        ))}
+              <span className={isActive ? sc.color : ""}>{sc.icon}</span>
+              {sc.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Scenario description */}
+      <AnimatePresence mode="wait">
+        <motion.div
+          key={activeScenarioId}
+          initial={{ opacity: 0, height: 0 }}
+          animate={{ opacity: 1, height: "auto" }}
+          exit={{ opacity: 0, height: 0 }}
+          transition={{ duration: 0.2 }}
+          className="overflow-hidden"
+        >
+          <div className="px-5 py-2 border-b border-white/[0.04] bg-white/[0.01]">
+            <p className="text-xs text-muted-foreground">{activeScenario.description}</p>
+          </div>
+        </motion.div>
+      </AnimatePresence>
+
+      {/* Breadcrumb trail */}
+      <div className="border-b border-white/5 px-5 py-2.5 flex items-center gap-1 overflow-x-auto scrollbar-hide">
+        <span className="text-xs text-muted-foreground mr-1 shrink-0">Path:</span>
+        <AnimatePresence mode="popLayout">
+          {breadcrumbs.map((segment, i) => (
+            <motion.span
+              key={`${activeScenarioId}-${segment}-${i}`}
+              initial={{ opacity: 0, x: -8 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: 8 }}
+              transition={{ delay: i * 0.04, duration: 0.15 }}
+              className="flex items-center gap-1 shrink-0"
+            >
+              {i > 0 && <ChevronRight className="h-3 w-3 text-muted-foreground" />}
+              <span
+                className={`text-xs font-mono px-1.5 py-0.5 rounded ${
+                  i === breadcrumbs.length - 1
+                    ? "text-primary bg-primary/10 border border-primary/20"
+                    : "text-muted-foreground hover:text-white/70 cursor-default"
+                }`}
+              >
+                {segment}
+              </span>
+            </motion.span>
+          ))}
+        </AnimatePresence>
       </div>
 
       {/* Main content area: tree + detail panel */}
-      <div className="flex flex-col border-t border-border max-md:divide-y max-md:divide-border md:flex-row md:divide-x md:divide-border">
-        <div className="max-h-[30rem] min-w-0 flex-1 overflow-y-auto p-2 font-mono text-sm sm:p-3">
-          <TreeNodeRow
-            key={activeScenarioId}
-            node={activeScenario.tree}
-            path="/"
-            expanded={expanded}
-            selectedPath={selectedPath}
-            onSelect={handleSelect}
-          />
+      <div className="flex flex-col md:flex-row">
+        {/* Tree view */}
+        <div className="flex-1 p-4 font-mono text-sm max-h-96 overflow-y-auto border-r border-white/[0.06]">
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={activeScenarioId}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.15 }}
+            >
+              <TreeNodeRow
+                node={activeScenario.tree}
+                path="/"
+                depth={0}
+                expanded={expanded}
+                selectedPath={selectedPath}
+                onSelect={handleSelect}
+              />
+            </motion.div>
+          </AnimatePresence>
         </div>
 
-        {showDetail && selectedNode && (
-          <FileDetailPanel
-            node={selectedNode}
-            path={selectedPath}
-            isPermissionsScenario={activeScenarioId === "permissions"}
-          />
-        )}
+        {/* Detail panel */}
+        <AnimatePresence>
+          {showDetail && selectedNode && (
+            <motion.div
+              initial={{ width: 0, opacity: 0 }}
+              animate={{ width: "auto", opacity: 1 }}
+              exit={{ width: 0, opacity: 0 }}
+              transition={{ duration: 0.25 }}
+              className="w-full md:w-72 shrink-0 overflow-hidden"
+            >
+              <FileDetailPanel
+                node={selectedNode}
+                path={selectedPath}
+                isPermissionsScenario={activeScenarioId === "permissions"}
+              />
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
 
-      <div className="flex justify-between border-t border-border px-4 text-sm font-medium sm:px-5">
+      {/* Toggle detail panel */}
+      <div className="border-t border-white/[0.06] px-5 py-1.5 flex justify-end">
         <button
-          type="button"
           onClick={() => setShowDetail((p) => !p)}
-          className="min-h-11 text-muted-foreground transition-colors hover:text-foreground focus-visible:-outline-offset-2"
+          className="text-xs text-muted-foreground hover:text-foreground transition-colors"
         >
           {showDetail ? "Hide details" : "Show details"}
         </button>
-        <button
-          type="button"
-          onClick={() => setTerminalHistory([...activeScenario.terminalLines])}
-          className="min-h-11 text-muted-foreground transition-colors hover:text-foreground focus-visible:-outline-offset-2"
-        >
-          Reset terminal
-        </button>
       </div>
 
-      {/* Terminal simulation: the last six lines */}
-      <div className="min-h-36 border-t border-border bg-background px-4 py-3 font-mono text-xs leading-5 text-muted-foreground sm:px-5">
-        {terminalHistory.slice(-6).map((line, i) => (
-          <p
-            key={i}
-            className={cn("break-words", line.startsWith("$") && "text-foreground")}
+      {/* Terminal simulation */}
+      <div className="border-t border-white/10 bg-black/30 px-5 py-3">
+        <div className="flex items-center gap-2 mb-2">
+          <Terminal className="h-3.5 w-3.5 text-emerald-500/60" />
+          <span className="text-xs text-muted-foreground font-mono">terminal</span>
+          <div className="flex-1" />
+          <button
+            onClick={() => setTerminalHistory([...activeScenario.terminalLines])}
+            className="text-xs text-muted-foreground hover:text-foreground transition-colors flex items-center gap-1"
           >
-            {line}
-          </p>
-        ))}
+            <Play className="h-2.5 w-2.5" />
+            reset
+          </button>
+        </div>
+        <div className="space-y-0.5 max-h-28 overflow-y-auto">
+          <AnimatePresence initial={false}>
+            {terminalHistory.slice(-6).map((line, i) => (
+              <motion.div
+                key={`${line}-${terminalHistory.length - 6 + i}`}
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.12, delay: i * 0.03 }}
+                className={`font-mono text-xs ${
+                  line.startsWith("$")
+                    ? "text-emerald-400/80"
+                    : line.startsWith("#")
+                      ? "text-muted-foreground italic"
+                      : "text-muted-foreground"
+                }`}
+              >
+                {line}
+              </motion.div>
+            ))}
+          </AnimatePresence>
+        </div>
       </div>
-    </div>
+    </motion.div>
   );
 }
 
@@ -1452,18 +1559,54 @@ function FileDetailPanel({
   isPermissionsScenario: boolean;
 }) {
   return (
-    <div className="shrink-0 p-4 text-sm sm:p-5 md:w-80">
-      <p className="break-words font-semibold text-foreground">{node.name}</p>
-      <p className="break-all font-mono text-xs text-muted-foreground">{path}</p>
+    <div className="p-4 space-y-4 h-full bg-white/[0.01]">
+      {/* File/folder name and icon */}
+      <div className="flex items-center gap-2.5">
+        <div
+          className={`flex h-9 w-9 items-center justify-center rounded-xl ${
+            node.type === "folder"
+              ? "bg-amber-500/15 text-amber-400"
+              : "bg-blue-500/15 text-blue-400"
+          }`}
+        >
+          {getFileIcon(node, true)}
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-semibold text-white truncate">{node.name}</p>
+          <p className="text-xs text-muted-foreground truncate">{path}</p>
+        </div>
+      </div>
 
-      {node.description && <p className="mt-3 text-foreground">{node.description}</p>}
+      {/* Description */}
+      {node.description && (
+        <motion.p
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          className="text-xs text-muted-foreground leading-relaxed border-l-2 border-primary/30 pl-3"
+        >
+          {node.description}
+        </motion.p>
+      )}
 
-      <dl className="mt-4 divide-y divide-border border-y border-border">
-        {node.permissions && <DetailRow label="Perms" value={node.permissions} />}
-        {node.owner && <DetailRow label="Owner" value={`${node.owner}:${node.group ?? ""}`} />}
-        {node.size && <DetailRow label="Size" value={node.size} />}
-        {node.modified && <DetailRow label="Modified" value={node.modified} />}
-      </dl>
+      {/* Metadata rows */}
+      <div className="space-y-2">
+        {node.permissions && (
+          <DetailRow icon={<Shield className="h-3 w-3" />} label="Perms" value={node.permissions} />
+        )}
+        {node.owner && (
+          <DetailRow
+            icon={<User className="h-3 w-3" />}
+            label="Owner"
+            value={`${node.owner}:${node.group ?? ""}`}
+          />
+        )}
+        {node.size && (
+          <DetailRow icon={<HardDrive className="h-3 w-3" />} label="Size" value={node.size} />
+        )}
+        {node.modified && (
+          <DetailRow icon={<Clock className="h-3 w-3" />} label="Modified" value={node.modified} />
+        )}
+      </div>
 
       {/* Permissions breakdown (detailed in permissions scenario) */}
       {node.permissions && isPermissionsScenario && (
@@ -1473,11 +1616,20 @@ function FileDetailPanel({
   );
 }
 
-function DetailRow({ label, value }: { label: string; value: string }) {
+function DetailRow({
+  icon,
+  label,
+  value,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  value: string;
+}) {
   return (
-    <div className="flex justify-between gap-3 py-1.5">
-      <dt className="text-muted-foreground">{label}</dt>
-      <dd className="font-mono text-xs leading-5 text-foreground">{value}</dd>
+    <div className="flex items-center gap-2 text-xs">
+      <span className="text-muted-foreground">{icon}</span>
+      <span className="text-muted-foreground w-14 shrink-0">{label}</span>
+      <span className="text-white/70 font-mono truncate">{value}</span>
     </div>
   );
 }
@@ -1496,39 +1648,108 @@ function PermissionsBreakdown({ permissions }: { permissions: string }) {
   const group = chars.slice(4, 7);
   const other = chars.slice(7, 10);
 
+  const labels = ["r", "w", "x"];
+  const descriptions: Record<string, string> = {
+    r: "read",
+    w: "write",
+    x: "execute",
+  };
+
   return (
-    <div className="mt-5">
-      <p className="font-semibold text-foreground">Permission Breakdown</p>
-      <p className="mt-1 text-xs text-muted-foreground">
-        Type: <span className="font-mono text-foreground">{typeChar}</span>
+    <motion.div
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.25, delay: 0.1 }}
+      className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-3 space-y-3"
+    >
+      <div className="flex items-center gap-2 mb-1">
+        <Lock className="h-3 w-3 text-orange-400/70" />
+        <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+          Permission Breakdown
+        </span>
+      </div>
+
+      {/* Type indicator */}
+      <div className="text-xs text-muted-foreground">
+        Type: <span className="text-white/60 font-mono">{typeChar}</span>
         {" = "}
-        {typeChar === "d" ? "directory" : typeChar === "l" ? "symlink" : "file"}
-      </p>
+        <span className="text-muted-foreground">
+          {typeChar === "d" ? "directory" : typeChar === "l" ? "symlink" : "file"}
+        </span>
+      </div>
 
       {/* Three columns: owner, group, other */}
-      <div className="mt-3 grid grid-cols-3 gap-3">
-        <PermColumn label="Owner" bits={owner} />
-        <PermColumn label="Group" bits={group} />
-        <PermColumn label="Other" bits={other} />
+      <div className="grid grid-cols-3 gap-2">
+        <PermColumn
+          label="Owner"
+          bits={owner}
+          labels={labels}
+          descriptions={descriptions}
+          color="text-emerald-400"
+          icon={<User className="h-3 w-3" />}
+        />
+        <PermColumn
+          label="Group"
+          bits={group}
+          labels={labels}
+          descriptions={descriptions}
+          color="text-blue-400"
+          icon={<Users className="h-3 w-3" />}
+        />
+        <PermColumn
+          label="Other"
+          bits={other}
+          labels={labels}
+          descriptions={descriptions}
+          color="text-orange-400"
+          icon={<Globe className="h-3 w-3" />}
+        />
       </div>
-    </div>
+    </motion.div>
   );
 }
 
-function PermColumn({ label, bits }: { label: string; bits: string[] }) {
+function PermColumn({
+  label,
+  bits,
+  labels,
+  descriptions,
+  color,
+  icon,
+}: {
+  label: string;
+  bits: string[];
+  labels: string[];
+  descriptions: Record<string, string>;
+  color: string;
+  icon: React.ReactNode;
+}) {
   return (
-    <div className="text-xs">
-      <p className="border-b border-border pb-1.5 font-semibold text-foreground">{label}</p>
-      {["read", "write", "execute"].map((name, i) => (
-        <p key={name} className="mt-1.5 flex gap-1.5 text-muted-foreground">
-          <span
-            className={cn("font-mono font-bold", bits[i] !== "-" && "text-primary")}
+    <div className="space-y-1.5">
+      <div className={`flex items-center gap-1 text-xs font-semibold ${color}`}>
+        {icon}
+        {label}
+      </div>
+      {bits.map((bit, i) => {
+        const isSet = bit !== "-";
+        return (
+          <div
+            key={`${labels[i]}-${i}`}
+            className={`flex items-center gap-1 text-xs rounded px-1 py-0.5 ${
+              isSet ? "bg-white/[0.04]" : ""
+            }`}
           >
-            {bits[i]}
-          </span>
-          <span className={cn(bits[i] !== "-" && "text-foreground")}>{name}</span>
-        </p>
-      ))}
+            <span
+              className={`font-mono font-bold w-3 text-center ${isSet ? color : "text-muted-foreground"}`}
+            >
+              {bit}
+            </span>
+            <span className={`${isSet ? "text-muted-foreground" : "text-muted-foreground"}`}>
+              {descriptions[labels[i]]}
+            </span>
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -1540,12 +1761,14 @@ function PermColumn({ label, bits }: { label: string; bits: string[] }) {
 function TreeNodeRow({
   node,
   path,
+  depth,
   expanded,
   selectedPath,
   onSelect,
 }: {
   node: TreeNode;
   path: string;
+  depth: number;
   expanded: Set<string>;
   selectedPath: string;
   onSelect: (path: string, node: TreeNode) => void;
@@ -1554,81 +1777,170 @@ function TreeNodeRow({
   const isSelected = selectedPath === path;
   const isFolder = node.type === "folder";
   const hasChildren = isFolder && node.children && node.children.length > 0;
-  const Icon = isFolder ? (node.isHome ? Home : Folder) : FILE_ICONS[node.kind ?? "file"];
 
   return (
     <div>
-      <button
-        type="button"
-        aria-expanded={isFolder ? isExpanded : undefined}
-        aria-current={isSelected || undefined}
+      <motion.button
         onClick={() => onSelect(path, node)}
-        className={cn(
-          "flex min-h-11 w-full items-center gap-2 rounded-md px-2 text-left transition-colors focus-visible:-outline-offset-2 sm:min-h-8",
-          isSelected ? "bg-muted text-primary" : "text-foreground hover:bg-muted",
-        )}
+        whileHover={{ x: 2 }}
+        transition={{ duration: 0.1 }}
+        className={`flex w-full items-center gap-2 rounded-lg px-2 py-1 text-left transition-colors ${
+          isSelected
+            ? "bg-primary/10 text-primary"
+            : "text-white/70 hover:bg-white/5 hover:text-white"
+        }`}
+        style={{ paddingLeft: `${depth * 18 + 8}px` }}
       >
         {/* Expand/collapse chevron for folders */}
         {isFolder ? (
-          <ChevronRight
-            className={cn(
-              "h-3 w-3 shrink-0 text-muted-foreground transition-transform",
-              isExpanded && "rotate-90",
-            )}
-          />
+          <motion.span
+            animate={{ rotate: isExpanded ? 90 : 0 }}
+            transition={{ duration: 0.15 }}
+            className="flex shrink-0 items-center"
+          >
+            <ChevronRight className="h-3 w-3 text-muted-foreground" />
+          </motion.span>
         ) : (
           <span className="w-3 shrink-0" />
         )}
-        <Icon className={cn("h-4 w-4 shrink-0", !isSelected && "text-muted-foreground")} />
-        <span className={cn("truncate", isFolder && "font-medium")}>
+
+        {/* Icon */}
+        {getFileIcon(node, false, isSelected)}
+
+        {/* Name */}
+        <span
+          className={`truncate ${
+            isFolder ? "font-medium" : "font-normal"
+          } ${node.isHome ? "text-amber-300" : ""}`}
+        >
           {node.name}
-          {isFolder && node.name !== "/" && "/"}
+          {isFolder && "/"}
         </span>
+
+        {/* Home badge */}
         {node.isHome && (
-          <span className="shrink-0 text-xs text-muted-foreground">~ home</span>
+          <span className="ml-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-xs font-medium text-amber-400/80 border border-amber-500/20">
+            ~ home
+          </span>
         )}
+
+        {/* File size hint (compact) */}
         {!isFolder && node.size && (
-          <span className="ml-auto shrink-0 text-xs text-muted-foreground">{node.size}</span>
+          <span className="ml-auto text-xs text-muted-foreground font-mono shrink-0">{node.size}</span>
         )}
+
+        {/* Permission hint on folder */}
         {isFolder && node.permissions && (
-          <span className="ml-auto hidden shrink-0 text-xs text-muted-foreground sm:inline">
+          <span className="ml-auto text-xs text-muted-foreground font-mono shrink-0 hidden sm:inline">
             {node.permissions}
           </span>
         )}
-      </button>
+      </motion.button>
 
-      {isExpanded && hasChildren && (
-        <div className="ml-[13px] border-l border-border pl-1.5">
-          {node.children!.map((child) => {
-            const childPath = path === "/" ? `/${child.name}` : `${path}/${child.name}`;
-            return (
-              <TreeNodeRow
-                key={childPath}
-                node={child}
-                path={childPath}
-                expanded={expanded}
-                selectedPath={selectedPath}
-                onSelect={onSelect}
-              />
-            );
-          })}
-        </div>
-      )}
+      {/* Children with animated expand/collapse */}
+      <AnimatePresence initial={false}>
+        {isExpanded && hasChildren && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.2, ease: "easeInOut" }}
+            className="overflow-hidden"
+          >
+            {/* Tree line */}
+            <div className="relative" style={{ marginLeft: `${depth * 18 + 19}px` }}>
+              <div className="absolute left-0 top-0 bottom-0 w-px bg-white/[0.06]" />
+              <div className="pl-0">
+                {node.children!.map((child) => {
+                  const childPath = path === "/" ? `/${child.name}` : `${path}/${child.name}`;
+                  return (
+                    <TreeNodeRow
+                      key={childPath}
+                      node={child}
+                      path={childPath}
+                      depth={depth + 1}
+                      expanded={expanded}
+                      selectedPath={selectedPath}
+                      onSelect={onSelect}
+                    />
+                  );
+                })}
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
 
-const FILE_ICONS: Record<FileKind, typeof FileText> = {
-  folder: Folder,
-  file: FileText,
-  config: Settings,
-  script: FileCode,
-  key: Key,
-  log: ScrollText,
-  json: FileJson,
-  lock: FileLock,
-  binary: Database,
-};
+// =============================================================================
+// FILE ICON HELPER
+// =============================================================================
+
+function getFileIcon(node: TreeNode, large: boolean, isSelected?: boolean) {
+  const size = large ? "h-4.5 w-4.5" : "h-3.5 w-3.5";
+  const selectedColor = "text-primary";
+
+  if (node.type === "folder") {
+    if (node.isHome) {
+      return (
+        <Home className={`${size} shrink-0 ${isSelected ? selectedColor : "text-amber-400/80"}`} />
+      );
+    }
+    return (
+      <Folder className={`${size} shrink-0 ${isSelected ? selectedColor : "text-amber-400/80"}`} />
+    );
+  }
+
+  const kind = node.kind ?? "file";
+  switch (kind) {
+    case "config":
+      return (
+        <Settings
+          className={`${size} shrink-0 ${isSelected ? selectedColor : "text-blue-400/70"}`}
+        />
+      );
+    case "script":
+      return (
+        <FileCode
+          className={`${size} shrink-0 ${isSelected ? selectedColor : "text-green-400/70"}`}
+        />
+      );
+    case "key":
+      return (
+        <Key className={`${size} shrink-0 ${isSelected ? selectedColor : "text-yellow-400/70"}`} />
+      );
+    case "log":
+      return (
+        <ScrollText
+          className={`${size} shrink-0 ${isSelected ? selectedColor : "text-emerald-400/70"}`}
+        />
+      );
+    case "json":
+      return (
+        <FileJson
+          className={`${size} shrink-0 ${isSelected ? selectedColor : "text-orange-400/70"}`}
+        />
+      );
+    case "lock":
+      return (
+        <FileLock
+          className={`${size} shrink-0 ${isSelected ? selectedColor : "text-red-400/70"}`}
+        />
+      );
+    case "binary":
+      return (
+        <Database
+          className={`${size} shrink-0 ${isSelected ? selectedColor : "text-purple-400/70"}`}
+        />
+      );
+    default:
+      return (
+        <FileText className={`${size} shrink-0 ${isSelected ? selectedColor : "text-muted-foreground"}`} />
+      );
+  }
+}
 
 // =============================================================================
 // FIND NODE UTILITY
@@ -1650,12 +1962,23 @@ function findNode(root: TreeNode, targetPath: string): TreeNode | null {
 // =============================================================================
 function VerificationCard() {
   return (
-    <div className="flex items-start gap-3">
-      <CheckCircle2 aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-green" />
-      <div className="min-w-0">
-        <h3 className="font-semibold text-foreground">All Commands Work?</h3>
-        <p className="mt-0.5 text-muted-foreground">You&apos;re ready for the next lesson.</p>
+    <motion.div
+      initial={{ opacity: 0, y: 20 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ delay: 0.6 }}
+      className="rounded-xl border border-emerald-400/20 bg-emerald-400/[0.06] px-5 py-5 sm:px-6"
+    >
+      <div className="flex items-start gap-3">
+        <CheckCircle2 aria-hidden="true" className="mt-0.5 h-6 w-6 shrink-0 text-emerald-300" />
+        <div className="min-w-0">
+          <h3 className="text-lg font-semibold text-white">
+            All Commands Work?
+          </h3>
+          <p className="mt-1 leading-relaxed text-emerald-200">
+            You&apos;re ready for the next lesson!
+          </p>
+        </div>
       </div>
-    </div>
+    </motion.div>
   );
 }

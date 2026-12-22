@@ -190,7 +190,7 @@ export function BottomSheet({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={prefersReducedMotion ? { duration: 0.1 } : { duration: 0.2 }}
-            className="fixed inset-0 z-40 bg-black/60"
+            className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm"
             onClick={closeOnBackdrop ? onClose : undefined}
             aria-hidden="true"
           />
@@ -218,7 +218,8 @@ export function BottomSheet({
             transition={prefersReducedMotion ? { duration: 0.1 } : smoothSpring}
             className={cn(
               "fixed inset-x-0 bottom-0 z-50 flex flex-col",
-              "rounded-t-2xl border-t border-border bg-card",
+              "rounded-t-3xl border-t border-border/50",
+              "bg-card/98 shadow-2xl backdrop-blur-xl",
               // Legacy + dynamic viewport pair: 80vh everywhere, upgraded to
               // 80dvh where the unit is supported. An explicit `maxHeight`
               // prop (inline style) overrides both.

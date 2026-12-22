@@ -6,20 +6,31 @@ import {
   CheckSquare,
   ChevronDown,
   Clipboard,
+  Cpu,
+  Database,
+  Eye,
+  EyeOff,
+  File,
   FileCode,
   Filter,
+  FlaskConical,
+  Folder,
   FolderOpen,
   Gauge,
+  Globe,
+  Hash,
+  Layers,
   ListFilter,
+  Package,
   Play,
+  Server,
   Square,
   Terminal,
   Zap,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { cn } from "@/lib/utils";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AnimatePresence, motion } from "@/components/motion";
 import {
-  BulletList,
   CodeBlock,
   CommandList,
   Divider,
@@ -98,9 +109,9 @@ export function S2pLesson() {
         />
 
         <TipBox variant="info">
-          S2P is a terminal UI built with React and Ink. Use arrow keys to move (j/k also work),
-          Space to toggle files, Ctrl+G to generate the prompt, and y to copy it. There are no
-          CLI filter flags: <code>s2p</code> takes only a directory.
+          S2P is built with React and Ink, giving you a beautiful terminal UI. Use arrow keys to
+          move (j/k also work), Space to toggle files, Ctrl+G to generate the prompt, and y to copy
+          it. There are no CLI filter flags: <code>s2p</code> takes only a directory.
         </TipBox>
       </Section>
 
@@ -142,11 +153,6 @@ Esc (twice)   Quit`}
           S2P scan, measure, and combine them into a single LLM-ready prompt.
         </Paragraph>
         <InteractiveSourceCombiner />
-        <TipBox variant="tip">
-          In the real S2P TUI, press <strong>Space</strong> to toggle files, <strong>/</strong>{" "}
-          to filter by path, <strong>Ctrl+G</strong> to generate the prompt, and{" "}
-          <strong>y</strong> to copy it to your clipboard. There are no CLI filter flags.
-        </TipBox>
       </Section>
 
       <Divider />
@@ -185,23 +191,21 @@ s2p
         icon={<FileCode className="h-5 w-5" />}
         delay={0.5}
       >
-        <Paragraph>S2P works alongside other flywheel tools:</Paragraph>
-        <BulletList
-          items={[
-            <span key="cass">
-              <strong>CASS:</strong> The prompts you create with S2P can be searched later in your
-              agent session history.
-            </span>,
-            <span key="cm">
-              <strong>CM (CASS Memory):</strong> Use S2P outputs as reference material when
-              extracting rules for your memory playbook.
-            </span>,
-            <span key="ntm">
-              <strong>NTM:</strong> Launch S2P in a dedicated tmux pane while your agent works in
-              another.
-            </span>,
-          ]}
-        />
+        <Paragraph>S2P works great alongside other flywheel tools:</Paragraph>
+        <ul className="list-disc pl-6 space-y-2 text-muted-foreground">
+          <li>
+            <strong>CASS:</strong> The prompts you create with S2P can be searched later in your
+            agent session history.
+          </li>
+          <li>
+            <strong>CM (CASS Memory):</strong> Use S2P outputs as reference material when extracting
+            rules for your memory playbook.
+          </li>
+          <li>
+            <strong>NTM:</strong> Launch S2P in a dedicated tmux pane while your agent works in
+            another.
+          </li>
+        </ul>
       </Section>
     </div>
   );
@@ -228,6 +232,8 @@ interface ProjectFile {
 interface ProjectType {
   id: string;
   label: string;
+  icon: typeof Globe;
+  color: string;
   contextLimit: number;
   globFilter: string;
   description: string;
@@ -238,6 +244,8 @@ const PROJECT_TYPES: ProjectType[] = [
   {
     id: "react",
     label: "React App",
+    icon: Globe,
+    color: "text-cyan-400",
     contextLimit: 32000,
     globFilter: "**/*.{tsx,ts}",
     description: "Next.js frontend with components and hooks",
@@ -329,6 +337,8 @@ const PROJECT_TYPES: ProjectType[] = [
   {
     id: "go-service",
     label: "Go Service",
+    icon: Server,
+    color: "text-sky-400",
     contextLimit: 32000,
     globFilter: "**/*.go",
     description: "HTTP API service with middleware and handlers",
@@ -420,6 +430,8 @@ const PROJECT_TYPES: ProjectType[] = [
   {
     id: "rust-cli",
     label: "Rust CLI",
+    icon: Cpu,
+    color: "text-orange-400",
     contextLimit: 32000,
     globFilter: "**/*.rs",
     description: "CLI tool with clap argument parsing",
@@ -493,6 +505,8 @@ const PROJECT_TYPES: ProjectType[] = [
   {
     id: "python-ml",
     label: "Python ML",
+    icon: FlaskConical,
+    color: "text-yellow-400",
     contextLimit: 128000,
     globFilter: "**/*.py",
     description: "ML training pipeline with data loaders",
@@ -566,6 +580,8 @@ const PROJECT_TYPES: ProjectType[] = [
   {
     id: "monorepo",
     label: "Monorepo",
+    icon: Layers,
+    color: "text-violet-400",
     contextLimit: 200000,
     globFilter: "**/*.{ts,tsx}",
     description: "Turborepo monorepo with shared packages",
@@ -675,6 +691,8 @@ const PROJECT_TYPES: ProjectType[] = [
   {
     id: "api-server",
     label: "API Server",
+    icon: Database,
+    color: "text-emerald-400",
     contextLimit: 32000,
     globFilter: "**/*.ts",
     description: "Express + Prisma REST API with auth",
@@ -749,6 +767,28 @@ const PROJECT_TYPES: ProjectType[] = [
 ];
 
 // =============================================================================
+// HELPER: Get language badge color
+// =============================================================================
+function getLangColor(lang: string): string {
+  const map: Record<string, string> = {
+    tsx: "text-cyan-400 bg-cyan-500/10",
+    ts: "text-blue-400 bg-blue-500/10",
+    typescript: "text-blue-400 bg-blue-500/10",
+    go: "text-sky-400 bg-sky-500/10",
+    rust: "text-orange-400 bg-orange-500/10",
+    python: "text-yellow-400 bg-yellow-500/10",
+    sql: "text-pink-400 bg-pink-500/10",
+    prisma: "text-pink-400 bg-pink-500/10",
+    json: "text-amber-400 bg-amber-500/10",
+    yaml: "text-amber-400 bg-amber-500/10",
+    toml: "text-amber-400 bg-amber-500/10",
+    makefile: "text-gray-400 bg-gray-500/10",
+    txt: "text-gray-400 bg-gray-500/10",
+  };
+  return map[lang] ?? "text-muted-foreground bg-white/5";
+}
+
+// =============================================================================
 // HELPER: Check if a file matches a glob pattern (simplified frontend check)
 // =============================================================================
 function matchesGlob(filePath: string, glob: string): boolean {
@@ -770,16 +810,30 @@ function InteractiveSourceCombiner() {
   const [selected, setSelected] = useState<Record<string, boolean>>({});
   const [expandedDirs, setExpandedDirs] = useState<Record<string, boolean>>({});
   const [filterActive, setFilterActive] = useState(false);
+  const [flyingFiles, setFlyingFiles] = useState<string[]>([]);
+  const [scanningFile, setScanningFile] = useState<string | null>(null);
   const [showTerminal, setShowTerminal] = useState(false);
+  const flyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const scanTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const project = PROJECT_TYPES[activeProjectIdx];
   const sourceFiles = project.files.filter((f) => !f.isDir);
+
+  // Cleanup timers on unmount
+  useEffect(() => {
+    return () => {
+      if (flyTimerRef.current) clearTimeout(flyTimerRef.current);
+      if (scanTimerRef.current) clearTimeout(scanTimerRef.current);
+    };
+  }, []);
 
   // Reset selections when switching projects, then auto-expand dirs
   useEffect(() => {
     const timer = setTimeout(() => {
       setSelected({});
       setFilterActive(false);
+      setFlyingFiles([]);
+      setScanningFile(null);
       setShowTerminal(false);
       // Auto-expand all dirs for the new project
       const dirs: Record<string, boolean> = {};
@@ -805,7 +859,31 @@ function InteractiveSourceCombiner() {
   }, [sourceFiles, filterActive, project.globFilter]);
 
   const toggleFile = useCallback((path: string) => {
-    setSelected((prev) => ({ ...prev, [path]: !prev[path] }));
+    setSelected((prev) => {
+      const next = { ...prev };
+      const wasSelected = !!next[path];
+      next[path] = !wasSelected;
+
+      if (!wasSelected) {
+        // Animate scanning
+        setScanningFile(path);
+        if (scanTimerRef.current) clearTimeout(scanTimerRef.current);
+        scanTimerRef.current = setTimeout(() => {
+          setScanningFile(null);
+          scanTimerRef.current = null;
+        }, 400);
+
+        // Animate flying
+        setFlyingFiles((prev2) => [...prev2, path]);
+        if (flyTimerRef.current) clearTimeout(flyTimerRef.current);
+        flyTimerRef.current = setTimeout(() => {
+          setFlyingFiles([]);
+          flyTimerRef.current = null;
+        }, 700);
+      }
+
+      return next;
+    });
   }, []);
 
   const toggleDir = useCallback((path: string) => {
@@ -839,8 +917,17 @@ function InteractiveSourceCombiner() {
     [totalTokens, project.contextLimit],
   );
 
-  const usageTone =
-    usagePercent > 80 ? "text-destructive" : usagePercent > 50 ? "text-amber" : "text-green";
+  const barColor = useMemo(() => {
+    if (usagePercent > 80) return "from-red-500 to-rose-500";
+    if (usagePercent > 50) return "from-yellow-500 to-amber-500";
+    return "from-emerald-500 to-green-500";
+  }, [usagePercent]);
+
+  const barTextColor = useMemo(() => {
+    if (usagePercent > 80) return "text-red-400";
+    if (usagePercent > 50) return "text-yellow-400";
+    return "text-emerald-400";
+  }, [usagePercent]);
 
   const combinedPreview = useMemo(() => {
     if (selectedFiles.length === 0) return "";
@@ -857,262 +944,551 @@ function InteractiveSourceCombiner() {
     return "32K";
   }, [project.contextLimit]);
 
+  // Per-file bar max (for comparison bars)
+  const maxFileTokens = useMemo(() => {
+    return Math.max(...sourceFiles.map((f) => f.tokens), 1);
+  }, [sourceFiles]);
+
   return (
-    <div className="overflow-hidden rounded-lg border border-border bg-card">
-      {/* ─── Project type ─── */}
-      <p className="border-b border-border px-4 py-3 font-mono text-sm font-bold text-foreground">
-        Select Project Type
-      </p>
-      <div className="grid grid-cols-2 gap-px border-b border-border bg-border sm:grid-cols-6">
-        {PROJECT_TYPES.map((pt, idx) => (
-          <button
-            key={pt.id}
-            type="button"
-            aria-pressed={idx === activeProjectIdx}
-            onClick={() => setActiveProjectIdx(idx)}
-            className={cn(
-              "min-h-11 px-4 py-2 text-left text-sm font-semibold leading-snug transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:px-3",
-              idx === activeProjectIdx
-                ? "bg-muted text-primary"
-                : "bg-card text-foreground hover:bg-muted",
-            )}
-          >
-            {pt.label}
-          </button>
-        ))}
-      </div>
+    <div className="relative rounded-2xl border border-white/[0.08] bg-white/[0.02] backdrop-blur-xl overflow-hidden">
+      {/* Decorative glows */}
+      <div className="absolute top-0 left-1/4 w-48 h-48 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
+      <div className="absolute bottom-0 right-1/4 w-32 h-32 bg-primary/10 rounded-full blur-3xl pointer-events-none" />
 
-      {/* ─── Token budget ─── */}
-      <div className="px-4 py-3">
-        <p className="text-sm text-muted-foreground">
-          {project.description}. Context: {contextLabel}.
-        </p>
-        <div className="mt-3 flex items-baseline justify-between gap-3 text-sm">
-          <span className="font-semibold text-foreground">Token Budget</span>
-          <span className="font-mono text-muted-foreground">
-            <span className={cn("font-bold", usageTone)}>{totalTokens.toLocaleString()}</span> /{" "}
-            {project.contextLimit.toLocaleString()}
-          </span>
-        </div>
-        {/* One segment per selected file */}
-        <div
-          aria-hidden="true"
-          className={cn("mt-1.5 flex h-2 gap-px overflow-hidden rounded-full bg-border", usageTone)}
-        >
-          {selectedFiles.map((f) => (
-            <span
-              key={f.path}
-              className="h-full bg-current"
-              style={{ width: `${(f.tokens / project.contextLimit) * 100}%` }}
-            />
-          ))}
-        </div>
-        <p className="mt-1.5 flex justify-between gap-3 font-mono text-xs text-muted-foreground">
-          <span>
-            {selectedFiles.length} file{selectedFiles.length !== 1 ? "s" : ""} selected
-          </span>
-          <span>
-            {usagePercent.toFixed(1)}% of {contextLabel} context
-          </span>
-        </p>
-      </div>
+      <div className="relative p-4 sm:p-6 space-y-5">
+        {/* ─── Project Type Stepper ─── */}
+        <div className="space-y-3">
+          <div className="flex items-center gap-2 mb-2">
+            <Package className="h-4 w-4 text-muted-foreground" />
+            <span className="text-sm font-medium text-white/60">Select Project Type</span>
+          </div>
 
-      {/* ─── Filter and actions ─── */}
-      <div className="flex flex-wrap items-center gap-2 border-t border-border px-4 py-3">
-        <button
-          type="button"
-          aria-pressed={filterActive}
-          onClick={() => setFilterActive((p) => !p)}
-          className={cn(actionButton, "font-mono", filterActive && "border-primary text-primary")}
-        >
-          <Filter className="size-3.5" aria-hidden="true" />
-          {project.globFilter}
-        </button>
-        {filterActive && filteredOutCount > 0 && (
-          <span className="text-sm text-muted-foreground">
-            {filteredOutCount} file{filteredOutCount !== 1 ? "s" : ""} filtered out
-          </span>
-        )}
-        <span className="flex gap-2 sm:ml-auto">
-          <button type="button" onClick={selectAll} className={actionButton}>
-            Select All
-          </button>
-          <button type="button" onClick={deselectAll} className={actionButton}>
-            Clear
-          </button>
-          <button
-            type="button"
-            aria-expanded={showTerminal}
-            onClick={() => setShowTerminal((p) => !p)}
-            className={cn(actionButton, "font-mono", showTerminal && "border-primary text-primary")}
-          >
-            <Terminal className="size-3.5" aria-hidden="true" />
-            s2p
-          </button>
-        </span>
-      </div>
-
-      {/* ─── Mini Terminal ─── */}
-      {showTerminal && (
-        <div className="border-t border-border bg-background px-4 py-3 font-mono text-[0.8125rem] leading-relaxed text-muted-foreground [overflow-wrap:anywhere]">
-          <p>
-            ~/{project.id}-project <span className="text-green">$</span>{" "}
-            <span className="text-foreground">s2p .</span>
-          </p>
-          <p>Scanning {sourceFiles.length} files...</p>
-          {selectedFiles.length > 0 ? (
-            <>
-              <p>Selected: {selectedFiles.map((f) => f.name).join(", ")}</p>
-              <p className="text-foreground">
-                Total: {totalTokens.toLocaleString()} tokens ({usagePercent.toFixed(1)}% of{" "}
-                {contextLabel})
-              </p>
-              <p>[Ctrl+G] generate → [y] copy</p>
-              <p className="text-green">Copied {selectedFiles.length} files to clipboard</p>
-            </>
-          ) : (
-            <p>Toggle files to see s2p output...</p>
-          )}
-        </div>
-      )}
-
-      {/* ─── File tree | combined prompt ─── */}
-      <div className="grid gap-px border-t border-border bg-border sm:grid-cols-2">
-        <div className="min-w-0 bg-card">
-          <p className="flex items-baseline justify-between gap-3 px-4 pb-1 pt-3 text-sm">
-            <span className="font-semibold text-foreground">Source Files</span>
-            <span className="font-mono text-xs text-muted-foreground">
-              {visibleFiles.filter((f) => !f.isDir).length} files
-            </span>
-          </p>
-          <div className="max-h-[460px] overflow-y-auto pb-2 font-mono text-[0.8125rem]">
-            {visibleFiles.map((file) => {
-              const indent = { paddingLeft: `${file.depth * 16 + 16}px` };
-
-              if (file.isDir) {
-                const isExpanded = !!expandedDirs[file.path];
-                return (
-                  <button
-                    key={file.path}
-                    type="button"
-                    aria-expanded={isExpanded}
-                    onClick={() => toggleDir(file.path)}
-                    className={treeRow}
-                    style={indent}
-                  >
-                    <ChevronDown
-                      aria-hidden="true"
-                      className={cn(
-                        "size-3.5 shrink-0 text-muted-foreground",
-                        !isExpanded && "-rotate-90",
-                      )}
-                    />
-                    <span className="text-muted-foreground">{file.name}</span>
-                  </button>
-                );
-              }
-
-              // Check if parent dir is expanded
-              const parentDir = file.path.substring(0, file.path.lastIndexOf("/") + 1);
-              const parentIsExpanded = !parentDir || expandedDirs[parentDir];
-              if (!parentIsExpanded) return null;
-
-              const isSelected = !!selected[file.path];
-              const Box = isSelected ? CheckSquare : Square;
-
+          <div className="flex flex-wrap gap-2">
+            {PROJECT_TYPES.map((pt, idx) => {
+              const Icon = pt.icon;
+              const isActive = idx === activeProjectIdx;
               return (
-                <button
-                  key={file.path}
-                  type="button"
-                  aria-pressed={isSelected}
-                  onClick={() => toggleFile(file.path)}
-                  className={treeRow}
-                  style={indent}
+                <motion.button
+                  key={pt.id}
+                  onClick={() => setActiveProjectIdx(idx)}
+                  whileHover={{ scale: 1.04 }}
+                  whileTap={{ scale: 0.97 }}
+                  transition={{ type: "spring", stiffness: 200, damping: 25 }}
+                  className={`flex items-center gap-2 px-3 py-2 rounded-xl text-sm font-medium border transition-colors duration-200 ${
+                    isActive
+                      ? "bg-white/[0.08] border-white/[0.2] text-white"
+                      : "bg-white/[0.02] border-white/[0.06] text-muted-foreground hover:text-foreground hover:border-white/[0.1]"
+                  }`}
                 >
-                  <Box
-                    aria-hidden="true"
-                    className={cn(
-                      "size-3.5 shrink-0",
-                      isSelected ? "text-primary" : "text-muted-foreground",
-                    )}
-                  />
-                  <span
-                    className={cn(
-                      "min-w-0 truncate",
-                      isSelected ? "text-foreground" : "text-secondary-foreground",
-                    )}
-                  >
-                    {file.name}
-                  </span>
-                  <span className="ml-auto shrink-0 pl-2 text-xs text-muted-foreground">
-                    {file.tokens.toLocaleString()} tokens
-                  </span>
-                </button>
+                  <Icon className={`h-4 w-4 ${isActive ? pt.color : ""}`} />
+                  <span>{pt.label}</span>
+                </motion.button>
               );
             })}
           </div>
+
+          {/* Project description */}
+          <AnimatePresence mode="wait">
+            <motion.p
+              key={project.id}
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ type: "spring", stiffness: 200, damping: 25 }}
+              className="text-xs text-muted-foreground font-mono pl-1"
+            >
+              {project.description} &mdash; context: {contextLabel}
+            </motion.p>
+          </AnimatePresence>
         </div>
 
-        <div className="flex min-w-0 flex-col bg-card">
-          <p className="flex items-center justify-between gap-3 px-4 pb-1 pt-3 text-sm">
-            <span className="font-semibold text-foreground">Combined Prompt</span>
-            {selectedFiles.length > 0 && (
-              <span className="flex items-center gap-1.5 text-green">
-                <Check className="size-3.5" aria-hidden="true" />
-                Ready
-              </span>
-            )}
-          </p>
+        {/* ─── Token Budget Gauge ─── */}
+        <div className="space-y-3">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Hash className="h-4 w-4 text-muted-foreground" />
+              <span className="text-sm font-medium text-white/60">Token Budget</span>
+            </div>
+            <div className="flex items-center gap-2 font-mono text-sm">
+              <motion.span
+                key={totalTokens}
+                initial={{ opacity: 0, y: -8 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ type: "spring", stiffness: 200, damping: 25 }}
+                className={barTextColor}
+              >
+                {totalTokens.toLocaleString()}
+              </motion.span>
+              <span className="text-muted-foreground">/</span>
+              <span className="text-muted-foreground">{project.contextLimit.toLocaleString()}</span>
+            </div>
+          </div>
 
-          {selectedFiles.length > 0 && (
-            <dl className="space-y-1 border-b border-border px-4 pb-3 pt-1 font-mono text-xs">
-              {selectedFiles.map((f) => (
-                <div
-                  key={f.path}
-                  className="grid grid-cols-[minmax(0,1fr)_4rem_3.5rem] items-center gap-2"
-                >
-                  <dt className="truncate text-muted-foreground">{f.name}</dt>
-                  {/* This file's share of the prompt */}
-                  <dd aria-hidden="true" className="h-1 rounded-full bg-border">
-                    <span
-                      className="block h-full rounded-full bg-primary"
-                      style={{ width: `${(f.tokens / totalTokens) * 100}%` }}
+          {/* Segmented progress bar showing per-file contribution */}
+          <div className="h-4 rounded-full bg-white/[0.06] overflow-hidden relative">
+            <motion.div
+              className={`h-full rounded-full bg-gradient-to-r ${barColor}`}
+              initial={{ width: 0 }}
+              animate={{ width: `${usagePercent}%` }}
+              transition={{ type: "spring", stiffness: 200, damping: 25 }}
+            />
+            {/* Segment markers for each file */}
+            {selectedFiles.length > 1 && (
+              <div className="absolute inset-0 flex">
+                {selectedFiles.map((f, idx) => {
+                  const pct = (f.tokens / project.contextLimit) * 100;
+                  const cumulativeBefore = selectedFiles
+                    .slice(0, idx)
+                    .reduce((s, ff) => s + ff.tokens, 0);
+                  const leftPct = (cumulativeBefore / project.contextLimit) * 100;
+                  return (
+                    <motion.div
+                      key={f.path}
+                      className="absolute top-0 bottom-0 border-r border-black/30"
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 0.6 }}
+                      style={{
+                        left: `${leftPct + pct}%`,
+                      }}
                     />
-                  </dd>
-                  <dd className="text-right text-muted-foreground">{f.tokens.toLocaleString()}</dd>
-                </div>
-              ))}
-              <div className="flex justify-between pt-1 text-foreground">
-                <dt>Total</dt>
-                <dd>{totalTokens.toLocaleString()}</dd>
+                  );
+                })}
               </div>
-            </dl>
-          )}
-
-          <div
-            tabIndex={0}
-            role="region"
-            aria-label="Prompt preview (scrollable)"
-            className="max-h-[340px] min-h-[8rem] flex-1 overflow-auto bg-background px-4 py-3 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-          >
-            {selectedFiles.length === 0 ? (
-              <p className="text-sm text-muted-foreground">
-                Select files to preview the prompt here.
-              </p>
-            ) : (
-              <pre className="whitespace-pre-wrap break-all font-mono text-xs leading-relaxed text-secondary-foreground">
-                {combinedPreview}
-              </pre>
             )}
           </div>
+
+          <div className="flex items-center justify-between text-xs text-muted-foreground font-mono">
+            <span>
+              {selectedFiles.length} file{selectedFiles.length !== 1 ? "s" : ""} selected
+            </span>
+            <span>
+              {usagePercent.toFixed(1)}% of {contextLabel} context
+            </span>
+          </div>
         </div>
+
+        {/* ─── Filter & Action Bar ─── */}
+        <div className="flex flex-wrap items-center gap-2">
+          <motion.button
+            onClick={() => setFilterActive((p) => !p)}
+            whileHover={{ scale: 1.04 }}
+            whileTap={{ scale: 0.97 }}
+            transition={{ type: "spring", stiffness: 200, damping: 25 }}
+            className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-mono border transition-colors duration-200 ${
+              filterActive
+                ? "bg-violet-500/15 border-violet-500/30 text-violet-300"
+                : "bg-white/[0.03] border-white/[0.08] text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <Filter className="h-3 w-3" />
+            <span>{project.globFilter}</span>
+            {filterActive ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3" />}
+          </motion.button>
+
+          {filterActive && filteredOutCount > 0 && (
+            <motion.span
+              initial={{ opacity: 0, scale: 0.8 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ type: "spring", stiffness: 200, damping: 25 }}
+              className="text-xs text-muted-foreground font-mono"
+            >
+              {filteredOutCount} file{filteredOutCount !== 1 ? "s" : ""} filtered out
+            </motion.span>
+          )}
+
+          <div className="flex-1" />
+
+          <motion.button
+            onClick={selectAll}
+            whileHover={{ scale: 1.04 }}
+            whileTap={{ scale: 0.97 }}
+            transition={{ type: "spring", stiffness: 200, damping: 25 }}
+            className="px-3 py-1.5 rounded-lg text-xs font-mono border bg-white/[0.03] border-white/[0.08] text-muted-foreground hover:text-emerald-300 hover:border-emerald-500/30 transition-colors duration-200"
+          >
+            Select All
+          </motion.button>
+          <motion.button
+            onClick={deselectAll}
+            whileHover={{ scale: 1.04 }}
+            whileTap={{ scale: 0.97 }}
+            transition={{ type: "spring", stiffness: 200, damping: 25 }}
+            className="px-3 py-1.5 rounded-lg text-xs font-mono border bg-white/[0.03] border-white/[0.08] text-muted-foreground hover:text-red-300 hover:border-red-500/30 transition-colors duration-200"
+          >
+            Clear
+          </motion.button>
+          <motion.button
+            onClick={() => setShowTerminal((p) => !p)}
+            whileHover={{ scale: 1.04 }}
+            whileTap={{ scale: 0.97 }}
+            transition={{ type: "spring", stiffness: 200, damping: 25 }}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-mono border transition-colors duration-200 ${
+              showTerminal
+                ? "bg-emerald-500/10 border-emerald-500/20 text-emerald-300"
+                : "bg-white/[0.03] border-white/[0.08] text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <Terminal className="h-3 w-3" />
+            s2p
+          </motion.button>
+        </div>
+
+        {/* ─── Mini Terminal ─── */}
+        <AnimatePresence>
+          {showTerminal && (
+            <motion.div
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: "auto" }}
+              exit={{ opacity: 0, height: 0 }}
+              transition={{ type: "spring", stiffness: 200, damping: 25 }}
+              className="overflow-hidden"
+            >
+              <div className="rounded-xl border border-white/[0.08] bg-black/60 p-4 font-mono text-xs space-y-1.5">
+                <div className="flex items-center gap-2 text-muted-foreground mb-2">
+                  <div className="flex gap-1.5">
+                    <div className="w-2.5 h-2.5 rounded-full bg-red-500/60" />
+                    <div className="w-2.5 h-2.5 rounded-full bg-yellow-500/60" />
+                    <div className="w-2.5 h-2.5 rounded-full bg-green-500/60" />
+                  </div>
+                  <span>~/{project.id}-project</span>
+                </div>
+                <div>
+                  <span className="text-emerald-400">$</span>{" "}
+                  <span className="text-white/80">s2p .</span>
+                </div>
+                <div className="text-muted-foreground">Scanning {sourceFiles.length} files...</div>
+                {selectedFiles.length > 0 && (
+                  <>
+                    <div className="text-muted-foreground">
+                      Selected: {selectedFiles.map((f) => f.name).join(", ")}
+                    </div>
+                    <div className="text-emerald-400">
+                      Total: {totalTokens.toLocaleString()} tokens ({usagePercent.toFixed(1)}% of{" "}
+                      {contextLabel})
+                    </div>
+                    <div>
+                      <span className="text-emerald-400">&gt;</span>{" "}
+                      <span className="text-white/80">[Ctrl+G] generate → [y] copy</span>
+                    </div>
+                    <div className="text-yellow-400">
+                      Copied {selectedFiles.length} files to clipboard!
+                    </div>
+                  </>
+                )}
+                {selectedFiles.length === 0 && (
+                  <div className="text-muted-foreground">Toggle files to see s2p output...</div>
+                )}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* ─── Two-Panel Layout ─── */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          {/* ─── Left Panel: File Tree ─── */}
+          <div className="rounded-xl border border-white/[0.08] bg-black/40 overflow-hidden flex flex-col">
+            <div className="flex items-center justify-between px-4 py-3 border-b border-white/[0.06]">
+              <div className="flex items-center gap-2">
+                <FolderOpen className="h-4 w-4 text-amber-400" />
+                <span className="text-sm font-medium text-white/70">Source Files</span>
+              </div>
+              <span className="text-xs text-muted-foreground font-mono">
+                {visibleFiles.filter((f) => !f.isDir).length} files
+              </span>
+            </div>
+
+            <div className="p-2 space-y-0.5 max-h-[460px] overflow-y-auto">
+              <AnimatePresence mode="popLayout">
+                {visibleFiles.map((file) => {
+                  if (file.isDir) {
+                    const isExpanded = !!expandedDirs[file.path];
+                    return (
+                      <motion.button
+                        key={file.path}
+                        layout
+                        initial={{ opacity: 0, x: -12 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        exit={{ opacity: 0, x: -12 }}
+                        transition={{ type: "spring", stiffness: 200, damping: 25 }}
+                        onClick={() => toggleDir(file.path)}
+                        className="w-full flex items-center gap-2 px-3 py-1.5 rounded-lg text-left hover:bg-white/[0.04] transition-colors duration-150"
+                        style={{ paddingLeft: `${file.depth * 16 + 12}px` }}
+                      >
+                        <motion.div
+                          animate={{ rotate: isExpanded ? 0 : -90 }}
+                          transition={{ type: "spring", stiffness: 200, damping: 25 }}
+                        >
+                          <ChevronDown className="h-3 w-3 text-muted-foreground" />
+                        </motion.div>
+                        <Folder className="h-3.5 w-3.5 text-amber-400/70" />
+                        <span className="text-xs font-mono text-muted-foreground">{file.name}</span>
+                      </motion.button>
+                    );
+                  }
+
+                  // Check if parent dir is expanded
+                  const parentDir = file.path.substring(0, file.path.lastIndexOf("/") + 1);
+                  const parentIsExpanded = !parentDir || expandedDirs[parentDir];
+                  if (!parentIsExpanded) return null;
+
+                  const isSelected = !!selected[file.path];
+                  const isScanning = scanningFile === file.path;
+                  const isFlying = flyingFiles.includes(file.path);
+
+                  return (
+                    <motion.button
+                      key={file.path}
+                      layout
+                      initial={{ opacity: 0, x: -12 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      exit={{ opacity: 0, x: -12 }}
+                      transition={{ type: "spring", stiffness: 200, damping: 25 }}
+                      onClick={() => toggleFile(file.path)}
+                      className={`w-full flex items-center gap-2 px-3 py-2 rounded-lg text-left transition-colors duration-150 relative ${
+                        isSelected
+                          ? "bg-emerald-500/10 border border-emerald-500/20"
+                          : "hover:bg-white/[0.04] border border-transparent"
+                      } ${isScanning ? "ring-1 ring-cyan-400/40" : ""}`}
+                      style={{ paddingLeft: `${file.depth * 16 + 12}px` }}
+                    >
+                      {/* Scanning highlight sweep */}
+                      <AnimatePresence>
+                        {isScanning && (
+                          <motion.div
+                            initial={{ left: 0, opacity: 0.5 }}
+                            animate={{ left: "100%", opacity: 0 }}
+                            exit={{ opacity: 0 }}
+                            transition={{ duration: 0.4, ease: "easeOut" }}
+                            className="absolute inset-y-0 w-12 bg-gradient-to-r from-cyan-400/20 to-transparent pointer-events-none rounded-lg"
+                          />
+                        )}
+                      </AnimatePresence>
+
+                      {/* Checkbox */}
+                      <motion.div
+                        animate={{
+                          scale: isSelected ? [1, 1.2, 1] : 1,
+                        }}
+                        transition={{
+                          type: "spring",
+                          stiffness: 200,
+                          damping: 25,
+                        }}
+                        className="shrink-0"
+                      >
+                        {isSelected ? (
+                          <CheckSquare className="h-3.5 w-3.5 text-emerald-400" />
+                        ) : (
+                          <Square className="h-3.5 w-3.5 text-muted-foreground" />
+                        )}
+                      </motion.div>
+
+                      {/* File icon */}
+                      <File className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+
+                      {/* File info */}
+                      <div className="flex-1 min-w-0 flex items-center gap-2">
+                        <span
+                          className={`text-xs font-mono truncate ${
+                            isSelected ? "text-emerald-300" : "text-white/60"
+                          }`}
+                        >
+                          {file.name}
+                        </span>
+
+                        {/* Language badge */}
+                        {file.language && (
+                          <span
+                            className={`text-xs px-1.5 py-0.5 rounded font-mono shrink-0 ${getLangColor(file.language)}`}
+                          >
+                            {file.language}
+                          </span>
+                        )}
+                      </div>
+
+                      {/* Token count + mini bar */}
+                      <div className="flex items-center gap-2 shrink-0">
+                        <div className="w-16 h-1.5 rounded-full bg-white/[0.06] overflow-hidden hidden sm:block">
+                          <motion.div
+                            className={`h-full rounded-full ${
+                              isSelected ? "bg-emerald-500/60" : "bg-white/[0.15]"
+                            }`}
+                            initial={{ width: 0 }}
+                            animate={{
+                              width: `${(file.tokens / maxFileTokens) * 100}%`,
+                            }}
+                            transition={{
+                              type: "spring",
+                              stiffness: 200,
+                              damping: 25,
+                            }}
+                          />
+                        </div>
+                        <span className="text-xs text-muted-foreground font-mono w-10 text-right">
+                          {file.tokens.toLocaleString()}t
+                        </span>
+                      </div>
+
+                      {/* Flying file animation */}
+                      <AnimatePresence>
+                        {isFlying && (
+                          <motion.div
+                            initial={{ opacity: 1, x: 0, y: 0, scale: 1 }}
+                            animate={{
+                              opacity: 0,
+                              x: 80,
+                              y: -20,
+                              scale: 0.6,
+                            }}
+                            exit={{ opacity: 0 }}
+                            transition={{
+                              type: "spring",
+                              stiffness: 200,
+                              damping: 25,
+                            }}
+                            className="absolute right-2 pointer-events-none"
+                          >
+                            <File className="h-4 w-4 text-emerald-400" />
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
+                    </motion.button>
+                  );
+                })}
+              </AnimatePresence>
+            </div>
+          </div>
+
+          {/* ─── Right Panel: Combined Prompt Preview ─── */}
+          <div className="rounded-xl border border-white/[0.08] bg-black/40 overflow-hidden flex flex-col">
+            <div className="flex items-center justify-between px-4 py-3 border-b border-white/[0.06]">
+              <div className="flex items-center gap-2">
+                <Clipboard className="h-4 w-4 text-primary" />
+                <span className="text-sm font-medium text-white/70">Combined Prompt</span>
+              </div>
+              {selectedFiles.length > 0 && (
+                <motion.div
+                  initial={{ opacity: 0, scale: 0.8 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  transition={{ type: "spring", stiffness: 200, damping: 25 }}
+                  className="flex items-center gap-1.5 text-xs text-emerald-400 font-mono"
+                >
+                  <Check className="h-3 w-3" />
+                  Ready
+                </motion.div>
+              )}
+            </div>
+
+            {/* Size comparison bars */}
+            {selectedFiles.length > 0 && (
+              <div className="px-4 py-3 border-b border-white/[0.06] space-y-1.5">
+                <div className="text-xs font-mono text-muted-foreground uppercase tracking-wider mb-2">
+                  Token Breakdown
+                </div>
+                {selectedFiles.map((f) => {
+                  const pct = (f.tokens / project.contextLimit) * 100;
+                  return (
+                    <motion.div
+                      key={f.path}
+                      initial={{ opacity: 0, x: -10 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      transition={{
+                        type: "spring",
+                        stiffness: 200,
+                        damping: 25,
+                      }}
+                      className="flex items-center gap-2"
+                    >
+                      <span className="text-xs font-mono text-muted-foreground w-28 truncate shrink-0">
+                        {f.name}
+                      </span>
+                      <div className="flex-1 h-2 rounded-full bg-white/[0.06] overflow-hidden">
+                        <motion.div
+                          className="h-full rounded-full bg-gradient-to-r from-emerald-500/60 to-cyan-500/60"
+                          initial={{ width: 0 }}
+                          animate={{ width: `${Math.max(pct * 3, 2)}%` }}
+                          transition={{
+                            type: "spring",
+                            stiffness: 200,
+                            damping: 25,
+                          }}
+                        />
+                      </div>
+                      <span className="text-xs font-mono text-muted-foreground w-12 text-right shrink-0">
+                        {f.tokens.toLocaleString()}
+                      </span>
+                    </motion.div>
+                  );
+                })}
+                {/* Total bar */}
+                <div className="flex items-center gap-2 pt-1 border-t border-white/[0.04] mt-1">
+                  <span className="text-xs font-mono text-emerald-400 w-28 shrink-0">
+                    Total
+                  </span>
+                  <div className="flex-1 h-2 rounded-full bg-white/[0.06] overflow-hidden">
+                    <motion.div
+                      className={`h-full rounded-full bg-gradient-to-r ${barColor}`}
+                      initial={{ width: 0 }}
+                      animate={{
+                        width: `${Math.max(usagePercent * 3, 2)}%`,
+                      }}
+                      transition={{
+                        type: "spring",
+                        stiffness: 200,
+                        damping: 25,
+                      }}
+                    />
+                  </div>
+                  <span
+                    className={`text-xs font-mono w-12 text-right shrink-0 ${barTextColor}`}
+                  >
+                    {totalTokens.toLocaleString()}
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {/* Prompt preview */}
+            <div className="flex-1 p-3 min-h-[240px] max-h-[340px] overflow-auto">
+              <AnimatePresence mode="wait">
+                {selectedFiles.length === 0 ? (
+                  <motion.div
+                    key="empty"
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    transition={{ type: "spring", stiffness: 200, damping: 25 }}
+                    className="flex flex-col items-center justify-center h-full min-h-[220px] text-muted-foreground"
+                  >
+                    <FileCode className="h-10 w-10 mb-3" />
+                    <p className="text-sm">Select files to preview prompt</p>
+                    <p className="text-xs mt-1 text-muted-foreground">
+                      Toggle files in the tree or use Select All
+                    </p>
+                  </motion.div>
+                ) : (
+                  <motion.pre
+                    key={`preview-${selectedFiles.map((f) => f.path).join(",")}`}
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -8 }}
+                    transition={{ type: "spring", stiffness: 200, damping: 25 }}
+                    className="font-mono text-xs text-white/60 whitespace-pre-wrap leading-relaxed break-all"
+                  >
+                    {combinedPreview}
+                  </motion.pre>
+                )}
+              </AnimatePresence>
+            </div>
+          </div>
+        </div>
+
+        {/* ─── Tip ─── */}
+        <TipBox variant="tip">
+          In the real S2P TUI, press <strong>Space</strong> to toggle files, <strong>/</strong>{" "}
+          to filter by path, <strong>Ctrl+G</strong> to generate the prompt, and{" "}
+          <strong>y</strong> to copy it to your clipboard. There are no CLI filter flags.
+        </TipBox>
       </div>
     </div>
   );
 }
-
-const actionButton =
-  "flex min-h-11 items-center gap-2 rounded-md border border-border px-3 text-sm text-foreground transition-colors hover:bg-muted focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring sm:min-h-9";
-
-const treeRow =
-  "flex min-h-11 w-full items-center gap-2 pr-4 text-left transition-colors hover:bg-muted focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:min-h-9";

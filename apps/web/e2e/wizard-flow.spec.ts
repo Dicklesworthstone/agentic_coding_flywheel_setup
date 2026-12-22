@@ -1217,7 +1217,7 @@ test.describe("Step 7: Accounts Page", () => {
 
     await page
       .getByRole("main")
-      .getByRole("button", { name: /continue to pre-flight/i })
+      .getByRole("button", { name: /continue to pre-flight check/i })
       .click();
     await expect(page).toHaveURL(urlPathWithOptionalQuery("/wizard/preflight-check"));
   });
@@ -2713,8 +2713,6 @@ test.describe("Command Builder Panel", () => {
     // final step re-gates to Status Check for that exact command.
     await expect(page).toHaveURL(/\/wizard\/status-check(?:\?|$)/);
     await expect(page).not.toHaveURL(/(?:\?|&)ip=/);
-    // The reconnect command sits in a disclosure below the doctor command.
-    await page.getByText("Not connected to your VPS? Reconnect first").click();
     await expect(
       page.locator("code").filter({ hasText: "admin@192.168.1.100" }).first(),
     ).toBeVisible();

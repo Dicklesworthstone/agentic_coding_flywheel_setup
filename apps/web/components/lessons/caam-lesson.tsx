@@ -1,19 +1,25 @@
 "use client";
 
 import {
+  Activity,
+  AlertTriangle,
   ArrowLeftRight,
   ChevronLeft,
   ChevronRight,
+  Clock,
   Gauge,
   Key,
   RefreshCw,
+  Shield,
   ShieldCheck,
+  Sparkles,
   Terminal,
   Timer,
   Users,
+  Zap,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { cn, handleHorizontalScrollKeyDown } from "@/lib/utils";
+import { AnimatePresence, motion, useInView } from "@/components/motion";
 import {
   CodeBlock,
   CommandList,
@@ -203,25 +209,33 @@ caam usage --days 1`}
           filename="Multi-Agent Setup"
         />
 
-        <dl className="divide-y divide-border border-y border-border">
-          {[
-            ["CAAM + NTM", "Assign accounts per spawned agent for parallel throughput"],
-            ["CAAM + CAUT", "Check each provider's remaining quota before CAAM switches accounts"],
-            ["CAAM + SLB", "SLB gates dangerous commands; CAAM keeps every agent logged in"],
-            [
-              "CAAM + ASB",
-              "Back up agent settings with ASB (credential files are excluded by default; CAAM keeps the logins)",
-            ],
-          ].map(([term, detail]) => (
-            <div
-              key={term}
-              className="grid gap-x-6 gap-y-0.5 py-3 sm:grid-cols-[11rem_minmax(0,1fr)]"
-            >
-              <dt className="font-semibold text-foreground">{term}</dt>
-              <dd className="text-muted-foreground">{detail}</dd>
-            </div>
-          ))}
-        </dl>
+        <div className="mt-6 grid gap-3 sm:grid-cols-2">
+          <div className="p-3 rounded-lg bg-blue-500/10 border border-blue-500/30">
+            <span className="text-blue-400 font-semibold">CAAM + NTM</span>
+            <p className="text-white/80 text-sm mt-1">
+              Assign accounts per spawned agent for parallel throughput
+            </p>
+          </div>
+          <div className="p-3 rounded-lg bg-violet-500/10 border border-violet-500/30">
+            <span className="text-violet-400 font-semibold">CAAM + CAUT</span>
+            <p className="text-white/80 text-sm mt-1">
+              Check each provider&apos;s remaining quota before CAAM switches accounts
+            </p>
+          </div>
+          <div className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/30">
+            <span className="text-emerald-400 font-semibold">CAAM + SLB</span>
+            <p className="text-white/80 text-sm mt-1">
+              SLB gates dangerous commands; CAAM keeps every agent logged in
+            </p>
+          </div>
+          <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/30">
+            <span className="text-amber-400 font-semibold">CAAM + ASB</span>
+            <p className="text-white/80 text-sm mt-1">
+              Back up agent settings with ASB (credential files are excluded by default; CAAM
+              keeps the logins)
+            </p>
+          </div>
+        </div>
       </Section>
     </div>
   );
@@ -231,12 +245,15 @@ caam usage --days 1`}
 // Interactive Account Rotation Control Panel
 // ---------------------------------------------------------------------------
 
+const SPRING = { type: "spring" as const, stiffness: 200, damping: 25 };
+
 type AccountStatus = "active" | "standby" | "cooldown" | "recovering";
 
 interface Account {
   id: string;
   name: string;
   provider: "Anthropic" | "OpenAI" | "Google";
+  providerColor: string;
   usagePct: number;
   rateLimitPct: number;
   tokensSent: number;
@@ -248,6 +265,8 @@ interface Account {
 interface Scenario {
   id: string;
   label: string;
+  icon: typeof Activity;
+  color: keyof typeof COLOR_MAP;
   description: string;
   accounts: Account[];
   activeAccountId: string;
@@ -255,6 +274,45 @@ interface Scenario {
   rotationEvent: { from: string; to: string } | null;
   switchTimeMs: number;
 }
+
+const COLOR_MAP = {
+  emerald: {
+    border: "border-emerald-500/40",
+    bg: "bg-emerald-500/[0.08]",
+    text: "text-emerald-300",
+    glow: "bg-emerald-500/[0.04]",
+  },
+  amber: {
+    border: "border-amber-500/40",
+    bg: "bg-amber-500/[0.08]",
+    text: "text-amber-300",
+    glow: "bg-amber-500/[0.04]",
+  },
+  blue: {
+    border: "border-blue-500/40",
+    bg: "bg-blue-500/[0.08]",
+    text: "text-blue-300",
+    glow: "bg-blue-500/[0.04]",
+  },
+  red: {
+    border: "border-red-500/40",
+    bg: "bg-red-500/[0.08]",
+    text: "text-red-300",
+    glow: "bg-red-500/[0.04]",
+  },
+  violet: {
+    border: "border-violet-500/40",
+    bg: "bg-violet-500/[0.08]",
+    text: "text-violet-300",
+    glow: "bg-violet-500/[0.04]",
+  },
+  sky: {
+    border: "border-sky-500/40",
+    bg: "bg-sky-500/[0.08]",
+    text: "text-sky-300",
+    glow: "bg-sky-500/[0.04]",
+  },
+} as const;
 
 function makeSparkline(base: number, variance: number, length: number): number[] {
   const result: number[] = [];
@@ -276,6 +334,8 @@ const SCENARIOS: Scenario[] = [
   {
     id: "normal",
     label: "Normal Usage",
+    icon: Activity,
+    color: "emerald",
     description:
       "All accounts healthy. Active account handling requests at moderate load. Rate limits well within safe range.",
     accounts: [
@@ -283,6 +343,7 @@ const SCENARIOS: Scenario[] = [
         id: "a1",
         name: "work-primary",
         provider: "Anthropic",
+        providerColor: "orange",
         usagePct: 34,
         rateLimitPct: 22,
         tokensSent: 142000,
@@ -294,6 +355,7 @@ const SCENARIOS: Scenario[] = [
         id: "a2",
         name: "work-backup",
         provider: "Anthropic",
+        providerColor: "orange",
         usagePct: 8,
         rateLimitPct: 5,
         tokensSent: 23000,
@@ -305,6 +367,7 @@ const SCENARIOS: Scenario[] = [
         id: "o1",
         name: "openai-main",
         provider: "OpenAI",
+        providerColor: "emerald",
         usagePct: 15,
         rateLimitPct: 10,
         tokensSent: 67000,
@@ -316,6 +379,7 @@ const SCENARIOS: Scenario[] = [
         id: "g1",
         name: "gemini-pro",
         provider: "Google",
+        providerColor: "sky",
         usagePct: 3,
         rateLimitPct: 2,
         tokensSent: 11000,
@@ -344,6 +408,8 @@ const SCENARIOS: Scenario[] = [
   {
     id: "approaching",
     label: "Rate Limit Near",
+    icon: AlertTriangle,
+    color: "amber",
     description:
       "Primary account approaching rate limit. CAAM detects 87% usage and pre-selects the next account for rotation.",
     accounts: [
@@ -351,6 +417,7 @@ const SCENARIOS: Scenario[] = [
         id: "a1",
         name: "work-primary",
         provider: "Anthropic",
+        providerColor: "orange",
         usagePct: 87,
         rateLimitPct: 85,
         tokensSent: 392000,
@@ -362,6 +429,7 @@ const SCENARIOS: Scenario[] = [
         id: "a2",
         name: "work-backup",
         provider: "Anthropic",
+        providerColor: "orange",
         usagePct: 8,
         rateLimitPct: 5,
         tokensSent: 23000,
@@ -373,6 +441,7 @@ const SCENARIOS: Scenario[] = [
         id: "o1",
         name: "openai-main",
         provider: "OpenAI",
+        providerColor: "emerald",
         usagePct: 22,
         rateLimitPct: 14,
         tokensSent: 97000,
@@ -384,6 +453,7 @@ const SCENARIOS: Scenario[] = [
         id: "g1",
         name: "gemini-pro",
         provider: "Google",
+        providerColor: "sky",
         usagePct: 5,
         rateLimitPct: 3,
         tokensSent: 18000,
@@ -412,6 +482,8 @@ const SCENARIOS: Scenario[] = [
   {
     id: "switch",
     label: "Instant Switch",
+    icon: Zap,
+    color: "blue",
     description:
       "Rate limit hit! CAAM instantly rotates to work-backup in 47ms. No agent downtime. The depleted account enters cooldown.",
     accounts: [
@@ -419,6 +491,7 @@ const SCENARIOS: Scenario[] = [
         id: "a1",
         name: "work-primary",
         provider: "Anthropic",
+        providerColor: "orange",
         usagePct: 100,
         rateLimitPct: 100,
         tokensSent: 450000,
@@ -430,6 +503,7 @@ const SCENARIOS: Scenario[] = [
         id: "a2",
         name: "work-backup",
         provider: "Anthropic",
+        providerColor: "orange",
         usagePct: 12,
         rateLimitPct: 8,
         tokensSent: 31000,
@@ -441,6 +515,7 @@ const SCENARIOS: Scenario[] = [
         id: "o1",
         name: "openai-main",
         provider: "OpenAI",
+        providerColor: "emerald",
         usagePct: 22,
         rateLimitPct: 14,
         tokensSent: 97000,
@@ -452,6 +527,7 @@ const SCENARIOS: Scenario[] = [
         id: "g1",
         name: "gemini-pro",
         provider: "Google",
+        providerColor: "sky",
         usagePct: 5,
         rateLimitPct: 3,
         tokensSent: 18000,
@@ -480,6 +556,8 @@ const SCENARIOS: Scenario[] = [
   {
     id: "cooldown",
     label: "Cooldown Timer",
+    icon: Timer,
+    color: "violet",
     description:
       "Primary account cooling down with 3:42 remaining. Backup account handling all traffic. Usage rising steadily on backup.",
     accounts: [
@@ -487,6 +565,7 @@ const SCENARIOS: Scenario[] = [
         id: "a1",
         name: "work-primary",
         provider: "Anthropic",
+        providerColor: "orange",
         usagePct: 100,
         rateLimitPct: 100,
         tokensSent: 450000,
@@ -498,6 +577,7 @@ const SCENARIOS: Scenario[] = [
         id: "a2",
         name: "work-backup",
         provider: "Anthropic",
+        providerColor: "orange",
         usagePct: 48,
         rateLimitPct: 38,
         tokensSent: 156000,
@@ -509,6 +589,7 @@ const SCENARIOS: Scenario[] = [
         id: "o1",
         name: "openai-main",
         provider: "OpenAI",
+        providerColor: "emerald",
         usagePct: 22,
         rateLimitPct: 14,
         tokensSent: 97000,
@@ -520,6 +601,7 @@ const SCENARIOS: Scenario[] = [
         id: "g1",
         name: "gemini-pro",
         provider: "Google",
+        providerColor: "sky",
         usagePct: 5,
         rateLimitPct: 3,
         tokensSent: 18000,
@@ -548,6 +630,8 @@ const SCENARIOS: Scenario[] = [
   {
     id: "multi-balance",
     label: "Multi-Provider",
+    icon: ArrowLeftRight,
+    color: "sky",
     description:
       "High-throughput swarm: each agent runs in its own isolated profile via caam exec, so load spreads across every account and no single one hits its limit.",
     accounts: [
@@ -555,6 +639,7 @@ const SCENARIOS: Scenario[] = [
         id: "a1",
         name: "work-primary",
         provider: "Anthropic",
+        providerColor: "orange",
         usagePct: 42,
         rateLimitPct: 35,
         tokensSent: 189000,
@@ -566,6 +651,7 @@ const SCENARIOS: Scenario[] = [
         id: "a2",
         name: "work-backup",
         provider: "Anthropic",
+        providerColor: "orange",
         usagePct: 38,
         rateLimitPct: 30,
         tokensSent: 164000,
@@ -577,6 +663,7 @@ const SCENARIOS: Scenario[] = [
         id: "o1",
         name: "openai-main",
         provider: "OpenAI",
+        providerColor: "emerald",
         usagePct: 55,
         rateLimitPct: 48,
         tokensSent: 245000,
@@ -588,6 +675,7 @@ const SCENARIOS: Scenario[] = [
         id: "g1",
         name: "gemini-pro",
         provider: "Google",
+        providerColor: "sky",
         usagePct: 31,
         rateLimitPct: 22,
         tokensSent: 134000,
@@ -616,6 +704,8 @@ const SCENARIOS: Scenario[] = [
   {
     id: "failover",
     label: "Emergency",
+    icon: Shield,
+    color: "red",
     description:
       "Both Claude profiles are exhausted. CAAM activates the best Codex and Gemini profiles so agents restarted on those CLIs keep working.",
     accounts: [
@@ -623,6 +713,7 @@ const SCENARIOS: Scenario[] = [
         id: "a1",
         name: "work-primary",
         provider: "Anthropic",
+        providerColor: "orange",
         usagePct: 100,
         rateLimitPct: 100,
         tokensSent: 450000,
@@ -634,6 +725,7 @@ const SCENARIOS: Scenario[] = [
         id: "a2",
         name: "work-backup",
         provider: "Anthropic",
+        providerColor: "orange",
         usagePct: 100,
         rateLimitPct: 100,
         tokensSent: 412000,
@@ -645,6 +737,7 @@ const SCENARIOS: Scenario[] = [
         id: "o1",
         name: "openai-main",
         provider: "OpenAI",
+        providerColor: "emerald",
         usagePct: 68,
         rateLimitPct: 58,
         tokensSent: 305000,
@@ -656,6 +749,7 @@ const SCENARIOS: Scenario[] = [
         id: "g1",
         name: "gemini-pro",
         provider: "Google",
+        providerColor: "sky",
         usagePct: 52,
         rateLimitPct: 42,
         tokensSent: 228000,
@@ -688,9 +782,19 @@ const SCENARIOS: Scenario[] = [
 // Sub-components
 // ---------------------------------------------------------------------------
 
-function SparklineChart({ data }: { data: number[] }) {
-  const width = 64;
-  const height = 20;
+let sparkIdCounter = 0;
+function SparklineChart({
+  data,
+  color,
+  width = 80,
+  height = 24,
+}: {
+  data: number[];
+  color: string;
+  width?: number;
+  height?: number;
+}) {
+  const [gradientId] = useState(() => `spark-${++sparkIdCounter}`);
   const points = data
     .map((v, i) => {
       const x = (i / (data.length - 1)) * width;
@@ -699,12 +803,21 @@ function SparklineChart({ data }: { data: number[] }) {
     })
     .join(" ");
 
+  const areaPoints = `0,${height} ${points} ${width},${height}`;
+
   return (
-    <svg width={width} height={height} aria-hidden="true" className="overflow-visible">
+    <svg width={width} height={height} className="overflow-visible">
+      <defs>
+        <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor={color} stopOpacity={0.3} />
+          <stop offset="100%" stopColor={color} stopOpacity={0} />
+        </linearGradient>
+      </defs>
+      <polygon points={areaPoints} fill={`url(#${gradientId})`} />
       <polyline
         points={points}
         fill="none"
-        stroke="var(--muted-foreground)"
+        stroke={color}
         strokeWidth={1.5}
         strokeLinecap="round"
         strokeLinejoin="round"
@@ -713,35 +826,170 @@ function SparklineChart({ data }: { data: number[] }) {
   );
 }
 
-function UsageMeter({ label, pct, detail }: { label: string; pct: number; detail?: string }) {
+function CooldownRing({ seconds, maxSeconds }: { seconds: number; maxSeconds: number }) {
+  const radius = 18;
+  const circumference = 2 * Math.PI * radius;
+  const progress = Math.min(seconds / maxSeconds, 1);
+  const offset = circumference * (1 - progress);
+  const minutes = Math.floor(seconds / 60);
+  const secs = seconds % 60;
+
   return (
-    <div className="min-w-0">
-      <p className="flex justify-between gap-2 text-xs text-muted-foreground">
-        {label}
-        <span className="font-mono text-foreground">{detail ?? `${pct}%`}</span>
-      </p>
-      <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted">
-        <div
-          className={cn(
-            "h-full",
-            pct >= 90 ? "bg-destructive" : pct >= 70 ? "bg-amber" : "bg-green",
-          )}
-          style={{ width: `${pct}%` }}
+    <div className="relative flex items-center justify-center">
+      <svg width={44} height={44} className="-rotate-90">
+        <circle
+          cx={22}
+          cy={22}
+          r={radius}
+          fill="none"
+          stroke="rgba(255,255,255,0.06)"
+          strokeWidth={3}
+        />
+        <motion.circle
+          cx={22}
+          cy={22}
+          r={radius}
+          fill="none"
+          stroke="#a78bfa"
+          strokeWidth={3}
+          strokeLinecap="round"
+          strokeDasharray={circumference}
+          animate={{ strokeDashoffset: offset }}
+          transition={SPRING}
+        />
+      </svg>
+      <span className="absolute text-xs font-mono text-violet-300 font-bold">
+        {minutes}:{secs.toString().padStart(2, "0")}
+      </span>
+    </div>
+  );
+}
+
+function UsageGauge({ pct, size = 52 }: { pct: number; size?: number }) {
+  const radius = (size - 8) / 2;
+  const circumference = 2 * Math.PI * radius;
+  const offset = circumference * (1 - pct / 100);
+  const gaugeColor = pct >= 90 ? "#ef4444" : pct >= 70 ? "#f59e0b" : "#22c55e";
+
+  return (
+    <div
+      className="relative flex items-center justify-center"
+      style={{ width: size, height: size }}
+    >
+      <svg width={size} height={size} className="-rotate-90">
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          fill="none"
+          stroke="rgba(255,255,255,0.06)"
+          strokeWidth={4}
+        />
+        <motion.circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          fill="none"
+          stroke={gaugeColor}
+          strokeWidth={4}
+          strokeLinecap="round"
+          strokeDasharray={circumference}
+          animate={{ strokeDashoffset: offset }}
+          transition={SPRING}
+        />
+      </svg>
+      <motion.span
+        className="absolute text-xs font-mono font-bold"
+        animate={{ color: gaugeColor }}
+        transition={SPRING}
+      >
+        {pct}%
+      </motion.span>
+    </div>
+  );
+}
+
+function RateLimitBar({ pct }: { pct: number }) {
+  const barColor = pct >= 90 ? "bg-red-500" : pct >= 70 ? "bg-amber-500" : "bg-emerald-500";
+  return (
+    <div className="w-full">
+      <div className="flex justify-between text-xs text-muted-foreground mb-0.5">
+        <span>Rate Limit</span>
+        <span>{pct}%</span>
+      </div>
+      <div className="h-1.5 rounded-full bg-white/[0.06] overflow-hidden">
+        <motion.div
+          className={`h-full rounded-full ${barColor}`}
+          animate={{ width: `${pct}%` }}
+          transition={SPRING}
         />
       </div>
     </div>
   );
 }
 
-const STATUS_STYLES: Record<AccountStatus, { label: string; text: string }> = {
-  active: { label: "Active", text: "text-green" },
-  standby: { label: "Standby", text: "text-muted-foreground" },
-  cooldown: { label: "Cooldown", text: "text-destructive" },
-  recovering: { label: "Recovering", text: "text-amber" },
-};
+function getProviderBadgeColor(color: string) {
+  switch (color) {
+    case "orange":
+      return "bg-orange-500/20 text-orange-300 border-orange-500/30";
+    case "emerald":
+      return "bg-emerald-500/20 text-emerald-300 border-emerald-500/30";
+    case "sky":
+      return "bg-sky-500/20 text-sky-300 border-sky-500/30";
+    default:
+      return "bg-white/10 text-white/60 border-white/20";
+  }
+}
 
-function formatCooldown(seconds: number) {
-  return `${Math.floor(seconds / 60)}:${(seconds % 60).toString().padStart(2, "0")}`;
+function getSparkColor(providerColor: string) {
+  switch (providerColor) {
+    case "orange":
+      return "#fb923c";
+    case "emerald":
+      return "#34d399";
+    case "sky":
+      return "#38bdf8";
+    default:
+      return "#94a3b8";
+  }
+}
+
+function getStatusStyles(status: AccountStatus) {
+  switch (status) {
+    case "active":
+      return {
+        border: "border-emerald-500/50",
+        bg: "bg-emerald-500/[0.06]",
+        dot: "bg-emerald-400",
+        label: "Active",
+        labelColor: "text-emerald-400",
+      };
+    case "cooldown":
+      return {
+        border: "border-red-500/50",
+        bg: "bg-red-500/[0.06]",
+        dot: "bg-red-400",
+        label: "Cooldown",
+        labelColor: "text-red-400",
+      };
+    case "recovering":
+      return {
+        border: "border-amber-500/50",
+        bg: "bg-amber-500/[0.06]",
+        dot: "bg-amber-400",
+        label: "Recovering",
+        labelColor: "text-amber-400",
+      };
+    case "standby":
+    default:
+      return {
+        border: "border-white/[0.08]",
+        bg: "bg-white/[0.02]",
+        dot: "bg-white/20",
+        label: "Standby",
+        labelColor: "text-muted-foreground",
+      };
+  }
 }
 
 function formatTokens(n: number): string {
@@ -752,85 +1000,197 @@ function formatTokens(n: number): string {
 
 function MiniTerminal({ lines }: { lines: string[] }) {
   return (
-    <pre
-      tabIndex={0}
-      role="region"
-      aria-label="Terminal output (scrollable)"
-      onKeyDown={handleHorizontalScrollKeyDown}
-      className="h-60 overflow-auto border-t border-border bg-background px-4 py-3 font-mono text-xs leading-5 focus-visible:-outline-offset-2 sm:px-5"
-    >
-      {lines.map((line, i) => (
-        <span
-          key={`${i}-${line.slice(0, 20)}`}
-          className={cn(
-            "block min-h-5",
-            line.startsWith("$")
-              ? "text-foreground"
-              : line.startsWith("!")
-                ? "text-amber"
-                : "text-muted-foreground",
-          )}
-        >
-          {line}
-        </span>
-      ))}
-    </pre>
+    <div className="rounded-xl border border-white/[0.08] bg-black/40 overflow-hidden">
+      <div className="flex items-center gap-1.5 px-3 py-1.5 bg-white/[0.03] border-b border-white/[0.06]">
+        <div className="w-2 h-2 rounded-full bg-red-500/60" />
+        <div className="w-2 h-2 rounded-full bg-amber-500/60" />
+        <div className="w-2 h-2 rounded-full bg-emerald-500/60" />
+        <span className="ml-2 text-xs text-muted-foreground font-mono">caam</span>
+      </div>
+      <div
+        className="p-3 font-mono text-xs leading-relaxed space-y-0.5 max-h-[180px] overflow-y-auto focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary/60"
+        tabIndex={0}
+        role="region"
+        aria-label="Terminal output (scrollable)"
+      >
+        {lines.map((line, i) => {
+          const isCommand = line.startsWith("$");
+          const isWarning = line.startsWith("!");
+          const isEmpty = line.trim() === "";
+          return (
+            <motion.div
+              key={`${i}-${line.slice(0, 20)}`}
+              initial={{ opacity: 0, x: -4 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ delay: i * 0.04, ...SPRING }}
+              className={
+                isCommand
+                  ? "text-emerald-400 font-semibold"
+                  : isWarning
+                    ? "text-amber-400"
+                    : isEmpty
+                      ? "h-2"
+                      : "text-white/60"
+              }
+            >
+              {line}
+            </motion.div>
+          );
+        })}
+      </div>
+    </div>
   );
 }
 
-function AccountRow({ account, isCurrent }: { account: Account; isCurrent: boolean }) {
-  const status = STATUS_STYLES[account.status];
+function RotationArrow({
+  fromName,
+  toName,
+  switchMs,
+}: {
+  fromName: string;
+  toName: string;
+  switchMs: number;
+}) {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const inView = useInView(rootRef, { amount: 0.15 });
 
   return (
-    <li className="grid grid-cols-2 items-center gap-x-5 gap-y-3 py-3 sm:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1fr)_7rem_7rem]">
-      <div className="min-w-0">
-        <p className={cn("truncate text-sm font-medium", isCurrent ? "text-primary" : "text-foreground")}>
-          {account.name}
-        </p>
-        <p className="text-xs text-muted-foreground">{account.provider}</p>
+    <motion.div
+      ref={rootRef}
+      initial={{ opacity: 0, scale: 0.8 }}
+      animate={{ opacity: 1, scale: 1 }}
+      exit={{ opacity: 0, scale: 0.8 }}
+      transition={SPRING}
+      className="flex items-center justify-center gap-2 py-2 px-4 rounded-xl border border-blue-500/30 bg-blue-500/[0.06]"
+    >
+      <span className="text-xs text-red-400 font-medium">{fromName}</span>
+      <motion.div
+        animate={inView ? { x: [0, 6, 0] } : { x: 0 }}
+        transition={inView ? { duration: 0.6, repeat: Infinity } : { duration: 0.2 }}
+      >
+        <Zap className="h-4 w-4 text-blue-400" />
+      </motion.div>
+      <span className="text-xs text-emerald-400 font-medium">{toName}</span>
+      {switchMs > 0 && (
+        <span className="text-xs font-mono text-blue-300 ml-1">{switchMs}ms</span>
+      )}
+    </motion.div>
+  );
+}
+
+function AccountCard({
+  account,
+  isActiveScenarioAccount,
+  active,
+}: {
+  account: Account;
+  isActiveScenarioAccount: boolean;
+  active: boolean;
+}) {
+  const styles = getStatusStyles(account.status);
+  const sparkColor = getSparkColor(account.providerColor);
+
+  return (
+    <motion.div
+      layout
+      animate={account.status === "cooldown" ? { x: [0, -3, 3, -3, 3, 0] } : { x: 0 }}
+      transition={account.status === "cooldown" ? { duration: 0.4, ease: "easeInOut" } : SPRING}
+      className={`relative rounded-2xl border p-3 transition-colors ${styles.border} ${styles.bg}`}
+    >
+      {/* Active pulse */}
+      {account.status === "active" && isActiveScenarioAccount && (
+        <motion.div
+          className="absolute inset-0 rounded-2xl border-2 border-emerald-500/30"
+          animate={
+            active ? { opacity: [0.3, 0.7, 0.3], scale: [1, 1.01, 1] } : { opacity: 0.3, scale: 1 }
+          }
+          transition={
+            active ? { duration: 2, repeat: Infinity, ease: "easeInOut" } : { duration: 0.2 }
+          }
+        />
+      )}
+
+      {/* Header row */}
+      <div className="flex items-start justify-between gap-1 mb-1.5">
+        <div className="min-w-0 flex-1">
+          <p className="text-xs font-semibold text-white/90 truncate">{account.name}</p>
+          <span
+            className={`inline-block mt-0.5 rounded-full border px-1.5 py-0 text-xs font-medium ${getProviderBadgeColor(account.providerColor)}`}
+          >
+            {account.provider}
+          </span>
+        </div>
+        <UsageGauge pct={account.usagePct} size={40} />
       </div>
-      <p className={cn("text-right text-xs sm:order-last", status.text)}>
-        {status.label}
-        {account.status === "cooldown" && account.cooldownSec > 0 && (
-          <span className="ml-1.5 font-mono">{formatCooldown(account.cooldownSec)}</span>
-        )}
-      </p>
-      <UsageMeter label="Usage" pct={account.usagePct} />
-      <UsageMeter label="Rate Limit" pct={account.rateLimitPct} />
-      <div className="flex items-center justify-between gap-2 max-sm:col-span-2">
-        <SparklineChart data={account.sparkline} />
-        <span className="font-mono text-xs text-muted-foreground">
+
+      {/* Rate limit bar */}
+      <RateLimitBar pct={account.rateLimitPct} />
+
+      {/* Sparkline */}
+      <div className="mt-2 flex items-center justify-between">
+        <SparklineChart data={account.sparkline} color={sparkColor} width={64} height={18} />
+        <span className="text-xs font-mono text-muted-foreground">
           {formatTokens(account.tokensSent)}
         </span>
       </div>
-    </li>
+
+      {/* Cooldown ring or status */}
+      <div className="mt-2 flex items-center gap-1.5">
+        {account.status === "cooldown" && account.cooldownSec > 0 ? (
+          <CooldownRing seconds={account.cooldownSec} maxSeconds={300} />
+        ) : (
+          <>
+            {account.status === "active" ? (
+              <motion.div
+                className={`h-1.5 w-1.5 rounded-full ${styles.dot}`}
+                animate={active ? { opacity: [1, 0.3, 1] } : { opacity: 1 }}
+                transition={active ? { duration: 1.5, repeat: Infinity } : { duration: 0.2 }}
+              />
+            ) : (
+              <div className={`h-1.5 w-1.5 rounded-full ${styles.dot}`} />
+            )}
+            <span className={`text-xs font-medium ${styles.labelColor}`}>{styles.label}</span>
+          </>
+        )}
+      </div>
+    </motion.div>
   );
 }
 
 function RecoveryTimeline({ accounts }: { accounts: Account[] }) {
   const cooldownAccounts = accounts.filter((a) => a.status === "cooldown");
+  if (cooldownAccounts.length === 0) return null;
 
   return (
-    <div className="min-w-0 p-4 sm:p-5">
-      <p className="mb-3 text-sm font-semibold text-foreground">Recovery Timeline</p>
-      {cooldownAccounts.length === 0 && (
-        <p className="text-sm text-muted-foreground">No accounts cooling down</p>
-      )}
-      <div className="space-y-3">
-        {cooldownAccounts.map((acc) => (
-          <div key={acc.id}>
-            <p className="flex justify-between gap-2 text-xs text-muted-foreground">
-              {acc.name}
-              <span className="font-mono text-foreground">{formatCooldown(acc.cooldownSec)}</span>
-            </p>
-            <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted">
-              <div
-                className="h-full bg-primary"
-                style={{ width: `${Math.min((acc.cooldownSec / 300) * 100, 100)}%` }}
-              />
+    <div className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-3">
+      <div className="flex items-center gap-1.5 mb-2">
+        <Clock className="h-3 w-3 text-violet-400" />
+        <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+          Recovery Timeline
+        </span>
+      </div>
+      <div className="space-y-2">
+        {cooldownAccounts.map((acc) => {
+          const pct = Math.min((acc.cooldownSec / 300) * 100, 100);
+          return (
+            <div key={acc.id}>
+              <div className="flex justify-between text-xs mb-0.5">
+                <span className="text-white/60">{acc.name}</span>
+                <span className="text-violet-300 font-mono">
+                  {Math.floor(acc.cooldownSec / 60)}:
+                  {(acc.cooldownSec % 60).toString().padStart(2, "0")}
+                </span>
+              </div>
+              <div className="h-1 rounded-full bg-white/[0.06] overflow-hidden">
+                <motion.div
+                  className="h-full rounded-full bg-violet-500/60"
+                  animate={{ width: `${pct}%` }}
+                  transition={SPRING}
+                />
+              </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );
@@ -838,11 +1198,21 @@ function RecoveryTimeline({ accounts }: { accounts: Account[] }) {
 
 function ProviderSummary({ accounts }: { accounts: Account[] }) {
   const providers = ["Anthropic", "OpenAI", "Google"] as const;
+  const providerColors: Record<string, string> = {
+    Anthropic: "#fb923c",
+    OpenAI: "#34d399",
+    Google: "#38bdf8",
+  };
 
   return (
-    <div className="min-w-0 p-4 sm:p-5">
-      <p className="mb-3 text-sm font-semibold text-foreground">Provider Load</p>
-      <div className="space-y-3">
+    <div className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-3">
+      <div className="flex items-center gap-1.5 mb-2">
+        <Gauge className="h-3 w-3 text-sky-400" />
+        <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+          Provider Load
+        </span>
+      </div>
+      <div className="space-y-2">
         {providers.map((provider) => {
           const provAccounts = accounts.filter((a) => a.provider === provider);
           if (provAccounts.length === 0) return null;
@@ -850,13 +1220,26 @@ function ProviderSummary({ accounts }: { accounts: Account[] }) {
             provAccounts.reduce((s, a) => s + a.usagePct, 0) / provAccounts.length,
           );
           const totalTokens = provAccounts.reduce((s, a) => s + a.tokensSent, 0);
+          const color = providerColors[provider];
+          const barColor =
+            avgUsage >= 90 ? "bg-red-500" : avgUsage >= 70 ? "bg-amber-500" : "bg-emerald-500";
+
           return (
-            <UsageMeter
-              key={provider}
-              label={provider}
-              pct={avgUsage}
-              detail={`${formatTokens(totalTokens)} total`}
-            />
+            <div key={provider}>
+              <div className="flex justify-between text-xs mb-0.5">
+                <span style={{ color }} className="font-medium">
+                  {provider}
+                </span>
+                <span className="text-muted-foreground">{formatTokens(totalTokens)} total</span>
+              </div>
+              <div className="h-1 rounded-full bg-white/[0.06] overflow-hidden">
+                <motion.div
+                  className={`h-full rounded-full ${barColor}`}
+                  animate={{ width: `${avgUsage}%` }}
+                  transition={SPRING}
+                />
+              </div>
+            </div>
           );
         })}
       </div>
@@ -873,8 +1256,11 @@ function InteractiveAccountRotation() {
   const [animatedAccounts, setAnimatedAccounts] = useState<Account[]>(SCENARIOS[0].accounts);
   const animRef = useRef(0);
   const prevAccountsRef = useRef<Account[]>(SCENARIOS[0].accounts);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const inView = useInView(rootRef, { amount: 0.15 });
 
   const scenario = SCENARIOS[scenarioIdx];
+  const colors = COLOR_MAP[scenario.color] ?? COLOR_MAP.emerald;
 
   // Animate account values toward new targets
   useEffect(() => {
@@ -933,6 +1319,8 @@ function InteractiveAccountRotation() {
     setScenarioIdx((prev) => (prev - 1 + SCENARIOS.length) % SCENARIOS.length);
   }, []);
 
+  const isEmergency = scenario.id === "failover";
+
   const rotFromName = scenario.rotationEvent
     ? (scenario.accounts.find((a) => a.id === scenario.rotationEvent?.from)?.name ?? "")
     : "";
@@ -941,94 +1329,211 @@ function InteractiveAccountRotation() {
     : "";
 
   return (
-    <div className="overflow-hidden rounded-lg border border-border bg-card">
-      <div className="p-4 sm:p-5">
-        <h3 className="font-semibold text-foreground">Account Rotation Control Panel</h3>
-        <p className="mt-1 max-w-[65ch] text-sm text-muted-foreground">
-          Step through scenarios to see how CAAM manages accounts, rate limits, and emergency
-          failover
-        </p>
+    <div
+      ref={rootRef}
+      className="relative rounded-3xl border border-white/[0.08] bg-gradient-to-br from-white/[0.02] to-transparent backdrop-blur-xl overflow-hidden"
+    >
+      {/* Background glows */}
+      <div className="absolute top-0 left-1/4 w-72 h-72 bg-blue-500/[0.03] rounded-full blur-3xl pointer-events-none" />
+      <div className="absolute bottom-0 right-1/4 w-56 h-56 bg-orange-500/[0.03] rounded-full blur-3xl pointer-events-none" />
+      <div className="absolute top-1/2 left-1/2 w-48 h-48 bg-emerald-500/[0.02] rounded-full blur-3xl pointer-events-none -translate-x-1/2 -translate-y-1/2" />
 
-        <div className="mt-4 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+      {/* Emergency flash overlay */}
+      <AnimatePresence>
+        {isEmergency && (
+          <motion.div
+            key="emergency-flash"
+            initial={{ opacity: 0 }}
+            animate={inView ? { opacity: [0, 0.15, 0, 0.1, 0] } : { opacity: 0 }}
+            transition={inView ? { duration: 2, repeat: Infinity } : { duration: 0.2 }}
+            className="absolute inset-0 bg-red-500/20 rounded-3xl pointer-events-none z-10"
+          />
+        )}
+      </AnimatePresence>
+
+      <div className="relative p-6 sm:p-8 space-y-5">
+        {/* Header */}
+        <div className="text-center space-y-1">
+          <div className="flex items-center justify-center gap-2">
+            <Sparkles className="h-4 w-4 text-blue-400" />
+            <p className="text-sm font-semibold text-white/90">Account Rotation Control Panel</p>
+            <Sparkles className="h-4 w-4 text-blue-400" />
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Step through scenarios to see how CAAM manages accounts, rate limits, and emergency
+            failover
+          </p>
+        </div>
+
+        {/* Scenario stepper */}
+        <div className="flex items-center justify-center gap-2">
+          <motion.button
+            type="button"
+            onClick={handleStepBack}
+            aria-label="Previous scenario"
+            whileHover={{ scale: 1.1 }}
+            whileTap={{ scale: 0.9 }}
+            transition={SPRING}
+            className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-1.5 text-muted-foreground hover:text-white/70 transition-colors"
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </motion.button>
+
+          <div className="flex flex-wrap justify-center gap-1.5">
+            {SCENARIOS.map((s, i) => {
+              const Icon = s.icon;
+              const isActive = scenarioIdx === i;
+              const sColors = COLOR_MAP[s.color] ?? COLOR_MAP.emerald;
+              return (
+                <motion.button
+                  key={s.id}
+                  type="button"
+                  onClick={() => handleSelectScenario(i)}
+                  aria-label={s.label}
+                  aria-pressed={isActive}
+                  whileHover={{ scale: 1.05 }}
+                  whileTap={{ scale: 0.95 }}
+                  transition={SPRING}
+                  className={`rounded-xl border px-2.5 py-1.5 text-xs font-medium transition-colors flex items-center gap-1.5 ${
+                    isActive
+                      ? `${sColors.border} ${sColors.bg} ${sColors.text}`
+                      : "border-white/[0.06] bg-white/[0.02] text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  <Icon className="h-3 w-3" />
+                  <span className="hidden sm:inline">{s.label}</span>
+                </motion.button>
+              );
+            })}
+          </div>
+
+          <motion.button
+            type="button"
+            onClick={handleStepForward}
+            aria-label="Next scenario"
+            whileHover={{ scale: 1.1 }}
+            whileTap={{ scale: 0.9 }}
+            transition={SPRING}
+            className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-1.5 text-muted-foreground hover:text-white/70 transition-colors"
+          >
+            <ChevronRight className="h-4 w-4" />
+          </motion.button>
+        </div>
+
+        {/* Step indicator dots */}
+        <div className="flex items-center justify-center gap-1.5">
           {SCENARIOS.map((s, i) => (
-            <button
+            <motion.div
               key={s.id}
-              type="button"
-              onClick={() => handleSelectScenario(i)}
-              aria-pressed={scenarioIdx === i}
-              className={cn(
-                "min-h-11 rounded-md border px-3 text-sm font-medium transition-colors",
-                scenarioIdx === i
-                  ? "border-primary text-primary"
-                  : "border-border text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {s.label}
-            </button>
+              animate={{
+                scale: scenarioIdx === i ? 1.3 : 1,
+                backgroundColor:
+                  scenarioIdx === i
+                    ? COLOR_MAP[s.color]?.text === "text-red-300"
+                      ? "#ef4444"
+                      : "#3b82f6"
+                    : "rgba(255,255,255,0.15)",
+              }}
+              transition={SPRING}
+              className="w-1.5 h-1.5 rounded-full"
+            />
           ))}
         </div>
 
-        <div className="mt-4 flex items-start justify-between gap-4">
-          <div className="min-w-0 text-sm sm:min-h-16">
-            <p className="max-w-[60ch] text-foreground">{scenario.description}</p>
-            {scenario.rotationEvent && (
-              <p className="mt-1 text-muted-foreground">
-                Rotated {rotFromName} → <span className="text-green">{rotToName}</span>
-                {scenario.switchTimeMs > 0 && (
-                  <span className="ml-2 font-mono text-xs">{scenario.switchTimeMs}ms</span>
-                )}
-              </p>
-            )}
+        {/* Scenario description */}
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={scenario.id}
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={SPRING}
+            className={`rounded-xl border px-4 py-2.5 ${colors.border} ${colors.bg}`}
+          >
+            <p className={`text-xs font-medium ${colors.text}`}>{scenario.description}</p>
+          </motion.div>
+        </AnimatePresence>
+
+        {/* Rotation event banner */}
+        <AnimatePresence>
+          {scenario.rotationEvent && (
+            <RotationArrow
+              fromName={rotFromName}
+              toName={rotToName}
+              switchMs={scenario.switchTimeMs}
+            />
+          )}
+        </AnimatePresence>
+
+        {/* Main dashboard grid */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          {/* LEFT: Account cards grid */}
+          <div className="lg:col-span-2 space-y-3">
+            <div className="flex items-center gap-1.5 mb-1">
+              <Users className="h-3 w-3 text-muted-foreground" />
+              <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                Accounts
+              </span>
+            </div>
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={scenario.id}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={SPRING}
+                className="grid grid-cols-2 gap-3"
+              >
+                {animatedAccounts.map((account) => (
+                  <AccountCard
+                    key={account.id}
+                    account={account}
+                    isActiveScenarioAccount={account.id === scenario.activeAccountId}
+                    active={inView}
+                  />
+                ))}
+              </motion.div>
+            </AnimatePresence>
           </div>
-          <div className="flex shrink-0 gap-2">
-            <button
-              type="button"
-              onClick={handleStepBack}
-              aria-label="Previous scenario"
-              className="flex h-11 w-11 items-center justify-center rounded-md border border-border text-foreground transition-colors hover:bg-muted"
-            >
-              <ChevronLeft className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              onClick={handleStepForward}
-              aria-label="Next scenario"
-              className="flex h-11 w-11 items-center justify-center rounded-md border border-border text-foreground transition-colors hover:bg-muted"
-            >
-              <ChevronRight className="h-4 w-4" />
-            </button>
+
+          {/* RIGHT: Sidepanel */}
+          <div className="space-y-3">
+            <ProviderSummary accounts={animatedAccounts} />
+            <RecoveryTimeline accounts={animatedAccounts} />
           </div>
         </div>
-      </div>
 
-      <div className="border-t border-border p-4 sm:p-5">
-        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-          <p className="text-sm font-semibold text-foreground">Accounts</p>
-          <p className="flex flex-wrap gap-x-4 font-mono text-xs text-muted-foreground">
+        {/* Mini terminal */}
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={scenario.id}
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={SPRING}
+          >
+            <MiniTerminal lines={scenario.terminalLines} />
+          </motion.div>
+        </AnimatePresence>
+
+        {/* Footer stats */}
+        <div className="flex flex-wrap items-center justify-center gap-4 text-xs text-muted-foreground">
+          <div className="flex items-center gap-1">
+            <Activity className="h-3 w-3" />
             <span>Active: {animatedAccounts.filter((a) => a.status === "active").length}</span>
+          </div>
+          <div className="flex items-center gap-1">
+            <Timer className="h-3 w-3" />
             <span>Cooldown: {animatedAccounts.filter((a) => a.status === "cooldown").length}</span>
+          </div>
+          <div className="flex items-center gap-1">
+            <Gauge className="h-3 w-3" />
             <span>
               Total tokens: {formatTokens(animatedAccounts.reduce((s, a) => s + a.tokensSent, 0))}
             </span>
-          </p>
+          </div>
         </div>
-        <ul className="divide-y divide-border border-y border-border">
-          {animatedAccounts.map((account) => (
-            <AccountRow
-              key={account.id}
-              account={account}
-              isCurrent={account.id === scenario.activeAccountId}
-            />
-          ))}
-        </ul>
       </div>
-
-      <div className="grid border-t border-border max-sm:divide-y max-sm:divide-border sm:grid-cols-2 sm:divide-x sm:divide-border">
-        <ProviderSummary accounts={animatedAccounts} />
-        <RecoveryTimeline accounts={animatedAccounts} />
-      </div>
-
-      <MiniTerminal lines={scenario.terminalLines} />
     </div>
   );
 }

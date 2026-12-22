@@ -12,8 +12,8 @@ export const metadata: Metadata = {
 };
 
 export default function LearnLayout({ children }: { children: React.ReactNode }) {
-  // The hub, the command list and the tool pages follow the visitor's theme.
-  // Lesson bodies hardcode dark colours, so lesson-content.tsx carries its own
-  // `dark` wrapper.
-  return <div className="bg-background text-foreground">{children}</div>;
+  // The Learning Hub is a dark-only surface (hardcoded black + white/NN
+  // text). The `dark` wrapper re-applies the dark tokens so a visitor who
+  // chose the light theme in the wizard does not get dark headings on black.
+  return <div className="dark bg-background text-foreground">{children}</div>;
 }

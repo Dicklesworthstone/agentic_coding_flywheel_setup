@@ -79,8 +79,8 @@ const STATIC_ROUTE_SOCIAL_DATA: Record<string, SocialImageData> = {
   },
   "/flywheel": {
     badge: "The flywheel",
-    title: "How the tools",
-    accent: "feed each other",
+    title: "Unheard-of velocity in",
+    accent: "complex software",
     description:
       "Connected tools that let many agents plan, build, review, and ship in parallel while you're away.",
     path: "/flywheel",

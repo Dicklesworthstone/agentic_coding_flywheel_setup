@@ -1,8 +1,9 @@
 "use client";
 
+import { AlertTriangle, ShieldCheck } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useMemo, useState } from "react";
-import { DetailsSection, OutputPreview } from "@/components/alert-card";
+import { AlertCard, DetailsSection, OutputPreview } from "@/components/alert-card";
 import { CommandCard } from "@/components/command-card";
 import { ConnectionCheck } from "@/components/connection-check";
 import { Jargon } from "@/components/jargon";
@@ -15,8 +16,6 @@ import {
 } from "@/components/simpler-guide";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Code } from "@/components/wizard/inline";
-import { STEP_HEADING, StepHeader, StepLoading } from "@/components/wizard/step-header";
 import { buildPreflightCommand, formatSshTarget } from "@/lib/commandBuilder";
 import { useWizardAnalytics } from "@/lib/hooks/useWizardAnalytics";
 import { useACFSRef, useVPSIP } from "@/lib/userPreferences";
@@ -28,13 +27,13 @@ const TROUBLESHOOTING = [
   {
     title: "'bash' is not recognized / Get-Date error (Windows)",
     fixes: [
-      "You're running this on your Windows computer, not on the VPS",
+      "You're running this on your Windows computer, not on the VPS!",
       "First, connect to your VPS with: ssh root@YOUR_VPS_IP",
       "If root login is disabled, use: ssh ubuntu@YOUR_VPS_IP and then run: sudo -i",
       "If sudo asks for a password, use the ubuntu Linux account password, not the VPS root password or provider website password",
       "If you only have the VPS root password, use the provider console or root SSH path instead",
       "Wait until you see 'root@vps:~#' or similar",
-      "Then paste the preflight command",
+      "THEN paste the preflight command",
       "The preflight command only works on the Linux VPS, not on Windows",
     ],
   },
@@ -89,7 +88,10 @@ export default function PreflightCheckPage() {
   const displayIP = vpsIP || "YOUR_VPS_IP";
   const rootTarget = formatSshTarget("root", displayIP);
   const ubuntuTarget = formatSshTarget("ubuntu", displayIP);
-  const preflightCommand = useMemo(() => buildPreflightCommand(acfsRef), [acfsRef]);
+  const preflightCommand = useMemo(
+    () => buildPreflightCommand(acfsRef),
+    [acfsRef],
+  );
 
   const canContinue = ackPassed || ackFailed;
 
@@ -118,33 +120,94 @@ export default function PreflightCheckPage() {
   });
 
   if (!ready) {
-    return <StepLoading />;
+    return (
+      <div
+        className="flex items-center justify-center py-12"
+        role="status"
+        aria-label="Loading pre-flight settings"
+      >
+        <ShieldCheck className="h-8 w-8 animate-pulse text-muted-foreground" />
+      </div>
+    );
   }
 
   return (
-    <div className="space-y-10">
-      <StepHeader
-        step={8}
-        time="about 1 minute"
-        lead={
-          <>
-            Before installing, confirm that your <Jargon term="vps">VPS</Jargon> is ready. This
-            quick scan checks the OS, disk space, network access, and APT locks.
-          </>
-        }
-      >
-        Pre-flight check your VPS
-      </StepHeader>
+    <div className="space-y-8">
+      {/* Header */}
+      <div className="space-y-2">
+        <div className="flex items-center gap-3">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/20">
+            <ShieldCheck className="h-5 w-5 text-primary" />
+          </div>
+          <div>
+            <h1 className="bg-gradient-to-r from-foreground via-foreground to-muted-foreground bg-clip-text text-2xl font-bold tracking-tight text-transparent sm:text-3xl">
+              Pre-flight check your VPS
+            </h1>
+            <p className="text-sm text-muted-foreground">~1 min</p>
+          </div>
+        </div>
+        <p className="text-muted-foreground">
+          Before installing, let&apos;s confirm your <Jargon term="vps">VPS</Jargon> is ready.
+        </p>
+      </div>
 
-      {/* Command */}
-      <section className="space-y-4">
-        <div>
-          <h2 className={STEP_HEADING}>Run this command</h2>
-          <p className="mt-2 max-w-[62ch] text-muted-foreground">
-            Use the terminal that is connected to your VPS. Its prompt should look like{" "}
-            <Code>root@vps:~#</Code>.
+      {/* CRITICAL: Connection check */}
+      <ConnectionCheck
+        vpsIP={displayIP}
+        sshUser="root"
+        useIdentityFile={false}
+        showExplainer
+        showWhereAmI
+      />
+
+      {/* Why this matters */}
+      <AlertCard variant="info" icon={ShieldCheck} title="Fast safety check">
+        This quick scan validates OS, disk space, network access, and APT locks. Warnings are okay —
+        you can still continue.
+      </AlertCard>
+
+      {/* Windows-specific warning - CRITICAL for confused users */}
+      <AlertCard variant="error" icon={AlertTriangle} title="Windows users: Common mistake!">
+        <div className="space-y-2">
+          <p>
+            If you paste this command and see errors like{" "}
+            <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">
+              &apos;bash&apos; is not recognized
+            </code>{" "}
+            or{" "}
+            <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">
+              Get-Date : Cannot bind parameter
+            </code>
+            :
+          </p>
+          <p className="font-semibold">
+            You&apos;re running this on your Windows computer, NOT on the VPS!
+          </p>
+          <p>
+            Go back to your terminal, type{" "}
+            <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">
+              ssh {rootTarget}
+            </code>
+            , enter your VPS password, and THEN paste the preflight command.
+          </p>
+          <p className="text-sm text-muted-foreground">
+            If your provider disabled root login, use{" "}
+            <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">
+              ssh {ubuntuTarget}
+            </code>
+            , then run{" "}
+            <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">sudo -i</code>. If
+            sudo asks for a password, use the ubuntu Linux account password, not the VPS root
+            password or provider website password. If you only have the VPS root password, use the
+            provider console or root SSH path instead. Continue only after your prompt ends with{" "}
+            <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">#</code>.
           </p>
         </div>
+      </AlertCard>
+
+      {/* Command */}
+      <div className="space-y-4">
+        <h2 className="text-xl font-semibold">Run this command</h2>
         <CommandCard
           command={preflightCommand}
           description="ACFS pre-flight validation"
@@ -152,32 +215,27 @@ export default function PreflightCheckPage() {
           showCheckbox
           persistKey="preflight-check"
         />
+      </div>
 
-        {/* Expected output */}
-        <OutputPreview title="You should see something like">
-          <div className="space-y-1">
-            <p className="text-muted-foreground">ACFS Pre-Flight Check</p>
-            <p className="text-muted-foreground">---------------------</p>
-            <p className="text-green">[✓] Operating System: Ubuntu {ACFS_RECOMMENDED_UBUNTU}</p>
-            <p className="text-green">[✓] Architecture: x86_64</p>
-            <p className="text-green">[✓] Disk Space: 45GB free</p>
-            <p className="text-amber">[!] Warning: Cannot reach https://claude.ai</p>
-            <p className="text-muted-foreground">Result: 0 errors, 1 warning</p>
-          </div>
-        </OutputPreview>
-        <p className="max-w-[62ch] text-muted-foreground">
-          Yellow warnings are okay; you can still continue. Fix red errors before installing, or the
-          installer will likely fail.
-        </p>
-      </section>
+      {/* Expected output */}
+      <OutputPreview title="Expected output (example)">
+        <div className="space-y-1 font-mono text-xs">
+          <p className="text-muted-foreground">ACFS Pre-Flight Check</p>
+          <p className="text-muted-foreground">---------------------</p>
+          <p className="text-green">[✓] Operating System: Ubuntu {ACFS_RECOMMENDED_UBUNTU}</p>
+          <p className="text-green">[✓] Architecture: x86_64</p>
+          <p className="text-green">[✓] Disk Space: 45GB free</p>
+          <p className="text-amber">[!] Warning: Cannot reach https://claude.ai</p>
+          <p className="text-muted-foreground">Result: 0 errors, 1 warning</p>
+        </div>
+      </OutputPreview>
 
       {/* Proceed acknowledgement */}
-      <section>
-        <h2 className={STEP_HEADING}>How did it go?</h2>
-        <div className="mt-4 divide-y divide-border border-y border-border">
-          <label className="flex min-h-13 cursor-pointer items-start gap-3 py-4">
+      <div className="rounded-xl border border-border/50 bg-card/50 p-4">
+        <h3 className="mb-3 font-semibold">Before you continue</h3>
+        <div className="space-y-3 text-sm">
+          <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2">
             <Checkbox
-              className="mt-0.5"
               checked={ackPassed}
               onCheckedChange={(checked) => {
                 const isChecked = checked === true;
@@ -185,13 +243,10 @@ export default function PreflightCheckPage() {
                 if (isChecked) setAckFailed(false);
               }}
             />
-            <span className="min-w-0 text-foreground">
-              Pre-flight passed (all green, or only warnings)
-            </span>
+            <span className="text-foreground">Pre-flight passed (all green, or only warnings)</span>
           </label>
-          <label className="flex min-h-13 cursor-pointer items-start gap-3 py-4">
+          <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2">
             <Checkbox
-              className="mt-0.5"
               checked={ackFailed}
               onCheckedChange={(checked) => {
                 const isChecked = checked === true;
@@ -199,73 +254,73 @@ export default function PreflightCheckPage() {
                 if (isChecked) setAckPassed(false);
               }}
             />
-            <span className="min-w-0 text-foreground">
+            <span className="text-foreground">
               I understand some checks failed and I&apos;m choosing to continue
             </span>
           </label>
         </div>
-      </section>
-
-      {/* The most common mistake: pasting a server command into the laptop. */}
-      <div className="space-y-6">
-        <ConnectionCheck
-          vpsIP={displayIP}
-          sshUser="root"
-          useIdentityFile={false}
-          showWhereAmI={false}
-        />
-        <div className="max-w-[68ch] space-y-3 text-sm leading-relaxed text-muted-foreground">
-          <p>
-            <strong className="text-foreground">On Windows,</strong> errors like{" "}
-            <Code>&apos;bash&apos; is not recognized</Code> or{" "}
-            <Code>Get-Date : Cannot bind parameter</Code> mean the command ran on your Windows
-            computer. Type <Code>ssh {rootTarget}</Code>, enter your VPS password, and then paste
-            the preflight command again.
-          </p>
-          <p>
-            If your provider disabled root login, use <Code>ssh {ubuntuTarget}</Code>, then run{" "}
-            <Code>sudo -i</Code>. If sudo asks for a password, use the ubuntu Linux account
-            password, not the VPS root password or provider website password. If you only have the
-            VPS root password, use the provider console or root SSH path instead. Continue only
-            after your prompt ends with <Code>#</Code>.
-          </p>
-        </div>
       </div>
 
       {/* Troubleshooting */}
-      <section>
-        <h2 className="font-mono text-base font-bold tracking-tight text-foreground">
-          Troubleshooting common failures
-        </h2>
-        <div className="mt-3">
+      <div className="space-y-3">
+        <h2 className="text-xl font-semibold">Troubleshooting common failures</h2>
+        <div className="space-y-3">
           {TROUBLESHOOTING.map((item) => (
             <DetailsSection key={item.title} summary={item.title}>
-              <ul className="list-disc space-y-1.5 pl-5 text-sm leading-relaxed text-muted-foreground">
-                {item.fixes.map((fix) => (
-                  <li key={fix}>{fix}</li>
+              <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">
+                {item.fixes.map((fix, i) => (
+                  <li key={i}>{fix}</li>
                 ))}
               </ul>
             </DetailsSection>
           ))}
         </div>
-      </section>
+      </div>
+
+      {/* Help */}
+      <AlertCard variant="warning" icon={AlertTriangle} title="Seeing red errors?">
+        Fix the red errors before installing. The installer will likely fail otherwise.
+      </AlertCard>
+
+      {/* Actions */}
+      <div className="space-y-2">
+        {!canContinue && (
+          <p id="preflight-continue-hint" className="text-sm text-muted-foreground">
+            Tick one of the two boxes above to continue.
+          </p>
+        )}
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+          <Button
+            ref={forwardCtaRef}
+            data-wizard-primary-cta
+            onClick={handleContinue}
+            className="bg-primary text-primary-foreground"
+            disabled={!canContinue || isNavigating}
+            aria-describedby={!canContinue ? "preflight-continue-hint" : undefined}
+          >
+            Continue to installer
+          </Button>
+          <Button variant="outline" onClick={handleSkip} disabled={isNavigating}>
+            Skip pre-flight (advanced)
+          </Button>
+        </div>
+      </div>
 
       {/* Beginner Guide */}
       <SimplerGuide>
-        <div className="space-y-8">
-          <GuideExplain term="a pre-flight check">
+        <div className="space-y-6">
+          <GuideExplain term="What is a pre-flight check?">
             A quick diagnostic that confirms your VPS meets the requirements before the full
             install.
           </GuideExplain>
 
-          <GuideSection title="Step by step">
-            <div className="space-y-5">
+          <GuideSection title="Step-by-Step">
+            <div className="space-y-4">
               <GuideStep number={1} title="Copy the command">
-                Click Copy, on the right side of the command box above.
+                Click the copy button in the command box above.
               </GuideStep>
               <GuideStep number={2} title="Paste and run">
-                Paste it into your terminal (make sure you&apos;re connected to your VPS) and press
-                Enter.
+                Paste into your terminal (make sure you&apos;re connected to your VPS).
               </GuideStep>
               <GuideStep number={3} title="Read the results">
                 Green lines are good. Yellow warnings are okay. Red errors should be fixed.
@@ -274,42 +329,11 @@ export default function PreflightCheckPage() {
           </GuideSection>
 
           <GuideCaution>
-            Warnings mean something might be imperfect but not critical. If you see errors, fix
-            those first or use a larger VPS plan.
+            <strong>Warnings are okay:</strong> Warnings mean something might be imperfect but not
+            critical. If you see errors, fix those first or use a larger VPS plan.
           </GuideCaution>
         </div>
       </SimplerGuide>
-
-      {/* Actions */}
-      <div className="space-y-4">
-        {!canContinue && (
-          <p id="preflight-continue-hint" className="text-sm text-foreground sm:text-right">
-            Tick one of the two boxes under &quot;How did it go?&quot; to continue.
-          </p>
-        )}
-        <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-          <Button
-            variant="outline"
-            size="lg"
-            onClick={handleSkip}
-            disabled={isNavigating}
-            disableMotion
-          >
-            Skip pre-flight (advanced)
-          </Button>
-          <Button
-            ref={forwardCtaRef}
-            data-wizard-primary-cta
-            onClick={handleContinue}
-            size="lg"
-            disabled={!canContinue || isNavigating}
-            aria-describedby={!canContinue ? "preflight-continue-hint" : undefined}
-            disableMotion
-          >
-            Continue to installer
-          </Button>
-        </div>
-      </div>
     </div>
   );
 }

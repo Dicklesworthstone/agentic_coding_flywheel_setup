@@ -1,19 +1,36 @@
 "use client";
 
 import {
-  Check,
+  ArrowRight,
+  BarChart3,
+  CheckCircle2,
+  ChevronRight,
+  Circle,
+  Code2,
   Download,
+  Eye,
+  FileText,
+  FolderTree,
+  GitBranch,
   GraduationCap,
+  Hash,
+  Layers,
   Loader2,
   Package,
   Play,
   Search,
+  Server,
   Settings,
+  Shield,
+  Sparkles,
+  Star,
   Terminal,
+  TrendingUp,
   X,
+  Zap,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { cn } from "@/lib/utils";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AnimatePresence, motion, useInView } from "@/components/motion";
 import {
   CodeBlock,
   CommandList,
@@ -48,30 +65,38 @@ export function MsLesson() {
           mining, or bundle imports.
         </Paragraph>
 
-        <FeatureGrid>
-          <FeatureCard
-            icon={<Package className="h-5 w-5" />}
-            title="Local-First"
-            description="Skills stored on your machine, no cloud dependency"
-          />
-          <FeatureCard
-            icon={<Download className="h-5 w-5" />}
-            title="Easy Install"
-            description="One command installs a bundle from a path, URL, or GitHub repo"
-          />
-          <FeatureCard
-            icon={<Search className="h-5 w-5" />}
-            title="Browse Skills"
-            description="Discover and search available skills"
-          />
-          <FeatureCard
-            icon={<Settings className="h-5 w-5" />}
-            title="Manage"
-            description="Update, disable, and organize your skills"
-          />
-        </FeatureGrid>
+        <div className="mt-8">
+          <FeatureGrid>
+            <FeatureCard
+              icon={<Package className="h-5 w-5" />}
+              title="Local-First"
+              description="Skills stored on your machine, no cloud dependency"
+              gradient="from-purple-500/20 to-violet-500/20"
+            />
+            <FeatureCard
+              icon={<Download className="h-5 w-5" />}
+              title="Easy Install"
+              description="One command installs a bundle from a path, URL, or GitHub repo"
+              gradient="from-blue-500/20 to-indigo-500/20"
+            />
+            <FeatureCard
+              icon={<Search className="h-5 w-5" />}
+              title="Browse Skills"
+              description="Discover and search available skills"
+              gradient="from-emerald-500/20 to-teal-500/20"
+            />
+            <FeatureCard
+              icon={<Settings className="h-5 w-5" />}
+              title="Manage"
+              description="Update, disable, and organize your skills"
+              gradient="from-amber-500/20 to-orange-500/20"
+            />
+          </FeatureGrid>
+        </div>
 
-        <InteractiveSkillBrowser />
+        <div className="mt-8">
+          <InteractiveSkillBrowser />
+        </div>
       </Section>
 
       <Divider />
@@ -131,6 +156,8 @@ ms bundle update --all`}
 // INTERACTIVE SKILL BROWSER - Skill Library Dashboard
 // =============================================================================
 
+const SPRING = { type: "spring" as const, stiffness: 200, damping: 25 };
+
 interface Skill {
   id: string;
   name: string;
@@ -146,14 +173,80 @@ interface Skill {
   version: string;
 }
 
-const CATEGORIES = [
-  { id: "all", label: "All Skills" },
-  { id: "cli", label: "CLI Tools" },
-  { id: "agent", label: "Agent Workflows" },
-  { id: "infra", label: "Infrastructure" },
-  { id: "security", label: "Security" },
-  { id: "dev", label: "Development" },
-  { id: "coord", label: "Coordination" },
+interface SkillCategory {
+  id: string;
+  label: string;
+  icon: React.ReactNode;
+  gradient: string;
+  borderColor: string;
+  textColor: string;
+  bgAccent: string;
+}
+
+const CATEGORIES: SkillCategory[] = [
+  {
+    id: "all",
+    label: "All Skills",
+    icon: <Layers className="h-4 w-4" />,
+    gradient: "from-white/10 to-white/5",
+    borderColor: "border-white/20",
+    textColor: "text-white",
+    bgAccent: "bg-white/10",
+  },
+  {
+    id: "cli",
+    label: "CLI Tools",
+    icon: <Terminal className="h-4 w-4" />,
+    gradient: "from-violet-500/20 to-purple-500/20",
+    borderColor: "border-violet-500/30",
+    textColor: "text-violet-400",
+    bgAccent: "bg-violet-500/10",
+  },
+  {
+    id: "agent",
+    label: "Agent Workflows",
+    icon: <Sparkles className="h-4 w-4" />,
+    gradient: "from-cyan-500/20 to-blue-500/20",
+    borderColor: "border-cyan-500/30",
+    textColor: "text-cyan-400",
+    bgAccent: "bg-cyan-500/10",
+  },
+  {
+    id: "infra",
+    label: "Infrastructure",
+    icon: <Server className="h-4 w-4" />,
+    gradient: "from-amber-500/20 to-orange-500/20",
+    borderColor: "border-amber-500/30",
+    textColor: "text-amber-400",
+    bgAccent: "bg-amber-500/10",
+  },
+  {
+    id: "security",
+    label: "Security",
+    icon: <Shield className="h-4 w-4" />,
+    gradient: "from-rose-500/20 to-red-500/20",
+    borderColor: "border-rose-500/30",
+    textColor: "text-rose-400",
+    bgAccent: "bg-rose-500/10",
+  },
+  {
+    id: "dev",
+    label: "Development",
+    icon: <Code2 className="h-4 w-4" />,
+    gradient: "from-emerald-500/20 to-teal-500/20",
+    borderColor: "border-emerald-500/30",
+    textColor: "text-emerald-400",
+    bgAccent: "bg-emerald-500/10",
+  },
+  {
+    id: "coord",
+    label: "Coordination",
+    icon: <GitBranch className="h-4 w-4" />,
+    gradient: "from-fuchsia-500/20 to-pink-500/20",
+    borderColor: "border-fuchsia-500/30",
+    textColor: "text-fuchsia-400",
+    bgAccent: "bg-fuchsia-500/10",
+  },
 ];
 
 const INITIAL_SKILLS: Skill[] = [
@@ -414,27 +507,380 @@ const INITIAL_SKILLS: Skill[] = [
   },
 ];
 
-const VIEW_MODES = ["Grid", "Detail", "Deps", "Terminal"] as const;
-type ViewMode = (typeof VIEW_MODES)[number];
+const FILE_TREE_INITIAL: Array<{
+  path: string;
+  type: "dir" | "file";
+  depth: number;
+}> = [
+  { path: ".claude/", type: "dir" as const, depth: 0 },
+  { path: "skills/", type: "dir" as const, depth: 1 },
+];
 
-function categoryLabel(categoryId: string) {
-  return CATEGORIES.find((c) => c.id === categoryId)?.label;
+type ViewMode = "grid" | "detail" | "deps" | "terminal";
+
+function getCategoryMeta(categoryId: string): SkillCategory {
+  return CATEGORIES.find((c) => c.id === categoryId) ?? CATEGORIES[0];
 }
 
-const focusRing =
-  "focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
+// Highlight matching text in search
+function HighlightMatch({ text, query }: { text: string; query: string }) {
+  if (!query.trim()) return <>{text}</>;
+  const regex = new RegExp(`(${query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`, "gi");
+  const parts = text.split(regex);
+  // After split with a capturing group, odd indices are matches
+  return (
+    <>
+      {parts.map((part, i) =>
+        i % 2 === 1 ? (
+          <span key={i} className="text-primary bg-primary/20 rounded px-0.5">
+            {part}
+          </span>
+        ) : (
+          <span key={i}>{part}</span>
+        ),
+      )}
+    </>
+  );
+}
+
+// Mini terminal component for skill invocation examples
+function MiniTerminal({ lines, isVisible }: { lines: string[]; isVisible: boolean }) {
+  const [visibleLines, setVisibleLines] = useState<number>(0);
+  const ref = useRef<HTMLDivElement>(null);
+  const inView = useInView(ref, { amount: 0.15 });
+
+  useEffect(() => {
+    if (!isVisible) {
+      const t = setTimeout(() => setVisibleLines(0), 0);
+      return () => clearTimeout(t);
+    }
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    // Reset to 0 first, then reveal line-by-line
+    const resetTimer = setTimeout(() => setVisibleLines(0), 0);
+    timers.push(resetTimer);
+    lines.forEach((_, idx) => {
+      const t = setTimeout(
+        () => {
+          setVisibleLines(idx + 1);
+        },
+        300 + idx * 400,
+      );
+      timers.push(t);
+    });
+    return () => timers.forEach(clearTimeout);
+  }, [isVisible, lines]);
+
+  return (
+    <div ref={ref} className="rounded-lg bg-black/60 border border-white/[0.06] overflow-hidden">
+      {/* Terminal title bar */}
+      <div className="flex items-center gap-1.5 px-3 py-2 border-b border-white/[0.06] bg-white/[0.02]">
+        <div className="h-2.5 w-2.5 rounded-full bg-red-500/60" />
+        <div className="h-2.5 w-2.5 rounded-full bg-yellow-500/60" />
+        <div className="h-2.5 w-2.5 rounded-full bg-green-500/60" />
+        <span className="ml-2 text-xs text-muted-foreground font-mono">skill-invoke</span>
+      </div>
+      {/* Terminal body */}
+      <div className="p-3 font-mono text-xs space-y-1 min-h-[80px]">
+        {lines.map((line, idx) => (
+          <AnimatePresence key={idx}>
+            {idx < visibleLines && (
+              <motion.div
+                initial={{ opacity: 0, x: -8 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ ...SPRING, delay: 0.05 }}
+                className={
+                  line.startsWith("$")
+                    ? "text-emerald-400"
+                    : line.startsWith("#")
+                      ? "text-muted-foreground"
+                      : line.startsWith(">")
+                        ? "text-cyan-400/80"
+                        : line.startsWith("!")
+                          ? "text-amber-400/80"
+                          : "text-muted-foreground"
+                }
+              >
+                {line}
+              </motion.div>
+            )}
+          </AnimatePresence>
+        ))}
+        {visibleLines < lines.length && isVisible && (
+          <motion.span
+            animate={inView ? { opacity: [1, 0] } : { opacity: 1 }}
+            transition={inView ? { repeat: Infinity, duration: 0.8 } : { duration: 0.2 }}
+            className="inline-block w-2 h-3.5 bg-emerald-400/80"
+          />
+        )}
+      </div>
+    </div>
+  );
+}
+
+// Dependency graph visualization
+function DependencyGraph({
+  skills,
+  selectedSkill,
+  onSelectSkill,
+}: {
+  skills: Skill[];
+  selectedSkill: Skill | null;
+  onSelectSkill: (skill: Skill) => void;
+}) {
+  const svgRef = useRef<SVGSVGElement>(null);
+
+  // Layout nodes in a simple force-directed style
+  const [nodePositions] = useState(() => {
+    const positions: Record<string, { x: number; y: number }> = {};
+    const centerX = 200;
+    const centerY = 140;
+    const radiusX = 150;
+    const radiusY = 100;
+    skills.forEach((skill, i) => {
+      const angle = (i / skills.length) * 2 * Math.PI - Math.PI / 2;
+      positions[skill.id] = {
+        x: centerX + radiusX * Math.cos(angle),
+        y: centerY + radiusY * Math.sin(angle),
+      };
+    });
+    return positions;
+  });
+
+  // Build edges from dependencies
+  const edges = useMemo(() => {
+    const result: { from: string; to: string; highlighted: boolean }[] = [];
+    skills.forEach((skill) => {
+      skill.dependencies.forEach((depName) => {
+        const depSkill = skills.find((s) => s.name === depName);
+        if (depSkill && nodePositions[skill.id] && nodePositions[depSkill.id]) {
+          result.push({
+            from: skill.id,
+            to: depSkill.id,
+            highlighted: selectedSkill?.id === skill.id || selectedSkill?.id === depSkill.id,
+          });
+        }
+      });
+    });
+    return result;
+  }, [skills, selectedSkill, nodePositions]);
+
+  return (
+    <div className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-4 backdrop-blur-xl">
+      <div className="flex items-center gap-2 mb-3">
+        <GitBranch className="h-4 w-4 text-muted-foreground" />
+        <span className="text-xs font-bold text-white/60 uppercase tracking-wider">
+          Dependency Graph
+        </span>
+      </div>
+      <div className="relative overflow-hidden rounded-lg bg-black/20 border border-white/[0.04]">
+        <DiagramScroller label="Skill dependency graph" minWidth={400}>
+        <svg
+          ref={svgRef}
+          viewBox="0 0 400 280"
+          className="w-full h-auto"
+          style={{ minHeight: 200 }}
+        >
+          {/* Edges */}
+          {edges.map((edge, i) => {
+            const from = nodePositions[edge.from];
+            const to = nodePositions[edge.to];
+            if (!from || !to) return null;
+            return (
+              <motion.line
+                key={`${edge.from}-${edge.to}-${i}`}
+                x1={from.x}
+                y1={from.y}
+                x2={to.x}
+                y2={to.y}
+                stroke={edge.highlighted ? "rgba(139, 92, 246, 0.6)" : "rgba(255,255,255,0.08)"}
+                strokeWidth={edge.highlighted ? 2 : 1}
+                strokeDasharray={edge.highlighted ? "none" : "4 4"}
+                initial={{ pathLength: 0 }}
+                animate={{ pathLength: 1 }}
+                transition={{ duration: 0.8, delay: i * 0.05 }}
+              />
+            );
+          })}
+          {/* Arrow markers for edges */}
+          {edges.map((edge, i) => {
+            const from = nodePositions[edge.from];
+            const to = nodePositions[edge.to];
+            if (!from || !to) return null;
+            const dx = to.x - from.x;
+            const dy = to.y - from.y;
+            const len = Math.sqrt(dx * dx + dy * dy);
+            if (len === 0) return null;
+            const nx = dx / len;
+            const ny = dy / len;
+            const arrowX = to.x - nx * 14;
+            const arrowY = to.y - ny * 14;
+            return (
+              <motion.circle
+                key={`arrow-${edge.from}-${edge.to}-${i}`}
+                cx={arrowX}
+                cy={arrowY}
+                r={2.5}
+                fill={edge.highlighted ? "rgba(139, 92, 246, 0.8)" : "rgba(255,255,255,0.15)"}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                transition={{ delay: 0.5 + i * 0.05 }}
+              />
+            );
+          })}
+          {/* Nodes */}
+          {skills.map((skill, i) => {
+            const pos = nodePositions[skill.id];
+            if (!pos) return null;
+            const isSelected = selectedSkill?.id === skill.id;
+            const catMeta = getCategoryMeta(skill.category);
+            const isConnected =
+              selectedSkill?.dependencies.includes(skill.name) ||
+              skill.dependencies.some(
+                (d) => skills.find((s) => s.name === d)?.id === selectedSkill?.id,
+              );
+            return (
+              <g key={skill.id} onClick={() => onSelectSkill(skill)} style={{ cursor: "pointer" }}>
+                <motion.circle
+                  cx={pos.x}
+                  cy={pos.y}
+                  r={isSelected ? 14 : 10}
+                  fill={
+                    isSelected
+                      ? "rgba(139, 92, 246, 0.3)"
+                      : isConnected
+                        ? "rgba(139, 92, 246, 0.15)"
+                        : skill.installed
+                          ? "rgba(52, 211, 153, 0.15)"
+                          : "rgba(255, 255, 255, 0.05)"
+                  }
+                  stroke={
+                    isSelected
+                      ? "rgba(139, 92, 246, 0.8)"
+                      : isConnected
+                        ? "rgba(139, 92, 246, 0.4)"
+                        : skill.installed
+                          ? "rgba(52, 211, 153, 0.4)"
+                          : "rgba(255, 255, 255, 0.12)"
+                  }
+                  strokeWidth={isSelected ? 2 : 1}
+                  initial={{ scale: 0 }}
+                  animate={{ scale: 1 }}
+                  transition={{ ...SPRING, delay: i * 0.04 }}
+                />
+                <motion.text
+                  x={pos.x}
+                  y={pos.y + (isSelected ? 24 : 20)}
+                  textAnchor="middle"
+                  fill={isSelected ? "rgba(255,255,255,0.9)" : "var(--muted-foreground)"}
+                  fontSize={12}
+                  fontFamily="monospace"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  transition={{ delay: 0.3 + i * 0.04 }}
+                >
+                  {skill.name.length > 12 ? skill.name.slice(0, 11) + "\u2026" : skill.name}
+                </motion.text>
+                {/* Category-color inner dot */}
+                <motion.circle
+                  cx={pos.x}
+                  cy={pos.y}
+                  r={3}
+                  fill={
+                    catMeta.textColor.includes("violet")
+                      ? "rgba(139,92,246,0.8)"
+                      : catMeta.textColor.includes("cyan")
+                        ? "rgba(6,182,212,0.8)"
+                        : catMeta.textColor.includes("amber")
+                          ? "rgba(245,158,11,0.8)"
+                          : catMeta.textColor.includes("rose")
+                            ? "rgba(244,63,94,0.8)"
+                            : catMeta.textColor.includes("emerald")
+                              ? "rgba(52,211,153,0.8)"
+                              : catMeta.textColor.includes("fuchsia")
+                                ? "rgba(217,70,239,0.8)"
+                                : "rgba(255,255,255,0.6)"
+                  }
+                  initial={{ scale: 0 }}
+                  animate={{ scale: 1 }}
+                  transition={{ ...SPRING, delay: 0.2 + i * 0.04 }}
+                />
+              </g>
+            );
+          })}
+        </svg>
+        </DiagramScroller>
+      </div>
+      <p className="text-xs text-muted-foreground mt-2 text-center">
+        Click nodes to explore skill dependencies
+      </p>
+    </div>
+  );
+}
+
+// Stats bar showing aggregate metrics
+function StatsBar({ skills }: { skills: Skill[] }) {
+  const installedCount = skills.filter((s) => s.installed).length;
+  const totalUsage = skills.reduce((sum, s) => sum + s.usageCount, 0);
+  const avgRating =
+    skills.length > 0 ? skills.reduce((sum, s) => sum + s.rating, 0) / skills.length : 0;
+
+  return (
+    <div className="grid grid-cols-4 gap-3">
+      {[
+        {
+          label: "Total",
+          value: skills.length.toString(),
+          icon: <Package className="h-3.5 w-3.5" />,
+          color: "text-white/70",
+        },
+        {
+          label: "Installed",
+          value: `${installedCount}`,
+          icon: <CheckCircle2 className="h-3.5 w-3.5" />,
+          color: "text-emerald-400",
+        },
+        {
+          label: "Usage",
+          value: `${(totalUsage / 1000).toFixed(1)}k`,
+          icon: <TrendingUp className="h-3.5 w-3.5" />,
+          color: "text-cyan-400",
+        },
+        {
+          label: "Avg Rating",
+          value: avgRating.toFixed(1),
+          icon: <Star className="h-3.5 w-3.5" />,
+          color: "text-amber-400",
+        },
+      ].map((stat, i) => (
+        <motion.div
+          key={stat.label}
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ ...SPRING, delay: i * 0.06 }}
+          className="rounded-lg border border-white/[0.06] bg-white/[0.02] px-3 py-2.5 text-center"
+        >
+          <div className={`flex items-center justify-center gap-1.5 ${stat.color} mb-1`}>
+            {stat.icon}
+            <span className="text-base font-bold">{stat.value}</span>
+          </div>
+          <span className="text-xs text-muted-foreground uppercase tracking-wider">{stat.label}</span>
+        </motion.div>
+      ))}
+    </div>
+  );
+}
 
 function InteractiveSkillBrowser() {
   const [searchQuery, setSearchQuery] = useState("");
   const [activeCategory, setActiveCategory] = useState("all");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [viewMode, setViewMode] = useState<ViewMode>("Grid");
+  const [selectedSkill, setSelectedSkill] = useState<Skill | null>(null);
+  const [viewMode, setViewMode] = useState<ViewMode>("grid");
   const [installingSkill, setInstallingSkill] = useState<string | null>(null);
   const [installProgress, setInstallProgress] = useState(0);
   const [localSkills, setLocalSkills] = useState(INITIAL_SKILLS);
-
-  const selectedSkill = localSkills.find((s) => s.id === selectedId) ?? null;
-  const installed = localSkills.filter((s) => s.installed);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const inView = useInView(rootRef, { amount: 0.15 });
 
   // Filtered skills
   const filteredSkills = useMemo(() => {
@@ -453,8 +899,17 @@ function InteractiveSkillBrowser() {
     }
     return result;
   }, [localSkills, activeCategory, searchQuery]);
-  const filteredInstalled = filteredSkills.filter((s) => s.installed);
 
+  // Category counts
+  const categoryCounts = useMemo(() => {
+    const counts: Record<string, number> = { all: localSkills.length };
+    localSkills.forEach((s) => {
+      counts[s.category] = (counts[s.category] ?? 0) + 1;
+    });
+    return counts;
+  }, [localSkills]);
+
+  // Handle install
   const handleInstall = useCallback(
     (skill: Skill) => {
       if (skill.installed || installingSkill) return;
@@ -477,651 +932,804 @@ function InteractiveSkillBrowser() {
             setLocalSkills((skills) =>
               skills.map((s) => (s.id === installingSkill ? { ...s, installed: true } : s)),
             );
+            setSelectedSkill((prev) =>
+              prev?.id === installingSkill ? { ...prev, installed: true } : prev,
+            );
             setInstallingSkill(null);
           }, 0);
           return 100;
         }
-        return Math.min(prev + 3, 100);
+        return prev + 3;
       });
     }, 50);
 
     return () => clearInterval(interval);
   }, [installingSkill]);
 
-  const installControl = (skill: Skill) => (
-    <InstallControl
-      skill={skill}
-      progress={installingSkill === skill.id ? installProgress : null}
-      busy={installingSkill !== null}
-      onInstall={handleInstall}
-    />
-  );
+  // Terminal lines for selected skill
+  const terminalLines = useMemo(() => {
+    if (!selectedSkill) return [];
+    return [
+      `# Load ${selectedSkill.name}`,
+      `$ ms load ${selectedSkill.name}`,
+      `> Loading skill from .claude/skills/${selectedSkill.file}`,
+      `> Resolving ${selectedSkill.dependencies.length} dependencies...`,
+      `> Skill ready. Triggers: ${selectedSkill.triggers.join(", ")}`,
+      `! Tip: Use "${selectedSkill.triggers[0]}" in Claude Code`,
+    ];
+  }, [selectedSkill]);
+
+  // Installed files derived from skills
+  const installedFiles = useMemo(() => {
+    const base: { path: string; type: "dir" | "file"; depth: number }[] = [...FILE_TREE_INITIAL];
+    localSkills
+      .filter((s) => s.installed)
+      .forEach((s) => {
+        base.push({ path: s.file, type: "file", depth: 2 });
+      });
+    return base;
+  }, [localSkills]);
+
+  const viewModes: { id: ViewMode; label: string; icon: React.ReactNode }[] = [
+    { id: "grid", label: "Grid", icon: <Layers className="h-3.5 w-3.5" /> },
+    { id: "detail", label: "Detail", icon: <Eye className="h-3.5 w-3.5" /> },
+    { id: "deps", label: "Deps", icon: <GitBranch className="h-3.5 w-3.5" /> },
+    { id: "terminal", label: "Terminal", icon: <Terminal className="h-3.5 w-3.5" /> },
+  ];
 
   return (
-    <div className="overflow-hidden rounded-lg border border-border bg-card">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 border-b border-border px-4 py-3">
-        <h3 className="font-mono text-sm font-bold text-foreground">Skill Library Dashboard</h3>
-        <p className="text-sm text-muted-foreground">
-          {localSkills.length} skills across {CATEGORIES.length - 1} categories
-        </p>
-      </div>
-
-      <dl className="grid grid-cols-4 gap-px border-b border-border bg-border">
-        {[
-          ["Total", localSkills.length],
-          ["Installed", installed.length],
-          [
-            "Usage",
-            `${(localSkills.reduce((sum, s) => sum + s.usageCount, 0) / 1000).toFixed(1)}k`,
-          ],
-          [
-            "Avg Rating",
-            (localSkills.reduce((sum, s) => sum + s.rating, 0) / localSkills.length).toFixed(1),
-          ],
-        ].map(([label, value]) => (
-          <div key={label} className="bg-card px-3 py-2 sm:px-4">
-            <dt className="text-xs text-muted-foreground">{label}</dt>
-            <dd className="font-mono text-sm font-bold text-foreground">{value}</dd>
-          </div>
-        ))}
-      </dl>
-
-      {/* Search */}
-      <div className="relative border-b border-border">
-        <Search
-          aria-hidden="true"
-          className="absolute left-4 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-        />
-        <input
-          type="text"
-          aria-label="Search skills"
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder="Search name, description, trigger"
-          className={cn(
-            "h-12 w-full bg-transparent pl-10 pr-12 text-base text-foreground placeholder:text-muted-foreground sm:text-sm",
-            focusRing,
-          )}
-        />
-        {searchQuery && (
-          <button
-            type="button"
-            aria-label="Clear search"
-            onClick={() => setSearchQuery("")}
-            className={cn(
-              "absolute right-0 top-0 flex size-12 items-center justify-center text-muted-foreground hover:text-foreground",
-              focusRing,
-            )}
-          >
-            <X className="size-4" />
-          </button>
-        )}
-      </div>
-
-      {/* Category filter */}
-      <div className="flex flex-wrap gap-x-5 px-4 py-1 sm:gap-x-3.5">
-        {CATEGORIES.map((cat) => (
-          <button
-            key={cat.id}
-            type="button"
-            aria-pressed={activeCategory === cat.id}
-            onClick={() => setActiveCategory(cat.id)}
-            className={cn(
-              "min-h-11 text-sm transition-colors sm:min-h-9",
-              focusRing,
-              activeCategory === cat.id
-                ? "font-semibold text-primary"
-                : "text-muted-foreground hover:text-foreground",
-            )}
-          >
-            {cat.label}{" "}
-            {cat.id === "all"
-              ? localSkills.length
-              : localSkills.filter((s) => s.category === cat.id).length}
-          </button>
-        ))}
-      </div>
-
-      <div className="grid grid-cols-4 gap-px border-y border-border bg-border">
-        {VIEW_MODES.map((mode) => (
-          <button
-            key={mode}
-            type="button"
-            aria-pressed={viewMode === mode}
-            onClick={() => setViewMode(mode)}
-            className={cn(
-              "min-h-11 px-2 text-left text-sm font-semibold transition-colors sm:px-4",
-              focusRing,
-              viewMode === mode ? "bg-muted text-primary" : "bg-card text-foreground hover:bg-muted",
-            )}
-          >
-            {mode}
-          </button>
-        ))}
-      </div>
-
-      {filteredSkills.length === 0 ? (
-        <div className="px-4 py-3">
-          <p className="text-sm text-muted-foreground">No skills match your search</p>
-          <button
-            type="button"
-            onClick={() => {
-              setSearchQuery("");
-              setActiveCategory("all");
-            }}
-            className={cn("min-h-11 text-sm font-medium text-primary hover:underline", focusRing)}
-          >
-            Clear filters
-          </button>
-        </div>
-      ) : (
-        <>
-          {viewMode === "Grid" && (
-            <ul className="max-h-[34rem] divide-y divide-border overflow-y-auto">
-              {filteredSkills.map((skill) => (
-                <li
-                  key={skill.id}
-                  className={cn(
-                    "gap-x-6 px-4 py-3 sm:flex sm:items-center",
-                    selectedId === skill.id && "bg-muted",
-                  )}
-                >
-                  <button
-                    type="button"
-                    aria-pressed={selectedId === skill.id}
-                    onClick={() => setSelectedId(skill.id)}
-                    className={cn("min-w-0 flex-1 text-left", focusRing)}
-                  >
-                    <span className="flex flex-wrap items-baseline gap-x-3">
-                      <span
-                        className={cn(
-                          "font-mono text-sm font-bold",
-                          selectedId === skill.id ? "text-primary" : "text-foreground",
-                        )}
-                      >
-                        <HighlightMatch text={skill.name} query={searchQuery} />
-                      </span>
-                      <span className="text-xs text-muted-foreground">
-                        {categoryLabel(skill.category)}, v{skill.version}
-                      </span>
-                    </span>
-                    <span className="mt-1 line-clamp-2 text-sm text-muted-foreground">
-                      <HighlightMatch text={skill.description} query={searchQuery} />
-                    </span>
-                    <span className="mt-1 block font-mono text-xs text-muted-foreground">
-                      {skill.triggers.slice(0, 2).join(" ")}
-                      {skill.triggers.length > 2 && ` +${skill.triggers.length - 2}`}
-                    </span>
-                  </button>
-                  <div className="flex shrink-0 items-center justify-between gap-x-4 gap-y-1 sm:w-36 sm:flex-col sm:items-end">
-                    <span className="text-xs text-muted-foreground">
-                      {skill.usageCount.toLocaleString()} uses, rated {skill.rating}
-                    </span>
-                    {installControl(skill)}
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-
-          {viewMode === "Detail" && (
-            <div className="grid gap-px bg-border sm:grid-cols-[14rem_minmax(0,1fr)]">
-              <SkillNames
-                skills={filteredSkills}
-                selectedId={selectedId}
-                query={searchQuery}
-                onSelect={setSelectedId}
-              />
-              <div className="bg-card p-4">
-                {selectedSkill ? (
-                  <>
-                    <SelectedHeader skill={selectedSkill} onClose={() => setSelectedId(null)} />
-                    <p className="mt-1 text-sm text-muted-foreground">
-                      {categoryLabel(selectedSkill.category)}, v{selectedSkill.version},{" "}
-                      {selectedSkill.usageCount.toLocaleString()} uses, rated {selectedSkill.rating}
-                    </p>
-                    <p className="mt-3 text-sm leading-relaxed text-secondary-foreground">
-                      {selectedSkill.description}
-                    </p>
-                    <dl className="mt-4 space-y-3 text-sm">
-                      <Field label="Trigger Patterns">
-                        <span className="font-mono text-[0.8125rem]">
-                          {selectedSkill.triggers.join(", ")}
-                        </span>
-                      </Field>
-                      <Field label="Example Commands">
-                        <CommandLines commands={selectedSkill.commands} />
-                      </Field>
-                      <Field label="Dependencies">
-                        <SkillLinks
-                          names={selectedSkill.dependencies}
-                          skills={localSkills}
-                          empty="No dependencies"
-                          onSelect={setSelectedId}
-                        />
-                      </Field>
-                      <Field label="File Path">
-                        <span className="font-mono text-[0.8125rem] [overflow-wrap:anywhere]">
-                          .claude/skills/{selectedSkill.file}
-                        </span>
-                      </Field>
-                    </dl>
-                    <div className="mt-2">{installControl(selectedSkill)}</div>
-                  </>
-                ) : (
-                  <p className="text-sm text-muted-foreground">
-                    Select a skill from the list to view details
-                  </p>
-                )}
-              </div>
+    <div
+      ref={rootRef}
+      className="rounded-2xl border border-white/[0.08] bg-white/[0.02] backdrop-blur-xl overflow-hidden"
+    >
+      {/* Dashboard header */}
+      <div className="border-b border-white/[0.06] px-6 py-4">
+        <div className="flex items-center justify-between flex-wrap gap-3">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-primary/20 to-violet-500/20 border border-primary/30">
+              <Sparkles className="h-5 w-5 text-primary" />
             </div>
+            <div>
+              <h3 className="text-sm font-bold text-white">Skill Library Dashboard</h3>
+              <p className="text-xs text-muted-foreground">
+                Browse, search, and manage {localSkills.length} skills across{" "}
+                {CATEGORIES.length - 1} categories
+              </p>
+            </div>
+          </div>
+          {/* View mode toggle */}
+          <div className="flex items-center gap-1 rounded-lg border border-white/[0.06] bg-white/[0.02] p-1">
+            {viewModes.map((mode) => (
+              <button
+                key={mode.id}
+                type="button"
+                aria-label={mode.label}
+                aria-pressed={viewMode === mode.id}
+                onClick={() => setViewMode(mode.id)}
+                className={`flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                  viewMode === mode.id
+                    ? "bg-primary/20 text-primary border border-primary/30"
+                    : "border-white/[0.06] text-muted-foreground hover:border-white/[0.12] hover:text-foreground"
+                }`}
+              >
+                {mode.icon}
+                <span className="hidden sm:inline">{mode.label}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Stats bar */}
+      <div className="px-6 pt-4">
+        <StatsBar skills={localSkills} />
+      </div>
+
+      {/* Search + category filters */}
+      <div className="px-6 pt-4 space-y-3">
+        {/* Search bar */}
+        <div className="relative">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+          <input
+            ref={searchInputRef}
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search skills by name, description, or trigger..."
+            className="w-full rounded-xl border border-white/[0.08] bg-white/[0.02] py-2.5 pl-10 pr-10 text-sm text-white placeholder-white/30 focus-visible:outline-hidden focus:border-primary/40 focus:ring-1 focus:ring-primary/20 transition-colors"
+          />
+          {searchQuery && (
+            <button
+              onClick={() => setSearchQuery("")}
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
+        </div>
+
+        {/* Category filter pills */}
+        <div className="flex flex-wrap gap-1.5">
+          {CATEGORIES.map((cat) => {
+            const isActive = activeCategory === cat.id;
+            const count = categoryCounts[cat.id] ?? 0;
+            return (
+              <motion.button
+                key={cat.id}
+                whileHover={{ scale: 1.03 }}
+                whileTap={{ scale: 0.97 }}
+                transition={SPRING}
+                onClick={() => setActiveCategory(cat.id)}
+                className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium border transition-colors ${
+                  isActive
+                    ? `${cat.borderColor} bg-gradient-to-r ${cat.gradient} ${cat.textColor}`
+                    : "border-white/[0.06] text-muted-foreground hover:border-white/[0.12] hover:text-foreground"
+                }`}
+              >
+                {cat.icon}
+                {cat.label}
+                <span className={`ml-0.5 text-xs ${isActive ? "opacity-90" : "opacity-80"}`}>
+                  {count}
+                </span>
+              </motion.button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Main content area */}
+      <div className="p-6">
+        <AnimatePresence mode="wait">
+          {/* GRID VIEW */}
+          {viewMode === "grid" && (
+            <motion.div
+              key="grid"
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={SPRING}
+            >
+              {filteredSkills.length === 0 ? (
+                <div className="text-center py-12">
+                  <Search className="mx-auto h-8 w-8 text-muted-foreground mb-3" />
+                  <p className="text-sm text-muted-foreground">No skills match your search</p>
+                  <button
+                    onClick={() => {
+                      setSearchQuery("");
+                      setActiveCategory("all");
+                    }}
+                    className="mt-2 text-xs text-primary/60 hover:text-primary transition-colors"
+                  >
+                    Clear filters
+                  </button>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {filteredSkills.map((skill, i) => {
+                    const cat = getCategoryMeta(skill.category);
+                    const isInstalling = installingSkill === skill.id;
+                    const isSelected = selectedSkill?.id === skill.id;
+                    return (
+                      <motion.div
+                        key={skill.id}
+                        initial={{ opacity: 0, y: 16 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ ...SPRING, delay: i * 0.03 }}
+                        onClick={() => setSelectedSkill(skill)}
+                        className={`group relative rounded-xl border p-4 cursor-pointer transition-colors ${
+                          isSelected
+                            ? `${cat.borderColor} bg-gradient-to-br ${cat.gradient}`
+                            : "border-white/[0.06] bg-white/[0.01] hover:border-white/[0.12] hover:bg-white/[0.03]"
+                        }`}
+                      >
+                        {/* Top row: icon + name + status */}
+                        <div className="flex items-start gap-3 mb-3">
+                          <div
+                            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br ${cat.gradient} ${cat.textColor}`}
+                          >
+                            {cat.icon}
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center gap-2">
+                              <span className="text-sm font-semibold text-white truncate">
+                                <HighlightMatch text={skill.name} query={searchQuery} />
+                              </span>
+                              {skill.installed && (
+                                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
+                              )}
+                            </div>
+                            <span className={`text-xs ${cat.textColor} opacity-90`}>
+                              {cat.label}
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Description */}
+                        <p className="text-xs text-muted-foreground leading-relaxed line-clamp-2 mb-3">
+                          <HighlightMatch text={skill.description} query={searchQuery} />
+                        </p>
+
+                        {/* Trigger badges */}
+                        <div className="flex flex-wrap gap-1 mb-3">
+                          {skill.triggers.slice(0, 2).map((trigger) => (
+                            <span
+                              key={trigger}
+                              className="rounded-md bg-white/[0.04] border border-white/[0.06] px-1.5 py-0.5 text-xs font-mono text-muted-foreground"
+                            >
+                              {trigger}
+                            </span>
+                          ))}
+                          {skill.triggers.length > 2 && (
+                            <span className="text-xs text-muted-foreground">
+                              +{skill.triggers.length - 2}
+                            </span>
+                          )}
+                        </div>
+
+                        {/* Bottom: stats + install */}
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-3 text-xs text-muted-foreground">
+                            <span className="flex items-center gap-1">
+                              <BarChart3 className="h-3 w-3" />
+                              {skill.usageCount.toLocaleString()}
+                            </span>
+                            <span className="flex items-center gap-1">
+                              <Star className="h-3 w-3" />
+                              {skill.rating}
+                            </span>
+                            <span className="flex items-center gap-1">
+                              <Hash className="h-3 w-3" />v{skill.version}
+                            </span>
+                          </div>
+                          {isInstalling ? (
+                            <div className="flex items-center gap-1.5">
+                              <motion.div
+                                animate={inView ? { rotate: 360 } : { rotate: 0 }}
+                                transition={
+                                  inView
+                                    ? { repeat: Infinity, duration: 1, ease: "linear" }
+                                    : { duration: 0.2 }
+                                }
+                              >
+                                <Loader2 className={`h-3.5 w-3.5 ${cat.textColor}`} />
+                              </motion.div>
+                              <span className="text-xs text-muted-foreground">{installProgress}%</span>
+                            </div>
+                          ) : !skill.installed ? (
+                            <motion.button
+                              whileHover={{ scale: 1.08 }}
+                              whileTap={{ scale: 0.92 }}
+                              transition={SPRING}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleInstall(skill);
+                              }}
+                              className={`rounded-md px-2.5 py-1 text-xs font-medium border ${cat.borderColor} ${cat.textColor} bg-transparent hover:bg-white/[0.05] transition-colors`}
+                            >
+                              Install
+                            </motion.button>
+                          ) : (
+                            <span className="text-xs text-emerald-400/80 font-medium">
+                              Installed
+                            </span>
+                          )}
+                        </div>
+
+                        {/* Install progress bar */}
+                        {isInstalling && (
+                          <div className="mt-2 h-1 rounded-full bg-white/[0.06] overflow-hidden">
+                            <motion.div
+                              className={`h-full rounded-full bg-gradient-to-r ${cat.gradient.replace(/\/20/g, "/60")}`}
+                              initial={{ width: "0%" }}
+                              animate={{ width: `${installProgress}%` }}
+                              transition={{ duration: 0.08 }}
+                            />
+                          </div>
+                        )}
+                      </motion.div>
+                    );
+                  })}
+                </div>
+              )}
+            </motion.div>
           )}
 
-          {viewMode === "Deps" && (
-            <>
-              <DependencyGraph
-                skills={filteredSkills}
-                selectedSkill={selectedSkill}
-                onSelect={setSelectedId}
-              />
-              <div className="grid gap-px border-t border-border bg-border sm:grid-cols-2">
-                <div className="bg-card p-4">
+          {/* DETAIL VIEW */}
+          {viewMode === "detail" && (
+            <motion.div
+              key="detail"
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={SPRING}
+              className="flex flex-col lg:flex-row gap-4"
+            >
+              {/* Skill list */}
+              <div className="lg:w-64 shrink-0 space-y-1 max-h-[500px] overflow-y-auto pr-1">
+                {filteredSkills.map((skill, i) => {
+                  const cat = getCategoryMeta(skill.category);
+                  const isSelected = selectedSkill?.id === skill.id;
+                  return (
+                    <motion.button
+                      key={skill.id}
+                      initial={{ opacity: 0, x: -12 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      transition={{ ...SPRING, delay: i * 0.03 }}
+                      onClick={() => setSelectedSkill(skill)}
+                      className={`w-full flex items-center gap-2.5 rounded-lg border p-2.5 text-left transition-colors ${
+                        isSelected
+                          ? `${cat.borderColor} bg-gradient-to-r ${cat.gradient}`
+                          : "border-white/[0.04] hover:border-white/[0.10] hover:bg-white/[0.02]"
+                      }`}
+                    >
+                      <div className={`shrink-0 ${cat.textColor}`}>{cat.icon}</div>
+                      <div className="flex-1 min-w-0">
+                        <span className="text-xs font-mono text-white/80 truncate block">
+                          <HighlightMatch text={skill.name} query={searchQuery} />
+                        </span>
+                      </div>
+                      {skill.installed ? (
+                        <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
+                      ) : (
+                        <Circle className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+                      )}
+                      <ChevronRight className="h-3 w-3 text-muted-foreground shrink-0" />
+                    </motion.button>
+                  );
+                })}
+              </div>
+
+              {/* Detail panel */}
+              <div className="flex-1">
+                <AnimatePresence mode="wait">
                   {selectedSkill ? (
-                    <>
-                      <SelectedHeader skill={selectedSkill} onClose={() => setSelectedId(null)} />
-                      <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+                    <motion.div
+                      key={selectedSkill.id}
+                      initial={{ opacity: 0, x: 16 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      exit={{ opacity: 0, x: -8 }}
+                      transition={SPRING}
+                      className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-5 backdrop-blur-xl"
+                    >
+                      {/* Detail header */}
+                      <div className="flex items-start justify-between mb-4">
+                        <div className="flex items-center gap-3">
+                          <div
+                            className={`flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br ${getCategoryMeta(selectedSkill.category).gradient} ${getCategoryMeta(selectedSkill.category).textColor}`}
+                          >
+                            {getCategoryMeta(selectedSkill.category).icon}
+                          </div>
+                          <div>
+                            <h4 className="text-sm font-bold text-white font-mono">
+                              {selectedSkill.name}
+                            </h4>
+                            <div className="flex items-center gap-2 mt-0.5">
+                              <span
+                                className={`text-xs ${getCategoryMeta(selectedSkill.category).textColor}`}
+                              >
+                                {getCategoryMeta(selectedSkill.category).label}
+                              </span>
+                              <span className="text-xs text-muted-foreground">|</span>
+                              <span className="text-xs text-muted-foreground">
+                                v{selectedSkill.version}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                        <button
+                          onClick={() => setSelectedSkill(null)}
+                          className="rounded-md p-1 text-muted-foreground hover:text-foreground hover:bg-white/[0.05] transition-colors"
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
+                      </div>
+
+                      {/* Status + stats */}
+                      <div className="flex items-center gap-4 mb-4">
+                        <div className="flex items-center gap-1.5">
+                          {selectedSkill.installed ? (
+                            <>
+                              <span className="relative flex h-2 w-2">
+                                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+                                <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+                              </span>
+                              <span className="text-xs text-emerald-400 font-medium">
+                                Installed
+                              </span>
+                            </>
+                          ) : (
+                            <>
+                              <span className="h-2 w-2 rounded-full bg-white/20" />
+                              <span className="text-xs text-muted-foreground font-medium">Available</span>
+                            </>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                          <Star className="h-3 w-3 text-amber-400" />
+                          {selectedSkill.rating}
+                        </div>
+                        <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                          <TrendingUp className="h-3 w-3" />
+                          {selectedSkill.usageCount.toLocaleString()} uses
+                        </div>
+                      </div>
+
+                      {/* Description */}
+                      <div className="mb-4">
+                        <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+                          Description
+                        </span>
+                        <p className="mt-1 text-sm text-white/60 leading-relaxed">
+                          {selectedSkill.description}
+                        </p>
+                      </div>
+
+                      {/* Triggers */}
+                      <div className="mb-4">
+                        <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+                          Trigger Patterns
+                        </span>
+                        <div className="mt-1.5 flex flex-wrap gap-1.5">
+                          {selectedSkill.triggers.map((trigger) => (
+                            <span
+                              key={trigger}
+                              className="rounded-md border border-white/[0.08] bg-white/[0.02] px-2 py-1 text-xs font-mono text-muted-foreground hover:text-white/70 hover:border-white/[0.15] transition-colors"
+                            >
+                              {trigger}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* Commands */}
+                      <div className="mb-4">
+                        <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+                          Example Commands
+                        </span>
+                        <div className="mt-1.5 space-y-1">
+                          {selectedSkill.commands.map((cmd) => (
+                            <div
+                              key={cmd}
+                              className="rounded-lg bg-black/30 border border-white/[0.04] px-3 py-2"
+                            >
+                              <code className="text-xs font-mono text-muted-foreground">{cmd}</code>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* Dependencies */}
+                      <div className="mb-4">
+                        <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+                          Dependencies
+                        </span>
+                        <div className="mt-1.5 flex flex-wrap gap-1.5">
+                          {selectedSkill.dependencies.length > 0 ? (
+                            selectedSkill.dependencies.map((dep) => {
+                              const depSkill = localSkills.find((s) => s.name === dep);
+                              return (
+                                <button
+                                  key={dep}
+                                  onClick={() => {
+                                    if (depSkill) setSelectedSkill(depSkill);
+                                  }}
+                                  className="flex items-center gap-1.5 rounded-md border border-white/[0.08] bg-white/[0.02] px-2 py-1 text-xs text-muted-foreground hover:text-white/70 hover:border-white/[0.15] transition-colors"
+                                >
+                                  <ArrowRight className="h-3 w-3" />
+                                  {dep}
+                                  {depSkill?.installed && (
+                                    <CheckCircle2 className="h-3 w-3 text-emerald-400" />
+                                  )}
+                                </button>
+                              );
+                            })
+                          ) : (
+                            <span className="text-xs text-muted-foreground italic">No dependencies</span>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* File path */}
+                      <div>
+                        <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+                          File Path
+                        </span>
+                        <div className="mt-1.5 rounded-lg bg-black/30 border border-white/[0.04] px-3 py-2">
+                          <code className="text-xs font-mono text-muted-foreground">
+                            .claude/skills/{selectedSkill.file}
+                          </code>
+                        </div>
+                      </div>
+
+                      {/* Install button for uninstalled skills */}
+                      {!selectedSkill.installed && (
+                        <div className="mt-4">
+                          {installingSkill === selectedSkill.id ? (
+                            <div className="space-y-2">
+                              <div className="flex items-center gap-2">
+                                <motion.div
+                                  animate={inView ? { rotate: 360 } : { rotate: 0 }}
+                                  transition={
+                                    inView
+                                      ? { repeat: Infinity, duration: 1, ease: "linear" }
+                                      : { duration: 0.2 }
+                                  }
+                                >
+                                  <Loader2
+                                    className={`h-4 w-4 ${getCategoryMeta(selectedSkill.category).textColor}`}
+                                  />
+                                </motion.div>
+                                <span className="text-xs text-muted-foreground">
+                                  Installing... {installProgress}%
+                                </span>
+                              </div>
+                              <div className="h-1.5 rounded-full bg-white/[0.06] overflow-hidden">
+                                <motion.div
+                                  className={`h-full rounded-full bg-gradient-to-r ${getCategoryMeta(selectedSkill.category).gradient.replace(/\/20/g, "/60")}`}
+                                  initial={{ width: "0%" }}
+                                  animate={{ width: `${installProgress}%` }}
+                                  transition={{ duration: 0.08 }}
+                                />
+                              </div>
+                            </div>
+                          ) : (
+                            <motion.button
+                              whileHover={{ scale: 1.02 }}
+                              whileTap={{ scale: 0.98 }}
+                              transition={SPRING}
+                              onClick={() => handleInstall(selectedSkill)}
+                              className={`w-full rounded-lg border py-2.5 text-sm font-medium transition-colors ${getCategoryMeta(selectedSkill.category).borderColor} ${getCategoryMeta(selectedSkill.category).textColor} bg-gradient-to-r ${getCategoryMeta(selectedSkill.category).gradient} hover:brightness-110`}
+                            >
+                              <div className="flex items-center justify-center gap-2">
+                                <Download className="h-4 w-4" />
+                                Install {selectedSkill.name}
+                              </div>
+                            </motion.button>
+                          )}
+                        </div>
+                      )}
+                    </motion.div>
+                  ) : (
+                    <motion.div
+                      key="empty-detail"
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      exit={{ opacity: 0 }}
+                      className="rounded-xl border border-white/[0.06] bg-white/[0.01] p-12 text-center"
+                    >
+                      <Eye className="mx-auto h-8 w-8 text-muted-foreground mb-3" />
+                      <p className="text-sm text-muted-foreground">
+                        Select a skill from the list to view details
+                      </p>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+            </motion.div>
+          )}
+
+          {/* DEPENDENCY GRAPH VIEW */}
+          {viewMode === "deps" && (
+            <motion.div
+              key="deps"
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={SPRING}
+              className="flex flex-col lg:flex-row gap-4"
+            >
+              <div className="flex-1">
+                <DependencyGraph
+                  skills={filteredSkills}
+                  selectedSkill={selectedSkill}
+                  onSelectSkill={setSelectedSkill}
+                />
+              </div>
+              <div className="lg:w-72 space-y-4">
+                {/* Selected skill info in dep view */}
+                <AnimatePresence mode="wait">
+                  {selectedSkill ? (
+                    <motion.div
+                      key={selectedSkill.id}
+                      initial={{ opacity: 0, y: 12 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -8 }}
+                      transition={SPRING}
+                      className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-4 backdrop-blur-xl"
+                    >
+                      <div className="flex items-center justify-between mb-3">
+                        <h4 className="text-sm font-bold text-white font-mono">
+                          {selectedSkill.name}
+                        </h4>
+                        <button
+                          onClick={() => setSelectedSkill(null)}
+                          className="rounded-md p-1 text-muted-foreground hover:text-foreground hover:bg-white/[0.05] transition-colors"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                      <p className="text-xs text-muted-foreground leading-relaxed mb-3">
                         {selectedSkill.description}
                       </p>
-                      <dl className="mt-3 space-y-2 text-sm">
-                        <Field label="Depends On">
-                          <SkillLinks
-                            names={selectedSkill.dependencies}
-                            skills={localSkills}
-                            empty="None"
-                            onSelect={setSelectedId}
-                          />
-                        </Field>
-                        <Field label="Used By">
-                          <SkillLinks
-                            names={localSkills
+                      <div className="space-y-2">
+                        <div>
+                          <span className="text-xs text-muted-foreground uppercase tracking-wider font-medium">
+                            Depends On
+                          </span>
+                          <div className="mt-1 flex flex-wrap gap-1">
+                            {selectedSkill.dependencies.length > 0 ? (
+                              selectedSkill.dependencies.map((dep) => (
+                                <span
+                                  key={dep}
+                                  className="rounded-md bg-violet-500/10 border border-violet-500/20 px-1.5 py-0.5 text-xs font-mono text-violet-400"
+                                >
+                                  {dep}
+                                </span>
+                              ))
+                            ) : (
+                              <span className="text-xs text-muted-foreground italic">None</span>
+                            )}
+                          </div>
+                        </div>
+                        <div>
+                          <span className="text-xs text-muted-foreground uppercase tracking-wider font-medium">
+                            Used By
+                          </span>
+                          <div className="mt-1 flex flex-wrap gap-1">
+                            {localSkills
                               .filter((s) => s.dependencies.includes(selectedSkill.name))
-                              .map((s) => s.name)}
-                            skills={localSkills}
-                            empty="None"
-                            onSelect={setSelectedId}
-                          />
-                        </Field>
-                      </dl>
-                    </>
+                              .map((s) => (
+                                <button
+                                  key={s.id}
+                                  onClick={() => setSelectedSkill(s)}
+                                  className="rounded-md bg-cyan-500/10 border border-cyan-500/20 px-1.5 py-0.5 text-xs font-mono text-cyan-400 hover:bg-cyan-500/20 transition-colors"
+                                >
+                                  {s.name}
+                                </button>
+                              ))}
+                            {localSkills.filter((s) => s.dependencies.includes(selectedSkill.name))
+                              .length === 0 && (
+                              <span className="text-xs text-muted-foreground italic">None</span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    </motion.div>
                   ) : (
-                    <p className="text-sm text-muted-foreground">
-                      Select a node to explore its dependencies
-                    </p>
+                    <motion.div
+                      key="empty-dep"
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      exit={{ opacity: 0 }}
+                      className="rounded-xl border border-white/[0.06] bg-white/[0.01] p-8 text-center"
+                    >
+                      <GitBranch className="mx-auto h-6 w-6 text-muted-foreground mb-2" />
+                      <p className="text-xs text-muted-foreground">Click a node to explore dependencies</p>
+                    </motion.div>
                   )}
-                </div>
-                <div className="bg-card p-4">
-                  <p className="text-sm font-semibold text-foreground">Installed Skill Files</p>
-                  <ul className="mt-2 space-y-1 font-mono text-xs text-muted-foreground">
-                    <li>.claude/</li>
-                    <li className="pl-3">skills/</li>
-                    {installed.map((s) => (
-                      <li key={s.id} className="pl-6 text-secondary-foreground">
-                        {s.file}
-                      </li>
+                </AnimatePresence>
+
+                {/* File tree */}
+                <div className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-4 backdrop-blur-xl">
+                  <div className="flex items-center gap-2 mb-3">
+                    <FolderTree className="h-4 w-4 text-muted-foreground" />
+                    <span className="text-xs font-bold text-white/60 uppercase tracking-wider">
+                      Installed Skill Files
+                    </span>
+                  </div>
+                  <div className="space-y-0.5 font-mono text-xs">
+                    {installedFiles.map((item) => (
+                      <div
+                        key={item.path}
+                        className="flex items-center gap-1.5"
+                        style={{ paddingLeft: `${item.depth * 12}px` }}
+                      >
+                        {item.type === "dir" ? (
+                          <FolderTree className="h-3 w-3 text-amber-400/60 shrink-0" />
+                        ) : (
+                          <FileText className="h-3 w-3 text-violet-400/60 shrink-0" />
+                        )}
+                        <span
+                          className={item.type === "dir" ? "text-amber-400/80" : "text-muted-foreground"}
+                        >
+                          {item.path}
+                        </span>
+                      </div>
                     ))}
-                  </ul>
+                  </div>
                 </div>
               </div>
-            </>
+            </motion.div>
           )}
 
-          {viewMode === "Terminal" && (
-            <div className="grid gap-px bg-border sm:grid-cols-[14rem_minmax(0,1fr)]">
-              {filteredInstalled.length > 0 ? (
-                <SkillNames
-                  skills={filteredInstalled}
-                  selectedId={selectedId}
-                  query={searchQuery}
-                  onSelect={setSelectedId}
-                />
-              ) : (
-                <p className="bg-card p-4 text-sm text-muted-foreground">
-                  No installed skills to load
-                </p>
-              )}
-              <div className="flex flex-col bg-card">
-                <div className="flex-1 space-y-1 bg-background p-4 font-mono text-xs leading-relaxed text-muted-foreground [overflow-wrap:anywhere]">
-                  {selectedSkill ? (
-                    <>
-                      <p># Load {selectedSkill.name}</p>
-                      <Prompt>ms load {selectedSkill.name}</Prompt>
-                      <p>&gt; Loading skill from .claude/skills/{selectedSkill.file}</p>
-                      <p>&gt; Resolving {selectedSkill.dependencies.length} dependencies...</p>
-                      <p>&gt; Skill ready. Triggers: {selectedSkill.triggers.join(", ")}</p>
-                      <p>Tip: Use &quot;{selectedSkill.triggers[0]}&quot; in Claude Code</p>
-                    </>
-                  ) : (
-                    <>
-                      <p># Select an installed skill to preview loading it</p>
-                      <Prompt>ms list</Prompt>
-                      <p>&gt; {installed.length} skills installed</p>
-                    </>
-                  )}
-                </div>
-                {selectedSkill && (
-                  <dl className="border-t border-border p-4 text-sm">
-                    <Field label="Quick Invoke Commands">
-                      <CommandLines commands={selectedSkill.commands} />
-                    </Field>
-                  </dl>
+          {/* TERMINAL VIEW */}
+          {viewMode === "terminal" && (
+            <motion.div
+              key="terminal"
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={SPRING}
+              className="flex flex-col lg:flex-row gap-4"
+            >
+              {/* Skill quick-select */}
+              <div className="lg:w-56 shrink-0 space-y-1 max-h-[400px] overflow-y-auto pr-1">
+                {filteredSkills
+                  .filter((s) => s.installed)
+                  .map((skill, i) => {
+                    const cat = getCategoryMeta(skill.category);
+                    const isSelected = selectedSkill?.id === skill.id;
+                    return (
+                      <motion.button
+                        key={skill.id}
+                        initial={{ opacity: 0, x: -8 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        transition={{ ...SPRING, delay: i * 0.03 }}
+                        onClick={() => setSelectedSkill(skill)}
+                        className={`w-full flex items-center gap-2 rounded-lg border p-2.5 text-left transition-colors ${
+                          isSelected
+                            ? `${cat.borderColor} bg-gradient-to-r ${cat.gradient}`
+                            : "border-white/[0.04] hover:border-white/[0.10] hover:bg-white/[0.02]"
+                        }`}
+                      >
+                        <Zap className={`h-3.5 w-3.5 shrink-0 ${cat.textColor}`} />
+                        <span className="text-xs font-mono text-white/70 truncate">
+                          {skill.name}
+                        </span>
+                      </motion.button>
+                    );
+                  })}
+                {filteredSkills.filter((s) => s.installed).length === 0 && (
+                  <div className="text-center py-6">
+                    <Terminal className="mx-auto h-5 w-5 text-muted-foreground mb-2" />
+                    <p className="text-xs text-muted-foreground">No installed skills to load</p>
+                  </div>
                 )}
               </div>
-            </div>
+
+              {/* Terminal area */}
+              <div className="flex-1 space-y-4">
+                <MiniTerminal
+                  lines={
+                    selectedSkill
+                      ? terminalLines
+                      : [
+                          "# Select an installed skill to preview loading it",
+                          "$ ms list",
+                          `> ${localSkills.filter((s) => s.installed).length} skills installed`,
+                        ]
+                  }
+                  isVisible={true}
+                />
+
+                {selectedSkill && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={SPRING}
+                    className="rounded-xl border border-white/[0.06] bg-white/[0.02] p-4"
+                  >
+                    <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+                      Quick Invoke Commands
+                    </span>
+                    <div className="mt-2 space-y-1.5">
+                      {selectedSkill.commands.map((cmd) => (
+                        <div
+                          key={cmd}
+                          className="flex items-center gap-2 rounded-lg bg-black/20 border border-white/[0.04] px-3 py-2 group"
+                        >
+                          <span className="text-emerald-400 text-xs">$</span>
+                          <code className="text-xs font-mono text-muted-foreground flex-1">{cmd}</code>
+                        </div>
+                      ))}
+                    </div>
+                  </motion.div>
+                )}
+              </div>
+            </motion.div>
           )}
-        </>
-      )}
-    </div>
-  );
-}
-
-// Highlight matching text in search
-function HighlightMatch({ text, query }: { text: string; query: string }) {
-  if (!query.trim()) return <>{text}</>;
-  const regex = new RegExp(`(${query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`, "gi");
-  const parts = text.split(regex);
-  // After split with a capturing group, odd indices are matches
-  return (
-    <>
-      {parts.map((part, i) =>
-        i % 2 === 1 ? (
-          <mark key={i} className="bg-transparent text-primary underline underline-offset-2">
-            {part}
-          </mark>
-        ) : (
-          <span key={i}>{part}</span>
-        ),
-      )}
-    </>
-  );
-}
-
-function InstallControl({
-  skill,
-  progress,
-  busy,
-  onInstall,
-}: {
-  skill: Skill;
-  progress: number | null;
-  busy: boolean;
-  onInstall: (skill: Skill) => void;
-}) {
-  if (skill.installed) {
-    return <p className="flex min-h-11 items-center text-sm text-green">Installed</p>;
-  }
-  if (progress !== null) {
-    return (
-      <div className="flex min-h-11 w-24 flex-col justify-center">
-        <p className="flex items-center gap-1.5 text-sm text-foreground">
-          <Loader2 aria-hidden="true" className="size-3 animate-spin motion-reduce:animate-none" />
-          {progress}%
-        </p>
-        <div aria-hidden="true" className="mt-1 h-1 rounded-full bg-border">
-          <div className="h-full rounded-full bg-primary" style={{ width: `${progress}%` }} />
-        </div>
+        </AnimatePresence>
       </div>
-    );
-  }
-  return (
-    <button
-      type="button"
-      aria-label={`Install ${skill.name}`}
-      disabled={busy}
-      onClick={() => onInstall(skill)}
-      className="min-h-11 rounded-md border border-border px-3 text-sm font-medium text-foreground transition-colors enabled:hover:bg-muted focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring disabled:text-muted-foreground"
-    >
-      Install
-    </button>
-  );
-}
-
-/** A plain column of skill names; a check marks the installed ones. */
-function SkillNames({
-  skills,
-  selectedId,
-  query,
-  onSelect,
-}: {
-  skills: Skill[];
-  selectedId: string | null;
-  query: string;
-  onSelect: (id: string) => void;
-}) {
-  return (
-    <ul className="max-h-56 overflow-y-auto bg-card py-1 sm:max-h-[28rem]">
-      {skills.map((skill) => (
-        <li key={skill.id}>
-          <button
-            type="button"
-            aria-pressed={selectedId === skill.id}
-            onClick={() => onSelect(skill.id)}
-            className={cn(
-              "flex min-h-11 w-full items-center justify-between gap-2 px-4 text-left font-mono text-[0.8125rem] transition-colors sm:min-h-9",
-              focusRing,
-              selectedId === skill.id ? "bg-muted text-primary" : "text-foreground hover:bg-muted",
-            )}
-          >
-            <span className="truncate">
-              <HighlightMatch text={skill.name} query={query} />
-            </span>
-            {skill.installed && (
-              <Check aria-label="installed" className="size-3.5 shrink-0 text-green" />
-            )}
-          </button>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function SelectedHeader({ skill, onClose }: { skill: Skill; onClose: () => void }) {
-  return (
-    <div className="flex items-center justify-between gap-3">
-      <h4 className="font-mono text-sm font-bold text-foreground">{skill.name}</h4>
-      <button
-        type="button"
-        aria-label={`Close ${skill.name}`}
-        onClick={onClose}
-        className={cn(
-          "-my-3 -mr-3 flex size-11 items-center justify-center text-muted-foreground hover:text-foreground",
-          focusRing,
-        )}
-      >
-        <X className="size-4" />
-      </button>
-    </div>
-  );
-}
-
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div>
-      <dt className="font-semibold text-foreground">{label}</dt>
-      <dd className="mt-0.5 text-muted-foreground">{children}</dd>
-    </div>
-  );
-}
-
-function Prompt({ children }: { children: React.ReactNode }) {
-  return (
-    <p className="text-foreground">
-      <span className="text-green">$</span> {children}
-    </p>
-  );
-}
-
-function CommandLines({ commands }: { commands: string[] }) {
-  return (
-    <div className="space-y-0.5 font-mono text-[0.8125rem]">
-      {commands.map((cmd) => (
-        <Prompt key={cmd}>{cmd}</Prompt>
-      ))}
-    </div>
-  );
-}
-
-function SkillLinks({
-  names,
-  skills,
-  empty,
-  onSelect,
-}: {
-  names: string[];
-  skills: Skill[];
-  empty: string;
-  onSelect: (id: string) => void;
-}) {
-  if (names.length === 0) return <>{empty}</>;
-  return (
-    <span className="flex flex-wrap gap-x-4">
-      {names.map((name) => {
-        const skill = skills.find((s) => s.name === name);
-        return (
-          <button
-            key={name}
-            type="button"
-            onClick={() => skill && onSelect(skill.id)}
-            className={cn(
-              "flex min-h-11 items-center gap-1.5 font-mono text-[0.8125rem] text-primary hover:underline sm:min-h-7",
-              focusRing,
-            )}
-          >
-            {name}
-            {skill?.installed && (
-              <Check aria-label="installed" className="size-3.5 shrink-0 text-green" />
-            )}
-          </button>
-        );
-      })}
-    </span>
-  );
-}
-
-/** Skills on an ellipse with their names outside it, so no two labels meet. */
-function DependencyGraph({
-  skills,
-  selectedSkill,
-  onSelect,
-}: {
-  skills: Skill[];
-  selectedSkill: Skill | null;
-  onSelect: (id: string) => void;
-}) {
-  const nodes = skills.map((skill, i) => {
-    const angle = (i / skills.length) * 2 * Math.PI - Math.PI / 2;
-    return { skill, x: 236 + 90 * Math.cos(angle), y: 170 + 140 * Math.sin(angle) };
-  });
-  const edges = nodes.flatMap((from) =>
-    from.skill.dependencies.flatMap((name) => {
-      const to = nodes.find((n) => n.skill.name === name);
-      return to ? [{ from, to }] : [];
-    }),
-  );
-  const isLinked = (skill: Skill) =>
-    selectedSkill !== null &&
-    (selectedSkill.dependencies.includes(skill.name) ||
-      skill.dependencies.includes(selectedSkill.name));
-
-  return (
-    <div className="px-4 py-3">
-      <p className="text-sm font-semibold text-foreground">Dependency Graph</p>
-      <DiagramScroller label="Skill dependency graph" minWidth={472}>
-        <svg viewBox="0 0 472 340" className="mx-auto h-auto w-full max-w-[36rem]">
-          {/* Edges, with a dot at the skill that is depended on */}
-          {edges.map(({ from, to }) => {
-            const lit = selectedSkill?.id === from.skill.id || selectedSkill?.id === to.skill.id;
-            const len = Math.hypot(to.x - from.x, to.y - from.y) || 1;
-            const color = lit ? "var(--primary)" : "var(--muted-foreground)";
-            return (
-              <g key={`${from.skill.id}-${to.skill.id}`} opacity={lit ? 1 : 0.5}>
-                <line
-                  x1={from.x}
-                  y1={from.y}
-                  x2={to.x}
-                  y2={to.y}
-                  stroke={color}
-                  strokeWidth={lit ? 1.5 : 1}
-                />
-                <circle
-                  cx={to.x - ((to.x - from.x) / len) * 12}
-                  cy={to.y - ((to.y - from.y) / len) * 12}
-                  r={2.5}
-                  fill={color}
-                />
-              </g>
-            );
-          })}
-          {nodes.map(({ skill, x, y }) => {
-            const isSelected = selectedSkill?.id === skill.id;
-            const side = Math.abs(x - 236) < 1 ? 0 : Math.sign(x - 236);
-            const hitWidth = 28 + skill.name.length * 7.2;
-            return (
-              <g
-                key={skill.id}
-                role="button"
-                tabIndex={0}
-                aria-label={skill.name}
-                aria-pressed={isSelected}
-                onClick={() => onSelect(skill.id)}
-                onKeyDown={(e) => {
-                  if (e.key !== "Enter" && e.key !== " ") return;
-                  e.preventDefault();
-                  onSelect(skill.id);
-                }}
-                className="group cursor-pointer focus-visible:outline-hidden"
-              >
-                {/* Hit area, so the gap between ring and name is clickable too */}
-                <rect
-                  x={side === 0 ? x - hitWidth / 2 : side > 0 ? x - 12 : x + 12 - hitWidth}
-                  y={side === 0 && y < 170 ? y - 26 : y - 12}
-                  width={hitWidth}
-                  height={side === 0 ? 38 : 24}
-                  fill="transparent"
-                />
-                <circle
-                  cx={x}
-                  cy={y}
-                  r={7}
-                  fill={isSelected ? "var(--primary)" : "var(--card)"}
-                  stroke={
-                    isSelected || isLinked(skill)
-                      ? "var(--primary)"
-                      : skill.installed
-                        ? "var(--green)"
-                        : "var(--muted-foreground)"
-                  }
-                  strokeWidth={1.5}
-                />
-                <text
-                  x={x + side * 14}
-                  y={side === 0 ? (y < 170 ? y - 14 : y + 22) : y + 4}
-                  textAnchor={side === 0 ? "middle" : side > 0 ? "start" : "end"}
-                  fontSize={12}
-                  fill={
-                    isSelected || isLinked(skill) ? "var(--foreground)" : "var(--muted-foreground)"
-                  }
-                  className="font-mono group-focus-visible:underline"
-                >
-                  {skill.name}
-                </text>
-              </g>
-            );
-          })}
-        </svg>
-      </DiagramScroller>
-      <p className="mt-2 text-sm text-muted-foreground">
-        Select a node to trace its links. Green rings are installed.
-      </p>
     </div>
   );
 }

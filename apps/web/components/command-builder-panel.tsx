@@ -1,6 +1,16 @@
 "use client";
 
-import { Check, ChevronDown, Copy, Link2, Monitor, Server } from "lucide-react";
+import {
+  Boxes,
+  Check,
+  ChevronDown,
+  Copy,
+  Link2,
+  Monitor,
+  Server,
+  Settings2,
+  Terminal,
+} from "lucide-react";
 import { useCallback, useId, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { CopyStatus } from "@/components/ui/code-block";
@@ -26,14 +36,23 @@ import {
 import { cn } from "@/lib/utils";
 import { useWizardInstallation } from "@/lib/wizardInstallation";
 
-const HEADING =
-  "font-mono text-xl font-bold leading-tight tracking-[-0.03em] text-foreground";
-const NOTE = "max-w-[68ch] text-sm leading-relaxed text-muted-foreground";
-const FIELD =
-  "mt-1.5 h-11 w-full max-w-md rounded-lg border bg-background px-3 font-mono text-base text-foreground placeholder:text-muted-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring sm:text-sm";
-/** One ruled row that opens in place; used by every option group below. */
-const DISCLOSURE_ROW =
-  "flex min-h-12 w-full cursor-pointer list-none items-center justify-between gap-4 rounded-sm py-3 text-left text-sm font-medium text-foreground transition-colors hover:text-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden";
+function LocationBadge({ location }: { location: "local" | "vps" }) {
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium uppercase tracking-wider",
+        location === "vps" ? "bg-green/15 text-green" : "bg-primary/15 text-primary",
+      )}
+    >
+      {location === "vps" ? (
+        <Server className="h-2.5 w-2.5" />
+      ) : (
+        <Monitor className="h-2.5 w-2.5" />
+      )}
+      {location === "vps" ? "VPS" : "Local"}
+    </span>
+  );
+}
 
 function CommandRow({
   label,
@@ -49,50 +68,44 @@ function CommandRow({
   const { state: copyState, copy } = useCopyFeedback();
   const copied = copyState === "copied";
   const codeRef = useRef<HTMLElement | null>(null);
-  const LocationIcon = runLocation === "vps" ? Server : Monitor;
 
   const handleCopy = useCallback(() => {
     void copy(command, { selectOnFailure: codeRef.current });
   }, [command, copy]);
 
   return (
-    <div className="py-4">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 text-sm">
-        <span className="font-semibold text-foreground">{label}</span>
-        <span className="inline-flex items-baseline gap-1.5 text-muted-foreground">
-          <LocationIcon className="size-3.5 self-center" aria-hidden="true" />
-          {runLocation === "vps" ? "Run on the server (VPS)" : "Run on your computer"}
-        </span>
+    <div className="group rounded-lg border border-border/50 bg-card/50 p-3 transition-colors hover:border-border">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <span className="text-sm font-medium text-foreground">{label}</span>
+          <LocationBadge location={runLocation} />
+        </div>
+        <span className="text-xs text-muted-foreground">{description}</span>
       </div>
-      <p className="mt-0.5 text-sm text-muted-foreground">{description}</p>
-      <div className="mt-2.5 flex items-center gap-2">
+      <div className="flex items-center gap-2">
         {/* Focusable scroll region so keyboard users can pan a long command
-            (WCAG 2.1.1); the sibling copy button is 44px tall. */}
+            (WCAG 2.1.1); the sibling copy button is the default 44px icon size. */}
         <code
           ref={codeRef}
           tabIndex={0}
           role="region"
           aria-label={`${label} command`}
-          className="flex h-11 min-w-0 flex-1 items-center overflow-x-auto whitespace-nowrap rounded-lg bg-muted px-3 font-mono text-sm text-foreground scrollbar-hide focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          className="flex-1 overflow-x-auto rounded-md bg-muted/60 px-3 py-2 font-mono text-sm text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
         >
           {command}
         </code>
         <Button
           variant="ghost"
-          className={cn(
-            "shrink-0 px-3 text-primary hover:text-primary sm:min-w-24",
-            copied && "text-green hover:text-green",
-          )}
+          size="icon"
+          className="shrink-0"
           onClick={handleCopy}
           aria-label={`Copy ${label} command`}
-          disableMotion
         >
           {copied ? (
-            <Check className="size-4 text-green" aria-hidden="true" />
+            <Check className="h-4 w-4 text-green" />
           ) : (
-            <Copy className="size-4" aria-hidden="true" />
+            <Copy className="h-4 w-4 text-muted-foreground" />
           )}
-          {copied ? "Copied" : "Copy"}
         </Button>
       </div>
       <CopyStatus state={copyState} className="mt-2" />
@@ -112,12 +125,10 @@ function SettingsToggle({
   onChange: (value: string) => void;
 }) {
   return (
-    <div className="gap-4 sm:flex sm:items-center">
-      <span className="mb-2 block w-16 shrink-0 text-sm font-medium text-foreground sm:mb-0">
-        {label}
-      </span>
+    <div className="flex items-center gap-2">
+      <span className="text-xs text-muted-foreground">{label}:</span>
       <div
-        className="flex flex-wrap gap-2"
+        className="flex flex-wrap rounded-lg border border-border/50 bg-muted/30 p-0.5"
         role="group"
         aria-label={`${label} selection`}
       >
@@ -128,10 +139,10 @@ function SettingsToggle({
             onClick={() => onChange(opt.value)}
             aria-pressed={value === opt.value}
             className={cn(
-              "min-h-11 rounded-lg border px-4 text-sm font-medium transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
+              "min-h-11 rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
               value === opt.value
-                ? "border-primary bg-primary/10 text-foreground"
-                : "border-border text-muted-foreground hover:text-foreground",
+                ? "bg-primary text-primary-foreground shadow-sm"
+                : "text-muted-foreground hover:text-foreground",
             )}
           >
             {opt.label}
@@ -155,8 +166,8 @@ function ExclusionPicker({
 }) {
   const id = useId();
   return (
-    <div className="min-w-0">
-      <label htmlFor={id} className="text-sm font-medium text-foreground">
+    <div className="space-y-2">
+      <label htmlFor={id} className="text-xs font-medium text-foreground">
         Exclude {kind}
       </label>
       <select
@@ -168,7 +179,7 @@ function ExclusionPicker({
             onChange([...selected, value]);
           }
         }}
-        className="mt-1.5 h-11 w-full rounded-lg border border-border bg-background px-3 text-base text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring sm:text-sm"
+        className="min-h-11 w-full rounded-md border border-border/50 bg-background px-3 py-2 text-sm text-foreground focus:outline-hidden focus:ring-2 focus:ring-primary/40"
       >
         <option value="">Choose a {kind} to exclude</option>
         {options
@@ -179,23 +190,21 @@ function ExclusionPicker({
             </option>
           ))}
       </select>
-      {selected.length > 0 && (
-        <div className="mt-3 flex flex-wrap gap-2">
-          {selected.map((value) => (
-            <Button
-              key={value}
-              type="button"
-              variant="outline"
-              className="px-4"
-              aria-label={`Remove excluded ${kind} ${value}`}
-              onClick={() => onChange(selected.filter((entry) => entry !== value))}
-              disableMotion
-            >
-              {value} <span aria-hidden="true">×</span>
-            </Button>
-          ))}
-        </div>
-      )}
+      <div className="flex flex-wrap gap-2">
+        {selected.map((value) => (
+          <Button
+            key={value}
+            type="button"
+            variant="outline"
+            size="sm"
+            className="min-h-11 text-xs"
+            aria-label={`Remove excluded ${kind} ${value}`}
+            onClick={() => onChange(selected.filter((entry) => entry !== value))}
+          >
+            {value} <span aria-hidden="true">×</span>
+          </Button>
+        ))}
+      </div>
     </div>
   );
 }
@@ -240,31 +249,27 @@ function ReviewedCommandBuilderPanel({
     }
   }, [host, os, hostLoaded, osLoaded, installation]);
   return (
-    <section>
-      <h2 className={HEADING}>Your reviewed installation commands</h2>
-      <p className={`mt-2 ${NOTE}`}>
+    <section className="space-y-4 rounded-xl border border-primary/30 bg-card/30 p-5">
+      <h2 className="text-sm font-semibold">Your reviewed installation commands</h2>
+      <p className="text-sm text-muted-foreground">
         These commands retain the exact reviewed selection. Discard the active installation using
         the banner before editing saved defaults or creating a different command. Sharing an
         approval through a URL is not supported.
       </p>
       {commands ? (
-        <div className="mt-4 divide-y divide-border border-y border-border">
-          {commands.map((command) => (
-            <CommandRow
-              key={command.id}
-              label={command.label}
-              description={command.description}
-              runLocation={command.runLocation}
-              command={
-                os === "windows" && command.windowsCommand
-                  ? command.windowsCommand
-                  : command.command
-              }
-            />
-          ))}
-        </div>
+        commands.map((command) => (
+          <CommandRow
+            key={command.id}
+            label={command.label}
+            description={command.description}
+            runLocation={command.runLocation}
+            command={
+              os === "windows" && command.windowsCommand ? command.windowsCommand : command.command
+            }
+          />
+        ))
       ) : (
-        <p role="alert" className="mt-4 text-sm text-destructive">
+        <p role="alert">
           Reviewed commands are unavailable or changed. Review the installation again before
           continuing.
         </p>
@@ -499,22 +504,22 @@ function SavedCommandBuilderPanel() {
   }, []);
 
   if (!ready) {
-    return (
-      <p role="status" className="text-sm text-muted-foreground">
-        Loading your saved installation settings…
-      </p>
-    );
+    return <p role="status">Loading your saved installation settings...</p>;
   }
 
   return (
-    <section>
-      <div className="flex items-start justify-between gap-4">
-        {/* h2: the panel is mounted directly under the page's h1 on
-            launch-onboarding, so an h3 here skipped a level. */}
-        <h2 className={`pt-2 ${HEADING}`}>Your Commands</h2>
+    <div className="space-y-4 rounded-xl border border-border/50 bg-card/30 p-5">
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <Terminal className="h-4 w-4 text-primary" />
+          {/* h2: the panel is mounted directly under the page's h1 on
+              launch-onboarding, so an h3 here skipped a level. */}
+          <h2 className="text-sm font-semibold text-foreground">Your Commands</h2>
+        </div>
         {effectiveIP && (
           <Button
-            variant="outline"
+            variant="ghost"
+            size="sm"
             onClick={handleShare}
             disabled={!plan.ok || hasInvalidDraft || hasUnshareableSelection}
             title={
@@ -522,24 +527,16 @@ function SavedCommandBuilderPanel() {
                 ? "Copy the exact command below; shared links cannot preserve this module selection."
                 : undefined
             }
-            disableMotion
+            className="gap-1.5 text-xs text-muted-foreground"
           >
-            {shareCopied ? (
-              <Check className="size-4 text-green" aria-hidden="true" />
-            ) : (
-              <Link2 className="size-4" aria-hidden="true" />
-            )}
+            {shareCopied ? <Check className="h-3 w-3 text-green" /> : <Link2 className="h-3 w-3" />}
             {shareCopied ? "Copied!" : "Share link"}
           </Button>
         )}
       </div>
-      <p className="mt-2 max-w-[62ch] text-muted-foreground">
-        The setup commands with your server&apos;s details filled in. Change an option and they
-        update; nothing is installed from this page.
-      </p>
-      <CopyStatus state={shareCopyState} className="mt-2" />
+      <CopyStatus state={shareCopyState} />
       {savedModuleSelection.onlyModules?.length ? (
-        <p className={`mt-3 ${NOTE}`} role="status">
+        <p className="text-sm text-muted-foreground" role="status">
           These commands retain the setup modules you included in the wizard. Shared links cannot
           preserve this selection; copy the exact installer command below when sharing it.
         </p>
@@ -547,8 +544,8 @@ function SavedCommandBuilderPanel() {
 
       {/* IP input (only if no IP stored from wizard) */}
       {!vpsIP && (
-        <div className="mt-5">
-          <label className="text-sm font-medium text-foreground" htmlFor="cb-ip">
+        <div>
+          <label className="text-xs text-muted-foreground" htmlFor="cb-ip">
             VPS IP address
           </label>
           <input
@@ -566,10 +563,13 @@ function SavedCommandBuilderPanel() {
             placeholder="203.0.113.42"
             aria-invalid={ipError ? "true" : "false"}
             aria-describedby={ipError ? ipErrorId : undefined}
-            className={cn(FIELD, "block", ipError ? "border-destructive" : "border-border")}
+            className={cn(
+              "mt-1 w-full rounded-lg border bg-muted/40 px-3 py-2 font-mono text-sm text-foreground placeholder:text-muted-foreground/50 focus:outline-hidden focus:ring-2 focus:ring-primary/40",
+              ipError ? "border-destructive" : "border-border/50",
+            )}
           />
           {ipError && (
-            <p id={ipErrorId} role="alert" className="mt-1.5 text-sm text-destructive">
+            <p id={ipErrorId} role="alert" className="mt-1 text-xs text-destructive">
               {ipError}
             </p>
           )}
@@ -577,16 +577,34 @@ function SavedCommandBuilderPanel() {
       )}
 
       {/* Controls: Mode & Profile */}
-      <div className="mt-6 space-y-4">
-        <SettingsToggle
-          label="Mode"
-          options={[
-            { value: "vibe", label: "Vibe" },
-            { value: "safe", label: "Safe" },
-          ]}
-          value={mode}
-          onChange={(v) => setMode(v as InstallMode)}
-        />
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center gap-4">
+          <SettingsToggle
+            label="Mode"
+            options={[
+              { value: "vibe", label: "Vibe" },
+              { value: "safe", label: "Safe" },
+            ]}
+            value={mode}
+            onChange={(v) => setMode(v as InstallMode)}
+          />
+
+          <button
+            type="button"
+            onClick={() => setShowAdvanced(!showAdvanced)}
+            aria-expanded={showAdvanced}
+            aria-controls={advancedPanelId}
+            className="flex items-center gap-1 rounded-md px-2 py-2 text-xs text-muted-foreground hover:text-foreground transition-colors"
+          >
+            <Settings2 className="h-3 w-3" />
+            Advanced
+            <ChevronDown
+              className={cn("h-3 w-3 transition-transform", showAdvanced && "rotate-180")}
+            />
+          </button>
+        </div>
+
+        {/* Profile Selector */}
         <SettingsToggle
           label="Profile"
           options={profileOptions}
@@ -595,9 +613,204 @@ function SavedCommandBuilderPanel() {
         />
       </div>
 
-      {/* The commands, or the one reason there are none */}
+      <fieldset className="space-y-3 rounded-lg border border-border/40 p-3">
+        <legend className="px-1 text-sm font-medium text-foreground">Customize exclusions</legend>
+        <p className="text-xs text-muted-foreground">
+          Exclude groups from this panel&apos;s commands. Required dependency conflicts block
+          command generation; nothing is installed from this page.
+        </p>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <ExclusionPicker
+            kind="category"
+            options={exclusionOptions.categories}
+            selected={skipCategories}
+            onChange={setSkipCategories}
+          />
+          <ExclusionPicker
+            kind="tag"
+            options={exclusionOptions.tags}
+            selected={skipTags}
+            onChange={setSkipTags}
+          />
+        </div>
+        {hasExclusions && (
+          <div className="space-y-2">
+            <p className="text-xs text-muted-foreground" role="status">
+              These exclusions apply only to this panel and stay selected when switching profiles.
+              They are not saved in shared links, saved profiles, or other wizard commands. Copy the
+              exact installer command below for handoff.
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="min-h-11"
+              onClick={() => {
+                setSkipTags([]);
+                setSkipCategories([]);
+              }}
+            >
+              Clear all exclusions
+            </Button>
+          </div>
+        )}
+      </fieldset>
+
+      {!plan.ok && (
+        <div
+          role="alert"
+          className="space-y-1 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive"
+        >
+          <p className="font-semibold">Install plan blocked</p>
+          {plan.errors.map((error, index) => (
+            <p key={index}>{error}</p>
+          ))}
+          <p>
+            Remove the conflicting exclusion or choose another profile. No runnable command is
+            shown.
+          </p>
+        </div>
+      )}
+
+      {/* Plan Summary Toggle & Review */}
+      <div className="rounded-lg border border-border/40 bg-muted/15 p-3">
+        <button
+          type="button"
+          onClick={() => setShowPlan(!showPlan)}
+          className="flex w-full items-center justify-between rounded-md px-2 py-2 text-xs font-medium text-foreground hover:text-primary transition-colors"
+          aria-expanded={showPlan}
+          aria-controls={planPanelId}
+        >
+          <div className="flex items-center gap-1.5">
+            <Boxes className="h-3.5 w-3.5 text-primary" />
+            <span>
+              {plan.ok
+                ? `Install Plan: ${plan.selectedCount} of ${plan.availableCount} modules`
+                : "Install Plan: blocked"}
+              {plan.ok && plan.availableCount > plan.selectedCount
+                ? ` (${plan.availableCount - plan.selectedCount} skipped)`
+                : ""}
+            </span>
+          </div>
+          <ChevronDown
+            className={cn("h-3.5 w-3.5 transition-transform", showPlan && "rotate-180")}
+          />
+        </button>
+
+        {showPlan && (
+          <div id={planPanelId} className="mt-3 space-y-3 border-t border-border/30 pt-3 text-xs">
+            <div>
+              <span className="font-semibold text-muted-foreground">
+                Included Modules ({plan.included.length}):
+              </span>
+              <div className="mt-1.5 max-h-48 space-y-1 overflow-y-auto rounded-md bg-background/50 p-2 font-mono text-xs">
+                {plan.included.map((item) => (
+                  <div key={item.id} className="flex items-center justify-between gap-2 py-0.5">
+                    <span className="truncate text-foreground">
+                      <span className="text-muted-foreground">[P{item.phase}]</span> {item.id}
+                    </span>
+                    <span className="shrink-0 text-xs text-muted-foreground">
+                      {item.reason === "default" || item.reason === "explicitly requested"
+                        ? "included"
+                        : item.reason}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {plan.excluded.length > 0 && (
+              <div>
+                <span className="font-semibold text-muted-foreground">
+                  Skipped Modules ({plan.excluded.length}):
+                </span>
+                <div className="mt-1.5 max-h-32 space-y-1 overflow-y-auto rounded-md bg-background/30 p-2 font-mono text-xs">
+                  {plan.excluded.map((item) => (
+                    <div
+                      key={item.id}
+                      className="flex items-center justify-between gap-2 py-0.5 text-muted-foreground"
+                    >
+                      <span className="truncate">✕ {item.id}</span>
+                      <span className="shrink-0 text-xs">{item.reason}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Advanced settings */}
+      {showAdvanced && (
+        <div
+          id={advancedPanelId}
+          className="space-y-3 rounded-lg border border-border/30 bg-muted/20 p-3"
+        >
+          <div>
+            <label className="text-xs text-muted-foreground" htmlFor="cb-user">
+              SSH username
+            </label>
+            <input
+              id="cb-user"
+              type="text"
+              value={usernameDraft}
+              onChange={handleUsernameChange}
+              onBlur={commitUsernameDraft}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.currentTarget.blur();
+                }
+              }}
+              placeholder="ubuntu"
+              aria-invalid={usernameError ? "true" : "false"}
+              aria-describedby={usernameError ? usernameErrorId : undefined}
+              className={cn(
+                "mt-1 w-full rounded-md border bg-muted/40 px-3 py-1.5 font-mono text-sm text-foreground focus:outline-hidden focus:ring-2 focus:ring-primary/40",
+                usernameError ? "border-destructive" : "border-border/50",
+              )}
+            />
+            {usernameError && (
+              <p id={usernameErrorId} role="alert" className="mt-1 text-xs text-destructive">
+                {usernameError}
+              </p>
+            )}
+          </div>
+          <div>
+            <label className="text-xs text-muted-foreground" htmlFor="cb-ref">
+              Pin to git ref <span className="text-muted-foreground">(optional)</span>
+            </label>
+            <input
+              id="cb-ref"
+              type="text"
+              value={refDraft}
+              onChange={handleRefChange}
+              onBlur={commitRefDraft}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.currentTarget.blur();
+                }
+              }}
+              placeholder="main"
+              aria-invalid={refError ? "true" : "false"}
+              aria-describedby={refError ? refErrorId : undefined}
+              className={cn(
+                "mt-1 w-full rounded-md border bg-muted/40 px-3 py-1.5 font-mono text-sm text-foreground focus:outline-hidden focus:ring-2 focus:ring-primary/40",
+                refError ? "border-destructive" : "border-border/50",
+              )}
+            />
+            {refError && (
+              <p id={refErrorId} role="alert" className="mt-1 text-xs text-destructive">
+                {refError}
+              </p>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Commands list */}
       {commands ? (
-        <div className="mt-6 divide-y divide-border border-y border-border">
+        <div className="space-y-2">
           {commands.map((cmd) => (
             <CommandRow
               key={cmd.id}
@@ -611,247 +824,18 @@ function SavedCommandBuilderPanel() {
           ))}
         </div>
       ) : !plan.ok ? (
-        <div
-          role="alert"
-          className="mt-6 space-y-1 rounded-lg border border-destructive p-4 text-sm text-destructive"
-        >
-          <p className="font-semibold">Install plan blocked</p>
-          {plan.errors.map((error, index) => (
-            <p key={index}>{error}</p>
-          ))}
-          <p>
-            Remove the conflicting exclusion or choose another profile. No runnable command is
-            shown.
-          </p>
-        </div>
+        <p className="py-4 text-center text-sm text-muted-foreground">
+          Resolve the install plan conflict above to generate commands.
+        </p>
       ) : hasInvalidDraft ? (
-        <p role="alert" className="mt-6 text-sm text-destructive">
+        <p role="alert" className="py-4 text-center text-sm text-destructive">
           Correct the SSH username or git ref in Advanced settings to generate commands.
         </p>
       ) : (
-        <p className="mt-6 text-sm text-muted-foreground">
+        <p className="py-4 text-center text-sm text-muted-foreground">
           Enter your VPS IP to generate personalized commands.
         </p>
       )}
-
-      {/* Everything past the defaults, one quiet row each */}
-      <div className={cn("divide-y divide-border border-b border-border", !commands && "mt-6 border-t")}>
-        <div>
-          <button
-            type="button"
-            onClick={() => setShowPlan(!showPlan)}
-            className={DISCLOSURE_ROW}
-            aria-expanded={showPlan}
-            aria-controls={planPanelId}
-          >
-            <span className="min-w-0">
-              {plan.ok
-                ? `Install Plan: ${plan.selectedCount} of ${plan.availableCount} modules`
-                : "Install Plan: blocked"}
-              {plan.ok && plan.availableCount > plan.selectedCount
-                ? ` (${plan.availableCount - plan.selectedCount} skipped)`
-                : ""}
-            </span>
-            <ChevronDown
-              className={cn(
-                "size-4 shrink-0 text-muted-foreground transition-transform",
-                showPlan && "rotate-180",
-              )}
-              aria-hidden="true"
-            />
-          </button>
-
-          {showPlan && (
-            <div id={planPanelId} className="space-y-6 pb-6 pt-1 text-sm">
-              <div>
-                <h3 className="font-semibold text-foreground">
-                  Included Modules ({plan.included.length}):
-                </h3>
-                <ul
-                  className="mt-2 max-h-72 divide-y divide-border overflow-y-auto border-y border-border font-mono text-[0.8125rem] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
-                  tabIndex={0}
-                  aria-label="Included modules"
-                >
-                  {plan.included.map((item) => (
-                    <li
-                      key={item.id}
-                      className="flex flex-wrap items-baseline justify-between gap-x-4 py-1.5"
-                    >
-                      <span className="min-w-0 text-foreground [overflow-wrap:anywhere]">
-                        <span className="text-muted-foreground">[P{item.phase}]</span> {item.id}
-                      </span>
-                      <span className="text-muted-foreground [overflow-wrap:anywhere]">
-                        {item.reason === "default" || item.reason === "explicitly requested"
-                          ? "included"
-                          : item.reason}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-
-              {plan.excluded.length > 0 && (
-                <div>
-                  <h3 className="font-semibold text-foreground">
-                    Skipped Modules ({plan.excluded.length}):
-                  </h3>
-                  <ul
-                    className="mt-2 max-h-56 divide-y divide-border overflow-y-auto border-y border-border font-mono text-[0.8125rem] text-muted-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
-                    tabIndex={0}
-                    aria-label="Skipped modules"
-                  >
-                    {plan.excluded.map((item) => (
-                      <li
-                        key={item.id}
-                        className="flex flex-wrap items-baseline justify-between gap-x-4 py-1.5"
-                      >
-                        <span className="min-w-0 [overflow-wrap:anywhere]">{item.id}</span>
-                        <span className="[overflow-wrap:anywhere]">{item.reason}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-
-        <details className="group">
-          <summary className={DISCLOSURE_ROW}>
-            <span className="min-w-0">Leave parts out</span>
-            <ChevronDown
-              className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180"
-              aria-hidden="true"
-            />
-          </summary>
-          <fieldset className="min-w-0 pb-6 pt-1">
-            <legend className="sr-only">Customize exclusions</legend>
-            <p className={NOTE}>
-              Exclude groups from this panel&apos;s commands. Required dependency conflicts block
-              command generation; nothing is installed from this page.
-            </p>
-            <div className="mt-4 grid gap-4 sm:grid-cols-2">
-              <ExclusionPicker
-                kind="category"
-                options={exclusionOptions.categories}
-                selected={skipCategories}
-                onChange={setSkipCategories}
-              />
-              <ExclusionPicker
-                kind="tag"
-                options={exclusionOptions.tags}
-                selected={skipTags}
-                onChange={setSkipTags}
-              />
-            </div>
-            {hasExclusions && (
-              <div className="mt-4 space-y-3">
-                <p className={NOTE} role="status">
-                  These exclusions apply only to this panel and stay selected when switching
-                  profiles. They are not saved in shared links, saved profiles, or other wizard
-                  commands. Copy the exact installer command from this panel for handoff.
-                </p>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => {
-                    setSkipTags([]);
-                    setSkipCategories([]);
-                  }}
-                  disableMotion
-                >
-                  Clear all exclusions
-                </Button>
-              </div>
-            )}
-          </fieldset>
-        </details>
-
-        <div>
-          <button
-            type="button"
-            onClick={() => setShowAdvanced(!showAdvanced)}
-            aria-expanded={showAdvanced}
-            aria-controls={advancedPanelId}
-            className={DISCLOSURE_ROW}
-          >
-            Advanced
-            <ChevronDown
-              className={cn(
-                "size-4 shrink-0 text-muted-foreground transition-transform",
-                showAdvanced && "rotate-180",
-              )}
-              aria-hidden="true"
-            />
-          </button>
-
-          {showAdvanced && (
-            <div id={advancedPanelId} className="space-y-5 pb-6 pt-1">
-              <div>
-                <label className="text-sm font-medium text-foreground" htmlFor="cb-user">
-                  SSH username
-                </label>
-                <input
-                  id="cb-user"
-                  type="text"
-                  value={usernameDraft}
-                  onChange={handleUsernameChange}
-                  onBlur={commitUsernameDraft}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.currentTarget.blur();
-                    }
-                  }}
-                  placeholder="ubuntu"
-                  aria-invalid={usernameError ? "true" : "false"}
-                  aria-describedby={usernameError ? usernameErrorId : undefined}
-                  className={cn(
-                    FIELD,
-                    "block",
-                    usernameError ? "border-destructive" : "border-border",
-                  )}
-                />
-                {usernameError && (
-                  <p id={usernameErrorId} role="alert" className="mt-1.5 text-sm text-destructive">
-                    {usernameError}
-                  </p>
-                )}
-              </div>
-              <div>
-                <label className="text-sm font-medium text-foreground" htmlFor="cb-ref">
-                  Pin to git ref{" "}
-                  <span className="font-normal text-muted-foreground">(optional)</span>
-                </label>
-                <input
-                  id="cb-ref"
-                  type="text"
-                  value={refDraft}
-                  onChange={handleRefChange}
-                  onBlur={commitRefDraft}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.currentTarget.blur();
-                    }
-                  }}
-                  placeholder="main"
-                  aria-invalid={refError ? "true" : "false"}
-                  aria-describedby={refError ? refErrorId : undefined}
-                  className={cn(
-                    FIELD,
-                    "block",
-                    refError ? "border-destructive" : "border-border",
-                  )}
-                />
-                {refError && (
-                  <p id={refErrorId} role="alert" className="mt-1.5 text-sm text-destructive">
-                    {refError}
-                  </p>
-                )}
-              </div>
-            </div>
-          )}
-        </div>
-      </div>
-    </section>
+    </div>
   );
 }

@@ -1,13 +1,12 @@
 "use client";
 
-import { ArrowRight, ChevronDown } from "lucide-react";
+import { BookOpen, ChevronDown, Home, Search, Terminal, X } from "lucide-react";
 import Link from "next/link";
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { PageIntro } from "@/components/site/page-intro";
-import { SiteFooter } from "@/components/site/site-footer";
-import { SiteHeader } from "@/components/site/site-header";
-import { belowFilterBar, FilterBar, Highlight, NoMatches } from "@/components/tldr/filter-bar";
-import { getJargon, jargonDictionary } from "@/lib/jargon";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
+import { jargonDictionary } from "@/lib/jargon";
 import { cn } from "@/lib/utils";
 
 type GlossaryCategory = "all" | "shell" | "networking" | "tools" | "concepts";
@@ -21,7 +20,6 @@ const CATEGORY_LABELS: Record<GlossaryCategory, string> = {
 };
 
 const CATEGORY_ORDER: GlossaryCategory[] = ["all", "networking", "shell", "tools", "concepts"];
-const CATEGORY_OPTIONS = CATEGORY_ORDER.map((id) => ({ id, label: CATEGORY_LABELS[id] }));
 
 type LearnMoreLink = {
   href: string;
@@ -95,106 +93,6 @@ function buildSearchable(entry: Omit<GlossaryEntry, "searchable">): string {
     .toLowerCase();
 }
 
-const ALPHABET = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"];
-
-/** The heading an entry is filed under. Anything that is not a letter goes last, under "#". */
-function letterOf(term: string): string {
-  const first = term[0]?.toUpperCase() ?? "";
-  return ALPHABET.includes(first) ? first : "#";
-}
-
-function groupByLetter(entries: GlossaryEntry[]): { letter: string; entries: GlossaryEntry[] }[] {
-  const groups = new Map<string, GlossaryEntry[]>();
-  for (const entry of entries) {
-    const letter = letterOf(entry.term);
-    groups.set(letter, [...(groups.get(letter) ?? []), entry]);
-  }
-  return [...groups].map(([letter, group]) => ({ letter, entries: group }));
-}
-
-function EntryRow({ entry, query }: { entry: GlossaryEntry; query: string }) {
-  // The two asides after the definition, in the order they help most.
-  const notes = [
-    { title: "Why we use it", body: entry.why },
-    { title: "Think of it like this", body: entry.analogy },
-  ].filter((note) => note.body);
-
-  return (
-    <details
-      id={entry.key}
-      className={cn("group border-b border-border last:border-b-0", belowFilterBar)}
-    >
-      <summary className="grid cursor-pointer list-none grid-cols-[minmax(0,1fr)_1.25rem] items-start gap-x-4 rounded-sm py-3 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring md:py-3.5 [&::-webkit-details-marker]:hidden">
-        <div className="min-w-0 md:grid md:grid-cols-[13rem_minmax(0,1fr)] md:gap-x-8">
-          <h3 className="font-semibold leading-6">
-            <Highlight text={entry.term} query={query} />
-          </h3>
-          <p className="text-[0.9375rem] leading-6 text-muted-foreground">
-            <Highlight text={entry.short} query={query} />
-          </p>
-        </div>
-        <ChevronDown
-          className="mt-0.5 size-5 text-muted-foreground transition-transform group-open:rotate-180"
-          aria-hidden="true"
-        />
-      </summary>
-
-      <div className="max-w-[44rem] space-y-5 pb-8 pt-2 leading-relaxed md:ml-60">
-        <p>
-          <Highlight text={entry.long} query={query} />
-        </p>
-
-        {notes.map((note) => (
-          <div key={note.title}>
-            <h4 className="text-sm font-semibold">{note.title}</h4>
-            <p className="mt-1 text-muted-foreground">
-              <Highlight text={note.body ?? ""} query={query} />
-            </p>
-          </div>
-        ))}
-
-        {(entry.related?.length ?? 0) > 0 && (
-          <div>
-            <h4 className="text-sm font-semibold">Related</h4>
-            <p className="mt-1 leading-loose text-muted-foreground">
-              {entry.related?.map((key, index) => {
-                const term = getJargon(key)?.term;
-                return (
-                  <Fragment key={key}>
-                    {index > 0 && ", "}
-                    {term ? (
-                      // A plain anchor, not next/link: only a native hash
-                      // navigation fires the `hashchange` that opens the entry.
-                      <a
-                        href={`#${encodeURIComponent(key)}`}
-                        className="rounded-sm py-2 font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
-                      >
-                        {term}
-                      </a>
-                    ) : (
-                      key
-                    )}
-                  </Fragment>
-                );
-              })}
-            </p>
-          </div>
-        )}
-
-        {entry.learnMore && (
-          <Link
-            href={entry.learnMore.href}
-            className="inline-flex min-h-11 items-center gap-2 rounded-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            {entry.learnMore.label}
-            <ArrowRight className="size-4" aria-hidden="true" />
-          </Link>
-        )}
-      </div>
-    </details>
-  );
-}
-
 export default function GlossaryPage() {
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<GlossaryCategory>("all");
@@ -230,16 +128,8 @@ export default function GlossaryPage() {
       return entry.searchable.includes(q);
     });
   }, [entries, query, category]);
-  const needle = query.trim().toLowerCase();
-  const isFiltered = needle.length > 0 || category !== "all";
-  const groups = groupByLetter(filtered);
-  // Searching "key" should answer with "API Key" and "SSH Key", not with the
-  // first term in the alphabet whose definition happens to use the word.
-  const isNamed = (entry: GlossaryEntry) =>
-    entry.term.toLowerCase().includes(needle) || entry.key.includes(needle);
-  const named = filtered.filter(isNamed);
-  const mentioned = filtered.filter((entry) => !isNamed(entry));
 
+  const clearQuery = useCallback(() => setQuery(""), []);
   const resetFilters = useCallback(() => {
     setQuery("");
     setCategory("all");
@@ -272,8 +162,7 @@ export default function GlossaryPage() {
         }
       }
 
-      const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      target.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "start" });
+      target.scrollIntoView({ behavior: "smooth", block: "start" });
       return true;
     };
 
@@ -316,117 +205,236 @@ export default function GlossaryPage() {
   }, [entries]);
 
   return (
-    <>
-      <SiteHeader themeable sticky={false} />
-      <main id="main-content" tabIndex={-1}>
-        <div className="mx-auto max-w-6xl px-5 pb-16 sm:px-8 sm:pb-24">
-          <PageIntro title="Glossary" className="pb-6 sm:pb-8">
-            {entries.length} terms from the wizard and the lessons, in plain English. Anywhere on
-            this site, a word with a{" "}
-            <span className="underline decoration-primary/40 decoration-dotted underline-offset-4">
-              dotted underline
+    <div
+      role="main"
+      id="main-content"
+      tabIndex={-1}
+      className="relative min-h-screen bg-background"
+    >
+      {/* Background effects */}
+      <div className="pointer-events-none fixed inset-0 bg-gradient-cosmic opacity-50" />
+      <div className="pointer-events-none fixed inset-0 bg-grid-pattern opacity-20" />
+
+      <div className="relative mx-auto max-w-5xl px-6 pt-8 pb-24 md:px-12 md:py-12">
+        {/* Header */}
+        <div className="mb-8 flex items-center justify-between">
+          <Link
+            href="/"
+            className="inline-flex min-h-6 items-center gap-2 text-muted-foreground transition-colors hover:text-foreground"
+          >
+            <Home className="h-4 w-4" />
+            <span className="text-sm">Home</span>
+          </Link>
+          <div className="flex items-center gap-4 sm:gap-6">
+            <Link
+              href="/learn"
+              className="inline-flex min-h-6 items-center gap-2 text-muted-foreground transition-colors hover:text-foreground"
+            >
+              <BookOpen className="h-4 w-4" />
+              <span className="text-sm">Learning Hub</span>
+            </Link>
+            <Link
+              href="/wizard/os-selection"
+              className="inline-flex min-h-6 items-center gap-2 text-muted-foreground transition-colors hover:text-foreground"
+            >
+              <Terminal className="h-4 w-4" />
+              <span className="text-sm">Setup Wizard</span>
+            </Link>
+          </div>
+        </div>
+
+        {/* Hero */}
+        <div className="mb-10 text-center">
+          <div className="mb-4 flex justify-center">
+            <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-primary/10 shadow-lg shadow-primary/20">
+              <BookOpen className="h-8 w-8 text-primary" />
+            </div>
+          </div>
+          <h1 className="mb-3 text-3xl font-bold tracking-tight md:text-4xl">Glossary</h1>
+          <p className="mx-auto max-w-2xl text-lg text-muted-foreground">
+            Search and browse plain‑English definitions for terms you see in the wizard and learning
+            hub.
+          </p>
+          <p className="mt-3 text-sm text-muted-foreground">
+            Tip: Many{" "}
+            <span className="decoration-primary/40 decoration-dotted underline underline-offset-4">
+              dotted‑underline
             </span>{" "}
-            opens its definition.
-          </PageIntro>
+            terms link here from the tooltip.
+          </p>
+        </div>
 
-          <FilterBar
-            query={query}
-            onQueryChange={setQuery}
-            searchLabel="Search glossary terms"
-            placeholder="Search, for example SSH"
-            filterLabel="Term category"
-            options={CATEGORY_OPTIONS}
-            active={category}
-            onSelect={setCategory}
-            status={isFiltered ? `${filtered.length} of ${entries.length}` : ""}
-          />
+        {/* Search + filters */}
+        <Card className="mb-8 border-border/50 bg-card/60 p-5">
+          <div className="flex flex-col gap-4 md:flex-row md:items-center">
+            <div className="relative flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search terms (e.g., SSH, tmux, API key)…"
+                aria-label="Search glossary terms"
+                className="w-full rounded-xl border border-border/50 bg-background px-9 py-2 text-sm focus-visible:outline-hidden transition-colors focus:border-primary/50 focus:ring-2 focus:ring-primary/20"
+              />
+              {query.length > 0 && (
+                <button
+                  type="button"
+                  onClick={clearQuery}
+                  className="absolute right-2 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted/40 hover:text-foreground"
+                  aria-label="Clear search"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              )}
+            </div>
 
+            <div className="flex flex-wrap gap-2">
+              {CATEGORY_ORDER.map((cat) => (
+                <Button
+                  key={cat}
+                  size="sm"
+                  variant={category === cat ? "default" : "outline"}
+                  onClick={() => setCategory(cat)}
+                  disableMotion
+                >
+                  {CATEGORY_LABELS[cat]}
+                </Button>
+              ))}
+            </div>
+          </div>
+
+          <div className="mt-4 text-sm text-muted-foreground">
+            Showing <span className="font-medium text-foreground">{filtered.length}</span> of{" "}
+            <span className="font-medium text-foreground">{entries.length}</span> terms
+          </div>
+        </Card>
+
+        {/* Results */}
+        <div className="space-y-3">
           {filtered.length === 0 ? (
-            <NoMatches action="Reset filters" onReset={resetFilters}>
-              No terms match “{query.trim()}”
-              {category !== "all" && ` in ${CATEGORY_LABELS[category]}`}. Try a shorter word.
-            </NoMatches>
-          ) : needle ? (
-            <>
-              {named.length > 0 && (
-                <section aria-label="Matching terms" className="pt-3">
-                  <h2 className="sr-only">Matching terms</h2>
-                  {named.map((entry) => (
-                    <EntryRow key={entry.key} entry={entry} query={query} />
-                  ))}
-                </section>
-              )}
-              {mentioned.length > 0 && (
-                <section aria-labelledby="mentioned-heading" className="pt-10">
-                  <h2
-                    id="mentioned-heading"
-                    className="border-b border-border pb-3 font-mono text-lg font-bold tracking-tight"
+            <Card className="border-border/50 bg-card/60 p-6">
+              <EmptyState
+                icon={Search}
+                title="No matches found"
+                description="Try a different search or switch back to All."
+                action={
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={resetFilters}
+                    className="border-primary/30 hover:bg-primary/10"
                   >
-                    {named.length > 0 ? "Also mentioned in" : "Mentioned in"}{" "}
-                    <span className="font-normal text-muted-foreground">{mentioned.length}</span>
-                  </h2>
-                  {mentioned.map((entry) => (
-                    <EntryRow key={entry.key} entry={entry} query={query} />
-                  ))}
-                </section>
-              )}
-            </>
+                    Reset filters
+                  </Button>
+                }
+                variant="compact"
+              />
+            </Card>
           ) : (
-            <>
-              {/* Phones search instead: 26 thumb-sized letters would push the
-                  first definition off the screen. */}
-              <nav
-                aria-label="Jump to a letter"
-                className="-ml-2.5 flex flex-wrap pt-5 font-mono text-sm max-md:hidden"
+            filtered.map((entry) => (
+              <details
+                key={entry.key}
+                id={entry.key}
+                className="group overflow-hidden rounded-2xl border border-border/50 bg-card/60"
               >
-                {ALPHABET.map((letter) =>
-                  groups.some((group) => group.letter === letter) ? (
-                    <a
-                      key={letter}
-                      href={`#letter-${letter}`}
-                      className="inline-flex h-9 w-[1.875rem] items-center justify-center rounded-sm font-bold text-foreground transition-colors hover:text-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
-                    >
-                      {letter}
-                    </a>
-                  ) : (
-                    <span
-                      key={letter}
-                      aria-hidden="true"
-                      className="inline-flex h-9 w-[1.875rem] select-none items-center justify-center text-muted-foreground/50"
-                    >
-                      {letter}
-                    </span>
-                  ),
-                )}
-              </nav>
-
-              <div className="max-md:pt-3">
-                {groups.map((group) => (
-                  <section
-                    key={group.letter}
-                    id={`letter-${group.letter}`}
-                    aria-label={group.letter}
-                    className={cn(
-                      "border-t border-border first:border-t-0 md:grid md:grid-cols-[3rem_minmax(0,1fr)] md:first:border-t",
-                      belowFilterBar,
-                    )}
-                  >
-                    <h2 className="pt-4 font-mono text-sm font-bold text-primary md:text-lg md:leading-6">
-                      {group.letter}
-                    </h2>
-                    <div className="min-w-0">
-                      {group.entries.map((entry) => (
-                        <EntryRow key={entry.key} entry={entry} query={query} />
-                      ))}
+                <summary className="flex cursor-pointer list-none items-start justify-between gap-4 p-5 rounded-2xl focus-visible:outline-hidden transition-colors hover:bg-muted/20 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="text-lg font-semibold text-foreground">{entry.term}</h2>
+                      <span className="rounded-full border border-border/60 bg-muted/30 px-2 py-0.5 text-xs text-muted-foreground">
+                        #{entry.key}
+                      </span>
+                      <span className="rounded-full border border-border/60 bg-muted/30 px-2 py-0.5 text-xs text-muted-foreground">
+                        {CATEGORY_LABELS[entry.category]}
+                      </span>
                     </div>
-                  </section>
-                ))}
-              </div>
-            </>
+                    <p className="mt-1 text-sm text-muted-foreground">{entry.short}</p>
+                  </div>
+                  <ChevronDown className="mt-1 h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
+                </summary>
+
+                <div className="space-y-4 border-t border-border/40 p-5">
+                  <div>
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                      What it means
+                    </h3>
+                    <p className="mt-2 text-sm leading-relaxed text-foreground">{entry.long}</p>
+                  </div>
+
+                  {entry.why && (
+                    <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-4">
+                      <p className="mb-1 text-xs font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                        Why we use it
+                      </p>
+                      <p className="text-sm leading-relaxed text-foreground">{entry.why}</p>
+                    </div>
+                  )}
+
+                  {entry.analogy && (
+                    <div className="rounded-xl border border-primary/20 bg-primary/5 p-4">
+                      <p className="mb-1 text-xs font-bold uppercase tracking-wider text-primary">
+                        Think of it like…
+                      </p>
+                      <p className="text-sm leading-relaxed text-foreground">{entry.analogy}</p>
+                    </div>
+                  )}
+
+                  {(entry.related?.length ?? 0) > 0 && (
+                    <div>
+                      <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                        Related terms
+                      </h3>
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        {entry.related!.map((key) => (
+                          <Link
+                            key={key}
+                            href={`/glossary#${encodeURIComponent(key)}`}
+                            className="inline-flex min-h-6 items-center rounded-full border border-border/60 bg-muted/30 px-3 py-1 text-xs font-medium text-muted-foreground hover:border-primary/40 hover:text-foreground"
+                          >
+                            {key}
+                          </Link>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {entry.learnMore && (
+                    <div className="pt-1">
+                      <Link
+                        href={entry.learnMore.href}
+                        className={cn(
+                          "inline-flex min-h-6 items-center text-sm font-medium text-primary underline-offset-4 hover:underline",
+                          "focus:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background rounded-sm",
+                        )}
+                      >
+                        {entry.learnMore.label} →
+                      </Link>
+                    </div>
+                  )}
+                </div>
+              </details>
+            ))
           )}
         </div>
-      </main>
-      <SiteFooter />
-    </>
+      </div>
+
+      {/* Mobile thumb-zone nav */}
+      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border/50 bg-background/95 px-4 py-3 backdrop-blur-md bottom-nav-safe md:hidden">
+        <div className="flex items-center gap-3">
+          <Button asChild size="lg" variant="outline" className="flex-1">
+            <Link href="/">
+              <Home className="mr-2 h-4 w-4" />
+              Home
+            </Link>
+          </Button>
+          <Button asChild size="lg" className="flex-1">
+            <Link href="/wizard/os-selection">
+              <Terminal className="mr-2 h-4 w-4" />
+              Wizard
+            </Link>
+          </Button>
+        </div>
+      </div>
+    </div>
   );
 }

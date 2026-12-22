@@ -2,24 +2,32 @@
 
 import {
   AlertCircle,
+  Archive,
   BookOpen,
   Brain,
-  Check,
+  Bug,
   CheckCircle,
   ChevronRight,
+  Clock,
+  Cpu,
+  Database,
   FileText,
+  GitBranch,
+  Layers,
+  Lightbulb,
   Pause,
   Play,
   RefreshCw,
   Search,
   Settings,
+  Sparkles,
   Target,
   Terminal,
+  Users,
   Zap,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import { AnimatePresence, motion, useInView } from "@/components/motion";
 import {
   CodeBlock,
   CommandList,
@@ -28,55 +36,10 @@ import {
   FeatureGrid,
   GoalBanner,
   Highlight,
-  InlineCode,
   Paragraph,
   Section,
-  StepList,
   TipBox,
 } from "./lesson-components";
-
-const ONBOARDING_STEPS = [
-  {
-    cmd: "cm onboard status",
-    desc: "Check status and see recommendations",
-  },
-  {
-    cmd: "cm onboard sample --fill-gaps",
-    desc: "Get sessions filtered by playbook gaps",
-  },
-  {
-    cmd: "cm onboard read /path/session.jsonl --template",
-    desc: "Read session with rich context",
-  },
-  {
-    cmd: 'cm playbook add "rule" --category "category"',
-    desc: "Add extracted rules",
-  },
-  {
-    cmd: "cm onboard mark-done /path/session.jsonl",
-    desc: "Mark session as processed",
-  },
-];
-
-const RULE_CATEGORIES = [
-  ["debugging", "Problem-solving techniques"],
-  ["security", "Security best practices"],
-  ["performance", "Optimization patterns"],
-  ["architecture", "Design decisions"],
-  ["testing", "Test strategies"],
-  ["tooling", "Tool-specific knowledge"],
-] as const;
-
-const BEST_PRACTICES = [
-  [
-    "Run cm context before complex tasks",
-    "Don't reinvent the wheel: check what you've learned",
-  ],
-  ["Extract specific, actionable rules", "'Use bcrypt cost ≥12' is better than 'be secure'"],
-  ["Include anti-patterns", "What NOT to do is as valuable as what to do"],
-  ["Categorize rules properly", "Makes retrieval more accurate"],
-  ["Provide feedback on rules", "Helps the system learn which rules are actually useful"],
-] as const;
 
 export function CmLesson() {
   return (
@@ -94,40 +57,48 @@ export function CmLesson() {
           solution. CM does this for your agents automatically.
         </Paragraph>
 
-        <FeatureGrid>
-          <FeatureCard
-            icon={<BookOpen className="h-5 w-5" />}
-            title="Lesson Extraction"
-            description="Automatically extract rules from past sessions"
-          />
-          <FeatureCard
-            icon={<Target className="h-5 w-5" />}
-            title="Context Retrieval"
-            description="Get relevant rules before starting tasks"
-          />
-          <FeatureCard
-            icon={<AlertCircle className="h-5 w-5" />}
-            title="Anti-Patterns"
-            description="Learn what NOT to do from past mistakes"
-          />
-          <FeatureCard
-            icon={<RefreshCw className="h-5 w-5" />}
-            title="Continuous Learning"
-            description="Memory improves with every session"
-          />
-        </FeatureGrid>
+        <div className="mt-8">
+          <FeatureGrid>
+            <FeatureCard
+              icon={<BookOpen className="h-5 w-5" />}
+              title="Lesson Extraction"
+              description="Automatically extract rules from past sessions"
+              gradient="from-primary/20 to-violet-500/20"
+            />
+            <FeatureCard
+              icon={<Target className="h-5 w-5" />}
+              title="Context Retrieval"
+              description="Get relevant rules before starting tasks"
+              gradient="from-emerald-500/20 to-teal-500/20"
+            />
+            <FeatureCard
+              icon={<AlertCircle className="h-5 w-5" />}
+              title="Anti-Patterns"
+              description="Learn what NOT to do from past mistakes"
+              gradient="from-red-500/20 to-rose-500/20"
+            />
+            <FeatureCard
+              icon={<RefreshCw className="h-5 w-5" />}
+              title="Continuous Learning"
+              description="Memory improves with every session"
+              gradient="from-amber-500/20 to-orange-500/20"
+            />
+          </FeatureGrid>
+        </div>
       </Section>
 
       <Divider />
 
       {/* How It Works */}
-      <Section title="How It Works" icon={<Settings className="h-5 w-5" />} delay={0.15}>
+      <Section title="How It Works" icon={<Sparkles className="h-5 w-5" />} delay={0.15}>
         <InteractiveMemoryPipeline />
 
-        <TipBox variant="info">
-          CM builds a &quot;playbook&quot; of rules over time. The more sessions you analyze, the
-          more your agents have to draw on.
-        </TipBox>
+        <div className="mt-8">
+          <TipBox variant="info">
+            CM builds a &quot;playbook&quot; of rules over time. The more sessions you analyze, the
+            smarter your agents become!
+          </TipBox>
+        </div>
       </Section>
 
       <Divider />
@@ -139,27 +110,13 @@ export function CmLesson() {
         delay={0.2}
       >
         <Paragraph>
-          The <InlineCode>cm onboard</InlineCode> command guides you through analyzing past
-          sessions and extracting valuable rules:
+          The <code>cm onboard</code> command guides you through analyzing past sessions and
+          extracting valuable rules:
         </Paragraph>
 
-        <ol className="space-y-4">
-          {ONBOARDING_STEPS.map((step, i) => (
-            <li key={step.cmd} className="grid grid-cols-[2rem_minmax(0,1fr)]">
-              <span aria-hidden="true" className="font-mono text-sm leading-6 text-primary">
-                {i + 1}
-              </span>
-              <div>
-                <code className="font-mono text-sm leading-6 text-foreground [overflow-wrap:anywhere]">
-                  {step.cmd}
-                </code>
-                <p className="mt-0.5 text-[0.9375rem] leading-relaxed text-muted-foreground">
-                  {step.desc}
-                </p>
-              </div>
-            </li>
-          ))}
-        </ol>
+        <div className="mt-6">
+          <OnboardingSteps />
+        </div>
       </Section>
 
       <Divider />
@@ -204,8 +161,9 @@ export function CmLesson() {
           Before starting complex tasks, retrieve relevant context from your playbook:
         </Paragraph>
 
-        <CodeBlock
-          code={`$ cm context "implement user authentication" --json
+        <div className="mt-6">
+          <CodeBlock
+            code={`$ cm context "implement user authentication" --json
 
 {
   "relevantBullets": [
@@ -238,76 +196,119 @@ export function CmLesson() {
     "JWT refresh token"
   ]
 }`}
-          language="json"
-        />
+            language="json"
+          />
+        </div>
 
-        <TipBox variant="tip">
-          Reference rule IDs in your work. For example: &quot;Following b-8f3a2c, using bcrypt with
-          cost 12...&quot;
-        </TipBox>
+        <div className="mt-6">
+          <TipBox variant="tip">
+            Reference rule IDs in your work. For example: &quot;Following b-8f3a2c, using bcrypt
+            with cost 12...&quot;
+          </TipBox>
+        </div>
       </Section>
 
       <Divider />
 
       {/* The Protocol */}
       <Section title="The Memory Protocol" icon={<Zap className="h-5 w-5" />} delay={0.35}>
-        <StepList
-          steps={[
-            {
-              title: "Start",
-              description: 'Run cm context "<task>" --json before non-trivial work',
-            },
-            {
-              title: "Work",
-              description: 'Reference rule IDs when following them (e.g., "Following b-8f3a2c...")',
-            },
-            { title: "Feedback", description: "Leave inline comments when rules help or hurt" },
-            {
-              title: "End",
-              description: "Just finish your work. Learning happens automatically.",
-            },
-          ]}
-        />
+        <div className="space-y-6">
+          <ProtocolStep
+            number={1}
+            title="START"
+            description='Run cm context "<task>" --json before non-trivial work'
+          />
+          <ProtocolStep
+            number={2}
+            title="WORK"
+            description='Reference rule IDs when following them (e.g., "Following b-8f3a2c...")'
+          />
+          <ProtocolStep
+            number={3}
+            title="FEEDBACK"
+            description="Leave inline comments when rules help or hurt"
+          />
+          <ProtocolStep
+            number={4}
+            title="END"
+            description="Just finish your work. Learning happens automatically."
+          />
+        </div>
 
-        <CodeBlock
-          code={`// Feedback format in code:
+        <div className="mt-6">
+          <CodeBlock
+            code={`// Feedback format in code:
 // [cass: helpful b-8f3a2c] - bcrypt recommendation prevented weak hashing
 // [cass: harmful b-xyz123] - this rule didn't apply to async context`}
-          language="typescript"
-        />
+            language="typescript"
+          />
+        </div>
       </Section>
 
       <Divider />
 
       {/* Rule Categories */}
       <Section title="Rule Categories" icon={<FileText className="h-5 w-5" />} delay={0.4}>
-        <dl className="divide-y divide-border border-y border-border">
-          {RULE_CATEGORIES.map(([name, description]) => (
-            <div
-              key={name}
-              className="grid grid-cols-[8.5rem_minmax(0,1fr)] items-baseline gap-x-4 py-3"
-            >
-              <dt className="font-mono text-sm text-foreground">{name}</dt>
-              <dd className="text-[0.9375rem] text-muted-foreground">{description}</dd>
-            </div>
-          ))}
-        </dl>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <CategoryCard
+            name="debugging"
+            description="Problem-solving techniques"
+            color="from-red-500/20 to-rose-500/20"
+          />
+          <CategoryCard
+            name="security"
+            description="Security best practices"
+            color="from-amber-500/20 to-orange-500/20"
+          />
+          <CategoryCard
+            name="performance"
+            description="Optimization patterns"
+            color="from-emerald-500/20 to-teal-500/20"
+          />
+          <CategoryCard
+            name="architecture"
+            description="Design decisions"
+            color="from-primary/20 to-violet-500/20"
+          />
+          <CategoryCard
+            name="testing"
+            description="Test strategies"
+            color="from-blue-500/20 to-indigo-500/20"
+          />
+          <CategoryCard
+            name="tooling"
+            description="Tool-specific knowledge"
+            color="from-pink-500/20 to-rose-500/20"
+          />
+        </div>
       </Section>
 
       <Divider />
 
       {/* Best Practices */}
       <Section title="Best Practices" icon={<CheckCircle className="h-5 w-5" />} delay={0.45}>
-        <dl className="divide-y divide-border border-y border-border">
-          {BEST_PRACTICES.map(([title, description]) => (
-            <div key={title} className="grid gap-x-8 gap-y-1 py-3.5 sm:grid-cols-2">
-              <dt className="font-semibold leading-snug text-foreground">{title}</dt>
-              <dd className="text-[0.9375rem] leading-relaxed text-muted-foreground">
-                {description}
-              </dd>
-            </div>
-          ))}
-        </dl>
+        <div className="space-y-4">
+          <BestPractice
+            title="Run cm context before complex tasks"
+            description="Don't reinvent the wheel—check what you've learned"
+          />
+          <BestPractice
+            title="Extract specific, actionable rules"
+            description="'Use bcrypt cost ≥12' is better than 'be secure'"
+          />
+          <BestPractice
+            title="Include anti-patterns"
+            description="What NOT to do is as valuable as what to do"
+          />
+          <BestPractice
+            title="Categorize rules properly"
+            description="Makes retrieval more accurate"
+          />
+          <BestPractice
+            title="Provide feedback on rules"
+            description="Helps the system learn which rules are actually useful"
+          />
+        </div>
       </Section>
 
       <Divider />
@@ -331,13 +332,15 @@ $ cm onboard sample --fill-gaps`}
 }
 
 // =============================================================================
-// INTERACTIVE MEMORY PIPELINE - Sessions in, rules out, rules back by task
+// INTERACTIVE MEMORY PIPELINE V2 - Memory System Dashboard
 // =============================================================================
 
 interface SessionCard {
   id: string;
   date: string;
   topic: string;
+  icon: React.ReactNode;
+  color: string;
 }
 
 interface MemoryRule {
@@ -355,15 +358,65 @@ interface QueryExample {
   scores: Record<string, number>;
 }
 
+const SPRING_CONFIG = { type: "spring" as const, stiffness: 200, damping: 25 };
+
 const SESSION_DATA: SessionCard[] = [
-  { id: "s1", date: "Mar 10", topic: "Fix auth token refresh loop" },
-  { id: "s2", date: "Mar 9", topic: "Refactor DB connection pool" },
-  { id: "s3", date: "Mar 8", topic: "Add rate limiting middleware" },
-  { id: "s4", date: "Mar 7", topic: "Migrate to TypeScript strict" },
-  { id: "s5", date: "Mar 5", topic: "Setup CI/CD pipeline" },
-  { id: "s6", date: "Mar 3", topic: "Debug memory leak in worker" },
-  { id: "s7", date: "Mar 1", topic: "Implement caching layer" },
-  { id: "s8", date: "Feb 28", topic: "Code review standards doc" },
+  {
+    id: "s1",
+    date: "Mar 10",
+    topic: "Fix auth token refresh loop",
+    icon: <Bug className="h-3.5 w-3.5" />,
+    color: "#f87171",
+  },
+  {
+    id: "s2",
+    date: "Mar 9",
+    topic: "Refactor DB connection pool",
+    icon: <Database className="h-3.5 w-3.5" />,
+    color: "#60a5fa",
+  },
+  {
+    id: "s3",
+    date: "Mar 8",
+    topic: "Add rate limiting middleware",
+    icon: <Settings className="h-3.5 w-3.5" />,
+    color: "#a78bfa",
+  },
+  {
+    id: "s4",
+    date: "Mar 7",
+    topic: "Migrate to TypeScript strict",
+    icon: <FileText className="h-3.5 w-3.5" />,
+    color: "#34d399",
+  },
+  {
+    id: "s5",
+    date: "Mar 5",
+    topic: "Setup CI/CD pipeline",
+    icon: <GitBranch className="h-3.5 w-3.5" />,
+    color: "#fbbf24",
+  },
+  {
+    id: "s6",
+    date: "Mar 3",
+    topic: "Debug memory leak in worker",
+    icon: <Bug className="h-3.5 w-3.5" />,
+    color: "#f87171",
+  },
+  {
+    id: "s7",
+    date: "Mar 1",
+    topic: "Implement caching layer",
+    icon: <Layers className="h-3.5 w-3.5" />,
+    color: "#2dd4bf",
+  },
+  {
+    id: "s8",
+    date: "Feb 28",
+    topic: "Code review standards doc",
+    icon: <Users className="h-3.5 w-3.5" />,
+    color: "#fb923c",
+  },
 ];
 
 const MEMORY_RULES: MemoryRule[] = [
@@ -425,12 +478,12 @@ const MEMORY_RULES: MemoryRule[] = [
   },
 ];
 
-const RULE_GROUPS = [
-  { category: "code", label: "Code Patterns" },
-  { category: "debug", label: "Debugging Tips" },
-  { category: "arch", label: "Architecture Rules" },
-  { category: "team", label: "Team Preferences" },
-] as const;
+const CATEGORY_META: Record<string, { label: string; color: string; icon: React.ReactNode }> = {
+  code: { label: "Code Patterns", color: "#60a5fa", icon: <FileText className="h-3.5 w-3.5" /> },
+  debug: { label: "Debugging Tips", color: "#f87171", icon: <Bug className="h-3.5 w-3.5" /> },
+  arch: { label: "Architecture Rules", color: "#a78bfa", icon: <Layers className="h-3.5 w-3.5" /> },
+  team: { label: "Team Preferences", color: "#fbbf24", icon: <Users className="h-3.5 w-3.5" /> },
+};
 
 const QUERY_EXAMPLES: QueryExample[] = [
   {
@@ -505,7 +558,7 @@ function InteractiveMemoryPipeline() {
             schedule(() => {
               setProcessingStage(3);
 
-              // Step 3: The new rule appears
+              // Step 3: Rule appears with glow
               schedule(() => {
                 setFeedingSession(null);
                 setGlowingRules(new Set(["r5"]));
@@ -576,51 +629,115 @@ function InteractiveMemoryPipeline() {
       : new Set<string>();
 
   return (
-    <div className="overflow-hidden rounded-lg border border-border bg-card">
-      <div className="flex items-center justify-between gap-4 border-b border-border py-2 pl-4 pr-2 sm:pl-5">
-        <h3 className="font-mono text-sm font-bold text-foreground">Memory System Dashboard</h3>
-        <Button variant="outline" disableMotion onClick={toggleAutoPlay}>
-          {isAutoPlaying ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
-          {isAutoPlaying ? "Stop Demo" : "Auto Demo"}
-        </Button>
-      </div>
+    <div className="relative rounded-3xl border border-white/[0.08] bg-white/[0.02] backdrop-blur-xl overflow-hidden">
+      {/* CSS animations for neural network connections */}
+      <style>{`
+        @keyframes cmPulseGlow {
+          0%, 100% { opacity: 0.3; }
+          50% { opacity: 0.8; }
+        }
+        @keyframes cmSlideIn {
+          0% { transform: translateX(-20px); opacity: 0; }
+          100% { transform: translateX(0); opacity: 1; }
+        }
+        @keyframes cmNeuralPulse {
+          0% { stroke-dashoffset: 20; opacity: 0.2; }
+          50% { opacity: 0.7; }
+          100% { stroke-dashoffset: 0; opacity: 0.2; }
+        }
+        @keyframes cmProcessSpin {
+          from { transform: rotate(0deg); }
+          to { transform: rotate(360deg); }
+        }
+        .cm-neural-line {
+          stroke-dasharray: 4 6;
+          animation: cmNeuralPulse 2s ease-in-out infinite;
+        }
+        .cm-process-spin {
+          animation: cmProcessSpin 3s linear infinite;
+        }
+        .cm-glow-new {
+          animation: cmPulseGlow 2s ease-in-out infinite;
+        }
+        .cm-scroll-area {
+          scrollbar-width: thin;
+          scrollbar-color: rgba(255,255,255,0.1) transparent;
+        }
+        .cm-scroll-area::-webkit-scrollbar {
+          width: 4px;
+        }
+        .cm-scroll-area::-webkit-scrollbar-track {
+          background: transparent;
+        }
+        .cm-scroll-area::-webkit-scrollbar-thumb {
+          background: rgba(255,255,255,0.1);
+          border-radius: 2px;
+        }
+      `}</style>
 
-      <div className="divide-y divide-border lg:grid lg:grid-cols-[minmax(0,1fr)_10rem_minmax(0,1.15fr)] lg:divide-x lg:divide-y-0">
-        <MemorySessionArchive
-          sessions={SESSION_DATA}
-          selectedSession={selectedSession}
-          feedingSession={feedingSession}
-          onSessionClick={handleSessionClick}
-        />
-        <MemoryAnalysisEngine
-          processingStage={processingStage}
-          feedingSession={feedingSession}
-          sessions={SESSION_DATA}
-        />
-        <MemoryRuleBank
-          rules={MEMORY_RULES}
-          highlightedRuleIds={highlightedRuleIds}
-          glowingRules={glowingRules}
+      {/* Background glow effects */}
+      <div className="absolute top-0 left-0 w-64 h-64 bg-blue-500/5 rounded-full blur-3xl" />
+      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-48 h-48 bg-violet-500/5 rounded-full blur-3xl" />
+      <div className="absolute bottom-0 right-0 w-56 h-56 bg-emerald-500/5 rounded-full blur-3xl" />
+
+      <div className="relative p-4 sm:p-6">
+        {/* Header with auto-play toggle */}
+        <div className="flex items-center justify-between mb-4">
+          <div className="flex items-center gap-2">
+            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-violet-500/20 to-purple-500/20 border border-violet-500/20">
+              <Brain className="h-3.5 w-3.5 text-violet-400" />
+            </div>
+            <span className="text-sm font-semibold text-white/80">Memory System Dashboard</span>
+          </div>
+          <button
+            onClick={toggleAutoPlay}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition duration-200 hover:scale-105"
+            style={{
+              borderColor: isAutoPlaying ? "rgba(251,191,36,0.3)" : "rgba(255,255,255,0.1)",
+              backgroundColor: isAutoPlaying ? "rgba(251,191,36,0.1)" : "rgba(255,255,255,0.03)",
+              color: isAutoPlaying ? "#fbbf24" : "rgba(255,255,255,0.6)",
+            }}
+          >
+            {isAutoPlaying ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
+            {isAutoPlaying ? "Stop Demo" : "Auto Demo"}
+          </button>
+        </div>
+
+        {/* 3-Panel Layout */}
+        <div className="grid grid-cols-1 lg:grid-cols-[1fr_1.2fr_1fr] gap-3">
+          {/* LEFT: Session Archive */}
+          <MemorySessionArchive
+            sessions={SESSION_DATA}
+            selectedSession={selectedSession}
+            feedingSession={feedingSession}
+            onSessionClick={handleSessionClick}
+          />
+
+          {/* CENTER: Analysis Engine */}
+          <MemoryAnalysisEngine
+            processingStage={processingStage}
+            feedingSession={feedingSession}
+            sessions={SESSION_DATA}
+          />
+
+          {/* RIGHT: Memory Bank */}
+          <MemoryRuleBank
+            rules={MEMORY_RULES}
+            highlightedRuleIds={highlightedRuleIds}
+            glowingRules={glowingRules}
+            activeQuery={activeQuery}
+            selectedSession={selectedSession}
+          />
+        </div>
+
+        {/* Bottom: Context Query Bar */}
+        <MemoryContextQuery
+          examples={QUERY_EXAMPLES}
           activeQuery={activeQuery}
-          selectedSession={selectedSession}
+          onQueryClick={handleQueryClick}
         />
       </div>
-
-      <MemoryContextQuery
-        examples={QUERY_EXAMPLES}
-        activeQuery={activeQuery}
-        onQueryClick={handleQueryClick}
-      />
     </div>
-  );
-}
-
-function PanelHeader({ title, note }: { title: string; note?: string }) {
-  return (
-    <p className="flex items-baseline justify-between gap-2 px-4 pb-2 pt-4 text-sm">
-      <span className="font-semibold text-foreground">{title}</span>
-      {note && <span className="text-xs text-muted-foreground">{note}</span>}
-    </p>
   );
 }
 
@@ -638,33 +755,93 @@ function MemorySessionArchive({
   feedingSession: string | null;
   onSessionClick: (id: string) => void;
 }) {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const inView = useInView(rootRef, { amount: 0.15 });
+
   return (
-    <div className="min-w-0 pb-2">
-      <PanelHeader title="Session Archive" note={`${sessions.length} sessions`} />
-      <div className="max-h-[280px] overflow-y-auto lg:max-h-[400px]">
-        {sessions.map((session) => {
+    <div
+      ref={rootRef}
+      className="rounded-2xl border border-white/[0.08] bg-white/[0.02] backdrop-blur-xl overflow-hidden"
+    >
+      {/* Panel header */}
+      <div className="flex items-center gap-2 px-3 py-2.5 border-b border-white/[0.06]">
+        <Archive className="h-3.5 w-3.5 text-blue-400" />
+        <span className="text-xs font-semibold text-white/70 uppercase tracking-wider">
+          Session Archive
+        </span>
+        <span className="ml-auto text-xs text-muted-foreground font-mono">
+          {sessions.length} sessions
+        </span>
+      </div>
+
+      {/* Scrollable session list */}
+      <div className="cm-scroll-area overflow-y-auto max-h-[280px] p-2 space-y-1.5">
+        {sessions.map((session, idx) => {
           const isSelected = selectedSession === session.id;
           const isFeeding = feedingSession === session.id;
 
           return (
-            <button
+            <motion.button
               key={session.id}
-              type="button"
-              aria-pressed={isSelected}
+              initial={{ opacity: 0, x: -12 }}
+              animate={{
+                opacity: isFeeding && inView ? [1, 0.5, 1] : 1,
+                x: isFeeding && inView ? [0, 8, 0] : 0,
+                scale: isSelected ? 1.02 : 1,
+              }}
+              transition={
+                isFeeding && inView
+                  ? { duration: 1.5, repeat: Infinity, ease: "easeInOut" }
+                  : { ...SPRING_CONFIG, delay: idx * 0.04 }
+              }
               onClick={() => onSessionClick(session.id)}
-              className={cn(
-                "flex min-h-11 w-full items-center gap-2 px-4 py-1.5 text-left text-xs leading-snug transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-                isSelected ? "bg-muted text-foreground" : "text-secondary-foreground hover:bg-muted",
-              )}
+              className="w-full text-left group"
             >
-              <span className="min-w-0 flex-1">
-                <span className="block">{session.topic}</span>
-                <span className="block text-muted-foreground">{session.date}</span>
-              </span>
-              {(isSelected || isFeeding) && (
-                <ChevronRight className="size-4 shrink-0 text-primary" aria-hidden="true" />
-              )}
-            </button>
+              <div
+                className="flex items-center gap-2.5 px-2.5 py-2 rounded-xl border transition duration-200"
+                style={{
+                  borderColor: isSelected ? `${session.color}40` : "rgba(255,255,255,0.04)",
+                  backgroundColor: isSelected ? `${session.color}10` : "rgba(255,255,255,0.01)",
+                }}
+              >
+                <div
+                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md"
+                  style={{
+                    backgroundColor: `${session.color}15`,
+                    color: session.color,
+                  }}
+                >
+                  {session.icon}
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="text-xs text-white/80 truncate leading-tight font-medium">
+                    {session.topic}
+                  </p>
+                  <div className="flex items-center gap-1 mt-0.5">
+                    <Clock className="h-2.5 w-2.5 text-muted-foreground" />
+                    <span className="text-xs text-muted-foreground">{session.date}</span>
+                  </div>
+                </div>
+                {isSelected && (
+                  <motion.div
+                    initial={{ scale: 0 }}
+                    animate={{ scale: 1 }}
+                    transition={SPRING_CONFIG}
+                  >
+                    <ChevronRight className="h-3 w-3 text-muted-foreground" />
+                  </motion.div>
+                )}
+                {isFeeding && (
+                  <motion.div
+                    animate={inView ? { x: [0, 4, 0] } : { x: 0 }}
+                    transition={inView ? { duration: 0.8, repeat: Infinity } : { duration: 0.2 }}
+                    className="text-amber-400"
+                  >
+                    <Zap className="h-3 w-3" />
+                  </motion.div>
+                )}
+              </div>
+            </motion.button>
           );
         })}
       </div>
@@ -688,39 +865,151 @@ function MemoryAnalysisEngine({
   const feedSession = feedingSession ? sessions.find((s) => s.id === feedingSession) : null;
 
   return (
-    <div className="min-w-0 pb-4">
-      <PanelHeader title="Analysis Engine" />
-      <ol className="grid grid-cols-2 gap-x-4 px-4 text-sm lg:grid-cols-1">
-        {PROCESSING_STAGES.map((stage, idx) => {
-          const isActive = processingStage === idx;
-          const isDone = processingStage > idx;
+    <div className="rounded-2xl border border-white/[0.08] bg-white/[0.02] backdrop-blur-xl overflow-hidden">
+      {/* Panel header */}
+      <div className="flex items-center gap-2 px-3 py-2.5 border-b border-white/[0.06]">
+        <Cpu className="h-3.5 w-3.5 text-violet-400" />
+        <span className="text-xs font-semibold text-white/70 uppercase tracking-wider">
+          Analysis Engine
+        </span>
+        {isProcessing && (
+          <motion.span
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            className="ml-auto text-xs text-amber-400 font-mono"
+          >
+            Processing...
+          </motion.span>
+        )}
+      </div>
 
-          return (
-            <li
-              key={stage}
-              className={cn(
-                "flex items-center gap-2 py-1.5",
-                isActive
-                  ? "font-semibold text-primary"
-                  : isDone
-                    ? "text-foreground"
-                    : "text-muted-foreground",
-              )}
-            >
-              <span className="flex w-4 shrink-0 justify-center font-mono text-xs" aria-hidden="true">
-                {isDone ? <Check className="size-4 text-green" /> : idx + 1}
-              </span>
-              {stage}
-            </li>
-          );
-        })}
-      </ol>
-      <p className="mt-2 px-4 text-xs leading-relaxed text-muted-foreground lg:min-h-[6rem]">
-        {isProcessing && <span className="block text-amber">Processing...</span>}
-        {feedSession
-          ? feedSession.topic
-          : !isProcessing && "Click a session or run auto-demo to see analysis"}
-      </p>
+      <div className="p-3 flex flex-col items-center justify-center min-h-[248px]">
+        {/* Neural network SVG visualization */}
+        <div className="relative w-full">
+          <svg viewBox="0 0 320 180" className="w-full h-auto" xmlns="http://www.w3.org/2000/svg">
+            {/* Neural connection lines */}
+            {[0, 1, 2].map((row) =>
+              [0, 1, 2, 3].map((col) => (
+                <line
+                  key={`neural-${row}-${col}`}
+                  x1={40 + col * 80}
+                  y1={50 + row * 35}
+                  x2={40 + ((col + 1) % 4) * 80}
+                  y2={50 + ((row + 1) % 3) * 35}
+                  stroke={isProcessing ? "#8b5cf6" : "#ffffff"}
+                  strokeWidth="0.5"
+                  className="cm-neural-line"
+                  style={{
+                    animationDelay: `${(row * 4 + col) * 0.15}s`,
+                    opacity: isProcessing ? 0.4 : 0.08,
+                  }}
+                />
+              )),
+            )}
+
+            {/* Neural nodes */}
+            {[0, 1, 2].map((row) =>
+              [0, 1, 2, 3].map((col) => (
+                <circle
+                  key={`node-${row}-${col}`}
+                  cx={40 + col * 80}
+                  cy={50 + row * 35}
+                  r={isProcessing && col === processingStage ? 5 : 2.5}
+                  fill={
+                    isProcessing && col <= processingStage ? "#8b5cf6" : "rgba(255,255,255,0.15)"
+                  }
+                  style={{
+                    transition: "all 0.4s ease",
+                    filter:
+                      isProcessing && col === processingStage
+                        ? "drop-shadow(0 0 6px #8b5cf6)"
+                        : "none",
+                  }}
+                />
+              )),
+            )}
+          </svg>
+
+          {/* Feeding session card overlay */}
+          <AnimatePresence>
+            {feedSession && (
+              <motion.div
+                initial={{ opacity: 0, x: -30, y: 0 }}
+                animate={{ opacity: 1, x: 0, y: 0 }}
+                exit={{ opacity: 0, x: 30 }}
+                transition={SPRING_CONFIG}
+                className="absolute top-2 left-2 flex items-center gap-1.5 px-2 py-1 rounded-lg border text-xs"
+                style={{
+                  borderColor: `${feedSession.color}30`,
+                  backgroundColor: `${feedSession.color}10`,
+                  color: feedSession.color,
+                }}
+              >
+                {feedSession.icon}
+                <span className="font-medium truncate max-w-[100px]">{feedSession.topic}</span>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+
+        {/* Processing stages progress */}
+        <div className="w-full flex items-center gap-1 mt-2 px-1">
+          {PROCESSING_STAGES.map((stage, idx) => {
+            const isActive = processingStage === idx;
+            const isDone = processingStage > idx;
+
+            return (
+              <div key={stage} className="flex-1 flex flex-col items-center gap-1">
+                <motion.div
+                  animate={{
+                    scale: isActive ? 1.1 : 1,
+                    backgroundColor: isDone
+                      ? "rgba(139,92,246,0.2)"
+                      : isActive
+                        ? "rgba(139,92,246,0.15)"
+                        : "rgba(255,255,255,0.02)",
+                  }}
+                  transition={SPRING_CONFIG}
+                  className="w-full h-1.5 rounded-full border"
+                  style={{
+                    borderColor:
+                      isDone || isActive ? "rgba(139,92,246,0.3)" : "rgba(255,255,255,0.06)",
+                  }}
+                >
+                  {(isDone || isActive) && (
+                    <motion.div
+                      initial={{ width: "0%" }}
+                      animate={{ width: isDone ? "100%" : "60%" }}
+                      transition={{ duration: 0.6, ease: "easeOut" }}
+                      className="h-full rounded-full"
+                      style={{ backgroundColor: "#8b5cf6" }}
+                    />
+                  )}
+                </motion.div>
+                <span
+                  className="text-xs font-medium"
+                  style={{
+                    color: isDone || isActive ? "#8b5cf6" : "rgba(255,255,255,0.55)",
+                  }}
+                >
+                  {stage}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Idle state message */}
+        {!isProcessing && !feedingSession && (
+          <motion.p
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            className="text-xs text-muted-foreground mt-3 text-center"
+          >
+            Click a session or run auto-demo to see analysis
+          </motion.p>
+        )}
+      </div>
     </div>
   );
 }
@@ -741,67 +1030,142 @@ function MemoryRuleBank({
   activeQuery: QueryExample | null;
   selectedSession: string | null;
 }) {
+  const categories = ["code", "debug", "arch", "team"] as const;
+
   return (
-    <div className="min-w-0">
-      <PanelHeader title="Memory Bank" note={`${rules.length} rules`} />
+    <div className="rounded-2xl border border-white/[0.08] bg-white/[0.02] backdrop-blur-xl overflow-hidden">
+      {/* Panel header */}
+      <div className="flex items-center gap-2 px-3 py-2.5 border-b border-white/[0.06]">
+        <Database className="h-3.5 w-3.5 text-emerald-400" />
+        <span className="text-xs font-semibold text-white/70 uppercase tracking-wider">
+          Memory Bank
+        </span>
+        <span className="ml-auto text-xs text-muted-foreground font-mono">{rules.length} rules</span>
+      </div>
+
       <div
-        className="max-h-[280px] space-y-3 overflow-y-auto pb-4 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring lg:max-h-[400px]"
+        className="cm-scroll-area overflow-y-auto max-h-[280px] p-2 space-y-2 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary/60"
         tabIndex={0}
         role="region"
         aria-label="Memory bank rules (scrollable)"
       >
-        {RULE_GROUPS.map(({ category, label }) => (
-          <div key={category}>
-            <p className="px-4 py-1 text-xs text-muted-foreground">{label}</p>
-            <ul>
-              {rules
-                .filter((r) => r.category === category)
-                .map((rule) => {
+        {categories.map((cat) => {
+          const meta = CATEGORY_META[cat];
+          const catRules = rules.filter((r) => r.category === cat);
+
+          return (
+            <div key={cat}>
+              {/* Category label */}
+              <div className="flex items-center gap-1.5 px-1.5 py-1">
+                <div style={{ color: meta.color }}>{meta.icon}</div>
+                <span
+                  className="text-xs font-semibold uppercase tracking-wider"
+                  style={{ color: meta.color }}
+                >
+                  {meta.label}
+                </span>
+              </div>
+
+              {/* Rules in this category */}
+              <div className="space-y-1">
+                {catRules.map((rule) => {
                   const isHighlighted = highlightedRuleIds.has(rule.id);
                   const isGlowing = glowingRules.has(rule.id);
                   const score = activeQuery?.scores[rule.id];
 
                   return (
-                    <li
+                    <motion.div
                       key={rule.id}
-                      className={cn(
-                        "border-l-2 py-1.5 pl-3.5 pr-4 text-xs leading-snug transition-colors",
-                        isHighlighted
-                          ? "border-primary bg-muted text-foreground"
-                          : "border-transparent text-secondary-foreground",
-                      )}
+                      animate={{
+                        scale: isHighlighted ? 1.02 : 1,
+                        borderColor: isHighlighted ? `${meta.color}40` : "rgba(255,255,255,0.04)",
+                      }}
+                      transition={SPRING_CONFIG}
+                      className="relative px-2.5 py-1.5 rounded-lg border overflow-hidden"
+                      style={{
+                        backgroundColor: isHighlighted
+                          ? `${meta.color}08`
+                          : "rgba(255,255,255,0.01)",
+                      }}
                     >
-                      {rule.rule}
-                      {rule.isNew && isGlowing && (
-                        <span className="ml-2 font-semibold text-green">New</span>
+                      {/* New rule glow effect */}
+                      {isGlowing && (
+                        <div
+                          className="absolute inset-0 rounded-lg cm-glow-new"
+                          style={{
+                            boxShadow: `inset 0 0 20px ${meta.color}30, 0 0 12px ${meta.color}20`,
+                          }}
+                        />
                       )}
 
-                      {/* Where the rule came from */}
+                      <p className="relative text-xs text-white/60 leading-snug">{rule.rule}</p>
+
+                      {/* Source session badges */}
                       {isHighlighted && selectedSession && (
-                        <span className="mt-0.5 block text-muted-foreground">
-                          from:{" "}
-                          <span className="font-mono">{rule.sourceSessions.join(", ")}</span>
-                        </span>
+                        <motion.div
+                          initial={{ opacity: 0, height: 0 }}
+                          animate={{ opacity: 1, height: "auto" }}
+                          className="flex items-center gap-1 mt-1"
+                        >
+                          <span className="text-xs text-muted-foreground">from:</span>
+                          {rule.sourceSessions.map((sId) => (
+                            <span
+                              key={sId}
+                              className="text-xs px-1.5 py-0.5 rounded-md font-mono"
+                              style={{
+                                backgroundColor: `${meta.color}15`,
+                                color: meta.color,
+                              }}
+                            >
+                              {sId}
+                            </span>
+                          ))}
+                        </motion.div>
                       )}
 
-                      {/* Relevance score */}
+                      {/* Relevance score bar */}
                       {score !== undefined && (
-                        <span className="mt-1 flex items-center gap-2">
-                          <span className="h-1 flex-1 overflow-hidden rounded-full bg-border">
-                            <span
-                              className="block h-full rounded-full bg-primary"
-                              style={{ width: `${score * 100}%` }}
+                        <motion.div
+                          initial={{ opacity: 0 }}
+                          animate={{ opacity: 1 }}
+                          className="flex items-center gap-1.5 mt-1"
+                        >
+                          <div className="flex-1 h-1 rounded-full bg-white/[0.06] overflow-hidden">
+                            <motion.div
+                              initial={{ width: "0%" }}
+                              animate={{ width: `${score * 100}%` }}
+                              transition={{ duration: 0.8, ease: "easeOut", delay: 0.2 }}
+                              className="h-full rounded-full"
+                              style={{ backgroundColor: meta.color }}
                             />
+                          </div>
+                          <span className="text-xs font-mono" style={{ color: meta.color }}>
+                            {Math.round(score * 100)}%
                           </span>
-                          <span className="font-mono text-primary">{Math.round(score * 100)}%</span>
-                        </span>
+                        </motion.div>
                       )}
-                    </li>
+
+                      {/* New badge */}
+                      {rule.isNew && isGlowing && (
+                        <motion.span
+                          initial={{ opacity: 0, scale: 0.8 }}
+                          animate={{ opacity: 1, scale: 1 }}
+                          className="absolute top-1 right-1 text-xs font-bold px-1.5 py-0.5 rounded-md"
+                          style={{
+                            backgroundColor: `${meta.color}20`,
+                            color: meta.color,
+                          }}
+                        >
+                          NEW
+                        </motion.span>
+                      )}
+                    </motion.div>
                   );
                 })}
-            </ul>
-          </div>
-        ))}
+              </div>
+            </div>
+          );
+        })}
       </div>
     </div>
   );
@@ -820,39 +1184,183 @@ function MemoryContextQuery({
   onQueryClick: (example: QueryExample) => void;
 }) {
   return (
-    <div className="border-t border-border px-4 py-4 sm:px-5">
-      <p className="flex items-start gap-2 text-sm text-muted-foreground">
-        <Search className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-        <span className={cn("min-w-0 flex-1", activeQuery && "text-foreground")}>
+    <div className="mt-3 rounded-2xl border border-white/[0.08] bg-white/[0.02] backdrop-blur-xl p-3">
+      {/* Query bar */}
+      <div className="flex items-center gap-2 px-3 py-2 rounded-xl border border-white/[0.06] bg-white/[0.02]">
+        <Search className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+        <span className="text-xs text-muted-foreground flex-1 truncate">
           {activeQuery ? activeQuery.query : "Describe your task to find relevant memories..."}
         </span>
         {activeQuery && (
-          <span className="shrink-0 text-green">{activeQuery.matchingRules.length} matches</span>
+          <motion.span
+            initial={{ opacity: 0, scale: 0.8 }}
+            animate={{ opacity: 1, scale: 1 }}
+            className="text-xs font-medium text-emerald-400 shrink-0"
+          >
+            {activeQuery.matchingRules.length} matches
+          </motion.span>
         )}
-      </p>
+      </div>
 
-      <div className="mt-3 flex flex-wrap gap-2">
+      {/* Example query chips */}
+      <div className="flex flex-wrap gap-1.5 mt-2">
         {examples.map((example) => {
           const isActive = activeQuery?.label === example.label;
 
           return (
-            <button
+            <motion.button
               key={example.label}
-              type="button"
-              aria-pressed={isActive}
+              whileHover={{ scale: 1.05 }}
+              whileTap={{ scale: 0.97 }}
               onClick={() => onQueryClick(example)}
-              className={cn(
-                "min-h-11 rounded-md border px-3 text-sm transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
-                isActive
-                  ? "border-primary text-primary"
-                  : "border-border text-muted-foreground hover:bg-muted hover:text-foreground",
-              )}
+              className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium border transition duration-200"
+              style={{
+                borderColor: isActive ? "rgba(16,185,129,0.3)" : "rgba(255,255,255,0.06)",
+                backgroundColor: isActive ? "rgba(16,185,129,0.1)" : "rgba(255,255,255,0.02)",
+                color: isActive ? "#10b981" : "rgba(255,255,255,0.5)",
+              }}
             >
+              <Target className="h-2.5 w-2.5" />
               {example.label}
-            </button>
+            </motion.button>
           );
         })}
       </div>
     </div>
+  );
+}
+
+// =============================================================================
+// ONBOARDING STEPS
+// =============================================================================
+function OnboardingSteps() {
+  const steps = [
+    {
+      cmd: "cm onboard status",
+      desc: "Check status and see recommendations",
+    },
+    {
+      cmd: "cm onboard sample --fill-gaps",
+      desc: "Get sessions filtered by playbook gaps",
+    },
+    {
+      cmd: "cm onboard read /path/session.jsonl --template",
+      desc: "Read session with rich context",
+    },
+    {
+      cmd: 'cm playbook add "rule" --category "category"',
+      desc: "Add extracted rules",
+    },
+    {
+      cmd: "cm onboard mark-done /path/session.jsonl",
+      desc: "Mark session as processed",
+    },
+  ];
+
+  return (
+    <div className="space-y-4">
+      {steps.map((step, i) => (
+        <motion.div
+          key={i}
+          initial={{ opacity: 0, x: -20 }}
+          animate={{ opacity: 1, x: 0 }}
+          transition={{ delay: i * 0.1 }}
+          whileHover={{ x: 4, scale: 1.01 }}
+          className="group flex items-start gap-4 p-5 rounded-2xl border border-white/[0.08] bg-white/[0.02] backdrop-blur-xl transition duration-300 hover:border-white/[0.15] hover:bg-white/[0.04]"
+        >
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-violet-500 text-white text-sm font-bold shadow-lg shadow-primary/20 group-hover:shadow-xl group-hover:shadow-primary/30 transition-shadow">
+            {i + 1}
+          </div>
+          <div className="flex-1 min-w-0">
+            <code className="text-sm text-primary break-all font-medium">{step.cmd}</code>
+            <p className="text-sm text-muted-foreground mt-1">{step.desc}</p>
+          </div>
+        </motion.div>
+      ))}
+    </div>
+  );
+}
+
+// =============================================================================
+// PROTOCOL STEP
+// =============================================================================
+function ProtocolStep({
+  number,
+  title,
+  description,
+}: {
+  number: number;
+  title: string;
+  description: string;
+}) {
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      whileHover={{ x: 4, scale: 1.01 }}
+      className="group flex items-start gap-4 p-5 rounded-2xl border border-white/[0.08] bg-white/[0.02] backdrop-blur-xl transition duration-300 hover:border-white/[0.15] hover:bg-white/[0.04]"
+    >
+      <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-violet-500 text-white font-bold text-lg shadow-lg shadow-primary/20 group-hover:shadow-xl group-hover:shadow-primary/30 transition-shadow">
+        {number}
+      </div>
+      <div className="pt-1">
+        <h3 className="font-bold text-white text-lg group-hover:text-primary transition-colors">
+          {title}
+        </h3>
+        <p className="text-sm text-white/60 mt-1">{description}</p>
+      </div>
+    </motion.div>
+  );
+}
+
+// =============================================================================
+// CATEGORY CARD
+// =============================================================================
+function CategoryCard({
+  name,
+  description,
+  color,
+}: {
+  name: string;
+  description: string;
+  color: string;
+}) {
+  return (
+    <motion.div
+      initial={{ opacity: 0, scale: 0.95 }}
+      animate={{ opacity: 1, scale: 1 }}
+      whileHover={{ y: -4, scale: 1.03 }}
+      className={`group relative rounded-2xl border border-white/[0.08] bg-gradient-to-br ${color} p-5 backdrop-blur-xl overflow-hidden transition duration-500 hover:border-white/[0.2]`}
+    >
+      {/* Decorative glow */}
+      <div className="absolute -top-8 -right-8 w-24 h-24 bg-white/10 rounded-full blur-2xl opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
+
+      <code className="relative text-sm text-white font-mono font-medium">{name}</code>
+      <p className="relative text-xs text-white/60 mt-2">{description}</p>
+    </motion.div>
+  );
+}
+
+// =============================================================================
+// BEST PRACTICE
+// =============================================================================
+function BestPractice({ title, description }: { title: string; description: string }) {
+  return (
+    <motion.div
+      initial={{ opacity: 0, x: -10 }}
+      animate={{ opacity: 1, x: 0 }}
+      whileHover={{ x: 4, scale: 1.01 }}
+      className="group flex items-start gap-4 p-5 rounded-2xl border border-emerald-500/20 bg-emerald-500/5 backdrop-blur-xl transition duration-300 hover:border-emerald-500/40 hover:bg-emerald-500/10"
+    >
+      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500/20 text-emerald-400 shadow-lg shadow-emerald-500/10 group-hover:shadow-emerald-500/20 transition-shadow">
+        <Lightbulb className="h-5 w-5" />
+      </div>
+      <div>
+        <p className="font-semibold text-white group-hover:text-emerald-300 transition-colors">
+          {title}
+        </p>
+        <p className="text-sm text-muted-foreground mt-1">{description}</p>
+      </div>
+    </motion.div>
   );
 }

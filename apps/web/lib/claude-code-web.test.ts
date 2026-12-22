@@ -308,7 +308,7 @@ describe("cloud agent page data", () => {
     expect(readFileSync(join(REPO_ROOT, "apps/web/app/cloud-agents/layout.tsx"), "utf8"))
       .toContain('canonical: "/cloud-agents"');
     expect(readFileSync(join(REPO_ROOT, "apps/web/app/page.tsx"), "utf8"))
-      .toMatch(/href(=|: )"\/cloud-agents"/);
+      .toContain('href="/cloud-agents"');
     expect(await nextConfig.redirects?.()).toContainEqual({
       source: "/claude-code-web", destination: CLOUD_AGENT_ROUTE, permanent: true,
     });

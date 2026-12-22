@@ -1,7 +1,21 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { FileJson, FileText } from "lucide-react";
+import {
+  Check,
+  Clock,
+  Code,
+  Download,
+  ExternalLink,
+  FileJson,
+  FileText,
+  Info,
+  Pin,
+  Rocket,
+  ShieldCheck,
+  Sparkles,
+  Wifi,
+} from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertCard, DetailsSection, OutputPreview } from "@/components/alert-card";
@@ -18,7 +32,6 @@ import {
 import { TrackedLink } from "@/components/tracked-link";
 import { Button } from "@/components/ui/button";
 import { InstallerOutputDrill } from "@/components/wizard/InstallerOutputDrill";
-import { STEP_HEADING, StepHeader, StepLoading } from "@/components/wizard/step-header";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   buildHandoffRunbook,
@@ -79,14 +92,6 @@ const DEFAULT_VPS_READINESS_SELECTION: VPSReadinessSelection = {
 };
 
 const VERIFIED_INSTALLER_CACHE_PATH = "/var/cache/acfs-installer-cache";
-
-const CODE =
-  "rounded bg-muted px-1.5 py-0.5 font-mono text-[length:max(0.875em,0.75rem)] text-foreground [overflow-wrap:anywhere]";
-const LINK =
-  "font-medium text-primary underline decoration-primary/40 underline-offset-4 transition-colors hover:decoration-primary focus-visible:rounded-sm focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring";
-const SELECT =
-  "mt-1.5 h-11 w-full rounded-lg border border-border bg-background px-3 text-base text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-70 sm:max-w-md sm:text-sm";
-const ROW = "grid gap-x-6 gap-y-1.5 py-4 sm:grid-cols-[13rem_minmax(0,1fr)]";
 
 /**
  * Trigger a client-side download. Returns false when the browser could not
@@ -469,8 +474,8 @@ export default function RunInstallerPage() {
     } else {
       const copied = await copyTextToClipboard(contents);
       message = copied
-        ? `Download failed. Copied the contents of ${filename} to your clipboard instead.`
-        : `Download failed. Copy the text instead (${filename}).`;
+        ? `Download failed — copied the contents of ${filename} to your clipboard instead`
+        : `Download failed — copy the text instead (${filename})`;
     }
     setDownloadStatus(message);
     if (downloadStatusTimerRef.current) {
@@ -538,29 +543,272 @@ export default function RunInstallerPage() {
   });
 
   if (!ready || vpsIP === null) {
-    return <StepLoading />;
+    return (
+      <div className="flex items-center justify-center py-12">
+        <Rocket className="h-8 w-8 animate-pulse text-muted-foreground" />
+      </div>
+    );
   }
 
   return (
-    <div className="space-y-10">
-      <StepHeader
-        step={9}
-        time="15 to 25 minutes"
-        lead="One command installs the profile you review below, including its required dependencies."
-      >
-        Run the Agent Flywheel installer
-      </StepHeader>
+    <div className="space-y-8">
+      {/* Header with sparkle */}
+      <div className="space-y-2">
+        <div className="flex items-center gap-3">
+          <div className="relative flex h-12 w-12 items-center justify-center rounded-xl bg-gradient-to-br from-primary/30 to-magenta/30 shadow-lg shadow-primary/20">
+            <Rocket className="h-6 w-6 text-primary" />
+            <Sparkles className="absolute -right-1 -top-1 h-4 w-4 text-amber animate-pulse" />
+          </div>
+          <div>
+            <h1 className="bg-gradient-to-r from-primary via-foreground to-magenta bg-clip-text text-2xl font-bold tracking-tight text-transparent sm:text-3xl">
+              Run the Agent Flywheel installer
+            </h1>
+            <p className="text-sm text-muted-foreground">
+              15–25 min (+30–60 min per Ubuntu upgrade hop)
+            </p>
+          </div>
+        </div>
+        <p className="text-lg text-muted-foreground">
+          One command installs the profile you review below, including its required dependencies.
+        </p>
+      </div>
+
+      {/* Connected user check */}
+      <AlertCard variant="info" title="Confirm you're SSH'd into your VPS">
+        <div className="space-y-2">
+          <p>
+            For a fresh VPS, your terminal prompt should look like{" "}
+            <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">root@vps:~#</code>. Run
+            this command from that root session; ACFS creates the{" "}
+            <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">
+              {effectiveSSHUsername}
+            </code>{" "}
+            user automatically during installation.
+          </p>
+          <p className="text-sm text-muted-foreground">
+            If you are resuming after a partial install and the installer log explicitly tells you
+            to continue as{" "}
+            <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">
+              {effectiveSSHUsername}
+            </code>
+            , reconnect as that user and run the resume command from the log. Otherwise, stay in the
+            root session and re-run the command below; it is designed to resume safely.
+          </p>
+        </div>
+      </AlertCard>
+
+      {/* Warning */}
+      <AlertCard variant="warning" title="Don't close the terminal">
+        Stay connected during installation. If disconnected, <Jargon term="ssh">SSH</Jargon> back in
+        and check if it&apos;s still running.
+      </AlertCard>
+
+      {/* SSH key behavior */}
+      <AlertCard variant="info" title="SSH keys are handled automatically">
+        <div className="space-y-3">
+          <p>
+            If you connected to root with a password and root has no SSH key yet, the installer may
+            ask you to paste the public key you generated earlier. Paste the single line from{" "}
+            <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">
+              ~/.ssh/acfs_ed25519.pub
+            </code>{" "}
+            and press Enter.
+          </p>
+          <p>
+            If your root account already has SSH keys, ACFS copies them to the{" "}
+            <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">
+              {effectiveSSHUsername}
+            </code>{" "}
+            user it creates.
+          </p>
+          <p className="text-sm text-muted-foreground">
+            If you press Enter to skip the key prompt, finish the install and follow the red SSH-key
+            command in the final summary before trying to reconnect as{" "}
+            <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">
+              {effectiveSSHUsername}
+            </code>
+            . If the same public key appears more than once from earlier setup attempts, ACFS keeps
+            exact duplicates from being copied again.
+          </p>
+        </div>
+      </AlertCard>
 
       {/* The command */}
-      <section className="space-y-4">
-        <div>
-          <h2 className={STEP_HEADING}>Paste this command in your SSH session</h2>
-          <p className="mt-2 max-w-[62ch] text-muted-foreground">
-            For a fresh VPS, your terminal prompt should look like{" "}
-            <code className={CODE}>root@vps:~#</code>. Run this command from that root session; ACFS
-            creates the <code className={CODE}>{effectiveSSHUsername}</code> user automatically
-            during installation.
+      <div className="space-y-4">
+        <h2 className="text-xl font-semibold">Paste this command in your SSH session</h2>
+
+        <div className="space-y-3 rounded-lg border border-border/50 bg-card/50 p-4">
+          <label htmlFor="installer-mode" className="block text-sm font-medium">
+            Install mode
+          </label>
+          <select
+            id="installer-mode"
+            value={effectiveInstallMode}
+            disabled={reviewedInstallation !== null}
+            onChange={(event) => {
+              if (reviewedInstallation) return;
+              const mode = event.target.value;
+              if (mode === "safe" || mode === "vibe") setInstallMode(mode);
+            }}
+            aria-describedby="installer-mode-summary"
+            className="min-h-11 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+          >
+            <option value="safe">Safe — keep agent confirmations</option>
+            <option value="vibe">Vibe — skip agent confirmations</option>
+          </select>
+          <p id="installer-mode-summary" className="text-sm text-muted-foreground">
+            Safe keeps agent confirmation prompts and does not enable passwordless sudo.
+            Vibe enables passwordless sudo and skips agent confirmations for a throwaway VPS.
+            Changing the mode keeps your selected tools and updates the command and every handoff.
           </p>
+          <label htmlFor="installer-profile" className="block text-sm font-medium">
+            Installation profile
+          </label>
+          <select
+            id="installer-profile"
+            value={moduleProfile}
+            disabled={reviewedInstallation !== null}
+            onChange={(event) => {
+              if (reviewedInstallation) return;
+              const profile = manifestSelectionProfiles.find(
+                (item) => item.id === event.target.value && !item.mode,
+              );
+              if (profile) setModuleProfile(profile.id);
+            }}
+            aria-describedby="installer-profile-summary"
+            className="min-h-11 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+          >
+            {manifestSelectionProfiles.filter(
+              (profile) => !profile.mode || (reviewedInstallation && profile.id === moduleProfile),
+            ).map((profile) => (
+              <option key={profile.id} value={profile.id}>
+                {profile.label}
+              </option>
+            ))}
+          </select>
+          <p id="installer-profile-summary" role="status" className="text-sm text-muted-foreground">
+            {modulePlan.ok
+              ? `${modulePlan.selectedCount} of ${modulePlan.availableCount} modules selected. Install mode: ${effectiveInstallMode}.`
+              : "This profile cannot produce an executable installation plan."}{" "}
+            The installer, cached command, runbook, provider packet, and team profile use this same
+            selection.
+            {reviewedInstallation &&
+              " Exact module and skip overrides from the reviewed file remain active. Discard the reviewed installation before changing its choices."}
+          </p>
+          {modulePlan.warnings.map((warning, index) => (
+            <p key={index} className="text-xs text-muted-foreground">
+              {warning}
+            </p>
+          ))}
+        </div>
+
+        {profilePrerequisites.length > 0 && (
+          <AlertCard
+            variant={missingPrerequisites.length > 0 ? "warning" : "info"}
+            title="Set up SSH access and the health check"
+          >
+            <div className="space-y-3 text-sm">
+              <p>
+                The guided setup needs a working SSH account, workspace, and ACFS Doctor before
+                you can reconnect and verify this installation. This profile omits:
+              </p>
+              <ul className="list-inside list-disc font-mono text-xs">
+                {profilePrerequisites.map((id) => <li key={id}>{id}</li>)}
+              </ul>
+              {reviewedInstallation ? (
+                <p>
+                  Your approved team profile is unchanged. Add the missing modules to that
+                  profile and review it again, or discard the reviewed installation above and
+                  use your saved wizard choices. You cannot continue this fresh setup without
+                  these prerequisites.
+                </p>
+              ) : (
+                <>
+                  <label htmlFor="include-wizard-setup" className="flex min-h-11 items-start gap-3 py-2">
+                    <Checkbox
+                      id="include-wizard-setup"
+                      checked={includeWizardSetup}
+                      onCheckedChange={(checked) => setIncludeWizardSetup(checked === true)}
+                      className="mt-0.5"
+                    />
+                    <span>
+                      Include these setup modules with my selected tools. I will review and run
+                      the updated command below.
+                    </span>
+                  </label>
+                  <p className="text-muted-foreground">
+                    This choice applies to this profile. The updated command and every handoff
+                    artifact list the selected tools plus these prerequisites and their required
+                    dependencies. Until you opt in, the command below keeps the original CLI
+                    selection and cannot unlock the next wizard step.
+                  </p>
+                </>
+              )}
+            </div>
+          </AlertCard>
+        )}
+
+        {/* Pinned ref toggle (bd-31ps.8.2) */}
+        <div className="rounded-lg border border-border/50 bg-card/50 p-4 space-y-3">
+          {/* The whole row is the label so the 16px box gets a 44px tap target. */}
+          <label htmlFor="pin-ref" className="flex min-h-11 cursor-pointer items-start gap-3 py-2">
+            <Checkbox
+              id="pin-ref"
+              checked={usePinnedRef}
+              disabled={reviewedInstallation !== null}
+              onCheckedChange={(checked) =>
+                handlePinnedRefToggle(checked ? checked !== "indeterminate" : false)
+              }
+              className="mt-0.5"
+            />
+            <span className="flex-1 space-y-1">
+              <span className="flex items-center gap-2 text-sm font-medium">
+                <Pin className="h-4 w-4 text-muted-foreground" />
+                Pin to specific version
+              </span>
+              <span className="block text-xs text-muted-foreground">
+                Use a specific commit or tag for reproducible installs across multiple machines.
+              </span>
+            </span>
+          </label>
+
+          {usePinnedRef && (
+            <div className="ml-7 space-y-2">
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={refDraft}
+                  disabled={reviewedInstallation !== null}
+                  onChange={(e) => handlePinnedRefChange(e.target.value)}
+                  placeholder="main, v1.0.0, or commit SHA"
+                  aria-label="Git ref to pin the installer to"
+                  aria-invalid={hasRefError || undefined}
+                  aria-describedby={hasRefError ? "pin-ref-error" : undefined}
+                  autoComplete="off"
+                  spellCheck={false}
+                  className="flex-1 rounded-md border border-input bg-background px-3 py-1.5 text-sm font-mono placeholder:text-muted-foreground focus:border-primary focus:outline-hidden focus:ring-1 focus:ring-primary aria-invalid:border-destructive aria-invalid:ring-destructive/30"
+                />
+              </div>
+              <div className="flex items-start gap-1.5 text-xs text-muted-foreground">
+                <Info className="h-3.5 w-3.5 mt-0.5 shrink-0" />
+                <span>
+                  Use <code className="rounded bg-muted px-1 py-0.5">main</code> for latest, a tag
+                  like <code className="rounded bg-muted px-1 py-0.5">v1.0.0</code> for stable
+                  releases, or a full SHA for exact reproducibility.
+                </span>
+              </div>
+              {hasRefError && (
+                <p id="pin-ref-error" role="alert" className="text-xs text-destructive">
+                  Invalid ref format. Allowed characters: letters, numbers,{" "}
+                  <code className="rounded bg-muted px-1 py-0.5">.</code>,
+                  <code className="rounded bg-muted px-1 py-0.5">_</code>,{" "}
+                  <code className="rounded bg-muted px-1 py-0.5">-</code>, and{" "}
+                  <code className="rounded bg-muted px-1 py-0.5">/</code>. Enter a valid ref or turn
+                  off pinning; no installer command or handoff artifact is available until then.
+                </p>
+              )}
+            </div>
+          )}
         </div>
 
         {installCommand ? (
@@ -571,11 +819,12 @@ export default function RunInstallerPage() {
             runLocation="vps"
             showCheckbox={currentCheckpoint !== null && missingPrerequisites.length === 0}
             persistKey={currentCheckpoint?.persistKey}
+            className="border-2 border-primary/20"
           />
         ) : (
           <div
             role="alert"
-            className="space-y-1 rounded-lg border border-destructive/50 bg-destructive/5 p-4 text-sm leading-relaxed text-foreground"
+            className="rounded-lg border border-destructive/40 bg-destructive/10 p-4 text-sm"
           >
             <p className="font-semibold">Installation command blocked</p>
             {hasRefError && (
@@ -593,739 +842,515 @@ export default function RunInstallerPage() {
           <p role={checkpointError ? "alert" : "status"} className="text-sm text-muted-foreground">
             {checkpointError
               ? "This browser could not prepare the installation acknowledgement. Reload the wizard over HTTPS in a browser with secure hashing support. No earlier acknowledgement will be reused."
-              : "Preparing the acknowledgement for this host and installer command…"}
+              : "Preparing the acknowledgement for this host and installer command..."}
           </p>
         )}
-        <div className="max-w-[68ch] space-y-2 text-sm leading-relaxed text-muted-foreground">
-          {installCommand && missingPrerequisites.length > 0 && (
-            <p className="text-foreground">
-              This selection leaves out modules that the rest of this setup needs. Fix that under{" "}
-              <a href="#installer-options" className={LINK}>
-                Change what gets installed
-              </a>{" "}
-              before you run the command.
-            </p>
-          )}
-          {installCommand && (
-            <p>
-              It installs {modulePlan.selectedCount} modules with the{" "}
-              {selectedProfile?.label ?? "selected"} profile, in {effectiveInstallMode} mode.{" "}
-              <a href="#installer-options" className={LINK}>
-                Change what gets installed
-              </a>
-            </p>
-          )}
+        {installCommand && currentCheckpoint && (
+          <p className="text-xs text-muted-foreground">
+            Acknowledge only after this command finishes on this VPS. Changing the profile, mode,
+            pinned ref, username, or host requires an acknowledgement for that context.
+          </p>
+        )}
+      </div>
+
+      <AlertCard variant="info" icon={Download} title="Save handoff artifacts">
+        <div className="space-y-3">
+          <p className="text-sm">
+            Download local artifacts with the exact installer command, redacted SSH recovery
+            commands, provider readiness choices, team profile defaults, and support-bundle
+            reference.
+          </p>
+          {/* Three columns max: five columns in the 672px wizard column
+              truncated every label ("Runbook J", "Team Prof"). */}
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            <Button
+              type="button"
+              variant="outline"
+              className="justify-start gap-2"
+              onClick={() => handleRunbookDownload("json")}
+              disabled={!handoffRunbook}
+              aria-label="Runbook JSON — download JSON handoff runbook"
+            >
+              <FileJson className="h-4 w-4" />
+              Runbook JSON
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              className="justify-start gap-2"
+              onClick={() => handleRunbookDownload("markdown")}
+              disabled={!handoffRunbook}
+              aria-label="Runbook Markdown — download Markdown handoff runbook"
+            >
+              <FileText className="h-4 w-4" />
+              Runbook Markdown
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              className="justify-start gap-2"
+              onClick={handleProviderPacketDownload}
+              disabled={!providerProvisioningPacket}
+              aria-label="Provider Packet — download the provider provisioning packet as JSON"
+            >
+              <FileJson className="h-4 w-4" />
+              Provider Packet
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              className="justify-start gap-2"
+              onClick={() => handleTeamProfileDownload("json")}
+              disabled={!teamProfile}
+              aria-label="Team Profile — download the redacted team profile as JSON"
+            >
+              <FileJson className="h-4 w-4" />
+              Team Profile
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              className="justify-start gap-2"
+              onClick={() => handleTeamProfileDownload("markdown")}
+              disabled={!teamProfile}
+              aria-label="Profile Review — download the team profile review as Markdown"
+            >
+              <FileText className="h-4 w-4" />
+              Profile Review
+            </Button>
+          </div>
+          {/* Always rendered so the live region exists before its first message. */}
+          <p
+            role="status"
+            aria-live="polite"
+            className={downloadStatus ? "text-xs font-medium text-foreground" : "sr-only"}
+          >
+            {downloadStatus ?? ""}
+          </p>
+          <p className="text-xs text-muted-foreground">
+            Host addresses and provider credentials are redacted; keep the real values in your
+            provider console or password manager.
+          </p>
+        </div>
+      </AlertCard>
+
+      {/* Connection drop reassurance */}
+      <AlertCard variant="info" icon={Wifi} title="What if my connection drops?">
+        <div className="space-y-2">
           <p>
-            The script is open source and runs only on{" "}
-            <strong className="text-foreground">your VPS</strong>, not your local computer. You can
-            inspect every line first:{" "}
+            <strong>Don&apos;t panic!</strong> If your SSH connection drops during installation:
+          </p>
+          <ol className="list-decimal list-inside space-y-1 text-sm">
+            <li>SSH back into the VPS</li>
+            <li>Check the latest ACFS log to see whether installation is still active</li>
+            <li>
+              If it stopped, run the same installer command again so the checkpointed install can
+              resume
+            </li>
+          </ol>
+          <p className="text-sm text-muted-foreground">
+            The installer is designed to be run multiple times safely. If anything fails, you can
+            always re-run it.
+          </p>
+        </div>
+      </AlertCard>
+
+      {/* Optional drill on reading real installer output (bd-hjbld) */}
+      <InstallerOutputDrill />
+
+      {/* Transparency & trust */}
+      <div className="flex gap-3 rounded-xl border border-green/25 bg-green/5 p-3 sm:p-4">
+        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-green/15 sm:h-9 sm:w-9">
+          <ShieldCheck className="h-4 w-4 text-green sm:h-5 sm:w-5" />
+        </div>
+        <div className="min-w-0 space-y-2">
+          <p className="text-[13px] font-medium leading-tight text-green sm:text-sm">
+            Fully transparent &amp; open source
+          </p>
+          <p className="text-[12px] leading-relaxed text-muted-foreground sm:text-[13px]">
+            This script only runs on <strong className="text-foreground/80">your VPS</strong>, not
+            your local computer. You can inspect every line before running it:
+          </p>
+          <div className="flex flex-wrap gap-2">
             <TrackedLink
               href={`https://github.com/Dicklesworthstone/agentic_coding_flywheel_setup/blob/${effectiveSourceRef}/install.sh`}
               trackingId="install-sh-source"
-              className={LINK}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-primary/30 bg-primary/10 px-2.5 py-1.5 text-xs font-medium text-primary transition-colors hover:bg-primary/20"
             >
-              install.sh
-            </TrackedLink>{" "}
-            or the{" "}
+              <Code className="h-3 w-3" />
+              View install.sh source
+              <ExternalLink className="h-2.5 w-2.5" />
+            </TrackedLink>
             <TrackedLink
               href="https://github.com/Dicklesworthstone/agentic_coding_flywheel_setup"
               trackingId="github-repo"
-              className={LINK}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-border/50 bg-card/50 px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:border-primary/30 hover:text-foreground"
             >
-              full repository
+              Full repository
+              <ExternalLink className="h-2.5 w-2.5" />
             </TrackedLink>
-            .
-          </p>
-          {installCommand && currentCheckpoint && (
-            <p>
-              Tick the box only after this command finishes on this VPS. If you change the profile,
-              mode, pinned ref, username, or host, you tick it again for the new command.
-            </p>
-          )}
-        </div>
-      </section>
-
-      {/* What to expect while it runs, in the order it can come up. */}
-      <section className="space-y-4">
-        <h2 className={STEP_HEADING}>While it runs</h2>
-
-        <AlertCard variant="warning" title="Don't close the terminal">
-          Stay connected during installation. If disconnected, <Jargon term="ssh">SSH</Jargon> back
-          in and check if it&apos;s still running.
-        </AlertCard>
-
-        <OutputPreview title="When it finishes, you should see">
-          <p className="text-green">✔ Agent Flywheel installation complete!</p>
-          <p className="text-muted-foreground">Please reconnect as: {reconnectCommand}</p>
-        </OutputPreview>
-
-        <dl className="divide-y divide-border border-y border-border text-sm leading-relaxed">
-          <div className={ROW}>
-            <dt className="font-semibold text-foreground">Lots of text scrolls by</dt>
-            <dd className="min-w-0 space-y-2 text-muted-foreground">
-              <p>That is normal. The marks tell you how it is going:</p>
-              <ul className="space-y-1">
-                <li>
-                  <span className="font-medium text-green">✔ Green checkmark</span>: step completed
-                  successfully
-                </li>
-                <li>
-                  <span className="font-medium text-amber">⚠ Yellow warning</span>: non-critical
-                  issue, installer continues
-                </li>
-                <li>
-                  <span className="font-medium text-destructive">✖ Red X</span>: something failed,
-                  but the installer will retry or skip
-                </li>
-              </ul>
-              <p>
-                Wait for the final &quot;Installation complete&quot; message. If you see errors, you
-                can always re-run the installer; it will retry failed steps.
-              </p>
-            </dd>
-          </div>
-          <div className={ROW}>
-            <dt className="font-semibold text-foreground">It asks for your public key</dt>
-            <dd className="min-w-0 space-y-2 text-muted-foreground">
-              <p>
-                This can happen if you connected to root with a password and root has no SSH key yet.
-                Paste the single line from <code className={CODE}>~/.ssh/acfs_ed25519.pub</code>, the
-                public key you generated earlier, and press Enter.
-              </p>
-              <p>
-                If your root account already has SSH keys, ACFS copies them to the{" "}
-                <code className={CODE}>{effectiveSSHUsername}</code> user it creates.
-              </p>
-              <p>
-                If you press Enter to skip the key prompt, finish the install and follow the red
-                SSH-key command in the final summary before trying to reconnect as{" "}
-                <code className={CODE}>{effectiveSSHUsername}</code>. If the same public key appears
-                more than once from earlier setup attempts, ACFS keeps exact duplicates from being
-                copied again.
-              </p>
-            </dd>
-          </div>
-          <div className={ROW}>
-            <dt className="font-semibold text-foreground">It upgrades Ubuntu first</dt>
-            <dd className="min-w-0 text-muted-foreground">
-              Installing takes 15–25 minutes on a current Ubuntu. If your VPS started on an older
-              Ubuntu, the installer upgrades it first: 30–60 minutes per version hop, with reboots.
-            </dd>
-          </div>
-          <div className={ROW}>
-            <dt className="font-semibold text-foreground">Your connection drops</dt>
-            <dd className="min-w-0 space-y-2 text-muted-foreground">
-              <ol className="list-decimal space-y-1 pl-5">
-                <li>SSH back into the VPS.</li>
-                <li>Check the latest ACFS log to see whether installation is still active.</li>
-                <li>
-                  If it stopped, run the same installer command again so the checkpointed install can
-                  resume.
-                </li>
-              </ol>
-              <p>The installer is designed to be run multiple times safely.</p>
-              <p>
-                If the installer log explicitly tells you to continue as{" "}
-                <code className={CODE}>{effectiveSSHUsername}</code>, reconnect as that user and run
-                the resume command from the log. Otherwise, stay in the root session and re-run the
-                command above; it is designed to resume safely.
-              </p>
-            </dd>
-          </div>
-        </dl>
-
-        {/* Optional drill on reading real installer output (bd-hjbld) */}
-        <InstallerOutputDrill />
-      </section>
-
-      {/* Options. Each one rewrites the command above. */}
-      <section
-        id="installer-options"
-        aria-labelledby="installer-options-heading"
-        className="scroll-mt-20"
-      >
-        <h2 id="installer-options-heading" className={STEP_HEADING}>
-          Change what gets installed
-        </h2>
-        <p className="mt-2 max-w-[62ch] text-muted-foreground">
-          You can leave these as they are. Anything you change here updates the command above and
-          every handoff file.
-        </p>
-
-        <div className="mt-5 divide-y divide-border border-y border-border">
-          <div className="py-5">
-            <label
-              htmlFor="installer-profile"
-              className="block text-sm font-medium text-foreground"
-            >
-              Installation profile
-            </label>
-            <select
-              id="installer-profile"
-              value={moduleProfile}
-              disabled={reviewedInstallation !== null}
-              onChange={(event) => {
-                if (reviewedInstallation) return;
-                const profile = manifestSelectionProfiles.find(
-                  (item) => item.id === event.target.value && !item.mode,
-                );
-                if (profile) setModuleProfile(profile.id);
-              }}
-              aria-describedby="installer-profile-summary"
-              className={SELECT}
-            >
-              {manifestSelectionProfiles
-                .filter(
-                  (profile) =>
-                    !profile.mode || (reviewedInstallation && profile.id === moduleProfile),
-                )
-                .map((profile) => (
-                  <option key={profile.id} value={profile.id}>
-                    {profile.label}
-                  </option>
-                ))}
-            </select>
-            <p
-              id="installer-profile-summary"
-              role="status"
-              className="mt-2 max-w-[68ch] text-sm leading-relaxed text-muted-foreground"
-            >
-              {modulePlan.ok
-                ? `${modulePlan.selectedCount} of ${modulePlan.availableCount} modules selected. Install mode: ${effectiveInstallMode}.`
-                : "This profile cannot produce an executable installation plan."}{" "}
-              The installer, cached command, runbook, provider packet, and team profile use this
-              same selection.
-              {reviewedInstallation &&
-                " Exact module and skip overrides from the reviewed file remain active. Discard the reviewed installation before changing its choices."}
-            </p>
-            {modulePlan.warnings.map((warning, index) => (
-              <p
-                key={index}
-                className="mt-2 max-w-[68ch] text-sm leading-relaxed text-muted-foreground"
-              >
-                {warning}
-              </p>
-            ))}
-
-            {profilePrerequisites.length > 0 && (
-              <AlertCard
-                variant={missingPrerequisites.length > 0 ? "warning" : "info"}
-                title="Set up SSH access and the health check"
-                className="mt-4"
-              >
-                <div className="space-y-3">
-                  <p>
-                    The guided setup needs a working SSH account, workspace, and ACFS Doctor before
-                    you can reconnect and verify this installation. This profile omits:
-                  </p>
-                  <ul className="list-disc pl-5 font-mono text-[0.8125rem] text-foreground">
-                    {profilePrerequisites.map((id) => (
-                      <li key={id}>{id}</li>
-                    ))}
-                  </ul>
-                  {reviewedInstallation ? (
-                    <p>
-                      Your approved team profile is unchanged. Add the missing modules to that
-                      profile and review it again, or discard the reviewed installation above and
-                      use your saved wizard choices. You cannot continue this fresh setup without
-                      these prerequisites.
-                    </p>
-                  ) : (
-                    <>
-                      <label
-                        htmlFor="include-wizard-setup"
-                        className="flex min-h-11 cursor-pointer items-start gap-3 py-2 text-foreground"
-                      >
-                        <Checkbox
-                          id="include-wizard-setup"
-                          checked={includeWizardSetup}
-                          onCheckedChange={(checked) => setIncludeWizardSetup(checked === true)}
-                          className="mt-0.5"
-                        />
-                        <span className="min-w-0">
-                          Include these setup modules with my selected tools. I will review and run
-                          the updated command above.
-                        </span>
-                      </label>
-                      <p>
-                        This choice applies to this profile. The updated command and every handoff
-                        artifact list the selected tools plus these prerequisites and their required
-                        dependencies. Until you opt in, the command above keeps the original CLI
-                        selection and cannot unlock the next wizard step.
-                      </p>
-                    </>
-                  )}
-                </div>
-              </AlertCard>
-            )}
-          </div>
-
-          <div className="py-5">
-            <label htmlFor="installer-mode" className="block text-sm font-medium text-foreground">
-              Install mode
-            </label>
-            <select
-              id="installer-mode"
-              value={effectiveInstallMode}
-              disabled={reviewedInstallation !== null}
-              onChange={(event) => {
-                if (reviewedInstallation) return;
-                const mode = event.target.value;
-                if (mode === "safe" || mode === "vibe") setInstallMode(mode);
-              }}
-              aria-describedby="installer-mode-summary"
-              className={SELECT}
-            >
-              <option value="safe">Safe: keep agent confirmations</option>
-              <option value="vibe">Vibe: skip agent confirmations</option>
-            </select>
-            <p
-              id="installer-mode-summary"
-              className="mt-2 max-w-[68ch] text-sm leading-relaxed text-muted-foreground"
-            >
-              Safe keeps agent confirmation prompts and does not enable passwordless sudo. Vibe
-              enables passwordless sudo and skips agent confirmations for a throwaway VPS. Changing
-              the mode keeps your selected tools.
-            </p>
-          </div>
-
-          {/* Pinned ref toggle (bd-31ps.8.2) */}
-          <div className="py-3">
-            {/* The whole row is the label so the 20px box gets a 44px tap target. */}
-            <label htmlFor="pin-ref" className="flex min-h-11 cursor-pointer items-start gap-3 py-2">
-              <Checkbox
-                id="pin-ref"
-                checked={usePinnedRef}
-                disabled={reviewedInstallation !== null}
-                onCheckedChange={(checked) =>
-                  handlePinnedRefToggle(checked ? checked !== "indeterminate" : false)
-                }
-              />
-              <span className="min-w-0 flex-1">
-                <span className="block text-sm font-medium text-foreground">
-                  Pin to specific version
-                </span>
-                <span className="mt-0.5 block text-sm leading-relaxed text-muted-foreground">
-                  Use a specific commit or tag for reproducible installs across multiple machines.
-                </span>
-              </span>
-            </label>
-
-            {usePinnedRef && (
-              <div className="mb-2 mt-1 space-y-2 pl-8 text-sm leading-relaxed text-muted-foreground">
-                <input
-                  type="text"
-                  value={refDraft}
-                  disabled={reviewedInstallation !== null}
-                  onChange={(e) => handlePinnedRefChange(e.target.value)}
-                  placeholder="main, v1.0.0, or commit SHA"
-                  aria-label="Git ref to pin the installer to"
-                  aria-invalid={hasRefError || undefined}
-                  aria-describedby={hasRefError ? "pin-ref-error" : undefined}
-                  autoComplete="off"
-                  spellCheck={false}
-                  className="h-11 w-full rounded-lg border border-border bg-background px-3 font-mono text-base text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring aria-invalid:border-destructive sm:max-w-md sm:text-sm"
-                />
-                <p className="max-w-[62ch]">
-                  Use <code className={CODE}>main</code> for latest, a tag like{" "}
-                  <code className={CODE}>v1.0.0</code> for stable releases, or a full SHA for exact
-                  reproducibility.
-                </p>
-                {hasRefError && (
-                  <p id="pin-ref-error" role="alert" className="max-w-[62ch] text-destructive">
-                    Invalid ref format. Allowed characters: letters, numbers,{" "}
-                    <code className={CODE}>.</code>, <code className={CODE}>_</code>,{" "}
-                    <code className={CODE}>-</code>, and <code className={CODE}>/</code>. Enter a
-                    valid ref or turn off pinning; no installer command or handoff artifact is
-                    available until then.
-                  </p>
-                )}
-              </div>
-            )}
           </div>
         </div>
-      </section>
+      </div>
 
-      {/* Details for the curious, and the slow-network route */}
-      <div>
-        <DetailsSection summary="What this command installs">
-          <p className="mb-3 max-w-[68ch] text-sm leading-relaxed text-muted-foreground">
-            This is the resolved module list for {selectedProfile?.label ?? "the selected profile"},
-            including dependency closure. Tools outside this list are not requested.
-          </p>
-          <ol className="grid gap-x-8 gap-y-3 text-sm leading-relaxed lg:grid-cols-2">
-            {modulePlan.included.map((entry) => (
-              <li key={entry.id} className="min-w-0">
-                <span className="font-mono text-[0.8125rem] text-foreground [overflow-wrap:anywhere]">
-                  [Phase {entry.phase}] {entry.id}
-                </span>
-                <p className="text-muted-foreground">
-                  {entry.description} ({entry.reason})
-                </p>
-              </li>
-            ))}
-          </ol>
-        </DetailsSection>
+      {/* Time estimate */}
+      <div className="flex items-center gap-2 text-muted-foreground">
+        <Clock className="h-5 w-5" />
+        <span>
+          Takes 15–25 minutes on a current Ubuntu; if your VPS started on an older Ubuntu the
+          installer upgrades it first (30–60 minutes per version hop, with reboots)
+        </span>
+      </div>
 
-        <DetailsSection summary="What does this command actually do? (technical breakdown)">
-          <dl className="max-w-[68ch] space-y-4 text-sm leading-relaxed text-muted-foreground">
+      {/* Command breakdown for curious users */}
+      <DetailsSection summary="What does this command actually do? (technical breakdown)">
+        <div className="space-y-3 text-sm">
+          <p className="text-muted-foreground">Here&apos;s what each part of the command means:</p>
+          <div className="space-y-4 font-mono text-xs">
             <div>
-              <dt>
-                <code className={CODE}>curl -fsSL &quot;https://...&quot;</code>
-              </dt>
-              <dd className="mt-1.5">
-                Downloads the script from GitHub. <code className={CODE}>-f</code> fails on HTTP
-                errors, <code className={CODE}>-s</code> is silent mode,{" "}
-                <code className={CODE}>-S</code> shows errors, and{" "}
-                <code className={`${CODE} whitespace-nowrap`}>-L</code> follows redirects.
-              </dd>
+              <code className="text-primary">curl -fsSL &quot;https://...&quot;</code>
+              <p className="mt-1 font-sans text-muted-foreground">
+                Downloads the script from GitHub. <code className="text-foreground/80">-f</code> =
+                fail on HTTP errors, <code className="text-foreground/80">-s</code> = silent mode,{" "}
+                <code className="text-foreground/80">-S</code> = show errors,{" "}
+                <code className="text-foreground/80">-L</code> = follow redirects.
+              </p>
             </div>
             <div>
-              <dt>
-                <code className={CODE}>| bash</code>
-              </dt>
-              <dd className="mt-1.5">Pipes the downloaded script to bash (the shell) to run it.</dd>
+              <code className="text-primary">| bash</code>
+              <p className="mt-1 font-sans text-muted-foreground">
+                Pipes the downloaded script to bash (the shell) to run it.
+              </p>
             </div>
             <div>
-              <dt>
-                <code className={CODE}>-s -- --yes</code>
-              </dt>
-              <dd className="mt-1.5">
-                Passes <code className={CODE}>--yes</code> to the script, meaning &quot;don&apos;t
-                ask for confirmation, just install.&quot;
-              </dd>
+              <code className="text-primary">-s -- --yes</code>
+              <p className="mt-1 font-sans text-muted-foreground">
+                Passes <code className="text-foreground/80">--yes</code> to the script, meaning
+                &quot;don&apos;t ask for confirmation, just install.&quot;
+              </p>
             </div>
             <div>
-              <dt>
-                <code className={CODE}>--mode {effectiveInstallMode}</code>
-              </dt>
-              <dd className="mt-1.5">
+              <code className="text-primary">--mode {effectiveInstallMode}</code>
+              <p className="mt-1 font-sans text-muted-foreground">
                 Tells the installer which mode to use based on your wizard selection.
-              </dd>
+              </p>
             </div>
             {installerTargetUbuntuVersion &&
               installCommand?.includes(`--target-ubuntu=${installerTargetUbuntuVersion}`) && (
-                <div>
-                  <dt>
-                    <code className={CODE}>--target-ubuntu={installerTargetUbuntuVersion}</code>
-                  </dt>
-                  <dd className="mt-1.5">
-                    Opts this VPS into an Ubuntu release upgrade to {installerTargetUbuntuVersion}{" "}
-                    first (30–60 minutes and a reboot per version hop). Without it, ACFS keeps a
-                    supported 22.04 or 24.04 host on its current release; a VPS already on{" "}
-                    {installerTargetUbuntuVersion} needs no upgrade.
-                  </dd>
-                </div>
-              )}
-            {usePinnedRef && safePinnedRef && (
               <div>
-                <dt>
-                  <code className={CODE}>--ref &quot;{safePinnedRef}&quot;</code>
-                </dt>
-                <dd className="mt-1.5">
-                  Keeps downloaded installer files pinned to{" "}
-                  <code className={CODE}>{safePinnedRef}</code>.
-                </dd>
+                <code className="text-primary">
+                  --target-ubuntu={installerTargetUbuntuVersion}
+                </code>
+                <p className="mt-1 font-sans text-muted-foreground">
+                  Opts this VPS into an Ubuntu release upgrade to {installerTargetUbuntuVersion}{" "}
+                  first (30–60 minutes and a reboot per version hop). Without it, ACFS keeps a
+                  supported 22.04 or 24.04 host on its current release; a VPS already on{" "}
+                  {installerTargetUbuntuVersion} needs no upgrade.
+                </p>
               </div>
             )}
-            <div>
-              <dt className="font-semibold text-foreground">Is curl | bash safe?</dt>
-              <dd className="mt-1.5">
-                You&apos;re right to be cautious. Piping scripts directly to bash is only safe when
-                you trust the source. This script is fully open source: you can read every line
-                before running it, and it only runs on your VPS, not your local computer.{" "}
-                <TrackedLink
-                  href={`https://github.com/Dicklesworthstone/agentic_coding_flywheel_setup/blob/${effectiveSourceRef}/install.sh`}
-                  trackingId="install-sh-source-inline"
-                  className={LINK}
-                >
-                  View install.sh source
-                </TrackedLink>
-              </dd>
-            </div>
-          </dl>
-        </DetailsSection>
-
-        {/* Poor-network & Pre-cached Install (Verified Installer Cache) */}
-        <DetailsSection summary="Poor connection or slow network? Use a pre-cached installer">
-          <div className="space-y-6 text-sm leading-relaxed text-muted-foreground">
-            <p className="max-w-[68ch]">
-              If your VPS has a flaky or slow connection to upstream script hosts, you can pre-build
-              a verified installer entrypoint cache on a fast machine and transfer it to the VPS:
-            </p>
-
-            {cachedInstallCommand ? (
-              <>
-                <div className="space-y-3">
-                  <p className="font-semibold text-foreground">
-                    1. Build cache on your local/connected machine
-                  </p>
-                  <CommandCard
-                    command={`acfs installer-cache build --arch ${reviewedInstallation?.architecture ?? "x86_64"} --ubuntu-version ${installerTargetUbuntuVersion} --output /tmp/acfs-cache`}
-                    description="Build the verified installer cache"
-                    runLocation="local"
-                  />
-                  <p className="max-w-[68ch]">
-                    If your VPS uses ARM64, replace <code className={CODE}>x86_64</code> with{" "}
-                    <code className={CODE}>aarch64</code>. The cache targets Ubuntu{" "}
-                    {installerTargetUbuntuVersion}, the installer&apos;s destination after any
-                    upgrade, not the older image originally provisioned.
-                  </p>
-                </div>
-
-                <div className="space-y-3">
-                  <p className="font-semibold text-foreground">
-                    2. Transfer cache to your VPS via SCP
-                  </p>
-                  <CommandCard
-                    command={`ssh ${cacheTransferTarget} 'install -d -m 700 ${VERIFIED_INSTALLER_CACHE_PATH}'`}
-                    description="Create the cache directory on the VPS"
-                    runLocation="local"
-                  />
-                  <CommandCard
-                    command={`scp -r /tmp/acfs-cache/acfs-installer-cache/. '${cacheScpTarget}:${VERIFIED_INSTALLER_CACHE_PATH}/'`}
-                    description="Copy the cache to the VPS"
-                    runLocation="local"
-                  />
-                </div>
-
-                <div className="space-y-3">
-                  <p className="font-semibold text-foreground">
-                    3. Run installer with cache flag on VPS
-                  </p>
-                  <CommandCard
-                    command={cachedInstallCommand}
-                    description="Installer one-liner using the local cache"
-                    runLocation="vps"
-                  />
-                </div>
-              </>
-            ) : (
-              <p className="text-destructive">
-                Resolve the blocked installation plan above before preparing or using a cache.
-              </p>
+            {usePinnedRef && safePinnedRef && (
+              <div>
+                <code className="text-primary">--ref &quot;{safePinnedRef}&quot;</code>
+                <p className="mt-1 font-sans text-muted-foreground">
+                  Keeps downloaded installer files pinned to{" "}
+                  <code className="text-foreground/80">{safePinnedRef}</code>.
+                </p>
+              </div>
             )}
-
-            <div className="max-w-[68ch] space-y-2">
-              <p className="font-semibold text-foreground">What the cache does and does not cover</p>
-              <ul className="list-disc space-y-1.5 pl-5">
-                <li>
-                  It verifies and loads SHA-256-approved third-party tool installer scripts locally.
-                  The ACFS bootstrap command itself is still downloaded from the selected source
-                  ref.
-                </li>
-                <li>
-                  The VPS still needs basic internet connectivity for standard APT packages, Cargo
-                  crates, and language registries.
-                </li>
-                <li>
-                  The cache contains only public installer scripts. Credentials, API keys, and
-                  tokens are never bundled.
-                </li>
-              </ul>
-            </div>
           </div>
-        </DetailsSection>
+          <AlertCard variant="info" title="Is curl | bash safe?">
+            <p className="text-sm">
+              You&apos;re right to be cautious! Piping scripts directly to bash is only safe when
+              you trust the source. This script is <strong>fully open source</strong> — you can read
+              every line before running it. It only runs on your VPS, not your local computer.
+            </p>
+          </AlertCard>
+        </div>
+      </DetailsSection>
+
+      {/* Poor-network & Pre-cached Install (Verified Installer Cache) */}
+      <DetailsSection summary="Poor connection or slow network? Use a pre-cached installer">
+        <div className="space-y-4 text-sm">
+          <p className="text-muted-foreground">
+            If your VPS has a flaky or slow connection to upstream script hosts, you can pre-build a
+            verified installer entrypoint cache on a fast machine and transfer it to the VPS:
+          </p>
+
+          {cachedInstallCommand ? (
+            <div className="space-y-3">
+              <div className="space-y-2">
+                <p className="font-semibold text-foreground">
+                  1. Build cache on your local/connected machine:
+                </p>
+                <CommandCard
+                  command={`acfs installer-cache build --arch ${reviewedInstallation?.architecture ?? "x86_64"} --ubuntu-version ${installerTargetUbuntuVersion} --output /tmp/acfs-cache`}
+                  description="Build the verified installer cache"
+                  runLocation="local"
+                />
+                <p className="text-xs text-muted-foreground">
+                  If your VPS uses ARM64, replace{" "}
+                  <code className="rounded bg-muted px-1 py-0.5">x86_64</code> with{" "}
+                  <code className="rounded bg-muted px-1 py-0.5">aarch64</code>. The cache targets
+                  Ubuntu {installerTargetUbuntuVersion}, the installer&apos;s destination after any
+                  upgrade, not the older image originally provisioned.
+                </p>
+              </div>
+
+              <div className="space-y-2">
+                <p className="font-semibold text-foreground">
+                  2. Transfer cache to your VPS via SCP:
+                </p>
+                <CommandCard
+                  command={`ssh ${cacheTransferTarget} 'install -d -m 700 ${VERIFIED_INSTALLER_CACHE_PATH}'`}
+                  description="Create the cache directory on the VPS"
+                  runLocation="local"
+                />
+                <CommandCard
+                  command={`scp -r /tmp/acfs-cache/acfs-installer-cache/. '${cacheScpTarget}:${VERIFIED_INSTALLER_CACHE_PATH}/'`}
+                  description="Copy the cache to the VPS"
+                  runLocation="local"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <p className="font-semibold text-foreground">
+                  3. Run installer with cache flag on VPS:
+                </p>
+                <CommandCard
+                  command={cachedInstallCommand}
+                  description="Installer one-liner using the local cache"
+                  runLocation="vps"
+                />
+              </div>
+            </div>
+          ) : (
+            <p className="text-destructive">
+              Resolve the blocked installation plan above before preparing or using a cache.
+            </p>
+          )}
+
+          <AlertCard variant="info" title="Cache Boundaries &amp; Requirements">
+            <ul className="list-disc list-inside space-y-1 text-xs text-muted-foreground">
+              <li>
+                <strong>Third-party Entrypoint Protection:</strong> The cache verifies and loads
+                SHA-256-approved tool installer scripts locally. The ACFS bootstrap command itself
+                is still downloaded from the selected source ref.
+              </li>
+              <li>
+                <strong>Network Still Required:</strong> The VPS still needs basic internet
+                connectivity for standard APT packages, Cargo crates, and language registries.
+              </li>
+              <li>
+                <strong>No Secrets or Keys:</strong> The cache contains only public installer
+                scripts—credentials, API keys, and tokens are never bundled.
+              </li>
+            </ul>
+          </AlertCard>
+        </div>
+      </DetailsSection>
+
+      {/* What it installs - collapsible */}
+      <DetailsSection summary="What this command installs">
+        <p className="mb-3 text-sm text-muted-foreground">
+          This is the resolved module list for {selectedProfile?.label ?? "the selected profile"},
+          including dependency closure. Tools outside this list are not requested.
+        </p>
+        <ol className="space-y-2 text-sm">
+          {modulePlan.included.map((entry) => (
+            <li key={entry.id} className="flex items-start gap-2">
+              <Check className="mt-0.5 h-3 w-3 shrink-0 text-green" />
+              <div>
+                <span className="font-mono">
+                  [Phase {entry.phase}] {entry.id}
+                </span>
+                <p className="text-muted-foreground">
+                  {entry.description} — {entry.reason}
+                </p>
+              </div>
+            </li>
+          ))}
+        </ol>
+      </DetailsSection>
+
+      {/* View source */}
+      <div className="flex items-center gap-2 text-sm">
+        <span className="text-muted-foreground">Want to see exactly what it does?</span>
+        <TrackedLink
+          href={`https://github.com/Dicklesworthstone/agentic_coding_flywheel_setup/blob/${effectiveSourceRef}/install.sh`}
+          trackingId="install-sh-source-inline"
+          className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+        >
+          View install.sh source
+          <ExternalLink className="h-3 w-3" />
+        </TrackedLink>
       </div>
 
-      {/* Handoff artifacts */}
-      <section>
-        <h2 className="font-mono text-base font-bold tracking-tight text-foreground">
-          Save handoff files (optional)
-        </h2>
-        <p className="mt-2 max-w-[68ch] text-sm leading-relaxed text-muted-foreground">
-          For your records or a teammate: the exact installer command, redacted SSH recovery
-          commands, provider readiness choices, team profile defaults, and support-bundle reference.
-          Host addresses and provider credentials are redacted; keep the real values in your
-          provider console or password manager.
-        </p>
-        {/* Three columns max: five columns in the 672px wizard column
-            truncated every label ("Runbook J", "Team Prof"). */}
-        <div className="mt-4 grid gap-2 min-[380px]:grid-cols-2 lg:grid-cols-3">
-          <Button
-            type="button"
-            variant="outline"
-            className="justify-start gap-2 px-3 sm:px-4"
-            onClick={() => handleRunbookDownload("json")}
-            disabled={!handoffRunbook}
-            aria-label="Runbook JSON: download JSON handoff runbook"
-            disableMotion
-          >
-            <FileJson className="size-4" />
-            Runbook JSON
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            className="justify-start gap-2 px-3 sm:px-4"
-            onClick={() => handleRunbookDownload("markdown")}
-            disabled={!handoffRunbook}
-            aria-label="Runbook Markdown: download Markdown handoff runbook"
-            disableMotion
-          >
-            <FileText className="size-4" />
-            Runbook Markdown
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            className="justify-start gap-2 px-3 sm:px-4"
-            onClick={handleProviderPacketDownload}
-            disabled={!providerProvisioningPacket}
-            aria-label="Provider Packet: download the provider provisioning packet as JSON"
-            disableMotion
-          >
-            <FileJson className="size-4" />
-            Provider Packet
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            className="justify-start gap-2 px-3 sm:px-4"
-            onClick={() => handleTeamProfileDownload("json")}
-            disabled={!teamProfile}
-            aria-label="Team Profile: download the redacted team profile as JSON"
-            disableMotion
-          >
-            <FileJson className="size-4" />
-            Team Profile
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            className="justify-start gap-2 px-3 sm:px-4"
-            onClick={() => handleTeamProfileDownload("markdown")}
-            disabled={!teamProfile}
-            aria-label="Profile Review: download the team profile review as Markdown"
-            disableMotion
-          >
-            <FileText className="size-4" />
-            Profile Review
-          </Button>
+      {/* Installation output guide */}
+      <AlertCard variant="info" title="Understanding the installation output">
+        <div className="space-y-2 text-sm">
+          <p>You&apos;ll see lots of text scrolling by. Here&apos;s what to look for:</p>
+          <ul className="list-inside list-disc space-y-1">
+            <li>
+              <span className="text-green font-medium">✔ Green checkmarks</span> = Step completed
+              successfully
+            </li>
+            <li>
+              <span className="text-amber font-medium">⚠ Yellow warnings</span> = Non-critical
+              issue, installer continues
+            </li>
+            <li>
+              <span className="text-destructive font-medium">✖ Red X</span> = Something failed, but
+              installer will retry or skip
+            </li>
+          </ul>
+          <p className="text-muted-foreground">
+            Just wait for the final &quot;Installation complete&quot; message. If you see errors,
+            you can always re-run the installer—it will retry failed steps.
+          </p>
         </div>
-        {/* Always rendered so the live region exists before its first message. */}
-        <p
-          role="status"
-          aria-live="polite"
-          className={downloadStatus ? "mt-3 text-sm font-medium text-foreground" : "sr-only"}
-        >
-          {downloadStatus ?? ""}
-        </p>
-      </section>
+      </AlertCard>
+
+      {/* Success signs */}
+      <OutputPreview title="Expected output (example)">
+        <p className="text-green">✔ Agent Flywheel installation complete!</p>
+        <p className="text-muted-foreground">Please reconnect as: {reconnectCommand}</p>
+      </OutputPreview>
 
       {/* Beginner Guide */}
       <SimplerGuide>
-        <div className="space-y-8">
+        <div className="space-y-6">
           <GuideExplain term="What is this command doing?">
-            <p>
-              This command downloads and runs a setup script that automatically installs the
-              selected profile and its dependencies on your VPS. Review the exact module list above
-              before running it; a narrow profile does not install every tool.
-            </p>
-            <p className="mt-3">
-              The script is <Jargon term="idempotent">&quot;idempotent&quot;</Jargon>, which means
-              it&apos;s safe to run multiple times. If something fails, you can just run it again.
-            </p>
+            This command downloads and runs a setup script that automatically installs the selected
+            profile and its dependencies on your VPS. Review the exact module list above before
+            running it; a narrow profile does not install every tool.
+            <br />
+            <br />
+            The script is <Jargon term="idempotent">&quot;idempotent&quot;</Jargon> which means
+            it&apos;s safe to run multiple times. If something fails, you can just run it again.
           </GuideExplain>
 
-          <GuideSection title="Step by step">
-            <div className="space-y-5">
+          <GuideSection title="Step-by-Step">
+            <div className="space-y-4">
               <GuideStep number={1} title="Make sure you're in the root shell on your VPS">
-                <p>
-                  Your <Jargon term="terminal">terminal</Jargon> should show something like{" "}
-                  <code className={CODE}>root@vps:~#</code>, and the prompt should end with{" "}
-                  <code className={CODE}>#</code> before you paste the installer.
-                </p>
-                <p className="mt-3">
-                  If it shows <code className={CODE}>ubuntu@vps:~$</code>, run{" "}
-                  <code className={CODE}>sudo -i</code> first. Wait for the prompt to change to{" "}
-                  <code className={CODE}>root@vps:~#</code> before running the command. If sudo asks
-                  for a password, it wants the ubuntu Linux account password, not the VPS root
-                  password or your provider website password. If you only have the VPS root password,
-                  use root SSH or the provider console instead of retrying sudo.
-                </p>
-                <p className="mt-3">
-                  If it shows your regular computer name, you need to SSH in first.
-                </p>
+                Your <Jargon term="terminal">terminal</Jargon> should show something like{" "}
+                <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">root@vps:~#</code>,
+                and the prompt should end with{" "}
+                <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">#</code> before you
+                paste the installer.
+                <br />
+                <br />
+                If it shows{" "}
+                <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">
+                  ubuntu@vps:~$
+                </code>
+                , run{" "}
+                <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">sudo -i</code>{" "}
+                first. Wait for the prompt to change to{" "}
+                <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">root@vps:~#</code>{" "}
+                before running the command. If sudo asks for a password, it wants the ubuntu Linux
+                account password, not the VPS root password or your provider website password. If
+                you only have the VPS root password, use root SSH or the provider console instead of
+                retrying sudo.
+                <br />
+                <br />
+                If it shows your regular computer name, you need to SSH in first!
               </GuideStep>
 
               <GuideStep number={2} title="Copy the install command">
-                Click Copy, on the right side of the command box above. The command is long, so use
-                the button instead of selecting the text by hand.
+                Click the copy button on the purple command box above. The command is quite long, so
+                make sure you copy the whole thing!
               </GuideStep>
 
               <GuideStep number={3} title="Paste and run">
                 In your SSH terminal (where you&apos;re connected to the VPS), paste the command and
-                press <kbd className={CODE}>Enter</kbd>. You&apos;ll see lots of text scrolling by.
-                This is normal.
+                press <kbd className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">Enter</kbd>.
+                <br />
+                <br />
+                You&apos;ll see lots of text scrolling by. This is normal!
               </GuideStep>
 
               <GuideStep number={4} title="Wait patiently (15–25 minutes)">
-                <p>
-                  The installation takes time because it&apos;s downloading and installing many
-                  tools. If your VPS started on an older Ubuntu, the installer upgrades it first,
-                  which adds 30–60 minutes per version hop and reboots the VPS.
-                </p>
-                <OutputPreview title="Progress messages look like this" className="mt-4">
+                The installation takes time because it&apos;s downloading and installing many tools.
+                If your VPS started on an older Ubuntu, the installer upgrades it first, which adds
+                30–60 minutes per version hop and reboots the VPS. You&apos;ll see progress messages
+                scroll by:
+                <OutputPreview title="What you'll see" className="mt-3">
                   <p className="text-green">[1/9] User Setup...</p>
                   <p className="text-green">[3/9] Shell Setup (zsh + oh-my-zsh)...</p>
                   <p className="text-green">[5/9] Languages (bun, uv, rust, go)...</p>
                   <p className="text-muted-foreground">... lots of download output ...</p>
                   <p className="text-green">[6/9] Coding Agents...</p>
                   <p className="text-green">[9/9] Finalize...</p>
-                  <p className="mt-1 font-medium text-green">
+                  <p className="text-green font-medium mt-1">
                     ✔ Agent Flywheel installation complete!
                   </p>
                 </OutputPreview>
+                <p className="mt-3">
+                  <strong>Don&apos;t close the terminal!</strong> Let it run until you see the green
+                  &quot;Installation complete&quot; message.
+                </p>
               </GuideStep>
             </div>
           </GuideSection>
 
           <GuideSection title="What gets installed?">
-            The selected profile requests {modulePlan.selectedCount} modules. Open &ldquo;What this
-            command installs&rdquo; above for the exact list and the dependencies added
-            automatically. Changing the profile also changes all installer commands and handoff
-            exports on this page.
+            <p className="mb-3">
+              The selected profile requests {modulePlan.selectedCount} modules. Open &ldquo;What
+              this command installs&rdquo; above for the exact list and the dependencies added
+              automatically. Changing the profile also changes all installer commands and handoff
+              exports on this page.
+            </p>
           </GuideSection>
+
+          <GuideTip>
+            If your internet connection drops during installation, just SSH back in and run the
+            command again. The installer will pick up where it left off!
+          </GuideTip>
 
           <GuideCaution>
             <strong>Don&apos;t close the terminal window</strong> while the installation is running.
-            If you accidentally close it, or your internet connection drops, SSH back in and run the
-            command again. It will resume from where it stopped.
+            If you accidentally close it, SSH back in and run the command again. It will resume from
+            where it stopped.
           </GuideCaution>
 
-          <GuideSection title="If installation seems stuck">
-            <p>
+          <GuideSection title="If Installation Seems Stuck">
+            <p className="mb-3">
               Installation can look &quot;stuck&quot; at certain points. Here&apos;s what&apos;s
               actually happening:
             </p>
-            <ul className="mt-3 space-y-3">
+            <ul className="space-y-3">
               <li>
-                <strong>&quot;Installing Rust...&quot;</strong> Rust is a large download (~300MB).
-                This step can take 2-5 minutes depending on your VPS speed. Just wait.
+                <strong>Stuck on &quot;Installing Rust...&quot;</strong> — Rust is a large download
+                (~300MB). This step can take 2-5 minutes depending on your VPS speed. Just wait.
               </li>
               <li>
-                <strong>&quot;Setting up oh-my-zsh...&quot;</strong> This step downloads plugins
-                from GitHub. If GitHub is slow, it can take a minute. Wait it out.
+                <strong>Stuck on &quot;Setting up oh-my-zsh...&quot;</strong> — This step downloads
+                plugins from GitHub. If GitHub is slow, it can take a minute. Wait it out.
               </li>
               <li>
-                <strong>No output for 2+ minutes.</strong> Some steps don&apos;t show progress. If
+                <strong>No output for 2+ minutes</strong> — Some steps don&apos;t show progress. If
                 the terminal cursor is still blinking, it&apos;s still running. Wait.
               </li>
               <li>
-                <strong>An actual error message appears.</strong> If you see red error text or
-                &quot;Failed&quot;, SSH back in and run the install command again. The installer will
-                skip completed steps and retry the failed one.
+                <strong>Actual error message appears</strong> — If you see red error text or
+                &quot;Failed&quot;, SSH back in and run the install command again. The installer
+                will skip completed steps and retry the failed one.
               </li>
             </ul>
-            <GuideTip className="mt-5">
-              If your VPS started on an older Ubuntu, the installer upgrades it first. That phase
+            <GuideTip className="mt-4">
+              If your VPS started on an older Ubuntu, the installer upgrades it first — that phase
               alone takes 30–60 minutes and reboots the VPS; do not re-run during it. To check
               whether it is still working, SSH back in and run{" "}
-              <code className={CODE}>tail -f ~/.acfs/logs/install-*.log</code> (or{" "}
-              <code className={CODE}>/var/lib/acfs/check_status.sh</code> during an upgrade). Re-run
-              the same install command only once the log has stopped for 10+ minutes; it resumes from
-              the last completed phase.
+              <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">
+                tail -f ~/.acfs/logs/install-*.log
+              </code>{" "}
+              (or{" "}
+              <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">
+                /var/lib/acfs/check_status.sh
+              </code>{" "}
+              during an upgrade). Re-run the same install command only once the log has stopped for
+              10+ minutes; it resumes from the last completed phase.
             </GuideTip>
           </GuideSection>
         </div>
@@ -1333,23 +1358,12 @@ export default function RunInstallerPage() {
 
       {/* Continue button — unlocked by the installer card's "I ran this
           command" checkbox (mirrors the doctor gate on the status-check step). */}
-      <div className="flex flex-col gap-4 sm:items-end">
+      <div className="flex flex-col items-end gap-2 pt-4">
         {!installerAcknowledged && (
           <p id="run-installer-continue-hint" className="text-sm text-muted-foreground">
-            {missingPrerequisites.length > 0 ? (
-              <>
-                This selection leaves out setup modules the next steps need. Include them under{" "}
-                <span className="font-medium text-foreground">Change what gets installed</span>.
-              </>
-            ) : (
-              <>
-                When it finishes, tick{" "}
-                <span className="font-medium text-foreground">
-                  &ldquo;I ran this command&rdquo;
-                </span>{" "}
-                under the installer command above to unlock the next step.
-              </>
-            )}
+            Tick{" "}
+            <span className="font-medium text-foreground">&ldquo;I ran this command&rdquo;</span>{" "}
+            under the installer command above to unlock the next step.
           </p>
         )}
         <Button
@@ -1359,10 +1373,9 @@ export default function RunInstallerPage() {
           disabled={!canContinue}
           aria-describedby={!installerAcknowledged ? "run-installer-continue-hint" : undefined}
           size="lg"
-          className="w-full sm:w-auto"
           disableMotion
         >
-          {isNavigating ? "Loading…" : "Installation finished"}
+          {isNavigating ? "Loading..." : "Installation finished"}
         </Button>
       </div>
     </div>

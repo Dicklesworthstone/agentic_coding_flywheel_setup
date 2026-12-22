@@ -12,6 +12,7 @@ import {
   CircleDashed,
   CircleX,
   Clock,
+  Cloud,
   Copy,
   ExternalLink,
   Eye,
@@ -25,6 +26,7 @@ import {
   RotateCcw,
   ScanSearch,
   ShieldCheck,
+  Sparkles,
   Terminal,
   X,
   ZoomIn,
@@ -32,8 +34,6 @@ import {
 import Image from "next/image";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { SiteFooter } from "@/components/site/site-footer";
-import { SiteHeader } from "@/components/site/site-header";
 import { Button } from "@/components/ui/button";
 import {
   CLAUDE_CODE_WEB_LEFT_OUT,
@@ -59,14 +59,14 @@ const RESEARCH_DATE_LABEL = `${researchDay} ${MONTHS[researchMonth - 1]} ${resea
 
 const focusRing = "focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background";
 const textLink = `inline-flex min-h-11 items-center gap-1.5 rounded-sm underline-offset-4 transition-colors hover:text-foreground hover:underline ${focusRing}`;
-const sectionTitle = "font-mono text-3xl font-bold leading-[1.15] tracking-[-0.04em] text-foreground";
+// The theme's text-3xl/4xl scale is fluid up to 64px; section titles use a fixed, calmer step.
+const sectionTitle = "text-[1.875rem] font-semibold leading-tight tracking-tight text-foreground sm:text-[2.5rem]";
 
 const EVIDENCE_STYLE: Record<CloudAgent["evidence"], { dot: string; badge: string }> = {
-  // Colour is status here: green was run, amber needs care, grey is neither.
-  "Hosted test": { dot: "bg-green", badge: "border-green/40 text-green" },
-  "Documented workflow": { dot: "bg-muted-foreground", badge: "border-border text-muted-foreground" },
-  "Needs investigation": { dot: "bg-amber", badge: "border-amber/40 text-amber" },
-  "Linux template": { dot: "bg-muted-foreground", badge: "border-border text-muted-foreground" },
+  "Hosted test": { dot: "bg-emerald-400", badge: "border-emerald-400/30 bg-emerald-400/10 text-emerald-300" },
+  "Documented workflow": { dot: "bg-sky-400", badge: "border-sky-400/30 bg-sky-400/10 text-sky-300" },
+  "Needs investigation": { dot: "bg-amber-400", badge: "border-amber-400/30 bg-amber-400/10 text-amber-300" },
+  "Linux template": { dot: "bg-violet-400", badge: "border-violet-400/30 bg-violet-400/10 text-violet-300" },
 };
 
 const BEHAVIORS = [
@@ -107,7 +107,7 @@ const TOOL_GROUPS: { id: ClaudeCodeWebToolGroup; title: string; blurb: string; i
   { id: "Coordinate", title: "Coordinate", blurb: "Messages and file reservations between agents.", icon: Mail, span: "lg:col-span-2" },
   { id: "Check", title: "Check the code", blurb: "Bug scans and structural search before a commit.", icon: ScanSearch, span: "lg:col-span-2" },
   { id: "Remember", title: "Remember", blurb: "Search past sessions and recall learned procedures.", icon: Brain, span: "lg:col-span-3", wide: true },
-  { id: "Skills", title: "Skills and prompts", blurb: "Reusable skills and a prompt library from the terminal.", icon: BookOpen, span: "sm:col-span-2 lg:col-span-3", wide: true },
+  { id: "Skills", title: "Skills and prompts", blurb: "Reusable skills and a prompt library from the terminal.", icon: Sparkles, span: "sm:col-span-2 lg:col-span-3", wide: true },
 ];
 // Wide group cards lay their tools out in a row, one column per tool.
 const WIDE_GROUP_COLUMNS: Record<number, string> = { 2: "lg:grid-cols-2", 3: "lg:grid-cols-3" };
@@ -180,11 +180,11 @@ function CodePanel({ text, title, label, copyLabel, className = "" }: {
   const { state, copy } = useBoundedCopy(text);
   const lang = text.startsWith("#!/bin/bash") ? "bash" : text.startsWith("# Merge") ? "yaml" : "text";
   return (
-    <div className={`terminal-window min-w-0 w-full text-left ${className}`}>
+    <div className={`terminal-window min-w-0 w-full text-left shadow-xl shadow-black/30 ring-1 ring-white/[0.04] ${className}`}>
       <div className="flex min-h-12 items-center gap-3 border-b border-white/[0.07] bg-white/[0.03] py-1 pl-4 pr-1.5">
         <Terminal className="size-4 shrink-0 text-[#7aa2f7]" aria-hidden="true" />
         <span title={title} className="min-w-0 flex-1 truncate font-mono text-xs text-[#a9b1d6]">{title}</span>
-        <span className="hidden font-mono text-xs text-[#a9b1d6]/70 sm:inline">{lang}</span>
+        <span className="hidden rounded border border-white/10 px-1.5 py-0.5 font-mono text-xs uppercase tracking-wider text-[#a9b1d6]/70 sm:inline">{lang}</span>
         <button
           type="button"
           onClick={copy}
@@ -239,7 +239,7 @@ function ProviderPicker({ agentId, choose }: { agentId: string; choose: (id: str
           return (
             <label
               key={item.id}
-              className={`relative flex min-h-[3.75rem] min-w-0 cursor-pointer items-center gap-2.5 rounded-xl border px-2.5 py-2 transition-colors last:col-span-2 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-card sm:gap-3 sm:px-3 ${selected ? "border-primary bg-primary/10" : "border-border/70 bg-background/40 hover:border-primary/40 hover:bg-background/70"}`}
+              className={`relative flex min-h-[3.75rem] min-w-0 cursor-pointer items-center gap-2.5 rounded-xl border px-2.5 py-2 transition-colors last:col-span-2 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-card sm:gap-3 sm:px-3 ${selected ? "border-primary/70 bg-primary/10 shadow-[0_0_0_1px_oklch(0.75_0.18_195/0.35),0_8px_24px_-12px_oklch(0.75_0.18_195/0.5)]" : "border-border/70 bg-background/40 hover:border-primary/40 hover:bg-background/70"}`}
             >
               <input
                 type="radio"
@@ -271,14 +271,15 @@ function HandoffCard({ agent }: { agent: CloudAgent }) {
   const { state, copy } = useBoundedCopy(brief);
   const [preview, setPreview] = useState(false);
   return (
-    <div>
-      <h2 className="text-base font-semibold text-foreground">
-        Let a browser agent set it up <span className="font-normal text-muted-foreground">(recommended)</span>
-      </h2>
+    <div className="rounded-2xl border border-primary/35 bg-gradient-to-b from-primary/[0.09] to-primary/[0.03] p-4 sm:p-5">
+      <p className="inline-flex items-center gap-1.5 rounded-full bg-primary/15 px-2 py-0.5 text-xs font-semibold uppercase tracking-wider text-primary">
+        <Sparkles className="size-3" aria-hidden="true" />Recommended
+      </p>
+      <h2 className="mt-2.5 text-base font-semibold tracking-tight text-foreground">Let a browser agent set it up</h2>
       <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
         Copy one complete brief and paste it into a ChatGPT chat with computer use enabled, or any agent that can operate your browser. It follows every click, fills in the scripts and asks before sign-ins or policy changes.
       </p>
-      {agent.id === "muse" && <p className="mt-2 text-xs leading-relaxed text-amber">Muse starts with a capability check; installation support is unverified.</p>}
+      {agent.id === "muse" && <p className="mt-2 text-xs leading-relaxed text-amber-200/90">Muse starts with a capability check; installation support is unverified.</p>}
       <div className="mt-4">
         <Button
           type="button"
@@ -286,7 +287,7 @@ function HandoffCard({ agent }: { agent: CloudAgent }) {
           onClick={copy}
           aria-disabled={state === "copying"}
           aria-label={`Copy full instructions for ${agent.name}`}
-          className="min-h-12 w-full gap-2 whitespace-normal px-5 text-base font-semibold sm:w-auto"
+          className="min-h-12 w-full gap-2 whitespace-normal bg-primary px-5 text-base font-semibold text-primary-foreground shadow-[0_10px_30px_-10px_oklch(0.75_0.18_195/0.7)] hover:bg-primary/90 sm:w-auto"
         >
           {state === "copied" ? <Check className="size-5 shrink-0" aria-hidden="true" /> : <Copy className="size-5 shrink-0" aria-hidden="true" />}
           {state === "copied" ? "Full instructions copied" : state === "copying" ? "Copying…" : "Copy full instructions"}
@@ -342,8 +343,8 @@ function HandoffCard({ agent }: { agent: CloudAgent }) {
 function ScriptTeaser({ agent }: { agent: CloudAgent }) {
   if (!agent.script) {
     return (
-      <p className="flex gap-3 rounded-lg border border-amber/50 bg-amber/5 p-4 text-sm leading-relaxed text-muted-foreground">
-        <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber" aria-hidden="true" />
+      <p className="flex gap-3 rounded-2xl border border-amber-400/25 bg-amber-400/[0.05] p-4 text-sm leading-relaxed text-muted-foreground">
+        <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-400" aria-hidden="true" />
         <span><strong className="font-semibold text-foreground">No install script for {agent.name} yet.</strong> A supported setup hook has not been established, so the guide starts with a capability check before anything is installed.</span>
       </p>
     );
@@ -376,7 +377,7 @@ function Highlights({ shot }: { shot: SetupScreenshot }) {
         <span
           key={box.label}
           aria-hidden="true"
-          className="pointer-events-none absolute rounded-md border-2 border-[oklch(0.58_0.15_205)] ring-3 ring-primary/30"
+          className="pointer-events-none absolute rounded-md border-2 border-[oklch(0.58_0.15_205)] shadow-[0_0_0_3px_oklch(0.75_0.18_195/0.3),0_0_22px_oklch(0.75_0.18_195/0.45)]"
           style={{ left: `${box.x}%`, top: `${box.y}%`, width: `${box.w}%`, height: `${box.h}%` }}
         >
           {/* Badges sit on the right edge so they never cover the label they mark. */}
@@ -411,7 +412,7 @@ function ShotFigure({ shot, sizes, onOpen }: { shot: SetupScreenshot; sizes: str
   return (
     <figure className="min-w-0">
       <div
-        className="mx-auto overflow-hidden rounded-xl border border-border bg-[#f6f6f7]"
+        className="mx-auto overflow-hidden rounded-xl border border-white/10 bg-[#f6f6f7] shadow-2xl shadow-black/50"
         style={{ maxWidth: `min(100%, ${(34 * ratio).toFixed(2)}rem)` }}
       >
         <div className="relative">
@@ -631,7 +632,7 @@ function StepBody({ agent, step, onOpenShot }: { agent: CloudAgent; step: SetupS
     <>
       {step.fields && (
         <div className="max-w-2xl rounded-xl border border-border/70 bg-card/50 p-3 sm:p-4">
-          <p className="mb-2 text-sm font-semibold text-foreground">Where this goes</p>
+          <p className="mb-2 text-xs font-semibold uppercase tracking-[0.14em] text-primary">Where this goes</p>
           <dl className="grid gap-2 sm:grid-cols-2">
             {step.fields.map((field) => (
               <div key={field.label} className="min-w-0 rounded-lg border border-border/60 bg-background/60 px-3 py-2">
@@ -819,27 +820,27 @@ function GuideSection({ agent, choose, onOpenShot }: { agent: CloudAgent; choose
     <section id="guide" aria-labelledby="guide-heading" className="relative mx-auto max-w-6xl scroll-mt-4 px-5 pb-20 pt-4 sm:px-8 sm:pb-28">
       <div className="grid gap-6 border-b border-border/60 pb-8 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,0.75fr)] lg:items-end lg:gap-10">
         <div className="min-w-0">
-          <h2 id="guide-heading" tabIndex={-1} className={`${sectionTitle} ${focusRing}`}>Set up {agent.name}</h2>
-          <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-muted-foreground">
-            {steps.some((step) => step.screenshot) ? "Illustrated guide" : "Step-by-step guide"}
-            <EvidenceBadge evidence={agent.evidence} />
+          <p className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 font-mono text-xs uppercase tracking-[0.18em] text-primary">
+            <span className="inline-flex items-center gap-2"><BookOpen className="size-4" aria-hidden="true" />{steps.some((step) => step.screenshot) ? "Illustrated guide" : "Step-by-step guide"}</span>
+            <EvidenceBadge evidence={agent.evidence} className="font-sans normal-case tracking-normal" />
           </p>
+          <h2 id="guide-heading" tabIndex={-1} className={`${sectionTitle} ${focusRing}`}>Set up {agent.name}</h2>
           <p className="mt-3 max-w-2xl text-base leading-relaxed text-muted-foreground sm:text-[17px]">{walkthrough.introduction}</p>
           <p className="mt-2 max-w-2xl text-xs leading-relaxed text-muted-foreground/90">{walkthrough.visualEvidence} Checked {RESEARCH_DATE_LABEL}.</p>
         </div>
-        <div className={`flex gap-3 rounded-lg border p-4 text-sm leading-relaxed ${hosted ? "border-border" : "border-amber/50 bg-amber/5"}`}>
+        <div className={`flex gap-3 rounded-2xl border p-4 text-sm leading-relaxed ${hosted ? "border-emerald-400/25 bg-emerald-400/[0.05]" : "border-amber-400/25 bg-amber-400/[0.05]"}`}>
           {hosted
-            ? <ShieldCheck className="mt-0.5 size-5 shrink-0 text-green" aria-hidden="true" />
-            : <AlertTriangle className="mt-0.5 size-5 shrink-0 text-amber" aria-hidden="true" />}
+            ? <ShieldCheck className="mt-0.5 size-5 shrink-0 text-emerald-400" aria-hidden="true" />
+            : <AlertTriangle className="mt-0.5 size-5 shrink-0 text-amber-400" aria-hidden="true" />}
           <p className="text-muted-foreground"><strong className="text-foreground">What is verified. </strong>{agent.caveat}</p>
         </div>
       </div>
 
       {/* Mobile and tablet: a sticky progress bar with a step menu. */}
-      <div ref={mobileBar} className="sticky top-0 z-30 -mx-5 mb-8 border-b border-border bg-background px-5 sm:-mx-8 sm:px-8 lg:hidden">
+      <div ref={mobileBar} className="sticky top-0 z-30 -mx-5 mb-8 border-b border-border/60 bg-background px-5 shadow-[0_8px_24px_-12px_rgb(0_0_0/0.8)] sm:-mx-8 sm:px-8 lg:hidden">
         <div className="flex min-h-14 items-center gap-3 py-2">
           <div className="min-w-0 flex-1">
-            <p className="font-mono text-xs text-muted-foreground">
+            <p className="font-mono text-xs uppercase tracking-wider text-muted-foreground">
               Step {activeIndex + 1} of {steps.length} · {done.size} done
             </p>
             <p className="truncate text-sm font-medium text-foreground">{steps[activeIndex].title}</p>
@@ -858,7 +859,7 @@ function GuideSection({ agent, choose, onOpenShot }: { agent: CloudAgent; choose
         <div className="pb-2">{progressBar}</div>
         {saveNotice && <div className="pb-3">{saveNotice}</div>}
         {stepsOpen && (
-          <div id="guide-step-menu" className="absolute inset-x-0 top-full max-h-[70dvh] overflow-y-auto overscroll-contain border-b border-border bg-card px-5 pb-5 pt-3 sm:px-8">
+          <div id="guide-step-menu" className="absolute inset-x-0 top-full max-h-[70dvh] overflow-y-auto overscroll-contain border-b border-border/60 bg-card px-5 pb-5 pt-3 shadow-2xl shadow-black/70 sm:px-8">
             <nav aria-label={`${agent.name} setup steps`}>{stepList(true)}</nav>
             <div className="mt-4 border-t border-border/60 pt-4">{switcher("guide-agent-mobile")}</div>
           </div>
@@ -869,7 +870,7 @@ function GuideSection({ agent, choose, onOpenShot }: { agent: CloudAgent; choose
         <div className="hidden lg:block">
           <div className="sticky top-8 space-y-6">
             <nav aria-label={`${agent.name} steps`}>
-              <p className="mb-2 px-2.5 text-sm font-semibold text-foreground">Steps</p>
+              <p className="mb-2 px-2.5 font-mono text-xs uppercase tracking-[0.16em] text-muted-foreground">Steps</p>
               {stepList()}
             </nav>
             <div className="space-y-2 px-2.5">
@@ -900,16 +901,16 @@ function GuideSection({ agent, choose, onOpenShot }: { agent: CloudAgent; choose
                 ref={(node) => { stepRefs.current[index] = node; }}
                 className="relative scroll-mt-[var(--cloud-step-scroll-margin,7rem)] border-t border-border/50 pb-12 pt-10 first:border-t-0 first:pt-0 last:pb-0 sm:border-t-0 sm:pl-16 sm:pt-0 lg:scroll-mt-8"
               >
-                {next && <span aria-hidden="true" className="absolute bottom-0 left-5 top-12 hidden w-px bg-border sm:block" />}
+                {next && <span aria-hidden="true" className="absolute bottom-0 left-5 top-12 hidden w-px bg-gradient-to-b from-primary/50 via-border to-border/40 sm:block" />}
                 <div className="flex items-start gap-4">
                   <span
                     aria-hidden="true"
-                    className={`flex size-10 shrink-0 items-center justify-center rounded-full border font-mono text-sm font-semibold transition-colors sm:absolute sm:left-0 sm:top-0 ${isDone ? "border-primary bg-primary text-primary-foreground" : isActive ? "border-primary bg-background text-primary" : "border-border bg-card text-muted-foreground"}`}
+                    className={`flex size-10 shrink-0 items-center justify-center rounded-full border font-mono text-sm font-semibold transition-colors sm:absolute sm:left-0 sm:top-0 ${isDone ? "border-primary bg-primary text-primary-foreground" : isActive ? "border-primary bg-primary/15 text-primary shadow-[0_0_0_5px_oklch(0.75_0.18_195/0.1)]" : "border-border bg-card text-muted-foreground"}`}
                   >
                     {isDone ? <Check className="size-5" /> : index + 1}
                   </span>
                   <div className="min-w-0 pt-0.5">
-                    <p className="font-mono text-xs text-muted-foreground">Step {index + 1} of {steps.length}</p>
+                    <p className="font-mono text-xs uppercase tracking-[0.16em] text-muted-foreground">Step {index + 1} of {steps.length}</p>
                     <h3 tabIndex={-1} className={`mt-1 rounded-sm text-[1.3rem] font-semibold leading-snug tracking-tight text-foreground sm:text-[1.55rem] ${focusRing}`}>{step.title}</h3>
                   </div>
                 </div>
@@ -1025,7 +1026,7 @@ function RunPreview({ agent }: { agent: CloudAgent }) {
   };
 
   return (
-    <div ref={panel} className="terminal-window min-w-0">
+    <div ref={panel} className="terminal-window min-w-0 shadow-2xl shadow-black/40 ring-1 ring-white/[0.04]">
       <div className="flex flex-wrap items-center gap-2 border-b border-white/[0.07] bg-white/[0.03] px-4 py-2">
         <span className="mr-auto inline-flex items-center gap-2 font-mono text-xs text-[#a9b1d6]">
           <Terminal className="size-4 text-[#7aa2f7]" aria-hidden="true" />setup output · {agent.name}
@@ -1076,15 +1077,17 @@ function RunPreview({ agent }: { agent: CloudAgent }) {
 
 function Disclosure({ title, summary, children }: { title: string; summary: string; children: ReactNode }) {
   return (
-    <details className="group border-b border-border">
-      <summary className={`flex min-h-16 cursor-pointer list-none items-center gap-4 rounded-sm py-4 [&::-webkit-details-marker]:hidden ${focusRing}`}>
+    <details className="group rounded-2xl border border-border/60 bg-card/30 transition-colors open:bg-card/50">
+      <summary className={`flex min-h-16 cursor-pointer list-none items-center gap-4 rounded-2xl px-4 py-4 sm:px-6 [&::-webkit-details-marker]:hidden ${focusRing}`}>
         <span className="min-w-0 flex-1">
-          <span className="block font-semibold text-foreground">{title}</span>
+          <span className="block text-[1.0625rem] font-semibold tracking-tight text-foreground sm:text-[1.125rem]">{title}</span>
           <span className="mt-0.5 block text-sm text-muted-foreground">{summary}</span>
         </span>
-        <ChevronDown aria-hidden="true" className="size-5 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
+        <span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-full border border-border/70 transition-transform group-open:rotate-180">
+          <ChevronDown className="size-4 text-muted-foreground" />
+        </span>
       </summary>
-      <div className="pb-10 pt-2">{children}</div>
+      <div className="border-t border-border/50 px-4 pb-6 pt-5 sm:px-6">{children}</div>
     </details>
   );
 }
@@ -1093,28 +1096,28 @@ const NETWORK_LEVELS = [
   {
     name: "Full",
     icon: CircleCheck,
-    tone: "text-green",
+    tone: "text-emerald-400",
     verdict: "Works",
     detail: "The setting our Claude hosted run used. Everything comes from the public mirror.",
   },
   {
     name: "Custom",
     icon: CircleCheck,
-    tone: "text-green",
+    tone: "text-emerald-400/80",
     verdict: "Should work",
     detail: "Allow the two hosts below and keep the provider's package-manager defaults so your own installs still work. This allowlist passed the ChatGPT hosted test; Claude's Custom mode has not been accepted.",
   },
   {
     name: "Trusted",
     icon: CircleCheck,
-    tone: "text-green",
+    tone: "text-emerald-400/80",
     verdict: "Tested",
     detail: "An earlier cold Claude run installed all eleven executables in 53 seconds through verified public GitHub fallbacks. The current UBS fallback also bundles its pinned modules and helpers; it needs no module downloads after setup. A fresh hosted run of that updated bundle remains to be checked. Organization policies may still block downloads; read the summary.",
   },
   {
     name: "None",
     icon: CircleX,
-    tone: "text-destructive",
+    tone: "text-rose-400",
     verdict: "Nothing installs",
     detail: "Claude's one-line recipe still exits 0, so the session starts without the tools or a log. The Codex and Linux recipes fail so the problem is visible.",
   },
@@ -1178,49 +1181,68 @@ export default function CloudAgentsPage() {
     // `dark` island: terminal panels, screenshots and accent tints are tuned for
     // the dark tokens, so a light preference stored by the wizard must not apply.
     <div className="dark relative min-h-screen overflow-x-clip bg-background text-foreground">
-      {/* Not sticky: the guide pins its own step bar to the top of the screen. */}
-      <SiteHeader sticky={false} />
+      <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-[60rem] overflow-hidden">
+        <div className="absolute inset-0 bg-gradient-cosmic opacity-90" />
+        <div className="absolute inset-0 bg-grid-pattern opacity-50 [mask-image:radial-gradient(ellipse_75%_55%_at_50%_0%,black,transparent)]" />
+        <div className="absolute -top-48 left-1/2 hidden h-[38rem] w-[64rem] -translate-x-1/2 rounded-full bg-[oklch(0.75_0.18_195/0.09)] blur-[120px] sm:block" />
+      </div>
 
-      <main id="main-content" tabIndex={-1} className="focus:outline-hidden">
+      <nav aria-label="Site" className="relative z-10 mx-auto flex max-w-6xl items-center justify-between gap-3 px-5 pt-4 sm:px-8 sm:pt-6">
+        <Link href="/" className={`${textLink} gap-2.5 font-mono text-sm font-bold text-foreground hover:no-underline`}>
+          <span className="flex size-8 items-center justify-center rounded-lg bg-primary/15 ring-1 ring-primary/25">
+            <Terminal className="size-4 text-primary" aria-hidden="true" />
+          </span>
+          Agent Flywheel
+        </Link>
+        <div className="flex items-center gap-1 text-sm text-muted-foreground sm:gap-5">
+          <Link href="/learn" className={`${textLink} max-sm:hidden`}>Learn</Link>
+          <Link href="/tldr" className={`${textLink} max-sm:hidden`}>TL;DR</Link>
+          <a href={CLAUDE_CODE_WEB_SCRIPT_SOURCE_URL} target="_blank" rel="noopener noreferrer" className={`${textLink} px-1`}>
+            <GitBranch className="size-4" aria-hidden="true" />View source<span className="sr-only"> (new tab)</span>
+          </a>
+        </div>
+      </nav>
+
+      <main id="main-content" tabIndex={-1} className="relative focus:outline-hidden">
         <section aria-labelledby="hero-heading" className="mx-auto grid max-w-6xl gap-x-14 gap-y-10 px-5 pb-16 pt-10 sm:px-8 sm:pb-20 sm:pt-16 lg:grid-cols-[minmax(0,1fr)_minmax(0,31rem)] lg:pb-24">
           <div className="min-w-0">
-            <h1 id="hero-heading" className="font-mono text-4xl font-bold leading-[1.1] tracking-[-0.045em] text-foreground">
-              Give your cloud agent a flywheel
-            </h1>
-            <p className="mt-4 max-w-xl text-lg leading-relaxed text-muted-foreground">
-              Prebuilt tools for tasks, coordination, code checks, memory and reusable skills, installed in your provider&apos;s setup phase. Hand the setup to a browser agent, or follow the illustrated guide.
+            <p className="inline-flex items-center gap-2 rounded-full border border-primary/25 bg-primary/[0.07] px-3 py-1 font-mono text-xs uppercase tracking-[0.18em] text-primary">
+              <Cloud className="size-3.5" aria-hidden="true" />Cloud agent setup
             </p>
-            <p className="mt-3 flex flex-wrap gap-x-6 text-[0.9375rem] font-medium text-foreground">
-              <a href={CLAUDE_CODE_WEB_SCRIPT_SOURCE_URL} target="_blank" rel="noopener noreferrer" className={textLink}>
-                <GitBranch className="size-4 text-muted-foreground" aria-hidden="true" />View source<span className="sr-only"> (new tab)</span>
-              </a>
-              <a href={README_URL} target="_blank" rel="noopener noreferrer" className={textLink}>
-                <FileText className="size-4 text-muted-foreground" aria-hidden="true" />README section<span className="sr-only"> (new tab)</span>
-              </a>
+            <h1 id="hero-heading" className="mt-6 text-[2.5rem] font-semibold leading-[1.05] tracking-tight text-foreground sm:text-[3.5rem] lg:text-[4.25rem]">
+              Give your cloud agent <span className="text-gradient-cyan">a flywheel.</span>
+            </h1>
+            <p className="mt-6 max-w-xl text-[17px] leading-relaxed text-muted-foreground sm:text-[19px]">
+              Prebuilt tools for tasks, coordination, code checks, memory and reusable skills, installed in your provider&apos;s setup phase. Hand the setup to a browser agent, or follow the illustrated guide.
             </p>
           </div>
 
-          <div className="min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:self-start">
-            <div className="rounded-xl border border-border bg-card p-4 sm:p-6">
+          <div className="relative min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:self-start">
+            <div aria-hidden="true" className="absolute -inset-px -z-10 rounded-[1.75rem] bg-gradient-to-b from-primary/35 via-primary/5 to-transparent blur-sm" />
+            <div className="rounded-[1.6rem] border border-white/10 bg-card/70 p-4 shadow-2xl shadow-black/50 backdrop-blur-xl sm:p-6">
               <ProviderPicker agentId={agentId} choose={choose} />
-              <div className="mt-6 border-t border-border pt-5">
-                <p className="mb-3 text-sm font-semibold text-foreground"><span className="mr-2 font-mono text-primary">2</span>Pick how to set it up</p>
+              <div className="my-5 h-px bg-gradient-to-r from-transparent via-border to-transparent" />
+              <p className="mb-3 text-sm font-semibold text-foreground"><span className="mr-2 font-mono text-primary">2</span>Pick how to set it up</p>
+              <div className="grid gap-3">
                 <HandoffCard key={agent.id} agent={agent} />
-              </div>
-              <a href={firstStep} className={`group mt-5 flex items-center gap-4 rounded-sm border-t border-border pt-5 ${focusRing}`}>
-                <span className="min-w-0 flex-1">
-                  <span className="block font-semibold text-foreground underline-offset-4 group-hover:underline">{agent.id === "muse" ? "Start the capability check" : screenshotCount ? "Follow the illustrated guide" : "Follow the step-by-step guide"}</span>
-                  <span className="mt-0.5 block text-sm text-muted-foreground">
-                    {walkthrough.steps.length} steps{screenshotCount ? ` · ${screenshotCount} real screenshots` : ""} · copy buttons on every script
+                <a href={firstStep} className={`group flex items-center gap-4 rounded-2xl border border-border/70 bg-background/40 p-4 transition-colors hover:border-primary/40 hover:bg-background/70 ${focusRing}`}>
+                  <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted text-foreground/80 transition-colors group-hover:bg-primary/15 group-hover:text-primary">
+                    <BookOpen className="size-5" aria-hidden="true" />
                   </span>
-                </span>
-                <ArrowDown className="size-5 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground" aria-hidden="true" />
-              </a>
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-semibold text-foreground">{agent.id === "muse" ? "Start the capability check" : screenshotCount ? "Follow the illustrated guide" : "Follow the step-by-step guide"}</span>
+                    <span className="mt-0.5 block text-sm text-muted-foreground">
+                      {walkthrough.steps.length} steps{screenshotCount ? ` · ${screenshotCount} real screenshots` : ""} · copy buttons on every script
+                    </span>
+                  </span>
+                  <ArrowDown className="size-5 shrink-0 text-muted-foreground transition-transform group-hover:translate-y-0.5 group-hover:text-primary" aria-hidden="true" />
+                </a>
+              </div>
             </div>
           </div>
 
           <div className="min-w-0 space-y-10 lg:col-start-1 lg:row-start-2">
-            <dl className="grid grid-cols-2 gap-x-6 gap-y-5 border-t border-border pt-8 sm:grid-cols-4 lg:grid-cols-2 xl:grid-cols-4">
+            <dl className="grid grid-cols-2 gap-x-6 gap-y-5 border-t border-border/50 pt-8 sm:grid-cols-4 lg:grid-cols-2 xl:grid-cols-4">
               {[
                 { value: "10", label: "tools", sub: `${CLOUD_EXECUTABLES.length} executables` },
                 { value: "12s", label: "Claude install", sub: "hosted run" },
@@ -1243,14 +1265,17 @@ export default function CloudAgentsPage() {
         <GuideSection key={agent.id} agent={agent} choose={(id) => choose(id, true)} onOpenShot={openShot} />
 
         {/* ========================= HOW IT WORKS ========================= */}
-        <section aria-labelledby="how-heading" className="border-t border-border">
-          <div className="mx-auto grid max-w-6xl gap-12 px-5 py-14 sm:px-8 sm:py-24 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:gap-14">
+        <section aria-labelledby="how-heading" className="border-y border-border/40 bg-card/20">
+          <div className="mx-auto grid max-w-6xl gap-12 px-5 py-20 sm:px-8 sm:py-24 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:gap-14">
             <div className="min-w-0">
-              <h2 id="how-heading" className={sectionTitle}>How installation works</h2>
-              <ul className="mt-8 divide-y divide-border border-y border-border">
+              <p className="font-mono text-xs uppercase tracking-[0.2em] text-primary">How installation works</p>
+              <h2 id="how-heading" className={`mt-3 ${sectionTitle}`}>Fast, verified, and honest about failures</h2>
+              <ul className="mt-8 space-y-6">
                 {BEHAVIORS.map((behavior) => (
-                  <li key={behavior.title} className="flex gap-4 py-5">
-                    <behavior.icon className="mt-0.5 size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                  <li key={behavior.title} className="flex gap-4">
+                    <span className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-primary/20 bg-primary/10 text-primary">
+                      <behavior.icon className="size-5" aria-hidden="true" />
+                    </span>
                     <div className="min-w-0">
                       <h3 className="font-semibold text-foreground">{behavior.title}</h3>
                       <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{behavior.description}</p>
@@ -1259,7 +1284,7 @@ export default function CloudAgentsPage() {
                 ))}
               </ul>
             </div>
-            <div className="min-w-0 lg:pt-20">
+            <div className="min-w-0 lg:pt-16">
               <div className="lg:sticky lg:top-8">
                 <RunPreview agent={agent} />
               </div>
@@ -1268,19 +1293,21 @@ export default function CloudAgentsPage() {
         </section>
 
         {/* ============================= TOOLS ============================= */}
-        <hr className="border-border" />
-        <section aria-labelledby="tools-heading" className="mx-auto max-w-6xl px-5 py-14 sm:px-8 sm:py-24">
+        <section aria-labelledby="tools-heading" className="mx-auto max-w-6xl px-5 py-20 sm:px-8 sm:py-24">
           <div className="max-w-2xl">
-            <h2 id="tools-heading" className={sectionTitle}>The ten tools it installs</h2>
-            <p className="mt-4 text-lg leading-relaxed text-muted-foreground">
+            <p className="font-mono text-xs uppercase tracking-[0.2em] text-primary">What gets installed</p>
+            <h2 id="tools-heading" className={`mt-3 ${sectionTitle}`}>Ten tools that carry the work forward</h2>
+            <p className="mt-4 text-base leading-relaxed text-muted-foreground">
               {CLOUD_EXECUTABLES.length} executables from hash-pinned bundles, installed into <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-[0.85em] text-foreground">.local/bin</code> under your data root. Install a subset with ACFS_CLOUD_TOOLS.
             </p>
           </div>
           <div className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-6">
             {TOOL_GROUPS.map((group) => (
-              <div key={group.id} className={`flex min-w-0 flex-col rounded-lg border border-border p-5 sm:p-6 ${group.span}`}>
-                <div className="flex gap-3">
-                  <group.icon className="mt-0.5 size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+              <div key={group.id} className={`flex min-w-0 flex-col rounded-2xl border border-border/60 bg-card/40 p-5 transition-colors hover:border-primary/30 sm:p-6 ${group.span}`}>
+                <div className="flex items-center gap-3">
+                  <span className="flex size-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                    <group.icon className="size-[18px]" aria-hidden="true" />
+                  </span>
                   <div className="min-w-0">
                     <h3 className="font-semibold text-foreground">{group.title}</h3>
                     <p className="text-xs text-muted-foreground">{group.blurb}</p>
@@ -1305,20 +1332,21 @@ export default function CloudAgentsPage() {
         </section>
 
         {/* ============================ NETWORK ============================ */}
-        <section aria-labelledby="network-heading" className="border-t border-border">
-          <div className="mx-auto grid max-w-6xl gap-10 px-5 py-14 sm:px-8 sm:py-24 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] lg:gap-14">
+        <section aria-labelledby="network-heading" className="border-y border-border/40 bg-card/20">
+          <div className="mx-auto grid max-w-6xl gap-10 px-5 py-20 sm:px-8 sm:py-24 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] lg:gap-14">
             <div className="min-w-0">
-              <h2 id="network-heading" className={sectionTitle}>Two public download hosts</h2>
-              <p className="mt-4 text-lg leading-relaxed text-muted-foreground">
+              <p className="font-mono text-xs uppercase tracking-[0.2em] text-primary">Network access</p>
+              <h2 id="network-heading" className={`mt-3 ${sectionTitle}`}>Two public download hosts</h2>
+              <p className="mt-4 text-base leading-relaxed text-muted-foreground">
                 No credentials or repository ownership needed. Use full access, or allow these hosts in your provider&apos;s policy. Setup never falls back to a source build.
               </p>
               <CodePanel className="mt-6" text={DOWNLOAD_HOSTS} title="Allowed domains" label="Public download hosts" copyLabel="Copy download hosts" />
             </div>
             <div className="min-w-0">
               <p className="mb-4 text-sm text-muted-foreground">What each level does, in Claude&apos;s terms. Other providers have equivalent settings.</p>
-              <ul className="divide-y divide-border border-y border-border">
+              <ul className="divide-y divide-border/50 overflow-hidden rounded-2xl border border-border/60 bg-background/40">
                 {NETWORK_LEVELS.map((level) => (
-                  <li key={level.name} className="flex gap-4 py-5">
+                  <li key={level.name} className="flex gap-4 p-4 sm:p-5">
                     <level.icon className={`mt-0.5 size-5 shrink-0 ${level.tone}`} aria-hidden="true" />
                     <div className="min-w-0">
                       <p className="flex flex-wrap items-baseline gap-x-2">
@@ -1335,10 +1363,10 @@ export default function CloudAgentsPage() {
         </section>
 
         {/* ======================== REFERENCE DETAILS ======================== */}
-        <hr className="border-border" />
-        <section aria-labelledby="reference-heading" className="mx-auto max-w-6xl px-5 py-14 sm:px-8 sm:py-24">
-          <h2 id="reference-heading" className={sectionTitle}>Scope and options</h2>
-          <div className="mt-8 border-t border-border">
+        <section aria-labelledby="reference-heading" className="mx-auto max-w-6xl px-5 py-20 sm:px-8 sm:py-24">
+          <p className="font-mono text-xs uppercase tracking-[0.2em] text-primary">Reference</p>
+          <h2 id="reference-heading" className={`mt-3 ${sectionTitle}`}>Scope and options</h2>
+          <div className="mt-10 space-y-4">
             <Disclosure title="What this bundle leaves out" summary="Machine provisioning and the tools that need a long-lived host.">
               <ul className="divide-y divide-border/40">
                 {CLAUDE_CODE_WEB_LEFT_OUT.map((item) => (
@@ -1355,7 +1383,7 @@ export default function CloudAgentsPage() {
               </p>
               <CodePanel text={cloudSubsetRecipe(agent.id)} title={`${agent.name} · subset install`} label={`Subset install example for ${agent.name}`} copyLabel={`Copy subset install example for ${agent.name}`} />
               <table className="mt-6 hidden w-full text-left text-sm md:table">
-                <thead className="text-sm text-muted-foreground">
+                <thead className="font-mono text-xs uppercase tracking-wider text-muted-foreground">
                   <tr className="border-b border-border/60">
                     <th scope="col" className="py-3 pr-4 font-medium">Variable</th>
                     <th scope="col" className="py-3 pr-4 font-medium">Default</th>
@@ -1372,9 +1400,9 @@ export default function CloudAgentsPage() {
                   ))}
                 </tbody>
               </table>
-              <dl className="mt-6 divide-y divide-border border-y border-border md:hidden">
+              <dl className="mt-6 space-y-3 md:hidden">
                 {CLAUDE_CODE_WEB_OPTIONS.map((option) => (
-                  <div key={option.name} className="py-4">
+                  <div key={option.name} className="rounded-xl border border-border/60 bg-background/40 p-4">
                     <dt className="break-all font-mono text-xs font-semibold text-primary">{option.name}</dt>
                     <dd className="mt-1 font-mono text-xs text-foreground">
                       <span className="font-sans text-muted-foreground">Default: </span>
@@ -1389,25 +1417,54 @@ export default function CloudAgentsPage() {
         </section>
 
         {/* ============================== CTA ============================== */}
-        <section aria-labelledby="cta-heading" className="border-t border-border">
-          <div className="mx-auto max-w-6xl px-5 py-14 sm:px-8 sm:py-24">
-            <h2 id="cta-heading" className={sectionTitle}>Want the whole stack?</h2>
-            <p className="mt-4 max-w-2xl text-lg leading-relaxed text-muted-foreground">
+        <section aria-labelledby="cta-heading" className="relative overflow-hidden border-t border-border/40">
+          <div aria-hidden="true" className="pointer-events-none absolute left-1/2 top-1/2 h-72 w-[40rem] max-w-full -translate-x-1/2 -translate-y-1/2 rounded-full bg-[oklch(0.75_0.18_195/0.12)] blur-[110px]" />
+          <div className="relative mx-auto flex max-w-3xl flex-col items-center px-5 py-24 text-center sm:px-8 sm:py-28">
+            <h2 id="cta-heading" className="text-[2rem] font-semibold leading-tight tracking-tight text-foreground sm:text-[2.75rem]">Want the whole stack?</h2>
+            <p className="mt-5 max-w-xl text-base leading-relaxed text-muted-foreground sm:text-[17px]">
               The cloud script covers the tools an agent calls. A VPS of your own gets everything: the shell, tmux, every agent CLI, and the services that keep running between sessions.
             </p>
-            <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-              <Button asChild size="lg">
-                <Link href="/wizard/os-selection">Set up a VPS with the wizard</Link>
+            <div className="mt-9 flex w-full flex-col items-stretch gap-3 sm:w-auto sm:flex-row sm:items-center">
+              <Button asChild size="lg" className="group min-h-12 bg-primary px-6 text-primary-foreground hover:bg-primary/90">
+                <Link href="/wizard/os-selection">
+                  Set up a VPS with the Wizard
+                  <ArrowRight className="ml-2 size-4 transition-transform group-hover:translate-x-1" aria-hidden="true" />
+                </Link>
               </Button>
-              <Button asChild size="lg" variant="outline">
-                <Link href="/learn">Learn the workflow</Link>
+              <Button asChild size="lg" variant="outline" className="min-h-12 border-border/70 bg-transparent px-6">
+                <Link href="/learn">
+                  <BookOpen className="mr-2 size-4" aria-hidden="true" />
+                  Learn the workflow
+                </Link>
               </Button>
             </div>
           </div>
         </section>
       </main>
 
-      <SiteFooter />
+      <footer className="border-t border-border/40">
+        <div className="mx-auto flex max-w-6xl flex-col items-center gap-6 px-5 py-10 text-center sm:flex-row sm:justify-between sm:px-8 sm:text-left">
+          <Link href="/" className={`${textLink} gap-2 font-mono text-sm font-bold text-foreground hover:no-underline`}>
+            <span className="flex size-8 items-center justify-center rounded-lg bg-primary/15">
+              <Terminal className="size-4 text-primary" aria-hidden="true" />
+            </span>
+            Agent Flywheel
+          </Link>
+          <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1 text-sm text-muted-foreground">
+            <a href={GITHUB_URL} target="_blank" rel="noopener noreferrer" className={textLink}>GitHub</a>
+            <a href={README_URL} target="_blank" rel="noopener noreferrer" className={textLink}>README section</a>
+            <Link href="/tldr" className={textLink}>TL;DR</Link>
+            <Link href="/omarchy" className={textLink}>Omarchy</Link>
+            <Link href="/" className={textLink}>Home</Link>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Created by{" "}
+            <a href="https://jeffreyemanuel.com/" target="_blank" rel="noopener noreferrer" className={`${textLink} text-primary`}>
+              Jeffrey Emanuel
+            </a>
+          </p>
+        </div>
+      </footer>
 
       {lightbox && <Lightbox key={lightbox.shot.src} shot={lightbox.shot} opener={lightbox.opener} onClose={() => setLightbox(null)} />}
     </div>

@@ -344,16 +344,14 @@ test.describe
 
       // Reference lessons (#294) behave like the standalone Command Reference and
       // Glossary tiles: always linked, even for a brand-new visitor who has not
-      // completed any earlier lessons. The Quick Reference row plus the lesson
-      // list both render a link, so each href appears twice. Scoped to the page
-      // itself: the site header and footer link to the reference pages too.
-      const main = page.locator("main");
-      await expect(main.locator('a[href="/learn/agent-commands"]')).toHaveCount(2);
-      await expect(main.locator('a[href="/learn/ntm-palette"]')).toHaveCount(2);
-      await expect(main.locator('a[href="/learn/project-bootstrap"]')).toHaveCount(2);
+      // completed any earlier lessons. The Quick Reference card plus the All
+      // Lessons grid card both render a link, so each href appears twice.
+      await expect(page.locator('a[href="/learn/agent-commands"]')).toHaveCount(2);
+      await expect(page.locator('a[href="/learn/ntm-palette"]')).toHaveCount(2);
+      await expect(page.locator('a[href="/learn/project-bootstrap"]')).toHaveCount(2);
       // The next-action fallback and the existing Quick Reference both link here.
-      await expect(main.locator('a[href="/learn/commands"]')).toHaveCount(2);
-      await expect(main.locator('a[href="/glossary"]')).toHaveCount(1);
+      await expect(page.locator('a[href="/learn/commands"]')).toHaveCount(2);
+      await expect(page.locator('a[href="/glossary"]')).toHaveCount(1);
     });
 
     test("a still-locked lesson ignores the complete shortcut", async ({ page }) => {

@@ -1,24 +1,40 @@
 "use client";
 
 import {
+  AlertCircle,
   ArrowRight,
+  Check,
   CheckCircle,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   CircleDot,
+  Clock,
+  Eye,
+  FileCode,
   FileEdit,
   FilePlus,
+  FolderGit2,
+  GitBranch,
   GitMerge,
   GitPullRequest,
+  KeyRound,
   Loader2,
+  MessageSquare,
   Pause,
   Play,
+  Rocket,
+  Shield,
   Tag,
+  Terminal,
+  Users,
   Workflow,
+  XCircle,
+  Zap,
 } from "lucide-react";
-import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
-import { cn } from "@/lib/utils";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { AnimatePresence, motion, useInView } from "@/components/motion";
 import {
   CodeBlock,
   CommandList,
@@ -41,51 +57,62 @@ export function GithubCliLesson() {
       </GoalBanner>
 
       {/* What Is GitHub CLI */}
-      <Section title="What Is GitHub CLI?">
+      <Section title="What Is GitHub CLI?" icon={<Terminal className="h-5 w-5" />} delay={0.1}>
         <Paragraph>
           <Highlight>GitHub CLI (gh)</Highlight> lets you interact with GitHub directly from your
           terminal. No more switching between your editor and browser for common tasks.
         </Paragraph>
 
-        <FeatureGrid>
-          <FeatureCard
-            icon={<CircleDot className="h-5 w-5" />}
-            title="Issues"
-            description="Create, view, and close issues"
-          />
-          <FeatureCard
-            icon={<GitPullRequest className="h-5 w-5" />}
-            title="Pull Requests"
-            description="Create, review, and merge PRs"
-          />
-          <FeatureCard
-            icon={<Tag className="h-5 w-5" />}
-            title="Releases"
-            description="Create tags and releases"
-          />
-          <FeatureCard
-            icon={<Workflow className="h-5 w-5" />}
-            title="Actions"
-            description="View and manage workflows"
-          />
-        </FeatureGrid>
+        <div className="mt-8">
+          <FeatureGrid>
+            <FeatureCard
+              icon={<CircleDot className="h-5 w-5" />}
+              title="Issues"
+              description="Create, view, and close issues"
+              gradient="from-emerald-500/20 to-teal-500/20"
+            />
+            <FeatureCard
+              icon={<GitPullRequest className="h-5 w-5" />}
+              title="Pull Requests"
+              description="Create, review, and merge PRs"
+              gradient="from-primary/20 to-violet-500/20"
+            />
+            <FeatureCard
+              icon={<Tag className="h-5 w-5" />}
+              title="Releases"
+              description="Create tags and releases"
+              gradient="from-amber-500/20 to-orange-500/20"
+            />
+            <FeatureCard
+              icon={<Workflow className="h-5 w-5" />}
+              title="Actions"
+              description="View and manage workflows"
+              gradient="from-blue-500/20 to-indigo-500/20"
+            />
+          </FeatureGrid>
+        </div>
 
-        <InteractiveGitHubWorkflow />
+        <div className="mt-8">
+          <InteractiveGitHubWorkflow />
+        </div>
 
-        <TipBox variant="info">
-          AI agents use <InlineCode>gh</InlineCode> extensively for GitHub operations. Understanding
-          these commands helps you review what agents propose.
-        </TipBox>
+        <div className="mt-6">
+          <TipBox variant="info">
+            AI agents use <InlineCode>gh</InlineCode> extensively for GitHub operations.
+            Understanding these commands helps you review what agents propose.
+          </TipBox>
+        </div>
       </Section>
 
       <Divider />
 
       {/* Authentication */}
-      <Section title="Authentication">
+      <Section title="Authentication" icon={<KeyRound className="h-5 w-5" />} delay={0.15}>
         <Paragraph>First, authenticate with your GitHub account:</Paragraph>
 
-        <CodeBlock
-          code={`# Interactive login (recommended)
+        <div className="mt-6">
+          <CodeBlock
+            code={`# Interactive login (recommended)
 $ gh auth login
 
 # Check your auth status
@@ -93,19 +120,22 @@ $ gh auth status
 
 # View current user
 $ gh api user --jq '.login'`}
-          language="bash"
-        />
+            language="bash"
+          />
+        </div>
 
-        <TipBox variant="tip">
-          The interactive login will guide you through browser-based OAuth. Choose HTTPS for the git
-          protocol unless you have SSH keys set up.
-        </TipBox>
+        <div className="mt-6">
+          <TipBox variant="tip">
+            The interactive login will guide you through browser-based OAuth. Choose HTTPS for the
+            git protocol unless you have SSH keys set up.
+          </TipBox>
+        </div>
       </Section>
 
       <Divider />
 
       {/* Issues */}
-      <Section title="Working with Issues">
+      <Section title="Working with Issues" icon={<CircleDot className="h-5 w-5" />} delay={0.2}>
         <CommandList
           commands={[
             {
@@ -135,8 +165,9 @@ $ gh api user --jq '.login'`}
           ]}
         />
 
-        <CodeBlock
-          code={`# Create an issue interactively
+        <div className="mt-6">
+          <CodeBlock
+            code={`# Create an issue interactively
 $ gh issue create
 
 # Create with labels and assignee
@@ -145,47 +176,51 @@ $ gh issue create \\
   --body "Users can't login with email" \\
   --label bug \\
   --assignee @me`}
-          language="bash"
-        />
+            language="bash"
+          />
+        </div>
       </Section>
 
       <Divider />
 
       {/* Pull Requests */}
-      <Section title="Pull Requests">
+      <Section title="Pull Requests" icon={<GitPullRequest className="h-5 w-5" />} delay={0.25}>
         <Paragraph>Create and manage pull requests without leaving your terminal:</Paragraph>
 
-        <CommandList
-          commands={[
-            {
-              command: "gh pr list",
-              description: "List open pull requests",
-            },
-            {
-              command: "gh pr view 456",
-              description: "View PR #456 details",
-            },
-            {
-              command: "gh pr create",
-              description: "Create a PR (interactive)",
-            },
-            {
-              command: "gh pr checkout 456",
-              description: "Check out PR #456 locally",
-            },
-            {
-              command: "gh pr merge 456",
-              description: "Merge PR #456",
-            },
-            {
-              command: "gh pr diff 456",
-              description: "View PR diff",
-            },
-          ]}
-        />
+        <div className="mt-6">
+          <CommandList
+            commands={[
+              {
+                command: "gh pr list",
+                description: "List open pull requests",
+              },
+              {
+                command: "gh pr view 456",
+                description: "View PR #456 details",
+              },
+              {
+                command: "gh pr create",
+                description: "Create a PR (interactive)",
+              },
+              {
+                command: "gh pr checkout 456",
+                description: "Check out PR #456 locally",
+              },
+              {
+                command: "gh pr merge 456",
+                description: "Merge PR #456",
+              },
+              {
+                command: "gh pr diff 456",
+                description: "View PR diff",
+              },
+            ]}
+          />
+        </div>
 
-        <CodeBlock
-          code={`# Create a PR with title and body
+        <div className="mt-6">
+          <CodeBlock
+            code={`# Create a PR with title and body
 $ gh pr create \\
   --title "Add user authentication" \\
   --body "## Summary
@@ -203,19 +238,22 @@ $ gh pr edit 456 --add-reviewer username
 
 # View PR checks status
 $ gh pr checks 456`}
-          language="bash"
-        />
+            language="bash"
+          />
+        </div>
 
-        <TipBox variant="tip">
-          Agents often create PRs using heredocs for the body. This format is common:{" "}
-          <InlineCode>--body &quot;$(cat &lt;&lt;&apos;EOF&apos; ... EOF)&quot;</InlineCode>
-        </TipBox>
+        <div className="mt-6">
+          <TipBox variant="tip">
+            Agents often create PRs using heredocs for the body. This format is common:{" "}
+            <InlineCode>--body &quot;$(cat &lt;&lt;&apos;EOF&apos; ... EOF)&quot;</InlineCode>
+          </TipBox>
+        </div>
       </Section>
 
       <Divider />
 
       {/* Releases and Tags */}
-      <Section title="Releases & Tags">
+      <Section title="Releases & Tags" icon={<Tag className="h-5 w-5" />} delay={0.3}>
         <CommandList
           commands={[
             {
@@ -241,8 +279,9 @@ $ gh pr checks 456`}
           ]}
         />
 
-        <CodeBlock
-          code={`# Create a release with assets
+        <div className="mt-6">
+          <CodeBlock
+            code={`# Create a release with assets
 $ gh release create v2.0.0 \\
   --title "Version 2.0.0" \\
   --notes "Major update with new features" \\
@@ -253,47 +292,51 @@ $ gh release create v2.1.0-beta --prerelease
 
 # Delete a release (be careful!)
 $ gh release delete v1.0.0-test --yes`}
-          language="bash"
-        />
+            language="bash"
+          />
+        </div>
       </Section>
 
       <Divider />
 
       {/* GitHub Actions */}
-      <Section title="GitHub Actions">
+      <Section title="GitHub Actions" icon={<Workflow className="h-5 w-5" />} delay={0.35}>
         <Paragraph>Monitor and interact with your CI/CD workflows:</Paragraph>
 
-        <CommandList
-          commands={[
-            {
-              command: "gh workflow list",
-              description: "List all workflows",
-            },
-            {
-              command: "gh run list",
-              description: "List recent workflow runs",
-            },
-            {
-              command: "gh run view 123456",
-              description: "View run details",
-            },
-            {
-              command: "gh run view 123456 --log",
-              description: "View run logs",
-            },
-            {
-              command: "gh run watch 123456",
-              description: "Watch a run in real-time",
-            },
-            {
-              command: "gh run rerun 123456",
-              description: "Re-run a failed workflow",
-            },
-          ]}
-        />
+        <div className="mt-6">
+          <CommandList
+            commands={[
+              {
+                command: "gh workflow list",
+                description: "List all workflows",
+              },
+              {
+                command: "gh run list",
+                description: "List recent workflow runs",
+              },
+              {
+                command: "gh run view 123456",
+                description: "View run details",
+              },
+              {
+                command: "gh run view 123456 --log",
+                description: "View run logs",
+              },
+              {
+                command: "gh run watch 123456",
+                description: "Watch a run in real-time",
+              },
+              {
+                command: "gh run rerun 123456",
+                description: "Re-run a failed workflow",
+              },
+            ]}
+          />
+        </div>
 
-        <CodeBlock
-          code={`# View failed runs
+        <div className="mt-6">
+          <CodeBlock
+            code={`# View failed runs
 $ gh run list --status failure
 
 # Trigger a workflow manually
@@ -304,14 +347,15 @@ $ gh workflow run deploy.yml -f environment=staging
 
 # View job logs for a specific job
 $ gh run view 123456 --job 789 --log`}
-          language="bash"
-        />
+            language="bash"
+          />
+        </div>
       </Section>
 
       <Divider />
 
       {/* Repository Info */}
-      <Section title="Repository Operations">
+      <Section title="Repository Operations" icon={<FolderGit2 className="h-5 w-5" />} delay={0.4}>
         <CommandList
           commands={[
             {
@@ -345,11 +389,12 @@ $ gh run view 123456 --job 789 --log`}
       <Divider />
 
       {/* API Access */}
-      <Section title="Direct API Access">
+      <Section title="Direct API Access" icon={<Zap className="h-5 w-5" />} delay={0.45}>
         <Paragraph>For advanced use cases, access the GitHub API directly:</Paragraph>
 
-        <CodeBlock
-          code={`# Get repo info as JSON
+        <div className="mt-6">
+          <CodeBlock
+            code={`# Get repo info as JSON
 $ gh api repos/owner/repo
 
 # List PR comments
@@ -362,20 +407,23 @@ $ gh api user --jq '.login, .email'
 $ gh api repos/owner/repo/issues \\
   -f title="API created issue" \\
   -f body="Created via gh api"`}
-          language="bash"
-        />
+            language="bash"
+          />
+        </div>
 
-        <TipBox variant="info">
-          Agents use <InlineCode>gh api</InlineCode> for operations not covered by the standard
-          commands. Review these carefully as they have full API access.
-        </TipBox>
+        <div className="mt-6">
+          <TipBox variant="info">
+            Agents use <InlineCode>gh api</InlineCode> for operations not covered by the standard
+            commands. Review these carefully as they have full API access.
+          </TipBox>
+        </div>
       </Section>
 
       <Divider />
 
       {/* Best Practices */}
-      <Section title="Best Practices">
-        <dl className="divide-y divide-border border-y border-border">
+      <Section title="Best Practices" icon={<CheckCircle className="h-5 w-5" />} delay={0.5}>
+        <div className="space-y-4">
           <BestPractice
             title="Always review PR details before merging"
             description="Use gh pr view and gh pr diff to understand changes."
@@ -396,13 +444,13 @@ $ gh api repos/owner/repo/issues \\
             title="Review agent-created PRs carefully"
             description="Agents may create PRs automatically. Always review before merging."
           />
-        </dl>
+        </div>
       </Section>
 
       <Divider />
 
       {/* Try It Now */}
-      <Section title="Try It Now">
+      <Section title="Try It Now" icon={<Eye className="h-5 w-5" />} delay={0.55}>
         <CodeBlock
           code={`# Check if gh is installed and authenticated
 $ gh auth status
@@ -425,12 +473,27 @@ $ gh run list --limit 5`}
   );
 }
 
+// =============================================================================
+// BEST PRACTICE
+// =============================================================================
 function BestPractice({ title, description }: { title: string; description: string }) {
   return (
-    <div className="grid gap-x-6 gap-y-1 py-3.5 sm:grid-cols-2">
-      <dt className="font-semibold leading-snug text-foreground">{title}</dt>
-      <dd className="text-[0.9375rem] leading-relaxed text-muted-foreground">{description}</dd>
-    </div>
+    <motion.div
+      initial={{ opacity: 0, x: -10 }}
+      animate={{ opacity: 1, x: 0 }}
+      whileHover={{ x: 4, scale: 1.01 }}
+      className="group flex items-start gap-4 p-5 rounded-2xl border border-emerald-500/20 bg-emerald-500/5 backdrop-blur-xl transition duration-300 hover:border-emerald-500/40 hover:bg-emerald-500/10"
+    >
+      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500/20 text-emerald-400 shadow-lg shadow-emerald-500/10 group-hover:shadow-emerald-500/20 transition-shadow">
+        <CheckCircle className="h-5 w-5" />
+      </div>
+      <div>
+        <p className="font-semibold text-white group-hover:text-emerald-300 transition-colors">
+          {title}
+        </p>
+        <p className="text-sm text-muted-foreground mt-1">{description}</p>
+      </div>
+    </motion.div>
   );
 }
 
@@ -442,6 +505,9 @@ interface WorkflowStage {
   id: string;
   label: string;
   command: string;
+  color: string;
+  iconType: string;
+  description: string;
   detail: string;
 }
 
@@ -450,46 +516,57 @@ const WORKFLOW_STAGES: WorkflowStage[] = [
     id: "branch",
     label: "Create Branch",
     command: "git checkout -b feat/add-auth",
+    color: "blue",
+    iconType: "branch",
+    description: "Create a feature branch from main",
     detail: "Isolate your work on a dedicated branch so main stays stable.",
   },
   {
     id: "changes",
     label: "Make Changes",
     command: "claude --task 'Implement auth module'",
+    color: "violet",
+    iconType: "code",
+    description: "Agent implements the feature",
     detail: "AI agent writes code, tests, and documentation for the auth feature.",
   },
   {
     id: "create-pr",
     label: "Create PR",
     command: 'gh pr create --title "Add auth" --body "Closes #42"',
+    color: "purple",
+    iconType: "pr",
+    description: "Open a pull request for review",
     detail: "Push changes and create a PR linking to the original issue.",
   },
   {
     id: "review",
     label: "Code Review",
     command: "gh pr review 43 --approve",
+    color: "amber",
+    iconType: "review",
+    description: "Team reviews the code changes",
     detail: "Reviewers leave comments, request changes, or approve the PR.",
   },
   {
     id: "ci",
     label: "CI Checks",
     command: "gh pr checks 43 --watch",
+    color: "cyan",
+    iconType: "ci",
+    description: "Automated tests and checks run",
     detail: "Lint, type-check, unit tests, and build all run in parallel.",
   },
   {
     id: "merge",
     label: "Merge & Deploy",
     command: "gh pr merge 43 --squash --delete-branch",
+    color: "emerald",
+    iconType: "merge",
+    description: "Merge to main and deploy",
     detail: "Squash-merge into main, delete the feature branch, and trigger deployment.",
   },
 ];
-
-type JobState = "pending" | "running" | "passed";
-
-const CONTROL_BUTTON =
-  "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md border border-border px-3 text-sm font-medium text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring sm:px-4";
-
-const PANEL_TITLE = "font-mono text-sm font-bold text-foreground";
 
 // =============================================================================
 // INTERACTIVE GITHUB WORKFLOW - MAIN COMPONENT
@@ -499,9 +576,11 @@ function InteractiveGitHubWorkflow() {
   const [isPlaying, setIsPlaying] = useState(false);
   const [expandedPanel, setExpandedPanel] = useState<string | null>("timeline");
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const ref = useRef<HTMLDivElement>(null);
+  const inView = useInView(ref, { amount: 0.15 });
 
   // CI sub-animation states
-  const [ciJobStates, setCiJobStates] = useState<Record<string, JobState>>({
+  const [ciJobStates, setCiJobStates] = useState<Record<string, "pending" | "running" | "passed">>({
     lint: "pending",
     typecheck: "pending",
     tests: "pending",
@@ -639,181 +718,442 @@ function InteractiveGitHubWorkflow() {
     setExpandedPanel((prev) => (prev === panel ? null : panel));
   }, []);
 
-  const stage = WORKFLOW_STAGES[activeStage];
-
   return (
-    <div className="overflow-hidden rounded-lg border border-border bg-card">
-      {/* Header */}
-      <div className="flex items-baseline justify-between gap-4 border-b border-border px-4 py-3 sm:px-5">
-        <div>
-          <h3 className={PANEL_TITLE}>PR Lifecycle Automation</h3>
-          <p className="mt-0.5 text-sm text-muted-foreground">Full workflow with gh CLI</p>
-        </div>
-        <span className="font-mono text-sm text-muted-foreground">
-          {activeStage + 1}/{totalStages}
-        </span>
-      </div>
+    <div
+      ref={ref}
+      className="relative rounded-3xl border border-white/[0.08] bg-gradient-to-br from-white/[0.03] to-transparent backdrop-blur-xl overflow-hidden"
+    >
+      {/* Background decorative elements */}
+      <div className="absolute top-0 left-1/4 w-80 h-80 bg-violet-500/[0.06] rounded-full blur-3xl pointer-events-none" />
+      <div className="absolute bottom-0 right-1/4 w-60 h-60 bg-emerald-500/[0.06] rounded-full blur-3xl pointer-events-none" />
+      <div className="absolute top-1/2 left-1/2 w-40 h-40 bg-blue-500/[0.04] rounded-full blur-3xl pointer-events-none" />
 
-      {/* Stages: numbers on a phone, names where there is room */}
-      <div className="grid grid-cols-6 border-b border-border px-2 sm:grid-cols-3 sm:px-3">
-        {WORKFLOW_STAGES.map((s, i) => (
-          <button
-            type="button"
-            key={s.id}
-            aria-label={`Go to stage ${i + 1}: ${s.label}`}
-            aria-current={i === activeStage ? "step" : undefined}
-            onClick={() => {
-              resetCiJobs();
-              setActiveStage(i);
-              setIsPlaying(false);
-            }}
-            className={cn(
-              "min-h-11 rounded-sm px-2 text-center text-sm transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:text-left",
-              i === activeStage
-                ? "font-semibold text-primary hover:text-primary"
-                : i < activeStage
-                  ? "text-foreground"
-                  : "text-muted-foreground",
-            )}
-          >
-            <span className="font-mono sm:mr-2">{i + 1}</span>
-            <span className="max-sm:hidden">{s.label}</span>
-          </button>
-        ))}
-      </div>
-
-      {/* Current stage + playback controls */}
-      <div className="flex flex-col gap-4 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-        <div className="min-w-0 max-sm:min-h-[4.5rem]">
-          <p className="font-semibold leading-snug text-foreground">{stage.label}</p>
-          <p className="mt-0.5 text-[0.9375rem] leading-relaxed text-muted-foreground">
-            {stage.detail}
-          </p>
+      <div className="relative p-6 sm:p-8 space-y-6">
+        {/* Header */}
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-violet-500/20 to-purple-500/20 border border-violet-500/20">
+              <Workflow className="h-5 w-5 text-violet-400" />
+            </div>
+            <div>
+              <h3 className="text-sm font-semibold text-white">PR Lifecycle Automation</h3>
+              <p className="text-xs text-muted-foreground">Full workflow with gh CLI</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-mono text-muted-foreground px-2 py-1 rounded-lg bg-white/[0.04] border border-white/[0.06]">
+              {activeStage + 1}/{totalStages}
+            </span>
+          </div>
         </div>
 
-        <div className="grid shrink-0 grid-cols-3 gap-2">
+        {/* Mini terminal showing command history */}
+        <MiniTerminal
+          lines={terminalLines}
+          currentCommand={WORKFLOW_STAGES[activeStage].command}
+          stage={activeStage}
+          active={inView}
+        />
+
+        {/* GitHub-style PR timeline */}
+        <PRTimeline
+          stages={WORKFLOW_STAGES}
+          activeStage={activeStage}
+          onStageClick={(i) => {
+            resetCiJobs();
+            setActiveStage(i);
+            setIsPlaying(false);
+          }}
+        />
+
+        {/* Main visual area */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          {/* Left: Stage visualization */}
+          <div className="min-h-[280px] rounded-2xl border border-white/[0.08] bg-white/[0.02] backdrop-blur-xl p-5 flex flex-col">
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={activeStage}
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -12 }}
+                transition={{ type: "spring", stiffness: 200, damping: 25 }}
+                className="flex-1 flex flex-col"
+              >
+                <StageVisual
+                  stage={WORKFLOW_STAGES[activeStage]}
+                  stageIndex={activeStage}
+                  ciJobStates={ciJobStates}
+                  reviewCommentIndex={reviewCommentIndex}
+                  active={inView}
+                />
+              </motion.div>
+            </AnimatePresence>
+          </div>
+
+          {/* Right: Collapsible detail panels */}
+          <div className="space-y-3">
+            {/* Branch visualization panel */}
+            <CollapsiblePanel
+              id="branch"
+              title="Branch Flow"
+              icon={<GitBranch className="h-3.5 w-3.5" />}
+              expanded={expandedPanel === "branch"}
+              onToggle={() => togglePanel("branch")}
+              color="blue"
+            >
+              <BranchFlowVisualization activeStage={activeStage} />
+            </CollapsiblePanel>
+
+            {/* PR detail panel */}
+            <CollapsiblePanel
+              id="pr-detail"
+              title="PR Details"
+              icon={<GitPullRequest className="h-3.5 w-3.5" />}
+              expanded={expandedPanel === "pr-detail"}
+              onToggle={() => togglePanel("pr-detail")}
+              color="violet"
+            >
+              <PRDetailPanel activeStage={activeStage} ciJobStates={ciJobStates} active={inView} />
+            </CollapsiblePanel>
+
+            {/* Timeline panel */}
+            <CollapsiblePanel
+              id="timeline"
+              title="Activity Feed"
+              icon={<Clock className="h-3.5 w-3.5" />}
+              expanded={expandedPanel === "timeline"}
+              onToggle={() => togglePanel("timeline")}
+              color="emerald"
+            >
+              <ActivityFeed activeStage={activeStage} />
+            </CollapsiblePanel>
+          </div>
+        </div>
+
+        {/* Stage description bar */}
+        <div className="text-center">
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={activeStage}
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ type: "spring", stiffness: 300, damping: 30 }}
+            >
+              <p className="text-sm font-semibold text-white/80">
+                {WORKFLOW_STAGES[activeStage].label}
+              </p>
+              <p className="text-xs text-muted-foreground mt-1 max-w-md mx-auto">
+                {WORKFLOW_STAGES[activeStage].detail}
+              </p>
+            </motion.div>
+          </AnimatePresence>
+        </div>
+
+        {/* Playback controls */}
+        <div className="flex items-center justify-center gap-4 pt-1">
           <button
             type="button"
             onClick={goPrev}
             aria-label="Previous stage"
             disabled={activeStage <= 0}
-            className={CONTROL_BUTTON}
+            className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.02] backdrop-blur-xl text-white/60 transition hover:border-white/20 hover:text-white disabled:opacity-30 disabled:cursor-not-allowed"
           >
-            <ChevronLeft className="size-4" aria-hidden="true" />
+            <ChevronLeft className="h-4 w-4" />
           </button>
+
           <button
             type="button"
             onClick={togglePlay}
-            className={cn(
-              CONTROL_BUTTON,
-              "border-primary bg-primary text-primary-foreground hover:bg-primary/90",
-            )}
+            aria-label={isPlaying ? "Pause" : "Play"}
+            className="flex h-9 w-9 items-center justify-center rounded-xl border border-primary/30 bg-primary/10 text-primary transition hover:bg-primary/20"
           >
-            {isPlaying ? (
-              <Pause className="size-4" aria-hidden="true" />
-            ) : (
-              <Play className="size-4" aria-hidden="true" />
-            )}
-            {isPlaying ? "Pause" : "Play"}
+            {isPlaying ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4 ml-0.5" />}
           </button>
+
           <button
             type="button"
             onClick={goNext}
             aria-label="Next stage"
             disabled={activeStage >= totalStages - 1}
-            className={CONTROL_BUTTON}
+            className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.02] backdrop-blur-xl text-white/60 transition hover:border-white/20 hover:text-white disabled:opacity-30 disabled:cursor-not-allowed"
           >
-            <ChevronRight className="size-4" aria-hidden="true" />
+            <ChevronRight className="h-4 w-4" />
           </button>
         </div>
-      </div>
 
-      {/* Command history + current command */}
-      <div className="min-h-[7.5rem] border-t border-border bg-background px-4 py-3 font-mono text-xs leading-5 text-muted-foreground sm:px-5">
-        <p className="mb-1">gh-workflow ~/my-project</p>
-        {terminalLines.slice(0, -1).map((line, i) => (
-          <p key={i} className="truncate">
-            {line}
-          </p>
-        ))}
-        <p className="text-foreground [overflow-wrap:anywhere]">
-          <span className="text-green">$ </span>
-          {stage.command}
-        </p>
-      </div>
-
-      {/* What the stage looks like */}
-      <div className="min-h-64 border-t border-border px-4 py-4 sm:min-h-60 sm:px-5">
-        <StageVisual
-          stageIndex={activeStage}
-          ciJobStates={ciJobStates}
-          reviewCommentIndex={reviewCommentIndex}
-        />
-      </div>
-
-      {/* Collapsible detail panels */}
-      <div className="divide-y divide-border border-t border-border">
-        <CollapsiblePanel
-          title="Branch Flow"
-          expanded={expandedPanel === "branch"}
-          onToggle={() => togglePanel("branch")}
-        >
-          <BranchFlow activeStage={activeStage} />
-        </CollapsiblePanel>
-
-        <CollapsiblePanel
-          title="PR Details"
-          expanded={expandedPanel === "pr-detail"}
-          onToggle={() => togglePanel("pr-detail")}
-        >
-          <PRDetailPanel activeStage={activeStage} ciJobStates={ciJobStates} />
-        </CollapsiblePanel>
-
-        <CollapsiblePanel
-          title="Activity Feed"
-          expanded={expandedPanel === "timeline"}
-          onToggle={() => togglePanel("timeline")}
-        >
-          <ActivityFeed activeStage={activeStage} />
-        </CollapsiblePanel>
+        {/* Stage indicator dots */}
+        <div className="flex items-center justify-center gap-2">
+          {WORKFLOW_STAGES.map((s, i) => (
+            <button
+              type="button"
+              key={s.id}
+              aria-label={`Go to stage ${i + 1}: ${s.label}`}
+              aria-current={i === activeStage ? "step" : undefined}
+              onClick={() => {
+                resetCiJobs();
+                setActiveStage(i);
+                setIsPlaying(false);
+              }}
+              className={`h-2 rounded-full transition-[width,background-color] duration-300 ${
+                i === activeStage
+                  ? "w-6 bg-primary"
+                  : i < activeStage
+                    ? "w-2 bg-primary/40"
+                    : "w-2 bg-white/20"
+              }`}
+            />
+          ))}
+        </div>
       </div>
     </div>
   );
 }
 
+// =============================================================================
+// MINI TERMINAL
+// =============================================================================
+function MiniTerminal({
+  lines,
+  currentCommand,
+  stage,
+  active,
+}: {
+  lines: string[];
+  currentCommand: string;
+  stage: number;
+  active: boolean;
+}) {
+  return (
+    <div className="rounded-xl border border-white/[0.08] bg-black/50 backdrop-blur-xl overflow-hidden">
+      {/* Title bar */}
+      <div className="flex items-center gap-2 px-4 py-2 border-b border-white/[0.06] bg-white/[0.02]">
+        <div className="flex gap-1.5">
+          <div className="h-2.5 w-2.5 rounded-full bg-red-500/60" />
+          <div className="h-2.5 w-2.5 rounded-full bg-amber-500/60" />
+          <div className="h-2.5 w-2.5 rounded-full bg-emerald-500/60" />
+        </div>
+        <div className="flex items-center gap-2 ml-2">
+          <Terminal className="h-3 w-3 text-muted-foreground" />
+          <span className="text-xs font-mono text-muted-foreground">gh-workflow ~/my-project</span>
+        </div>
+      </div>
+      {/* Command history + current */}
+      <div className="px-4 py-3 space-y-1 min-h-[72px]">
+        {/* Previous lines (faded) */}
+        {lines.slice(0, -1).map((line, i) => (
+          <div key={`${stage}-prev-${i}`} className="font-mono text-xs text-muted-foreground truncate">
+            {line}
+          </div>
+        ))}
+        {/* Current command with animation */}
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={stage}
+            initial={{ opacity: 0, x: 8 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: -8 }}
+            transition={{ type: "spring", stiffness: 300, damping: 30 }}
+            className="flex items-center gap-2"
+          >
+            <span className="text-emerald-400 font-mono text-xs shrink-0">$</span>
+            <span className="font-mono text-xs text-white/80 truncate">{currentCommand}</span>
+            <motion.span
+              animate={active ? { opacity: [1, 0] } : { opacity: 1 }}
+              transition={
+                active
+                  ? { duration: 0.8, repeat: Infinity, repeatType: "reverse" }
+                  : { duration: 0.2 }
+              }
+              className="inline-block w-1.5 h-4 bg-white/60 shrink-0"
+            />
+          </motion.div>
+        </AnimatePresence>
+      </div>
+    </div>
+  );
+}
+
+// =============================================================================
+// PR TIMELINE (GitHub-style horizontal timeline)
+// =============================================================================
+function PRTimeline({
+  stages,
+  activeStage,
+  onStageClick,
+}: {
+  stages: WorkflowStage[];
+  activeStage: number;
+  onStageClick: (i: number) => void;
+}) {
+  const colorMap: Record<string, string> = {
+    blue: "bg-blue-500 border-blue-400 shadow-blue-500/30",
+    violet: "bg-violet-500 border-violet-400 shadow-violet-500/30",
+    purple: "bg-purple-500 border-purple-400 shadow-purple-500/30",
+    amber: "bg-amber-500 border-amber-400 shadow-amber-500/30",
+    cyan: "bg-cyan-500 border-cyan-400 shadow-cyan-500/30",
+    emerald: "bg-emerald-500 border-emerald-400 shadow-emerald-500/30",
+  };
+
+  const inactiveColor = "bg-white/10 border-white/20";
+  const completedColor = "bg-emerald-500/60 border-emerald-400/60";
+
+  const getIcon = (iconType: string, isActive: boolean, isCompleted: boolean) => {
+    const className = `h-3 w-3 ${isActive ? "text-white" : isCompleted ? "text-white/90" : "text-muted-foreground"}`;
+    switch (iconType) {
+      case "branch":
+        return <GitBranch className={className} />;
+      case "code":
+        return <FileCode className={className} />;
+      case "pr":
+        return <GitPullRequest className={className} />;
+      case "review":
+        return <MessageSquare className={className} />;
+      case "ci":
+        return <Shield className={className} />;
+      case "merge":
+        return <GitMerge className={className} />;
+      default:
+        return <CircleDot className={className} />;
+    }
+  };
+
+  return (
+    <div className="relative overflow-x-auto py-2 scrollbar-none">
+      <div className="flex items-center gap-0 min-w-fit mx-auto justify-center">
+        {stages.map((stage, i) => {
+          const isActive = i === activeStage;
+          const isCompleted = i < activeStage;
+
+          return (
+            <div key={stage.id} className="flex items-center">
+              {/* Node */}
+              <button
+                type="button"
+                onClick={() => onStageClick(i)}
+                className="relative group flex flex-col items-center gap-1.5"
+              >
+                <motion.div
+                  animate={{
+                    scale: isActive ? 1.15 : 1,
+                  }}
+                  transition={{ type: "spring", stiffness: 200, damping: 25 }}
+                  className={`relative flex h-8 w-8 items-center justify-center rounded-full border-2 transition duration-300 cursor-pointer ${
+                    isActive
+                      ? `${colorMap[stage.color]} shadow-lg`
+                      : isCompleted
+                        ? completedColor
+                        : inactiveColor
+                  }`}
+                >
+                  {isCompleted && !isActive ? (
+                    <Check className="h-3 w-3 text-white/90" />
+                  ) : (
+                    getIcon(stage.iconType, isActive, isCompleted)
+                  )}
+                  {isActive && (
+                    <motion.div
+                      layoutId="timeline-ring"
+                      className="absolute inset-[-4px] rounded-full border-2 border-white/20"
+                      transition={{ type: "spring", stiffness: 200, damping: 25 }}
+                    />
+                  )}
+                </motion.div>
+                <span
+                  className={`text-xs font-medium transition-colors whitespace-nowrap max-w-[60px] truncate ${
+                    isActive ? "text-white/90" : "text-muted-foreground"
+                  }`}
+                >
+                  {stage.label}
+                </span>
+              </button>
+
+              {/* Connector line */}
+              {i < stages.length - 1 && (
+                <div className="relative w-8 sm:w-12 h-0.5 mx-1 mb-5">
+                  <div className="absolute inset-0 bg-white/10 rounded-full" />
+                  <motion.div
+                    initial={false}
+                    animate={{
+                      scaleX: isCompleted ? 1 : 0,
+                    }}
+                    transition={{ type: "spring", stiffness: 200, damping: 25 }}
+                    className="absolute inset-0 bg-emerald-500/50 rounded-full origin-left"
+                  />
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+// =============================================================================
+// COLLAPSIBLE PANEL
+// =============================================================================
 function CollapsiblePanel({
+  id,
   title,
+  icon,
   expanded,
   onToggle,
+  color,
   children,
 }: {
+  id: string;
   title: string;
+  icon: React.ReactNode;
   expanded: boolean;
   onToggle: () => void;
-  children: ReactNode;
+  color: string;
+  children: React.ReactNode;
 }) {
-  const panelId = useId();
+  const borderColors: Record<string, string> = {
+    blue: "border-blue-500/20 hover:border-blue-500/30",
+    violet: "border-violet-500/20 hover:border-violet-500/30",
+    emerald: "border-emerald-500/20 hover:border-emerald-500/30",
+  };
+  const textColors: Record<string, string> = {
+    blue: "text-blue-400",
+    violet: "text-violet-400",
+    emerald: "text-emerald-400",
+  };
+
   return (
-    <div>
+    <div
+      className={`rounded-xl border ${borderColors[color] ?? "border-white/[0.08]"} bg-white/[0.02] backdrop-blur-xl overflow-hidden transition-colors`}
+    >
       <button
         type="button"
         onClick={onToggle}
-        aria-expanded={expanded}
-        aria-controls={panelId}
-        className="flex min-h-11 w-full items-center justify-between px-4 py-2.5 text-left text-sm font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:px-5"
+        className="w-full flex items-center justify-between px-4 py-3 text-left"
       >
-        {title}
-        <ChevronDown
-          className={cn(
-            "size-4 text-muted-foreground transition-transform",
-            expanded && "rotate-180",
-          )}
-          aria-hidden="true"
-        />
+        <div className="flex items-center gap-2">
+          <span className={textColors[color] ?? "text-white/60"}>{icon}</span>
+          <span className="text-xs font-medium text-white/70">{title}</span>
+        </div>
+        {expanded ? (
+          <ChevronUp className="h-3.5 w-3.5 text-muted-foreground" />
+        ) : (
+          <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
+        )}
       </button>
-      <div id={panelId} hidden={!expanded} className="px-4 pb-4 pt-1 sm:px-5">
-        {children}
-      </div>
+      <AnimatePresence initial={false}>
+        {expanded && (
+          <motion.div
+            key={`panel-${id}`}
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ type: "spring", stiffness: 200, damping: 25 }}
+            className="overflow-hidden"
+          >
+            <div className="px-4 pb-4">{children}</div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
@@ -825,78 +1165,122 @@ function StageVisual({
   stageIndex,
   ciJobStates,
   reviewCommentIndex,
+  active,
 }: {
+  stage: WorkflowStage;
   stageIndex: number;
-  ciJobStates: Record<string, JobState>;
+  ciJobStates: Record<string, "pending" | "running" | "passed">;
   reviewCommentIndex: number;
+  active: boolean;
 }) {
   switch (stageIndex) {
     case 0:
       return <CreateBranchVisual />;
     case 1:
-      return <MakeChangesVisual />;
+      return <MakeChangesVisual active={active} />;
     case 2:
       return <CreatePRVisual />;
     case 3:
       return <CodeReviewVisual commentIndex={reviewCommentIndex} />;
     case 4:
-      return <CIPipelineVisual jobStates={ciJobStates} />;
+      return <CIPipelineVisual jobStates={ciJobStates} active={active} />;
     case 5:
-      return <MergeDeployVisual />;
+      return <MergeDeployVisual active={active} />;
     default:
       return null;
   }
 }
 
-/** Main along the top, the feature branch below it, and the merge back. */
-function BranchGraph({ state }: { state: "creating" | "active" | "merged" }) {
-  return (
-    <svg viewBox="0 0 320 64" className="h-auto w-full max-w-md" aria-hidden="true">
-      <path
-        d={state === "merged" ? "M8 14 H312" : "M8 14 H190"}
-        className="fill-none stroke-muted-foreground"
-        strokeWidth="2"
-      />
-      <path
-        d={
-          state === "creating"
-            ? "M136 14 C160 14 156 50 180 50"
-            : state === "active"
-              ? "M136 14 C160 14 156 50 180 50 H236"
-              : "M136 14 C160 14 156 50 180 50 H236 C264 50 260 14 284 14"
-        }
-        className="fill-none stroke-primary"
-        strokeWidth="2"
-      />
-      {[40, 88, 136].map((x) => (
-        <circle key={x} cx={x} cy="14" r="5" className="fill-muted-foreground" />
-      ))}
-      <circle cx="180" cy="50" r="5" className="fill-primary" />
-      {state !== "creating" && <circle cx="236" cy="50" r="5" className="fill-primary" />}
-      {state === "merged" && <circle cx="284" cy="14" r="6" className="fill-green" />}
-    </svg>
-  );
-}
-
 // Stage 0: Create Branch
 function CreateBranchVisual() {
   return (
-    <div>
-      <p className="flex flex-wrap items-center gap-2 font-mono text-sm">
-        <span className="text-foreground">main</span>
-        <ArrowRight className="size-4 text-muted-foreground" aria-hidden="true" />
-        <span className="font-bold text-primary">feat/add-auth</span>
-      </p>
-      <div className="my-5">
-        <BranchGraph state="creating" />
+    <div className="flex-1 flex flex-col items-center justify-center gap-5">
+      <div className="flex items-center gap-4">
+        {/* Main branch */}
+        <motion.div
+          initial={{ opacity: 0, x: -20 }}
+          animate={{ opacity: 1, x: 0 }}
+          transition={{ type: "spring", stiffness: 200, damping: 25 }}
+          className="flex items-center gap-2 rounded-full border border-blue-500/30 bg-blue-500/10 px-4 py-2"
+        >
+          <div className="h-3 w-3 rounded-full bg-blue-400" />
+          <span className="text-xs font-mono text-blue-400 font-semibold">main</span>
+        </motion.div>
+
+        {/* Animated connector */}
+        <motion.div
+          initial={{ scaleX: 0 }}
+          animate={{ scaleX: 1 }}
+          transition={{ type: "spring", stiffness: 200, damping: 25, delay: 0.2 }}
+          className="w-16 h-0.5 origin-left"
+        >
+          <div className="h-full bg-gradient-to-r from-blue-500/60 to-violet-500/60 rounded-full" />
+        </motion.div>
+
+        {/* Feature branch */}
+        <motion.div
+          initial={{ opacity: 0, scale: 0.8 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ type: "spring", stiffness: 200, damping: 25, delay: 0.4 }}
+          className="flex items-center gap-2 rounded-full border border-violet-500/30 bg-violet-500/10 px-4 py-2"
+        >
+          <GitBranch className="h-3.5 w-3.5 text-violet-400" />
+          <span className="text-xs font-mono text-violet-400 font-semibold">feat/add-auth</span>
+        </motion.div>
       </div>
-      <p className="font-mono text-xs text-muted-foreground">HEAD now at feat/add-auth</p>
+
+      {/* Git log visualization */}
+      <motion.div
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ type: "spring", stiffness: 200, damping: 25, delay: 0.6 }}
+        className="flex items-center gap-2"
+      >
+        {/* Main commits */}
+        {[0, 1, 2].map((i) => (
+          <div key={`main-${i}`} className="flex items-center gap-2">
+            <div className="h-4 w-4 rounded-full bg-blue-500/30 border border-blue-500/40 flex items-center justify-center">
+              <div className="h-1.5 w-1.5 rounded-full bg-blue-400" />
+            </div>
+            {i < 2 && <div className="w-4 h-0.5 bg-blue-500/20 rounded-full" />}
+          </div>
+        ))}
+        {/* Branch point */}
+        <div className="relative">
+          <div className="w-4 h-0.5 bg-blue-500/20 rounded-full" />
+          <motion.div
+            initial={{ scaleY: 0 }}
+            animate={{ scaleY: 1 }}
+            transition={{ type: "spring", stiffness: 200, damping: 25, delay: 0.7 }}
+            className="absolute left-1/2 top-0 w-0.5 h-6 bg-gradient-to-b from-blue-500/40 to-violet-500/40 origin-top"
+          />
+          <motion.div
+            initial={{ opacity: 0, scale: 0 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ type: "spring", stiffness: 200, damping: 25, delay: 0.9 }}
+            className="absolute left-1/2 top-6 -translate-x-1/2"
+          >
+            <div className="h-4 w-4 rounded-full bg-violet-500/30 border border-violet-500/40 flex items-center justify-center">
+              <div className="h-1.5 w-1.5 rounded-full bg-violet-400" />
+            </div>
+          </motion.div>
+        </div>
+      </motion.div>
+
+      <motion.p
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ delay: 1 }}
+        className="text-xs text-muted-foreground font-mono"
+      >
+        HEAD now at feat/add-auth
+      </motion.p>
     </div>
   );
 }
 
 // Stage 1: Make Changes
-function MakeChangesVisual() {
+function MakeChangesVisual({ active }: { active: boolean }) {
   const files = [
     { name: "src/auth/login.ts", type: "added" as const, lines: "+84" },
     { name: "src/auth/session.ts", type: "added" as const, lines: "+127" },
@@ -906,31 +1290,69 @@ function MakeChangesVisual() {
   ];
 
   return (
-    <div>
-      <p className="text-sm">
-        <span className="font-semibold text-foreground">Agent Working</span>{" "}
-        <span className="text-muted-foreground">writing code...</span>
-      </p>
+    <div className="flex-1 flex flex-col gap-3">
+      <div className="flex items-center gap-2 mb-1">
+        <Zap className="h-4 w-4 text-violet-400" />
+        <span className="text-xs font-semibold text-violet-400">Agent Working</span>
+        <motion.span
+          animate={active ? { opacity: [0.3, 1, 0.3] } : { opacity: 1 }}
+          transition={active ? { duration: 1.5, repeat: Infinity } : { duration: 0.2 }}
+          className="text-xs text-muted-foreground"
+        >
+          writing code...
+        </motion.span>
+      </div>
 
-      <ul className="mt-2 divide-y divide-border/50 font-mono text-xs">
-        {files.map((file) => (
-          <li key={file.name} className="flex items-center gap-2.5 py-1.5">
+      <div className="space-y-1.5">
+        {files.map((file, i) => (
+          <motion.div
+            key={file.name}
+            initial={{ opacity: 0, x: -12 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ type: "spring", stiffness: 200, damping: 25, delay: i * 0.15 }}
+            className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white/[0.03] border border-white/[0.05]"
+          >
             {file.type === "added" ? (
-              <FilePlus className="size-3.5 shrink-0 text-green" aria-label="Added" />
+              <FilePlus className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
             ) : (
-              <FileEdit className="size-3.5 shrink-0 text-amber" aria-label="Modified" />
+              <FileEdit className="h-3.5 w-3.5 text-amber-400 shrink-0" />
             )}
-            <span className="min-w-0 flex-1 truncate text-foreground">{file.name}</span>
-            <span className={file.type === "added" ? "text-green" : "text-amber"}>
+            <span className="text-xs font-mono text-white/60 truncate">{file.name}</span>
+            <span
+              className={`text-xs font-mono ml-auto shrink-0 ${
+                file.type === "added" ? "text-emerald-400/70" : "text-amber-400/70"
+              }`}
+            >
               {file.lines}
             </span>
-          </li>
+          </motion.div>
         ))}
-      </ul>
+      </div>
 
-      <p className="mt-3 font-mono text-xs text-muted-foreground">
-        export async function <span className="text-foreground">authenticate</span>()
-      </p>
+      {/* Typing animation */}
+      <motion.div
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ delay: 0.8 }}
+        className="mt-1 rounded-lg bg-black/30 border border-white/[0.06] px-3 py-2"
+      >
+        <div className="flex items-center gap-1 font-mono text-xs">
+          <span className="text-violet-400/60">export</span>
+          <span className="text-blue-400/60">async function</span>
+          <span className="text-amber-400/60">authenticate</span>
+          <span className="text-muted-foreground">(</span>
+          <span className="text-muted-foreground">)</span>
+          <motion.span
+            animate={active ? { opacity: [1, 0] } : { opacity: 1 }}
+            transition={
+              active
+                ? { duration: 0.6, repeat: Infinity, repeatType: "reverse" }
+                : { duration: 0.2 }
+            }
+            className="inline-block w-1 h-3 bg-violet-400/80"
+          />
+        </div>
+      </motion.div>
     </div>
   );
 }
@@ -938,28 +1360,90 @@ function MakeChangesVisual() {
 // Stage 2: Create PR
 function CreatePRVisual() {
   return (
-    <div>
-      <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1 font-mono text-xs text-muted-foreground">
-        <span className="font-bold text-foreground">PR #43</span>
-        feat/add-auth → main
-        <span className="ml-auto text-green">Open</span>
-      </p>
-      <p className="mt-3 font-semibold text-foreground">Add authentication module</p>
-      <p className="mt-1 text-[0.9375rem] leading-relaxed text-muted-foreground">
-        Implements OAuth2 login flow with session management. Closes #42
-      </p>
+    <div className="flex-1 flex flex-col gap-4">
+      <motion.div
+        initial={{ opacity: 0, scale: 0.95 }}
+        animate={{ opacity: 1, scale: 1 }}
+        transition={{ type: "spring", stiffness: 200, damping: 25 }}
+        className="rounded-xl border border-purple-500/30 bg-purple-500/5 p-4"
+      >
+        <div className="flex items-center gap-3 mb-3">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-purple-500/20">
+            <GitPullRequest className="h-4 w-4 text-purple-400" />
+          </div>
+          <div>
+            <p className="text-xs font-semibold text-purple-400">PR #43</p>
+            <p className="text-xs text-muted-foreground">feat/add-auth → main</p>
+          </div>
+          <span className="ml-auto inline-flex items-center rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs font-medium text-emerald-400 border border-emerald-500/20">
+            Open
+          </span>
+        </div>
 
-      <dl className="mt-4 grid grid-cols-[auto_minmax(0,1fr)] gap-x-5 gap-y-1.5 text-sm">
-        <dt className="text-muted-foreground">Diff</dt>
-        <dd className="text-foreground">
-          5 files changed <span className="ml-2 font-mono text-green">+362</span>{" "}
-          <span className="font-mono text-destructive">-3</span>
-        </dd>
-        <dt className="text-muted-foreground">Labels</dt>
-        <dd className="text-foreground">feature, auth, needs-review</dd>
-        <dt className="text-muted-foreground">Review requested from</dt>
-        <dd className="text-foreground">alice, bob</dd>
-      </dl>
+        <p className="text-sm font-medium text-white/90 mb-1">Add authentication module</p>
+        <p className="text-xs text-muted-foreground mb-3">
+          Implements OAuth2 login flow with session management. Closes #42
+        </p>
+
+        {/* Diff stats */}
+        <div className="flex items-center gap-3 mb-3">
+          <div className="flex items-center gap-1.5">
+            <FileCode className="h-3 w-3 text-muted-foreground" />
+            <span className="text-xs text-muted-foreground">5 files changed</span>
+          </div>
+          <span className="text-xs text-emerald-400 font-mono">+362</span>
+          <span className="text-xs text-red-400 font-mono">-3</span>
+        </div>
+
+        {/* Labels */}
+        <div className="flex flex-wrap gap-1.5">
+          <motion.span
+            initial={{ opacity: 0, scale: 0.8 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ delay: 0.2 }}
+            className="inline-flex items-center rounded-full bg-violet-500/20 px-2 py-0.5 text-xs font-medium text-violet-400 border border-violet-500/20"
+          >
+            feature
+          </motion.span>
+          <motion.span
+            initial={{ opacity: 0, scale: 0.8 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ delay: 0.3 }}
+            className="inline-flex items-center rounded-full bg-blue-500/20 px-2 py-0.5 text-xs font-medium text-blue-400 border border-blue-500/20"
+          >
+            auth
+          </motion.span>
+          <motion.span
+            initial={{ opacity: 0, scale: 0.8 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ delay: 0.4 }}
+            className="inline-flex items-center rounded-full bg-amber-500/20 px-2 py-0.5 text-xs font-medium text-amber-400 border border-amber-500/20"
+          >
+            needs-review
+          </motion.span>
+        </div>
+      </motion.div>
+
+      {/* Reviewers requested */}
+      <motion.div
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ type: "spring", stiffness: 200, damping: 25, delay: 0.5 }}
+        className="flex items-center gap-2"
+      >
+        <Users className="h-3.5 w-3.5 text-muted-foreground" />
+        <span className="text-xs text-muted-foreground">Review requested from</span>
+        <div className="flex -space-x-1">
+          {["bg-blue-500", "bg-emerald-500"].map((bg, i) => (
+            <div
+              key={bg}
+              className={`h-5 w-5 rounded-full ${bg} border-2 border-black/50 flex items-center justify-center`}
+            >
+              <span className="text-xs text-white font-bold">{i === 0 ? "A" : "B"}</span>
+            </div>
+          ))}
+        </div>
+      </motion.div>
     </div>
   );
 }
@@ -969,257 +1453,576 @@ function CodeReviewVisual({ commentIndex }: { commentIndex: number }) {
   const comments = [
     {
       author: "alice",
+      color: "bg-blue-500",
+      initial: "A",
       text: "Looks clean! The OAuth2 flow is well-structured.",
       type: "comment" as const,
     },
     {
       author: "bob",
+      color: "bg-emerald-500",
+      initial: "B",
       text: "Consider adding rate limiting to the login endpoint.",
       type: "suggestion" as const,
     },
     {
       author: "you",
+      color: "bg-violet-500",
+      initial: "Y",
       text: "Good call! Added rate limiting middleware.",
       type: "reply" as const,
     },
   ];
 
   return (
-    <div>
-      <p className="text-sm font-semibold text-foreground">Review Comments</p>
-      <ul className="mt-2 divide-y divide-border/50">
-        {comments.slice(0, commentIndex).map((comment) => (
-          <li
-            key={comment.author}
-            className={cn("py-2 text-sm leading-relaxed", comment.type === "reply" && "pl-6")}
-          >
-            <span className="font-semibold text-foreground">@{comment.author}</span>
-            {comment.type === "suggestion" && <span className="ml-2 text-amber">suggestion</span>}
-            <span className="block text-muted-foreground">{comment.text}</span>
-          </li>
-        ))}
-      </ul>
+    <div className="flex-1 flex flex-col gap-3">
+      <div className="flex items-center gap-2 mb-1">
+        <MessageSquare className="h-4 w-4 text-amber-400" />
+        <span className="text-xs font-semibold text-amber-400">Review Comments</span>
+      </div>
 
-      {commentIndex >= 3 && (
-        <p className="mt-2 flex items-center gap-2 text-sm font-semibold text-green">
-          <CheckCircle className="size-4" aria-hidden="true" />
-          Changes approved
-        </p>
-      )}
+      <div className="space-y-2.5">
+        {comments.map((comment, i) => (
+          <AnimatePresence key={comment.author}>
+            {i < commentIndex && (
+              <motion.div
+                initial={{ opacity: 0, y: 8, scale: 0.95 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                transition={{ type: "spring", stiffness: 200, damping: 25 }}
+                className={`rounded-lg border p-3 ${
+                  comment.type === "suggestion"
+                    ? "border-amber-500/20 bg-amber-500/5"
+                    : comment.type === "reply"
+                      ? "border-violet-500/20 bg-violet-500/5 ml-6"
+                      : "border-white/[0.08] bg-white/[0.02]"
+                }`}
+              >
+                <div className="flex items-center gap-2 mb-1.5">
+                  <div
+                    className={`h-5 w-5 rounded-full ${comment.color} flex items-center justify-center`}
+                  >
+                    <span className="text-xs text-white font-bold">{comment.initial}</span>
+                  </div>
+                  <span className="text-xs font-semibold text-white/60">@{comment.author}</span>
+                  {comment.type === "suggestion" && (
+                    <span className="text-xs text-amber-400 bg-amber-500/10 px-1.5 py-0.5 rounded border border-amber-500/20">
+                      suggestion
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs text-muted-foreground leading-relaxed">{comment.text}</p>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        ))}
+      </div>
+
+      {/* Approval badge */}
+      <AnimatePresence>
+        {commentIndex >= 3 && (
+          <motion.div
+            initial={{ opacity: 0, scale: 0.8 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ type: "spring", stiffness: 200, damping: 25 }}
+            className="flex items-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 mt-1"
+          >
+            <CheckCircle className="h-4 w-4 text-emerald-400" />
+            <span className="text-xs font-semibold text-emerald-400">Changes approved</span>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
 
 // Stage 4: CI Pipeline
-function CIPipelineVisual({ jobStates }: { jobStates: Record<string, JobState> }) {
+function CIPipelineVisual({
+  jobStates,
+  active,
+}: {
+  jobStates: Record<string, "pending" | "running" | "passed">;
+  active: boolean;
+}) {
   const jobs = [
-    { id: "lint", label: "Lint", duration: "12s" },
-    { id: "typecheck", label: "Type Check", duration: "28s" },
-    { id: "tests", label: "Unit Tests (48)", duration: "1m 14s" },
-    { id: "build", label: "Build", duration: "45s" },
+    { id: "lint", label: "Lint", icon: <AlertCircle className="h-3 w-3" />, duration: "12s" },
+    {
+      id: "typecheck",
+      label: "Type Check",
+      icon: <FileCode className="h-3 w-3" />,
+      duration: "28s",
+    },
+    {
+      id: "tests",
+      label: "Unit Tests (48)",
+      icon: <Shield className="h-3 w-3" />,
+      duration: "1m 14s",
+    },
+    { id: "build", label: "Build", icon: <Rocket className="h-3 w-3" />, duration: "45s" },
   ];
 
   const allPassed = Object.values(jobStates).every((s) => s === "passed");
 
   return (
-    <div>
-      <p className="flex items-baseline justify-between gap-3 text-sm">
-        <span className="font-semibold text-foreground">CI Pipeline</span>
-        {allPassed && <span className="text-green">All checks passed</span>}
-      </p>
+    <div className="flex-1 flex flex-col gap-3">
+      <div className="flex items-center justify-between mb-1">
+        <div className="flex items-center gap-2">
+          <Shield className="h-4 w-4 text-cyan-400" />
+          <span className="text-xs font-semibold text-cyan-400">CI Pipeline</span>
+        </div>
+        {allPassed && (
+          <motion.span
+            initial={{ opacity: 0, scale: 0.8 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ type: "spring", stiffness: 200, damping: 25 }}
+            className="text-xs text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full border border-emerald-500/20"
+          >
+            All checks passed
+          </motion.span>
+        )}
+      </div>
 
-      <ul className="mt-2 grid gap-x-8 sm:grid-cols-2">
+      {/* Parallel job lanes */}
+      <div className="grid grid-cols-2 gap-2">
         {jobs.map((job) => {
           const state = jobStates[job.id] ?? "pending";
           return (
-            <li key={job.id} className="border-b border-border/50 py-3">
-              <p className="flex items-center gap-2 font-mono text-xs">
-                <JobStatusIcon state={state} />
-                <span className={state === "pending" ? "text-muted-foreground" : "text-foreground"}>
+            <motion.div
+              key={job.id}
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ type: "spring", stiffness: 200, damping: 25 }}
+              className={`rounded-lg border p-2.5 transition-colors ${
+                state === "passed"
+                  ? "border-emerald-500/30 bg-emerald-500/5"
+                  : state === "running"
+                    ? "border-cyan-500/30 bg-cyan-500/5"
+                    : "border-white/[0.08] bg-white/[0.02]"
+              }`}
+            >
+              <div className="flex items-center gap-2 mb-1.5">
+                <CIJobStatusIcon state={state} active={active} />
+                <span
+                  className={`text-xs font-mono font-semibold ${
+                    state === "passed"
+                      ? "text-emerald-400"
+                      : state === "running"
+                        ? "text-cyan-400"
+                        : "text-muted-foreground"
+                  }`}
+                >
                   {job.label}
                 </span>
-                {state === "passed" && (
-                  <span className="ml-auto text-muted-foreground">{job.duration}</span>
-                )}
-              </p>
-              <span className="mt-2 block h-1 overflow-hidden rounded-full bg-muted">
-                <span
-                  className={cn(
-                    "block h-full transition-[width] duration-700 motion-reduce:transition-none",
+              </div>
+
+              {/* Progress bar */}
+              <div className="h-1 rounded-full bg-white/[0.06] overflow-hidden">
+                <motion.div
+                  initial={{ width: "0%" }}
+                  animate={{
+                    width: state === "passed" ? "100%" : state === "running" ? "60%" : "0%",
+                  }}
+                  transition={{
+                    duration: state === "running" ? 1 : 0.4,
+                    ease: state === "running" ? "linear" : "easeOut",
+                  }}
+                  className={`h-full rounded-full ${
                     state === "passed"
-                      ? "w-full bg-green"
+                      ? "bg-emerald-500"
                       : state === "running"
-                        ? "w-3/5 bg-amber"
-                        : "w-0",
-                  )}
+                        ? "bg-cyan-500"
+                        : "bg-white/10"
+                  }`}
                 />
-              </span>
-            </li>
+              </div>
+
+              {state === "passed" && (
+                <motion.span
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  className="text-xs text-muted-foreground mt-1 block"
+                >
+                  {job.duration}
+                </motion.span>
+              )}
+            </motion.div>
           );
         })}
-      </ul>
+      </div>
     </div>
   );
 }
 
-function JobStatusIcon({ state }: { state: JobState }) {
+function CIJobStatusIcon({
+  state,
+  active,
+}: {
+  state: "pending" | "running" | "passed";
+  active: boolean;
+}) {
   if (state === "running") {
     return (
-      <Loader2
-        className="size-3.5 shrink-0 animate-spin text-amber motion-reduce:animate-none"
-        aria-label="Running"
-      />
+      <motion.div
+        animate={active ? { rotate: 360 } : { rotate: 0 }}
+        transition={active ? { duration: 1, repeat: Infinity, ease: "linear" } : { duration: 0.2 }}
+      >
+        <Loader2 className="h-3 w-3 text-cyan-400" />
+      </motion.div>
     );
   }
   if (state === "passed") {
-    return <CheckCircle className="size-3.5 shrink-0 text-green" aria-label="Passed" />;
+    return (
+      <motion.div
+        initial={{ scale: 0 }}
+        animate={{ scale: 1 }}
+        transition={{ type: "spring", stiffness: 400, damping: 20 }}
+      >
+        <CheckCircle className="h-3 w-3 text-emerald-400" />
+      </motion.div>
+    );
   }
-  return <CircleDot className="size-3.5 shrink-0 text-muted-foreground" aria-label="Pending" />;
+  return <CircleDot className="h-3 w-3 text-muted-foreground" />;
 }
 
 // Stage 5: Merge & Deploy
-function MergeDeployVisual() {
+function MergeDeployVisual({ active }: { active: boolean }) {
   return (
-    <div>
-      <p className="flex flex-wrap items-center gap-2 font-mono text-sm">
-        <span className="text-muted-foreground line-through">feat/add-auth</span>
-        <ArrowRight className="size-4 text-muted-foreground" aria-hidden="true" />
-        <span className="font-bold text-foreground">main</span>
-      </p>
-      <div className="my-4">
-        <BranchGraph state="merged" />
+    <div className="flex-1 flex flex-col items-center justify-center gap-4">
+      {/* Merge animation */}
+      <div className="flex items-center gap-3">
+        <motion.div
+          initial={{ opacity: 0, x: -20 }}
+          animate={{ opacity: 1, x: 0 }}
+          transition={{ type: "spring", stiffness: 200, damping: 25 }}
+          className="flex items-center gap-2 rounded-full border border-violet-500/20 bg-violet-500/5 px-3 py-1.5"
+        >
+          <GitBranch className="h-3 w-3 text-violet-400/50" />
+          <span className="text-xs font-mono text-violet-400/50 line-through">
+            feat/add-auth
+          </span>
+        </motion.div>
+
+        <motion.div
+          initial={{ scaleX: 0 }}
+          animate={{ scaleX: 1 }}
+          transition={{ type: "spring", stiffness: 200, damping: 25, delay: 0.2 }}
+          className="flex items-center gap-0"
+        >
+          <div className="w-6 h-0.5 bg-gradient-to-r from-violet-500/40 to-emerald-500/40 rounded-full" />
+          <ArrowRight className="h-3 w-3 text-emerald-400/60" />
+        </motion.div>
+
+        <motion.div
+          initial={{ opacity: 0, scale: 0.8 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ type: "spring", stiffness: 200, damping: 25, delay: 0.3 }}
+          className="flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5"
+        >
+          <div className="h-3 w-3 rounded-full bg-emerald-400" />
+          <span className="text-xs font-mono text-emerald-400 font-semibold">main</span>
+        </motion.div>
       </div>
-      <ul className="space-y-1 text-sm">
-        <li className="flex items-center gap-2 text-foreground">
-          <CheckCircle className="size-4 text-green" aria-hidden="true" />
-          PR #43 merged
-        </li>
-        <li className="flex items-center gap-2 text-foreground">
-          <CheckCircle className="size-4 text-green" aria-hidden="true" />
-          Deployed to production
-        </li>
-      </ul>
-      <p className="mt-3 font-mono text-xs text-muted-foreground">
-        Issue #42 automatically closed. Branch deleted.
-      </p>
+
+      {/* Merged badge */}
+      <motion.div
+        initial={{ opacity: 0, scale: 0.8 }}
+        animate={{ opacity: 1, scale: 1 }}
+        transition={{ type: "spring", stiffness: 200, damping: 25, delay: 0.5 }}
+        className="flex items-center gap-2.5 rounded-xl border border-purple-500/30 bg-purple-500/10 px-5 py-2.5"
+      >
+        <GitMerge className="h-4 w-4 text-purple-400" />
+        <span className="text-xs font-semibold text-purple-400">PR #43 merged</span>
+        <CheckCircle className="h-3.5 w-3.5 text-emerald-400" />
+      </motion.div>
+
+      {/* Deploy status */}
+      <motion.div
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ type: "spring", stiffness: 200, damping: 25, delay: 0.7 }}
+        className="flex items-center gap-3 rounded-lg border border-emerald-500/20 bg-emerald-500/5 px-4 py-2"
+      >
+        <Rocket className="h-3.5 w-3.5 text-emerald-400" />
+        <span className="text-xs font-mono text-emerald-400">Deployed to production</span>
+        <motion.div
+          animate={active ? { scale: [1, 1.3, 1] } : { scale: 1 }}
+          transition={active ? { duration: 2, repeat: Infinity } : { duration: 0.2 }}
+          className="h-2 w-2 rounded-full bg-emerald-400"
+        />
+      </motion.div>
+
+      <motion.p
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ delay: 0.9 }}
+        className="text-xs text-muted-foreground font-mono"
+      >
+        Issue #42 automatically closed -- Branch deleted
+      </motion.p>
     </div>
   );
 }
 
 // =============================================================================
-// PANEL CONTENTS
+// BRANCH FLOW VISUALIZATION (collapsible panel content)
 // =============================================================================
-function BranchFlow({ activeStage }: { activeStage: number }) {
+function BranchFlowVisualization({ activeStage }: { activeStage: number }) {
   // Branch states per stage
   const branchState = activeStage <= 0 ? "creating" : activeStage <= 4 ? "active" : "merged";
 
   return (
-    <div>
-      <BranchGraph state={branchState} />
-      <p className="mt-3 flex flex-wrap items-baseline gap-x-5 gap-y-1 font-mono text-xs">
-        <span className="text-foreground">main</span>
+    <div className="space-y-3">
+      {/* Visual branch diagram */}
+      <div className="relative h-20">
+        {/* Main branch line */}
+        <div className="absolute top-4 left-0 right-0 h-0.5 bg-blue-500/30 rounded-full" />
+
+        {/* Commits on main */}
+        {[0, 1, 2].map((i) => (
+          <motion.div
+            key={`main-node-${i}`}
+            initial={{ scale: 0 }}
+            animate={{ scale: 1 }}
+            transition={{ delay: i * 0.1 }}
+            className="absolute top-2.5 h-3 w-3 rounded-full bg-blue-500/40 border border-blue-500/60"
+            style={{ left: `${10 + i * 15}%` }}
+          />
+        ))}
+
+        {/* Branch diverge point */}
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: branchState !== "creating" ? 1 : 0.5 }}
+          className="absolute top-2.5 h-3 w-3 rounded-full bg-violet-500/60 border border-violet-500/80"
+          style={{ left: "55%" }}
+        />
+
+        {/* Feature branch line */}
+        {branchState !== "creating" && (
+          <motion.div
+            initial={{ scaleX: 0 }}
+            animate={{ scaleX: 1 }}
+            transition={{ type: "spring", stiffness: 200, damping: 25 }}
+            className="absolute top-4 h-8 origin-top-left"
+            style={{ left: "55%" }}
+          >
+            {/* Diagonal line done with a rotated div */}
+            <svg width="120" height="32" className="absolute">
+              <motion.path
+                d="M 0 0 Q 20 0 30 16 L 100 16"
+                stroke="rgba(139, 92, 246, 0.4)"
+                strokeWidth="2"
+                fill="none"
+                initial={{ pathLength: 0 }}
+                animate={{ pathLength: 1 }}
+                transition={{ duration: 0.6, delay: 0.2 }}
+              />
+            </svg>
+          </motion.div>
+        )}
+
+        {/* Feature branch commits */}
+        {branchState !== "creating" && (
+          <>
+            {[0, 1].map((i) => (
+              <motion.div
+                key={`feat-node-${i}`}
+                initial={{ scale: 0 }}
+                animate={{ scale: activeStage >= 1 ? 1 : 0 }}
+                transition={{ delay: 0.5 + i * 0.15 }}
+                className="absolute top-[26px] h-3 w-3 rounded-full bg-violet-500/40 border border-violet-500/60"
+                style={{ left: `${68 + i * 10}%` }}
+              />
+            ))}
+          </>
+        )}
+
+        {/* Merge point */}
+        {branchState === "merged" && (
+          <motion.div
+            initial={{ scale: 0, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            transition={{ type: "spring", stiffness: 200, damping: 25 }}
+          >
+            <svg width="60" height="32" className="absolute" style={{ left: "82%", top: "16px" }}>
+              <motion.path
+                d="M 0 16 Q 20 16 30 0"
+                stroke="rgba(139, 92, 246, 0.3)"
+                strokeWidth="2"
+                fill="none"
+                initial={{ pathLength: 0 }}
+                animate={{ pathLength: 1 }}
+                transition={{ duration: 0.4 }}
+              />
+            </svg>
+            <div
+              className="absolute top-2.5 h-3 w-3 rounded-full bg-emerald-500/60 border border-emerald-500/80"
+              style={{ left: "90%" }}
+            />
+          </motion.div>
+        )}
+      </div>
+
+      {/* Branch status text */}
+      <div className="flex items-center justify-between text-xs">
+        <span className="text-blue-400/60 font-mono">main</span>
         <span
-          className={
-            branchState === "merged" ? "text-muted-foreground line-through" : "text-primary"
-          }
+          className={`font-mono ${
+            branchState === "merged" ? "text-emerald-400/60 line-through" : "text-violet-400/60"
+          }`}
         >
           feat/add-auth
         </span>
-        <span className={branchState === "merged" ? "text-green" : "text-muted-foreground"}>
-          {branchState}
+        <span
+          className={`px-1.5 py-0.5 rounded text-xs ${
+            branchState === "merged"
+              ? "bg-emerald-500/10 text-emerald-400"
+              : branchState === "active"
+                ? "bg-violet-500/10 text-violet-400"
+                : "bg-blue-500/10 text-blue-400"
+          }`}
+        >
+          {branchState === "merged" ? "merged" : branchState === "active" ? "active" : "creating"}
         </span>
-      </p>
+      </div>
     </div>
   );
 }
 
+// =============================================================================
+// PR DETAIL PANEL (collapsible panel content)
+// =============================================================================
 function PRDetailPanel({
   activeStage,
   ciJobStates,
+  active,
 }: {
   activeStage: number;
-  ciJobStates: Record<string, JobState>;
+  ciJobStates: Record<string, "pending" | "running" | "passed">;
+  active: boolean;
 }) {
   const prCreated = activeStage >= 2;
   const hasReview = activeStage >= 3;
   const ciComplete = activeStage >= 5 || Object.values(ciJobStates).every((s) => s === "passed");
   const merged = activeStage >= 5;
-  const ciState = (job: string): JobState =>
-    activeStage >= 4 ? (ciJobStates[job] ?? "pending") : "pending";
 
   if (!prCreated) {
     return (
-      <p className="text-sm text-muted-foreground">
-        PR not yet created. Advance to stage 3 to see PR details.
-      </p>
+      <div className="flex flex-col items-center justify-center py-6 text-center">
+        <GitPullRequest className="h-8 w-8 text-muted-foreground mb-2" />
+        <p className="text-xs text-muted-foreground">PR not yet created</p>
+        <p className="text-xs text-muted-foreground mt-1">Advance to stage 3 to see PR details</p>
+      </div>
     );
   }
 
   return (
-    <div>
-      <p className="flex items-baseline justify-between gap-3 text-sm">
-        <span className="font-semibold text-foreground">Add authentication module</span>
-        <span className={merged ? "text-primary" : "text-green"}>{merged ? "Merged" : "Open"}</span>
-      </p>
+    <div className="space-y-3">
+      {/* PR header */}
+      <div className="flex items-center gap-2">
+        <GitPullRequest className={`h-4 w-4 ${merged ? "text-purple-400" : "text-emerald-400"}`} />
+        <span className="text-xs font-semibold text-white/80">Add authentication module</span>
+        <span
+          className={`text-xs px-1.5 py-0.5 rounded-full border ${
+            merged
+              ? "bg-purple-500/10 text-purple-400 border-purple-500/20"
+              : "bg-emerald-500/10 text-emerald-400 border-emerald-500/20"
+          }`}
+        >
+          {merged ? "Merged" : "Open"}
+        </span>
+      </div>
 
-      <dl className="mt-2 flex gap-x-8 text-sm">
-        <div>
-          <dt className="text-muted-foreground">Files</dt>
-          <dd className="font-mono text-foreground">5</dd>
+      {/* Stats row */}
+      <div className="grid grid-cols-3 gap-2">
+        <div className="rounded-lg bg-white/[0.03] border border-white/[0.06] p-2 text-center">
+          <p className="text-xs text-muted-foreground">Files</p>
+          <p className="text-sm font-semibold text-white/70">5</p>
         </div>
-        <div>
-          <dt className="text-muted-foreground">Added</dt>
-          <dd className="font-mono text-green">+362</dd>
+        <div className="rounded-lg bg-emerald-500/5 border border-emerald-500/10 p-2 text-center">
+          <p className="text-xs text-emerald-400/60">Added</p>
+          <p className="text-sm font-semibold text-emerald-400">+362</p>
         </div>
-        <div>
-          <dt className="text-muted-foreground">Removed</dt>
-          <dd className="font-mono text-destructive">-3</dd>
+        <div className="rounded-lg bg-red-500/5 border border-red-500/10 p-2 text-center">
+          <p className="text-xs text-red-400/60">Removed</p>
+          <p className="text-sm font-semibold text-red-400">-3</p>
         </div>
-      </dl>
+      </div>
 
-      <ul className="mt-3 divide-y divide-border/50 border-t border-border/50">
+      {/* Checks summary */}
+      <div className="space-y-1.5">
         <PRCheckRow
+          active={active}
           label="Review"
           status={hasReview ? "passed" : "pending"}
           detail={hasReview ? "Approved by alice" : "Awaiting review"}
         />
         <PRCheckRow
+          active={active}
           label="CI / Lint"
-          status={ciState("lint")}
-          detail={ciState("lint") === "passed" ? "12s" : ""}
+          status={
+            activeStage >= 4
+              ? ciJobStates["lint"] === "passed"
+                ? "passed"
+                : ciJobStates["lint"] === "running"
+                  ? "running"
+                  : "pending"
+              : "pending"
+          }
+          detail={activeStage >= 4 && ciJobStates["lint"] === "passed" ? "12s" : ""}
         />
         <PRCheckRow
+          active={active}
           label="CI / Tests"
-          status={ciState("tests")}
-          detail={ciState("tests") === "passed" ? "48/48 passed" : ""}
+          status={
+            activeStage >= 4
+              ? ciJobStates["tests"] === "passed"
+                ? "passed"
+                : ciJobStates["tests"] === "running"
+                  ? "running"
+                  : "pending"
+              : "pending"
+          }
+          detail={activeStage >= 4 && ciJobStates["tests"] === "passed" ? "48/48 passed" : ""}
         />
         <PRCheckRow
+          active={active}
           label="CI / Build"
-          status={ciState("build")}
-          detail={ciState("build") === "passed" ? "45s" : ""}
+          status={
+            activeStage >= 4
+              ? ciJobStates["build"] === "passed"
+                ? "passed"
+                : ciJobStates["build"] === "running"
+                  ? "running"
+                  : "pending"
+              : "pending"
+          }
+          detail={activeStage >= 4 && ciJobStates["build"] === "passed" ? "45s" : ""}
         />
-      </ul>
+      </div>
 
       {/* Merge readiness */}
       {ciComplete && hasReview && (
-        <p
-          className={cn(
-            "mt-3 flex items-center gap-2 text-sm font-medium",
-            merged ? "text-primary" : "text-green",
-          )}
+        <motion.div
+          initial={{ opacity: 0, y: 4 }}
+          animate={{ opacity: 1, y: 0 }}
+          className={`flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium ${
+            merged
+              ? "bg-purple-500/10 text-purple-400 border border-purple-500/20"
+              : "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
+          }`}
         >
           {merged ? (
             <>
-              <GitMerge className="size-4" aria-hidden="true" />
-              Squash merged into main
+              <GitMerge className="h-3 w-3" />
+              <span>Squash merged into main</span>
             </>
           ) : (
             <>
-              <CheckCircle className="size-4" aria-hidden="true" />
-              Ready to merge: all checks passed
+              <CheckCircle className="h-3 w-3" />
+              <span>Ready to merge -- all checks passed</span>
             </>
           )}
-        </p>
+        </motion.div>
       )}
     </div>
   );
@@ -1229,44 +2032,131 @@ function PRCheckRow({
   label,
   status,
   detail,
+  active,
 }: {
   label: string;
-  status: JobState;
+  status: "pending" | "running" | "passed" | "failed";
   detail: string;
+  active: boolean;
 }) {
   return (
-    <li className="flex items-center gap-2 py-1.5 text-xs">
-      <JobStatusIcon state={status} />
+    <div className="flex items-center gap-2 py-1">
+      {status === "passed" && <CheckCircle className="h-3 w-3 text-emerald-400 shrink-0" />}
+      {status === "running" && (
+        <motion.div
+          animate={active ? { rotate: 360 } : { rotate: 0 }}
+          transition={
+            active ? { duration: 1, repeat: Infinity, ease: "linear" } : { duration: 0.2 }
+          }
+        >
+          <Loader2 className="h-3 w-3 text-amber-400 shrink-0" />
+        </motion.div>
+      )}
+      {status === "pending" && <CircleDot className="h-3 w-3 text-muted-foreground shrink-0" />}
+      {status === "failed" && <XCircle className="h-3 w-3 text-red-400 shrink-0" />}
       <span
-        className={cn("font-mono", status === "pending" ? "text-muted-foreground" : "text-foreground")}
+        className={`text-xs font-mono ${
+          status === "passed"
+            ? "text-emerald-400/80"
+            : status === "running"
+              ? "text-amber-400/80"
+              : "text-muted-foreground"
+        }`}
       >
         {label}
       </span>
-      {detail && <span className="ml-auto text-muted-foreground">{detail}</span>}
-    </li>
+      {detail && <span className="text-xs text-muted-foreground ml-auto">{detail}</span>}
+    </div>
   );
 }
 
+// =============================================================================
+// ACTIVITY FEED (collapsible panel content)
+// =============================================================================
 function ActivityFeed({ activeStage }: { activeStage: number }) {
   const events = [
-    { stage: 0, text: "Branch feat/add-auth created from main", time: "2m ago" },
-    { stage: 1, text: "5 files changed (+362 -3)", time: "1m ago" },
-    { stage: 2, text: "PR #43 opened: Add authentication module", time: "45s ago" },
-    { stage: 3, text: "alice approved, 2 comments resolved", time: "30s ago" },
-    { stage: 4, text: "All 4 CI checks passed", time: "15s ago" },
-    { stage: 5, text: "PR #43 merged, deployed to production", time: "just now" },
+    {
+      stage: 0,
+      icon: <GitBranch className="h-3 w-3" />,
+      color: "text-blue-400",
+      bgColor: "bg-blue-500/10",
+      text: "Branch feat/add-auth created from main",
+      time: "2m ago",
+    },
+    {
+      stage: 1,
+      icon: <FileCode className="h-3 w-3" />,
+      color: "text-violet-400",
+      bgColor: "bg-violet-500/10",
+      text: "5 files changed (+362 -3)",
+      time: "1m ago",
+    },
+    {
+      stage: 2,
+      icon: <GitPullRequest className="h-3 w-3" />,
+      color: "text-purple-400",
+      bgColor: "bg-purple-500/10",
+      text: "PR #43 opened: Add authentication module",
+      time: "45s ago",
+    },
+    {
+      stage: 3,
+      icon: <MessageSquare className="h-3 w-3" />,
+      color: "text-amber-400",
+      bgColor: "bg-amber-500/10",
+      text: "alice approved -- 2 comments resolved",
+      time: "30s ago",
+    },
+    {
+      stage: 4,
+      icon: <Shield className="h-3 w-3" />,
+      color: "text-cyan-400",
+      bgColor: "bg-cyan-500/10",
+      text: "All 4 CI checks passed",
+      time: "15s ago",
+    },
+    {
+      stage: 5,
+      icon: <GitMerge className="h-3 w-3" />,
+      color: "text-emerald-400",
+      bgColor: "bg-emerald-500/10",
+      text: "PR #43 merged -- deployed to production",
+      time: "just now",
+    },
   ];
 
+  const visibleEvents = events.filter((e) => e.stage <= activeStage);
+
   return (
-    <ul className="space-y-1.5 text-sm">
-      {events
-        .filter((e) => e.stage <= activeStage)
-        .map((event) => (
-          <li key={event.stage} className="grid grid-cols-[4.75rem_minmax(0,1fr)]">
-            <span className="text-muted-foreground">{event.time}</span>
-            <span className="text-secondary-foreground">{event.text}</span>
-          </li>
-        ))}
-    </ul>
+    <div className="space-y-0 relative">
+      {/* Vertical line */}
+      <div className="absolute left-[11px] top-2 bottom-2 w-0.5 bg-white/[0.06]" />
+
+      {visibleEvents.map((event, i) => (
+        <motion.div
+          key={event.stage}
+          initial={{ opacity: 0, x: -8 }}
+          animate={{ opacity: 1, x: 0 }}
+          transition={{ type: "spring", stiffness: 200, damping: 25, delay: i * 0.05 }}
+          className="relative flex items-start gap-3 py-1.5"
+        >
+          <div
+            className={`relative z-10 flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${event.bgColor} border border-white/[0.06]`}
+          >
+            <span className={event.color}>{event.icon}</span>
+          </div>
+          <div className="flex-1 min-w-0">
+            <p className="text-xs text-muted-foreground leading-relaxed truncate">{event.text}</p>
+            <p className="text-xs text-muted-foreground">{event.time}</p>
+          </div>
+        </motion.div>
+      ))}
+
+      {visibleEvents.length === 0 && (
+        <div className="text-center py-4">
+          <p className="text-xs text-muted-foreground">No activity yet</p>
+        </div>
+      )}
+    </div>
   );
 }

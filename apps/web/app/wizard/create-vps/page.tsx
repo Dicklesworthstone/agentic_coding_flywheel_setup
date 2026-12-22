@@ -1,7 +1,15 @@
 "use client";
 
 import { useForm, useStore } from "@tanstack/react-form";
-import { AlertCircle, Check, ChevronDown } from "lucide-react";
+import {
+  AlertCircle,
+  Check,
+  ChevronDown,
+  ExternalLink,
+  HardDrive,
+  Server,
+  ShieldCheck,
+} from "lucide-react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -16,16 +24,14 @@ import {
 } from "@/components/simpler-guide";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Code, INLINE_LINK } from "@/components/wizard/inline";
-import { STEP_HEADING, StepHeader } from "@/components/wizard/step-header";
 import { useWizardAnalytics } from "@/lib/hooks/useWizardAnalytics";
 import {
-  type CreateVPSChecklistItemId,
   EXISTING_VPS,
   EXISTING_VPS_ADMIN,
   getCreateVPSChecklist,
   getExistingVPSRelease,
   getInPlaceUbuntuRelease,
+  type CreateVPSChecklistItemId,
   isCreateVPSChecklistComplete,
   isValidIP,
   useCreateVPSChecklist,
@@ -40,12 +46,7 @@ import {
   VPS_TOP_PICK,
   VPS_UBUNTU_IMAGE_OPTIONS,
 } from "@/lib/vpsProviders";
-import {
-  getCompletedSteps,
-  markStepComplete,
-  setCompletedSteps,
-  useWizardForwardNav,
-} from "@/lib/wizardSteps";
+import { getCompletedSteps, markStepComplete, setCompletedSteps, useWizardForwardNav } from "@/lib/wizardSteps";
 
 type ScreenshotSpec = {
   file: string;
@@ -54,7 +55,7 @@ type ScreenshotSpec = {
 };
 
 // Screenshots ship with the site (research_screenshots/ is gitignored, so
-// raw.githubusercontent.com URLs 404, issue #363).
+// raw.githubusercontent.com URLs 404 — issue #363).
 const SCREENSHOT_BASE = "/screenshots";
 
 function screenshotUrl(file: string): string {
@@ -64,12 +65,12 @@ function screenshotUrl(file: string): string {
 function ScreenshotFigure({ file, alt, caption }: ScreenshotSpec) {
   const src = screenshotUrl(file);
   return (
-    <figure className="space-y-2">
+    <figure className="space-y-1">
       <a
         href={src}
         target="_blank"
         rel="noopener noreferrer"
-        className="block overflow-hidden rounded-lg border border-border transition-colors hover:border-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+        className="block overflow-hidden rounded-xl border border-border/50 bg-muted/10 transition hover:border-primary/30"
       >
         <Image
           src={src}
@@ -82,7 +83,7 @@ function ScreenshotFigure({ file, alt, caption }: ScreenshotSpec) {
           className="h-auto w-full"
         />
       </a>
-      <figcaption className="text-sm text-muted-foreground">
+      <figcaption className="text-xs text-muted-foreground">
         {caption} <span className="sr-only">(opens full size in a new tab)</span>
       </figcaption>
     </figure>
@@ -100,34 +101,56 @@ const EXISTING_CHECKLIST_ITEMS = [
   { id: EXISTING_VPS_ADMIN, label: "I can sign in to this server with root or sudo access" },
 ] as const;
 
-interface HelpRowProps {
-  title: string;
+interface ProviderGuideProps {
+  name: string;
+  steps: string[];
+  screenshots?: ScreenshotSpec[];
   isExpanded: boolean;
   onToggle: () => void;
-  children: React.ReactNode;
 }
 
-/** A ruled disclosure row; the parent keeps one open at a time. */
-function HelpRow({ title, isExpanded, onToggle, children }: HelpRowProps) {
+function ProviderGuide({ name, steps, screenshots, isExpanded, onToggle }: ProviderGuideProps) {
   return (
-    <div>
+    <div
+      className={cn(
+        "rounded-xl border transition duration-200",
+        isExpanded ? "border-primary/30 bg-card/80" : "border-border/50 bg-card/50",
+      )}
+    >
       <button
         type="button"
         onClick={onToggle}
         aria-expanded={isExpanded}
-        className="flex min-h-12 w-full items-center justify-between gap-4 rounded-sm py-3 text-left text-sm font-medium text-foreground transition-colors hover:text-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+        className="flex w-full items-center justify-between p-3 text-left"
       >
-        <span className="min-w-0">{title}</span>
+        <span className="font-medium text-foreground">{name} specific steps</span>
         <ChevronDown
           className={cn(
-            "size-4 shrink-0 text-muted-foreground transition-transform duration-200",
+            "h-4 w-4 text-muted-foreground transition-transform duration-200",
             isExpanded && "rotate-180",
           )}
-          aria-hidden="true"
         />
       </button>
       {isExpanded && (
-        <div className="pb-6 pt-1 text-sm leading-relaxed text-muted-foreground">{children}</div>
+        <div className="border-t border-border/50 px-3 pb-3 pt-2">
+          <ol className="list-decimal space-y-1 pl-5 text-sm text-muted-foreground">
+            {steps.map((step, i) => (
+              <li key={i}>{step}</li>
+            ))}
+          </ol>
+          {screenshots && screenshots.length > 0 && (
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              {screenshots.map((shot) => (
+                <ScreenshotFigure
+                  key={shot.file}
+                  file={shot.file}
+                  alt={shot.alt}
+                  caption={shot.caption}
+                />
+              ))}
+            </div>
+          )}
+        </div>
       )}
     </div>
   );
@@ -146,7 +169,7 @@ const PROVIDER_GUIDES = [
       'Click "Configure" and select your preferred region (US recommended for best latency)',
       `Under "Image", select Ubuntu ${ACFS_RECOMMENDED_UBUNTU} LTS`,
       "Leave add-ons at their free/default values unless you specifically want them: no private networking, no object storage, unmanaged server, monitoring none",
-      'In "Login & password for your server", keep Username as root, enter a strong root password, and save it; you\'ll need it once',
+      'In "Login & password for your server", keep Username as root, enter a strong root password, and save it - you\'ll need it once',
       "Complete checkout (servers activate within minutes, occasionally up to 1 hour)",
       'Go to "Your services" > "VPS control" to find your IP address',
     ],
@@ -154,14 +177,14 @@ const PROVIDER_GUIDES = [
       {
         file: "contabo_us_03_order_page.png",
         alt: "Contabo order/configure page with region and Ubuntu image selections",
-        caption: "Contabo order page. Select the region and Ubuntu image here.",
+        caption: "Contabo order page — select region + Ubuntu image here.",
       },
     ],
   },
   {
     name: "OVH",
     steps: [
-      `Click "Order" on ${describePlan(OVH.recommended)}. It is the largest VPS OVH sells, below the ${ACFS_RECOMMENDED_MIN_RAM_GB}GB ACFS target; use Contabo if you want 48-64GB`,
+      `Click "Order" on ${describePlan(OVH.recommended)} - the largest VPS OVH sells, below the ${ACFS_RECOMMENDED_MIN_RAM_GB}GB ACFS target; use Contabo if you want 48-64GB`,
       `Under "Image", select Ubuntu ${ACFS_RECOMMENDED_UBUNTU} LTS`,
       "Pick the data center/region closest to you (US-East, US-West, or EU)",
       'Choose "Password" authentication (skip SSH key section for now)',
@@ -173,34 +196,23 @@ const PROVIDER_GUIDES = [
       {
         file: "ovh_us_03_order.png",
         alt: "OVH order/configuration flow showing OS and region selections",
-        caption: "OVH order flow. Select Ubuntu and a region during configuration.",
+        caption: "OVH order flow — select Ubuntu + region during configuration.",
       },
     ],
   },
-];
-
-const REGIONS = [
-  { where: "USA", pick: "US-West (California) or US-East (Virginia)" },
-  { where: "Europe", pick: "Germany, France, or Finland" },
-  { where: "Asia-Pacific", pick: "Singapore, Sydney, or Tokyo" },
-  { where: "Unsure?", pick: "Any region works fine" },
 ];
 
 export default function CreateVPSPage() {
   const router = useRouter();
   const [storedIP, setStoredIP] = useVPSIP();
   const [storedChecklist, setStoredChecklist] = useCreateVPSChecklist();
-  const [expandedHelp, setExpandedHelp] = useState<string | null>(null);
+  const [expandedProvider, setExpandedProvider] = useState<string | null>(null);
   const [isNavigating, setIsNavigating] = useState(false);
   const existingServer = storedChecklist.includes(EXISTING_VPS);
   const checklistItems = existingServer ? EXISTING_CHECKLIST_ITEMS : CHECKLIST_ITEMS;
   const checkedItems = new Set(storedChecklist);
   const release = getExistingVPSRelease(storedChecklist);
   const allChecked = isCreateVPSChecklistComplete(storedChecklist);
-  const doneCount =
-    checklistItems.filter((item) => checkedItems.has(item.id)).length +
-    (existingServer && release ? 1 : 0);
-  const totalCount = checklistItems.length + (existingServer ? 1 : 0);
 
   // Analytics tracking for this wizard step
   const { markComplete } = useWizardAnalytics({
@@ -278,26 +290,29 @@ export default function CreateVPSPage() {
     ]);
   };
 
-  const toggleHelp = (id: string) => setExpandedHelp((prev) => (prev === id ? null : id));
-
   return (
-    <div className="space-y-10">
-      <StepHeader
-        step={5}
-        time="about 5 minutes"
-        lead={
-          existingServer ? (
-            "Use the IP address and Linux release of the server where you plan to install ACFS."
-          ) : (
-            <>
-              On your provider&apos;s website, create the server (your{" "}
-              <Jargon term="vps">VPS</Jargon>). Come back here with its IP address.
-            </>
-          )
-        }
-      >
-        {existingServer ? "Set up your existing VPS" : "Create your VPS instance"}
-      </StepHeader>
+    <div className="space-y-8">
+      {/* Header */}
+      <div className="space-y-2">
+        <div className="flex items-center gap-3">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/20">
+            <HardDrive className="h-5 w-5 text-primary" />
+          </div>
+          <div>
+            <h1 className="bg-gradient-to-r from-foreground via-foreground to-muted-foreground bg-clip-text text-2xl font-bold tracking-tight text-transparent sm:text-3xl">
+              {existingServer ? "Set up your existing VPS" : (
+                <>Create your <Jargon term="vps" gradientHeading>VPS</Jargon> instance</>
+              )}
+            </h1>
+            <p className="text-sm text-muted-foreground">~5 min</p>
+          </div>
+        </div>
+        <p className="text-muted-foreground">
+          {existingServer
+            ? "Use the IP address and Linux release of the server where you plan to install ACFS."
+            : "Use your provider account to create the server that will run your development environment."}
+        </p>
+      </div>
 
       <form
         onSubmit={(e) => {
@@ -305,77 +320,71 @@ export default function CreateVPSPage() {
           e.stopPropagation();
           form.handleSubmit();
         }}
-        className="space-y-10"
+        className="space-y-8"
       >
         {/* Universal checklist */}
         <div
+          className={cn(
+            "rounded-xl border p-4 transition-colors",
+            allChecked ? "border-green/50 bg-green/5" : "border-border/50 bg-card/50",
+          )}
           data-create-vps-checklist
           // Focus target for the step-validation hook (focusSelector); a plain
           // <div> is not focusable without tabIndex.
           tabIndex={-1}
-          className="rounded-sm focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-8 focus-visible:ring-offset-background"
         >
-          <div className="flex items-baseline justify-between gap-4">
-            <h2 className={STEP_HEADING}>Setup checklist</h2>
-            <p
+          <div className="mb-4 flex items-start justify-between gap-4">
+            <div>
+              <h2 className="flex items-center gap-2 font-semibold text-foreground">
+                <Server className="h-5 w-5 text-primary" />
+                Setup checklist
+              </h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Check each item as you complete it to unlock the next step
+              </p>
+            </div>
+            <div
               className={cn(
-                "shrink-0 text-sm font-medium",
-                allChecked ? "text-green" : "text-muted-foreground",
+                "shrink-0 rounded-full px-3 py-1 text-xs font-medium",
+                allChecked ? "bg-green/15 text-green" : "bg-muted text-muted-foreground",
               )}
             >
-              {doneCount} of {totalCount}
-            </p>
+              {checklistItems.filter((item) => checkedItems.has(item.id)).length + (existingServer && release ? 1 : 0)} of {checklistItems.length + (existingServer ? 1 : 0)}
+            </div>
           </div>
-          <p className="mt-2 text-muted-foreground">
-            Check each item as you finish it. All of them unlock the next step.
-          </p>
-
-          <div className="mt-4 divide-y divide-border border-y border-border">
+          <div className="space-y-3">
             {existingServer && (
-              <div className="space-y-3 py-4">
-                <label
-                  htmlFor="existing-vps-release"
-                  className="block text-sm font-medium text-foreground"
-                >
+              <div className="space-y-2">
+                <label htmlFor="existing-vps-release" className="block text-sm font-medium">
                   Which Ubuntu LTS release is running on this server?
                 </label>
                 <select
                   id="existing-vps-release"
                   value={release ?? ""}
                   onChange={(event) => setExistingRelease(event.target.value)}
-                  className="h-11 w-full rounded-lg border border-border bg-background px-3 text-base text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring sm:w-auto sm:min-w-64 sm:text-sm"
+                  className="min-h-11 rounded-md border bg-background px-3 text-sm"
                 >
                   <option value="">Select the installed release</option>
                   {VPS_UBUNTU_IMAGE_OPTIONS.map((version) => (
-                    <option key={version} value={version}>
-                      Ubuntu {version} LTS
-                    </option>
+                    <option key={version} value={version}>Ubuntu {version} LTS</option>
                   ))}
                 </select>
-                <p className="max-w-[62ch] text-sm leading-relaxed text-muted-foreground">
-                  Check <Code>cat /etc/os-release</Code> on the VPS. This wizard supports the listed
-                  releases on a development server you administer.
+                <p className="text-sm text-muted-foreground">
+                  Check <code>cat /etc/os-release</code> on the VPS. This wizard supports the
+                  listed releases on a development server you administer.
                 </p>
                 {release && release !== ACFS_RECOMMENDED_UBUNTU && (
                   <div className="space-y-2 text-sm">
-                    <p className="text-foreground">
-                      Continue to SSH for an installation that keeps Ubuntu {release} LTS.
-                    </p>
-                    <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2 leading-relaxed text-foreground">
+                    <p>Continue to SSH for an installation that keeps Ubuntu {release} LTS.</p>
+                    <label className="flex min-h-11 items-center gap-3">
                       <Checkbox
-                        className="mt-0.5"
                         checked={!getInPlaceUbuntuRelease(storedChecklist)}
                         onCheckedChange={(checked) =>
-                          handleCheckItem(
-                            `upgrade-${release}-to-${ACFS_RECOMMENDED_UBUNTU}`,
-                            checked === true,
-                          )
+                          handleCheckItem(`upgrade-${release}-to-${ACFS_RECOMMENDED_UBUNTU}`, checked === true)
                         }
                       />
-                      <span className="min-w-0">
-                        Upgrade this server to Ubuntu {ACFS_RECOMMENDED_UBUNTU} LTS during guided
-                        installation. I have backed up my data and can allow downtime for reboots.
-                      </span>
+                      Upgrade this server to Ubuntu {ACFS_RECOMMENDED_UBUNTU} LTS during guided
+                      installation. I have backed up my data and can allow downtime for reboots.
                     </label>
                   </div>
                 )}
@@ -384,8 +393,8 @@ export default function CreateVPSPage() {
             {checklistItems.map((item) => (
               <label
                 key={item.id}
-                // At least 44px of touch target around the 20px checkbox.
-                className="flex min-h-13 cursor-pointer items-center gap-3 py-3"
+                // 44px minimum touch target around the 16px checkbox.
+                className="flex min-h-[44px] cursor-pointer items-center gap-3 py-2"
               >
                 <Checkbox
                   checked={checkedItems.has(item.id)}
@@ -393,8 +402,10 @@ export default function CreateVPSPage() {
                 />
                 <span
                   className={cn(
-                    "min-w-0",
-                    checkedItems.has(item.id) ? "text-muted-foreground" : "text-foreground",
+                    "text-sm transition",
+                    checkedItems.has(item.id)
+                      ? "text-muted-foreground line-through"
+                      : "text-foreground",
                   )}
                 >
                   {item.label}
@@ -402,63 +413,55 @@ export default function CreateVPSPage() {
               </label>
             ))}
           </div>
+
+          {/* Prompt to enter IP when checklist is complete */}
+          {allChecked && (
+            <div className="mt-4 flex items-center gap-2 rounded-lg bg-primary/10 px-3 py-2 text-sm font-medium text-primary">
+              <Check className="h-4 w-4" />
+              <span>Great! Now enter your VPS IP address below to continue</span>
+            </div>
+          )}
         </div>
 
-        {!existingServer && (
-          <section>
-            <h2 className="font-mono text-base font-bold tracking-tight text-foreground">
-              Need help with your provider?
+        {/* IP Address input - placed prominently after checklist */}
+        <div className="space-y-4">
+          <div className="space-y-2">
+            <h2 id="vps-ip-heading" className="font-semibold text-foreground">
+              Your VPS IP address
             </h2>
-            <div className="mt-3 divide-y divide-border border-y border-border">
-              {PROVIDER_GUIDES.map((provider) => (
-                <HelpRow
-                  key={provider.name}
-                  title={`${provider.name} specific steps`}
-                  isExpanded={expandedHelp === provider.name}
-                  onToggle={() => toggleHelp(provider.name)}
-                >
-                  <ol className="max-w-[68ch] list-decimal space-y-2 pl-5">
-                    {provider.steps.map((step) => (
-                      <li key={step}>{step}</li>
-                    ))}
-                  </ol>
-                  <div className="mt-5 max-w-lg">
-                    {provider.screenshots.map((shot) => (
-                      <ScreenshotFigure key={shot.file} {...shot} />
-                    ))}
-                  </div>
-                </HelpRow>
-              ))}
-              <HelpRow
-                title="Which region should I pick?"
-                isExpanded={expandedHelp === "region"}
-                onToggle={() => toggleHelp("region")}
-              >
-                <p className="max-w-[68ch]">
-                  The one closest to you. When you type, your keys reach a nearby server sooner, and
-                  what the agents write appears on your screen sooner.
-                </p>
-                <dl className="mt-3 space-y-2">
-                  {REGIONS.map(({ where, pick }) => (
-                    <div key={where} className="grid grid-cols-[7rem_minmax(0,1fr)] gap-3">
-                      <dt className="font-medium text-foreground">{where}</dt>
-                      <dd>{pick}</dd>
-                    </div>
-                  ))}
-                </dl>
-              </HelpRow>
-            </div>
-          </section>
-        )}
+            <p className="text-sm text-muted-foreground">
+              Enter the server&apos;s IP address from your provider&apos;s control panel.
+            </p>
+          </div>
 
-        {/* IP address */}
-        <section>
-          <h2 id="vps-ip-heading" className={STEP_HEADING}>
-            Your VPS IP address
-          </h2>
-          <p className="mt-2 text-muted-foreground">
-            Enter the server&apos;s IP address from your provider&apos;s control panel.
-          </p>
+          {/* Privacy assurance card */}
+          <div className="flex gap-3 rounded-xl border border-green/25 bg-green/5 p-3 sm:p-4">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-green/15 sm:h-9 sm:w-9">
+              <ShieldCheck className="h-4 w-4 text-green sm:h-5 sm:w-5" />
+            </div>
+            <div className="min-w-0 space-y-1">
+              <p className="text-[13px] font-medium leading-tight text-green sm:text-sm">
+                Your data stays on your device
+              </p>
+              <p className="text-[12px] leading-relaxed text-muted-foreground sm:text-[13px]">
+                This IP address is stored{" "}
+                <strong className="text-foreground/80">in your browser&apos;s local storage</strong>
+                . If browser storage is blocked, the wizard keeps it in memory for this tab only —
+                you&apos;ll be asked again after a reload. The{" "}
+                <a
+                  href="https://github.com/Dicklesworthstone/agentic_coding_flywheel_setup"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-0.5 font-medium text-primary hover:underline"
+                >
+                  entire codebase is open source
+                  <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                  <span className="sr-only"> (opens in new tab)</span>
+                </a>{" "}
+                so you can verify this yourself.
+              </p>
+            </div>
+          </div>
 
           <form.Field
             name="ipAddress"
@@ -490,9 +493,10 @@ export default function CreateVPSPage() {
               // waiting for the next blur) so the field never shows "invalid"
               // and "Valid IP address" at the same time.
               const showError = field.state.meta.errors.length > 0 && !isValid;
+              const canSubmit = allChecked && isValid && !isNavigating;
 
               return (
-                <div className="mt-4 space-y-2">
+                <div className="space-y-2">
                   <label
                     htmlFor="vps-ip-input"
                     className="block text-sm font-medium text-foreground"
@@ -516,227 +520,277 @@ export default function CreateVPSPage() {
                     onBlur={field.handleBlur}
                     placeholder="e.g., 203.0.113.42"
                     className={cn(
-                      "h-13 w-full rounded-lg border bg-card px-4 font-mono text-base text-foreground transition-colors placeholder:text-muted-foreground focus-visible:outline-hidden focus-visible:ring-2 sm:max-w-md",
+                      "w-full rounded-xl border bg-background px-4 py-3 font-mono text-sm focus-visible:outline-hidden transition",
+                      "focus:border-primary focus:ring-2 focus:ring-primary/20",
                       showError
-                        ? "border-destructive focus-visible:ring-destructive"
-                        : "border-input focus-visible:border-primary focus-visible:ring-ring",
+                        ? "border-destructive focus:border-destructive focus:ring-destructive/20"
+                        : "border-border/50",
                     )}
                   />
                   {showError && (
                     <p
                       id="vps-ip-error"
                       role="alert"
-                      className="flex items-start gap-1.5 text-sm text-destructive"
+                      className="flex items-center gap-1 text-sm text-destructive"
                     >
-                      <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                      <AlertCircle className="h-4 w-4" aria-hidden="true" />
                       {field.state.meta.errors[0]}
                     </p>
                   )}
                   {isValid && (
-                    <p className="flex items-center gap-1.5 text-sm text-green">
-                      <Check className="size-4 shrink-0" aria-hidden="true" />
+                    <p className="flex items-center gap-1 text-sm text-green">
+                      <Check className="h-4 w-4" aria-hidden="true" />
                       Valid IP address
                     </p>
                   )}
 
-                  {/* What is still missing before Continue unlocks */}
+                  {/* Hint when IP is valid but checklist isn't complete */}
                   {isValid && !allChecked && (
-                    <p className="text-sm text-foreground">
-                      Complete the checklist above to continue.
+                    <p className="flex items-center gap-1 text-sm text-muted-foreground">
+                      <AlertCircle className="h-4 w-4" />
+                      Complete the checklist above to continue
                     </p>
                   )}
+
+                  {/* Hint when checklist is complete but IP is missing */}
                   {allChecked && !field.state.value && (
-                    <p className="text-sm text-foreground">
-                      The checklist is done. Enter the IP address to continue.
+                    <p className="flex items-center gap-1 text-sm text-muted-foreground">
+                      <AlertCircle className="h-4 w-4" />
+                      Enter your VPS IP address above to continue
                     </p>
                   )}
+
+                  {/* Continue button - rendered inside field for access to validation state */}
+                  <div className="flex justify-end pt-6">
+                    <Button
+                      ref={forwardCtaRef}
+                      data-wizard-primary-cta
+                      type="submit"
+                      disabled={!canSubmit}
+                      size="lg"
+                    >
+                      {isNavigating ? "Loading..." : "Continue to SSH"}
+                    </Button>
+                  </div>
                 </div>
               );
             }}
           </form.Field>
+        </div>
 
-          <p className="mt-4 max-w-[68ch] text-sm leading-relaxed text-muted-foreground">
-            This address is stored in your browser&apos;s local storage and stays on your device. If
-            browser storage is blocked, the wizard keeps it in memory for this tab only, and
-            you&apos;ll be asked again after a reload. The{" "}
-            <a
-              href="https://github.com/Dicklesworthstone/agentic_coding_flywheel_setup"
-              target="_blank"
-              rel="noopener noreferrer"
-              className={INLINE_LINK}
-            >
-              entire codebase is open source
-              <span className="sr-only"> (opens in new tab)</span>
-            </a>
-            , so you can verify this yourself.
+        {!existingServer && (
+          <div className="space-y-8">
+        {/* Region selection tip - prominent placement */}
+        <div className="rounded-xl border border-primary/30 bg-primary/5 p-4">
+          <h3 className="font-medium text-foreground mb-2">💡 Why region matters</h3>
+          <p className="text-sm text-muted-foreground">
+            Closer servers = faster response times. When you type, commands reach your VPS faster.
+            When AI generates code, it appears on your screen faster.
           </p>
-        </section>
+          <div className="mt-3 grid gap-2 sm:grid-cols-2 text-sm">
+            <div className="rounded-lg bg-background/50 px-3 py-2">
+              <span className="font-medium text-foreground">🇺🇸 USA:</span>{" "}
+              <span className="text-muted-foreground">
+                Pick US-West (California) or US-East (Virginia)
+              </span>
+            </div>
+            <div className="rounded-lg bg-background/50 px-3 py-2">
+              <span className="font-medium text-foreground">🇪🇺 Europe:</span>{" "}
+              <span className="text-muted-foreground">Pick Germany, France, or Finland</span>
+            </div>
+            <div className="rounded-lg bg-background/50 px-3 py-2">
+              <span className="font-medium text-foreground">🌏 Asia-Pacific:</span>{" "}
+              <span className="text-muted-foreground">Pick Singapore, Sydney, or Tokyo</span>
+            </div>
+            <div className="rounded-lg bg-background/50 px-3 py-2">
+              <span className="font-medium text-foreground">🤷 Unsure?</span>{" "}
+              <span className="text-muted-foreground">Any region works fine—pick one!</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Provider-specific guides */}
+        <div className="space-y-3">
+          <h2 className="font-semibold">Need help with your provider?</h2>
+          {PROVIDER_GUIDES.map((provider) => (
+            <ProviderGuide
+              key={provider.name}
+              name={provider.name}
+              steps={provider.steps}
+              screenshots={provider.screenshots}
+              isExpanded={expandedProvider === provider.name}
+              onToggle={() =>
+                setExpandedProvider((prev) => (prev === provider.name ? null : provider.name))
+              }
+            />
+          ))}
+        </div>
 
         {/* Beginner Guide */}
-        {!existingServer && (
-          <SimplerGuide>
-            <div className="space-y-8">
-              <GuideExplain term="an IP address">
-                An IP address is like a phone number for computers. It&apos;s a series of numbers
-                (like 203.0.113.42) that identifies your VPS on the internet. You&apos;ll need it to
-                connect to your VPS from your computer, the way you need someone&apos;s phone number
-                to call them.
-              </GuideExplain>
+        <SimplerGuide>
+          <div className="space-y-6">
+            <GuideExplain term="an IP Address">
+              An IP address is like a phone number for computers. It&apos;s a series of numbers
+              (like 203.0.113.42) that identifies your VPS on the internet.
+              <br />
+              <br />
+              You&apos;ll need this address to connect to your VPS from your computer. It&apos;s
+              like knowing someone&apos;s phone number so you can call them.
+            </GuideExplain>
 
-              <GuideExplain term="Why a password first, and not my SSH key?">
-                Adding SSH keys on the provider&apos;s website is confusing and easy to get wrong.
-                Instead, you connect once with a password, and the installer then sets up your SSH
-                key the right way.
-              </GuideExplain>
+            <GuideTip>
+              <strong>Why password first?</strong> Adding SSH keys in the provider website is
+              confusing and easy to mess up. Instead, we connect once with a password, then the
+              installer sets up your SSH key the right way.
+            </GuideTip>
 
-              <GuideSection title="Create the VPS, step by step">
-                <div className="space-y-5">
-                  <GuideStep number={1} title="Log into your VPS provider">
-                    Go to the website where you created your account (OVH or Contabo) and sign in
-                    with the email and password you created earlier.
-                  </GuideStep>
+            <GuideSection title="Detailed Steps for Creating Your VPS">
+              <div className="space-y-4">
+                <GuideStep number={1} title="Log into your VPS provider">
+                  Go to the website where you created your account (OVH or Contabo) and sign in with
+                  the email and password you created earlier.
+                </GuideStep>
 
-                  <GuideStep number={2} title="Find the 'Create Server' or 'Add VPS' button">
-                    Look for a button that says something like:
-                    <ul className="mt-2 list-disc space-y-1 pl-5">
-                      <li>
-                        <strong>OVH:</strong> click &quot;Create an instance&quot; or
-                        &quot;Order&quot;
-                      </li>
-                      <li>
-                        <strong>Contabo:</strong> go to &quot;Your services&quot; and click the VPS
-                        you ordered
-                      </li>
-                    </ul>
-                  </GuideStep>
+                <GuideStep number={2} title="Find the 'Create Server' or 'Add VPS' button">
+                  Look for a button that says something like:
+                  <ul className="mt-2 list-disc space-y-1 pl-5">
+                    <li>
+                      <strong>OVH:</strong> Click &quot;Create an instance&quot; or
+                      &quot;Order&quot;
+                    </li>
+                    <li>
+                      <strong>Contabo:</strong> Go to &quot;Your services&quot; → click the VPS you
+                      ordered
+                    </li>
+                  </ul>
+                </GuideStep>
 
-                  <GuideStep number={3} title="Choose your server location">
-                    Pick a data center close to you. The closer the server, the sooner your typing
-                    appears and the agents&apos; replies come back.
-                    <ul className="mt-2 list-disc space-y-1 pl-5">
-                      <li>
-                        <strong>USA West Coast:</strong> US-West, Los Angeles, or Seattle
-                      </li>
-                      <li>
-                        <strong>USA East Coast:</strong> US-East, Virginia, or New York
-                      </li>
-                      <li>
-                        <strong>Europe:</strong> Germany (Nuremberg/Frankfurt), France, or Finland
-                      </li>
-                      <li>
-                        <strong>Asia-Pacific:</strong> Singapore, Sydney, or Tokyo
-                      </li>
-                      <li>
-                        <strong>If unsure:</strong> pick any. They all work, and the difference is
-                        small.
-                      </li>
-                    </ul>
-                  </GuideStep>
+                <GuideStep number={3} title="Choose your server location">
+                  Pick a data center close to you for faster speeds. The closer the server, the
+                  faster your typing appears and AI responses stream back. This matters because
+                  you&apos;ll be interacting with your VPS constantly.
+                  <ul className="mt-2 list-disc space-y-1 pl-5">
+                    <li>
+                      <strong>USA West Coast:</strong> Pick US-West, Los Angeles, or Seattle
+                    </li>
+                    <li>
+                      <strong>USA East Coast:</strong> Pick US-East, Virginia, or New York
+                    </li>
+                    <li>
+                      <strong>Europe:</strong> Pick Germany (Nuremberg/Frankfurt), France, or
+                      Finland
+                    </li>
+                    <li>
+                      <strong>Asia-Pacific:</strong> Pick Singapore, Sydney, or Tokyo
+                    </li>
+                    <li>
+                      <strong>If unsure:</strong> Just pick one! Any region works, and the
+                      difference is small.
+                    </li>
+                  </ul>
+                </GuideStep>
 
-                  <GuideStep number={4} title="Select Ubuntu as the operating system">
-                    <p>
-                      You&apos;ll see a list of &quot;images&quot; or &quot;operating systems&quot;.
-                      Look for <strong>Ubuntu {ACFS_RECOMMENDED_UBUNTU} LTS</strong>.
-                    </p>
-                    <p className="mt-2">
-                      If your provider or region only offers Ubuntu 24.04 or 22.04 LTS, that works
-                      too: ACFS never upgrades those releases unless asked, and this wizard&apos;s
-                      install command asks (it passes{" "}
-                      <Code>--target-ubuntu={ACFS_RECOMMENDED_UBUNTU}</Code>, adding 30–60 minutes
-                      and a reboot per hop). Avoid non-LTS images such as 25.10, which no longer get
-                      security updates.
-                    </p>
-                  </GuideStep>
+                <GuideStep number={4} title="Select Ubuntu as the operating system">
+                  You&apos;ll see a list of &quot;images&quot; or &quot;operating systems&quot;.
+                  <br />
+                  <br />
+                  <strong>Look for:</strong> Ubuntu {ACFS_RECOMMENDED_UBUNTU} LTS
+                  <br />
+                  <em className="text-xs">
+                    If your provider or region only offers Ubuntu 24.04 or 22.04 LTS, that works
+                    too: ACFS never upgrades those releases unless asked, and this wizard&apos;s
+                    install command asks (it passes{" "}
+                    <code>--target-ubuntu={ACFS_RECOMMENDED_UBUNTU}</code>, adding 30–60 minutes
+                    and a reboot per hop). Avoid non-LTS images such as 25.10, which no longer get
+                    security updates.
+                  </em>
+                </GuideStep>
 
-                  <GuideStep number={5} title="Set a root password">
-                    Look for a section called &quot;Authentication&quot; or &quot;Password&quot;.
-                    <ul className="mt-2 list-disc space-y-1 pl-5">
-                      <li>
-                        If asked about SSH keys, <strong>skip that section</strong>
-                      </li>
-                      <li>Choose &quot;Password&quot; authentication</li>
-                      <li>
-                        If the provider asks for a username, keep it as <strong>root</strong>
-                      </li>
-                      <li>Set a strong root password</li>
-                      <li>
-                        <strong>Save this password.</strong> You&apos;ll need it once to connect
-                      </li>
-                    </ul>
-                    <p className="mt-2">
-                      Some providers email you a password instead. That&apos;s fine too.
-                    </p>
-                    <p className="mt-2">
-                      <strong>Contabo add-ons:</strong> in the &quot;Additional Features&quot;
-                      section, the default/free options are fine: no private networking, unlimited
-                      traffic, one IPv4 address, no object storage, unmanaged server, and monitoring
-                      none.
-                    </p>
-                  </GuideStep>
+                <GuideStep number={5} title="Set a root password">
+                  Look for a section called &quot;Authentication&quot; or &quot;Password&quot;.
+                  <ul className="mt-2 list-disc space-y-1 pl-5">
+                    <li>
+                      If asked about SSH keys, <strong>skip that section</strong>
+                    </li>
+                    <li>Choose &quot;Password&quot; authentication</li>
+                    <li>
+                      If the provider asks for a username, keep it as <strong>root</strong>
+                    </li>
+                    <li>Set a strong root password</li>
+                    <li>
+                      <strong>Save this password!</strong> You&apos;ll need it once to connect
+                    </li>
+                  </ul>
+                  <p className="mt-2 text-xs italic">
+                    Some providers email you a password instead - that&apos;s fine too!
+                  </p>
+                </GuideStep>
 
-                  <GuideStep number={6} title="Choose your plan size">
-                    Look for a plan with:
-                    <ul className="mt-2 list-disc space-y-1 pl-5">
-                      <li>12-16 vCPU (virtual CPUs)</li>
-                      <li>48-64 GB RAM (each AI agent uses ~2GB, and you want to run 10+)</li>
-                      <li>250GB+ NVMe storage</li>
-                      <li>Cost: ~${VPS_TOP_PICK.recommended.priceUSD}/month for 64GB</li>
-                    </ul>
-                    <p className="mt-2">
-                      64GB is strongly recommended. You&apos;re spending $400+/month on AI
-                      subscriptions, so don&apos;t hold them back with too little RAM.
-                    </p>
-                  </GuideStep>
+                <GuideTip>
+                  <strong>Contabo add-ons:</strong> In the &quot;Additional Features&quot; section,
+                  the default/free options are fine: no private networking, unlimited traffic, one
+                  IPv4 address, no object storage, unmanaged server, and monitoring none.
+                </GuideTip>
 
-                  <GuideStep number={7} title="Create and wait">
-                    Click the &quot;Create&quot;, &quot;Deploy&quot;, or &quot;Order&quot; button.
-                    Your VPS will take 1-5 minutes to start up. You&apos;ll see a status like
-                    &quot;Running&quot; or a green indicator when it&apos;s ready.
-                  </GuideStep>
+                <GuideStep number={6} title="Choose your plan size">
+                  Look for a plan with:
+                  <ul className="mt-2 list-disc space-y-1 pl-5">
+                    <li>12-16 vCPU (virtual CPUs)</li>
+                    <li>48-64 GB RAM (each AI agent uses ~2GB, you want to run 10+)</li>
+                    <li>250GB+ NVMe storage</li>
+                    <li>Cost: ~${VPS_TOP_PICK.recommended.priceUSD}/month for 64GB (worth it!)</li>
+                  </ul>
+                  <p className="mt-2 text-xs text-muted-foreground">
+                    64GB is strongly recommended. You&apos;re investing $400+/month in AI
+                    subscriptions, so don&apos;t bottleneck that with insufficient RAM.
+                  </p>
+                </GuideStep>
 
-                  <GuideStep number={8} title="Find and copy the IP address">
-                    <p>
-                      Once your VPS is running, look for its IP address on the main server overview
-                      page, or in a &quot;Network&quot; or &quot;IP Addresses&quot; section. It looks
-                      like <Code>203.0.113.42</Code>.
-                    </p>
-                    <p className="mt-2">
-                      Copy it and paste it in the &quot;IP address&quot; box above.
-                    </p>
-                  </GuideStep>
-                </div>
-              </GuideSection>
+                <GuideStep number={7} title="Create and wait">
+                  Click the &quot;Create&quot;, &quot;Deploy&quot;, or &quot;Order&quot; button.
+                  <br />
+                  <br />
+                  Your VPS will take 1-5 minutes to start up. You&apos;ll see a status like
+                  &quot;Running&quot; or a green indicator when it&apos;s ready.
+                </GuideStep>
 
-              <GuideTip>
-                Your address will be either IPv4 like <Code>203.0.113.42</Code> (four numbers
-                separated by periods) or IPv6 like <Code>2001:db8::7</Code> (groups separated by
-                colons). Copy it exactly as your provider shows it, with no spaces or extra
-                characters.
-              </GuideTip>
+                <GuideStep number={8} title="Find and copy the IP address">
+                  Once your VPS is running, look for the IP address. It&apos;s usually shown:
+                  <ul className="mt-2 list-disc space-y-1 pl-5">
+                    <li>On the main server overview page</li>
+                    <li>In a &quot;Network&quot; or &quot;IP Addresses&quot; section</li>
+                    <li>
+                      It looks like:{" "}
+                      <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">
+                        203.0.113.42
+                      </code>
+                    </li>
+                  </ul>
+                  <br />
+                  <strong>Copy this number</strong> and paste it in the &quot;Your VPS IP
+                  address&quot; box above!
+                </GuideStep>
+              </div>
+            </GuideSection>
 
-              <GuideCaution>
-                <strong>Save your password.</strong> You&apos;ll need it once to connect for the
-                first time. After that, the installer will set up SSH key access so you won&apos;t
-                need the password anymore.
-              </GuideCaution>
-            </div>
-          </SimplerGuide>
+            <GuideTip>
+              Your address will be either IPv4 like{" "}
+              <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">203.0.113.42</code>{" "}
+              (four numbers separated by periods) or IPv6 like{" "}
+              <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">2001:db8::7</code>{" "}
+              (groups separated by colons). Copy it exactly as your provider shows it, with no
+              spaces or extra characters.
+            </GuideTip>
+
+            <GuideCaution>
+              <strong>Save your password!</strong> You&apos;ll need it once to connect for the first
+              time. After that, the installer will set up SSH key access so you won&apos;t need the
+              password anymore.
+            </GuideCaution>
+          </div>
+        </SimplerGuide>
+          </div>
         )}
-
-        {/* Continue button */}
-        <div className="flex justify-end">
-          <Button
-            ref={forwardCtaRef}
-            data-wizard-primary-cta
-            type="submit"
-            disabled={!allChecked || !isValidIP(ipAddress) || isNavigating}
-            size="lg"
-            className="w-full sm:w-auto"
-            disableMotion
-          >
-            {isNavigating ? "Loading…" : "Continue to SSH"}
-          </Button>
-        </div>
       </form>
     </div>
   );

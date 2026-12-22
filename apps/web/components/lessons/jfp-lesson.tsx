@@ -1,20 +1,33 @@
 "use client";
 
 import {
+  ArrowRight,
+  Beaker,
+  Bug,
   Check,
   Copy,
   Download,
+  Eye,
+  FileText,
+  GitCompare,
   Globe,
   GraduationCap,
   Grip,
+  Layers,
   Loader2,
   Play,
+  Plus,
+  RefreshCw,
   Search,
+  Send,
+  Sparkles,
   Terminal,
-  X,
+  TestTube2,
+  Wand2,
+  Zap,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { cn } from "@/lib/utils";
+import { AnimatePresence, motion, useInView } from "@/components/motion";
 import {
   CodeBlock,
   CommandList,
@@ -81,10 +94,14 @@ export function JfpLesson() {
       <Divider />
 
       {/* Interactive Prompt Crafting Laboratory */}
-      <Section title="Prompt Crafting Laboratory">
+      <Section
+        title="Prompt Crafting Laboratory"
+        icon={<Sparkles className="h-5 w-5" />}
+        delay={0.15}
+      >
         <Paragraph>
-          Explore how prompts evolve from vague to precise, build your own templates, and see
-          quality scores in real time.
+          Master the art of prompt engineering. Explore how prompts evolve from vague to precise,
+          build your own templates, and see quality scores in real time.
         </Paragraph>
         <div className="mt-6">
           <InteractivePromptGallery />
@@ -112,10 +129,10 @@ export function JfpLesson() {
 
         <TipBox variant="info">
           Visit{" "}
-          <a href="https://jeffreysprompts.com" className="text-primary underline">
+          <a href="https://jeffreysprompts.com" className="text-blue-400 underline">
             jeffreysprompts.com
           </a>{" "}
-          to browse prompts in a web UI.
+          for a beautiful UI to browse prompts.
         </TipBox>
       </Section>
 
@@ -187,14 +204,52 @@ interface PromptEvolution {
 interface TemplateSectionData {
   id: string;
   label: string;
+  icon: string;
   text: string;
+  color: string;
 }
 
-const TAB_CONFIG: { id: LabTab; label: string }[] = [
-  { id: "evolution", label: "Prompt Evolution" },
-  { id: "compare", label: "Vague vs Precise" },
-  { id: "builder", label: "Template Builder" },
-  { id: "terminal", label: "Agent Terminal" },
+const CATEGORY_CONFIG: Record<
+  PromptCategory,
+  { icon: React.ReactNode; gradient: string; color: string }
+> = {
+  "Bug Fix": {
+    icon: <Bug className="h-3.5 w-3.5" />,
+    gradient: "from-red-500 to-orange-500",
+    color: "text-red-400",
+  },
+  "Feature Add": {
+    icon: <Plus className="h-3.5 w-3.5" />,
+    gradient: "from-emerald-500 to-teal-500",
+    color: "text-emerald-400",
+  },
+  Refactor: {
+    icon: <RefreshCw className="h-3.5 w-3.5" />,
+    gradient: "from-amber-500 to-yellow-500",
+    color: "text-amber-400",
+  },
+  "Test Writing": {
+    icon: <TestTube2 className="h-3.5 w-3.5" />,
+    gradient: "from-blue-500 to-indigo-500",
+    color: "text-blue-400",
+  },
+  "Code Review": {
+    icon: <Eye className="h-3.5 w-3.5" />,
+    gradient: "from-violet-500 to-purple-500",
+    color: "text-violet-400",
+  },
+  Architecture: {
+    icon: <Layers className="h-3.5 w-3.5" />,
+    gradient: "from-pink-500 to-rose-500",
+    color: "text-pink-400",
+  },
+};
+
+const TAB_CONFIG: { id: LabTab; label: string; icon: React.ReactNode }[] = [
+  { id: "evolution", label: "Prompt Evolution", icon: <Wand2 className="h-3.5 w-3.5" /> },
+  { id: "compare", label: "Vague vs Precise", icon: <GitCompare className="h-3.5 w-3.5" /> },
+  { id: "builder", label: "Template Builder", icon: <Beaker className="h-3.5 w-3.5" /> },
+  { id: "terminal", label: "Agent Terminal", icon: <Terminal className="h-3.5 w-3.5" /> },
 ];
 
 const PROMPT_EVOLUTIONS: PromptEvolution[] = [
@@ -433,32 +488,44 @@ const TEMPLATE_SECTIONS: TemplateSectionData[] = [
   {
     id: "role",
     label: "Role",
+    icon: "user",
     text: "You are a senior {{ROLE}} engineer with expertise in {{TECH_STACK}}.",
+    color: "text-violet-400",
   },
   {
     id: "task",
     label: "Task",
+    icon: "target",
     text: "{{ACTION}} the {{COMPONENT}} in {{FILE_PATH}}.",
+    color: "text-emerald-400",
   },
   {
     id: "context",
     label: "Context",
+    icon: "info",
     text: "Current behavior: {{CURRENT}}.\nExpected behavior: {{EXPECTED}}.",
+    color: "text-blue-400",
   },
   {
     id: "constraints",
     label: "Constraints",
+    icon: "lock",
     text: "- Must maintain backward compatibility\n- No new dependencies\n- Follow existing code style",
+    color: "text-amber-400",
   },
   {
     id: "output",
     label: "Output Format",
+    icon: "file",
     text: "Provide:\n1. Implementation with inline comments\n2. Unit tests\n3. Brief explanation of changes",
+    color: "text-pink-400",
   },
   {
     id: "examples",
     label: "Examples",
+    icon: "code",
     text: "Example input: {{EXAMPLE_INPUT}}\nExample output: {{EXAMPLE_OUTPUT}}",
+    color: "text-cyan-400",
   },
 ];
 
@@ -571,10 +638,10 @@ const RADAR_AXES: { key: keyof QualityScores; label: string }[] = [
   { key: "examples", label: "Examples" },
 ];
 
-function RadarChart({ scores }: { scores: QualityScores }) {
+function RadarChart({ scores, animate }: { scores: QualityScores; animate: boolean }) {
   const cx = 100;
   const cy = 100;
-  const maxR = 62;
+  const maxR = 70;
   const levels = 4;
 
   function polarToXY(angleDeg: number, radius: number) {
@@ -601,25 +668,22 @@ function RadarChart({ scores }: { scores: QualityScores }) {
   const dataPath = dataPoints.map((p) => `${p.x},${p.y}`).join(" ");
 
   const labelPositions = RADAR_AXES.map((axis, i) => {
-    // The two side labels start beyond their corner, so they never cover it.
-    const side = i === 1 || i === 4;
-    const p = polarToXY(i * angleStep, maxR + (side ? 8 : 16));
-    const anchor: "start" | "middle" | "end" = i === 1 ? "start" : i === 4 ? "end" : "middle";
-    return { ...p, label: axis.label, anchor };
+    const p = polarToXY(i * angleStep, maxR + 18);
+    return { ...p, label: axis.label, value: scores[axis.key] };
   });
 
   return (
-    <DiagramScroller label="Prompt quality radar" minWidth={256}>
+    <DiagramScroller label="Prompt quality radar" minWidth={248}>
     <div className="flex items-center justify-center">
-      <svg viewBox="-26 12 256 164" className="h-auto w-full max-w-[16.5rem]">
+      <svg viewBox="-24 0 248 200" className="w-full max-w-[248px] h-auto">
         {/* Grid */}
         {gridPolygons.map((pts, i) => (
           <polygon
             key={i}
             points={pts}
             fill="none"
-            stroke="var(--border)"
-            strokeWidth="1"
+            stroke="rgba(255,255,255,0.06)"
+            strokeWidth="0.5"
           />
         ))}
         {/* Axis lines */}
@@ -632,22 +696,35 @@ function RadarChart({ scores }: { scores: QualityScores }) {
               y1={cy}
               x2={p.x}
               y2={p.y}
-              stroke="var(--border)"
-              strokeWidth="1"
+              stroke="rgba(255,255,255,0.08)"
+              strokeWidth="0.5"
             />
           );
         })}
         {/* Data polygon */}
-        <polygon
+        <motion.polygon
           points={dataPath}
-          fill="var(--primary)"
-          fillOpacity="0.15"
-          stroke="var(--primary)"
+          fill="rgba(168,85,247,0.15)"
+          stroke="rgba(168,85,247,0.6)"
           strokeWidth="1.5"
+          initial={animate ? { opacity: 0 } : undefined}
+          animate={animate ? { opacity: 1 } : undefined}
+          transition={{ duration: 0.5, delay: 0.2 }}
         />
         {/* Data points */}
         {dataPoints.map((p, i) => (
-          <circle key={i} cx={p.x} cy={p.y} r="3" fill="var(--primary)" />
+          <motion.circle
+            key={i}
+            cx={p.x}
+            cy={p.y}
+            r="3"
+            fill="rgba(168,85,247,0.8)"
+            stroke="rgba(168,85,247,1)"
+            strokeWidth="1"
+            initial={animate ? { opacity: 0, scale: 0 } : undefined}
+            animate={animate ? { opacity: 1, scale: 1 } : undefined}
+            transition={{ duration: 0.3, delay: 0.3 + i * 0.08 }}
+          />
         ))}
         {/* Labels */}
         {labelPositions.map((lp, i) => (
@@ -655,7 +732,7 @@ function RadarChart({ scores }: { scores: QualityScores }) {
             key={i}
             x={lp.x}
             y={lp.y}
-            textAnchor={lp.anchor}
+            textAnchor="middle"
             dominantBaseline="middle"
             className="fill-muted-foreground text-xs font-medium"
           >
@@ -672,68 +749,25 @@ function RadarChart({ scores }: { scores: QualityScores }) {
 // QUALITY SCORE BAR
 // =============================================================================
 
-function QualityBar({
-  label,
-  value,
-  display = `${value}%`,
-}: {
-  label: string;
-  value: number;
-  display?: string;
-}) {
+function QualityBar({ label, value, delay }: { label: string; value: number; delay: number }) {
+  const color = value >= 80 ? "bg-emerald-500" : value >= 50 ? "bg-amber-500" : "bg-red-500";
+  const textColor =
+    value >= 80 ? "text-emerald-400" : value >= 50 ? "text-amber-400" : "text-red-400";
+
   return (
-    <div>
-      <p className="flex justify-between gap-2 text-xs text-muted-foreground">
-        {label}
-        <span
-          className={cn(
-            "font-mono",
-            value >= 80 ? "text-green" : value >= 50 ? "text-amber" : "text-destructive",
-          )}
-        >
-          {display}
-        </span>
-      </p>
-      <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted">
-        <div
-          className={cn(
-            "h-full transition-[width] duration-300",
-            value >= 80 ? "bg-green" : value >= 50 ? "bg-amber" : "bg-destructive",
-          )}
-          style={{ width: `${value}%` }}
+    <div className="space-y-1">
+      <div className="flex items-center justify-between text-xs">
+        <span className="text-muted-foreground">{label}</span>
+        <span className={`font-mono font-semibold ${textColor}`}>{value}%</span>
+      </div>
+      <div className="h-1.5 rounded-full bg-white/[0.06] overflow-hidden">
+        <motion.div
+          className={`h-full rounded-full ${color}`}
+          initial={{ width: 0 }}
+          animate={{ width: `${value}%` }}
+          transition={{ type: "spring", stiffness: 200, damping: 25, delay }}
         />
       </div>
-    </div>
-  );
-}
-
-function CategoryPicker({
-  categories,
-  selected,
-  onSelect,
-}: {
-  categories: PromptCategory[];
-  selected: number;
-  onSelect: (index: number) => void;
-}) {
-  return (
-    <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
-      {categories.map((category, i) => (
-        <button
-          key={category}
-          type="button"
-          aria-pressed={selected === i}
-          onClick={() => onSelect(i)}
-          className={cn(
-            "min-h-11 rounded-md border px-3 text-sm font-medium transition-colors",
-            selected === i
-              ? "border-primary text-primary"
-              : "border-border text-muted-foreground hover:text-foreground",
-          )}
-        >
-          {category}
-        </button>
-      ))}
     </div>
   );
 }
@@ -749,26 +783,39 @@ function PromptEvolutionTab() {
   const version = evo.versions[activeVersion];
 
   function highlightText(text: string, highlights: string[]) {
+    if (highlights.length === 0) return <span className="text-white/60">{text}</span>;
+
     const parts: React.ReactNode[] = [];
     let remaining = text;
+    let keyIdx = 0;
 
     for (const hl of highlights) {
       const idx = remaining.toLowerCase().indexOf(hl.toLowerCase());
       if (idx === -1) continue;
+      if (idx > 0) {
+        parts.push(
+          <span key={`t-${keyIdx}`} className="text-white/60">
+            {remaining.slice(0, idx)}
+          </span>,
+        );
+        keyIdx++;
+      }
       parts.push(
-        remaining.slice(0, idx),
-        <span key={hl} className="text-primary">
+        <span key={`h-${keyIdx}`} className="text-primary bg-primary/10 rounded px-0.5">
           {remaining.slice(idx, idx + hl.length)}
         </span>,
       );
+      keyIdx++;
       remaining = remaining.slice(idx + hl.length);
     }
-    return (
-      <>
-        {parts}
-        {remaining}
-      </>
-    );
+    if (remaining) {
+      parts.push(
+        <span key={`r-${keyIdx}`} className="text-white/60">
+          {remaining}
+        </span>,
+      );
+    }
+    return <>{parts}</>;
   }
 
   const overallScore = Math.round(
@@ -781,72 +828,135 @@ function PromptEvolutionTab() {
   );
 
   return (
-    <>
-      <div className="p-4 sm:p-5">
-        <CategoryPicker
-          categories={PROMPT_EVOLUTIONS.map((pe) => pe.category)}
-          selected={selectedIdx}
-          onSelect={(i) => {
-            setSelectedIdx(i);
-            setActiveVersion(0);
-          }}
-        />
-        <h4 className="mt-5 font-semibold text-foreground">{evo.title}</h4>
-        <p className="mt-0.5 text-sm text-muted-foreground">{evo.description}</p>
-      </div>
-
-      <div className="flex gap-6 border-y border-border px-4 sm:px-5">
-        {evo.versions.map((v, vi) => (
-          <button
-            key={v.version}
-            type="button"
-            aria-pressed={activeVersion === vi}
-            onClick={() => setActiveVersion(vi)}
-            className={cn(
-              "-mb-px min-h-11 border-b-2 text-sm font-medium transition-colors focus-visible:-outline-offset-2",
-              activeVersion === vi
-                ? "border-primary text-primary"
-                : "border-transparent text-muted-foreground hover:text-foreground",
-            )}
-          >
-            <span className="font-mono">v{v.version}</span> {v.label}
-          </button>
-        ))}
-      </div>
-
-      <div className="grid max-md:divide-y max-md:divide-border md:grid-cols-[minmax(0,1fr)_19rem] md:divide-x md:divide-border">
-        <div className="min-w-0 bg-background p-4 sm:p-5">
-          <p className="mb-3 flex justify-between gap-3 text-xs text-muted-foreground">
-            Version {version.version} - {version.label}
-            <span
-              className={cn(
-                "font-mono",
-                overallScore >= 80
-                  ? "text-green"
-                  : overallScore >= 45
-                    ? "text-amber"
-                    : "text-destructive",
-              )}
+    <div className="space-y-5">
+      {/* Category selector */}
+      <div className="flex flex-wrap gap-2">
+        {PROMPT_EVOLUTIONS.map((pe, i) => {
+          const cfg = CATEGORY_CONFIG[pe.category];
+          return (
+            <button
+              key={pe.id}
+              onClick={() => {
+                setSelectedIdx(i);
+                setActiveVersion(0);
+              }}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition ${
+                selectedIdx === i
+                  ? "bg-primary/20 text-primary border border-primary/30"
+                  : "bg-white/[0.02] text-muted-foreground border border-white/[0.08] hover:text-foreground hover:border-white/[0.12]"
+              }`}
             >
-              {overallScore}/100
-            </span>
-          </p>
-          <p className="whitespace-pre-wrap break-words font-mono text-xs leading-relaxed text-foreground">
-            {highlightText(version.text, version.highlights)}
-          </p>
-        </div>
+              {cfg.icon}
+              {pe.category}
+            </button>
+          );
+        })}
+      </div>
 
-        <div className="min-w-0 p-4 sm:p-5">
-          <p className="mb-3 text-sm font-semibold text-foreground">Quality Radar</p>
-          <RadarChart scores={version.scores} />
-          <div className="mt-4 space-y-3">
-            {RADAR_AXES.map((axis) => (
-              <QualityBar key={axis.key} label={axis.label} value={version.scores[axis.key]} />
+      {/* Selected prompt info */}
+      <AnimatePresence mode="wait">
+        <motion.div
+          key={evo.id}
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -8 }}
+          transition={{ type: "spring", stiffness: 200, damping: 25 }}
+          className="space-y-4"
+        >
+          <div>
+            <h3 className="text-sm font-semibold text-white">{evo.title}</h3>
+            <p className="text-xs text-muted-foreground mt-0.5">{evo.description}</p>
+          </div>
+
+          {/* Version selector: v1 -> v2 -> v3 */}
+          <div className="flex items-center gap-2">
+            {evo.versions.map((v, vi) => (
+              <div key={v.version} className="flex items-center gap-2">
+                <button
+                  onClick={() => setActiveVersion(vi)}
+                  className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium transition ${
+                    activeVersion === vi
+                      ? "bg-primary/20 text-primary border border-primary/30 shadow-lg shadow-primary/10"
+                      : "bg-white/[0.02] text-muted-foreground border border-white/[0.08] hover:text-foreground"
+                  }`}
+                >
+                  <span className="font-mono">v{v.version}</span>
+                  <span className="hidden sm:inline">{v.label}</span>
+                </button>
+                {vi < 2 && <ArrowRight className="h-3 w-3 text-muted-foreground shrink-0" />}
+              </div>
             ))}
           </div>
-        </div>
-      </div>
-    </>
+
+          {/* Content area: prompt text + radar chart */}
+          <div className="grid gap-4 lg:grid-cols-5">
+            {/* Prompt text */}
+            <div className="lg:col-span-3 space-y-3">
+              <div className="rounded-xl bg-black/40 border border-white/[0.06] p-4">
+                <div className="flex items-center gap-2 mb-3">
+                  <div
+                    className={`h-1.5 w-1.5 rounded-full ${
+                      activeVersion === 0
+                        ? "bg-red-400"
+                        : activeVersion === 1
+                          ? "bg-amber-400"
+                          : "bg-emerald-400"
+                    }`}
+                  />
+                  <span className="text-xs font-mono text-muted-foreground uppercase tracking-wider">
+                    Version {version.version} - {version.label}
+                  </span>
+                  <div className="flex-1" />
+                  <span
+                    className={`text-xs font-mono font-semibold ${
+                      overallScore >= 80
+                        ? "text-emerald-400"
+                        : overallScore >= 45
+                          ? "text-amber-400"
+                          : "text-red-400"
+                    }`}
+                  >
+                    {overallScore}/100
+                  </span>
+                </div>
+                <div className="font-mono text-xs leading-relaxed whitespace-pre-wrap">
+                  {highlightText(version.text, version.highlights)}
+                </div>
+              </div>
+
+              {/* Score bars */}
+              <div className="grid grid-cols-2 gap-x-4 gap-y-2 px-1 sm:grid-cols-3">
+                {RADAR_AXES.map((axis, i) => (
+                  <QualityBar
+                    key={axis.key}
+                    label={axis.label}
+                    value={version.scores[axis.key]}
+                    delay={i * 0.05}
+                  />
+                ))}
+              </div>
+            </div>
+
+            {/* Radar chart */}
+            <div className="lg:col-span-2 flex flex-col items-center justify-center">
+              <AnimatePresence mode="wait">
+                <motion.div
+                  key={`${evo.id}-v${activeVersion}`}
+                  initial={{ opacity: 0, scale: 0.9 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.9 }}
+                  transition={{ type: "spring", stiffness: 200, damping: 25 }}
+                  className="w-full"
+                >
+                  <RadarChart scores={version.scores} animate={true} />
+                </motion.div>
+              </AnimatePresence>
+              <p className="text-xs text-muted-foreground text-center mt-1">Quality Radar</p>
+            </div>
+          </div>
+        </motion.div>
+      </AnimatePresence>
+    </div>
   );
 }
 
@@ -858,62 +968,138 @@ function VagueVsPreciseTab() {
   const [selectedIdx, setSelectedIdx] = useState(0);
   const item = VAGUE_VS_PRECISE[selectedIdx];
 
-  const sides = [
-    {
-      title: "Vague Prompt",
-      text: item.vague,
-      result: item.vagueResult,
-      notes: ["Ambiguous scope", "No context", "Missing constraints"],
-      Icon: X,
-      iconClass: "text-destructive",
-    },
-    {
-      title: "Precise Prompt",
-      text: item.precise,
-      result: item.preciseResult,
-      notes: ["Specific location", "Clear context", "Defined output"],
-      Icon: Check,
-      iconClass: "text-green",
-    },
-  ];
-
   return (
-    <>
-      <div className="p-4 sm:p-5">
-        <CategoryPicker
-          categories={VAGUE_VS_PRECISE.map((vp) => vp.category)}
-          selected={selectedIdx}
-          onSelect={setSelectedIdx}
-        />
+    <div className="space-y-5">
+      {/* Category buttons */}
+      <div className="flex flex-wrap gap-2">
+        {VAGUE_VS_PRECISE.map((vp, i) => {
+          const vpCfg = CATEGORY_CONFIG[vp.category];
+          return (
+            <button
+              key={i}
+              onClick={() => setSelectedIdx(i)}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition ${
+                selectedIdx === i
+                  ? "bg-primary/20 text-primary border border-primary/30"
+                  : "bg-white/[0.02] text-muted-foreground border border-white/[0.08] hover:text-foreground"
+              }`}
+            >
+              {vpCfg.icon}
+              {vp.category}
+            </button>
+          );
+        })}
       </div>
 
-      <div className="grid border-t border-border max-md:divide-y max-md:divide-border md:grid-cols-2 md:divide-x md:divide-border">
-        {sides.map((side) => (
-          <div key={side.title} className="flex min-w-0 flex-col p-4 sm:p-5">
-            <h4 className="mb-2 font-semibold text-foreground">{side.title}</h4>
-            <p className="mb-5 font-mono text-xs leading-relaxed text-foreground md:min-h-20">
-              {side.text}
-            </p>
-            <QualityBar label="Agent Result Quality" value={side.result} />
-            <ul className="mt-4 space-y-1.5 text-sm text-muted-foreground">
-              {side.notes.map((note) => (
-                <li key={note} className="flex items-center gap-2">
-                  <side.Icon className={cn("h-4 w-4 shrink-0", side.iconClass)} />
-                  {note}
-                </li>
-              ))}
-            </ul>
+      <AnimatePresence mode="wait">
+        <motion.div
+          key={selectedIdx}
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -8 }}
+          transition={{ type: "spring", stiffness: 200, damping: 25 }}
+        >
+          {/* Side by side cards */}
+          <div className="grid gap-4 md:grid-cols-2">
+            {/* Vague */}
+            <div className="rounded-xl border border-red-500/20 bg-red-500/[0.03] p-4 space-y-3">
+              <div className="flex items-center gap-2">
+                <div className="h-2 w-2 rounded-full bg-red-400" />
+                <span className="text-xs font-semibold text-red-400 uppercase tracking-wider">
+                  Vague Prompt
+                </span>
+              </div>
+              <p className="font-mono text-xs text-muted-foreground leading-relaxed">{item.vague}</p>
+              <div className="space-y-1.5 pt-1">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-muted-foreground">Agent Result Quality</span>
+                  <span className="font-mono font-semibold text-red-400">{item.vagueResult}%</span>
+                </div>
+                <div className="h-2 rounded-full bg-white/[0.06] overflow-hidden">
+                  <motion.div
+                    className="h-full rounded-full bg-gradient-to-r from-red-500 to-red-400"
+                    initial={{ width: 0 }}
+                    animate={{ width: `${item.vagueResult}%` }}
+                    transition={{ type: "spring", stiffness: 200, damping: 25, delay: 0.2 }}
+                  />
+                </div>
+                <div className="flex flex-wrap gap-1 pt-1">
+                  {["Ambiguous scope", "No context", "Missing constraints"].map((tag) => (
+                    <span
+                      key={tag}
+                      className="px-1.5 py-0.5 rounded text-xs bg-red-500/10 text-red-400/70 border border-red-500/20"
+                    >
+                      {tag}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* Precise */}
+            <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/[0.03] p-4 space-y-3">
+              <div className="flex items-center gap-2">
+                <div className="h-2 w-2 rounded-full bg-emerald-400" />
+                <span className="text-xs font-semibold text-emerald-400 uppercase tracking-wider">
+                  Precise Prompt
+                </span>
+              </div>
+              <p className="font-mono text-xs text-white/70 leading-relaxed">{item.precise}</p>
+              <div className="space-y-1.5 pt-1">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-muted-foreground">Agent Result Quality</span>
+                  <span className="font-mono font-semibold text-emerald-400">
+                    {item.preciseResult}%
+                  </span>
+                </div>
+                <div className="h-2 rounded-full bg-white/[0.06] overflow-hidden">
+                  <motion.div
+                    className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-emerald-400"
+                    initial={{ width: 0 }}
+                    animate={{ width: `${item.preciseResult}%` }}
+                    transition={{ type: "spring", stiffness: 200, damping: 25, delay: 0.3 }}
+                  />
+                </div>
+                <div className="flex flex-wrap gap-1 pt-1">
+                  {["Specific location", "Clear context", "Defined output"].map((tag) => (
+                    <span
+                      key={tag}
+                      className="px-1.5 py-0.5 rounded text-xs bg-emerald-500/10 text-emerald-400/70 border border-emerald-500/20"
+                    >
+                      {tag}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            </div>
           </div>
-        ))}
-      </div>
 
-      <p className="flex justify-between gap-3 border-t border-border p-4 text-sm text-muted-foreground sm:px-5">
-        Quality Improvement:
-        <span className="font-mono font-semibold text-green">
-          +{item.preciseResult - item.vagueResult}%
-        </span>
-      </p>
-    </>
+          {/* Quality improvement indicator */}
+          <motion.div
+            className="mt-4 rounded-xl border border-white/[0.08] bg-white/[0.02] p-4 flex items-center gap-4"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ delay: 0.4 }}
+          >
+            <div className="flex items-center gap-2">
+              <Zap className="h-4 w-4 text-amber-400" />
+              <span className="text-xs text-muted-foreground">Quality Improvement:</span>
+            </div>
+            <div className="flex-1 h-1.5 rounded-full bg-white/[0.06] overflow-hidden">
+              <motion.div
+                className="h-full rounded-full bg-gradient-to-r from-red-500 via-amber-500 to-emerald-500"
+                initial={{ width: 0 }}
+                animate={{ width: "100%" }}
+                transition={{ duration: 1.2, delay: 0.5 }}
+              />
+            </div>
+            <span className="text-sm font-mono font-bold text-emerald-400">
+              +{item.preciseResult - item.vagueResult}%
+            </span>
+          </motion.div>
+        </motion.div>
+      </AnimatePresence>
+    </div>
   );
 }
 
@@ -996,110 +1182,153 @@ function TemplateBuilderTab() {
   }, [enabledSections]);
 
   return (
-    <>
-      <p className="p-4 text-sm text-muted-foreground sm:p-5">
+    <div className="space-y-5">
+      <p className="text-xs text-muted-foreground">
         Drag to reorder sections. Toggle to include or exclude. Watch the assembled prompt and
         quality score update in real time.
       </p>
 
-      <div className="grid border-t border-border max-md:divide-y max-md:divide-border md:grid-cols-2 md:divide-x md:divide-border">
+      <div className="grid gap-4 lg:grid-cols-2">
         {/* Section toggles - drag and drop */}
-        <div className="min-w-0 p-4 sm:p-5">
-          <h4 className="mb-2 font-semibold text-foreground">Template Sections</h4>
-          <ul className="divide-y divide-border border-y border-border">
-            {sectionOrder.map((sectionId) => {
-              const section = TEMPLATE_SECTIONS.find((s) => s.id === sectionId);
-              if (!section) return null;
-              const isEnabled = enabledSections.has(section.id);
+        <div className="space-y-2">
+          <div className="flex items-center gap-2 mb-3">
+            <Layers className="h-3.5 w-3.5 text-muted-foreground" />
+            <span className="text-xs font-semibold text-white/60 uppercase tracking-wider">
+              Template Sections
+            </span>
+          </div>
+          {sectionOrder.map((sectionId) => {
+            const section = TEMPLATE_SECTIONS.find((s) => s.id === sectionId);
+            if (!section) return null;
+            const isEnabled = enabledSections.has(section.id);
+            const isDragging = draggedId === section.id;
 
-              return (
-                <li
-                  key={section.id}
-                  draggable
-                  onDragStart={() => handleDragStart(section.id)}
-                  onDragOver={(e) => handleDragOver(e, section.id)}
-                  onDrop={handleDrop}
-                  onDragEnd={handleDragEnd}
-                  className={cn(
-                    "flex cursor-grab items-center gap-3 active:cursor-grabbing",
-                    draggedId === section.id && "bg-muted",
-                  )}
+            return (
+              <motion.div
+                key={section.id}
+                layout
+                transition={{ type: "spring", stiffness: 200, damping: 25 }}
+                draggable
+                onDragStart={() => handleDragStart(section.id)}
+                onDragOver={(e: React.DragEvent) => handleDragOver(e, section.id)}
+                onDrop={handleDrop}
+                onDragEnd={handleDragEnd}
+                className={`flex items-center gap-3 px-3 py-2.5 rounded-lg border transition cursor-grab active:cursor-grabbing ${
+                  isDragging
+                    ? "border-primary/40 bg-primary/10 opacity-50"
+                    : isEnabled
+                      ? "border-white/[0.12] bg-white/[0.04]"
+                      : "border-white/[0.06] bg-white/[0.01] opacity-50"
+                }`}
+              >
+                <Grip className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+                <button
+                  onClick={() => toggleSection(section.id)}
+                  className={`h-4 w-4 rounded border flex items-center justify-center shrink-0 transition ${
+                    isEnabled
+                      ? "bg-primary/20 border-primary/40 text-primary"
+                      : "border-white/20 text-transparent"
+                  }`}
                 >
-                  <button
-                    type="button"
-                    aria-pressed={isEnabled}
-                    onClick={() => toggleSection(section.id)}
-                    className="flex min-h-14 min-w-0 flex-1 items-center gap-3 text-left"
-                  >
-                    <span
-                      className={cn(
-                        "flex h-4 w-4 shrink-0 items-center justify-center rounded border",
-                        isEnabled
-                          ? "border-primary bg-primary text-primary-foreground"
-                          : "border-muted-foreground",
-                      )}
-                    >
-                      {isEnabled && <Check className="h-3 w-3" />}
-                    </span>
-                    <span className="min-w-0">
-                      <span
-                        className={cn(
-                          "block text-sm font-medium",
-                          isEnabled ? "text-foreground" : "text-muted-foreground",
-                        )}
-                      >
-                        {section.label}
-                      </span>
-                      <span className="block truncate font-mono text-xs text-muted-foreground">
-                        {section.text.split("\n")[0]}
-                      </span>
-                    </span>
-                  </button>
-                  <Grip className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                </li>
-              );
-            })}
-          </ul>
-          <div className="mt-2 flex flex-wrap items-center gap-x-4 text-sm">
-            <span className="mr-auto text-muted-foreground">
+                  {isEnabled && <Check className="h-2.5 w-2.5" />}
+                </button>
+                <span className={`text-xs font-medium ${section.color}`}>{section.label}</span>
+                <span className="flex-1 text-xs text-muted-foreground truncate font-mono">
+                  {section.text.split("\n")[0]}
+                </span>
+              </motion.div>
+            );
+          })}
+        </div>
+
+        {/* Assembled prompt preview */}
+        <div className="space-y-3">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <FileText className="h-3.5 w-3.5 text-muted-foreground" />
+              <span className="text-xs font-semibold text-white/60 uppercase tracking-wider">
+                Assembled Prompt
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="text-xs text-muted-foreground">Quality:</span>
+              <span
+                className={`text-xs font-mono font-bold ${
+                  qualityScore >= 80
+                    ? "text-emerald-400"
+                    : qualityScore >= 50
+                      ? "text-amber-400"
+                      : "text-red-400"
+                }`}
+              >
+                {qualityScore}/100
+              </span>
+            </div>
+          </div>
+
+          {/* Quality bar */}
+          <div className="h-1.5 rounded-full bg-white/[0.06] overflow-hidden">
+            <motion.div
+              className={`h-full rounded-full ${
+                qualityScore >= 80
+                  ? "bg-emerald-500"
+                  : qualityScore >= 50
+                    ? "bg-amber-500"
+                    : "bg-red-500"
+              }`}
+              animate={{ width: `${qualityScore}%` }}
+              transition={{ type: "spring", stiffness: 200, damping: 25 }}
+            />
+          </div>
+
+          <div className="rounded-xl bg-black/40 border border-white/[0.06] p-4 max-h-[320px] overflow-y-auto">
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={builtPrompt}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.2 }}
+              >
+                {builtPrompt ? (
+                  <pre className="font-mono text-xs leading-relaxed text-white/60 whitespace-pre-wrap">
+                    {builtPrompt}
+                  </pre>
+                ) : (
+                  <p className="text-xs text-muted-foreground italic">
+                    Enable sections to build your prompt template...
+                  </p>
+                )}
+              </motion.div>
+            </AnimatePresence>
+          </div>
+
+          {/* Section count badges */}
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="text-xs text-muted-foreground">
               {enabledSections.size} of {TEMPLATE_SECTIONS.length} sections active
             </span>
+            <div className="flex-1" />
             {enabledSections.size < TEMPLATE_SECTIONS.length && (
               <button
-                type="button"
                 onClick={() => setEnabledSections(new Set(TEMPLATE_SECTIONS.map((s) => s.id)))}
-                className="min-h-11 font-medium text-primary underline-offset-4 hover:underline"
+                className="text-xs text-primary/70 hover:text-primary transition-colors"
               >
                 Enable all
               </button>
             )}
             {enabledSections.size > 0 && (
               <button
-                type="button"
                 onClick={() => setEnabledSections(new Set())}
-                className="min-h-11 font-medium text-muted-foreground transition-colors hover:text-foreground"
+                className="text-xs text-muted-foreground hover:text-foreground transition-colors"
               >
                 Clear all
               </button>
             )}
           </div>
         </div>
-
-        {/* Assembled prompt preview */}
-        <div className="flex min-w-0 flex-col p-4 sm:p-5">
-          <h4 className="mb-3 font-semibold text-foreground">Assembled Prompt</h4>
-          <QualityBar label="Quality:" value={qualityScore} display={`${qualityScore}/100`} />
-          <pre
-            tabIndex={0}
-            role="region"
-            aria-label="Assembled prompt"
-            className="mt-4 h-80 overflow-y-auto whitespace-pre-wrap break-words rounded-md border border-border bg-background p-3 font-mono text-xs leading-relaxed text-foreground md:h-0 md:min-h-80 md:flex-1"
-          >
-            {builtPrompt || "Enable sections to build your prompt template..."}
-          </pre>
-        </div>
       </div>
-    </>
+    </div>
   );
 }
 
@@ -1112,6 +1341,8 @@ function AgentTerminalTab() {
   const [isRunning, setIsRunning] = useState(false);
   const terminalRef = useRef<HTMLDivElement>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const inView = useInView(rootRef, { amount: 0.15 });
 
   const startSimulation = useCallback(() => {
     setVisibleLines(0);
@@ -1158,72 +1389,122 @@ function AgentTerminalTab() {
   function getLineStyle(type: string) {
     switch (type) {
       case "command":
-      case "agent":
-        return "text-foreground";
+        return "text-emerald-400 font-semibold";
       case "result":
-        return "text-primary";
+        return "text-blue-400";
+      case "progress":
+        return "text-amber-400/70";
       case "success":
-        return "text-green";
+        return "text-emerald-400";
+      case "agent":
+        return "text-violet-300";
       default:
         return "text-muted-foreground";
     }
   }
 
   return (
-    <>
-      <div className="flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
-        <p className="text-sm text-muted-foreground">
+    <div ref={rootRef} className="space-y-4">
+      <div className="flex items-center justify-between">
+        <p className="text-xs text-muted-foreground">
           Watch a prompt being searched, copied, and run in an agent terminal.
         </p>
         <button
-          type="button"
           onClick={startSimulation}
           disabled={isRunning}
-          className="flex min-h-11 items-center gap-2 rounded-md bg-primary px-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
+          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition ${
+            isRunning
+              ? "bg-white/[0.04] text-muted-foreground border border-white/[0.06] cursor-wait"
+              : "bg-primary/10 text-primary border border-primary/30 hover:bg-primary/20"
+          }`}
         >
           {isRunning ? (
             <>
-              <Loader2 className="h-4 w-4 motion-safe:animate-spin" />
+              <motion.span
+                animate={inView ? { rotate: 360 } : { rotate: 0 }}
+                transition={
+                  inView ? { duration: 1, repeat: Infinity, ease: "linear" } : { duration: 0.2 }
+                }
+              >
+                <Loader2 className="h-3 w-3" />
+              </motion.span>
               Running...
             </>
           ) : (
             <>
-              <Play className="h-4 w-4" />
+              <Play className="h-3 w-3" />
               {visibleLines > 0 ? "Replay" : "Run Demo"}
             </>
           )}
         </button>
       </div>
 
-      <div
-        ref={terminalRef}
-        tabIndex={0}
-        role="region"
-        aria-label="agent-terminal -- jfp"
-        className="h-[27rem] overflow-y-auto border-y border-border bg-background px-4 py-3 font-mono text-xs leading-relaxed focus-visible:-outline-offset-2 sm:px-5"
-      >
-        {visibleLines === 0 && !isRunning && (
-          <p className="text-muted-foreground">
-            Click &quot;Run Demo&quot; to start the simulation
-          </p>
-        )}
-        {TERMINAL_LINES.slice(0, visibleLines).map((line, i) => (
-          <p key={i} className={cn("whitespace-pre-wrap", getLineStyle(line.type))}>
-            {line.text || "\u00A0"}
-          </p>
-        ))}
-        {isRunning && <span className="inline-block h-3.5 w-2 bg-primary" />}
+      {/* Terminal window */}
+      <div className="rounded-xl border border-white/[0.08] bg-black/60 overflow-hidden">
+        {/* Title bar */}
+        <div className="flex items-center gap-2 px-4 py-2.5 border-b border-white/[0.06] bg-white/[0.02]">
+          <div className="flex gap-1.5">
+            <div className="h-2.5 w-2.5 rounded-full bg-red-500/60" />
+            <div className="h-2.5 w-2.5 rounded-full bg-amber-500/60" />
+            <div className="h-2.5 w-2.5 rounded-full bg-emerald-500/60" />
+          </div>
+          <span className="text-xs text-muted-foreground font-mono ml-2">agent-terminal -- jfp</span>
+          <div className="flex-1" />
+          <Terminal className="h-3 w-3 text-muted-foreground" />
+        </div>
+
+        {/* Terminal content */}
+        <div
+          ref={terminalRef}
+          className="p-4 font-mono text-xs leading-relaxed max-h-[360px] overflow-y-auto space-y-0.5"
+        >
+          {visibleLines === 0 && !isRunning && (
+            <div className="flex flex-col items-center justify-center py-8 gap-2 text-muted-foreground">
+              <Send className="h-6 w-6" />
+              <p className="text-xs">Click &quot;Run Demo&quot; to start the simulation</p>
+            </div>
+          )}
+          {TERMINAL_LINES.slice(0, visibleLines).map((line, i) => (
+            <motion.div
+              key={i}
+              initial={{ opacity: 0, x: -4 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ duration: 0.15 }}
+              className={getLineStyle(line.type)}
+            >
+              {line.text || "\u00A0"}
+            </motion.div>
+          ))}
+          {isRunning && (
+            <motion.span
+              animate={inView ? { opacity: [1, 0] } : { opacity: 1 }}
+              transition={
+                inView
+                  ? { duration: 0.6, repeat: Infinity, repeatType: "reverse" }
+                  : { duration: 0.2 }
+              }
+              className="inline-block w-2 h-3.5 bg-emerald-400/70 ml-0.5"
+            />
+          )}
+        </div>
       </div>
 
-      <p className="flex justify-between gap-3 px-4 py-3 font-mono text-xs text-muted-foreground sm:px-5">
+      {/* Status bar */}
+      <div className="flex items-center gap-4 text-xs text-muted-foreground px-1">
         <span>
           Lines: {visibleLines}/{TERMINAL_LINES.length}
         </span>
-        <span className={cn(isRunning && "text-primary")}>
+        <div className="flex-1 h-px bg-white/[0.06]" />
+        <span
+          className={`flex items-center gap-1 ${isRunning ? "text-emerald-400/70" : "text-muted-foreground"}`}
+        >
+          <div
+            className={`h-1.5 w-1.5 rounded-full ${isRunning ? "bg-emerald-400" : "bg-white/20"}`}
+          />
           {isRunning ? "Executing" : visibleLines > 0 ? "Complete" : "Ready"}
         </span>
-      </p>
-    </>
+      </div>
+    </div>
   );
 }
 
@@ -1235,37 +1516,67 @@ function InteractivePromptGallery() {
   const [activeTab, setActiveTab] = useState<LabTab>("evolution");
 
   return (
-    <div className="overflow-hidden rounded-lg border border-border bg-card">
-      <div className="p-4 sm:p-5">
-        <h3 className="font-semibold text-foreground">Prompt Crafting Lab</h3>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Explore, compare, build, and test prompts
-        </p>
-      </div>
+    <div className="relative rounded-2xl border border-white/[0.08] bg-white/[0.02] backdrop-blur-xl overflow-hidden">
+      {/* Decorative glows */}
+      <div className="absolute top-0 right-1/4 w-48 h-48 bg-primary/10 rounded-full blur-3xl pointer-events-none" />
+      <div className="absolute bottom-0 left-1/4 w-32 h-32 bg-amber-500/10 rounded-full blur-3xl pointer-events-none" />
 
-      <div className="grid grid-cols-2 border-y border-border px-4 sm:flex sm:gap-6 sm:px-5">
-        {TAB_CONFIG.map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            aria-pressed={activeTab === tab.id}
-            onClick={() => setActiveTab(tab.id)}
-            className={cn(
-              "min-h-11 text-left text-sm font-medium transition-colors focus-visible:-outline-offset-2 sm:-mb-px sm:border-b-2",
-              activeTab === tab.id
-                ? "text-primary sm:border-primary"
-                : "text-muted-foreground hover:text-foreground sm:border-transparent",
-            )}
+      <div className="relative p-5 sm:p-6 space-y-5">
+        {/* Lab header */}
+        <div className="flex items-center gap-3">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 border border-primary/20">
+            <Beaker className="h-4 w-4 text-primary" />
+          </div>
+          <div>
+            <h3 className="text-sm font-semibold text-white">Prompt Crafting Lab</h3>
+            <p className="text-xs text-muted-foreground">Explore, compare, build, and test prompts</p>
+          </div>
+        </div>
+
+        {/* Tab bar */}
+        <div className="flex gap-1 p-1 rounded-xl bg-white/[0.03] border border-white/[0.06]">
+          {TAB_CONFIG.map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              aria-label={tab.label}
+              aria-pressed={activeTab === tab.id}
+              onClick={() => setActiveTab(tab.id)}
+              className={`relative flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium transition flex-1 justify-center ${
+                activeTab === tab.id ? "text-primary" : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              {activeTab === tab.id && (
+                <motion.div
+                  layoutId="lab-tab-bg"
+                  className="absolute inset-0 rounded-lg bg-primary/10 border border-primary/20"
+                  transition={{ type: "spring", stiffness: 200, damping: 25 }}
+                />
+              )}
+              <span className="relative flex items-center gap-1.5">
+                {tab.icon}
+                <span className="hidden sm:inline">{tab.label}</span>
+              </span>
+            </button>
+          ))}
+        </div>
+
+        {/* Tab content */}
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={activeTab}
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -10 }}
+            transition={{ type: "spring", stiffness: 200, damping: 25 }}
           >
-            {tab.label}
-          </button>
-        ))}
+            {activeTab === "evolution" && <PromptEvolutionTab />}
+            {activeTab === "compare" && <VagueVsPreciseTab />}
+            {activeTab === "builder" && <TemplateBuilderTab />}
+            {activeTab === "terminal" && <AgentTerminalTab />}
+          </motion.div>
+        </AnimatePresence>
       </div>
-
-      {activeTab === "evolution" && <PromptEvolutionTab />}
-      {activeTab === "compare" && <VagueVsPreciseTab />}
-      {activeTab === "builder" && <TemplateBuilderTab />}
-      {activeTab === "terminal" && <AgentTerminalTab />}
     </div>
   );
 }

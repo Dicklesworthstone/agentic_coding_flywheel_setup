@@ -1,260 +1,628 @@
 "use client";
 
-import { Fragment, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
+import { motion, useInView, useReducedMotion } from "@/components/motion";
+import { getColorDefinition } from "@/lib/colors";
 import type { TldrFlywheelTool } from "@/lib/tldr-content";
-import { cn } from "@/lib/utils";
+import { cn, handleHorizontalScrollKeyDown } from "@/lib/utils";
 
-type SynergyTool = Pick<
-  TldrFlywheelTool,
-  "id" | "name" | "shortName" | "category" | "synergies"
->;
+// =============================================================================
+// TYPES
+// =============================================================================
 
 interface TldrSynergyDiagramProps {
-  tools: readonly SynergyTool[];
+  tools: TldrFlywheelTool[];
   className?: string;
-  /**
-   * Say beside the ring what each connection is, and start on the tool with
-   * the most of them. The names link to `#id`, so only the catalog, which has
-   * those anchors, should ask for it.
-   */
-  showConnections?: boolean;
 }
 
-// The ring is an SVG that scales with its column. The names are HTML placed in
-// percentages on top of it, so they stay the same readable size at any scale.
-const VIEW = 400;
-const CENTER = VIEW / 2;
-const LINE_RADIUS = 122;
-const LABEL_RADIUS_PERCENT = 40;
-
-interface Connection {
-  key: string;
-  from: string;
-  to: string;
+interface NodePosition {
+  x: number;
+  y: number;
 }
 
-function pointAt(index: number, total: number, radius: number, center: number) {
-  const angle = -Math.PI / 2 + (index / total) * 2 * Math.PI;
-  // Rounded: the last digits of cos/sin differ between the server's engine and
-  // the browser's, which React reports as a hydration mismatch.
-  const round = (value: number) => Math.round(value * 100) / 100;
+// =============================================================================
+// CONSTANTS - Two-tier concentric layout with refined proportions
+// =============================================================================
+
+const DIAGRAM_CONFIG = {
+  viewBoxSize: 520,
+  center: 260,
+  innerRadius: 105,
+  innerNodeRadius: 28,
+  outerRadius: 195,
+  outerNodeRadius: 24,
+  centerRadius: 44,
+};
+
+// Primary tools shown in the inner ring (most connected/important)
+const PRIMARY_TOOL_IDS = new Set([
+  "mail", // Agent Mail - coordination hub
+  "bv", // Beads Viewer - task management hub
+  "cass", // Session Search - memory hub
+  "cm", // Memory System
+  "ubs", // Bug Scanner
+  "ntm", // Named Tmux Manager
+]);
+
+// =============================================================================
+// HELPER FUNCTIONS
+// =============================================================================
+
+function getCirclePosition(
+  index: number,
+  total: number,
+  radius: number,
+  center: number,
+  startAngle: number = -Math.PI / 2,
+): NodePosition {
+  const angle = startAngle + (index / total) * 2 * Math.PI;
   return {
-    x: round(center + Math.cos(angle) * radius),
-    y: round(center + Math.sin(angle) * radius),
+    x: center + Math.cos(angle) * radius,
+    y: center + Math.sin(angle) * radius,
   };
 }
 
-export function TldrSynergyDiagram({
-  tools,
-  className,
-  showConnections = false,
-}: TldrSynergyDiagramProps) {
-  const core = useMemo(() => tools.filter((tool) => tool.category === "core"), [tools]);
+function classifyTools(tools: TldrFlywheelTool[]): {
+  primary: TldrFlywheelTool[];
+  secondary: TldrFlywheelTool[];
+} {
+  const coreTools = tools.filter((t) => t.category === "core");
+  const primary: TldrFlywheelTool[] = [];
+  const secondary: TldrFlywheelTool[] = [];
 
-  const connections = useMemo(() => {
-    const coreIds = new Set(core.map((tool) => tool.id));
-    const seen = new Map<string, Connection>();
-    for (const tool of core) {
-      for (const { toolId } of tool.synergies) {
-        // Two tools that each mention the other are one line.
-        const key = [tool.id, toolId].sort().join("-");
-        if (coreIds.has(toolId) && !seen.has(key)) seen.set(key, { key, from: tool.id, to: toolId });
-      }
+  for (const tool of coreTools) {
+    if (PRIMARY_TOOL_IDS.has(tool.id)) {
+      primary.push(tool);
+    } else {
+      secondary.push(tool);
     }
-    return [...seen.values()];
-  }, [core]);
+  }
 
-  const partnersOf = (id: string) =>
-    connections.flatMap(({ from, to }) => (from === id ? [to] : to === id ? [from] : []));
+  return { primary, secondary };
+}
 
-  const [selected, setSelected] = useState<string | null>(() => {
-    if (!showConnections) return null;
-    const degree = (id: string) =>
-      connections.filter(({ from, to }) => from === id || to === id).length;
-    return core.reduce<string | null>(
-      (best, { id }) => (best === null || degree(id) > degree(best) ? id : best),
-      null,
-    );
-  });
-  // Pointing at a tool, or reaching it by keyboard, previews it without
-  // changing which one is chosen.
-  const [preview, setPreview] = useState<string | null>(null);
-  const active = preview ?? selected;
+// =============================================================================
+// MAIN COMPONENT
+// =============================================================================
 
-  const activeTool = core.find((tool) => tool.id === active);
-  const partnerIds = active ? partnersOf(active) : [];
-  const partners = core.filter((tool) => partnerIds.includes(tool.id));
-  const described = (activeTool?.synergies ?? []).flatMap(({ toolId, description }) => {
-    const partner = core.find((tool) => tool.id === toolId);
-    return partner ? [{ partner, description }] : [];
-  });
-  const undescribed = partners.filter(
-    (tool) => !described.some(({ partner }) => partner.id === tool.id),
+export function TldrSynergyDiagram({ tools, className }: TldrSynergyDiagramProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const isInView = useInView(containerRef, { once: true, margin: "-50px" });
+  const prefersReducedMotion = useReducedMotion();
+  const reducedMotion = prefersReducedMotion ?? false;
+  const [hoveredNode, setHoveredNode] = useState<string | null>(null);
+
+  // Classify tools into two tiers
+  const { primary, secondary } = useMemo(() => classifyTools(tools), [tools]);
+
+  // Calculate node positions for both rings
+  const nodePositions = useMemo(() => {
+    const positions: Record<string, NodePosition> = {};
+    const { center, innerRadius, outerRadius } = DIAGRAM_CONFIG;
+
+    // Inner ring (primary tools)
+    primary.forEach((tool, index) => {
+      positions[tool.id] = getCirclePosition(index, primary.length, innerRadius, center);
+    });
+
+    // Outer ring (secondary tools)
+    secondary.forEach((tool, index) => {
+      positions[tool.id] = getCirclePosition(index, secondary.length, outerRadius, center);
+    });
+
+    return positions;
+  }, [primary, secondary]);
+
+  // Generate connection lines between synergistic tools
+  const connections = useMemo(() => {
+    const allCoreTools = [...primary, ...secondary];
+    const lines: Array<{
+      from: string;
+      to: string;
+      fromPos: NodePosition;
+      toPos: NodePosition;
+    }> = [];
+    const seen = new Set<string>();
+
+    allCoreTools.forEach((tool) => {
+      tool.synergies.forEach((synergy) => {
+        const targetTool = allCoreTools.find((t) => t.id === synergy.toolId);
+        if (targetTool && nodePositions[tool.id] && nodePositions[synergy.toolId]) {
+          const key = [tool.id, synergy.toolId].sort().join("-");
+          if (!seen.has(key)) {
+            seen.add(key);
+            lines.push({
+              from: tool.id,
+              to: synergy.toolId,
+              fromPos: nodePositions[tool.id],
+              toPos: nodePositions[synergy.toolId],
+            });
+          }
+        }
+      });
+    });
+
+    return lines;
+  }, [primary, secondary, nodePositions]);
+
+  // Check if a connection should be highlighted
+  const isConnectionHighlighted = useCallback(
+    (from: string, to: string) => {
+      if (!hoveredNode) return false;
+      return from === hoveredNode || to === hoveredNode;
+    },
+    [hoveredNode],
   );
-  const isActive = ({ from, to }: Connection) => from === active || to === active;
 
-  const nodeIndex = new Map(core.map((tool, index) => [tool.id, index]));
-  const line = (connection: Connection) => {
-    const from = pointAt(nodeIndex.get(connection.from) ?? 0, core.length, LINE_RADIUS, CENTER);
-    const to = pointAt(nodeIndex.get(connection.to) ?? 0, core.length, LINE_RADIUS, CENTER);
-    return { x1: from.x, y1: from.y, x2: to.x, y2: to.y };
-  };
+  const totalCoreTools = primary.length + secondary.length;
 
   return (
-    <div
-      className={cn(
-        showConnections &&
-          "grid gap-x-14 gap-y-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,30rem)] lg:items-center",
-        className,
-      )}
-    >
+    <div ref={containerRef} className={cn("relative", className)}>
       <div
+        className="overflow-x-auto pb-2 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary/60"
         role="region"
+        tabIndex={0}
+        onKeyDown={handleHorizontalScrollKeyDown}
         aria-label="Tool synergy diagram (scrolls sideways when needed)"
-        className={cn("relative mx-auto aspect-square w-full max-w-[30rem]", showConnections && "lg:order-2")}
+      >
+      <motion.div
+        initial={reducedMotion ? {} : { opacity: 0, scale: 0.95 }}
+        animate={reducedMotion || isInView ? { opacity: 1, scale: 1 } : {}}
+        transition={{ duration: reducedMotion ? 0 : 0.6 }}
+        className="mx-auto min-w-[520px]"
       >
         <svg
-          viewBox={`0 0 ${VIEW} ${VIEW}`}
-          className="absolute inset-0 size-full"
-          role="img"
-          aria-label={`${core.length} core tools in a ring, with a line between every two that work together`}
+          viewBox={`0 0 ${DIAGRAM_CONFIG.viewBoxSize} ${DIAGRAM_CONFIG.viewBoxSize}`}
+          className="h-auto w-full"
+          aria-label="Flywheel tool synergy diagram showing connections between core tools"
         >
-          <g className="stroke-border" strokeWidth={1}>
-            {connections.map((connection) => (
-              <line key={connection.key} {...line(connection)} vectorEffect="non-scaling-stroke" />
+          {/* Definitions */}
+          <defs>
+            {/* Center glow gradient */}
+            <radialGradient id="tldr-centerGlow" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor="var(--primary)" stopOpacity="0.3" />
+              <stop offset="60%" stopColor="var(--primary)" stopOpacity="0.1" />
+              <stop offset="100%" stopColor="var(--primary)" stopOpacity="0" />
+            </radialGradient>
+
+            {/* Ambient outer glow */}
+            <radialGradient id="tldr-ambientGlow" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor="var(--primary)" stopOpacity="0.08" />
+              <stop offset="100%" stopColor="var(--primary)" stopOpacity="0" />
+            </radialGradient>
+
+            {/* Line gradient */}
+            <linearGradient id="tldr-lineGradient" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="var(--primary)" stopOpacity="0.5" />
+              <stop offset="50%" stopColor="var(--primary)" stopOpacity="0.8" />
+              <stop offset="100%" stopColor="var(--primary)" stopOpacity="0.5" />
+            </linearGradient>
+
+            {/* Highlighted line gradient */}
+            <linearGradient id="tldr-lineGradientHighlight" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="var(--primary)" stopOpacity="0.8" />
+              <stop offset="50%" stopColor="#fff" stopOpacity="0.9" />
+              <stop offset="100%" stopColor="var(--primary)" stopOpacity="0.8" />
+            </linearGradient>
+
+            {/* Tool-specific gradients */}
+            {[...primary, ...secondary].map((tool) => (
+              <linearGradient
+                key={`tldr-gradient-${tool.id}`}
+                id={`tldr-gradient-${tool.id}`}
+                x1="0%"
+                y1="0%"
+                x2="100%"
+                y2="100%"
+              >
+                <stop offset="0%" stopColor={getColorDefinition(tool.color).from} />
+                <stop offset="100%" stopColor={getColorDefinition(tool.color).to} />
+              </linearGradient>
             ))}
+
+            {/* Glow filter for highlighted state */}
+            <filter id="tldr-glow" x="-50%" y="-50%" width="200%" height="200%">
+              <feGaussianBlur stdDeviation="3" result="blur" />
+              <feMerge>
+                <feMergeNode in="blur" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+          </defs>
+
+          {/* Background ambient glow */}
+          <circle
+            cx={DIAGRAM_CONFIG.center}
+            cy={DIAGRAM_CONFIG.center}
+            r={DIAGRAM_CONFIG.outerRadius + 50}
+            fill="url(#tldr-ambientGlow)"
+          />
+
+          {/* Center glow effect */}
+          <circle
+            cx={DIAGRAM_CONFIG.center}
+            cy={DIAGRAM_CONFIG.center}
+            r={DIAGRAM_CONFIG.innerRadius * 0.85}
+            fill="url(#tldr-centerGlow)"
+          />
+
+          {/* Decorative orbital rings with animation */}
+          <circle
+            cx={DIAGRAM_CONFIG.center}
+            cy={DIAGRAM_CONFIG.center}
+            r={DIAGRAM_CONFIG.innerRadius}
+            fill="none"
+            stroke="color-mix(in oklch, var(--primary) 15%, transparent)"
+            strokeWidth="1.5"
+            strokeDasharray="6 8"
+          />
+          <circle
+            cx={DIAGRAM_CONFIG.center}
+            cy={DIAGRAM_CONFIG.center}
+            r={DIAGRAM_CONFIG.outerRadius}
+            fill="none"
+            stroke="color-mix(in oklch, var(--primary) 8%, transparent)"
+            strokeWidth="1"
+            strokeDasharray="4 10"
+          />
+
+          {/* Connection lines */}
+          <g className="connections">
+            {connections.map((conn, index) => {
+              const isHighlighted = isConnectionHighlighted(conn.from, conn.to);
+              return (
+                <g key={`${conn.from}-${conn.to}`}>
+                  {/* Glow layer when highlighted */}
+                  {isHighlighted && (
+                    <motion.line
+                      x1={conn.fromPos.x}
+                      y1={conn.fromPos.y}
+                      x2={conn.toPos.x}
+                      y2={conn.toPos.y}
+                      stroke="url(#tldr-lineGradientHighlight)"
+                      strokeWidth="6"
+                      strokeLinecap="round"
+                      style={{ filter: "blur(4px)", opacity: 0.5 }}
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 0.5 }}
+                    />
+                  )}
+                  {/* Main line */}
+                  <motion.line
+                    x1={conn.fromPos.x}
+                    y1={conn.fromPos.y}
+                    x2={conn.toPos.x}
+                    y2={conn.toPos.y}
+                    stroke={
+                      isHighlighted ? "url(#tldr-lineGradientHighlight)" : "url(#tldr-lineGradient)"
+                    }
+                    strokeWidth={isHighlighted ? 2 : 1}
+                    strokeLinecap="round"
+                    initial={reducedMotion ? {} : { opacity: 0 }}
+                    animate={reducedMotion || isInView ? { opacity: isHighlighted ? 1 : 0.5 } : {}}
+                    transition={{
+                      duration: reducedMotion ? 0 : 0.6,
+                      delay: reducedMotion ? 0 : 0.3 + index * 0.02,
+                    }}
+                  />
+                  {/* Animated flow particles */}
+                  <motion.line
+                    x1={conn.fromPos.x}
+                    y1={conn.fromPos.y}
+                    x2={conn.toPos.x}
+                    y2={conn.toPos.y}
+                    stroke={
+                      isHighlighted ? "url(#tldr-lineGradientHighlight)" : "url(#tldr-lineGradient)"
+                    }
+                    strokeWidth={isHighlighted ? 1.5 : 0.75}
+                    strokeLinecap="round"
+                    strokeDasharray={isHighlighted ? "4 14" : "3 18"}
+                    initial={reducedMotion ? {} : { opacity: 0 }}
+                    animate={reducedMotion || isInView ? { opacity: isHighlighted ? 0.9 : 0.4 } : {}}
+                    transition={{
+                      duration: reducedMotion ? 0 : 0.6,
+                      delay: reducedMotion ? 0 : 0.3 + index * 0.02,
+                    }}
+                    style={{
+                      animation: reducedMotion
+                        ? "none"
+                        : `tldr-flow ${isHighlighted ? 1.5 : 2.5}s linear infinite`,
+                    }}
+                  />
+                </g>
+              );
+            })}
           </g>
-          {/* Drawn again on top, so a chosen tool's lines are never crossed out by the rest. */}
-          <g className="stroke-primary" strokeWidth={1.5}>
-            {connections.filter(isActive).map((connection) => (
-              <line key={connection.key} {...line(connection)} vectorEffect="non-scaling-stroke" />
-            ))}
-          </g>
-          {core.map((tool, index) => {
-            const { x, y } = pointAt(index, core.length, LINE_RADIUS, CENTER);
-            const lit = tool.id === active || partnerIds.includes(tool.id);
+
+          {/* Center "Flywheel" label */}
+          <motion.g
+            initial={reducedMotion ? {} : { opacity: 0, scale: 0.8 }}
+            animate={reducedMotion || isInView ? { opacity: 1, scale: 1 } : {}}
+            transition={{
+              duration: reducedMotion ? 0 : 0.5,
+              delay: reducedMotion ? 0 : 0.2,
+            }}
+          >
+            {/* Outer ring */}
+            <circle
+              cx={DIAGRAM_CONFIG.center}
+              cy={DIAGRAM_CONFIG.center}
+              r={DIAGRAM_CONFIG.centerRadius + 4}
+              fill="none"
+              stroke="color-mix(in oklch, var(--primary) 20%, transparent)"
+              strokeWidth="1"
+              style={{
+                animation: reducedMotion ? "none" : "tldr-pulse-ring 3s ease-in-out infinite",
+              }}
+            />
+            {/* Main circle */}
+            <circle
+              cx={DIAGRAM_CONFIG.center}
+              cy={DIAGRAM_CONFIG.center}
+              r={DIAGRAM_CONFIG.centerRadius}
+              fill="var(--card)"
+              stroke="color-mix(in oklch, var(--primary) 40%, transparent)"
+              strokeWidth="2"
+              filter="url(#tldr-glow)"
+            />
+            {/* Inner glow */}
+            <circle
+              cx={DIAGRAM_CONFIG.center}
+              cy={DIAGRAM_CONFIG.center}
+              r={DIAGRAM_CONFIG.centerRadius - 6}
+              fill="color-mix(in oklch, var(--primary) 10%, transparent)"
+            />
+            <text
+              x={DIAGRAM_CONFIG.center}
+              y={DIAGRAM_CONFIG.center - 4}
+              textAnchor="middle"
+              className="fill-primary text-xs font-bold uppercase tracking-wider"
+            >
+              Flywheel
+            </text>
+            <text
+              x={DIAGRAM_CONFIG.center}
+              y={DIAGRAM_CONFIG.center + 12}
+              textAnchor="middle"
+              className="fill-muted-foreground text-xs"
+            >
+              {totalCoreTools} Core Tools
+            </text>
+          </motion.g>
+
+          {/* Primary tools (inner ring) - larger nodes */}
+          {primary.map((tool, index) => {
+            const pos = nodePositions[tool.id];
+            if (!pos) return null;
+            const nodeRadius = DIAGRAM_CONFIG.innerNodeRadius;
+            const ringRadius = nodeRadius - 3;
+            const isHovered = hoveredNode === tool.id;
+            const color = getColorDefinition(tool.color);
+
             return (
-              <circle
+              <motion.g
                 key={tool.id}
-                cx={x}
-                cy={y}
-                r={tool.id === active ? 6 : 4}
-                className={lit ? "fill-primary" : "fill-muted-foreground"}
-              />
+                initial={reducedMotion ? {} : { opacity: 0, scale: 0 }}
+                animate={reducedMotion || isInView ? { opacity: 1, scale: 1 } : {}}
+                transition={{
+                  duration: reducedMotion ? 0 : 0.4,
+                  delay: reducedMotion ? 0 : 0.4 + index * 0.05,
+                  type: "spring",
+                  stiffness: 200,
+                }}
+                onMouseEnter={() => setHoveredNode(tool.id)}
+                onMouseLeave={() => setHoveredNode(null)}
+                // Tap and keyboard parity for the hover highlight
+                onClick={() => setHoveredNode(isHovered ? null : tool.id)}
+                onFocus={() => setHoveredNode(tool.id)}
+                onBlur={() => setHoveredNode(null)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    setHoveredNode(isHovered ? null : tool.id);
+                  }
+                }}
+                tabIndex={0}
+                role="button"
+                aria-pressed={isHovered}
+                aria-label={`Show connections for ${tool.shortName}`}
+                style={{ cursor: "pointer" }}
+              >
+                {/* Glow effect on hover */}
+                {isHovered && (
+                  <circle
+                    cx={pos.x}
+                    cy={pos.y}
+                    r={nodeRadius + 8}
+                    fill={color.from}
+                    opacity="0.25"
+                    style={{ filter: "blur(8px)" }}
+                  />
+                )}
+
+                {/* Node background with shadow */}
+                <circle
+                  cx={pos.x}
+                  cy={pos.y}
+                  r={nodeRadius}
+                  fill="var(--card)"
+                  stroke={
+                    isHovered ? color.from : "color-mix(in oklch, var(--border) 50%, transparent)"
+                  }
+                  strokeWidth={isHovered ? 2 : 1}
+                  style={{
+                    filter: isHovered
+                      ? `drop-shadow(0 4px 12px ${color.from}40)`
+                      : "drop-shadow(0 2px 4px rgba(0,0,0,0.2))",
+                    transition: "all 0.3s ease-out",
+                  }}
+                />
+
+                {/* Gradient ring */}
+                <circle
+                  cx={pos.x}
+                  cy={pos.y}
+                  r={ringRadius}
+                  fill="none"
+                  stroke={`url(#tldr-gradient-${tool.id})`}
+                  strokeWidth={isHovered ? 3.5 : 2.5}
+                  opacity={isHovered ? 1 : 0.75}
+                  style={{ transition: "all 0.3s ease-out" }}
+                />
+
+                {/* Inner glow */}
+                <circle
+                  cx={pos.x}
+                  cy={pos.y}
+                  r={ringRadius - 6}
+                  fill={color.from}
+                  opacity={isHovered ? 0.2 : 0.1}
+                />
+
+                {/* Tool label */}
+                <text
+                  x={pos.x}
+                  y={pos.y + 4}
+                  textAnchor="middle"
+                  className="fill-white font-bold text-xs drop-shadow-sm"
+                  style={{ textShadow: "0 1px 2px rgba(0,0,0,0.5)" }}
+                >
+                  {tool.shortName}
+                </text>
+              </motion.g>
             );
           })}
-          <text
-            x={CENTER}
-            y={CENTER}
-            textAnchor="middle"
-            dominantBaseline="central"
-            fontSize={18}
-            strokeWidth={12}
-            strokeLinejoin="round"
-            paintOrder="stroke"
-            className="fill-foreground stroke-background font-mono font-bold"
-          >
-            Flywheel
-          </text>
-        </svg>
 
-        {core.map((tool, index) => {
-          const { x, y } = pointAt(index, core.length, LABEL_RADIUS_PERCENT, 50);
-          return (
-            <button
-              key={tool.id}
-              type="button"
-              aria-pressed={selected === tool.id}
-              aria-label={`Show connections for ${tool.shortName}`}
-              onClick={() =>
-                setSelected((current) =>
-                  // The catalog always explains one tool; elsewhere a second tap clears.
-                  current === tool.id && !showConnections ? null : tool.id,
-                )
+          {/* Secondary tools (outer ring) - smaller nodes */}
+          {secondary.map((tool, index) => {
+            const pos = nodePositions[tool.id];
+            if (!pos) return null;
+            const nodeRadius = DIAGRAM_CONFIG.outerNodeRadius;
+            const ringRadius = nodeRadius - 3;
+            const isHovered = hoveredNode === tool.id;
+            const color = getColorDefinition(tool.color);
+
+            return (
+              <motion.g
+                key={tool.id}
+                initial={reducedMotion ? {} : { opacity: 0, scale: 0 }}
+                animate={reducedMotion || isInView ? { opacity: 1, scale: 1 } : {}}
+                transition={{
+                  duration: reducedMotion ? 0 : 0.4,
+                  delay: reducedMotion ? 0 : 0.5 + index * 0.04,
+                  type: "spring",
+                  stiffness: 200,
+                }}
+                onMouseEnter={() => setHoveredNode(tool.id)}
+                onMouseLeave={() => setHoveredNode(null)}
+                onClick={() => setHoveredNode(isHovered ? null : tool.id)}
+                onFocus={() => setHoveredNode(tool.id)}
+                onBlur={() => setHoveredNode(null)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    setHoveredNode(isHovered ? null : tool.id);
+                  }
+                }}
+                tabIndex={0}
+                role="button"
+                aria-pressed={isHovered}
+                aria-label={`Show connections for ${tool.shortName}`}
+                style={{ cursor: "pointer" }}
+              >
+                {/* Glow effect on hover */}
+                {isHovered && (
+                  <circle
+                    cx={pos.x}
+                    cy={pos.y}
+                    r={nodeRadius + 6}
+                    fill={color.from}
+                    opacity="0.2"
+                    style={{ filter: "blur(6px)" }}
+                  />
+                )}
+
+                {/* Node background */}
+                <circle
+                  cx={pos.x}
+                  cy={pos.y}
+                  r={nodeRadius}
+                  fill="var(--card)"
+                  stroke={
+                    isHovered ? color.from : "color-mix(in oklch, var(--border) 40%, transparent)"
+                  }
+                  strokeWidth={isHovered ? 1.5 : 1}
+                  style={{
+                    filter: isHovered
+                      ? `drop-shadow(0 3px 10px ${color.from}30)`
+                      : "drop-shadow(0 1px 3px rgba(0,0,0,0.15))",
+                    transition: "all 0.3s ease-out",
+                  }}
+                />
+
+                {/* Gradient ring */}
+                <circle
+                  cx={pos.x}
+                  cy={pos.y}
+                  r={ringRadius}
+                  fill="none"
+                  stroke={`url(#tldr-gradient-${tool.id})`}
+                  strokeWidth={isHovered ? 2.5 : 2}
+                  opacity={isHovered ? 0.9 : 0.6}
+                  style={{ transition: "all 0.3s ease-out" }}
+                />
+
+                {/* Tool label */}
+                <text
+                  x={pos.x}
+                  y={pos.y + 3}
+                  textAnchor="middle"
+                  className="fill-white font-bold text-xs drop-shadow-sm"
+                  style={{ textShadow: "0 1px 2px rgba(0,0,0,0.5)" }}
+                >
+                  {tool.shortName}
+                </text>
+              </motion.g>
+            );
+          })}
+
+          {/* CSS animations embedded in SVG */}
+          <style>
+            {`
+              @keyframes tldr-flow {
+                from { stroke-dashoffset: 0; }
+                to { stroke-dashoffset: -36; }
               }
-              // Touch fires no useful "leave", so only a mouse previews.
-              onPointerEnter={(event) => event.pointerType === "mouse" && setPreview(tool.id)}
-              onPointerLeave={() => setPreview(null)}
-              onFocus={(event) =>
-                event.currentTarget.matches(":focus-visible") && setPreview(tool.id)
+              @keyframes tldr-pulse-ring {
+                0%, 100% { opacity: 0.2; transform-origin: center; transform: scale(1); }
+                50% { opacity: 0.5; transform-origin: center; transform: scale(1.05); }
               }
-              onBlur={() => setPreview(null)}
-              style={{ left: `${x}%`, top: `${y}%` }}
-              className={cn(
-                "absolute inline-flex min-h-11 min-w-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-md font-mono text-[0.8125rem] transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring sm:text-sm",
-                tool.id === active
-                  ? "font-bold text-primary"
-                  : partnerIds.includes(tool.id)
-                    ? "font-bold text-foreground"
-                    : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {tool.shortName}
-            </button>
-          );
-        })}
+            `}
+          </style>
+        </svg>
+      </motion.div>
       </div>
 
-      {showConnections && activeTool ? (
-        <div className="min-w-0 lg:min-h-[25rem]">
-          <h3 className="font-mono text-base font-bold">
-            {activeTool.name}{" "}
-            <span className="font-normal text-muted-foreground">
-              {partners.length} {partners.length === 1 ? "connection" : "connections"}
-            </span>
-          </h3>
-          <dl className="mt-3 divide-y divide-border border-y border-border">
-            {described.map(({ partner, description }) => (
-              <div
-                key={partner.id}
-                className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-4 py-2.5 leading-relaxed"
-              >
-                <dt className="font-mono text-sm leading-6">
-                  <ToolLink tool={partner} />
-                </dt>
-                <dd className="text-[0.9375rem] text-muted-foreground">{description}</dd>
-              </div>
-            ))}
-          </dl>
-          {undescribed.length > 0 && (
-            <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
-              Also connects to{" "}
-              {undescribed.map((tool, index) => (
-                <Fragment key={tool.id}>
-                  {index > 0 && ", "}
-                  <span className="font-mono">
-                    <ToolLink tool={tool} />
-                  </span>
-                </Fragment>
-              ))}
-              .
-            </p>
-          )}
-        </div>
-      ) : (
-        <p className="mx-auto mt-2 min-h-12 max-w-md text-center text-sm leading-relaxed text-muted-foreground">
-          {activeTool ? (
-            <>
-              <span className="font-medium text-foreground">{activeTool.name}</span> works with{" "}
-              {partners.map((tool) => tool.shortName).join(", ")}
-            </>
-          ) : (
-            "Tap or hover a tool to see its connections"
-          )}
-        </p>
-      )}
+        {/* Legend */}
+        <motion.div
+          initial={reducedMotion ? {} : { opacity: 0, y: 10 }}
+          animate={reducedMotion || isInView ? { opacity: 1, y: 0 } : {}}
+          transition={{ duration: reducedMotion ? 0 : 0.5, delay: reducedMotion ? 0 : 0.8 }}
+          className="mt-6 text-center"
+        >
+          <p className="text-xs text-muted-foreground">
+            {hoveredNode ? (
+              <span className="text-primary font-medium">
+                Showing connections for{" "}
+                {[...primary, ...secondary].find((t) => t.id === hoveredNode)?.shortName ??
+                  hoveredNode}
+              </span>
+            ) : (
+              "Tap or hover a tool to see its connections"
+            )}
+          </p>
+        </motion.div>
     </div>
-  );
-}
-
-function ToolLink({ tool }: { tool: SynergyTool }) {
-  return (
-    <a
-      href={`#${tool.id}`}
-      className="rounded-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
-    >
-      {tool.shortName}
-    </a>
   );
 }
 

@@ -1,19 +1,17 @@
 "use client";
 
-import { Apple, ChevronRight, Monitor, Terminal } from "lucide-react";
+import { Apple, ChevronRight, Laptop, Monitor, Sparkles, Terminal } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useState } from "react";
 import { GuideExplain, GuideSection, GuideTip, SimplerGuide } from "@/components/simpler-guide";
 import { Button } from "@/components/ui/button";
-import { OpenOnComputer } from "@/components/wizard/open-on-computer";
-import { StepHeader } from "@/components/wizard/step-header";
 import { useWizardAnalytics } from "@/lib/hooks/useWizardAnalytics";
 import { type OperatingSystem, useDetectedOS, useUserOS } from "@/lib/userPreferences";
 import { cn, withCurrentSearch } from "@/lib/utils";
 import { markStepComplete, useWizardForwardNav } from "@/lib/wizardSteps";
 
-interface OSOptionProps {
+interface OSCardProps {
   icon: React.ReactNode;
   title: string;
   description: string;
@@ -22,16 +20,15 @@ interface OSOptionProps {
   onClick: () => void;
 }
 
-/** One radio: a compact row on phones, a column of the three-up group above. */
-function OSOption({ icon, title, description, selected, detected, onClick }: OSOptionProps) {
+function OSCard({ icon, title, description, selected, detected, onClick }: OSCardProps) {
   return (
     <button
       type="button"
       className={cn(
-        "relative flex w-full items-center gap-4 rounded-lg border p-4 text-left transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background sm:flex-col sm:items-start sm:gap-6 sm:p-5",
+        "group relative flex w-full flex-col items-center gap-4 rounded-2xl border p-8 text-center transition duration-300",
         selected
-          ? "border-primary bg-primary/5"
-          : "border-border bg-card hover:border-muted-foreground",
+          ? "border-primary bg-primary/10 shadow-lg shadow-primary/10"
+          : "border-border/50 bg-card/50 hover:border-primary/30 hover:bg-card/80 hover:shadow-md",
       )}
       style={{ touchAction: "manipulation" }}
       onClick={onClick}
@@ -45,30 +42,63 @@ function OSOption({ icon, title, description, selected, detected, onClick }: OSO
       }}
       aria-checked={selected}
     >
-      <span className={cn("shrink-0", selected ? "text-primary" : "text-muted-foreground")}>
-        {icon}
-      </span>
+      {/* Detected badge */}
+      {detected && (
+        <div
+          className={cn(
+            "absolute -top-2 left-1/2 -translate-x-1/2 rounded-full px-3 py-0.5 text-xs font-medium transition",
+            selected ? "bg-primary text-primary-foreground" : "bg-primary/20 text-primary",
+          )}
+        >
+          {selected ? "Selected" : "Detected"}
+        </div>
+      )}
 
-      <span className="min-w-0 flex-1">
-        <span className="flex items-baseline gap-2">
-          <span className="font-mono text-lg font-bold leading-tight tracking-tight text-foreground">
-            {title}
-          </span>
-          {detected && <span className="text-xs text-muted-foreground">Detected</span>}
-        </span>
-        <span className="mt-1 block text-sm leading-snug text-muted-foreground">{description}</span>
-      </span>
+      {/* Selected glow */}
+      {selected && (
+        <>
+          <div className="absolute inset-0 rounded-2xl bg-gradient-to-b from-primary/20 to-transparent opacity-50" />
+          <div className="absolute -inset-px rounded-2xl bg-gradient-to-b from-primary/50 to-primary/0 opacity-0 transition-opacity group-hover:opacity-100" />
+        </>
+      )}
 
-      {/* The radio mark */}
-      <span
-        aria-hidden="true"
+      {/* Icon */}
+      <div
         className={cn(
-          "flex size-5 shrink-0 items-center justify-center rounded-full border-2 sm:absolute sm:right-5 sm:top-5",
-          selected ? "border-primary" : "border-muted-foreground",
+          "relative flex h-20 w-20 items-center justify-center rounded-2xl transition duration-300",
+          selected
+            ? "bg-primary text-primary-foreground shadow-lg shadow-primary/30"
+            : "bg-muted text-muted-foreground group-hover:bg-muted/80 group-hover:text-foreground",
         )}
       >
-        {selected && <span className="size-2.5 rounded-full bg-primary" />}
-      </span>
+        {icon}
+        {selected && (
+          <Sparkles className="absolute -right-1 -top-1 h-5 w-5 text-amber animate-pulse" />
+        )}
+      </div>
+
+      {/* Text */}
+      <div className="relative">
+        <span className="block text-xl font-bold tracking-tight transition-colors text-foreground">
+          {title}
+        </span>
+        <p className="mt-1 text-sm text-muted-foreground">{description}</p>
+      </div>
+
+      {/* Selection indicator */}
+      {selected && (
+        <div className="absolute bottom-4 right-4 flex h-6 w-6 items-center justify-center rounded-full bg-primary text-primary-foreground animate-scale-in">
+          <svg
+            className="h-4 w-4"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            strokeWidth={3}
+          >
+            <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+          </svg>
+        </div>
+      )}
     </button>
   );
 }
@@ -128,120 +158,131 @@ export default function OSSelectionPage() {
 
   return (
     <div className="space-y-8">
-      <StepHeader
-        step={1}
-        time="about 30 seconds"
-        lead="Pick the one you will use for the setup. The commands differ a little between them."
-      >
-        What computer are you using?
-      </StepHeader>
-
-      <div className="space-y-4">
-        <div
-          data-os-selection
-          className="grid gap-2 sm:grid-cols-3 sm:gap-4"
-          role="radiogroup"
-          aria-label="Select your operating system"
-          tabIndex={-1}
-          style={{ touchAction: "pan-y" }}
-        >
-          <OSOption
-            icon={<Apple className="size-6 sm:size-7" aria-hidden="true" />}
-            title="Mac"
-            description="MacBook, iMac, Mac Mini, Mac Studio"
-            selected={selectedOS === "mac"}
-            detected={detectedOS === "mac"}
-            onClick={() => handleSelectOS("mac")}
-          />
-          <OSOption
-            icon={<Monitor className="size-6 sm:size-7" aria-hidden="true" />}
-            title="Windows"
-            description="Windows 10 or Windows 11"
-            selected={selectedOS === "windows"}
-            detected={detectedOS === "windows"}
-            onClick={() => handleSelectOS("windows")}
-          />
-          <OSOption
-            icon={<Terminal className="size-6 sm:size-7" aria-hidden="true" />}
-            title="Linux"
-            description="Ubuntu, Debian, Fedora, Arch, etc."
-            selected={selectedOS === "linux"}
-            detected={detectedOS === "linux"}
-            onClick={() => handleSelectOS("linux")}
-          />
+      {/* Header */}
+      <div className="space-y-2">
+        <div className="flex items-center gap-3">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/20">
+            <Laptop className="h-5 w-5 text-primary" />
+          </div>
+          <div>
+            <h1 className="bg-gradient-to-r from-foreground via-foreground to-muted-foreground bg-clip-text text-2xl font-bold tracking-tight text-transparent sm:text-3xl">
+              What computer are you using?
+            </h1>
+            <p className="text-sm text-muted-foreground">~30 sec</p>
+          </div>
         </div>
-        {hasDetection && (
-          <p className="text-sm text-muted-foreground">
-            Guessed from your browser. If it is wrong, pick the right one.
-          </p>
-        )}
+        <p className="text-muted-foreground">
+          This helps us show you the right commands and instructions.
+        </p>
       </div>
 
-      <OpenOnComputer />
+      {/* OS Options */}
+      <div
+        data-os-selection
+        className="grid gap-6 sm:grid-cols-3"
+        role="radiogroup"
+        aria-label="Select your operating system"
+        tabIndex={-1}
+        style={{ touchAction: "pan-y" }}
+      >
+        <OSCard
+          icon={<Apple className="h-10 w-10" />}
+          title="Mac"
+          description="macOS, MacBook, iMac, Mac Mini, Mac Studio"
+          selected={selectedOS === "mac"}
+          detected={detectedOS === "mac"}
+          onClick={() => handleSelectOS("mac")}
+        />
+        <OSCard
+          icon={<Monitor className="h-10 w-10" />}
+          title="Windows"
+          description="Windows 10, Windows 11"
+          selected={selectedOS === "windows"}
+          detected={detectedOS === "windows"}
+          onClick={() => handleSelectOS("windows")}
+        />
+        <OSCard
+          icon={<Terminal className="h-10 w-10" />}
+          title="Linux"
+          description="Ubuntu, Debian, Fedora, Arch, etc."
+          selected={selectedOS === "linux"}
+          detected={detectedOS === "linux"}
+          onClick={() => handleSelectOS("linux")}
+        />
+      </div>
 
-      <div>
-        <h2 className="font-semibold text-foreground">Don&apos;t want to rent a server?</h2>
-        <p className="mt-1 max-w-[62ch] text-sm leading-relaxed text-muted-foreground">
-          <Link
-            href="/local-vm"
-            className="font-medium text-primary underline decoration-primary/40 underline-offset-4 transition-colors hover:decoration-primary focus-visible:rounded-sm focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            Set up a local Ubuntu virtual machine
-          </Link>{" "}
-          on your computer instead, and follow the installation in its console. That route needs no
-          VPS rental and no SSH connection.
+      <div className="rounded-xl border border-border/50 bg-card/50 p-4">
+        <Link href="/local-vm" className="font-medium text-primary underline underline-offset-4">
+          Set up a local Ubuntu virtual machine
+        </Link>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Use a fresh VM on your computer and follow the installation in its console. No VPS rental or SSH connection is needed.
+        </p>
+      </div>
+
+      {/* Tip */}
+      <div className="rounded-xl border border-border/30 bg-muted/30 p-4">
+        <p className="text-sm text-muted-foreground">
+          <span className="font-medium text-foreground">Tip:</span>{" "}
+          {hasDetection ? (
+            <>
+              We guessed your OS from your browser. If that&apos;s wrong, pick the right one.
+              Otherwise just hit Continue.
+            </>
+          ) : (
+            <>
+              If you&apos;re on a phone/tablet, pick the computer you&apos;ll use for the next steps
+              (Mac, Windows, or Linux).
+            </>
+          )}
         </p>
       </div>
 
       {/* Simpler Guide for beginners */}
       <SimplerGuide>
-        <div className="space-y-8">
+        <div className="space-y-6">
           <GuideSection title="What is this asking?">
             <p>
-              Different computers need slightly different steps. Tell the wizard which kind you
-              have and it shows only the instructions that match.
+              We need to know what type of computer you&apos;re using so we can show you the right
+              instructions. Different computers need slightly different steps.
             </p>
           </GuideSection>
 
-          <GuideExplain term="an operating system">
-            <p>
-              An operating system (or &quot;OS&quot;) is the main software that runs your computer.
-              Everything else runs on top of it.
-            </p>
-            <ul className="mt-3 space-y-3">
-              <li>
-                <strong>Mac</strong> means Apple computers: MacBook, iMac, Mac Mini, Mac Studio. If
-                you see an Apple logo when your computer starts, you have a Mac.
-              </li>
-              <li>
-                <strong>Windows</strong> is on most other computers (Dell, HP, Lenovo, and so on).
-                If you see four colored squares when your computer starts, you have Windows.
-              </li>
-              <li>
-                <strong>Linux</strong> means Ubuntu, Debian, Fedora, Arch, or another distribution.
-                If you run it, you probably already know. Choosing Linux skips the terminal
-                installation step, because you already have one.
-              </li>
-            </ul>
+          <GuideExplain term="an Operating System">
+            An operating system (or &quot;OS&quot;) is the main software that runs your computer.
+            It&apos;s like the foundation that everything else runs on top of.
+            <br />
+            <br />
+            <strong>Mac</strong> = Apple computers (MacBook, iMac, Mac Mini, Mac Studio). If you see
+            an Apple logo when your computer starts, you have a Mac.
+            <br />
+            <br />
+            <strong>Windows</strong> = Most non-Apple computers (Dell, HP, Lenovo, etc.). If you see
+            a Windows logo (four colored squares) when your computer starts, you have Windows.
+            <br />
+            <br />
+            <strong>Linux</strong> = If you&apos;re already using Ubuntu, Debian, Fedora, Arch, or
+            another Linux distribution. You probably already know if you&apos;re running Linux!
+            Selecting Linux will skip the terminal installation step since you already have one.
           </GuideExplain>
 
           <GuideSection title="How do I know which one I have?">
-            <ul className="list-disc space-y-3 pl-5">
+            <ul className="list-disc space-y-2 pl-5">
               <li>
-                <strong>Mac:</strong> Look at the top-left corner of your screen. If there is an
-                Apple logo, click it and choose &quot;About This Mac&quot;. It will say something
-                like &quot;macOS Sonoma&quot; or &quot;macOS Ventura&quot;.
+                <strong>Mac:</strong> Look at the top-left corner of your screen. Do you see the
+                Apple menu (top-left Apple logo)? Click it and select &quot;About This Mac&quot; and
+                it will say something like &quot;macOS Sonoma&quot; or &quot;macOS Ventura&quot;.
               </li>
               <li>
-                <strong>Windows:</strong> Look along the bottom of your screen for an icon of four
-                squares. You can also press the Windows key on your keyboard, between Ctrl and Alt.
+                <strong>Windows:</strong> Look at the bottom-left corner of your screen. Do you see
+                a Windows icon (four blue squares)? That means you have Windows. You can also press
+                the Windows key on your keyboard (between Ctrl and Alt).
               </li>
               <li>
-                <strong>Linux:</strong> Open a terminal and type{" "}
-                <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-[0.875em] text-foreground">
-                  uname -a
-                </code>
-                . You&apos;ll see &quot;Linux&quot; in the output.
+                <strong>Linux:</strong> If you installed Linux yourself (Ubuntu, Fedora, Arch,
+                etc.), you already know! Open a terminal and type{" "}
+                <code className="rounded bg-muted px-1">uname -a</code> to confirm. You&apos;ll see
+                &quot;Linux&quot; in the output.
               </li>
             </ul>
           </GuideSection>
@@ -249,13 +290,13 @@ export default function OSSelectionPage() {
           <GuideTip>
             {hasDetection ? (
               <>
-                The wizard tries to detect your computer automatically. If the marked one looks
-                right, click &quot;Continue&quot;. If it looks wrong, click the right one first.
+                We tried to detect your computer type automatically. If it looks right, you can just
+                click &quot;Continue&quot;. If it looks wrong, click the right one first.
               </>
             ) : (
               <>
-                If you&apos;re reading this on your phone, choose the computer you&apos;ll use
-                next, then click &quot;Continue&quot;.
+                If you&apos;re reading this on your phone, choose the computer you&apos;ll use next,
+                then click &quot;Continue&quot;.
               </>
             )}
           </GuideTip>
@@ -263,7 +304,7 @@ export default function OSSelectionPage() {
       </SimplerGuide>
 
       {/* Continue button */}
-      <div className="flex justify-end">
+      <div className="flex justify-end pt-4">
         <Button
           ref={forwardCtaRef}
           data-wizard-primary-cta
@@ -272,11 +313,11 @@ export default function OSSelectionPage() {
           loading={isNavigating}
           loadingText="Loading…"
           size="lg"
-          className="w-full sm:w-auto"
+          className="group"
           disableMotion
         >
           Continue
-          <ChevronRight className="size-4" aria-hidden="true" />
+          <ChevronRight className="ml-1 h-4 w-4 transition-transform group-hover:translate-x-0.5" />
         </Button>
       </div>
     </div>
