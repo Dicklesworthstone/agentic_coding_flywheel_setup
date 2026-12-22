@@ -1,30 +1,16 @@
 "use client";
 
-import {
-  Book,
-  BookOpen,
-  Check,
-  ChevronRight,
-  Clock,
-  GraduationCap,
-  Home,
-  List,
-  Lock,
-  Play,
-  Sparkles,
-  Terminal,
-  Wrench,
-  Zap,
-} from "lucide-react";
+import { ArrowRight, Check, ChevronRight, Lock } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { motion } from "@/components/motion";
-import { Button } from "@/components/ui/button";
 import { DoctorReportPanel } from "@/components/doctor-report-panel";
+import { PageIntro } from "@/components/site/page-intro";
+import { SiteFooter } from "@/components/site/site-footer";
+import { SiteHeader } from "@/components/site/site-header";
+import { Button } from "@/components/ui/button";
 import { getLessonFunnelData, initLessonFunnel, sendEvent } from "@/lib/analytics";
-import { springs } from "@/lib/design-tokens";
-import { useReducedMotion } from "@/lib/hooks/useReducedMotion";
+import { type LearningGoal, recommendLearningPath } from "@/lib/learningPath";
 import {
   getCompletedLessons,
   getCompletionPercentage,
@@ -35,224 +21,171 @@ import {
   TOTAL_LESSONS,
   useCompletedLessons,
 } from "@/lib/lessonProgress";
-import { isInteractiveKeyboardTarget, withCurrentSearch } from "@/lib/utils";
-import { recommendLearningPath, type LearningGoal } from "@/lib/learningPath";
 import { useModuleSelection } from "@/lib/userPreferences";
+import { cn, isInteractiveKeyboardTarget, withCurrentSearch } from "@/lib/utils";
 import { useWizardInstallation } from "@/lib/wizardInstallation";
+
+type Lesson = (typeof LESSONS)[0];
+
+// The parts of the course, each named by the lesson it starts with. The order
+// is the lessons' own (lib/lessons.ts); only these names live here.
+const PARTS = [
+  { startsWith: "welcome", title: "Terminal basics" },
+  { startsWith: "agent-commands", title: "Running agents" },
+  { startsWith: "ubs", title: "The core tools" },
+  { startsWith: "prompt-engineering", title: "Prompting and case studies" },
+  { startsWith: "ru", title: "One tool at a time" },
+  { startsWith: "swarm-coordination", title: "Working with a swarm" },
+  { startsWith: "ast-grep", title: "Your code and your server" },
+  { startsWith: "ee", title: "Newer tools" },
+] as const;
+
+const SYLLABUS = PARTS.map((part, i) => {
+  const start = LESSONS.findIndex((lesson) => lesson.slug === part.startsWith);
+  const nextPart = PARTS[i + 1];
+  const end = nextPart
+    ? LESSONS.findIndex((lesson) => lesson.slug === nextPart.startsWith)
+    : LESSONS.length;
+  const lessons = LESSONS.slice(start, end);
+  return {
+    title: part.title,
+    lessons,
+    minutes: lessons.reduce((sum, lesson) => sum + Number.parseInt(lesson.duration, 10), 0),
+  };
+});
 
 type QuickReferenceItem = {
   href: string;
   lessonSlug?: string;
-  icon: typeof Terminal;
   title: string;
   desc: string;
-  gradient: string;
 };
 
 const QUICK_REFERENCE_ITEMS: QuickReferenceItem[] = [
   {
     href: "/learn/project-bootstrap",
     lessonSlug: "project-bootstrap",
-    icon: Sparkles,
     title: "Create Your First Project",
     desc: "Guided starter, tests, and first agent task",
-    gradient: "from-emerald-500/10 to-teal-500/5",
   },
   {
     href: "/learn/agent-commands",
     lessonSlug: "agent-commands",
-    icon: Terminal,
     title: "Agent Commands",
     desc: "Claude, Codex, Antigravity shortcuts",
-    gradient: "from-violet-500/10 to-violet-500/5",
   },
   {
     href: "/learn/ntm-palette",
     lessonSlug: "ntm-palette",
-    icon: BookOpen,
     title: "NTM Commands",
     desc: "Session management reference",
-    gradient: "from-blue-500/10 to-blue-500/5",
   },
   {
     href: "/learn/commands",
-    icon: List,
     title: "Command Reference",
     desc: "Searchable list of key commands",
-    gradient: "from-emerald-500/10 to-emerald-500/5",
   },
   {
     href: "/glossary",
-    icon: Book,
     title: "Glossary",
     desc: "Definitions for all jargon terms",
-    gradient: "from-amber-500/10 to-amber-500/5",
   },
   {
     href: "/troubleshooting",
-    icon: Wrench,
     title: "Troubleshooting",
     desc: "Fixes for SSH, installer, disk and agent problems",
-    gradient: "from-rose-500/10 to-rose-500/5",
   },
 ];
 
-function LessonCard({
+const focusRing =
+  "focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
+
+const sectionHeading = "font-mono text-2xl font-bold leading-tight tracking-[-0.04em]";
+
+const lessonRowId = (slug: string) => `lesson-row-${slug}`;
+
+function LessonRow({
   lesson,
   status,
-  index,
   isSelected,
-  prefersReducedMotion,
   lockHint,
 }: {
-  lesson: (typeof LESSONS)[0];
-  status: LessonStatus;
-  index: number;
+  lesson: Lesson;
+  /** Undefined until saved progress has loaded. */
+  status?: LessonStatus;
   isSelected?: boolean;
-  prefersReducedMotion?: boolean;
-  /** Why the card is locked (e.g. "Complete Welcome first"); shown and announced. */
+  /** Why the lesson is locked (e.g. "Finish Welcome first"). */
   lockHint?: string;
 }) {
-  const isAccessible = status !== "locked";
+  const [showLockHint, setShowLockHint] = useState(false);
+  const isLocked = status === "locked";
   const lockHintId = `lesson-${lesson.slug}-lock-hint`;
 
-  const cardContent = (
-    <motion.div
-      initial={prefersReducedMotion ? false : { opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={
-        prefersReducedMotion ? { duration: 0 } : { ...springs.smooth, delay: index * 0.04 }
-      }
-      whileHover={isAccessible && !prefersReducedMotion ? { y: -6, scale: 1.02 } : undefined}
-      whileTap={isAccessible && !prefersReducedMotion ? { scale: 0.98 } : undefined}
-      className="h-full"
-    >
-      <div
-        className={`group relative h-full overflow-hidden rounded-2xl border p-5 transition duration-500 ${
-          status === "completed"
-            ? "border-[oklch(0.72_0.19_145/0.4)] bg-[oklch(0.72_0.19_145/0.08)]"
-            : status === "current"
-              ? "border-primary/50 bg-primary/10"
-              : status === "reference"
-                ? "border-white/[0.08] bg-white/[0.02]"
-                : "border-white/[0.06] bg-white/[0.02]"
-        } ${isAccessible ? "cursor-pointer hover:border-primary/60 hover:bg-white/[0.06]" : "cursor-not-allowed"} ${
-          isSelected ? "ring-2 ring-primary ring-offset-2 ring-offset-black" : ""
-        } backdrop-blur-xl`}
-      >
-        {/* Ambient glow on hover */}
-        {isAccessible && (
-          <div className="pointer-events-none absolute inset-0 bg-gradient-to-br from-primary/10 via-transparent to-emerald-500/5 opacity-0 transition-opacity duration-500 group-hover:opacity-100 group-focus-within:opacity-100" />
-        )}
-
-        {/* Top gradient line */}
-        {status === "current" && (
-          <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-primary to-transparent" />
-        )}
-
-        {/* Status indicator */}
-        <div className="absolute right-4 top-4">
-          {status === "completed" ? (
-            <motion.div
-              className="flex h-7 w-7 items-center justify-center rounded-full bg-[oklch(0.72_0.19_145)] shadow-lg shadow-[oklch(0.72_0.19_145/0.4)]"
-              initial={{ scale: 0 }}
-              animate={{ scale: 1 }}
-              transition={springs.bouncy}
-            >
-              <Check className="h-4 w-4 text-white" />
-            </motion.div>
-          ) : status === "current" ? (
-            <div
-              className={`flex h-7 w-7 items-center justify-center rounded-full bg-primary shadow-lg shadow-primary/40 ${
-                prefersReducedMotion ? "" : "animate-badge-pulse"
-              }`}
-            >
-              <Play className="h-3.5 w-3.5 text-primary-foreground" />
-            </div>
-          ) : status === "reference" ? (
-            <div className="flex h-7 w-7 items-center justify-center rounded-full bg-white/[0.06] backdrop-blur">
-              <BookOpen className="h-3.5 w-3.5 text-muted-foreground/70" />
-            </div>
-          ) : (
-            <div className="flex h-7 w-7 items-center justify-center rounded-full bg-white/[0.06] backdrop-blur">
-              <Lock className="h-3.5 w-3.5 text-muted-foreground/60" />
-            </div>
-          )}
-        </div>
-
-        {/* Lesson number with glow */}
-        <div
-          className={`mb-4 flex h-10 w-10 items-center justify-center rounded-xl font-mono text-sm font-bold transition duration-300 ${
-            status === "completed"
-              ? "bg-[oklch(0.72_0.19_145/0.2)] text-[oklch(0.72_0.19_145)]"
-              : status === "current"
-                ? "bg-primary/20 text-primary shadow-lg shadow-primary/20"
-                : "bg-white/[0.04] text-muted-foreground"
-          } group-hover:bg-primary/20 group-hover:text-primary`}
-        >
-          {lesson.id + 1}
-        </div>
-
-        {/* Title */}
-        <h3
-          className={`mb-2 text-lg font-semibold transition-colors ${status === "locked" ? "text-muted-foreground" : "text-foreground group-hover:text-primary"}`}
-        >
-          {lesson.title}
-        </h3>
-
-        {/* Description */}
-        <p className="mb-4 text-sm leading-relaxed text-muted-foreground">
-          {lesson.description}
-        </p>
-
-        {/* Duration with icon */}
-        <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-          <Clock className="h-3.5 w-3.5" />
-          <span>{lesson.duration}</span>
-        </div>
-
-        {/* Lock reason: visible to everyone, referenced via aria-describedby */}
-        {!isAccessible && lockHint && (
-          <p
-            id={lockHintId}
-            className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground"
-          >
-            <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />
-            <span>{lockHint}</span>
-          </p>
-        )}
-
-        {/* Hover arrow */}
-        {isAccessible && (
-          <ChevronRight className="absolute bottom-4 right-4 h-5 w-5 text-primary/40 opacity-0 transition duration-300 group-hover:translate-x-1 group-hover:text-primary group-hover:opacity-100 group-focus-within:translate-x-1 group-focus-within:text-primary group-focus-within:opacity-100" />
-        )}
-      </div>
-    </motion.div>
-  );
-
-  if (isAccessible) {
-    return (
-      <Link href={`/learn/${lesson.slug}`} className="block h-full">
-        {cardContent}
-      </Link>
-    );
-  }
-
-  // Locked: still in the tab order so keyboard and screen-reader users can
-  // discover the lesson and hear why it is unavailable (mirrors the sidebar's
-  // aria-disabled pattern and the Quick Reference lockHint pattern below).
   return (
-    <Link
-      href={`/learn/${lesson.slug}`}
-      aria-disabled="true"
-      aria-describedby={lockHint ? lockHintId : undefined}
-      onClick={(event) => {
-        event.preventDefault();
-      }}
-      className="block h-full rounded-2xl focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary/70 focus-visible:ring-offset-2 focus-visible:ring-offset-black"
-    >
-      {cardContent}
-    </Link>
+    <li>
+      {/* A locked lesson stays in the tab order, so keyboard and screen-reader
+          users can discover it and hear why it is unavailable (mirrors the
+          sidebar's aria-disabled pattern). Choosing it shows the same reason. */}
+      <Link
+        id={lessonRowId(lesson.slug)}
+        href={`/learn/${lesson.slug}`}
+        aria-disabled={isLocked ? "true" : undefined}
+        aria-describedby={isLocked && lockHint ? lockHintId : undefined}
+        onClick={
+          isLocked
+            ? (event) => {
+                event.preventDefault();
+                setShowLockHint(true);
+              }
+            : undefined
+        }
+        className={cn(
+          "-mx-2 grid min-h-12 scroll-mb-24 scroll-mt-20 grid-cols-[1.75rem_minmax(0,1fr)_auto_2.25rem] items-center gap-x-3 rounded-md px-2 py-2.5 transition-colors sm:min-h-11 sm:grid-cols-[1.75rem_minmax(0,14rem)_minmax(0,1fr)_3.5rem_2.25rem] sm:gap-x-4",
+          focusRing,
+          isLocked ? "cursor-not-allowed text-muted-foreground" : "hover:bg-muted",
+          isSelected && "ring-2 ring-inset ring-primary",
+        )}
+      >
+        <span className="font-mono text-sm tabular-nums text-muted-foreground">
+          {lesson.id + 1}
+        </span>
+        <span className={cn("leading-snug", !isLocked && "font-medium text-foreground")}>
+          {lesson.title}
+        </span>
+        <span className="text-sm leading-snug text-muted-foreground max-sm:hidden">
+          {lesson.description}
+        </span>
+        <span className="whitespace-nowrap text-right text-sm tabular-nums text-muted-foreground">
+          {lesson.duration}
+        </span>
+        <span className="flex justify-end text-sm">
+          {status === "completed" && (
+            <>
+              <Check className="size-4 text-green" aria-hidden="true" />
+              <span className="sr-only">Done</span>
+            </>
+          )}
+          {status === "current" && <span className="font-semibold text-primary">Next</span>}
+          {status === "reference" && <span className="text-muted-foreground">Open</span>}
+          {isLocked && (
+            <>
+              <Lock className="size-3.5 text-muted-foreground" aria-hidden="true" />
+              <span className="sr-only">Locked</span>
+            </>
+          )}
+        </span>
+        {isLocked && lockHint && (
+          <span
+            id={lockHintId}
+            className={cn(
+              showLockHint ? "col-start-2 -col-end-1 row-start-2 text-sm text-amber" : "sr-only",
+            )}
+          >
+            {lockHint}
+          </span>
+        )}
+      </Link>
+    </li>
   );
 }
 
@@ -260,8 +193,8 @@ export default function LearnDashboard() {
   const { completedLessons, hasLoaded } = useCompletedLessons();
   const completionPercentage = hasLoaded ? getCompletionPercentage(completedLessons) : 0;
   const nextLesson = hasLoaded ? getNextUncompletedLesson(completedLessons) : undefined;
+  const continueLabel = completedLessons.length > 0 ? "Continue" : "Start";
   const router = useRouter();
-  const prefersReducedMotion = useReducedMotion();
   const hasTrackedPageView = useRef(false);
   const [selection, selectionLoaded] = useModuleSelection();
   const installation = useWizardInstallation();
@@ -274,6 +207,9 @@ export default function LearnDashboard() {
     selection.profile !== "full" || completedLessons.length > 0;
   const learningPath = hasLoaded && selectionLoaded ? recommendLearningPath({ completedLessons,
     selection: hasSelection ? selection : undefined, goal: learningGoal, doctorNeedsAttention: doctorNeedsAttention === true }) : null;
+  const lockHint = nextLesson
+    ? `Finish ${nextLesson.title} first`
+    : "Finish the earlier lessons first";
 
   // Track learning hub page view
   useEffect(() => {
@@ -311,6 +247,8 @@ export default function LearnDashboard() {
   }, [completedLessons, hasLoaded]);
   const effectiveSelectedIndex =
     selectedIndex >= 0 && selectedIndex < accessibleLessons.length ? selectedIndex : -1;
+  // Undefined when nothing is selected, so it can never match a locked lesson.
+  const selectedSlug = accessibleLessons[effectiveSelectedIndex]?.slug;
 
   // Keyboard navigation handler
   const handleKeyDown = useCallback(
@@ -355,100 +293,92 @@ export default function LearnDashboard() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [handleKeyDown]);
 
+  // The syllabus is taller than the window, so bring the selected row to it.
+  useEffect(() => {
+    if (!selectedSlug) return;
+    document.getElementById(lessonRowId(selectedSlug))?.scrollIntoView({ block: "nearest" });
+  }, [selectedSlug]);
+
   return (
-    <main id="main-content" tabIndex={-1} className="text-aa-floor relative min-h-screen bg-black">
-      {/* Ambient background effects */}
-      <div className="pointer-events-none fixed inset-0">
-        {/* Primary glow - top left */}
-        <div className="absolute -left-32 -top-32 h-[600px] w-[600px] rounded-full bg-primary/8 blur-[150px]" />
-        {/* Secondary glow - bottom right */}
-        <div className="absolute -bottom-32 -right-32 h-[500px] w-[500px] rounded-full bg-emerald-500/6 blur-[120px]" />
-        {/* Accent glow - center */}
-        <div className="absolute left-1/2 top-1/3 h-[400px] w-[400px] -translate-x-1/2 rounded-full bg-violet-500/4 blur-[100px]" />
-      </div>
+    <>
+      <SiteHeader themeable />
 
-      <div className="relative mx-auto max-w-6xl px-4 py-6 sm:px-6 md:px-8 lg:px-12 lg:py-10">
-        {/* Header navigation */}
-        <motion.header
-          className="mb-8 flex items-center justify-between lg:mb-12"
-          initial={prefersReducedMotion ? false : { opacity: 0, y: -10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={prefersReducedMotion ? { duration: 0 } : springs.smooth}
-        >
-          <Link
-            href="/"
-            aria-label="Home"
-            className="group flex items-center gap-2 text-muted-foreground transition-colors hover:text-foreground"
-          >
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/[0.04] backdrop-blur transition-colors group-hover:bg-white/[0.08]">
-              <Home className="h-4 w-4" />
-            </div>
-            <span className="hidden text-sm sm:block">Home</span>
-          </Link>
-
-          <div className="flex items-center gap-3 sm:gap-4">
-            <span className="hidden text-xs text-muted-foreground lg:block">
-              <kbd className="rounded border border-white/10 bg-white/[0.04] px-1.5 py-0.5 font-mono text-xs">
-                j
-              </kbd>
-              /
-              <kbd className="rounded border border-white/10 bg-white/[0.04] px-1.5 py-0.5 font-mono text-xs">
-                k
-              </kbd>{" "}
-              to navigate
-            </span>
-            <Link
-              href="/wizard/os-selection"
-              className="group flex items-center gap-2 rounded-lg bg-white/[0.04] px-3 py-2 text-muted-foreground backdrop-blur transition hover:bg-white/[0.08] hover:text-foreground"
-            >
-              <Terminal className="h-4 w-4" />
-              <span className="text-sm">Setup Wizard</span>
-            </Link>
-          </div>
-        </motion.header>
-
-        {/* Hero section */}
-        <motion.section
-          className="mb-10 text-center lg:mb-14"
-          initial={prefersReducedMotion ? false : { opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={prefersReducedMotion ? { duration: 0 } : { ...springs.smooth, delay: 0.1 }}
-        >
-          {/* Icon with glow */}
-          <motion.div
-            className="mb-5 inline-flex"
-            initial={prefersReducedMotion ? false : { scale: 0.8, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            transition={prefersReducedMotion ? { duration: 0 } : { ...springs.bouncy, delay: 0.2 }}
-          >
-            <div className="relative">
-              <div className="absolute inset-0 rounded-2xl bg-primary/30 blur-xl" />
-              <div className="relative flex h-16 w-16 items-center justify-center rounded-2xl border border-primary/20 bg-primary/10 backdrop-blur-xl lg:h-20 lg:w-20">
-                <GraduationCap className="h-8 w-8 text-primary lg:h-10 lg:w-10" />
+      <main id="main-content" tabIndex={-1}>
+        <div className="mx-auto max-w-6xl px-5 sm:px-8">
+          <PageIntro
+            title="Learning Hub"
+            aside={
+              <div>
+                <p className="text-muted-foreground">
+                  {hasLoaded ? (
+                    <>
+                      <span className="mr-1 font-mono text-3xl font-bold tracking-[-0.04em] text-foreground">
+                        {completedLessons.length}
+                      </span>{" "}
+                      of {TOTAL_LESSONS} lessons done
+                    </>
+                  ) : (
+                    <span className="inline-flex h-10 items-center">
+                      Loading your saved progress...
+                    </span>
+                  )}
+                </p>
+                <div
+                  role="progressbar"
+                  aria-label="Lessons done"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={completionPercentage}
+                  className="mt-3 h-1 bg-muted"
+                >
+                  <div
+                    className="h-full bg-primary transition-[width] duration-300 motion-reduce:transition-none"
+                    style={{ width: `${completionPercentage}%` }}
+                  />
+                </div>
+                {/* On phones the fixed bottom bar below carries the same link,
+                    so don't show two of them on one screen. */}
+                {hasLoaded && !nextLesson ? (
+                  <p className="mt-5">You have finished every lesson.</p>
+                ) : (
+                  <div className="mt-5 h-12 max-sm:hidden">
+                    {nextLesson && (
+                      <Button asChild size="lg" className="w-full justify-between">
+                        <Link href={`/learn/${nextLesson.slug}`}>
+                          <span className="min-w-0 truncate">
+                            {continueLabel}: {nextLesson.title}
+                          </span>
+                          <ArrowRight className="size-4" aria-hidden="true" />
+                        </Link>
+                      </Button>
+                    )}
+                  </div>
+                )}
               </div>
-              <Sparkles
-                className={`absolute -right-1 -top-1 h-5 w-5 text-primary ${prefersReducedMotion ? "" : "animate-pulse"}`}
-              />
-            </div>
-          </motion.div>
+            }
+          >
+            <p>
+              {TOTAL_LESSONS} short lessons, from Linux basics to running several agents at once. No
+              server yet?{" "}
+              <Link
+                href="/wizard/os-selection"
+                className="font-medium text-primary underline decoration-primary/40 underline-offset-4 transition-colors hover:decoration-primary focus-visible:rounded-sm focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                Start with the setup wizard
+              </Link>
+              .
+            </p>
+          </PageIntro>
 
-          <h1 className="mb-4 bg-gradient-to-b from-white via-white to-white/60 bg-clip-text font-mono text-3xl font-bold tracking-tight text-transparent sm:text-4xl lg:text-5xl">
-            Learning Hub
-          </h1>
-          <p className="mx-auto max-w-2xl text-base text-muted-foreground sm:text-lg">
-            Master your agentic coding environment with hands-on lessons.
-            <span className="hidden sm:inline">
-              {" "}
-              Start from the basics and progress to advanced workflows.
-            </span>
-          </p>
-        </motion.section>
-
-        <section aria-labelledby="learning-next-actions" className="mb-10 border-y border-white/15 py-6 lg:mb-14">
-          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+          <section
+            aria-labelledby="learning-next-actions"
+            className="grid gap-x-12 gap-y-6 border-t border-border py-10 sm:py-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]"
+          >
             <div>
-              <h2 id="learning-next-actions" className="text-xl font-semibold">Your next useful steps</h2>
-              <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
+              <h2 id="learning-next-actions" className={sectionHeading}>
+                Your next useful steps
+              </h2>
+              <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
                 Based on this browser&apos;s progress and selected stack. A selection does not verify installation.
               </p>
               {installation?.status === "active" && installation.installation && (
@@ -456,367 +386,224 @@ export default function LearnDashboard() {
                   Using reviewed team profile: {installation.installation.displayName}.
                 </p>
               )}
+              <label className="mt-5 flex flex-col gap-2 text-sm font-medium">
+                What are you working on?
+                <select
+                  value={learningGoal}
+                  onChange={(event) => setLearningGoal(event.target.value as LearningGoal)}
+                  className={cn(
+                    "min-h-11 w-full rounded-lg border border-border bg-card px-3 py-2 text-base text-foreground sm:max-w-xs",
+                    focusRing,
+                  )}
+                >
+                  <option value="learn">Learn the environment</option>
+                  <option value="recover">Fix an installation problem</option>
+                  <option value="swarm">Coordinate multiple agents</option>
+                </select>
+              </label>
             </div>
-            <label className="flex shrink-0 flex-col gap-2 text-sm font-medium">
-              What are you working on?
-              <select value={learningGoal} onChange={(event) => setLearningGoal(event.target.value as LearningGoal)}
-                className="min-h-11 rounded-lg border border-border bg-background px-3 py-2 text-foreground">
-                <option value="learn">Learn the environment</option>
-                <option value="recover">Fix an installation problem</option>
-                <option value="swarm">Coordinate multiple agents</option>
-              </select>
-            </label>
-          </div>
-          {installationNeedsReview ? (
-            <div role="status" className="mt-5 space-y-2 text-sm">
-              <p>
-                {installation.status === "unavailable"
-                  ? "Your installation context is unavailable because this browser cannot read its session storage."
-                  : "Your reviewed installation needs review again before personalized recommendations or doctor reports are available."}
-              </p>
-              <p>You can keep reading the lessons below.</p>
-              <Link href={withCurrentSearch("/wizard/run-installer")} className="inline-flex min-h-11 items-center underline">
-                Review installation choices in the setup wizard
-              </Link>
-            </div>
-          ) : !learningPath ? <p role="status" className="mt-5 text-sm">Loading your local learning context...</p> : (
-            <ol className="mt-5 grid gap-3 md:grid-cols-3" data-testid="learning-recommendations" data-persona={learningPath.persona}
-              data-signals={learningPath.signalIds.join(",")} data-fallback={learningPath.fallbackReason ?? "none"}>
-              {learningPath.recommendations.map((recommendation, index) => (
-                <li key={recommendation.id} className="min-w-0">
-                  <Link href={recommendation.href} data-recommendation-id={recommendation.id}
-                    className="group flex h-full min-h-11 flex-col gap-3 rounded-xl border border-white/15 bg-white/[0.03] p-4 focus-visible:outline-hidden transition-colors hover:border-primary/60 hover:bg-primary/5 focus-visible:ring-2 focus-visible:ring-primary">
-                    <span className="flex items-center justify-between gap-3 font-semibold">
-                      <span><span className="mr-2 font-mono text-sm text-primary">{index + 1}.</span>{recommendation.title}</span>
-                      <ChevronRight aria-hidden="true" className="h-4 w-4 shrink-0 text-muted-foreground" />
-                    </span>
-                    <span className="text-sm leading-relaxed text-muted-foreground">{recommendation.reason}</span>
+
+            <div className="min-w-0">
+              {installationNeedsReview ? (
+                <div role="status" className="space-y-2 text-sm leading-relaxed">
+                  <p>
+                    {installation.status === "unavailable"
+                      ? "Your installation context is unavailable because this browser cannot read its session storage."
+                      : "Your reviewed installation needs review again before personalized recommendations or doctor reports are available."}
+                  </p>
+                  <p>You can keep reading the lessons below.</p>
+                  <Link
+                    href={withCurrentSearch("/wizard/run-installer")}
+                    className="inline-flex min-h-11 items-center text-primary underline decoration-primary/40 underline-offset-4 hover:decoration-primary"
+                  >
+                    Review installation choices in the setup wizard
                   </Link>
-                </li>
-              ))}
-            </ol>
-          )}
-          <div className="mt-5"><DoctorReportPanel onFindingsChange={receiveDoctorFindings} showUnavailableContext={false} /></div>
-        </section>
-
-        {/* Progress card - glassmorphic */}
-        <motion.section
-          initial={prefersReducedMotion ? false : { opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={prefersReducedMotion ? { duration: 0 } : { ...springs.smooth, delay: 0.2 }}
-        >
-          <div className="group relative mb-10 overflow-hidden rounded-2xl border border-primary/20 bg-primary/5 p-5 backdrop-blur-xl transition duration-500 hover:border-primary/30 sm:p-6 lg:mb-14 lg:p-8">
-            {/* Inner glow */}
-            <div className="pointer-events-none absolute inset-0 bg-gradient-to-br from-primary/10 via-transparent to-emerald-500/5" />
-
-            {/* Top shimmer line */}
-            <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-primary/50 to-transparent" />
-
-            <div className="relative flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
-              <div className="flex-1">
-                <div className="mb-2 flex items-center gap-2">
-                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/20">
-                    <BookOpen className="h-4 w-4 text-primary" />
-                  </div>
-                  <h2 className="text-lg font-semibold">Your Progress</h2>
                 </div>
-                <p className="text-sm text-muted-foreground sm:text-base">
-                  {!hasLoaded
-                    ? "Loading your saved progress..."
-                    : completedLessons.length === TOTAL_LESSONS
-                      ? "🎉 Congratulations! You've mastered all lessons."
-                      : nextLesson
-                        ? `Up next: ${nextLesson.title}`
-                        : "Begin your learning journey"}
+              ) : !learningPath ? (
+                <p role="status" className="text-sm text-muted-foreground">
+                  Loading your local learning context...
+                </p>
+              ) : (
+                <ol
+                  className="divide-y divide-border border-y border-border"
+                  data-testid="learning-recommendations"
+                  data-persona={learningPath.persona}
+                  data-signals={learningPath.signalIds.join(",")}
+                  data-fallback={learningPath.fallbackReason ?? "none"}
+                >
+                  {learningPath.recommendations.map((recommendation, index) => (
+                    <li key={recommendation.id}>
+                      <Link
+                        href={recommendation.href}
+                        data-recommendation-id={recommendation.id}
+                        className={cn(
+                          "-mx-2 grid min-h-11 grid-cols-[1.75rem_minmax(0,1fr)_1rem] items-center gap-x-3 rounded-md px-2 py-3.5 transition-colors hover:bg-muted",
+                          focusRing,
+                        )}
+                      >
+                        <span className="self-start font-mono text-sm leading-6 text-primary">
+                          {index + 1}
+                        </span>
+                        <span>
+                          <span className="block font-semibold leading-6">
+                            {recommendation.title}
+                          </span>
+                          <span className="mt-0.5 block text-sm leading-relaxed text-muted-foreground">
+                            {recommendation.reason}
+                          </span>
+                        </span>
+                        <ChevronRight
+                          aria-hidden="true"
+                          className="size-4 text-muted-foreground"
+                        />
+                      </Link>
+                    </li>
+                  ))}
+                </ol>
+              )}
+              <div className="mt-5 empty:hidden">
+                <DoctorReportPanel onFindingsChange={receiveDoctorFindings} showUnavailableContext={false} />
+              </div>
+            </div>
+          </section>
+
+          <section aria-labelledby="all-lessons" className="border-t border-border pt-10 sm:pt-12">
+            <div className="flex items-end justify-between gap-8">
+              <div>
+                <h2 id="all-lessons" className={sectionHeading}>
+                  All Lessons
+                </h2>
+                <p className="mt-3 max-w-xl text-sm leading-relaxed text-muted-foreground">
+                  They open one at a time, in order. Rows marked Open are reference lessons you can
+                  read at any time.
                 </p>
               </div>
-
-              <div className="flex items-center gap-5 lg:gap-6">
-                {/* Circular progress with glow */}
-                <motion.div
-                  className="relative h-18 w-18 sm:h-20 sm:w-20"
-                  initial={prefersReducedMotion ? false : { scale: 0.8, opacity: 0 }}
-                  animate={{ scale: 1, opacity: 1 }}
-                  transition={
-                    prefersReducedMotion ? { duration: 0 } : { ...springs.bouncy, delay: 0.3 }
-                  }
-                >
-                  {/* Glow behind progress ring */}
-                  <div className="absolute inset-0 rounded-full bg-primary/20 blur-lg" />
-                  <svg className="relative h-full w-full -rotate-90" viewBox="0 0 36 36">
-                    <path
-                      d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
-                      fill="none"
-                      className="stroke-white/[0.08]"
-                      strokeWidth="2.5"
-                    />
-                    <motion.path
-                      d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
-                      fill="none"
-                      className="stroke-primary"
-                      strokeWidth="2.5"
-                      strokeLinecap="round"
-                      initial={
-                        prefersReducedMotion
-                          ? { strokeDasharray: `${completionPercentage}, 100` }
-                          : { strokeDasharray: "0, 100" }
-                      }
-                      animate={{ strokeDasharray: `${completionPercentage}, 100` }}
-                      transition={
-                        prefersReducedMotion
-                          ? { duration: 0 }
-                          : { duration: 1, delay: 0.5, ease: "easeOut" }
-                      }
-                      style={{ filter: "drop-shadow(0 0 6px oklch(0.7 0.2 280 / 0.5))" }}
-                    />
-                  </svg>
-                  <div className="absolute inset-0 flex items-center justify-center">
-                    <span className="font-mono text-base font-bold text-primary sm:text-lg">
-                      {hasLoaded ? `${completionPercentage}%` : "..."}
-                    </span>
-                  </div>
-                </motion.div>
-
-                {/* Stats */}
-                <div>
-                  <motion.div
-                    className="font-mono text-3xl font-bold text-primary sm:text-4xl"
-                    initial={prefersReducedMotion ? false : { opacity: 0, x: -10 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    transition={
-                      prefersReducedMotion ? { duration: 0 } : { ...springs.smooth, delay: 0.4 }
-                    }
-                    style={{ textShadow: "0 0 30px oklch(0.7 0.2 280 / 0.3)" }}
-                  >
-                    {hasLoaded ? `${completedLessons.length}/${TOTAL_LESSONS}` : "--"}
-                  </motion.div>
-                  <div className="text-sm text-muted-foreground">lessons complete</div>
-                </div>
-              </div>
+              <p className="shrink-0 text-sm text-muted-foreground max-lg:hidden">
+                <kbd className="font-mono text-foreground">j</kbd> and{" "}
+                <kbd className="font-mono text-foreground">k</kbd> to move,{" "}
+                <kbd className="font-mono text-foreground">Enter</kbd> to open
+              </p>
             </div>
 
-            {/* Progress bar with shimmer */}
-            <div className="relative mt-5 lg:mt-6">
-              <div className="h-2 overflow-hidden rounded-full bg-white/[0.06]">
-                <motion.div
-                  className="relative h-full bg-gradient-to-r from-primary via-primary to-emerald-400"
-                  initial={
-                    prefersReducedMotion ? { width: `${completionPercentage}%` } : { width: 0 }
-                  }
-                  animate={{ width: `${completionPercentage}%` }}
-                  transition={
-                    prefersReducedMotion
-                      ? { duration: 0 }
-                      : { duration: 0.8, delay: 0.5, ease: "easeOut" }
-                  }
-                  style={{ boxShadow: "0 0 20px oklch(0.7 0.2 280 / 0.5)" }}
-                >
-                  {/* Shimmer effect */}
-                  <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/25 to-transparent -translate-x-full animate-[shimmer_2s_infinite]" />
-                </motion.div>
-              </div>
-            </div>
-
-            {/* Continue button */}
-            {hasLoaded && nextLesson && (
-              <motion.div
-                // On phones the fixed bottom bar below carries the same
-                // Continue link, so don't show two CTAs on one screen.
-                className="mt-5 hidden sm:block lg:mt-6"
-                initial={prefersReducedMotion ? false : { opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={
-                  prefersReducedMotion ? { duration: 0 } : { ...springs.smooth, delay: 0.6 }
-                }
-              >
-                <Button asChild size="lg" className="group w-full gap-2 sm:w-auto">
-                  <Link href={`/learn/${nextLesson.slug}`}>
-                    <Zap className="h-4 w-4" />
-                    Continue Learning
-                    <ChevronRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
-                  </Link>
-                </Button>
-              </motion.div>
-            )}
-          </div>
-        </motion.section>
-
-        {/* Lessons grid */}
-        <motion.section
-          className="mb-10 lg:mb-14"
-          initial={prefersReducedMotion ? false : { opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={prefersReducedMotion ? { duration: 0 } : { ...springs.smooth, delay: 0.3 }}
-        >
-          <h2 className="mb-5 text-xl font-semibold lg:mb-6 lg:text-2xl">All Lessons</h2>
-          {hasLoaded ? (
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 lg:gap-5">
-              {LESSONS.map((lesson, index) => {
-                const status = getLessonStatus(lesson.id, completedLessons);
-                const accessibleIndex = accessibleLessons.findIndex((l) => l.id === lesson.id);
+            <div className="mt-8">
+              {SYLLABUS.map((part) => {
+                const done = part.lessons.filter((lesson) =>
+                  completedLessons.includes(lesson.id),
+                ).length;
                 return (
-                  <LessonCard
-                    key={lesson.id}
-                    lesson={lesson}
-                    status={status}
-                    index={index}
-                    // Locked lessons have accessibleIndex -1, which used to
-                    // match the "nothing selected" sentinel and ring every
-                    // locked card.
-                    isSelected={accessibleIndex >= 0 && accessibleIndex === effectiveSelectedIndex}
-                    prefersReducedMotion={prefersReducedMotion}
-                    lockHint={
-                      status === "locked"
-                        ? nextLesson
-                          ? `Complete ${nextLesson.title} first`
-                          : "Complete the earlier lessons first"
-                        : undefined
-                    }
-                  />
+                  <div
+                    key={part.title}
+                    className="grid gap-x-12 border-t border-border pb-8 lg:grid-cols-[13rem_minmax(0,1fr)] lg:pb-10"
+                  >
+                    <div className="pb-1 pt-4 max-lg:flex max-lg:items-baseline max-lg:justify-between max-lg:gap-4 lg:sticky lg:top-16 lg:self-start lg:pt-3">
+                      <h3 className="font-mono text-base font-bold leading-6 tracking-tight">
+                        {part.title}
+                      </h3>
+                      <p className="shrink-0 text-sm leading-6 text-muted-foreground">
+                        {hasLoaded && done > 0
+                          ? `${done} of ${part.lessons.length} done`
+                          : `${part.lessons.length} lessons, ${part.minutes} min`}
+                      </p>
+                    </div>
+                    <ol start={part.lessons[0].id + 1} className="divide-y divide-border">
+                      {part.lessons.map((lesson) => (
+                        <LessonRow
+                          key={lesson.id}
+                          lesson={lesson}
+                          status={
+                            hasLoaded ? getLessonStatus(lesson.id, completedLessons) : undefined
+                          }
+                          isSelected={lesson.slug === selectedSlug}
+                          lockHint={lockHint}
+                        />
+                      ))}
+                    </ol>
+                  </div>
                 );
               })}
             </div>
-          ) : (
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 lg:gap-5">
-              {LESSONS.slice(0, 8).map((lesson) => (
-                <div
-                  key={lesson.id}
-                  className="overflow-hidden rounded-2xl border border-white/[0.06] bg-white/[0.02] p-5 backdrop-blur-xl"
-                >
-                  <div className="mb-4 h-10 w-10 animate-pulse rounded-xl bg-white/[0.06]" />
-                  <div className="mb-3 h-5 w-3/4 animate-pulse rounded bg-white/[0.06]" />
-                  <div className="mb-2 h-4 w-full animate-pulse rounded bg-white/[0.04]" />
-                  <div className="mb-6 h-4 w-5/6 animate-pulse rounded bg-white/[0.04]" />
-                  <div className="h-3 w-16 animate-pulse rounded bg-white/[0.04]" />
-                </div>
-              ))}
+          </section>
+
+          <section
+            aria-labelledby="quick-reference"
+            className="grid gap-x-12 gap-y-5 border-t border-border pb-16 pt-10 sm:pb-20 sm:pt-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]"
+          >
+            <div>
+              <h2 id="quick-reference" className={sectionHeading}>
+                Quick Reference
+              </h2>
+              <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
+                Pages to keep open while you work.
+              </p>
             </div>
-          )}
-        </motion.section>
-
-        {/* Quick reference links - glassmorphic */}
-        <motion.section
-          initial={prefersReducedMotion ? false : { opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={prefersReducedMotion ? { duration: 0 } : { ...springs.smooth, delay: 0.5 }}
-        >
-          <div className="relative overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.02] p-5 backdrop-blur-xl sm:p-6 lg:p-8">
-            {/* Subtle gradient */}
-            <div className="pointer-events-none absolute inset-0 bg-gradient-to-br from-white/[0.03] via-transparent to-transparent" />
-
-            <h2 className="relative mb-5 text-lg font-semibold lg:mb-6 lg:text-xl">
-              Quick Reference
-            </h2>
-            <div className="relative grid gap-3 sm:grid-cols-2 sm:gap-4">
-              {QUICK_REFERENCE_ITEMS.map((item, index) => {
+            <ul className="grid gap-x-10 border-border max-sm:border-b sm:grid-cols-2">
+              {QUICK_REFERENCE_ITEMS.map((item) => {
                 const lesson = item.lessonSlug
                   ? LESSONS.find((candidate) => candidate.slug === item.lessonSlug)
                   : undefined;
                 const isLockedReference =
                   !!lesson &&
-                  (!hasLoaded || getLessonStatus(lesson.id, completedLessons) === "locked");
-                const lockHint = !hasLoaded
-                  ? "Loading saved progress..."
-                  : nextLesson
-                    ? `Complete ${nextLesson.title} first`
-                    : "Complete the earlier lessons first";
-
-                const cardContent = (
-                  <>
-                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white/[0.06] transition-colors group-hover:bg-white/[0.1]">
-                      <item.icon className="h-5 w-5 text-muted-foreground transition-colors group-hover:text-foreground" />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="font-medium transition-colors group-hover:text-primary">
-                        {item.title}
-                      </div>
-                      <div
-                        id={isLockedReference ? `${item.lessonSlug}-lock-hint` : undefined}
-                        className="truncate text-sm text-muted-foreground"
-                      >
-                        {isLockedReference ? lockHint : item.desc}
-                      </div>
-                    </div>
-                    {!isLockedReference && (
-                      <ChevronRight className="ml-auto h-4 w-4 shrink-0 text-muted-foreground/40 opacity-0 transition group-hover:translate-x-0.5 group-hover:opacity-100 group-focus-within:translate-x-0.5 group-focus-within:opacity-100" />
-                    )}
-                  </>
-                );
+                  hasLoaded &&
+                  getLessonStatus(lesson.id, completedLessons) === "locked";
 
                 return (
-                  <motion.div
-                    key={item.href}
-                    initial={prefersReducedMotion ? false : { opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={
-                      prefersReducedMotion
-                        ? { duration: 0 }
-                        : { ...springs.smooth, delay: 0.6 + index * 0.05 }
-                    }
-                    whileHover={prefersReducedMotion ? undefined : { y: -3, scale: 1.01 }}
-                  >
+                  <li key={item.href} className="border-t border-border">
                     <Link
                       href={item.href}
                       aria-describedby={
                         isLockedReference ? `${item.lessonSlug}-lock-hint` : undefined
                       }
-                      className={`group flex items-center gap-4 rounded-xl border border-white/[0.06] bg-gradient-to-br ${item.gradient} p-4 backdrop-blur transition duration-300 hover:border-white/[0.12] hover:bg-white/[0.04] ${
-                        isLockedReference ? "opacity-60 hover:opacity-80" : ""
-                      }`}
+                      className={cn(
+                        "-mx-2 block rounded-md px-2 py-3 transition-colors hover:bg-muted",
+                        focusRing,
+                      )}
                     >
-                      {cardContent}
+                      <span
+                        className={cn(
+                          "block font-semibold leading-6",
+                          isLockedReference && "text-muted-foreground",
+                        )}
+                      >
+                        {item.title}
+                      </span>
+                      <span
+                        id={isLockedReference ? `${item.lessonSlug}-lock-hint` : undefined}
+                        className="block text-sm leading-relaxed text-muted-foreground"
+                      >
+                        {isLockedReference ? lockHint : item.desc}
+                      </span>
                     </Link>
-                  </motion.div>
+                  </li>
                 );
               })}
+            </ul>
+          </section>
+        </div>
+      </main>
+
+      <SiteFooter />
+
+      {/* On phones the next lesson stays under the thumb. The spacer keeps the
+          end of the footer clear of the bar. */}
+      {nextLesson && (
+        <>
+          <div aria-hidden="true" className="h-20 bg-background sm:hidden" />
+          <div className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-background px-5 pb-safe pt-3 sm:hidden">
+            <div className="flex items-center justify-between gap-4">
+              <div className="min-w-0 flex-1">
+                <p className="text-xs text-muted-foreground">Up next</p>
+                <p className="truncate text-sm font-medium">{nextLesson.title}</p>
+              </div>
+              <Button asChild size="lg" className="shrink-0">
+                <Link href={`/learn/${nextLesson.slug}`}>
+                  {continueLabel}
+                  <ArrowRight className="size-4" aria-hidden="true" />
+                </Link>
+              </Button>
             </div>
           </div>
-        </motion.section>
-
-        {/* Footer */}
-        <motion.footer
-          className="mt-10 pb-28 text-center text-sm text-muted-foreground sm:pb-0 lg:mt-14"
-          initial={prefersReducedMotion ? false : { opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={prefersReducedMotion ? { duration: 0 } : { ...springs.smooth, delay: 0.8 }}
-        >
-          <p>
-            Need to set up your VPS first?{" "}
-            <Link
-              href="/wizard/os-selection"
-              className="inline-flex min-h-6 items-center text-primary underline decoration-primary/40 underline-offset-4 transition-colors hover:text-primary/80 hover:decoration-primary"
-            >
-              Start the setup wizard →
-            </Link>
-          </p>
-        </motion.footer>
-      </div>
-
-      {/* Mobile fixed bottom bar - glassmorphic */}
-      {hasLoaded && nextLesson && (
-        <motion.div
-          className="fixed inset-x-0 bottom-0 z-50 border-t border-white/[0.08] bg-black/80 p-4 pb-safe backdrop-blur-xl sm:hidden"
-          initial={prefersReducedMotion ? false : { y: 100 }}
-          animate={{ y: 0 }}
-          transition={prefersReducedMotion ? { duration: 0 } : { ...springs.smooth, delay: 0.5 }}
-        >
-          {/* Top glow line */}
-          <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-primary/30 to-transparent" />
-
-          <div className="flex items-center justify-between gap-3">
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-xs text-muted-foreground/60">Up next</p>
-              <p className="truncate text-sm font-medium">{nextLesson.title}</p>
-            </div>
-            <Button asChild size="lg" className="shrink-0 gap-1.5">
-              <Link href={`/learn/${nextLesson.slug}`}>
-                Continue
-                <ChevronRight className="h-4 w-4" />
-              </Link>
-            </Button>
-          </div>
-        </motion.div>
+        </>
       )}
-    </main>
+    </>
   );
 }

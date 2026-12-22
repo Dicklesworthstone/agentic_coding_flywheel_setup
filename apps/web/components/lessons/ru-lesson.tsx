@@ -5,25 +5,20 @@ import {
   Bot,
   CheckCircle,
   CheckCircle2,
+  Circle,
   Clock,
-  FileText,
-  FolderGit2,
   FolderSync,
-  GitBranch,
-  GitMerge,
   Loader2,
   Play,
   RefreshCw,
-  RotateCcw,
   Settings,
   Shield,
-  Sparkles,
   Terminal,
   XCircle,
   Zap,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AnimatePresence, motion, useInView, useReducedMotion } from "@/components/motion";
+import { cn } from "@/lib/utils";
 import {
   CodeBlock,
   CommandList,
@@ -32,6 +27,7 @@ import {
   FeatureGrid,
   GoalBanner,
   Highlight,
+  InlineCode,
   Paragraph,
   Section,
   TipBox,
@@ -47,9 +43,8 @@ export function RuLesson() {
       {/* Section 1: What Is RU */}
       <Section title="What Is RU?" icon={<RefreshCw className="h-5 w-5" />} delay={0.1}>
         <Paragraph>
-          <Highlight>RU (Repo Updater)</Highlight> is your command center for managing dozens of
-          GitHub repositories. One command syncs everything. AI automation commits your dirty repos
-          intelligently.
+          <Highlight>RU (Repo Updater)</Highlight> manages dozens of GitHub repositories. One
+          command syncs everything, and another groups the changes in your dirty repos into commits.
         </Paragraph>
         <Paragraph>
           Without RU, you&apos;d manually cd into each repo and run git pull. With 20+ repos,
@@ -109,7 +104,7 @@ export function RuLesson() {
         />
 
         <TipBox variant="tip">
-          Use <code>ru sync --resume</code> if sync was interrupted. RU remembers progress!
+          Use <code>ru sync --resume</code> if sync was interrupted. RU remembers progress.
         </TipBox>
       </Section>
 
@@ -241,45 +236,29 @@ git@github.com:owner/repo.git as myrepo`}
       <Section title="Tool Integration" icon={<Zap className="h-5 w-5" />} delay={0.3}>
         <Paragraph>RU becomes more powerful when combined with other flywheel tools.</Paragraph>
 
-        <div className="space-y-4">
-          <motion.div
-            initial={{ opacity: 0, x: -20 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ delay: 0.35 }}
-            className="p-4 rounded-xl border border-border/50 bg-card/30"
-          >
-            <h3 className="font-semibold text-primary mb-2">RU + NTM</h3>
-            <p className="text-muted-foreground text-sm">
-              <code className="text-primary">ru review --mode=ntm</code> drives its Claude sessions
-              through NTM. NTM manages the tmux panes, RU orchestrates the review workflow.
-            </p>
-          </motion.div>
-          <motion.div
-            initial={{ opacity: 0, x: -20 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ delay: 0.4 }}
-            className="p-4 rounded-xl border border-border/50 bg-card/30"
-          >
-            <h3 className="font-semibold text-primary mb-2">RU + BV</h3>
-            <p className="text-muted-foreground text-sm">
+        <dl className="divide-y divide-border border-y border-border">
+          <div className="py-4">
+            <dt className="font-semibold text-foreground">RU + NTM</dt>
+            <dd className="mt-1 text-muted-foreground">
+              <InlineCode>ru review --mode=ntm</InlineCode> drives its Claude sessions through NTM.
+              NTM manages the tmux panes, RU orchestrates the review workflow.
+            </dd>
+          </div>
+          <div className="py-4">
+            <dt className="font-semibold text-foreground">RU + BV</dt>
+            <dd className="mt-1 text-muted-foreground">
               After syncing repos, use BV to check beads across all projects. Combine{" "}
-              <code className="text-primary">ru status</code> with{" "}
-              <code className="text-primary">bv --robot-triage</code>.
-            </p>
-          </motion.div>
-          <motion.div
-            initial={{ opacity: 0, x: -20 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ delay: 0.45 }}
-            className="p-4 rounded-xl border border-border/50 bg-card/30"
-          >
-            <h3 className="font-semibold text-primary mb-2">RU + Mail</h3>
-            <p className="text-muted-foreground text-sm">
+              <InlineCode>ru status</InlineCode> with <InlineCode>bv --robot-triage</InlineCode>.
+            </dd>
+          </div>
+          <div className="py-4">
+            <dt className="font-semibold text-foreground">RU + Mail</dt>
+            <dd className="mt-1 text-muted-foreground">
               Agents can claim repos via Mail to prevent conflicts during parallel{" "}
-              <code className="text-primary">ru review</code> sessions.
-            </p>
-          </motion.div>
-        </div>
+              <InlineCode>ru review</InlineCode> sessions.
+            </dd>
+          </div>
+        </dl>
       </Section>
 
       <Divider />
@@ -288,24 +267,19 @@ git@github.com:owner/repo.git as myrepo`}
       <Section title="Exit Codes" icon={<Play className="h-5 w-5" />} delay={0.35}>
         <Paragraph>RU uses meaningful exit codes for scripting and automation.</Paragraph>
 
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/30">
-            <code className="text-emerald-400 font-mono">0</code>
-            <span className="text-white/80 ml-2">Success</span>
-          </div>
-          <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/30">
-            <code className="text-amber-400 font-mono">1</code>
-            <span className="text-white/80 ml-2">Partial failure (some repos failed)</span>
-          </div>
-          <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/30">
-            <code className="text-red-400 font-mono">2</code>
-            <span className="text-white/80 ml-2">Conflicts (manual resolution needed)</span>
-          </div>
-          <div className="p-3 rounded-lg bg-violet-500/10 border border-violet-500/30">
-            <code className="text-violet-400 font-mono">5</code>
-            <span className="text-white/80 ml-2">Interrupted (use --resume)</span>
-          </div>
-        </div>
+        <dl className="divide-y divide-border border-y border-border">
+          {[
+            ["0", "Success"],
+            ["1", "Partial failure (some repos failed)"],
+            ["2", "Conflicts (manual resolution needed)"],
+            ["5", "Interrupted (use --resume)"],
+          ].map(([code, meaning]) => (
+            <div key={code} className="flex items-baseline gap-4 py-3">
+              <dt className="w-6 shrink-0 font-mono font-bold text-foreground">{code}</dt>
+              <dd className="text-muted-foreground">{meaning}</dd>
+            </div>
+          ))}
+        </dl>
       </Section>
     </div>
   );
@@ -314,9 +288,6 @@ git@github.com:owner/repo.git as myrepo`}
 // ---------------------------------------------------------------------------
 // InteractiveRepoSync - Multi-repo sync operations center with 6 scenarios
 // ---------------------------------------------------------------------------
-
-const SPRING = { type: "spring" as const, stiffness: 200, damping: 25 };
-const SPRING_SNAPPY = { type: "spring" as const, stiffness: 400, damping: 35 };
 
 type RepoSyncStatus =
   | "pending"
@@ -352,7 +323,6 @@ type ScenarioId =
 interface Scenario {
   id: ScenarioId;
   label: string;
-  icon: React.ReactNode;
   description: string;
   command: string;
 }
@@ -361,42 +331,36 @@ const SCENARIOS: Scenario[] = [
   {
     id: "parallel-sync",
     label: "Parallel Sync",
-    icon: <FolderSync className="h-3.5 w-3.5" />,
     description: "10 repos synced with 4 workers",
     command: "ru sync -j4",
   },
   {
     id: "initial-clone",
     label: "Initial Clone",
-    icon: <FolderGit2 className="h-3.5 w-3.5" />,
     description: "Clone missing repos from manifest",
     command: "ru sync --clone-only",
   },
   {
     id: "dirty-detect",
     label: "Dirty Detection",
-    icon: <AlertTriangle className="h-3.5 w-3.5" />,
     description: "Identify repos with uncommitted changes",
     command: "ru status --fetch",
   },
   {
     id: "ai-commit",
     label: "Commit Plan",
-    icon: <Sparkles className="h-3.5 w-3.5" />,
     description: "Group dirty changes into conventional commits (dry-run)",
     command: "ru commit-sweep",
   },
   {
     id: "conflict-resolve",
     label: "Conflict Resolution",
-    icon: <GitMerge className="h-3.5 w-3.5" />,
     description: "Detect and report merge conflicts",
     command: "ru sync --autostash",
   },
   {
     id: "full-sweep",
     label: "Execute Sweep",
-    icon: <Bot className="h-3.5 w-3.5" />,
     description: "Run the planned commits across every dirty repo",
     command: "ru commit-sweep --execute",
   },
@@ -545,8 +509,6 @@ function InteractiveRepoSync() {
   const [workerSlots, setWorkerSlots] = useState<(string | null)[]>([null, null, null, null]);
   const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   const terminalRef = useRef<HTMLDivElement>(null);
-  const rootRef = useRef<HTMLDivElement>(null);
-  const inView = useInView(rootRef, { amount: 0.15 });
 
   const clearTimers = useCallback(() => {
     timersRef.current.forEach((t) => clearTimeout(t));
@@ -626,19 +588,18 @@ function InteractiveRepoSync() {
       }, staggeredDelay);
     }
 
-    // Process completions + next starts
-    let completionDelay = 1800;
+    // Process completions + next starts. Delays count from the moment a worker
+    // picks the repo up, so the four workers really do overlap.
     const processedRepos: string[] = [];
 
-    const scheduleCompletion = (repoName: string, slotIndex: number) => {
+    const scheduleCompletion = (repoName: string, slotIndex: number, startDelay = 0) => {
       const isError = repoName === "bv"; // bv has conflicts in this scenario
       const thisDuration = finishTimes[repoName] ?? 1500;
-      const finishAt = completionDelay + thisDuration;
 
       // Progress ticks
       const ticks = 4;
       for (let t = 1; t <= ticks; t++) {
-        const tickDelay = completionDelay + (thisDuration / ticks) * t;
+        const tickDelay = startDelay + (thisDuration / ticks) * t;
         const prog = Math.min(15 + (85 / ticks) * t, isError ? 60 : 100);
         addTimer(() => updateRepo(repoName, { progress: prog }), tickDelay);
       }
@@ -650,7 +611,7 @@ function InteractiveRepoSync() {
             progress: 60,
             lastAction: "CONFLICT in merge",
           });
-          addTerminalLine(`[worker-${slotIndex}] CONFLICT: ${repoName} — manual resolution needed`);
+          addTerminalLine(`[worker-${slotIndex}] CONFLICT: ${repoName}, manual resolution needed`);
         } else {
           updateRepo(repoName, {
             status: "synced",
@@ -685,20 +646,18 @@ function InteractiveRepoSync() {
         // Check if all done
         if (processedRepos.length === order.length) {
           addTimer(() => {
-            addTerminalLine("9/10 synced, 1 conflict — exit code 2");
+            addTerminalLine("9/10 synced, 1 conflict (exit code 2)");
             setIsRunning(false);
             setCompletedScenario(true);
           }, 400);
         }
-      }, finishAt);
-
-      completionDelay = Math.max(completionDelay, finishAt + 200);
+      }, startDelay + thisDuration);
     };
 
     // Schedule first batch completions
     for (let s = 0; s < 4; s++) {
       if (activeSlots[s]) {
-        scheduleCompletion(activeSlots[s]!, s);
+        scheduleCompletion(activeSlots[s]!, s, delay + s * 120);
       }
     }
   }, [addTimer, addTerminalLine, updateRepo]);
@@ -743,7 +702,7 @@ function InteractiveRepoSync() {
 
     addTimer(
       () => {
-        addTerminalLine(`${cloneOrder.length}/${cloneOrder.length} cloned — exit code 0`);
+        addTerminalLine(`${cloneOrder.length}/${cloneOrder.length} cloned (exit code 0)`);
         setIsRunning(false);
         setCompletedScenario(true);
       },
@@ -784,7 +743,7 @@ function InteractiveRepoSync() {
 
     addTimer(
       () => {
-        addTerminalLine(`4 dirty, 6 clean — exit code 0`);
+        addTerminalLine("4 dirty, 6 clean (exit code 0)");
         setIsRunning(false);
         setCompletedScenario(true);
       },
@@ -855,7 +814,7 @@ function InteractiveRepoSync() {
     });
 
     addTimer(() => {
-      addTerminalLine(`${dirtyRepos.length} repos committed — exit code 0`);
+      addTerminalLine(`${dirtyRepos.length} repos planned, nothing committed yet (exit code 0)`);
       setIsRunning(false);
       setCompletedScenario(true);
     }, aiDelay + 300);
@@ -889,7 +848,7 @@ function InteractiveRepoSync() {
             progress: 65,
             lastAction: "CONFLICT: src/main.rs",
           });
-          addTerminalLine(`[${name}] CONFLICT in src/main.rs — stash pop failed`);
+          addTerminalLine(`[${name}] CONFLICT in src/main.rs, stash pop failed`);
         }, startDelay + 1200);
 
         addTimer(() => {
@@ -914,7 +873,7 @@ function InteractiveRepoSync() {
 
     addTimer(
       () => {
-        addTerminalLine("4/4 synced (1 conflict auto-resolved) — exit code 0");
+        addTerminalLine("4/4 synced, 1 conflict auto-resolved (exit code 0)");
         setIsRunning(false);
         setCompletedScenario(true);
       },
@@ -978,7 +937,12 @@ function InteractiveRepoSync() {
 
         addTimer(
           () => {
-            updateRepo(name, { status: "synced", progress: 100, lastAction: "committed" });
+            updateRepo(name, {
+              status: "synced",
+              progress: 100,
+              changedFiles: 0,
+              lastAction: "committed",
+            });
           },
           agentDelay + 1600 + bi * 150,
         );
@@ -988,7 +952,7 @@ function InteractiveRepoSync() {
     }
 
     addTimer(() => {
-      addTerminalLine(`${sweepRepos.length}/${sweepRepos.length} swept — exit code 0`);
+      addTerminalLine(`${sweepRepos.length}/${sweepRepos.length} swept (exit code 0)`);
       setIsRunning(false);
       setCompletedScenario(true);
     }, agentDelay + 400);
@@ -1032,584 +996,201 @@ function InteractiveRepoSync() {
     runFullSweep,
   ]);
 
-  // Auto-play on mount
-  useEffect(() => {
-    const id = setTimeout(() => {
-      setIsRunning(true);
-      runParallelSync();
-    }, 700);
-    return () => {
-      clearTimeout(id);
-      clearTimers();
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  useEffect(() => clearTimers, [clearTimers]);
 
-  // Counters
-  const syncedCount = repos.filter((r) => r.status === "synced").length;
-  const errorCount = repos.filter((r) => r.status === "conflict" || r.status === "error").length;
-  const dirtyCount = repos.filter((r) => r.status === "dirty" || r.status === "ai-commit").length;
-  const activeCount = repos.filter(
-    (r) => r.status === "pulling" || r.status === "cloning" || r.status === "ai-commit",
-  ).length;
+  const scenario = SCENARIOS.find((s) => s.id === activeScenario)!;
+  const count = (...statuses: RepoSyncStatus[]) =>
+    repos.filter((r) => statuses.includes(r.status)).length;
+  const errorCount = count("conflict", "error");
+  const readings = [
+    { label: "clean", value: count("synced"), tone: "text-green" },
+    { label: "active", value: count("pulling", "cloning", "ai-commit"), tone: "text-primary" },
+    { label: "dirty", value: count("dirty", "ai-commit"), tone: "text-amber" },
+    { label: "issues", value: errorCount, tone: "text-destructive" },
+  ];
 
   return (
-    <div
-      ref={rootRef}
-      className="relative rounded-2xl border border-white/[0.08] bg-white/[0.02] backdrop-blur-xl overflow-hidden"
-    >
-      {/* Background glows */}
-      <div className="absolute top-0 left-1/4 w-64 h-64 bg-blue-500/8 rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute bottom-0 right-1/6 w-48 h-48 bg-violet-500/8 rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute top-1/2 right-0 w-32 h-32 bg-amber-500/6 rounded-full blur-3xl pointer-events-none" />
-
-      {/* Scenario selector tabs */}
-      <div className="relative px-4 pt-4 pb-2">
-        <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none pb-1">
-          {SCENARIOS.map((s) => (
-            <button
-              key={s.id}
-              type="button"
-              aria-label={s.label}
-              aria-pressed={activeScenario === s.id}
-              onClick={() => {
-                if (!isRunning) {
-                  setActiveScenario(s.id);
-                  resetAll();
-                }
-              }}
-              // aria-disabled, not disabled: the click handler already ignores
-              // clicks mid-run, and the chips must stay focusable so keyboard
-              // users can still reach (and scroll) the strip.
-              aria-disabled={isRunning || undefined}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition duration-200 ${
-                activeScenario === s.id
-                  ? "bg-white/[0.1] text-white border border-white/[0.15] shadow-sm shadow-white/5"
-                  : "text-muted-foreground hover:text-foreground border border-transparent hover:bg-white/[0.04]"
-              } ${isRunning ? "cursor-not-allowed opacity-60" : "cursor-pointer"}`}
-            >
-              {s.icon}
-              <span className="hidden sm:inline">{s.label}</span>
-            </button>
-          ))}
-        </div>
-        <p className="text-xs text-muted-foreground mt-1.5 px-1">
-          {SCENARIOS.find((s) => s.id === activeScenario)?.description}
-        </p>
+    <div className="overflow-hidden rounded-lg border border-border bg-card">
+      <div className="grid grid-cols-2 gap-px border-b border-border bg-border sm:grid-cols-3">
+        {SCENARIOS.map((s) => (
+          <button
+            key={s.id}
+            type="button"
+            aria-pressed={activeScenario === s.id}
+            onClick={() => {
+              if (!isRunning) {
+                setActiveScenario(s.id);
+                resetAll();
+              }
+            }}
+            // aria-disabled, not disabled: the click handler already ignores
+            // clicks mid-run, and the buttons must stay focusable so keyboard
+            // users keep their place.
+            aria-disabled={isRunning || undefined}
+            className={cn(
+              "min-h-11 px-4 py-2 text-left text-sm font-semibold leading-snug transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+              activeScenario === s.id ? "bg-muted text-primary" : "bg-card text-foreground",
+              isRunning ? "cursor-not-allowed" : "hover:bg-muted",
+            )}
+          >
+            {s.label}
+          </button>
+        ))}
       </div>
 
       {/* Command bar */}
-      <div className="relative px-4 pb-3">
-        <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-black/50 border border-white/[0.08]">
-          <div className="flex items-center gap-2 font-mono text-sm min-w-0">
-            <span className="text-emerald-400 select-none shrink-0">$</span>
-            <span className="text-white/80 truncate">
-              {SCENARIOS.find((s) => s.id === activeScenario)?.command}
-            </span>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            {isRunning && (
-              <motion.div
-                initial={{ opacity: 0, scale: 0.8 }}
-                animate={{ opacity: 1, scale: 1 }}
-                className="flex items-center gap-1.5 text-amber-400"
-              >
-                <Loader2 className="h-3 w-3 animate-spin" />
-                <span className="text-xs font-mono">running</span>
-              </motion.div>
-            )}
-            <button
-              onClick={runScenario}
-              disabled={isRunning}
-              className="flex items-center gap-1.5 px-3 py-1 rounded-md bg-white/[0.06] border border-white/[0.08] text-white/60 hover:text-white/90 hover:bg-white/[0.1] transition-colors text-xs font-medium disabled:opacity-40 disabled:cursor-not-allowed"
-            >
-              {completedScenario ? <RotateCcw className="h-3 w-3" /> : <Play className="h-3 w-3" />}
-              {completedScenario ? "Replay" : "Run"}
-            </button>
-          </div>
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3">
+        <div className="min-w-0">
+          <p className="font-mono text-sm text-foreground">
+            <span className="select-none text-green">$</span> {scenario.command}
+          </p>
+          <p className="mt-0.5 text-sm text-muted-foreground">{scenario.description}</p>
         </div>
+        <button
+          type="button"
+          onClick={runScenario}
+          disabled={isRunning}
+          className="flex min-h-11 min-w-28 items-center justify-center gap-2 rounded-md bg-primary px-5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground max-sm:w-full"
+        >
+          {isRunning && (
+            <Loader2 className="size-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+          )}
+          {isRunning ? "Running" : completedScenario ? "Replay" : "Run"}
+        </button>
       </div>
 
-      {/* Worker slots indicator */}
+      {/* Worker slots */}
       {activeScenario === "parallel-sync" && (
-        <div className="relative px-4 pb-2">
-          <div className="flex items-center gap-2">
-            <span className="text-xs text-muted-foreground font-mono shrink-0">workers:</span>
-            <div className="flex items-center gap-1.5">
-              {workerSlots.map((slot, i) => (
-                <motion.div
-                  key={i}
-                  className={`px-2 py-0.5 rounded text-xs font-mono transition duration-300 ${
-                    slot
-                      ? "bg-amber-500/15 text-amber-400 border border-amber-500/20"
-                      : "bg-white/[0.03] text-muted-foreground border border-white/[0.06]"
-                  }`}
-                  animate={{ scale: 1 }}
-                  transition={SPRING}
-                >
-                  {slot ?? "idle"}
-                </motion.div>
-              ))}
+        <dl className="grid grid-cols-2 gap-px border-t border-border bg-border font-mono text-xs sm:grid-cols-4">
+          {workerSlots.map((slot, i) => (
+            <div key={i} className="flex justify-between gap-2 bg-card px-4 py-2">
+              <dt className="text-muted-foreground">worker-{i}</dt>
+              <dd className={slot ? "text-primary" : "text-muted-foreground"}>{slot ?? "idle"}</dd>
             </div>
-          </div>
-        </div>
+          ))}
+        </dl>
       )}
 
-      {/* Main content: Repo grid + terminal */}
-      <div className="relative px-4 py-3 grid grid-cols-1 lg:grid-cols-5 gap-3">
-        {/* Repo tiles grid */}
-        <div className="lg:col-span-3">
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-            {repos.map((repo) => (
-              <SyncRepoTile
-                key={repo.name}
-                repo={repo}
-                isAiTarget={aiTargetRepo === repo.name}
-                aiTyping={aiTargetRepo === repo.name ? aiTyping : ""}
-                active={inView}
-              />
-            ))}
-          </div>
+      {/* One row per repo */}
+      <table className="w-full table-fixed border-t border-border text-left font-mono text-xs">
+        <thead className="text-muted-foreground">
+          <tr className="[&>th]:py-2 [&>th]:font-normal">
+            <th className="w-[40%] pl-4 sm:w-36">Repo</th>
+            <th className="w-[23%] pl-2 sm:w-20">Branch</th>
+            <th className="w-[17%] pl-2 sm:w-16">
+              <span aria-hidden="true">+/-</span>
+              <span className="sr-only">Commits ahead and behind</span>
+            </th>
+            <th className="w-[20%] pl-2 pr-4 sm:w-20">Changed</th>
+            <th className="hidden pl-2 pr-4 sm:table-cell">State</th>
+          </tr>
+        </thead>
+        <tbody>
+          {repos.map((repo) => (
+            <RepoRow
+              key={repo.name}
+              repo={repo}
+              typing={aiTargetRepo === repo.name ? aiTyping : ""}
+            />
+          ))}
+        </tbody>
+      </table>
 
-          {/* Git branch graph mini-viz */}
-          <div className="mt-3 p-3 rounded-xl bg-black/30 border border-white/[0.06]">
-            <div className="flex items-center gap-2 mb-2">
-              <GitBranch className="h-3.5 w-3.5 text-muted-foreground" />
-              <span className="text-xs text-muted-foreground font-medium">Branch States</span>
-            </div>
-            <div className="space-y-1">
-              {repos
-                .filter((r) => r.status !== "pending")
-                .slice(0, 6)
-                .map((repo) => (
-                  <BranchRow key={repo.name} repo={repo} />
-                ))}
-              {repos.filter((r) => r.status !== "pending").length === 0 && (
-                <p className="text-xs text-muted-foreground font-mono py-1">
-                  Waiting for sync to start...
-                </p>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* Terminal output */}
-        <div className="lg:col-span-2">
-          <div className="h-full rounded-xl bg-black/50 border border-white/[0.06] overflow-hidden flex flex-col">
-            <div className="flex items-center gap-2 px-3 py-2 border-b border-white/[0.06] bg-white/[0.02]">
-              <Terminal className="h-3.5 w-3.5 text-muted-foreground" />
-              <span className="text-xs text-muted-foreground font-mono">output</span>
-              <div className="ml-auto flex items-center gap-1">
-                <div className="w-2 h-2 rounded-full bg-red-500/60" />
-                <div className="w-2 h-2 rounded-full bg-amber-500/60" />
-                <div className="w-2 h-2 rounded-full bg-emerald-500/60" />
-              </div>
-            </div>
-            <div
-              ref={terminalRef}
-              className="flex-1 p-3 overflow-y-auto max-h-64 lg:max-h-80 scrollbar-thin scrollbar-track-transparent scrollbar-thumb-white/10 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary/60"
-              tabIndex={0}
-              role="region"
-              aria-label="Command output (scrollable)"
-            >
-              <div className="space-y-0.5 font-mono text-xs">
-                <AnimatePresence>
-                  {terminalLines.map((line, i) => (
-                    <motion.div
-                      key={`${i}-${line.slice(0, 20)}`}
-                      initial={{ opacity: 0, x: -8 }}
-                      animate={{ opacity: 1, x: 0 }}
-                      transition={{ duration: 0.15 }}
-                      className={`leading-relaxed ${
-                        line.includes("CONFLICT") || line.includes("DIRTY")
-                          ? "text-red-400"
-                          : line.includes("synced") ||
-                              line.includes("cloned") ||
-                              line.includes("Cloned") ||
-                              line.includes("CLEAN") ||
-                              line.includes("committed") ||
-                              line.includes("resolved") ||
-                              line.includes("swept")
-                            ? "text-emerald-400/80"
-                            : line.includes("exit code")
-                              ? "text-white/70 font-semibold"
-                              : line.includes("agent") ||
-                                  line.includes("AI") ||
-                                  line.includes("Commit")
-                                ? "text-violet-400/80"
-                                : "text-muted-foreground"
-                      }`}
-                    >
-                      {line}
-                    </motion.div>
-                  ))}
-                </AnimatePresence>
-                {terminalLines.length === 0 && (
-                  <span className="text-muted-foreground">Press Run to start...</span>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
+      {/* Terminal output */}
+      <div
+        ref={terminalRef}
+        className="h-52 overflow-y-auto border-t border-border bg-background px-4 py-3 font-mono text-xs leading-relaxed focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        tabIndex={0}
+        role="region"
+        aria-label="Command output (scrollable)"
+      >
+        {terminalLines.map((line, i) => (
+          <p key={`${i}-${line.slice(0, 20)}`} className={lineTone(line)}>
+            {line}
+          </p>
+        ))}
+        {terminalLines.length === 0 && (
+          <p className="text-muted-foreground">Press Run to start...</p>
+        )}
       </div>
 
-      {/* AI commit message generation overlay */}
-      <AnimatePresence>
-        {aiTargetRepo && aiTyping && (
-          <motion.div
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -4 }}
-            transition={SPRING}
-            className="relative mx-4 mb-3 px-4 py-3 rounded-xl bg-violet-500/[0.08] border border-violet-500/20 backdrop-blur-sm"
-          >
-            <div className="flex items-start gap-3">
-              <div className="shrink-0 mt-0.5">
-                <motion.div
-                  animate={inView ? { rotate: [0, 360] } : { rotate: 0 }}
-                  transition={
-                    inView ? { duration: 2, repeat: Infinity, ease: "linear" } : { duration: 0.2 }
-                  }
-                >
-                  <Sparkles className="h-4 w-4 text-violet-400" />
-                </motion.div>
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2 mb-1">
-                  <span className="text-xs font-medium text-violet-300">
-                    Planning commit for {aiTargetRepo}
-                  </span>
-                  <motion.div
-                    animate={inView ? { opacity: [1, 0.3, 1] } : { opacity: 1 }}
-                    transition={inView ? { duration: 1, repeat: Infinity } : { duration: 0.2 }}
-                    className="w-1 h-3 bg-violet-400/60 rounded-full"
-                  />
-                </div>
-                <div className="font-mono text-xs text-white/70 break-all">
-                  <span className="text-violet-400/60 mr-1">msg:</span>
-                  {aiTyping}
-                  <motion.span
-                    animate={inView ? { opacity: [1, 0] } : { opacity: 1 }}
-                    transition={inView ? { duration: 0.5, repeat: Infinity } : { duration: 0.2 }}
-                    className="inline-block w-[6px] h-[14px] bg-violet-400/80 ml-0.5 -mb-0.5"
-                  />
-                </div>
-              </div>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* Summary bar */}
-      <div className="relative px-4 pb-4 pt-1">
-        <div className="flex items-center gap-3 px-4 py-3 rounded-lg bg-black/30 border border-white/[0.08]">
-          <div className="flex-1">
-            <div className="flex items-center justify-between mb-1.5">
-              <div className="flex items-center gap-3">
-                <StatusPill count={syncedCount} label="synced" color="emerald" />
-                <StatusPill count={activeCount} label="active" color="amber" />
-                <StatusPill count={dirtyCount} label="dirty" color="violet" />
-                <StatusPill count={errorCount} label="issues" color="red" />
-              </div>
-              {completedScenario && (
-                <motion.span
-                  initial={{ opacity: 0, scale: 0.8 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  transition={SPRING_SNAPPY}
-                  className="text-xs font-mono text-emerald-400"
-                >
-                  {errorCount > 0 ? `exit ${errorCount > 0 ? 2 : 1}` : "exit 0"}
-                </motion.span>
-              )}
-            </div>
-            <div className="h-1.5 rounded-full bg-white/[0.06] overflow-hidden">
-              <motion.div
-                className={`h-full rounded-full ${
-                  errorCount > 0
-                    ? "bg-gradient-to-r from-emerald-500 to-red-500"
-                    : syncedCount > 0
-                      ? "bg-gradient-to-r from-emerald-500 to-emerald-400"
-                      : "bg-blue-500/70"
-                }`}
-                animate={{ width: `${((syncedCount + errorCount) / 10) * 100}%` }}
-                transition={{ type: "spring", stiffness: 100, damping: 20 }}
-              />
-            </div>
-          </div>
+      {/* Totals */}
+      <div className="border-t border-border px-4 py-3 font-mono text-xs">
+        <div className="flex flex-wrap justify-between gap-x-4 gap-y-1">
+          <p className="flex flex-wrap gap-x-4 gap-y-1">
+            {readings.map((r) => (
+              <span key={r.label} className={r.value > 0 ? r.tone : "text-muted-foreground"}>
+                {r.value} {r.label}
+              </span>
+            ))}
+          </p>
+          {completedScenario && (
+            <span className={errorCount > 0 ? "text-destructive" : "text-green"}>
+              exit {errorCount > 0 ? 2 : 0}
+            </span>
+          )}
         </div>
       </div>
     </div>
   );
 }
 
-// ---------------------------------------------------------------------------
-// SyncRepoTile - individual repo tile with rich status display
-// ---------------------------------------------------------------------------
+function lineTone(line: string) {
+  if (line.includes("CONFLICT")) return "text-destructive";
+  if (line.includes("DIRTY")) return "text-amber";
+  if (line.includes("exit code")) return "font-bold text-foreground";
+  if (/synced|cloned|CLEAN|Planned:|commit:|resolved/i.test(line)) return "text-green";
+  return "text-muted-foreground";
+}
 
-function SyncRepoTile({
-  repo,
-  isAiTarget,
-  aiTyping,
-  active,
-}: {
-  repo: SyncRepo;
-  isAiTarget: boolean;
-  aiTyping: string;
-  active: boolean;
-}) {
-  const statusStyles: Record<
-    RepoSyncStatus,
-    { border: string; bg: string; text: string; glow: string }
-  > = {
-    pending: {
-      border: "border-white/[0.06]",
-      bg: "bg-white/[0.02]",
-      text: "text-muted-foreground",
-      glow: "",
-    },
-    cloning: {
-      border: "border-blue-500/30",
-      bg: "bg-blue-500/[0.05]",
-      text: "text-blue-400",
-      glow: "shadow-blue-500/10",
-    },
-    pulling: {
-      border: "border-amber-500/30",
-      bg: "bg-amber-500/[0.05]",
-      text: "text-amber-400",
-      glow: "shadow-amber-500/10",
-    },
-    dirty: {
-      border: "border-orange-500/30",
-      bg: "bg-orange-500/[0.05]",
-      text: "text-orange-400",
-      glow: "",
-    },
-    "ai-commit": {
-      border: "border-violet-500/30",
-      bg: "bg-violet-500/[0.05]",
-      text: "text-violet-400",
-      glow: "shadow-violet-500/10",
-    },
-    conflict: {
-      border: "border-red-500/30",
-      bg: "bg-red-500/[0.05]",
-      text: "text-red-400",
-      glow: "shadow-red-500/10",
-    },
-    synced: {
-      border: "border-emerald-500/30",
-      bg: "bg-emerald-500/[0.05]",
-      text: "text-emerald-400",
-      glow: "",
-    },
-    error: { border: "border-red-500/30", bg: "bg-red-500/[0.05]", text: "text-red-400", glow: "" },
-  };
+const STATUS: Record<RepoSyncStatus, { icon: typeof Loader2; tone: string }> = {
+  pending: { icon: Circle, tone: "text-muted-foreground" },
+  cloning: { icon: Loader2, tone: "text-primary" },
+  pulling: { icon: Loader2, tone: "text-primary" },
+  dirty: { icon: AlertTriangle, tone: "text-amber" },
+  "ai-commit": { icon: Loader2, tone: "text-primary" },
+  conflict: { icon: XCircle, tone: "text-destructive" },
+  synced: { icon: CheckCircle2, tone: "text-green" },
+  error: { icon: XCircle, tone: "text-destructive" },
+};
 
-  const style = statusStyles[repo.status];
-
-  const statusIcon: Record<RepoSyncStatus, React.ReactNode> = {
-    pending: <FolderGit2 className="h-3.5 w-3.5 text-muted-foreground" />,
-    cloning: <Loader2 className="h-3.5 w-3.5 text-blue-400 animate-spin" />,
-    pulling: <Loader2 className="h-3.5 w-3.5 text-amber-400 animate-spin" />,
-    dirty: <AlertTriangle className="h-3.5 w-3.5 text-orange-400" />,
-    "ai-commit": <Sparkles className="h-3.5 w-3.5 text-violet-400" />,
-    conflict: <XCircle className="h-3.5 w-3.5 text-red-400" />,
-    synced: <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />,
-    error: <XCircle className="h-3.5 w-3.5 text-red-400" />,
-  };
-
+function RepoRow({ repo, typing }: { repo: SyncRepo; typing: string }) {
+  const { icon: Icon, tone } = STATUS[repo.status];
   return (
-    <motion.div
-      layout
-      animate={repo.status === "conflict" ? { x: [0, -3, 3, -3, 3, 0] } : {}}
-      transition={repo.status === "conflict" ? { duration: 0.4, ease: "easeInOut" } : SPRING}
-      className={`relative rounded-lg border ${style.border} ${style.bg} p-2 overflow-hidden transition-colors duration-300 ${style.glow ? `shadow-sm ${style.glow}` : ""}`}
-    >
-      {/* Pulse overlays */}
-      <AnimatePresence>
-        {(repo.status === "pulling" || repo.status === "cloning") && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={active ? { opacity: [0.02, 0.06, 0.02] } : { opacity: 0.02 }}
-            exit={{ opacity: 0 }}
-            transition={
-              active ? { duration: 1.5, repeat: Infinity, ease: "easeInOut" } : { duration: 0.2 }
-            }
-            className={`absolute inset-0 ${repo.status === "cloning" ? "bg-blue-400" : "bg-amber-400"} rounded-lg`}
+    <tr className="h-9 border-t border-border text-muted-foreground [&>td]:pl-2">
+      <th scope="row" className="pl-4 font-normal">
+        <span className="flex items-center gap-2">
+          <Icon
+            aria-hidden="true"
+            className={cn(
+              "size-3.5 shrink-0",
+              tone,
+              Icon === Loader2 && "animate-spin motion-reduce:animate-none",
+            )}
           />
-        )}
-      </AnimatePresence>
-
-      <AnimatePresence>
-        {repo.status === "ai-commit" && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={active ? { opacity: [0.02, 0.05, 0.02] } : { opacity: 0.02 }}
-            exit={{ opacity: 0 }}
-            transition={
-              active ? { duration: 2, repeat: Infinity, ease: "easeInOut" } : { duration: 0.2 }
-            }
-            className="absolute inset-0 bg-violet-400 rounded-lg"
-          />
-        )}
-      </AnimatePresence>
-
-      {/* Header */}
-      <div className="relative flex items-center gap-1.5 mb-1.5">
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={repo.status}
-            initial={{ scale: 0, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            exit={{ scale: 0, opacity: 0 }}
-            transition={SPRING_SNAPPY}
-          >
-            {statusIcon[repo.status]}
-          </motion.div>
-        </AnimatePresence>
-        <span className={`text-xs font-mono font-medium ${style.text} truncate leading-tight`}>
-          {repo.name}
+          <span className="min-w-0 truncate text-foreground">{repo.name}</span>
+          <span className="sr-only">{repo.status}</span>
         </span>
-      </div>
-
-      {/* Branch badge */}
-      {repo.status !== "pending" && (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          className="flex items-center gap-1 mb-1.5"
-        >
-          <GitBranch className="h-2.5 w-2.5 text-muted-foreground" />
-          <span className="text-xs font-mono text-muted-foreground">{repo.branch}</span>
-          {repo.changedFiles > 0 && repo.status !== "synced" && (
-            <span className="text-xs font-mono text-orange-400/70 ml-auto">
-              {repo.changedFiles}f
-            </span>
-          )}
-        </motion.div>
-      )}
-
-      {/* Progress bar */}
-      <div className="h-0.5 rounded-full bg-white/[0.06] overflow-hidden">
-        <motion.div
-          className={`h-full rounded-full ${
-            repo.status === "conflict" || repo.status === "error"
-              ? "bg-red-500/70"
-              : repo.status === "synced"
-                ? "bg-emerald-500/70"
-                : repo.status === "ai-commit"
-                  ? "bg-violet-500/70"
-                  : repo.status === "dirty"
-                    ? "bg-orange-500/50"
-                    : repo.status === "cloning"
-                      ? "bg-blue-500/70"
-                      : repo.status === "pulling"
-                        ? "bg-amber-500/70"
-                        : "bg-white/10"
-          }`}
-          animate={{ width: `${repo.progress}%` }}
-          transition={{ type: "spring", stiffness: 120, damping: 20 }}
-        />
-      </div>
-
-      {/* AI typing indicator on tile */}
-      {isAiTarget && aiTyping && (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          className="mt-1 text-xs font-mono text-violet-400/60 truncate"
-        >
-          {aiTyping.slice(-20)}
-        </motion.div>
-      )}
-    </motion.div>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// BranchRow - mini git graph row showing branch state for a repo
-// ---------------------------------------------------------------------------
-
-function BranchRow({ repo }: { repo: SyncRepo }) {
-  const getNodeColor = () => {
-    switch (repo.status) {
-      case "synced":
-        return "bg-emerald-400";
-      case "pulling":
-      case "cloning":
-        return "bg-amber-400";
-      case "dirty":
-      case "ai-commit":
-        return "bg-violet-400";
-      case "conflict":
-      case "error":
-        return "bg-red-400";
-      default:
-        return "bg-white/30";
-    }
-  };
-
-  return (
-    <motion.div
-      initial={{ opacity: 0, x: -6 }}
-      animate={{ opacity: 1, x: 0 }}
-      transition={{ duration: 0.2 }}
-      className="flex items-center gap-2 py-0.5"
-    >
-      {/* Branch line */}
-      <div className="flex items-center gap-0.5 w-16 shrink-0">
-        <div className={`w-2 h-2 rounded-full ${getNodeColor()} shrink-0`} />
-        <div className="h-px flex-1 bg-white/[0.08]" />
-        {repo.ahead > 0 && <div className="w-1.5 h-1.5 rounded-full bg-blue-400 shrink-0" />}
-      </div>
-      <span className="text-xs font-mono text-muted-foreground w-14 truncate">{repo.name}</span>
-      <span className="text-xs font-mono text-muted-foreground w-10">{repo.branch}</span>
-      <div className="flex items-center gap-1 ml-auto">
-        {repo.ahead > 0 && (
-          <span className="text-xs font-mono text-blue-400/60">+{repo.ahead}</span>
+        <span aria-hidden="true" className={cn("mt-1 block h-0.5 rounded-full bg-border", tone)}>
+          <span
+            className="block h-full rounded-full bg-current"
+            style={{ width: `${repo.progress}%` }}
+          />
+        </span>
+      </th>
+      <td className="truncate">{repo.branch}</td>
+      <td className="whitespace-nowrap">
+        {repo.ahead > 0 && `+${repo.ahead} `}
+        {repo.behind > 0 && `-${repo.behind}`}
+      </td>
+      <td className="pr-4">{repo.changedFiles > 0 && repo.changedFiles}</td>
+      <td className="hidden truncate pr-4 sm:table-cell">
+        {typing ? (
+          <span className="text-foreground">msg: {typing}</span>
+        ) : (
+          repo.commitMsg || repo.lastAction || repo.status
         )}
-        {repo.behind > 0 && (
-          <span className="text-xs font-mono text-amber-400/60">-{repo.behind}</span>
-        )}
-        {repo.commitMsg && <FileText className="h-2.5 w-2.5 text-violet-400/40 ml-1" />}
-      </div>
-    </motion.div>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// StatusPill - compact status counter
-// ---------------------------------------------------------------------------
-
-function StatusPill({
-  count,
-  label,
-  color,
-}: {
-  count: number;
-  label: string;
-  color: "emerald" | "amber" | "violet" | "red";
-}) {
-  const reducedMotion = useReducedMotion();
-  if (count === 0) return null;
-
-  const colorMap = {
-    emerald: "text-emerald-400/80 bg-emerald-500/10",
-    amber: "text-amber-400/80 bg-amber-500/10",
-    violet: "text-violet-400/80 bg-violet-500/10",
-    red: "text-red-400/80 bg-red-500/10",
-  };
-
-  return (
-    <motion.span
-      initial={reducedMotion ? false : { opacity: 0, scale: 0.8 }}
-      animate={{ opacity: 1, scale: 1 }}
-      style={reducedMotion ? { transform: "none" } : undefined}
-      transition={SPRING_SNAPPY}
-      className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-xs font-mono ${colorMap[color]}`}
-    >
-      {count} {label}
-    </motion.span>
+      </td>
+    </tr>
   );
 }

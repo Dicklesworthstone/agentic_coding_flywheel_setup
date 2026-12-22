@@ -1,6 +1,5 @@
 "use client";
 
-import { Lightbulb } from "lucide-react";
 import Link from "next/link";
 import {
   type CSSProperties,
@@ -26,11 +25,6 @@ interface JargonProps {
   children?: ReactNode;
   /** Optional: additional class names */
   className?: string;
-  /**
-   * When true, applies gradient text styling to match h1/h2 gradient headings.
-   * Use this when Jargon is placed inside a heading with `text-transparent bg-clip-text` gradient.
-   */
-  gradientHeading?: boolean;
 }
 
 /**
@@ -40,7 +34,7 @@ interface JargonProps {
  * - Mobile: Shows bottom sheet on tap
  * - Styled with dotted underline to indicate interactivity
  */
-export function Jargon({ term, children, className, gradientHeading }: JargonProps) {
+export function Jargon({ term, children, className }: JargonProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
   const [tooltipLayout, setTooltipLayout] = useState<{
@@ -187,9 +181,6 @@ export function Jargon({ term, children, className, gradientHeading }: JargonPro
           "hover:decoration-primary/60 hover:text-primary/90",
           // Focus state for accessibility
           "focus:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background rounded-sm",
-          // Gradient heading mode: applies gradient text styling to match surrounding h1/h2
-          gradientHeading &&
-            "bg-gradient-to-r from-foreground via-foreground to-muted-foreground bg-clip-text text-transparent",
           className,
         )}
         // The visible term is the accessible name (so an <h1> containing a
@@ -226,15 +217,7 @@ export function Jargon({ term, children, className, gradientHeading }: JargonPro
                     : { opacity: 0, y: tooltipLayout.position === "top" ? 8 : -8, scale: 0.95 }
                 }
                 transition={prefersReducedMotion ? { duration: 0.12 } : springs.snappy}
-                className={cn(
-                  "fixed z-50 w-80 max-w-[calc(100vw-2rem)]",
-                  "rounded-xl border border-border/50 bg-card/95 p-4 shadow-2xl backdrop-blur-xl",
-                  // Gradient accent line at top
-                  "before:absolute before:inset-x-0 before:h-1 before:rounded-t-xl before:bg-gradient-to-r before:from-primary/50 before:via-[oklch(0.7_0.2_330/0.5)] before:to-primary/50",
-                  tooltipLayout.position === "top"
-                    ? "before:top-0"
-                    : "before:bottom-0 before:rounded-t-none before:rounded-b-xl",
-                )}
+                className="fixed z-50 w-80 max-w-[calc(100vw-2rem)] rounded-lg border border-border bg-popover p-4 text-popover-foreground shadow-lg"
                 style={tooltipLayout.style}
                 onMouseEnter={handleMouseEnter}
                 onMouseLeave={handleMouseLeave}
@@ -284,31 +267,17 @@ function TooltipContent({ term, termKey }: { term: JargonTerm; termKey: string }
 
   return (
     <div className="space-y-2">
-      {/* Term header */}
-      <div className="flex items-center gap-2">
-        <div className="flex h-6 w-6 items-center justify-center rounded-lg bg-primary/20 text-primary">
-          <Lightbulb className="h-3.5 w-3.5" />
-        </div>
-        <span className="font-semibold text-foreground">{term.term}</span>
-      </div>
-
-      {/* Short definition */}
+      <p className="font-semibold text-foreground">{term.term}</p>
       <p className="text-sm leading-relaxed text-muted-foreground">{term.short}</p>
-
-      {/* Analogy if available */}
       {term.analogy && (
-        <div className="rounded-lg bg-primary/5 px-3 py-2 text-xs text-muted-foreground">
-          <span className="font-medium text-primary">Think of it like:</span> {term.analogy}
-        </div>
+        <p className="border-t border-border pt-2 text-sm leading-relaxed text-muted-foreground">
+          <span className="font-medium text-foreground">Think of it like:</span> {term.analogy}
+        </p>
       )}
-
-      {/* Tap for more hint */}
-      <p className="text-xs text-muted-foreground/60">Hover or focus to learn more</p>
-
       <Link
         href={glossaryHref}
         className={cn(
-          "inline-block text-xs font-medium text-primary underline-offset-4 hover:underline",
+          "inline-block text-sm font-medium text-primary underline-offset-4 hover:underline",
           "focus:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background rounded-sm",
         )}
       >
@@ -325,80 +294,42 @@ function SheetContent({ term, termKey }: { term: JargonTerm; termKey: string }) 
   const glossaryHref = `/glossary#${encodeURIComponent(termKey)}`;
 
   return (
-    <div className="space-y-5">
-      {/* Header */}
-      <div className="flex items-center gap-3">
-        <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-gradient-to-br from-primary/20 to-[oklch(0.7_0.2_330/0.2)] shadow-lg">
-          <Lightbulb className="h-6 w-6 text-primary" />
-        </div>
-        <div>
-          <h3 id={`jargon-sheet-title-${termKey}`} className="text-xl font-bold text-foreground">
-            {term.term}
-          </h3>
-          <p className="text-sm text-muted-foreground line-clamp-2">{term.short}</p>
-        </div>
+    <div className="space-y-4">
+      <div>
+        <h3 id={`jargon-sheet-title-${termKey}`} className="text-xl font-bold text-foreground">
+          {term.term}
+        </h3>
+        <p className="mt-1 leading-relaxed text-foreground">{term.short}</p>
       </div>
 
-      {/* Full explanation */}
-      <div className="space-y-4">
-        <div>
-          <h4 className="mb-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">
-            What is it?
-          </h4>
-          <p className="text-sm leading-relaxed text-foreground">{term.long}</p>
-        </div>
-
-        {/* Why we use it */}
+      <div className="divide-y divide-border border-t border-border text-sm leading-relaxed text-muted-foreground [&>p]:py-3">
+        <p>{term.long}</p>
         {term.why && (
-          <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-4">
-            <p className="mb-1 text-xs font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-              Why we use it
-            </p>
-            <p className="text-sm leading-relaxed text-foreground">{term.why}</p>
-          </div>
+          <p>
+            <span className="font-medium text-foreground">Why we use it:</span> {term.why}
+          </p>
         )}
-
-        {/* Analogy */}
         {term.analogy && (
-          <div className="rounded-xl border border-primary/20 bg-primary/5 p-4">
-            <p className="mb-1 text-xs font-bold uppercase tracking-wider text-primary">
-              Think of it like...
-            </p>
-            <p className="text-sm leading-relaxed text-foreground">{term.analogy}</p>
-          </div>
+          <p>
+            <span className="font-medium text-foreground">Think of it like:</span> {term.analogy}
+          </p>
         )}
-
-        {/* Related terms */}
         {term.related && term.related.length > 0 && (
-          <div>
-            <h4 className="mb-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">
-              Related Terms
-            </h4>
-            <div className="flex flex-wrap gap-2">
-              {term.related.map((relatedTerm) => (
-                <span
-                  key={relatedTerm}
-                  className="rounded-full border border-border/50 bg-muted/50 px-3 py-1 text-xs font-medium text-muted-foreground"
-                >
-                  {relatedTerm}
-                </span>
-              ))}
-            </div>
-          </div>
+          <p>
+            <span className="font-medium text-foreground">Related:</span> {term.related.join(", ")}
+          </p>
         )}
-
-        <div className="pt-2">
-          <Link
-            href={glossaryHref}
-            className={cn(
-              "inline-block text-sm font-medium text-primary underline-offset-4 hover:underline",
-              "focus:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background rounded-sm",
-            )}
-          >
-            View in glossary →
-          </Link>
-        </div>
       </div>
+
+      <Link
+        href={glossaryHref}
+        className={cn(
+          "inline-flex min-h-11 items-center text-sm font-medium text-primary underline-offset-4 hover:underline",
+          "focus:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background rounded-sm",
+        )}
+      >
+        View in glossary →
+      </Link>
     </div>
   );
 }

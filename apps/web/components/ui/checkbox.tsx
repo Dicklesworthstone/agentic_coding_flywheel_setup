@@ -1,9 +1,8 @@
 "use client";
 
 import * as CheckboxPrimitive from "@radix-ui/react-checkbox";
-import { m } from "framer-motion";
 import type * as React from "react";
-
+import { motion as m } from "@/components/motion";
 import { cn } from "@/lib/utils";
 
 /**
@@ -14,7 +13,7 @@ function AnimatedCheck({ className }: { className?: string }) {
   return (
     <m.svg
       viewBox="0 0 12 12"
-      className={cn("size-3.5", className)}
+      className={cn("size-4", className)}
       fill="none"
       stroke="currentColor"
       strokeWidth={2}
@@ -43,7 +42,9 @@ function Checkbox({ className, ...props }: React.ComponentProps<typeof CheckboxP
     <CheckboxPrimitive.Root
       data-slot="checkbox"
       className={cn(
-        "peer border-input dark:bg-input/30 data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground dark:data-[state=checked]:bg-primary data-[state=checked]:border-primary focus-visible:border-ring focus-visible:ring-ring/50 aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive size-4 shrink-0 rounded-[4px] border shadow-xs transition duration-150 focus-visible:outline-hidden focus-visible:ring-[3px] disabled:cursor-not-allowed disabled:opacity-50",
+        // The empty box is outlined in the muted text colour, not the hairline
+        // colour: a control's edge has to reach 3:1 (WCAG 1.4.11).
+        "peer size-5 shrink-0 rounded-[4px] border border-muted-foreground bg-background transition-colors duration-150 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground",
         className,
       )}
       {...props}

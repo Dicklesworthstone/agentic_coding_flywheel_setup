@@ -3,14 +3,11 @@
 import {
   AlertTriangle,
   ArrowRight,
-  Bot,
+  Check,
   CheckCircle,
   ChevronLeft,
   ChevronRight,
-  Clock,
-  Eye,
   FileText,
-  Inbox,
   Lock,
   Mail,
   MessageSquare,
@@ -20,12 +17,11 @@ import {
   Search,
   Send,
   Unlock,
-  Users,
-  Workflow,
   X,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AnimatePresence, motion, useInView } from "@/components/motion";
+import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
+import { AnimatePresence, motion } from "@/components/motion";
+import { cn } from "@/lib/utils";
 import {
   CodeBlock,
   Divider,
@@ -44,90 +40,79 @@ export function AgentMailLesson() {
       <GoalBanner>Coordinate multiple agents without conflicts using Agent Mail.</GoalBanner>
 
       {/* What Is Agent Mail */}
-      <Section title="What Is Agent Mail?" icon={<Mail className="h-5 w-5" />} delay={0.1}>
+      <Section title="What Is Agent Mail?">
         <Paragraph>
           <Highlight>MCP Agent Mail</Highlight> is a coordination system that lets multiple AI
           agents work on the same project without stepping on each other&apos;s toes.
         </Paragraph>
         <Paragraph>
           Think of it as email + file locking for agents. Agents can send messages, claim files
-          they&apos;re working on, and stay in sync—all persisted in git.
+          they&apos;re working on, and stay in sync, all persisted in git.
         </Paragraph>
 
-        <div className="mt-8">
-          <FeatureGrid>
-            <FeatureCard
-              icon={<MessageSquare className="h-5 w-5" />}
-              title="Messaging"
-              description="Agents send and receive messages with context"
-              gradient="from-primary/20 to-violet-500/20"
-            />
-            <FeatureCard
-              icon={<Lock className="h-5 w-5" />}
-              title="File Reservations"
-              description="Advisory locks prevent edit conflicts"
-              gradient="from-amber-500/20 to-orange-500/20"
-            />
-            <FeatureCard
-              icon={<Search className="h-5 w-5" />}
-              title="Searchable Threads"
-              description="Find past decisions and discussions"
-              gradient="from-emerald-500/20 to-teal-500/20"
-            />
-            <FeatureCard
-              icon={<FileText className="h-5 w-5" />}
-              title="Git Persistence"
-              description="All artifacts are human-auditable in git"
-              gradient="from-blue-500/20 to-indigo-500/20"
-            />
-          </FeatureGrid>
-        </div>
+        <FeatureGrid>
+          <FeatureCard
+            icon={<MessageSquare className="h-5 w-5" />}
+            title="Messaging"
+            description="Agents send and receive messages with context"
+          />
+          <FeatureCard
+            icon={<Lock className="h-5 w-5" />}
+            title="File Reservations"
+            description="Advisory locks prevent edit conflicts"
+          />
+          <FeatureCard
+            icon={<Search className="h-5 w-5" />}
+            title="Searchable Threads"
+            description="Find past decisions and discussions"
+          />
+          <FeatureCard
+            icon={<FileText className="h-5 w-5" />}
+            title="Git Persistence"
+            description="All artifacts are human-auditable in git"
+          />
+        </FeatureGrid>
       </Section>
 
       <Divider />
 
       {/* Why Coordination Matters */}
-      <Section title="Why Coordination Matters" icon={<Users className="h-5 w-5" />} delay={0.15}>
+      <Section title="Why Coordination Matters">
         <Paragraph>
           Without coordination, multiple agents working on the same codebase can:
         </Paragraph>
 
-        <div className="mt-6 space-y-4">
-          <ProblemCard
+        <ul className="divide-y divide-border border-y border-border">
+          <ProblemRow
             problem="Overwrite each other's changes"
             solution="File reservations prevent conflicts"
           />
-          <ProblemCard
+          <ProblemRow
             problem="Duplicate work on the same task"
             solution="Message threads track who's doing what"
           />
-          <ProblemCard
+          <ProblemRow
             problem="Make conflicting architectural decisions"
             solution="Shared context via searchable threads"
           />
-        </div>
+        </ul>
 
-        <div className="mt-6">
-          <TipBox variant="info">
-            Agent Mail is available as an MCP server. Your agents can use it automatically when
-            configured!
-          </TipBox>
-        </div>
+        <TipBox variant="info">
+          Agent Mail is available as an MCP server. Your agents can use it automatically when
+          configured.
+        </TipBox>
       </Section>
 
       <Divider />
 
       {/* Core Concepts */}
-      <Section title="Core Concepts" icon={<Workflow className="h-5 w-5" />} delay={0.2}>
-        <div className="space-y-8">
+      <Section title="Core Concepts">
+        <div className="space-y-10">
           {/* Project & Agents */}
-          <ConceptCard
-            icon={<Bot className="h-5 w-5" />}
+          <CodeTopic
             title="Projects & Agents"
             description="Each project has registered agents with unique names"
-          >
-            <CodeBlock
-              code={`# Agent names are adjective+noun combinations
+            code={`# Agent names are adjective+noun combinations
 # Examples: "BlueLake", "GreenCastle", "RedStone"
 
 # Register an agent
@@ -135,38 +120,28 @@ ensure_project(human_key="/data/projects/my-app")
 register_agent(
   project_key="/data/projects/my-app",
   program="claude-code",
-  model="opus-5.5"
+  model="opus-5.6"
 )`}
-              language="python"
-            />
-          </ConceptCard>
+          />
 
           {/* Messages */}
-          <ConceptCard
-            icon={<Send className="h-5 w-5" />}
+          <CodeTopic
             title="Sending Messages"
             description="Agents communicate via structured messages"
-          >
-            <CodeBlock
-              code={`send_message(
+            code={`send_message(
   project_key="/data/projects/my-app",
   sender_name="BlueLake",
   to=["GreenCastle"],
   subject="API design question",
   body_md="Should we use REST or GraphQL for the new endpoint?"
 )`}
-              language="python"
-            />
-          </ConceptCard>
+          />
 
           {/* File Reservations */}
-          <ConceptCard
-            icon={<Lock className="h-5 w-5" />}
+          <CodeTopic
             title="File Reservations"
             description="Claim files before editing to prevent conflicts"
-          >
-            <CodeBlock
-              code={`# Reserve files before editing
+            code={`# Reserve files before editing
 file_reservation_paths(
   project_key="/data/projects/my-app",
   agent_name="BlueLake",
@@ -180,18 +155,13 @@ release_file_reservations(
   project_key="/data/projects/my-app",
   agent_name="BlueLake"
 )`}
-              language="python"
-            />
-          </ConceptCard>
+          />
 
           {/* Inbox */}
-          <ConceptCard
-            icon={<Inbox className="h-5 w-5" />}
+          <CodeTopic
             title="Checking Your Inbox"
             description="Fetch messages addressed to you"
-          >
-            <CodeBlock
-              code={`# Check for new messages
+            code={`# Check for new messages
 fetch_inbox(
   project_key="/data/projects/my-app",
   agent_name="BlueLake",
@@ -205,29 +175,27 @@ acknowledge_message(
   agent_name="BlueLake",
   message_id=1234
 )`}
-              language="python"
-            />
-          </ConceptCard>
+          />
         </div>
       </Section>
 
       <Divider />
 
       {/* Common Patterns */}
-      <Section title="Common Patterns" icon={<Workflow className="h-5 w-5" />} delay={0.25}>
-        <div className="space-y-6">
-          <PatternCard
+      <Section title="Common Patterns">
+        <div className="space-y-10">
+          <CodeTopic
             title="Starting a Session"
             description="Use the macro for quick setup"
             code={`macro_start_session(
   human_key="/data/projects/my-app",
   program="claude-code",
-  model="opus-5.5",
+  model="opus-5.6",
   task_description="Implementing auth"
 )`}
           />
 
-          <PatternCard
+          <CodeTopic
             title="Replying to a Thread"
             description="Keep discussions organized"
             code={`reply_message(
@@ -238,7 +206,7 @@ acknowledge_message(
 )`}
           />
 
-          <PatternCard
+          <CodeTopic
             title="Searching Past Discussions"
             description="Find relevant context"
             code={`search_messages(
@@ -253,15 +221,15 @@ acknowledge_message(
       <Divider />
 
       {/* The Coordination Flow */}
-      <Section title="The Coordination Flow" icon={<Workflow className="h-5 w-5" />} delay={0.3}>
+      <Section title="The Coordination Flow">
         <InteractiveCoordinationSim />
       </Section>
 
       <Divider />
 
       {/* Best Practices */}
-      <Section title="Best Practices" icon={<CheckCircle className="h-5 w-5" />} delay={0.35}>
-        <div className="space-y-4">
+      <Section title="Best Practices">
+        <dl className="divide-y divide-border border-y border-border">
           <BestPractice
             title="Reserve before editing"
             description="Always claim files before making changes to prevent conflicts"
@@ -282,111 +250,59 @@ acknowledge_message(
             title="Acknowledge when required"
             description="Use acknowledge_message for ack_required messages"
           />
-        </div>
+        </dl>
 
-        <div className="mt-6">
-          <TipBox variant="warning">
-            If you see <code>FILE_RESERVATION_CONFLICT</code>, another agent has the file. Wait for
-            expiry, adjust your patterns, or use non-exclusive reservations.
-          </TipBox>
-        </div>
+        <TipBox variant="warning">
+          If you see{" "}
+          <code className="font-mono text-[0.88em] [overflow-wrap:anywhere]">
+            FILE_RESERVATION_CONFLICT
+          </code>
+          , another agent has the file. Wait for expiry, adjust your patterns, or use non-exclusive
+          reservations.
+        </TipBox>
       </Section>
 
       <Divider />
 
       {/* Quick Reference */}
-      <Section title="Quick Reference" icon={<FileText className="h-5 w-5" />} delay={0.4}>
-        <div className="mt-6 rounded-2xl border border-white/[0.08] bg-white/[0.02] backdrop-blur-xl overflow-hidden">
-          <div className="p-5 border-b border-white/[0.06] bg-gradient-to-r from-primary/10 to-violet-500/10">
-            <span className="font-bold text-white text-lg">Key Functions</span>
-          </div>
-          <div className="divide-y divide-white/[0.06]">
-            <FunctionRow name="ensure_project" purpose="Initialize a project" />
-            <FunctionRow name="register_agent" purpose="Register your identity" />
-            <FunctionRow name="send_message" purpose="Send a message" />
-            <FunctionRow name="reply_message" purpose="Reply to a thread" />
-            <FunctionRow name="fetch_inbox" purpose="Get your messages" />
-            <FunctionRow name="acknowledge_message" purpose="Confirm receipt" />
-            <FunctionRow name="file_reservation_paths" purpose="Claim files" />
-            <FunctionRow name="release_file_reservations" purpose="Release files" />
-            <FunctionRow name="search_messages" purpose="Search threads" />
-            <FunctionRow name="macro_start_session" purpose="Quick session setup" />
-          </div>
-        </div>
+      <Section title="Quick Reference">
+        <h3 className="font-semibold text-foreground">Key Functions</h3>
+        <dl className="divide-y divide-border border-y border-border">
+          <FunctionRow name="ensure_project" purpose="Initialize a project" />
+          <FunctionRow name="register_agent" purpose="Register your identity" />
+          <FunctionRow name="send_message" purpose="Send a message" />
+          <FunctionRow name="reply_message" purpose="Reply to a thread" />
+          <FunctionRow name="fetch_inbox" purpose="Get your messages" />
+          <FunctionRow name="acknowledge_message" purpose="Confirm receipt" />
+          <FunctionRow name="file_reservation_paths" purpose="Claim files" />
+          <FunctionRow name="release_file_reservations" purpose="Release files" />
+          <FunctionRow name="search_messages" purpose="Search threads" />
+          <FunctionRow name="macro_start_session" purpose="Quick session setup" />
+        </dl>
       </Section>
     </div>
   );
 }
 
 // =============================================================================
-// PROBLEM CARD
+// STATIC ROWS
 // =============================================================================
-function ProblemCard({ problem, solution }: { problem: string; solution: string }) {
+function ProblemRow({ problem, solution }: { problem: string; solution: string }) {
   return (
-    <motion.div
-      initial={{ opacity: 0, x: -20 }}
-      animate={{ opacity: 1, x: 0 }}
-      whileHover={{ x: 4, scale: 1.01 }}
-      className="group flex items-center gap-4 p-5 rounded-2xl border border-white/[0.08] bg-white/[0.02] backdrop-blur-xl transition duration-300 hover:border-white/[0.15] hover:bg-white/[0.04]"
-    >
-      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-red-500/20 text-red-400 group-hover:bg-red-500/30 transition-colors">
-        ✗
-      </div>
-      <div className="flex-1">
-        <span className="text-muted-foreground line-through">{problem}</span>
-      </div>
-      <div className="text-muted-foreground group-hover:text-white/70 transition-colors">→</div>
-      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-500/20 text-emerald-400 group-hover:bg-emerald-500/30 transition-colors">
-        ✓
-      </div>
-      <div className="flex-1">
-        <span className="text-white/80 font-medium">{solution}</span>
-      </div>
-    </motion.div>
+    <li className="grid gap-x-8 gap-y-1.5 py-3.5 leading-relaxed sm:grid-cols-2">
+      <span className="flex min-w-0 items-start gap-2.5 text-muted-foreground">
+        <X className="mt-1 size-4 shrink-0 text-destructive" aria-hidden="true" />
+        {problem}
+      </span>
+      <span className="flex min-w-0 items-start gap-2.5 text-foreground">
+        <Check className="mt-1 size-4 shrink-0 text-green" aria-hidden="true" />
+        {solution}
+      </span>
+    </li>
   );
 }
 
-// =============================================================================
-// CONCEPT CARD
-// =============================================================================
-function ConceptCard({
-  icon,
-  title,
-  description,
-  children,
-}: {
-  icon: React.ReactNode;
-  title: string;
-  description: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      className="group relative space-y-4 p-6 rounded-2xl border border-white/[0.08] bg-white/[0.02] backdrop-blur-xl overflow-hidden transition duration-500 hover:border-white/[0.12]"
-    >
-      {/* Subtle gradient overlay on hover */}
-      <div className="absolute inset-0 bg-gradient-to-br from-primary/5 to-violet-500/5 opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
-
-      <div className="relative flex items-center gap-4">
-        <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-gradient-to-br from-primary/20 to-violet-500/20 border border-primary/30 text-primary shadow-lg shadow-primary/10">
-          {icon}
-        </div>
-        <div>
-          <h3 className="font-bold text-white text-lg">{title}</h3>
-          <p className="text-sm text-muted-foreground">{description}</p>
-        </div>
-      </div>
-      <div className="relative">{children}</div>
-    </motion.div>
-  );
-}
-
-// =============================================================================
-// PATTERN CARD
-// =============================================================================
-function PatternCard({
+function CodeTopic({
   title,
   description,
   code,
@@ -396,31 +312,40 @@ function PatternCard({
   code: string;
 }) {
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      whileHover={{ y: -4, scale: 1.01 }}
-      className="group relative rounded-2xl border border-white/[0.08] bg-white/[0.02] backdrop-blur-xl overflow-hidden transition duration-500 hover:border-white/[0.15]"
-    >
-      {/* Gradient overlay on hover */}
-      <div className="absolute inset-0 bg-gradient-to-br from-primary/5 to-violet-500/5 opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
+    <div>
+      <h3 className="text-lg font-semibold leading-snug text-foreground">{title}</h3>
+      <p className="mb-3 mt-1 text-[0.9375rem] leading-relaxed text-muted-foreground">
+        {description}
+      </p>
+      <CodeBlock code={code} language="python" />
+    </div>
+  );
+}
 
-      <div className="relative p-5 border-b border-white/[0.06] bg-white/[0.02]">
-        <h3 className="font-bold text-white text-lg">{title}</h3>
-        <p className="text-sm text-muted-foreground mt-1">{description}</p>
-      </div>
-      <div className="relative p-4">
-        <CodeBlock code={code} language="python" />
-      </div>
-    </motion.div>
+function BestPractice({ title, description }: { title: string; description: string }) {
+  return (
+    <div className="grid gap-x-6 gap-y-1 py-3.5 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+      <dt className="font-semibold text-foreground">{title}</dt>
+      <dd className="text-[0.9375rem] leading-relaxed text-muted-foreground">{description}</dd>
+    </div>
+  );
+}
+
+function FunctionRow({ name, purpose }: { name: string; purpose: string }) {
+  return (
+    <div className="grid gap-x-6 gap-y-0.5 py-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] sm:items-baseline">
+      <dt className="font-mono text-sm text-primary [overflow-wrap:anywhere]">{name}</dt>
+      <dd className="text-[0.9375rem] text-muted-foreground">{purpose}</dd>
+    </div>
   );
 }
 
 // =============================================================================
-// INTERACTIVE COORDINATION SIMULATION V2 - Mail System Visualization
+// INTERACTIVE COORDINATION SIMULATION - Mail System Visualization
 // =============================================================================
 
 type AgentId = "agent1" | "agent2" | "agent3";
+type StepKind = "reserve" | "conflict" | "message" | "ack" | "release";
 
 interface MailMessage {
   id: number;
@@ -442,11 +367,6 @@ interface FileReservation {
 interface AgentInbox {
   id: AgentId;
   name: string;
-  color: string;
-  gradient: string;
-  borderColor: string;
-  textColor: string;
-  bgAccent: string;
   task: string;
   registered: boolean;
   messages: MailMessage[];
@@ -456,7 +376,7 @@ interface AgentInbox {
 interface ActivityLogEntry {
   id: number;
   step: number;
-  type: "register" | "reserve" | "conflict" | "message" | "ack" | "release";
+  type: StepKind;
   agent: AgentId;
   text: string;
   timestamp: string;
@@ -473,7 +393,7 @@ interface SimState {
 interface SimStepDef {
   label: string;
   description: string;
-  icon: "register" | "reserve" | "conflict" | "message" | "ack" | "release";
+  icon: StepKind;
 }
 
 const SIM_FILES: string[] = [
@@ -493,12 +413,12 @@ const SIM_STEP_DEFS: SimStepDef[] = [
   },
   {
     label: "Agent-2 attempts overlapping claim",
-    description: "GreenCastle tries to claim src/api.ts -- CONFLICT detected!",
+    description: "GreenCastle tries to claim src/api.ts and is told about the conflict",
     icon: "conflict",
   },
   {
     label: "Agent-2 claims different file",
-    description: "GreenCastle claims src/ui.tsx instead -- success",
+    description: "GreenCastle claims src/ui.tsx instead, which succeeds",
     icon: "reserve",
   },
   {
@@ -518,46 +438,10 @@ const SIM_STEP_DEFS: SimStepDef[] = [
   },
 ];
 
-const AGENT_CONFIGS: {
-  id: AgentId;
-  name: string;
-  color: string;
-  gradient: string;
-  borderColor: string;
-  textColor: string;
-  bgAccent: string;
-  task: string;
-}[] = [
-  {
-    id: "agent1",
-    name: "BlueLake",
-    color: "blue",
-    gradient: "from-blue-500/20 to-indigo-500/20",
-    borderColor: "border-blue-500/30",
-    textColor: "text-blue-400",
-    bgAccent: "bg-blue-500",
-    task: "API development",
-  },
-  {
-    id: "agent2",
-    name: "GreenCastle",
-    color: "green",
-    gradient: "from-emerald-500/20 to-green-500/20",
-    borderColor: "border-emerald-500/30",
-    textColor: "text-emerald-400",
-    bgAccent: "bg-emerald-500",
-    task: "UI integration",
-  },
-  {
-    id: "agent3",
-    name: "RedStone",
-    color: "red",
-    gradient: "from-red-500/20 to-amber-500/20",
-    borderColor: "border-red-500/30",
-    textColor: "text-red-400",
-    bgAccent: "bg-red-500",
-    task: "Database layer",
-  },
+const AGENT_CONFIGS: { id: AgentId; name: string; task: string }[] = [
+  { id: "agent1", name: "BlueLake", task: "API development" },
+  { id: "agent2", name: "GreenCastle", task: "UI integration" },
+  { id: "agent3", name: "RedStone", task: "Database layer" },
 ];
 
 function computeSimState(step: number): SimState {
@@ -691,53 +575,19 @@ function computeSimState(step: number): SimState {
   return { agents, files, flyingEnvelope, activityLog, conflict };
 }
 
-const STEP_ICON_MAP: Record<SimStepDef["icon"], React.ReactNode> = {
-  register: <Bot className="h-3.5 w-3.5" />,
-  reserve: <Lock className="h-3.5 w-3.5" />,
-  conflict: <AlertTriangle className="h-3.5 w-3.5" />,
-  message: <Send className="h-3.5 w-3.5" />,
-  ack: <CheckCircle className="h-3.5 w-3.5" />,
-  release: <Unlock className="h-3.5 w-3.5" />,
+const STEP_ICONS: Record<StepKind, ReactNode> = {
+  reserve: <Lock className="size-3.5" aria-hidden="true" />,
+  conflict: <AlertTriangle className="size-3.5" aria-hidden="true" />,
+  message: <Send className="size-3.5" aria-hidden="true" />,
+  ack: <CheckCircle className="size-3.5" aria-hidden="true" />,
+  release: <Unlock className="size-3.5" aria-hidden="true" />,
 };
 
-const springSmooth = { type: "spring" as const, stiffness: 200, damping: 25 };
-
-function getFileOwnerColor(owner: AgentId | null): {
-  bg: string;
-  border: string;
-  text: string;
-  rgbaBg: string;
-} {
-  switch (owner) {
-    case "agent1":
-      return {
-        bg: "bg-blue-500/20",
-        border: "border-blue-500/40",
-        text: "text-blue-400",
-        rgbaBg: "rgba(59,130,246,0.08)",
-      };
-    case "agent2":
-      return {
-        bg: "bg-emerald-500/20",
-        border: "border-emerald-500/40",
-        text: "text-emerald-400",
-        rgbaBg: "rgba(16,185,129,0.08)",
-      };
-    case "agent3":
-      return {
-        bg: "bg-red-500/20",
-        border: "border-red-500/40",
-        text: "text-red-400",
-        rgbaBg: "rgba(239,68,68,0.08)",
-      };
-    default:
-      return {
-        bg: "",
-        border: "",
-        text: "",
-        rgbaBg: "rgba(255,255,255,0)",
-      };
-  }
+/** Only the two outcomes carry a colour: denied, and confirmed. */
+function stepTone(kind: StepKind): string {
+  if (kind === "conflict") return "text-destructive";
+  if (kind === "ack") return "text-green";
+  return "text-muted-foreground";
 }
 
 function getAgentNameById(id: AgentId): string {
@@ -745,22 +595,10 @@ function getAgentNameById(id: AgentId): string {
   return found ? found.name : id;
 }
 
-function getLogTypeColor(type: ActivityLogEntry["type"]): { text: string; bg: string } {
-  switch (type) {
-    case "register":
-      return { text: "text-violet-400", bg: "bg-violet-500/20" };
-    case "reserve":
-      return { text: "text-blue-400", bg: "bg-blue-500/20" };
-    case "conflict":
-      return { text: "text-red-400", bg: "bg-red-500/20" };
-    case "message":
-      return { text: "text-amber-400", bg: "bg-amber-500/20" };
-    case "ack":
-      return { text: "text-emerald-400", bg: "bg-emerald-500/20" };
-    case "release":
-      return { text: "text-cyan-400", bg: "bg-cyan-500/20" };
-  }
-}
+const CONTROL_BUTTON =
+  "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md border border-border px-3 text-sm font-medium text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring sm:px-4";
+
+const PANEL_TITLE = "font-mono text-sm font-bold text-foreground";
 
 // ---------------------------------------------------------------------------
 // Thread viewer modal
@@ -771,282 +609,150 @@ function ThreadViewer({ message, onClose }: { message: MailMessage; onClose: () 
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="absolute inset-0 z-30 flex items-center justify-center bg-black/60 backdrop-blur-sm rounded-3xl"
+      transition={{ duration: 0.15 }}
+      className="absolute inset-0 z-30 flex items-center justify-center rounded-lg bg-background/85 p-4"
       onClick={onClose}
     >
-      <motion.div
-        initial={{ opacity: 0, scale: 0.9, y: 20 }}
-        animate={{ opacity: 1, scale: 1, y: 0 }}
-        exit={{ opacity: 0, scale: 0.95, y: 10 }}
-        transition={springSmooth}
-        className="relative w-full max-w-md mx-4 rounded-2xl border border-white/[0.12] bg-[#0d1117]/95 backdrop-blur-xl shadow-2xl overflow-hidden"
+      <div
+        className="w-full max-w-md overflow-hidden rounded-lg border border-border bg-card"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Header */}
-        <div className="flex items-center justify-between px-5 py-4 border-b border-white/[0.08] bg-gradient-to-r from-primary/10 to-violet-500/10">
-          <div className="flex items-center gap-3">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/20 border border-primary/30">
-              <MessageSquare className="h-4 w-4 text-primary" />
-            </div>
-            <div>
-              <p className="text-sm font-bold text-white">Thread #{message.threadId}</p>
-              <p className="text-xs text-muted-foreground">{message.subject}</p>
-            </div>
+        <div className="flex items-center justify-between gap-3 border-b border-border py-1.5 pl-4 pr-1.5">
+          <div className="min-w-0">
+            <p className={PANEL_TITLE}>Thread #{message.threadId}</p>
+            <p className="text-sm text-muted-foreground">{message.subject}</p>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.04] text-muted-foreground hover:text-white hover:bg-white/[0.08] transition"
+            aria-label="Close thread"
+            className="flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           >
-            <X className="h-3.5 w-3.5" />
+            <X className="size-4" aria-hidden="true" />
           </button>
         </div>
 
-        {/* Message body */}
-        <div className="p-5 space-y-4">
-          {/* Original message */}
-          <div className="space-y-2">
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-semibold text-blue-400">
-                {getAgentNameById(message.from)}
-              </span>
-              <ArrowRight className="h-3 w-3 text-muted-foreground" />
-              <span className="text-xs font-semibold text-emerald-400">
-                {getAgentNameById(message.to)}
-              </span>
-              <span className="text-xs text-muted-foreground ml-auto">{message.timestamp}</span>
-            </div>
-            <div className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-4">
-              <p className="text-sm text-white/70 leading-relaxed">{message.body}</p>
-            </div>
-          </div>
-
-          {/* Ack status */}
+        <div className="space-y-3 p-4">
+          <p className="flex flex-wrap items-center gap-x-2 text-sm font-semibold text-foreground">
+            {getAgentNameById(message.from)}
+            <ArrowRight className="size-3.5 text-muted-foreground" aria-hidden="true" />
+            {getAgentNameById(message.to)}
+            <span className="ml-auto font-mono text-xs font-normal text-muted-foreground">
+              {message.timestamp}
+            </span>
+          </p>
+          <p className="leading-relaxed text-secondary-foreground [overflow-wrap:anywhere]">
+            {message.body}
+          </p>
           {message.acknowledged && (
-            <motion.div
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={springSmooth}
-              className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20"
-            >
-              <CheckCircle className="h-4 w-4 text-emerald-400" />
-              <span className="text-xs text-emerald-300 font-medium">
-                Acknowledged by {getAgentNameById(message.to)}
-              </span>
-            </motion.div>
+            <p className="flex items-center gap-2 text-sm font-medium text-green">
+              <CheckCircle className="size-4" aria-hidden="true" />
+              Acknowledged by {getAgentNameById(message.to)}
+            </p>
           )}
         </div>
-      </motion.div>
+      </div>
     </motion.div>
   );
 }
 
 // ---------------------------------------------------------------------------
-// Agent Inbox Card
+// Agent inbox column
 // ---------------------------------------------------------------------------
-function AgentInboxCard({
+function AgentInboxColumn({
   agent,
-  isConflictAgent,
-  conflict,
+  conflictFile,
   onMessageClick,
-  active,
 }: {
   agent: AgentInbox;
-  isConflictAgent: boolean;
-  conflict: SimState["conflict"];
+  /** The file this agent was just refused, if any. */
+  conflictFile: string | null;
   onMessageClick: (msg: MailMessage) => void;
-  active: boolean;
 }) {
   const unreadCount = agent.messages.filter((m) => !m.acknowledged && m.to === agent.id).length;
+  const messages = agent.messages.filter((m) => m.to === agent.id || m.from === agent.id);
 
   return (
-    <motion.div
-      layout
-      animate={{
-        opacity: agent.registered ? 1 : 0.35,
-        scale: isConflictAgent ? [1, 1.02, 0.98, 1.02, 1] : 1,
-        x: isConflictAgent ? [0, -3, 3, -3, 0] : 0,
-      }}
-      transition={{
-        duration: isConflictAgent ? 0.5 : 0.3,
-        layout: springSmooth,
-      }}
-      className={`relative flex flex-col rounded-2xl border backdrop-blur-xl overflow-hidden transition-colors duration-300 ${
-        isConflictAgent
-          ? "border-red-500/60 bg-red-500/10"
-          : agent.registered
-            ? `${agent.borderColor} bg-gradient-to-br ${agent.gradient}`
-            : "border-white/[0.06] bg-white/[0.02]"
-      }`}
-    >
-      {/* Pulsing glow */}
-      {agent.registered && !isConflictAgent && (
-        <motion.div
-          className={`absolute inset-0 blur-xl pointer-events-none ${
-            agent.bgAccent === "bg-blue-500"
-              ? "bg-blue-500/10"
-              : agent.bgAccent === "bg-emerald-500"
-                ? "bg-emerald-500/10"
-                : agent.bgAccent === "bg-red-500"
-                  ? "bg-red-500/10"
-                  : "bg-white/10"
-          }`}
-          animate={active ? { opacity: [0.2, 0.45, 0.2] } : { opacity: 0.2 }}
-          transition={
-            active ? { duration: 3, repeat: Infinity, ease: "easeInOut" } : { duration: 0.2 }
-          }
-        />
-      )}
-
-      {/* Card header */}
-      <div className="relative flex items-center gap-3 px-4 py-3.5 border-b border-white/[0.06]">
-        <div
-          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br ${agent.gradient} border ${agent.borderColor} shadow-lg`}
+    <div className="min-w-0 px-4 py-4 sm:px-5">
+      <p className="flex items-baseline justify-between gap-2">
+        <span className="font-semibold text-foreground">{agent.name}</span>
+        <span
+          className={cn("text-xs", agent.registered ? "text-green" : "text-muted-foreground")}
         >
-          <Bot className={`h-4 w-4 ${agent.textColor}`} />
-        </div>
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2">
-            <p
-              className={`font-bold text-sm truncate ${agent.registered ? "text-white" : "text-muted-foreground"}`}
-            >
-              {agent.name}
-            </p>
-            {unreadCount > 0 && (
-              <motion.span
-                initial={{ scale: 0 }}
-                animate={{ scale: 1 }}
-                transition={springSmooth}
-                className="flex h-5 min-w-[20px] items-center justify-center rounded-full bg-red-500/90 px-1.5 text-xs font-bold text-white shadow-lg shadow-red-500/30"
-              >
-                {unreadCount}
-              </motion.span>
-            )}
-          </div>
-          <p className="text-xs text-muted-foreground truncate">{agent.task}</p>
-        </div>
+          {agent.registered ? "registered" : "not registered"}
+        </span>
+      </p>
+      <p className="text-sm text-muted-foreground">{agent.task}</p>
 
-        {/* Online indicator */}
-        {agent.registered && (
-          <motion.div
-            initial={{ scale: 0 }}
-            animate={{ scale: 1 }}
-            className="flex h-2.5 w-2.5 rounded-full bg-emerald-400 shadow-lg shadow-emerald-400/50"
-          >
-            <motion.div
-              className="h-full w-full rounded-full bg-emerald-400"
-              animate={
-                active ? { scale: [1, 1.8, 1], opacity: [1, 0, 1] } : { scale: 1, opacity: 1 }
-              }
-              transition={active ? { duration: 2, repeat: Infinity } : { duration: 0.2 }}
-            />
-          </motion.div>
-        )}
-      </div>
-
-      {/* Reserved files */}
-      <div className="relative px-4 py-2.5 min-h-[52px]">
-        {agent.reservedFiles.length > 0 ? (
-          <div className="flex flex-wrap gap-1.5">
+      <div className="mt-3 md:min-h-11">
+        {conflictFile ? (
+          <p className="flex items-start gap-1.5 text-sm font-medium text-destructive">
+            <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+            Denied: {conflictFile} is reserved
+          </p>
+        ) : agent.reservedFiles.length > 0 ? (
+          <ul className="space-y-1 font-mono text-xs text-foreground">
             {agent.reservedFiles.map((f) => (
-              <motion.span
-                key={f}
-                initial={{ opacity: 0, scale: 0.7 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.7 }}
-                transition={springSmooth}
-                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-mono ${agent.textColor} bg-white/[0.06] border border-white/[0.08]`}
-              >
-                <Lock className="h-2.5 w-2.5" />
+              <li key={f} className="flex items-center gap-1.5">
+                <Lock className="size-3 shrink-0 text-primary" aria-hidden="true" />
                 {f}
-              </motion.span>
+              </li>
             ))}
-          </div>
+          </ul>
         ) : (
-          <p className="text-xs text-muted-foreground italic">No file reservations</p>
+          <p className="text-sm text-muted-foreground">No file reservations</p>
         )}
       </div>
 
-      {/* Conflict badge */}
-      <AnimatePresence>
-        {isConflictAgent && conflict && (
-          <motion.div
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: "auto" }}
-            exit={{ opacity: 0, height: 0 }}
-            className="overflow-hidden"
-          >
-            <div className="mx-4 mb-3 flex items-center gap-2 px-3 py-2 rounded-xl bg-red-500/15 border border-red-500/30">
-              <AlertTriangle className="h-3.5 w-3.5 text-red-400 shrink-0" />
-              <span className="text-xs text-red-300 font-medium">
-                Denied: {conflict.file} is reserved
+      {/* A phone stacks the three agents, so an empty inbox is left out there. */}
+      <div
+        className={cn("mt-3 border-t border-border pt-3", messages.length === 0 && "max-md:hidden")}
+      >
+        <p className="text-xs font-semibold text-foreground">
+          Messages
+          {unreadCount > 0 && <span className="text-amber"> · {unreadCount} unread</span>}
+        </p>
+        {messages.map((msg) => {
+          const isSender = msg.from === agent.id;
+          return (
+            <button
+              type="button"
+              key={`${msg.id}-${isSender ? "sent" : "rcvd"}`}
+              onClick={() => onMessageClick(msg)}
+              className="mt-1.5 flex min-h-11 w-full items-start gap-2 rounded-md border border-border px-3 py-2 text-left text-sm leading-snug text-secondary-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {isSender ? (
+                <Send className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+              ) : (
+                <Mail className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+              )}
+              <span className="min-w-0 flex-1">
+                {isSender
+                  ? `To ${getAgentNameById(msg.to)}`
+                  : `From ${getAgentNameById(msg.from)}`}
+                : {msg.subject}
               </span>
-            </div>
-          </motion.div>
+              {msg.acknowledged && (
+                <CheckCircle className="mt-0.5 size-3.5 shrink-0 text-green" aria-label="Acknowledged" />
+              )}
+            </button>
+          );
+        })}
+        {messages.length === 0 && (
+          <p className="mt-1 text-sm text-muted-foreground">No messages yet</p>
         )}
-      </AnimatePresence>
-
-      {/* Messages */}
-      <div className="relative border-t border-white/[0.06]">
-        <div className="px-4 py-2 flex items-center gap-1.5">
-          <Inbox className="h-3 w-3 text-muted-foreground" />
-          <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-            Messages
-          </span>
-        </div>
-        <div className="px-3 pb-3 space-y-1.5 min-h-[40px]">
-          <AnimatePresence>
-            {agent.messages
-              .filter((m) => m.to === agent.id || m.from === agent.id)
-              .map((msg) => {
-                const isSender = msg.from === agent.id;
-                return (
-                  <motion.button
-                    key={`${msg.id}-${isSender ? "sent" : "rcvd"}`}
-                    initial={{ opacity: 0, x: isSender ? -10 : 10 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    exit={{ opacity: 0, scale: 0.9 }}
-                    transition={springSmooth}
-                    onClick={() => onMessageClick(msg)}
-                    className="w-full flex items-center gap-2 px-3 py-2 rounded-xl border border-white/[0.06] bg-white/[0.02] hover:bg-white/[0.06] hover:border-white/[0.12] transition text-left group/msg cursor-pointer"
-                  >
-                    {isSender ? (
-                      <Send className="h-3 w-3 text-muted-foreground shrink-0" />
-                    ) : (
-                      <Mail className="h-3 w-3 text-muted-foreground shrink-0" />
-                    )}
-                    <span className="text-xs text-white/60 truncate flex-1 group-hover/msg:text-white/80 transition-colors">
-                      {isSender
-                        ? `To ${getAgentNameById(msg.to)}`
-                        : `From ${getAgentNameById(msg.from)}`}
-                      : {msg.subject}
-                    </span>
-                    {msg.acknowledged && (
-                      <CheckCircle className="h-3 w-3 text-emerald-400 shrink-0" />
-                    )}
-                    <Eye className="h-3 w-3 text-muted-foreground shrink-0 opacity-0 group-hover/msg:opacity-100 transition-opacity" />
-                  </motion.button>
-                );
-              })}
-          </AnimatePresence>
-          {agent.messages.filter((m) => m.to === agent.id || m.from === agent.id).length === 0 && (
-            <p className="text-xs text-muted-foreground italic px-2 py-1">No messages yet</p>
-          )}
-        </div>
       </div>
-    </motion.div>
+    </div>
   );
 }
 
 // ---------------------------------------------------------------------------
-// Main InteractiveCoordinationSim V2
+// The simulation
 // ---------------------------------------------------------------------------
 function InteractiveCoordinationSim() {
   const [currentStep, setCurrentStep] = useState(-1);
   const [isPlaying, setIsPlaying] = useState(false);
   const [selectedMessage, setSelectedMessage] = useState<MailMessage | null>(null);
-  const logContainerRef = useRef<HTMLDivElement>(null);
-  const rootRef = useRef<HTMLDivElement>(null);
-  const inView = useInView(rootRef, { amount: 0.15 });
 
   const totalSteps = SIM_STEP_DEFS.length;
 
@@ -1081,461 +787,227 @@ function InteractiveCoordinationSim() {
     return () => clearTimeout(timer);
   }, [isPlaying, currentStep, totalSteps, goNext]);
 
-  // Auto-scroll activity log
-  useEffect(() => {
-    if (logContainerRef.current) {
-      const el = logContainerRef.current;
-      // Use setTimeout to run after DOM update
-      const timer = setTimeout(() => {
-        el.scrollTop = el.scrollHeight;
-      }, 100);
-      return () => clearTimeout(timer);
-    }
-  }, [currentStep]);
-
   const simState = useMemo(() => computeSimState(currentStep), [currentStep]);
   const { agents, files, flyingEnvelope, activityLog, conflict } = simState;
-
-  const handleMessageClick = useCallback((msg: MailMessage) => {
-    setSelectedMessage(msg);
-  }, []);
+  const step = currentStep >= 0 ? SIM_STEP_DEFS[currentStep] : null;
 
   return (
-    <div
-      ref={rootRef}
-      className="relative rounded-3xl border border-white/[0.08] bg-gradient-to-br from-white/[0.02] to-transparent backdrop-blur-xl overflow-hidden"
-    >
-      {/* Background glows */}
-      <div className="absolute top-0 left-1/4 w-72 h-72 bg-primary/8 rounded-full blur-[100px] pointer-events-none" />
-      <div className="absolute bottom-0 right-1/4 w-56 h-56 bg-violet-500/8 rounded-full blur-[100px] pointer-events-none" />
-      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-40 h-40 bg-amber-500/5 rounded-full blur-[80px] pointer-events-none" />
+    <div className="relative overflow-hidden rounded-lg border border-border bg-card">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-border px-4 py-3 sm:px-5">
+        <h3 className={PANEL_TITLE}>Agent Mail System</h3>
+        <p className="text-sm text-muted-foreground">Real-time coordination simulation</p>
+      </div>
 
-      <div className="relative p-5 sm:p-8 space-y-6">
-        {/* ---- Title bar ---- */}
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-primary/20 to-violet-500/20 border border-primary/30 shadow-lg shadow-primary/10">
-              <Mail className="h-5 w-5 text-primary" />
-            </div>
-            <div>
-              <h3 className="text-base font-bold text-white">Agent Mail System</h3>
-              <p className="text-xs text-muted-foreground">Real-time coordination simulation</p>
-            </div>
-          </div>
-
-          {/* Central hub indicator */}
-          <motion.div
-            animate={{
-              boxShadow:
-                currentStep >= 0 && inView
-                  ? [
-                      "0 0 0px rgba(168,85,247,0.2)",
-                      "0 0 20px rgba(168,85,247,0.4)",
-                      "0 0 0px rgba(168,85,247,0.2)",
-                    ]
-                  : "0 0 0px rgba(168,85,247,0)",
-            }}
-            transition={inView ? { duration: 2, repeat: Infinity } : { duration: 0.2 }}
-            className="flex items-center gap-2 px-3.5 py-2 rounded-xl border border-violet-500/30 bg-violet-500/10"
-          >
-            <Workflow className="h-4 w-4 text-violet-400" />
-            <span className="text-xs font-semibold text-violet-300">Mail Hub</span>
-            {currentStep >= 0 && (
-              <motion.span
-                initial={{ scale: 0 }}
-                animate={{ scale: 1 }}
-                className="flex h-2 w-2 rounded-full bg-emerald-400"
-              >
-                <motion.span
-                  className="h-full w-full rounded-full bg-emerald-400"
-                  animate={
-                    inView ? { scale: [1, 2, 1], opacity: [1, 0, 1] } : { scale: 1, opacity: 1 }
-                  }
-                  transition={inView ? { duration: 1.5, repeat: Infinity } : { duration: 0.2 }}
-                />
-              </motion.span>
-            )}
-          </motion.div>
-        </div>
-
-        {/* ---- Agent Inbox Cards (3 columns) ---- */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {agents.map((agent) => {
-            const isConflictAgent = conflict !== null && conflict.agent === agent.id;
-            return (
-              <AgentInboxCard
-                key={agent.id}
-                agent={agent}
-                isConflictAgent={isConflictAgent}
-                conflict={conflict}
-                onMessageClick={handleMessageClick}
-                active={inView}
-              />
-            );
-          })}
-        </div>
-
-        {/* ---- Flying Envelope Animation ---- */}
-        <AnimatePresence>
-          {flyingEnvelope && (
-            <motion.div
-              key="flying-envelope"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="flex items-center justify-center py-2"
-            >
-              <motion.div
-                initial={{ x: -80, y: 0, scale: 0.6, rotate: -10 }}
-                animate={{
-                  x: ["-80px", "0px", "80px"],
-                  y: ["0px", "-24px", "0px"],
-                  scale: [0.6, 1.1, 0.8],
-                  rotate: [-10, 0, 10],
-                }}
-                transition={{ duration: 1.4, ease: "easeInOut" }}
-                className="flex items-center gap-2.5 px-5 py-3 rounded-2xl bg-gradient-to-r from-blue-500/15 to-emerald-500/15 border border-blue-500/30 backdrop-blur-xl shadow-2xl shadow-blue-500/10"
-              >
-                <motion.div
-                  animate={{ rotate: [0, -15, 15, 0] }}
-                  transition={{ duration: 0.4, repeat: 3 }}
-                >
-                  <Mail className="h-5 w-5 text-blue-400" />
-                </motion.div>
-                <div className="flex flex-col">
-                  <span className="text-xs font-semibold text-white/80">
-                    {flyingEnvelope.subject}
-                  </span>
-                  <span className="text-xs text-muted-foreground">
-                    {getAgentNameById(flyingEnvelope.from)}{" "}
-                    <ArrowRight className="inline h-2.5 w-2.5" />{" "}
-                    {getAgentNameById(flyingEnvelope.to)}
-                  </span>
-                </div>
-                <Send className="h-4 w-4 text-emerald-400" />
-              </motion.div>
-            </motion.div>
+      {/* ---- What is happening, and the controls ---- */}
+      <div className="space-y-4 border-b border-border px-4 py-4 sm:px-5">
+        <div className="min-h-[4.5rem] sm:min-h-[3.25rem]" aria-live="polite">
+          {step ? (
+            <>
+              <p className="flex items-start gap-2 font-semibold leading-snug text-foreground">
+                <span className={cn("mt-1 shrink-0", stepTone(step.icon))}>
+                  {STEP_ICONS[step.icon]}
+                </span>
+                Step {currentStep + 1}: {step.label}
+              </p>
+              <p className="mt-1 text-[0.9375rem] leading-relaxed text-muted-foreground">
+                {step.description}
+              </p>
+            </>
+          ) : (
+            <p className="text-[0.9375rem] leading-relaxed text-muted-foreground">
+              Three agents, six files and nobody registered yet. Press Play or Next to begin the
+              coordination simulation.
+            </p>
           )}
-        </AnimatePresence>
-
-        {/* ---- File Reservation Map ---- */}
-        <div className="rounded-2xl border border-white/[0.08] bg-white/[0.02] backdrop-blur-xl overflow-hidden">
-          <div className="px-5 py-3 border-b border-white/[0.06] bg-gradient-to-r from-white/[0.04] to-transparent flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <FileText className="h-4 w-4 text-muted-foreground" />
-              <span className="text-sm font-semibold text-white/70">File Reservation Map</span>
-            </div>
-            {/* Legend */}
-            <div className="hidden sm:flex items-center gap-3">
-              {AGENT_CONFIGS.map((a) => (
-                <div key={a.id} className="flex items-center gap-1.5">
-                  <div
-                    className={`h-2.5 w-2.5 rounded-full ${
-                      a.bgAccent === "bg-blue-500"
-                        ? "bg-blue-500/60"
-                        : a.bgAccent === "bg-emerald-500"
-                          ? "bg-emerald-500/60"
-                          : a.bgAccent === "bg-red-500"
-                            ? "bg-red-500/60"
-                            : "bg-white/60"
-                    }`}
-                  />
-                  <span className="text-xs text-muted-foreground">{a.name}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-px bg-white/[0.04] p-px">
-            {files.map((file) => {
-              const ownerColors = getFileOwnerColor(file.owner);
-              const ownerName = file.owner ? getAgentNameById(file.owner) : null;
-
-              return (
-                <motion.div
-                  key={file.path}
-                  animate={{
-                    backgroundColor: file.conflictFlash
-                      ? ["rgba(239,68,68,0.15)", "rgba(239,68,68,0.03)", "rgba(239,68,68,0.15)"]
-                      : ownerColors.rgbaBg,
-                  }}
-                  transition={
-                    file.conflictFlash
-                      ? { duration: 0.3, repeat: 4, repeatType: "reverse" as const }
-                      : { duration: 0.4 }
-                  }
-                  className="relative flex flex-col items-center gap-2 p-4 bg-[#0d1117]/50"
-                >
-                  {/* File icon */}
-                  <motion.div
-                    animate={{
-                      scale: file.conflictFlash ? [1, 1.15, 1] : 1,
-                    }}
-                    transition={
-                      file.conflictFlash ? { duration: 0.2, repeat: 4 } : { duration: 0.3 }
-                    }
-                  >
-                    <FileText
-                      className={`h-5 w-5 ${file.owner ? ownerColors.text : "text-muted-foreground"}`}
-                    />
-                  </motion.div>
-
-                  {/* File path */}
-                  <code className="text-xs font-mono text-muted-foreground text-center leading-tight">
-                    {file.path}
-                  </code>
-
-                  {/* Lock badge */}
-                  <AnimatePresence mode="wait">
-                    {file.owner ? (
-                      <motion.div
-                        key={`locked-${file.owner}`}
-                        initial={{ opacity: 0, scale: 0, rotate: -90 }}
-                        animate={{ opacity: 1, scale: 1, rotate: 0 }}
-                        exit={{ opacity: 0, scale: 0, rotate: 90 }}
-                        transition={springSmooth}
-                        className={`flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium ${ownerColors.bg} ${ownerColors.text} border ${ownerColors.border}`}
-                      >
-                        <Lock className="h-2.5 w-2.5" />
-                        {ownerName}
-                      </motion.div>
-                    ) : (
-                      <motion.div
-                        key="free"
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        exit={{ opacity: 0 }}
-                        className="flex items-center gap-1 px-2 py-0.5 rounded-full text-xs text-muted-foreground"
-                      >
-                        <Unlock className="h-2.5 w-2.5" />
-                        Free
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
-
-                  {/* Conflict X overlay */}
-                  <AnimatePresence>
-                    {file.conflictFlash && (
-                      <motion.div
-                        initial={{ opacity: 0, scale: 0 }}
-                        animate={{ opacity: 1, scale: [0, 1.3, 1] }}
-                        exit={{ opacity: 0, scale: 0 }}
-                        className="absolute top-2 right-2"
-                      >
-                        <X className="h-4 w-4 text-red-400" />
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
-                </motion.div>
-              );
-            })}
-          </div>
         </div>
 
-        {/* ---- Activity Log ---- */}
-        <div className="rounded-2xl border border-white/[0.08] bg-white/[0.02] backdrop-blur-xl overflow-hidden">
-          <div className="px-5 py-3 border-b border-white/[0.06] bg-gradient-to-r from-white/[0.04] to-transparent flex items-center gap-2">
-            <Clock className="h-4 w-4 text-muted-foreground" />
-            <span className="text-sm font-semibold text-white/70">Activity Log</span>
-            {activityLog.length > 0 && (
-              <span className="ml-auto text-xs text-muted-foreground font-mono">
-                {activityLog.length} event{activityLog.length !== 1 ? "s" : ""}
-              </span>
-            )}
-          </div>
-          <div ref={logContainerRef} className="max-h-[160px] overflow-y-auto scrollbar-thin">
-            <AnimatePresence>
-              {activityLog.length === 0 && (
-                <motion.div
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  className="flex items-center justify-center py-6"
-                >
-                  <p className="text-xs text-muted-foreground italic">
-                    Start the simulation to see activity
-                  </p>
-                </motion.div>
-              )}
-              {activityLog.map((entry) => {
-                const colors = getLogTypeColor(entry.type);
-                return (
-                  <motion.div
-                    key={entry.id}
-                    initial={{ opacity: 0, x: -16, height: 0 }}
-                    animate={{ opacity: 1, x: 0, height: "auto" }}
-                    transition={springSmooth}
-                    className="flex items-center gap-3 px-5 py-2.5 border-b border-white/[0.03] last:border-0"
-                  >
-                    <span className="text-xs font-mono text-muted-foreground shrink-0 w-16">
-                      {entry.timestamp}
-                    </span>
-                    <div
-                      className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md ${colors.bg}`}
-                    >
-                      <span className={colors.text}>
-                        {entry.type === "conflict" ? (
-                          <AlertTriangle className="h-2.5 w-2.5" />
-                        ) : entry.type === "reserve" ? (
-                          <Lock className="h-2.5 w-2.5" />
-                        ) : entry.type === "message" ? (
-                          <Send className="h-2.5 w-2.5" />
-                        ) : entry.type === "ack" ? (
-                          <CheckCircle className="h-2.5 w-2.5" />
-                        ) : entry.type === "release" ? (
-                          <Unlock className="h-2.5 w-2.5" />
-                        ) : (
-                          <Bot className="h-2.5 w-2.5" />
-                        )}
-                      </span>
-                    </div>
-                    <span
-                      className={`text-xs ${entry.type === "conflict" ? "text-red-300 font-semibold" : "text-white/60"}`}
-                    >
-                      {entry.text}
-                    </span>
-                  </motion.div>
-                );
-              })}
-            </AnimatePresence>
-          </div>
-        </div>
-
-        {/* ---- Stepper Controls ---- */}
-        <div className="space-y-4 pt-2">
-          {/* Step description */}
-          <div className="text-center min-h-[3.5rem] flex items-center justify-center">
-            <AnimatePresence mode="wait">
-              {currentStep >= 0 ? (
-                <motion.div
-                  key={currentStep}
-                  initial={{ opacity: 0, y: 12 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -12 }}
-                  transition={springSmooth}
-                  className="space-y-1.5"
-                >
-                  <div className="flex items-center justify-center gap-2">
-                    <span
-                      className={`flex h-6 w-6 items-center justify-center rounded-lg ${
-                        SIM_STEP_DEFS[currentStep].icon === "conflict"
-                          ? "bg-red-500/20 text-red-400"
-                          : SIM_STEP_DEFS[currentStep].icon === "ack"
-                            ? "bg-emerald-500/20 text-emerald-400"
-                            : "bg-primary/20 text-primary"
-                      }`}
-                    >
-                      {STEP_ICON_MAP[SIM_STEP_DEFS[currentStep].icon]}
-                    </span>
-                    <p className="text-sm font-semibold text-white">
-                      Step {currentStep + 1}: {SIM_STEP_DEFS[currentStep].label}
-                    </p>
-                  </div>
-                  <p className="text-xs text-muted-foreground">{SIM_STEP_DEFS[currentStep].description}</p>
-                </motion.div>
-              ) : (
-                <motion.p
-                  key="initial"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  className="text-sm text-muted-foreground"
-                >
-                  Press Play or Next to begin the coordination simulation
-                </motion.p>
-              )}
-            </AnimatePresence>
-          </div>
-
-          {/* Step progress dots */}
-          <div className="flex items-center justify-center gap-2">
-            {SIM_STEP_DEFS.map((stepDef, i) => {
-              const isActive = i === currentStep;
-              const isPast = i < currentStep;
-              return (
-                <motion.button
-                  key={i}
-                  onClick={() => {
-                    setCurrentStep(i);
-                    setIsPlaying(false);
-                  }}
-                  animate={{
-                    scale: isActive ? 1.4 : 1,
-                    backgroundColor: isActive
-                      ? stepDef.icon === "conflict"
-                        ? "rgb(239,68,68)"
-                        : "rgb(var(--color-primary))"
-                      : isPast
-                        ? "rgba(255,255,255,0.35)"
-                        : "rgba(255,255,255,0.1)",
-                  }}
-                  whileHover={{ scale: 1.5 }}
-                  transition={springSmooth}
-                  className="h-2.5 w-2.5 rounded-full cursor-pointer"
-                  aria-label={`Go to step ${i + 1}: ${stepDef.label}`}
-                />
-              );
-            })}
-          </div>
-
-          {/* Control buttons */}
-          <div className="flex items-center justify-center gap-3">
-            <motion.button
-              whileHover={{ scale: 1.05 }}
-              whileTap={{ scale: 0.95 }}
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+          <div className="grid w-full grid-cols-[auto_repeat(3,minmax(0,1fr))] gap-2 sm:w-auto sm:grid-cols-[auto_auto_auto_auto]">
+            <button
+              type="button"
               onClick={resetSim}
               disabled={currentStep < 0}
-              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-white/[0.1] bg-white/[0.04] text-white/60 text-sm font-medium backdrop-blur-xl transition hover:border-white/[0.2] hover:bg-white/[0.08] hover:text-white disabled:opacity-30 disabled:cursor-not-allowed"
+              className={CONTROL_BUTTON}
             >
-              <RotateCcw className="h-3.5 w-3.5" />
-              Reset
-            </motion.button>
-
-            <motion.button
-              whileHover={{ scale: 1.05 }}
-              whileTap={{ scale: 0.95 }}
+              <RotateCcw className="size-4" aria-hidden="true" />
+              <span className="max-sm:sr-only">Reset</span>
+            </button>
+            <button
+              type="button"
               onClick={goPrev}
               disabled={currentStep < 0}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-xl border border-white/[0.1] bg-white/[0.04] text-white/60 text-sm font-medium backdrop-blur-xl transition hover:border-white/[0.2] hover:bg-white/[0.08] hover:text-white disabled:opacity-30 disabled:cursor-not-allowed"
+              className={CONTROL_BUTTON}
             >
-              <ChevronLeft className="h-4 w-4" />
+              <ChevronLeft className="size-4 max-[22rem]:hidden" aria-hidden="true" />
               Prev
-            </motion.button>
-
-            <motion.button
-              whileHover={{ scale: 1.05 }}
-              whileTap={{ scale: 0.95 }}
+            </button>
+            <button
+              type="button"
               onClick={togglePlay}
-              className={`flex items-center gap-1.5 px-6 py-2.5 rounded-xl border text-sm font-semibold backdrop-blur-xl transition ${
-                isPlaying
-                  ? "border-amber-500/40 bg-amber-500/15 text-amber-300 hover:bg-amber-500/25"
-                  : "border-primary/40 bg-primary/15 text-primary hover:bg-primary/25"
-              }`}
+              className={cn(
+                CONTROL_BUTTON,
+                "border-primary bg-primary text-primary-foreground hover:bg-primary/90",
+              )}
             >
               {isPlaying ? (
                 <>
-                  <Pause className="h-4 w-4" />
+                  <Pause className="size-4" aria-hidden="true" />
                   Pause
                 </>
               ) : (
                 <>
-                  <Play className="h-4 w-4" />
+                  <Play className="size-4" aria-hidden="true" />
                   Play
                 </>
               )}
-            </motion.button>
-
-            <motion.button
-              whileHover={{ scale: 1.05 }}
-              whileTap={{ scale: 0.95 }}
+            </button>
+            <button
+              type="button"
               onClick={goNext}
               disabled={currentStep >= totalSteps - 1}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-xl border border-white/[0.1] bg-white/[0.04] text-white/60 text-sm font-medium backdrop-blur-xl transition hover:border-white/[0.2] hover:bg-white/[0.08] hover:text-white disabled:opacity-30 disabled:cursor-not-allowed"
+              className={CONTROL_BUTTON}
             >
               Next
-              <ChevronRight className="h-4 w-4" />
-            </motion.button>
+              <ChevronRight className="size-4 max-[22rem]:hidden" aria-hidden="true" />
+            </button>
+          </div>
+
+          <div className="grid flex-1 grid-cols-6 gap-1 max-sm:w-full max-sm:flex-none">
+            {SIM_STEP_DEFS.map((stepDef, i) => (
+              <button
+                type="button"
+                key={stepDef.label}
+                onClick={() => {
+                  setCurrentStep(i);
+                  setIsPlaying(false);
+                }}
+                aria-label={`Go to step ${i + 1}: ${stepDef.label}`}
+                aria-current={i === currentStep ? "step" : undefined}
+                className={cn(
+                  "min-h-11 border-b-2 font-mono text-sm transition-colors hover:text-foreground focus-visible:rounded-sm focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
+                  i === currentStep
+                    ? stepDef.icon === "conflict"
+                      ? "border-destructive text-destructive hover:text-destructive"
+                      : "border-primary text-primary hover:text-primary"
+                    : i < currentStep
+                      ? "border-muted-foreground text-foreground"
+                      : "border-border text-muted-foreground",
+                )}
+              >
+                {i + 1}
+              </button>
+            ))}
           </div>
         </div>
+      </div>
+
+      {/* ---- Agents ---- */}
+      <div className="grid divide-y divide-border border-b border-border md:grid-cols-3 md:divide-x md:divide-y-0">
+        {agents.map((agent) => (
+          <AgentInboxColumn
+            key={agent.id}
+            agent={agent}
+            conflictFile={conflict?.agent === agent.id ? conflict.file : null}
+            onMessageClick={setSelectedMessage}
+          />
+        ))}
+      </div>
+
+      {/* ---- The message in transit ---- */}
+      {flyingEnvelope && (
+        <div className="overflow-hidden border-b border-border px-4 py-3 sm:px-5">
+          <motion.p
+            initial={{ x: "-40%", opacity: 0 }}
+            animate={{ x: 0, opacity: 1 }}
+            transition={{ duration: 0.6, ease: "easeOut" }}
+            className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-foreground"
+          >
+            <Mail className="size-4 shrink-0 text-primary" aria-hidden="true" />
+            <span className="font-semibold">{getAgentNameById(flyingEnvelope.from)}</span>
+            <ArrowRight className="size-3.5 text-muted-foreground" aria-hidden="true" />
+            <span className="font-semibold">{getAgentNameById(flyingEnvelope.to)}</span>
+            <span className="text-muted-foreground">{flyingEnvelope.subject}</span>
+          </motion.p>
+        </div>
+      )}
+
+      {/* ---- File Reservation Map ---- */}
+      <div className="border-b border-border px-4 py-4 sm:px-5">
+        <p className={PANEL_TITLE}>File Reservation Map</p>
+        <ul className="mt-2 grid gap-x-8 sm:grid-cols-2">
+          {files.map((file) => (
+            <li
+              key={file.path}
+              className="flex min-h-9 items-center justify-between gap-3 border-b border-border/50 text-sm"
+            >
+              <code
+                className={cn(
+                  "font-mono text-[0.8125rem]",
+                  file.conflictFlash
+                    ? "text-destructive"
+                    : file.owner
+                      ? "text-foreground"
+                      : "text-muted-foreground",
+                )}
+              >
+                {file.path}
+              </code>
+              <span
+                className={cn(
+                  "flex items-center gap-1.5",
+                  file.owner ? "font-medium text-foreground" : "text-muted-foreground",
+                )}
+              >
+                {file.conflictFlash ? (
+                  <X className="size-3.5 text-destructive" aria-hidden="true" />
+                ) : file.owner ? (
+                  <Lock className="size-3.5 text-primary" aria-hidden="true" />
+                ) : (
+                  <Unlock className="size-3.5" aria-hidden="true" />
+                )}
+                {file.owner ? getAgentNameById(file.owner) : "Free"}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      {/* ---- Activity Log ---- */}
+      <div className="px-4 py-4 sm:px-5">
+        <p className="flex items-baseline justify-between gap-3">
+          <span className={PANEL_TITLE}>Activity Log</span>
+          {activityLog.length > 0 && (
+            <span className="font-mono text-xs text-muted-foreground">
+              {activityLog.length} event{activityLog.length !== 1 ? "s" : ""}
+            </span>
+          )}
+        </p>
+        {activityLog.length === 0 ? (
+          <p className="mt-2 text-sm text-muted-foreground">Start the simulation to see activity</p>
+        ) : (
+          <ol className="mt-2 space-y-1.5">
+            {activityLog.map((entry) => (
+              <li
+                key={entry.id}
+                className="grid grid-cols-[4.25rem_1.25rem_minmax(0,1fr)] items-start text-sm leading-snug"
+              >
+                <span className="font-mono text-xs leading-5 text-muted-foreground">
+                  {entry.timestamp}
+                </span>
+                <span className={cn("pt-[0.1875rem]", stepTone(entry.type))}>
+                  {STEP_ICONS[entry.type]}
+                </span>
+                <span
+                  className={
+                    entry.type === "conflict" ? "text-destructive" : "text-secondary-foreground"
+                  }
+                >
+                  {entry.text}
+                </span>
+              </li>
+            ))}
+          </ol>
+        )}
       </div>
 
       {/* ---- Thread Viewer Modal ---- */}
@@ -1545,50 +1017,5 @@ function InteractiveCoordinationSim() {
         )}
       </AnimatePresence>
     </div>
-  );
-}
-
-// =============================================================================
-// BEST PRACTICE
-// =============================================================================
-function BestPractice({ title, description }: { title: string; description: string }) {
-  return (
-    <motion.div
-      initial={{ opacity: 0, x: -10 }}
-      animate={{ opacity: 1, x: 0 }}
-      whileHover={{ x: 4, scale: 1.01 }}
-      className="group flex items-start gap-4 p-5 rounded-2xl border border-emerald-500/20 bg-emerald-500/5 backdrop-blur-xl transition duration-300 hover:border-emerald-500/40 hover:bg-emerald-500/10"
-    >
-      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500/20 text-emerald-400 shadow-lg shadow-emerald-500/10 group-hover:shadow-emerald-500/20 transition-shadow">
-        <CheckCircle className="h-5 w-5" />
-      </div>
-      <div>
-        <p className="font-semibold text-white group-hover:text-emerald-300 transition-colors">
-          {title}
-        </p>
-        <p className="text-sm text-muted-foreground mt-1">{description}</p>
-      </div>
-    </motion.div>
-  );
-}
-
-// =============================================================================
-// FUNCTION ROW
-// =============================================================================
-function FunctionRow({ name, purpose }: { name: string; purpose: string }) {
-  return (
-    <motion.div
-      initial={{ opacity: 0, x: -10 }}
-      animate={{ opacity: 1, x: 0 }}
-      whileHover={{ x: 4 }}
-      className="group flex items-center gap-4 p-4 transition duration-200 hover:bg-white/[0.02]"
-    >
-      <code className="text-sm text-primary font-mono font-medium px-3 py-1.5 rounded-lg bg-primary/10 border border-primary/20 group-hover:bg-primary/15 transition-colors">
-        {name}
-      </code>
-      <span className="text-muted-foreground text-sm group-hover:text-white/70 transition-colors">
-        {purpose}
-      </span>
-    </motion.div>
   );
 }

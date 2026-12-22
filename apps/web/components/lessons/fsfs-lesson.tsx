@@ -1,34 +1,19 @@
 "use client";
 
 import {
-  ArrowRight,
-  BarChart3,
-  BookOpen,
-  Brain,
   CheckCircle,
   ChevronLeft,
   ChevronRight,
-  Clock,
-  Code,
   Database,
-  Eye,
-  FileText,
-  Gauge,
-  GitCompare,
-  Globe,
-  Hash,
   Layers,
   Loader2,
-  Merge,
   Play,
   RotateCcw,
   Search,
-  Sparkles,
-  Terminal,
   Zap,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AnimatePresence, motion, useInView } from "@/components/motion";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { cn } from "@/lib/utils";
 import {
   CodeBlock,
   CommandList,
@@ -46,11 +31,11 @@ export function FsfsLesson() {
   return (
     <div className="space-y-8">
       <GoalBanner>
-        Search your local files at blazing speed with FrankenSearch&apos;s hybrid retrieval engine.
+        Search your local files in milliseconds with FrankenSearch&apos;s hybrid retrieval engine.
       </GoalBanner>
 
       {/* Section 1: What Is FSFS */}
-      <Section title="What Is FrankenSearch?" icon={<Search className="h-5 w-5" />} delay={0.1}>
+      <Section title="What Is FrankenSearch?">
         <Paragraph>
           <Highlight>FSFS (FrankenSearch)</Highlight> is a two-tier hybrid local search engine
           combining lexical (BM25) and semantic retrieval with progressive delivery. It indexes your
@@ -61,40 +46,34 @@ export function FsfsLesson() {
           updates so new files are searchable without a full re-index.
         </Paragraph>
 
-        <div className="mt-8">
-          <FeatureGrid>
-            <FeatureCard
-              icon={<Search className="h-5 w-5" />}
-              title="BM25 Lexical Search"
-              description="Fast keyword matching with TF-IDF scoring"
-              gradient="from-purple-500/20 to-indigo-500/20"
-            />
-            <FeatureCard
-              icon={<Layers className="h-5 w-5" />}
-              title="Semantic Retrieval"
-              description="Embedding-based similarity for meaning-aware results"
-              gradient="from-blue-500/20 to-cyan-500/20"
-            />
-            <FeatureCard
-              icon={<Zap className="h-5 w-5" />}
-              title="Progressive Delivery"
-              description="Results stream as they're found, fast first results"
-              gradient="from-amber-500/20 to-yellow-500/20"
-            />
-            <FeatureCard
-              icon={<Database className="h-5 w-5" />}
-              title="Incremental Index"
-              description="Only re-indexes changed files for fast updates"
-              gradient="from-green-500/20 to-emerald-500/20"
-            />
-          </FeatureGrid>
-        </div>
+        <FeatureGrid>
+          <FeatureCard
+            icon={<Search className="h-5 w-5" />}
+            title="BM25 Lexical Search"
+            description="Fast keyword matching with TF-IDF scoring"
+          />
+          <FeatureCard
+            icon={<Layers className="h-5 w-5" />}
+            title="Semantic Retrieval"
+            description="Embedding-based similarity for meaning-aware results"
+          />
+          <FeatureCard
+            icon={<Zap className="h-5 w-5" />}
+            title="Progressive Delivery"
+            description="Results stream as they're found, fast first results"
+          />
+          <FeatureCard
+            icon={<Database className="h-5 w-5" />}
+            title="Incremental Index"
+            description="Only re-indexes changed files for fast updates"
+          />
+        </FeatureGrid>
       </Section>
 
       <Divider />
 
       {/* Section 2: Essential Commands */}
-      <Section title="Essential Commands" icon={<Terminal className="h-5 w-5" />} delay={0.2}>
+      <Section title="Essential Commands">
         <CommandList
           commands={[
             { command: "fsfs index .", description: "Index the current directory" },
@@ -116,25 +95,19 @@ export function FsfsLesson() {
       <Divider />
 
       {/* Interactive Hybrid Search Visualization */}
-      <Section
-        title="Try It: Hybrid Search Laboratory"
-        icon={<Search className="h-5 w-5" />}
-        delay={0.25}
-      >
+      <Section title="Try It: Hybrid Search Laboratory">
         <Paragraph>
           Explore how <Highlight>FSFS</Highlight> combines keyword matching (BM25) with semantic
           vector search to deliver results that neither approach can achieve alone. Step through
-          different query scenarios and watch the full search pipeline animate.
+          different query scenarios and watch each one move through the search pipeline.
         </Paragraph>
-        <div className="mt-6">
-          <InteractiveHybridSearch />
-        </div>
+        <InteractiveHybridSearch />
       </Section>
 
       <Divider />
 
       {/* Section 3: Common Scenarios */}
-      <Section title="Common Scenarios" icon={<Play className="h-5 w-5" />} delay={0.3}>
+      <Section title="Common Scenarios">
         <CodeBlock
           code={`# Index a project
 fsfs index ~/projects/my-app
@@ -149,13 +122,6 @@ fsfs search --quality-only "authentication middleware"`}
     </div>
   );
 }
-
-/* =========================================================================
-   CONSTANTS
-   ========================================================================= */
-
-const SPRING = { type: "spring" as const, stiffness: 200, damping: 25 };
-const SPRING_SNAPPY = { type: "spring" as const, stiffness: 400, damping: 35 };
 
 /* =========================================================================
    DATA TYPES & SCENARIO DATA
@@ -181,7 +147,6 @@ interface PipelineToken {
 interface QueryScenario {
   id: string;
   label: string;
-  icon: React.ReactNode;
   query: string;
   description: string;
   tokens: PipelineToken[];
@@ -197,9 +162,8 @@ const SCENARIOS: QueryScenario[] = [
   {
     id: "exact",
     label: "Exact Match",
-    icon: <Hash className="h-3.5 w-3.5" />,
     query: "retryWithBackoff",
-    description: "Exact function name lookup -- BM25 dominates because tokens match perfectly.",
+    description: "Exact function name lookup. BM25 dominates because tokens match perfectly.",
     tokens: [{ text: "retryWithBackoff", isHighlighted: true }],
     results: [
       {
@@ -246,9 +210,8 @@ const SCENARIOS: QueryScenario[] = [
   {
     id: "semantic",
     label: "Semantic Similarity",
-    icon: <Brain className="h-3.5 w-3.5" />,
     query: "prevent cascading failures",
-    description: "No code uses this exact phrase -- semantic embeddings find related concepts.",
+    description: "No code uses this exact phrase. Semantic embeddings find related concepts.",
     tokens: [
       { text: "prevent", isHighlighted: false },
       { text: "cascading", isHighlighted: true },
@@ -310,10 +273,9 @@ const SCENARIOS: QueryScenario[] = [
   {
     id: "typo",
     label: "Typo-Tolerant",
-    icon: <Eye className="h-3.5 w-3.5" />,
     query: "authenication middlewar",
     description:
-      "Misspelled query -- BM25 fails on typos but semantic embeddings handle fuzzy meaning.",
+      "Misspelled query. BM25 fails on typos but semantic embeddings handle fuzzy meaning.",
     tokens: [
       { text: "authenication", isHighlighted: true },
       { text: "middlewar", isHighlighted: true },
@@ -363,10 +325,9 @@ const SCENARIOS: QueryScenario[] = [
   {
     id: "code",
     label: "Code Search",
-    icon: <Code className="h-3.5 w-3.5" />,
     query: "async function* yield",
     description:
-      "Searching for a code pattern -- BM25 matches syntax tokens, semantics finds generators.",
+      "Searching for a code pattern. BM25 matches syntax tokens, semantics finds generators.",
     tokens: [
       { text: "async", isHighlighted: true },
       { text: "function*", isHighlighted: true },
@@ -418,10 +379,9 @@ const SCENARIOS: QueryScenario[] = [
   {
     id: "multilang",
     label: "Multi-Language",
-    icon: <Globe className="h-3.5 w-3.5" />,
     query: "Fehlerbehandlung Wiederholung",
     description:
-      'German query for "error handling retry" -- BM25 cannot match, semantic embeddings bridge languages.',
+      'German query for "error handling retry". BM25 cannot match, semantic embeddings bridge languages.',
     tokens: [
       { text: "Fehlerbehandlung", isHighlighted: true },
       { text: "Wiederholung", isHighlighted: true },
@@ -471,10 +431,9 @@ const SCENARIOS: QueryScenario[] = [
   {
     id: "rerank",
     label: "Re-Ranking",
-    icon: <BarChart3 className="h-3.5 w-3.5" />,
     query: "database connection pool",
     description:
-      "Classic hybrid query -- watch how fusion re-ranks results from both engines for optimal ordering.",
+      "Classic hybrid query. Watch how fusion re-ranks results from both engines for optimal ordering.",
     tokens: [
       { text: "database", isHighlighted: false },
       { text: "connection", isHighlighted: true },
@@ -536,7 +495,7 @@ const SCENARIOS: QueryScenario[] = [
 ];
 
 /* =========================================================================
-   PIPELINE PHASE TYPES
+   PIPELINE STAGES
    ========================================================================= */
 
 type PipelineStage =
@@ -548,12 +507,12 @@ type PipelineStage =
   | "ranked"
   | "done";
 
-const PIPELINE_STAGES: { key: PipelineStage; label: string; icon: React.ReactNode }[] = [
-  { key: "tokenize", label: "Tokenize", icon: <Hash className="h-3 w-3" /> },
-  { key: "keyword-index", label: "BM25 Index", icon: <BookOpen className="h-3 w-3" /> },
-  { key: "vector-embed", label: "Embed", icon: <Brain className="h-3 w-3" /> },
-  { key: "score-fusion", label: "Fuse Scores", icon: <Merge className="h-3 w-3" /> },
-  { key: "ranked", label: "Rank", icon: <BarChart3 className="h-3 w-3" /> },
+const PIPELINE_STAGES: { key: PipelineStage; label: string }[] = [
+  { key: "tokenize", label: "Tokenize" },
+  { key: "keyword-index", label: "BM25 Index" },
+  { key: "vector-embed", label: "Embed" },
+  { key: "score-fusion", label: "Fuse Scores" },
+  { key: "ranked", label: "Rank" },
 ];
 
 function stageIndex(stage: PipelineStage): number {
@@ -562,394 +521,117 @@ function stageIndex(stage: PipelineStage): number {
   return PIPELINE_STAGES.findIndex((s) => s.key === stage);
 }
 
+const CONTROL_BUTTON =
+  "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md border border-border px-3 text-sm font-medium text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring sm:px-4";
+
 /* =========================================================================
-   SCORE BAR COMPONENT
+   PIECES
    ========================================================================= */
 
-function ScoreBar({
-  value,
-  color,
-  label,
-  delay,
-}: {
-  value: number;
-  color: string;
-  label: string;
-  delay: number;
-}) {
-  const pct = Math.round(value * 100);
+function ScoreBar({ value, strong }: { value: number; strong?: boolean }) {
   return (
-    <div className="flex items-center gap-2">
-      <span className="w-10 text-xs font-mono text-muted-foreground text-right">{label}</span>
-      <div className="flex-1 h-3 rounded-full bg-white/[0.04] overflow-hidden">
-        <motion.div
-          initial={{ width: 0 }}
-          animate={{ width: `${pct}%` }}
-          transition={{ ...SPRING, delay }}
-          className={`h-full rounded-full ${color}`}
-        />
-      </div>
-      <span className="w-9 text-xs font-mono text-muted-foreground text-right">{pct}%</span>
+    <span className="block h-1 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+      <span
+        className={cn("block h-full rounded-full", strong ? "bg-primary" : "bg-muted-foreground")}
+        style={{ width: `${Math.round(value * 100)}%` }}
+      />
+    </span>
+  );
+}
+
+/** One engine's own ordering of the results, so the re-ranking is visible. */
+function EngineColumn({
+  name,
+  time,
+  waiting,
+  results,
+  score,
+  strong,
+}: {
+  name: string;
+  time: string;
+  waiting: string | null;
+  results: HybridResult[];
+  score: (result: HybridResult) => number;
+  strong?: boolean;
+}) {
+  const ranked = [...results].sort((a, b) => score(b) - score(a));
+  return (
+    <div className="min-w-0 px-4 py-4 sm:px-5">
+      <p className="flex items-baseline justify-between gap-2 text-sm">
+        <span className={cn("font-semibold", strong ? "text-primary" : "text-foreground")}>
+          {name}
+        </span>
+        <span className="font-mono text-xs text-muted-foreground">{time}</span>
+      </p>
+      {ranked.length === 0 && waiting ? (
+        <p className="mt-3 flex items-center gap-1.5 text-sm text-muted-foreground">
+          <Loader2 className="size-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+          {waiting}
+        </p>
+      ) : (
+        <ol className="mt-3 space-y-2.5">
+          {ranked.map((result) => (
+            <li key={result.id}>
+              <p className="mb-1 flex items-baseline justify-between gap-2 font-mono text-xs">
+                <span className="truncate text-secondary-foreground">{result.title}</span>
+                <span className="text-muted-foreground">{Math.round(score(result) * 100)}%</span>
+              </p>
+              <ScoreBar value={score(result)} strong={strong} />
+            </li>
+          ))}
+        </ol>
+      )}
     </div>
   );
 }
 
-/* =========================================================================
-   SCENARIO STEPPER
-   ========================================================================= */
-
-function ScenarioStepper({
-  scenarios,
-  activeIndex,
-  onPrev,
-  onNext,
-  onSelect,
-  disabled,
-}: {
-  scenarios: QueryScenario[];
-  activeIndex: number;
-  onPrev: () => void;
-  onNext: () => void;
-  onSelect: (idx: number) => void;
-  disabled: boolean;
-}) {
+function ResultRow({ result, showScores }: { result: HybridResult; showScores: boolean }) {
+  const scores = [
+    { label: "BM25", value: result.bm25Score },
+    { label: "Cos", value: result.cosineScore },
+    { label: "Fused", value: result.fusedScore, strong: true },
+  ];
   return (
-    <div className="flex items-center justify-center gap-3">
-      <motion.button
-        type="button"
-        onClick={onPrev}
-        aria-label="Previous scenario"
-        disabled={disabled}
-        whileHover={disabled ? {} : { scale: 1.1 }}
-        whileTap={disabled ? {} : { scale: 0.9 }}
-        transition={SPRING}
-        className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.02] text-muted-foreground hover:text-white/70 disabled:opacity-30 transition-colors"
-      >
-        <ChevronLeft className="h-4 w-4" />
-      </motion.button>
-
-      <div className="flex items-center gap-1.5">
-        {scenarios.map((s, idx) => (
-          <motion.button
-            key={s.id}
-            type="button"
-            onClick={() => onSelect(idx)}
-            aria-label={`Scenario ${idx + 1}: ${s.label}`}
-            aria-current={idx === activeIndex ? "step" : undefined}
-            disabled={disabled}
-            whileHover={disabled ? {} : { scale: 1.2 }}
-            whileTap={disabled ? {} : { scale: 0.9 }}
-            transition={SPRING}
-            className="relative"
-          >
-            <div
-              className={`h-2 rounded-full transition-[width,background-color] duration-300 ${
-                idx === activeIndex ? "w-6 bg-purple-400" : "w-2 bg-white/20 hover:bg-white/40"
-              }`}
-            />
-            {idx === activeIndex && (
-              <motion.div
-                layoutId="fsfs-stepper-glow"
-                className="absolute inset-0 -m-1 rounded-full bg-purple-400/20 blur-sm"
-                transition={SPRING}
-              />
-            )}
-          </motion.button>
-        ))}
-      </div>
-
-      <motion.button
-        type="button"
-        onClick={onNext}
-        aria-label="Next scenario"
-        disabled={disabled}
-        whileHover={disabled ? {} : { scale: 1.1 }}
-        whileTap={disabled ? {} : { scale: 0.9 }}
-        transition={SPRING}
-        className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.02] text-muted-foreground hover:text-white/70 disabled:opacity-30 transition-colors"
-      >
-        <ChevronRight className="h-4 w-4" />
-      </motion.button>
-
-      <span className="ml-2 text-xs font-mono text-muted-foreground">
-        {activeIndex + 1}/{scenarios.length}
-      </span>
-    </div>
-  );
-}
-
-/* =========================================================================
-   PIPELINE PROGRESS BAR
-   ========================================================================= */
-
-function PipelineProgress({ stage }: { stage: PipelineStage }) {
-  const currentIdx = stageIndex(stage);
-  return (
-    <div className="flex items-center gap-1">
-      {PIPELINE_STAGES.map((s, idx) => {
-        const isComplete = currentIdx > idx;
-        const isActive = currentIdx === idx;
-        return (
-          <div key={s.key} className="flex items-center gap-1">
-            <motion.div
-              animate={{
-                backgroundColor: isComplete
-                  ? "rgba(168,85,247,0.35)"
-                  : isActive
-                    ? "rgba(168,85,247,0.2)"
-                    : "rgba(255,255,255,0.04)",
-                borderColor: isComplete
-                  ? "rgba(168,85,247,0.5)"
-                  : isActive
-                    ? "rgba(168,85,247,0.4)"
-                    : "rgba(255,255,255,0.08)",
-              }}
-              transition={SPRING}
-              className="flex items-center gap-1.5 rounded-lg border px-2 py-1"
-            >
-              <span
-                className={
-                  isComplete ? "text-purple-300" : isActive ? "text-purple-400" : "text-muted-foreground"
-                }
-              >
-                {isComplete ? <CheckCircle className="h-3 w-3" /> : s.icon}
-              </span>
-              <span
-                className={`text-xs font-medium ${
-                  isComplete ? "text-purple-300" : isActive ? "text-purple-400" : "text-muted-foreground"
-                }`}
-              >
-                {s.label}
-              </span>
-              {isActive && <Loader2 className="h-2.5 w-2.5 text-purple-400 animate-spin" />}
-            </motion.div>
-            {idx < PIPELINE_STAGES.length - 1 && (
-              <motion.div
-                animate={{
-                  backgroundColor: isComplete ? "rgba(168,85,247,0.4)" : "rgba(255,255,255,0.08)",
-                }}
-                transition={SPRING}
-                className="h-px w-3"
-              />
-            )}
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
-/* =========================================================================
-   RESULT CARD
-   ========================================================================= */
-
-function ResultCard({
-  result,
-  index,
-  showScores,
-}: {
-  result: HybridResult;
-  index: number;
-  showScores: boolean;
-}) {
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 10, scale: 0.97 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      transition={{ ...SPRING, delay: index * 0.06 }}
-      className="rounded-lg border border-white/[0.08] bg-white/[0.02] p-3 space-y-2"
-    >
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
-          <FileText className="h-3 w-3 text-muted-foreground flex-shrink-0" />
-          <span className="text-xs font-semibold text-white truncate">{result.title}</span>
-        </div>
-        <span className="flex-shrink-0 text-xs font-mono text-amber-300/70">
+    <li className="py-3.5">
+      <p className="flex items-baseline justify-between gap-3">
+        <span className="flex min-w-0 flex-wrap items-baseline gap-x-3">
+          <span className="font-mono text-sm font-bold text-foreground">{result.title}</span>
+          <span className="font-mono text-xs text-muted-foreground [overflow-wrap:anywhere]">
+            {result.file}
+          </span>
+        </span>
+        <span className="font-mono text-sm text-primary">
           {(result.fusedScore * 100).toFixed(0)}%
         </span>
-      </div>
-
-      <p className="text-xs font-mono text-muted-foreground truncate">{result.file}</p>
-
-      {/* Snippet with keyword highlights */}
-      <p className="text-xs text-muted-foreground leading-relaxed">
-        {result.keywordMatches.length > 0
-          ? highlightSnippet(result.snippet, result.keywordMatches)
-          : result.snippet}
       </p>
-
-      {/* Semantic links */}
+      <p className="mt-1.5 font-mono text-xs leading-relaxed text-secondary-foreground [overflow-wrap:anywhere]">
+        {highlightSnippet(result.snippet, result.keywordMatches)}
+      </p>
       {result.semanticLinks.length > 0 && (
-        <div className="flex flex-wrap gap-1 pt-1">
-          {result.semanticLinks.map((link) => (
-            <span
-              key={link}
-              className="inline-flex items-center gap-1 rounded-full bg-cyan-500/10 border border-cyan-500/20 px-2 py-0.5 text-xs font-medium text-cyan-400/70"
-            >
-              <Brain className="h-2 w-2" />
-              {link}
-            </span>
-          ))}
-        </div>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Related by meaning: {result.semanticLinks.join(", ")}
+        </p>
       )}
-
-      {/* Score comparison bars */}
-      <AnimatePresence>
-        {showScores && (
-          <motion.div
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: "auto" }}
-            exit={{ opacity: 0, height: 0 }}
-            transition={SPRING}
-            className="space-y-1 pt-2 border-t border-white/[0.05] overflow-hidden"
-          >
-            <ScoreBar
-              value={result.bm25Score}
-              color="bg-gradient-to-r from-purple-500/60 to-purple-400/40"
-              label="BM25"
-              delay={index * 0.04}
-            />
-            <ScoreBar
-              value={result.cosineScore}
-              color="bg-gradient-to-r from-cyan-500/60 to-cyan-400/40"
-              label="Cos"
-              delay={index * 0.04 + 0.05}
-            />
-            <ScoreBar
-              value={result.fusedScore}
-              color="bg-gradient-to-r from-amber-500/60 to-amber-400/40"
-              label="Fused"
-              delay={index * 0.04 + 0.1}
-            />
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </motion.div>
+      {showScores && (
+        <dl className="mt-2.5 grid grid-cols-3 gap-x-4">
+          {scores.map((score) => (
+            <div key={score.label}>
+              <dt className="sr-only">{score.label}</dt>
+              <dd className="mb-1 flex justify-between gap-1 font-mono text-xs text-muted-foreground">
+                <span aria-hidden="true">{score.label}</span>
+                {Math.round(score.value * 100)}%
+              </dd>
+              <ScoreBar value={score.value} strong={score.strong} />
+            </div>
+          ))}
+        </dl>
+      )}
+    </li>
   );
 }
 
-/* =========================================================================
-   RELEVANCE GAUGE
-   ========================================================================= */
-
-function RelevanceGauge({
-  bm25Avg,
-  cosineAvg,
-  fusedAvg,
-}: {
-  bm25Avg: number;
-  cosineAvg: number;
-  fusedAvg: number;
-}) {
-  const improvement =
-    fusedAvg > 0
-      ? Math.round(
-          ((fusedAvg - Math.max(bm25Avg, cosineAvg)) / Math.max(bm25Avg, cosineAvg, 0.01)) * 100,
-        )
-      : 0;
-  const arcRadius = 42;
-  const circumference = Math.PI * arcRadius;
-
-  return (
-    <div className="flex flex-col items-center gap-3">
-      <div className="relative w-24 h-14">
-        <svg viewBox="0 0 100 60" className="w-full h-full">
-          {/* Background arc */}
-          <path
-            d="M 8 55 A 42 42 0 0 1 92 55"
-            fill="none"
-            stroke="rgba(255,255,255,0.06)"
-            strokeWidth="6"
-            strokeLinecap="round"
-          />
-          {/* Fused score arc */}
-          <motion.path
-            d="M 8 55 A 42 42 0 0 1 92 55"
-            fill="none"
-            stroke="url(#fsfs-gaugeGradient)"
-            strokeWidth="6"
-            strokeLinecap="round"
-            initial={{ pathLength: 0 }}
-            animate={{ pathLength: fusedAvg }}
-            transition={{ ...SPRING, delay: 0.2 }}
-            style={{
-              pathLength: 0,
-              strokeDasharray: circumference,
-              strokeDashoffset: 0,
-            }}
-          />
-          <defs>
-            <linearGradient id="fsfs-gaugeGradient" x1="0%" y1="0%" x2="100%" y2="0%">
-              <stop offset="0%" stopColor="rgb(168,85,247)" />
-              <stop offset="50%" stopColor="rgb(6,182,212)" />
-              <stop offset="100%" stopColor="rgb(245,158,11)" />
-            </linearGradient>
-          </defs>
-        </svg>
-        <div className="absolute inset-x-0 bottom-0 text-center">
-          <span className="text-base font-bold text-white">{Math.round(fusedAvg * 100)}%</span>
-        </div>
-      </div>
-      <div className="text-center space-y-1">
-        <p className="text-xs font-medium text-muted-foreground">Hybrid Relevance</p>
-        {improvement > 0 && (
-          <motion.p
-            initial={{ opacity: 0, y: 4 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={SPRING}
-            className="text-xs font-semibold text-emerald-400"
-          >
-            +{improvement}% vs best single engine
-          </motion.p>
-        )}
-      </div>
-    </div>
-  );
-}
-
-/* =========================================================================
-   MINI TERMINAL
-   ========================================================================= */
-
-function MiniTerminal({ command, isRunning }: { command: string; isRunning: boolean }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const inView = useInView(ref, { amount: 0.15 });
-  return (
-    <div ref={ref} className="rounded-xl border border-white/[0.08] bg-black/40 overflow-hidden">
-      <div className="flex items-center gap-2 px-3 py-1.5 border-b border-white/[0.06] bg-white/[0.02]">
-        <div className="flex gap-1.5">
-          <div className="h-2 w-2 rounded-full bg-red-500/40" />
-          <div className="h-2 w-2 rounded-full bg-yellow-500/40" />
-          <div className="h-2 w-2 rounded-full bg-green-500/40" />
-        </div>
-        <span className="text-xs font-mono text-muted-foreground">terminal</span>
-      </div>
-      <div className="px-3 py-2.5 font-mono text-xs">
-        <div className="flex items-center gap-2">
-          <span className="text-emerald-400/70">$</span>
-          <span className="text-white/70">{command}</span>
-          {isRunning && (
-            <motion.span
-              animate={inView ? { opacity: [1, 0] } : { opacity: 1 }}
-              transition={
-                inView
-                  ? { duration: 0.6, repeat: Infinity, repeatType: "reverse" }
-                  : { duration: 0.2 }
-              }
-              className="inline-block w-1.5 h-3.5 bg-white/50"
-            />
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/* =========================================================================
-   HELPERS
-   ========================================================================= */
-
-function highlightSnippet(text: string, keywords: string[]): React.ReactNode {
+function highlightSnippet(text: string, keywords: string[]): ReactNode {
   if (keywords.length === 0) return text;
   const escapedKeywords = keywords.map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
   const pattern = new RegExp(`(${escapedKeywords.join("|")})`, "gi");
@@ -958,7 +640,7 @@ function highlightSnippet(text: string, keywords: string[]): React.ReactNode {
     const isMatch = keywords.some((k) => k.toLowerCase() === part.toLowerCase());
     if (isMatch) {
       return (
-        <span key={i} className="bg-purple-500/25 text-purple-200 rounded px-0.5">
+        <span key={i} className="font-bold text-primary">
           {part}
         </span>
       );
@@ -990,7 +672,7 @@ function InteractiveHybridSearch() {
     return cleanup;
   }, [cleanup]);
 
-  // Compute averages for gauge
+  // Average scores across the results found so far
   const scoreAverages = useMemo(() => {
     if (visibleResults.length === 0) return { bm25: 0, cosine: 0, fused: 0 };
     const n = visibleResults.length;
@@ -1000,6 +682,14 @@ function InteractiveHybridSearch() {
       fused: visibleResults.reduce((s, r) => s + r.fusedScore, 0) / n,
     };
   }, [visibleResults]);
+
+  const bestSingleEngine = Math.max(scoreAverages.bm25, scoreAverages.cosine);
+  const improvement =
+    scoreAverages.fused > 0
+      ? Math.round(
+          ((scoreAverages.fused - bestSingleEngine) / Math.max(bestSingleEngine, 0.01)) * 100,
+        )
+      : 0;
 
   const runPipeline = useCallback(
     (idx: number) => {
@@ -1076,441 +766,224 @@ function InteractiveHybridSearch() {
   }, [cleanup]);
 
   const isRunning = stage !== "idle" && stage !== "done";
+  const currentStage = stageIndex(stage);
 
   return (
-    <div className="rounded-2xl border border-white/[0.08] bg-white/[0.02] p-6 backdrop-blur-xl space-y-6">
+    <div className="overflow-hidden rounded-lg border border-border bg-card">
       {/* Header */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-purple-500/20 to-cyan-500/20 border border-purple-500/30">
-            <GitCompare className="h-4 w-4 text-purple-400" />
-          </div>
-          <div>
-            <h3 className="text-sm font-bold text-white">Hybrid Search Laboratory</h3>
-            <p className="text-xs text-muted-foreground">
-              Compare BM25 vs semantic vs hybrid fusion across 6 scenarios
-            </p>
-          </div>
+      <div className="flex items-baseline justify-between gap-4 border-b border-border px-4 py-3 sm:px-5">
+        <div>
+          <h3 className="font-mono text-sm font-bold text-foreground">Hybrid Search Laboratory</h3>
+          <p className="mt-0.5 text-sm text-muted-foreground">
+            Compare BM25 vs semantic vs hybrid fusion across 6 scenarios
+          </p>
         </div>
-        {stage !== "idle" && (
-          <motion.button
-            type="button"
-            onClick={handleReset}
-            initial={{ opacity: 0, scale: 0.8 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={SPRING_SNAPPY}
-            whileHover={{ scale: 1.05 }}
-            whileTap={{ scale: 0.95 }}
-            className="flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-white/[0.02] px-3 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
-          >
-            <RotateCcw className="h-3 w-3" />
-            Reset
-          </motion.button>
-        )}
+        <span className="font-mono text-sm text-muted-foreground">
+          {scenarioIdx + 1}/{SCENARIOS.length}
+        </span>
       </div>
 
-      {/* Scenario Stepper */}
-      <ScenarioStepper
-        scenarios={SCENARIOS}
-        activeIndex={scenarioIdx}
-        onPrev={handlePrev}
-        onNext={handleNext}
-        onSelect={(idx) => runPipeline(idx)}
-        disabled={isRunning}
-      />
+      {/* Scenarios */}
+      <div className="grid grid-cols-2 border-b border-border px-2 py-1 sm:grid-cols-3 sm:px-3">
+        {SCENARIOS.map((s, idx) => (
+          <button
+            key={s.id}
+            type="button"
+            onClick={() => runPipeline(idx)}
+            aria-label={`Scenario ${idx + 1}: ${s.label}`}
+            aria-current={idx === scenarioIdx ? "step" : undefined}
+            disabled={isRunning}
+            className={cn(
+              "min-h-11 rounded-sm px-2 text-left text-sm transition-colors disabled:cursor-not-allowed focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+              idx === scenarioIdx
+                ? "font-semibold text-primary"
+                : "text-muted-foreground enabled:hover:text-foreground",
+            )}
+          >
+            {s.label}
+          </button>
+        ))}
+      </div>
 
-      {/* Scenario Label Chips */}
-      <div className="flex flex-wrap gap-2 justify-center">
-        {SCENARIOS.map((s, idx) => {
-          const active = idx === scenarioIdx;
-          return (
-            <motion.button
-              key={s.id}
+      {/* Query + controls */}
+      <div className="flex flex-col gap-4 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+        <p className="text-[0.9375rem] leading-relaxed text-muted-foreground max-sm:min-h-[4.5rem]">
+          {scenario.description}
+        </p>
+        <div className="grid shrink-0 grid-cols-[auto_minmax(0,1fr)_auto] gap-2">
+          <button
+            type="button"
+            onClick={handlePrev}
+            aria-label="Previous scenario"
+            disabled={isRunning}
+            className={CONTROL_BUTTON}
+          >
+            <ChevronLeft className="size-4" aria-hidden="true" />
+          </button>
+          {stage === "idle" ? (
+            <button
               type="button"
-              onClick={() => runPipeline(idx)}
-              disabled={isRunning}
-              whileHover={isRunning ? {} : { scale: 1.03 }}
-              whileTap={isRunning ? {} : { scale: 0.97 }}
-              transition={SPRING}
-              className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
-                active
-                  ? "border-purple-500/40 bg-gradient-to-r from-purple-500/15 to-cyan-500/15 text-white"
-                  : "border-white/[0.08] bg-white/[0.02] text-muted-foreground hover:border-white/[0.15] hover:text-foreground disabled:opacity-40"
-              }`}
+              onClick={() => runPipeline(scenarioIdx)}
+              className={cn(
+                CONTROL_BUTTON,
+                "border-primary bg-primary text-primary-foreground hover:bg-primary/90 sm:min-w-[12.5rem]",
+              )}
             >
-              {s.icon}
+              <Play className="size-4" aria-hidden="true" />
+              Run Search Pipeline
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={handleReset}
+              className={cn(CONTROL_BUTTON, "sm:min-w-[12.5rem]")}
+            >
+              <RotateCcw className="size-4" aria-hidden="true" />
+              Reset
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={handleNext}
+            aria-label="Next scenario"
+            disabled={isRunning}
+            className={CONTROL_BUTTON}
+          >
+            <ChevronRight className="size-4" aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+
+      {/* Command + tokens */}
+      <div className="border-t border-border bg-background px-4 py-3 font-mono text-xs leading-6 sm:px-5">
+        <p className="text-foreground [overflow-wrap:anywhere]">
+          <span className="text-green">$ </span>
+          {scenario.command}
+        </p>
+        <p className="text-muted-foreground">
+          Query Tokens:{" "}
+          {scenario.tokens.map((tok) => (
+            <span key={tok.text} className={cn("mr-2", tok.isHighlighted && "text-primary")}>
+              {tok.text}
+            </span>
+          ))}
+        </p>
+      </div>
+
+      {/* Pipeline progress */}
+      <ol className="grid border-t border-border px-4 py-3 text-sm max-sm:gap-y-1 sm:grid-cols-5 sm:px-5">
+        {PIPELINE_STAGES.map((s, idx) => {
+          const isComplete = currentStage > idx;
+          const isActive = currentStage === idx;
+          return (
+            <li
+              key={s.key}
+              className={cn(
+                "flex items-center gap-1.5",
+                isComplete ? "text-foreground" : isActive ? "text-primary" : "text-muted-foreground",
+              )}
+            >
+              <span className="flex w-4 justify-center font-mono" aria-hidden="true">
+                {isComplete ? (
+                  <CheckCircle className="size-3.5 text-green" />
+                ) : isActive ? (
+                  <Loader2 className="size-3.5 animate-spin motion-reduce:animate-none" />
+                ) : (
+                  idx + 1
+                )}
+              </span>
               {s.label}
-            </motion.button>
+            </li>
           );
         })}
-      </div>
+      </ol>
 
-      {/* Active scenario description */}
-      <AnimatePresence mode="wait">
-        <motion.div
-          key={scenario.id}
-          initial={{ opacity: 0, y: 6 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -6 }}
-          transition={SPRING}
-          className="text-center"
-        >
-          <p className="text-xs text-muted-foreground max-w-lg mx-auto">{scenario.description}</p>
-        </motion.div>
-      </AnimatePresence>
-
-      {/* Play button (idle state) */}
       {stage === "idle" && (
-        <div className="flex justify-center">
-          <motion.button
-            type="button"
-            onClick={() => runPipeline(scenarioIdx)}
-            whileHover={{ scale: 1.05 }}
-            whileTap={{ scale: 0.95 }}
-            transition={SPRING_SNAPPY}
-            className="flex items-center gap-2 rounded-2xl border border-purple-500/30 bg-gradient-to-r from-purple-500/15 to-cyan-500/15 px-6 py-3 text-sm font-medium text-white hover:from-purple-500/25 hover:to-cyan-500/25 transition-colors"
-          >
-            <Play className="h-4 w-4 text-purple-400" />
-            Run Search Pipeline
-          </motion.button>
+        <p className="border-t border-border px-4 py-4 text-sm text-muted-foreground sm:px-5">
+          Select a scenario and click Run to see the hybrid pipeline in action
+        </p>
+      )}
+
+      {/* Each engine's own ranking */}
+      {currentStage >= 1 && (
+        <div className="grid divide-y divide-border border-t border-border md:grid-cols-3 md:divide-x md:divide-y-0">
+          <EngineColumn
+            name="BM25"
+            time={currentStage >= 2 ? `${scenario.bm25TimeMs}ms` : "..."}
+            waiting={isRunning ? "Scanning..." : null}
+            results={visibleResults}
+            score={(r) => r.bm25Score}
+          />
+          <EngineColumn
+            name="Semantic"
+            time={currentStage >= 3 ? `${scenario.vectorTimeMs}ms` : "..."}
+            waiting={isRunning ? "Embedding..." : null}
+            results={visibleResults}
+            score={(r) => r.cosineScore}
+          />
+          <EngineColumn
+            name="Hybrid Fused"
+            time={stage === "done" ? `${scenario.fusionTimeMs}ms` : "..."}
+            waiting={isRunning ? "Fusing..." : null}
+            results={visibleResults}
+            score={(r) => r.fusedScore}
+            strong
+          />
         </div>
       )}
 
-      {/* Pipeline visualization (running / done) */}
-      <AnimatePresence>
-        {stage !== "idle" && (
-          <motion.div
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: "auto" }}
-            exit={{ opacity: 0, height: 0 }}
-            transition={SPRING}
-            className="space-y-5 overflow-hidden"
-          >
-            {/* Mini terminal */}
-            <MiniTerminal command={scenario.command} isRunning={isRunning} />
+      {/* Results */}
+      {visibleResults.length > 0 && (
+        <div className="border-t border-border px-4 pt-2 sm:px-5">
+          <div className="flex min-h-11 items-center justify-between gap-3">
+            <p className="text-sm font-semibold text-foreground">
+              Ranked Results ({visibleResults.length})
+            </p>
+            {stage === "done" && (
+              <button
+                type="button"
+                onClick={() => setShowScores((p) => !p)}
+                aria-expanded={showScores}
+                className="min-h-11 rounded-sm text-sm text-primary underline-offset-4 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                {showScores ? "Hide Scores" : "Show Scores"}
+              </button>
+            )}
+          </div>
+          <ol className="divide-y divide-border/50">
+            {visibleResults.map((r) => (
+              <ResultRow key={r.id} result={r} showScores={showScores} />
+            ))}
+          </ol>
+        </div>
+      )}
 
-            {/* Pipeline progress */}
-            <div className="overflow-x-auto pb-1">
-              <PipelineProgress stage={stage} />
-            </div>
-
-            {/* Tokenization display */}
-            <AnimatePresence>
-              {stageIndex(stage) >= 0 && (
-                <motion.div
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0 }}
-                  transition={SPRING}
-                  className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-4"
-                >
-                  <p className="text-xs font-medium text-muted-foreground mb-2">Query Tokens</p>
-                  <div className="flex flex-wrap gap-2">
-                    {scenario.tokens.map((tok, i) => (
-                      <motion.span
-                        key={tok.text}
-                        initial={{ opacity: 0, scale: 0.8 }}
-                        animate={{ opacity: 1, scale: 1 }}
-                        transition={{ ...SPRING, delay: i * 0.08 }}
-                        className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-mono ${
-                          tok.isHighlighted
-                            ? "border-purple-500/30 bg-purple-500/10 text-purple-300"
-                            : "border-white/[0.08] bg-white/[0.02] text-muted-foreground"
-                        }`}
-                      >
-                        <Hash className="h-2.5 w-2.5" />
-                        {tok.text}
-                      </motion.span>
-                    ))}
-                    <motion.span
-                      initial={{ opacity: 0 }}
-                      animate={{ opacity: 1 }}
-                      transition={{ ...SPRING, delay: 0.3 }}
-                      className="flex items-center text-xs text-muted-foreground"
-                    >
-                      <ArrowRight className="h-3 w-3 mx-1" />
-                      BM25 + Vector
-                    </motion.span>
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
-
-            {/* Split view: BM25 vs Semantic vs Hybrid */}
-            <AnimatePresence>
-              {stageIndex(stage) >= 1 && (
-                <motion.div
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0 }}
-                  transition={SPRING}
-                  className="grid grid-cols-1 md:grid-cols-3 gap-3"
-                >
-                  {/* BM25 Column */}
-                  <div className="rounded-xl border border-purple-500/20 bg-purple-500/[0.03] p-3 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-1.5">
-                        <BookOpen className="h-3 w-3 text-purple-400" />
-                        <span className="text-xs font-semibold text-purple-300">BM25</span>
-                      </div>
-                      <span className="text-xs font-mono text-purple-400/60">
-                        {stage === "done" || stageIndex(stage) >= 2
-                          ? `${scenario.bm25TimeMs}ms`
-                          : "..."}
-                      </span>
-                    </div>
-                    <div className="space-y-1.5 min-h-[80px]">
-                      <AnimatePresence>
-                        {visibleResults.map((r, i) => (
-                          <motion.div
-                            key={r.id + "-bm25"}
-                            initial={{ opacity: 0, x: -6 }}
-                            animate={{ opacity: 1, x: 0 }}
-                            transition={{ ...SPRING, delay: i * 0.04 }}
-                            className="rounded-lg border border-purple-500/10 bg-purple-500/[0.02] px-2.5 py-1.5"
-                          >
-                            <div className="flex items-center justify-between gap-1">
-                              <span className="text-xs font-medium text-white/60 truncate">
-                                {r.title}
-                              </span>
-                              <span className="text-xs font-mono text-purple-300/70 flex-shrink-0">
-                                {Math.round(r.bm25Score * 100)}%
-                              </span>
-                            </div>
-                            <div className="mt-1 h-1.5 rounded-full bg-white/[0.04] overflow-hidden">
-                              <motion.div
-                                initial={{ width: 0 }}
-                                animate={{ width: `${r.bm25Score * 100}%` }}
-                                transition={{ ...SPRING, delay: i * 0.04 }}
-                                className="h-full rounded-full bg-purple-500/50"
-                              />
-                            </div>
-                          </motion.div>
-                        ))}
-                      </AnimatePresence>
-                      {visibleResults.length === 0 && isRunning && (
-                        <div className="flex items-center justify-center py-6 text-muted-foreground text-xs">
-                          <Loader2 className="h-3 w-3 animate-spin mr-1.5" />
-                          Scanning...
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Semantic Column */}
-                  <div className="rounded-xl border border-cyan-500/20 bg-cyan-500/[0.03] p-3 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-1.5">
-                        <Brain className="h-3 w-3 text-cyan-400" />
-                        <span className="text-xs font-semibold text-cyan-300">Semantic</span>
-                      </div>
-                      <span className="text-xs font-mono text-cyan-400/60">
-                        {stage === "done" || stageIndex(stage) >= 3
-                          ? `${scenario.vectorTimeMs}ms`
-                          : "..."}
-                      </span>
-                    </div>
-                    <div className="space-y-1.5 min-h-[80px]">
-                      <AnimatePresence>
-                        {visibleResults.map((r, i) => (
-                          <motion.div
-                            key={r.id + "-cos"}
-                            initial={{ opacity: 0, x: -6 }}
-                            animate={{ opacity: 1, x: 0 }}
-                            transition={{ ...SPRING, delay: i * 0.04 + 0.05 }}
-                            className="rounded-lg border border-cyan-500/10 bg-cyan-500/[0.02] px-2.5 py-1.5"
-                          >
-                            <div className="flex items-center justify-between gap-1">
-                              <span className="text-xs font-medium text-white/60 truncate">
-                                {r.title}
-                              </span>
-                              <span className="text-xs font-mono text-cyan-300/70 flex-shrink-0">
-                                {Math.round(r.cosineScore * 100)}%
-                              </span>
-                            </div>
-                            <div className="mt-1 h-1.5 rounded-full bg-white/[0.04] overflow-hidden">
-                              <motion.div
-                                initial={{ width: 0 }}
-                                animate={{ width: `${r.cosineScore * 100}%` }}
-                                transition={{ ...SPRING, delay: i * 0.04 + 0.05 }}
-                                className="h-full rounded-full bg-cyan-500/50"
-                              />
-                            </div>
-                          </motion.div>
-                        ))}
-                      </AnimatePresence>
-                      {visibleResults.length === 0 && isRunning && (
-                        <div className="flex items-center justify-center py-6 text-muted-foreground text-xs">
-                          <Loader2 className="h-3 w-3 animate-spin mr-1.5" />
-                          Embedding...
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Fused Column */}
-                  <div className="rounded-xl border border-amber-500/20 bg-amber-500/[0.03] p-3 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-1.5">
-                        <Merge className="h-3 w-3 text-amber-400" />
-                        <span className="text-xs font-semibold text-amber-300">
-                          Hybrid Fused
-                        </span>
-                      </div>
-                      <span className="text-xs font-mono text-amber-400/60">
-                        {stage === "done" ? `${scenario.fusionTimeMs}ms` : "..."}
-                      </span>
-                    </div>
-                    <div className="space-y-1.5 min-h-[80px]">
-                      <AnimatePresence>
-                        {visibleResults.map((r, i) => (
-                          <motion.div
-                            key={r.id + "-fused"}
-                            initial={{ opacity: 0, x: -6 }}
-                            animate={{ opacity: 1, x: 0 }}
-                            transition={{ ...SPRING, delay: i * 0.04 + 0.1 }}
-                            className="rounded-lg border border-amber-500/10 bg-amber-500/[0.02] px-2.5 py-1.5"
-                          >
-                            <div className="flex items-center justify-between gap-1">
-                              <span className="text-xs font-medium text-white/60 truncate">
-                                {r.title}
-                              </span>
-                              <span className="text-xs font-mono text-amber-300/70 flex-shrink-0">
-                                {Math.round(r.fusedScore * 100)}%
-                              </span>
-                            </div>
-                            <div className="mt-1 h-1.5 rounded-full bg-white/[0.04] overflow-hidden">
-                              <motion.div
-                                initial={{ width: 0 }}
-                                animate={{ width: `${r.fusedScore * 100}%` }}
-                                transition={{ ...SPRING, delay: i * 0.04 + 0.1 }}
-                                className="h-full rounded-full bg-gradient-to-r from-purple-500/40 via-cyan-500/40 to-amber-500/50"
-                              />
-                            </div>
-                          </motion.div>
-                        ))}
-                      </AnimatePresence>
-                      {visibleResults.length === 0 && isRunning && (
-                        <div className="flex items-center justify-center py-6 text-muted-foreground text-xs">
-                          <Loader2 className="h-3 w-3 animate-spin mr-1.5" />
-                          Fusing...
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
-
-            {/* Detailed result cards */}
-            <AnimatePresence>
-              {visibleResults.length > 0 && (
-                <motion.div
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0 }}
-                  transition={SPRING}
-                  className="space-y-3"
-                >
-                  <div className="flex items-center justify-between">
-                    <p className="text-xs font-medium text-muted-foreground">
-                      Ranked Results ({visibleResults.length})
-                    </p>
-                    {stage === "done" && (
-                      <motion.button
-                        type="button"
-                        onClick={() => setShowScores((p) => !p)}
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        transition={SPRING}
-                        whileHover={{ scale: 1.05 }}
-                        whileTap={{ scale: 0.95 }}
-                        className="flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-white/[0.02] px-2.5 py-1 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
-                      >
-                        <Gauge className="h-3 w-3" />
-                        {showScores ? "Hide Scores" : "Show Scores"}
-                      </motion.button>
-                    )}
-                  </div>
-                  <div className="space-y-2">
-                    {visibleResults.map((r, i) => (
-                      <ResultCard key={r.id} result={r} index={i} showScores={showScores} />
-                    ))}
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
-
-            {/* Bottom row: gauge + insight */}
-            <AnimatePresence>
-              {stage === "done" && (
-                <motion.div
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0 }}
-                  transition={{ ...SPRING, delay: 0.15 }}
-                  className="grid grid-cols-1 md:grid-cols-[auto_1fr] gap-4 items-start"
-                >
-                  {/* Relevance gauge */}
-                  <div className="flex justify-center">
-                    <div className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-4">
-                      <RelevanceGauge
-                        bm25Avg={scoreAverages.bm25}
-                        cosineAvg={scoreAverages.cosine}
-                        fusedAvg={scoreAverages.fused}
-                      />
-                    </div>
-                  </div>
-
-                  {/* Insight card */}
-                  <div className="rounded-xl border border-white/[0.08] bg-gradient-to-br from-purple-500/[0.04] to-cyan-500/[0.04] p-4 space-y-3">
-                    <div className="flex items-center gap-2">
-                      <Sparkles className="h-3.5 w-3.5 text-amber-400" />
-                      <span className="text-xs font-semibold text-white">Insight</span>
-                    </div>
-                    <p className="text-xs text-muted-foreground leading-relaxed">{scenario.insight}</p>
-
-                    {/* Timing summary */}
-                    <div className="flex flex-wrap gap-3 pt-2 border-t border-white/[0.05]">
-                      <div className="flex items-center gap-1.5">
-                        <Clock className="h-3 w-3 text-purple-400/60" />
-                        <span className="text-xs font-mono text-purple-300/60">
-                          BM25: {scenario.bm25TimeMs}ms
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-1.5">
-                        <Clock className="h-3 w-3 text-cyan-400/60" />
-                        <span className="text-xs font-mono text-cyan-300/60">
-                          Vector: {scenario.vectorTimeMs}ms
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-1.5">
-                        <Clock className="h-3 w-3 text-amber-400/60" />
-                        <span className="text-xs font-mono text-amber-300/60">
-                          Fusion: {scenario.fusionTimeMs}ms
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-1.5">
-                        <Zap className="h-3 w-3 text-emerald-400/60" />
-                        <span className="text-xs font-mono text-emerald-300/60">
-                          Total:{" "}
-                          {scenario.bm25TimeMs + scenario.vectorTimeMs + scenario.fusionTimeMs}ms
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* Idle state */}
-      {stage === "idle" && (
-        <div className="text-center py-4 text-muted-foreground text-xs space-y-2">
-          <Search className="h-6 w-6 mx-auto opacity-30" />
-          <p>Select a scenario and click Run to see the hybrid pipeline in action</p>
+      {/* Relevance + insight */}
+      {stage === "done" && (
+        <div className="grid gap-x-8 gap-y-4 border-t border-border px-4 py-4 sm:grid-cols-[auto_minmax(0,1fr)] sm:px-5">
+          <div>
+            <p className="text-sm text-muted-foreground">Hybrid Relevance</p>
+            <p className="font-mono text-2xl font-bold text-foreground">
+              {Math.round(scoreAverages.fused * 100)}%
+            </p>
+            {improvement > 0 && (
+              <p className="text-sm text-green">+{improvement}% vs best single engine</p>
+            )}
+          </div>
+          <div>
+            <p className="text-sm font-semibold text-foreground">Insight</p>
+            <p className="mt-1 text-[0.9375rem] leading-relaxed text-muted-foreground">
+              {scenario.insight}
+            </p>
+            <p className="mt-3 flex flex-wrap gap-x-5 gap-y-1 font-mono text-xs text-muted-foreground">
+              <span>BM25: {scenario.bm25TimeMs}ms</span>
+              <span>Vector: {scenario.vectorTimeMs}ms</span>
+              <span>Fusion: {scenario.fusionTimeMs}ms</span>
+              <span className="text-foreground">
+                Total: {scenario.bm25TimeMs + scenario.vectorTimeMs + scenario.fusionTimeMs}ms
+              </span>
+            </p>
+          </div>
         </div>
       )}
     </div>

@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, Home, RefreshCw } from "lucide-react";
+import { AlertTriangle, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import * as React from "react";
 import { Button } from "./button";
@@ -72,55 +72,35 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
 
       // Default styled error UI
       return (
-        <div className="flex min-h-[400px] items-center justify-center p-8">
-          <div className="relative max-w-lg text-center">
-            {/* Background glow */}
-            <div className="absolute inset-0 -z-10 bg-gradient-to-br from-red-500/10 via-transparent to-orange-500/10 blur-3xl" />
+        <div className="flex min-h-[400px] items-center justify-center px-5 py-12">
+          <div className="w-full max-w-lg text-foreground">
+            <AlertTriangle className="size-6 text-destructive" aria-hidden="true" />
+            <h2 className="mt-4 font-mono text-2xl font-bold tracking-tight">
+              Something went wrong
+            </h2>
+            <p className="mt-3 text-muted-foreground">
+              This part of the page failed to load. It may be temporary, so trying again is worth
+              it.
+            </p>
 
-            {/* Error card */}
-            <div className="rounded-2xl border border-red-500/20 bg-gradient-to-br from-red-500/10 via-black/40 to-orange-500/5 p-8 backdrop-blur-xl">
-              {/* Icon */}
-              <div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-red-500/20 to-orange-500/20 border border-red-500/30">
-                <AlertTriangle className="h-8 w-8 text-red-400" />
+            {/* Error details (development only) */}
+            {process.env.NODE_ENV === "development" && this.state.error && (
+              <div className="mt-6 rounded-lg border border-border bg-card p-4">
+                <p className="text-sm font-semibold">Error details</p>
+                <pre className="mt-2 overflow-auto text-xs text-muted-foreground">
+                  {this.state.error.message}
+                </pre>
               </div>
+            )}
 
-              {/* Title */}
-              <h2 className="mb-3 text-2xl font-bold text-white">Something went wrong</h2>
-
-              {/* Description */}
-              <p className="mb-6 text-white/60">
-                We encountered an error while loading this content. This might be a temporary issue.
-              </p>
-
-              {/* Error details (development only) */}
-              {process.env.NODE_ENV === "development" && this.state.error && (
-                <div className="mb-6 rounded-xl bg-black/40 p-4 text-left">
-                  <p className="mb-2 text-xs font-medium uppercase tracking-wider text-red-400/80">
-                    Error Details
-                  </p>
-                  <pre className="overflow-auto text-xs text-white/50">
-                    {this.state.error.message}
-                  </pre>
-                </div>
-              )}
-
-              {/* Actions */}
-              <div className="flex flex-col gap-3 sm:flex-row sm:justify-center">
-                <Button
-                  onClick={this.handleRetry}
-                  variant="outline"
-                  className="gap-2 border-white/20 hover:bg-white/10"
-                >
-                  <RefreshCw className="h-4 w-4" />
-                  Try Again
-                </Button>
-                <Button asChild className="gap-2 bg-gradient-to-r from-primary to-violet-500">
-                  <Link href={backLink}>
-                    <Home className="h-4 w-4" />
-                    Go to {backLinkLabel}
-                  </Link>
-                </Button>
-              </div>
+            <div className="mt-6 flex flex-col gap-3 sm:flex-row">
+              <Button onClick={this.handleRetry}>
+                <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                Try Again
+              </Button>
+              <Button asChild variant="outline">
+                <Link href={backLink}>Go to {backLinkLabel}</Link>
+              </Button>
             </div>
           </div>
         </div>

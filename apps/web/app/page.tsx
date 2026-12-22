@@ -1,1472 +1,684 @@
-"use client";
-
-import { useDrag } from "@use-gesture/react";
-import {
-  ArrowRight,
-  BookOpen,
-  Bot,
-  Check,
-  ChevronRight,
-  Clock,
-  Cloud,
-  Coins,
-  Cpu,
-  GitBranch,
-  Laptop,
-  MessageCircle,
-  Moon,
-  Package,
-  Rocket,
-  Server,
-  ShieldCheck,
-  Sparkles,
-  Terminal,
-  X,
-  Zap,
-} from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { GuideCovers } from "@/components/complete-guide/guide-covers";
+import { SessionScene } from "@/components/home/session-scene";
+import { SetupSteps } from "@/components/home/setup-steps";
 import { Jargon } from "@/components/jargon";
-import { fadeScale, fadeUp, motion, springs, staggerContainer } from "@/components/motion";
+import { CopyLine } from "@/components/site/copy-line";
+import { SiteFooter } from "@/components/site/site-footer";
+import { SiteHeader } from "@/components/site/site-header";
 import { Button } from "@/components/ui/button";
 import { manifestTools } from "@/lib/generated/manifest-tools";
-import { useReducedMotion } from "@/lib/hooks/useReducedMotion";
-import { staggerDelay, useScrollReveal } from "@/lib/hooks/useScrollReveal";
+import { TOTAL_LESSONS } from "@/lib/lessons";
+import { cn } from "@/lib/utils";
 import { VPS_TOP_PICK } from "@/lib/vpsProviders";
 
-// The "N+ tools" claim is derived from the generated manifest (39 entries
-// today) and rounded down to the nearest 5 so the copy can only understate.
-const TOOL_COUNT = manifestTools.length;
-const TOOL_COUNT_LABEL = `${Math.floor(TOOL_COUNT / 5) * 5}+`;
+// The "N+ tools" claim is derived from the generated manifest and rounded down
+// to the nearest 5 so the copy can only understate.
+const TOOL_COUNT_LABEL = `${Math.floor(manifestTools.length / 5) * 5}+`;
+const VPS_PRICE = VPS_TOP_PICK.recommended.priceUSD;
 
-// Animated terminal lines
-const TERMINAL_LINES = [
-  { type: "command", text: "curl -fsSL https://agent-flywheel.com/install | bash" },
-  { type: "output", text: "▸ Detecting OS... ✓" },
-  { type: "output", text: "▸ Installing zsh + shell prompt..." },
-  { type: "output", text: "▸ Installing bun, uv, rust, go..." },
-  { type: "output", text: "▸ Installing Claude Code, Codex CLI, Antigravity CLI..." },
-  { type: "output", text: "▸ Configuring tmux, ripgrep, lazygit..." },
-  { type: "output", text: "▸ Setting up Agent Flywheel stack..." },
-  { type: "success", text: "✓ Setup complete! Run 'onboard' to get started." },
-];
+const inlineLink =
+  "font-medium text-primary underline decoration-primary/40 underline-offset-4 transition-colors hover:decoration-primary focus-visible:rounded-sm focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring";
 
-function AnimatedTerminal() {
-  // Start with the command line visible: on phones the typing loop only
-  // ticks while the terminal is on screen, so a 0 start left an empty
-  // 280px window until the first 800ms interval fired.
-  const [visibleLines, setVisibleLines] = useState(1);
-  const [isMobile, setIsMobile] = useState(false);
-  const [isActive, setIsActive] = useState(false);
-  const rootRef = useRef<HTMLDivElement>(null);
-  const contentRef = useRef<HTMLDivElement>(null);
-  const prefersReducedMotion = useReducedMotion();
-
-  // Like a real terminal, keep the newest line in view: on narrow phones the
-  // long lines wrap and the buffer outgrows the fixed-height window, which
-  // used to hide the "✓ Setup complete!" payoff line and the cursor.
-  useEffect(() => {
-    const el = contentRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [visibleLines]);
-
-  // Detect mobile to simplify animations
-  useEffect(() => {
-    const checkMobile = () => {
-      setIsMobile(window.matchMedia("(max-width: 768px)").matches);
-    };
-    checkMobile();
-    window.addEventListener("resize", checkMobile);
-    return () => window.removeEventListener("resize", checkMobile);
-  }, []);
-
-  // The typing loop is pure decoration, so it only ticks while the terminal
-  // is actually on screen (IntersectionObserver: scrolling it out flips
-  // `inView` false) in a visible tab. The cursor blink is the CSS
-  // `.terminal-cursor` keyframe, so no JS runs for it at all.
-  useEffect(() => {
-    const el = rootRef.current;
-    if (!el) return;
-    let inView = false;
-    const update = () => setIsActive(inView && document.visibilityState === "visible");
-    const observer = new IntersectionObserver(([entry]) => {
-      inView = entry.isIntersecting;
-      update();
-    });
-    observer.observe(el);
-    document.addEventListener("visibilitychange", update);
-    return () => {
-      observer.disconnect();
-      document.removeEventListener("visibilitychange", update);
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!isActive) return;
-    const interval = setInterval(() => {
-      setVisibleLines((prev) => {
-        if (prev >= TERMINAL_LINES.length) {
-          return 1; // Reset to loop
-        }
-        return prev + 1;
-      });
-    }, 800);
-
-    return () => clearInterval(interval);
-  }, [isActive]);
-
-  // On mobile or reduced motion, skip the per-line entrance entirely
-  const skipAnimations = prefersReducedMotion || isMobile;
-
+/** A section's opening: the claim in the foreground, the explanation beside it in grey. */
+function SectionHeading({
+  id,
+  title,
+  children,
+  className,
+}: {
+  id?: string;
+  title: string;
+  children?: ReactNode;
+  className?: string;
+}) {
   return (
-    // Plain element, no framer: the terminal is above the fold, so it must be
-    // visible in the server HTML (LCP), and every animation in here is a
-    // compositor CSS keyframe so framer's rAF loop stays idle.
-    <div ref={rootRef} className="terminal-window shadow-2xl">
-      <div className="terminal-header">
-        {/* Decorative window controls - hidden from screen readers since they're non-functional */}
-        <div className="terminal-dot terminal-dot-red" aria-hidden="true" />
-        <div className="terminal-dot terminal-dot-yellow" aria-hidden="true" />
-        <div className="terminal-dot terminal-dot-green" aria-hidden="true" />
-        <span className="ml-3 font-mono text-xs text-muted-foreground">ubuntu@vps ~</span>
-      </div>
-      {/* Fixed height container to prevent layout shifts. 320px fits the
-          full 8-line loop plus cursor at the 14px desktop size (9 boxes ×
-          23.8px + 8 × 8px margins + 40px padding = 318px); below `sm` the
-          auto-scroll effect above keeps the tail visible. */}
-      <div ref={contentRef} className="terminal-content h-[280px] overflow-hidden sm:h-[320px]">
-        {TERMINAL_LINES.slice(0, visibleLines).map((line, i) => (
-          <div
-            key={`${line.text}-${i}`}
-            // Each newly typed line slides in via the `slide-in-left` CSS
-            // keyframe (desktop only); the command line is part of the
-            // SSR'd first paint, so it never animates.
-            className={`terminal-line mb-2${!skipAnimations && i > 0 ? " animate-slide-in-left" : ""}`}
-          >
-            {line.type === "command" && (
-              <>
-                <span className="terminal-prompt">$</span>
-                <span className="terminal-command">{line.text}</span>
-              </>
-            )}
-            {line.type === "output" && <span className="terminal-output">{line.text}</span>}
-            {line.type === "success" && (
-              <span className="text-[oklch(0.72_0.19_145)]">{line.text}</span>
-            )}
-          </div>
-        ))}
-        {visibleLines <= TERMINAL_LINES.length && (
-          <div className="terminal-line">
-            <span className="terminal-prompt">$</span>
-            {/* Blink is the CSS `.terminal-cursor` keyframe (reduced-motion gated) */}
-            <span className="terminal-cursor" aria-hidden="true" />
-          </div>
-        )}
-      </div>
+    <div className={cn("max-w-3xl", className)}>
+      <h2 id={id} className="font-mono text-3xl font-bold leading-[1.15] tracking-[-0.04em]">
+        {title}
+      </h2>
+      {children && (
+        <p className="mt-4 max-w-2xl text-lg leading-relaxed text-muted-foreground">{children}</p>
+      )}
     </div>
   );
 }
 
-interface FeatureCardProps {
-  icon: React.ReactNode;
-  title: string;
-  description: React.ReactNode;
-  gradient: string;
-  index: number;
-}
-
-function FeatureCard({ icon, title, description, gradient, index }: FeatureCardProps) {
+function Section({
+  id,
+  labelledBy,
+  children,
+}: {
+  id?: string;
+  labelledBy: string;
+  children: ReactNode;
+}) {
   return (
-    <motion.div
-      className="group relative overflow-hidden rounded-2xl border border-border/50 bg-card/50 p-6 backdrop-blur-sm transition duration-300 hover:border-primary/30 active:scale-[0.98] active:bg-card/70"
-      variants={fadeUp}
-      whileHover={{ y: -4, boxShadow: "0 20px 40px -12px oklch(0.75 0.18 195 / 0.15)" }}
-      transition={{ ...springs.snappy, delay: staggerDelay(index, 0.08) }}
-    >
-      {/* Gradient glow on hover */}
-      <motion.div
-        className={`absolute -right-20 -top-20 h-40 w-40 rounded-full blur-3xl ${gradient}`}
-        initial={{ opacity: 0 }}
-        whileHover={{ opacity: 0.3 }}
-        transition={springs.smooth}
-      />
-
-      <div className="relative z-10">
-        <motion.div
-          className="mb-4 inline-flex rounded-xl bg-primary/10 p-3 text-primary"
-          whileHover={{ scale: 1.1, rotate: 5 }}
-          transition={springs.snappy}
-        >
-          {icon}
-        </motion.div>
-        <h3 className="mb-2 text-lg font-semibold tracking-tight">{title}</h3>
-        <p className="text-sm leading-relaxed text-muted-foreground">{description}</p>
-      </div>
-    </motion.div>
-  );
-}
-
-const FEATURES = [
-  {
-    icon: <Rocket className="h-6 w-6" />,
-    title: "One-liner Install",
-    description: (
-      <>
-        A single command transforms your <Jargon term="vps">VPS</Jargon>. No manual configuration,
-        no dependency hell.
-      </>
-    ),
-    gradient: "bg-[oklch(0.75_0.18_195)]",
-  },
-  {
-    icon: <Cpu className="h-6 w-6" />,
-    title: "Three AI Agents",
-    description: (
-      <>
-        <Jargon term="claude-code">Claude Code</Jargon>, <Jargon term="codex">Codex CLI</Jargon>,
-        and <Jargon term="antigravity-cli">Antigravity CLI</Jargon>, all configured with optimal
-        settings for coding. Grok CLI, oh-my-pi, and OpenCode are opt-in extras.
-      </>
-    ),
-    gradient: "bg-[oklch(0.7_0.2_330)]",
-  },
-  {
-    icon: <ShieldCheck className="h-6 w-6" />,
-    title: "Idempotent & Safe",
-    description: (
-      <>
-        Re-run anytime. <Jargon term="idempotent">Idempotent</Jargon> phases resume on failure.{" "}
-        <Jargon term="sha256">SHA256</Jargon> verified installers.
-      </>
-    ),
-    gradient: "bg-[oklch(0.72_0.19_145)]",
-  },
-  {
-    icon: <Zap className="h-6 w-6" />,
-    title: "Vibe Mode",
-    description: (
-      <>
-        Passwordless <Jargon term="sudo">sudo</Jargon> with dangerous flags enabled for maximum
-        velocity on throwaway <Jargon term="vps">VPS</Jargon> environments.
-      </>
-    ),
-    gradient: "bg-[oklch(0.78_0.16_75)]",
-  },
-  {
-    icon: <Terminal className="h-6 w-6" />,
-    title: "Modern Shell",
-    description: (
-      <>
-        <Jargon term="zsh">zsh</Jargon> + <Jargon term="oh-my-zsh">oh-my-zsh</Jargon> +{" "}
-        <Jargon term="powerlevel10k">powerlevel10k</Jargon> with <Jargon term="lsd">lsd</Jargon>,{" "}
-        <Jargon term="atuin">atuin</Jargon>, <Jargon term="fzf">fzf</Jargon>, and{" "}
-        <Jargon term="zoxide">zoxide</Jargon>; developer UX perfected.
-      </>
-    ),
-    gradient: "bg-[oklch(0.65_0.18_290)]",
-  },
-  {
-    icon: <Clock className="h-6 w-6" />,
-    title: "Interactive Tutorial",
-    description: (
-      <>
-        Run &apos;onboard&apos; after setup for guided lessons from{" "}
-        <Jargon term="linux">Linux</Jargon> basics to full <Jargon term="agentic">agentic</Jargon>{" "}
-        workflows.{" "}
-        <Link
-          href="/learn/welcome"
-          className="inline-flex min-h-6 items-center gap-1 text-primary hover:underline"
-        >
-          Preview lessons <BookOpen className="h-3 w-3" />
-        </Link>
-      </>
-    ),
-    gradient: "bg-[oklch(0.75_0.18_195)]",
-  },
-];
-
-function FeaturesSection() {
-  const { ref, isInView } = useScrollReveal({ threshold: 0.1 });
-
-  return (
-    <section ref={ref as React.RefObject<HTMLElement>} className="mx-auto max-w-7xl px-6 py-24">
-      <motion.div
-        className="mb-12 text-center"
-        initial={{ opacity: 0, y: 20 }}
-        animate={isInView ? { opacity: 1, y: 0 } : { opacity: 0, y: 20 }}
-        transition={springs.smooth}
-      >
-        <h2 className="mb-4 font-mono text-3xl font-bold tracking-tight">Everything You Need</h2>
-        <p className="mx-auto max-w-2xl text-muted-foreground">
-          A single <Jargon term="curl">curl</Jargon> command installs and configures your complete{" "}
-          <Jargon term="agentic">agentic</Jargon> coding environment
-        </p>
-      </motion.div>
-
-      <motion.div
-        className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3"
-        variants={staggerContainer}
-        initial="hidden"
-        animate={isInView ? "visible" : "hidden"}
-      >
-        {FEATURES.map((feature, i) => (
-          <FeatureCard key={feature.title} {...feature} index={i} />
-        ))}
-      </motion.div>
+    <section id={id} aria-labelledby={labelledBy} className="scroll-mt-16 border-t border-border">
+      <div className="mx-auto max-w-6xl px-5 py-14 sm:px-8 sm:py-24">{children}</div>
     </section>
   );
 }
 
-const FLYWHEEL_TOOLS = [
-  { name: "NTM", color: "from-sky-400 to-blue-500", desc: "Agent Orchestration" },
-  { name: "Mail", color: "from-violet-400 to-purple-500", desc: "Coordination" },
-  { name: "UBS", color: "from-rose-400 to-red-500", desc: "Bug Scanning" },
-  { name: "BV", color: "from-emerald-400 to-teal-500", desc: "Task Graph" },
-  { name: "CASS", color: "from-cyan-400 to-sky-500", desc: "Search" },
-  { name: "CM", color: "from-pink-400 to-fuchsia-500", desc: "Memory" },
-  { name: "CAAM", color: "from-amber-400 to-orange-500", desc: "Auth" },
-  { name: "SLB", color: "from-yellow-400 to-amber-500", desc: "Safety" },
-  { name: "DCG", color: "from-red-400 to-rose-500", desc: "Command Guard" },
-  { name: "RU", color: "from-indigo-400 to-blue-500", desc: "Repo Sync" },
-];
+const OTHER_WAYS_IN = [
+  {
+    href: "/omarchy",
+    title: "On Omarchy or Arch",
+    detail: "The same command detects your distro and leaves your prompt alone.",
+  },
+  {
+    href: "/cloud-agents",
+    title: "In a cloud agent",
+    detail: "A setup script puts the core tools into every hosted session.",
+  },
+  {
+    href: "/local-vm",
+    title: "In a virtual machine",
+    detail: "Try the whole thing on your own computer. Nothing to rent.",
+  },
+] as const;
 
-function FlywheelSection() {
-  const { ref, isInView } = useScrollReveal({ threshold: 0.1 });
-
+function Hero() {
   return (
-    <section
-      ref={ref as React.RefObject<HTMLElement>}
-      className="border-t border-border/30 bg-card/20 py-24"
-    >
-      <div className="mx-auto max-w-7xl px-6">
-        <motion.div
-          className="mb-12 text-center"
-          initial={{ opacity: 0, y: 20 }}
-          animate={isInView ? { opacity: 1, y: 0 } : { opacity: 0, y: 20 }}
-          transition={springs.smooth}
+    <section aria-labelledby="hero-heading" className="bg-gradient-hero">
+      <div className="mx-auto max-w-6xl px-5 pb-14 pt-10 sm:px-8 sm:pb-20 sm:pt-16">
+        <h1
+          id="hero-heading"
+          className="font-mono text-5xl font-bold leading-[1.08] tracking-[-0.055em]"
         >
-          <div className="mb-4 flex items-center justify-center gap-3">
-            <div className="h-px w-8 bg-gradient-to-r from-transparent via-primary/50 to-transparent" />
-            <span className="text-xs font-bold uppercase tracking-[0.25em] text-primary">
-              Ecosystem
-            </span>
-            <div className="h-px w-8 bg-gradient-to-l from-transparent via-primary/50 to-transparent" />
-          </div>
-          <h2 className="mb-4 font-mono text-3xl font-bold tracking-tight">
-            The <Jargon term="agentic">Agentic</Jargon> Coding{" "}
-            <Jargon term="flywheel">Flywheel</Jargon>
-          </h2>
-          <p className="mx-auto max-w-2xl text-muted-foreground">
-            An ecosystem of interconnected tools, the ten core ones below, that transform multi-
-            <Jargon term="ai-agents">agent</Jargon> workflows. Each tool enhances the others.
+          AI agents coding for you,{" "}
+          <span className="text-muted-foreground lg:block">on your own server.</span>
+        </h1>
+        <div className="mt-6 grid gap-x-12 gap-y-7 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
+          <p className="max-w-2xl text-lg leading-relaxed text-muted-foreground">
+            Agent Flywheel turns a blank <Jargon term="vps">Ubuntu server</Jargon> into a working home
+            for <Jargon term="claude-code">Claude Code</Jargon>, <Jargon term="codex">Codex</Jargon>{" "}
+            and <Jargon term="antigravity-cli">Antigravity</Jargon>, with {TOOL_COUNT_LABEL} developer
+            tools already configured. It is free, and you do not need to have used a terminal before.
           </p>
-        </motion.div>
-
-        {/* Tool preview grid */}
-        <motion.div
-          className="grid grid-cols-2 gap-4 mb-8 xs:grid-cols-5 sm:grid-cols-5 lg:grid-cols-10"
-          variants={staggerContainer}
-          initial="hidden"
-          animate={isInView ? "visible" : "hidden"}
-        >
-          {FLYWHEEL_TOOLS.map((tool, i) => (
-            <motion.div
-              key={tool.name}
-              className="flex flex-col items-center gap-2"
-              variants={fadeScale}
-              transition={{ delay: staggerDelay(i, 0.06) }}
-              whileHover={{ scale: 1.1, y: -4 }}
-            >
-              <motion.div
-                className={`flex h-12 w-12 items-center justify-center rounded-xl bg-gradient-to-br ${tool.color} shadow-lg`}
-                whileHover={{ rotate: [0, -5, 5, 0] }}
-                transition={{ duration: 0.4 }}
-              >
-                <span className="text-xs font-bold text-white">{tool.name}</span>
-              </motion.div>
-              <span className="text-xs text-muted-foreground text-center">{tool.desc}</span>
-            </motion.div>
-          ))}
-        </motion.div>
-
-        <motion.div
-          className="flex justify-center"
-          initial={{ opacity: 0, y: 10 }}
-          animate={isInView ? { opacity: 1, y: 0 } : { opacity: 0, y: 10 }}
-          transition={{ ...springs.smooth, delay: 0.5 }}
-        >
-          <Button
-            asChild
-            size="lg"
-            variant="outline"
-            className="border-primary/30 hover:bg-primary/10"
-          >
-            <Link href="/flywheel">
-              Explore the Flywheel
-              <ChevronRight className="ml-2 h-4 w-4" />
-            </Link>
-          </Button>
-        </motion.div>
-      </div>
-    </section>
-  );
-}
-
-const WORKFLOW_STEPS = [
-  "Choose OS",
-  "Install Terminal",
-  "Generate SSH Key",
-  "Rent VPS",
-  "Create Instance",
-  "SSH Connect",
-  "Set Up Accounts",
-  "Pre-Flight Check",
-  "Run Installer",
-  "Reconnect",
-  "Verify Key",
-  "Status Check",
-  "Launch Onboard",
-];
-
-function WorkflowStepsSection() {
-  const { ref, isInView } = useScrollReveal({ threshold: 0.1 });
-  const scrollRef = useRef<HTMLDivElement>(null);
-
-  const bind = useDrag(
-    ({ active, movement: [mx], memo }) => {
-      const scroller = scrollRef.current;
-      if (!scroller) return memo;
-      const start = memo ?? scroller.scrollLeft;
-      if (active) {
-        scroller.scrollLeft = start - mx;
-      }
-      return start;
-    },
-    {
-      axis: "x",
-      filterTaps: true,
-      threshold: 8,
-    },
-  );
-
-  return (
-    <section
-      ref={ref as React.RefObject<HTMLElement>}
-      className="border-t border-border/30 bg-card/30 py-24"
-    >
-      <div className="mx-auto max-w-7xl px-6">
-        <motion.div
-          className="mb-12 text-center"
-          initial={{ opacity: 0, y: 20 }}
-          animate={isInView ? { opacity: 1, y: 0 } : { opacity: 0, y: 20 }}
-          transition={springs.smooth}
-        >
-          <h2 className="mb-4 font-mono text-3xl font-bold tracking-tight">
-            {WORKFLOW_STEPS.length} Steps to Liftoff
-          </h2>
-          <p className="mx-auto max-w-2xl text-muted-foreground">
-            The wizard guides you from &quot;I have a laptop&quot; to &quot;
-            <Jargon term="ai-agents">AI agents</Jargon> are coding for me&quot;
-          </p>
-        </motion.div>
-
-        {/* Horizontal scroll on mobile, wrap on desktop. The scroll container
-            is a focusable, labelled region so keyboard users can reach steps
-            5-13 with the arrow keys under 640px; the chips are a real <ol>. */}
-        <div className="relative -mx-6 px-6 sm:mx-0 sm:px-0">
-          <div
-            ref={scrollRef}
-            {...bind()}
-            style={{ touchAction: "pan-y" }}
-            tabIndex={0}
-            role="region"
-            aria-label="Workflow steps"
-            className="overflow-x-auto rounded-xl pb-4 scrollbar-hide cursor-grab select-none focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background active:cursor-grabbing sm:overflow-visible sm:pb-0"
-          >
-            <motion.ol
-              className="flex gap-3 sm:flex-wrap sm:justify-center"
-              variants={staggerContainer}
-              initial="hidden"
-              animate={isInView ? "visible" : "hidden"}
-            >
-              {WORKFLOW_STEPS.map((step, i) => (
-                <motion.li
-                  key={step}
-                  className="flex shrink-0 items-center gap-2 rounded-full border border-border/50 bg-card/50 px-4 py-2 text-sm transition-colors hover:border-primary/30 hover:bg-card active:scale-95"
-                  variants={fadeUp}
-                  transition={{ delay: staggerDelay(i, 0.05) }}
-                  whileHover={{ scale: 1.05, y: -2 }}
-                >
-                  {/* The list already conveys position; hide the visual index */}
-                  <span
-                    className="flex h-5 w-5 items-center justify-center rounded-full bg-primary/20 text-xs font-medium text-primary"
-                    aria-hidden="true"
-                  >
-                    {i + 1}
-                  </span>
-                  <span className="whitespace-nowrap text-foreground">{step}</span>
-                </motion.li>
-              ))}
-            </motion.ol>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-5 lg:flex-col lg:gap-3">
+            <Button asChild size="lg" className="group lg:w-full lg:px-10">
+              <Link href="/wizard/os-selection">
+                Start the wizard
+                <ArrowRight
+                  aria-hidden="true"
+                  className="size-4 transition-transform group-hover:translate-x-1"
+                />
+              </Link>
+            </Button>
+            <p className="text-sm text-muted-foreground max-sm:text-center">
+              About 30 minutes, start to finish
+            </p>
           </div>
         </div>
 
-        <motion.div
-          className="mt-12 flex justify-center"
-          initial={{ opacity: 0, y: 10 }}
-          animate={isInView ? { opacity: 1, y: 0 } : { opacity: 0, y: 10 }}
-          transition={{ ...springs.smooth, delay: 0.6 }}
-        >
-          <Button asChild size="lg" className="bg-primary text-primary-foreground">
-            <Link href="/wizard/os-selection">
-              Start Your Journey
-              <ArrowRight className="ml-2 h-4 w-4" />
-            </Link>
-          </Button>
-        </motion.div>
+        <SessionScene className="mt-10 sm:mt-14" />
+
+        <div className="mt-12 grid gap-x-12 gap-y-4 border-t border-border pt-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.55fr)] lg:items-center">
+          <p className="leading-relaxed text-muted-foreground">
+            <span className="font-medium text-foreground">Already have a fresh server?</span> Skip the
+            wizard and run the installer.
+          </p>
+          <CopyLine
+            command="curl -fsSL https://agent-flywheel.com/install | bash"
+            label="Install command"
+          />
+        </div>
       </div>
     </section>
+  );
+}
+
+const INCLUDED: readonly { title: string; body: ReactNode }[] = [
+  {
+    title: "Three coding agents",
+    body: (
+      <>
+        <Jargon term="claude-code">Claude Code</Jargon>, <Jargon term="codex">Codex CLI</Jargon> and{" "}
+        <Jargon term="antigravity-cli">Antigravity CLI</Jargon>, installed and set up for long
+        coding sessions. Grok CLI, oh-my-pi and OpenCode are opt-in extras.
+      </>
+    ),
+  },
+  {
+    title: "Tools that let them work together",
+    body: (
+      <>
+        <Jargon term="ntm">NTM</Jargon> launches and watches many agents,{" "}
+        <Jargon term="beads">Beads</Jargon> keeps one task list,{" "}
+        <Jargon term="agent-mail">Agent Mail</Jargon> reserves files, and{" "}
+        <Jargon term="ru">RU</Jargon> keeps your repos in sync.{" "}
+        <Link href="/tldr" className={inlineLink}>
+          Browse the catalog
+        </Link>
+      </>
+    ),
+  },
+  {
+    title: "A shell you will like using",
+    body: (
+      <>
+        <Jargon term="zsh">zsh</Jargon> with <Jargon term="powerlevel10k">powerlevel10k</Jargon>,{" "}
+        <Jargon term="atuin">atuin</Jargon>, <Jargon term="fzf">fzf</Jargon>,{" "}
+        <Jargon term="zoxide">zoxide</Jargon> and <Jargon term="tmux">tmux</Jargon>, plus Bun, Python,
+        Rust and Go.
+      </>
+    ),
+  },
+  {
+    title: "An installer you can run twice",
+    body: (
+      <>
+        If something fails halfway, run the same command and it picks up where it stopped.
+        Downloaded installers are checked against known <Jargon term="sha256">SHA256</Jargon> sums.
+        Afterwards, <code className="font-mono text-[0.9em]">acfs doctor</code> tests every tool.
+      </>
+    ),
+  },
+  {
+    title: "Your choice of guard rails",
+    body: (
+      <>
+        Vibe mode turns off permission prompts so agents never stop to ask. It is meant for a
+        throwaway server. Safe mode keeps the prompts and the{" "}
+        <Jargon term="sudo">sudo</Jargon> password.{" "}
+        <Link href="/docs/security" className={inlineLink}>
+          Protect your accounts
+        </Link>
+      </>
+    ),
+  },
+  {
+    title: "Lessons, on the server and here",
+    body: (
+      <>
+        Type <code className="font-mono text-[0.9em]">onboard</code> after setup for a guided tour,
+        or read the {TOTAL_LESSONS} lessons in your browser.{" "}
+        <Link href="/learn/welcome" className={inlineLink}>
+          Preview the first one
+        </Link>
+      </>
+    ),
+  },
+];
+
+function IncludedSection() {
+  return (
+    <Section labelledBy="included-heading">
+      <div className="grid gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+        <SectionHeading id="included-heading" title="What lands on the server">
+          One <Jargon term="curl">command</Jargon> installs all of it. You do not configure anything
+          by hand.
+        </SectionHeading>
+        <dl className="divide-y divide-border border-y border-border">
+          {INCLUDED.map((item) => (
+            <div
+              key={item.title}
+              className="grid gap-x-8 gap-y-1.5 py-5 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] sm:py-6"
+            >
+              <dt className="font-semibold leading-snug">{item.title}</dt>
+              <dd className="leading-relaxed text-muted-foreground">{item.body}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+    </Section>
+  );
+}
+
+const LOOP: readonly { stage: string; steps: { title: string; body: string; tools: string }[] }[] = [
+  {
+    stage: "Planning",
+    steps: [
+      {
+        title: "Write the plan",
+        body: "Several models criticise one markdown plan, round after round, until it stops changing.",
+        tools: "Claude, GPT Pro",
+      },
+      {
+        title: "Turn it into beads",
+        body: "Small tasks, each with its context, that know which others have to come first.",
+        tools: "br, bv",
+      },
+    ],
+  },
+  {
+    stage: "Implementation",
+    steps: [
+      {
+        title: "Launch the swarm",
+        body: "Agents pick up ready tasks, reserve the files they need and message each other.",
+        tools: "ntm, Agent Mail",
+      },
+      {
+        title: "Review everything",
+        body: "Fresh eyes on every change, a bug scanner, and a guard that blocks destructive commands.",
+        tools: "ubs, dcg",
+      },
+    ],
+  },
+  {
+    stage: "Memory",
+    steps: [
+      {
+        title: "Keep what was learned",
+        body: "Past sessions stay searchable, and the lessons in them become rules for the next run.",
+        tools: "cass, cm",
+      },
+    ],
+  },
+];
+
+function LoopSection() {
+  return (
+    <Section labelledBy="loop-heading">
+      <SectionHeading id="loop-heading" title="Why it is called a flywheel">
+        Each project starts with what the last one taught your agents, so the work speeds up as you
+        go. Most of your own time goes into the plan.
+      </SectionHeading>
+
+      <div className="mt-12">
+        <ol className="grid gap-y-10 lg:grid-cols-[2fr_2fr_1fr] lg:gap-x-6">
+          {LOOP.map((group) => (
+            <li key={group.stage}>
+              <h3 className="border-b border-border pb-3 font-mono text-sm font-bold text-primary">
+                {group.stage}
+              </h3>
+              <ol
+                className={cn(
+                  "mt-6 grid gap-x-6 gap-y-8",
+                  group.steps.length > 1 && "sm:grid-cols-2",
+                )}
+              >
+                {group.steps.map((step) => (
+                  <li key={step.title} className="flex flex-col">
+                    <p className="font-semibold">{step.title}</p>
+                    <p className="mt-2 text-[0.9375rem] leading-relaxed text-muted-foreground">
+                      {step.body}
+                    </p>
+                    <p className="mt-3 font-mono text-sm lg:mt-auto lg:pt-4">{step.tools}</p>
+                  </li>
+                ))}
+              </ol>
+            </li>
+          ))}
+        </ol>
+
+        {/* The return path: the thing that makes it a wheel and not a pipeline. */}
+        <div className="relative mt-8 flex items-end justify-center" aria-hidden="true">
+          <div className="absolute inset-x-4 bottom-2.5 top-0 rounded-b-xl border-x border-b border-primary/60" />
+          <svg
+            viewBox="0 0 12 8"
+            className="absolute -top-1.5 left-4 h-2 w-3 -translate-x-1/2 text-primary"
+            fill="currentColor"
+          >
+            <path d="M6 0l6 8H0z" />
+          </svg>
+          <span className="relative mt-8 bg-background px-4 text-center text-sm text-muted-foreground">
+            what they learned goes into the next plan
+          </span>
+        </div>
+      </div>
+
+      <p className="mt-10">
+        <Link href="/flywheel" className={cn(inlineLink, "inline-flex min-h-11 items-center gap-2")}>
+          See how every tool feeds the others
+          <ArrowRight className="size-4" aria-hidden="true" />
+        </Link>
+      </p>
+    </Section>
+  );
+}
+
+function GuidesSection() {
+  return (
+    <Section labelledBy="guides-heading">
+      <SectionHeading id="guides-heading" title="Learn the method" className="mb-10">
+        The tools are half of it. I wrote two long guides on how I use them, starting from the plan.
+      </SectionHeading>
+      <GuideCovers />
+    </Section>
+  );
+}
+
+function StepsSection() {
+  return (
+    <Section labelledBy="steps-heading">
+      <SectionHeading id="steps-heading" title="From laptop to working agents" className="mb-12">
+        The wizard gives you one thing to do at a time, the exact command to paste, and what you
+        should see when it worked. It remembers where you stopped.
+      </SectionHeading>
+      <SetupSteps />
+      <div className="mt-12">
+        <Button asChild size="lg">
+          <Link href="/wizard/os-selection">Go to step 1</Link>
+        </Button>
+      </div>
+    </Section>
+  );
+}
+
+const HOST_COLUMNS = ["Your laptop", "AWS, Google Cloud, Azure", "A rented VPS"] as const;
+const HOST_NAMES_SHORT = ["Your laptop", "Big clouds", "Rented VPS"] as const;
+const HOST_ROWS: readonly { question: string; answers: readonly [string, string, string] }[] = [
+  {
+    question: "Room for 10+ agents",
+    answers: [
+      "Rarely. Each agent uses about 2 GB, so you want 48 to 64 GB.",
+      "Yes, at any size you like.",
+      "Yes. 64 GB is a standard plan.",
+    ],
+  },
+  {
+    question: "Works while you sleep",
+    answers: ["Only with the lid open.", "Yes.", "Yes, day and night."],
+  },
+  {
+    question: "What it costs",
+    answers: [
+      "Your battery, and everything else you were running.",
+      "3 to 5 times more, billed by the hour.",
+      `About $${VPS_PRICE} a month, flat.`,
+    ],
+  },
+];
+
+function WhyVpsSection() {
+  return (
+    <Section labelledBy="vps-heading">
+      <SectionHeading id="vps-heading" title="Why rent a server?">
+        Agents need memory, and they need a machine that stays on. A{" "}
+        <Jargon term="vps">VPS</Jargon> is the cheapest way to get both.
+      </SectionHeading>
+
+      <table className="mt-10 w-full border-collapse text-left max-md:hidden">
+        <thead>
+          <tr className="border-b border-border font-mono text-sm">
+            <td className="w-1/4" />
+            {HOST_COLUMNS.map((name, i) => (
+              <th
+                key={name}
+                scope="col"
+                className={cn("w-1/4 px-5 pb-3 pt-4 font-bold", i === 2 && "bg-card text-primary")}
+              >
+                {name}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-border">
+          {HOST_ROWS.map((row) => (
+            <tr key={row.question} className="align-top">
+              <th scope="row" className="py-5 pr-5 font-semibold">
+                {row.question}
+              </th>
+              {row.answers.map((answer, i) => (
+                <td
+                  key={answer}
+                  className={cn(
+                    "px-5 py-5 leading-relaxed",
+                    i === 2 ? "bg-card text-foreground" : "text-muted-foreground",
+                  )}
+                >
+                  {answer}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
+      {/* On a phone the same comparison reads question by question, so the
+          three answers sit next to each other instead of a screen apart. */}
+      <div className="mt-8 space-y-8 md:hidden">
+        {HOST_ROWS.map((row) => (
+          <section key={row.question} aria-label={row.question}>
+            <h3 className="font-semibold">{row.question}</h3>
+            <dl className="mt-2 divide-y divide-border border-y border-border text-[0.9375rem] leading-snug">
+              {row.answers.map((answer, i) => (
+                <div
+                  key={answer}
+                  className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-4 py-2.5"
+                >
+                  <dt className={i === 2 ? "font-medium text-primary" : "text-muted-foreground"}>
+                    {HOST_NAMES_SHORT[i]}
+                  </dt>
+                  <dd className={i === 2 ? "text-foreground" : "text-muted-foreground"}>{answer}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        ))}
+      </div>
+    </Section>
+  );
+}
+
+const COSTS = [
+  { name: "The server", detail: "64 GB of memory, e.g. Contabo", price: `~$${VPS_PRICE}` },
+  {
+    name: "Claude Max",
+    detail: "Claude Code, with Fable 5.2 as the lead planner. $400 buys two accounts for heavy use.",
+    price: "$200",
+  },
+  {
+    name: "ChatGPT Pro",
+    detail: "GPT Pro for plan reviews, plus Codex. The lower tier is enough to start.",
+    price: "$100–200",
+  },
+  { name: "Agent Flywheel", detail: "Every tool, lesson and script. Open source.", price: "$0" },
+] as const;
+
+const FITS = [
+  "You want AI to write whole, working programs, and suggestions are not enough.",
+  "App builders like Lovable have become too limiting for what you want to make.",
+  "You can follow instructions one step at a time. Coding experience is optional.",
+];
+
+const DOES_NOT_FIT = [
+  "You want something completely free. The AI subscriptions are a real cost.",
+  "You only need the occasional snippet.",
+  "You only have a phone or tablet. Setup needs a laptop or desktop.",
+  "You need enterprise compliance out of the box.",
+];
+
+function CostSection() {
+  return (
+    <Section id="pricing" labelledBy="pricing-heading">
+      <div className="grid gap-x-16 gap-y-14 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <div>
+          <SectionHeading id="pricing-heading" title="What it costs each month">
+            You pay for the server and the AI subscriptions, directly to the companies that run them.
+          </SectionHeading>
+
+          <table className="mt-8 w-full border-collapse text-left">
+            <tbody className="divide-y divide-border border-y border-border">
+              {COSTS.map((item) => (
+                <tr key={item.name} className="align-baseline">
+                  <th scope="row" className="py-4 pr-6 font-semibold">
+                    {item.name}
+                    <span className="mt-0.5 block text-sm font-normal leading-relaxed text-muted-foreground">
+                      {item.detail}
+                    </span>
+                  </th>
+                  <td className="whitespace-nowrap py-4 text-right font-mono text-lg tabular-nums">
+                    {item.price}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              {/* Low: VPS + one Claude Max ($200) + ChatGPT Pro at $100.
+                  High: VPS + two Claude Max ($400) + ChatGPT Pro at $200. */}
+              <tr className="align-baseline">
+                <th scope="row" className="py-5 pr-6 font-mono font-bold">
+                  Total
+                </th>
+                <td className="whitespace-nowrap py-5 text-right font-mono text-xl font-bold tabular-nums text-primary">
+                  {`$${VPS_PRICE + 300}–$${VPS_PRICE + 600}`}
+                </td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+
+        <div id="is-this-for-you" className="scroll-mt-24 space-y-10 lg:pt-1">
+          <FitList title="A good fit if" mark="✓" tone="text-green" items={FITS} />
+          <FitList title="Not for you if" mark="✕" tone="text-destructive" items={DOES_NOT_FIT} />
+        </div>
+      </div>
+    </Section>
+  );
+}
+
+function FitList({
+  title,
+  mark,
+  tone,
+  items,
+}: {
+  title: string;
+  mark: string;
+  tone: string;
+  items: readonly string[];
+}) {
+  return (
+    <div>
+      <h3 className="font-mono text-lg font-bold tracking-tight">{title}</h3>
+      <ul className="mt-4 space-y-3">
+        {items.map((item) => (
+          <li key={item} className="grid grid-cols-[1.75rem_minmax(0,1fr)] leading-relaxed">
+            <span aria-hidden="true" className={cn("font-mono", tone)}>
+              {mark}
+            </span>
+            <span className="text-muted-foreground">{item}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
 function AboutSection() {
-  const { ref, isInView } = useScrollReveal({ threshold: 0.1 });
-
   return (
-    <section ref={ref as React.RefObject<HTMLElement>} className="border-t border-border/30 py-24">
-      <div className="mx-auto max-w-4xl px-6">
-        <motion.div
-          className="text-center"
-          initial={{ opacity: 0, y: 20 }}
-          animate={isInView ? { opacity: 1, y: 0 } : { opacity: 0, y: 20 }}
-          transition={springs.smooth}
-        >
-          <div className="mb-6 flex items-center justify-center gap-3">
-            <div className="h-px w-8 bg-gradient-to-r from-transparent via-primary/50 to-transparent" />
-            <span className="text-xs font-bold uppercase tracking-[0.25em] text-primary">
-              About
-            </span>
-            <div className="h-px w-8 bg-gradient-to-l from-transparent via-primary/50 to-transparent" />
-          </div>
-
-          <h2 className="mb-6 font-mono text-3xl font-bold tracking-tight">
-            Who Made This? Why Is It Free?
-          </h2>
-        </motion.div>
-
-        <motion.div
-          className="space-y-6 text-center"
-          initial={{ opacity: 0, y: 20 }}
-          animate={isInView ? { opacity: 1, y: 0 } : { opacity: 0, y: 20 }}
-          transition={{ ...springs.smooth, delay: 0.1 }}
-        >
-          {/* Headshot with gradient ring */}
-          <motion.div
-            className="mx-auto flex items-center justify-center"
-            whileHover={{ scale: 1.05 }}
-            transition={springs.snappy}
-          >
-            <div className="relative">
-              {/* Gradient ring */}
-              <div className="absolute -inset-1 rounded-full bg-gradient-to-br from-[oklch(0.75_0.18_195)] via-[oklch(0.7_0.2_330)] to-[oklch(0.78_0.16_75)] opacity-75 blur-sm" />
-              <div className="absolute -inset-1 rounded-full bg-gradient-to-br from-[oklch(0.75_0.18_195)] via-[oklch(0.7_0.2_330)] to-[oklch(0.78_0.16_75)]" />
-              {/* Image container */}
-              <div className="relative h-28 w-28 overflow-hidden rounded-full border-2 border-background sm:h-32 sm:w-32">
-                <Image
-                  src="/je_headshot.jpg"
-                  alt="Jeffrey Emanuel"
-                  fill
-                  sizes="(max-width: 640px) 112px, 128px"
-                  className="object-cover"
-                  // About is the second-to-last section: no preload
-                  // competing with hero assets, lazy-load instead.
-                  loading="lazy"
-                />
-              </div>
-              {/* Sparkle accent */}
-              <div className="absolute -right-1 -top-1 flex h-6 w-6 items-center justify-center rounded-full bg-background shadow-lg">
-                <Sparkles className="h-3.5 w-3.5 text-[oklch(0.78_0.16_75)]" />
-              </div>
-            </div>
-          </motion.div>
-
-          <div className="space-y-4 text-muted-foreground leading-relaxed">
+    <Section labelledBy="about-heading">
+      <div className="grid gap-x-12 gap-y-8 md:grid-cols-[13rem_minmax(0,1fr)] lg:grid-cols-[17rem_minmax(0,1fr)]">
+        <Image
+          src="/je_headshot.jpg"
+          alt="Jeffrey Emanuel"
+          width={544}
+          height={680}
+          sizes="(max-width: 768px) 128px, 272px"
+          loading="lazy"
+          className="aspect-[4/5] w-32 rounded-lg object-cover object-top md:w-full"
+        />
+        <div>
+          <SectionHeading id="about-heading" title="Who made this, and why is it free?" />
+          <div className="mt-6 max-w-2xl space-y-5 text-lg leading-relaxed text-muted-foreground">
             <p>
               I&apos;m{" "}
               <a
                 href="https://jeffreyemanuel.com/"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="font-medium text-primary hover:underline"
+                className={inlineLink}
               >
                 Jeffrey Emanuel
               </a>
-              , and I built this because I was being inundated with requests from friends, older
-              relatives, and strangers on the internet asking me to help them get started with using
-              AI for software development.
+              . I built this because friends, older relatives and strangers on the internet kept
+              asking me to help them get started with using AI for software development.
             </p>
-
             <p>
-              I wanted <strong className="text-foreground">one resource</strong> I could point
-              people to that would help them &quot;from soup to nuts&quot; in getting set up; even
-              if they have almost no computer expertise, just motivation and desire.
+              I wanted one place I could send people that would take them from soup to nuts, even if
+              they have almost no computer expertise, just motivation and desire.
             </p>
-
             <p>
-              This is also a platform to share my suite of{" "}
-              <strong className="text-foreground">
-                totally free, <Jargon term="open-source">open-source</Jargon>{" "}
-                <Jargon term="agentic">agentic</Jargon> coding tools
-              </strong>
-              . I originally built these for myself to move faster in my consulting work with
-              Private Equity and Hedge Funds. Now I want to help others be more productive and
-              creative too.
+              It is also how I share my own tools. I built them to move faster in my consulting work
+              with private equity and hedge funds, and they are all free and{" "}
+              <Jargon term="open-source">open source</Jargon>.
             </p>
           </div>
-
-          <motion.div
-            className="flex flex-wrap items-center justify-center gap-4 pt-4"
-            initial={{ opacity: 0 }}
-            animate={isInView ? { opacity: 1 } : { opacity: 0 }}
-            transition={{ ...springs.smooth, delay: 0.3 }}
-          >
+          <p className="mt-6 flex flex-wrap gap-x-7">
             <a
               href="https://x.com/doodlestein"
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 rounded-full border border-border/50 bg-card/50 px-4 py-2 text-sm text-muted-foreground transition-colors hover:border-primary/30 hover:text-foreground"
+              className={cn(inlineLink, "inline-flex min-h-11 items-center")}
             >
-              <MessageCircle className="h-4 w-4" />
               Follow me on X
             </a>
             <a
               href="https://github.com/Dicklesworthstone"
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 rounded-full border border-border/50 bg-card/50 px-4 py-2 text-sm text-muted-foreground transition-colors hover:border-primary/30 hover:text-foreground"
+              className={cn(inlineLink, "inline-flex min-h-11 items-center")}
             >
-              <GitBranch className="h-4 w-4" />
-              View my projects
+              See my projects on GitHub
             </a>
-          </motion.div>
-        </motion.div>
-      </div>
-    </section>
-  );
-}
-
-// "Why VPS?" Explainer Section
-const WHY_VPS_ITEMS = [
-  {
-    icon: <Laptop className="h-6 w-6 text-white" />,
-    title: "Not Your Laptop",
-    description:
-      "AI agents consume significant RAM and CPU. Running them locally drains your battery and slows everything down.",
-    detail:
-      "Each agent uses ~2GB RAM. With 10+ agents, you need 48-64GB—more than most laptops have.",
-    gradient: "from-amber-400 to-orange-500",
-  },
-  {
-    icon: <Cloud className="h-6 w-6 text-white" />,
-    title: "Not AWS/GCP/Azure",
-    description:
-      "Cloud giants charge by the hour and make billing unpredictable. A dedicated VPS is simpler and cheaper.",
-    detail: `A 64GB VPS costs ~$${VPS_TOP_PICK.recommended.priceUSD}/month flat. Equivalent cloud resources would cost 3-5x more.`,
-    gradient: "from-sky-400 to-blue-500",
-  },
-  {
-    icon: <Moon className="h-6 w-6 text-white" />,
-    title: "Works While You Sleep",
-    description: "Your VPS runs 24/7. Queue up tasks before bed, wake up to completed code.",
-    detail:
-      "AI agents can refactor, test, and iterate autonomously—compounding progress overnight.",
-    gradient: "from-violet-400 to-purple-500",
-  },
-];
-
-function WhyVPSSection() {
-  const { ref, isInView } = useScrollReveal({ threshold: 0.1 });
-
-  return (
-    <section
-      ref={ref as React.RefObject<HTMLElement>}
-      className="border-t border-border/30 py-24 relative overflow-hidden"
-    >
-      <div className="pointer-events-none absolute -left-40 top-1/4 h-80 w-80 rounded-full bg-[oklch(0.75_0.18_195/0.08)] blur-[100px]" />
-      <div className="pointer-events-none absolute -right-40 bottom-1/4 h-80 w-80 rounded-full bg-[oklch(0.7_0.2_330/0.08)] blur-[100px]" />
-
-      <div className="mx-auto max-w-7xl px-6 relative">
-        <motion.div
-          className="mb-12 text-center"
-          initial={{ opacity: 0, y: 20 }}
-          animate={isInView ? { opacity: 1, y: 0 } : { opacity: 0, y: 20 }}
-          transition={springs.smooth}
-        >
-          <div className="mb-4 flex items-center justify-center gap-3">
-            <div className="h-px w-8 bg-gradient-to-r from-transparent via-primary/50 to-transparent" />
-            <span className="text-xs font-bold uppercase tracking-[0.25em] text-primary">
-              The Foundation
-            </span>
-            <div className="h-px w-8 bg-gradient-to-l from-transparent via-primary/50 to-transparent" />
-          </div>
-          <h2 className="mb-4 font-mono text-3xl font-bold tracking-tight sm:text-4xl">
-            Why a VPS?
-          </h2>
-          <p className="mx-auto max-w-2xl text-muted-foreground">
-            <Jargon term="agentic">Agentic</Jargon> workflows need dedicated compute. A{" "}
-            <Jargon term="vps">VPS</Jargon> gives you a 24/7 server that&apos;s always ready.
           </p>
-        </motion.div>
-
-        <motion.div
-          className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3"
-          variants={staggerContainer}
-          initial="hidden"
-          animate={isInView ? "visible" : "hidden"}
-        >
-          {WHY_VPS_ITEMS.map((item, i) => (
-            <motion.div
-              key={item.title}
-              className="group relative overflow-hidden rounded-2xl border border-border/50 bg-card/50 p-6 backdrop-blur-sm transition duration-300 hover:border-primary/30"
-              variants={fadeUp}
-              transition={{ delay: staggerDelay(i, 0.1) }}
-              whileHover={{ y: -4, boxShadow: "0 20px 40px -12px oklch(0.75 0.18 195 / 0.15)" }}
-            >
-              <motion.div
-                className={`pointer-events-none absolute -right-20 -top-20 h-40 w-40 rounded-full bg-gradient-to-br ${item.gradient} blur-3xl opacity-0 group-hover:opacity-20 transition-opacity`}
-              />
-              <div className="relative">
-                <div
-                  className={`mb-4 inline-flex h-12 w-12 items-center justify-center rounded-xl bg-gradient-to-br ${item.gradient}`}
-                >
-                  {item.icon}
-                </div>
-                <h3 className="mb-2 text-lg font-semibold">{item.title}</h3>
-                <p className="mb-3 text-sm leading-relaxed text-muted-foreground">
-                  {item.description}
-                </p>
-                <p className="text-xs text-muted-foreground/70 italic">{item.detail}</p>
-              </div>
-            </motion.div>
-          ))}
-        </motion.div>
-
-        <motion.div
-          className="mt-10 text-center"
-          initial={{ opacity: 0, y: 10 }}
-          animate={isInView ? { opacity: 1, y: 0 } : { opacity: 0, y: 10 }}
-          transition={{ ...springs.smooth, delay: 0.4 }}
-        >
-          <p className="mb-4 text-muted-foreground">
-            Ready to see if this approach is right for you?
-          </p>
-          <Button asChild variant="outline" className="border-primary/30 hover:bg-primary/10">
-            <a href="#is-this-for-you">
-              Check If This Is For You
-              <ChevronRight className="ml-2 h-4 w-4" />
-            </a>
-          </Button>
-        </motion.div>
-      </div>
-    </section>
-  );
-}
-
-// "Is This For You?" Decision Section
-const FOR_YOU_ITEMS = [
-  {
-    text: "You want AI to write real, production code for you",
-    detail: "Full implementations, not just suggestions",
-  },
-  {
-    text: "Sites like Lovable.dev are too limiting for what you want to build",
-    detail: "You need full control and complexity",
-  },
-  {
-    text: "You're willing to invest ~$500/month in AI subscriptions",
-    detail: "Claude Max + ChatGPT Pro + VPS hosting",
-  },
-  {
-    text: "You can follow step-by-step instructions",
-    detail: "No coding experience required, just patience",
-  },
-];
-
-const NOT_FOR_YOU_ITEMS = [
-  { text: "You want a completely free solution", detail: "AI subscriptions have real costs" },
-  {
-    text: "You only want occasional AI help with snippets",
-    detail: "This is for full agentic workflows",
-  },
-  {
-    text: "You're looking for mobile-first development",
-    detail: "This requires a desktop or laptop",
-  },
-  {
-    text: "You need enterprise compliance out of the box",
-    detail: "This is for individual developers",
-  },
-];
-
-function IsThisForYouSection() {
-  const { ref, isInView } = useScrollReveal({ threshold: 0.1 });
-
-  return (
-    <section
-      id="is-this-for-you"
-      ref={ref as React.RefObject<HTMLElement>}
-      className="border-t border-border/30 py-24 relative overflow-hidden"
-    >
-      <div className="pointer-events-none absolute -left-40 top-1/2 h-80 w-80 -translate-y-1/2 rounded-full bg-[oklch(0.72_0.19_145/0.08)] blur-[100px]" />
-      <div className="pointer-events-none absolute -right-40 top-1/2 h-80 w-80 -translate-y-1/2 rounded-full bg-[oklch(0.65_0.22_25/0.08)] blur-[100px]" />
-
-      <div className="mx-auto max-w-7xl px-6 relative">
-        <motion.div
-          className="mb-12 text-center"
-          initial={{ opacity: 0, y: 20 }}
-          animate={isInView ? { opacity: 1, y: 0 } : { opacity: 0, y: 20 }}
-          transition={springs.smooth}
-        >
-          <div className="mb-4 flex items-center justify-center gap-3">
-            <div className="h-px w-8 bg-gradient-to-r from-transparent via-primary/50 to-transparent" />
-            <span className="text-xs font-bold uppercase tracking-[0.25em] text-primary">
-              Honest Assessment
-            </span>
-            <div className="h-px w-8 bg-gradient-to-l from-transparent via-primary/50 to-transparent" />
-          </div>
-          <h2 className="mb-4 font-mono text-3xl font-bold tracking-tight sm:text-4xl">
-            Is This For You?
-          </h2>
-          <p className="mx-auto max-w-2xl text-muted-foreground">
-            We believe in radical transparency. Here&apos;s who will get the most value from this
-            setup.
-          </p>
-        </motion.div>
-
-        <div className="grid gap-6 lg:grid-cols-2 lg:gap-8">
-          {/* For You Card */}
-          <motion.div
-            className="relative overflow-hidden rounded-2xl border border-[oklch(0.72_0.19_145/0.3)] bg-gradient-to-br from-[oklch(0.72_0.19_145/0.05)] to-transparent p-6 sm:p-8"
-            initial={{ opacity: 0, x: -30 }}
-            animate={isInView ? { opacity: 1, x: 0 } : { opacity: 0, x: -30 }}
-            transition={{ ...springs.smooth, delay: 0.1 }}
-          >
-            <div className="pointer-events-none absolute -right-20 -top-20 h-40 w-40 rounded-full bg-[oklch(0.72_0.19_145/0.15)] blur-3xl" />
-            <div className="relative">
-              <div className="mb-6 flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[oklch(0.72_0.19_145/0.2)]">
-                  <Check className="h-5 w-5 text-[oklch(0.72_0.19_145)]" />
-                </div>
-                <h3 className="font-mono text-xl font-bold text-[oklch(0.72_0.19_145)]">
-                  This is for you if...
-                </h3>
-              </div>
-              <ul className="space-y-4">
-                {FOR_YOU_ITEMS.map((item, i) => (
-                  <motion.li
-                    key={item.text}
-                    className="group flex gap-3"
-                    initial={{ opacity: 0, x: -10 }}
-                    animate={isInView ? { opacity: 1, x: 0 } : { opacity: 0, x: -10 }}
-                    transition={{ ...springs.smooth, delay: 0.15 + i * 0.05 }}
-                  >
-                    <div className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[oklch(0.72_0.19_145/0.2)]">
-                      <Check className="h-3 w-3 text-[oklch(0.72_0.19_145)]" />
-                    </div>
-                    <div>
-                      <p className="font-medium text-foreground">{item.text}</p>
-                      <p className="text-sm text-muted-foreground">{item.detail}</p>
-                    </div>
-                  </motion.li>
-                ))}
-              </ul>
-            </div>
-          </motion.div>
-
-          {/* Not For You Card */}
-          <motion.div
-            className="relative overflow-hidden rounded-2xl border border-[oklch(0.65_0.22_25/0.3)] bg-gradient-to-br from-[oklch(0.65_0.22_25/0.05)] to-transparent p-6 sm:p-8"
-            initial={{ opacity: 0, x: 30 }}
-            animate={isInView ? { opacity: 1, x: 0 } : { opacity: 0, x: 30 }}
-            transition={{ ...springs.smooth, delay: 0.1 }}
-          >
-            <div className="pointer-events-none absolute -left-20 -top-20 h-40 w-40 rounded-full bg-[oklch(0.65_0.22_25/0.15)] blur-3xl" />
-            <div className="relative">
-              <div className="mb-6 flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[oklch(0.65_0.22_25/0.2)]">
-                  <X className="h-5 w-5 text-[oklch(0.65_0.22_25)]" />
-                </div>
-                <h3 className="font-mono text-xl font-bold text-[oklch(0.65_0.22_25)]">
-                  This is not for you if...
-                </h3>
-              </div>
-              <ul className="space-y-4">
-                {NOT_FOR_YOU_ITEMS.map((item, i) => (
-                  <motion.li
-                    key={item.text}
-                    className="group flex gap-3"
-                    initial={{ opacity: 0, x: 10 }}
-                    animate={isInView ? { opacity: 1, x: 0 } : { opacity: 0, x: 10 }}
-                    transition={{ ...springs.smooth, delay: 0.15 + i * 0.05 }}
-                  >
-                    <div className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[oklch(0.65_0.22_25/0.2)]">
-                      <X className="h-3 w-3 text-[oklch(0.65_0.22_25)]" />
-                    </div>
-                    <div>
-                      <p className="font-medium text-foreground">{item.text}</p>
-                      <p className="text-sm text-muted-foreground">{item.detail}</p>
-                    </div>
-                  </motion.li>
-                ))}
-              </ul>
-            </div>
-          </motion.div>
         </div>
-
-        <motion.div
-          className="mt-10 text-center"
-          initial={{ opacity: 0, y: 10 }}
-          animate={isInView ? { opacity: 1, y: 0 } : { opacity: 0, y: 10 }}
-          transition={{ ...springs.smooth, delay: 0.5 }}
-        >
-          <p className="mb-4 text-muted-foreground">
-            Sound like you? Let&apos;s talk about the investment.
-          </p>
-          <Button asChild variant="outline" className="border-primary/30 hover:bg-primary/10">
-            <a href="#pricing">
-              See Full Cost Breakdown
-              <ChevronRight className="ml-2 h-4 w-4" />
-            </a>
-          </Button>
-        </motion.div>
       </div>
-    </section>
+    </Section>
   );
 }
 
-// "What Does This Cost?" Pricing Section
-const PRICING_ITEMS = [
-  {
-    name: "Cloud VPS",
-    price: `~$${VPS_TOP_PICK.recommended.priceUSD}`,
-    period: "/month",
-    description: "64GB RAM Ubuntu server (e.g. Contabo)",
-    icon: Server,
-    gradient: "from-sky-400 to-blue-500",
-    note: "64GB RAM for 10+ agents",
-  },
-  {
-    name: "Claude Max",
-    price: "$200",
-    period: "/month",
-    description: "Claude Code, with Fable 5.2 as the lead planner",
-    icon: Bot,
-    gradient: "from-amber-400 to-orange-500",
-    note: "$400 for power users (2 accounts)",
-  },
-  {
-    name: "ChatGPT Pro",
-    price: "$100–200",
-    period: "/month",
-    description: "GPT Pro for plan reviews, plus Codex",
-    icon: Cpu,
-    gradient: "from-emerald-400 to-teal-500",
-    note: "Pro tiers start at $100; GPT-6 Pro, Astra and Sol",
-  },
-];
-
-function WhatDoesThisCostSection() {
-  const { ref, isInView } = useScrollReveal({ threshold: 0.1 });
-
+function ClosingSection() {
   return (
-    <section
-      id="pricing"
-      ref={ref as React.RefObject<HTMLElement>}
-      className="border-t border-border/30 bg-card/20 py-24 relative overflow-hidden"
-    >
-      <div className="pointer-events-none absolute inset-0 bg-grid-pattern opacity-20" />
-
-      <div className="mx-auto max-w-7xl px-6 relative">
-        <motion.div
-          className="mb-12 text-center"
-          initial={{ opacity: 0, y: 20 }}
-          animate={isInView ? { opacity: 1, y: 0 } : { opacity: 0, y: 20 }}
-          transition={springs.smooth}
-        >
-          <div className="mb-4 flex items-center justify-center gap-3">
-            <div className="h-px w-8 bg-gradient-to-r from-transparent via-primary/50 to-transparent" />
-            <span className="text-xs font-bold uppercase tracking-[0.25em] text-primary">
-              Investment
-            </span>
-            <div className="h-px w-8 bg-gradient-to-l from-transparent via-primary/50 to-transparent" />
-          </div>
-          <h2 className="mb-4 font-mono text-3xl font-bold tracking-tight sm:text-4xl">
-            What Does This Cost?
-          </h2>
-          <p className="mx-auto max-w-2xl text-muted-foreground">
-            Complete transparency: here&apos;s what you&apos;ll actually pay each month. The tools
-            are free; you pay for the AI services.
-          </p>
-        </motion.div>
-
-        <motion.div
-          className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 mb-10"
-          variants={staggerContainer}
-          initial="hidden"
-          animate={isInView ? "visible" : "hidden"}
-        >
-          {PRICING_ITEMS.map((item, i) => (
-            <motion.div
-              key={item.name}
-              className="group relative overflow-hidden rounded-2xl border border-border/50 bg-card/50 p-6 backdrop-blur-sm transition duration-300 hover:border-primary/30"
-              variants={fadeUp}
-              transition={{ delay: staggerDelay(i, 0.1) }}
-              whileHover={{ y: -4, boxShadow: "0 20px 40px -12px oklch(0.75 0.18 195 / 0.15)" }}
-            >
-              <motion.div
-                className={`pointer-events-none absolute -right-20 -top-20 h-40 w-40 rounded-full bg-gradient-to-br ${item.gradient} blur-3xl opacity-0 group-hover:opacity-20 transition-opacity`}
-              />
-              <div className="relative">
-                <div
-                  className={`mb-4 inline-flex h-12 w-12 items-center justify-center rounded-xl bg-gradient-to-br ${item.gradient}`}
-                >
-                  <item.icon className="h-6 w-6 text-white" />
-                </div>
-                <h3 className="mb-1 text-lg font-semibold">{item.name}</h3>
-                <div className="mb-2 flex items-baseline gap-1">
-                  <span className="text-3xl font-bold text-gradient-cosmic">{item.price}</span>
-                  <span className="text-sm text-muted-foreground">{item.period}</span>
-                </div>
-                <p className="mb-3 text-sm text-muted-foreground">{item.description}</p>
-                <p className="text-xs text-muted-foreground/70 italic">{item.note}</p>
-              </div>
-            </motion.div>
+    <Section labelledBy="closing-heading">
+      <div className="grid gap-x-12 gap-y-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+        <div>
+          <SectionHeading id="closing-heading" title="Ready when you are">
+            The first question is which computer you have.
+          </SectionHeading>
+          <Button asChild size="lg" className="mt-7 max-sm:w-full">
+            <Link href="/wizard/os-selection">Set up my server</Link>
+          </Button>
+        </div>
+        <ul className="grid content-start gap-x-8 sm:grid-cols-3">
+          {OTHER_WAYS_IN.map((way) => (
+            <li key={way.href} className="border-t border-border">
+              <Link
+                href={way.href}
+                className="group block h-full py-5 focus-visible:rounded-sm focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <span className="flex items-center justify-between gap-3 font-semibold transition-colors group-hover:text-primary">
+                  {way.title}
+                  <ArrowRight
+                    aria-hidden="true"
+                    className="size-4 shrink-0 text-primary transition-transform group-hover:translate-x-1"
+                  />
+                </span>
+                <span className="mt-1.5 block text-[0.9375rem] leading-relaxed text-muted-foreground">
+                  {way.detail}
+                </span>
+              </Link>
+            </li>
           ))}
-        </motion.div>
-
-        <motion.div
-          className="relative overflow-hidden rounded-2xl border border-primary/30 bg-gradient-to-r from-primary/5 via-[oklch(0.7_0.2_330/0.05)] to-primary/5 p-6 sm:p-8"
-          initial={{ opacity: 0, scale: 0.95 }}
-          animate={isInView ? { opacity: 1, scale: 1 } : { opacity: 0, scale: 0.95 }}
-          transition={{ ...springs.smooth, delay: 0.4 }}
-        >
-          <div className="flex flex-col items-center gap-4 text-center sm:flex-row sm:justify-between sm:text-left">
-            <div className="flex items-center gap-4">
-              <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-primary/20">
-                <Coins className="h-7 w-7 text-primary" />
-              </div>
-              <div>
-                <p className="text-sm font-medium text-muted-foreground">Estimated Monthly Total</p>
-                <p className="font-mono text-2xl font-bold sm:text-3xl">
-                  {/* Low: VPS + 1 Claude Max ($200) + ChatGPT Pro ($100 tier).
-                      High: VPS + 2 Claude Max ($400) + ChatGPT Pro ($200 tier). */}
-                  <span className="text-gradient-cosmic">
-                    {`$${VPS_TOP_PICK.recommended.priceUSD + 300} – $${VPS_TOP_PICK.recommended.priceUSD + 600}`}
-                  </span>
-                  <span className="text-base font-normal text-muted-foreground">/month</span>
-                </p>
-              </div>
-            </div>
-            <div className="flex flex-col gap-2 text-sm text-muted-foreground sm:items-end">
-              <div className="flex items-center gap-2">
-                <Check className="h-4 w-4 text-[oklch(0.72_0.19_145)]" />
-                <span>All tools & setup scripts included free</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <Check className="h-4 w-4 text-[oklch(0.72_0.19_145)]" />
-                <span>Cancel AI subscriptions anytime</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <Check className="h-4 w-4 text-[oklch(0.72_0.19_145)]" />
-                <span>No hidden fees or upsells</span>
-              </div>
-            </div>
-          </div>
-        </motion.div>
-
-        <motion.div
-          className="mt-10 text-center"
-          initial={{ opacity: 0, y: 10 }}
-          animate={isInView ? { opacity: 1, y: 0 } : { opacity: 0, y: 10 }}
-          transition={{ ...springs.smooth, delay: 0.5 }}
-        >
-          <p className="mb-6 max-w-2xl mx-auto text-muted-foreground">
-            Consider: a junior developer costs $5,000+/month. For under $700, you get{" "}
-            <strong className="text-foreground">10+ AI agents</strong> working 24/7, writing code
-            while you sleep.
-          </p>
-          <Button asChild size="lg" className="bg-primary text-primary-foreground">
-            <Link href="/wizard/os-selection">
-              Start Your Setup
-              <ArrowRight className="ml-2 h-4 w-4" />
-            </Link>
-          </Button>
-        </motion.div>
+        </ul>
       </div>
-    </section>
-  );
-}
-
-function StatBadge({ value, label }: { value: string; label: string }) {
-  return (
-    <div className="flex flex-col items-center gap-1 px-4">
-      <span className="text-2xl font-bold text-gradient-cyan">{value}</span>
-      <span className="text-xs text-muted-foreground">{label}</span>
-    </div>
-  );
-}
-
-function ToolBadge({ name, color }: { name: string; color: string }) {
-  return (
-    <span
-      className="inline-flex items-center rounded-full border border-border/50 bg-card/50 px-3 py-1.5 text-sm font-medium transition hover:scale-105 hover:border-primary/30"
-      style={{ color }}
-    >
-      {name}
-    </span>
+    </Section>
   );
 }
 
 export default function HomePage() {
   return (
-    // `dark` island: the landing page is a dark-only composition (opaque
-    // `bg-gradient-hero`, dark-tuned oklch literals) and has no theme
-    // toggle of its own, so it must stay on the dark tokens even when the
-    // wizard's toggle stored `light` on <html>.
-    <div className="dark relative min-h-screen overflow-hidden bg-background text-foreground">
-      {/* Cosmic gradient background */}
-      <div className="pointer-events-none absolute inset-0 bg-gradient-hero" />
-      <div className="pointer-events-none absolute inset-0 bg-grid-pattern opacity-30" />
-
-      {/* Floating orbs - hidden on mobile to prevent performance issues */}
-      <div className="pointer-events-none absolute left-1/4 top-1/4 h-96 w-96 rounded-full bg-[oklch(0.75_0.18_195/0.1)] blur-[100px] hidden sm:block sm:animate-pulse-glow" />
-      <div
-        className="pointer-events-none absolute right-1/4 bottom-1/4 h-80 w-80 rounded-full bg-[oklch(0.7_0.2_330/0.08)] blur-[80px] hidden sm:block sm:animate-pulse-glow"
-        style={{ animationDelay: "1s" }}
-      />
-
-      {/* Navigation */}
-      <nav className="relative z-20 mx-auto flex max-w-7xl items-center justify-between px-6 py-6">
-        <div className="flex items-center gap-2">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/20">
-            <Terminal className="h-5 w-5 text-primary" />
-          </div>
-          <span className="whitespace-nowrap font-mono text-base font-bold tracking-tight sm:text-lg">
-            Agent Flywheel
-          </span>
-        </div>
-        <div className="flex items-center gap-1 sm:gap-4">
-          {/* Mobile: icon-only buttons with 44px touch targets (Apple HIG) */}
-          <a
-            href="https://github.com/Dicklesworthstone/agentic_coding_flywheel_setup"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex h-11 w-11 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:h-auto sm:w-auto sm:rounded-none sm:bg-transparent sm:hover:bg-transparent"
-            aria-label="GitHub"
-          >
-            <GitBranch className="h-5 w-5 sm:hidden" />
-            <span className="hidden text-sm sm:inline">GitHub</span>
-          </a>
-          <Link
-            href="/learn"
-            className="flex h-11 w-11 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:h-auto sm:w-auto sm:gap-1 sm:rounded-none sm:bg-transparent sm:hover:bg-transparent"
-            aria-label="Learn"
-          >
-            <BookOpen className="h-5 w-5 sm:h-4 sm:w-4" />
-            <span className="hidden text-sm sm:inline">Learn</span>
-          </Link>
-          <Link
-            href="/tldr"
-            className="flex h-11 w-11 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:h-auto sm:w-auto sm:gap-1 sm:rounded-none sm:bg-transparent sm:hover:bg-transparent"
-            aria-label="TL;DR"
-          >
-            <Zap className="h-5 w-5 sm:h-4 sm:w-4" />
-            <span className="hidden text-sm sm:inline">TL;DR</span>
-          </Link>
-          {/* Hidden on phones: the hero's "Start the Wizard" CTA is already
-              above the fold there, and the header cannot fit brand + three
-              44px icon targets + a button at 320-390px without wrapping. */}
-          <Button
-            asChild
-            size="sm"
-            variant="outline"
-            className="hidden border-primary/30 hover:bg-primary/10 sm:inline-flex"
-          >
-            <Link href="/wizard/os-selection">
-              Get Started
-              <ChevronRight className="ml-1 h-4 w-4" />
-            </Link>
-          </Button>
-        </div>
-      </nav>
-
-      {/* Hero Section */}
-      <main id="main-content" tabIndex={-1} className="relative z-10">
-        <section className="mx-auto max-w-7xl px-6 pb-20 pt-12 sm:pt-20">
-          <div className="grid gap-12 lg:grid-cols-2 lg:gap-16">
-            {/* Left column - Text */}
-            <motion.div
-              className="flex flex-col justify-center"
-              variants={staggerContainer}
-              // `initial={false}` (inherited by the fadeUp children) keeps the
-              // h1 / subtitle / CTA cluster visible in the server HTML: with
-              // initial="hidden" they shipped as inline opacity:0 and LCP
-              // waited on the client bundle + framer hydration.
-              initial={false}
-              animate="visible"
-            >
-              {/* Badge */}
-              <motion.div
-                className="mb-6 inline-flex w-fit items-center gap-2 rounded-full border border-primary/30 bg-primary/10 px-4 py-1.5 text-sm text-primary"
-                variants={fadeUp}
-              >
-                <Clock className="h-4 w-4" />
-                <span>Zero to agentic coding in 30 minutes</span>
-              </motion.div>
-
-              {/* Headline */}
-              <motion.h1
-                className="mb-6 font-mono text-4xl font-bold leading-tight tracking-tight sm:text-5xl lg:text-6xl"
-                variants={fadeUp}
-              >
-                <span className="text-gradient-cosmic">AI Agents</span>
-                <br />
-                <span className="text-foreground">Coding For You</span>
-              </motion.h1>
-
-              {/* Subheadline */}
-              <motion.p
-                className="mb-8 max-w-xl text-lg leading-relaxed text-muted-foreground"
-                variants={fadeUp}
-              >
-                Transform a fresh <Jargon term="cloud-server">cloud server</Jargon> into a
-                fully-configured <Jargon term="agentic">agentic</Jargon> coding environment.{" "}
-                <Jargon term="claude-code">Claude Code</Jargon>, OpenAI{" "}
-                <Jargon term="codex">Codex</Jargon>, Google{" "}
-                <Jargon term="antigravity-cli">Antigravity</Jargon>: all pre-configured with{" "}
-                {TOOL_COUNT_LABEL} modern developer tools. All totally free and{" "}
-                <Jargon term="open-source">open-source</Jargon>.
-              </motion.p>
-
-              {/* CTA Buttons */}
-              <motion.div
-                className="flex flex-col gap-3 sm:flex-row sm:items-center"
-                variants={fadeUp}
-              >
-                <Button
-                  asChild
-                  size="lg"
-                  className="group relative overflow-hidden bg-primary text-primary-foreground hover:bg-primary/90"
-                >
-                  <Link href="/wizard/os-selection">
-                    <span className="relative z-10 flex items-center gap-2">
-                      Start the Wizard
-                      <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
-                    </span>
-                    <span
-                      className="absolute inset-0 -z-10 bg-gradient-to-r from-primary via-[oklch(0.7_0.2_330)] to-primary opacity-0 transition-opacity group-hover:opacity-100 motion-safe:group-hover:[animation:shimmer_2s_linear_infinite]"
-                      style={{ backgroundSize: "200% 100%" }}
-                    />
-                  </Link>
-                </Button>
-                <Button
-                  asChild
-                  size="lg"
-                  variant="outline"
-                  className="border-border/50 hover:bg-muted/50"
-                >
-                  <a
-                    href="https://github.com/Dicklesworthstone/agentic_coding_flywheel_setup"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    <GitBranch className="mr-2 h-4 w-4" />
-                    View on GitHub
-                  </a>
-                </Button>
-              </motion.div>
-
-              {/* Stats */}
-              <motion.div
-                className="mt-10 flex flex-wrap items-center justify-center gap-4 sm:justify-start sm:gap-0 sm:divide-x sm:divide-border/50"
-                variants={fadeUp}
-              >
-                <StatBadge value={TOOL_COUNT_LABEL} label="Tools Installed" />
-                <StatBadge value="3" label="AI Agents" />
-                <StatBadge value="~30m" label="Setup Time" />
-              </motion.div>
-
-              {/* Omarchy / Arch callout */}
-              <motion.div
-                className="mt-8 flex items-start gap-3 rounded-xl border border-border/50 bg-card/50 p-4 backdrop-blur-sm"
-                variants={fadeUp}
-              >
-                <div className="inline-flex shrink-0 rounded-lg bg-primary/10 p-2 text-primary">
-                  <Package className="h-4 w-4" />
-                </div>
-                <p className="text-sm leading-relaxed text-muted-foreground">
-                  <span className="font-semibold text-foreground">Using Omarchy or Arch?</span> The
-                  same one-liner works — the installer auto-detects your distro, installs via
-                  pacman, and keeps your existing prompt.{" "}
-                  <Link
-                    href="/omarchy"
-                    className="inline-flex min-h-6 items-center gap-1 text-primary hover:underline"
-                  >
-                    See the Omarchy page
-                    <ArrowRight className="h-3 w-3" />
-                  </Link>
-                </p>
-              </motion.div>
-
-              {/* Cloud agent setup callout */}
-              <motion.div
-                className="mt-4 flex items-start gap-3 rounded-xl border border-border/50 bg-card/50 p-4 backdrop-blur-sm"
-                variants={fadeUp}
-              >
-                <div className="inline-flex shrink-0 rounded-lg bg-primary/10 p-2 text-primary">
-                  <Cloud className="h-4 w-4" />
-                </div>
-                <p className="text-sm leading-relaxed text-muted-foreground">
-                  <span className="font-semibold text-foreground">
-                    Working with a cloud agent?
-                  </span>{" "}
-                  A lightweight setup script puts br, bv, Agent Mail, ubs, and cass into every cloud
-                  session.{" "}
-                  <Link
-                    href="/cloud-agents"
-                    className="inline-flex min-h-11 items-center gap-1 text-primary hover:underline focus-visible:ring-2 focus-visible:ring-primary"
-                  >
-                    Choose your agent
-                    <ArrowRight className="h-3 w-3" />
-                  </Link>
-                </p>
-              </motion.div>
-            </motion.div>
-
-            {/* Right column - Terminal */}
-            <motion.div
-              className="flex items-center justify-center lg:justify-end"
-              initial={false}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ ...springs.smooth, delay: 0.3 }}
-            >
-              <AnimatedTerminal />
-            </motion.div>
-          </div>
-        </section>
-
-        {/* Tools ticker */}
-        <section className="border-y border-border/30 bg-card/30 py-6">
-          <div className="mx-auto max-w-7xl px-6">
-            <div className="flex flex-col items-center gap-4 sm:flex-row sm:justify-center sm:gap-6">
-              <span className="shrink-0 text-xs uppercase tracking-widest text-muted-foreground">
-                Powered by
-              </span>
-              <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-3">
-                <ToolBadge name="Claude Code" color="oklch(0.78 0.16 75)" />
-                <ToolBadge name="Codex CLI" color="oklch(0.72 0.19 145)" />
-                <ToolBadge name="Antigravity CLI" color="oklch(0.75 0.18 195)" />
-                <ToolBadge name="Bun" color="oklch(0.78 0.16 75)" />
-                <ToolBadge name="Rust" color="oklch(0.65 0.22 25)" />
-                <ToolBadge name="Go" color="oklch(0.75 0.18 195)" />
-                <ToolBadge name="tmux" color="oklch(0.72 0.19 145)" />
-                <ToolBadge name="zsh" color="oklch(0.7 0.2 330)" />
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* The two long-form guides */}
-        <GuideCovers />
-
-        {/* Features Grid */}
-        <FeaturesSection />
-
-        {/* Flywheel Teaser */}
-        <FlywheelSection />
-
-        {/* Workflow Steps Preview */}
-        <WorkflowStepsSection />
-
-        {/* Why VPS? Section */}
-        <WhyVPSSection />
-
-        {/* Is This For You? Section */}
-        <IsThisForYouSection />
-
-        {/* Pricing Section */}
-        <WhatDoesThisCostSection />
-
-        {/* About Section */}
+    <div className="min-h-screen bg-background text-foreground">
+      <SiteHeader themeable />
+      <main id="main-content" tabIndex={-1}>
+        <Hero />
+        <IncludedSection />
+        <LoopSection />
+        <StepsSection />
+        <WhyVpsSection />
+        <CostSection />
+        <GuidesSection />
         <AboutSection />
-
-        {/* Footer */}
-        <footer className="border-t border-border/30 py-12">
-          <div className="mx-auto max-w-7xl px-6">
-            <div className="flex flex-col items-center gap-8 text-center sm:flex-row sm:justify-between sm:text-left">
-              <div className="flex items-center gap-2">
-                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/20">
-                  <Terminal className="h-4 w-4 text-primary" />
-                </div>
-                <span className="font-mono text-sm font-bold">Agent Flywheel</span>
-              </div>
-
-              <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-sm text-muted-foreground">
-                <a
-                  href="https://github.com/Dicklesworthstone/agentic_coding_flywheel_setup"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex min-h-6 items-center rounded-sm underline-offset-4 transition-colors hover:text-foreground hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-                >
-                  GitHub
-                </a>
-                <Link
-                  href="/learn"
-                  className="inline-flex min-h-6 items-center rounded-sm underline-offset-4 transition-colors hover:text-foreground hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-                >
-                  Learning Hub
-                </Link>
-                <Link
-                  href="/tldr"
-                  className="inline-flex min-h-6 items-center rounded-sm underline-offset-4 transition-colors hover:text-foreground hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-                >
-                  TL;DR
-                </Link>
-                <a
-                  href="https://github.com/Dicklesworthstone/ntm"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex min-h-6 items-center rounded-sm underline-offset-4 transition-colors hover:text-foreground hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-                >
-                  NTM
-                </a>
-                <a
-                  href="https://github.com/Dicklesworthstone/mcp_agent_mail_rust"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex min-h-6 items-center rounded-sm underline-offset-4 transition-colors hover:text-foreground hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-                >
-                  Agent Mail
-                </a>
-              </div>
-
-              <p className="text-xs text-muted-foreground">
-                Created by{" "}
-                <a
-                  href="https://jeffreyemanuel.com/"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-primary hover:underline"
-                >
-                  Jeffrey Emanuel
-                </a>
-              </p>
-            </div>
-          </div>
-        </footer>
+        <ClosingSection />
       </main>
+      <SiteFooter />
     </div>
   );
 }

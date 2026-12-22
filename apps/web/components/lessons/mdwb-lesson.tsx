@@ -1,31 +1,24 @@
 "use client";
 
 import {
-  ArrowRight,
-  BarChart3,
-  BookOpen,
+  Check,
   ChevronLeft,
   ChevronRight,
   Code,
-  FileCode2,
   FileText,
-  Gauge,
   Globe,
-  GraduationCap,
-  MessageSquare,
-  Newspaper,
   Play,
   RotateCcw,
   Settings,
   Shield,
-  Sparkles,
-  Star,
   Terminal,
   Trash2,
   Zap,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AnimatePresence, motion, useInView } from "@/components/motion";
+import { motion } from "@/components/motion";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import {
   CodeBlock,
   CommandList,
@@ -34,10 +27,18 @@ import {
   FeatureGrid,
   GoalBanner,
   Highlight,
+  InlineCode,
   Paragraph,
   Section,
   TipBox,
 } from "./lesson-components";
+
+const INTEGRATIONS = [
+  ["MDWB + TRU", "Encode a job's JSON result as TOON to save tokens"],
+  ["MDWB + FSFS", "Index downloaded pages for local semantic search"],
+  ["MDWB + CSCTF", "Archive both web pages and AI conversations"],
+  ["MDWB + Brenner", "Feed research papers into Brenner corpus"],
+] as const;
 
 export function MdwbLesson() {
   return (
@@ -57,43 +58,35 @@ export function MdwbLesson() {
           When AI agents need information from the web, raw HTML is noisy and token-expensive, and
           JavaScript-heavy pages often hide their content from plain scrapers. MDWB captures what
           the page actually shows, preserving headings, code blocks, lists, and links in a format
-          LLMs handle efficiently. The <code>mdwb</code> CLI is a Python client for a local MDWB
-          server, which needs an OCR endpoint and API key configured.
+          LLMs handle efficiently. The <InlineCode>mdwb</InlineCode> CLI is a Python client for a
+          local MDWB server, which needs an OCR endpoint and API key configured.
         </Paragraph>
 
-        <div className="mt-8">
-          <FeatureGrid>
-            <FeatureCard
-              icon={<Globe className="h-5 w-5" />}
-              title="Any Web Page"
-              description="Works with most websites"
-              gradient="from-blue-500/20 to-indigo-500/20"
-            />
-            <FeatureCard
-              icon={<FileText className="h-5 w-5" />}
-              title="Clean Output"
-              description="Markdown with per-tile provenance"
-              gradient="from-violet-500/20 to-purple-500/20"
-            />
-            <FeatureCard
-              icon={<Code className="h-5 w-5" />}
-              title="Code Blocks"
-              description="Preserves code formatting"
-              gradient="from-emerald-500/20 to-teal-500/20"
-            />
-            <FeatureCard
-              icon={<Zap className="h-5 w-5" />}
-              title="Real Rendering"
-              description="Headless Chrome + OCR pipeline (Python)"
-              gradient="from-amber-500/20 to-orange-500/20"
-            />
-          </FeatureGrid>
-        </div>
+        <FeatureGrid>
+          <FeatureCard
+            icon={<Globe className="h-5 w-5" />}
+            title="Any Web Page"
+            description="Works with most websites"
+          />
+          <FeatureCard
+            icon={<FileText className="h-5 w-5" />}
+            title="Clean Output"
+            description="Markdown with per-tile provenance"
+          />
+          <FeatureCard
+            icon={<Code className="h-5 w-5" />}
+            title="Code Blocks"
+            description="Preserves code formatting"
+          />
+          <FeatureCard
+            icon={<Zap className="h-5 w-5" />}
+            title="Real Rendering"
+            description="Headless Chrome + OCR pipeline (Python)"
+          />
+        </FeatureGrid>
       </Section>
 
-      <div className="mt-8">
-        <InteractiveWebToMarkdown />
-      </div>
+      <InteractiveWebToMarkdown />
 
       <Divider />
 
@@ -184,30 +177,17 @@ mdwb search "architecture" --tag research | claude "analyze these documents"`}
       <Section title="Flywheel Integration" icon={<Shield className="h-5 w-5" />} delay={0.3}>
         <Paragraph>MDWB connects web knowledge to the agent workflow.</Paragraph>
 
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/30">
-            <span className="text-emerald-400 font-semibold">MDWB + TRU</span>
-            <p className="text-white/80 text-sm mt-1">
-              Encode a job&apos;s JSON result as TOON to save tokens
-            </p>
-          </div>
-          <div className="p-3 rounded-lg bg-blue-500/10 border border-blue-500/30">
-            <span className="text-blue-400 font-semibold">MDWB + FSFS</span>
-            <p className="text-white/80 text-sm mt-1">
-              Index downloaded pages for local semantic search
-            </p>
-          </div>
-          <div className="p-3 rounded-lg bg-violet-500/10 border border-violet-500/30">
-            <span className="text-violet-400 font-semibold">MDWB + CSCTF</span>
-            <p className="text-white/80 text-sm mt-1">
-              Archive both web pages and AI conversations
-            </p>
-          </div>
-          <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/30">
-            <span className="text-amber-400 font-semibold">MDWB + Brenner</span>
-            <p className="text-white/80 text-sm mt-1">Feed research papers into Brenner corpus</p>
-          </div>
-        </div>
+        <dl className="divide-y divide-border border-y border-border">
+          {INTEGRATIONS.map(([pair, use]) => (
+            <div
+              key={pair}
+              className="grid gap-x-6 gap-y-0.5 py-3.5 sm:grid-cols-[10rem_minmax(0,1fr)]"
+            >
+              <dt className="font-semibold text-foreground">{pair}</dt>
+              <dd className="text-[0.9375rem] leading-relaxed text-muted-foreground">{use}</dd>
+            </div>
+          ))}
+        </dl>
       </Section>
     </div>
   );
@@ -227,9 +207,7 @@ interface HtmlElement {
 interface PageType {
   id: string;
   label: string;
-  icon: typeof Globe;
   url: string;
-  color: string;
   elements: HtmlElement[];
   htmlBytes: number;
   mdBytes: number;
@@ -240,9 +218,7 @@ const PAGE_TYPES: PageType[] = [
   {
     id: "blog",
     label: "Blog Post",
-    icon: BookOpen,
     url: "blog.example.com/rust-performance",
-    color: "violet",
     elements: [
       { tag: "<nav>", content: "Home | About | Contact", isNoise: true, markdownOutput: "" },
       {
@@ -291,9 +267,7 @@ const PAGE_TYPES: PageType[] = [
   {
     id: "api-docs",
     label: "API Docs",
-    icon: Code,
     url: "docs.example.com/api/auth",
-    color: "blue",
     elements: [
       { tag: "<link>", content: "stylesheet: docs-theme.css", isNoise: true, markdownOutput: "" },
       {
@@ -342,9 +316,7 @@ const PAGE_TYPES: PageType[] = [
   {
     id: "github",
     label: "GitHub README",
-    icon: FileCode2,
     url: "github.com/example/fast-cli",
-    color: "emerald",
     elements: [
       {
         tag: '<div class="js-repo-nav">',
@@ -393,9 +365,7 @@ const PAGE_TYPES: PageType[] = [
   {
     id: "stackoverflow",
     label: "Stack Overflow",
-    icon: MessageSquare,
     url: "stackoverflow.com/questions/71234",
-    color: "amber",
     elements: [
       {
         tag: '<div class="top-bar">',
@@ -450,9 +420,7 @@ const PAGE_TYPES: PageType[] = [
   {
     id: "wikipedia",
     label: "Wikipedia",
-    icon: GraduationCap,
     url: "en.wikipedia.org/wiki/Rust_(language)",
-    color: "cyan",
     elements: [
       {
         tag: '<div id="mw-navigation">',
@@ -507,9 +475,7 @@ const PAGE_TYPES: PageType[] = [
   {
     id: "news",
     label: "News Article",
-    icon: Newspaper,
     url: "news.example.com/tech/ai-coding",
-    color: "rose",
     elements: [
       {
         tag: '<div class="masthead">',
@@ -583,17 +549,27 @@ const COMMANDS = [
 
 type ConversionStage = "idle" | "fetching" | "scanning" | "stripping" | "converting" | "done";
 
+const STAGES: { id: ConversionStage; label: string }[] = [
+  { id: "fetching", label: "Fetch" },
+  { id: "scanning", label: "Scan" },
+  { id: "stripping", label: "Strip" },
+  { id: "converting", label: "Convert" },
+  { id: "done", label: "Done" },
+];
+
 const SPRING = { type: "spring" as const, stiffness: 200, damping: 25 };
+
+const STEP_BUTTON =
+  "flex size-11 shrink-0 items-center justify-center text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
+
+const kilobytes = (bytes: number) => `${(bytes / 1024).toFixed(1)} KB`;
 
 function InteractiveWebToMarkdown() {
   const [pageIndex, setPageIndex] = useState(0);
   const [stage, setStage] = useState<ConversionStage>("idle");
   const [highlightedElement, setHighlightedElement] = useState(-1);
   const [convertedTokens, setConvertedTokens] = useState<string[]>([]);
-  const [flyingTokenIndex, setFlyingTokenIndex] = useState(-1);
   const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
-  const ref = useRef<HTMLDivElement>(null);
-  const inView = useInView(ref, { amount: 0.15 });
 
   const page = PAGE_TYPES[pageIndex];
 
@@ -602,16 +578,19 @@ function InteractiveWebToMarkdown() {
     timersRef.current = [];
   }, []);
 
+  const handleReset = useCallback(() => {
+    clearTimers();
+    setStage("idle");
+    setHighlightedElement(-1);
+    setConvertedTokens([]);
+  }, [clearTimers]);
+
   const handleSelectPage = useCallback(
     (idx: number) => {
-      clearTimers();
+      handleReset();
       setPageIndex(idx);
-      setStage("idle");
-      setHighlightedElement(-1);
-      setConvertedTokens([]);
-      setFlyingTokenIndex(-1);
     },
-    [clearTimers],
+    [handleReset],
   );
 
   const handleStepForward = useCallback(() => {
@@ -629,7 +608,6 @@ function InteractiveWebToMarkdown() {
     clearTimers();
     setConvertedTokens([]);
     setHighlightedElement(-1);
-    setFlyingTokenIndex(-1);
 
     // Stage 1: Fetching
     setStage("fetching");
@@ -656,14 +634,13 @@ function InteractiveWebToMarkdown() {
     }, 700 + scanDuration);
     timersRef.current.push(t2);
 
-    // Stage 4: Converting - fly tokens one by one
+    // Stage 4: Converting, one block at a time
     const t3 = setTimeout(
       () => {
         setStage("converting");
         const contentElements = page.elements.filter((el) => !el.isNoise);
         contentElements.forEach((el, i) => {
           const tF = setTimeout(() => {
-            setFlyingTokenIndex(i);
             setConvertedTokens((prev) => [...prev, el.markdownOutput]);
           }, i * 350);
           timersRef.current.push(tF);
@@ -672,7 +649,6 @@ function InteractiveWebToMarkdown() {
         const convertDuration = contentElements.length * 350 + 300;
         const tDone = setTimeout(() => {
           setStage("done");
-          setFlyingTokenIndex(-1);
         }, convertDuration);
         timersRef.current.push(tDone);
       },
@@ -680,14 +656,6 @@ function InteractiveWebToMarkdown() {
     );
     timersRef.current.push(t3);
   }, [stage, page, clearTimers]);
-
-  const handleReset = useCallback(() => {
-    clearTimers();
-    setStage("idle");
-    setHighlightedElement(-1);
-    setConvertedTokens([]);
-    setFlyingTokenIndex(-1);
-  }, [clearTimers]);
 
   // Cleanup on unmount
   useEffect(() => {
@@ -700,663 +668,292 @@ function InteractiveWebToMarkdown() {
   const contentCount = page.elements.filter((el) => !el.isNoise).length;
   const reductionPct = Math.round((1 - page.mdBytes / page.htmlBytes) * 100);
 
-  const colorMap: Record<string, { border: string; bg: string; text: string; glow: string }> = {
-    violet: {
-      border: "border-violet-500/30",
-      bg: "bg-violet-500/10",
-      text: "text-violet-300",
-      glow: "bg-violet-500/[0.06]",
-    },
-    blue: {
-      border: "border-blue-500/30",
-      bg: "bg-blue-500/10",
-      text: "text-blue-300",
-      glow: "bg-blue-500/[0.06]",
-    },
-    emerald: {
-      border: "border-emerald-500/30",
-      bg: "bg-emerald-500/10",
-      text: "text-emerald-300",
-      glow: "bg-emerald-500/[0.06]",
-    },
-    amber: {
-      border: "border-amber-500/30",
-      bg: "bg-amber-500/10",
-      text: "text-amber-300",
-      glow: "bg-amber-500/[0.06]",
-    },
-    cyan: {
-      border: "border-cyan-500/30",
-      bg: "bg-cyan-500/10",
-      text: "text-cyan-300",
-      glow: "bg-cyan-500/[0.06]",
-    },
-    rose: {
-      border: "border-rose-500/30",
-      bg: "bg-rose-500/10",
-      text: "text-rose-300",
-      glow: "bg-rose-500/[0.06]",
-    },
-  };
-  const colors = colorMap[page.color] ?? colorMap.violet;
-
   const isAnimating = stage !== "idle" && stage !== "done";
+  const isSorted = stage === "stripping" || stage === "converting" || stage === "done";
+  const stageIndex = STAGES.findIndex((s) => s.id === stage);
+
+  const statusLine =
+    stage === "fetching"
+      ? "Fetching page..."
+      : stage === "scanning"
+        ? "Scanning elements..."
+        : stage === "stripping"
+          ? `Removing ${noiseCount} noise elements...`
+          : stage === "converting" && convertedTokens.length < contentCount
+            ? "Converting..."
+            : null;
 
   return (
-    <div
-      ref={ref}
-      className="relative rounded-3xl border border-white/[0.08] bg-gradient-to-br from-white/[0.02] to-transparent backdrop-blur-xl overflow-hidden"
-    >
-      {/* Background glows */}
-      <div className="absolute top-0 right-1/4 w-72 h-72 bg-violet-500/[0.03] rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute bottom-0 left-1/4 w-56 h-56 bg-blue-500/[0.03] rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute top-1/2 left-1/2 w-48 h-48 bg-emerald-500/[0.02] rounded-full blur-3xl pointer-events-none -translate-x-1/2 -translate-y-1/2" />
+    <div className="overflow-hidden rounded-lg border border-border bg-card">
+      <div className="border-b border-border px-4 py-3 sm:px-5">
+        <h3 className="font-mono text-sm font-bold text-foreground">
+          Web-to-Markdown Conversion Studio
+        </h3>
+        <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+          A simplified view of page content becoming clean Markdown (MDWB itself renders the page in
+          headless Chrome and OCRs screenshot tiles)
+        </p>
+      </div>
 
-      <div className="relative p-6 sm:p-8 space-y-5">
-        {/* Header */}
-        <div className="text-center space-y-1">
-          <div className="flex items-center justify-center gap-2">
-            <Sparkles className="h-4 w-4 text-violet-400" />
-            <p className="text-sm font-semibold text-white/90">Web-to-Markdown Conversion Studio</p>
-            <Sparkles className="h-4 w-4 text-violet-400" />
-          </div>
-          <p className="text-xs text-muted-foreground">
-            A simplified view of page content becoming clean Markdown (MDWB itself renders the
-            page in headless Chrome and OCRs screenshot tiles)
-          </p>
-        </div>
-
-        {/* Page type stepper */}
-        <div className="flex items-center justify-center gap-2">
-          <motion.button
+      {/* Page types */}
+      <div className="flex overflow-x-auto border-b border-border px-1 sm:px-2">
+        {PAGE_TYPES.map((p, i) => (
+          <button
+            key={p.id}
             type="button"
-            onClick={handleStepBack}
-            aria-label="Previous page type"
-            whileHover={{ scale: 1.1 }}
-            whileTap={{ scale: 0.9 }}
-            transition={SPRING}
-            className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-1.5 text-muted-foreground hover:text-white/70 transition-colors"
+            onClick={() => handleSelectPage(i)}
+            aria-pressed={pageIndex === i}
+            className={cn(
+              "min-h-11 shrink-0 border-b-2 px-3 text-sm transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+              pageIndex === i
+                ? "border-primary font-semibold text-foreground"
+                : "border-transparent text-muted-foreground hover:text-foreground",
+            )}
           >
-            <ChevronLeft className="h-4 w-4" />
-          </motion.button>
+            {p.label}
+          </button>
+        ))}
+      </div>
 
-          <div className="flex flex-wrap justify-center gap-1.5">
-            {PAGE_TYPES.map((p, i) => {
-              const Icon = p.icon;
-              const isActive = pageIndex === i;
-              const pColors = colorMap[p.color] ?? colorMap.violet;
-              return (
-                <motion.button
-                  key={p.id}
-                  type="button"
-                  onClick={() => handleSelectPage(i)}
-                  aria-pressed={isActive}
-                  whileHover={{ scale: 1.05 }}
-                  whileTap={{ scale: 0.95 }}
-                  transition={SPRING}
-                  className={`rounded-xl border px-2.5 py-1.5 text-xs font-medium transition-colors flex items-center gap-1.5 ${
-                    isActive
-                      ? `${pColors.border} ${pColors.bg} ${pColors.text}`
-                      : "border-white/[0.06] bg-white/[0.02] text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  <Icon className="h-3 w-3" />
-                  {p.label}
-                </motion.button>
-              );
-            })}
-          </div>
-
-          <motion.button
-            type="button"
-            onClick={handleStepForward}
-            aria-label="Next page type"
-            whileHover={{ scale: 1.1 }}
-            whileTap={{ scale: 0.9 }}
-            transition={SPRING}
-            className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-1.5 text-muted-foreground hover:text-white/70 transition-colors"
-          >
-            <ChevronRight className="h-4 w-4" />
-          </motion.button>
-        </div>
-
-        {/* URL bar */}
-        <motion.div
-          layout
-          className={`flex items-center gap-2 rounded-xl border px-3 py-2 ${colors.border} bg-black/30`}
+      {/* Address bar: the arrows step through the page types */}
+      <div className="flex items-center border-b border-border pr-4 sm:pr-5">
+        <button
+          type="button"
+          onClick={handleStepBack}
+          aria-label="Previous page type"
+          className={STEP_BUTTON}
         >
-          <Globe className={`h-3.5 w-3.5 shrink-0 ${colors.text}`} />
-          <span className="text-xs font-mono text-white/60 truncate">{page.url}</span>
-          <span className={`ml-auto text-xs font-medium ${colors.text} shrink-0`}>
-            {(page.htmlBytes / 1024).toFixed(1)} KB
-          </span>
-        </motion.div>
+          <ChevronLeft className="size-4" aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          onClick={handleStepForward}
+          aria-label="Next page type"
+          className={STEP_BUTTON}
+        >
+          <ChevronRight className="size-4" aria-hidden="true" />
+        </button>
+        <span className="ml-1 min-w-0 flex-1 truncate font-mono text-xs text-foreground">
+          {page.url}
+        </span>
+        <span className="ml-3 shrink-0 font-mono text-xs text-muted-foreground">
+          {kilobytes(page.htmlBytes)}
+        </span>
+      </div>
 
-        {/* Split-screen conversion view */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 min-h-[300px]">
-          {/* LEFT PANEL: HTML Browser View */}
-          <div className="rounded-2xl border border-white/[0.08] bg-white/[0.02] overflow-hidden flex flex-col">
-            {/* Browser chrome */}
-            <div className="flex items-center gap-2 px-3 py-2 border-b border-white/[0.06] bg-white/[0.02]">
-              <div className="flex gap-1">
-                <div className="w-2 h-2 rounded-full bg-red-400/50" />
-                <div className="w-2 h-2 rounded-full bg-amber-400/50" />
-                <div className="w-2 h-2 rounded-full bg-emerald-400/50" />
-              </div>
-              <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider ml-2">
-                HTML Source
-              </span>
-              <span className="ml-auto text-xs font-mono text-muted-foreground">
-                {page.elements.length} elements
-              </span>
-            </div>
-
-            {/* HTML element list */}
-            <div
-              className="flex-1 p-2 space-y-1 overflow-y-auto max-h-[260px] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary/60"
-              tabIndex={0}
-              role="region"
-              aria-label="HTML elements (scrollable)"
+      {/* Pipeline */}
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-b border-border px-4 py-3 sm:px-5">
+        <ol className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+          {STAGES.map((s, i) => (
+            <li
+              key={s.id}
+              aria-current={stage === s.id ? "step" : undefined}
+              className={cn(
+                stage === s.id
+                  ? "font-semibold text-primary"
+                  : stageIndex > i
+                    ? "text-foreground"
+                    : "text-muted-foreground",
+              )}
             >
-              {page.elements.map((el, i) => {
-                const isHighlighted = highlightedElement === i;
-                const isStripped =
-                  (stage === "stripping" || stage === "converting" || stage === "done") &&
-                  el.isNoise;
-                const isConverting = stage === "converting" || stage === "done";
-                const isContent = !el.isNoise;
-
-                return (
-                  <motion.div
-                    key={`${page.id}-${i}`}
-                    initial={{ opacity: 0, x: -10 }}
-                    animate={{
-                      opacity: isStripped ? 0.25 : 1,
-                      x: 0,
-                      scale: isHighlighted ? 1.02 : 1,
-                    }}
-                    transition={SPRING}
-                    className={`rounded-lg border px-2.5 py-1.5 text-xs font-mono transition-colors ${
-                      isHighlighted
-                        ? el.isNoise
-                          ? "border-red-500/40 bg-red-500/10"
-                          : "border-emerald-500/40 bg-emerald-500/10"
-                        : isStripped
-                          ? "border-red-500/10 bg-red-500/[0.03] line-through"
-                          : isConverting && isContent
-                            ? "border-emerald-500/20 bg-emerald-500/[0.05]"
-                            : "border-white/[0.06] bg-white/[0.01]"
-                    }`}
-                  >
-                    <div className="flex items-start gap-2">
-                      <span
-                        className={`shrink-0 font-semibold ${
-                          isHighlighted
-                            ? el.isNoise
-                              ? "text-red-400"
-                              : "text-emerald-400"
-                            : isStripped
-                              ? "text-red-400/40"
-                              : "text-muted-foreground"
-                        }`}
-                      >
-                        {el.tag}
-                      </span>
-                      <span
-                        className={`truncate ${isStripped ? "text-muted-foreground" : "text-muted-foreground"}`}
-                      >
-                        {el.content}
-                      </span>
-                      {isHighlighted && (
-                        <motion.span
-                          initial={{ opacity: 0, scale: 0.5 }}
-                          animate={{ opacity: 1, scale: 1 }}
-                          className={`ml-auto shrink-0 text-xs font-bold px-1.5 py-0.5 rounded-md ${
-                            el.isNoise
-                              ? "bg-red-500/20 text-red-300"
-                              : "bg-emerald-500/20 text-emerald-300"
-                          }`}
-                        >
-                          {el.isNoise ? "NOISE" : "KEEP"}
-                        </motion.span>
-                      )}
-                      {isStripped && !isHighlighted && (
-                        <Trash2 className="h-3 w-3 text-red-400/30 shrink-0 ml-auto" />
-                      )}
-                    </div>
-                  </motion.div>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* RIGHT PANEL: Markdown Output */}
-          <div className="rounded-2xl border border-white/[0.08] bg-white/[0.02] overflow-hidden flex flex-col">
-            {/* Markdown header */}
-            <div className="flex items-center gap-2 px-3 py-2 border-b border-white/[0.06] bg-white/[0.02]">
-              <FileText className="h-3 w-3 text-emerald-400/60" />
-              <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                Markdown Output
-              </span>
-              <AnimatePresence>
-                {convertedTokens.length > 0 && (
-                  <motion.span
-                    initial={{ opacity: 0, scale: 0.8 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    exit={{ opacity: 0 }}
-                    className="ml-auto text-xs font-mono text-emerald-400"
-                  >
-                    {convertedTokens.length} / {contentCount} blocks
-                  </motion.span>
-                )}
-              </AnimatePresence>
-            </div>
-
-            {/* Markdown content */}
-            <div
-              className="flex-1 p-3 overflow-y-auto max-h-[260px] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary/60"
-              tabIndex={0}
-              role="region"
-              aria-label="Markdown output (scrollable)"
-            >
-              <AnimatePresence mode="popLayout">
-                {stage === "idle" ? (
-                  <motion.div
-                    key="placeholder"
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    exit={{ opacity: 0 }}
-                    className="h-full flex flex-col items-center justify-center gap-3"
-                  >
-                    <div className="flex items-center gap-1.5">
-                      <Globe className="h-5 w-5 text-muted-foreground" />
-                      <ArrowRight className="h-3 w-3 text-muted-foreground" />
-                      <FileText className="h-5 w-5 text-muted-foreground" />
-                    </div>
-                    <span className="text-xs text-muted-foreground">
-                      Click Convert to start the pipeline
-                    </span>
-                  </motion.div>
-                ) : (
-                  <div className="space-y-1.5">
-                    {convertedTokens.map((token, i) => (
-                      <motion.div
-                        key={`token-${i}`}
-                        initial={{ opacity: 0, x: 20, filter: "blur(4px)" }}
-                        animate={{ opacity: 1, x: 0, filter: "blur(0px)" }}
-                        transition={{ ...SPRING, delay: 0.05 }}
-                      >
-                        <pre className="text-xs font-mono text-emerald-300/80 leading-relaxed whitespace-pre-wrap">
-                          {token}
-                        </pre>
-                      </motion.div>
-                    ))}
-                    {stage === "fetching" && (
-                      <motion.div
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        className="flex items-center gap-2 text-xs text-muted-foreground"
-                      >
-                        <motion.div
-                          animate={inView ? { rotate: 360 } : { rotate: 0 }}
-                          transition={
-                            inView
-                              ? { duration: 1, repeat: Infinity, ease: "linear" }
-                              : { duration: 0.2 }
-                          }
-                        >
-                          <Globe className="h-3.5 w-3.5" />
-                        </motion.div>
-                        Fetching page...
-                      </motion.div>
-                    )}
-                    {stage === "scanning" && (
-                      <motion.div
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        className="flex items-center gap-2 text-xs text-amber-300/50"
-                      >
-                        <motion.div
-                          animate={inView ? { opacity: [0.3, 1, 0.3] } : { opacity: 1 }}
-                          transition={
-                            inView ? { duration: 1.2, repeat: Infinity } : { duration: 0.2 }
-                          }
-                        >
-                          <BarChart3 className="h-3.5 w-3.5" />
-                        </motion.div>
-                        Scanning elements...
-                      </motion.div>
-                    )}
-                    {stage === "stripping" && (
-                      <motion.div
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        className="flex items-center gap-2 text-xs text-red-300/50"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                        Removing {noiseCount} noise elements...
-                      </motion.div>
-                    )}
-                    {stage === "converting" && convertedTokens.length < contentCount && (
-                      <motion.div
-                        initial={{ opacity: 0 }}
-                        animate={inView ? { opacity: [0.4, 1, 0.4] } : { opacity: 1 }}
-                        transition={
-                          inView ? { duration: 0.8, repeat: Infinity } : { duration: 0.2 }
-                        }
-                        className="flex items-center gap-2 text-xs text-violet-300/50"
-                      >
-                        <FileCode2 className="h-3.5 w-3.5" />
-                        Converting...
-                      </motion.div>
-                    )}
-                  </div>
-                )}
-              </AnimatePresence>
-            </div>
-          </div>
-        </div>
-
-        {/* Flying token animation overlay */}
-        <AnimatePresence>
-          {flyingTokenIndex >= 0 && stage === "converting" && (
-            <motion.div
-              key={`fly-${flyingTokenIndex}`}
-              initial={{ opacity: 0.8, x: "25%", y: "50%", scale: 0.7 }}
-              animate={{ opacity: 0, x: "75%", scale: 0.3 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.4 }}
-              className="absolute inset-0 pointer-events-none flex items-center justify-center"
-            >
-              <div className="rounded-lg bg-emerald-400/20 border border-emerald-400/30 px-3 py-1 text-xs font-mono text-emerald-300">
-                md
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-
-        {/* Stats row: token comparison + quality score */}
-        <AnimatePresence>
-          {(stage === "done" || stage === "converting") && (
-            <motion.div
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 12 }}
-              transition={SPRING}
-              className="grid grid-cols-1 sm:grid-cols-3 gap-3"
-            >
-              {/* Size comparison */}
-              <div className="sm:col-span-2 rounded-2xl border border-white/[0.08] bg-white/[0.02] p-4 space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                    Size Comparison
-                  </span>
-                  <span className="text-xs font-mono text-emerald-400">
-                    {reductionPct}% reduction
-                  </span>
-                </div>
-                <div className="space-y-2">
-                  <div className="flex items-center gap-3">
-                    <span className="text-xs text-muted-foreground w-8 shrink-0 text-right">HTML</span>
-                    <div className="flex-1 h-5 rounded-full bg-white/[0.04] overflow-hidden">
-                      <motion.div
-                        initial={{ width: 0 }}
-                        animate={{ width: "100%" }}
-                        transition={{ ...SPRING, delay: 0.1 }}
-                        className="h-full rounded-full bg-gradient-to-r from-red-400/30 to-red-500/40 flex items-center justify-end pr-2"
-                      >
-                        <span className="text-xs font-mono text-red-200/70">
-                          {(page.htmlBytes / 1024).toFixed(1)} KB
-                        </span>
-                      </motion.div>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <span className="text-xs text-muted-foreground w-8 shrink-0 text-right">MD</span>
-                    <div className="flex-1 h-5 rounded-full bg-white/[0.04] overflow-hidden">
-                      <motion.div
-                        initial={{ width: 0 }}
-                        animate={{ width: `${(page.mdBytes / page.htmlBytes) * 100}%` }}
-                        transition={{ ...SPRING, delay: 0.25 }}
-                        className="h-full rounded-full bg-gradient-to-r from-emerald-400/40 to-emerald-500/50 flex items-center justify-end pr-2"
-                      >
-                        <span className="text-xs font-mono text-emerald-200/80">
-                          {(page.mdBytes / 1024).toFixed(1)} KB
-                        </span>
-                      </motion.div>
-                    </div>
-                  </div>
-                </div>
-                <div className="flex items-center justify-center gap-4 text-xs text-muted-foreground pt-1">
-                  <span>
-                    Noise removed: <span className="text-red-300/70 font-medium">{noiseCount}</span>
-                  </span>
-                  <span className="text-muted-foreground">|</span>
-                  <span>
-                    Content kept:{" "}
-                    <span className="text-emerald-300/70 font-medium">{contentCount}</span>
-                  </span>
-                  <span className="text-muted-foreground">|</span>
-                  <span>
-                    Token savings:{" "}
-                    <span className="text-violet-300/70 font-medium">~{reductionPct}%</span>
-                  </span>
-                </div>
-              </div>
-
-              {/* Quality score meter */}
-              <div className="rounded-2xl border border-white/[0.08] bg-white/[0.02] p-4 flex flex-col items-center justify-center gap-2">
-                <Gauge className="h-4 w-4 text-muted-foreground" />
-                <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                  Quality
-                </span>
-                <motion.div
-                  initial={{ scale: 0 }}
-                  animate={{ scale: 1 }}
-                  transition={{ ...SPRING, delay: 0.3 }}
-                  className="relative flex items-center justify-center"
-                >
-                  <svg viewBox="0 0 80 80" className="h-16 w-16">
-                    {/* Background circle */}
-                    <circle
-                      cx="40"
-                      cy="40"
-                      r="32"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="5"
-                      className="text-white/[0.06]"
-                    />
-                    {/* Score arc */}
-                    <motion.circle
-                      cx="40"
-                      cy="40"
-                      r="32"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="5"
-                      strokeLinecap="round"
-                      strokeDasharray={`${2 * Math.PI * 32}`}
-                      initial={{ strokeDashoffset: 2 * Math.PI * 32 }}
-                      animate={{
-                        strokeDashoffset: 2 * Math.PI * 32 * (1 - page.qualityScore / 100),
-                      }}
-                      transition={{ duration: 1.2, delay: 0.4 }}
-                      className="text-emerald-400"
-                      style={{ transform: "rotate(-90deg)", transformOrigin: "50% 50%" }}
-                    />
-                  </svg>
-                  <span className="absolute text-lg font-bold text-emerald-400">
-                    {page.qualityScore}
-                  </span>
-                </motion.div>
-                <div className="flex items-center gap-1">
-                  {Array.from({ length: 5 }).map((_, i) => (
-                    <motion.div
-                      key={i}
-                      initial={{ opacity: 0, scale: 0 }}
-                      animate={{
-                        opacity: i < Math.round(page.qualityScore / 20) ? 1 : 0.2,
-                        scale: 1,
-                      }}
-                      transition={{ ...SPRING, delay: 0.5 + i * 0.08 }}
-                    >
-                      <Star
-                        className={`h-3 w-3 ${
-                          i < Math.round(page.qualityScore / 20)
-                            ? "text-amber-400 fill-amber-400"
-                            : "text-muted-foreground"
-                        }`}
-                      />
-                    </motion.div>
-                  ))}
-                </div>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-
-        {/* Command bar */}
-        <AnimatePresence>
+              {s.label}
+            </li>
+          ))}
+        </ol>
+        <div className="flex gap-2 max-sm:w-full">
           {stage === "done" && (
-            <motion.div
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 10 }}
-              transition={SPRING}
-              className="rounded-2xl border border-white/[0.08] bg-black/30 p-3"
-            >
-              <div className="flex items-center gap-2 mb-2.5">
-                <Terminal className="h-3.5 w-3.5 text-violet-400/60" />
-                <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                  MDWB Commands
-                </span>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                {COMMANDS.map((c, i) => (
-                  <motion.div
-                    key={c.cmd}
-                    initial={{ opacity: 0, x: -8 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    transition={{ ...SPRING, delay: 0.1 + i * 0.06 }}
-                    className="flex items-center gap-2 rounded-lg border border-white/[0.05] bg-white/[0.02] px-2.5 py-1.5"
-                  >
-                    <code className="text-xs font-mono text-violet-300/80 shrink-0">
-                      {c.cmd}
-                    </code>
-                    <span className="text-xs text-muted-foreground ml-auto">{c.desc}</span>
-                  </motion.div>
-                ))}
-              </div>
-            </motion.div>
+            <Button variant="outline" disableMotion className="max-sm:flex-1" onClick={handleReset}>
+              <RotateCcw aria-hidden="true" />
+              Reset
+            </Button>
           )}
-        </AnimatePresence>
-
-        {/* Pipeline stage indicator */}
-        <div className="flex items-center justify-center gap-1.5 flex-wrap">
-          {(["fetching", "scanning", "stripping", "converting", "done"] as ConversionStage[]).map(
-            (s, i) => {
-              const stageOrder = ["fetching", "scanning", "stripping", "converting", "done"];
-              const currentIdx = stageOrder.indexOf(stage);
-              const isActive = stage === s;
-              const isPast = currentIdx > i;
-              const icons = [Globe, BarChart3, Trash2, FileCode2, FileText];
-              const labels = ["Fetch", "Scan", "Strip", "Convert", "Done"];
-              const Icon = icons[i];
-              return (
-                <div key={s} className="flex items-center gap-1.5">
-                  {i > 0 && <ArrowRight className="h-2.5 w-2.5 text-muted-foreground" />}
-                  <motion.div
-                    animate={{
-                      scale: isActive ? 1.08 : 1,
-                      opacity: isActive || isPast ? 1 : 0.25,
-                    }}
-                    transition={SPRING}
-                    className={`flex items-center gap-1 rounded-lg border px-2 py-1 text-xs font-medium ${
-                      isActive
-                        ? "border-white/20 bg-white/[0.06] text-white/80"
-                        : isPast
-                          ? "border-emerald-500/20 bg-emerald-500/[0.04] text-emerald-400/60"
-                          : "border-white/[0.04] bg-white/[0.01] text-muted-foreground"
-                    }`}
-                  >
-                    {isActive ? (
-                      <motion.div
-                        animate={{ rotate: s !== "done" && inView ? 360 : 0 }}
-                        transition={
-                          s !== "done" && inView
-                            ? { duration: 1.5, repeat: Infinity, ease: "linear" }
-                            : { duration: 0.2 }
-                        }
-                      >
-                        <Icon className="h-2.5 w-2.5" />
-                      </motion.div>
-                    ) : (
-                      <Icon className="h-2.5 w-2.5" />
-                    )}
-                    {labels[i]}
-                  </motion.div>
-                </div>
-              );
-            },
-          )}
-        </div>
-
-        {/* Controls */}
-        <div className="flex justify-center gap-3">
-          <motion.button
-            type="button"
+          <Button
+            disableMotion
+            className="max-sm:flex-1"
             onClick={handleConvert}
-            whileHover={{ scale: 1.04 }}
-            whileTap={{ scale: 0.96 }}
-            transition={SPRING}
             disabled={isAnimating}
-            className={`flex items-center gap-2 rounded-2xl border px-5 py-2.5 text-sm font-medium transition-colors ${
-              isAnimating
-                ? "border-white/[0.06] bg-white/[0.02] text-muted-foreground cursor-wait"
-                : `${colors.border} ${colors.bg} ${colors.text} hover:brightness-125`
-            }`}
           >
             {isAnimating ? (
-              <>
-                <motion.div
-                  animate={inView ? { rotate: 360 } : { rotate: 0 }}
-                  transition={
-                    inView ? { duration: 1, repeat: Infinity, ease: "linear" } : { duration: 0.2 }
-                  }
-                >
-                  <Globe className="h-4 w-4" />
-                </motion.div>
-                Processing...
-              </>
+              "Processing..."
             ) : (
               <>
-                <Play className="h-4 w-4" />
+                <Play aria-hidden="true" />
                 Convert
               </>
             )}
-          </motion.button>
-
-          <AnimatePresence>
-            {stage === "done" && (
-              <motion.button
-                type="button"
-                onClick={handleReset}
-                initial={{ opacity: 0, scale: 0.8 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.8 }}
-                transition={SPRING}
-                whileHover={{ scale: 1.04 }}
-                whileTap={{ scale: 0.96 }}
-                className="flex items-center gap-2 rounded-2xl border border-white/[0.08] bg-white/[0.02] px-5 py-2.5 text-sm font-medium text-muted-foreground hover:text-white/70 transition-colors"
-              >
-                <RotateCcw className="h-4 w-4" />
-                Reset
-              </motion.button>
-            )}
-          </AnimatePresence>
+          </Button>
         </div>
       </div>
+
+      <div className="grid lg:grid-cols-2">
+        {/* HTML source */}
+        <div className="min-w-0">
+          <p className="flex items-baseline justify-between gap-3 px-4 pb-2 pt-3 text-sm sm:px-5">
+            <span className="font-semibold text-foreground">HTML Source</span>
+            <span className="text-xs text-muted-foreground">{page.elements.length} elements</span>
+          </p>
+          <div
+            className="max-h-[300px] overflow-y-auto pb-3 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            tabIndex={0}
+            role="region"
+            aria-label="HTML elements (scrollable)"
+          >
+            {page.elements.map((el, i) => {
+              const isHighlighted = highlightedElement === i;
+              const isStripped = isSorted && el.isNoise;
+
+              return (
+                <div
+                  key={`${page.id}-${i}`}
+                  className={cn(
+                    "flex items-center gap-2 px-4 py-1.5 font-mono text-xs leading-5 sm:px-5",
+                    isHighlighted && "bg-muted",
+                    isStripped && "line-through",
+                  )}
+                >
+                  <span
+                    className={cn(
+                      "shrink-0",
+                      isStripped ? "text-muted-foreground" : "text-foreground",
+                    )}
+                  >
+                    {el.tag}
+                  </span>
+                  <span className="min-w-0 flex-1 truncate text-muted-foreground">
+                    {el.content}
+                  </span>
+                  {isHighlighted && (
+                    <span
+                      className={cn(
+                        "shrink-0 font-bold",
+                        el.isNoise ? "text-destructive" : "text-green",
+                      )}
+                    >
+                      {el.isNoise ? "NOISE" : "KEEP"}
+                    </span>
+                  )}
+                  {isSorted &&
+                    (el.isNoise ? (
+                      <Trash2 className="size-3.5 shrink-0 text-destructive" aria-hidden="true" />
+                    ) : (
+                      <Check className="size-3.5 shrink-0 text-green" aria-hidden="true" />
+                    ))}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Markdown output */}
+        <div className="min-w-0 border-border max-lg:border-t lg:border-l">
+          <p className="flex items-baseline justify-between gap-3 px-4 pb-2 pt-3 text-sm sm:px-5">
+            <span className="font-semibold text-foreground">Markdown Output</span>
+            {convertedTokens.length > 0 && (
+              <span className="text-xs text-green">
+                {convertedTokens.length} / {contentCount} blocks
+              </span>
+            )}
+          </p>
+          <div
+            className="max-h-[300px] space-y-2 overflow-y-auto px-4 pb-4 text-xs focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:px-5"
+            tabIndex={0}
+            role="region"
+            aria-label="Markdown output (scrollable)"
+          >
+            {stage === "idle" && (
+              <p className="text-sm text-muted-foreground">Click Convert to start the pipeline</p>
+            )}
+            {convertedTokens.map((token, i) => (
+              <motion.pre
+                key={`token-${i}`}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                className="whitespace-pre-wrap font-mono leading-relaxed text-foreground [overflow-wrap:anywhere]"
+              >
+                {token}
+              </motion.pre>
+            ))}
+            {statusLine && <p className="text-sm text-muted-foreground">{statusLine}</p>}
+          </div>
+        </div>
+      </div>
+
+      {/* What the conversion saved */}
+      {(stage === "done" || stage === "converting") && (
+        <div className="border-t border-border px-4 py-4 sm:px-5">
+          <p className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
+            <span className="font-semibold text-foreground">Size Comparison</span>
+            <span className="text-green">{reductionPct}% reduction</span>
+          </p>
+          <dl className="mt-3 space-y-2 font-mono text-xs">
+            <SizeBar label="HTML" bytes={page.htmlBytes} percent={100} tone="bg-destructive" />
+            <SizeBar
+              label="MD"
+              bytes={page.mdBytes}
+              percent={(page.mdBytes / page.htmlBytes) * 100}
+              tone="bg-green"
+            />
+          </dl>
+          <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-4">
+            {(
+              [
+                ["Noise removed", noiseCount],
+                ["Content kept", contentCount],
+                ["Token savings", `~${reductionPct}%`],
+                ["Quality", `${page.qualityScore} / 100`],
+              ] as const
+            ).map(([label, value]) => (
+              <div key={label}>
+                <dt className="text-muted-foreground">{label}</dt>
+                <dd className="font-mono font-bold text-foreground">{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      )}
+
+      {stage === "done" && (
+        <div className="border-t border-border px-4 py-4 sm:px-5">
+          <p className="text-sm font-semibold text-foreground">MDWB Commands</p>
+          <dl className="mt-2 space-y-2 text-xs sm:space-y-1.5">
+            {COMMANDS.map((c) => (
+              <div key={c.cmd} className="grid gap-x-6 sm:grid-cols-[18rem_minmax(0,1fr)]">
+                <dt className="font-mono text-foreground">{c.cmd}</dt>
+                <dd className="text-muted-foreground">{c.desc}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SizeBar({
+  label,
+  bytes,
+  percent,
+  tone,
+}: {
+  label: string;
+  bytes: number;
+  percent: number;
+  tone: string;
+}) {
+  return (
+    <div className="grid grid-cols-[2.5rem_minmax(0,1fr)_4rem] items-center gap-3">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="contents">
+        <span className="h-2">
+          <motion.span
+            initial={{ width: 0 }}
+            animate={{ width: `${percent}%` }}
+            transition={SPRING}
+            className={cn("block h-full", tone)}
+          />
+        </span>
+        <span className="text-right text-foreground">{kilobytes(bytes)}</span>
+      </dd>
     </div>
   );
 }

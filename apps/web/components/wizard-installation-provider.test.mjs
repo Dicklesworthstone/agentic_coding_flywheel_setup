@@ -404,7 +404,16 @@ function fixture(sessionEntries = new Map(), initialPath = "/wizard/run-installe
       "@tanstack/react-query": { useQuery },
       "next/link": { default: "link" },
       "next/navigation": { useRouter: () => ({ push() {}, replace() {} }) },
-      "@/components/alert-card": { AlertCard: "alert", OutputPreview: "output-preview" },
+      "@/components/alert-card": {
+        AlertCard: "alert",
+        OutputPreview: "output-preview",
+        DetailsSection: "details-section",
+      },
+      "@/components/wizard/step-header": {
+        StepHeader: "step-header",
+        StepLoading: "step-loading",
+        STEP_HEADING: "",
+      },
       "@/components/connection-check": { WhereAmICheck: "connection-check" },
       "@/components/simpler-guide": Object.fromEntries(
         ["SimplerGuide", "GuideSection", "GuideStep", "GuideExplain", "GuideTip", "GuideCaution"].map(
@@ -455,11 +464,11 @@ function fixture(sessionEntries = new Map(), initialPath = "/wizard/run-installe
       ...common,
       "next/link": { default: "link" },
       "next/navigation": { useRouter: () => ({ push() {}, replace() {} }) },
-      "@/components/motion": { motion: new Proxy({}, { get: (_object, tag) => `motion-${String(tag)}` }) },
       "@/components/doctor-report-panel": doctor,
+      "@/components/site/page-intro": { PageIntro: "page-intro" },
+      "@/components/site/site-footer": { SiteFooter: "site-footer" },
+      "@/components/site/site-header": { SiteHeader: "site-header" },
       "@/lib/analytics": { getLessonFunnelData: () => ({}), initLessonFunnel() {}, sendEvent() {} },
-      "@/lib/design-tokens": { springs: {} },
-      "@/lib/hooks/useReducedMotion": { useReducedMotion: () => true },
       "@/lib/lessonProgress": {
         ...progress,
         getCompletedLessons: () => [],

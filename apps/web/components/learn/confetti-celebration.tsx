@@ -1,33 +1,17 @@
 "use client";
 
 import confetti from "canvas-confetti";
-import { PartyPopper, Sparkles, Trophy } from "lucide-react";
+import { Check } from "lucide-react";
 import { useCallback, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { useReducedMotion } from "@/lib/hooks/useReducedMotion";
 
-// Encouraging messages for lesson completion
-const COMPLETION_MESSAGES = [
-  "Great job!",
-  "You're crushing it!",
-  "Nicely done!",
-  "Keep it up!",
-  "Excellent work!",
-  "You're on fire!",
-] as const;
-
-// Special messages for completing all lessons
-const FINAL_MESSAGES = [
-  "You did it! All lessons complete!",
-  "Congratulations! You're now an agent pro!",
-  "Amazing! You've mastered the fundamentals!",
-] as const;
-
 /**
- * Fire a confetti burst from the center of the screen
+ * Fire a small confetti burst. It happens once per lesson, 65 times in the
+ * course, so it stays modest; the full show is kept for the last one.
  */
 function fireConfetti() {
-  const count = 200;
+  const count = 70;
   const defaults = {
     origin: { y: 0.7 },
     zIndex: 9999,
@@ -128,11 +112,10 @@ export function useConfetti() {
 }
 
 /**
- * Get a random completion message
+ * What just happened, and what happens next: the page moves on by itself.
  */
 export function getCompletionMessage(isFinalLesson = false): string {
-  const messages = isFinalLesson ? FINAL_MESSAGES : COMPLETION_MESSAGES;
-  return messages[Math.floor(Math.random() * messages.length)];
+  return isFinalLesson ? "That was the last lesson" : "Lesson complete. Opening the next one";
 }
 
 interface FinalCelebrationModalProps {
@@ -166,39 +149,36 @@ export function FinalCelebrationModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-background/85 px-4"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-labelledby="celebration-title"
     >
       <div
-        className={`mx-4 max-w-md rounded-2xl border border-primary/30 bg-card/95 p-8 text-center shadow-2xl ${
-          prefersReducedMotion ? "" : "animate-in fade-in zoom-in-95 duration-300"
+        className={`w-full max-w-md rounded-xl border border-border bg-card p-6 sm:p-8 ${
+          prefersReducedMotion ? "" : "animate-in fade-in duration-200"
         }`}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="mb-6 flex justify-center">
-          <div className="flex h-20 w-20 items-center justify-center rounded-full bg-gradient-to-br from-amber-400 to-orange-500">
-            <Trophy className="h-10 w-10 text-white" />
-          </div>
-        </div>
-
-        <h2 id="celebration-title" className="mb-2 text-2xl font-bold tracking-tight">
-          <span className="text-gradient-cosmic">Congratulations!</span>
+        <h2
+          id="celebration-title"
+          className="font-mono text-2xl font-bold tracking-[-0.04em] text-foreground"
+        >
+          Congratulations!
         </h2>
 
-        <p className="mb-2 text-lg text-foreground">You&apos;ve completed all lessons!</p>
+        <p className="mt-3 text-lg text-foreground">You&apos;ve completed all lessons!</p>
 
-        <p className="mb-6 text-muted-foreground">
-          You now have a solid foundation in agentic coding. Time to put your knowledge into
-          practice!
+        <p className="mt-2 leading-relaxed text-muted-foreground">
+          The best next step is a small project of your own on the server. The lessons stay here
+          whenever you want to look something up.
         </p>
 
-        <div className="flex flex-col gap-3 sm:flex-row sm:justify-center">
-          <Button onClick={onGoToDashboard} className="bg-primary text-primary-foreground">
-            <Sparkles className="mr-2 h-4 w-4" />
-            Back to Dashboard
+        <div className="mt-7 flex flex-col gap-3 sm:flex-row">
+          {/* The dialog mounts when it opens, so this moves focus into it. */}
+          <Button onClick={onGoToDashboard} autoFocus>
+            Back to Learning Hub
           </Button>
           <Button variant="outline" onClick={onClose}>
             Stay Here
@@ -224,16 +204,14 @@ export function CompletionToast({ message, isVisible }: CompletionToastProps) {
 
   return (
     <div
-      className={`fixed left-1/2 top-20 z-50 -translate-x-1/2 rounded-full border border-primary/30 bg-card/95 px-6 py-3 shadow-lg backdrop-blur-sm ${
-        prefersReducedMotion ? "" : "animate-in fade-in slide-in-from-top-4 duration-300"
+      className={`fixed inset-x-4 top-16 z-50 mx-auto flex w-fit items-center gap-2.5 rounded-lg border border-border bg-card px-4 py-3 text-sm ${
+        prefersReducedMotion ? "" : "animate-in fade-in slide-in-from-top-2 duration-200"
       }`}
       role="status"
       aria-live="polite"
     >
-      <div className="flex items-center gap-2">
-        <PartyPopper className="h-5 w-5 text-primary" />
-        <span className="font-medium text-foreground">{message}</span>
-      </div>
+      <Check className="size-4 shrink-0 text-green" aria-hidden="true" />
+      <span className="font-medium text-foreground">{message}</span>
     </div>
   );
 }

@@ -33,10 +33,9 @@ export function ThemeToggle({ className }: ThemeToggleProps) {
       onClick={cycle}
       className={cn(
         // 44px touch target for Apple HIG compliance
-        "flex h-11 w-11 items-center justify-center rounded-xl",
-        "text-muted-foreground transition duration-200",
-        "hover:bg-muted hover:text-foreground hover:scale-105",
-        "active:scale-95",
+        "flex h-11 w-11 items-center justify-center rounded-lg",
+        "text-muted-foreground transition-colors",
+        "hover:bg-muted hover:text-foreground",
         "focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
         className,
       )}

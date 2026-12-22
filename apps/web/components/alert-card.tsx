@@ -4,9 +4,9 @@ import {
   AlertCircle,
   AlertTriangle,
   CheckCircle2,
+  ChevronDown,
   Info,
   type LucideIcon,
-  Sparkles,
   X,
 } from "lucide-react";
 import * as React from "react";
@@ -34,52 +34,31 @@ interface AlertCardProps {
 
 const variantStyles: Record<
   AlertVariant,
-  { container: string; icon: string; title: string; defaultIcon: LucideIcon }
+  { container: string; icon: string; defaultIcon: LucideIcon }
 > = {
-  // Colours go through the theme tokens (text-green, border-amber/30, …) so
-  // the light theme gets its re-tuned, darker accents instead of the dark-only
-  // oklch literals that sat at ~1.5:1 on a white card.
-  info: {
-    container: "border-primary/30 bg-primary/10",
-    icon: "text-primary",
-    title: "text-primary",
-    defaultIcon: Info,
-  },
-  success: {
-    container: "border-green/30 bg-green/10",
-    icon: "text-green",
-    title: "text-green",
-    defaultIcon: CheckCircle2,
-  },
+  // Only a warning or an error gets a box and a tint. Everything else is a
+  // plain note, so a page can carry several without burying the one thing to
+  // do. Colours go through the theme tokens (text-green, border-amber/50, …)
+  // so the light theme gets its re-tuned, darker accents instead of the
+  // dark-only oklch literals that sat at ~1.5:1 on a white card.
+  info: { container: "", icon: "text-muted-foreground", defaultIcon: Info },
+  success: { container: "", icon: "text-green", defaultIcon: CheckCircle2 },
   warning: {
-    container: "border-amber/30 bg-amber/10",
+    container: "rounded-lg border border-amber/50 bg-amber/5 p-4",
     icon: "text-amber",
-    title: "text-amber",
     defaultIcon: AlertTriangle,
   },
   error: {
-    container: "border-destructive/30 bg-destructive/10",
+    container: "rounded-lg border border-destructive/50 bg-destructive/5 p-4",
     icon: "text-destructive",
-    title: "text-destructive",
     defaultIcon: AlertCircle,
   },
-  tip: {
-    container: "border-magenta/30 bg-magenta/10",
-    icon: "text-magenta",
-    title: "text-magenta",
-    defaultIcon: Info,
-  },
-  magic: {
-    container: "border-primary/30 bg-primary/[0.08] shadow-sm shadow-primary/10",
-    icon: "text-primary",
-    title: "text-primary",
-    defaultIcon: Sparkles,
-  },
+  tip: { container: "", icon: "text-muted-foreground", defaultIcon: Info },
+  magic: { container: "", icon: "text-muted-foreground", defaultIcon: Info },
 };
 
 /**
- * A premium alert card component with consistent OKLCH design system styling.
- * Use for info boxes, success messages, warnings, and tips in wizard pages.
+ * A short aside: a note, a confirmation, a warning or an error.
  */
 export function AlertCard({
   variant = "info",
@@ -114,38 +93,28 @@ export function AlertCard({
   const showProgressBar = showProgress && autoDismissMs > 0;
 
   return (
-    <AnimatePresence>
+    <AnimatePresence initial={false}>
       {!dismissed && (
         <m.div
-          className={cn(
-            "relative rounded-xl border p-4 backdrop-blur-sm transition",
-            styles.container,
-            className,
-          )}
-          initial={prefersReducedMotion ? {} : { opacity: 0, y: -8, scale: 0.98 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={prefersReducedMotion ? {} : { opacity: 0, y: -8, scale: 0.98 }}
-          transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.2 }}
+          className={cn("relative", styles.container, dismissible && "pr-14", className)}
+          exit={prefersReducedMotion ? {} : { opacity: 0 }}
+          transition={{ duration: prefersReducedMotion ? 0 : 0.15 }}
         >
           {dismissible && (
             <button
+              type="button"
               onClick={handleDismiss}
-              className={cn(
-                "absolute right-3 top-3 flex h-11 w-11 items-center justify-center",
-                "rounded-lg text-current/60 transition-colors",
-                "hover:bg-current/10 hover:text-current",
-                "focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
-              )}
+              className="absolute right-1 top-1 flex size-11 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
               aria-label="Dismiss alert"
             >
-              <X className="h-4 w-4" />
+              <X className="size-4" aria-hidden="true" />
             </button>
           )}
 
           {showProgressBar && (
             <div
               className={cn(
-                "pointer-events-none absolute inset-x-0 bottom-0 h-1 overflow-hidden rounded-b-xl",
+                "pointer-events-none absolute inset-x-0 bottom-0 h-1 overflow-hidden",
                 styles.icon,
               )}
             >
@@ -164,10 +133,15 @@ export function AlertCard({
           )}
 
           <div className="flex gap-3">
-            <IconComponent className={cn("mt-0.5 h-5 w-5 shrink-0", styles.icon)} />
-            <div className="min-w-0 flex-1 space-y-1">
-              {title && <p className={cn("font-medium", styles.title)}>{title}</p>}
-              <div className="text-sm text-muted-foreground">{children}</div>
+            <IconComponent
+              className={cn("mt-0.5 size-5 shrink-0", styles.icon)}
+              aria-hidden="true"
+            />
+            <div className="min-w-0 max-w-[68ch] flex-1 space-y-1">
+              {title && <p className="font-semibold text-foreground">{title}</p>}
+              <div className="text-sm leading-relaxed text-muted-foreground [&_strong]:text-foreground">
+                {children}
+              </div>
             </div>
           </div>
         </m.div>
@@ -177,7 +151,7 @@ export function AlertCard({
 }
 
 /**
- * A code output preview card, like showing expected terminal output.
+ * What the terminal should print, under a plain label.
  */
 export function OutputPreview({
   title,
@@ -189,25 +163,15 @@ export function OutputPreview({
   className?: string;
 }) {
   return (
-    <div
-      className={cn(
-        "rounded-xl border border-green/30 bg-green/10 p-4 backdrop-blur-sm",
-        className,
-      )}
-    >
-      {title && (
-        <div className="mb-3 flex items-center gap-2">
-          <CheckCircle2 className="h-5 w-5 text-green" />
-          <span className="font-medium text-green">{title}</span>
-        </div>
-      )}
+    <div className={className}>
+      {title && <p className="mb-2 text-sm font-semibold text-foreground">{title}</p>}
       {/* The terminal box is a deliberate dark island: it keeps its near-black
           background in the light theme, so it opts into the `dark` token set
           (globals.css `.light .dark`) and re-resolves `color`; otherwise the
           token-coloured children (text-muted-foreground / text-foreground)
           would render light-theme dark text on a dark box. */}
       <div
-        className="dark overflow-x-auto rounded-lg bg-[oklch(0.08_0.015_260)] p-3 font-mono text-sm text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+        className="dark overflow-x-auto rounded-lg border border-border bg-background p-4 font-mono text-[0.8125rem] leading-relaxed text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
         tabIndex={0}
       >
         {children}
@@ -217,7 +181,8 @@ export function OutputPreview({
 }
 
 /**
- * A collapsible details section with premium styling.
+ * A ruled disclosure row. Consecutive rows share one hairline, so a list of
+ * them reads as a list and not as a stack of boxes.
  */
 export function DetailsSection({
   summary,
@@ -232,25 +197,17 @@ export function DetailsSection({
 }) {
   return (
     <details
-      className={cn(
-        "group rounded-xl border border-border/50 bg-card/50 backdrop-blur-sm transition",
-        "hover:border-primary/20",
-        className,
-      )}
+      className={cn("group border-y border-border [&+details]:border-t-0", className)}
       open={defaultOpen}
     >
-      <summary className="flex cursor-pointer items-center justify-between px-4 py-3 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground [&::-webkit-details-marker]:hidden">
-        <span>{summary}</span>
-        <svg
-          className="h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200 group-open:rotate-180"
-          fill="none"
-          viewBox="0 0 24 24"
-          stroke="currentColor"
-        >
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-        </svg>
+      <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-4 rounded-sm py-3 text-sm font-medium text-foreground transition-colors hover:text-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+        <span className="min-w-0">{summary}</span>
+        <ChevronDown
+          className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-open:rotate-180"
+          aria-hidden="true"
+        />
       </summary>
-      <div className="border-t border-border/30 px-4 py-3">{children}</div>
+      <div className="pb-6 pt-1">{children}</div>
     </details>
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 
-import { AlertCircle, ArrowRight, HelpCircle, Monitor, Server, Terminal } from "lucide-react";
+import { Check, ChevronDown, Monitor, Server, X } from "lucide-react";
+import type { ReactNode } from "react";
 import { formatSshTarget } from "@/lib/commandBuilder";
 import { cn } from "@/lib/utils";
 
@@ -19,9 +20,22 @@ interface ConnectionCheckProps {
   showWhereAmI?: boolean;
 }
 
+/** A terminal prompt as it looks on screen. Stays dark in both themes; the
+    `dark` island makes the nested tokens resolve to the dark palette instead
+    of light-mode foreground on a near-black box. */
+function Prompt({ children }: { children: ReactNode }) {
+  return (
+    <code className="dark inline-block max-w-full break-words rounded-md border border-border bg-background px-2.5 py-1 font-mono text-[0.8125rem] text-foreground">
+      {children}
+    </code>
+  );
+}
+
+const inlineCode = "font-mono text-[length:max(0.9em,0.75rem)] text-foreground";
+
 /**
- * A prominent visual component that helps users understand if they're
- * connected to their VPS before running commands.
+ * Helps someone tell, from the prompt alone, whether the next command will run
+ * on the server or on their own computer.
  */
 export function ConnectionCheck({
   vpsIP = "YOUR_VPS_IP",
@@ -45,71 +59,58 @@ export function ConnectionCheck({
     : `ssh ${sshTarget}`;
 
   return (
-    <div className={cn("space-y-4", className)}>
-      {/* Main Warning */}
-      <div className="rounded-xl border-2 border-destructive/40 bg-destructive/8 p-4">
-        <div className="flex items-start gap-3">
-          <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-destructive" />
-          <div className="space-y-3">
-            <div>
-              <p className="font-semibold text-destructive">STOP! Are you connected to your VPS?</p>
-              <p className="mt-1 text-sm text-muted-foreground">
-                The command below runs on your <strong className="text-foreground">VPS</strong>, not
-                on your laptop. If you&apos;re not connected, the command will fail.
+    <div className={cn("space-y-6", className)}>
+      <section>
+        <h2 className="font-mono text-xl font-bold leading-tight tracking-[-0.03em] text-foreground">
+          Are you on the VPS? Look at your prompt
+        </h2>
+        <p className="mt-2 max-w-[62ch] text-muted-foreground">
+          This command has to run on your VPS, not on your laptop. The prompt is the text before the
+          spot where you type, and it tells you which computer is listening.
+        </p>
+
+        <dl className="mt-4 divide-y divide-border border-y border-border">
+          <div className="grid gap-x-6 gap-y-3 py-4 sm:grid-cols-[13rem_minmax(0,1fr)]">
+            <dt className="flex items-start gap-2 font-semibold text-foreground">
+              <Check className="mt-1 size-4 shrink-0 text-green" aria-hidden="true" />
+              You&apos;re on the VPS
+            </dt>
+            <dd className="space-y-2 pl-6 text-sm text-muted-foreground sm:pl-0">
+              <p className="flex flex-wrap items-center gap-2">
+                <Prompt>
+                  {sshUser}@vps:~{promptSuffix}
+                </Prompt>
+                or
+                <Prompt>{alternatePrompt}</Prompt>
               </p>
-            </div>
-
-            {/* Visual comparison */}
-            <div className="grid gap-3 sm:grid-cols-2">
-              {/* Wrong - Local */}
-              <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-3">
-                <div className="flex items-center gap-2 text-sm font-medium text-destructive">
-                  <Monitor className="h-4 w-4" />
-                  <span>Wrong - You&apos;re on your laptop</span>
-                </div>
-                {/* Terminal mock-ups stay dark in both themes; the `dark`
-                    island makes the nested tokens resolve to the dark palette
-                    instead of light-mode foreground on a near-black box. */}
-                <div className="dark mt-2 rounded bg-[oklch(0.12_0.01_260)] px-3 py-2 font-mono text-xs text-foreground">
-                  <span className="text-muted-foreground">C:\Users\YourName&gt;</span>
-                  <span className="animate-pulse"> _</span>
-                </div>
-                <p className="mt-2 text-xs text-muted-foreground">
-                  or: <code className="text-foreground/70">yourname@YourMac ~ %</code>
-                </p>
-              </div>
-
-              {/* Right - VPS */}
-              <div className="rounded-lg border border-green/30 bg-green/5 p-3">
-                <div className="flex items-center gap-2 text-sm font-medium text-green">
-                  <Server className="h-4 w-4" />
-                  <span>Correct - You&apos;re on the VPS</span>
-                </div>
-                <div className="dark mt-2 rounded bg-[oklch(0.12_0.01_260)] px-3 py-2 font-mono text-xs text-foreground">
-                  <span className="text-green">
-                    {sshUser}@vps:~{promptSuffix}
-                  </span>
-                  <span className="animate-pulse"> _</span>
-                </div>
-                <p className="mt-2 text-xs text-muted-foreground">
-                  or: <code className="text-foreground/70">{alternatePrompt}</code>
-                </p>
-              </div>
-            </div>
-
-            {/* How to connect */}
-            <div className="rounded-lg border border-border/50 bg-card/50 p-3">
-              <p className="text-sm font-medium">Not connected? Run this first:</p>
-              <code className="mt-2 block overflow-x-auto rounded bg-muted px-3 py-2 font-mono text-xs">
-                {sshCommand}
-              </code>
-              <p className="mt-2 text-xs text-muted-foreground">
-                On Windows: <code className="text-foreground/70">{windowsSshCommand}</code>
-              </p>
-            </div>
+              <p>Go ahead.</p>
+            </dd>
           </div>
-        </div>
-      </div>
+          <div className="grid gap-x-6 gap-y-3 py-4 sm:grid-cols-[13rem_minmax(0,1fr)]">
+            <dt className="flex items-start gap-2 font-semibold text-foreground">
+              <X className="mt-1 size-4 shrink-0 text-destructive" aria-hidden="true" />
+              You&apos;re on your laptop
+            </dt>
+            <dd className="min-w-0 space-y-2 pl-6 text-sm text-muted-foreground sm:pl-0">
+              <p className="flex flex-wrap items-center gap-2">
+                <Prompt>C:\Users\YourName&gt;</Prompt>
+                or
+                <Prompt>yourname@YourMac ~ %</Prompt>
+              </p>
+              <p>
+                Connect first with <code className={cn(inlineCode, "break-all")}>{sshCommand}</code>
+                {windowsSshCommand !== sshCommand && (
+                  <>
+                    {" "}
+                    (on Windows:{" "}
+                    <code className={cn(inlineCode, "break-all")}>{windowsSshCommand}</code>)
+                  </>
+                )}
+              </p>
+            </dd>
+          </div>
+        </dl>
+      </section>
 
       {/* Two Computers Explainer */}
       {showExplainer && <TwoComputersExplainer />}
@@ -125,51 +126,38 @@ export function ConnectionCheck({
  */
 export function TwoComputersExplainer({ className }: { className?: string }) {
   return (
-    <div className={cn("rounded-xl border border-primary/30 bg-primary/5 p-4", className)}>
-      <div className="flex items-start gap-3">
-        <HelpCircle className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
-        <div className="space-y-3">
-          <p className="font-semibold text-foreground">Understanding: You have TWO computers</p>
-
-          <div className="flex flex-col items-center gap-2 sm:flex-row sm:gap-4">
-            {/* Your Computer */}
-            <div className="flex-1 rounded-lg border border-border/50 bg-card/50 p-3 text-center">
-              <Monitor className="mx-auto h-8 w-8 text-amber" />
-              <p className="mt-2 font-medium">Your Computer</p>
-              <p className="text-xs text-muted-foreground">(laptop/desktop)</p>
-              <p className="mt-1 text-xs text-muted-foreground">Windows, Mac, or Linux</p>
-            </div>
-
-            {/* Arrow */}
-            <div className="flex flex-col items-center">
-              <ArrowRight className="h-6 w-6 rotate-90 text-primary sm:rotate-0" />
-              <p className="text-xs font-medium text-primary">SSH</p>
-            </div>
-
-            {/* VPS */}
-            <div className="flex-1 rounded-lg border border-green/30 bg-green/5 p-3 text-center">
-              <Server className="mx-auto h-8 w-8 text-green" />
-              <p className="mt-2 font-medium">Your VPS</p>
-              <p className="text-xs text-muted-foreground">(remote server)</p>
-              <p className="mt-1 text-xs text-muted-foreground">Linux in the cloud</p>
-            </div>
-          </div>
-
-          <div className="space-y-2 text-sm text-muted-foreground">
-            <p>
-              <strong className="text-foreground">SSH</strong> is like a phone call to your VPS.
-              When you&apos;re &quot;connected via SSH&quot;, everything you type happens on the
-              VPS, not your laptop.
-            </p>
-            <p>
-              <strong className="text-foreground">PowerShell, Command Prompt, or Terminal</strong>{" "}
-              on your laptop is where you <em>start</em> the SSH connection. But once connected,
-              you&apos;re controlling the VPS.
-            </p>
-          </div>
+    <section className={className}>
+      <h2 className="font-mono text-xl font-bold leading-tight tracking-[-0.03em] text-foreground">
+        You now have two computers
+      </h2>
+      <dl className="mt-4 grid gap-x-8 gap-y-4 sm:grid-cols-2">
+        <div>
+          <dt className="flex items-center gap-3 font-semibold text-foreground">
+            <Monitor className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+            Your computer
+          </dt>
+          <dd className="mt-1 pl-8 text-sm leading-relaxed text-muted-foreground">
+            The Windows, Mac, or Linux machine in front of you. You open PowerShell or Terminal here
+            to start the connection.
+          </dd>
         </div>
-      </div>
-    </div>
+        <div>
+          <dt className="flex items-center gap-3 font-semibold text-foreground">
+            <Server className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+            Your VPS
+          </dt>
+          <dd className="mt-1 pl-8 text-sm leading-relaxed text-muted-foreground">
+            A Linux server in a data center. Once you are connected, everything you type runs here,
+            not on your laptop.
+          </dd>
+        </div>
+      </dl>
+      <p className="mt-4 max-w-[62ch] text-sm leading-relaxed text-muted-foreground">
+        <strong className="text-foreground">SSH</strong> is the link between them. It works like a
+        phone call: you dial the server from your computer, and what you say is heard at the other
+        end until you hang up.
+      </p>
+    </section>
   );
 }
 
@@ -178,67 +166,62 @@ export function TwoComputersExplainer({ className }: { className?: string }) {
  */
 export function WhereAmICheck({ className }: { className?: string }) {
   return (
-    <details className={cn("group rounded-xl border border-border/50 bg-card/30", className)}>
-      <summary className="flex cursor-pointer items-center gap-2 p-4 font-medium hover:bg-muted/50 rounded-xl focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset">
-        <Terminal className="h-4 w-4 text-primary" />
+    <details className={cn("group border-y border-border", className)}>
+      <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-4 rounded-sm py-3 text-sm font-medium text-foreground transition-colors hover:text-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
         <span>How do I know if I&apos;m connected to my VPS?</span>
+        <ChevronDown
+          className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-open:rotate-180"
+          aria-hidden="true"
+        />
       </summary>
-      <div className="border-t border-border/50 p-4 pt-3">
-        <div className="space-y-4 text-sm">
-          <p className="text-muted-foreground">
-            Look at your terminal prompt (the text before where you type):
-          </p>
+      <div className="space-y-5 pb-6 pt-1 text-sm leading-relaxed text-muted-foreground">
+        <p>Look at your terminal prompt, the text before the spot where you type.</p>
 
-          <div className="space-y-3">
-            <div className="rounded-lg border border-green/30 bg-green/5 p-3">
-              <p className="font-medium text-green">You ARE connected to your VPS if you see:</p>
-              <ul className="mt-2 list-disc space-y-1 pl-5 text-muted-foreground">
-                <li>
-                  <code className="text-foreground">ubuntu@...</code> or{" "}
-                  <code className="text-foreground">root@...</code>
-                </li>
-                <li>
-                  The name after the <code className="text-foreground">@</code> is your VPS&apos;s
-                  hostname — run <code className="text-foreground">hostname</code> to check; it
-                  should not be your laptop&apos;s name
-                </li>
-                <li>A colorful prompt (if you ran the installer already)</li>
-              </ul>
-            </div>
-
-            <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-3">
-              <p className="font-medium text-destructive">
-                You are NOT connected (still on your laptop) if you see:
-              </p>
-              <ul className="mt-2 list-disc space-y-1 pl-5 text-muted-foreground">
-                <li>
-                  <code className="text-foreground">C:\Users\YourName&gt;</code> (Windows Command
-                  Prompt)
-                </li>
-                <li>
-                  <code className="text-foreground">PS C:\Users\YourName&gt;</code> (PowerShell)
-                </li>
-                <li>
-                  <code className="text-foreground">yourname@YourMac ~ %</code> (Mac Terminal)
-                </li>
-                <li>
-                  <code className="text-foreground">yourname@laptop:~$</code> (Linux laptop — a{" "}
-                  <code className="text-foreground">$</code> alone does not mean you&apos;re on the
-                  VPS)
-                </li>
-                <li>Any mention of your laptop&apos;s name or your Windows/Mac/Linux username</li>
-              </ul>
-            </div>
-          </div>
-
-          <p className="text-muted-foreground">
-            <strong className="text-foreground">Still confused?</strong> Type{" "}
-            <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">hostname</code> and
-            press Enter. If it shows your laptop&apos;s name (like &quot;DESKTOP-ABC123&quot; or
-            &quot;MacBook-Pro&quot;), you&apos;re not connected. If it shows something like
-            &quot;vps-12345&quot;, you&apos;re on the VPS.
-          </p>
+        <div>
+          <p className="font-semibold text-foreground">You are connected if you see:</p>
+          <ul className="mt-2 list-disc space-y-1 pl-5">
+            <li>
+              <code className={inlineCode}>ubuntu@...</code> or{" "}
+              <code className={inlineCode}>root@...</code>
+            </li>
+            <li>
+              A name after the <code className={inlineCode}>@</code> that is your VPS&apos;s
+              hostname. Run <code className={inlineCode}>hostname</code> to check; it should not be
+              your laptop&apos;s name.
+            </li>
+            <li>A colorful prompt, if you ran the installer already</li>
+          </ul>
         </div>
+
+        <div>
+          <p className="font-semibold text-foreground">
+            You are still on your laptop if you see:
+          </p>
+          <ul className="mt-2 list-disc space-y-1 pl-5">
+            <li>
+              <code className={inlineCode}>C:\Users\YourName&gt;</code> (Windows Command Prompt)
+            </li>
+            <li>
+              <code className={inlineCode}>PS C:\Users\YourName&gt;</code> (PowerShell)
+            </li>
+            <li>
+              <code className={inlineCode}>yourname@YourMac ~ %</code> (Mac Terminal)
+            </li>
+            <li>
+              <code className={inlineCode}>yourname@laptop:~$</code> (Linux laptop). A{" "}
+              <code className={inlineCode}>$</code> alone does not mean you&apos;re on the VPS.
+            </li>
+            <li>Any mention of your laptop&apos;s name or your Windows, Mac, or Linux username</li>
+          </ul>
+        </div>
+
+        <p>
+          <strong className="text-foreground">Still not sure?</strong> Type{" "}
+          <code className={inlineCode}>hostname</code> and press Enter. If it shows your
+          laptop&apos;s name (like &quot;DESKTOP-ABC123&quot; or &quot;MacBook-Pro&quot;),
+          you&apos;re not connected. If it shows something like &quot;vps-12345&quot;, you&apos;re
+          on the VPS.
+        </p>
       </div>
     </details>
   );

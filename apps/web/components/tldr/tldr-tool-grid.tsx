@@ -1,337 +1,146 @@
 "use client";
 
-import { Layers, Search, Sparkles, Wrench, X } from "lucide-react";
-import { memo, useEffect, useMemo, useRef, useState } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "@/components/motion";
-import type { TldrFlywheelTool } from "@/lib/tldr-content";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { CatalogTool } from "@/components/tldr/catalog";
+import { FilterBar, NoMatches } from "@/components/tldr/filter-bar";
+import { TldrToolCard } from "@/components/tldr/tldr-tool-card";
 import { cn, isInteractiveKeyboardTarget } from "@/lib/utils";
-import { TldrToolCard } from "./tldr-tool-card";
-
-// =============================================================================
-// TYPES
-// =============================================================================
 
 interface TldrToolGridProps {
-  tools: TldrFlywheelTool[];
-  className?: string;
+  tools: readonly CatalogTool[];
 }
 
-// =============================================================================
-// SEARCH BAR COMPONENT - Enhanced with focus glow and animations
-// =============================================================================
+type CategoryFilter = "all" | CatalogTool["category"];
 
-const ToolSearchBar = memo(function ToolSearchBar({
-  query,
-  onQueryChange,
-  resultCount,
-  totalCount,
-  inputRef,
-  reducedMotion,
-}: {
-  query: string;
-  onQueryChange: (query: string) => void;
-  resultCount: number;
-  totalCount: number;
-  inputRef: React.RefObject<HTMLInputElement | null>;
-  reducedMotion: boolean;
-}) {
-  const [isFocused, setIsFocused] = useState(false);
+interface Match {
+  tool: CatalogTool;
+  /** The passage that matched, when it is not one the closed row already shows. */
+  matchedText?: string;
+}
 
-  return (
-    <motion.div
-      initial={reducedMotion ? {} : { opacity: 0, y: -10 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: reducedMotion ? 0 : 0.3 }}
-      className="mb-8 sm:mb-10"
-    >
-      <div className="relative mx-auto max-w-2xl">
-        {/* Glass morphism search container */}
-        <div
-          className={cn(
-            "relative rounded-2xl border bg-card/50 backdrop-blur-md transition duration-300",
-            isFocused ? "border-primary/50 bg-card/70" : "border-border/50 hover:border-border",
-          )}
-          style={{
-            boxShadow: isFocused
-              ? "0 0 40px -10px rgba(139, 92, 246, 0.3), 0 8px 30px -10px rgba(0, 0, 0, 0.3)"
-              : "0 4px 20px -5px rgba(0, 0, 0, 0.2)",
-          }}
-        >
-          {/* Focus glow ring */}
-          <div
-            className={cn(
-              "pointer-events-none absolute -inset-px rounded-2xl transition-opacity duration-300",
-              isFocused ? "opacity-100" : "opacity-0",
-            )}
-            style={{
-              background:
-                "linear-gradient(90deg, transparent, rgba(139, 92, 246, 0.2), transparent)",
-            }}
-          />
+/** The words around a match, cut at spaces, for a long description. */
+function excerpt(text: string, needle: string): string {
+  if (text.length <= 90) return text;
+  const at = text.toLowerCase().indexOf(needle);
+  const start = at < 40 ? 0 : text.indexOf(" ", at - 40) + 1;
+  const wanted = at + needle.length + 50;
+  const end = wanted >= text.length ? text.length : text.lastIndexOf(" ", wanted);
+  // A needle longer than the window would otherwise be cut in half.
+  const safeEnd = Math.max(end, at + needle.length);
+  return `${start > 0 ? "…" : ""}${text.slice(start, safeEnd)}${safeEnd < text.length ? "…" : ""}`;
+}
 
-          {/* Search icon */}
-          <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-4 sm:pl-5">
-            <Search
-              className={cn(
-                "h-5 w-5 transition-colors duration-200",
-                isFocused ? "text-primary" : "text-muted-foreground",
-              )}
-              aria-hidden="true"
-            />
-          </div>
+function matchTools(tools: readonly CatalogTool[], query: string): Match[] {
+  const needle = query.toLowerCase().trim();
+  if (!needle) return tools.map((tool) => ({ tool }));
 
-          {/* Input field */}
-          <input
-            ref={inputRef}
-            type="text"
-            value={query}
-            onChange={(e) => onQueryChange(e.target.value)}
-            onFocus={() => setIsFocused(true)}
-            onBlur={() => setIsFocused(false)}
-            placeholder="Search tools by name, feature, or technology..."
-            aria-label="Search flywheel tools"
-            className="w-full rounded-2xl bg-transparent py-4 pl-12 pr-20 text-sm text-white placeholder-muted-foreground focus:outline-hidden sm:py-5 sm:pl-14 sm:pr-24 sm:text-base"
-          />
-
-          {/* Clear button and keyboard hint */}
-          <div className="absolute inset-y-0 right-0 flex items-center gap-2 pr-4 sm:gap-3 sm:pr-5">
-            <AnimatePresence>
-              {query && (
-                <motion.button
-                  initial={{ opacity: 0, scale: 0.8 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.8 }}
-                  onClick={() => onQueryChange("")}
-                  className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground ring-1 ring-white/10 transition duration-200 hover:bg-white/10 hover:text-white hover:ring-white/20"
-                  aria-label="Clear search"
-                >
-                  <X className="h-4 w-4" />
-                </motion.button>
-              )}
-            </AnimatePresence>
-            <kbd className="hidden rounded-lg border border-border bg-card/50 px-2.5 py-1.5 text-xs font-medium text-muted-foreground shadow-sm sm:inline-block">
-              /
-            </kbd>
-          </div>
-        </div>
-
-        {/* Results count */}
-        <AnimatePresence>
-          {query && (
-            <motion.div
-              initial={reducedMotion ? {} : { opacity: 0, y: -5 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={reducedMotion ? {} : { opacity: 0, y: -5 }}
-              className="mt-3 text-center sm:mt-4"
-              role="status"
-              aria-live="polite"
-            >
-              <span className="inline-flex items-center gap-2 rounded-full bg-card/50 px-4 py-2 text-xs text-muted-foreground ring-1 ring-border/50 backdrop-blur-sm sm:text-sm">
-                {resultCount === 0 ? (
-                  <>
-                    <X className="h-3.5 w-3.5 text-destructive" />
-                    No tools match your search
-                  </>
-                ) : (
-                  <>
-                    <Sparkles className="h-3.5 w-3.5 text-primary" />
-                    Showing <span className="font-semibold text-white">{resultCount}</span> of{" "}
-                    <span className="font-semibold text-white">{totalCount}</span> tools
-                  </>
-                )}
-              </span>
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </div>
-    </motion.div>
-  );
-});
-
-// =============================================================================
-// EMPTY STATE COMPONENT
-// =============================================================================
-
-const EmptySearchState = memo(function EmptySearchState({
-  query,
-  onClear,
-  reducedMotion,
-}: {
-  query: string;
-  onClear: () => void;
-  reducedMotion: boolean;
-}) {
-  return (
-    <motion.div
-      initial={reducedMotion ? {} : { opacity: 0, scale: 0.95 }}
-      animate={{ opacity: 1, scale: 1 }}
-      transition={{ duration: reducedMotion ? 0 : 0.3 }}
-      className="py-16 text-center"
-    >
-      <div
-        className="mx-auto flex h-20 w-20 items-center justify-center rounded-3xl bg-gradient-to-br from-primary/20 to-primary/5 ring-1 ring-primary/20"
-        style={{
-          boxShadow: "0 0 40px -10px rgba(139, 92, 246, 0.3)",
-        }}
-      >
-        <Search className="h-10 w-10 text-primary" />
-      </div>
-      <h3 className="mt-6 text-xl font-bold text-white">No tools match &quot;{query}&quot;</h3>
-      <p className="mt-2 text-sm text-muted-foreground">
-        Try searching for &quot;session&quot;, &quot;memory&quot;, or &quot;search&quot;
-      </p>
-      <button
-        onClick={onClear}
-        className="mt-6 inline-flex items-center gap-2 rounded-xl bg-primary/10 px-5 py-2.5 text-sm font-medium text-primary ring-1 ring-primary/20 transition duration-200 hover:bg-primary/20 hover:ring-primary/30"
-      >
-        <X className="h-4 w-4" />
-        Clear search
-      </button>
-    </motion.div>
-  );
-});
-
-// =============================================================================
-// SECTION HEADER COMPONENT - Enhanced with better visual hierarchy
-// =============================================================================
-
-const SectionHeader = memo(function SectionHeader({
-  title,
-  description,
-  icon: Icon,
-  count,
-  reducedMotion,
-  accentColor = "primary",
-}: {
-  title: string;
-  description: string;
-  icon: React.ComponentType<{ className?: string }>;
-  count: number;
-  reducedMotion: boolean;
-  accentColor?: "primary" | "accent" | "success";
-}) {
-  const colorClasses = {
-    primary: "from-primary to-primary/60 text-primary bg-primary/20 ring-primary/30",
-    accent: "from-accent to-accent/60 text-accent bg-accent/20 ring-accent/30",
-    success: "from-success to-success/60 text-success bg-success/20 ring-success/30",
-  };
-
-  const colors = colorClasses[accentColor];
-  const [iconBg] = colors.split(" ").slice(0, 2);
-
-  return (
-    <motion.div
-      initial={reducedMotion ? {} : { opacity: 0, y: 20 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, margin: "-50px" }}
-      transition={{ duration: reducedMotion ? 0 : 0.5 }}
-      className="mb-8 sm:mb-10"
-    >
-      <div className="flex items-center gap-3 sm:gap-4">
-        {/* Icon container with gradient and glow */}
-        <div
-          className={cn(
-            "relative flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br shadow-lg sm:h-14 sm:w-14",
-            iconBg,
-          )}
-          style={{
-            boxShadow:
-              accentColor === "primary"
-                ? "0 0 30px -5px rgba(139, 92, 246, 0.4)"
-                : accentColor === "accent"
-                  ? "0 0 30px -5px rgba(251, 191, 36, 0.4)"
-                  : "0 0 30px -5px rgba(34, 197, 94, 0.4)",
-          }}
-        >
-          <Icon className={cn("h-6 w-6 text-white drop-shadow sm:h-7 sm:w-7")} />
-          {/* Inner glow */}
-          <div className="pointer-events-none absolute inset-0 rounded-2xl bg-gradient-to-t from-transparent to-white/20" />
-        </div>
-
-        <div className="flex-1">
-          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-            <h2 className="text-xl font-bold text-white sm:text-2xl md:text-3xl">{title}</h2>
-            <span
-              className={cn(
-                "rounded-full px-2.5 py-1 text-xs font-bold ring-1 sm:px-3 sm:text-sm",
-                colors.split(" ").slice(2).join(" "),
-              )}
-            >
-              {count}
-            </span>
-          </div>
-          <p className="mt-1 max-w-3xl text-sm leading-relaxed text-muted-foreground sm:mt-2 sm:text-base">
-            {description}
-          </p>
-        </div>
-      </div>
-
-      {/* Decorative line */}
-      <div className="mt-6 flex items-center gap-4">
-        <div
-          className="h-px flex-1"
-          style={{
-            background:
-              accentColor === "primary"
-                ? "linear-gradient(90deg, rgba(139, 92, 246, 0.5), transparent)"
-                : accentColor === "accent"
-                  ? "linear-gradient(90deg, rgba(251, 191, 36, 0.5), transparent)"
-                  : "linear-gradient(90deg, rgba(34, 197, 94, 0.5), transparent)",
-          }}
-        />
-      </div>
-    </motion.div>
-  );
-});
-
-// =============================================================================
-// SIMPLE FILTER FUNCTION (no fuse.js dependency)
-// =============================================================================
-
-function filterTools(tools: TldrFlywheelTool[], query: string): TldrFlywheelTool[] {
-  const normalizedQuery = query.toLowerCase().trim();
-  if (!normalizedQuery) return tools;
-
-  return tools.filter((tool) => {
-    const searchFields = [
-      tool.name,
-      tool.shortName,
-      tool.cliName ?? "",
+  const found = tools.flatMap<Match>((tool) => {
+    const matches = (text: string) => text.toLowerCase().includes(needle);
+    if ([tool.name, tool.shortName, tool.cliName ?? "", tool.purpose].some(matches)) {
+      return [{ tool }];
+    }
+    const hidden = [
       tool.commandExample ?? "",
+      ...tool.keyFeatures,
       tool.whatItDoes,
       tool.whyItsUseful,
-      ...tool.techStack,
-      ...tool.keyFeatures,
-    ].map((s) => s.toLowerCase());
-
-    return searchFields.some((field) => field.includes(normalizedQuery));
+      `Built with ${tool.techStack.join(", ")}`,
+    ].find(matches);
+    return hidden === undefined ? [] : [{ tool, matchedText: excerpt(hidden, needle) }];
   });
+  // A tool called "Session Search" is a better answer to "search" than one
+  // that mentions searching somewhere in its description.
+  return [
+    ...found.filter(({ matchedText }) => matchedText === undefined),
+    ...found.filter(({ matchedText }) => matchedText !== undefined),
+  ];
 }
 
-// =============================================================================
-// MAIN COMPONENT
-// =============================================================================
+/**
+ * Two lists side by side rather than one grid: opening an entry then pushes
+ * down its own column only, instead of leaving a hole beside it. They read
+ * down the left column first, which is also the order on a phone.
+ */
+function ToolColumns({
+  matches,
+  allTools,
+  query,
+}: {
+  matches: Match[];
+  allTools: readonly CatalogTool[];
+  query: string;
+}) {
+  const half = Math.ceil(matches.length / 2);
+  const columns = [matches.slice(0, half), matches.slice(half)].filter((list) => list.length > 0);
 
-export function TldrToolGrid({ tools, className }: TldrToolGridProps) {
-  const prefersReducedMotion = useReducedMotion();
-  const reducedMotion = prefersReducedMotion ?? false;
+  return (
+    <div className="lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-14">
+      {columns.map((column, index) => (
+        <ul key={index}>
+          {column.map(({ tool, matchedText }) => (
+            <TldrToolCard
+              key={tool.id}
+              tool={tool}
+              allTools={allTools}
+              query={query}
+              matchedText={matchedText}
+            />
+          ))}
+        </ul>
+      ))}
+    </div>
+  );
+}
+
+function ToolSection({
+  id,
+  title,
+  count,
+  children,
+  description,
+  className,
+}: {
+  id: string;
+  title: string;
+  count: number;
+  description: string;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <section
+      id={id}
+      aria-labelledby={`${id}-heading`}
+      className={cn("scroll-mt-32 md:scroll-mt-24", className)}
+    >
+      <div className="flex flex-wrap items-baseline justify-between gap-x-8 gap-y-1 border-b border-border pb-3">
+        <h2 id={`${id}-heading`} className="font-mono text-xl font-bold tracking-tight">
+          {title} <span className="font-normal text-muted-foreground">{count}</span>
+        </h2>
+        <p className="text-sm text-muted-foreground max-sm:hidden">{description}</p>
+      </div>
+      {children}
+    </section>
+  );
+}
+
+export function TldrToolGrid({ tools }: TldrToolGridProps) {
   const searchInputRef = useRef<HTMLInputElement>(null);
-
-  // Search state
   const [searchQuery, setSearchQuery] = useState("");
+  const [category, setCategory] = useState<CategoryFilter>("all");
 
-  // Filter tools based on search query (simple filter)
-  const filteredTools = useMemo(() => {
-    return filterTools(tools, searchQuery);
-  }, [searchQuery, tools]);
+  const matches = useMemo(() => matchTools(tools, searchQuery), [searchQuery, tools]);
+  const coreMatches =
+    category === "supporting" ? [] : matches.filter(({ tool }) => tool.category === "core");
+  const supportingMatches =
+    category === "core" ? [] : matches.filter(({ tool }) => tool.category === "supporting");
+  const shown = coreMatches.length + supportingMatches.length;
+  const isSearching = searchQuery.trim().length > 0;
 
-  // Group filtered tools by category
-  const { coreTools, supportingTools } = useMemo(() => {
-    return {
-      coreTools: filteredTools.filter((t) => t.category === "core"),
-      supportingTools: filteredTools.filter((t) => t.category === "supporting"),
-    };
-  }, [filteredTools]);
+  const reset = useCallback(() => {
+    setSearchQuery("");
+    setCategory("all");
+  }, []);
 
   // Keyboard shortcut: "/" to focus search
   useEffect(() => {
@@ -357,96 +166,80 @@ export function TldrToolGrid({ tools, className }: TldrToolGridProps) {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [searchQuery]);
 
-  const hasResults = filteredTools.length > 0;
-  const isSearching = searchQuery.trim().length > 0;
+  // /tldr#ntm opens that tool. "Works with" links and the diagram use it too,
+  // so the target may be hidden by the current search: clear it and try again.
+  useEffect(() => {
+    const openTool = (id: string) => {
+      const entry = document.getElementById(id);
+      const details = entry?.querySelector("details");
+      if (!entry || !details) return false;
+      details.open = true;
+      entry.scrollIntoView({ block: "start" });
+      return true;
+    };
+
+    const openFromHash = () => {
+      const id = window.location.hash.slice(1);
+      if (!tools.some((tool) => tool.id === id) || openTool(id)) return;
+      reset();
+      // Two frames: one for React to render the full list, one for layout.
+      requestAnimationFrame(() => requestAnimationFrame(() => openTool(id)));
+    };
+
+    openFromHash();
+    window.addEventListener("hashchange", openFromHash);
+    return () => window.removeEventListener("hashchange", openFromHash);
+  }, [tools, reset]);
 
   return (
-    <div className={cn("space-y-16 sm:space-y-20", className)}>
-      {/* Search Bar */}
-      <ToolSearchBar
+    <div>
+      <FilterBar
         query={searchQuery}
         onQueryChange={setSearchQuery}
-        resultCount={filteredTools.length}
-        totalCount={tools.length}
+        searchLabel="Search flywheel tools"
+        placeholder="Search by name or feature"
         inputRef={searchInputRef}
-        reducedMotion={reducedMotion}
+        shortcut="/"
+        filterLabel="Tool category"
+        options={[
+          { id: "all", label: "All tools" },
+          { id: "core", label: "Core" },
+          { id: "supporting", label: "Supporting" },
+        ]}
+        active={category}
+        onSelect={setCategory}
+        status={isSearching || category !== "all" ? `${shown} of ${tools.length}` : ""}
       />
 
-      {/* Empty State */}
-      {isSearching && !hasResults && (
-        <EmptySearchState
-          query={searchQuery}
-          onClear={() => setSearchQuery("")}
-          reducedMotion={reducedMotion}
-        />
+      {shown === 0 && (
+        <NoMatches action="Clear search" onReset={reset}>
+          No {category === "all" ? "" : `${category} `}tools match “{searchQuery.trim()}”. Try
+          “session”, “memory” or “search”.
+        </NoMatches>
       )}
 
-      {/* Core Tools Section */}
-      {coreTools.length > 0 && (
-        <section id="core-tools">
-          <SectionHeader
-            title="Core Flywheel Tools"
-            description="The backbone of multi-agent development: session management, communication, task tracking, static analysis, memory, search, safety guards, multi-repo sync, and automated setup. These tools form a self-reinforcing loop where each makes the others more powerful."
-            icon={Layers}
-            count={coreTools.length}
-            reducedMotion={reducedMotion}
-            accentColor="primary"
-          />
-          <div className="grid grid-cols-1 gap-4 sm:gap-6 md:grid-cols-2 lg:grid-cols-3">
-            <AnimatePresence mode="popLayout">
-              {coreTools.map((tool, index) => (
-                <motion.div
-                  key={tool.id}
-                  layout={!reducedMotion}
-                  initial={reducedMotion ? {} : { opacity: 0, scale: 0.9 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={reducedMotion ? {} : { opacity: 0, scale: 0.9 }}
-                  transition={{
-                    duration: reducedMotion ? 0 : 0.3,
-                    delay: reducedMotion ? 0 : index * 0.03,
-                  }}
-                  className="h-full"
-                >
-                  <TldrToolCard tool={tool} allTools={tools} />
-                </motion.div>
-              ))}
-            </AnimatePresence>
-          </div>
-        </section>
+      {coreMatches.length > 0 && (
+        <ToolSection
+          id="core-tools"
+          title="Core"
+          count={coreMatches.length}
+          description="Sessions, messages, tasks, checks, memory and safety"
+          className="mt-8"
+        >
+          <ToolColumns matches={coreMatches} allTools={tools} query={searchQuery} />
+        </ToolSection>
       )}
 
-      {/* Supporting Tools Section */}
-      {supportingTools.length > 0 && (
-        <section id="supporting-tools">
-          <SectionHeader
-            title="Supporting Tools"
-            description="Extend the ecosystem with GitHub issue sync, archive search, and prompt crafting utilities. These tools enhance the core flywheel for specialized workflows."
-            icon={Wrench}
-            count={supportingTools.length}
-            reducedMotion={reducedMotion}
-            accentColor="accent"
-          />
-          <div className="grid grid-cols-1 gap-4 sm:gap-6 md:grid-cols-2 lg:grid-cols-3">
-            <AnimatePresence mode="popLayout">
-              {supportingTools.map((tool, index) => (
-                <motion.div
-                  key={tool.id}
-                  layout={!reducedMotion}
-                  initial={reducedMotion ? {} : { opacity: 0, scale: 0.9 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={reducedMotion ? {} : { opacity: 0, scale: 0.9 }}
-                  transition={{
-                    duration: reducedMotion ? 0 : 0.3,
-                    delay: reducedMotion ? 0 : index * 0.03,
-                  }}
-                  className="h-full"
-                >
-                  <TldrToolCard tool={tool} allTools={tools} />
-                </motion.div>
-              ))}
-            </AnimatePresence>
-          </div>
-        </section>
+      {supportingMatches.length > 0 && (
+        <ToolSection
+          id="supporting-tools"
+          title="Supporting"
+          count={supportingMatches.length}
+          description="One job each, for when you need it"
+          className={coreMatches.length > 0 ? "mt-14" : "mt-8"}
+        >
+          <ToolColumns matches={supportingMatches} allTools={tools} query={searchQuery} />
+        </ToolSection>
       )}
     </div>
   );

@@ -1,29 +1,9 @@
 import { cn } from "@/lib/utils";
 
-interface SkeletonProps extends React.HTMLAttributes<HTMLDivElement> {
-  /** Shimmer animation variant */
-  shimmer?: boolean;
-}
-
-function Skeleton({ className, shimmer = true, ...props }: SkeletonProps) {
+/** A still placeholder block. It holds the space; it does not perform. */
+function Skeleton({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
   return (
-    <div
-      data-slot="skeleton"
-      className={cn(
-        "rounded-md bg-muted/80",
-        // Enhanced shimmer with glow effect for premium feel
-        shimmer && [
-          "relative overflow-hidden",
-          "before:absolute before:inset-0 before:-translate-x-full",
-          "before:animate-[shimmer_2s_infinite]",
-          "before:bg-gradient-to-r before:from-transparent before:via-white/15 before:to-transparent",
-          // Subtle pulse animation layered with shimmer
-          "animate-pulse",
-        ],
-        className,
-      )}
-      {...props}
-    />
+    <div data-slot="skeleton" className={cn("rounded-md bg-muted", className)} {...props} />
   );
 }
 
@@ -47,11 +27,11 @@ function SkeletonText({
 function SkeletonCard({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={cn("rounded-xl border border-border/50 bg-card/50 p-6 space-y-4", className)}
+      className={cn("rounded-xl border border-border bg-card p-6 space-y-4", className)}
       {...props}
     >
       {/* Icon placeholder */}
-      <Skeleton className="h-12 w-12 rounded-xl" />
+      <Skeleton className="h-12 w-12" />
       {/* Title */}
       <Skeleton className="h-5 w-2/3" />
       {/* Description */}

@@ -1,32 +1,26 @@
 "use client";
 
-import {
-  AlertTriangle,
-  ArrowLeft,
-  ChevronDown,
-  Clock,
-  HardDrive,
-  Key,
-  Lightbulb,
-  RefreshCw,
-  Search,
-  ShieldAlert,
-  Terminal,
-  Wifi,
-} from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { CommandCard } from "@/components/command-card";
-import { Card } from "@/components/ui/card";
+import { PageIntro } from "@/components/site/page-intro";
+import { SiteFooter } from "@/components/site/site-footer";
+import { SiteHeader } from "@/components/site/site-header";
+import { belowFilterBar, FilterBar, Highlight, NoMatches } from "@/components/tldr/filter-bar";
+import { CodeBlock } from "@/components/ui/code-block";
 import { buildRootKeyRepairCommand, buildUserKeyRepairCommand } from "@/lib/commandBuilder";
+import { cn } from "@/lib/utils";
 
-type TroubleshootingCategory = "all" | "ssh" | "installation" | "agents" | "network";
+type IssueCategory = "ssh" | "installation" | "agents" | "provider";
+type CategoryFilter = "all" | IssueCategory;
 type CommandRunLocation = "vps" | "local";
 
 interface TroubleshootingIssue {
   id: string;
   title: string;
-  category: Exclude<TroubleshootingCategory, "all">;
+  category: IssueCategory;
+  /** What the reader sees, most recognisable first. "..." stands for text that varies. */
   symptoms: string[];
   causes: string[];
   solutions: Array<{
@@ -34,32 +28,19 @@ interface TroubleshootingIssue {
     steps: string[];
     command?: string;
     runLocation?: CommandRunLocation;
+    /** Lines to put in a file, as opposed to a command to run. */
+    file?: { name: string; content: string };
   }>;
   prevention?: string;
-  searchable: string;
 }
 
-const CATEGORY_META: Record<
-  Exclude<TroubleshootingCategory, "all">,
-  { label: string; icon: React.ReactNode; color: string }
-> = {
-  ssh: {
-    label: "SSH & Connection",
-    icon: <Key className="h-4 w-4" />,
-    color: "oklch(0.75 0.18 195)",
-  },
-  installation: {
-    label: "Installation",
-    icon: <HardDrive className="h-4 w-4" />,
-    color: "oklch(0.78 0.16 75)",
-  },
-  agents: {
-    label: "AI Agents",
-    icon: <Terminal className="h-4 w-4" />,
-    color: "oklch(0.7 0.2 330)",
-  },
-  network: { label: "Network", icon: <Wifi className="h-4 w-4" />, color: "oklch(0.72 0.19 145)" },
-};
+/** `tab` is the filter's label, `heading` the one above the group. */
+const CATEGORIES: { id: IssueCategory; tab: string; heading: string }[] = [
+  { id: "ssh", tab: "SSH", heading: "Connecting with SSH" },
+  { id: "installation", tab: "Installation", heading: "Installation" },
+  { id: "agents", tab: "Agents", heading: "Coding agents" },
+  { id: "provider", tab: "Provider", heading: "VPS provider" },
+];
 
 const DEFAULT_TROUBLESHOOTING_USER = "ubuntu";
 const TROUBLESHOOTING_HOST_PLACEHOLDER = "YOUR_VPS_IP";
@@ -72,10 +53,10 @@ const rootKeyRepairCommand = buildRootKeyRepairCommand(
   TROUBLESHOOTING_HOST_PLACEHOLDER,
 );
 
-const ISSUES: Omit<TroubleshootingIssue, "searchable">[] = [
+const ISSUES: TroubleshootingIssue[] = [
   {
     id: "ssh-connection-refused",
-    title: "SSH Connection Refused",
+    title: "SSH connection refused",
     category: "ssh",
     symptoms: ["Error: Connection refused", "ssh: connect to host ... port 22: Connection refused"],
     causes: [
@@ -86,7 +67,7 @@ const ISSUES: Omit<TroubleshootingIssue, "searchable">[] = [
     ],
     solutions: [
       {
-        title: "Wait for VPS to fully start",
+        title: "Wait for the VPS to fully start",
         steps: [
           "New VPS instances can take 2-5 minutes to fully boot",
           "Check your VPS provider's dashboard to confirm status is 'Running'",
@@ -112,7 +93,7 @@ const ISSUES: Omit<TroubleshootingIssue, "searchable">[] = [
   },
   {
     id: "ssh-timeout",
-    title: "SSH Connection Times Out",
+    title: "SSH connection times out",
     category: "ssh",
     symptoms: ["Connection timed out", "SSH hangs without any response", "Operation timed out"],
     causes: [
@@ -129,6 +110,7 @@ const ISSUES: Omit<TroubleshootingIssue, "searchable">[] = [
           "If ping works but SSH doesn't, it's likely a firewall issue",
         ],
         command: "ping YOUR_VPS_IP",
+        runLocation: "local",
       },
       {
         title: "Check your local network",
@@ -143,7 +125,7 @@ const ISSUES: Omit<TroubleshootingIssue, "searchable">[] = [
   },
   {
     id: "ssh-permission-denied",
-    title: "Permission Denied (publickey)",
+    title: "Permission denied (publickey)",
     category: "ssh",
     symptoms: [
       "Permission denied (publickey)",
@@ -165,6 +147,7 @@ const ISSUES: Omit<TroubleshootingIssue, "searchable">[] = [
           "For the first password login before installing, follow the wizard's root SSH step instead",
         ],
         command: "ssh -i ~/.ssh/acfs_ed25519 ubuntu@YOUR_VPS_IP",
+        runLocation: "local",
       },
       {
         title: "Check SSH key permissions",
@@ -173,6 +156,7 @@ const ISSUES: Omit<TroubleshootingIssue, "searchable">[] = [
           "Run the chmod command to fix permissions",
         ],
         command: "chmod 600 ~/.ssh/acfs_ed25519",
+        runLocation: "local",
       },
       {
         title: "Use password authentication first",
@@ -210,7 +194,7 @@ const ISSUES: Omit<TroubleshootingIssue, "searchable">[] = [
   },
   {
     id: "session-disconnected",
-    title: "SSH Session Disconnected",
+    title: "SSH session disconnected",
     category: "ssh",
     symptoms: ["Connection reset by peer", "Broken pipe", "Session terminates unexpectedly"],
     causes: ["Network instability", "Idle timeout (no activity)", "VPS ran out of memory"],
@@ -223,6 +207,7 @@ const ISSUES: Omit<TroubleshootingIssue, "searchable">[] = [
           "Just reconnect and reattach to your session",
         ],
         command: "ntm create myproject --panes=1",
+        runLocation: "vps",
       },
       {
         title: "Configure SSH keep-alive",
@@ -236,8 +221,118 @@ const ISSUES: Omit<TroubleshootingIssue, "searchable">[] = [
       "Always work inside tmux sessions. Use 'ntm create projectname --panes=1' (it reattaches if the session already exists) before starting work.",
   },
   {
+    id: "ssh-host-key-changed",
+    title: "Host key verification failed",
+    category: "ssh",
+    symptoms: [
+      "WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!",
+      "Host key verification failed",
+      "Offending key in known_hosts",
+    ],
+    causes: [
+      "You recreated your VPS but kept the same IP address",
+      "The VPS was reinstalled with a new OS",
+      "You're connecting to a different server with the same IP",
+    ],
+    solutions: [
+      {
+        title: "Remove the old host key (Mac/Linux)",
+        steps: [
+          "If you just recreated your VPS, this is expected",
+          "Remove the old key and connect again",
+          "You'll be prompted to accept the new key",
+        ],
+        command: "ssh-keygen -R YOUR_VPS_IP",
+        runLocation: "local",
+      },
+      {
+        title: "Remove the old host key (Windows)",
+        steps: [
+          "Open the known_hosts file in Notepad",
+          "Delete the line containing your VPS IP",
+          "Save and try connecting again",
+        ],
+        command: "notepad $HOME\\.ssh\\known_hosts",
+        runLocation: "local",
+      },
+    ],
+    prevention:
+      "This warning is a security feature. Only remove old keys if you know why the key changed (e.g., VPS reinstall).",
+  },
+  {
+    id: "ssh-too-many-auth",
+    title: "Too many authentication failures",
+    category: "ssh",
+    symptoms: [
+      "Too many authentication failures",
+      "Received disconnect from host: Too many authentication failures",
+      "Connection closed by remote host",
+    ],
+    causes: [
+      "You have multiple SSH keys and the client tries them all",
+      "Too many failed login attempts",
+      "SSH agent has too many keys loaded",
+    ],
+    solutions: [
+      {
+        title: "Specify the exact key to use",
+        steps: [
+          "Tell SSH to only use your specific key file",
+          "The IdentitiesOnly option prevents trying other keys",
+        ],
+        command: "ssh -i ~/.ssh/acfs_ed25519 -o IdentitiesOnly=yes ubuntu@YOUR_VPS_IP",
+        runLocation: "local",
+      },
+      {
+        title: "Clear SSH agent keys",
+        steps: [
+          "If you have many keys loaded in your SSH agent",
+          "Clear them all and add only the one you need",
+        ],
+        command: "ssh-add -D && ssh-add ~/.ssh/acfs_ed25519",
+        runLocation: "local",
+      },
+    ],
+    prevention: "Use an SSH config file to specify which key to use for each server.",
+  },
+  {
+    id: "ssh-slow-connection",
+    title: "SSH connection is slow",
+    category: "ssh",
+    symptoms: [
+      "Connection takes 30+ seconds",
+      "Hangs after 'Connecting to...'",
+      "Delays after password/key accepted",
+    ],
+    causes: [
+      "DNS reverse lookup on the server",
+      "GSSAPI authentication trying to connect to Kerberos",
+      "Slow network route between you and VPS",
+    ],
+    solutions: [
+      {
+        title: "Disable GSSAPI authentication (quick fix)",
+        steps: [
+          "Add this option to skip Kerberos authentication",
+          "This often fixes slow connections immediately",
+        ],
+        command: "ssh -o GSSAPIAuthentication=no ubuntu@YOUR_VPS_IP",
+        runLocation: "local",
+      },
+      {
+        title: "Make it permanent in SSH config",
+        steps: ["Add this to the SSH config file on your computer"],
+        file: {
+          name: "~/.ssh/config",
+          content: "Host *\n  GSSAPIAuthentication no\n  ServerAliveInterval 60",
+        },
+      },
+    ],
+    prevention: "Configure SSH options in ~/.ssh/config for persistent settings.",
+  },
+  {
     id: "install-curl-fails",
-    title: "Installer Download Fails",
+    title: "Installer download fails",
     category: "installation",
     symptoms: [
       "curl: (6) Could not resolve host",
@@ -254,6 +349,7 @@ const ISSUES: Omit<TroubleshootingIssue, "searchable">[] = [
         title: "Check DNS resolution",
         steps: ["Test if DNS is working", "If it fails, you may need to configure DNS manually"],
         command: "ping -c 3 github.com",
+        runLocation: "vps",
       },
       {
         title: "Wait and retry",
@@ -262,8 +358,57 @@ const ISSUES: Omit<TroubleshootingIssue, "searchable">[] = [
     ],
   },
   {
+    id: "installer-slow-network-cache",
+    title: "Installer downloads time out on a slow network",
+    category: "installation",
+    symptoms: [
+      "curl errors or timeout during installer execution",
+      "Verified installer script downloads hanging or timing out",
+      "Flaky VPS connection repeatedly interrupting installation",
+    ],
+    causes: [
+      "VPS network route has low bandwidth or high latency to upstream CDNs",
+      "Transient network drops interrupting live tool script downloads",
+    ],
+    solutions: [
+      {
+        title: "Re-run the installer",
+        steps: [
+          "The installer is checkpointed and idempotent",
+          "Re-run the same one-line command; it will resume from the last completed phase",
+        ],
+        command:
+          "curl -fsSL https://raw.githubusercontent.com/Dicklesworthstone/agentic_coding_flywheel_setup/main/install.sh | bash -s -- --yes --mode vibe",
+        runLocation: "vps",
+      },
+      {
+        title: "Build and transfer a verified installer cache",
+        steps: [
+          "Build the verified installer cache on a high-speed connected machine",
+          "Transfer the cache directory to your VPS using scp",
+          "Run the installer pointing to the local verified installer cache directory",
+        ],
+        command:
+          "acfs installer-cache build --output /tmp/acfs-cache && scp -r /tmp/acfs-cache/acfs-installer-cache root@YOUR_VPS_IP:/tmp/acfs-installer-cache",
+        runLocation: "local",
+      },
+      {
+        title: "Run the installer with the cache on the VPS",
+        steps: [
+          "Run install.sh with --verified-installer-cache flag pointing to the transferred directory",
+          "Note: VPS still requires basic internet access for APT packages and Cargo crates",
+        ],
+        command:
+          "curl -fsSL https://raw.githubusercontent.com/Dicklesworthstone/agentic_coding_flywheel_setup/main/install.sh | bash -s -- --verified-installer-cache /tmp/acfs-installer-cache --yes --mode vibe",
+        runLocation: "vps",
+      },
+    ],
+    prevention:
+      "Pre-building the verified installer cache avoids live entrypoint downloads during VPS installation.",
+  },
+  {
     id: "install-permission-denied",
-    title: "Installation Permission Denied",
+    title: "Permission denied during installation",
     category: "installation",
     symptoms: [
       "Permission denied during installation",
@@ -288,7 +433,7 @@ const ISSUES: Omit<TroubleshootingIssue, "searchable">[] = [
         runLocation: "vps",
       },
       {
-        title: "Re-run installer from root",
+        title: "Re-run the installer from root",
         steps: [
           "Run the ACFS install command only after you're in the root shell",
           "After the installer completes, reconnect as the configured SSH user (ubuntu by default) for daily work",
@@ -298,7 +443,7 @@ const ISSUES: Omit<TroubleshootingIssue, "searchable">[] = [
   },
   {
     id: "install-disk-full",
-    title: "Disk Space Exhausted",
+    title: "Disk space exhausted",
     category: "installation",
     symptoms: [
       "No space left on device",
@@ -315,18 +460,42 @@ const ISSUES: Omit<TroubleshootingIssue, "searchable">[] = [
         title: "Check available disk space",
         steps: ["View disk usage", "ACFS preflight requires at least 20GB free (40GB+ recommended)"],
         command: "df -h",
+        runLocation: "vps",
       },
       {
         title: "Clean up if needed",
         steps: ["Clear apt cache", "Remove old log files"],
         command: "sudo apt clean && sudo journalctl --vacuum-time=1d",
+        runLocation: "vps",
       },
     ],
     prevention: "Use a VPS with at least 40GB disk for comfortable development.",
   },
   {
+    id: "p10k-wizard-stuck",
+    title: "Powerlevel10k wizard appears",
+    category: "installation",
+    symptoms: [
+      "Colorful terminal wizard appears on first login",
+      "Prompts about font configuration",
+      "Terminal looks different after installation",
+    ],
+    causes: ["This is normal: the P10k configuration wizard runs once"],
+    solutions: [
+      {
+        title: "Skip or configure",
+        steps: [
+          "Press 'q' to quit and use ACFS defaults",
+          "Or follow the prompts to customize your terminal appearance",
+          "Either option is fine, because ACFS already set sensible defaults",
+        ],
+      },
+    ],
+    prevention: "This is expected on first login. Just press 'q' to skip if unsure.",
+  },
+  {
     id: "claude-auth-fail",
-    title: "Claude Code Authentication Fails",
+    title: "Claude Code authentication fails",
     category: "agents",
     symptoms: ["Authentication failed", "Invalid API key", "Unable to verify subscription"],
     causes: [
@@ -336,7 +505,7 @@ const ISSUES: Omit<TroubleshootingIssue, "searchable">[] = [
     ],
     solutions: [
       {
-        title: "Complete authentication flow",
+        title: "Complete the authentication flow",
         steps: [
           "Run 'claude auth login' in terminal",
           "Copy the URL displayed",
@@ -345,6 +514,7 @@ const ISSUES: Omit<TroubleshootingIssue, "searchable">[] = [
           "Paste the code the browser shows back into the terminal",
         ],
         command: "claude auth login",
+        runLocation: "vps",
       },
       {
         title: "Check every agent's sign-in at once",
@@ -354,6 +524,7 @@ const ISSUES: Omit<TroubleshootingIssue, "searchable">[] = [
           "Follow the next action it prints for each warning",
         ],
         command: "acfs agent-readiness",
+        runLocation: "vps",
       },
       {
         title: "Check your subscription",
@@ -366,7 +537,7 @@ const ISSUES: Omit<TroubleshootingIssue, "searchable">[] = [
   },
   {
     id: "agent-rate-limited",
-    title: "AI Agent Rate Limited",
+    title: "Agent rate limited",
     category: "agents",
     symptoms: ["Rate limit exceeded", "Too many requests", "429 error"],
     causes: [
@@ -390,140 +561,12 @@ const ISSUES: Omit<TroubleshootingIssue, "searchable">[] = [
     prevention: "Monitor your API usage in each provider's dashboard.",
   },
   {
-    id: "p10k-wizard-stuck",
-    title: "Powerlevel10k Wizard Appears",
-    category: "installation",
-    symptoms: [
-      "Colorful terminal wizard appears on first login",
-      "Prompts about font configuration",
-      "Terminal looks different after installation",
-    ],
-    causes: ["Normal behavior - P10k configuration wizard runs once"],
-    solutions: [
-      {
-        title: "Skip or configure",
-        steps: [
-          "Press 'q' to quit and use ACFS defaults",
-          "Or follow the prompts to customize your terminal appearance",
-          "Either option is fine - ACFS already set sensible defaults",
-        ],
-      },
-    ],
-    prevention: "This is expected on first login. Just press 'q' to skip if unsure.",
-  },
-  {
-    id: "ssh-host-key-changed",
-    title: "Host Key Verification Failed",
-    category: "ssh",
-    symptoms: [
-      "WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!",
-      "Host key verification failed",
-      "Offending key in known_hosts",
-    ],
-    causes: [
-      "You recreated your VPS but kept the same IP address",
-      "The VPS was reinstalled with a new OS",
-      "You're connecting to a different server with the same IP",
-    ],
-    solutions: [
-      {
-        title: "Remove the old host key (Mac/Linux)",
-        steps: [
-          "If you just recreated your VPS, this is expected",
-          "Remove the old key and connect again",
-          "You'll be prompted to accept the new key",
-        ],
-        command: "ssh-keygen -R YOUR_VPS_IP",
-      },
-      {
-        title: "Remove the old host key (Windows)",
-        steps: [
-          "Open the known_hosts file in Notepad",
-          "Delete the line containing your VPS IP",
-          "Save and try connecting again",
-        ],
-        command: "notepad $HOME\\.ssh\\known_hosts",
-      },
-    ],
-    prevention:
-      "This warning is a security feature. Only remove old keys if you know why the key changed (e.g., VPS reinstall).",
-  },
-  {
-    id: "ssh-too-many-auth",
-    title: "Too Many Authentication Failures",
-    category: "ssh",
-    symptoms: [
-      "Too many authentication failures",
-      "Received disconnect from host: Too many authentication failures",
-      "Connection closed by remote host",
-    ],
-    causes: [
-      "You have multiple SSH keys and the client tries them all",
-      "Too many failed login attempts",
-      "SSH agent has too many keys loaded",
-    ],
-    solutions: [
-      {
-        title: "Specify the exact key to use",
-        steps: [
-          "Tell SSH to only use your specific key file",
-          "The IdentitiesOnly option prevents trying other keys",
-        ],
-        command: "ssh -i ~/.ssh/acfs_ed25519 -o IdentitiesOnly=yes ubuntu@YOUR_VPS_IP",
-      },
-      {
-        title: "Clear SSH agent keys",
-        steps: [
-          "If you have many keys loaded in your SSH agent",
-          "Clear them all and add only the one you need",
-        ],
-        command: "ssh-add -D && ssh-add ~/.ssh/acfs_ed25519",
-      },
-    ],
-    prevention: "Use an SSH config file to specify which key to use for each server.",
-  },
-  {
-    id: "ssh-slow-connection",
-    title: "SSH Connection is Slow",
-    category: "ssh",
-    symptoms: [
-      "Connection takes 30+ seconds",
-      "Hangs after 'Connecting to...'",
-      "Delays after password/key accepted",
-    ],
-    causes: [
-      "DNS reverse lookup on the server",
-      "GSSAPI authentication trying to connect to Kerberos",
-      "Slow network route between you and VPS",
-    ],
-    solutions: [
-      {
-        title: "Disable GSSAPI authentication (quick fix)",
-        steps: [
-          "Add this option to skip Kerberos authentication",
-          "This often fixes slow connections immediately",
-        ],
-        command: "ssh -o GSSAPIAuthentication=no ubuntu@YOUR_VPS_IP",
-      },
-      {
-        title: "Make it permanent in SSH config",
-        steps: [
-          "Add to your ~/.ssh/config file:",
-          "Host *",
-          "  GSSAPIAuthentication no",
-          "  ServerAliveInterval 60",
-        ],
-      },
-    ],
-    prevention: "Configure SSH options in ~/.ssh/config for persistent settings.",
-  },
-  {
     id: "vps-provider-verification",
-    title: "VPS Provider Account Verification Pending",
-    category: "network",
+    title: "Provider account verification pending",
+    category: "provider",
     symptoms: [
-      "Cannot log into VPS provider dashboard",
       "Account pending verification",
+      "Cannot log into VPS provider dashboard",
       "Payment not processed",
     ],
     causes: [
@@ -549,7 +592,7 @@ const ISSUES: Omit<TroubleshootingIssue, "searchable">[] = [
         ],
       },
       {
-        title: "Check for identity verification request",
+        title: "Check for an identity verification request",
         steps: [
           "Some providers (especially Contabo) require ID verification",
           "Check your email for requests for additional documents",
@@ -559,398 +602,300 @@ const ISSUES: Omit<TroubleshootingIssue, "searchable">[] = [
     ],
     prevention: "Use a verified payment method and respond promptly to verification emails.",
   },
-  {
-    id: "installer-slow-network-cache",
-    title: "Installer Downloads Timing Out or Slow Network",
-    category: "installation",
-    symptoms: [
-      "curl errors or timeout during installer execution",
-      "Verified installer script downloads hanging or timing out",
-      "Flaky VPS connection repeatedly interrupting installation",
-    ],
-    causes: [
-      "VPS network route has low bandwidth or high latency to upstream CDNs",
-      "Transient network drops interrupting live tool script downloads",
-    ],
-    solutions: [
-      {
-        title: "Re-run the installer (idempotent resume)",
-        steps: [
-          "The installer is checkpointed and idempotent",
-          "Simply re-run the one-liner command; it will resume from the last completed phase",
-        ],
-        command:
-          "curl -fsSL https://raw.githubusercontent.com/Dicklesworthstone/agentic_coding_flywheel_setup/main/install.sh | bash -s -- --yes --mode vibe",
-        runLocation: "vps",
-      },
-      {
-        title: "Build and transfer a verified installer cache",
-        steps: [
-          "Build the verified installer cache on a high-speed connected machine",
-          "Transfer the cache directory to your VPS using scp",
-          "Run the installer pointing to the local verified installer cache directory",
-        ],
-        command:
-          "acfs installer-cache build --output /tmp/acfs-cache && scp -r /tmp/acfs-cache/acfs-installer-cache root@YOUR_VPS_IP:/tmp/acfs-installer-cache",
-        runLocation: "local",
-      },
-      {
-        title: "Run installer with cache flag on VPS",
-        steps: [
-          "Run install.sh with --verified-installer-cache flag pointing to the transferred directory",
-          "Note: VPS still requires basic internet access for APT packages and Cargo crates",
-        ],
-        command:
-          "curl -fsSL https://raw.githubusercontent.com/Dicklesworthstone/agentic_coding_flywheel_setup/main/install.sh | bash -s -- --verified-installer-cache /tmp/acfs-installer-cache --yes --mode vibe",
-        runLocation: "vps",
-      },
-    ],
-    prevention:
-      "Pre-building the verified installer cache avoids live entrypoint downloads during VPS installation.",
-  },
 ];
 
-// Build searchable index
-const ISSUES_WITH_SEARCH: TroubleshootingIssue[] = ISSUES.map((issue) => ({
-  ...issue,
-  searchable: [
-    issue.title,
-    ...issue.symptoms,
-    ...issue.causes,
-    ...issue.solutions.flatMap((s) => [s.title, ...s.steps, s.command ?? ""]),
-  ]
-    .join(" ")
-    .toLowerCase(),
-}));
+/** Everything an issue says, for matching a search against. */
+const SEARCHABLE = new Map(
+  ISSUES.map((issue) => [
+    issue.id,
+    [
+      issue.title,
+      ...issue.symptoms,
+      ...issue.causes,
+      ...issue.solutions.flatMap((s) => [
+        s.title,
+        ...s.steps,
+        s.command ?? "",
+        s.file?.content ?? "",
+      ]),
+    ]
+      .join(" ")
+      .toLowerCase(),
+  ]),
+);
 
-function IssueCard({
-  issue,
-  isOpen,
-  onToggle,
-}: {
-  issue: TroubleshootingIssue;
-  isOpen: boolean;
-  onToggle: () => void;
-}) {
-  const categoryMeta = CATEGORY_META[issue.category];
-
+/**
+ * Whether a symptom and a search are about the same message. People paste the
+ * whole line from their terminal, which has their own host name and address in
+ * it, so the line may contain the symptom rather than the other way round.
+ */
+function isSameMessage(symptom: string, needle: string): boolean {
+  const message = symptom.toLowerCase();
   return (
-    <Card id={issue.id} className="border-border/50 bg-card/60 overflow-hidden scroll-mt-24">
-      <button
-        type="button"
-        onClick={onToggle}
-        className="w-full flex items-start justify-between gap-4 p-5 text-left transition-colors hover:bg-muted/10"
-        aria-expanded={isOpen}
-      >
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2 mb-2">
-            <span
-              className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs"
-              style={{
-                // The category colours are oklch() strings, so hex-alpha
-                // suffixes would produce an invalid colour that the browser
-                // drops. color-mix() keeps the tint valid.
-                borderColor: `color-mix(in oklch, ${categoryMeta.color} 25%, transparent)`,
-                backgroundColor: `color-mix(in oklch, ${categoryMeta.color} 6%, transparent)`,
-                color: categoryMeta.color,
-              }}
-            >
-              {categoryMeta.icon}
-              {categoryMeta.label}
-            </span>
-          </div>
-          <h2 className="text-lg font-semibold text-foreground">{issue.title}</h2>
-          <p className="mt-1 text-sm text-muted-foreground">{issue.symptoms[0]}</p>
-        </div>
-        <ChevronDown
-          className={`mt-1 h-5 w-5 shrink-0 text-muted-foreground transition-transform ${isOpen ? "rotate-180" : ""}`}
-        />
-      </button>
-
-      {isOpen && (
-        <div className="border-t border-border/40 p-5 space-y-6">
-          {/* Symptoms */}
-          <div>
-            <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground mb-3 flex items-center gap-2">
-              <AlertTriangle className="h-4 w-4" />
-              Symptoms
-            </h3>
-            <ul className="space-y-1.5">
-              {issue.symptoms.map((symptom, i) => (
-                <li key={i} className="text-sm text-foreground flex items-start gap-2">
-                  <span className="text-red-400 mt-0.5">•</span>
-                  <code className="font-mono text-xs bg-muted/50 px-1.5 py-0.5 rounded">
-                    {symptom}
-                  </code>
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          {/* Causes */}
-          <div>
-            <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground mb-3 flex items-center gap-2">
-              <ShieldAlert className="h-4 w-4" />
-              Possible Causes
-            </h3>
-            <ul className="space-y-1.5">
-              {issue.causes.map((cause, i) => (
-                <li key={i} className="text-sm text-muted-foreground flex items-start gap-2">
-                  <span className="text-amber-400 mt-0.5">•</span>
-                  {cause}
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          {/* Solutions */}
-          <div>
-            <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground mb-3 flex items-center gap-2">
-              <Lightbulb className="h-4 w-4" />
-              Solutions
-            </h3>
-            <div className="space-y-4">
-              {issue.solutions.map((solution, i) => (
-                <div
-                  key={i}
-                  className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-4"
-                >
-                  <h4 className="font-medium text-foreground mb-2 flex items-center gap-2">
-                    <span className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-500 text-xs text-white font-bold">
-                      {i + 1}
-                    </span>
-                    {solution.title}
-                  </h4>
-                  <ul className="space-y-1 mb-3">
-                    {solution.steps.map((step, j) => (
-                      <li key={j} className="text-sm text-muted-foreground pl-7">
-                        {step}
-                      </li>
-                    ))}
-                  </ul>
-                  {solution.command && (
-                    <div className="pl-7">
-                      <CommandCard command={solution.command} runLocation={solution.runLocation} />
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Prevention */}
-          {issue.prevention && (
-            <div className="rounded-xl border border-primary/20 bg-primary/5 p-4">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-primary mb-2 flex items-center gap-2">
-                <Clock className="h-4 w-4" />
-                Prevention
-              </h3>
-              <p className="text-sm text-foreground">{issue.prevention}</p>
-            </div>
-          )}
-        </div>
-      )}
-    </Card>
+    message.includes(needle) ||
+    message.split("...").every((part) => needle.includes(part.trim()))
   );
 }
 
-export default function TroubleshootingPage() {
-  const [searchQuery, setSearchQuery] = useState("");
-  const [category, setCategory] = useState<TroubleshootingCategory>("all");
-  const [openIssueId, setOpenIssueId] = useState<string | null>(null);
+/** Issues that match, with those whose title or message matches first. */
+function searchIssues(issues: TroubleshootingIssue[], needle: string): TroubleshootingIssue[] {
+  if (!needle) return issues;
+  const isDirect = (issue: TroubleshootingIssue) =>
+    [issue.title, ...issue.symptoms].some((text) => isSameMessage(text, needle));
+  const direct = issues.filter(isDirect);
+  const mentions = issues.filter(
+    (issue) => !direct.includes(issue) && SEARCHABLE.get(issue.id)?.includes(needle),
+  );
+  return [...direct, ...mentions];
+}
 
-  const normalizedQuery = searchQuery.trim().toLowerCase();
+const inlineLink =
+  "font-medium text-primary underline decoration-primary/40 underline-offset-4 transition-colors hover:decoration-primary focus-visible:rounded-sm focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring";
 
-  const filteredIssues = useMemo(() => {
-    return ISSUES_WITH_SEARCH.filter((issue) => {
-      if (category !== "all" && issue.category !== category) {
-        return false;
-      }
-      if (!normalizedQuery) return true;
-      return issue.searchable.includes(normalizedQuery);
-    });
-  }, [category, normalizedQuery]);
+function IssueRow({ issue, query }: { issue: TroubleshootingIssue; query: string }) {
+  const needle = query.trim().toLowerCase();
+  // The message being searched for, or else the first one the title does not
+  // already quote.
+  const message =
+    issue.symptoms.find((symptom) =>
+      needle ? isSameMessage(symptom, needle) : symptom !== issue.title,
+    ) ?? issue.symptoms[0];
 
   return (
-    <div
-      role="main"
-      id="main-content"
-      tabIndex={-1}
-      className="relative min-h-screen bg-background"
-    >
-      {/* Background effects */}
-      <div className="pointer-events-none fixed inset-0 bg-gradient-cosmic opacity-50" />
-      <div className="pointer-events-none fixed inset-0 bg-grid-pattern opacity-20" />
-
-      <div className="relative mx-auto max-w-4xl px-6 py-8 md:px-12 md:py-12">
-        {/* Header */}
-        <div className="mb-8 flex items-center justify-between">
-          <Link
-            href="/"
-            className="inline-flex min-h-6 items-center gap-2 text-muted-foreground transition-colors hover:text-foreground"
-          >
-            <ArrowLeft className="h-4 w-4" />
-            <span className="text-sm">Home</span>
-          </Link>
-          <Link
-            href="/wizard/os-selection"
-            className="inline-flex min-h-6 items-center gap-2 text-muted-foreground transition-colors hover:text-foreground"
-          >
-            <Terminal className="h-4 w-4" />
-            <span className="text-sm">Setup Wizard</span>
-          </Link>
-        </div>
-
-        {/* Hero */}
-        <div className="mb-10 text-center">
-          <div className="mb-4 flex justify-center">
-            <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-amber-500/10 shadow-lg shadow-amber-500/20">
-              <RefreshCw className="h-8 w-8 text-amber-500" />
-            </div>
-          </div>
-          <h1 className="mb-3 text-3xl font-bold tracking-tight md:text-4xl">Troubleshooting</h1>
-          <p className="mx-auto max-w-xl text-lg text-muted-foreground">
-            Common issues and their solutions. Search for error messages or browse by category.
+    <details id={issue.id} className={cn("group border-b border-border", belowFilterBar)}>
+      <summary className="grid cursor-pointer list-none grid-cols-[minmax(0,1fr)_1.25rem] items-start gap-x-4 rounded-sm py-3.5 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+        <div className="min-w-0 lg:grid lg:grid-cols-[21rem_minmax(0,1fr)] lg:gap-x-10">
+          <h3 className="font-semibold leading-6">
+            <Highlight text={issue.title} query={query} />
+          </h3>
+          <p className="mt-0.5 font-mono text-[0.8125rem] leading-6 text-muted-foreground [overflow-wrap:anywhere] lg:mt-0">
+            <Highlight text={message} query={query} />
           </p>
         </div>
+        <ChevronDown
+          className="mt-0.5 size-5 text-muted-foreground transition-transform group-open:rotate-180"
+          aria-hidden="true"
+        />
+      </summary>
 
-        {/* Search */}
-        <div className="relative mb-6">
-          <Search className="absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-muted-foreground" />
-          <input
-            type="text"
-            placeholder="Search issues (e.g., 'connection refused', 'permission denied')..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            aria-label="Search troubleshooting issues"
-            className="w-full rounded-xl border border-border/50 bg-card/50 py-3 pl-12 pr-4 text-foreground placeholder:text-muted-foreground focus:border-primary/40 focus:outline-hidden focus:ring-2 focus:ring-primary/20"
-          />
+      <div className="grid gap-x-10 gap-y-7 pb-10 pt-2 lg:grid-cols-[21rem_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
+        <div>
+          <h4 className="text-sm font-semibold">Likely causes</h4>
+          <ul className="mt-2 list-disc space-y-1.5 pl-4 text-[0.9375rem] leading-relaxed text-muted-foreground">
+            {issue.causes.map((cause) => (
+              <li key={cause}>{cause}</li>
+            ))}
+          </ul>
         </div>
 
-        {/* Category filter */}
-        <div className="mb-6 flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => setCategory("all")}
-            className={`rounded-full border px-3 py-1.5 text-sm transition-colors ${
-              category === "all"
-                ? "border-primary/40 bg-primary/10 text-primary"
-                : "border-border/50 bg-card/40 text-muted-foreground hover:border-primary/30 hover:bg-primary/5"
-            }`}
-          >
-            All
-          </button>
-          {(Object.keys(CATEGORY_META) as Array<Exclude<TroubleshootingCategory, "all">>).map(
-            (cat) => {
-              const meta = CATEGORY_META[cat];
-              return (
-                <button
-                  key={cat}
-                  type="button"
-                  onClick={() => setCategory(cat)}
-                  className={`rounded-full border px-3 py-1.5 text-sm transition-colors inline-flex items-center gap-1.5 ${
-                    category === cat
-                      ? "border-primary/40 bg-primary/10 text-primary"
-                      : "border-border/50 bg-card/40 text-muted-foreground hover:border-primary/30 hover:bg-primary/5"
-                  }`}
-                >
-                  {meta.icon}
-                  {meta.label}
-                </button>
-              );
-            },
-          )}
-        </div>
-
-        <p className="mb-8 text-sm text-muted-foreground">
-          Showing <span className="font-mono text-foreground">{filteredIssues.length}</span> of{" "}
-          <span className="font-mono text-foreground">{ISSUES_WITH_SEARCH.length}</span> issues.
-        </p>
-
-        {/* Issues */}
-        <div className="space-y-4">
-          {filteredIssues.length > 0 ? (
-            filteredIssues.map((issue) => (
-              <IssueCard
-                key={issue.id}
-                issue={issue}
-                isOpen={openIssueId === issue.id}
-                onToggle={() => setOpenIssueId(openIssueId === issue.id ? null : issue.id)}
-              />
-            ))
-          ) : (
-            <div className="py-12 text-center">
-              <Search className="mx-auto mb-4 h-12 w-12 text-muted-foreground/50" />
-              <p className="text-muted-foreground mb-4">No issues match your search.</p>
-              <p className="text-sm text-muted-foreground">
-                Try different keywords or{" "}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSearchQuery("");
-                    setCategory("all");
-                  }}
-                  className="inline-flex min-h-6 items-center text-primary underline decoration-primary/40 underline-offset-4 hover:decoration-primary"
-                >
-                  clear all filters
-                </button>
-                .
+        <div className="min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+          <h4 className="text-sm font-semibold">
+            {issue.solutions.length > 1 ? "Fixes, in the order to try them" : "Fix"}
+          </h4>
+          <ol className="mt-3 space-y-7">
+            {issue.solutions.map((solution, index) => (
+              <li key={solution.title} className="grid grid-cols-[1.5rem_minmax(0,1fr)]">
+                <span aria-hidden="true" className="font-mono font-bold leading-6 text-primary">
+                  {index + 1}
+                </span>
+                <div className="min-w-0">
+                  <h5 className="font-semibold leading-6">{solution.title}</h5>
+                  <ul className="mt-1.5 max-w-[42rem] list-disc space-y-1 pl-4 text-[0.9375rem] leading-relaxed text-muted-foreground">
+                    {solution.steps.map((step) => (
+                      <li key={step}>{step}</li>
+                    ))}
+                  </ul>
+                  {solution.command && (
+                    <CommandCard
+                      command={solution.command}
+                      runLocation={solution.runLocation}
+                      className="mt-3"
+                    />
+                  )}
+                  {solution.file && (
+                    <CodeBlock
+                      code={solution.file.content}
+                      filename={solution.file.name}
+                      className="mt-3"
+                    />
+                  )}
+                </div>
+              </li>
+            ))}
+          </ol>
+          {issue.prevention && (
+            <div className="mt-8 border-t border-border pt-5">
+              <h4 className="text-sm font-semibold">Next time</h4>
+              <p className="mt-1.5 max-w-[42rem] text-[0.9375rem] leading-relaxed text-muted-foreground">
+                {issue.prevention}
               </p>
             </div>
           )}
         </div>
 
-        {/* Help section */}
-        <Card className="mt-12 border-primary/20 bg-primary/5 p-6">
-          <h2 className="text-lg font-semibold mb-3">Still stuck?</h2>
-          <div className="space-y-3 text-sm text-muted-foreground">
-            <p>If you can&apos;t find your issue here, try these resources:</p>
-            <ul className="space-y-2 pl-4">
-              <li className="flex items-start gap-2">
-                <span className="text-primary">•</span>
-                <span>
-                  Check the{" "}
-                  <Link
-                    href="/glossary"
-                    className="inline-flex min-h-6 items-center text-primary underline decoration-primary/40 underline-offset-4 hover:decoration-primary"
+        <div>
+          <h4 className="text-sm font-semibold">What you may see</h4>
+          <ul className="mt-2 space-y-2 font-mono text-[0.8125rem] leading-relaxed text-muted-foreground [overflow-wrap:anywhere]">
+            {issue.symptoms.map((symptom) => (
+              <li key={symptom}>{symptom}</li>
+            ))}
+          </ul>
+        </div>
+      </div>
+    </details>
+  );
+}
+
+function HelpRow({ title, children }: { title: ReactNode; children: ReactNode }) {
+  return (
+    <div className="grid gap-x-8 gap-y-1 py-4 sm:grid-cols-[12rem_minmax(0,1fr)]">
+      <dt>{title}</dt>
+      <dd className="max-w-[42rem] leading-relaxed text-muted-foreground">{children}</dd>
+    </div>
+  );
+}
+
+export default function TroubleshootingPage() {
+  const [query, setQuery] = useState("");
+  const [category, setCategory] = useState<CategoryFilter>("all");
+
+  const needle = query.trim().toLowerCase();
+  const inCategory = ISSUES.filter((issue) => category === "all" || issue.category === category);
+  const shown = searchIssues(inCategory, needle);
+
+  const reset = useCallback(() => {
+    setQuery("");
+    setCategory("all");
+  }, []);
+
+  // /troubleshooting#ssh-timeout opens that problem, so a fix can be linked to.
+  useEffect(() => {
+    const open = (id: string) => {
+      const entry = document.getElementById(id);
+      if (!(entry instanceof HTMLDetailsElement)) return false;
+      entry.open = true;
+      entry.scrollIntoView({ block: "start" });
+      return true;
+    };
+    const openFromHash = () => {
+      const id = window.location.hash.slice(1);
+      if (!ISSUES.some((issue) => issue.id === id) || open(id)) return;
+      reset();
+      // Two frames: one for React to render the full list, one for layout.
+      requestAnimationFrame(() => requestAnimationFrame(() => open(id)));
+    };
+    openFromHash();
+    window.addEventListener("hashchange", openFromHash);
+    return () => window.removeEventListener("hashchange", openFromHash);
+  }, [reset]);
+
+  return (
+    <>
+      <SiteHeader themeable sticky={false} />
+      <main id="main-content" tabIndex={-1}>
+        <div className="mx-auto max-w-6xl px-5 pb-16 sm:px-8 sm:pb-24">
+          <PageIntro title="Troubleshooting" className="pb-6 sm:pb-8">
+            Paste the error you see, or look for the problem below. Every command says whether to
+            run it on your computer or on the server.
+          </PageIntro>
+
+          <FilterBar
+            query={query}
+            onQueryChange={setQuery}
+            searchLabel="Search troubleshooting issues"
+            placeholder="Paste an error message"
+            filterLabel="Problem category"
+            options={[
+              { id: "all", label: "All" },
+              ...CATEGORIES.map(({ id, tab }) => ({ id, label: tab })),
+            ]}
+            active={category}
+            onSelect={setCategory}
+            status={needle || category !== "all" ? `${shown.length} of ${ISSUES.length}` : ""}
+          />
+
+          {shown.length === 0 ? (
+            <NoMatches action="Show every problem" onReset={reset}>
+              Nothing matches that. Try a few words from the middle of the message, without your
+              own host name or IP address.
+            </NoMatches>
+          ) : needle ? (
+            <section aria-labelledby="matches-heading" className="pt-2">
+              <h2 id="matches-heading" className="sr-only">
+                Matching problems
+              </h2>
+              {shown.map((issue) => (
+                <IssueRow key={issue.id} issue={issue} query={query} />
+              ))}
+            </section>
+          ) : (
+            CATEGORIES.map(({ id, heading }) => {
+              const issues = shown.filter((issue) => issue.category === id);
+              if (issues.length === 0) return null;
+              return (
+                <section key={id} aria-labelledby={`${id}-heading`} className="mt-8 sm:mt-10">
+                  <h2
+                    id={`${id}-heading`}
+                    className="border-b border-border pb-3 font-mono text-xl font-bold tracking-tight"
                   >
-                    Glossary
-                  </Link>{" "}
-                  for unfamiliar terms
-                </span>
-              </li>
-              <li className="flex items-start gap-2">
-                <span className="text-primary">•</span>
-                <span>
-                  Visit the{" "}
+                    {heading}
+                  </h2>
+                  {issues.map((issue) => (
+                    <IssueRow key={issue.id} issue={issue} query={query} />
+                  ))}
+                </section>
+              );
+            })
+          )}
+        </div>
+
+        <section aria-labelledby="stuck-heading" className="border-t border-border">
+          <div className="mx-auto grid max-w-6xl gap-x-12 gap-y-6 px-5 py-14 sm:px-8 sm:py-20 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+            <h2
+              id="stuck-heading"
+              className="font-mono text-3xl font-bold leading-[1.15] tracking-[-0.04em]"
+            >
+              Still stuck?
+            </h2>
+            <dl className="divide-y divide-border border-y border-border">
+              <HelpRow
+                title={
                   <a
                     href="https://github.com/Dicklesworthstone/agentic_coding_flywheel_setup/issues"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex min-h-6 items-center text-primary underline decoration-primary/40 underline-offset-4 hover:decoration-primary"
+                    className={inlineLink}
                   >
                     GitHub Issues
-                  </a>{" "}
-                  page for community help
-                </span>
-              </li>
-              <li className="flex items-start gap-2">
-                <span className="text-primary">•</span>
-                <span>
-                  Review the{" "}
-                  <Link
-                    href="/learn"
-                    className="inline-flex min-h-6 items-center text-primary underline decoration-primary/40 underline-offset-4 hover:decoration-primary"
-                  >
+                  </a>
+                }
+              >
+                Search what others have reported, or open an issue with the exact error and the
+                command you ran.
+              </HelpRow>
+              <HelpRow
+                title={
+                  <Link href="/glossary" className={inlineLink}>
+                    Glossary
+                  </Link>
+                }
+              >
+                Look up a word you do not recognize.
+              </HelpRow>
+              <HelpRow
+                title={
+                  <Link href="/learn" className={inlineLink}>
                     Learning Hub
-                  </Link>{" "}
-                  for guided tutorials
-                </span>
-              </li>
-            </ul>
+                  </Link>
+                }
+              >
+                Guided lessons on the terminal, SSH, tmux and the agents.
+              </HelpRow>
+            </dl>
           </div>
-        </Card>
-      </div>
-    </div>
+        </section>
+      </main>
+      <SiteFooter />
+    </>
   );
 }

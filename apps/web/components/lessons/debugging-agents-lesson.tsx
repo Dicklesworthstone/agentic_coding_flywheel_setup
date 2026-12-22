@@ -3,28 +3,17 @@
 import {
   Activity,
   AlertTriangle,
-  BarChart3,
   Bug,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
-  Clock,
-  Cpu,
   DollarSign,
-  Eye,
-  EyeOff,
-  GitMerge,
-  Layers,
   RefreshCw,
   Search,
-  Shield,
-  Terminal,
   Wifi,
-  XCircle,
-  Zap,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AnimatePresence, motion, useInView } from "@/components/motion";
+import { cn } from "@/lib/utils";
 import {
   CodeBlock,
   CommandList,
@@ -54,42 +43,34 @@ export function DebuggingAgentsLesson() {
           When agents stop working, you need to answer:{" "}
           <Highlight>
             Is it a rate limit? A network issue? A cost overrun? A bug in the prompt?
-          </Highlight>
-          Four tools give you complete observability.
+          </Highlight>{" "}
+          Four tools answer that between them.
         </Paragraph>
 
-        <div className="mt-8">
-          <FeatureGrid>
-            <FeatureCard
-              icon={<Wifi className="h-5 w-5" />}
-              title="RANO"
-              description="Network observer — which process talks to which provider"
-              gradient="from-cyan-500/20 to-teal-500/20"
-            />
-            <FeatureCard
-              icon={<DollarSign className="h-5 w-5" />}
-              title="CAUT"
-              description="Usage tracking — quota windows and per-session cost"
-              gradient="from-emerald-500/20 to-teal-500/20"
-            />
-            <FeatureCard
-              icon={<Activity className="h-5 w-5" />}
-              title="FrankenTerm"
-              description="Terminal state — pattern detection across panes (ft, installed separately)"
-              gradient="from-violet-500/20 to-purple-500/20"
-            />
-            <FeatureCard
-              icon={<Search className="h-5 w-5" />}
-              title="CASS"
-              description="History — search past sessions for solutions"
-              gradient="from-amber-500/20 to-orange-500/20"
-            />
-          </FeatureGrid>
-        </div>
+        <FeatureGrid>
+          <FeatureCard
+            icon={<Wifi className="h-5 w-5" />}
+            title="RANO"
+            description="Network observer: which process talks to which provider"
+          />
+          <FeatureCard
+            icon={<DollarSign className="h-5 w-5" />}
+            title="CAUT"
+            description="Usage tracking: quota windows and per-session cost"
+          />
+          <FeatureCard
+            icon={<Activity className="h-5 w-5" />}
+            title="FrankenTerm"
+            description="Terminal state: pattern detection across panes (ft, installed separately)"
+          />
+          <FeatureCard
+            icon={<Search className="h-5 w-5" />}
+            title="CASS"
+            description="History: search past sessions for solutions"
+          />
+        </FeatureGrid>
 
-        <div className="mt-8">
-          <InteractiveDebugDashboard />
-        </div>
+        <InteractiveDebugDashboard />
       </Section>
 
       <Divider />
@@ -266,50 +247,40 @@ cm context "debugging API connection failures" --json`}
           filename="Historical Search"
         />
 
-        <div className="mt-6 grid gap-3 sm:grid-cols-2">
-          <div className="p-3 rounded-lg bg-cyan-500/10 border border-cyan-500/30">
-            <span className="text-cyan-400 font-semibold">Quick Diagnosis</span>
-            <p className="text-white/80 text-sm mt-1">
-              RANO status + caut usage = instant health check
-            </p>
-          </div>
-          <div className="p-3 rounded-lg bg-violet-500/10 border border-violet-500/30">
-            <span className="text-violet-400 font-semibold">Deep Investigation</span>
-            <p className="text-white/80 text-sm mt-1">
-              FrankenTerm events + RANO reports = full connection trace
-            </p>
-          </div>
-          <div className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/30">
-            <span className="text-emerald-400 font-semibold">Cost Audit</span>
-            <p className="text-white/80 text-sm mt-1">
-              caut cost + caut session drill-down = spend accountability
-            </p>
-          </div>
-          <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/30">
-            <span className="text-amber-400 font-semibold">Pattern Recognition</span>
-            <p className="text-white/80 text-sm mt-1">
-              CASS history + CM playbook = never solve twice
-            </p>
-          </div>
-        </div>
+        <FeatureGrid>
+          <FeatureCard
+            icon={null}
+            title="Quick Diagnosis"
+            description="rano status plus caut usage, for a health check"
+          />
+          <FeatureCard
+            icon={null}
+            title="Deep Investigation"
+            description="FrankenTerm events plus RANO reports, for a full connection trace"
+          />
+          <FeatureCard
+            icon={null}
+            title="Cost Audit"
+            description="caut cost, then caut session, to see where the money went"
+          />
+          <FeatureCard
+            icon={null}
+            title="Pattern Recognition"
+            description="CASS history plus the CM playbook, so you do not solve a problem twice"
+          />
+        </FeatureGrid>
       </Section>
     </div>
   );
 }
 
 // ---------------------------------------------------------------------------
-// Interactive Debug War Room — Live Agent Debugging Dashboard
+// Interactive Debug War Room: six failures to diagnose
 // ---------------------------------------------------------------------------
-
-const SPRING = { type: "spring" as const, stiffness: 200, damping: 25 };
 
 interface DebugScenario {
   id: string;
   title: string;
-  icon: React.ReactNode;
-  color: string;
-  bgColor: string;
-  borderColor: string;
   contextFill: number;
   tokenUsage: { input: number; output: number };
   conversationTurns: number;
@@ -345,10 +316,6 @@ function makeScenarios(): DebugScenario[] {
     {
       id: "infinite-loop",
       title: "Infinite Loop Detected",
-      icon: <RefreshCw className="h-4 w-4" />,
-      color: "text-red-400",
-      bgColor: "bg-red-500/10",
-      borderColor: "border-red-500/30",
       contextFill: 97,
       tokenUsage: { input: 198000, output: 4200 },
       conversationTurns: 47,
@@ -430,10 +397,6 @@ function makeScenarios(): DebugScenario[] {
     {
       id: "stale-context",
       title: "Stale Context Window",
-      icon: <Clock className="h-4 w-4" />,
-      color: "text-amber-400",
-      bgColor: "bg-amber-500/10",
-      borderColor: "border-amber-500/30",
       contextFill: 89,
       tokenUsage: { input: 178000, output: 12400 },
       conversationTurns: 31,
@@ -515,10 +478,6 @@ function makeScenarios(): DebugScenario[] {
     {
       id: "wrong-file",
       title: "Wrong File Edited",
-      icon: <XCircle className="h-4 w-4" />,
-      color: "text-orange-400",
-      bgColor: "bg-orange-500/10",
-      borderColor: "border-orange-500/30",
       contextFill: 54,
       tokenUsage: { input: 92000, output: 8700 },
       conversationTurns: 14,
@@ -596,10 +555,6 @@ function makeScenarios(): DebugScenario[] {
     {
       id: "test-cascade",
       title: "Test Failure Cascade",
-      icon: <Layers className="h-4 w-4" />,
-      color: "text-rose-400",
-      bgColor: "bg-rose-500/10",
-      borderColor: "border-rose-500/30",
       contextFill: 72,
       tokenUsage: { input: 145000, output: 21000 },
       conversationTurns: 23,
@@ -681,10 +636,6 @@ function makeScenarios(): DebugScenario[] {
     {
       id: "rate-spiral",
       title: "Rate Limit Spiral",
-      icon: <AlertTriangle className="h-4 w-4" />,
-      color: "text-yellow-400",
-      bgColor: "bg-yellow-500/10",
-      borderColor: "border-yellow-500/30",
       contextFill: 63,
       tokenUsage: { input: 87000, output: 2100 },
       conversationTurns: 52,
@@ -766,10 +717,6 @@ function makeScenarios(): DebugScenario[] {
     {
       id: "conflicting-edits",
       title: "Conflicting Agent Edits",
-      icon: <GitMerge className="h-4 w-4" />,
-      color: "text-purple-400",
-      bgColor: "bg-purple-500/10",
-      borderColor: "border-purple-500/30",
       contextFill: 68,
       tokenUsage: { input: 134000, output: 18500 },
       conversationTurns: 19,
@@ -853,315 +800,67 @@ function makeScenarios(): DebugScenario[] {
 }
 
 // ---------------------------------------------------------------------------
-// Sub-components for the War Room panels
+// War room panels
 // ---------------------------------------------------------------------------
 
-function ContextFillGauge({ fill, animated }: { fill: number; animated: boolean }) {
-  const getColor = (val: number) => {
-    if (val >= 90) return "from-red-500 to-red-600";
-    if (val >= 70) return "from-amber-500 to-orange-500";
-    return "from-emerald-500 to-cyan-500";
-  };
-  const getTextColor = (val: number) => {
-    if (val >= 90) return "text-red-400";
-    if (val >= 70) return "text-amber-400";
-    return "text-emerald-400";
-  };
+const TOKEN_LIMIT = 200000;
 
-  return (
-    <div className="space-y-1.5">
-      <div className="flex items-center justify-between">
-        <span className="text-xs text-muted-foreground font-medium">Context Window</span>
-        <motion.span
-          className={`text-xs font-mono font-bold ${getTextColor(fill)}`}
-          key={animated ? fill : "idle"}
-          initial={{ opacity: 0.5, scale: 0.9 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={SPRING}
-        >
-          {animated ? `${fill}%` : "--%"}
-        </motion.span>
-      </div>
-      <div className="h-2.5 rounded-full bg-white/[0.06] overflow-hidden">
-        <motion.div
-          className={`h-full rounded-full bg-gradient-to-r ${getColor(fill)}`}
-          initial={{ width: "0%" }}
-          animate={{ width: animated ? `${fill}%` : "0%" }}
-          transition={{ ...SPRING, delay: 0.1 }}
-        />
-      </div>
-    </div>
-  );
-}
-
-function TokenUsageBar({
+/** One reading of the agent's state, with a bar when it has a maximum. */
+function Reading({
   label,
   value,
-  maxVal,
-  color,
-  animated,
+  percent,
+  tone = "text-foreground",
 }: {
   label: string;
-  value: number;
-  maxVal: number;
-  color: string;
-  animated: boolean;
-}) {
-  const pct = Math.min((value / maxVal) * 100, 100);
-  const formatted = value >= 1000 ? `${(value / 1000).toFixed(0)}k` : `${value}`;
-  return (
-    <div className="space-y-1">
-      <div className="flex items-center justify-between">
-        <span className="text-xs text-muted-foreground">{label}</span>
-        <span className="text-xs font-mono text-white/60">{animated ? formatted : "--"}</span>
-      </div>
-      <div className="h-1.5 rounded-full bg-white/[0.06] overflow-hidden">
-        <motion.div
-          className={`h-full rounded-full ${color}`}
-          initial={{ width: "0%" }}
-          animate={{ width: animated ? `${pct}%` : "0%" }}
-          transition={{ ...SPRING, delay: 0.2 }}
-        />
-      </div>
-    </div>
-  );
-}
-
-function StackTracePanel({ frames, animated }: { frames: StackFrame[]; animated: boolean }) {
-  return (
-    <div className="space-y-1.5">
-      {frames.map((frame, i) => (
-        <motion.div
-          key={frame.layer}
-          initial={{ opacity: 0, x: -12 }}
-          animate={{ opacity: animated ? 1 : 0.3, x: animated ? 0 : -12 }}
-          transition={{ ...SPRING, delay: animated ? i * 0.08 : 0 }}
-          className={`flex items-start gap-2 rounded-lg border px-2.5 py-1.5 text-xs ${
-            frame.isError
-              ? "border-red-500/30 bg-red-500/[0.06]"
-              : "border-white/[0.06] bg-white/[0.02]"
-          }`}
-        >
-          <div
-            className={`mt-0.5 h-1.5 w-1.5 rounded-full shrink-0 ${
-              frame.isError ? "bg-red-400" : "bg-emerald-400"
-            }`}
-          />
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2">
-              <span className="font-semibold text-white/80">{frame.layer}</span>
-              <span className="text-muted-foreground font-mono truncate">{frame.file}</span>
-            </div>
-            <p className={`mt-0.5 text-xs ${frame.isError ? "text-red-300/80" : "text-muted-foreground"}`}>
-              {frame.description}
-            </p>
-          </div>
-        </motion.div>
-      ))}
-    </div>
-  );
-}
-
-function DivergencePanel({
-  agentView,
-  reality,
-  animated,
-}: {
-  agentView: string[];
-  reality: string[];
-  animated: boolean;
+  value: string;
+  percent?: number;
+  tone?: string;
 }) {
   return (
-    <div className="grid grid-cols-2 gap-2">
-      {/* Agent's View */}
-      <div className="rounded-xl border border-blue-500/20 bg-blue-500/[0.04] p-2.5">
-        <div className="flex items-center gap-1.5 mb-2">
-          <Eye className="h-3 w-3 text-blue-400" />
-          <span className="text-xs font-semibold text-blue-300">Agent Believes</span>
-        </div>
-        <div className="space-y-1">
-          {agentView.map((line, i) => (
-            <motion.p
-              key={`a-${i}`}
-              initial={{ opacity: 0 }}
-              animate={{ opacity: animated ? 1 : 0.2 }}
-              transition={{ ...SPRING, delay: animated ? i * 0.06 : 0 }}
-              className="text-xs text-white/60 leading-relaxed"
-            >
-              {line}
-            </motion.p>
-          ))}
-        </div>
-      </div>
-      {/* Reality */}
-      <div className="rounded-xl border border-red-500/20 bg-red-500/[0.04] p-2.5">
-        <div className="flex items-center gap-1.5 mb-2">
-          <EyeOff className="h-3 w-3 text-red-400" />
-          <span className="text-xs font-semibold text-red-300">Reality</span>
-        </div>
-        <div className="space-y-1">
-          {reality.map((line, i) => (
-            <motion.p
-              key={`r-${i}`}
-              initial={{ opacity: 0 }}
-              animate={{ opacity: animated ? 1 : 0.2 }}
-              transition={{ ...SPRING, delay: animated ? i * 0.06 + 0.2 : 0 }}
-              className="text-xs text-white/60 leading-relaxed"
-            >
-              {line}
-            </motion.p>
-          ))}
-        </div>
-      </div>
+    <div className="min-w-0 bg-card px-4 py-3">
+      <dt className="text-sm text-muted-foreground">{label}</dt>
+      <dd className={cn("mt-0.5 font-mono text-base font-bold", tone)}>
+        {value}
+        {percent !== undefined && (
+          <span aria-hidden="true" className="mt-1.5 block h-1 rounded-full bg-border">
+            <span
+              className="block h-full rounded-full bg-current"
+              style={{ width: `${Math.min(percent, 100)}%` }}
+            />
+          </span>
+        )}
+      </dd>
     </div>
   );
 }
 
-function FixSuggestionsPanel({ fixes, animated }: { fixes: FixSuggestion[]; animated: boolean }) {
+const formatTokens = (value: number) =>
+  value >= 1000 ? `${(value / 1000).toFixed(0)}k` : `${value}`;
+
+function contextTone(fill: number): string {
+  if (fill >= 90) return "text-destructive";
+  if (fill >= 70) return "text-amber";
+  return "text-green";
+}
+
+const LOG_TONE: Record<LogEntry["level"], string> = {
+  info: "text-muted-foreground",
+  warn: "text-amber",
+  error: "text-destructive",
+};
+
+function PanelTitle({ children }: { children: string }) {
+  return <h4 className="text-sm font-semibold text-foreground">{children}</h4>;
+}
+
+function LineList({ lines }: { lines: string[] }) {
   return (
-    <div className="space-y-1.5">
-      {fixes.map((fix, i) => (
-        <motion.div
-          key={fix.rank}
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: animated ? 1 : 0.2, y: animated ? 0 : 8 }}
-          transition={{ ...SPRING, delay: animated ? i * 0.1 : 0 }}
-          className="flex items-start gap-2.5 rounded-lg border border-white/[0.06] bg-white/[0.02] px-3 py-2"
-        >
-          <div
-            className={`mt-0.5 flex h-5 w-5 items-center justify-center rounded-full text-xs font-bold shrink-0 ${
-              fix.rank === 1
-                ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30"
-                : "bg-white/[0.06] text-muted-foreground border border-white/[0.08]"
-            }`}
-          >
-            {fix.rank}
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-medium text-white/80">{fix.label}</span>
-              <span
-                className={`text-xs font-mono shrink-0 ${
-                  fix.confidence >= 90
-                    ? "text-emerald-400"
-                    : fix.confidence >= 80
-                      ? "text-amber-400"
-                      : "text-muted-foreground"
-                }`}
-              >
-                {animated ? `${fix.confidence}%` : "--%"}
-              </span>
-            </div>
-            <code className="mt-1 block text-xs text-amber-300/70 bg-white/[0.03] px-1.5 py-0.5 rounded font-mono truncate">
-              {fix.command}
-            </code>
-          </div>
-        </motion.div>
+    <ul className="mt-1.5 space-y-1 text-sm leading-relaxed text-secondary-foreground">
+      {lines.map((line, i) => (
+        <li key={i}>{line}</li>
       ))}
-    </div>
-  );
-}
-
-function SessionLogPanel({ entries, animated }: { entries: LogEntry[]; animated: boolean }) {
-  const levelColors: Record<string, string> = {
-    info: "text-cyan-400/70",
-    warn: "text-amber-400/80",
-    error: "text-red-400",
-  };
-  const levelDots: Record<string, string> = {
-    info: "bg-cyan-400/60",
-    warn: "bg-amber-400",
-    error: "bg-red-400",
-  };
-
-  return (
-    <div className="space-y-0.5 font-mono">
-      {entries.map((entry, i) => (
-        <motion.div
-          key={`${entry.time}-${i}`}
-          initial={{ opacity: 0, x: -6 }}
-          animate={{ opacity: animated ? 1 : 0.15, x: animated ? 0 : -6 }}
-          transition={{ ...SPRING, delay: animated ? i * 0.07 : 0 }}
-          className="flex items-start gap-2 py-0.5"
-        >
-          <div className={`mt-1.5 h-1.5 w-1.5 rounded-full shrink-0 ${levelDots[entry.level]}`} />
-          <span className="text-xs text-muted-foreground shrink-0">{entry.time}</span>
-          <span className={`text-xs ${levelColors[entry.level]}`}>{entry.message}</span>
-        </motion.div>
-      ))}
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Animated SVG agent status indicator
-// ---------------------------------------------------------------------------
-
-function AgentStatusSVG({ scenario, animated }: { scenario: DebugScenario; animated: boolean }) {
-  const turnsAngle = animated ? (scenario.conversationTurns / 60) * 360 : 0;
-  const fillAngle = animated ? (scenario.contextFill / 100) * 360 : 0;
-
-  // SVG arc helper for circular gauge
-  const describeArc = (cx: number, cy: number, r: number, startAngle: number, endAngle: number) => {
-    const clampedEnd = Math.min(endAngle, 359.99);
-    const startRad = ((startAngle - 90) * Math.PI) / 180;
-    const endRad = ((clampedEnd - 90) * Math.PI) / 180;
-    const x1 = cx + r * Math.cos(startRad);
-    const y1 = cy + r * Math.sin(startRad);
-    const x2 = cx + r * Math.cos(endRad);
-    const y2 = cy + r * Math.sin(endRad);
-    const largeArc = clampedEnd - startAngle > 180 ? 1 : 0;
-    return `M ${x1} ${y1} A ${r} ${r} 0 ${largeArc} 1 ${x2} ${y2}`;
-  };
-
-  const getContextColor = (val: number) => {
-    if (val >= 90) return "#f87171";
-    if (val >= 70) return "#fbbf24";
-    return "#34d399";
-  };
-
-  return (
-    <svg viewBox="0 0 120 120" className="w-full h-full" aria-hidden="true">
-      {/* Background ring */}
-      <circle cx="60" cy="60" r="50" fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth="8" />
-      {/* Context fill ring */}
-      <motion.path
-        d={describeArc(60, 60, 50, 0, fillAngle)}
-        fill="none"
-        stroke={getContextColor(scenario.contextFill)}
-        strokeWidth="8"
-        strokeLinecap="round"
-        initial={{ pathLength: 0 }}
-        animate={{ pathLength: animated ? 1 : 0 }}
-        transition={{ duration: 1.2, ease: "easeOut" }}
-      />
-      {/* Inner ring: turns */}
-      <circle cx="60" cy="60" r="38" fill="none" stroke="rgba(255,255,255,0.04)" strokeWidth="4" />
-      <motion.path
-        d={describeArc(60, 60, 38, 0, turnsAngle)}
-        fill="none"
-        stroke="#818cf8"
-        strokeWidth="4"
-        strokeLinecap="round"
-        initial={{ pathLength: 0 }}
-        animate={{ pathLength: animated ? 1 : 0 }}
-        transition={{ duration: 1, ease: "easeOut", delay: 0.3 }}
-      />
-      {/* Center text */}
-      {/* The gauge renders ~80px wide, so units here are ~0.67px: keep the
-          center text large enough to stay legible (bd-k3qa5). */}
-      <text
-        x="60"
-        y="58"
-        textAnchor="middle"
-        className="fill-white/80 text-[18px] font-bold font-mono"
-      >
-        {animated ? scenario.conversationTurns : "--"}
-      </text>
-      <text x="60" y="76" textAnchor="middle" className="fill-white/55 text-[18px]">
-        turns
-      </text>
-    </svg>
+    </ul>
   );
 }
 
@@ -1175,8 +874,6 @@ function InteractiveDebugDashboardImpl() {
   const [isPlaying, setIsPlaying] = useState(false);
   const [debugPhase, setDebugPhase] = useState<"idle" | "scanning" | "analyzed">("idle");
   const phaseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const rootRef = useRef<HTMLDivElement>(null);
-  const inView = useInView(rootRef, { amount: 0.15 });
 
   const scenario = scenarios[activeIdx];
 
@@ -1237,296 +934,185 @@ function InteractiveDebugDashboardImpl() {
   const isScanning = debugPhase === "scanning";
 
   return (
-    <div
-      ref={rootRef}
-      className="relative rounded-3xl border border-white/[0.08] bg-gradient-to-br from-white/[0.02] to-transparent backdrop-blur-xl overflow-hidden"
-    >
-      {/* Background glows */}
-      <div className="absolute top-0 left-1/4 w-64 h-64 bg-red-500/[0.03] rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute bottom-0 right-1/4 w-48 h-48 bg-violet-500/[0.04] rounded-full blur-3xl pointer-events-none" />
-
-      <div className="relative p-4 sm:p-6 space-y-5">
-        {/* Header */}
-        <div className="text-center space-y-1">
-          <div className="flex items-center justify-center gap-2">
-            <Shield className="h-4 w-4 text-red-400" />
-            <p className="text-sm font-semibold text-white/90">Agent Debug War Room</p>
-          </div>
-          <p className="text-xs text-muted-foreground">
-            Step through 6 real debugging scenarios. Click &ldquo;Diagnose&rdquo; to analyze each
-            one.
+    <div className="overflow-hidden rounded-lg border border-border bg-card">
+      <div className="border-b border-border px-4 py-3">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-4">
+          <h3 className="font-mono text-sm font-bold text-foreground">Agent Debug War Room</h3>
+          <p className="text-sm text-muted-foreground">
+            Scenario {activeIdx + 1}/{scenarios.length}
           </p>
         </div>
+        <p className="mt-0.5 text-sm text-muted-foreground">
+          Pick a scenario, read what the agent sees, then press Diagnose.
+        </p>
+      </div>
 
-        {/* Scenario Stepper */}
-        <div className="flex items-center gap-1 justify-center flex-wrap">
-          {scenarios.map((s, i) => (
-            <motion.button
-              key={s.id}
-              type="button"
-              onClick={() => goToScenario(i)}
-              whileHover={{ scale: 1.08 }}
-              whileTap={{ scale: 0.95 }}
-              transition={SPRING}
-              className={`flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-xs font-medium transition-colors border ${
-                i === activeIdx
-                  ? `${s.borderColor} ${s.bgColor} ${s.color}`
-                  : "border-white/[0.06] bg-white/[0.02] text-muted-foreground hover:text-foreground hover:border-white/[0.12]"
-              }`}
-            >
-              {s.icon}
-              <span className="hidden sm:inline">{s.title}</span>
-              <span className="sm:hidden">{i + 1}</span>
-            </motion.button>
+      <div className="grid grid-cols-2 gap-px border-b border-border bg-border sm:grid-cols-3">
+        {scenarios.map((s, i) => (
+          <button
+            key={s.id}
+            type="button"
+            aria-pressed={i === activeIdx}
+            onClick={() => goToScenario(i)}
+            className={cn(
+              "min-h-11 px-4 py-2 text-left text-sm font-semibold leading-snug transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+              i === activeIdx ? "bg-muted text-primary" : "bg-card text-foreground hover:bg-muted",
+            )}
+          >
+            {s.title}
+          </button>
+        ))}
+      </div>
+
+      {/* Agent State */}
+      <dl className="grid grid-cols-2 gap-px border-b border-border bg-border sm:grid-cols-4">
+        <Reading
+          label="Context window"
+          value={`${scenario.contextFill}%`}
+          percent={scenario.contextFill}
+          tone={contextTone(scenario.contextFill)}
+        />
+        <Reading
+          label="Input tokens"
+          value={formatTokens(scenario.tokenUsage.input)}
+          percent={(scenario.tokenUsage.input / TOKEN_LIMIT) * 100}
+        />
+        <Reading
+          label="Output tokens"
+          value={formatTokens(scenario.tokenUsage.output)}
+          percent={(scenario.tokenUsage.output / TOKEN_LIMIT) * 100}
+        />
+        <Reading label="Turns" value={String(scenario.conversationTurns)} />
+      </dl>
+
+      <div className="border-b border-border bg-background px-4 py-4">
+        <PanelTitle>Session Log</PanelTitle>
+        <ol className="mt-1.5 space-y-1 font-mono text-[0.8125rem] leading-relaxed">
+          {scenario.sessionLog.map((entry) => (
+            <li key={entry.time} className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-2">
+              <span className="text-muted-foreground">{entry.time}</span>
+              <span className={LOG_TONE[entry.level]}>{entry.message}</span>
+            </li>
           ))}
+        </ol>
+      </div>
+
+      {/* Model vs Reality */}
+      <div className="grid gap-px border-b border-border bg-border sm:grid-cols-2">
+        <div className="bg-card px-4 py-4">
+          <PanelTitle>Agent Believes</PanelTitle>
+          <LineList lines={scenario.agentView} />
         </div>
-
-        {/* Scenario Title Bar */}
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={scenario.id}
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
-            transition={SPRING}
-            className={`flex items-center justify-between rounded-xl border ${scenario.borderColor} ${scenario.bgColor} px-4 py-2.5`}
-          >
-            <div className="flex items-center gap-2">
-              <span className={scenario.color}>{scenario.icon}</span>
-              <span className={`text-sm font-semibold ${scenario.color}`}>{scenario.title}</span>
-            </div>
-            <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-              <span>
-                Scenario {activeIdx + 1}/{scenarios.length}
-              </span>
-            </div>
-          </motion.div>
-        </AnimatePresence>
-
-        {/* Main Dashboard Grid */}
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={scenario.id}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
-            className="grid grid-cols-1 lg:grid-cols-3 gap-3"
-          >
-            {/* Left Column: Agent State */}
-            <div className="space-y-3">
-              {/* Agent Status Gauge */}
-              <div className="rounded-2xl border border-white/[0.08] bg-white/[0.02] p-3">
-                <div className="flex items-center gap-2 mb-2">
-                  <Cpu className="h-3.5 w-3.5 text-indigo-400" />
-                  <span className="text-xs font-semibold text-white/80">Agent State</span>
-                  {isScanning && (
-                    <motion.div
-                      animate={inView ? { rotate: 360 } : { rotate: 0 }}
-                      transition={
-                        inView
-                          ? { duration: 1, repeat: Infinity, ease: "linear" }
-                          : { duration: 0.2 }
-                      }
-                      className="ml-auto"
-                    >
-                      <RefreshCw className="h-3 w-3 text-blue-400" />
-                    </motion.div>
-                  )}
-                </div>
-
-                <div className="flex items-center gap-3">
-                  <div className="w-20 h-20 shrink-0">
-                    <AgentStatusSVG scenario={scenario} animated={isAnalyzed || isScanning} />
-                  </div>
-                  <div className="flex-1 space-y-2">
-                    <ContextFillGauge
-                      fill={scenario.contextFill}
-                      animated={isAnalyzed || isScanning}
-                    />
-                    <TokenUsageBar
-                      label="Input tokens"
-                      value={scenario.tokenUsage.input}
-                      maxVal={200000}
-                      color="bg-gradient-to-r from-cyan-500 to-blue-500"
-                      animated={isAnalyzed || isScanning}
-                    />
-                    <TokenUsageBar
-                      label="Output tokens"
-                      value={scenario.tokenUsage.output}
-                      maxVal={200000}
-                      color="bg-gradient-to-r from-violet-500 to-purple-500"
-                      animated={isAnalyzed || isScanning}
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {/* Error Stack Trace */}
-              <div className="rounded-2xl border border-white/[0.08] bg-white/[0.02] p-3">
-                <div className="flex items-center gap-2 mb-2">
-                  <Layers className="h-3.5 w-3.5 text-red-400" />
-                  <span className="text-xs font-semibold text-white/80">Error Trace</span>
-                </div>
-                <StackTracePanel frames={scenario.stackFrames} animated={isAnalyzed} />
-              </div>
-            </div>
-
-            {/* Center Column: Divergence + Fixes */}
-            <div className="space-y-3">
-              {/* Agent View vs Reality */}
-              <div className="rounded-2xl border border-white/[0.08] bg-white/[0.02] p-3">
-                <div className="flex items-center gap-2 mb-2">
-                  <BarChart3 className="h-3.5 w-3.5 text-amber-400" />
-                  <span className="text-xs font-semibold text-white/80">Model vs Reality</span>
-                </div>
-                <DivergencePanel
-                  agentView={scenario.agentView}
-                  reality={scenario.reality}
-                  animated={isAnalyzed}
-                />
-              </div>
-
-              {/* Fix Suggestions */}
-              <div className="rounded-2xl border border-white/[0.08] bg-white/[0.02] p-3">
-                <div className="flex items-center gap-2 mb-2">
-                  <Zap className="h-3.5 w-3.5 text-emerald-400" />
-                  <span className="text-xs font-semibold text-white/80">Ranked Fixes</span>
-                </div>
-                <FixSuggestionsPanel fixes={scenario.fixes} animated={isAnalyzed} />
-              </div>
-            </div>
-
-            {/* Right Column: Session Log */}
-            <div className="space-y-3">
-              <div className="rounded-2xl border border-white/[0.08] bg-white/[0.02] p-3">
-                <div className="flex items-center gap-2 mb-2">
-                  <Terminal className="h-3.5 w-3.5 text-cyan-400" />
-                  <span className="text-xs font-semibold text-white/80">Session Log</span>
-                </div>
-                <div className="max-h-[280px] overflow-y-auto scrollbar-thin">
-                  <SessionLogPanel
-                    entries={scenario.sessionLog}
-                    animated={isAnalyzed || isScanning}
-                  />
-                </div>
-              </div>
-
-              {/* Diagnosis Summary */}
-              <AnimatePresence>
-                {isAnalyzed && (
-                  <motion.div
-                    initial={{ opacity: 0, y: 12, height: 0 }}
-                    animate={{ opacity: 1, y: 0, height: "auto" }}
-                    exit={{ opacity: 0, y: -8, height: 0 }}
-                    transition={SPRING}
-                    className="rounded-2xl border border-emerald-500/30 bg-emerald-500/[0.06] p-3 overflow-hidden"
-                  >
-                    <div className="flex items-center gap-2 mb-2">
-                      <CheckCircle2 className="h-4 w-4 text-emerald-400" />
-                      <span className="text-xs font-semibold text-emerald-300">
-                        Root Cause Identified
-                      </span>
-                    </div>
-                    <p className="text-xs text-white/70 leading-relaxed">
-                      {scenario.stackFrames.find((f) => f.isError)?.description ?? "Unknown error"}{" "}
-                      &#8212; {scenario.fixes[0]?.label ?? "Manual investigation needed"} (
-                      <span className="text-emerald-400 font-mono">
-                        {scenario.fixes[0]?.confidence ?? 0}% confidence
-                      </span>
-                      )
-                    </p>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
-          </motion.div>
-        </AnimatePresence>
-
-        {/* Controls */}
-        <div className="flex items-center justify-center gap-3 pt-1">
-          <motion.button
-            type="button"
-            onClick={goPrev}
-            disabled={activeIdx === 0}
-            whileHover={{ scale: 1.06 }}
-            whileTap={{ scale: 0.95 }}
-            transition={SPRING}
-            className={`flex items-center gap-1 rounded-xl border px-3 py-2 text-xs font-medium transition-colors ${
-              activeIdx === 0
-                ? "border-white/[0.04] text-muted-foreground cursor-not-allowed"
-                : "border-white/[0.1] text-white/60 hover:bg-white/[0.04]"
-            }`}
-          >
-            <ChevronLeft className="h-3.5 w-3.5" />
-            Prev
-          </motion.button>
-
+        <div className="bg-card px-4 py-4">
+          <PanelTitle>Reality</PanelTitle>
           {isAnalyzed ? (
-            <motion.button
-              type="button"
-              onClick={handleReset}
-              whileHover={{ scale: 1.04 }}
-              whileTap={{ scale: 0.96 }}
-              transition={SPRING}
-              className="flex items-center gap-2 rounded-xl border border-white/[0.12] bg-white/[0.04] px-5 py-2 text-xs font-medium text-white/60 hover:bg-white/[0.06] transition-colors"
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-              Reset
-            </motion.button>
+            <LineList lines={scenario.reality} />
           ) : (
-            <motion.button
-              type="button"
-              onClick={handleDiagnose}
-              disabled={isScanning}
-              whileHover={{ scale: 1.04 }}
-              whileTap={{ scale: 0.96 }}
-              transition={SPRING}
-              className={`flex items-center gap-2 rounded-xl border px-5 py-2 text-xs font-medium transition-colors ${
-                isScanning
-                  ? "border-blue-500/20 bg-blue-500/[0.06] text-blue-300/50 cursor-not-allowed"
-                  : "border-blue-500/40 bg-blue-500/10 text-blue-300 hover:bg-blue-500/20"
-              }`}
-            >
-              {isScanning ? (
-                <>
-                  <motion.div
-                    animate={inView ? { rotate: 360 } : { rotate: 0 }}
-                    transition={
-                      inView ? { duration: 1, repeat: Infinity, ease: "linear" } : { duration: 0.2 }
-                    }
-                  >
-                    <Activity className="h-3.5 w-3.5" />
-                  </motion.div>
-                  Scanning...
-                </>
-              ) : (
-                <>
-                  <Bug className="h-3.5 w-3.5" />
-                  Diagnose
-                </>
-              )}
-            </motion.button>
+            <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
+              Press Diagnose to compare.
+            </p>
           )}
-
-          <motion.button
-            type="button"
-            onClick={goNext}
-            disabled={activeIdx === scenarios.length - 1}
-            whileHover={{ scale: 1.06 }}
-            whileTap={{ scale: 0.95 }}
-            transition={SPRING}
-            className={`flex items-center gap-1 rounded-xl border px-3 py-2 text-xs font-medium transition-colors ${
-              activeIdx === scenarios.length - 1
-                ? "border-white/[0.04] text-muted-foreground cursor-not-allowed"
-                : "border-white/[0.1] text-white/60 hover:bg-white/[0.04]"
-            }`}
-          >
-            Next
-            <ChevronRight className="h-3.5 w-3.5" />
-          </motion.button>
         </div>
       </div>
+
+      {/* Controls. The diagnosis opens below them, so the button that opened it
+          stays where it was. */}
+      <div className="flex items-center justify-between gap-3 px-4 py-3">
+        <button type="button" onClick={goPrev} disabled={activeIdx === 0} className={quietButton}>
+          <ChevronLeft className="size-4" aria-hidden="true" />
+          Prev
+        </button>
+
+        {isAnalyzed ? (
+          <button type="button" onClick={handleReset} className={cn(quietButton, "px-5")}>
+            <RefreshCw className="size-4" aria-hidden="true" />
+            Reset
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={handleDiagnose}
+            disabled={isScanning}
+            className="flex min-h-11 items-center gap-2 rounded-md bg-primary px-5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card"
+          >
+            {isScanning && (
+              <RefreshCw
+                className="size-4 animate-spin motion-reduce:animate-none"
+                aria-hidden="true"
+              />
+            )}
+            {isScanning ? "Scanning..." : "Diagnose"}
+          </button>
+        )}
+
+        <button
+          type="button"
+          onClick={goNext}
+          disabled={activeIdx === scenarios.length - 1}
+          className={quietButton}
+        >
+          Next
+          <ChevronRight className="size-4" aria-hidden="true" />
+        </button>
+      </div>
+
+      {isAnalyzed && (
+        <div className="divide-y divide-border border-t border-border">
+          <div className="px-4 py-4">
+            <h4 className="flex items-center gap-2 text-sm font-semibold text-green">
+              <CheckCircle2 className="size-4" aria-hidden="true" />
+              Root Cause Identified
+            </h4>
+            <p className="mt-1 text-[0.9375rem] leading-relaxed text-foreground">
+              {scenario.stackFrames.find((f) => f.isError)?.description ?? "Unknown error"}.{" "}
+              <span className="text-muted-foreground">
+                Best fix: {scenario.fixes[0]?.label ?? "Manual investigation needed"} (
+                {scenario.fixes[0]?.confidence ?? 0}% confidence)
+              </span>
+            </p>
+          </div>
+
+          <div className="px-4 py-4">
+            <PanelTitle>Error Trace</PanelTitle>
+            <ol className="mt-1.5 space-y-2 text-sm">
+              {scenario.stackFrames.map((frame) => (
+                <li key={frame.layer} className="grid gap-x-4 sm:grid-cols-[17rem_minmax(0,1fr)]">
+                  <span className="flex flex-wrap items-baseline gap-x-2">
+                    <span className="text-foreground">{frame.layer}</span>
+                    <span className="font-mono text-xs text-muted-foreground">{frame.file}</span>
+                  </span>
+                  <span className={frame.isError ? "text-destructive" : "text-muted-foreground"}>
+                    {frame.description}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </div>
+
+          <div className="px-4 py-4">
+            <PanelTitle>Ranked Fixes</PanelTitle>
+            <ol className="mt-1.5 space-y-3 text-sm">
+              {scenario.fixes.map((fix) => (
+                <li key={fix.rank} className="grid grid-cols-[1.25rem_minmax(0,1fr)]">
+                  <span className="font-mono text-primary">{fix.rank}</span>
+                  <span>
+                    <span className="flex items-baseline justify-between gap-3">
+                      <span className="text-foreground">{fix.label}</span>
+                      <span className="font-mono text-muted-foreground">{fix.confidence}%</span>
+                    </span>
+                    <code className="mt-0.5 block font-mono text-[0.8125rem] leading-relaxed text-muted-foreground [overflow-wrap:anywhere]">
+                      {fix.command}
+                    </code>
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
+
+const quietButton =
+  "flex min-h-11 items-center gap-1.5 rounded-md border border-border px-3 text-sm font-medium text-foreground transition-colors enabled:hover:bg-muted disabled:cursor-not-allowed disabled:text-muted-foreground disabled:opacity-60 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring";

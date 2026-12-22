@@ -1,37 +1,25 @@
 "use client";
 
 import {
-  AlertTriangle,
-  ArrowRight,
-  BarChart3,
   Book,
-  Bot,
-  CheckCircle,
+  Check,
   ChevronLeft,
   ChevronRight,
-  Clock,
   Copy,
   Database,
-  Eye,
   FileSearch,
   Filter,
-  GitBranch,
   History,
-  Layers,
   Lightbulb,
-  Loader2,
-  Network,
   Play,
   Search,
-  Sparkles,
-  Tag,
   Terminal,
-  X,
   Zap,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AnimatePresence, motion, useInView } from "@/components/motion";
-import { copyTextToClipboard } from "@/lib/utils";
+import { AnimatePresence, motion } from "@/components/motion";
+import { Button } from "@/components/ui/button";
+import { cn, copyTextToClipboard } from "@/lib/utils";
 import {
   CodeBlock,
   CommandList,
@@ -40,6 +28,7 @@ import {
   FeatureGrid,
   GoalBanner,
   Highlight,
+  InlineCode,
   Paragraph,
   Section,
   TipBox,
@@ -54,7 +43,7 @@ export function CassLesson() {
       <Section title="What Is CASS?" icon={<Search className="h-5 w-5" />} delay={0.1}>
         <Paragraph>
           <Highlight>CASS (Coding Agent Session Search)</Highlight> indexes all your past agent
-          conversations—Claude Code, Codex, Antigravity, Cursor, and more—so you can find solutions
+          conversations (Claude Code, Codex, Antigravity, Cursor, and more) so you can find solutions
           to problems you&apos;ve already solved.
         </Paragraph>
         <Paragraph>
@@ -95,32 +84,28 @@ export function CassLesson() {
       <Divider />
 
       {/* Why Use CASS */}
-      <Section title="Why Use CASS?" icon={<Sparkles className="h-5 w-5" />} delay={0.15}>
+      <Section title="Why Use CASS?" icon={<Lightbulb className="h-5 w-5" />} delay={0.15}>
         <Paragraph>
-          You&apos;ve likely solved many problems before with agents. Without CASS:
+          You&apos;ve likely solved many problems before with agents. CASS helps you avoid
+          re-solving the same ones:
         </Paragraph>
 
-        <div className="mt-6 space-y-4">
-          <UseCaseCard
-            problem="You hit an error you've seen before but can't remember the fix"
-            solution="Search CASS for the error message → find the exact solution"
-          />
-          <UseCaseCard
-            problem="New project needs auth—you've implemented it before"
-            solution="Search 'authentication' → find your past implementation"
-          />
-          <UseCaseCard
-            problem="Different agent solved a similar problem better"
-            solution="Search across all agents → find the best approach"
-          />
-        </div>
-
-        <div className="mt-6">
-          <TipBox variant="info">
-            CASS helps you avoid re-solving the same problems. Your past agent sessions are a
-            goldmine of solutions!
-          </TipBox>
-        </div>
+        <RuledPairs
+          rows={[
+            [
+              "You hit an error you've seen before but can't remember the fix",
+              "Search CASS for the error message and find the exact solution",
+            ],
+            [
+              "A new project needs auth, and you've implemented it before",
+              "Search 'authentication' and find your past implementation",
+            ],
+            [
+              "A different agent solved a similar problem better",
+              "Search across all agents and find the best approach",
+            ],
+          ]}
+        />
       </Section>
 
       <Divider />
@@ -128,8 +113,9 @@ export function CassLesson() {
       {/* Essential Commands */}
       <Section title="Essential Commands" icon={<Terminal className="h-5 w-5" />} delay={0.2}>
         <Paragraph>
-          <strong>Important:</strong> Never run bare <code>cass</code>—it launches a TUI that may
-          block your session. Always use <code>--robot</code> or <code>--json</code>.
+          <Highlight>Important:</Highlight> Never run bare <InlineCode>cass</InlineCode>. It
+          launches a TUI that may block your session. Always use <InlineCode>--robot</InlineCode> or{" "}
+          <InlineCode>--json</InlineCode>.
         </Paragraph>
 
         <div className="mt-6">
@@ -168,37 +154,30 @@ export function CassLesson() {
 
       {/* Search Patterns */}
       <Section title="Search Patterns" icon={<Filter className="h-5 w-5" />} delay={0.25}>
-        <div className="space-y-6">
-          <SearchPattern
-            title="Basic Search"
-            description="Find any mention of a term"
-            code='cass search "database migration" --robot'
-          />
-
-          <SearchPattern
-            title="Filter by Agent"
-            description="Only search Claude Code sessions"
-            code='cass search "error handling" --agent claude --robot'
-          />
-
-          <SearchPattern
-            title="Recent Only"
-            description="Search last 7 days"
-            code='cass search "docker" --days 7 --robot'
-          />
-
-          <SearchPattern
-            title="Minimal Output"
-            description="Just essential fields"
-            code='cass search "auth" --robot --fields minimal --limit 10'
-          />
-
-          <SearchPattern
-            title="Error Messages"
-            description="Find solutions to specific errors"
-            code='cass search "Cannot read property of undefined" --robot'
-          />
-        </div>
+        <CommandList
+          commands={[
+            {
+              command: 'cass search "database migration" --robot',
+              description: "Basic search: find any mention of a term",
+            },
+            {
+              command: 'cass search "error handling" --agent claude --robot',
+              description: "Filter by agent: only search Claude Code sessions",
+            },
+            {
+              command: 'cass search "docker" --days 7 --robot',
+              description: "Recent only: search last 7 days",
+            },
+            {
+              command: 'cass search "auth" --robot --fields minimal --limit 10',
+              description: "Minimal output: just essential fields",
+            },
+            {
+              command: 'cass search "Cannot read property of undefined" --robot',
+              description: "Error messages: find solutions to specific errors",
+            },
+          ]}
+        />
       </Section>
 
       <Divider />
@@ -245,36 +224,30 @@ export function CassLesson() {
           />
         </div>
 
-        <div className="mt-6">
-          <TipBox variant="tip">
-            Use <code>cass expand</code> with the source path and line number to see the full
-            conversation context!
-          </TipBox>
-        </div>
+        <TipBox variant="tip">
+          Use <InlineCode>cass expand</InlineCode> with the source path and line number to see the
+          full conversation context.
+        </TipBox>
       </Section>
 
       <Divider />
 
       {/* Best Practices */}
       <Section title="Best Practices" icon={<Book className="h-5 w-5" />} delay={0.4}>
-        <div className="space-y-4">
-          <BestPractice
-            title="Use specific search terms"
-            description="'PostgreSQL timeout error' is better than just 'error'"
-          />
-          <BestPractice
-            title="Filter by agent for focused results"
-            description="If you remember which agent solved it, use --agent"
-          />
-          <BestPractice
-            title="Check multiple solutions"
-            description="Different agents may have solved it differently"
-          />
-          <BestPractice
-            title="Use --days for recent context"
-            description="Older solutions might use outdated patterns"
-          />
-        </div>
+        <RuledPairs
+          rows={[
+            [
+              "Use specific search terms",
+              "'PostgreSQL timeout error' is better than just 'error'",
+            ],
+            [
+              "Filter by agent for focused results",
+              "If you remember which agent solved it, use --agent",
+            ],
+            ["Check multiple solutions", "Different agents may have solved it differently"],
+            ["Use --days for recent context", "Older solutions might use outdated patterns"],
+          ]}
+        />
       </Section>
 
       <Divider />
@@ -298,67 +271,7 @@ $ cass robot-docs guide`}
 }
 
 // =============================================================================
-// USE CASE CARD
-// =============================================================================
-function UseCaseCard({ problem, solution }: { problem: string; solution: string }) {
-  return (
-    <motion.div
-      initial={{ opacity: 0, x: -20 }}
-      animate={{ opacity: 1, x: 0 }}
-      whileHover={{ y: -4, scale: 1.02 }}
-      className="group relative rounded-2xl border border-white/[0.08] bg-white/[0.02] p-6 backdrop-blur-xl overflow-hidden transition duration-500 hover:border-white/[0.15]"
-    >
-      {/* Gradient overlay on hover */}
-      <div className="absolute inset-0 bg-gradient-to-br from-red-500/5 via-transparent to-emerald-500/5 opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
-
-      <div className="relative flex items-start gap-4 mb-4">
-        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-red-500/20 text-red-400">
-          ✗
-        </div>
-        <p className="text-white/60 pt-1">{problem}</p>
-      </div>
-      <div className="relative flex items-start gap-4">
-        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-500/20 text-emerald-400">
-          ✓
-        </div>
-        <p className="text-white/80 font-medium pt-1">{solution}</p>
-      </div>
-    </motion.div>
-  );
-}
-
-// =============================================================================
-// SEARCH PATTERN
-// =============================================================================
-function SearchPattern({
-  title,
-  description,
-  code,
-}: {
-  title: string;
-  description: string;
-  code: string;
-}) {
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      whileHover={{ y: -2 }}
-      className="group space-y-3 p-5 rounded-2xl border border-white/[0.08] bg-white/[0.02] backdrop-blur-xl transition duration-300 hover:border-white/[0.12] hover:bg-white/[0.04]"
-    >
-      <div>
-        <h3 className="font-semibold text-white group-hover:text-primary transition-colors">
-          {title}
-        </h3>
-        <p className="text-sm text-muted-foreground">{description}</p>
-      </div>
-      <CodeBlock code={code} />
-    </motion.div>
-  );
-}
-
-// =============================================================================
-// INTERACTIVE SESSION SEARCH - DRAMATICALLY ENHANCED
+// INTERACTIVE SESSION SEARCH
 // =============================================================================
 
 type AgentType = "claude" | "codex" | "gemini" | "cursor";
@@ -395,7 +308,6 @@ interface KnowledgeNode {
 interface SearchScenario {
   id: string;
   label: string;
-  icon: "error" | "prompt" | "solution" | "compare" | "timeline" | "knowledge";
   query: string;
   command: string;
   description: string;
@@ -410,70 +322,24 @@ interface SearchScenario {
   };
 }
 
-const AGENT_STYLES: Record<
-  AgentType,
-  {
-    border: string;
-    bg: string;
-    text: string;
-    gradient: string;
-    glow: string;
-    ring: string;
-    dot: string;
-  }
-> = {
-  claude: {
-    border: "border-l-orange-400",
-    bg: "bg-orange-500/10",
-    text: "text-orange-400",
-    gradient: "from-orange-500 to-amber-500",
-    glow: "shadow-orange-500/20",
-    ring: "ring-orange-400/30",
-    dot: "bg-orange-400",
-  },
-  codex: {
-    border: "border-l-emerald-400",
-    bg: "bg-emerald-500/10",
-    text: "text-emerald-400",
-    gradient: "from-emerald-500 to-teal-500",
-    glow: "shadow-emerald-500/20",
-    ring: "ring-emerald-400/30",
-    dot: "bg-emerald-400",
-  },
-  gemini: {
-    border: "border-l-blue-400",
-    bg: "bg-blue-500/10",
-    text: "text-blue-400",
-    gradient: "from-blue-500 to-indigo-500",
-    glow: "shadow-blue-500/20",
-    ring: "ring-blue-400/30",
-    dot: "bg-blue-400",
-  },
-  cursor: {
-    border: "border-l-purple-400",
-    bg: "bg-purple-500/10",
-    text: "text-purple-400",
-    gradient: "from-purple-500 to-pink-500",
-    glow: "shadow-purple-500/20",
-    ring: "ring-purple-400/30",
-    dot: "bg-purple-400",
-  },
+const AGENT_TONE: Record<AgentType, string> = {
+  claude: "text-amber",
+  codex: "text-green",
+  gemini: "text-primary",
+  cursor: "text-foreground",
 };
 
-const SCENARIO_ICONS = {
-  error: AlertTriangle,
-  prompt: Terminal,
-  solution: Lightbulb,
-  compare: GitBranch,
-  timeline: Clock,
-  knowledge: Network,
-} as const;
+const NODE_TONE: Record<KnowledgeNode["category"], string> = {
+  pattern: "text-primary",
+  solution: "text-green",
+  error: "text-destructive",
+  tool: "text-muted-foreground",
+};
 
 const SEARCH_SCENARIOS: SearchScenario[] = [
   {
     id: "error-search",
     label: "Error Search",
-    icon: "error",
     query: "ECONNREFUSED PostgreSQL",
     command: 'cass search "ECONNREFUSED PostgreSQL" --robot --limit 5',
     description: "Find past solutions for specific error messages across all agent sessions",
@@ -581,7 +447,6 @@ const SEARCH_SCENARIOS: SearchScenario[] = [
   {
     id: "prompt-patterns",
     label: "Prompt Mining",
-    icon: "prompt",
     query: "implement authentication",
     command: 'cass search "implement authentication" --robot --fields full',
     description:
@@ -688,7 +553,6 @@ const SEARCH_SCENARIOS: SearchScenario[] = [
   {
     id: "solution-mining",
     label: "Solution Mining",
-    icon: "solution",
     query: "React performance optimization",
     command: 'cass search "React performance optimization" --robot --limit 5',
     description: "Extract proven solutions and optimization techniques from past agent work",
@@ -765,7 +629,6 @@ const SEARCH_SCENARIOS: SearchScenario[] = [
   {
     id: "cross-agent",
     label: "Cross-Agent",
-    icon: "compare",
     query: "Docker multi-stage build",
     command: 'cass search "Docker multi-stage build" --robot --aggregate agent --limit 5',
     description:
@@ -871,7 +734,6 @@ const SEARCH_SCENARIOS: SearchScenario[] = [
   {
     id: "timeline-recon",
     label: "Timeline",
-    icon: "timeline",
     query: "database migration",
     command: 'cass search "database migration" --robot --aggregate date --limit 5',
     description: "Reconstruct a timeline of how a problem evolved across sessions and agents",
@@ -975,7 +837,6 @@ const SEARCH_SCENARIOS: SearchScenario[] = [
   {
     id: "knowledge-extract",
     label: "Knowledge",
-    icon: "knowledge",
     query: "testing strategies",
     command: 'cass search "testing strategies" --robot --fields summary --limit 10',
     description: "Extract reusable knowledge patterns and best practices from agent sessions",
@@ -1081,6 +942,12 @@ const SEARCH_SCENARIOS: SearchScenario[] = [
 
 type ViewTab = "results" | "timeline" | "knowledge";
 
+const VIEW_TABS: { key: ViewTab; label: string }[] = [
+  { key: "results", label: "Results" },
+  { key: "timeline", label: "Timeline" },
+  { key: "knowledge", label: "Knowledge Graph" },
+];
+
 const SEARCH_DELAY_MS = 1500;
 
 function InteractiveSessionSearch() {
@@ -1094,8 +961,6 @@ function InteractiveSessionSearch() {
   const [searchProgress, setSearchProgress] = useState(0);
   const searchTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const pendingTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
-  const rootRef = useRef<HTMLDivElement>(null);
-  const inView = useInView(rootRef, { amount: 0.15 });
 
   const scenario = SEARCH_SCENARIOS[activeScenarioIdx];
 
@@ -1202,718 +1067,333 @@ function InteractiveSessionSearch() {
     [pushTimer],
   );
 
-  const IconForScenario = SCENARIO_ICONS[scenario.icon];
-
   return (
-    <div
-      ref={rootRef}
-      className="relative rounded-2xl border border-white/[0.08] bg-white/[0.02] backdrop-blur-xl overflow-hidden"
-    >
-      {/* Decorative glows */}
-      <div className="absolute top-0 left-1/4 w-64 h-64 bg-primary/8 rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute bottom-0 right-1/4 w-48 h-48 bg-emerald-500/8 rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute top-1/2 right-0 w-32 h-32 bg-blue-500/8 rounded-full blur-3xl pointer-events-none" />
-
-      <div className="relative p-6 space-y-5">
-        {/* Header with scenario description */}
-        <div className="flex items-center gap-3 mb-2">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/15 ring-1 ring-primary/20">
-            <IconForScenario className="h-5 w-5 text-primary" />
-          </div>
-          <div className="flex-1 min-w-0">
-            <h3 className="text-sm font-semibold text-white">Cross-Agent Session Search</h3>
-            <p className="text-xs text-muted-foreground truncate">{scenario.description}</p>
-          </div>
-          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <Database className="h-3.5 w-3.5" />
-            <span>{scenario.stats.sessionsSearched} sessions indexed</span>
-          </div>
+    <div className="overflow-hidden rounded-lg border border-border bg-card">
+      {/* What is being searched for */}
+      <div className="px-4 py-4 sm:px-5">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+          <h3 className="font-mono text-sm font-bold text-foreground">Cross-Agent Session Search</h3>
+          <p className="text-xs text-muted-foreground">
+            {scenario.stats.sessionsSearched} sessions indexed
+          </p>
         </div>
+        <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
+          {scenario.description}
+        </p>
+      </div>
 
-        {/* Scenario selector tabs */}
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={handlePrev}
-            aria-label="Previous search scenario"
-            disabled={searching}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.02] text-white/60 hover:text-white hover:border-white/[0.15] transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-          >
-            <ChevronLeft className="h-4 w-4" />
-          </button>
-
-          <div className="flex-1 flex items-center gap-1.5 overflow-x-auto scrollbar-hide">
-            {SEARCH_SCENARIOS.map((s, i) => {
-              const SIcon = SCENARIO_ICONS[s.icon];
-              return (
-                <button
-                  key={s.id}
-                  onClick={() => runSearch(i)}
-                  disabled={searching}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition ${
-                    i === activeScenarioIdx
-                      ? "bg-primary/20 text-primary border border-primary/30 shadow-lg shadow-primary/10"
-                      : "bg-white/[0.02] text-muted-foreground border border-white/[0.08] hover:text-foreground hover:border-white/[0.12]"
-                  } disabled:cursor-not-allowed`}
-                >
-                  <SIcon className="h-3 w-3" />
-                  {s.label}
-                </button>
-              );
-            })}
-          </div>
-
-          <button
-            type="button"
-            onClick={handleNext}
-            aria-label="Next search scenario"
-            disabled={searching}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.02] text-white/60 hover:text-white hover:border-white/[0.15] transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-          >
-            <ChevronRight className="h-4 w-4" />
-          </button>
+      {/* Scenario selector */}
+      <div className="flex items-stretch border-b border-border">
+        <button
+          type="button"
+          onClick={handlePrev}
+          aria-label="Previous search scenario"
+          disabled={searching}
+          className="flex size-11 shrink-0 items-center justify-center text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          <ChevronLeft className="size-4" aria-hidden="true" />
+        </button>
+        <div className="flex min-w-0 flex-1 overflow-x-auto scrollbar-hide">
+          {SEARCH_SCENARIOS.map((s, i) => (
+            <button
+              key={s.id}
+              type="button"
+              aria-pressed={i === activeScenarioIdx}
+              onClick={() => runSearch(i)}
+              disabled={searching}
+              className={cn(
+                "min-h-11 shrink-0 whitespace-nowrap border-b-2 px-3 text-sm transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:cursor-not-allowed",
+                i === activeScenarioIdx
+                  ? "border-primary font-semibold text-foreground"
+                  : "border-transparent text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {s.label}
+            </button>
+          ))}
         </div>
+        <button
+          type="button"
+          onClick={handleNext}
+          aria-label="Next search scenario"
+          disabled={searching}
+          className="flex size-11 shrink-0 items-center justify-center text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          <ChevronRight className="size-4" aria-hidden="true" />
+        </button>
+      </div>
 
-        {/* Mini terminal showing search command */}
-        <div className="rounded-xl border border-white/[0.08] bg-black/50 overflow-hidden">
-          <div className="flex items-center gap-2 px-4 py-2 border-b border-white/[0.06] bg-white/[0.02]">
-            <div className="flex gap-1.5">
-              <div className="h-2.5 w-2.5 rounded-full bg-red-500/60" />
-              <div className="h-2.5 w-2.5 rounded-full bg-yellow-500/60" />
-              <div className="h-2.5 w-2.5 rounded-full bg-green-500/60" />
-            </div>
-            <span className="ml-2 text-xs text-muted-foreground font-mono">cass-terminal</span>
-          </div>
-          <div className="p-4 font-mono text-xs space-y-1 min-h-[80px] max-h-[120px] overflow-y-auto">
-            <AnimatePresence mode="popLayout">
-              {terminalLines.map((line, idx) => (
-                <motion.div
-                  key={`${activeScenarioIdx}-line-${idx}`}
-                  initial={{ opacity: 0, x: -8 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{
-                    type: "spring",
-                    stiffness: 200,
-                    damping: 25,
-                  }}
-                  className={
-                    idx === 0
-                      ? "text-emerald-400"
-                      : line.startsWith("Found")
-                        ? "text-primary font-semibold"
-                        : "text-muted-foreground"
-                  }
-                >
-                  {line}
-                </motion.div>
-              ))}
-            </AnimatePresence>
-            {(searching || (!hasSearched && terminalLines.length === 0)) && (
-              <motion.span
-                animate={inView ? { opacity: [1, 0] } : { opacity: 1 }}
-                transition={
-                  inView
-                    ? { duration: 0.8, repeat: Infinity, repeatType: "reverse" }
-                    : { duration: 0.2 }
-                }
-                className="inline-block w-2 h-3.5 bg-emerald-400/80"
-              />
-            )}
-          </div>
-
-          {/* Progress bar during search */}
-          {searching && (
-            <div className="px-4 pb-3">
-              <div className="h-1.5 rounded-full bg-white/[0.06] overflow-hidden">
-                <motion.div
-                  initial={{ width: 0 }}
-                  animate={{ width: `${searchProgress}%` }}
-                  className="h-full rounded-full bg-gradient-to-r from-primary to-emerald-400"
-                />
-              </div>
-            </div>
+      {/* The command, its output, and the button that runs it */}
+      <div className="border-b border-border bg-background px-4 py-4 sm:px-5">
+        <div className="min-h-[5rem] space-y-1 font-mono text-xs leading-5">
+          {(terminalLines.length > 0 ? terminalLines : [`$ ${scenario.command}`]).map(
+            (line, idx) => (
+              <p
+                key={`${activeScenarioIdx}-line-${idx}`}
+                className={cn(
+                  "[overflow-wrap:anywhere]",
+                  idx === 0
+                    ? "text-foreground"
+                    : line.startsWith("Found")
+                      ? "text-green"
+                      : "text-muted-foreground",
+                )}
+              >
+                {line}
+              </p>
+            ),
           )}
         </div>
 
-        {/* Run search button (before first search) */}
-        {!searching && !hasSearched && (
-          <motion.button
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ type: "spring", stiffness: 200, damping: 25 }}
-            onClick={() => runSearch(activeScenarioIdx)}
-            className="w-full flex items-center justify-center gap-2 py-3 rounded-xl border border-primary/30 bg-primary/10 text-primary font-medium hover:bg-primary/20 transition-colors"
-          >
-            <Play className="h-4 w-4" />
-            Run Search
-          </motion.button>
+        {searching && (
+          <div className="mt-3">
+            <div className="h-1 overflow-hidden rounded-full bg-border">
+              <div
+                className="h-full rounded-full bg-primary"
+                style={{ width: `${searchProgress}%` }}
+              />
+            </div>
+            <p className="mt-2 flex flex-wrap justify-between gap-x-4 text-xs text-muted-foreground">
+              <span>Searching across {scenario.stats.agents} agent indexes...</span>
+              <span>
+                {scenario.stats.sessionsSearched} sessions | {searchProgress}% complete
+              </span>
+            </p>
+          </div>
         )}
 
-        {/* Searching spinner */}
-        <AnimatePresence mode="wait">
-          {searching && (
-            <motion.div
-              key="searching"
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -12 }}
-              transition={{ type: "spring", stiffness: 200, damping: 25 }}
-              className="flex flex-col items-center justify-center py-8 gap-4"
-            >
-              <div className="relative">
-                <motion.div
-                  animate={inView ? { rotate: 360 } : { rotate: 0 }}
-                  transition={
-                    inView ? { duration: 1.2, repeat: Infinity, ease: "linear" } : { duration: 0.2 }
-                  }
-                >
-                  <Loader2 className="h-8 w-8 text-primary" />
-                </motion.div>
-                <div className="absolute inset-0 flex items-center justify-center">
-                  <Search className="h-3.5 w-3.5 text-primary/60" />
-                </div>
-              </div>
-              <div className="text-center space-y-1">
-                <div className="font-mono text-sm text-white/60">
-                  Searching across {scenario.stats.agents} agent indexes...
-                </div>
-                <div className="text-xs text-muted-foreground">
-                  {scenario.stats.sessionsSearched} sessions | {searchProgress}% complete
-                </div>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
+        {!searching && !hasSearched && (
+          <Button
+            disableMotion
+            className="mt-3 max-sm:w-full"
+            onClick={() => runSearch(activeScenarioIdx)}
+          >
+            <Play aria-hidden="true" />
+            Run Search
+          </Button>
+        )}
+      </div>
 
-        {/* Results area */}
-        <AnimatePresence mode="wait">
-          {hasSearched && !searching && (
-            <motion.div
-              key={`results-${activeScenarioIdx}`}
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ type: "spring", stiffness: 200, damping: 25 }}
-              className="space-y-4"
-            >
-              {/* Stats bar */}
-              <div className="flex items-center justify-between text-xs font-mono">
-                <div className="flex items-center gap-4">
-                  <span className="text-primary font-semibold">
-                    {scenario.stats.totalHits} hit
-                    {scenario.stats.totalHits !== 1 ? "s" : ""}
+      {hasSearched && !searching && (
+        <div>
+          {/* Stats */}
+          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 px-4 pt-4 font-mono text-xs text-muted-foreground sm:px-5">
+            <p className="flex gap-4">
+              <span className="text-foreground">
+                {scenario.stats.totalHits} hit
+                {scenario.stats.totalHits !== 1 ? "s" : ""}
+              </span>
+              <span>{scenario.stats.agents} agents</span>
+              <span>{scenario.stats.tookMs}ms</span>
+            </p>
+            <p className="flex gap-3">
+              {(["claude", "codex", "gemini", "cursor"] as AgentType[])
+                .filter((a) => scenario.hits.some((h) => h.agent === a))
+                .map((agent) => (
+                  <span key={agent} className={AGENT_TONE[agent]}>
+                    {agent}
                   </span>
-                  <span className="text-muted-foreground">{scenario.stats.agents} agents</span>
-                  <span className="text-muted-foreground">{scenario.stats.tookMs}ms</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  {(["claude", "codex", "gemini", "cursor"] as AgentType[])
-                    .filter((a) => scenario.hits.some((h) => h.agent === a))
-                    .map((agent) => (
-                      <span
-                        key={agent}
-                        className={`flex items-center gap-1 ${AGENT_STYLES[agent].text}`}
-                      >
-                        <span className={`h-1.5 w-1.5 rounded-full ${AGENT_STYLES[agent].dot}`} />
-                        {agent}
-                      </span>
-                    ))}
-                </div>
-              </div>
-
-              {/* View tabs: Results | Timeline | Knowledge */}
-              <div className="flex items-center gap-1 p-1 rounded-xl bg-white/[0.03] border border-white/[0.06]">
-                {(
-                  [
-                    {
-                      key: "results" as ViewTab,
-                      label: "Results",
-                      icon: Search,
-                    },
-                    {
-                      key: "timeline" as ViewTab,
-                      label: "Timeline",
-                      icon: Clock,
-                    },
-                    {
-                      key: "knowledge" as ViewTab,
-                      label: "Knowledge Graph",
-                      icon: Network,
-                    },
-                  ] as const
-                ).map((tab) => (
-                  <button
-                    key={tab.key}
-                    onClick={() => setActiveTab(tab.key)}
-                    className={`flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium transition ${
-                      activeTab === tab.key
-                        ? "bg-primary/15 text-primary border border-primary/20"
-                        : "text-muted-foreground hover:text-foreground"
-                    }`}
-                  >
-                    <tab.icon className="h-3.5 w-3.5" />
-                    {tab.label}
-                  </button>
                 ))}
-              </div>
+            </p>
+          </div>
 
-              {/* RESULTS TAB */}
-              <AnimatePresence mode="wait">
-                {activeTab === "results" && (
-                  <motion.div
-                    key="results-tab"
-                    initial={{ opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -8 }}
-                    transition={{
-                      type: "spring",
-                      stiffness: 200,
-                      damping: 25,
-                    }}
-                    className="space-y-3"
-                  >
-                    {scenario.hits.map((hit, i) => {
-                      const colors = AGENT_STYLES[hit.agent];
-                      const isExpanded = expandedHit === hit.id;
-                      const isCopied = copiedId === hit.id;
+          {/* View tabs: Results | Timeline | Knowledge */}
+          <div className="mt-2 flex overflow-x-auto border-b border-border px-1 sm:px-2">
+            {VIEW_TABS.map((tab) => (
+              <button
+                key={tab.key}
+                type="button"
+                aria-pressed={activeTab === tab.key}
+                onClick={() => setActiveTab(tab.key)}
+                className={cn(
+                  "min-h-11 shrink-0 border-b-2 px-3 text-sm transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                  activeTab === tab.key
+                    ? "border-primary font-semibold text-foreground"
+                    : "border-transparent text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
 
-                      return (
+          {/* RESULTS TAB */}
+          {activeTab === "results" && (
+            <ul className="divide-y divide-border">
+              {scenario.hits.map((hit) => {
+                const isExpanded = expandedHit === hit.id;
+                const isCopied = copiedId === hit.id;
+
+                return (
+                  <li key={hit.id} className="px-4 pb-4 pt-2 sm:px-5">
+                    <div className="flex items-center gap-3">
+                      <p className="min-w-0 flex-1 text-sm">
+                        <span className={cn("font-semibold", AGENT_TONE[hit.agent])}>
+                          {hit.agentLabel}
+                        </span>{" "}
+                        <span className="font-mono text-xs text-muted-foreground">
+                          {hit.workspace}
+                        </span>
+                      </p>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleCopy(hit.id, hit.snippet);
+                        }}
+                        className="flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+                        title="Copy snippet"
+                      >
+                        {isCopied ? (
+                          <Check className="size-4 text-green" aria-hidden="true" />
+                        ) : (
+                          <Copy className="size-4" aria-hidden="true" />
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        aria-expanded={isExpanded}
+                        onClick={() => setExpandedHit(isExpanded ? null : hit.id)}
+                        className="min-h-11 shrink-0 rounded-md px-2 text-sm text-primary underline-offset-4 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        {isExpanded ? "close" : "expand"}
+                      </button>
+                    </div>
+
+                    <p className="font-mono text-xs leading-relaxed text-secondary-foreground">
+                      <HighlightedSnippet text={hit.snippet} highlights={hit.matchHighlights} />
+                    </p>
+
+                    <p className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 font-mono text-xs text-muted-foreground">
+                      <span>score {hit.score.toFixed(2)}</span>
+                      <span>{hit.timestamp.slice(0, 10)}</span>
+                      <span className="min-w-0 [overflow-wrap:anywhere]">
+                        {hit.sessionPath}:{hit.lineNumber}
+                      </span>
+                      <span>{hit.tags.map((tag) => `#${tag}`).join(" ")}</span>
+                    </p>
+
+                    {/* Expanded context */}
+                    <AnimatePresence initial={false}>
+                      {isExpanded && (
                         <motion.div
-                          key={hit.id}
-                          initial={{ opacity: 0, y: 16 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          transition={{
-                            type: "spring",
-                            stiffness: 200,
-                            damping: 25,
-                            delay: i * 0.08,
-                          }}
-                          className={`relative rounded-xl border border-white/[0.08] bg-white/[0.02] backdrop-blur-xl overflow-hidden transition duration-300 hover:border-white/[0.15] border-l-2 ${colors.border}`}
+                          initial={{ height: 0, opacity: 0 }}
+                          animate={{ height: "auto", opacity: 1 }}
+                          exit={{ height: 0, opacity: 0 }}
+                          transition={{ type: "spring", stiffness: 200, damping: 25 }}
+                          className="overflow-hidden"
                         >
-                          <div className="p-4 space-y-3">
-                            {/* Header row */}
-                            <div className="flex items-center justify-between">
-                              <div className="flex items-center gap-2.5">
-                                <div
-                                  className={`flex h-7 w-7 items-center justify-center rounded-lg ${colors.bg} ring-1 ${colors.ring}`}
+                          <div className="mt-3 space-y-1.5 rounded-md bg-background p-3 font-mono text-xs leading-relaxed">
+                            <p className="text-foreground [overflow-wrap:anywhere]">
+                              <span className="text-green">$ </span>
+                              cass expand {hit.sessionPath.split("/").pop()} -n {hit.lineNumber} -C 3
+                              --json
+                            </p>
+                            {hit.expandedContext.map((line, li) => {
+                              const isMatch = line.startsWith(">>>");
+                              const isUser = line.startsWith("user:");
+                              return (
+                                <p
+                                  key={li}
+                                  className={
+                                    isMatch
+                                      ? "border-l-2 border-primary pl-2 text-foreground"
+                                      : isUser
+                                        ? "text-muted-foreground"
+                                        : "text-secondary-foreground"
+                                  }
                                 >
-                                  <Bot className={`h-3.5 w-3.5 ${colors.text}`} />
-                                </div>
-                                <div>
-                                  <span className={`text-sm font-semibold ${colors.text}`}>
-                                    {hit.agentLabel}
-                                  </span>
-                                  <div className="text-xs text-muted-foreground font-mono">
-                                    {hit.workspace}
-                                  </div>
-                                </div>
-                              </div>
-                              <div className="flex items-center gap-2">
-                                <button
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    handleCopy(hit.id, hit.snippet);
-                                  }}
-                                  className="flex h-6 w-6 items-center justify-center rounded-md bg-white/[0.04] text-muted-foreground hover:text-foreground hover:bg-white/[0.08] transition-colors"
-                                  title="Copy snippet"
-                                >
-                                  {isCopied ? (
-                                    <CheckCircle className="h-3 w-3 text-emerald-400" />
+                                  {isMatch ? (
+                                    <span className="mr-2 text-primary">match</span>
                                   ) : (
-                                    <Copy className="h-3 w-3" />
+                                    <span className="mr-1 text-muted-foreground">
+                                      {isUser ? ">" : "<"}
+                                    </span>
                                   )}
-                                </button>
-                                <button
-                                  onClick={() => setExpandedHit(isExpanded ? null : hit.id)}
-                                  className="flex h-6 items-center gap-1 px-2 rounded-md bg-white/[0.04] text-muted-foreground hover:text-foreground hover:bg-white/[0.08] transition-colors text-xs font-mono"
-                                >
-                                  {isExpanded ? (
-                                    <>
-                                      <X className="h-3 w-3" /> close
-                                    </>
-                                  ) : (
-                                    <>
-                                      <Eye className="h-3 w-3" /> expand
-                                    </>
-                                  )}
-                                </button>
-                              </div>
-                            </div>
-
-                            {/* Session path + timestamp */}
-                            <div className="flex items-center justify-between">
-                              <div className="font-mono text-xs text-muted-foreground truncate flex-1">
-                                {hit.sessionPath}:{hit.lineNumber}
-                              </div>
-                              <div className="flex items-center gap-1.5 text-xs text-muted-foreground ml-2 shrink-0">
-                                <Clock className="h-3 w-3" />
-                                {hit.timestamp.slice(0, 10)}
-                              </div>
-                            </div>
-
-                            {/* Relevance score bar */}
-                            <div className="flex items-center gap-3">
-                              <div className="flex items-center gap-1.5 shrink-0">
-                                <BarChart3 className="h-3 w-3 text-muted-foreground" />
-                                <span className="text-xs text-muted-foreground font-mono w-10">
-                                  {hit.score.toFixed(2)}
-                                </span>
-                              </div>
-                              <div className="flex-1 h-2 rounded-full bg-white/[0.06] overflow-hidden">
-                                <motion.div
-                                  initial={{ width: 0 }}
-                                  animate={{
-                                    width: `${hit.score * 100}%`,
-                                  }}
-                                  transition={{
-                                    type: "spring",
-                                    stiffness: 100,
-                                    damping: 20,
-                                    delay: i * 0.08 + 0.2,
-                                  }}
-                                  className={`h-full rounded-full bg-gradient-to-r ${colors.gradient}`}
-                                />
-                              </div>
-                            </div>
-
-                            {/* Snippet with highlighted matches */}
-                            <div className="font-mono text-xs text-white/60 bg-black/30 rounded-lg p-3 leading-relaxed">
-                              <HighlightedSnippet
-                                text={hit.snippet}
-                                highlights={hit.matchHighlights}
-                              />
-                            </div>
-
-                            {/* Tags */}
-                            <div className="flex flex-wrap gap-1.5">
-                              {hit.tags.map((tag) => (
-                                <span
-                                  key={tag}
-                                  className="flex items-center gap-1 px-2 py-0.5 rounded-md bg-white/[0.04] text-xs text-muted-foreground font-mono border border-white/[0.06]"
-                                >
-                                  <Tag className="h-2.5 w-2.5" />
-                                  {tag}
-                                </span>
-                              ))}
-                            </div>
-
-                            {/* Expanded context */}
-                            <AnimatePresence>
-                              {isExpanded && (
-                                <motion.div
-                                  initial={{ height: 0, opacity: 0 }}
-                                  animate={{
-                                    height: "auto",
-                                    opacity: 1,
-                                  }}
-                                  exit={{ height: 0, opacity: 0 }}
-                                  transition={{
-                                    type: "spring",
-                                    stiffness: 200,
-                                    damping: 25,
-                                  }}
-                                  className="overflow-hidden"
-                                >
-                                  <div className="border-t border-white/[0.06] pt-3 mt-1 space-y-2">
-                                    <div className="flex items-center gap-2 mb-2">
-                                      <FileSearch className="h-3.5 w-3.5 text-primary" />
-                                      <span className="text-xs text-primary font-medium">
-                                        cass expand {hit.sessionPath.split("/").pop()} -n{" "}
-                                        {hit.lineNumber} -C 3 --json
-                                      </span>
-                                    </div>
-                                    <div className="font-mono text-xs bg-black/40 rounded-lg p-3 space-y-1.5 border border-white/[0.04]">
-                                      {hit.expandedContext.map((line, li) => {
-                                        const isMatch = line.startsWith(">>>");
-                                        const isUser = line.startsWith("user:");
-                                        return (
-                                          <div
-                                            key={li}
-                                            className={`leading-relaxed ${
-                                              isMatch
-                                                ? "text-primary font-semibold bg-primary/10 -mx-2 px-2 py-1 rounded border-l-2 border-primary/40"
-                                                : isUser
-                                                  ? "text-muted-foreground"
-                                                  : "text-emerald-400/70"
-                                            }`}
-                                          >
-                                            {isMatch && (
-                                              <span className="text-xs text-primary/60 uppercase tracking-wider mr-2">
-                                                match
-                                              </span>
-                                            )}
-                                            {isUser && (
-                                              <span className="text-blue-400/60 mr-1">&gt;</span>
-                                            )}
-                                            {!isUser && !isMatch && (
-                                              <span className="text-emerald-400/40 mr-1">&lt;</span>
-                                            )}
-                                            {isMatch
-                                              ? line.slice(4)
-                                              : isUser
-                                                ? line.slice(5)
-                                                : line.startsWith("assistant:")
-                                                  ? line.slice(11)
-                                                  : line}
-                                          </div>
-                                        );
-                                      })}
-                                    </div>
-                                  </div>
-                                </motion.div>
-                              )}
-                            </AnimatePresence>
+                                  {isMatch
+                                    ? line.slice(4)
+                                    : isUser
+                                      ? line.slice(6)
+                                      : line.startsWith("assistant:")
+                                        ? line.slice(11)
+                                        : line}
+                                </p>
+                              );
+                            })}
                           </div>
                         </motion.div>
-                      );
-                    })}
-                  </motion.div>
-                )}
-
-                {/* TIMELINE TAB */}
-                {activeTab === "timeline" && (
-                  <motion.div
-                    key="timeline-tab"
-                    initial={{ opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -8 }}
-                    transition={{
-                      type: "spring",
-                      stiffness: 200,
-                      damping: 25,
-                    }}
-                    className="space-y-1"
-                  >
-                    <div className="flex items-center gap-2 mb-4">
-                      <History className="h-4 w-4 text-primary/60" />
-                      <span className="text-xs text-muted-foreground">
-                        Session timeline for &quot;{scenario.query}&quot;
-                      </span>
-                    </div>
-
-                    <div className="relative">
-                      {/* Vertical timeline line */}
-                      <div className="absolute left-[19px] top-3 bottom-3 w-px bg-gradient-to-b from-white/[0.12] via-white/[0.06] to-transparent" />
-
-                      {scenario.timeline.map((event, i) => {
-                        const colors = AGENT_STYLES[event.agent];
-                        return (
-                          <motion.div
-                            key={event.sessionRef}
-                            initial={{ opacity: 0, x: -20 }}
-                            animate={{ opacity: 1, x: 0 }}
-                            transition={{
-                              type: "spring",
-                              stiffness: 200,
-                              damping: 25,
-                              delay: i * 0.12,
-                            }}
-                            className="relative flex items-start gap-4 py-4"
-                          >
-                            {/* Timeline dot */}
-                            <div className="relative z-10">
-                              <motion.div
-                                initial={{ scale: 0 }}
-                                animate={{ scale: 1 }}
-                                transition={{
-                                  type: "spring",
-                                  stiffness: 200,
-                                  damping: 25,
-                                  delay: i * 0.12 + 0.1,
-                                }}
-                                className={`h-10 w-10 rounded-full ${colors.bg} ring-2 ${colors.ring} flex items-center justify-center shadow-lg ${colors.glow}`}
-                              >
-                                <Bot className={`h-4 w-4 ${colors.text}`} />
-                              </motion.div>
-                            </div>
-
-                            {/* Event content */}
-                            <div className="flex-1 pt-1">
-                              <div className="flex items-center justify-between mb-1">
-                                <span className={`text-sm font-semibold ${colors.text}`}>
-                                  {event.agentLabel}
-                                </span>
-                                <span className="text-xs text-muted-foreground font-mono flex items-center gap-1">
-                                  <Clock className="h-3 w-3" />
-                                  {event.date}
-                                </span>
-                              </div>
-                              <div className="text-sm text-white/60 bg-white/[0.03] rounded-lg p-3 border border-white/[0.06]">
-                                {event.summary}
-                              </div>
-                              {i < scenario.timeline.length - 1 && (
-                                <div className="flex items-center gap-1 mt-2 ml-1">
-                                  <ArrowRight className="h-3 w-3 text-muted-foreground" />
-                                  <span className="text-xs text-muted-foreground">
-                                    evolved approach
-                                  </span>
-                                </div>
-                              )}
-                            </div>
-                          </motion.div>
-                        );
-                      })}
-                    </div>
-
-                    {/* Timeline insight */}
-                    <motion.div
-                      initial={{ opacity: 0 }}
-                      animate={{ opacity: 1 }}
-                      transition={{ delay: 0.5 }}
-                      className="mt-4 p-3 rounded-lg bg-primary/5 border border-primary/15"
-                    >
-                      <div className="flex items-start gap-2">
-                        <Lightbulb className="h-4 w-4 text-primary/60 mt-0.5 shrink-0" />
-                        <div className="text-xs text-muted-foreground">
-                          <span className="text-primary/80 font-medium">Insight:</span> Multiple
-                          agents solved &quot;{scenario.query}
-                          &quot; problems across {scenario.timeline.length} sessions. The latest
-                          approaches incorporate learnings from earlier attempts.
-                        </div>
-                      </div>
-                    </motion.div>
-                  </motion.div>
-                )}
-
-                {/* KNOWLEDGE GRAPH TAB */}
-                {activeTab === "knowledge" && (
-                  <motion.div
-                    key="knowledge-tab"
-                    initial={{ opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -8 }}
-                    transition={{
-                      type: "spring",
-                      stiffness: 200,
-                      damping: 25,
-                    }}
-                    className="space-y-4"
-                  >
-                    <div className="flex items-center gap-2 mb-2">
-                      <Network className="h-4 w-4 text-primary/60" />
-                      <span className="text-xs text-muted-foreground">
-                        Extracted knowledge patterns from search results
-                      </span>
-                    </div>
-
-                    {/* Visual knowledge graph */}
-                    <div className="relative rounded-xl border border-white/[0.06] bg-black/30 p-6 min-h-[200px] overflow-hidden">
-                      {/* Connection lines rendered as SVG */}
-                      <KnowledgeGraphSVG nodes={scenario.knowledgeNodes} />
-                      {/* Nodes */}
-                      <div className="relative z-10 flex flex-wrap gap-3 justify-center">
-                        {scenario.knowledgeNodes.map((node, i) => {
-                          const categoryStyles = {
-                            pattern: "bg-primary/15 text-primary border-primary/25 ring-primary/10",
-                            solution:
-                              "bg-emerald-500/15 text-emerald-400 border-emerald-500/25 ring-emerald-400/10",
-                            error: "bg-red-500/15 text-red-400 border-red-500/25 ring-red-400/10",
-                            tool: "bg-blue-500/15 text-blue-400 border-blue-500/25 ring-blue-400/10",
-                          };
-                          const categoryIcons = {
-                            pattern: Layers,
-                            solution: CheckCircle,
-                            error: AlertTriangle,
-                            tool: Terminal,
-                          };
-                          const CatIcon = categoryIcons[node.category];
-                          return (
-                            <motion.div
-                              key={node.label}
-                              initial={{ opacity: 0, scale: 0.5 }}
-                              animate={{ opacity: 1, scale: 1 }}
-                              transition={{
-                                type: "spring",
-                                stiffness: 200,
-                                damping: 25,
-                                delay: i * 0.08,
-                              }}
-                              whileHover={{ scale: 1.08, y: -2 }}
-                              className={`flex items-center gap-1.5 px-3 py-2 rounded-xl border ring-1 text-xs font-medium cursor-default transition-shadow hover:shadow-lg ${categoryStyles[node.category]}`}
-                            >
-                              <CatIcon className="h-3 w-3" />
-                              {node.label}
-                              <span className="text-xs opacity-50 ml-1">
-                                ({node.connections.length})
-                              </span>
-                            </motion.div>
-                          );
-                        })}
-                      </div>
-                    </div>
-
-                    {/* Knowledge legend */}
-                    <div className="flex flex-wrap items-center gap-4 px-2">
-                      {(
-                        [
-                          {
-                            cat: "pattern",
-                            color: "text-primary",
-                            dot: "bg-primary",
-                          },
-                          {
-                            cat: "solution",
-                            color: "text-emerald-400",
-                            dot: "bg-emerald-400",
-                          },
-                          {
-                            cat: "error",
-                            color: "text-red-400",
-                            dot: "bg-red-400",
-                          },
-                          {
-                            cat: "tool",
-                            color: "text-blue-400",
-                            dot: "bg-blue-400",
-                          },
-                        ] as const
-                      ).map((item) => (
-                        <div key={item.cat} className="flex items-center gap-1.5">
-                          <span className={`h-2 w-2 rounded-full ${item.dot}`} />
-                          <span className={`text-xs capitalize ${item.color}`}>{item.cat}</span>
-                        </div>
-                      ))}
-                    </div>
-
-                    {/* Extracted patterns summary */}
-                    <div className="space-y-2">
-                      <div className="text-xs text-muted-foreground font-medium px-1">
-                        Extracted Patterns
-                      </div>
-                      {scenario.knowledgeNodes
-                        .filter((n) => n.category === "pattern" || n.category === "solution")
-                        .map((node, i) => (
-                          <motion.div
-                            key={node.label}
-                            initial={{ opacity: 0, x: -12 }}
-                            animate={{ opacity: 1, x: 0 }}
-                            transition={{
-                              type: "spring",
-                              stiffness: 200,
-                              damping: 25,
-                              delay: i * 0.06,
-                            }}
-                            className="flex items-center gap-3 p-2.5 rounded-lg bg-white/[0.02] border border-white/[0.06] hover:border-white/[0.1] transition-colors"
-                          >
-                            <div
-                              className={`h-2 w-2 rounded-full shrink-0 ${
-                                node.category === "pattern" ? "bg-primary" : "bg-emerald-400"
-                              }`}
-                            />
-                            <span className="text-xs text-white/60 flex-1">{node.label}</span>
-                            <span className="text-xs text-muted-foreground font-mono">
-                              {node.connections.length} connections
-                            </span>
-                          </motion.div>
-                        ))}
-                    </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </li>
+                );
+              })}
+            </ul>
           )}
-        </AnimatePresence>
-      </div>
+
+          {/* TIMELINE TAB */}
+          {activeTab === "timeline" && (
+            <div className="px-4 py-4 sm:px-5">
+              <p className="text-sm text-muted-foreground">
+                Session timeline for &quot;{scenario.query}&quot;
+              </p>
+              <ol className="mt-3">
+                {scenario.timeline.map((event, i) => (
+                  <li
+                    key={event.sessionRef}
+                    className="grid grid-cols-[4rem_minmax(0,1fr)] text-sm leading-relaxed"
+                  >
+                    <span className="font-mono text-xs leading-6 text-muted-foreground">
+                      {event.date}
+                    </span>
+                    <div className="border-l border-border pb-4 pl-4">
+                      <p className={cn("font-semibold", AGENT_TONE[event.agent])}>
+                        {event.agentLabel}
+                      </p>
+                      <p className="text-secondary-foreground">{event.summary}</p>
+                      {i < scenario.timeline.length - 1 && (
+                        <p className="mt-1 text-xs text-muted-foreground">↓ evolved approach</p>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ol>
+              <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+                <span className="font-semibold text-foreground">Insight:</span> Multiple agents
+                solved &quot;{scenario.query}&quot; problems across {scenario.timeline.length}{" "}
+                sessions. The latest approaches incorporate learnings from earlier attempts.
+              </p>
+            </div>
+          )}
+
+          {/* KNOWLEDGE GRAPH TAB: each extracted node and the nodes it connects to */}
+          {activeTab === "knowledge" && (
+            <div className="px-4 py-4 sm:px-5">
+              <p className="text-sm text-muted-foreground">
+                Extracted knowledge patterns from search results
+              </p>
+              <ul className="mt-3 divide-y divide-border border-t border-border text-sm">
+                {scenario.knowledgeNodes.map((node) => (
+                  <li key={node.label} className="py-3">
+                    <p className="flex items-baseline justify-between gap-3">
+                      <span className="font-semibold text-foreground">{node.label}</span>
+                      <span className={cn("shrink-0 text-xs", NODE_TONE[node.category])}>
+                        {node.category}
+                      </span>
+                    </p>
+                    <p className="mt-0.5 leading-relaxed text-muted-foreground">
+                      {node.connections.length}{" "}
+                      {node.connections.length === 1 ? "connection" : "connections"}:{" "}
+                      {node.connections
+                        .flatMap((j) => scenario.knowledgeNodes[j]?.label ?? [])
+                        .join(", ")}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -1935,9 +1415,9 @@ function HighlightedSnippet({ text, highlights }: { text: string; highlights: st
       {parts.map((part, i) => {
         const isHighlight = highlights.some((h) => h.toLowerCase() === part.toLowerCase());
         return isHighlight ? (
-          <span key={i} className="text-primary font-semibold bg-primary/15 px-0.5 rounded">
+          <mark key={i} className="bg-primary/15 font-semibold text-primary">
             {part}
-          </span>
+          </mark>
         ) : (
           <span key={i}>{part}</span>
         );
@@ -1947,77 +1427,17 @@ function HighlightedSnippet({ text, highlights }: { text: string; highlights: st
 }
 
 // =============================================================================
-// KNOWLEDGE GRAPH SVG - renders connection lines between nodes
+// RULED PAIRS - a statement and what follows from it
 // =============================================================================
-function KnowledgeGraphSVG({ nodes }: { nodes: KnowledgeNode[] }) {
-  // Precompute unique edges so each pair draws only one line
-  const edges: [number, number][] = [];
-  const edgeSet = new Set<string>();
-  nodes.forEach((node, i) => {
-    node.connections.forEach((j) => {
-      if (j < nodes.length) {
-        const key = `${Math.min(i, j)}-${Math.max(i, j)}`;
-        if (!edgeSet.has(key)) {
-          edgeSet.add(key);
-          edges.push([i, j]);
-        }
-      }
-    });
-  });
-
+function RuledPairs({ rows }: { rows: readonly (readonly [string, string])[] }) {
   return (
-    <div className="absolute inset-0 pointer-events-none">
-      <svg
-        width="100%"
-        height="100%"
-        className="absolute inset-0"
-        viewBox="0 0 100 100"
-        preserveAspectRatio="none"
-      >
-        {edges.map(([from, to]) => {
-          const totalNodes = nodes.length;
-          const x1 = ((from + 0.5) / totalNodes) * 100;
-          const x2 = ((to + 0.5) / totalNodes) * 100;
-          return (
-            <motion.line
-              key={`${from}-${to}`}
-              x1={`${x1}%`}
-              y1="30%"
-              x2={`${x2}%`}
-              y2="70%"
-              stroke="rgba(255,255,255,0.06)"
-              strokeWidth="0.5"
-              initial={{ pathLength: 0 }}
-              animate={{ pathLength: 1 }}
-              transition={{ duration: 0.8, delay: 0.3 }}
-            />
-          );
-        })}
-      </svg>
-    </div>
-  );
-}
-
-// =============================================================================
-// BEST PRACTICE
-// =============================================================================
-function BestPractice({ title, description }: { title: string; description: string }) {
-  return (
-    <motion.div
-      initial={{ opacity: 0, x: -10 }}
-      animate={{ opacity: 1, x: 0 }}
-      whileHover={{ x: 4, scale: 1.01 }}
-      className="group flex items-start gap-4 p-5 rounded-2xl border border-primary/20 bg-primary/5 backdrop-blur-xl transition duration-300 hover:border-primary/40 hover:bg-primary/10"
-    >
-      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/20 text-primary shadow-lg shadow-primary/10 group-hover:shadow-primary/20 transition-shadow">
-        <Sparkles className="h-5 w-5" />
-      </div>
-      <div>
-        <p className="font-semibold text-white group-hover:text-primary transition-colors">
-          {title}
-        </p>
-        <p className="text-sm text-muted-foreground mt-1">{description}</p>
-      </div>
-    </motion.div>
+    <dl className="divide-y divide-border border-y border-border">
+      {rows.map(([title, detail]) => (
+        <div key={title} className="grid gap-x-8 gap-y-1 py-3.5 sm:grid-cols-2">
+          <dt className="font-semibold leading-snug text-foreground">{title}</dt>
+          <dd className="text-[0.9375rem] leading-relaxed text-muted-foreground">{detail}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }

@@ -1,41 +1,44 @@
 "use client";
 
 import {
-  Activity,
   BarChart3,
   Bug,
-  CheckCircle2,
   ChevronLeft,
   ChevronRight,
-  Clock,
   Eye,
   Filter,
-  Globe,
   Network,
   Play,
-  Radio,
   RotateCcw,
   Settings,
   Shield,
-  ShieldAlert,
+  Square,
   Terminal,
-  Zap,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AnimatePresence, motion, useInView } from "@/components/motion";
+import { useInView, useReducedMotion } from "@/components/motion";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import {
   CodeBlock,
   CommandList,
-  DiagramScroller,
   Divider,
   FeatureCard,
   FeatureGrid,
   GoalBanner,
   Highlight,
+  InlineCode,
   Paragraph,
   Section,
   TipBox,
 } from "./lesson-components";
+
+const INTEGRATIONS = [
+  ["RANO + CAUT", "RANO shows which endpoints were hit; CAUT shows the usage and cost"],
+  ["RANO + CAAM", "Reconnect storms are a hint to check limits or switch accounts"],
+  ["RANO + NTM", "Watch the sockets of every agent NTM spawns, children included"],
+  ["RANO + Beads", "Track network issues as beads for follow-up"],
+] as const;
 
 export function RanoLesson() {
   return (
@@ -49,48 +52,40 @@ export function RanoLesson() {
       <Section title="What Is RANO?" icon={<Network className="h-5 w-5" />} delay={0.1}>
         <Paragraph>
           <Highlight>RANO</Highlight> is a network observer purpose-built for AI coding CLIs. It
-          polls <code>/proc</code> (or macOS libproc) to map the sockets held by Claude Code, Codex
-          CLI, Gemini CLI and their child processes to a PID and a provider. It is not a proxy and
-          never sees request or response bodies.
+          polls <InlineCode>/proc</InlineCode> (or macOS libproc) to map the sockets held by Claude
+          Code, Codex CLI, Gemini CLI and their child processes to a PID and a provider. It is not a
+          proxy and never sees request or response bodies.
         </Paragraph>
         <Paragraph>
           When agents behave unexpectedly, RANO shows which endpoints they connect to, how often
           they reconnect, and which process or subprocess holds each socket.
         </Paragraph>
 
-        <div className="mt-8">
-          <FeatureGrid>
-            <FeatureCard
-              icon={<Eye className="h-5 w-5" />}
-              title="No Proxy"
-              description="Polls /proc or libproc"
-              gradient="from-blue-500/20 to-indigo-500/20"
-            />
-            <FeatureCard
-              icon={<BarChart3 className="h-5 w-5" />}
-              title="Live Stats"
-              description="Top providers, domains and IPs"
-              gradient="from-violet-500/20 to-purple-500/20"
-            />
-            <FeatureCard
-              icon={<Filter className="h-5 w-5" />}
-              title="Smart Filtering"
-              description="Provider tagging per socket"
-              gradient="from-emerald-500/20 to-teal-500/20"
-            />
-            <FeatureCard
-              icon={<Bug className="h-5 w-5" />}
-              title="SQLite History"
-              description="report, diff and CSV/JSONL export"
-              gradient="from-amber-500/20 to-orange-500/20"
-            />
-          </FeatureGrid>
-        </div>
+        <FeatureGrid>
+          <FeatureCard
+            icon={<Eye className="h-5 w-5" />}
+            title="No Proxy"
+            description="Polls /proc or libproc"
+          />
+          <FeatureCard
+            icon={<BarChart3 className="h-5 w-5" />}
+            title="Live Stats"
+            description="Top providers, domains and IPs"
+          />
+          <FeatureCard
+            icon={<Filter className="h-5 w-5" />}
+            title="Smart Filtering"
+            description="Provider tagging per socket"
+          />
+          <FeatureCard
+            icon={<Bug className="h-5 w-5" />}
+            title="SQLite History"
+            description="report, diff and CSV/JSONL export"
+          />
+        </FeatureGrid>
       </Section>
 
-      <div className="mt-8">
-        <InteractiveTrafficMonitor />
-      </div>
+      <InteractiveTrafficMonitor />
 
       <Divider />
 
@@ -112,8 +107,8 @@ export function RanoLesson() {
 
         <TipBox variant="tip">
           With no flags RANO watches processes matching claude, codex and gemini (plus their
-          descendants). Use <code>--pattern</code>, <code>--pid</code> or{" "}
-          <code>--exclude-pattern</code> to change targets.
+          descendants). Use <InlineCode>--pattern</InlineCode>, <InlineCode>--pid</InlineCode> or{" "}
+          <InlineCode>--exclude-pattern</InlineCode> to change targets.
         </TipBox>
       </Section>
 
@@ -122,8 +117,8 @@ export function RanoLesson() {
       {/* Section 3: Session History */}
       <Section title="Session History" icon={<BarChart3 className="h-5 w-5" />} delay={0.2}>
         <Paragraph>
-          Each run is logged to SQLite (<code>observer.sqlite</code> by default), so you can
-          summarize, export, and compare sessions afterward.
+          Each run is logged to SQLite (<InlineCode>observer.sqlite</InlineCode> by default), so you
+          can summarize, export, and compare sessions afterward.
         </Paragraph>
 
         <CodeBlock
@@ -171,9 +166,9 @@ rano --once --json`}
 
         <TipBox variant="warning">
           RANO records process command lines in SQLite, log files and exports. Use{" "}
-          <code>--redact-cmdline</code> (or <code>--preset audit</code>) to mask recognizable
-          secrets in argv before they&apos;re stored, or <code>--redact-cmdline all</code> to hide
-          command lines entirely.
+          <InlineCode>--redact-cmdline</InlineCode> (or <InlineCode>--preset audit</InlineCode>) to
+          mask recognizable secrets in argv before they&apos;re stored, or{" "}
+          <InlineCode>--redact-cmdline all</InlineCode> to hide command lines entirely.
         </TipBox>
       </Section>
 
@@ -181,30 +176,17 @@ rano --once --json`}
 
       {/* Section 5: Integration */}
       <Section title="Integration" icon={<Settings className="h-5 w-5" />} delay={0.3}>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/30">
-            <span className="text-emerald-400 font-semibold">RANO + CAUT</span>
-            <p className="text-white/80 text-sm mt-1">
-              RANO shows which endpoints were hit; CAUT shows the usage and cost
-            </p>
-          </div>
-          <div className="p-3 rounded-lg bg-blue-500/10 border border-blue-500/30">
-            <span className="text-blue-400 font-semibold">RANO + CAAM</span>
-            <p className="text-white/80 text-sm mt-1">
-              Reconnect storms are a hint to check limits or switch accounts
-            </p>
-          </div>
-          <div className="p-3 rounded-lg bg-violet-500/10 border border-violet-500/30">
-            <span className="text-violet-400 font-semibold">RANO + NTM</span>
-            <p className="text-white/80 text-sm mt-1">
-              Watch the sockets of every agent NTM spawns, children included
-            </p>
-          </div>
-          <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/30">
-            <span className="text-amber-400 font-semibold">RANO + Beads</span>
-            <p className="text-white/80 text-sm mt-1">Track network issues as beads for follow-up</p>
-          </div>
-        </div>
+        <dl className="divide-y divide-border border-y border-border">
+          {INTEGRATIONS.map(([pair, use]) => (
+            <div
+              key={pair}
+              className="grid gap-x-6 gap-y-0.5 py-3.5 sm:grid-cols-[9rem_minmax(0,1fr)]"
+            >
+              <dt className="font-semibold text-foreground">{pair}</dt>
+              <dd className="text-[0.9375rem] leading-relaxed text-muted-foreground">{use}</dd>
+            </div>
+          ))}
+        </dl>
       </Section>
 
       <Divider />
@@ -243,18 +225,20 @@ rano --once --json`}
 type ProviderTag = "anthropic" | "openai" | "google" | "unknown";
 type PacketType = ProviderTag | "flagged";
 
-interface ObservedNode {
+interface ObservedProcess {
   id: string;
   name: string;
   shortName: string;
-  kind: "process" | "endpoint";
-  /** Process nodes: parent in the monitored process tree. */
+  /** Parent in the monitored process tree. */
   parentId?: string;
-  /** Process nodes: PID shown under the node. */
-  pid?: number;
-  x: number;
-  y: number;
-  color: string;
+  pid: number;
+  provider: ProviderTag;
+}
+
+interface ObservedEndpoint {
+  id: string;
+  name: string;
+  shortName: string;
 }
 
 interface SocketPacket {
@@ -297,7 +281,6 @@ interface EndpointMetrics {
 interface Scenario {
   id: string;
   title: string;
-  icon: React.ReactNode;
   description: string;
   metrics: EndpointMetrics[];
   alerts: AlertEvent[];
@@ -307,138 +290,81 @@ interface Scenario {
 
 // --- Constants ---
 
-const ENDPOINT_COLOR = "#cbd5e1";
-
-const NODES: ObservedNode[] = [
+const PROCESSES: ObservedProcess[] = [
   {
     id: "claude",
     name: "claude (Claude Code)",
     shortName: "claude",
-    kind: "process",
     pid: 2000,
-    x: 70,
-    y: 70,
-    color: "#fb923c",
+    provider: "anthropic",
   },
   {
     id: "claude-node",
     name: "node (child process of claude)",
     shortName: "node",
-    kind: "process",
     parentId: "claude",
     pid: 2047,
-    x: 190,
-    y: 110,
-    color: "#fdba74",
+    provider: "anthropic",
   },
   {
     id: "codex",
     name: "codex (Codex CLI)",
     shortName: "codex",
-    kind: "process",
     pid: 3100,
-    x: 70,
-    y: 180,
-    color: "#34d399",
+    provider: "openai",
   },
   {
     id: "codex-curl",
     name: "curl (codex → bash → curl)",
     shortName: "curl",
-    kind: "process",
     parentId: "codex",
     pid: 3188,
-    x: 190,
-    y: 220,
-    color: "#6ee7b7",
+    provider: "openai",
   },
   {
     id: "gemini",
     name: "gemini (Gemini CLI)",
     shortName: "gemini",
-    kind: "process",
     pid: 4200,
-    x: 70,
-    y: 280,
-    color: "#60a5fa",
+    provider: "google",
   },
-  {
-    id: "api-anthropic",
-    name: "api.anthropic.com",
-    shortName: "api.anthropic.com",
-    kind: "endpoint",
-    x: 520,
-    y: 50,
-    color: ENDPOINT_COLOR,
-  },
-  {
-    id: "api-openai",
-    name: "api.openai.com",
-    shortName: "api.openai.com",
-    kind: "endpoint",
-    x: 520,
-    y: 115,
-    color: ENDPOINT_COLOR,
-  },
+];
+
+const ENDPOINTS: ObservedEndpoint[] = [
+  { id: "api-anthropic", name: "api.anthropic.com", shortName: "api.anthropic.com" },
+  { id: "api-openai", name: "api.openai.com", shortName: "api.openai.com" },
   {
     id: "googleapis",
     name: "generativelanguage.googleapis.com",
     shortName: "…googleapis.com",
-    kind: "endpoint",
-    x: 520,
-    y: 180,
-    color: ENDPOINT_COLOR,
   },
-  {
-    id: "github",
-    name: "github.com",
-    shortName: "github.com",
-    kind: "endpoint",
-    x: 520,
-    y: 235,
-    color: ENDPOINT_COLOR,
-  },
-  {
-    id: "unresolved",
-    name: "203.0.113.42 (no hostname)",
-    shortName: "203.0.113.42",
-    kind: "endpoint",
-    x: 520,
-    y: 290,
-    color: ENDPOINT_COLOR,
-  },
+  { id: "github", name: "github.com", shortName: "github.com" },
+  { id: "unresolved", name: "203.0.113.42 (no hostname)", shortName: "203.0.113.42" },
 ];
 
-const PACKET_COLORS: Record<PacketType, string> = {
-  anthropic: "#fb923c",
-  openai: "#34d399",
-  google: "#60a5fa",
-  unknown: "#94a3b8",
-  flagged: "#ef4444",
+const PACKET_TONES: Record<PacketType, { text: string; dot: string; line: string }> = {
+  anthropic: { text: "text-amber", dot: "bg-amber", line: "stroke-amber" },
+  openai: { text: "text-green", dot: "bg-green", line: "stroke-green" },
+  google: { text: "text-primary", dot: "bg-primary", line: "stroke-primary" },
+  unknown: {
+    text: "text-muted-foreground",
+    dot: "bg-muted-foreground",
+    line: "stroke-muted-foreground",
+  },
+  flagged: { text: "text-destructive", dot: "bg-destructive", line: "stroke-destructive" },
 };
 
-const SEVERITY_STYLES: Record<
-  AlertEvent["severity"],
-  { bg: string; border: string; text: string; dot: string }
-> = {
-  info: {
-    bg: "bg-blue-500/10",
-    border: "border-blue-500/30",
-    text: "text-blue-400",
-    dot: "bg-blue-400",
-  },
-  warning: {
-    bg: "bg-yellow-500/10",
-    border: "border-yellow-500/30",
-    text: "text-yellow-400",
-    dot: "bg-yellow-400",
-  },
-  critical: {
-    bg: "bg-red-500/10",
-    border: "border-red-500/30",
-    text: "text-red-400",
-    dot: "bg-red-400",
-  },
+const SEVERITY_TONE: Record<AlertEvent["severity"], string> = {
+  info: "text-muted-foreground",
+  warning: "text-amber",
+  critical: "text-destructive",
+};
+
+const LOG_TONE: Record<LogLine["type"], string> = {
+  info: "text-muted-foreground",
+  warning: "text-amber",
+  error: "text-destructive",
+  success: "text-green",
 };
 
 function makeScenarios(): Scenario[] {
@@ -446,7 +372,6 @@ function makeScenarios(): Scenario[] {
     {
       id: "baseline",
       title: "Default Observation",
-      icon: <Activity className="h-4 w-4" />,
       description:
         "With no flags, RANO polls for processes matching claude, codex and gemini, follows their children, and tags every socket with a provider and remote endpoint.",
       metrics: [
@@ -489,7 +414,6 @@ function makeScenarios(): Scenario[] {
     {
       id: "retry-storm",
       title: "Retry Storm",
-      icon: <Zap className="h-4 w-4" />,
       description:
         "Claude Code reconnects to the same endpoint again and again, a common sign of rate limiting or a flaky network. RANO sees the reconnects, not the HTTP status codes behind them.",
       metrics: [
@@ -546,7 +470,6 @@ function makeScenarios(): Scenario[] {
     {
       id: "unexpected-endpoint",
       title: "Unexpected Endpoint",
-      icon: <ShieldAlert className="h-4 w-4" />,
       description:
         "A shell spawned by Codex runs curl against an address with no hostname. RANO attributes the socket to curl, tags it openai (inherited from its codex ancestor), and can show the full process chain.",
       metrics: [
@@ -597,7 +520,6 @@ function makeScenarios(): Scenario[] {
     {
       id: "long-lived",
       title: "Long-Lived Connection",
-      icon: <Clock className="h-4 w-4" />,
       description:
         "A streaming response keeps a Codex socket open for 45 seconds. With --alert-duration-ms, RANO flags endpoint episodes that close after more than the threshold.",
       metrics: [
@@ -647,7 +569,6 @@ function makeScenarios(): Scenario[] {
     {
       id: "live-stats",
       title: "Live Stats Views",
-      icon: <BarChart3 className="h-4 w-4" />,
       description:
         "While the monitor runs, RANO prints bar charts of observations by provider, domain, port or process. Here a curl child of Codex also reaches github.com.",
       metrics: [
@@ -690,7 +611,6 @@ function makeScenarios(): Scenario[] {
     {
       id: "history",
       title: "Report, Export & Diff",
-      icon: <Filter className="h-4 w-4" />,
       description:
         "The session has ended, so nothing is live. Its history is in SQLite (observer.sqlite by default): summarize it, export CSV or JSONL, or diff it against an earlier session.",
       metrics: [
@@ -732,366 +652,120 @@ function makeScenarios(): Scenario[] {
 // Process → endpoint socket map
 // ---------------------------------------------------------------------------
 
-function SocketMapSvg({
-  nodes,
+/** Both columns have five equal rows; a row's centre as a share of the height. */
+const rowCentre = (nodes: { id: string }[], id: string) =>
+  ((nodes.findIndex((n) => n.id === id) + 0.5) / nodes.length) * 100;
+
+function SocketMap({
+  scenario,
   packets,
-  activeScenario,
+  isPlaying,
 }: {
-  nodes: ObservedNode[];
+  scenario: Scenario;
   packets: SocketPacket[];
-  activeScenario: Scenario;
+  isPlaying: boolean;
 }) {
-  const nodeMap = useMemo(() => {
-    const map: Record<string, ObservedNode> = {};
-    for (const n of nodes) {
-      map[n.id] = n;
+  // One line per process and endpoint, flagged if any of its sockets are.
+  const links = useMemo(() => {
+    const byPath = new Map<string, SocketFlow>();
+    for (const flow of scenario.flows) {
+      const key = `${flow.from}->${flow.to}`;
+      if (!byPath.has(key) || flow.type === "flagged") byPath.set(key, flow);
     }
-    return map;
-  }, [nodes]);
-
-  const metricsMap = useMemo(() => {
-    const map: Record<string, EndpointMetrics> = {};
-    for (const m of activeScenario.metrics) {
-      map[m.nodeId] = m;
-    }
-    return map;
-  }, [activeScenario.metrics]);
-
-  const flowLinks = useMemo(() => {
-    const seen = new Set<string>();
-    const links: Array<[string, string]> = [];
-    for (const f of activeScenario.flows) {
-      const key = `${f.from}->${f.to}`;
-      if (!seen.has(key)) {
-        seen.add(key);
-        links.push([f.from, f.to]);
-      }
-    }
-    return links;
-  }, [activeScenario.flows]);
+    return [...byPath.values()];
+  }, [scenario.flows]);
 
   return (
-    <svg viewBox="0 0 640 320" className="w-full min-w-[640px] h-auto" xmlns="http://www.w3.org/2000/svg">
-      {/* Background grid */}
-      <defs>
-        <pattern id="noc-grid" width="32" height="32" patternUnits="userSpaceOnUse">
-          <path
-            d="M 32 0 L 0 0 0 32"
-            fill="none"
-            stroke="rgba(255,255,255,0.03)"
-            strokeWidth="0.5"
-          />
-        </pattern>
-        {/* Glow filter */}
-        <filter id="noc-glow">
-          <feGaussianBlur stdDeviation="3" result="blur" />
-          <feMerge>
-            <feMergeNode in="blur" />
-            <feMergeNode in="SourceGraphic" />
-          </feMerge>
-        </filter>
-        <filter id="noc-glow-strong">
-          <feGaussianBlur stdDeviation="6" result="blur" />
-          <feMerge>
-            <feMergeNode in="blur" />
-            <feMergeNode in="SourceGraphic" />
-          </feMerge>
-        </filter>
-      </defs>
-      <rect width="640" height="320" fill="transparent" />
-      <rect width="640" height="320" fill="url(#noc-grid)" />
+    <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] gap-x-2 sm:gap-x-3">
+      <ul aria-label="Monitored processes" className="grid grid-rows-5">
+        {PROCESSES.map((process) => (
+          <li
+            key={process.id}
+            title={process.name}
+            className={cn(
+              "flex h-14 flex-col justify-center font-mono text-xs leading-5",
+              process.parentId && "pl-3",
+            )}
+          >
+            <span className={PACKET_TONES[process.provider].text}>
+              {process.parentId && <span className="text-muted-foreground">{"\u2514 "}</span>}
+              {process.shortName}
+            </span>
+            <span className="text-muted-foreground">pid {process.pid}</span>
+          </li>
+        ))}
+      </ul>
 
-      {/* Column labels */}
-      <text
-        x={130}
-        y={16}
-        textAnchor="middle"
-        fill="var(--muted-foreground)"
-        fontSize="12"
-        fontFamily="monospace"
-      >
-        monitored processes
-      </text>
-      <text
-        x={520}
-        y={16}
-        textAnchor="middle"
-        fill="var(--muted-foreground)"
-        fontSize="12"
-        fontFamily="monospace"
-      >
-        remote endpoints
-      </text>
-
-      {/* Process tree (parent → child) */}
-      {nodes
-        .filter((n) => n.parentId)
-        .map((child) => {
-          const parent = child.parentId ? nodeMap[child.parentId] : undefined;
-          if (!parent) return null;
-          return (
+      <div aria-hidden="true" className="relative">
+        <svg
+          viewBox="0 0 100 100"
+          preserveAspectRatio="none"
+          className="absolute inset-0 h-full w-full"
+        >
+          {links.map((link) => (
             <line
-              key={`tree-${child.id}`}
-              x1={parent.x}
-              y1={parent.y}
-              x2={child.x}
-              y2={child.y}
-              stroke="rgba(255,255,255,0.12)"
-              strokeWidth="1"
+              key={`${link.from}-${link.to}`}
+              x1={0}
+              y1={rowCentre(PROCESSES, link.from)}
+              x2={100}
+              y2={rowCentre(ENDPOINTS, link.to)}
+              strokeWidth={1.5}
+              strokeDasharray={isPlaying ? undefined : "4 4"}
+              vectorEffect="non-scaling-stroke"
+              className={PACKET_TONES[link.type].line}
+            />
+          ))}
+        </svg>
+        {packets.map((packet) => {
+          const from = rowCentre(PROCESSES, packet.fromNode);
+          const to = rowCentre(ENDPOINTS, packet.toNode);
+          return (
+            <span
+              key={packet.id}
+              className={cn(
+                "absolute size-2 -translate-x-1/2 -translate-y-1/2 rounded-full",
+                PACKET_TONES[packet.type].dot,
+              )}
+              style={{
+                left: `${packet.progress * 100}%`,
+                top: `${from + (to - from) * packet.progress}%`,
+              }}
             />
           );
         })}
-
-      {/* Observed socket paths */}
-      {flowLinks.map(([fromId, toId]) => {
-        const from = nodeMap[fromId];
-        const to = nodeMap[toId];
-        if (!from || !to) return null;
-        return (
-          <line
-            key={`${fromId}-${toId}`}
-            x1={from.x}
-            y1={from.y}
-            x2={to.x}
-            y2={to.y}
-            stroke="rgba(255,255,255,0.06)"
-            strokeWidth="0.8"
-            strokeDasharray="4,4"
-          />
-        );
-      })}
-
-      {/* Animated packets */}
-      {packets.map((pkt) => {
-        const from = nodeMap[pkt.fromNode];
-        const to = nodeMap[pkt.toNode];
-        if (!from || !to) return null;
-        const px = from.x + (to.x - from.x) * pkt.progress;
-        const py = from.y + (to.y - from.y) * pkt.progress;
-        const color = PACKET_COLORS[pkt.type];
-        return (
-          <g key={pkt.id}>
-            <circle
-              cx={px}
-              cy={py}
-              r="4"
-              fill={color}
-              opacity={0.3}
-              filter="url(#noc-glow-strong)"
-            />
-            <circle cx={px} cy={py} r="2" fill={color} opacity={0.9} filter="url(#noc-glow)" />
-          </g>
-        );
-      })}
-
-      {/* Process and endpoint nodes */}
-      {nodes.map((node) => {
-        const metric = metricsMap[node.id];
-        const isIdle = node.kind === "endpoint" && (!metric || metric.status === "idle");
-        const isFlagged = metric?.status === "flagged";
-        const ringColor = isFlagged
-          ? "#f59e0b"
-          : isIdle
-            ? "rgba(255,255,255,0.25)"
-            : node.color;
-        const pulseOpacity = isFlagged ? 0.4 : isIdle ? 0.05 : 0.15;
-        const caption =
-          node.kind === "process"
-            ? `pid ${node.pid}`
-            : isIdle
-              ? "idle"
-              : `${metric?.active ?? 0} active`;
-        return (
-          <g key={node.id}>
-            {/* Pulse ring */}
-            <circle
-              cx={node.x}
-              cy={node.y}
-              r="14"
-              fill="none"
-              stroke={ringColor}
-              strokeWidth="1"
-              opacity={pulseOpacity}
-            >
-              <animate attributeName="r" values="14;22;14" dur="2s" repeatCount="indefinite" />
-              <animate
-                attributeName="opacity"
-                values={`${pulseOpacity};0;${pulseOpacity}`}
-                dur="2s"
-                repeatCount="indefinite"
-              />
-            </circle>
-            {/* Node circle */}
-            <circle
-              cx={node.x}
-              cy={node.y}
-              r="8"
-              fill="rgba(0,0,0,0.6)"
-              stroke={ringColor}
-              strokeWidth="1.5"
-            />
-            <circle cx={node.x} cy={node.y} r="3" fill={ringColor} opacity={0.8} />
-            {/* Label */}
-            <text
-              x={node.x}
-              y={node.y - 16}
-              textAnchor="middle"
-              fill="rgba(255,255,255,0.6)"
-              fontSize="12"
-              fontFamily="monospace"
-            >
-              {node.shortName}
-            </text>
-            {/* PID or active-socket caption */}
-            <text
-              x={node.x}
-              y={node.y + 24}
-              textAnchor="middle"
-              fill="var(--muted-foreground)"
-              fontSize="12"
-              fontFamily="monospace"
-            >
-              {caption}
-            </text>
-          </g>
-        );
-      })}
-    </svg>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Sub-components
-// ---------------------------------------------------------------------------
-
-function MetricGauge({
-  label,
-  value,
-  max,
-  unit,
-  status,
-}: {
-  label: string;
-  value: number;
-  max: number;
-  unit: string;
-  status: EndpointMetrics["status"];
-}) {
-  const pct = Math.min((value / max) * 100, 100);
-  const barColor =
-    status === "flagged"
-      ? "bg-yellow-500"
-      : status === "idle"
-        ? "bg-white/30"
-        : pct > 75
-          ? "bg-amber-500"
-          : "bg-emerald-500";
-  return (
-    <div className="space-y-1">
-      <div className="flex justify-between items-center">
-        <span className="text-xs text-muted-foreground uppercase tracking-wider">{label}</span>
-        <span className="text-xs font-mono text-white/60">{`${value.toLocaleString()}${unit}`}</span>
       </div>
-      <div className="h-1.5 rounded-full bg-white/[0.06] overflow-hidden">
-        <motion.div
-          className={`h-full rounded-full ${barColor}`}
-          initial={{ width: 0 }}
-          animate={{ width: `${pct}%` }}
-          transition={{ type: "spring", stiffness: 200, damping: 25 }}
-        />
-      </div>
-    </div>
-  );
-}
 
-function AlertPanel({ alerts }: { alerts: AlertEvent[] }) {
-  if (alerts.length === 0) {
-    return (
-      <div className="flex items-center justify-center py-6 gap-2">
-        <CheckCircle2 className="h-4 w-4 text-emerald-400/50" />
-        <span className="text-xs text-emerald-400/50">No alerts or warnings</span>
-      </div>
-    );
-  }
-  return (
-    <div className="space-y-1.5 max-h-40 overflow-y-auto">
-      {alerts.map((t) => {
-        const s = SEVERITY_STYLES[t.severity];
-        return (
-          <motion.div
-            key={t.id}
-            initial={{ opacity: 0, x: -8 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ type: "spring", stiffness: 200, damping: 25 }}
-            className={`flex items-start gap-2 p-2 rounded-lg border ${s.border} ${s.bg}`}
-          >
-            <div className={`mt-0.5 h-2 w-2 rounded-full shrink-0 ${s.dot}`} />
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2">
-                <span className={`text-xs font-bold uppercase tracking-wider ${s.text}`}>
-                  {t.severity}
+      <ul aria-label="Remote endpoints" className="grid grid-rows-5">
+        {ENDPOINTS.map((endpoint) => {
+          const metric = scenario.metrics.find((m) => m.nodeId === endpoint.id);
+          const status = metric?.status ?? "idle";
+          return (
+            <li
+              key={endpoint.id}
+              title={endpoint.name}
+              className="flex h-14 flex-col justify-center text-xs leading-5 text-muted-foreground"
+            >
+              <span className="flex items-baseline justify-between gap-x-3">
+                <span className={cn("font-mono", status !== "idle" && "text-foreground")}>
+                  {endpoint.shortName}
                 </span>
-                <span className="text-xs text-muted-foreground font-mono">{t.timestamp}</span>
-              </div>
-              <p className="text-xs text-white/60 leading-tight mt-0.5 truncate">{t.message}</p>
-            </div>
-          </motion.div>
-        );
-      })}
-    </div>
-  );
-}
-
-function LiveLogStream({ logs }: { logs: LogLine[] }) {
-  const LOG_TYPE_STYLES: Record<LogLine["type"], string> = {
-    info: "text-blue-400",
-    warning: "text-yellow-400",
-    error: "text-red-400",
-    success: "text-emerald-400",
-  };
-
-  return (
-    <div className="space-y-1 font-mono text-xs">
-      {logs.map((log, i) => (
-        <motion.div
-          key={log.id}
-          initial={{ opacity: 0, y: 6 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ type: "spring", stiffness: 200, damping: 25, delay: i * 0.08 }}
-        >
-          <div className="flex items-start gap-1">
-            <span className="text-emerald-500/70">$</span>
-            <span className="min-w-0 break-words text-white/70">{log.command}</span>
-          </div>
-          <div
-            className={`pl-3 whitespace-pre-wrap break-words ${LOG_TYPE_STYLES[log.type]} opacity-80`}
-          >
-            {log.output}
-          </div>
-        </motion.div>
-      ))}
-    </div>
-  );
-}
-
-function NocStatCard({
-  label,
-  value,
-  icon,
-  color,
-}: {
-  label: string;
-  value: string;
-  icon: React.ReactNode;
-  color: string;
-}) {
-  return (
-    <div className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-2.5 text-center">
-      <div className={`flex items-center justify-center gap-1 ${color} mb-0.5`}>
-        {icon}
-        <span className="text-xs font-semibold uppercase tracking-wider">{label}</span>
-      </div>
-      <p className="text-sm font-bold font-mono text-white/80">{value}</p>
+                <span
+                  className={cn(
+                    "max-sm:hidden",
+                    status === "ok" && "text-green",
+                    status === "flagged" && "text-destructive",
+                  )}
+                >
+                  {status}
+                </span>
+              </span>
+              <span className={cn(status === "flagged" && "max-sm:text-destructive")}>
+                {metric?.connects ?? 0} connects, {metric?.active ?? 0} active
+              </span>
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }
@@ -1100,17 +774,20 @@ function NocStatCard({
 // Main Interactive Component
 // ---------------------------------------------------------------------------
 
+const PAGER_BUTTON =
+  "flex h-11 flex-1 items-center justify-center gap-1.5 border-b-2 border-transparent text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-40 sm:flex-none sm:px-4";
+
 function InteractiveTrafficMonitor() {
   const scenarios = useMemo(() => makeScenarios(), []);
   const [stepIndex, setStepIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [packets, setPackets] = useState<SocketPacket[]>([]);
   const packetIdRef = useRef(0);
-  const frameRef = useRef<ReturnType<typeof requestAnimationFrame> | null>(null);
-  const lastTickRef = useRef<number>(0);
-  const spawnTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const ref = useRef<HTMLDivElement>(null);
   const inView = useInView(ref, { amount: 0.15 });
+  const reduceMotion = useReducedMotion();
+  // With reduced motion, Simulate lights the socket lines but sends no packets.
+  const isMoving = isPlaying && inView && !reduceMotion;
 
   const activeScenario = scenarios[stepIndex];
 
@@ -1142,432 +819,197 @@ function InteractiveTrafficMonitor() {
 
   // Animation loop for packet progress
   useEffect(() => {
-    if (!isPlaying || !inView) {
-      if (frameRef.current !== null) {
-        cancelAnimationFrame(frameRef.current);
-        frameRef.current = null;
-      }
-      return;
-    }
+    if (!isMoving) return;
 
-    const animate = (time: number) => {
-      if (lastTickRef.current === 0) {
-        lastTickRef.current = time;
-      }
-      const dt = (time - lastTickRef.current) / 1000;
-      lastTickRef.current = time;
-
+    let lastTick = 0;
+    let frame = requestAnimationFrame(function animate(time: number) {
+      const dt = lastTick === 0 ? 0 : (time - lastTick) / 1000;
+      lastTick = time;
       setPackets((prev) =>
         prev.map((p) => ({ ...p, progress: p.progress + dt * 0.5 })).filter((p) => p.progress < 1),
       );
-
-      frameRef.current = requestAnimationFrame(animate);
-    };
-
-    lastTickRef.current = 0;
-    frameRef.current = requestAnimationFrame(animate);
-
-    return () => {
-      if (frameRef.current !== null) {
-        cancelAnimationFrame(frameRef.current);
-        frameRef.current = null;
-      }
-    };
-  }, [isPlaying, inView]);
+      frame = requestAnimationFrame(animate);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [isMoving]);
 
   // Spawn packets periodically when playing
   useEffect(() => {
-    if (!isPlaying || !inView) {
-      if (spawnTimerRef.current !== null) {
-        clearInterval(spawnTimerRef.current);
-        spawnTimerRef.current = null;
-      }
-      return;
-    }
+    if (!isMoving) return;
 
     // Spawn one immediately
     const id = setTimeout(() => spawnPacket(), 0);
     const interval = setInterval(() => {
       spawnPacket();
     }, 600);
-    spawnTimerRef.current = interval;
-
     return () => {
       clearTimeout(id);
       clearInterval(interval);
-      spawnTimerRef.current = null;
     };
-  }, [isPlaying, inView, spawnPacket]);
+  }, [isMoving, spawnPacket]);
 
-  const handlePrev = useCallback(() => {
-    setStepIndex((i) => Math.max(0, i - 1));
+  const goToStep = useCallback((index: number) => {
+    setStepIndex(index);
     setPackets([]);
   }, []);
-
-  const handleNext = useCallback(() => {
-    setStepIndex((i) => Math.min(scenarios.length - 1, i + 1));
-    setPackets([]);
-  }, [scenarios.length]);
 
   const handleReset = useCallback(() => {
     setIsPlaying(false);
-    setStepIndex(0);
-    setPackets([]);
-  }, []);
+    goToStep(0);
+  }, [goToStep]);
 
   const handleTogglePlay = useCallback(() => {
     setIsPlaying((p) => !p);
+    setPackets([]);
   }, []);
 
   return (
-    <div
-      ref={ref}
-      className="relative rounded-3xl border border-white/[0.08] bg-gradient-to-br from-white/[0.02] to-transparent backdrop-blur-xl overflow-hidden"
-    >
-      {/* Background glows */}
-      <div className="absolute top-0 left-1/4 w-72 h-72 bg-blue-500/[0.03] rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute bottom-0 right-1/4 w-56 h-56 bg-violet-500/[0.03] rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-96 h-96 bg-emerald-500/[0.02] rounded-full blur-3xl pointer-events-none" />
+    <div ref={ref} className="overflow-hidden rounded-lg border border-border bg-card">
+      <div className="border-b border-border px-4 py-3 sm:px-5">
+        <h3 className="flex items-baseline justify-between gap-4 font-mono text-sm font-bold text-foreground">
+          Socket Observer
+          {isPlaying && <span className="text-xs text-destructive">LIVE</span>}
+        </h3>
+        <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+          Step through scenarios to see which sockets RANO attributes to which process, and the
+          commands that surface them (simulated; RANO observes and reports, it never blocks)
+        </p>
+      </div>
 
-      <div className="relative p-4 sm:p-6 lg:p-8 space-y-5">
-        {/* Header */}
-        <div className="text-center">
-          <div className="inline-flex items-center gap-2 mb-2">
-            <Globe className="h-4 w-4 text-blue-400" />
-            <p className="text-sm font-semibold text-white/80">Socket Observer</p>
-            {isPlaying && (
-              <motion.div
-                animate={inView ? { opacity: [1, 0.3, 1] } : { opacity: 1 }}
-                transition={inView ? { duration: 1.5, repeat: Infinity } : { duration: 0.2 }}
-                className="flex items-center gap-1"
-              >
-                <div className="h-2 w-2 rounded-full bg-red-400" />
-                <span className="text-xs text-red-400 font-mono">LIVE</span>
-              </motion.div>
+      {/* Scenario stepper */}
+      <div className="flex border-b border-border sm:px-1">
+        <button
+          type="button"
+          onClick={() => goToStep(stepIndex - 1)}
+          disabled={stepIndex === 0}
+          className={PAGER_BUTTON}
+        >
+          <ChevronLeft className="size-4" aria-hidden="true" />
+          <span className="max-sm:sr-only">Prev</span>
+        </button>
+        {scenarios.map((s, i) => (
+          <button
+            key={s.id}
+            type="button"
+            aria-label={`Scenario ${i + 1}: ${s.title}`}
+            aria-current={i === stepIndex ? "step" : undefined}
+            onClick={() => goToStep(i)}
+            className={cn(
+              PAGER_BUTTON,
+              i === stepIndex && "border-primary font-semibold text-foreground",
             )}
-          </div>
-          <p className="text-xs text-muted-foreground">
-            Step through scenarios to see which sockets RANO attributes to which process, and the
-            commands that surface them (simulated; RANO observes and reports, it never blocks)
-          </p>
-        </div>
-
-        {/* Scenario stepper indicators */}
-        <div className="flex items-center justify-center gap-1.5">
-          {scenarios.map((s, i) => (
-            <button
-              key={s.id}
-              type="button"
-              aria-label={`Scenario ${i + 1}: ${s.title}`}
-              aria-current={i === stepIndex ? "step" : undefined}
-              onClick={() => {
-                setStepIndex(i);
-                setPackets([]);
-              }}
-              className={`h-1.5 rounded-full transition-[width,background-color] ${
-                i === stepIndex
-                  ? "w-6 bg-blue-400"
-                  : i < stepIndex
-                    ? "w-3 bg-white/20"
-                    : "w-3 bg-white/[0.08]"
-              }`}
-            />
-          ))}
-        </div>
-
-        {/* Scenario header */}
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={activeScenario.id}
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
-            transition={{ type: "spring", stiffness: 200, damping: 25 }}
-            className="flex items-center gap-3 p-3 rounded-xl border border-white/[0.08] bg-white/[0.03]"
           >
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-500/10 border border-blue-500/30 text-blue-400 shrink-0">
-              {activeScenario.icon}
-            </div>
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-semibold text-white/80">
-                  Step {stepIndex + 1}: {activeScenario.title}
-                </span>
-              </div>
-              <p className="text-xs text-muted-foreground leading-snug mt-0.5">
-                {activeScenario.description}
-              </p>
-            </div>
-          </motion.div>
-        </AnimatePresence>
+            {i + 1}
+          </button>
+        ))}
+        <button
+          type="button"
+          onClick={() => goToStep(stepIndex + 1)}
+          disabled={stepIndex === scenarios.length - 1}
+          className={PAGER_BUTTON}
+        >
+          <span className="max-sm:sr-only">Next</span>
+          <ChevronRight className="size-4" aria-hidden="true" />
+        </button>
+      </div>
 
-        {/* Top-level aggregate stats */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-          <NocStatCard
-            label="Connects"
-            value={aggStats.totalConnects.toLocaleString()}
-            icon={<Activity className="h-3 w-3" />}
-            color="text-blue-400"
-          />
-          <NocStatCard
-            label="Active"
-            value={`${aggStats.totalActive} sockets`}
-            icon={<Radio className="h-3 w-3" />}
-            color="text-violet-400"
-          />
-          <NocStatCard
-            label="Processes"
-            value={`${aggStats.processCount}`}
-            icon={<Eye className="h-3 w-3" />}
-            color="text-emerald-400"
-          />
-          <NocStatCard
-            label="Alerts"
-            value={`${aggStats.alertCount}`}
-            icon={<ShieldAlert className="h-3 w-3" />}
-            color={aggStats.alertCount > 0 ? "text-amber-400" : "text-emerald-400"}
-          />
+      <div className="space-y-5 px-4 py-4 sm:px-5">
+        <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
+          <div className="min-w-0 flex-1 basis-80 text-sm leading-relaxed">
+            <p className="font-semibold text-foreground">
+              Step {stepIndex + 1}: {activeScenario.title}
+            </p>
+            <p className="mt-1 text-muted-foreground">{activeScenario.description}</p>
+          </div>
+          <div className="flex gap-2 max-sm:w-full">
+            <Button
+              variant={isPlaying ? "outline" : "default"}
+              disableMotion
+              className="max-sm:flex-1"
+              onClick={handleTogglePlay}
+            >
+              {isPlaying ? <Square aria-hidden="true" /> : <Play aria-hidden="true" />}
+              {isPlaying ? "Stop" : "Simulate"}
+            </Button>
+            <Button
+              variant="outline"
+              disableMotion
+              className="max-sm:flex-1"
+              onClick={handleReset}
+            >
+              <RotateCcw aria-hidden="true" />
+              Reset
+            </Button>
+          </div>
         </div>
 
-        {/* Main grid: Map + Panels */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-          {/* Socket Map */}
-          <div className="lg:col-span-2 rounded-2xl border border-white/[0.08] bg-black/30 overflow-hidden relative">
-            <div className="px-3 py-2 border-b border-white/[0.06] flex items-center justify-between">
-              <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                Process → Endpoint Sockets
-              </span>
-              <div className="flex items-center gap-3">
-                {Object.entries(PACKET_COLORS).map(([type, color]) => (
-                  <div key={type} className="flex items-center gap-1">
-                    <div className="h-2 w-2 rounded-full" style={{ backgroundColor: color }} />
-                    <span className="text-xs text-muted-foreground">{type}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-            <DiagramScroller label="Map of process-to-endpoint sockets" minWidth={640}>
-              <div className="p-2">
-                <SocketMapSvg nodes={NODES} packets={packets} activeScenario={activeScenario} />
-              </div>
-            </DiagramScroller>
-          </div>
-
-          {/* Right sidebar: Endpoint activity + Alerts */}
-          <div className="space-y-4">
-            {/* Endpoint Activity */}
-            <div className="rounded-2xl border border-white/[0.08] bg-white/[0.02] overflow-hidden">
-              <div className="px-3 py-2 border-b border-white/[0.06]">
-                <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                  Endpoint Activity
-                </span>
-              </div>
-              <div className="p-3 space-y-3">
-                <AnimatePresence mode="wait">
-                  <motion.div
-                    key={activeScenario.id}
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    exit={{ opacity: 0 }}
-                    transition={{ type: "spring", stiffness: 200, damping: 25 }}
-                    className="space-y-3"
-                  >
-                    {activeScenario.metrics.map((m) => {
-                      const node = NODES.find((n) => n.id === m.nodeId);
-                      if (!node) return null;
-                      return (
-                        <div key={m.nodeId} className="space-y-1.5">
-                          <div className="flex items-center justify-between">
-                            <div className="flex items-center gap-1.5 min-w-0">
-                              <div
-                                className="h-2 w-2 rounded-full shrink-0"
-                                style={{
-                                  backgroundColor:
-                                    m.status === "flagged"
-                                      ? "#f59e0b"
-                                      : m.status === "idle"
-                                        ? "rgba(255,255,255,0.25)"
-                                        : node.color,
-                                }}
-                              />
-                              <span
-                                className="text-xs font-mono text-white/60 truncate"
-                                title={node.name}
-                              >
-                                {node.shortName}
-                              </span>
-                            </div>
-                            <span
-                              className={`text-xs font-bold uppercase tracking-wider ${
-                                m.status === "flagged"
-                                  ? "text-yellow-400"
-                                  : m.status === "idle"
-                                    ? "text-muted-foreground"
-                                    : "text-emerald-400"
-                              }`}
-                            >
-                              {m.status}
-                            </span>
-                          </div>
-                          <MetricGauge
-                            label="Connects"
-                            value={m.connects}
-                            max={60}
-                            unit=""
-                            status={m.status}
-                          />
-                          <MetricGauge
-                            label="Active"
-                            value={m.active}
-                            max={5}
-                            unit=""
-                            status={m.status}
-                          />
-                        </div>
-                      );
-                    })}
-                  </motion.div>
-                </AnimatePresence>
-              </div>
-            </div>
-
-            {/* Alerts Panel */}
-            <div className="rounded-2xl border border-white/[0.08] bg-white/[0.02] overflow-hidden">
-              <div className="px-3 py-2 border-b border-white/[0.06] flex items-center justify-between">
-                <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                  Alerts &amp; Warnings
-                </span>
-                {activeScenario.alerts.length > 0 && (
-                  <span className="text-xs font-mono text-red-400">
-                    {activeScenario.alerts.length} alert
-                    {activeScenario.alerts.length !== 1 ? "s" : ""}
-                  </span>
+        <dl className="grid grid-cols-2 gap-x-6 gap-y-3 border-t border-border pt-4 text-sm sm:grid-cols-4">
+          {(
+            [
+              ["Connects", aggStats.totalConnects.toLocaleString()],
+              ["Active", `${aggStats.totalActive} sockets`],
+              ["Processes", `${aggStats.processCount}`],
+              ["Alerts", `${aggStats.alertCount}`],
+            ] as const
+          ).map(([label, value]) => (
+            <div key={label}>
+              <dt className="text-muted-foreground">{label}</dt>
+              <dd
+                className={cn(
+                  "font-mono font-bold",
+                  label === "Alerts" && aggStats.alertCount > 0 ? "text-amber" : "text-foreground",
                 )}
-              </div>
-              <div className="p-3">
-                <AnimatePresence mode="wait">
-                  <motion.div
-                    key={activeScenario.id}
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    exit={{ opacity: 0 }}
-                    transition={{ type: "spring", stiffness: 200, damping: 25 }}
-                  >
-                    <AlertPanel alerts={activeScenario.alerts} />
-                  </motion.div>
-                </AnimatePresence>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Live Log Stream */}
-        <div className="rounded-2xl border border-white/[0.08] bg-black/30 overflow-hidden">
-          <div className="px-3 py-2 border-b border-white/[0.06] flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Terminal className="h-3 w-3 text-emerald-400/60" />
-              <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                RANO Command Log
-              </span>
-            </div>
-            <span className="text-xs font-mono text-muted-foreground">
-              ~ {activeScenario.logs.length} commands
-            </span>
-          </div>
-          <div className="p-3 max-h-64 overflow-y-auto">
-            <AnimatePresence mode="wait">
-              <motion.div
-                key={activeScenario.id}
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ type: "spring", stiffness: 200, damping: 25 }}
               >
-                <LiveLogStream logs={activeScenario.logs} />
-              </motion.div>
-            </AnimatePresence>
+                {value}
+              </dd>
+            </div>
+          ))}
+        </dl>
+
+        <div className="border-t border-border pt-4">
+          <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+            <p className="text-sm font-semibold text-foreground">Process → Endpoint Sockets</p>
+            <p className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
+              {Object.entries(PACKET_TONES).map(([type, tone]) => (
+                <span key={type} className="flex items-center gap-1.5">
+                  <span aria-hidden="true" className={cn("size-2 rounded-full", tone.dot)} />
+                  {type}
+                </span>
+              ))}
+            </p>
           </div>
+          <SocketMap scenario={activeScenario} packets={packets} isPlaying={isPlaying} />
         </div>
 
-        {/* Controls */}
-        <div className="flex items-center justify-center gap-3">
-          <motion.button
-            type="button"
-            onClick={handlePrev}
-            disabled={stepIndex === 0}
-            whileHover={{ scale: 1.04 }}
-            whileTap={{ scale: 0.96 }}
-            transition={{ type: "spring", stiffness: 200, damping: 25 }}
-            className={`flex items-center gap-1.5 rounded-2xl border px-4 py-2 text-xs font-medium transition-colors ${
-              stepIndex === 0
-                ? "border-white/[0.04] text-muted-foreground cursor-not-allowed"
-                : "border-white/[0.08] bg-white/[0.02] text-white/60 hover:text-white/80"
-            }`}
-          >
-            <ChevronLeft className="h-3.5 w-3.5" />
-            Prev
-          </motion.button>
+        <div className="border-t border-border pt-4 text-sm">
+          <p className="font-semibold text-foreground">Alerts &amp; Warnings</p>
+          {activeScenario.alerts.length === 0 ? (
+            <p className="mt-1 text-green">No alerts or warnings</p>
+          ) : (
+            <ul className="mt-2 space-y-1.5 text-xs leading-5">
+              {activeScenario.alerts.map((alert) => (
+                <li key={alert.id} className="font-mono [overflow-wrap:anywhere]">
+                  <span className="text-muted-foreground">{alert.timestamp}</span>{" "}
+                  <span className={SEVERITY_TONE[alert.severity]}>{alert.severity}</span>{" "}
+                  <span className="text-foreground">{alert.message}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
 
-          <motion.button
-            type="button"
-            onClick={handleTogglePlay}
-            whileHover={{ scale: 1.04 }}
-            whileTap={{ scale: 0.96 }}
-            transition={{ type: "spring", stiffness: 200, damping: 25 }}
-            className={`flex items-center gap-2 rounded-2xl border px-5 py-2.5 text-sm font-medium transition-colors ${
-              isPlaying
-                ? "border-red-500/30 bg-red-500/10 text-red-300 hover:bg-red-500/20"
-                : "border-blue-500/30 bg-blue-500/10 text-blue-300 hover:bg-blue-500/20"
-            }`}
-          >
-            {isPlaying ? (
-              <>
-                <motion.div
-                  animate={inView ? { rotate: 360 } : { rotate: 0 }}
-                  transition={
-                    inView ? { duration: 2, repeat: Infinity, ease: "linear" } : { duration: 0.2 }
-                  }
-                >
-                  <Network className="h-4 w-4" />
-                </motion.div>
-                Stop
-              </>
-            ) : (
-              <>
-                <Play className="h-4 w-4" />
-                Simulate
-              </>
-            )}
-          </motion.button>
-
-          <motion.button
-            type="button"
-            onClick={handleNext}
-            disabled={stepIndex === scenarios.length - 1}
-            whileHover={{ scale: 1.04 }}
-            whileTap={{ scale: 0.96 }}
-            transition={{ type: "spring", stiffness: 200, damping: 25 }}
-            className={`flex items-center gap-1.5 rounded-2xl border px-4 py-2 text-xs font-medium transition-colors ${
-              stepIndex === scenarios.length - 1
-                ? "border-white/[0.04] text-muted-foreground cursor-not-allowed"
-                : "border-white/[0.08] bg-white/[0.02] text-white/60 hover:text-white/80"
-            }`}
-          >
-            Next
-            <ChevronRight className="h-3.5 w-3.5" />
-          </motion.button>
-
-          <motion.button
-            type="button"
-            onClick={handleReset}
-            whileHover={{ scale: 1.04 }}
-            whileTap={{ scale: 0.96 }}
-            transition={{ type: "spring", stiffness: 200, damping: 25 }}
-            className="flex items-center gap-1.5 rounded-2xl border border-white/[0.08] bg-white/[0.02] px-4 py-2 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
-          >
-            <RotateCcw className="h-3.5 w-3.5" />
-            Reset
-          </motion.button>
+        <div className="border-t border-border pt-4">
+          <p className="text-sm font-semibold text-foreground">RANO Command Log</p>
+          <div className="mt-2 space-y-3 rounded-md bg-background p-3 font-mono text-xs leading-relaxed [overflow-wrap:anywhere]">
+            {activeScenario.logs.map((log) => (
+              <div key={log.id}>
+                <p className="text-foreground">
+                  <span className="text-green">$</span> {log.command}
+                </p>
+                <p className={cn("whitespace-pre-wrap", LOG_TONE[log.type])}>{log.output}</p>
+              </div>
+            ))}
+          </div>
         </div>
       </div>
     </div>

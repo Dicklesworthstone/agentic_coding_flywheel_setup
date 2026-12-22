@@ -1,20 +1,23 @@
 "use client";
 
 /**
- * VPSComparison — Side-by-side provider comparison table for the wizard.
+ * VPSComparison: side-by-side provider comparison for the wizard.
  *
  * Shows key specs (RAM, vCPU, storage, price) for recommended and budget
- * plans across providers. Responsive: table on desktop, stacked cards on
- * mobile. Plans below the ACFS RAM recommendation (a provider's largest plan
- * may be) get a visible "Below N GB target" flag, and approximate prices
- * carry the note explaining how they were derived.
+ * plans across providers. A table where eight columns fit, compact ruled rows
+ * where they do not. Plans below the ACFS RAM recommendation (a provider's
+ * largest plan may be) get a visible "Below N GB target" flag, and approximate
+ * prices carry the note explaining how they were derived.
  *
  * @see bd-w8fx, bd-jspqj
  */
 
-import { AlertTriangle, Clock, ExternalLink, Star } from "lucide-react";
+import { AlertTriangle, ExternalLink } from "lucide-react";
 import { useState } from "react";
+import { DetailsSection } from "@/components/alert-card";
 import { TrackedLink } from "@/components/tracked-link";
+import { INLINE_LINK } from "@/components/wizard/inline";
+import { STEP_HEADING } from "@/components/wizard/step-header";
 import { cn } from "@/lib/utils";
 import {
   ACFS_RECOMMENDED_MIN_RAM_GB,
@@ -27,81 +30,71 @@ import {
 
 type PlanTier = "recommended" | "budget";
 
+const TIERS: { id: PlanTier; label: string }[] = [
+  { id: "recommended", label: "64 GB" },
+  { id: "budget", label: "48 GB" },
+];
+
 function formatPrice(plan: VPSPlan): string {
   return `${plan.priceNote ? "~" : ""}$${plan.priceUSD}/mo`;
 }
 
-function BelowTargetBadge() {
+function BelowTarget() {
   return (
-    <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-amber/35 bg-amber/8 px-2 py-0.5 text-xs font-medium text-amber">
-      <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-medium text-amber">
+      <AlertTriangle className="size-3.5" aria-hidden="true" />
       Below {ACFS_RECOMMENDED_MIN_RAM_GB} GB target
     </span>
   );
 }
 
-function ProviderMobileCard({ provider, tier }: { provider: VPSProvider; tier: PlanTier }) {
+function ProviderName({ provider }: { provider: VPSProvider }) {
+  return (
+    <>
+      <span className="font-mono text-base font-bold tracking-tight text-foreground">
+        {provider.name}
+      </span>
+      {provider.isTopPick && (
+        <span className="whitespace-nowrap text-xs font-medium text-primary">Top pick</span>
+      )}
+    </>
+  );
+}
+
+/** One provider on a narrow screen: name and price first, then the specs. */
+function ProviderRow({ provider, tier }: { provider: VPSProvider; tier: PlanTier }) {
   const plan = provider[tier];
   return (
-    <div
-      className={cn(
-        "rounded-xl border p-4 space-y-3",
-        provider.isTopPick ? "border-primary/30 bg-primary/5" : "border-border/50 bg-card/50",
-      )}
-    >
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <span className="font-semibold text-foreground">{provider.name}</span>
-          {provider.isTopPick && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-primary/20 px-2 py-0.5 text-xs font-medium text-primary">
-              <Star className="h-3 w-3" />
-              Top pick
-            </span>
-          )}
-        </div>
-        <span className="text-lg font-bold text-foreground">{formatPrice(plan)}</span>
+    <li className="py-4">
+      <div className="flex items-baseline justify-between gap-3">
+        <p className="flex items-baseline gap-2">
+          <ProviderName provider={provider} />
+        </p>
+        <p className="font-mono text-base font-bold text-foreground">{formatPrice(plan)}</p>
       </div>
-
-      {isBelowRamRecommendation(plan) && <BelowTargetBadge />}
-
-      <div className="grid grid-cols-2 gap-2 text-sm">
-        <div>
-          <span className="text-muted-foreground">Plan:</span>{" "}
-          <span className="font-medium text-foreground">{plan.name}</span>
-        </div>
-        <div>
-          <span className="text-muted-foreground">RAM:</span>{" "}
-          <span className="font-medium text-foreground">{plan.ramGB}GB</span>
-        </div>
-        <div>
-          <span className="text-muted-foreground">vCPU:</span>{" "}
-          <span className="font-medium text-foreground">{plan.vCPU}</span>
-        </div>
-        <div>
-          <span className="text-muted-foreground">Storage:</span>{" "}
-          <span className="font-medium text-foreground">{plan.storageGB}GB</span>
-        </div>
-      </div>
-
-      <div className="flex items-center justify-between border-t border-border/30 pt-2 text-sm">
-        <div className="flex items-center gap-1 text-muted-foreground">
-          <Clock className="h-3.5 w-3.5" />
-          {provider.activationTime}
+      <p className="mt-1 text-sm text-foreground">
+        {plan.name}: {plan.ramGB} GB RAM, {plan.vCPU} vCPU, {plan.storageGB} GB storage
+      </p>
+      <div className="mt-1 flex items-center justify-between gap-3">
+        <div className="min-w-0 text-sm text-muted-foreground">
+          <p>{provider.bestFor}</p>
+          <p>Ready in: {provider.activationTime}</p>
+          {isBelowRamRecommendation(plan) && <BelowTarget />}
         </div>
         <TrackedLink
           href={provider.url}
           trackingId={`vps-compare-${provider.id}`}
-          className="inline-flex min-h-6 items-center gap-1 font-medium text-primary hover:underline"
+          className={cn(INLINE_LINK, "inline-flex min-h-11 shrink-0 items-center gap-1.5 text-sm")}
         >
           Visit site
-          <ExternalLink className="h-3.5 w-3.5" />
+          <ExternalLink className="size-3.5" aria-hidden="true" />
+          <span className="sr-only">
+            {" "}
+            of {provider.name} (opens in new tab)
+          </span>
         </TrackedLink>
       </div>
-
-      {plan.note && <p className="text-xs text-amber">{plan.note}</p>}
-      {plan.priceNote && <p className="text-xs text-muted-foreground">Price: {plan.priceNote}</p>}
-      {provider.note && <p className="text-xs text-muted-foreground">{provider.note}</p>}
-    </div>
+    </li>
   );
 }
 
@@ -109,144 +102,146 @@ export function VPSComparison() {
   const [tier, setTier] = useState<PlanTier>("recommended");
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h2 className="font-semibold text-foreground">Quick comparison</h2>
-        {/* Tier toggle */}
-        <div className="flex rounded-lg border border-border/50 bg-muted/30 p-0.5 text-sm">
-          <button
-            type="button"
-            onClick={() => setTier("recommended")}
-            aria-pressed={tier === "recommended"}
-            className={cn(
-              "rounded-md px-3 py-1 font-medium transition-colors",
-              tier === "recommended"
-                ? "bg-background text-foreground shadow-sm"
-                : "text-muted-foreground hover:text-foreground",
-            )}
-          >
-            64 GB
-          </button>
-          <button
-            type="button"
-            onClick={() => setTier("budget")}
-            aria-pressed={tier === "budget"}
-            className={cn(
-              "rounded-md px-3 py-1 font-medium transition-colors",
-              tier === "budget"
-                ? "bg-background text-foreground shadow-sm"
-                : "text-muted-foreground hover:text-foreground",
-            )}
-          >
-            48 GB
-          </button>
+    <section className="@container">
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+        <h2 className={STEP_HEADING}>Quick comparison</h2>
+        <div className="flex rounded-lg border border-border" role="group" aria-label="Plan size">
+          {TIERS.map(({ id, label }, i) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setTier(id)}
+              aria-pressed={tier === id}
+              className={cn(
+                "min-h-11 px-4 text-sm font-medium transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                i === 0 ? "rounded-l-[calc(var(--radius)-1px)]" : "rounded-r-[calc(var(--radius)-1px)] border-l border-border",
+                tier === id
+                  ? "bg-muted text-foreground"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {label}
+            </button>
+          ))}
         </div>
       </div>
 
-      {/* Desktop table — hidden on mobile. Eight columns do not fit between
-          ~640px and ~900px, so the outer wrapper scrolls horizontally instead
-          of clipping the Price/Activation/Link columns; the inner wrapper
-          keeps the rounded border. */}
-      <div className="hidden overflow-x-auto sm:block">
-        <div className="min-w-[44rem] overflow-hidden rounded-xl border border-border/50">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-border/50 bg-muted/30">
-                <th className="px-4 py-3 text-left font-medium text-muted-foreground">Provider</th>
-                <th className="px-4 py-3 text-left font-medium text-muted-foreground">Plan</th>
-                <th className="px-4 py-3 text-right font-medium text-muted-foreground">RAM</th>
-                <th className="px-4 py-3 text-right font-medium text-muted-foreground">vCPU</th>
-                <th className="px-4 py-3 text-right font-medium text-muted-foreground">Storage</th>
-                <th className="px-4 py-3 text-right font-medium text-muted-foreground">Price</th>
-                <th className="px-4 py-3 text-left font-medium text-muted-foreground">
-                  Activation
+      {/* The table needs about 42rem. The sidebar takes a different share of
+          the window at each breakpoint, so this follows the column's own width. */}
+      <table className="mt-5 hidden w-full border-collapse text-left text-sm @2xl:table">
+        <thead>
+          <tr className="border-b border-border font-mono">
+            <th scope="col" className="px-4 pb-3 font-bold">
+              Provider
+            </th>
+            <th scope="col" className="px-3 pb-3 font-bold">
+              Plan
+            </th>
+            <th scope="col" className="px-3 pb-3 text-right font-bold">
+              RAM
+            </th>
+            <th scope="col" className="px-3 pb-3 text-right font-bold">
+              vCPU
+            </th>
+            <th scope="col" className="px-3 pb-3 text-right font-bold">
+              Storage
+            </th>
+            <th scope="col" className="px-3 pb-3 text-right font-bold">
+              Price
+            </th>
+            <th scope="col" className="px-3 pb-3 font-bold">
+              Ready in
+            </th>
+            <td />
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-border border-b border-border">
+          {VPS_PROVIDERS.map((provider) => {
+            const plan = provider[tier];
+            return (
+              <tr
+                key={provider.id}
+                className={cn("align-top", provider.isTopPick && "bg-card")}
+              >
+                <th scope="row" className="px-4 py-4 font-normal">
+                  <span className="flex items-baseline gap-2">
+                    <ProviderName provider={provider} />
+                  </span>
+                  <span className="mt-1 block text-muted-foreground">{provider.bestFor}</span>
                 </th>
-                <th className="px-4 py-3 text-center font-medium text-muted-foreground">Link</th>
-              </tr>
-            </thead>
-            <tbody>
-              {VPS_PROVIDERS.map((provider, i) => {
-                const plan = provider[tier];
-                return (
-                  <tr
-                    key={provider.id}
-                    className={cn(
-                      "border-b border-border/30 last:border-0 transition-colors",
-                      provider.isTopPick ? "bg-primary/5" : i % 2 === 1 ? "bg-muted/10" : "",
-                    )}
+                <td className="px-3 py-4 text-foreground">
+                  {/* Plan and price caveats live in the notes under the table;
+                      repeating them in the cells squeezed the columns off the
+                      page at 1280px. */}
+                  <span className="block leading-6">{plan.name}</span>
+                  {isBelowRamRecommendation(plan) && <BelowTarget />}
+                </td>
+                <td className="whitespace-nowrap px-3 py-4 text-right font-mono leading-6 text-foreground">
+                  {plan.ramGB} GB
+                </td>
+                <td className="px-3 py-4 text-right font-mono leading-6 text-foreground">
+                  {plan.vCPU}
+                </td>
+                <td className="whitespace-nowrap px-3 py-4 text-right font-mono leading-6 text-foreground">
+                  {plan.storageGB} GB
+                </td>
+                <td className="whitespace-nowrap px-3 py-4 text-right font-mono font-bold leading-6 text-foreground">
+                  {formatPrice(plan)}
+                </td>
+                <td className="px-3 py-4 leading-6 text-muted-foreground">
+                  {provider.activationTime}
+                </td>
+                <td className="px-3 py-4 text-right leading-6">
+                  <TrackedLink
+                    href={provider.url}
+                    trackingId={`vps-table-${provider.id}`}
+                    className={cn(INLINE_LINK, "inline-flex items-center gap-1.5")}
                   >
-                    <td className="px-4 py-3">
-                      <div className="flex items-center gap-2">
-                        <span className="font-medium text-foreground">{provider.name}</span>
-                        {provider.isTopPick && (
-                          <span className="inline-flex items-center gap-0.5 rounded-full bg-primary/20 px-1.5 py-0.5 text-xs font-medium text-primary">
-                            <Star className="h-2.5 w-2.5" />
-                            Top pick
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-xs text-muted-foreground">{provider.bestFor}</p>
-                    </td>
-                    <td className="px-4 py-3 text-foreground">
-                      {/* Plan/price caveats live in the notes under the table;
-                        repeating them in the cells squeezed the columns off
-                        the card at 1280px. */}
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span>{plan.name}</span>
-                        {isBelowRamRecommendation(plan) && <BelowTargetBadge />}
-                      </div>
-                    </td>
-                    <td className="px-4 py-3 text-right font-mono text-foreground">
-                      {plan.ramGB}GB
-                    </td>
-                    <td className="px-4 py-3 text-right font-mono text-foreground">{plan.vCPU}</td>
-                    <td className="px-4 py-3 text-right font-mono text-foreground">
-                      {plan.storageGB}GB
-                    </td>
-                    <td className="px-4 py-3 text-right font-mono font-semibold text-foreground">
-                      {formatPrice(plan)}
-                    </td>
-                    <td className="px-4 py-3 text-muted-foreground">{provider.activationTime}</td>
-                    <td className="px-4 py-3 text-center">
-                      <TrackedLink
-                        href={provider.url}
-                        trackingId={`vps-table-${provider.id}`}
-                        className="inline-flex items-center gap-1 text-primary hover:underline"
-                      >
-                        Visit
-                        <ExternalLink className="h-3.5 w-3.5" />
-                      </TrackedLink>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </div>
+                    Visit
+                    <ExternalLink className="size-3.5" aria-hidden="true" />
+                    <span className="sr-only">
+                      {" "}
+                      {provider.name} (opens in new tab)
+                    </span>
+                  </TrackedLink>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
 
-      {/* Mobile cards — hidden on desktop */}
-      <div className="space-y-3 sm:hidden">
+      <ul className="mt-4 divide-y divide-border border-y border-border @2xl:hidden">
         {VPS_PROVIDERS.map((provider) => (
-          <ProviderMobileCard key={provider.id} provider={provider} tier={tier} />
-        ))}
-      </div>
-
-      {/* Provider notes (desktop; the mobile cards show them inline) */}
-      <ul className="hidden space-y-1 text-xs text-muted-foreground sm:block">
-        {VPS_PROVIDERS.filter((provider) => provider.note).map((provider) => (
-          <li key={provider.id}>
-            <span className="font-medium text-foreground">{provider.name}:</span> {provider.note}
-          </li>
+          <ProviderRow key={provider.id} provider={provider} tier={tier} />
         ))}
       </ul>
 
-      {/* Footer note */}
-      <p className="text-xs text-muted-foreground">
+      <p className="mt-4 max-w-[68ch] text-sm leading-relaxed text-muted-foreground">
         Prices are approximate list prices, last verified {PRICING_LAST_UPDATED}: Contabo lists EUR
         (24-month introductory rate) converted to USD; OVH shows a &quot;from&quot; price that
         assumes a 12-month term. Month-to-month billing costs more.
       </p>
-    </div>
+
+      <DetailsSection summary="Notes on these plans and prices" className="mt-4">
+        <dl className="space-y-4 text-sm leading-relaxed">
+          {VPS_PROVIDERS.map((provider) => {
+            const plan = provider[tier];
+            return (
+              <div key={provider.id}>
+                <dt className="font-semibold text-foreground">
+                  {provider.name} {plan.name}
+                </dt>
+                <dd className="mt-1 space-y-1 text-muted-foreground">
+                  {plan.note && <p>{plan.note}.</p>}
+                  {plan.priceNote && <p>Price: {plan.priceNote}.</p>}
+                  {provider.note && <p>{provider.note}</p>}
+                </dd>
+              </div>
+            );
+          })}
+        </dl>
+      </DetailsSection>
+    </section>
   );
 }

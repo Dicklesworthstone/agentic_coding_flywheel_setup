@@ -1,23 +1,38 @@
 "use client";
 
-import { ArrowRight, ClipboardList, Key, Layers, Shield, ShieldCheck, Users } from "lucide-react";
+import { ClipboardList, Key, Layers, Shield, ShieldCheck, Users } from "lucide-react";
 import {
   CodeBlock,
   Divider,
-  FeatureCard,
-  FeatureGrid,
   GoalBanner,
   Highlight,
+  InlineCode,
   Paragraph,
   Section,
+  StepList,
   TipBox,
 } from "./lesson-components";
+
+const LAYERS = [
+  {
+    name: "Layer 1: DCG",
+    role: "Blocks known-bad commands mechanically, with sub-millisecond pattern matching.",
+  },
+  {
+    name: "Layer 2: SLB",
+    role: "The two-person rule: human-in-the-loop approval for commands that are dangerous but sometimes needed.",
+  },
+  {
+    name: "Layer 3: CAAM",
+    role: "Credential rotation and isolation, so one exhausted or compromised account can't stall every agent.",
+  },
+];
 
 export function SecurityLayersLesson() {
   return (
     <div className="space-y-8">
       <GoalBanner>
-        Understand the three-layer security model that makes agent autonomy safe — DCG blocks
+        Understand the three-layer security model that makes agent autonomy safe: DCG blocks
         dangerous commands, SLB gates risky operations behind peer review, and CAAM prevents
         credential exposure.
       </GoalBanner>
@@ -30,58 +45,19 @@ export function SecurityLayersLesson() {
           a dangerous operation through.
         </Paragraph>
 
-        <div className="mt-6 space-y-3">
-          <div className="flex items-center gap-3 p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/30">
-            <ArrowRight className="h-4 w-4 text-emerald-400 shrink-0" />
-            <span className="text-white/90 text-sm">
-              <strong className="text-emerald-400">Layer 1: DCG</strong> — Mechanical,
-              sub-millisecond pattern matching blocks known-bad commands
-            </span>
-          </div>
-          <div className="flex items-center gap-3 p-3 rounded-lg bg-amber-500/10 border border-amber-500/30">
-            <ArrowRight className="h-4 w-4 text-amber-400 shrink-0" />
-            <span className="text-white/90 text-sm">
-              <strong className="text-amber-400">Layer 2: SLB</strong> — Human-in-the-loop approval
-              for commands that are dangerous but sometimes needed
-            </span>
-          </div>
-          <div className="flex items-center gap-3 p-3 rounded-lg bg-blue-500/10 border border-blue-500/30">
-            <ArrowRight className="h-4 w-4 text-blue-400 shrink-0" />
-            <span className="text-white/90 text-sm">
-              <strong className="text-blue-400">Layer 3: CAAM</strong> — Credential rotation and
-              isolation so one exhausted or compromised account can&apos;t stall every agent
-            </span>
-          </div>
-        </div>
-
-        <div className="mt-6">
-          <FeatureGrid>
-            <FeatureCard
-              icon={<Shield className="h-5 w-5" />}
-              title="DCG"
-              description="Block destructive commands mechanically"
-              gradient="from-emerald-500/20 to-green-500/20"
-            />
-            <FeatureCard
-              icon={<Users className="h-5 w-5" />}
-              title="SLB"
-              description="Two-person rule for risky operations"
-              gradient="from-amber-500/20 to-yellow-500/20"
-            />
-            <FeatureCard
-              icon={<Key className="h-5 w-5" />}
-              title="CAAM"
-              description="Credential isolation and rotation"
-              gradient="from-blue-500/20 to-cyan-500/20"
-            />
-            <FeatureCard
-              icon={<Layers className="h-5 w-5" />}
-              title="Combined"
-              description="Each layer catches what others miss"
-              gradient="from-violet-500/20 to-purple-500/20"
-            />
-          </FeatureGrid>
-        </div>
+        <dl className="divide-y divide-border border-y border-border">
+          {LAYERS.map((layer) => (
+            <div
+              key={layer.name}
+              className="grid gap-x-6 gap-y-1 py-4 sm:grid-cols-[9rem_minmax(0,1fr)]"
+            >
+              <dt className="font-semibold text-foreground">{layer.name}</dt>
+              <dd className="text-[0.9375rem] leading-relaxed text-muted-foreground">
+                {layer.role}
+              </dd>
+            </div>
+          ))}
+        </dl>
       </Section>
 
       <Divider />
@@ -96,7 +72,7 @@ export function SecurityLayersLesson() {
           DCG is a pre-execution hook (Claude Code, Codex, Antigravity, and other agent CLIs) that
           runs <Highlight>before every command execution</Highlight>. It parses each command&apos;s
           structure (using ast-grep for embedded scripts) and checks it against its packs at
-          sub-millisecond latency — agents don&apos;t even notice it&apos;s there.
+          sub-millisecond latency, so agents don&apos;t notice it&apos;s there.
         </Paragraph>
 
         <CodeBlock
@@ -128,8 +104,8 @@ dcg doctor --format json`}
 
         <TipBox variant="tip">
           DCG keeps false positives low by looking at command structure instead of raw strings. It
-          understands that <code className="text-emerald-300">rm -rf /tmp/build</code> is scoped
-          while <code className="text-red-300">rm -rf /</code> is destructive.
+          understands that <InlineCode>rm -rf /tmp/build</InlineCode> is scoped while{" "}
+          <InlineCode>rm -rf /</InlineCode> is destructive.
         </TipBox>
       </Section>
 
@@ -228,8 +204,7 @@ caam limits claude
 
         <TipBox variant="tip">
           CAAM&apos;s auto-rotation means agent swarms can run for hours without hitting rate
-          limits. When one account reaches its quota, CAAM seamlessly switches to the next available
-          account.
+          limits. When one account reaches its quota, CAAM switches to the next available account.
         </TipBox>
       </Section>
 
@@ -242,51 +217,23 @@ caam limits claude
           the <Highlight>decision flow</Highlight>:
         </Paragraph>
 
-        <div className="mt-6 space-y-3">
-          <div className="flex items-center gap-3 p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/30">
-            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-500/20 text-emerald-400 text-xs font-bold">
-              1
-            </span>
-            <span className="text-white/90 text-sm">
-              Agent issues command → <strong className="text-emerald-400">DCG intercepts</strong>
-            </span>
-          </div>
-          <div className="flex items-center gap-3 p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/30">
-            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-500/20 text-emerald-400 text-xs font-bold">
-              2
-            </span>
-            <span className="text-white/90 text-sm">
-              DCG pattern match → <strong className="text-emerald-400">Safe?</strong> → Execute
-              immediately
-            </span>
-          </div>
-          <div className="flex items-center gap-3 p-3 rounded-lg bg-red-500/10 border border-red-500/30">
-            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-red-500/20 text-red-400 text-xs font-bold">
-              3
-            </span>
-            <span className="text-white/90 text-sm">
-              DCG pattern match → <strong className="text-red-400">Dangerous?</strong> → Block
-            </span>
-          </div>
-          <div className="flex items-center gap-3 p-3 rounded-lg bg-amber-500/10 border border-amber-500/30">
-            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-amber-500/20 text-amber-400 text-xs font-bold">
-              4
-            </span>
-            <span className="text-white/90 text-sm">
-              Blocked but needed? → <strong className="text-amber-400">SLB request</strong> → Peer
-              review → Execute or reject
-            </span>
-          </div>
-          <div className="flex items-center gap-3 p-3 rounded-lg bg-blue-500/10 border border-blue-500/30">
-            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-blue-500/20 text-blue-400 text-xs font-bold">
-              5
-            </span>
-            <span className="text-white/90 text-sm">
-              API call? → <strong className="text-blue-400">CAAM selects account</strong> → Rate
-              limited? → Auto-rotate
-            </span>
-          </div>
-        </div>
+        <StepList
+          steps={[
+            { title: "The agent issues a command", description: "DCG intercepts it before it runs." },
+            { title: "DCG finds it safe", description: "It executes immediately." },
+            { title: "DCG finds it dangerous", description: "It is blocked." },
+            {
+              title: "It is blocked but needed",
+              description:
+                "The agent files an SLB request, peers review it, and it is executed or rejected.",
+            },
+            {
+              title: "The agent makes an API call",
+              description:
+                "CAAM selects the account, and rotates to another when that one is rate limited.",
+            },
+          ]}
+        />
 
         <CodeBlock
           code={`# Real scenario: Agent needs to drop and recreate a test database
@@ -340,15 +287,11 @@ caam history --limit 50
           filename="Audit Logs"
         />
 
-        <div className="mt-6 rounded-2xl border border-white/[0.08] bg-white/[0.02] p-6 backdrop-blur-xl">
-          <p className="text-white/80 text-sm leading-relaxed">
-            <strong className="text-white">
-              Three independent layers, each catching what the others miss.
-            </strong>{" "}
-            DCG for speed, SLB for judgment, CAAM for resource protection. Together they make it
-            safe to give agents real autonomy.
-          </p>
-        </div>
+        <Paragraph>
+          <Highlight>Three independent layers, each catching what the others miss.</Highlight> DCG
+          for speed, SLB for judgment, CAAM for resource protection. Together they make it safe to
+          give agents real autonomy.
+        </Paragraph>
       </Section>
     </div>
   );

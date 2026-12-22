@@ -1,25 +1,8 @@
 "use client";
 
-import {
-  ArrowLeftRight,
-  ArrowRight,
-  Bot,
-  Columns,
-  Copy,
-  Keyboard,
-  LayoutGrid,
-  List,
-  Monitor,
-  Pause,
-  Play,
-  PlugZap,
-  Plus,
-  Rows,
-  Scissors,
-  Unplug,
-} from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AnimatePresence, motion, useInView } from "@/components/motion";
+import { Bot, Columns, Copy, Keyboard, LayoutGrid, Monitor, Play } from "lucide-react";
+import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { cn, handleHorizontalScrollKeyDown } from "@/lib/utils";
 import {
   BulletList,
   CodeBlock,
@@ -42,15 +25,13 @@ export function TmuxBasicsLesson() {
         <Paragraph>
           <Highlight>tmux</Highlight> is a <strong>terminal multiplexer</strong>. It lets you:
         </Paragraph>
-        <div className="mt-6">
-          <BulletList
-            items={[
-              "Keep sessions running after you disconnect",
-              "Split your terminal into panes",
-              "Have multiple windows in one connection",
-            ]}
-          />
-        </div>
+        <BulletList
+          items={[
+            "Keep sessions running after you disconnect",
+            "Split your terminal into panes",
+            "Have multiple windows in one connection",
+          ]}
+        />
       </Section>
 
       <Divider />
@@ -58,19 +39,16 @@ export function TmuxBasicsLesson() {
       {/* Interactive Pane Simulator */}
       <Section title="Try Splitting Panes" icon={<Monitor className="h-5 w-5" />} delay={0.12}>
         <Paragraph>
-          Click panes to select them, then use the buttons to split or close. This simulates what{" "}
-          <Highlight>Ctrl+a</Highlight> shortcuts do in a real tmux session.
+          Click a pane to select it, then use the buttons to split it, open windows, or detach. This
+          simulates what <Highlight>Ctrl+a</Highlight> shortcuts do in a real tmux session.
         </Paragraph>
-        <div className="mt-6">
-          <InteractiveTmuxSimulator />
-        </div>
+        <InteractiveTmuxSimulator />
       </Section>
 
       <Divider />
 
       {/* Essential Commands */}
       <Section title="Essential Commands" icon={<Play className="h-5 w-5" />} delay={0.15}>
-        {/* Start Session */}
         <div className="space-y-8">
           <CommandSection
             title="Start a New Session"
@@ -81,7 +59,7 @@ export function TmuxBasicsLesson() {
           <CommandSection
             title="Detach (Leave Session Running)"
             keyCombo={["Ctrl+a", "d"]}
-            description="Your session continues running in the background!"
+            description="Your session continues running in the background."
           />
 
           <CommandSection
@@ -114,28 +92,12 @@ tmux a`}
 
       {/* Splitting Panes */}
       <Section title="Splitting Panes" icon={<Columns className="h-5 w-5" />} delay={0.25}>
-        <KeyboardShortcutGrid
+        <ShortcutList
           shortcuts={[
-            {
-              keys: ["Ctrl+a", "|"],
-              action: "Split vertically",
-              icon: <Columns className="h-4 w-4" />,
-            },
-            {
-              keys: ["Ctrl+a", "-"],
-              action: "Split horizontally",
-              icon: <Rows className="h-4 w-4" />,
-            },
-            {
-              keys: ["Ctrl+a", "h/j/k/l"],
-              action: "Move between panes",
-              icon: <ArrowLeftRight className="h-4 w-4" />,
-            },
-            {
-              keys: ["Ctrl+a", "x"],
-              action: "Close current pane",
-              icon: <Scissors className="h-4 w-4" />,
-            },
+            { keys: ["Ctrl+a", "|"], action: "Split vertically" },
+            { keys: ["Ctrl+a", "-"], action: "Split horizontally" },
+            { keys: ["Ctrl+a", "h/j/k/l"], action: "Move between panes" },
+            { keys: ["Ctrl+a", "x"], action: "Close current pane" },
           ]}
         />
       </Section>
@@ -144,28 +106,12 @@ tmux a`}
 
       {/* Windows */}
       <Section title="Windows (Tabs)" icon={<LayoutGrid className="h-5 w-5" />} delay={0.3}>
-        <KeyboardShortcutGrid
+        <ShortcutList
           shortcuts={[
-            {
-              keys: ["Ctrl+a", "c"],
-              action: "New window",
-              icon: <Play className="h-4 w-4" />,
-            },
-            {
-              keys: ["Ctrl+a", "n"],
-              action: "Next window",
-              icon: <ArrowLeftRight className="h-4 w-4" />,
-            },
-            {
-              keys: ["Ctrl+a", "p"],
-              action: "Previous window",
-              icon: <ArrowLeftRight className="h-4 w-4 rotate-180" />,
-            },
-            {
-              keys: ["Ctrl+a", "0-9"],
-              action: "Go to window number",
-              icon: <List className="h-4 w-4" />,
-            },
+            { keys: ["Ctrl+a", "c"], action: "New window" },
+            { keys: ["Ctrl+a", "n"], action: "Next window" },
+            { keys: ["Ctrl+a", "p"], action: "Previous window" },
+            { keys: ["Ctrl+a", "0-9"], action: "Go to window number" },
           ]}
         />
       </Section>
@@ -174,21 +120,13 @@ tmux a`}
 
       {/* Copy Mode */}
       <Section title="Copy Mode (Scrolling)" icon={<Copy className="h-5 w-5" />} delay={0.35}>
-        <KeyboardShortcutGrid
+        <ShortcutList
           shortcuts={[
-            {
-              keys: ["Ctrl+a", "["],
-              action: "Enter copy mode",
-              icon: <Play className="h-4 w-4" />,
-            },
-            {
-              keys: ["j/k", "or arrows"],
-              action: "Scroll",
-              icon: <ArrowLeftRight className="h-4 w-4 rotate-90" />,
-            },
-            { keys: ["q"], action: "Exit copy mode", icon: <Pause className="h-4 w-4" /> },
-            { keys: ["v"], action: "Start selection", icon: <Copy className="h-4 w-4" /> },
-            { keys: ["y"], action: "Copy selection", icon: <Copy className="h-4 w-4" /> },
+            { keys: ["Ctrl+a", "["], action: "Enter copy mode" },
+            { keys: ["j/k"], action: "Scroll (or use the arrow keys)" },
+            { keys: ["q"], action: "Exit copy mode" },
+            { keys: ["v"], action: "Start selection" },
+            { keys: ["y"], action: "Copy selection" },
           ]}
         />
       </Section>
@@ -226,7 +164,10 @@ $ tmux attach -t practice`}
 
       {/* Why This Matters */}
       <Section title="Why This Matters for Agents" icon={<Bot className="h-5 w-5" />} delay={0.45}>
-        <WhyItMattersCard />
+        <Paragraph>
+          Your coding agents (Claude, Codex, Antigravity) run in tmux panes. If SSH drops, they keep
+          running. When you reconnect and reattach, they&apos;re still there.
+        </Paragraph>
       </Section>
     </div>
   );
@@ -247,111 +188,68 @@ function CommandSection({
   description: string;
 }) {
   return (
-    <motion.div
-      initial={{ opacity: 0, x: -10 }}
-      animate={{ opacity: 1, x: 0 }}
-      whileHover={{ x: 4 }}
-      className="group space-y-4 p-4 -mx-4 rounded-xl transition duration-300 hover:bg-white/[0.02]"
-    >
-      <h3 className="text-lg font-semibold text-white group-hover:text-primary transition-colors">
-        {title}
-      </h3>
+    <div className="space-y-3">
+      <div>
+        <h3 className="font-semibold text-foreground">{title}</h3>
+        <p className="mt-0.5 text-[0.9375rem] leading-relaxed text-muted-foreground">
+          {description}
+        </p>
+      </div>
       {code && <CodeBlock code={code} />}
-      {keyCombo && (
-        <div className="flex items-center gap-2">
-          <span className="text-sm text-muted-foreground">Press:</span>
-          {keyCombo.map((key, i) => (
-            <span key={i} className="flex items-center gap-2">
-              <kbd className="px-3 py-1.5 rounded-lg bg-white/[0.06] border border-white/[0.1] text-sm font-mono text-white">
-                {key}
-              </kbd>
-              {i < keyCombo.length - 1 && <span className="text-muted-foreground">then</span>}
-            </span>
-          ))}
-        </div>
-      )}
-      <p className="text-white/60">{description}</p>
-    </motion.div>
-  );
-}
-
-// =============================================================================
-// KEYBOARD SHORTCUT GRID - Display shortcuts in a grid
-// =============================================================================
-interface ShortcutItem {
-  keys: string[];
-  action: string;
-  icon: React.ReactNode;
-}
-
-function KeyboardShortcutGrid({ shortcuts }: { shortcuts: ShortcutItem[] }) {
-  return (
-    <div className="grid gap-3 sm:grid-cols-2">
-      {shortcuts.map((shortcut, i) => (
-        <motion.div
-          key={i}
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: i * 0.1 }}
-          whileHover={{ y: -2, scale: 1.01 }}
-          className="group flex items-center gap-4 p-4 rounded-xl border border-white/[0.08] bg-white/[0.02] backdrop-blur-xl transition duration-300 hover:border-white/[0.15] hover:bg-white/[0.04]"
-        >
-          <div className="text-primary group-hover:text-primary/80 transition-colors">
-            {shortcut.icon}
-          </div>
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2 mb-1">
-              {shortcut.keys.map((key, j) => (
-                <span key={j} className="flex items-center gap-1">
-                  <kbd className="px-2 py-1 rounded bg-black/40 border border-white/[0.1] text-xs font-mono text-white">
-                    {key}
-                  </kbd>
-                  {j < shortcut.keys.length - 1 && <span className="text-muted-foreground text-xs">+</span>}
-                </span>
-              ))}
-            </div>
-            <span className="text-sm text-muted-foreground">{shortcut.action}</span>
-          </div>
-        </motion.div>
-      ))}
+      {keyCombo && <Keys keys={keyCombo} />}
     </div>
   );
 }
 
 // =============================================================================
-// WHY IT MATTERS CARD - Highlight importance
+// SHORTCUT LIST - Keys and what they do, as ruled rows
 // =============================================================================
-function WhyItMattersCard() {
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: 0.5 }}
-      className="relative rounded-2xl border border-emerald-500/30 bg-gradient-to-br from-emerald-500/10 to-teal-500/10 p-6 backdrop-blur-xl overflow-hidden"
-    >
-      <div className="absolute top-0 right-0 w-32 h-32 bg-emerald-500/20 rounded-full blur-3xl" />
+interface ShortcutItem {
+  keys: string[];
+  action: string;
+}
 
-      <div className="relative flex items-start gap-5">
-        <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-500 shadow-lg shadow-emerald-500/30">
-          <Bot className="h-7 w-7 text-white" />
+function ShortcutList({ shortcuts }: { shortcuts: ShortcutItem[] }) {
+  return (
+    <dl className="divide-y divide-border border-y border-border">
+      {shortcuts.map((shortcut) => (
+        <div
+          key={shortcut.action}
+          className="grid grid-cols-[11.5rem_minmax(0,1fr)] items-center gap-x-4 py-2.5 sm:grid-cols-[14rem_minmax(0,1fr)]"
+        >
+          <dt>
+            <Keys keys={shortcut.keys} />
+          </dt>
+          <dd className="text-[0.9375rem] leading-snug text-secondary-foreground">
+            {shortcut.action}
+          </dd>
         </div>
-        <div>
-          <h3 className="text-lg font-bold text-white mb-2">Your Agents Run in tmux</h3>
-          <p className="text-white/60">
-            Your coding agents (Claude, Codex, Antigravity) run in tmux panes. If SSH drops, they
-            keep running. When you reconnect and reattach, they&apos;re still there!
-          </p>
-        </div>
-      </div>
-    </motion.div>
+      ))}
+    </dl>
+  );
+}
+
+/** Keys pressed one after the other: the prefix, then the command key. */
+function Keys({ keys }: { keys: string[] }) {
+  return (
+    <span className="flex items-center gap-2 text-sm text-muted-foreground">
+      {keys.map((key, i) => (
+        <span key={key} className="flex items-center gap-2">
+          {i > 0 && "then"}
+          <kbd className="whitespace-nowrap rounded-sm border border-border bg-muted px-2 py-0.5 font-mono text-[0.8125rem] text-foreground">
+            {key}
+          </kbd>
+        </span>
+      ))}
+    </span>
   );
 }
 
 // =============================================================================
-// INTERACTIVE TMUX SIMULATOR V2 - Realistic tmux experience
+// INTERACTIVE TMUX SIMULATOR
 // =============================================================================
 
-/** Simulated terminal output for each pane to make it feel alive */
+/** Simulated terminal output for each pane */
 const PANE_OUTPUTS: string[][] = [
   [
     "$ npm run dev",
@@ -391,36 +289,26 @@ const PANE_OUTPUTS: string[][] = [
   ],
 ];
 
-/** Content for different windows */
-const WINDOW_CONFIGS = [
-  { name: "editor", output: PANE_OUTPUTS[0] },
-  { name: "git", output: PANE_OUTPUTS[1] },
-  { name: "monitor", output: PANE_OUTPUTS[2] },
-];
+const WINDOW_NAMES = ["editor", "git", "monitor"];
 
 /** Simulated clock for status bar */
-function useSimulatedClock(active: boolean) {
+function useSimulatedClock() {
   const [time, setTime] = useState("10:42");
   useEffect(() => {
-    if (!active) return;
-    const interval = setInterval(() => {
+    const tick = () => {
       const d = new Date();
       setTime(
         `${d.getHours().toString().padStart(2, "0")}:${d.getMinutes().toString().padStart(2, "0")}`,
       );
-    }, 10000);
+    };
+    const interval = setInterval(tick, 10000);
     // Set initial time via timeout to avoid synchronous setState in effect
-    const t = setTimeout(() => {
-      const d = new Date();
-      setTime(
-        `${d.getHours().toString().padStart(2, "0")}:${d.getMinutes().toString().padStart(2, "0")}`,
-      );
-    }, 0);
+    const t = setTimeout(tick, 0);
     return () => {
       clearInterval(interval);
       clearTimeout(t);
     };
-  }, [active]);
+  }, []);
   return time;
 }
 
@@ -429,18 +317,16 @@ interface SimPane {
   outputIndex: number;
 }
 
+type SplitDirection = "horizontal" | "vertical";
+
 interface SimWindow {
   id: string;
   name: string;
   panes: SimPane[];
   /** Pane layout: list of split directions applied */
-  splits: Array<"horizontal" | "vertical">;
+  splits: SplitDirection[];
   activePaneId: string;
 }
-
-type SimPhase = "live" | "detaching" | "detached" | "reattaching";
-
-const SPRING_SMOOTH = { type: "spring" as const, stiffness: 200, damping: 25 };
 
 let simPaneCounter = 0;
 function makePane(outputIndex: number): SimPane {
@@ -449,75 +335,51 @@ function makePane(outputIndex: number): SimPane {
 }
 
 const MAX_SIM_PANES = 4;
+const MAX_SIM_WINDOWS = 4;
 
 function InteractiveTmuxSimulator() {
-  const rootRef = useRef<HTMLDivElement>(null);
-  const inView = useInView(rootRef, { amount: 0.15 });
-  const time = useSimulatedClock(inView);
+  const time = useSimulatedClock();
 
-  // --- state ---
   const [windows, setWindows] = useState<SimWindow[]>(() => {
     simPaneCounter = 0;
     const p = makePane(0);
     return [{ id: "w-1", name: "editor", panes: [p], splits: [], activePaneId: p.id }];
   });
   const [activeWindowId, setActiveWindowId] = useState("w-1");
-  const [phase, setPhase] = useState<SimPhase>("live");
-  const [detachedSnapshot, setDetachedSnapshot] = useState<SimWindow[] | null>(null);
+  const [isAttached, setIsAttached] = useState(true);
   const windowCounterRef = useRef(1);
 
   const activeWindow = windows.find((w) => w.id === activeWindowId) ?? windows[0];
   const totalPanesInWindow = activeWindow.panes.length;
+  const paneLimitReached = totalPanesInWindow >= MAX_SIM_PANES;
 
-  // derive the output lines for a pane with an added activity line for persistence demo
-  const getPaneOutput = useCallback((pane: SimPane): string[] => {
-    return PANE_OUTPUTS[pane.outputIndex % PANE_OUTPUTS.length];
-  }, []);
-
-  // --- handlers ---
-
-  const handleSplitHorizontal = useCallback(() => {
-    if (totalPanesInWindow >= MAX_SIM_PANES) return;
-    const newPane = makePane(totalPanesInWindow);
-    setWindows((prev) =>
-      prev.map((w) =>
-        w.id === activeWindowId
-          ? {
-              ...w,
-              panes: [...w.panes, newPane],
-              splits: [...w.splits, "horizontal"],
-              activePaneId: newPane.id,
-            }
-          : w,
-      ),
-    );
-  }, [activeWindowId, totalPanesInWindow]);
-
-  const handleSplitVertical = useCallback(() => {
-    if (totalPanesInWindow >= MAX_SIM_PANES) return;
-    const newPane = makePane(totalPanesInWindow);
-    setWindows((prev) =>
-      prev.map((w) =>
-        w.id === activeWindowId
-          ? {
-              ...w,
-              panes: [...w.panes, newPane],
-              splits: [...w.splits, "vertical"],
-              activePaneId: newPane.id,
-            }
-          : w,
-      ),
-    );
-  }, [activeWindowId, totalPanesInWindow]);
+  const handleSplit = useCallback(
+    (direction: SplitDirection) => {
+      if (totalPanesInWindow >= MAX_SIM_PANES) return;
+      const newPane = makePane(totalPanesInWindow);
+      setWindows((prev) =>
+        prev.map((w) =>
+          w.id === activeWindowId
+            ? {
+                ...w,
+                panes: [...w.panes, newPane],
+                splits: [...w.splits, direction],
+                activePaneId: newPane.id,
+              }
+            : w,
+        ),
+      );
+    },
+    [activeWindowId, totalPanesInWindow],
+  );
 
   const handleNewWindow = useCallback(() => {
-    if (windows.length >= 4) return;
+    if (windows.length >= MAX_SIM_WINDOWS) return;
     windowCounterRef.current += 1;
-    const cfg = WINDOW_CONFIGS[windows.length % WINDOW_CONFIGS.length];
     const p = makePane(windows.length % PANE_OUTPUTS.length);
     const newWin: SimWindow = {
       id: `w-${windowCounterRef.current}`,
-      name: cfg.name,
+      name: WINDOW_NAMES[windows.length % WINDOW_NAMES.length],
       panes: [p],
       splits: [],
       activePaneId: p.id,
@@ -533,35 +395,6 @@ function InteractiveTmuxSimulator() {
     setActiveWindowId(windows[nextIdx].id);
   }, [windows, activeWindowId]);
 
-  const detachTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const handleDetach = useCallback(() => {
-    if (phase !== "live") return;
-    if (detachTimerRef.current) clearTimeout(detachTimerRef.current);
-    setDetachedSnapshot(windows);
-    setPhase("detaching");
-    // After glitch animation, show detached state
-    detachTimerRef.current = setTimeout(() => {
-      setPhase("detached");
-      detachTimerRef.current = null;
-    }, 1200);
-  }, [phase, windows]);
-
-  const handleReattach = useCallback(() => {
-    if (phase !== "detached") return;
-    if (detachTimerRef.current) clearTimeout(detachTimerRef.current);
-    setPhase("reattaching");
-    detachTimerRef.current = setTimeout(() => {
-      if (detachedSnapshot) {
-        setWindows(detachedSnapshot);
-        setActiveWindowId(detachedSnapshot[0].id);
-      }
-      setPhase("live");
-      setDetachedSnapshot(null);
-      detachTimerRef.current = null;
-    }, 800);
-  }, [phase, detachedSnapshot]);
-
   const handleSelectPane = useCallback(
     (paneId: string) => {
       setWindows((prev) =>
@@ -571,274 +404,115 @@ function InteractiveTmuxSimulator() {
     [activeWindowId],
   );
 
-  useEffect(() => {
-    return () => {
-      if (detachTimerRef.current) clearTimeout(detachTimerRef.current);
-    };
-  }, []);
-
-  // --- render ---
-  const isLive = phase === "live";
-
   return (
-    <motion.div
-      ref={rootRef}
-      initial={{ opacity: 0, y: 16 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={SPRING_SMOOTH}
-      className="space-y-4"
-    >
-      {/* Command Buttons */}
-      <div className="flex flex-wrap items-center gap-2">
+    <div className="overflow-hidden rounded-lg border border-border bg-card">
+      {/* Status bar on top and windows numbered from 1, as in acfs/tmux/tmux.conf.
+          Detaching leaves tmux, so the bar goes with it. */}
+      <div className="flex min-h-11 items-stretch border-b border-border font-mono text-[0.8125rem]">
+        {isAttached ? (
+          <>
+            <span className="flex shrink-0 items-center border-r border-border px-3 font-bold text-primary sm:px-4">
+              myproject
+            </span>
+            <div className="flex min-w-0 flex-1 overflow-x-auto">
+              {windows.map((w, i) => (
+                <button
+                  key={w.id}
+                  type="button"
+                  aria-pressed={w.id === activeWindow.id}
+                  onClick={() => setActiveWindowId(w.id)}
+                  className={cn(
+                    "shrink-0 px-3 transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                    w.id === activeWindow.id
+                      ? "bg-background font-bold text-foreground"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {i + 1}:{w.name}
+                </button>
+              ))}
+            </div>
+            <span className="flex shrink-0 items-center gap-3 px-3 text-muted-foreground sm:px-4">
+              <span className="max-sm:hidden">ubuntu@vps</span>
+              <span className="tabular-nums">{time}</span>
+            </span>
+          </>
+        ) : (
+          <span className="flex items-center px-4 text-muted-foreground">ubuntu@vps</span>
+        )}
+      </div>
+
+      {/* One height attached or detached, so the buttons below stay put. */}
+      <div className="h-64 bg-background sm:h-80">
+        {isAttached ? (
+          <SimPaneGrid
+            panes={activeWindow.panes}
+            splits={activeWindow.splits}
+            activePaneId={activeWindow.activePaneId}
+            onSelectPane={handleSelectPane}
+          />
+        ) : (
+          <div className="space-y-4 p-4 font-mono text-[0.8125rem] leading-relaxed">
+            <div className="text-muted-foreground">
+              <p>[detached (from session myproject)]</p>
+              <Prompt />
+            </div>
+            <p className="max-w-[55ch] font-sans text-[0.9375rem] text-secondary-foreground">
+              The session is still running on the server. Press Reattach to get back to it with
+              everything preserved.
+            </p>
+          </div>
+        )}
+      </div>
+
+      <div
+        role="group"
+        aria-label="tmux commands"
+        className="grid grid-cols-2 gap-px border-t border-border bg-border sm:grid-cols-3"
+      >
         <SimButton
-          onClick={handleSplitHorizontal}
-          disabled={!isLive || totalPanesInWindow >= MAX_SIM_PANES}
+          onClick={() => handleSplit("horizontal")}
+          disabled={!isAttached || paneLimitReached}
           label="Split Horizontal"
-          shortcut='Ctrl+b "'
-          icon={<Rows className="h-3.5 w-3.5" />}
+          shortcut="Ctrl+a -"
         />
         <SimButton
-          onClick={handleSplitVertical}
-          disabled={!isLive || totalPanesInWindow >= MAX_SIM_PANES}
+          onClick={() => handleSplit("vertical")}
+          disabled={!isAttached || paneLimitReached}
           label="Split Vertical"
-          shortcut="Ctrl+b %"
-          icon={<Columns className="h-3.5 w-3.5" />}
+          shortcut="Ctrl+a |"
         />
         <SimButton
           onClick={handleNewWindow}
-          disabled={!isLive || windows.length >= 4}
+          disabled={!isAttached || windows.length >= MAX_SIM_WINDOWS}
           label="New Window"
-          shortcut="Ctrl+b c"
-          icon={<Plus className="h-3.5 w-3.5" />}
+          shortcut="Ctrl+a c"
         />
         <SimButton
           onClick={handleSwitchWindow}
-          disabled={!isLive || windows.length <= 1}
+          disabled={!isAttached || windows.length <= 1}
           label="Switch Window"
-          shortcut="Ctrl+b n"
-          icon={<ArrowRight className="h-3.5 w-3.5" />}
+          shortcut="Ctrl+a n"
         />
         <SimButton
-          onClick={handleDetach}
-          disabled={phase !== "live"}
+          onClick={() => setIsAttached(false)}
+          disabled={!isAttached}
           label="Detach"
-          shortcut="Ctrl+b d"
-          icon={<Unplug className="h-3.5 w-3.5" />}
-          variant="warning"
+          shortcut="Ctrl+a d"
         />
         <SimButton
-          onClick={handleReattach}
-          disabled={phase !== "detached"}
+          onClick={() => setIsAttached(true)}
+          disabled={isAttached}
           label="Reattach"
           shortcut="tmux a"
-          icon={<PlugZap className="h-3.5 w-3.5" />}
-          variant="success"
         />
       </div>
 
-      {/* Terminal Window Chrome */}
-      <div className="rounded-xl border border-white/[0.08] overflow-hidden backdrop-blur-xl bg-white/[0.02] shadow-2xl">
-        {/* macOS-style title bar */}
-        <div className="flex items-center gap-2 px-4 py-2.5 bg-white/[0.04] border-b border-white/[0.08]">
-          <div className="flex gap-1.5">
-            <div className="h-3 w-3 rounded-full bg-red-500/70" />
-            <div className="h-3 w-3 rounded-full bg-yellow-500/70" />
-            <div className="h-3 w-3 rounded-full bg-green-500/70" />
-          </div>
-          <span className="ml-2 text-xs font-mono text-muted-foreground">
-            {phase === "detached" ? "Terminal - disconnected" : "tmux - myproject"}
-          </span>
-        </div>
-
-        {/* Main pane area */}
-        <div className="relative h-64 sm:h-80 bg-[#0a0a0f] overflow-hidden">
-          <AnimatePresence mode="wait">
-            {/* --- LIVE VIEW --- */}
-            {phase === "live" && (
-              <motion.div
-                key="live"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.3 }}
-                className="absolute inset-0"
-              >
-                <SimPaneGrid
-                  panes={activeWindow.panes}
-                  splits={activeWindow.splits}
-                  activePaneId={activeWindow.activePaneId}
-                  onSelectPane={handleSelectPane}
-                  getPaneOutput={getPaneOutput}
-                  active={inView}
-                />
-              </motion.div>
-            )}
-
-            {/* --- DETACHING GLITCH --- */}
-            {phase === "detaching" && (
-              <motion.div
-                key="detaching"
-                className="absolute inset-0 flex items-center justify-center"
-                initial={{ opacity: 1 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-              >
-                <GlitchEffect />
-              </motion.div>
-            )}
-
-            {/* --- DETACHED SCREEN --- */}
-            {phase === "detached" && (
-              <motion.div
-                key="detached"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={SPRING_SMOOTH}
-                className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-[#0a0a0f]"
-              >
-                <motion.div
-                  initial={{ scale: 0.8, opacity: 0 }}
-                  animate={{ scale: 1, opacity: 1 }}
-                  transition={{ ...SPRING_SMOOTH, delay: 0.1 }}
-                  className="flex flex-col items-center gap-3"
-                >
-                  <Unplug className="h-10 w-10 text-red-400/60" />
-                  <span className="text-sm font-mono text-red-400/80">
-                    [detached (from session myproject)]
-                  </span>
-                  <span className="text-xs font-mono text-muted-foreground">$</span>
-                </motion.div>
-
-                <motion.div
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ ...SPRING_SMOOTH, delay: 0.4 }}
-                  className="mt-4 px-4 py-2 rounded-lg border border-emerald-500/20 bg-emerald-500/[0.06]"
-                >
-                  <p className="text-xs text-emerald-400/80 text-center">
-                    Session is still running in the background!
-                    <br />
-                    <span className="text-muted-foreground">
-                      Click &quot;Reattach&quot; to reconnect with everything preserved.
-                    </span>
-                  </p>
-                </motion.div>
-              </motion.div>
-            )}
-
-            {/* --- REATTACHING --- */}
-            {phase === "reattaching" && (
-              <motion.div
-                key="reattaching"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                className="absolute inset-0 flex items-center justify-center bg-[#0a0a0f]"
-              >
-                <motion.div
-                  initial={{ scale: 0.9, opacity: 0 }}
-                  animate={{ scale: 1, opacity: 1 }}
-                  transition={SPRING_SMOOTH}
-                  className="flex items-center gap-2"
-                >
-                  <PlugZap className="h-6 w-6 text-emerald-400/80" />
-                  <span className="text-sm font-mono text-emerald-400/80">
-                    Reconnecting to session...
-                  </span>
-                </motion.div>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </div>
-
-        {/* tmux status bar (green, realistic) */}
-        <TmuxStatusBar
-          windows={windows}
-          activeWindowId={activeWindowId}
-          phase={phase}
-          time={time}
-          onSelectWindow={isLive ? setActiveWindowId : undefined}
-        />
-      </div>
-
-      {/* Informational hints */}
-      {phase === "live" && totalPanesInWindow >= MAX_SIM_PANES && (
-        <p className="text-xs text-muted-foreground text-center">
-          Maximum of {MAX_SIM_PANES} panes per window. Try creating a new window!
+      {isAttached && paneLimitReached && (
+        <p className="border-t border-border px-4 py-3 text-sm text-muted-foreground">
+          This simulation stops at {MAX_SIM_PANES} panes per window. Open a new window for more.
         </p>
       )}
-    </motion.div>
-  );
-}
-
-// =============================================================================
-// TMUX STATUS BAR - Realistic green bar at bottom
-// =============================================================================
-
-function TmuxStatusBar({
-  windows,
-  activeWindowId,
-  phase,
-  time,
-  onSelectWindow,
-}: {
-  windows: SimWindow[];
-  activeWindowId: string;
-  phase: SimPhase;
-  time: string;
-  onSelectWindow?: (id: string) => void;
-}) {
-  const isDetached = phase === "detached" || phase === "detaching" || phase === "reattaching";
-
-  return (
-    <div
-      className={`flex items-center justify-between px-3 py-1 font-mono text-xs transition-colors duration-300 ${
-        isDetached
-          ? "bg-red-950/60 border-t border-red-500/20 text-red-400/60"
-          : "bg-emerald-950/60 border-t border-emerald-500/20 text-emerald-300/90"
-      }`}
-    >
-      {/* Left: session name */}
-      <span className="shrink-0">[myproject]</span>
-
-      {/* Center: window list */}
-      <div className="flex items-center gap-1 overflow-x-auto mx-2">
-        <AnimatePresence mode="popLayout">
-          {windows.map((w, i) => {
-            const isActive = w.id === activeWindowId;
-            return (
-              <motion.button
-                key={w.id}
-                initial={{ opacity: 0, scale: 0.8, width: 0 }}
-                animate={{ opacity: 1, scale: 1, width: "auto" }}
-                exit={{ opacity: 0, scale: 0.8, width: 0 }}
-                transition={SPRING_SMOOTH}
-                onClick={() => onSelectWindow?.(w.id)}
-                disabled={!onSelectWindow}
-                className={`px-2 py-0.5 rounded whitespace-nowrap transition-colors ${
-                  isActive
-                    ? isDetached
-                      ? "bg-red-500/20 text-red-300"
-                      : "bg-emerald-500/30 text-white"
-                    : isDetached
-                      ? "text-red-400/40 hover:text-red-400/60"
-                      : "text-emerald-400/50 hover:text-emerald-300/80"
-                }`}
-              >
-                {i}:{w.name}
-                {isActive ? "*" : "-"}
-              </motion.button>
-            );
-          })}
-        </AnimatePresence>
-      </div>
-
-      {/* Right: hostname + time */}
-      <div className="shrink-0 flex items-center gap-2">
-        <span className="hidden sm:inline opacity-80">ubuntu@vps</span>
-        <span>{time}</span>
-      </div>
     </div>
   );
 }
@@ -852,224 +526,80 @@ function SimPaneGrid({
   splits,
   activePaneId,
   onSelectPane,
-  getPaneOutput,
-  active,
 }: {
   panes: SimPane[];
-  splits: Array<"horizontal" | "vertical">;
+  splits: SplitDirection[];
   activePaneId: string;
   onSelectPane: (id: string) => void;
-  getPaneOutput: (pane: SimPane) => string[];
-  active: boolean;
 }) {
   // Build a simple layout: first pane takes one side, then splits apply sequentially
   // For a clean visual we use CSS grid
-  const gridStyle = useMemo(() => {
+  const gridStyle = useMemo((): CSSProperties => {
+    const two = "minmax(0, 1fr) minmax(0, 1fr)";
+    const one = "minmax(0, 1fr)";
     if (panes.length === 1) {
-      return { gridTemplateColumns: "1fr", gridTemplateRows: "1fr" };
+      return { gridTemplateColumns: one, gridTemplateRows: one };
     }
     if (panes.length === 2) {
-      if (splits[0] === "vertical") {
-        return { gridTemplateColumns: "1fr 1fr", gridTemplateRows: "1fr" };
-      }
-      return { gridTemplateColumns: "1fr", gridTemplateRows: "1fr 1fr" };
+      return splits[0] === "vertical"
+        ? { gridTemplateColumns: two, gridTemplateRows: one }
+        : { gridTemplateColumns: one, gridTemplateRows: two };
     }
-    if (panes.length === 3) {
-      // First split determines major axis
-      if (splits[0] === "vertical") {
-        return { gridTemplateColumns: "1fr 1fr", gridTemplateRows: "1fr 1fr" };
-      }
-      return { gridTemplateColumns: "1fr 1fr", gridTemplateRows: "1fr 1fr" };
-    }
-    // 4 panes: 2x2 grid
-    return { gridTemplateColumns: "1fr 1fr", gridTemplateRows: "1fr 1fr" };
+    // 3 panes (the first one spans, see below) and 4 panes: 2x2 grid
+    return { gridTemplateColumns: two, gridTemplateRows: two };
   }, [panes.length, splits]);
 
-  // Determine if a pane spans two cells in the 3-pane case
-  const getSpanStyle = useCallback(
-    (index: number): React.CSSProperties | undefined => {
-      if (panes.length === 3 && index === 0) {
-        if (splits[0] === "vertical") {
-          return { gridRow: "1 / -1" };
-        }
-        return { gridColumn: "1 / -1" };
-      }
-      return undefined;
-    },
-    [panes.length, splits],
-  );
+  // With 3 panes, the first keeps its full side of the first split
+  const getSpanStyle = (index: number): CSSProperties | undefined => {
+    if (panes.length !== 3 || index !== 0) return undefined;
+    return splits[0] === "vertical" ? { gridRow: "1 / -1" } : { gridColumn: "1 / -1" };
+  };
 
   return (
-    <div className="h-full w-full grid gap-0" style={gridStyle}>
-      <AnimatePresence mode="popLayout">
-        {panes.map((pane, i) => (
-          <motion.div
+    <div className="grid h-full w-full gap-px bg-border" style={gridStyle}>
+      {panes.map((pane, i) => {
+        const isActive = pane.id === activePaneId;
+        return (
+          <div
             key={pane.id}
-            initial={{ opacity: 0, scale: 0.92 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.92 }}
-            transition={SPRING_SMOOTH}
+            role="group"
+            aria-label={`Pane ${i + 1}${isActive ? ", selected" : ""}`}
+            tabIndex={0}
             style={getSpanStyle(i)}
-            className={`relative overflow-hidden cursor-pointer border transition-colors duration-200 ${
-              pane.id === activePaneId
-                ? "border-emerald-500/50 bg-[#0d1117]"
-                : "border-white/[0.06] bg-[#0a0a0f] hover:bg-[#0d0d14]"
-            }`}
             onClick={() => onSelectPane(pane.id)}
-          >
-            {/* Active pane indicator */}
-            {pane.id === activePaneId && (
-              <motion.div
-                layoutId="active-pane-glow"
-                className="absolute inset-0 pointer-events-none border border-emerald-400/30 rounded-none"
-                transition={SPRING_SMOOTH}
-              />
+            onFocus={() => onSelectPane(pane.id)}
+            onKeyDown={handleHorizontalScrollKeyDown}
+            className={cn(
+              "min-h-0 min-w-0 cursor-pointer overflow-auto bg-background p-2 font-mono text-xs leading-relaxed text-muted-foreground sm:p-3",
+              "focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+              isActive && panes.length > 1 && "ring-1 ring-inset ring-primary",
             )}
-            <SimPaneContent
-              isActive={pane.id === activePaneId}
-              output={getPaneOutput(pane)}
-              active={active}
-            />
-          </motion.div>
-        ))}
-      </AnimatePresence>
+          >
+            {PANE_OUTPUTS[pane.outputIndex % PANE_OUTPUTS.length].map((line, j) => (
+              <p key={j} className="min-h-[1lh] whitespace-pre">
+                {line.startsWith("$") ? <Prompt command={line.slice(2)} /> : line}
+              </p>
+            ))}
+            {isActive && <Prompt />}
+          </div>
+        );
+      })}
     </div>
   );
 }
 
-// =============================================================================
-// PANE CONTENT - Terminal content inside each pane
-// =============================================================================
-
-function SimPaneContent({
-  isActive,
-  output,
-  active,
-}: {
-  isActive: boolean;
-  output: string[];
-  active: boolean;
-}) {
+/** A shell prompt, with a cursor when it is waiting for a command. */
+function Prompt({ command }: { command?: string }) {
   return (
-    <div className="h-full flex flex-col">
-      {/* Terminal output lines */}
-      <div className="flex-1 min-h-0 p-2 sm:p-3 overflow-auto" tabIndex={0}>
-        <div className="text-xs font-mono leading-relaxed space-y-0">
-          {output.map((line, i) => (
-            <div key={i} className="whitespace-pre">
-              {line.startsWith("$") ? (
-                <>
-                  <span className="text-green-400/80">ubuntu@vps</span>
-                  <span className="text-muted-foreground">:</span>
-                  <span className="text-blue-400/70">~</span>
-                  <span className="text-muted-foreground">{line}</span>
-                </>
-              ) : (
-                <span className="text-muted-foreground">{line}</span>
-              )}
-            </div>
-          ))}
-          {/* Blinking cursor on active pane */}
-          {isActive && (
-            <div className="inline-flex items-center mt-0.5">
-              <span className="text-green-400/80">ubuntu@vps</span>
-              <span className="text-muted-foreground">:</span>
-              <span className="text-blue-400/70">~</span>
-              <span className="text-muted-foreground">$ </span>
-              <motion.span
-                animate={active ? { opacity: [1, 0] } : { opacity: 1 }}
-                transition={
-                  active
-                    ? { duration: 0.8, repeat: Infinity, repeatType: "reverse" }
-                    : { duration: 0.2 }
-                }
-                className="inline-block w-1.5 h-3 bg-emerald-400/80"
-              />
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// =============================================================================
-// GLITCH EFFECT - Plays during detach
-// =============================================================================
-
-function GlitchEffect() {
-  const [glitchStep, setGlitchStep] = useState(0);
-
-  useEffect(() => {
-    const steps = [100, 200, 300, 500, 700, 900];
-    const timeouts: ReturnType<typeof setTimeout>[] = [];
-    steps.forEach((ms, i) => {
-      timeouts.push(
-        setTimeout(() => {
-          setGlitchStep(i + 1);
-        }, ms),
-      );
-    });
-    return () => timeouts.forEach(clearTimeout);
-  }, []);
-
-  return (
-    <div className="absolute inset-0 overflow-hidden">
-      {/* Scanline noise layers */}
-      <motion.div
-        animate={{
-          opacity: [0.3, 0.8, 0.1, 0.6, 0],
-          y: [0, -20, 10, -5, 0],
-        }}
-        transition={{ duration: 1.2, ease: "linear" }}
-        className="absolute inset-0"
-      >
-        {/* Horizontal glitch bars */}
-        {Array.from({ length: 8 }).map((_, i) => (
-          <motion.div
-            key={i}
-            initial={{ x: 0, opacity: 0 }}
-            animate={{
-              x: [0, (i % 2 === 0 ? 1 : -1) * (10 + i * 5), 0],
-              opacity: [0, 0.8, 0],
-            }}
-            transition={{
-              duration: 0.3,
-              delay: i * 0.08,
-              repeat: 2,
-              repeatType: "mirror",
-            }}
-            className="h-2 bg-red-500/30"
-            style={{ marginTop: `${i * 12 + 8}%` }}
-          />
-        ))}
-      </motion.div>
-
-      {/* Static noise overlay */}
-      <motion.div
-        animate={{ opacity: [0, 0.4, 0.1, 0.3, 0] }}
-        transition={{ duration: 1.2, ease: "linear" }}
-        className="absolute inset-0 bg-gradient-to-b from-red-500/10 via-transparent to-red-500/10"
-        style={{
-          backgroundImage:
-            glitchStep > 2
-              ? "repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(255,0,0,0.03) 2px, rgba(255,0,0,0.03) 4px)"
-              : undefined,
-        }}
-      />
-
-      {/* Central disconnect text */}
-      <div className="absolute inset-0 flex items-center justify-center">
-        <motion.span
-          initial={{ opacity: 0, scale: 1.2 }}
-          animate={{ opacity: [0, 1, 1, 0], scale: [1.2, 1, 1, 0.95] }}
-          transition={{ duration: 1.2, times: [0, 0.2, 0.7, 1] }}
-          className="text-sm font-mono text-red-400/90 font-bold tracking-wider"
-        >
-          {glitchStep < 3 ? "CONNECTION INTERRUPTED" : "DETACHED"}
-        </motion.span>
-      </div>
-    </div>
+    <span className="whitespace-pre text-muted-foreground">
+      <span className="text-green">ubuntu@vps</span>:<span className="text-primary">~</span>
+      {"$ "}
+      {command === undefined ? (
+        <span aria-hidden="true" className="inline-block h-[1.1em] w-[0.5em] bg-foreground align-text-bottom" />
+      ) : (
+        <span className="text-foreground">{command}</span>
+      )}
+    </span>
   );
 }
 
@@ -1082,42 +612,21 @@ function SimButton({
   disabled,
   label,
   shortcut,
-  icon,
-  variant,
 }: {
   onClick: () => void;
   disabled: boolean;
   label: string;
-  shortcut?: string;
-  icon: React.ReactNode;
-  variant?: "default" | "warning" | "success";
+  shortcut: string;
 }) {
-  const colorClasses =
-    variant === "warning"
-      ? "border-orange-500/20 text-orange-300/80 bg-orange-500/[0.06] hover:border-orange-400/40 hover:text-orange-300 hover:bg-orange-500/[0.1]"
-      : variant === "success"
-        ? "border-emerald-500/20 text-emerald-300/80 bg-emerald-500/[0.06] hover:border-emerald-400/40 hover:text-emerald-300 hover:bg-emerald-500/[0.1]"
-        : "border-white/[0.12] text-white/80 bg-white/[0.04] hover:border-primary/40 hover:text-primary hover:bg-primary/[0.06]";
-
   return (
-    <motion.button
-      whileHover={disabled ? undefined : { scale: 1.03 }}
-      whileTap={disabled ? undefined : { scale: 0.97 }}
+    <button
+      type="button"
       onClick={onClick}
       disabled={disabled}
-      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border backdrop-blur-xl transition duration-200 ${
-        disabled
-          ? "border-white/[0.05] text-muted-foreground bg-white/[0.02] cursor-not-allowed"
-          : colorClasses
-      }`}
+      className="flex min-h-12 flex-col justify-center bg-card px-3 py-2 sm:flex-row sm:items-center sm:justify-between sm:gap-x-3 text-left text-sm text-foreground transition-colors enabled:hover:bg-muted enabled:hover:text-primary disabled:cursor-not-allowed disabled:text-muted-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:px-4"
     >
-      {icon}
-      <span>{label}</span>
-      {shortcut && (
-        <kbd className="ml-1 px-1.5 py-0.5 rounded bg-black/30 border border-white/[0.08] text-xs font-mono text-muted-foreground">
-          {shortcut}
-        </kbd>
-      )}
-    </motion.button>
+      <span className={disabled ? "" : "font-semibold"}>{label}</span>
+      <kbd className="font-mono text-xs text-muted-foreground">{shortcut}</kbd>
+    </button>
   );
 }

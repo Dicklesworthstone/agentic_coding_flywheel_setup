@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Copy, Terminal } from "lucide-react";
+import { Check, Copy } from "lucide-react";
 import { type ReactNode, type RefObject, useRef } from "react";
 import {
   COPY_FAILURE_MESSAGE,
@@ -96,25 +96,22 @@ function CopyButton({
       onClick={handleClick}
       aria-label={copied ? "Copied!" : "Copy to clipboard"}
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-lg text-xs font-medium",
-        "transition duration-200",
+        "inline-flex items-center gap-1.5 rounded-md text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
         // Minimum touch target for mobile (44px in both variants)
-        compact
-          ? "min-h-[44px] min-w-[44px] justify-center p-2 text-muted-foreground hover:text-foreground hover:bg-muted active:scale-95"
-          : "min-h-11 px-3 py-2 text-white/60 hover:text-white hover:bg-white/10 active:scale-95",
-        // Focus ring for keyboard navigation
-        "focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+        compact ? "min-h-[44px] min-w-[44px] justify-center p-2" : "min-h-11 px-3 py-2",
+        // Inset ring: the button usually sits inside a clipped, bordered box
+        "focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
         className,
       )}
     >
       {copied ? (
         <>
-          <Check className={cn("h-4 w-4", compact ? "text-green" : "text-emerald-400")} />
-          {!compact && <span className="text-emerald-400">Copied!</span>}
+          <Check className="size-4 text-green" aria-hidden="true" />
+          {!compact && <span className="text-green">Copied!</span>}
         </>
       ) : (
         <>
-          <Copy className="h-4 w-4" />
+          <Copy className="size-4" aria-hidden="true" />
           {!compact && <span>Copy</span>}
         </>
       )}
@@ -134,19 +131,22 @@ function CopyButton({
 }
 
 // =============================================================================
-// CODE BLOCK - Two variants: "terminal" (dark, with header) and "compact" (inline-block)
+// CODE BLOCK - Two variants: "terminal" (bordered block) and "compact" (inline-block)
 // =============================================================================
+
+/** Languages that need no label: nearly every block on the site is a shell command. */
+const UNLABELLED_LANGUAGES = new Set(["bash", "sh", "shell", "zsh", "text"]);
 
 export interface CodeBlockProps {
   /** The code/command text to display */
   code: string;
-  /** Programming language label (shown in terminal header) */
+  /** Programming language, shown above the code unless it is plain shell */
   language?: string;
   /** Filename to display instead of language label */
   filename?: string;
-  /** Show line numbers */
+  /** Show line numbers (dropped on phones, where the width is worth more) */
   showLineNumbers?: boolean;
-  /** Visual variant: "terminal" for full dark block, "compact" for inline muted block */
+  /** Visual variant: "terminal" for a full bordered block, "compact" for inline muted block */
   variant?: "terminal" | "compact";
   /** Whether to show the copy button (defaults to true) */
   copyable?: boolean;
@@ -175,7 +175,7 @@ export function CodeBlock({
 
   if (variant === "compact") {
     return (
-      <div className={cn("group relative w-full", className)}>
+      <div className={cn("relative w-full", className)}>
         <code
           ref={codeRef}
           className="block w-full overflow-x-auto rounded-lg bg-muted px-3 py-2 pr-12 font-mono text-sm"
@@ -183,9 +183,9 @@ export function CodeBlock({
           {children ?? displayCode}
         </code>
         {copyable && (
-          // Hidden until hover, but touch devices never hover: reveal there
-          // unconditionally (same rule as the terminal header button).
-          <div className="absolute right-1 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity">
+          // Always visible: a control that only appears on hover does not
+          // exist on a touch screen.
+          <div className="absolute right-0 top-1/2 -translate-y-1/2">
             <CopyButton text={displayCode} compact state={state} onCopy={handleCopy} />
           </div>
         )}
@@ -196,97 +196,77 @@ export function CodeBlock({
 
   // Terminal variant
   const lines = displayCode.split("\n");
+  const label = filename ?? (UNLABELLED_LANGUAGES.has(language) ? null : language);
+  // In the label row when there is one, so long code keeps the full width;
+  // otherwise in a column of its own beside the command.
+  const copyButton = copyable && (
+    <CopyButton
+      text={displayCode}
+      compact
+      state={state}
+      onCopy={handleCopy}
+      className="w-12 shrink-0 items-start rounded-none border-l border-border pt-3.5"
+    />
+  );
 
   return (
     <div
-      className={cn(
-        "group relative rounded-xl border border-white/10 bg-[#09090b] overflow-hidden shadow-2xl transition duration-500 hover:border-white/20 hover:shadow-[0_0_30px_-5px_rgba(34,211,238,0.15)] ring-1 ring-inset ring-white/5",
-        className,
-      )}
+      className={cn("overflow-hidden rounded-lg border border-border bg-card", className)}
     >
-      {/* Noise Texture */}
-      <div className="absolute inset-0 bg-noise opacity-[0.03] pointer-events-none mix-blend-overlay" />
-
-      {/* Terminal header */}
-      <div className="relative z-10 flex items-center justify-between px-4 py-2 border-b border-white/10 bg-[#1a1b1e]/80 backdrop-blur-md">
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2">
-            <div className="w-3 h-3 rounded-full bg-[#ff5f56] shadow-[inset_0_1px_1px_rgba(255,255,255,0.2)]" />
-            <div className="w-3 h-3 rounded-full bg-[#ffbd2e] shadow-[inset_0_1px_1px_rgba(255,255,255,0.2)]" />
-            <div className="w-3 h-3 rounded-full bg-[#27c93f] shadow-[inset_0_1px_1px_rgba(255,255,255,0.2)]" />
-          </div>
-          {filename ? (
-            <span className="ml-2 text-xs text-white/50 font-mono tracking-wide">{filename}</span>
-          ) : (
-            <div className="ml-2 flex items-center gap-1.5 text-white/50">
-              <Terminal className="h-3.5 w-3.5" />
-              <span className="text-xs font-mono tracking-wide">{language}</span>
-            </div>
-          )}
+      {label && (
+        <div className="flex items-stretch justify-between border-b border-border">
+          <p className="min-w-0 self-center px-4 py-2 font-mono text-xs text-muted-foreground [overflow-wrap:anywhere]">
+            {label}
+          </p>
+          {copyButton}
         </div>
-        {/* Hidden until hover, but a keyboard user must be able to see what
-            they focused: reveal on focus-visible and on touch (no hover). */}
-        {copyable && (
-          <CopyButton
-            text={displayCode}
-            state={state}
-            onCopy={handleCopy}
-            className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity bg-white/10 border border-white/5 text-white hover:bg-white/20"
-          />
-        )}
-      </div>
-
-      {/* Code content (focusable so long lines can be panned by keyboard) */}
-      <div
-        className="relative z-10 p-5 overflow-x-auto focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400/60"
-        tabIndex={0}
-      >
-        {/* overflow-visible: the focusable wrapper above is the one scroll
-            region; globals.css otherwise makes every <pre> scroll on its own,
-            nesting a second, non-focusable scroller. */}
-        <pre
-          ref={codeRef as RefObject<HTMLPreElement | null>}
-          className="overflow-visible font-mono text-[0.85rem] leading-[1.7] selection:bg-cyan-900/40 selection:text-white"
-        >
-          {lines.map((line, i) => (
-            <div
-              key={i}
-              className={cn(
-                "flex -mx-5 px-5 transition-colors duration-150",
-                // Line highlight on hover for better readability
-                "hover:bg-white/[0.03]",
-              )}
-            >
-              {showLineNumbers && (
-                <span className="select-none w-8 text-white/20 text-right pr-4 shrink-0">
-                  {i + 1}
-                </span>
-              )}
-              <code className="text-[#a1a1aa]">
-                {line.startsWith("$") ? (
-                  <>
-                    <span className="text-cyan-400 font-semibold">$</span>
-                    <span className="text-white/90">{line.slice(1)}</span>
-                  </>
-                ) : line.startsWith("#") ? (
-                  <span className="text-white/40 italic">{line}</span>
-                ) : (
-                  line
-                )}
-              </code>
-            </div>
-          ))}
-        </pre>
-      </div>
-
-      {/* Visible only on failure; announced on success. Lives on the dark
-          island so it stays readable in both themes. */}
-      {copyable && (
-        <CopyStatus
-          state={state}
-          className="relative z-10 border-t border-white/10 px-5 py-2 text-red-300"
-        />
       )}
+
+      <div className="flex items-stretch">
+        {/* Code content (focusable so long lines can be panned by keyboard) */}
+        <div
+          className="min-w-0 flex-1 overflow-x-auto px-4 py-3 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          tabIndex={0}
+        >
+          {/* overflow-visible: the focusable wrapper above is the one scroll
+              region; globals.css otherwise makes every <pre> scroll on its own,
+              nesting a second, non-focusable scroller. */}
+          <pre
+            ref={codeRef as RefObject<HTMLPreElement | null>}
+            className="overflow-visible font-mono text-[0.8125rem] leading-[1.7]"
+          >
+            {lines.map((line, i) => (
+              // min-h keeps blank lines: an empty <code> has no height of its own.
+              <div key={i} className="flex min-h-[1.7em]">
+                {showLineNumbers && (
+                  <span
+                    aria-hidden="true"
+                    className="w-7 shrink-0 select-none pr-3 text-right text-muted-foreground/60 max-sm:hidden"
+                  >
+                    {i + 1}
+                  </span>
+                )}
+                <code className="text-foreground">
+                  {line.startsWith("$") ? (
+                    <>
+                      <span className="text-green">$</span>
+                      {line.slice(1)}
+                    </>
+                  ) : line.startsWith("#") ? (
+                    <span className="text-muted-foreground">{line}</span>
+                  ) : (
+                    line
+                  )}
+                </code>
+              </div>
+            ))}
+          </pre>
+        </div>
+        {!label && copyButton}
+      </div>
+
+      {/* Visible only on failure; announced on success. */}
+      {copyable && <CopyStatus state={state} className="border-t border-border px-4 py-2" />}
     </div>
   );
 }

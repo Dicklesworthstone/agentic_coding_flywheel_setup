@@ -1,11 +1,10 @@
 "use client";
 
 import {
-  Activity,
   AlertTriangle,
   Ban,
+  Check,
   CheckCircle,
-  Clock,
   Eye,
   Key,
   Lock,
@@ -14,16 +13,13 @@ import {
   ShieldAlert,
   ShieldCheck,
   Terminal,
-  ToggleLeft,
-  ToggleRight,
   UserCheck,
   Users,
-  XCircle,
   Zap,
 } from "lucide-react";
-import type React from "react";
 import { useEffect, useRef, useState } from "react";
-import { AnimatePresence, motion, useInView } from "@/components/motion";
+import { AnimatePresence, motion } from "@/components/motion";
+import { cn } from "@/lib/utils";
 import {
   CodeBlock,
   CommandList,
@@ -37,6 +33,102 @@ import {
   TipBox,
 } from "./lesson-components";
 
+const SAFETY_TOOLS = [
+  ["DCG", "Pre-execution blocking of destructive commands"],
+  ["SLB", "Two-person rule for dangerous commands"],
+  ["CAAM", "Agent authentication switching"],
+] as const;
+
+const SLB_CASES = [
+  {
+    command: "rm -rf /",
+    risk: "Deletes entire filesystem",
+    slb: "Requires confirmation from two agents",
+  },
+  {
+    command: "git push --force origin main",
+    risk: "Overwrites shared history",
+    slb: "Requires explicit approval",
+  },
+  {
+    command: "DROP DATABASE production",
+    risk: "Destroys production data",
+    slb: "Two-person verification",
+  },
+  {
+    command: "kubectl delete namespace prod",
+    risk: "Takes down production services",
+    slb: "Mandatory review",
+  },
+];
+
+const CAAM_USE_CASES = [
+  ["Personal vs Work", "Switch between personal and work subscriptions"],
+  ["Rate Limits", "Rotate to a fresh account when hitting usage caps"],
+  ["Cost Separation", "Use different subscriptions for different projects"],
+  ["Multi-Account", "Manage multiple Claude Max / Codex accounts"],
+] as const;
+
+const BEST_PRACTICES = [
+  {
+    tool: "SLB",
+    tips: [
+      "Never bypass approval requirements",
+      "Review commands before approving",
+      "Use descriptive request messages",
+      "Set up notifications for pending requests",
+    ],
+  },
+  {
+    tool: "DCG",
+    tips: [
+      "Read the block explanation before acting",
+      "Prefer safer alternatives over allow-once",
+      "Enable only the packs you need",
+      "Re-register after updates: dcg install",
+    ],
+  },
+  {
+    tool: "CAAM",
+    tips: [
+      "Backup profiles before switching",
+      "Use email as profile identifier",
+      "Verify active profile with caam status",
+      "Delete old profiles when no longer needed",
+    ],
+  },
+];
+
+const QUICK_REFERENCE = [
+  {
+    tool: "SLB",
+    commands: [
+      "slb pending",
+      "slb run <cmd> --reason ...",
+      "slb approve <id> --session-id ... --session-key ...",
+      "slb status <id>",
+    ],
+  },
+  {
+    tool: "DCG",
+    commands: [
+      "dcg test '<cmd>' --explain",
+      "dcg packs",
+      "dcg allow-once <code>",
+      "dcg doctor",
+    ],
+  },
+  {
+    tool: "CAAM",
+    commands: [
+      "caam ls [tool]",
+      "caam backup <tool> <email>",
+      "caam activate <tool> <email>",
+      "caam status [tool]",
+    ],
+  },
+];
+
 export function SafetyToolsLesson() {
   return (
     <div className="space-y-8">
@@ -49,28 +141,7 @@ export function SafetyToolsLesson() {
           three safety tools:
         </Paragraph>
 
-        <div className="mt-8">
-          <FeatureGrid>
-            <FeatureCard
-              icon={<ShieldAlert className="h-5 w-5" />}
-              title="DCG"
-              description="Pre-execution blocking of destructive commands"
-              gradient="from-red-500/20 to-rose-500/20"
-            />
-            <FeatureCard
-              icon={<Users className="h-5 w-5" />}
-              title="SLB"
-              description="Two-person rule for dangerous commands"
-              gradient="from-amber-500/20 to-orange-500/20"
-            />
-            <FeatureCard
-              icon={<Key className="h-5 w-5" />}
-              title="CAAM"
-              description="Agent authentication switching"
-              gradient="from-primary/20 to-violet-500/20"
-            />
-          </FeatureGrid>
-        </div>
+        <DefinitionRows rows={SAFETY_TOOLS} />
       </Section>
 
       <Divider />
@@ -87,42 +158,29 @@ export function SafetyToolsLesson() {
           before executing risky operations.
         </Paragraph>
 
-        <div className="mt-8">
-          <InteractiveSafetyDemo />
-        </div>
+        <InteractiveSafetyDemo />
       </Section>
 
       {/* When to Use SLB */}
       <Section title="When to Use SLB" icon={<AlertTriangle className="h-5 w-5" />} delay={0.2}>
-        <div className="space-y-4">
-          <DangerCard
-            command="rm -rf /"
-            risk="Deletes entire filesystem"
-            slb="Requires confirmation from two agents"
-          />
-          <DangerCard
-            command="git push --force origin main"
-            risk="Overwrites shared history"
-            slb="Requires explicit approval"
-          />
-          <DangerCard
-            command="DROP DATABASE production"
-            risk="Destroys production data"
-            slb="Two-person verification"
-          />
-          <DangerCard
-            command="kubectl delete namespace prod"
-            risk="Takes down production services"
-            slb="Mandatory review"
-          />
-        </div>
+        <ul className="divide-y divide-border border-y border-border">
+          {SLB_CASES.map((item) => (
+            <li key={item.command} className="grid gap-x-8 gap-y-1 py-3.5 sm:grid-cols-2">
+              <div>
+                <code className="font-mono text-sm text-foreground">{item.command}</code>
+                <p className="mt-0.5 text-[0.9375rem] text-muted-foreground">{item.risk}</p>
+              </div>
+              <p className="text-[0.9375rem] leading-relaxed text-secondary-foreground">
+                {item.slb}
+              </p>
+            </li>
+          ))}
+        </ul>
 
-        <div className="mt-6">
-          <TipBox variant="warning">
-            Never bypass SLB protections. If a command requires two approvals, there&apos;s a
-            reason. Get a second opinion.
-          </TipBox>
-        </div>
+        <TipBox variant="warning">
+          Never bypass SLB protections. If a command requires two approvals, there&apos;s a reason.
+          Get a second opinion.
+        </TipBox>
       </Section>
 
       {/* SLB Commands */}
@@ -171,12 +229,10 @@ export function SafetyToolsLesson() {
           safer alternative.
         </Paragraph>
 
-        <div className="mt-6">
-          <TipBox variant="warning">
-            Treat a DCG block as a safety checkpoint. Read the explanation and prefer the safer
-            command whenever possible.
-          </TipBox>
-        </div>
+        <TipBox variant="warning">
+          Treat a DCG block as a safety checkpoint. Read the explanation and prefer the safer
+          command whenever possible.
+        </TipBox>
       </Section>
 
       {/* DCG Commands */}
@@ -221,50 +277,33 @@ export function SafetyToolsLesson() {
           instantly without re-authenticating.
         </Paragraph>
 
-        <div className="mt-6 space-y-4">
-          <CaamFeature
+        <FeatureGrid>
+          <FeatureCard
             icon={<Key className="h-5 w-5" />}
             title="Token Management"
             description="Backup and restore OAuth tokens for each tool"
           />
-          <CaamFeature
+          <FeatureCard
             icon={<RefreshCw className="h-5 w-5" />}
             title="Instant Switching"
             description="Switch accounts in under 100ms by swapping auth files"
           />
-          <CaamFeature
+          <FeatureCard
             icon={<Eye className="h-5 w-5" />}
             title="Multi-Tool Support"
             description="Works with Claude, Codex, Antigravity, Gemini, Grok, OpenCode, and Cursor"
           />
-          <CaamFeature
+          <FeatureCard
             icon={<Lock className="h-5 w-5" />}
             title="Profile Backup"
             description="Save profiles by email for easy restoration"
           />
-        </div>
+        </FeatureGrid>
       </Section>
 
       {/* CAAM Use Cases */}
       <Section title="CAAM Use Cases" icon={<UserCheck className="h-5 w-5" />} delay={0.35}>
-        <div className="space-y-4">
-          <UseCase
-            scenario="Personal vs Work"
-            description="Switch between personal and work subscriptions"
-          />
-          <UseCase
-            scenario="Rate Limits"
-            description="Rotate to a fresh account when hitting usage caps"
-          />
-          <UseCase
-            scenario="Cost Separation"
-            description="Use different subscriptions for different projects"
-          />
-          <UseCase
-            scenario="Multi-Account"
-            description="Manage multiple Claude Max / Codex accounts"
-          />
-        </div>
+        <DefinitionRows rows={CAAM_USE_CASES} />
       </Section>
 
       {/* CAAM Commands */}
@@ -301,9 +340,8 @@ export function SafetyToolsLesson() {
       <Section title="Integration with Agents" icon={<Zap className="h-5 w-5" />} delay={0.45}>
         <Paragraph>DCG, SLB, and CAAM integrate with Claude Code, Codex, and Antigravity:</Paragraph>
 
-        <div className="mt-6">
-          <CodeBlock
-            code={`# Example: DCG blocks a destructive command
+        <CodeBlock
+          code={`# Example: DCG blocks a destructive command
 $ claude "reset the repo"
 > DCG: blocked git reset --hard
 > Suggestion: git restore --staged .
@@ -321,57 +359,25 @@ $ caam activate claude work@company.com
 
 $ claude "continue the project"
 > Using profile: work@company.com`}
-            language="bash"
-          />
-        </div>
+          language="bash"
+        />
       </Section>
 
       <Divider />
 
       {/* Best Practices */}
       <Section title="Best Practices" icon={<CheckCircle className="h-5 w-5" />} delay={0.5}>
-        <div className="grid gap-6 md:grid-cols-3">
-          {/* SLB Best Practices */}
-          <div className="rounded-2xl border border-red-500/20 bg-red-500/5 p-5">
-            <h3 className="font-bold text-white flex items-center gap-2 mb-4">
-              <Users className="h-5 w-5 text-red-400" />
-              SLB Best Practices
-            </h3>
-            <div className="space-y-3">
-              <BestPractice text="Never bypass approval requirements" />
-              <BestPractice text="Review commands before approving" />
-              <BestPractice text="Use descriptive request messages" />
-              <BestPractice text="Set up notifications for pending requests" />
+        <div className="grid gap-x-8 gap-y-6 md:grid-cols-3">
+          {BEST_PRACTICES.map(({ tool, tips }) => (
+            <div key={tool} className="border-t border-border pt-4">
+              <h3 className="font-semibold text-foreground">{tool} Best Practices</h3>
+              <ul className="mt-2 space-y-2 text-[0.9375rem] leading-snug text-muted-foreground">
+                {tips.map((tip) => (
+                  <li key={tip}>{tip}</li>
+                ))}
+              </ul>
             </div>
-          </div>
-
-          {/* DCG Best Practices */}
-          <div className="rounded-2xl border border-rose-500/20 bg-rose-500/5 p-5">
-            <h3 className="font-bold text-white flex items-center gap-2 mb-4">
-              <ShieldAlert className="h-5 w-5 text-rose-400" />
-              DCG Best Practices
-            </h3>
-            <div className="space-y-3">
-              <BestPractice text="Read the block explanation before acting" />
-              <BestPractice text="Prefer safer alternatives over allow-once" />
-              <BestPractice text="Enable only the packs you need" />
-              <BestPractice text="Re-register after updates: dcg install" />
-            </div>
-          </div>
-
-          {/* CAAM Best Practices */}
-          <div className="rounded-2xl border border-primary/20 bg-primary/5 p-5">
-            <h3 className="font-bold text-white flex items-center gap-2 mb-4">
-              <Key className="h-5 w-5 text-primary" />
-              CAAM Best Practices
-            </h3>
-            <div className="space-y-3">
-              <BestPractice text="Backup profiles before switching" />
-              <BestPractice text="Use email as profile identifier" />
-              <BestPractice text="Verify active profile with caam status" />
-              <BestPractice text="Delete old profiles when no longer needed" />
-            </div>
-          </div>
+          ))}
         </div>
       </Section>
 
@@ -379,45 +385,41 @@ $ claude "continue the project"
 
       {/* Quick Reference */}
       <Section title="Quick Reference" icon={<Terminal className="h-5 w-5" />} delay={0.55}>
-        <div className="grid gap-4 md:grid-cols-3">
-          <QuickRefCard
-            title="SLB"
-            commands={[
-              "slb pending",
-              "slb run <cmd> --reason ...",
-              "slb approve <id> --session-id ... --session-key ...",
-              "slb status <id>",
-            ]}
-            color="from-red-500/20 to-rose-500/20"
-          />
-          <QuickRefCard
-            title="DCG"
-            commands={[
-              "dcg test '<cmd>' --explain",
-              "dcg packs",
-              "dcg allow-once <code>",
-              "dcg doctor",
-            ]}
-            color="from-rose-500/20 to-fuchsia-500/20"
-          />
-          <QuickRefCard
-            title="CAAM"
-            commands={[
-              "caam ls [tool]",
-              "caam backup <tool> <email>",
-              "caam activate <tool> <email>",
-              "caam status [tool]",
-            ]}
-            color="from-primary/20 to-violet-500/20"
-          />
+        <div className="divide-y divide-border border-y border-border">
+          {QUICK_REFERENCE.map(({ tool, commands }) => (
+            <div key={tool} className="grid gap-x-6 gap-y-1.5 py-4 sm:grid-cols-[6rem_minmax(0,1fr)]">
+              <h3 className="font-semibold text-foreground">{tool}</h3>
+              <ul className="space-y-1.5 font-mono text-[0.8125rem] leading-6 text-secondary-foreground">
+                {commands.map((cmd) => (
+                  <li key={cmd} className="[overflow-wrap:anywhere]">
+                    <span className="text-green">$ </span>
+                    {cmd}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
         </div>
       </Section>
     </div>
   );
 }
 
+function DefinitionRows({ rows }: { rows: readonly (readonly [string, string])[] }) {
+  return (
+    <dl className="divide-y divide-border border-y border-border">
+      {rows.map(([term, detail]) => (
+        <div key={term} className="grid gap-x-6 gap-y-0.5 py-3.5 sm:grid-cols-[10rem_minmax(0,1fr)]">
+          <dt className="font-semibold text-foreground">{term}</dt>
+          <dd className="text-[0.9375rem] leading-relaxed text-muted-foreground">{detail}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 // =============================================================================
-// INTERACTIVE SAFETY DEMO V2 - "Control Room" Layout
+// INTERACTIVE SAFETY DEMO - try DCG and SLB side by side
 // =============================================================================
 
 interface DcgCommand {
@@ -460,6 +462,12 @@ interface SecurityEvent {
   cmd: string;
 }
 
+const EVENT_TONE: Record<SecurityEvent["type"], string> = {
+  blocked: "text-destructive",
+  allowed: "text-green",
+  approved: "text-amber",
+};
+
 function useTypewriter(text: string, isActive: boolean, speed = 40): string {
   const [displayed, setDisplayed] = useState("");
   const prevTextRef = useRef("");
@@ -493,7 +501,6 @@ function InteractiveSafetyDemo() {
   const [isProtected, setIsProtected] = useState(true);
   const [activeDcgCmd, setActiveDcgCmd] = useState<DcgCommand | null>(null);
   const [dcgResult, setDcgResult] = useState<"blocked" | "allowed" | null>(null);
-  const [dcgShake, setDcgShake] = useState(false);
   const [slbApproval1, setSlbApproval1] = useState(false);
   const [slbApproval2, setSlbApproval2] = useState(false);
   const [slbCountdown, setSlbCountdown] = useState<number | null>(null);
@@ -505,8 +512,6 @@ function InteractiveSafetyDemo() {
   ]);
   const eventCounterRef = useRef(3);
   const dcgTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const rootRef = useRef<HTMLDivElement>(null);
-  const inView = useInView(rootRef, { amount: 0.15 });
   const slbTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const typedText = useTypewriter(
@@ -539,11 +544,7 @@ function InteractiveSafetyDemo() {
     dcgTimerRef.current = setTimeout(() => {
       if (isProtected && command.blocked) {
         setDcgResult("blocked");
-        setDcgShake(true);
         addEvent("blocked", command.cmd);
-        dcgTimerRef.current = setTimeout(() => {
-          setDcgShake(false);
-        }, 600);
       } else {
         setDcgResult("allowed");
         addEvent("allowed", command.cmd);
@@ -601,564 +602,219 @@ function InteractiveSafetyDemo() {
     setSlbExecuted(false);
   };
 
-  const springSmooth = { type: "spring" as const, stiffness: 200, damping: 25 };
-
   return (
-    <div
-      ref={rootRef}
-      className="relative rounded-3xl border border-white/[0.08] bg-gradient-to-br from-white/[0.02] to-transparent backdrop-blur-xl overflow-hidden"
-    >
-      {/* Background ambient glows */}
-      <div className="absolute top-0 left-1/4 w-72 h-72 bg-red-500/[0.06] rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute bottom-0 right-1/4 w-56 h-56 bg-emerald-500/[0.06] rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-96 h-96 bg-primary/[0.03] rounded-full blur-3xl pointer-events-none" />
-
-      <div className="relative p-4 sm:p-6 space-y-4">
-        {/* Header bar */}
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Shield className="h-5 w-5 text-primary" />
-            <span className="text-sm font-bold text-white/90 tracking-wide uppercase">
-              Safety Control Room
-            </span>
-          </div>
-          {/* Protected / Unprotected toggle */}
-          <button
-            type="button"
-            onClick={() => setIsProtected((p) => !p)}
-            className={`flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold transition duration-300 border ${
-              isProtected
-                ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-400"
-                : "border-red-500/30 bg-red-500/10 text-red-400"
-            }`}
+    <div className="overflow-hidden rounded-lg border border-border bg-card">
+      <div className="flex items-center justify-between gap-4 border-b border-border py-1.5 pl-4 pr-3 sm:pl-5">
+        <h3 className="font-mono text-sm font-bold text-foreground">Safety Control Room</h3>
+        <button
+          type="button"
+          onClick={() => setIsProtected((p) => !p)}
+          className={cn(
+            "flex min-h-11 items-center gap-2.5 rounded-md px-2 text-sm font-semibold focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
+            isProtected ? "text-green" : "text-destructive",
+          )}
+        >
+          <span
+            aria-hidden="true"
+            className={cn(
+              "relative h-5 w-9 shrink-0 rounded-full transition-colors",
+              isProtected ? "bg-green" : "bg-destructive",
+            )}
           >
-            {isProtected ? <ToggleRight className="h-4 w-4" /> : <ToggleLeft className="h-4 w-4" />}
-            {isProtected ? "Protected" : "Unprotected"}
-          </button>
-        </div>
-
-        {/* Split-screen panels */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          {/* LEFT PANEL: DCG Terminal */}
-          <div className="rounded-2xl border border-white/[0.08] bg-white/[0.02] backdrop-blur-xl overflow-hidden">
-            <div className="flex items-center gap-2 px-4 py-3 border-b border-white/[0.06] bg-white/[0.01]">
-              <ShieldAlert className="h-4 w-4 text-red-400" />
-              <span className="text-xs font-bold text-white/70 uppercase tracking-wider">
-                DCG Terminal
-              </span>
-              <span className="ml-auto text-xs text-muted-foreground font-mono">
-                destructive-command-guard v3.1
-              </span>
-            </div>
-
-            {/* Terminal display */}
-            <motion.div
-              animate={{
-                x: dcgShake ? [0, -8, 8, -6, 6, -3, 3, 0] : 0,
-              }}
-              transition={{ duration: 0.5 }}
-              className="p-4 font-mono text-sm min-h-[140px]"
-            >
-              <div className="flex items-center gap-2 mb-3">
-                <div className="h-2.5 w-2.5 rounded-full bg-red-500/80" />
-                <div className="h-2.5 w-2.5 rounded-full bg-yellow-500/80" />
-                <div className="h-2.5 w-2.5 rounded-full bg-emerald-500/80" />
-                <span className="text-xs text-muted-foreground ml-1">bash</span>
-              </div>
-
-              {activeDcgCmd ? (
-                <div className="space-y-2">
-                  <p className="text-white/60">
-                    <span className="text-emerald-400">$</span>{" "}
-                    {dcgResult !== null ? activeDcgCmd.cmd : typedText}
-                    {dcgResult === null && (
-                      <motion.span
-                        animate={inView ? { opacity: [1, 0] } : { opacity: 1 }}
-                        transition={
-                          inView ? { duration: 0.8, repeat: Infinity } : { duration: 0.2 }
-                        }
-                        className="text-white/60"
-                      >
-                        |
-                      </motion.span>
-                    )}
-                  </p>
-                  <AnimatePresence mode="wait">
-                    {dcgResult === "blocked" && (
-                      <motion.div
-                        key="blocked-result"
-                        initial={{ opacity: 0, y: 8 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0 }}
-                        transition={springSmooth}
-                        className="space-y-2"
-                      >
-                        <div className="flex items-center gap-2">
-                          <motion.div
-                            initial={{ scale: 0, rotate: -45 }}
-                            animate={{ scale: 1, rotate: 0 }}
-                            transition={{ type: "spring", stiffness: 400, damping: 15 }}
-                          >
-                            <Ban className="h-4 w-4 text-red-400" />
-                          </motion.div>
-                          <span className="text-red-400 font-bold text-xs uppercase tracking-widest">
-                            BLOCKED
-                          </span>
-                        </div>
-                        <motion.div
-                          initial={{ opacity: 0, x: -16 }}
-                          animate={{ opacity: 1, x: 0 }}
-                          transition={{ ...springSmooth, delay: 0.15 }}
-                          className="rounded-lg border border-red-500/20 bg-red-500/5 px-3 py-2"
-                        >
-                          <p className="text-xs text-red-300/80">
-                            <span className="text-red-400 font-semibold">Rule:</span>{" "}
-                            {activeDcgCmd.rule}
-                          </p>
-                        </motion.div>
-                      </motion.div>
-                    )}
-                    {dcgResult === "allowed" && (
-                      <motion.div
-                        key="allowed-result"
-                        initial={{ opacity: 0, y: 8 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0 }}
-                        transition={springSmooth}
-                        className="flex items-center gap-2"
-                      >
-                        <motion.div
-                          initial={{ scale: 0 }}
-                          animate={{ scale: 1 }}
-                          transition={{ type: "spring", stiffness: 500, damping: 20 }}
-                        >
-                          <CheckCircle className="h-4 w-4 text-emerald-400" />
-                        </motion.div>
-                        <span className="text-emerald-400 text-xs font-semibold">
-                          {isProtected ? "ALLOWED - safe command" : "PASSED - no protection active"}
-                        </span>
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
-                </div>
-              ) : (
-                <p className="text-muted-foreground text-xs">Click a command below to test DCG...</p>
+            <span
+              className={cn(
+                "absolute left-0.5 top-0.5 size-4 rounded-full bg-background transition-transform",
+                isProtected && "translate-x-4",
               )}
-            </motion.div>
-
-            {/* Command buttons */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 p-4 pt-0">
-              {DCG_COMMANDS.map((command) => (
-                <button
-                  key={command.cmd}
-                  type="button"
-                  onClick={() => handleDcgCommand(command)}
-                  className={`group relative rounded-xl px-3 py-2 text-left text-xs font-mono transition duration-200 border ${
-                    command.blocked
-                      ? "border-red-500/20 bg-red-500/5 hover:border-red-500/40 hover:bg-red-500/10 text-red-300/80"
-                      : "border-emerald-500/20 bg-emerald-500/5 hover:border-emerald-500/40 hover:bg-emerald-500/10 text-emerald-300/80"
-                  }`}
-                >
-                  <span className="flex items-center gap-1.5">
-                    {command.blocked ? (
-                      <ShieldAlert className="h-3 w-3 shrink-0 opacity-60" />
-                    ) : (
-                      <ShieldCheck className="h-3 w-3 shrink-0 opacity-60" />
-                    )}
-                    {command.label}
-                  </span>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* RIGHT PANEL: SLB Launch Console */}
-          <div className="rounded-2xl border border-white/[0.08] bg-white/[0.02] backdrop-blur-xl overflow-hidden">
-            <div className="flex items-center gap-2 px-4 py-3 border-b border-white/[0.06] bg-white/[0.01]">
-              <Users className="h-4 w-4 text-amber-400" />
-              <span className="text-xs font-bold text-white/70 uppercase tracking-wider">
-                SLB Launch Console
-              </span>
-              <span className="ml-auto text-xs text-muted-foreground font-mono">two-person rule</span>
-            </div>
-
-            <div className="p-4 space-y-4">
-              {/* Critical command display */}
-              <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 px-4 py-3">
-                <p className="text-xs uppercase tracking-wider text-amber-400/60 font-semibold mb-1">
-                  Critical Command Pending
-                </p>
-                <code className="text-sm text-amber-300 font-mono">{SLB_CRITICAL_CMD}</code>
-              </div>
-
-              {/* Approval slots */}
-              <div className="grid grid-cols-2 gap-3">
-                {/* Approval 1 */}
-                <motion.button
-                  type="button"
-                  onClick={() => handleSlbApproval(1)}
-                  disabled={slbApproval1 || slbExecuted}
-                  animate={{
-                    borderColor: slbApproval1
-                      ? "rgba(34, 197, 94, 0.4)"
-                      : "rgba(255, 255, 255, 0.08)",
-                  }}
-                  transition={springSmooth}
-                  className="relative rounded-xl border bg-white/[0.02] backdrop-blur-xl p-4 text-center transition-colors hover:bg-white/[0.04] disabled:cursor-default"
-                >
-                  <div className="flex flex-col items-center gap-2">
-                    <AnimatePresence mode="wait">
-                      {slbApproval1 ? (
-                        <motion.div
-                          key="approved-1"
-                          initial={{ scale: 0, rotate: -180 }}
-                          animate={{ scale: 1, rotate: 0 }}
-                          transition={{ type: "spring", stiffness: 400, damping: 15 }}
-                        >
-                          <CheckCircle className="h-8 w-8 text-emerald-400" />
-                        </motion.div>
-                      ) : (
-                        <motion.div
-                          key="pending-1"
-                          initial={{ opacity: 0 }}
-                          animate={{ opacity: 1 }}
-                          exit={{ opacity: 0, scale: 0.5 }}
-                          transition={springSmooth}
-                          className="h-8 w-8 rounded-full border-2 border-dashed border-white/20 flex items-center justify-center"
-                        >
-                          <Key className="h-4 w-4 text-muted-foreground" />
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
-                    <span className="text-xs font-semibold text-white/60">
-                      {slbApproval1 ? "Approved" : "Approval 1"}
-                    </span>
-                    {!slbApproval1 && !slbExecuted && (
-                      <span className="text-xs text-primary/60">Click to approve</span>
-                    )}
-                  </div>
-                </motion.button>
-
-                {/* Approval 2 */}
-                <motion.button
-                  type="button"
-                  onClick={() => handleSlbApproval(2)}
-                  disabled={slbApproval2 || slbExecuted}
-                  animate={{
-                    borderColor: slbApproval2
-                      ? "rgba(34, 197, 94, 0.4)"
-                      : "rgba(255, 255, 255, 0.08)",
-                  }}
-                  transition={springSmooth}
-                  className="relative rounded-xl border bg-white/[0.02] backdrop-blur-xl p-4 text-center transition-colors hover:bg-white/[0.04] disabled:cursor-default"
-                >
-                  <div className="flex flex-col items-center gap-2">
-                    <AnimatePresence mode="wait">
-                      {slbApproval2 ? (
-                        <motion.div
-                          key="approved-2"
-                          initial={{ scale: 0, rotate: 180 }}
-                          animate={{ scale: 1, rotate: 0 }}
-                          transition={{ type: "spring", stiffness: 400, damping: 15 }}
-                        >
-                          <CheckCircle className="h-8 w-8 text-emerald-400" />
-                        </motion.div>
-                      ) : (
-                        <motion.div
-                          key="pending-2"
-                          initial={{ opacity: 0 }}
-                          animate={{ opacity: 1 }}
-                          exit={{ opacity: 0, scale: 0.5 }}
-                          transition={springSmooth}
-                          className="h-8 w-8 rounded-full border-2 border-dashed border-white/20 flex items-center justify-center"
-                        >
-                          <Key className="h-4 w-4 text-muted-foreground" />
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
-                    <span className="text-xs font-semibold text-white/60">
-                      {slbApproval2 ? "Approved" : "Approval 2"}
-                    </span>
-                    {!slbApproval2 && !slbExecuted && (
-                      <span className="text-xs text-primary/60">Click to approve</span>
-                    )}
-                  </div>
-                </motion.button>
-              </div>
-
-              {/* Countdown / Execution status */}
-              <div className="min-h-[56px] flex items-center justify-center">
-                <AnimatePresence mode="wait">
-                  {slbExecuted ? (
-                    <motion.div
-                      key="slb-executed"
-                      initial={{ opacity: 0, scale: 0.8 }}
-                      animate={{ opacity: 1, scale: 1 }}
-                      exit={{ opacity: 0 }}
-                      transition={{ type: "spring", stiffness: 400, damping: 20 }}
-                      className="flex flex-col items-center gap-1"
-                    >
-                      <div className="flex items-center gap-2">
-                        <motion.div
-                          initial={{ scale: 0 }}
-                          animate={{ scale: [0, 1.3, 1] }}
-                          transition={{ duration: 0.5 }}
-                        >
-                          <CheckCircle className="h-6 w-6 text-emerald-400" />
-                        </motion.div>
-                        <span className="text-sm font-bold text-emerald-400">
-                          EXECUTED SUCCESSFULLY
-                        </span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={resetSlb}
-                        className="mt-1 text-xs text-muted-foreground hover:text-white/70 transition-colors underline underline-offset-2"
-                      >
-                        Reset demo
-                      </button>
-                    </motion.div>
-                  ) : slbCountdown !== null && slbCountdown > 0 ? (
-                    <motion.div
-                      key="slb-countdown"
-                      initial={{ opacity: 0, scale: 0.5 }}
-                      animate={{ opacity: 1, scale: 1 }}
-                      exit={{ opacity: 0, scale: 0.5 }}
-                      transition={springSmooth}
-                      className="flex flex-col items-center gap-1"
-                    >
-                      <div className="flex items-center gap-2 text-amber-400">
-                        <Clock className="h-4 w-4" />
-                        <span className="text-sm font-semibold">Executing in...</span>
-                      </div>
-                      <motion.span
-                        key={slbCountdown}
-                        initial={{ scale: 1.5, opacity: 0 }}
-                        animate={{ scale: 1, opacity: 1 }}
-                        transition={{ type: "spring", stiffness: 300, damping: 20 }}
-                        className="text-2xl font-bold text-amber-300 font-mono"
-                      >
-                        {slbCountdown}
-                      </motion.span>
-                    </motion.div>
-                  ) : slbApproval1 || slbApproval2 ? (
-                    <motion.div
-                      key="slb-partial"
-                      initial={{ opacity: 0 }}
-                      animate={{ opacity: 1 }}
-                      exit={{ opacity: 0 }}
-                      transition={springSmooth}
-                      className="text-xs text-muted-foreground text-center"
-                    >
-                      {slbApproval1 && slbApproval2
-                        ? "Both approvals in - preparing execution..."
-                        : `Waiting for second approval (${slbApproval1 || slbApproval2 ? 1 : 0}/2)...`}
-                    </motion.div>
-                  ) : (
-                    <motion.div
-                      key="slb-waiting"
-                      initial={{ opacity: 0 }}
-                      animate={{ opacity: 1 }}
-                      exit={{ opacity: 0 }}
-                      transition={springSmooth}
-                      className="text-xs text-muted-foreground text-center"
-                    >
-                      Two approvals required to execute
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Bottom: Security Events Ticker */}
-        <div className="rounded-xl border border-white/[0.08] bg-white/[0.02] backdrop-blur-xl overflow-hidden">
-          <div className="flex items-center gap-2 px-4 py-2 border-b border-white/[0.06] bg-white/[0.01]">
-            <Activity className="h-3.5 w-3.5 text-primary/70" />
-            <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
-              Security Events
-            </span>
-            <motion.div
-              animate={inView ? { opacity: [0.3, 1, 0.3] } : { opacity: 0.3 }}
-              transition={inView ? { duration: 2, repeat: Infinity } : { duration: 0.2 }}
-              className="ml-auto h-2 w-2 rounded-full bg-emerald-400"
             />
-            <span className="text-xs text-muted-foreground">LIVE</span>
-          </div>
-          <div className="max-h-40 overflow-y-auto">
-            <div className="p-3 space-y-1">
-              <AnimatePresence initial={false}>
-                {events.slice(0, 5).map((event) => (
-                  <motion.div
-                    key={event.id}
-                    initial={{ opacity: 0, height: 0, x: -20 }}
-                    animate={{ opacity: 1, height: "auto", x: 0 }}
-                    exit={{ opacity: 0, height: 0 }}
-                    transition={springSmooth}
-                    className="flex items-center gap-2 font-mono text-xs overflow-hidden"
+          </span>
+          {isProtected ? "Protected" : "Unprotected"}
+        </button>
+      </div>
+
+      <div className="grid lg:grid-cols-2">
+        {/* DCG terminal */}
+        <div className="min-w-0 px-4 py-4 sm:px-5">
+          <p className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
+            <span className="font-semibold text-foreground">DCG Terminal</span>
+            <span className="text-xs text-muted-foreground">destructive-command-guard v3.1</span>
+          </p>
+
+          <div className="mt-3 min-h-[7.5rem] rounded-md bg-background p-3 font-mono text-xs leading-5">
+            {activeDcgCmd ? (
+              <>
+                <p className="text-foreground">
+                  <span className="text-green">$</span>{" "}
+                  {dcgResult !== null ? activeDcgCmd.cmd : `${typedText}|`}
+                </p>
+                {dcgResult === "blocked" && (
+                  <div className="mt-2">
+                    <p className="flex items-center gap-2 font-bold text-destructive">
+                      <Ban className="size-4" aria-hidden="true" />
+                      BLOCKED
+                    </p>
+                    <p className="mt-1 text-secondary-foreground">
+                      <span className="text-muted-foreground">Rule:</span> {activeDcgCmd.rule}
+                    </p>
+                  </div>
+                )}
+                {dcgResult === "allowed" && (
+                  <p
+                    className={cn(
+                      "mt-2 flex items-center gap-2",
+                      isProtected ? "text-green" : "text-amber",
+                    )}
                   >
-                    <span className="text-muted-foreground shrink-0">[{event.time}]</span>
-                    <span
-                      className={`shrink-0 rounded px-1.5 py-0.5 text-xs font-bold uppercase ${
-                        event.type === "blocked"
-                          ? "bg-red-500/20 text-red-400"
-                          : event.type === "allowed"
-                            ? "bg-emerald-500/20 text-emerald-400"
-                            : "bg-amber-500/20 text-amber-400"
-                      }`}
-                    >
-                      {event.type}
-                    </span>
-                    <span className="text-muted-foreground truncate">{event.cmd}</span>
-                  </motion.div>
-                ))}
-              </AnimatePresence>
-            </div>
+                    <CheckCircle className="size-4 shrink-0" aria-hidden="true" />
+                    {isProtected ? "ALLOWED - safe command" : "PASSED - no protection active"}
+                  </p>
+                )}
+              </>
+            ) : (
+              <p className="text-muted-foreground">Click a command below to test DCG...</p>
+            )}
+          </div>
+
+          <div className="mt-3 flex flex-wrap gap-2">
+            {DCG_COMMANDS.map((command) => (
+              <button
+                key={command.cmd}
+                type="button"
+                onClick={() => handleDcgCommand(command)}
+                className={cn(
+                  "flex min-h-11 grow items-center gap-2 whitespace-nowrap rounded-md border px-3 font-mono text-xs text-foreground transition-colors hover:bg-muted focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
+                  activeDcgCmd?.cmd === command.cmd ? "border-primary" : "border-border",
+                )}
+              >
+                {command.blocked ? (
+                  <ShieldAlert className="size-4 shrink-0 text-destructive" aria-hidden="true" />
+                ) : (
+                  <ShieldCheck className="size-4 shrink-0 text-green" aria-hidden="true" />
+                )}
+                {command.label}
+              </button>
+            ))}
           </div>
         </div>
+
+        {/* SLB launch console */}
+        <div className="min-w-0 border-border px-4 py-4 max-lg:border-t sm:px-5 lg:border-l">
+          <p className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
+            <span className="font-semibold text-foreground">SLB Launch Console</span>
+            <span className="text-xs text-muted-foreground">two-person rule</span>
+          </p>
+
+          <div className="mt-3 rounded-md bg-background p-3">
+            <p className="text-xs text-amber">Critical Command Pending</p>
+            <code className="mt-1 block whitespace-normal font-mono text-xs leading-5 text-foreground">
+              {SLB_CRITICAL_CMD}
+            </code>
+          </div>
+
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            <ApprovalSlot
+              label="Approval 1"
+              approved={slbApproval1}
+              executed={slbExecuted}
+              onApprove={() => handleSlbApproval(1)}
+            />
+            <ApprovalSlot
+              label="Approval 2"
+              approved={slbApproval2}
+              executed={slbExecuted}
+              onApprove={() => handleSlbApproval(2)}
+            />
+          </div>
+
+          <div className="mt-3 flex min-h-11 items-center text-sm text-muted-foreground">
+            {slbExecuted ? (
+              <div className="flex flex-1 flex-wrap items-center justify-between gap-x-3">
+                <p className="flex items-center gap-2 font-semibold text-green">
+                  <CheckCircle className="size-4" aria-hidden="true" />
+                  Executed successfully
+                </p>
+                <button
+                  type="button"
+                  onClick={resetSlb}
+                  className="min-h-11 rounded-md px-1 text-primary underline underline-offset-4 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  Reset demo
+                </button>
+              </div>
+            ) : slbCountdown !== null && slbCountdown > 0 ? (
+              <p className="flex items-baseline gap-2 text-amber">
+                Executing in...
+                <span className="font-mono text-xl font-bold">{slbCountdown}</span>
+              </p>
+            ) : slbApproval1 || slbApproval2 ? (
+              <p>
+                {slbApproval1 && slbApproval2
+                  ? "Both approvals in - preparing execution..."
+                  : `Waiting for second approval (${slbApproval1 || slbApproval2 ? 1 : 0}/2)...`}
+              </p>
+            ) : (
+              <p>Two approvals required to execute</p>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Security events */}
+      <div className="border-t border-border px-4 py-4 sm:px-5">
+        <p className="text-sm font-semibold text-foreground">Security Events</p>
+        <ul className="mt-2 font-mono text-xs leading-6">
+          <AnimatePresence initial={false}>
+            {events.slice(0, 5).map((event) => (
+              <motion.li
+                key={event.id}
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: "auto" }}
+                exit={{ opacity: 0, height: 0 }}
+                transition={{ type: "spring", stiffness: 200, damping: 25 }}
+                className="grid grid-cols-[4.5rem_4.5rem_minmax(0,1fr)] gap-x-2 overflow-hidden"
+              >
+                <span className="text-muted-foreground">{event.time}</span>
+                <span className={EVENT_TONE[event.type]}>{event.type}</span>
+                <span className="truncate text-secondary-foreground">{event.cmd}</span>
+              </motion.li>
+            ))}
+          </AnimatePresence>
+        </ul>
       </div>
     </div>
   );
 }
 
-// =============================================================================
-// DANGER CARD
-// =============================================================================
-function DangerCard({ command, risk, slb }: { command: string; risk: string; slb: string }) {
-  return (
-    <motion.div
-      initial={{ opacity: 0, x: -20 }}
-      animate={{ opacity: 1, x: 0 }}
-      whileHover={{ x: 4, scale: 1.01 }}
-      className="group rounded-2xl border border-red-500/20 bg-red-500/5 p-5 backdrop-blur-xl transition duration-300 hover:border-red-500/40 hover:bg-red-500/10"
-    >
-      <code className="text-sm text-red-400 font-mono font-medium">{command}</code>
-      <div className="flex items-start gap-3 mt-3">
-        <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-red-500/20">
-          <XCircle className="h-4 w-4 text-red-400" />
-        </div>
-        <span className="text-sm text-white/60">{risk}</span>
-      </div>
-      <div className="flex items-start gap-3 mt-2">
-        <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-500/20">
-          <Shield className="h-4 w-4 text-emerald-400" />
-        </div>
-        <span className="text-sm text-emerald-400/80 font-medium">{slb}</span>
-      </div>
-    </motion.div>
-  );
-}
-
-// =============================================================================
-// CAAM FEATURE
-// =============================================================================
-function CaamFeature({
-  icon,
-  title,
-  description,
+function ApprovalSlot({
+  label,
+  approved,
+  executed,
+  onApprove,
 }: {
-  icon: React.ReactNode;
-  title: string;
-  description: string;
+  label: string;
+  approved: boolean;
+  executed: boolean;
+  onApprove: () => void;
 }) {
   return (
-    <motion.div
-      initial={{ opacity: 0, x: -10 }}
-      animate={{ opacity: 1, x: 0 }}
-      whileHover={{ x: 4, scale: 1.01 }}
-      className="group flex items-start gap-4 p-5 rounded-2xl border border-white/[0.08] bg-white/[0.02] backdrop-blur-xl transition duration-300 hover:border-primary/30 hover:bg-white/[0.04]"
+    <button
+      type="button"
+      onClick={onApprove}
+      disabled={approved || executed}
+      className={cn(
+        "flex min-h-[4.5rem] flex-col items-start justify-center gap-0.5 rounded-md border px-3 text-left text-sm transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default",
+        approved ? "border-green" : "border-border hover:bg-muted",
+      )}
     >
-      <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary/20 text-primary shrink-0 shadow-lg shadow-primary/10 group-hover:shadow-primary/20 transition-shadow">
-        {icon}
-      </div>
-      <div>
-        <h3 className="font-semibold text-white group-hover:text-primary transition-colors">
-          {title}
-        </h3>
-        <p className="text-sm text-muted-foreground mt-1">{description}</p>
-      </div>
-    </motion.div>
-  );
-}
-
-// =============================================================================
-// USE CASE
-// =============================================================================
-function UseCase({ scenario, description }: { scenario: string; description: string }) {
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      whileHover={{ x: 4, scale: 1.01 }}
-      className="group flex items-center gap-4 p-4 rounded-2xl border border-white/[0.08] bg-white/[0.02] backdrop-blur-xl transition duration-300 hover:border-white/[0.15] hover:bg-white/[0.04]"
-    >
-      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/20 text-primary shadow-lg shadow-primary/10 group-hover:shadow-primary/20 transition-shadow">
-        <UserCheck className="h-5 w-5" />
-      </div>
-      <div>
-        <span className="font-medium text-white group-hover:text-primary transition-colors">
-          {scenario}
-        </span>
-        <span className="text-muted-foreground mx-2">—</span>
-        <span className="text-sm text-muted-foreground">{description}</span>
-      </div>
-    </motion.div>
-  );
-}
-
-// =============================================================================
-// BEST PRACTICE
-// =============================================================================
-function BestPractice({ text }: { text: string }) {
-  return (
-    <motion.div
-      initial={{ opacity: 0, x: -5 }}
-      animate={{ opacity: 1, x: 0 }}
-      whileHover={{ x: 4 }}
-      className="group flex items-center gap-3 p-2 -mx-2 rounded-lg transition-colors hover:bg-white/[0.03]"
-    >
-      <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-500/20 group-hover:bg-emerald-500/30 transition-colors">
-        <CheckCircle className="h-3.5 w-3.5 text-emerald-400" />
-      </div>
-      <span className="text-sm text-white/70 group-hover:text-white transition-colors">{text}</span>
-    </motion.div>
-  );
-}
-
-// =============================================================================
-// QUICK REF CARD
-// =============================================================================
-function QuickRefCard({
-  title,
-  commands,
-  color,
-}: {
-  title: string;
-  commands: string[];
-  color: string;
-}) {
-  return (
-    <motion.div
-      initial={{ opacity: 0, scale: 0.95 }}
-      animate={{ opacity: 1, scale: 1 }}
-      whileHover={{ y: -4, scale: 1.02 }}
-      className={`group relative rounded-2xl border border-white/[0.08] bg-gradient-to-br ${color} p-6 backdrop-blur-xl overflow-hidden transition duration-500 hover:border-white/[0.2]`}
-    >
-      {/* Decorative glow */}
-      <div className="absolute -top-8 -right-8 w-24 h-24 bg-white/10 rounded-full blur-2xl opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
-
-      <h3 className="relative font-bold text-white mb-4 text-lg">{title}</h3>
-      <div className="relative space-y-2">
-        {commands.map((cmd) => (
-          <code
-            key={cmd}
-            className="block text-sm text-white/80 font-mono py-1 px-2 -mx-2 rounded-lg transition-colors group-hover:text-white hover:bg-white/[0.05]"
-          >
-            $ {cmd}
-          </code>
-        ))}
-      </div>
-    </motion.div>
+      <span className="flex items-center gap-2 font-semibold text-foreground">
+        {approved ? (
+          <Check className="size-4 text-green" aria-hidden="true" />
+        ) : (
+          <Key className="size-4 text-muted-foreground" aria-hidden="true" />
+        )}
+        {approved ? "Approved" : label}
+      </span>
+      {!approved && !executed && <span className="text-xs text-primary">Click to approve</span>}
+    </button>
   );
 }

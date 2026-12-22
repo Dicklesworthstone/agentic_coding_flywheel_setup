@@ -1,15 +1,13 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, CheckCircle2, Copy, Monitor, Server, Terminal } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { AnimatePresence, motion, springs } from "@/components/motion";
+import { Check, Copy, Monitor, Server } from "lucide-react";
+import { useCallback, useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { CopyStatus } from "@/components/ui/code-block";
 import { commandCopyAnalyticsProperties, trackInteraction } from "@/lib/analytics";
 import { useCopyFeedback } from "@/lib/hooks/useCopyFeedback";
-import { useReducedMotion } from "@/lib/hooks/useReducedMotion";
 import { useDetectedOS, useUserOS } from "@/lib/userPreferences";
 import { cn, safeGetItem, safeSetItem } from "@/lib/utils";
 
@@ -81,22 +79,16 @@ function setCompletionInStorage(key: string, completed: boolean): void {
 }
 
 /**
- * Badge showing whether a command runs on VPS or locally
+ * Which of the two computers this command belongs on. Mixing them up is the
+ * most common mistake in the wizard, so it leads the card in words.
  */
-function LocationBadge({ location }: { location: "vps" | "local" }) {
-  if (location === "vps") {
-    return (
-      <div className="inline-flex items-center gap-1.5 rounded-md border border-primary/30 bg-primary/10 px-2 py-1 text-xs font-medium text-primary">
-        <Server className="h-3 w-3" aria-hidden="true" />
-        <span>Run on VPS</span>
-      </div>
-    );
-  }
+function LocationLabel({ location }: { location: "vps" | "local" }) {
+  const Icon = location === "vps" ? Server : Monitor;
   return (
-    <div className="inline-flex items-center gap-1.5 rounded-md border border-amber/30 bg-amber/10 px-2 py-1 text-xs font-medium text-amber">
-      <Monitor className="h-3 w-3" aria-hidden="true" />
-      <span>Run on your computer</span>
-    </div>
+    <span className="inline-flex shrink-0 items-baseline gap-2 font-semibold text-foreground">
+      <Icon className="size-4 self-center text-muted-foreground" aria-hidden="true" />
+      {location === "vps" ? "Run on the server (VPS)" : "Run on your computer"}
+    </span>
   );
 }
 
@@ -116,17 +108,12 @@ export function CommandCard({
 }: CommandCardProps) {
   const { state: copyState, copy } = useCopyFeedback();
   const copied = copyState === "copied";
-  // The shimmer starts on click (while the clipboard write is pending) and
-  // stays until the "copied" confirmation resets; a failed copy ends it.
-  const [copyPending, setCopyPending] = useState(false);
-  const copyAnimation = copyPending || copied;
   const codeRef = useRef<HTMLElement | null>(null);
   const queryClient = useQueryClient();
 
   const [storedOS] = useUserOS();
   const detectedOS = useDetectedOS();
   const os: OS = storedOS ?? detectedOS ?? "mac";
-  const prefersReducedMotion = useReducedMotion();
 
   // Use TanStack Query for completion state
   const completionKey = getCompletionKey(persistKey);
@@ -181,11 +168,11 @@ export function CommandCard({
     if (os === "windows" && windowsCommand) return windowsCommand;
     return command;
   })();
+  // More than fits beside the Copy button on a 390px phone.
+  const isLong = displayCommand.length > 22;
 
   const handleCopy = useCallback(async () => {
-    setCopyPending(true);
     const copiedOk = await copy(displayCommand, { selectOnFailure: codeRef.current });
-    setCopyPending(false);
     if (!copiedOk) {
       return;
     }
@@ -216,109 +203,74 @@ export function CommandCard({
   return (
     <div
       className={cn(
-        // No backdrop-blur here: the card's bg-card/50 sits over an opaque
-        // page, and launch-onboarding mounts ~30 of these (one compositor
-        // layer each on mobile) for no visible gain.
-        "group overflow-hidden rounded-xl border border-border/50 bg-card/50 transition duration-300",
-        completed && "border-green/30 bg-green/5",
-        !completed && "hover:border-primary/30 hover:shadow-lg hover:shadow-primary/5",
+        "min-w-0 overflow-hidden rounded-lg border border-border bg-card",
         className,
       )}
     >
-      {/* Description and Location Badge */}
+      {/* Where it runs, then what it does */}
       {(description || runLocation) && (
-        <div className="border-b border-border/30 px-4 py-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            {description && <p className="text-sm text-muted-foreground">{description}</p>}
-            {runLocation && <LocationBadge location={runLocation} />}
-          </div>
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b border-border px-4 py-2.5 text-sm">
+          {runLocation && <LocationLabel location={runLocation} />}
+          {description && <p className="min-w-0 text-muted-foreground">{description}</p>}
         </div>
       )}
 
-      {/* Command area */}
-      <div className="relative flex items-stretch min-h-[52px]">
-        {/* Terminal icon */}
-        <div className="flex items-center justify-center border-r border-border/30 bg-muted/30 px-4">
-          <Terminal className="h-4 w-4 text-primary" />
+      <div className={cn("flex items-stretch", isLong && "max-sm:flex-wrap")}>
+        {/* The scroller is focusable so keyboard users can pan a long command
+            (WCAG 2.1.1). The prompt mark sits outside the region: its text is
+            exactly what gets copied. */}
+        <span
+          className="flex select-none items-start py-4 pl-4 font-mono text-[0.9375rem] text-green"
+          aria-hidden="true"
+        >
+          $
+        </span>
+        {/* Phones wrap the command, the way a terminal does, because a line cut
+            off at the edge reads as the whole command. Wider screens keep it
+            on one line and scroll. */}
+        <div
+          className="flex max-h-56 min-w-0 flex-1 overflow-auto px-3 py-4 scrollbar-hide focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          tabIndex={0}
+          role="region"
+          // Unique per card: several cards on a page each make a region
+          // landmark, and identical names made them indistinguishable.
+          aria-label={`Command: ${displayCommand}`}
+        >
+          <code
+            ref={codeRef}
+            className="min-w-0 font-mono text-[0.9375rem] text-foreground max-sm:break-all sm:whitespace-nowrap"
+          >
+            {displayCommand}
+          </code>
         </div>
 
-        {/* Command text with scroll fade indicators. The scroller is
-            focusable so keyboard users can pan a long command (WCAG 2.1.1). */}
-        <div className="relative flex-1 overflow-hidden">
-          <div
-            className="flex items-center overflow-x-auto px-4 py-3 scrollbar-hide focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-            tabIndex={0}
-            role="region"
-            // Unique per card: several cards on a page each make a region
-            // landmark, and identical names made them indistinguishable.
-            aria-label={`Command: ${displayCommand}`}
-          >
-            <code ref={codeRef} className="whitespace-nowrap font-mono text-sm text-foreground">
-              {displayCommand}
-            </code>
-          </div>
-          {/* Left fade indicator */}
-          <div className="pointer-events-none absolute inset-y-0 left-0 w-6 bg-gradient-to-r from-card/80 to-transparent" />
-          {/* Right fade indicator */}
-          <div className="pointer-events-none absolute inset-y-0 right-0 w-6 bg-gradient-to-l from-card/80 to-transparent" />
-        </div>
-
-        {/* Copy button - 52px touch target */}
-        <motion.div className="shrink-0" whileTap={{ scale: 0.95 }} transition={springs.snappy}>
-          <Button
-            variant="ghost"
-            size="icon"
-            className={cn(
-              "h-[52px] w-14 rounded-none border-l border-border/30",
-              copied && "bg-green/10 text-green",
-            )}
-            onClick={handleCopy}
-            aria-label={copied ? "Copied!" : "Copy command"}
-            disableMotion
-          >
-            <AnimatePresence mode="wait">
-              {copied ? (
-                <motion.div
-                  key="check"
-                  initial={{ scale: 0, rotate: -45 }}
-                  animate={{ scale: 1, rotate: 0 }}
-                  exit={{ scale: 0, rotate: 45 }}
-                  transition={springs.snappy}
-                >
-                  <Check className="h-4 w-4" />
-                </motion.div>
-              ) : (
-                <motion.div
-                  key="copy"
-                  initial={{ scale: 0 }}
-                  animate={{ scale: 1 }}
-                  exit={{ scale: 0 }}
-                  transition={springs.snappy}
-                >
-                  <Copy className="h-4 w-4" />
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </Button>
-        </motion.div>
-
-        {/* Shimmer effect on copy - respects reduced motion preference */}
-        <AnimatePresence>
-          {copyAnimation && !prefersReducedMotion && (
-            <motion.div
-              className="pointer-events-none absolute inset-0 bg-gradient-to-r from-transparent via-primary/20 to-transparent"
-              initial={{ x: "-100%" }}
-              animate={{ x: "100%" }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.5, ease: "easeOut" }}
-            />
+        {/* At least 44px in both directions, and labelled: an icon alone is
+            not an instruction to someone doing this for the first time. */}
+        <Button
+          variant="ghost"
+          className={cn(
+            "h-auto min-h-13 shrink-0 rounded-none border-l border-border px-4 text-primary hover:text-primary focus-visible:ring-inset focus-visible:ring-offset-0 sm:min-w-26",
+            isLong && "max-sm:min-h-12 max-sm:basis-full max-sm:border-l-0 max-sm:border-t",
+            copied && "text-green hover:text-green",
           )}
-        </AnimatePresence>
+          onClick={handleCopy}
+          // Keeps "Copy" in the name while it says "Copied": success is
+          // announced by CopyStatus, and the button still does the same thing.
+          aria-label={copied ? "Copied. Copy command again" : "Copy command"}
+          disableMotion
+        >
+          {copied ? (
+            <Check className="size-4 text-green" aria-hidden="true" />
+          ) : (
+            <Copy className="size-4" aria-hidden="true" />
+          )}
+          {copied ? "Copied" : "Copy"}
+        </Button>
       </div>
 
       {/* Announces "Copied to clipboard"; visible only when the clipboard
           refused the write (the command text is then already selected). */}
-      <CopyStatus state={copyState} className="border-t border-border/30 px-4 py-2" />
+      <CopyStatus state={copyState} className="border-t border-border px-4 py-2" />
 
       {/* Checkbox area. The whole row is the label so the 16px box gets a
           full-width, 44px-tall tap target on phones. */}
@@ -326,8 +278,8 @@ export function CommandCard({
         <label
           htmlFor={checkboxId || persistKey || "command-completed"}
           className={cn(
-            "flex min-h-[44px] cursor-pointer items-center gap-3 border-t border-border/30 px-4 py-3 text-sm transition-colors",
-            completed ? "bg-green/5 text-green" : "text-muted-foreground hover:text-foreground",
+            "flex min-h-12 cursor-pointer items-center gap-3 border-t border-border px-4 py-3 text-sm font-medium text-foreground transition-colors hover:bg-muted/60",
+            completed && "text-green",
           )}
         >
           <Checkbox
@@ -336,16 +288,9 @@ export function CommandCard({
             disabled={Boolean(completionKey) && completionStatus !== "success"}
             checked={completed}
             onCheckedChange={handleCheckboxChange}
-            className={cn("transition", completed && "border-green bg-green text-background")}
+            className="data-[state=checked]:border-green data-[state=checked]:bg-green"
           />
-          {completed ? (
-            <span className="flex items-center gap-2">
-              <CheckCircle2 className="h-4 w-4" />
-              <span>{completedLabel}</span>
-            </span>
-          ) : (
-            <span>{checkboxLabel}</span>
-          )}
+          <span>{completed ? completedLabel : checkboxLabel}</span>
         </label>
       )}
     </div>
@@ -388,27 +333,27 @@ export function CodeBlock({
         // `.light .dark`) and re-resolves `color`; otherwise the header's
         // text-muted-foreground and the code's text-foreground would be
         // light-theme dark text on a dark box.
-        "dark group relative overflow-hidden rounded-xl border border-border/50 bg-[oklch(0.08_0.015_260)] text-foreground",
+        "dark min-w-0 overflow-hidden rounded-lg border border-border bg-background text-foreground",
         className,
       )}
     >
       {/* Header */}
-      <div className="flex items-center justify-between border-b border-border/30 bg-muted/20 px-4 py-1">
+      <div className="flex items-center justify-between border-b border-border pl-4">
         <span className="font-mono text-xs text-muted-foreground">{language}</span>
         <Button
           variant="ghost"
-          size="sm"
-          className="h-11 gap-1.5 px-3 text-xs text-muted-foreground hover:text-foreground"
+          className="rounded-none border-l border-border px-4 text-primary hover:text-primary focus-visible:ring-inset focus-visible:ring-offset-0"
           onClick={handleCopy}
+          disableMotion
         >
           {copied ? (
             <>
-              <Check className="h-3 w-3 text-green" />
+              <Check className="size-4 text-green" aria-hidden="true" />
               <span className="text-green">Copied</span>
             </>
           ) : (
             <>
-              <Copy className="h-3 w-3" />
+              <Copy className="size-4" aria-hidden="true" />
               <span>Copy</span>
             </>
           )}
@@ -425,7 +370,7 @@ export function CodeBlock({
         </code>
       </pre>
 
-      <CopyStatus state={copyState} className="border-t border-border/30 px-4 py-2" />
+      <CopyStatus state={copyState} className="border-t border-border px-4 py-2" />
     </div>
   );
 }

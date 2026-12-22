@@ -71,14 +71,16 @@
 :root,
 .dark {
   color-scheme: dark;
-  --radius: 0.75rem;
+  /* Tight corners: this is a console, not a stack of bubbles. The sm–4xl
+     steps in @theme are derived from this one value. */
+  --radius: 0.5rem;
 
   /* Deep space palette */
-  --background: oklch(0.11 0.015 260);
+  --background: oklch(0.125 0.012 260);
   --foreground: oklch(0.95 0.01 260);
 
   /* Cards with subtle elevation */
-  --card: oklch(0.14 0.02 260);
+  --card: oklch(0.16 0.015 260);
   --card-foreground: oklch(0.95 0.01 260);
 
   --popover: oklch(0.13 0.02 260);
@@ -97,9 +99,9 @@
   --secondary: oklch(0.18 0.02 260);
   --secondary-foreground: oklch(0.85 0.01 260);
 
-  --muted: oklch(0.16 0.015 260);
-  /* WCAG AA compliant: 0.7 on 0.16 bg = ~5.5:1 contrast ratio */
-  --muted-foreground: oklch(0.7 0.02 260);
+  --muted: oklch(0.185 0.015 260);
+  /* WCAG AA compliant: 0.73 on 0.185 bg is above 6:1 */
+  --muted-foreground: oklch(0.73 0.018 260);
 
   /* Warm amber accent */
   --accent: oklch(0.78 0.16 75);
@@ -108,9 +110,10 @@
   /* Destructive red */
   --destructive: oklch(0.65 0.22 25);
 
-  /* Borders and inputs */
-  --border: oklch(0.25 0.02 260);
-  --input: oklch(0.2 0.02 260);
+  /* Borders and inputs. Hairlines carry the layout, so they have to be
+     visible at full strength (many call sites also halve them with /50). */
+  --border: oklch(0.29 0.018 260);
+  --input: oklch(0.24 0.018 260);
   --ring: oklch(0.75 0.18 195);
 
   /* Chart colors - vibrant spectrum */
@@ -143,14 +146,14 @@
   /* Minimum 12px for accessibility (0.75rem) */
   --text-xs: clamp(0.75rem, 0.7rem + 0.15vw, 0.8125rem);
   --text-sm: clamp(0.8125rem, 0.775rem + 0.2vw, 0.875rem);
-  --text-base: clamp(1rem, 0.95rem + 0.25vw, 1.125rem);
-  --text-lg: clamp(1.125rem, 1.05rem + 0.4vw, 1.375rem);
-  --text-xl: clamp(1.375rem, 1.25rem + 0.65vw, 1.75rem);
-  --text-2xl: clamp(1.625rem, 1.45rem + 0.9vw, 2.25rem);
-  --text-3xl: clamp(2rem, 1.75rem + 1.25vw, 3rem);
-  --text-4xl: clamp(2.5rem, 2.1rem + 2vw, 4rem);
-  --text-5xl: clamp(3rem, 2.5rem + 2.5vw, 5rem);
-  --text-6xl: clamp(3.5rem, 3rem + 3vw, 6rem);
+  --text-base: clamp(1rem, 0.975rem + 0.12vw, 1.0625rem);
+  --text-lg: clamp(1.0625rem, 1.02rem + 0.2vw, 1.1875rem);
+  --text-xl: clamp(1.25rem, 1.17rem + 0.35vw, 1.5rem);
+  --text-2xl: clamp(1.5rem, 1.38rem + 0.5vw, 1.875rem);
+  --text-3xl: clamp(1.75rem, 1.55rem + 0.85vw, 2.375rem);
+  --text-4xl: clamp(2.125rem, 1.8rem + 1.35vw, 3rem);
+  --text-5xl: clamp(2.375rem, 1.95rem + 1.9vw, 3.75rem);
+  --text-6xl: clamp(2.625rem, 2.1rem + 2.3vw, 4.5rem);
 
   /* Line heights per tier (tighter for headlines) */
   --leading-xs: 1.6;
@@ -243,9 +246,11 @@
   --card-foreground: oklch(0.15 0.02 260);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.15 0.02 260);
-  --primary: oklch(0.55 0.2 195);
+  /* Link text and white-on-primary buttons both need 4.5:1. At L 0.46 this is
+     5.5:1 on white, 5.2:1 on the page and still AA on --muted; L 0.55 was 3.7. */
+  --primary: oklch(0.46 0.2 195);
   --primary-foreground: oklch(1 0 0);
-  --primary-rgb: 0, 144, 149;
+  --primary-rgb: 0, 116, 122;
   --secondary: oklch(0.94 0.01 260);
   --secondary-foreground: oklch(0.2 0.02 260);
   --muted: oklch(0.94 0.01 260);
@@ -256,10 +261,10 @@
   --destructive: oklch(0.55 0.25 25);
   --border: oklch(0.9 0.01 260);
   --input: oklch(0.92 0.01 260);
-  --ring: oklch(0.55 0.2 195);
+  --ring: oklch(0.46 0.2 195);
   /* Semantic accents re-tuned for a near-white ground: the dark-theme
      values (L 0.72–0.78) sit at ~2:1 on white; these reach ≥5:1 as text. */
-  --cyan: oklch(0.55 0.2 195);
+  --cyan: oklch(0.46 0.2 195);
   --amber: oklch(0.5 0.15 75);
   --magenta: oklch(0.5 0.2 330);
   --green: oklch(0.45 0.17 145);
@@ -394,15 +399,6 @@
    Animations
    ============================================ */
 
-@keyframes gradient-shift {
-  0%, 100% {
-    background-position: 0% 50%;
-  }
-  50% {
-    background-position: 100% 50%;
-  }
-}
-
 @keyframes float {
   0%, 100% {
     transform: translateY(0px);
@@ -412,65 +408,13 @@
   }
 }
 
-@keyframes pulse-glow {
-  0%, 100% {
-    opacity: 0.4;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 0.8;
-    transform: scale(1.05);
-  }
-}
-
-@keyframes shimmer {
-  0% {
-    background-position: -200% 0;
-  }
-  100% {
-    background-position: 200% 0;
-  }
-}
-
-/* A highlight bar that sweeps across its parent. The Button shimmer overlay
-   started life as `-translate-x-full` + `animate-shimmer`, but `shimmer`
-   animates background-position, so the bar stayed parked off-canvas
-   (invisible) while still animating; this keyframe moves the bar itself. */
+/* A highlight bar that sweeps across its parent (the Button's loading state). */
 @keyframes shimmer-sweep {
   0% {
     transform: translateX(-100%);
   }
   100% {
     transform: translateX(100%);
-  }
-}
-
-@keyframes typing {
-  from {
-    width: 0;
-  }
-  to {
-    width: 100%;
-  }
-}
-
-@keyframes blink {
-  0%, 50% {
-    opacity: 1;
-  }
-  51%, 100% {
-    opacity: 0;
-  }
-}
-
-@keyframes slide-up {
-  from {
-    opacity: 0;
-    transform: translateY(20px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
   }
 }
 
@@ -485,132 +429,13 @@
   }
 }
 
-@keyframes scale-in {
-  from {
-    opacity: 0;
-    transform: scale(0.95);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-
-/* Breathing glow. Animating box-shadow directly repaints the element every
-   frame for as long as it is on screen (the wizard's active step indicator
-   ran this for the life of every wizard page), so the shadow lives on a
-   pseudo-element and only its opacity animates — compositor-only work. */
-@keyframes glow-pulse {
-  0%, 100% {
-    opacity: 0.55;
-  }
-  50% {
-    opacity: 1;
-  }
-}
-
-@keyframes border-glow {
-  0%, 100% {
-    border-color: oklch(0.75 0.18 195 / 0.3);
-  }
-  50% {
-    border-color: oklch(0.75 0.18 195 / 0.6);
-  }
-}
-
-@keyframes confetti-fall {
-  0% {
-    transform: translateY(-100vh) rotate(0deg);
-    opacity: 1;
-  }
-  100% {
-    transform: translateY(100vh) rotate(720deg);
-    opacity: 0;
-  }
-}
-
-@keyframes orbit {
-  from {
-    transform: rotate(0deg) translateX(100px) rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg) translateX(100px) rotate(-360deg);
-  }
-}
-
 /* Animation utility classes */
-.animate-gradient-shift {
-  animation: gradient-shift 8s ease infinite;
-  background-size: 200% 200%;
-}
-
 .animate-float {
   animation: float 6s ease-in-out infinite;
 }
 
-.animate-pulse-glow {
-  animation: pulse-glow 3s ease-in-out infinite;
-}
-
-.animate-shimmer {
-  animation: shimmer 2s linear infinite;
-  background-size: 200% 100%;
-}
-
 .animate-shimmer-sweep {
   animation: shimmer-sweep 2.4s ease-in-out infinite;
-}
-
-.animate-slide-up {
-  animation: slide-up 0.5s ease-out forwards;
-}
-
-.animate-slide-in-left {
-  animation: slide-in-left 0.5s ease-out forwards;
-}
-
-.animate-scale-in {
-  animation: scale-in 0.3s ease-out forwards;
-}
-
-.animate-glow-pulse {
-  position: relative;
-}
-
-.animate-glow-pulse::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  box-shadow: 0 0 30px oklch(0.75 0.18 195 / 0.5),
-              0 0 60px oklch(0.75 0.18 195 / 0.2);
-  animation: glow-pulse 2s ease-in-out infinite;
-  pointer-events: none;
-  z-index: -1;
-}
-
-.animate-border-glow {
-  animation: border-glow 2s ease-in-out infinite;
-}
-
-.animate-confetti-fall {
-  animation: confetti-fall 3s ease-out forwards;
-}
-
-/* Gentle attention pulse for a small status badge. A CSS transform animation
-   runs on the compositor; the framer-motion version it replaces kept a
-   requestAnimationFrame loop alive for as long as the page was open. */
-@keyframes badge-pulse {
-  0%, 100% {
-    transform: scale(1);
-  }
-  50% {
-    transform: scale(1.15);
-  }
-}
-
-.animate-badge-pulse {
-  animation: badge-pulse 2s ease-in-out infinite;
 }
 
 /* Scanline sweep effect for terminal blocks */
@@ -627,47 +452,6 @@
   animation: scanline-sweep 1.2s ease-in-out;
 }
 
-/* Rotating conic-gradient border glow for strong terminal block */
-@keyframes border-rotate {
-  from {
-    --border-angle: 0deg;
-  }
-  to {
-    --border-angle: 360deg;
-  }
-}
-
-@property --border-angle {
-  syntax: "<angle>";
-  initial-value: 0deg;
-  inherits: false;
-}
-
-.animate-border-rotate {
-  animation: border-rotate 4s linear infinite;
-  border-image: conic-gradient(
-    from var(--border-angle),
-    rgba(16, 185, 129, 0.4),
-    rgba(16, 185, 129, 0.05) 30%,
-    rgba(16, 185, 129, 0.4) 50%,
-    rgba(16, 185, 129, 0.05) 70%,
-    rgba(16, 185, 129, 0.4)
-  ) 1;
-}
-
-/* Safe area padding for mobile bottom bars */
-.safe-bottom {
-  padding-bottom: env(safe-area-inset-bottom, 0px);
-}
-
-/* Staggered animation delays */
-.stagger-1 { animation-delay: 0.1s; }
-.stagger-2 { animation-delay: 0.2s; }
-.stagger-3 { animation-delay: 0.3s; }
-.stagger-4 { animation-delay: 0.4s; }
-.stagger-5 { animation-delay: 0.5s; }
-.stagger-6 { animation-delay: 0.6s; }
-
 /* ============================================
    Background Effects
    ============================================ */
@@ -679,92 +463,34 @@
   background-size: 40px 40px;
 }
 
-.bg-noise {
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 400 400' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E");
-  opacity: 0.03;
-}
-
-.bg-gradient-radial {
-  background: radial-gradient(ellipse at center, var(--tw-gradient-from), var(--tw-gradient-to));
-}
-
-.bg-gradient-cosmic {
-  background:
-    radial-gradient(ellipse at 20% 30%, oklch(0.75 0.18 195 / 0.15) 0%, transparent 50%),
-    radial-gradient(ellipse at 80% 70%, oklch(0.7 0.2 330 / 0.1) 0%, transparent 50%),
-    radial-gradient(ellipse at 50% 50%, oklch(0.65 0.18 290 / 0.08) 0%, transparent 60%);
-}
-
+/* One quiet light from above the page, in the theme's own accent. It replaces
+   the three-colour mesh and the blurred orbs that used to sit behind every
+   hero: on a token ground it reads the same in both themes. */
+.bg-gradient-cosmic,
 .bg-gradient-hero {
   background:
-    radial-gradient(ellipse at 30% 20%, oklch(0.75 0.18 195 / 0.2) 0%, transparent 40%),
-    radial-gradient(ellipse at 70% 80%, oklch(0.7 0.2 330 / 0.15) 0%, transparent 40%),
-    radial-gradient(ellipse at 90% 30%, oklch(0.78 0.16 75 / 0.1) 0%, transparent 30%),
-    linear-gradient(180deg, oklch(0.11 0.015 260) 0%, oklch(0.09 0.02 270) 100%);
+    radial-gradient(90rem 32rem at 50% -14rem, color-mix(in oklch, var(--primary) 9%, transparent) 0%, transparent 70%),
+    var(--background);
 }
 
 /* ============================================
    Component Utilities
    ============================================ */
 
-/* Glass morphism effect - Stripe-level refinement */
+/* Solid raised surface. (Was frosted glass; blurring a flat ground bought
+   nothing visually and cost a backdrop filter per card on phones.) */
 .glass {
-  background: oklch(0.14 0.02 260 / 0.85);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid oklch(0.35 0.02 260 / 0.4);
-  transition: backdrop-filter 200ms ease, border-color 200ms ease, background 200ms ease;
-}
-
-.glass:hover {
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  border-color: oklch(0.4 0.02 260 / 0.5);
-  background: oklch(0.15 0.02 260 / 0.88);
+  background: var(--card);
+  border: 1px solid var(--border);
 }
 
 .glass-subtle {
-  background: oklch(0.14 0.02 260 / 0.6);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  transition: backdrop-filter 200ms ease;
+  background: color-mix(in oklch, var(--card) 60%, var(--background));
 }
 
-.glass-subtle:hover {
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-}
-
-/* Glow effects */
-.glow-cyan {
-  box-shadow: 0 0 20px oklch(0.75 0.18 195 / 0.3);
-}
-
-.glow-amber {
-  box-shadow: 0 0 20px oklch(0.78 0.16 75 / 0.3);
-}
-
-.glow-magenta {
-  box-shadow: 0 0 20px oklch(0.7 0.2 330 / 0.3);
-}
-
-/* Text gradients */
+/* Text gradient, used by the Omarchy page only */
 .text-gradient-cyan {
   background: linear-gradient(135deg, oklch(0.75 0.18 195), oklch(0.72 0.16 165));
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-}
-
-.text-gradient-warm {
-  background: linear-gradient(135deg, oklch(0.78 0.16 75), oklch(0.7 0.2 330));
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-}
-
-.text-gradient-cosmic {
-  background: linear-gradient(135deg, oklch(0.75 0.18 195), oklch(0.7 0.2 330), oklch(0.78 0.16 75));
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;
@@ -810,92 +536,6 @@
 .terminal-dot-yellow { background: oklch(0.78 0.16 75); }
 .terminal-dot-green { background: oklch(0.72 0.19 145); }
 
-.terminal-content {
-  padding: 20px;
-  font-family: var(--font-jetbrains), monospace;
-  font-size: 14px;
-  line-height: 1.7;
-}
-
-.terminal-line {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-}
-
-.terminal-prompt {
-  color: oklch(0.72 0.19 145);
-  user-select: none;
-}
-
-.terminal-command {
-  color: oklch(0.9 0.01 260);
-}
-
-.terminal-output {
-  color: oklch(0.6 0.02 260);
-  padding-left: 20px;
-}
-
-.terminal-cursor {
-  display: inline-block;
-  width: 8px;
-  height: 18px;
-  background: oklch(0.75 0.18 195);
-  animation: blink 1s step-end infinite;
-  margin-left: 2px;
-  vertical-align: middle;
-}
-
-/* Syntax highlighting for terminal */
-.syntax-string { color: oklch(0.78 0.16 75); }
-.syntax-number { color: oklch(0.7 0.2 330); }
-.syntax-keyword { color: oklch(0.75 0.18 195); }
-.syntax-comment { color: oklch(0.5 0.02 260); }
-.syntax-function { color: oklch(0.72 0.16 145); }
-
-/* Card hover effects */
-.card-hover {
-  transition: transform 0.3s ease, box-shadow 0.3s ease;
-}
-
-.card-hover:hover {
-  transform: translateY(-4px);
-  box-shadow:
-    0 20px 40px oklch(0 0 0 / 0.3),
-    0 0 0 1px oklch(0.75 0.18 195 / 0.2);
-}
-
-/* Button styles */
-.btn-glow {
-  position: relative;
-  overflow: hidden;
-}
-
-.btn-glow::before {
-  content: '';
-  position: absolute;
-  inset: -2px;
-  background: linear-gradient(135deg, oklch(0.75 0.18 195), oklch(0.7 0.2 330));
-  border-radius: inherit;
-  z-index: -1;
-  opacity: 0;
-  transition: opacity 0.3s ease;
-}
-
-.btn-glow:hover::before {
-  opacity: 1;
-}
-
-.btn-glow::after {
-  content: '';
-  position: absolute;
-  inset: 1px;
-  background: inherit;
-  border-radius: inherit;
-  z-index: -1;
-}
-
 /* ============================================
    Typography
    ============================================ */
@@ -913,75 +553,37 @@
   font-variant-ligatures: contextual;
 }
 
-/* Fancy underline effect */
-.fancy-underline {
-  position: relative;
-  display: inline-block;
-}
-
-.fancy-underline::after {
-  content: '';
-  position: absolute;
-  bottom: -2px;
-  left: 0;
-  width: 100%;
-  height: 2px;
-  background: linear-gradient(90deg, oklch(0.75 0.18 195), oklch(0.7 0.2 330));
-  transform: scaleX(0);
-  transform-origin: right;
-  transition: transform 0.3s ease;
-}
-
-.fancy-underline:hover::after {
-  transform: scaleX(1);
-  transform-origin: left;
-}
-
 /* ============================================
-   Page Transitions
+   Console session (landing page product scene)
    ============================================ */
 
-.page-enter {
-  opacity: 0;
-  transform: translateY(10px);
+/* The scene is a terminal, so it stays dark in the light theme too (the
+   element carries `.dark`, which re-resolves every token inside it). */
+.session-frame {
+  background: oklch(0.1 0.012 260);
+  color: var(--foreground);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  box-shadow:
+    0 1px 0 oklch(1 0 0 / 0.05) inset,
+    0 32px 80px -32px oklch(0 0 0 / 0.65);
 }
 
-.page-enter-active {
-  opacity: 1;
-  transform: translateY(0);
-  transition: opacity 0.3s ease, transform 0.3s ease;
-}
-
-.page-exit {
-  opacity: 1;
-}
-
-.page-exit-active {
-  opacity: 0;
-  transition: opacity 0.2s ease;
-}
-
-/* ============================================
-   Mobile Optimizations
-   ============================================ */
-
-@media (max-width: 768px) {
-  .terminal-content {
-    font-size: 12px;
-    padding: 16px;
-  }
-
-  .bg-gradient-hero {
-    background:
-      radial-gradient(ellipse at 50% 20%, oklch(0.75 0.18 195 / 0.2) 0%, transparent 50%),
-      linear-gradient(180deg, oklch(0.11 0.015 260) 0%, oklch(0.09 0.02 270) 100%);
+/* Lines print once, top to bottom, when a window opens. */
+@media (prefers-reduced-motion: no-preference) {
+  .session-line {
+    animation: session-print 0.28s calc(var(--line, 0) * 55ms) ease-out both;
   }
 }
 
-/* Touch-friendly tap highlights */
-@media (hover: none) {
-  .card-hover:active {
-    transform: scale(0.98);
+@keyframes session-print {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
   }
 }
 
@@ -1087,26 +689,49 @@
   }
 }
 
-/* Scroll fade indicators */
-.scroll-fade-left::before,
-.scroll-fade-right::after {
-  content: '';
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 24px;
-  pointer-events: none;
-  z-index: 1;
+/* A region that scrolls sideways fades at whichever edge still hides content.
+   The region's own scroll position drives the fade, so nothing fades when it
+   all fits, and browsers without scroll timelines just show a plain edge. */
+@property --scroll-fade-start {
+  syntax: "<length>";
+  initial-value: 0px;
+  inherits: false;
 }
 
-.scroll-fade-left::before {
-  left: 0;
-  background: linear-gradient(to right, var(--card), transparent);
+@property --scroll-fade-end {
+  syntax: "<length>";
+  initial-value: 0px;
+  inherits: false;
 }
 
-.scroll-fade-right::after {
-  right: 0;
-  background: linear-gradient(to left, var(--card), transparent);
+@keyframes scroll-fade {
+  0% {
+    --scroll-fade-start: 0px;
+    --scroll-fade-end: 3rem;
+  }
+  15%, 85% {
+    --scroll-fade-start: 3rem;
+    --scroll-fade-end: 3rem;
+  }
+  100% {
+    --scroll-fade-start: 3rem;
+    --scroll-fade-end: 0px;
+  }
+}
+
+@supports (animation-timeline: scroll()) {
+  /* The focus ring must stay whole, so the fade steps aside for it. */
+  .scroll-fade:not(:focus-visible) {
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      #000 var(--scroll-fade-start),
+      #000 calc(100% - var(--scroll-fade-end)),
+      transparent
+    );
+    animation: scroll-fade linear both;
+    animation-timeline: scroll(self inline);
+  }
 }
 
 /* ============================================

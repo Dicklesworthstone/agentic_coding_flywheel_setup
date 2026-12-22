@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  ArrowRight,
   BarChart3,
   ChevronLeft,
   ChevronRight,
@@ -13,19 +12,51 @@ import {
   Terminal,
   Workflow,
 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { AnimatePresence, motion, useInView } from "@/components/motion";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import {
   CodeBlock,
   CommandList,
-  DiagramScroller,
   Divider,
   GoalBanner,
   Highlight,
+  InlineCode,
   Paragraph,
   Section,
   TipBox,
 } from "./lesson-components";
+
+const PIPELINE: [string, ReactNode][] = [
+  [
+    "Pick",
+    <>
+      Use <InlineCode>bv --robot-next</InlineCode> and <InlineCode>br ready --json</InlineCode>
+    </>,
+  ],
+  ["Claim", "Register with Agent Mail and mark the Bead in progress"],
+  ["Reserve", "Lock the exact files before edits start"],
+  ["Execute", "Keep the slice narrow and coordinate dependencies in-thread"],
+  [
+    "Verify",
+    <>
+      Use <InlineCode>rch exec --</InlineCode> for heavy Rust gates and scan with UBS
+    </>,
+  ],
+  ["Land", "Close/sync Beads, release reservations, and post the handoff"],
+];
+
+const LANDED: [string, ReactNode][] = [
+  [
+    "Beads Closed",
+    <>
+      Finished work is closed and exported with <InlineCode>br sync --flush-only</InlineCode>
+    </>,
+  ],
+  ["Focused Commit", "Only owned files and Beads export changes are staged"],
+  ["Reservations Released", "Other agents can safely pick nearby work"],
+  ["Thread Handoff", "The final note lists changes, gates, and residual risk"],
+];
 
 export function SwarmCoordinationLesson() {
   return (
@@ -43,54 +74,24 @@ export function SwarmCoordinationLesson() {
           coordination. The flywheel provides a complete pipeline:
         </Paragraph>
 
-        <div className="mt-6 space-y-3">
-          <div className="flex items-center gap-3 p-3 rounded-lg bg-blue-500/10 border border-blue-500/30">
-            <ArrowRight className="h-4 w-4 text-blue-400 shrink-0" />
-            <span className="text-white/90 text-sm">
-              <strong className="text-blue-400">1. Pick</strong> — use <code>bv --robot-next</code>{" "}
-              and <code>br ready --json</code>
-            </span>
-          </div>
-          <div className="flex items-center gap-3 p-3 rounded-lg bg-violet-500/10 border border-violet-500/30">
-            <ArrowRight className="h-4 w-4 text-violet-400 shrink-0" />
-            <span className="text-white/90 text-sm">
-              <strong className="text-violet-400">2. Claim</strong> — register with Agent Mail and
-              mark the Bead in progress
-            </span>
-          </div>
-          <div className="flex items-center gap-3 p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/30">
-            <ArrowRight className="h-4 w-4 text-emerald-400 shrink-0" />
-            <span className="text-white/90 text-sm">
-              <strong className="text-emerald-400">3. Reserve</strong> — lock the exact files before
-              edits start
-            </span>
-          </div>
-          <div className="flex items-center gap-3 p-3 rounded-lg bg-cyan-500/10 border border-cyan-500/30">
-            <ArrowRight className="h-4 w-4 text-cyan-400 shrink-0" />
-            <span className="text-white/90 text-sm">
-              <strong className="text-cyan-400">4. Execute</strong> — keep the slice narrow and
-              coordinate dependencies in-thread
-            </span>
-          </div>
-          <div className="flex items-center gap-3 p-3 rounded-lg bg-amber-500/10 border border-amber-500/30">
-            <ArrowRight className="h-4 w-4 text-amber-400 shrink-0" />
-            <span className="text-white/90 text-sm">
-              <strong className="text-amber-400">5. Verify</strong> — use <code>rch exec --</code>{" "}
-              for heavy Rust gates and scan with UBS
-            </span>
-          </div>
-          <div className="flex items-center gap-3 p-3 rounded-lg bg-rose-500/10 border border-rose-500/30">
-            <ArrowRight className="h-4 w-4 text-rose-400 shrink-0" />
-            <span className="text-white/90 text-sm">
-              <strong className="text-rose-400">6. Land</strong> — close/sync Beads, release
-              reservations, and post the handoff
-            </span>
-          </div>
-        </div>
+        <ol className="divide-y divide-border border-y border-border">
+          {PIPELINE.map(([name, detail], i) => (
+            <li
+              key={name}
+              className="grid grid-cols-[1.5rem_minmax(0,1fr)] gap-x-2 py-3 leading-6 sm:grid-cols-[1.5rem_6rem_minmax(0,1fr)]"
+            >
+              <span aria-hidden="true" className="font-mono text-sm leading-6 text-primary">
+                {i + 1}
+              </span>
+              <span className="font-semibold text-foreground">{name}</span>
+              <span className="text-[0.9375rem] text-muted-foreground max-sm:col-start-2">
+                {detail}
+              </span>
+            </li>
+          ))}
+        </ol>
 
-        <div className="mt-8">
-          <InteractiveSwarmOrchestrator />
-        </div>
+        <InteractiveSwarmOrchestrator />
       </Section>
 
       <Divider />
@@ -124,7 +125,7 @@ ensure_project(human_key="/data/projects/my-app")
 register_agent(
   project_key="/data/projects/my-app",
   program="codex-cli",
-  model="gpt-6.2-sol",
+  model="gpt-6.3-astra",
   task_description="bd-1234 checkout validation"
 )`}
           filename="Preflight"
@@ -132,8 +133,8 @@ register_agent(
 
         <TipBox variant="tip">
           Keep the memory preflight small: extract command shapes, prior traps, and drift-prone
-          facts to recheck. Verify anything stale against `AGENTS.md`, README files, Beads output,
-          and the live code.
+          facts to recheck. Verify anything stale against <InlineCode>AGENTS.md</InlineCode>, README
+          files, Beads output, and the live code.
         </TipBox>
       </Section>
 
@@ -298,30 +299,17 @@ send_message(
           filename="Closeout Flow"
         />
 
-        <div className="mt-6 grid gap-3 sm:grid-cols-2">
-          <div className="p-3 rounded-lg bg-blue-500/10 border border-blue-500/30">
-            <span className="text-blue-400 font-semibold">Beads Closed</span>
-            <p className="text-white/80 text-sm mt-1">
-              Finished work is closed and exported with <code>br sync --flush-only</code>
-            </p>
-          </div>
-          <div className="p-3 rounded-lg bg-violet-500/10 border border-violet-500/30">
-            <span className="text-violet-400 font-semibold">Focused Commit</span>
-            <p className="text-white/80 text-sm mt-1">
-              Only owned files and Beads export changes are staged
-            </p>
-          </div>
-          <div className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/30">
-            <span className="text-emerald-400 font-semibold">Reservations Released</span>
-            <p className="text-white/80 text-sm mt-1">Other agents can safely pick nearby work</p>
-          </div>
-          <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/30">
-            <span className="text-amber-400 font-semibold">Thread Handoff</span>
-            <p className="text-white/80 text-sm mt-1">
-              The final note lists changes, gates, and residual risk
-            </p>
-          </div>
-        </div>
+        <dl className="divide-y divide-border border-y border-border">
+          {LANDED.map(([name, detail]) => (
+            <div
+              key={name}
+              className="grid gap-x-6 gap-y-0.5 py-3.5 sm:grid-cols-[13rem_minmax(0,1fr)]"
+            >
+              <dt className="font-semibold text-foreground">{name}</dt>
+              <dd className="text-[0.9375rem] leading-relaxed text-muted-foreground">{detail}</dd>
+            </div>
+          ))}
+        </dl>
       </Section>
     </div>
   );
@@ -331,84 +319,35 @@ send_message(
 // INTERACTIVE SWARM COMMAND CENTER - 7-step coordination simulation
 // =============================================================================
 
-const SPRING_CFG = { type: "spring" as const, stiffness: 200, damping: 25 };
-
-// -- Agent definitions (hexagonal layout) -------------------------------------
-
-interface HexAgent {
+interface SwarmAgent {
   id: string;
   name: string;
   provider: string;
   task: string;
-  files: string[];
-  color: string;
-  /** Hex grid column/row for layout */
-  col: number;
-  row: number;
 }
 
-const HEX_AGENTS: HexAgent[] = [
-  {
-    id: "claude-1",
-    name: "Claude-1",
-    provider: "Anthropic",
-    task: "Backend API",
-    files: ["src/api/routes.ts", "src/api/middleware.ts"],
-    color: "#f97316",
-    col: 0,
-    row: 0,
-  },
-  {
-    id: "claude-2",
-    name: "Claude-2",
-    provider: "Anthropic",
-    task: "Auth System",
-    files: ["src/auth/oauth.ts", "src/auth/session.ts"],
-    color: "#fb923c",
-    col: 2,
-    row: 0,
-  },
-  {
-    id: "codex-1",
-    name: "Codex-1",
-    provider: "OpenAI",
-    task: "Frontend UI",
-    files: ["src/components/App.tsx", "src/components/Nav.tsx"],
-    color: "#10b981",
-    col: 4,
-    row: 0,
-  },
-  {
-    id: "gemini-1",
-    name: "Gemini-1",
-    provider: "Google",
-    task: "Database Layer",
-    files: ["src/db/schema.ts", "src/db/migrations.ts"],
-    color: "#3b82f6",
-    col: 1,
-    row: 1,
-  },
-  {
-    id: "claude-3",
-    name: "Claude-3",
-    provider: "Anthropic",
-    task: "Tests & CI",
-    files: ["tests/api.test.ts", "tests/auth.test.ts"],
-    color: "#e879f9",
-    col: 3,
-    row: 1,
-  },
-  {
-    id: "codex-2",
-    name: "Codex-2",
-    provider: "OpenAI",
-    task: "Docs & Types",
-    files: ["docs/api.md", "src/types/index.ts"],
-    color: "#22d3ee",
-    col: 5,
-    row: 1,
-  },
+const AGENTS: SwarmAgent[] = [
+  { id: "claude-1", name: "Claude-1", provider: "Anthropic", task: "Backend API" },
+  { id: "claude-2", name: "Claude-2", provider: "Anthropic", task: "Auth System" },
+  { id: "codex-1", name: "Codex-1", provider: "OpenAI", task: "Frontend UI" },
+  { id: "gemini-1", name: "Gemini-1", provider: "Google", task: "Database Layer" },
+  { id: "claude-3", name: "Claude-3", provider: "Anthropic", task: "Tests & CI" },
+  { id: "codex-2", name: "Codex-2", provider: "OpenAI", task: "Docs & Types" },
 ];
+
+const PROVIDER_TONE: Record<string, string> = {
+  Anthropic: "text-amber",
+  OpenAI: "text-green",
+  Google: "text-primary",
+};
+
+function AgentName({ id }: { id: string }) {
+  const agent = AGENTS.find((a) => a.id === id);
+  if (!agent) return null;
+  return (
+    <span className={cn("font-semibold", PROVIDER_TONE[agent.provider])}>{agent.name}</span>
+  );
+}
 
 type AgentStatus =
   | "idle"
@@ -420,60 +359,15 @@ type AgentStatus =
   | "done"
   | "rate-limited";
 
-// `border` strokes the hexes; `text` is the legend label color, kept at full
-// strength so the small labels meet WCAG AA on the dark panel.
-const STATUS_PALETTE: Record<
-  AgentStatus,
-  { bg: string; border: string; text: string; label: string }
-> = {
-  idle: {
-    bg: "rgba(255,255,255,0.03)",
-    border: "rgba(255,255,255,0.1)",
-    text: "rgba(255,255,255,0.6)",
-    label: "Idle",
-  },
-  spawning: {
-    bg: "rgba(139,92,246,0.12)",
-    border: "rgba(139,92,246,0.5)",
-    text: "#a78bfa",
-    label: "Spawning",
-  },
-  working: {
-    bg: "rgba(16,185,129,0.10)",
-    border: "rgba(52,211,153,0.5)",
-    text: "#34d399",
-    label: "Working",
-  },
-  sending: {
-    bg: "rgba(234,179,8,0.10)",
-    border: "rgba(250,204,21,0.5)",
-    text: "#facc15",
-    label: "Sending Mail",
-  },
-  conflict: {
-    bg: "rgba(239,68,68,0.12)",
-    border: "rgba(248,113,113,0.6)",
-    text: "#f87171",
-    label: "Conflict!",
-  },
-  merging: {
-    bg: "rgba(96,165,250,0.10)",
-    border: "rgba(96,165,250,0.5)",
-    text: "#60a5fa",
-    label: "Merging",
-  },
-  done: {
-    bg: "rgba(16,185,129,0.15)",
-    border: "rgba(52,211,153,0.6)",
-    text: "#34d399",
-    label: "Done",
-  },
-  "rate-limited": {
-    bg: "rgba(239,68,68,0.10)",
-    border: "rgba(248,113,113,0.5)",
-    text: "#f87171",
-    label: "Rate Limited",
-  },
+const STATUS: Record<AgentStatus, { label: string; tone: string }> = {
+  idle: { label: "Idle", tone: "text-muted-foreground" },
+  spawning: { label: "Spawning", tone: "text-muted-foreground" },
+  working: { label: "Working", tone: "text-foreground" },
+  sending: { label: "Sending Mail", tone: "text-foreground" },
+  conflict: { label: "Conflict", tone: "text-destructive" },
+  merging: { label: "Merging", tone: "text-foreground" },
+  done: { label: "Done", tone: "text-green" },
+  "rate-limited": { label: "Rate Limited", tone: "text-destructive" },
 };
 
 // -- Mail messages shown during agent-communication step ----------------------
@@ -482,7 +376,6 @@ interface MailMessage {
   from: string;
   to: string;
   subject: string;
-  color: string;
 }
 
 // -- Step definitions ---------------------------------------------------------
@@ -492,7 +385,7 @@ interface SwarmScenario {
   subtitle: string;
   command: string;
   agentStatuses: Record<string, AgentStatus>;
-  /** Which agent pairs have active connection lines */
+  /** Which agent pairs are dealing with each other */
   connections: [string, string][];
   /** Messages flowing between agents */
   messages: MailMessage[];
@@ -617,9 +510,9 @@ const SCENARIOS: SwarmScenario[] = [
       ["claude-2", "claude-1"],
     ],
     messages: [
-      { from: "claude-1", to: "codex-1", subject: "API endpoints ready", color: "#f97316" },
-      { from: "gemini-1", to: "claude-3", subject: "DB schema finalized", color: "#3b82f6" },
-      { from: "claude-2", to: "claude-1", subject: "Auth middleware done", color: "#fb923c" },
+      { from: "claude-1", to: "codex-1", subject: "API endpoints ready" },
+      { from: "gemini-1", to: "claude-3", subject: "DB schema finalized" },
+      { from: "claude-2", to: "claude-1", subject: "Auth middleware done" },
     ],
     reservations: {
       "claude-1": ["src/api/routes.ts", "src/api/middleware.ts"],
@@ -722,333 +615,24 @@ const SCENARIOS: SwarmScenario[] = [
   },
 ];
 
-// -- Hex layout helpers -------------------------------------------------------
-
-/** Size of each hexagonal cell */
-const HEX_R = 54;
-const HEX_W = HEX_R * 2;
-const HEX_H = Math.sqrt(3) * HEX_R;
-
-function hexCenter(col: number, row: number, offsetX: number, offsetY: number) {
-  const x = offsetX + col * HEX_W * 0.78;
-  const y = offsetY + row * (HEX_H + 8) + (col % 2 === 1 ? (HEX_H + 8) / 2 : 0);
-  return { x, y };
-}
-
-function hexPoints(cx: number, cy: number, r: number): string {
-  const pts: string[] = [];
-  for (let i = 0; i < 6; i++) {
-    const angle = (Math.PI / 3) * i - Math.PI / 6;
-    pts.push(`${cx + r * Math.cos(angle)},${cy + r * Math.sin(angle)}`);
-  }
-  return pts.join(" ");
-}
-
-// -- Sub-components -----------------------------------------------------------
-
-function HexAgentNode({
-  agent,
-  status,
-  cx,
-  cy,
-  hasConflict,
-  active,
-}: {
-  agent: HexAgent;
-  status: AgentStatus;
-  cx: number;
-  cy: number;
-  hasConflict: boolean;
-  active: boolean;
-}) {
-  const palette = STATUS_PALETTE[status];
-  const isActive =
-    status === "working" || status === "sending" || status === "spawning" || status === "merging";
-
-  return (
-    <motion.g
-      initial={{ opacity: 0, scale: 0.5 }}
-      animate={{ opacity: 1, scale: 1 }}
-      transition={SPRING_CFG}
-    >
-      {/* Outer pulse for active agents */}
-      {isActive && (
-        <motion.polygon
-          points={hexPoints(cx, cy, HEX_R + 5)}
-          fill="none"
-          stroke={agent.color}
-          strokeWidth={1.5}
-          animate={active ? { strokeOpacity: [0.1, 0.5, 0.1] } : { strokeOpacity: 0.1 }}
-          transition={active ? { duration: 2, repeat: Infinity } : { duration: 0.2 }}
-        />
-      )}
-
-      {/* Conflict flash */}
-      {hasConflict && (
-        <motion.polygon
-          points={hexPoints(cx, cy, HEX_R + 7)}
-          fill="none"
-          stroke="#ef4444"
-          strokeWidth={2}
-          animate={
-            active
-              ? { strokeOpacity: [0.2, 0.8, 0.2], scale: [1, 1.03, 1] }
-              : { strokeOpacity: 0.2, scale: 1 }
-          }
-          transition={active ? { duration: 0.8, repeat: Infinity } : { duration: 0.2 }}
-        />
-      )}
-
-      {/* Main hex fill */}
-      <polygon
-        points={hexPoints(cx, cy, HEX_R)}
-        fill={palette.bg}
-        stroke={palette.border}
-        strokeWidth={1.2}
-      />
-
-      {/* Agent name */}
-      <text
-        x={cx}
-        y={cy - 12}
-        textAnchor="middle"
-        fill={agent.color}
-        fontSize="12"
-        fontWeight="700"
-        fontFamily="system-ui"
-      >
-        {agent.name}
-      </text>
-
-      {/* Provider label */}
-      <text
-        x={cx}
-        y={cy + 3}
-        textAnchor="middle"
-        fill="var(--muted-foreground)"
-        fontSize="12"
-        fontFamily="system-ui"
-      >
-        {agent.provider}
-      </text>
-
-      {/* Task */}
-      <text
-        x={cx}
-        y={cy + 18}
-        textAnchor="middle"
-        fill="var(--muted-foreground)"
-        fontSize="12"
-        fontWeight="500"
-        fontFamily="system-ui"
-      >
-        {agent.task}
-      </text>
-
-      {/* Status indicator dot */}
-      <circle
-        cx={cx + HEX_R - 32}
-        cy={cy - HEX_R + 20}
-        r={7}
-        fill={
-          status === "done"
-            ? "#10b981"
-            : status === "conflict" || status === "rate-limited"
-              ? "#ef4444"
-              : agent.color
-        }
-        opacity={0.9}
-      />
-
-      {/* Done checkmark */}
-      {status === "done" && (
-        <motion.text
-          x={cx + HEX_R - 32}
-          y={cy - HEX_R + 24}
-          textAnchor="middle"
-          fill="white"
-          fontSize="12"
-          fontWeight="bold"
-          fontFamily="system-ui"
-          initial={{ opacity: 0, scale: 0 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={SPRING_CFG}
-        >
-          &#x2713;
-        </motion.text>
-      )}
-
-      {/* Rate-limit X */}
-      {status === "rate-limited" && (
-        <motion.text
-          x={cx + HEX_R - 32}
-          y={cy - HEX_R + 24}
-          textAnchor="middle"
-          fill="white"
-          fontSize="12"
-          fontWeight="bold"
-          fontFamily="system-ui"
-          animate={active ? { opacity: [1, 0.4, 1] } : { opacity: 1 }}
-          transition={active ? { duration: 0.6, repeat: Infinity } : { duration: 0.2 }}
-        >
-          !
-        </motion.text>
-      )}
-
-      {/* Typing indicator for working agents */}
-      {(status === "working" || status === "sending" || status === "spawning") && (
-        <TypingDotsRow cx={cx} cy={cy + 32} color={agent.color} active={active} />
-      )}
-    </motion.g>
-  );
-}
-
-function TypingDotsRow({
-  cx,
-  cy,
-  color,
-  active,
-}: {
-  cx: number;
-  cy: number;
-  color: string;
-  active: boolean;
-}) {
-  return (
-    <g>
-      {[0, 1, 2].map((i) => (
-        <motion.circle
-          key={i}
-          cx={cx - 6 + i * 6}
-          cy={cy}
-          r={1.8}
-          fill={color}
-          animate={active ? { opacity: [0.25, 0.9, 0.25] } : { opacity: 0.25 }}
-          transition={
-            active ? { duration: 0.7, repeat: Infinity, delay: i * 0.15 } : { duration: 0.2 }
-          }
-        />
-      ))}
-    </g>
-  );
-}
-
-function ConnectionLine({
-  x1,
-  y1,
-  x2,
-  y2,
-  color,
-}: {
-  x1: number;
-  y1: number;
-  x2: number;
-  y2: number;
-  color: string;
-}) {
-  return (
-    <motion.line
-      x1={x1}
-      y1={y1}
-      x2={x2}
-      y2={y2}
-      stroke={color}
-      strokeWidth={1.2}
-      strokeDasharray="6 3"
-      initial={{ pathLength: 0, opacity: 0 }}
-      animate={{ pathLength: 1, opacity: 0.5 }}
-      transition={{ ...SPRING_CFG, duration: 0.6 }}
-    />
-  );
-}
-
-function MessageDot({
-  x1,
-  y1,
-  x2,
-  y2,
-  color,
-  delayMs,
-  active,
-}: {
-  x1: number;
-  y1: number;
-  x2: number;
-  y2: number;
-  color: string;
-  delayMs: number;
-  active: boolean;
-}) {
-  return (
-    <motion.circle
-      r={4}
-      fill={color}
-      initial={{ cx: x1, cy: y1, opacity: 0.9 }}
-      animate={
-        active
-          ? {
-              cx: [x1, x2],
-              cy: [y1, y2],
-              opacity: [0.9, 0.9, 0.4],
-              scale: [0.8, 1.2, 0.6],
-            }
-          : { cx: x1, cy: y1, opacity: 0.9, scale: 0.8 }
-      }
-      transition={
-        active
-          ? {
-              duration: 1.8,
-              repeat: Infinity,
-              repeatDelay: 0.8,
-              delay: delayMs / 1000,
-              type: "spring",
-              stiffness: 60,
-              damping: 14,
-            }
-          : { duration: 0.2 }
-      }
-    />
-  );
-}
-
-// -- Panels below SVG ---------------------------------------------------------
+// -- Panels under the agent list ----------------------------------------------
 
 function TaskQueuePanel({ beads }: { beads: SwarmScenario["queueBeads"] }) {
-  if (beads.length === 0) {
-    return (
-      <div className="text-center text-xs text-muted-foreground py-2">Queue empty - all tasks complete</div>
-    );
-  }
+  if (beads.length === 0) return <p>Queue empty - all tasks complete</p>;
   return (
-    <div className="flex flex-wrap gap-1.5">
-      {beads.map((b) => {
-        const assigned = b.assignedTo !== null;
-        const agent = assigned ? HEX_AGENTS.find((a) => a.id === b.assignedTo) : null;
-        return (
-          <motion.div
-            key={b.id}
-            layout
-            initial={{ opacity: 0, scale: 0.8 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={SPRING_CFG}
-            className="flex items-center gap-1 rounded-md px-2 py-0.5 text-xs border"
-            style={{
-              borderColor: agent ? agent.color + "40" : "rgba(255,255,255,0.08)",
-              backgroundColor: agent ? agent.color + "10" : "rgba(255,255,255,0.02)",
-              color: agent ? agent.color : "rgba(255,255,255,0.62)",
-            }}
-          >
-            <span className="font-mono opacity-80">{b.id}</span>
-            <span>{b.label}</span>
-            {agent && (
-              <span className="ml-0.5 font-semibold" style={{ color: agent.color }}>
-                {"\u2192"} {agent.name}
-              </span>
-            )}
-          </motion.div>
-        );
-      })}
-    </div>
+    <ul className="grid gap-x-8 gap-y-1.5 sm:grid-cols-2">
+      {beads.map((bead) => (
+        <li key={bead.id} className="flex items-baseline gap-2">
+          <span className="font-mono text-xs">{bead.id}</span>
+          <span className="text-foreground">{bead.label}</span>
+          {bead.assignedTo && (
+            <span className="ml-auto">
+              {"\u2192"} <AgentName id={bead.assignedTo} />
+            </span>
+          )}
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -1060,145 +644,61 @@ function FileReservationPanel({
   conflictFiles: string[];
 }) {
   const entries = Object.entries(reservations);
-  if (entries.length === 0) {
-    return (
-      <div className="text-center text-xs text-muted-foreground py-2">No active file reservations</div>
-    );
-  }
+  if (entries.length === 0) return <p>No active file reservations</p>;
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1">
-      {entries.map(([agentId, files]) => {
-        const agent = HEX_AGENTS.find((a) => a.id === agentId);
-        if (!agent) return null;
-        return files.map((file) => {
-          const isConflict = conflictFiles.includes(file);
-          return (
-            <motion.div
-              key={`${agentId}-${file}`}
-              layout
-              initial={{ opacity: 0, x: -8 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={SPRING_CFG}
-              className="flex items-center gap-1.5 rounded px-2 py-0.5 text-xs font-mono border"
-              style={{
-                borderColor: isConflict ? "rgba(248,113,113,0.5)" : agent.color + "30",
-                backgroundColor: isConflict ? "rgba(239,68,68,0.08)" : agent.color + "08",
-              }}
-            >
-              {isConflict && <span className="text-red-400 font-bold text-xs">!!</span>}
-              <span style={{ color: agent.color }} className="shrink-0 font-semibold">
-                {agent.name}
+    <ul className="grid gap-x-8 gap-y-2.5 sm:grid-cols-2">
+      {entries.map(([agentId, files]) => (
+        <li key={agentId} className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-2">
+          <AgentName id={agentId} />
+          <span className="font-mono text-xs leading-5">
+            {files.map((file) => (
+              <span
+                key={file}
+                className={cn(
+                  "block truncate",
+                  conflictFiles.includes(file) && "font-bold text-destructive",
+                )}
+              >
+                {file}
+                {conflictFiles.includes(file) && " !!"}
               </span>
-              <span className="text-muted-foreground truncate">{file}</span>
-            </motion.div>
-          );
-        });
-      })}
-    </div>
+            ))}
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }
 
 function MailMessagePanel({ messages }: { messages: MailMessage[] }) {
-  if (messages.length === 0) {
-    return <div className="text-center text-xs text-muted-foreground py-2">No active messages</div>;
-  }
+  if (messages.length === 0) return <p>No active messages</p>;
   return (
-    <div className="space-y-1">
-      {messages.map((msg, i) => (
-        <motion.div
-          key={`${msg.from}-${msg.to}-${i}`}
-          initial={{ opacity: 0, x: -12 }}
-          animate={{ opacity: 1, x: 0 }}
-          transition={{ ...SPRING_CFG, delay: i * 0.1 }}
-          className="flex items-center gap-2 rounded-lg px-3 py-1.5 border text-xs"
-          style={{
-            borderColor: msg.color + "30",
-            backgroundColor: msg.color + "08",
-          }}
+    <ul className="space-y-1.5">
+      {messages.map((message) => (
+        <li
+          key={`${message.from}-${message.to}`}
+          className="flex flex-wrap gap-x-4 sm:grid sm:grid-cols-[11rem_minmax(0,1fr)]"
         >
-          <span className="font-semibold" style={{ color: msg.color }}>
-            {msg.from}
+          <span>
+            <AgentName id={message.from} /> {"\u2192"} <AgentName id={message.to} />
           </span>
-          <span className="text-muted-foreground">{"\u2192"}</span>
-          <span className="font-semibold text-white/70">{msg.to}</span>
-          <span className="text-muted-foreground ml-auto truncate max-w-[140px]">
-            &ldquo;{msg.subject}&rdquo;
-          </span>
-        </motion.div>
+          <span className="text-foreground">&ldquo;{message.subject}&rdquo;</span>
+        </li>
       ))}
-    </div>
+    </ul>
   );
 }
-
-function ProgressBar({ progress }: { progress: number }) {
-  return (
-    <div className="relative h-5 rounded-full overflow-hidden bg-white/[0.04] border border-white/[0.06]">
-      <motion.div
-        className="absolute inset-y-0 left-0 rounded-full"
-        style={{
-          background:
-            progress === 100
-              ? "linear-gradient(90deg, #10b981, #34d399)"
-              : "linear-gradient(90deg, #8b5cf6, #a78bfa)",
-        }}
-        initial={{ width: "0%" }}
-        animate={{ width: `${progress}%` }}
-        transition={{ type: "spring", stiffness: 80, damping: 20 }}
-      />
-      <div className="absolute inset-0 flex items-center justify-center">
-        <span className="text-xs font-bold text-white/70 drop-shadow-sm">{progress}%</span>
-      </div>
-    </div>
-  );
-}
-
-// -- Active tab selector for bottom panels ------------------------------------
 
 type PanelTab = "queue" | "files" | "mail";
 
-function PanelTabBar({
-  active,
-  onSelect,
-  messageCount,
-}: {
-  active: PanelTab;
-  onSelect: (t: PanelTab) => void;
-  messageCount: number;
-}) {
-  const tabs: { key: PanelTab; label: string; badge?: number }[] = [
-    { key: "queue", label: "Task Queue" },
-    { key: "files", label: "File Map" },
-    { key: "mail", label: "Agent Mail", badge: messageCount > 0 ? messageCount : undefined },
-  ];
-  return (
-    <div className="flex gap-1 border-b border-white/[0.06] px-4">
-      {tabs.map((t) => (
-        <button
-          key={t.key}
-          type="button"
-          onClick={() => onSelect(t.key)}
-          className={`relative px-3 py-1.5 text-xs font-medium transition-colors ${
-            active === t.key ? "text-white" : "text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          {t.label}
-          {t.badge !== undefined && (
-            <span className="ml-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-500/20 px-1 text-xs font-bold text-amber-400">
-              {t.badge}
-            </span>
-          )}
-          {active === t.key && (
-            <motion.div
-              layoutId="swarm-panel-tab-indicator"
-              className="absolute inset-x-0 -bottom-px h-px bg-primary"
-              transition={SPRING_CFG}
-            />
-          )}
-        </button>
-      ))}
-    </div>
-  );
-}
+const PANEL_TABS: { key: PanelTab; label: string }[] = [
+  { key: "queue", label: "Task Queue" },
+  { key: "files", label: "File Map" },
+  { key: "mail", label: "Agent Mail" },
+];
+
+const PAGER_BUTTON =
+  "flex h-11 flex-1 items-center justify-center border-b-2 border-transparent text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-40 sm:flex-none sm:px-4";
 
 // =============================================================================
 // MAIN COMPONENT
@@ -1209,11 +709,10 @@ function InteractiveSwarmOrchestrator() {
   const [playing, setPlaying] = useState(false);
   const [activePanel, setActivePanel] = useState<PanelTab>("queue");
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const rootRef = useRef<HTMLDivElement>(null);
-  const inView = useInView(rootRef, { amount: 0.15 });
 
   const totalSteps = SCENARIOS.length;
   const scenario = SCENARIOS[step];
+  const doneCount = AGENTS.filter((a) => scenario.agentStatuses[a.id] === "done").length;
 
   // Auto-advance when playing
   const advanceStep = useCallback(() => {
@@ -1256,14 +755,9 @@ function InteractiveSwarmOrchestrator() {
     }
   }, [step]);
 
-  const goNext = () => {
+  const goToStep = (index: number) => {
     setPlaying(false);
-    setStep((s) => Math.min(s + 1, totalSteps - 1));
-  };
-
-  const goPrev = () => {
-    setPlaying(false);
-    setStep((s) => Math.max(s - 1, 0));
+    setStep(index);
   };
 
   const togglePlay = () => {
@@ -1275,252 +769,158 @@ function InteractiveSwarmOrchestrator() {
     }
   };
 
-  // SVG layout constants
-  const svgW = 560;
-  const svgH = 310;
-  const gridOffsetX = 70;
-  const gridOffsetY = 68;
-
-  // Build a lookup from agent id -> hex center
-  const agentCenters: Record<string, { x: number; y: number }> = {};
-  for (const agent of HEX_AGENTS) {
-    agentCenters[agent.id] = hexCenter(agent.col, agent.row, gridOffsetX, gridOffsetY);
-  }
-
   return (
-    <div
-      ref={rootRef}
-      className="relative rounded-2xl border border-white/[0.08] bg-white/[0.02] backdrop-blur-xl overflow-hidden"
-    >
-      {/* Background glows */}
-      <div className="absolute top-0 left-1/4 w-48 h-48 bg-primary/10 rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute bottom-0 right-1/4 w-32 h-32 bg-violet-500/10 rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute top-1/2 left-0 w-24 h-24 bg-emerald-500/5 rounded-full blur-2xl pointer-events-none" />
-
-      {/* Header: scenario title + command */}
-      <div className="relative px-5 pt-5 pb-2">
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={step}
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
-            transition={SPRING_CFG}
-            className="space-y-1.5"
-          >
-            <div className="flex items-center gap-2">
-              <span className="text-sm font-bold text-white/90">{scenario.title}</span>
-              <span className="text-xs px-2 py-0.5 rounded-full border border-white/[0.08] bg-white/[0.03] text-muted-foreground">
-                Step {step + 1}/{totalSteps}
-              </span>
-            </div>
-            <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-black/40 border border-white/[0.08] font-mono text-xs">
-              <span className="text-emerald-400 select-none">$</span>
-              <span className="text-white/60">{scenario.command}</span>
-            </div>
-            <p className="text-xs text-muted-foreground leading-relaxed">{scenario.subtitle}</p>
-          </motion.div>
-        </AnimatePresence>
-      </div>
-
-      {/* SVG Hex Grid Visualization */}
-      <div className="relative px-2 pb-1">
-        <DiagramScroller label="Swarm coordination diagram" minWidth={svgW}>
-        <svg
-          viewBox={`0 0 ${svgW} ${svgH}`}
-          className="w-full"
-          role="img"
-          aria-label="Swarm command center hex grid showing agent coordination"
-        >
-          <defs>
-            <radialGradient id="swarm-center-glow" cx="50%" cy="50%" r="50%">
-              <stop offset="0%" stopColor="rgba(139,92,246,0.15)" />
-              <stop offset="100%" stopColor="rgba(139,92,246,0)" />
-            </radialGradient>
-            {HEX_AGENTS.map((a) => (
-              <radialGradient key={`ag-${a.id}`} id={`ag-${a.id}`} cx="50%" cy="50%" r="50%">
-                <stop offset="0%" stopColor={a.color} stopOpacity="0.15" />
-                <stop offset="100%" stopColor={a.color} stopOpacity="0" />
-              </radialGradient>
-            ))}
-          </defs>
-
-          {/* Subtle center glow behind grid */}
-          <ellipse cx={svgW / 2} cy={svgH / 2} rx={200} ry={100} fill="url(#swarm-center-glow)" />
-
-          {/* Connection lines between communicating agents */}
-          <AnimatePresence>
-            {scenario.connections.map(([fromId, toId]) => {
-              const from = agentCenters[fromId];
-              const to = agentCenters[toId];
-              if (!from || !to) return null;
-              const fromAgent = HEX_AGENTS.find((a) => a.id === fromId);
-              return (
-                <ConnectionLine
-                  key={`conn-${fromId}-${toId}-${step}`}
-                  x1={from.x}
-                  y1={from.y}
-                  x2={to.x}
-                  y2={to.y}
-                  color={fromAgent?.color ?? "#888"}
-                />
-              );
-            })}
-          </AnimatePresence>
-
-          {/* Animated message dots flying between agents */}
-          <AnimatePresence>
-            {scenario.messages.map((msg, mi) => {
-              const fromAgent = HEX_AGENTS.find((a) => a.id === msg.from);
-              const toAgent = HEX_AGENTS.find((a) => a.id === msg.to);
-              if (!fromAgent || !toAgent) return null;
-              const fc = agentCenters[fromAgent.id];
-              const tc = agentCenters[toAgent.id];
-              return (
-                <MessageDot
-                  key={`mdot-${msg.from}-${msg.to}-${step}`}
-                  x1={fc.x}
-                  y1={fc.y}
-                  x2={tc.x}
-                  y2={tc.y}
-                  color={msg.color}
-                  delayMs={mi * 400}
-                  active={inView}
-                />
-              );
-            })}
-          </AnimatePresence>
-
-          {/* Hex agent nodes */}
-          {HEX_AGENTS.map((agent) => {
-            const center = agentCenters[agent.id];
-            const status = scenario.agentStatuses[agent.id] ?? "idle";
-            const hasConflict = status === "conflict";
-            return (
-              <HexAgentNode
-                key={agent.id}
-                agent={agent}
-                status={status as AgentStatus}
-                cx={center.x}
-                cy={center.y}
-                hasConflict={hasConflict}
-                active={inView}
-              />
-            );
-          })}
-        </svg>
-        </DiagramScroller>
-      </div>
-
-      {/* Progress bar */}
-      <div className="relative px-5 pb-2">
-        <div className="flex items-center gap-2 mb-1">
-          <span className="text-xs font-medium text-muted-foreground">Swarm Progress</span>
-          <span className="text-xs text-muted-foreground ml-auto">
-            {HEX_AGENTS.filter((a) => scenario.agentStatuses[a.id] === "done").length}/
-            {HEX_AGENTS.length} agents done
-          </span>
-        </div>
-        <ProgressBar progress={scenario.progress} />
-      </div>
-
-      {/* Status legend */}
-      <div className="relative flex flex-wrap gap-x-3 gap-y-1 px-5 py-2">
-        {HEX_AGENTS.map((agent) => {
-          const status = scenario.agentStatuses[agent.id] ?? "idle";
-          const palette = STATUS_PALETTE[status as AgentStatus];
-          return (
-            <div key={agent.id} className="flex items-center gap-1 text-xs">
-              <div
-                className="h-2 w-2 rounded-full"
-                style={{ backgroundColor: agent.color, opacity: 0.8 }}
-              />
-              <span className="text-muted-foreground">{agent.name}:</span>
-              <span className="font-medium" style={{ color: palette.text }}>
-                {palette.label}
-              </span>
-            </div>
-          );
-        })}
-      </div>
-
-      {/* Tabbed bottom panels */}
-      <div className="relative">
-        <PanelTabBar
-          active={activePanel}
-          onSelect={setActivePanel}
-          messageCount={scenario.messages.length}
-        />
-        <div className="px-4 py-2.5 min-h-[60px]">
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={`${activePanel}-${step}`}
-              initial={{ opacity: 0, y: 4 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -4 }}
-              transition={SPRING_CFG}
-            >
-              {activePanel === "queue" && <TaskQueuePanel beads={scenario.queueBeads} />}
-              {activePanel === "files" && (
-                <FileReservationPanel
-                  reservations={scenario.reservations}
-                  conflictFiles={scenario.conflictFiles}
-                />
-              )}
-              {activePanel === "mail" && <MailMessagePanel messages={scenario.messages} />}
-            </motion.div>
-          </AnimatePresence>
-        </div>
-      </div>
-
-      {/* Playback controls */}
-      <div className="relative flex items-center justify-center gap-4 px-6 pb-3 pt-1">
+    <div className="overflow-hidden rounded-lg border border-border bg-card">
+      {/* Steps */}
+      <div className="flex border-b border-border sm:px-1">
         <button
           type="button"
-          onClick={goPrev}
+          onClick={() => goToStep(step - 1)}
           disabled={step === 0}
-          className="flex h-8 w-8 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.02] text-white/60 transition hover:bg-white/[0.06] hover:text-white disabled:opacity-30 disabled:cursor-not-allowed"
+          className={PAGER_BUTTON}
           aria-label="Previous step"
         >
-          <ChevronLeft className="h-4 w-4" />
+          <ChevronLeft className="size-4" aria-hidden="true" />
         </button>
-
+        {SCENARIOS.map((s, i) => (
+          <button
+            key={s.title}
+            type="button"
+            onClick={() => goToStep(i)}
+            className={cn(
+              PAGER_BUTTON,
+              i === step && "border-primary font-semibold text-foreground",
+            )}
+            aria-current={i === step ? "step" : undefined}
+            aria-label={`Go to step ${i + 1}: ${s.title}`}
+          >
+            {i + 1}
+          </button>
+        ))}
         <button
           type="button"
-          onClick={togglePlay}
-          className="flex h-10 w-10 items-center justify-center rounded-full border border-primary/30 bg-primary/10 text-primary transition hover:bg-primary/20"
-          aria-label={playing ? "Pause" : "Play"}
-        >
-          {playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
-        </button>
-
-        <button
-          type="button"
-          onClick={goNext}
+          onClick={() => goToStep(step + 1)}
           disabled={step >= totalSteps - 1}
-          className="flex h-8 w-8 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.02] text-white/60 transition hover:bg-white/[0.06] hover:text-white disabled:opacity-30 disabled:cursor-not-allowed"
+          className={PAGER_BUTTON}
           aria-label="Next step"
         >
-          <ChevronRight className="h-4 w-4" />
+          <ChevronRight className="size-4" aria-hidden="true" />
         </button>
       </div>
 
-      {/* Step indicator dots */}
-      <div className="relative flex items-center justify-center gap-2 pb-5">
-        {SCENARIOS.map((s, i) => (
-          <button
-            key={i}
-            type="button"
-            onClick={() => {
-              setPlaying(false);
-              setStep(i);
-            }}
-            className={`h-2 rounded-full transition-[width,background-color] duration-300 ${
-              i === step ? "w-6 bg-primary" : i < step ? "w-2 bg-white/30" : "w-2 bg-white/10"
-            }`}
-            aria-label={`Go to step ${i + 1}: ${s.title}`}
+      <div className="space-y-4 px-4 py-4 sm:px-5">
+        <div className="flex items-start justify-between gap-4">
+          <div className="min-w-0 text-sm leading-relaxed">
+            <h3 className="text-base font-semibold text-foreground">
+              {scenario.title}{" "}
+              <span className="ml-1 whitespace-nowrap text-xs font-normal text-muted-foreground">
+                Step {step + 1}/{totalSteps}
+              </span>
+            </h3>
+            <p className="mt-0.5 text-muted-foreground max-sm:min-h-[4.5rem]">
+              {scenario.subtitle}
+            </p>
+          </div>
+          <Button
+            variant="outline"
+            size="icon"
+            disableMotion
+            onClick={togglePlay}
+            aria-label={playing ? "Pause" : "Play"}
+          >
+            {playing ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
+          </Button>
+        </div>
+        <p className="rounded-md bg-background p-3 font-mono text-xs leading-relaxed text-foreground [overflow-wrap:anywhere] max-sm:min-h-[3.75rem]">
+          <span className="text-green">$</span> {scenario.command}
+        </p>
+      </div>
+
+      {/* Agents: who is doing what, and with whom */}
+      <ul
+        aria-label="Swarm command center showing agent coordination"
+        className="divide-y divide-border border-t border-border text-sm"
+      >
+        {AGENTS.map((agent) => {
+          const status = STATUS[scenario.agentStatuses[agent.id] ?? "idle"];
+          const partners = scenario.connections.filter(([from]) => from === agent.id);
+          return (
+            <li
+              key={agent.id}
+              className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 px-4 py-2.5 sm:grid-cols-[6rem_minmax(0,1fr)_16rem] sm:px-5"
+            >
+              <AgentName id={agent.id} />
+              <span className="text-muted-foreground max-sm:order-last max-sm:col-span-full">
+                <span className="text-foreground">{agent.task}</span>, {agent.provider}
+              </span>
+              <span className={cn("max-sm:text-right", status.tone)}>
+                {status.label}
+                {partners.map(([, to], i) => (
+                  <span key={to} className="text-muted-foreground">
+                    {i === 0 ? " \u2192 " : ", "}
+                    <AgentName id={to} />
+                  </span>
+                ))}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+
+      {/* Progress */}
+      <div className="border-t border-border px-4 py-4 text-sm sm:px-5">
+        <p className="flex items-baseline justify-between gap-4">
+          <span className="text-foreground">
+            Swarm Progress <span className="ml-1 font-mono font-bold">{scenario.progress}%</span>
+          </span>
+          <span className="text-muted-foreground">
+            {doneCount}/{AGENTS.length} agents done
+          </span>
+        </p>
+        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-border">
+          <div
+            className={cn(
+              "h-full rounded-full transition-[width] duration-500",
+              scenario.progress === 100 ? "bg-green" : "bg-primary",
+            )}
+            style={{ width: `${scenario.progress}%` }}
           />
+        </div>
+      </div>
+
+      {/* Queue, reservations, mail */}
+      <div className="flex border-y border-border px-1 sm:px-2">
+        {PANEL_TABS.map((tab) => (
+          <button
+            key={tab.key}
+            type="button"
+            aria-pressed={activePanel === tab.key}
+            onClick={() => setActivePanel(tab.key)}
+            className={cn(
+              "min-h-11 border-b-2 px-3 text-sm transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+              activePanel === tab.key
+                ? "border-primary font-semibold text-foreground"
+                : "border-transparent text-muted-foreground hover:text-foreground",
+            )}
+          >
+            {tab.label}
+            {tab.key === "mail" && scenario.messages.length > 0 && (
+              <span className="ml-1.5 font-mono text-xs text-primary">
+                {scenario.messages.length}
+              </span>
+            )}
+          </button>
         ))}
+      </div>
+      <div className="min-h-[10.5rem] px-4 py-4 text-sm text-muted-foreground sm:px-5">
+        {activePanel === "queue" && <TaskQueuePanel beads={scenario.queueBeads} />}
+        {activePanel === "files" && (
+          <FileReservationPanel
+            reservations={scenario.reservations}
+            conflictFiles={scenario.conflictFiles}
+          />
+        )}
+        {activePanel === "mail" && <MailMessagePanel messages={scenario.messages} />}
       </div>
     </div>
   );

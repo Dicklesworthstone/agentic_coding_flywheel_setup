@@ -262,7 +262,16 @@ function fixture() {
       commandCompletionKeys: { completion: (key) => ["commandCompletion", key] },
       COMMAND_COMPLETION_CHANGED_EVENT: "acfs:command-completion-changed",
     },
-    "@/components/alert-card": { AlertCard: "alert", OutputPreview: "output-preview" },
+    "@/components/alert-card": {
+      AlertCard: "alert",
+      OutputPreview: "output-preview",
+      DetailsSection: "details-section",
+    },
+    "@/components/wizard/step-header": {
+      StepHeader: "step-header",
+      StepLoading: "step-loading",
+      STEP_HEADING: "",
+    },
     "@/components/connection-check": { WhereAmICheck: "where-am-i" },
     "@/components/simpler-guide": Object.fromEntries(
       ["SimplerGuide", "GuideSection", "GuideStep", "GuideExplain", "GuideTip", "GuideCaution"].map(

@@ -2,29 +2,28 @@
 
 import {
   AlertTriangle,
-  Bot,
+  ArrowRight,
   CheckCircle2,
   Clock,
   FileText,
   Loader2,
   Minus,
-  Package,
-  PartyPopper,
   Play,
   RefreshCw,
   RotateCcw,
-  Settings,
-  Sparkles,
   Terminal,
   Wrench,
+  X,
   XCircle,
   Zap,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useInView } from "@/components/motion";
+import { cn } from "@/lib/utils";
 import {
   BulletList,
   CodeBlock,
+  CommandList,
   DiagramScroller,
   Divider,
   GoalBanner,
@@ -52,9 +51,14 @@ export function KeepingUpdatedLesson() {
           />
         </div>
 
-        <div className="mt-6">
-          <UpdateBenefitsCard />
-        </div>
+        <Paragraph>Keeping things updated means:</Paragraph>
+        <BulletList
+          items={[
+            "Fewer mysterious errors",
+            "Better security",
+            "Access to new agent features",
+          ]}
+        />
       </Section>
 
       <Divider />
@@ -67,30 +71,17 @@ export function KeepingUpdatedLesson() {
           <CodeBlock code="acfs-update" />
         </div>
 
-        <Paragraph>That&apos;s it! This updates:</Paragraph>
+        <Paragraph>This updates:</Paragraph>
 
-        <div className="mt-6 grid gap-3 sm:grid-cols-2">
-          <UpdateItem
-            icon={<Package className="h-4 w-4" />}
-            label="System packages"
-            description="apt"
-          />
-          <UpdateItem
-            icon={<Terminal className="h-4 w-4" />}
-            label="Shell tools"
-            description="OMZ, P10K, plugins"
-          />
-          <UpdateItem
-            icon={<Bot className="h-4 w-4" />}
+        <dl className="divide-y divide-border border-y border-border">
+          <RuledRow label="System packages" detail="apt" />
+          <RuledRow label="Shell tools" detail="OMZ, P10K, plugins" />
+          <RuledRow
             label="Coding agents"
-            description="Claude, Codex, Antigravity (+ omp, Grok, OpenCode if installed)"
+            detail="Claude, Codex, Antigravity (+ omp, Grok, OpenCode if installed)"
           />
-          <UpdateItem
-            icon={<Settings className="h-4 w-4" />}
-            label="Cloud CLIs"
-            description="Wrangler, Supabase, Vercel"
-          />
-        </div>
+          <RuledRow label="Cloud CLIs" detail="Wrangler, Supabase, Vercel" />
+        </dl>
 
         <div className="mt-8">
           <InteractiveUpdatePipeline />
@@ -161,7 +152,7 @@ export function KeepingUpdatedLesson() {
         </div>
 
         <div className="mt-6">
-          <TipBox variant="tip">You can add this to a cron job for weekly updates!</TipBox>
+          <TipBox variant="tip">You can add this to a cron job for weekly updates.</TipBox>
         </div>
 
         <div className="mt-6">
@@ -235,8 +226,21 @@ agy update`}
       <Divider />
 
       {/* Quick Reference */}
-      <Section title="Quick Reference" icon={<Sparkles className="h-5 w-5" />} delay={0.4}>
-        <QuickReferenceTable />
+      <Section title="Quick Reference">
+        <CommandList
+          commands={[
+            { command: "acfs-update", description: "Update everything, including stack tools" },
+            { command: "acfs-update --no-stack", description: "Skip stack tools (faster)" },
+            { command: "acfs-update --agents-only", description: "Just update agents" },
+            { command: "acfs-update --no-apt", description: "Skip apt (faster)" },
+            { command: "acfs-update --dry-run", description: "Preview changes" },
+            {
+              command: "acfs-update --yes --quiet --no-self-update",
+              description: "Automated mode (leaves ACFS itself alone)",
+            },
+            { command: "acfs-update --help", description: "Full help" },
+          ]}
+        />
       </Section>
 
       <Divider />
@@ -245,90 +249,41 @@ agy update`}
       <Section title="How Often to Update?" icon={<Clock className="h-5 w-5" />} delay={0.45}>
         <Paragraph>Recommendations:</Paragraph>
 
-        <div className="mt-6 space-y-3">
-          <FrequencyItem frequency="Weekly" recommendation="Full update including stack" />
-          <FrequencyItem
-            frequency="After issues"
-            recommendation="If something breaks, update first"
-          />
-          <FrequencyItem frequency="Before major work" recommendation="Get latest agent versions" />
-        </div>
+        <dl className="divide-y divide-border border-y border-border">
+          <RuledRow label="Weekly" detail="Full update including stack" />
+          <RuledRow label="After issues" detail="If something breaks, update first" />
+          <RuledRow label="Before major work" detail="Get latest agent versions" />
+        </dl>
       </Section>
 
       <Divider />
 
       {/* Congratulations */}
-      <Section title="Congratulations!" icon={<PartyPopper className="h-5 w-5" />} delay={0.5}>
-        <CongratulationsCard />
+      <Section title="Congratulations!">
+        <Paragraph>You have completed the ACFS onboarding. You now have:</Paragraph>
+        <BulletList
+          items={[
+            "A fully configured development VPS",
+            "Three coding agents",
+            "A complete coordination toolstack",
+            "The knowledge to use it all",
+          ]}
+        />
+        <Paragraph highlight>Go build something.</Paragraph>
       </Section>
     </div>
   );
 }
 
 // =============================================================================
-// UPDATE BENEFITS CARD
+// RULED ROW - A name and what it covers, inside a ruled <dl>
 // =============================================================================
-function UpdateBenefitsCard() {
+function RuledRow({ label, detail }: { label: string; detail: string }) {
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      whileHover={{ y: -2 }}
-      className="relative rounded-2xl border border-white/[0.08] bg-gradient-to-br from-emerald-500/10 to-teal-500/10 p-6 backdrop-blur-xl overflow-hidden transition duration-300 hover:border-emerald-500/30"
-    >
-      <h3 className="font-bold text-white mb-4">Keeping things updated means:</h3>
-      <div className="space-y-3">
-        <BenefitRow icon={<CheckCircle2 />} text="Fewer mysterious errors" />
-        <BenefitRow icon={<CheckCircle2 />} text="Better security" />
-        <BenefitRow icon={<CheckCircle2 />} text="Access to new agent features" />
-      </div>
-    </motion.div>
-  );
-}
-
-function BenefitRow({ icon, text }: { icon: React.ReactNode; text: string }) {
-  return (
-    <motion.div
-      initial={{ opacity: 0, x: -10 }}
-      animate={{ opacity: 1, x: 0 }}
-      whileHover={{ x: 4 }}
-      className="group flex items-center gap-3 p-2 -mx-2 rounded-lg transition duration-300 hover:bg-white/[0.02]"
-    >
-      <div className="text-emerald-400 h-5 w-5 group-hover:scale-110 transition-transform">
-        {icon}
-      </div>
-      <span className="text-white/70 group-hover:text-white/90 transition-colors">{text}</span>
-    </motion.div>
-  );
-}
-
-// =============================================================================
-// UPDATE ITEM
-// =============================================================================
-function UpdateItem({
-  icon,
-  label,
-  description,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  description: string;
-}) {
-  return (
-    <motion.div
-      initial={{ opacity: 0, scale: 0.95 }}
-      animate={{ opacity: 1, scale: 1 }}
-      whileHover={{ scale: 1.02, y: -2 }}
-      className="group flex items-center gap-3 p-3 rounded-xl border border-white/[0.08] bg-white/[0.02] backdrop-blur-xl transition duration-300 hover:border-white/[0.15] hover:bg-white/[0.04]"
-    >
-      <div className="text-primary group-hover:scale-110 transition-transform">{icon}</div>
-      <div>
-        <span className="text-sm font-medium text-white group-hover:text-primary transition-colors">
-          {label}
-        </span>
-        <span className="text-xs text-muted-foreground block">{description}</span>
-      </div>
-    </motion.div>
+    <div className="grid gap-x-6 gap-y-0.5 py-3 sm:grid-cols-[11rem_minmax(0,1fr)]">
+      <dt className="font-semibold text-foreground">{label}</dt>
+      <dd className="text-muted-foreground">{detail}</dd>
+    </div>
   );
 }
 
@@ -345,16 +300,11 @@ function UpdatePattern({
   command: string;
 }) {
   return (
-    <motion.div
-      initial={{ opacity: 0, x: -20 }}
-      animate={{ opacity: 1, x: 0 }}
-      whileHover={{ x: 4 }}
-      className="group space-y-3 p-4 -mx-4 rounded-xl transition duration-300 hover:bg-white/[0.02]"
-    >
-      <h3 className="font-bold text-white group-hover:text-primary transition-colors">{title}</h3>
-      <p className="text-white/60">{description}</p>
+    <div>
+      <h3 className="font-semibold text-foreground">{title}</h3>
+      <p className="mb-3 mt-1 max-w-[65ch] text-muted-foreground">{description}</p>
       <CodeBlock code={command} />
-    </motion.div>
+    </div>
   );
 }
 
@@ -371,150 +321,11 @@ function TroubleshootingCard({
   solution: string;
 }) {
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      whileHover={{ y: -2, scale: 1.01 }}
-      className="group relative rounded-2xl border border-amber-500/30 bg-gradient-to-br from-amber-500/10 to-orange-500/10 p-6 backdrop-blur-xl transition duration-300 hover:border-amber-500/50"
-    >
-      <h3 className="font-bold text-amber-400 mb-2">{title}</h3>
-      <p className="text-white/60 mb-4">{description}</p>
-      <div className="rounded-xl bg-black/30 border border-white/[0.06] overflow-hidden">
-        <pre className="p-4 text-sm font-mono text-white/80 overflow-x-auto whitespace-pre-wrap">
-          {solution}
-        </pre>
-      </div>
-    </motion.div>
-  );
-}
-
-// =============================================================================
-// QUICK REFERENCE TABLE
-// =============================================================================
-function QuickReferenceTable() {
-  const commands = [
-    { command: "acfs-update", description: "Update everything, including stack tools" },
-    { command: "acfs-update --no-stack", description: "Skip stack tools (faster)" },
-    { command: "acfs-update --agents-only", description: "Just update agents" },
-    { command: "acfs-update --no-apt", description: "Skip apt (faster)" },
-    { command: "acfs-update --dry-run", description: "Preview changes" },
-    {
-      command: "acfs-update --yes --quiet --no-self-update",
-      description: "Automated mode (leaves ACFS itself alone)",
-    },
-    { command: "acfs-update --help", description: "Full help" },
-  ];
-
-  return (
-    <div className="rounded-2xl border border-white/[0.08] bg-white/[0.02] overflow-hidden">
-      <div className="grid grid-cols-[1fr_1fr] divide-x divide-white/[0.06]">
-        <div className="p-3 bg-white/[0.02] text-sm font-medium text-white/60">Command</div>
-        <div className="p-3 bg-white/[0.02] text-sm font-medium text-white/60">What it does</div>
-      </div>
-      {commands.map((cmd, i) => (
-        <div
-          key={i}
-          className="grid grid-cols-[1fr_1fr] divide-x divide-white/[0.06] border-t border-white/[0.06]"
-        >
-          <div className="p-3">
-            <code className="text-xs font-mono text-primary">{cmd.command}</code>
-          </div>
-          <div className="p-3 text-sm text-white/70">{cmd.description}</div>
-        </div>
-      ))}
+    <div>
+      <h3 className="font-semibold text-foreground">{title}</h3>
+      <p className="mb-3 mt-1 max-w-[65ch] text-muted-foreground">{description}</p>
+      <CodeBlock code={solution} />
     </div>
-  );
-}
-
-// =============================================================================
-// FREQUENCY ITEM
-// =============================================================================
-function FrequencyItem({
-  frequency,
-  recommendation,
-}: {
-  frequency: string;
-  recommendation: string;
-}) {
-  return (
-    <motion.div
-      initial={{ opacity: 0, x: -10 }}
-      animate={{ opacity: 1, x: 0 }}
-      whileHover={{ x: 6, scale: 1.01 }}
-      className="group flex items-center gap-4 p-4 rounded-xl border border-white/[0.08] bg-white/[0.02] backdrop-blur-xl transition duration-300 hover:border-white/[0.15] hover:bg-white/[0.04]"
-    >
-      <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10 text-primary group-hover:bg-primary/20 group-hover:shadow-lg group-hover:shadow-primary/20 transition">
-        <Clock className="h-5 w-5" />
-      </div>
-      <div>
-        <span className="font-bold text-white group-hover:text-primary transition-colors">
-          {frequency}
-        </span>
-        <span className="text-muted-foreground"> - {recommendation}</span>
-      </div>
-    </motion.div>
-  );
-}
-
-// =============================================================================
-// CONGRATULATIONS CARD
-// =============================================================================
-function CongratulationsCard() {
-  return (
-    <motion.div
-      initial={{ opacity: 0, scale: 0.95 }}
-      animate={{ opacity: 1, scale: 1 }}
-      transition={{ delay: 0.5 }}
-      className="relative rounded-3xl border border-emerald-500/30 bg-gradient-to-br from-emerald-500/20 via-teal-500/10 to-cyan-500/20 p-8 backdrop-blur-xl overflow-hidden"
-    >
-      {/* Decorative elements */}
-      <div className="absolute top-0 right-0 w-48 h-48 bg-emerald-500/30 rounded-full blur-3xl" />
-      <div className="absolute bottom-0 left-0 w-32 h-32 bg-teal-500/20 rounded-full blur-3xl" />
-
-      <div className="relative text-center">
-        <motion.div
-          initial={{ scale: 0 }}
-          animate={{ scale: 1 }}
-          transition={{ delay: 0.6, type: "spring" }}
-          className="inline-flex h-20 w-20 items-center justify-center rounded-full bg-gradient-to-br from-emerald-500 to-teal-500 shadow-2xl shadow-emerald-500/50 mb-6"
-        >
-          <PartyPopper className="h-10 w-10 text-white" />
-        </motion.div>
-
-        <h3 className="text-2xl font-bold text-white mb-4">
-          You&apos;ve completed the ACFS onboarding!
-        </h3>
-
-        <p className="text-white/70 mb-6">You now have:</p>
-
-        <div className="grid gap-3 sm:grid-cols-2 max-w-lg mx-auto text-left">
-          <CompletionItem text="A fully configured development VPS" />
-          <CompletionItem text="Three powerful coding agents" />
-          <CompletionItem text="A complete coordination toolstack" />
-          <CompletionItem text="The knowledge to use it all" />
-        </div>
-
-        <div className="mt-8 pt-6 border-t border-white/[0.1]">
-          <p className="text-2xl font-semibold tracking-tight text-emerald-300">
-            Go build something amazing!
-          </p>
-        </div>
-      </div>
-    </motion.div>
-  );
-}
-
-function CompletionItem({ text }: { text: string }) {
-  return (
-    <motion.div
-      initial={{ opacity: 0, scale: 0.9 }}
-      animate={{ opacity: 1, scale: 1 }}
-      whileHover={{ scale: 1.02, x: 2 }}
-      className="group flex items-center gap-3 p-3 rounded-xl bg-white/[0.05] border border-white/[0.08] backdrop-blur-xl transition duration-300 hover:border-white/[0.15] hover:bg-white/[0.08]"
-    >
-      <CheckCircle2 className="h-5 w-5 text-emerald-400 shrink-0 group-hover:scale-110 transition-transform" />
-      <span className="text-white/80 text-sm group-hover:text-white transition-colors">{text}</span>
-    </motion.div>
   );
 }
 
@@ -882,80 +693,14 @@ const SCENARIOS: Scenario[] = [
   },
 ];
 
-const CATEGORY_COLORS: Record<string, { bg: string; border: string; text: string; fill: string }> =
-  {
-    system: {
-      bg: "bg-blue-500/10",
-      border: "border-blue-500/30",
-      text: "text-blue-400",
-      fill: "rgba(96,165,250,0.8)",
-    },
-    shell: {
-      bg: "bg-violet-500/10",
-      border: "border-violet-500/30",
-      text: "text-violet-400",
-      fill: "rgba(167,139,250,0.8)",
-    },
-    agent: {
-      bg: "bg-orange-500/10",
-      border: "border-orange-500/30",
-      text: "text-orange-400",
-      fill: "rgba(251,146,60,0.8)",
-    },
-    cloud: {
-      bg: "bg-emerald-500/10",
-      border: "border-emerald-500/30",
-      text: "text-emerald-400",
-      fill: "rgba(52,211,153,0.8)",
-    },
-    stack: {
-      bg: "bg-amber-500/10",
-      border: "border-amber-500/30",
-      text: "text-amber-400",
-      fill: "rgba(251,191,36,0.8)",
-    },
-  };
-
-const STATUS_COLORS: Record<
-  RepoSyncStatus,
-  { bg: string; border: string; text: string; icon: string }
-> = {
-  idle: {
-    bg: "bg-white/[0.02]",
-    border: "border-white/[0.06]",
-    text: "text-muted-foreground",
-    icon: "text-muted-foreground",
-  },
-  syncing: {
-    bg: "bg-amber-500/[0.04]",
-    border: "border-amber-500/40",
-    text: "text-amber-300",
-    icon: "text-amber-400",
-  },
-  updated: {
-    bg: "bg-emerald-500/[0.04]",
-    border: "border-emerald-500/30",
-    text: "text-emerald-300",
-    icon: "text-emerald-400",
-  },
-  conflict: {
-    bg: "bg-yellow-500/[0.04]",
-    border: "border-yellow-500/30",
-    text: "text-yellow-300",
-    icon: "text-yellow-400",
-  },
-  error: {
-    bg: "bg-red-500/[0.04]",
-    border: "border-red-500/30",
-    text: "text-red-300",
-    icon: "text-red-400",
-  },
-  manual: {
-    bg: "bg-purple-500/[0.04]",
-    border: "border-purple-500/30",
-    text: "text-purple-300",
-    icon: "text-purple-400",
-  },
+/** Colour means status only; `color` is the same colour for the SVG graph. */
+const STATUS_COLORS: Record<RepoSyncStatus, { text: string; color: string }> = {
+  idle: { text: "text-muted-foreground", color: "var(--border)" },
+  syncing: { text: "text-primary", color: "var(--primary)" },
+  updated: { text: "text-green", color: "var(--green)" },
+  conflict: { text: "text-amber", color: "var(--amber)" },
+  error: { text: "text-destructive", color: "var(--destructive)" },
+  manual: { text: "text-amber", color: "var(--amber)" },
 };
 
 const STAGE_STEP_DURATION = 800;
@@ -1083,126 +828,74 @@ function InteractiveUpdatePipeline() {
     !isRunning && updatedCount + errorCount === REPOS.length && updatedCount + errorCount > 0;
 
   return (
-    <motion.div
-      ref={ref}
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ type: "spring", stiffness: 200, damping: 25 }}
-      className="rounded-2xl border border-white/[0.08] bg-white/[0.02] backdrop-blur-xl overflow-hidden"
-    >
+    <div ref={ref} className="overflow-hidden rounded-lg border border-border bg-card">
       {/* Header bar */}
-      <div className="flex items-center gap-2 px-4 py-3 border-b border-white/[0.06] bg-white/[0.02]">
-        <div className="flex gap-1.5">
-          <div className="h-3 w-3 rounded-full bg-red-500/60" />
-          <div className="h-3 w-3 rounded-full bg-yellow-500/60" />
-          <div className="h-3 w-3 rounded-full bg-green-500/60" />
-        </div>
-        <code className="ml-3 text-sm font-mono text-white/70 flex-1 truncate">
-          <span className="text-emerald-400">$</span> {scenario.command}
+      <div className="flex items-center gap-3 border-b border-border px-4 py-3">
+        <code className="min-w-0 flex-1 truncate font-mono text-sm text-foreground">
+          <span className="text-green">$</span> {scenario.command}
         </code>
-        <div className="flex items-center gap-1.5">
-          <div
-            className={`h-2 w-2 rounded-full ${isRunning ? "bg-amber-400 animate-pulse" : allDone ? "bg-emerald-400" : "bg-white/20"}`}
-          />
-          <span className="text-xs text-muted-foreground font-mono">
-            {isRunning ? "RUNNING" : allDone ? "DONE" : "READY"}
-          </span>
-        </div>
+        <span
+          className={cn(
+            "font-mono text-xs",
+            isRunning ? "text-primary" : allDone ? "text-green" : "text-muted-foreground",
+          )}
+        >
+          {isRunning ? "RUNNING" : allDone ? "DONE" : "READY"}
+        </span>
       </div>
 
       {/* Scenario selector stepper */}
-      <div className="px-4 pt-4 pb-2">
-        <div className="flex items-center gap-2 mb-3">
-          <Settings className="h-4 w-4 text-muted-foreground" />
-          <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-            Scenario
-          </span>
-        </div>
-        <div className="flex flex-wrap gap-2">
+      <div className="p-4">
+        <p className="mb-2 text-sm font-semibold text-foreground">Scenario</p>
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
           {SCENARIOS.map((s, i) => (
-            <motion.button
+            <button
               key={s.id}
-              whileHover={{ scale: 1.03 }}
-              whileTap={{ scale: 0.97 }}
+              type="button"
               onClick={() => {
                 if (!isRunning) {
                   setActiveScenario(i);
                 }
               }}
               disabled={isRunning}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition duration-200 border ${
+              className={cn(
+                "min-h-11 rounded-md border px-3 text-sm font-medium transition-colors disabled:cursor-not-allowed",
                 activeScenario === i
-                  ? "border-primary/40 bg-primary/10 text-primary"
-                  : "border-white/[0.06] bg-white/[0.02] text-muted-foreground hover:text-white/70 hover:border-white/[0.12]"
-              } disabled:opacity-40 disabled:cursor-not-allowed`}
+                  ? "border-primary text-primary"
+                  : "border-border text-muted-foreground hover:text-foreground disabled:opacity-50",
+              )}
             >
               {s.label}
-            </motion.button>
+            </button>
           ))}
         </div>
-        <AnimatePresence mode="wait">
-          <motion.p
-            key={scenario.id}
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -6 }}
-            transition={{ type: "spring", stiffness: 200, damping: 25 }}
-            className="mt-2 text-xs text-muted-foreground leading-relaxed"
-          >
-            {scenario.description}
-          </motion.p>
-        </AnimatePresence>
+        <p className="mt-3 text-sm leading-relaxed text-muted-foreground">{scenario.description}</p>
       </div>
 
       {/* Health Dashboard */}
-      <div className="px-4 py-3 border-t border-white/[0.04]">
-        <div className="flex items-center justify-between mb-3">
-          <div className="flex items-center gap-2">
-            <Zap className="h-4 w-4 text-muted-foreground" />
-            <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-              Health Dashboard
-            </span>
-          </div>
-          <motion.button
-            whileHover={{ scale: 1.05 }}
-            whileTap={{ scale: 0.95 }}
+      <div className="border-t border-border p-4">
+        <div className="mb-2 flex items-center justify-between gap-3">
+          <p className="text-sm font-semibold text-foreground">Health Dashboard</p>
+          <button
+            type="button"
             onClick={() => setShowGraph(!showGraph)}
-            className="flex items-center gap-1.5 px-2 py-1 rounded-md border border-white/[0.06] bg-white/[0.02] text-xs text-muted-foreground hover:text-foreground hover:border-white/[0.12] transition"
+            className="min-h-11 rounded-md border border-border px-3 text-sm text-muted-foreground transition-colors hover:text-foreground"
           >
-            <Package className="h-3 w-3" />
             {showGraph ? "Grid" : "Graph"}
-          </motion.button>
+          </button>
         </div>
 
-        <AnimatePresence mode="wait">
-          {showGraph ? (
-            <motion.div
-              key="graph"
-              initial={{ opacity: 0, scale: 0.98 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.98 }}
-              transition={{ type: "spring", stiffness: 200, damping: 25 }}
-            >
-              <DependencyGraph repoStatuses={repoStatuses} active={inView} />
-            </motion.div>
-          ) : (
-            <motion.div
-              key="grid"
-              initial={{ opacity: 0, scale: 0.98 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.98 }}
-              transition={{ type: "spring", stiffness: 200, damping: 25 }}
-            >
-              <RepoGrid
-                repoStatuses={repoStatuses}
-                repoErrors={repoErrors}
-                selectedRepo={selectedRepo}
-                onSelectRepo={setSelectedRepo}
-                active={inView}
-              />
-            </motion.div>
-          )}
-        </AnimatePresence>
+        {showGraph ? (
+          <DependencyGraph repoStatuses={repoStatuses} />
+        ) : (
+          <RepoGrid
+            repoStatuses={repoStatuses}
+            repoErrors={repoErrors}
+            selectedRepo={selectedRepo}
+            onSelectRepo={setSelectedRepo}
+            active={inView}
+          />
+        )}
       </div>
 
       {/* Version Comparison Panel (when a repo is selected) */}
@@ -1226,16 +919,14 @@ function InteractiveUpdatePipeline() {
       </AnimatePresence>
 
       {/* Mini Terminal */}
-      <div className="px-4 py-3 border-t border-white/[0.04]">
-        <div className="flex items-center gap-2 mb-2">
-          <Terminal className="h-4 w-4 text-muted-foreground" />
-          <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-            Live Output
-          </span>
-        </div>
+      <div className="border-t border-border p-4">
+        <p className="mb-2 text-sm font-semibold text-foreground">Live Output</p>
         <div
           ref={terminalRef}
-          className="rounded-xl bg-black/40 border border-white/[0.06] p-3 h-36 overflow-y-auto font-mono text-xs"
+          tabIndex={0}
+          role="region"
+          aria-label="Live output"
+          className="h-36 overflow-y-auto rounded-md border border-border bg-background p-3 font-mono text-xs"
         >
           {terminalOutput.length === 0 ? (
             <span className="text-muted-foreground">Press &quot;Run Scenario&quot; to start...</span>
@@ -1257,38 +948,30 @@ function InteractiveUpdatePipeline() {
             transition={{ type: "spring", stiffness: 200, damping: 25 }}
             className="overflow-hidden"
           >
-            <div
-              className={`mx-4 mb-3 rounded-xl border p-3 ${
-                errorCount > 0
-                  ? "border-yellow-500/30 bg-gradient-to-r from-yellow-500/10 to-amber-500/10"
-                  : "border-emerald-500/30 bg-gradient-to-r from-emerald-500/15 to-teal-500/15"
-              }`}
+            <p
+              className={cn(
+                "flex items-center gap-2 px-4 pb-4 text-sm font-semibold",
+                errorCount > 0 ? "text-amber" : "text-green",
+              )}
             >
-              <div className="flex items-center justify-center gap-3">
-                {errorCount > 0 ? (
-                  <>
-                    <AlertTriangle className="h-5 w-5 text-yellow-400" />
-                    <span className="text-sm font-bold text-yellow-300">
-                      {updatedCount} updated, {errorCount} need attention
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <CheckCircle2 className="h-5 w-5 text-emerald-400" />
-                    <span className="text-sm font-bold text-emerald-300">
-                      All {REPOS.length} components updated!
-                    </span>
-                    <CheckCircle2 className="h-5 w-5 text-emerald-400" />
-                  </>
-                )}
-              </div>
-            </div>
+              {errorCount > 0 ? (
+                <>
+                  <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
+                  {updatedCount} updated, {errorCount} need attention
+                </>
+              ) : (
+                <>
+                  <CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />
+                  All {REPOS.length} components updated
+                </>
+              )}
+            </p>
           </motion.div>
         )}
       </AnimatePresence>
 
       {/* Bottom bar: progress + controls */}
-      <div className="flex items-center justify-between gap-4 px-4 py-3 border-t border-white/[0.06] bg-white/[0.02]">
+      <div className="flex items-center justify-between gap-4 border-t border-border px-4 py-3">
         <div className="flex-1">
           <div className="flex items-center justify-between mb-1.5">
             <span className="text-xs text-muted-foreground">
@@ -1300,24 +983,18 @@ function InteractiveUpdatePipeline() {
             </span>
             <div className="flex items-center gap-3">
               {syncingCount > 0 && (
-                <span className="text-xs text-amber-400/70 flex items-center gap-1">
-                  <Loader2 className="h-3 w-3 animate-spin" />
+                <span className="flex items-center gap-1 text-xs text-primary">
+                  <Loader2 className="size-3 motion-safe:animate-spin" />
                   {syncingCount} active
                 </span>
               )}
-              {errorCount > 0 && (
-                <span className="text-xs text-red-400/70">{errorCount} issues</span>
-              )}
+              {errorCount > 0 && <span className="text-xs text-amber">{errorCount} issues</span>}
               <span className="text-xs text-muted-foreground">{Math.round(totalProgress)}%</span>
             </div>
           </div>
-          <div ref={progressRef} className="h-1.5 rounded-full bg-white/[0.06] overflow-hidden">
+          <div ref={progressRef} className="h-1.5 overflow-hidden rounded-full bg-muted">
             <motion.div
-              className={`h-full rounded-full ${
-                errorCount > 0
-                  ? "bg-gradient-to-r from-emerald-500 via-yellow-500 to-emerald-500"
-                  : "bg-gradient-to-r from-emerald-500 to-teal-400"
-              }`}
+              className={cn("h-full rounded-full", errorCount > 0 ? "bg-amber" : "bg-green")}
               initial={{ width: "0%" }}
               animate={{ width: `${totalProgress}%` }}
               transition={{ type: "spring", stiffness: 100, damping: 20 }}
@@ -1326,35 +1003,27 @@ function InteractiveUpdatePipeline() {
         </div>
 
         {allDone || (!isRunning && updatedCount + errorCount > 0) ? (
-          <motion.button
-            initial={{ opacity: 0, scale: 0.9 }}
-            animate={{ opacity: 1, scale: 1 }}
-            whileHover={{ scale: 1.05 }}
-            whileTap={{ scale: 0.95 }}
-            transition={{ type: "spring", stiffness: 400, damping: 25 }}
+          <button
+            type="button"
             onClick={resetAll}
-            className="flex items-center gap-2 rounded-lg border border-white/[0.1] bg-white/[0.04] px-4 py-2 text-sm font-medium text-white/80 hover:bg-white/[0.08] hover:text-white transition-colors"
+            className="flex min-h-11 shrink-0 items-center gap-2 rounded-md border border-border px-4 text-sm font-semibold text-foreground transition-colors hover:bg-muted"
           >
-            <RotateCcw className="h-4 w-4" />
+            <RotateCcw className="size-4" aria-hidden="true" />
             Reset
-          </motion.button>
+          </button>
         ) : (
-          <motion.button
-            initial={{ opacity: 0, scale: 0.9 }}
-            animate={{ opacity: 1, scale: 1 }}
-            whileHover={{ scale: 1.05 }}
-            whileTap={{ scale: 0.95 }}
-            transition={{ type: "spring", stiffness: 400, damping: 25 }}
+          <button
+            type="button"
             onClick={runScenario}
             disabled={isRunning}
-            className="flex items-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-2 text-sm font-medium text-emerald-300 hover:bg-emerald-500/20 hover:text-emerald-200 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+            className="flex min-h-11 shrink-0 items-center gap-2 rounded-md bg-primary px-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <Play className="h-4 w-4" />
+            <Play className="size-4" aria-hidden="true" />
             Run Scenario
-          </motion.button>
+          </button>
         )}
       </div>
-    </motion.div>
+    </div>
   );
 }
 
@@ -1376,67 +1045,34 @@ function RepoGrid({
   active: boolean;
 }) {
   return (
-    <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
-      {REPOS.map((repo, i) => {
+    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      {REPOS.map((repo) => {
         const status = repoStatuses[repo.id];
-        const catColor = CATEGORY_COLORS[repo.category];
-        const statusColor = STATUS_COLORS[status];
         const isSelected = selectedRepo === repo.id;
         const hasError = repoErrors[repo.id];
 
         return (
-          <motion.button
+          <button
             key={repo.id}
-            initial={{ opacity: 0, scale: 0.9 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ type: "spring", stiffness: 200, damping: 25, delay: i * 0.03 }}
-            whileHover={{ scale: 1.04, y: -2 }}
-            whileTap={{ scale: 0.97 }}
+            type="button"
             onClick={() => onSelectRepo(isSelected ? null : repo.id)}
-            className={`relative flex flex-col items-center gap-1.5 p-3 rounded-xl border transition duration-200 ${statusColor.bg} ${
-              isSelected ? "border-primary/40 ring-1 ring-primary/20" : statusColor.border
-            }`}
+            className={cn(
+              "flex min-h-11 min-w-0 items-center gap-2.5 rounded-md border px-3 py-2 text-left transition-colors",
+              isSelected
+                ? "border-primary"
+                : hasError
+                  ? "border-amber/50 hover:bg-muted"
+                  : "border-border hover:bg-muted",
+            )}
           >
-            {/* Syncing glow */}
-            {status === "syncing" && (
-              <motion.div
-                className="absolute inset-0 rounded-xl border border-amber-500/20"
-                animate={active ? { opacity: [0.2, 0.5, 0.2] } : { opacity: 0.2 }}
-                transition={
-                  active
-                    ? { duration: 1.2, repeat: Infinity, repeatType: "reverse" }
-                    : { duration: 0.2 }
-                }
-                style={{ boxShadow: "0 0 16px rgba(245, 158, 11, 0.1)" }}
-              />
-            )}
-
-            {/* Status icon */}
-            <div className="relative">
-              <RepoStatusIcon status={status} active={active} />
-            </div>
-
-            {/* Name */}
-            <span className={`text-xs font-medium truncate w-full text-center ${statusColor.text}`}>
-              {repo.shortName}
+            <RepoStatusIcon status={status} active={active} />
+            <span className="min-w-0">
+              <span className="block truncate text-sm font-medium text-foreground">
+                {repo.shortName}
+              </span>
+              <span className="block text-xs text-muted-foreground">{repo.category}</span>
             </span>
-
-            {/* Category badge */}
-            <span
-              className={`text-xs px-1.5 py-0.5 rounded-full ${catColor.bg} ${catColor.text} border ${catColor.border}`}
-            >
-              {repo.category}
-            </span>
-
-            {/* Error indicator dot */}
-            {hasError && (
-              <motion.div
-                initial={{ scale: 0 }}
-                animate={{ scale: 1 }}
-                className="absolute -top-1 -right-1 h-3 w-3 rounded-full bg-red-500 border-2 border-black/50"
-              />
-            )}
-          </motion.button>
+          </button>
         );
       })}
     </div>
@@ -1444,84 +1080,29 @@ function RepoGrid({
 }
 
 // =============================================================================
-// REPO STATUS ICON — Animated icon per status
+// REPO STATUS ICON — One icon per status
 // =============================================================================
 
+const STATUS_ICONS: Record<RepoSyncStatus, typeof Minus> = {
+  idle: Minus,
+  syncing: Loader2,
+  updated: CheckCircle2,
+  conflict: AlertTriangle,
+  error: XCircle,
+  manual: Wrench,
+};
+
 function RepoStatusIcon({ status, active }: { status: RepoSyncStatus; active: boolean }) {
+  const Icon = STATUS_ICONS[status];
   return (
-    <AnimatePresence mode="wait">
-      {status === "idle" && (
-        <motion.div
-          key="idle"
-          initial={{ opacity: 0, scale: 0.5 }}
-          animate={{ opacity: 1, scale: 1 }}
-          exit={{ opacity: 0, scale: 0.5 }}
-          transition={{ type: "spring", stiffness: 300, damping: 25 }}
-        >
-          <Minus className="h-4 w-4 text-muted-foreground" />
-        </motion.div>
+    <Icon
+      aria-hidden="true"
+      className={cn(
+        "size-4 shrink-0",
+        STATUS_COLORS[status].text,
+        status === "syncing" && active && "motion-safe:animate-spin",
       )}
-      {status === "syncing" && (
-        <motion.div
-          key="syncing"
-          initial={{ opacity: 0, scale: 0.5 }}
-          animate={{ opacity: 1, scale: 1, rotate: active ? 360 : 0 }}
-          exit={{ opacity: 0, scale: 0.5 }}
-          transition={{
-            type: "spring",
-            stiffness: 200,
-            damping: 20,
-            rotate: active ? { repeat: Infinity, duration: 1, ease: "linear" } : { duration: 0.2 },
-          }}
-        >
-          <Loader2 className="h-4 w-4 text-amber-400" />
-        </motion.div>
-      )}
-      {status === "updated" && (
-        <motion.div
-          key="updated"
-          initial={{ opacity: 0, scale: 0.5 }}
-          animate={{ opacity: 1, scale: 1 }}
-          exit={{ opacity: 0, scale: 0.5 }}
-          transition={{ type: "spring", stiffness: 400, damping: 20 }}
-        >
-          <CheckCircle2 className="h-4 w-4 text-emerald-400" />
-        </motion.div>
-      )}
-      {status === "conflict" && (
-        <motion.div
-          key="conflict"
-          initial={{ opacity: 0, scale: 0.5 }}
-          animate={{ opacity: 1, scale: 1 }}
-          exit={{ opacity: 0, scale: 0.5 }}
-          transition={{ type: "spring", stiffness: 400, damping: 20 }}
-        >
-          <AlertTriangle className="h-4 w-4 text-yellow-400" />
-        </motion.div>
-      )}
-      {status === "error" && (
-        <motion.div
-          key="error"
-          initial={{ opacity: 0, scale: 0.5 }}
-          animate={{ opacity: 1, scale: 1 }}
-          exit={{ opacity: 0, scale: 0.5 }}
-          transition={{ type: "spring", stiffness: 400, damping: 20 }}
-        >
-          <XCircle className="h-4 w-4 text-red-400" />
-        </motion.div>
-      )}
-      {status === "manual" && (
-        <motion.div
-          key="manual"
-          initial={{ opacity: 0, scale: 0.5 }}
-          animate={{ opacity: 1, scale: 1 }}
-          exit={{ opacity: 0, scale: 0.5 }}
-          transition={{ type: "spring", stiffness: 400, damping: 20 }}
-        >
-          <Wrench className="h-4 w-4 text-purple-400" />
-        </motion.div>
-      )}
-    </AnimatePresence>
+    />
   );
 }
 
@@ -1529,13 +1110,7 @@ function RepoStatusIcon({ status, active }: { status: RepoSyncStatus; active: bo
 // SVG DEPENDENCY GRAPH — Shows repo relationships
 // =============================================================================
 
-function DependencyGraph({
-  repoStatuses,
-  active,
-}: {
-  repoStatuses: Record<string, RepoSyncStatus>;
-  active: boolean;
-}) {
+function DependencyGraph({ repoStatuses }: { repoStatuses: Record<string, RepoSyncStatus> }) {
   // Layout: position repos in a tree-like graph
   const positions: Record<string, { x: number; y: number }> = {
     apt: { x: 250, y: 25 },
@@ -1552,42 +1127,8 @@ function DependencyGraph({
     dcg: { x: 400, y: 185 },
   };
 
-  const statusFill = (status: RepoSyncStatus) => {
-    switch (status) {
-      case "syncing":
-        return "rgba(245,158,11,0.7)";
-      case "updated":
-        return "rgba(52,211,153,0.7)";
-      case "conflict":
-        return "rgba(234,179,8,0.7)";
-      case "error":
-        return "rgba(239,68,68,0.7)";
-      case "manual":
-        return "rgba(168,85,247,0.7)";
-      default:
-        return "rgba(255,255,255,0.15)";
-    }
-  };
-
-  const statusStroke = (status: RepoSyncStatus) => {
-    switch (status) {
-      case "syncing":
-        return "rgba(245,158,11,0.5)";
-      case "updated":
-        return "rgba(52,211,153,0.4)";
-      case "conflict":
-        return "rgba(234,179,8,0.4)";
-      case "error":
-        return "rgba(239,68,68,0.4)";
-      case "manual":
-        return "rgba(168,85,247,0.4)";
-      default:
-        return "rgba(255,255,255,0.08)";
-    }
-  };
-
   return (
-    <div className="rounded-xl border border-white/[0.06] bg-black/30 p-2 overflow-hidden">
+    <div className="overflow-hidden rounded-md border border-border bg-background p-2">
       <DiagramScroller label="Update dependency graph" minWidth={500}>
       <svg
         viewBox="0 0 500 230"
@@ -1609,7 +1150,8 @@ function DependencyGraph({
                 y1={from.y + 12}
                 x2={to.x}
                 y2={to.y - 12}
-                stroke={isActive ? "rgba(52,211,153,0.25)" : "rgba(255,255,255,0.06)"}
+                stroke={isActive ? "var(--green)" : "var(--border)"}
+                strokeOpacity={isActive ? 0.5 : 1}
                 strokeWidth={1}
                 strokeDasharray={isActive ? "none" : "3 3"}
               />
@@ -1622,49 +1164,17 @@ function DependencyGraph({
           const pos = positions[repo.id];
           if (!pos) return null;
           const status = repoStatuses[repo.id];
-          const catColor = CATEGORY_COLORS[repo.category];
 
           return (
             <g key={repo.id}>
-              {/* Glow for syncing */}
-              {status === "syncing" && (
-                <motion.circle
-                  cx={pos.x}
-                  cy={pos.y}
-                  r={18}
-                  fill="none"
-                  stroke="rgba(245,158,11,0.3)"
-                  strokeWidth={1}
-                  animate={
-                    active ? { r: [18, 24, 18], opacity: [0.3, 0.6, 0.3] } : { r: 18, opacity: 0.3 }
-                  }
-                  transition={
-                    active
-                      ? { duration: 1.2, repeat: Infinity, repeatType: "reverse" }
-                      : { duration: 0.2 }
-                  }
-                />
-              )}
-
-              {/* Node circle */}
+              {/* Hollow while it is still being worked on */}
               <circle
                 cx={pos.x}
                 cy={pos.y}
-                r={14}
-                fill={statusFill(status)}
-                stroke={statusStroke(status)}
+                r={12}
+                fill={status === "syncing" ? "var(--card)" : STATUS_COLORS[status].color}
+                stroke={STATUS_COLORS[status].color}
                 strokeWidth={1.5}
-              />
-
-              {/* Category color ring */}
-              <circle
-                cx={pos.x}
-                cy={pos.y}
-                r={16}
-                fill="none"
-                stroke={catColor.fill}
-                strokeWidth={0.5}
-                strokeOpacity={0.3}
               />
 
               {/* Label */}
@@ -1672,11 +1182,9 @@ function DependencyGraph({
                 x={pos.x}
                 y={pos.y + 29}
                 textAnchor="middle"
-                fill={status === "idle" ? "var(--muted-foreground)" : "white"}
-                fillOpacity={status === "idle" ? 1 : 0.9}
+                fill={status === "idle" ? "var(--muted-foreground)" : "var(--foreground)"}
                 fontSize={12}
-                fontFamily="monospace"
-                fontWeight={600}
+                className="font-mono"
               >
                 {repo.shortName}
               </text>
@@ -1707,9 +1215,6 @@ function VersionComparisonPanel({
   const repo = REPOS.find((r) => r.id === repoId);
   if (!repo) return null;
 
-  const catColor = CATEGORY_COLORS[repo.category];
-  const statusColor = STATUS_COLORS[status];
-
   const changelogs: Record<string, string[]> = {
     apt: [
       "Security patches for openssl",
@@ -1735,87 +1240,54 @@ function VersionComparisonPanel({
   const changes = changelogs[repoId] ?? ["No changelog available"];
 
   return (
-    <div className="mx-4 mb-3 rounded-xl border border-white/[0.08] bg-white/[0.02] p-4">
-      <div className="flex items-center justify-between mb-3">
-        <div className="flex items-center gap-2">
-          <span className={`text-sm font-bold ${catColor.text}`}>{repo.name}</span>
-          <span
-            className={`text-xs px-1.5 py-0.5 rounded-full ${statusColor.bg} ${statusColor.border} border ${statusColor.text}`}
-          >
-            {status}
-          </span>
-        </div>
-        <motion.button
-          whileHover={{ scale: 1.1 }}
-          whileTap={{ scale: 0.9 }}
+    <div className="border-t border-border p-4 text-sm">
+      <div className="flex items-center justify-between gap-3">
+        <p>
+          <span className="font-semibold text-foreground">{repo.name}</span>{" "}
+          <span className={cn("ml-1 font-mono text-xs", STATUS_COLORS[status].text)}>{status}</span>
+        </p>
+        <button
+          type="button"
           onClick={onClose}
-          className="text-muted-foreground hover:text-foreground transition-colors"
+          aria-label={`Close ${repo.name} details`}
+          className="-mr-3 flex size-11 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground"
         >
-          <XCircle className="h-4 w-4" />
-        </motion.button>
+          <X className="size-4" aria-hidden="true" />
+        </button>
       </div>
 
       {/* Version comparison */}
-      <div className="flex items-center gap-3 mb-3">
-        <div className="flex-1 rounded-lg border border-white/[0.06] bg-black/20 p-2 text-center">
-          <span className="text-xs text-muted-foreground block mb-0.5">Current</span>
-          <code className="text-xs font-mono text-red-400/80">{repo.versionFrom}</code>
-        </div>
-        <div className="flex items-center">
-          <RefreshCw
-            className={`h-4 w-4 ${status === "syncing" ? "text-amber-400 animate-spin" : "text-muted-foreground"}`}
-          />
-        </div>
-        <div className="flex-1 rounded-lg border border-white/[0.06] bg-black/20 p-2 text-center">
-          <span className="text-xs text-muted-foreground block mb-0.5">Target</span>
-          <code className="text-xs font-mono text-emerald-400/80">{repo.versionTo}</code>
-        </div>
-      </div>
+      <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground">
+        <span>
+          Current <code className="font-mono text-foreground">{repo.versionFrom}</code>
+        </span>
+        <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
+        <span>
+          Target <code className="font-mono text-foreground">{repo.versionTo}</code>
+        </span>
+      </p>
 
       {/* Error message */}
-      {errorMsg && (
-        <div className="rounded-lg border border-red-500/20 bg-red-500/5 p-2 mb-3">
-          <span className="text-xs text-red-400 font-mono">{errorMsg}</span>
-        </div>
-      )}
+      {errorMsg && <p className="mt-2 font-mono text-xs text-destructive">{errorMsg}</p>}
 
       {/* Changelog */}
-      <div className="space-y-1">
-        <span className="text-xs text-muted-foreground uppercase tracking-wider">
-          Changelog highlights
-        </span>
-        {changes.map((change, i) => (
-          <motion.div
-            key={`${repoId}-change-${i}`}
-            initial={{ opacity: 0, x: -8 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ type: "spring", stiffness: 200, damping: 25, delay: i * 0.05 }}
-            className="flex items-start gap-2 text-xs text-muted-foreground"
-          >
-            <Sparkles className="h-3 w-3 text-primary/50 shrink-0 mt-0.5" />
-            <span>{change}</span>
-          </motion.div>
+      <p className="mt-3 font-semibold text-foreground">Changelog highlights</p>
+      <ul className="mt-1 space-y-1 text-muted-foreground">
+        {changes.map((change) => (
+          <li key={change}>{change}</li>
         ))}
-      </div>
+      </ul>
 
       {/* Dependencies */}
       {repo.dependsOn.length > 0 && (
-        <div className="mt-3 pt-2 border-t border-white/[0.04]">
-          <span className="text-xs text-muted-foreground uppercase tracking-wider">Depends on</span>
-          <div className="flex flex-wrap gap-1 mt-1">
-            {repo.dependsOn.map((depId) => {
-              const dep = REPOS.find((r) => r.id === depId);
-              return (
-                <span
-                  key={depId}
-                  className="text-xs px-1.5 py-0.5 rounded bg-white/[0.04] border border-white/[0.06] text-muted-foreground font-mono"
-                >
-                  {dep?.shortName ?? depId}
-                </span>
-              );
-            })}
-          </div>
-        </div>
+        <p className="mt-3 text-muted-foreground">
+          Depends on{" "}
+          <span className="font-mono text-foreground">
+            {repo.dependsOn
+              .map((depId) => REPOS.find((r) => r.id === depId)?.shortName ?? depId)
+              .join(", ")}
+          </span>
+        </p>
       )}
     </div>
   );
@@ -1827,9 +1299,9 @@ function VersionComparisonPanel({
 
 function TerminalLine({ line, index }: { line: string; index: number }) {
   const getLineColor = (text: string) => {
-    if (text.startsWith("$")) return "text-emerald-400";
-    if (text.startsWith("WARNING") || text.startsWith("CONFLICT")) return "text-yellow-400";
-    if (text.includes("error") || text.includes("BREAKING")) return "text-red-400";
+    if (text.startsWith("$")) return "text-foreground";
+    if (text.startsWith("WARNING") || text.startsWith("CONFLICT")) return "text-amber";
+    if (text.includes("error") || text.includes("BREAKING")) return "text-destructive";
     if (
       text.includes("updated") ||
       text.includes("done") ||
@@ -1837,8 +1309,7 @@ function TerminalLine({ line, index }: { line: string; index: number }) {
       text.includes("Complete") ||
       text.includes("complete")
     )
-      return "text-emerald-400/80";
-    if (text.startsWith("[fleet]")) return "text-cyan-400/70";
+      return "text-green";
     if (text.startsWith("  ")) return "text-muted-foreground";
     if (
       text.includes("Recommendation") ||
@@ -1846,7 +1317,7 @@ function TerminalLine({ line, index }: { line: string; index: number }) {
       text.includes("Or:") ||
       text.includes("Resolution")
     )
-      return "text-violet-400/70";
+      return "text-foreground";
     return "text-muted-foreground";
   };
 

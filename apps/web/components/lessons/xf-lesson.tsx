@@ -2,29 +2,20 @@
 
 import {
   Archive,
-  ArrowRight,
-  Bot,
-  CheckCircle2,
-  ChevronRight,
+  Check,
   Clock,
   Database,
-  Download,
   Eye,
   FileText,
-  Filter,
-  Hash,
   Heart,
   Loader2,
-  MessageSquare,
   Play,
   Repeat2,
   Search,
   Terminal,
-  TrendingUp,
   Zap,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AnimatePresence, motion, useInView } from "@/components/motion";
 import {
   CodeBlock,
   CommandList,
@@ -46,7 +37,7 @@ export function XfLesson() {
       {/* Section 1: What Is XF */}
       <Section title="What Is XF?" icon={<Archive className="h-5 w-5" />} delay={0.1}>
         <Paragraph>
-          <Highlight>XF</Highlight> provides blazingly fast full-text search across your personal
+          <Highlight>XF</Highlight> provides full-text search across your personal
           X/Twitter archive: tweets, likes, DMs, bookmarks, and Grok conversations. Built with
           Tantivy, it delivers sub-millisecond queries with hybrid BM25 and semantic search.
         </Paragraph>
@@ -59,7 +50,7 @@ export function XfLesson() {
           <FeatureGrid>
             <FeatureCard
               icon={<Zap className="h-5 w-5" />}
-              title="Ultra-Fast"
+              title="Fast"
               description="Sub-millisecond query times"
               gradient="from-slate-500/20 to-gray-500/20"
             />
@@ -111,9 +102,8 @@ export function XfLesson() {
       {/* Interactive Archive Search Demo */}
       <Section title="Archive Mining Lab" icon={<Search className="h-5 w-5" />} delay={0.25}>
         <Paragraph>
-          Explore the full power of <Highlight>xf</Highlight> across 6 different archive mining
-          scenarios. Watch tweets flow through the search pipeline with real-time relevance
-          scoring and engagement metrics.
+          Six searches you can run with <Highlight>xf</Highlight>. Each one shows the steps it goes
+          through, then sample results with their relevance and engagement.
         </Paragraph>
         <InteractiveArchiveSearch />
       </Section>
@@ -159,7 +149,6 @@ interface TweetResult {
 interface Scenario {
   id: string;
   label: string;
-  icon: React.ReactNode;
   description: string;
   command: string;
   totalResults: number;
@@ -181,7 +170,6 @@ const SCENARIOS: Scenario[] = [
   {
     id: "keyword",
     label: "Keyword Search",
-    icon: <Search className="h-3.5 w-3.5" />,
     description: "Full-text BM25 search across all tweets",
     command: 'xf search "machine learning"',
     totalResults: 847,
@@ -246,7 +234,6 @@ const SCENARIOS: Scenario[] = [
   {
     id: "dm-archive",
     label: "DM Archive",
-    icon: <MessageSquare className="h-3.5 w-3.5" />,
     description: "Search your private direct messages",
     command: 'xf search --types dm "project deadline"',
     totalResults: 156,
@@ -299,7 +286,6 @@ const SCENARIOS: Scenario[] = [
   {
     id: "grok-chat",
     label: "Grok Chats",
-    icon: <Bot className="h-3.5 w-3.5" />,
     description: "Extract and search Grok conversation history",
     command: 'xf search --types grok "explain recursion"',
     totalResults: 42,
@@ -340,7 +326,6 @@ const SCENARIOS: Scenario[] = [
   {
     id: "likes-export",
     label: "Likes Export",
-    icon: <Heart className="h-3.5 w-3.5" />,
     description: "Search through your liked tweets archive",
     command: 'xf search --types like "startup advice"',
     totalResults: 1289,
@@ -393,7 +378,6 @@ const SCENARIOS: Scenario[] = [
   {
     id: "thread-recon",
     label: "Thread Rebuild",
-    icon: <FileText className="h-3.5 w-3.5" />,
     description: "Rebuild the reply chain of one of your own threads from the archive",
     command: "xf tweet 1842391045738271744 --thread",
     totalResults: 23,
@@ -451,7 +435,6 @@ const SCENARIOS: Scenario[] = [
   {
     id: "engagement",
     label: "Engagement Ranking",
-    icon: <TrendingUp className="h-3.5 w-3.5" />,
     description: "Rank matching tweets by likes and retweets instead of relevance",
     command: 'xf search "AI" --sort engagement',
     totalResults: 523,
@@ -516,11 +499,10 @@ const SCENARIOS: Scenario[] = [
 ];
 
 // =============================================================================
-// PIPELINE STEP ANIMATION DELAYS
+// PIPELINE STEP TIMING
 // =============================================================================
 
 const PIPELINE_STEP_DURATION = 400;
-const RESULT_REVEAL_DELAY = 200;
 
 // =============================================================================
 // FORMAT HELPERS
@@ -536,44 +518,20 @@ function formatNumber(n: number): string {
   return String(n);
 }
 
-function getTypeIcon(type: string): React.ReactNode {
-  if (type === "dm") return <MessageSquare className="h-3.5 w-3.5 text-blue-400" />;
-  if (type === "grok") return <Bot className="h-3.5 w-3.5 text-purple-400" />;
-  if (type === "like") return <Heart className="h-3.5 w-3.5 text-rose-400" />;
-  if (type === "thread") return <FileText className="h-3.5 w-3.5 text-amber-400" />;
-  return <Archive className="h-3.5 w-3.5 text-sky-400" />;
-}
-
-function getTypeBadgeColor(type: string): string {
-  if (type === "dm") return "bg-blue-500/20 text-blue-400 border-blue-500/30";
-  if (type === "grok") return "bg-purple-500/20 text-purple-400 border-purple-500/30";
-  if (type === "like") return "bg-rose-500/20 text-rose-400 border-rose-500/30";
-  if (type === "thread") return "bg-amber-500/20 text-amber-400 border-amber-500/30";
-  return "bg-sky-500/20 text-sky-400 border-sky-500/30";
-}
-
 // =============================================================================
 // INTERACTIVE ARCHIVE SEARCH
 // =============================================================================
 
 function InteractiveArchiveSearch() {
   const [activeScenario, setActiveScenario] = useState<string | null>(null);
+  // Index of the running step; equal to the number of steps once it is done.
   const [pipelineStep, setPipelineStep] = useState(-1);
-  const [showResults, setShowResults] = useState(false);
-  const [showStats, setShowStats] = useState(false);
-  const [terminalLines, setTerminalLines] = useState<string[]>([]);
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pipelineTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const rootRef = useRef<HTMLDivElement>(null);
-  const inView = useInView(rootRef, { amount: 0.15 });
 
   const scenario = activeScenario ? (SCENARIOS.find((s) => s.id === activeScenario) ?? null) : null;
+  const isDone = scenario !== null && pipelineStep >= scenario.pipelineSteps.length;
 
   const clearTimers = useCallback(() => {
-    if (timerRef.current) {
-      clearTimeout(timerRef.current);
-      timerRef.current = null;
-    }
     if (pipelineTimerRef.current) {
       clearTimeout(pipelineTimerRef.current);
       pipelineTimerRef.current = null;
@@ -595,38 +553,16 @@ function InteractiveArchiveSearch() {
 
       setActiveScenario(id);
       setPipelineStep(-1);
-      setShowResults(false);
-      setShowStats(false);
-      setTerminalLines([`$ ${sc.command}`]);
 
-      // Animate pipeline steps sequentially
-      const steps = sc.pipelineSteps;
-      const scTotalResults = sc.totalResults;
-      const scSearchTimeMs = sc.searchTimeMs;
+      // Run the pipeline steps one after another
+      const stepCount = sc.pipelineSteps.length;
       let currentStep = 0;
 
       function advancePipeline() {
-        if (currentStep < steps.length) {
-          setPipelineStep(currentStep);
-          setTerminalLines((prev) => [
-            ...prev,
-            `  [${String(currentStep + 1)}/${String(steps.length)}] ${steps[currentStep]}...`,
-          ]);
+        setPipelineStep(currentStep);
+        if (currentStep < stepCount) {
           currentStep++;
           pipelineTimerRef.current = setTimeout(advancePipeline, PIPELINE_STEP_DURATION);
-        } else {
-          // Pipeline done - show results
-          setTerminalLines((prev) => [
-            ...prev,
-            `  Found ${scTotalResults.toLocaleString()} results in ${String(scSearchTimeMs)}ms`,
-            "",
-          ]);
-          timerRef.current = setTimeout(() => {
-            setShowResults(true);
-            pipelineTimerRef.current = setTimeout(() => {
-              setShowStats(true);
-            }, 300);
-          }, 200);
         }
       }
 
@@ -636,419 +572,154 @@ function InteractiveArchiveSearch() {
   );
 
   return (
-    <div
-      ref={rootRef}
-      className="relative rounded-2xl border border-white/[0.08] bg-white/[0.02] backdrop-blur-xl overflow-hidden"
-    >
-      {/* Decorative glows */}
-      <div className="absolute top-0 left-1/4 w-48 h-48 bg-sky-500/10 rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute bottom-0 right-1/4 w-32 h-32 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute top-1/2 right-0 w-40 h-40 bg-purple-500/5 rounded-full blur-3xl pointer-events-none" />
+    <div className="overflow-hidden rounded-lg border border-border bg-card">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 border-b border-border px-4 py-3">
+        <p className="font-mono text-sm font-bold text-foreground">X/Twitter Archive Mining Lab</p>
+        <p className="text-sm text-muted-foreground">23,847 documents indexed</p>
+      </div>
 
-      <div className="relative p-6 space-y-5">
-        {/* Header with archive stats badge */}
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-sky-500/20 border border-sky-500/30">
-              <Archive className="h-4 w-4 text-sky-400" />
-            </div>
-            <div>
-              <div className="text-sm font-semibold text-white/90">
-                X/Twitter Archive Mining Lab
-              </div>
-              <div className="text-xs text-muted-foreground">23,847 documents indexed</div>
-            </div>
-          </div>
-          <div className="flex items-center gap-1.5 text-xs font-mono text-emerald-400/70">
-            <div className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
-            Index ready
-          </div>
-        </div>
-
-        {/* Scenario selector - 2 rows of 3 */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-          {SCENARIOS.map((sc) => (
+      <div className="grid grid-cols-2 gap-px border-b border-border bg-border sm:grid-cols-3">
+        {SCENARIOS.map((sc) => {
+          const isActive = activeScenario === sc.id;
+          return (
             <button
               key={sc.id}
+              type="button"
+              aria-pressed={isActive}
               onClick={() => runScenario(sc.id)}
-              className={`group flex items-center gap-2 px-3 py-2.5 rounded-lg text-xs font-medium transition text-left ${
-                activeScenario === sc.id
-                  ? "bg-primary/20 text-primary border border-primary/30 shadow-lg shadow-primary/5"
-                  : "bg-white/[0.02] text-muted-foreground border border-white/[0.08] hover:text-foreground hover:border-white/[0.15] hover:bg-white/[0.04]"
+              className={`flex min-h-11 flex-col px-4 py-2.5 text-left text-sm max-sm:justify-center transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${
+                isActive ? "bg-muted" : "bg-card hover:bg-muted"
               }`}
             >
               <span
-                className={`shrink-0 ${activeScenario === sc.id ? "text-primary" : "text-muted-foreground group-hover:text-muted-foreground"}`}
+                className={`block font-semibold ${isActive ? "text-primary" : "text-foreground"}`}
               >
-                {sc.icon}
+                {sc.label}
               </span>
-              <div className="min-w-0">
-                <div className="truncate">{sc.label}</div>
-                <div
-                  className={`text-xs truncate ${activeScenario === sc.id ? "text-primary/60" : "text-muted-foreground"}`}
-                >
-                  {sc.description}
-                </div>
-              </div>
+              <span className="block leading-snug text-muted-foreground max-sm:hidden">
+                {sc.description}
+              </span>
             </button>
-          ))}
-        </div>
-
-        {/* Mini terminal */}
-        <div className="rounded-xl border border-white/[0.08] bg-black/50 overflow-hidden">
-          <div className="flex items-center gap-2 px-4 py-2 border-b border-white/[0.06] bg-white/[0.02]">
-            <div className="flex gap-1.5">
-              <div className="h-2.5 w-2.5 rounded-full bg-red-500/60" />
-              <div className="h-2.5 w-2.5 rounded-full bg-yellow-500/60" />
-              <div className="h-2.5 w-2.5 rounded-full bg-green-500/60" />
-            </div>
-            <span className="ml-2 text-xs text-muted-foreground font-mono">xf archive search</span>
-          </div>
-          <div className="p-4 font-mono text-xs space-y-0.5 max-h-40 overflow-y-auto">
-            {terminalLines.length === 0 ? (
-              <div className="flex items-center gap-2 text-muted-foreground">
-                <span className="text-emerald-400">$</span>
-                <span>Select a scenario above to start mining...</span>
-                <motion.span
-                  animate={inView ? { opacity: [1, 0] } : { opacity: 1 }}
-                  transition={
-                    inView
-                      ? { duration: 0.8, repeat: Infinity, repeatType: "reverse" }
-                      : { duration: 0.2 }
-                  }
-                  className="inline-block w-1.5 h-3.5 bg-primary/60"
-                />
-              </div>
-            ) : (
-              <AnimatePresence mode="popLayout">
-                {terminalLines.map((line, i) => (
-                  <motion.div
-                    key={`${activeScenario}-line-${String(i)}`}
-                    initial={{ opacity: 0, x: -8 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    transition={{
-                      type: "spring",
-                      stiffness: 200,
-                      damping: 25,
-                    }}
-                    className={
-                      i === 0
-                        ? "text-white/70"
-                        : line.includes("Found")
-                          ? "text-emerald-400/80"
-                          : "text-muted-foreground"
-                    }
-                  >
-                    {i === 0 && <span className="text-emerald-400 mr-2">$</span>}
-                    {i === 0 ? line.replace("$ ", "") : line}
-                  </motion.div>
-                ))}
-              </AnimatePresence>
-            )}
-          </div>
-        </div>
-
-        {/* Pipeline visualization */}
-        <AnimatePresence mode="wait">
-          {scenario && pipelineStep >= 0 && !showResults && (
-            <motion.div
-              key={`pipeline-${activeScenario}`}
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8 }}
-              transition={{ type: "spring", stiffness: 200, damping: 25 }}
-              className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-4"
-            >
-              <div className="flex items-center gap-2 mb-3">
-                <Filter className="h-3.5 w-3.5 text-sky-400" />
-                <span className="text-xs font-semibold text-white/70">Search Pipeline</span>
-              </div>
-              <div className="flex items-center gap-1 flex-wrap">
-                {scenario.pipelineSteps.map((step, i) => (
-                  <div key={step} className="flex items-center gap-1">
-                    <motion.div
-                      initial={{ scale: 0.8, opacity: 0 }}
-                      animate={{
-                        scale: i <= pipelineStep ? 1 : 0.9,
-                        opacity: i <= pipelineStep ? 1 : 0.3,
-                      }}
-                      transition={{
-                        type: "spring",
-                        stiffness: 200,
-                        damping: 25,
-                      }}
-                      className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-mono border ${
-                        i < pipelineStep
-                          ? "bg-emerald-500/15 border-emerald-500/30 text-emerald-400"
-                          : i === pipelineStep
-                            ? "bg-sky-500/15 border-sky-500/30 text-sky-400"
-                            : "bg-white/[0.02] border-white/[0.06] text-muted-foreground"
-                      }`}
-                    >
-                      {i < pipelineStep ? (
-                        <CheckCircle2 className="h-3 w-3" />
-                      ) : i === pipelineStep ? (
-                        <motion.div
-                          animate={inView ? { rotate: 360 } : { rotate: 0 }}
-                          transition={
-                            inView
-                              ? { duration: 1, repeat: Infinity, ease: "linear" }
-                              : { duration: 0.2 }
-                          }
-                        >
-                          <Loader2 className="h-3 w-3" />
-                        </motion.div>
-                      ) : (
-                        <ChevronRight className="h-3 w-3" />
-                      )}
-                      {step}
-                    </motion.div>
-                    {i < scenario.pipelineSteps.length - 1 && (
-                      <ArrowRight
-                        className={`h-3 w-3 shrink-0 ${i < pipelineStep ? "text-emerald-400/50" : "text-muted-foreground"}`}
-                      />
-                    )}
-                  </div>
-                ))}
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-
-        {/* Empty state */}
-        {!scenario && (
-          <motion.div
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ type: "spring", stiffness: 200, damping: 25 }}
-            className="flex flex-col items-center justify-center py-12 gap-3 text-muted-foreground"
-          >
-            <Search className="h-12 w-12" />
-            <span className="text-sm font-medium">
-              Choose a mining scenario to explore your archive
-            </span>
-            <span className="text-xs text-muted-foreground">
-              6 scenarios available: search, DMs, Grok, likes, threads, engagement
-            </span>
-          </motion.div>
-        )}
-
-        {/* Results area */}
-        <AnimatePresence mode="wait">
-          {showResults && scenario && (
-            <motion.div
-              key={`results-${activeScenario}`}
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ type: "spring", stiffness: 200, damping: 25 }}
-              className="space-y-4"
-            >
-              {/* Stats dashboard row */}
-              {showStats && (
-                <motion.div
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{
-                    type: "spring",
-                    stiffness: 200,
-                    damping: 25,
-                  }}
-                  className="grid grid-cols-2 sm:grid-cols-4 gap-2"
-                >
-                  <StatCard
-                    icon={<Database className="h-3.5 w-3.5 text-sky-400" />}
-                    label="Indexed"
-                    value={formatNumber(scenario.indexStats.totalDocs)}
-                  />
-                  <StatCard
-                    icon={<Search className="h-3.5 w-3.5 text-emerald-400" />}
-                    label="Matched"
-                    value={scenario.totalResults.toLocaleString()}
-                  />
-                  <StatCard
-                    icon={<Zap className="h-3.5 w-3.5 text-amber-400" />}
-                    label="Latency"
-                    value={`${String(scenario.searchTimeMs)}ms`}
-                  />
-                  <StatCard
-                    icon={<Clock className="h-3.5 w-3.5 text-purple-400" />}
-                    label="Date Range"
-                    value={scenario.indexStats.dateRange.split(" to ")[0].slice(0, 7)}
-                  />
-                </motion.div>
-              )}
-
-              {/* Top hashtags bar (if applicable) */}
-              {showStats && scenario.indexStats.topHashtags.length > 0 && (
-                <motion.div
-                  initial={{ opacity: 0, y: 6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{
-                    type: "spring",
-                    stiffness: 200,
-                    damping: 25,
-                    delay: 0.1,
-                  }}
-                  className="flex items-center gap-2 flex-wrap"
-                >
-                  <Hash className="h-3 w-3 text-muted-foreground shrink-0" />
-                  {scenario.indexStats.topHashtags.map((tag) => (
-                    <span
-                      key={tag}
-                      className="text-xs font-mono px-2 py-0.5 rounded-full bg-white/[0.04] border border-white/[0.08] text-muted-foreground"
-                    >
-                      {tag}
-                    </span>
-                  ))}
-                </motion.div>
-              )}
-
-              {/* Results summary */}
-              <div className="flex items-center justify-between text-xs font-mono px-1">
-                <span className="text-muted-foreground">
-                  Showing {scenario.results.length} of {scenario.totalResults.toLocaleString()}{" "}
-                  results
-                </span>
-                <span className="text-emerald-400/70 flex items-center gap-1">
-                  <Zap className="h-3 w-3" />
-                  {scenario.searchTimeMs}ms
-                </span>
-              </div>
-
-              {/* Tweet result cards */}
-              {scenario.results.map((result, i) => (
-                <motion.div
-                  key={result.id}
-                  initial={{ opacity: 0, y: 20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{
-                    type: "spring",
-                    stiffness: 200,
-                    damping: 25,
-                    delay: (i * RESULT_REVEAL_DELAY) / 1000,
-                  }}
-                  className="rounded-xl border border-white/[0.08] bg-white/[0.02] backdrop-blur-xl overflow-hidden hover:border-white/[0.15] transition duration-300 group"
-                >
-                  <div className="p-4 space-y-3">
-                    {/* Card header */}
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <div className="flex h-7 w-7 items-center justify-center rounded-full bg-white/[0.04] border border-white/[0.08]">
-                          {getTypeIcon(result.type)}
-                        </div>
-                        <span className="text-xs text-muted-foreground font-mono">{result.date}</span>
-                        <span
-                          className={`text-xs font-medium px-1.5 py-0.5 rounded border ${getTypeBadgeColor(result.type)}`}
-                        >
-                          {result.type}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-3 text-xs text-muted-foreground">
-                        {result.views > 0 && (
-                          <span className="flex items-center gap-1">
-                            <Eye className="h-3 w-3 text-muted-foreground" />
-                            {formatNumber(result.views)}
-                          </span>
-                        )}
-                        {result.likes > 0 && (
-                          <span className="flex items-center gap-1">
-                            <Heart className="h-3 w-3 text-rose-400/60" />
-                            {formatNumber(result.likes)}
-                          </span>
-                        )}
-                        {result.retweets > 0 && (
-                          <span className="flex items-center gap-1">
-                            <Repeat2 className="h-3 w-3 text-emerald-400/60" />
-                            {formatNumber(result.retweets)}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Tweet content */}
-                    <p className="text-sm text-white/70 leading-relaxed">{result.content}</p>
-
-                    {/* Bottom row: hashtags + relevance */}
-                    <div className="flex items-center gap-3 flex-wrap">
-                      {/* Hashtags */}
-                      {result.hashtags.length > 0 && (
-                        <div className="flex items-center gap-1">
-                          {result.hashtags.map((tag) => (
-                            <span
-                              key={tag}
-                              className="text-xs font-mono px-1.5 py-0.5 rounded bg-sky-500/10 text-sky-400/60 border border-sky-500/20"
-                            >
-                              {tag}
-                            </span>
-                          ))}
-                        </div>
-                      )}
-
-                      {/* Spacer */}
-                      <div className="flex-1" />
-
-                      {/* Relevance score */}
-                      <div className="flex items-center gap-2 min-w-[140px]">
-                        <span className="text-xs text-muted-foreground font-mono shrink-0">
-                          {(result.relevance * 100).toFixed(0)}%
-                        </span>
-                        <div className="flex-1 h-1.5 rounded-full bg-white/[0.06] overflow-hidden">
-                          <motion.div
-                            initial={{ width: 0 }}
-                            animate={{
-                              width: `${String(result.relevance * 100)}%`,
-                            }}
-                            transition={{
-                              type: "spring",
-                              stiffness: 100,
-                              damping: 20,
-                              delay: (i * RESULT_REVEAL_DELAY) / 1000 + 0.3,
-                            }}
-                            className="h-full rounded-full bg-gradient-to-r from-sky-500 to-indigo-500"
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </motion.div>
-              ))}
-
-              {/* Export hint */}
-              {showStats && (
-                <motion.div
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  transition={{ delay: 0.5 }}
-                  className="flex items-center justify-center gap-2 py-2 text-xs text-muted-foreground font-mono"
-                >
-                  <Download className="h-3 w-3" />
-                  xf search &quot;{scenario.id === "keyword" ? "machine learning" : "..."}&quot;
-                  --format json &gt; results.json
-                </motion.div>
-              )}
-            </motion.div>
-          )}
-        </AnimatePresence>
+          );
+        })}
       </div>
+
+      {/* The search as xf runs it. The steps are all printed from the start and
+          tick off in place, so the pane keeps one height during a run. */}
+      <div className="border-b border-border bg-background px-4 py-4 font-mono text-[0.8125rem] leading-relaxed last:border-b-0">
+        {scenario ? (
+          <>
+            <p className="mb-2 font-sans text-sm text-muted-foreground sm:hidden">
+              {scenario.description}
+            </p>
+            <p className="text-foreground [overflow-wrap:anywhere]">
+              <span className="text-green">$ </span>
+              {scenario.command}
+            </p>
+            <ol>
+              {scenario.pipelineSteps.map((step, i) => (
+                <li
+                  key={step}
+                  className={`flex items-center gap-2 ${
+                    i <= pipelineStep ? "text-foreground" : "text-muted-foreground"
+                  }`}
+                >
+                  <span className="flex size-3.5 shrink-0 items-center justify-center">
+                    {i < pipelineStep ? (
+                      <Check className="size-3.5 text-green" aria-hidden="true" />
+                    ) : i === pipelineStep ? (
+                      <Loader2
+                        className="size-3.5 animate-spin text-primary motion-reduce:animate-none"
+                        aria-hidden="true"
+                      />
+                    ) : null}
+                  </span>
+                  [{i + 1}/{scenario.pipelineSteps.length}] {step}
+                </li>
+              ))}
+            </ol>
+            <p className={isDone ? "text-green" : "invisible"}>
+              Found {scenario.totalResults.toLocaleString()} results in {scenario.searchTimeMs}ms
+            </p>
+          </>
+        ) : (
+          <p className="text-muted-foreground">
+            <span className="text-green">$ </span>
+            Choose a search above to run it
+          </p>
+        )}
+      </div>
+
+      {scenario && isDone && (
+        <div>
+          <dl className="grid grid-cols-2 gap-x-6 gap-y-3 border-b border-border px-4 py-4 text-sm sm:grid-cols-[auto_auto_auto_1fr]">
+            {[
+              ["Indexed", formatNumber(scenario.indexStats.totalDocs)],
+              ["Matched", scenario.totalResults.toLocaleString()],
+              ["Latency", `${String(scenario.searchTimeMs)}ms`],
+              ["Date range", scenario.indexStats.dateRange],
+              ["Top hashtags", scenario.indexStats.topHashtags.join(" ")],
+            ].map(
+              ([label, value]) =>
+                value && (
+                  <div key={label} className="min-w-0 last:col-span-full">
+                    <dt className="text-muted-foreground">{label}</dt>
+                    <dd className="font-mono text-foreground">{value}</dd>
+                  </div>
+                ),
+            )}
+          </dl>
+
+          <p className="px-4 pt-4 text-sm font-semibold text-foreground">
+            Showing {scenario.results.length} of {scenario.totalResults.toLocaleString()} results
+          </p>
+          <ol className="divide-y divide-border px-4">
+            {scenario.results.map((result) => (
+              <li key={result.id} className="py-4">
+                <p className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-xs text-muted-foreground">
+                  <span>{result.date}</span>
+                  <span>{result.type}</span>
+                  <span>{(result.relevance * 100).toFixed(0)}% match</span>
+                  <span className="flex items-center gap-4 sm:ml-auto">
+                    {result.views > 0 && (
+                      <Count icon={<Eye />} name="views" value={result.views} />
+                    )}
+                    {result.likes > 0 && (
+                      <Count icon={<Heart />} name="likes" value={result.likes} />
+                    )}
+                    {result.retweets > 0 && (
+                      <Count icon={<Repeat2 />} name="retweets" value={result.retweets} />
+                    )}
+                  </span>
+                </p>
+                <p className="mt-1.5 text-[0.9375rem] leading-relaxed text-secondary-foreground">
+                  {result.content}
+                </p>
+                {result.hashtags.length > 0 && (
+                  <p className="mt-1.5 font-mono text-xs text-muted-foreground">
+                    {result.hashtags.join(" ")}
+                  </p>
+                )}
+              </li>
+            ))}
+          </ol>
+
+          <p className="border-t border-border px-4 py-3 font-mono text-xs leading-relaxed text-muted-foreground">
+            xf search &quot;{scenario.id === "keyword" ? "machine learning" : "..."}&quot; --format
+            json &gt; results.json
+          </p>
+        </div>
+      )}
     </div>
   );
 }
 
-// =============================================================================
-// STAT CARD SUB-COMPONENT
-// =============================================================================
-
-function StatCard({ icon, label, value }: { icon: React.ReactNode; label: string; value: string }) {
+function Count({ icon, name, value }: { icon: React.ReactNode; name: string; value: number }) {
   return (
-    <div className="rounded-lg border border-white/[0.08] bg-white/[0.02] p-2.5 flex items-center gap-2">
-      <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/[0.04] shrink-0">
-        {icon}
-      </div>
-      <div className="min-w-0">
-        <div className="text-xs text-muted-foreground uppercase tracking-wide">{label}</div>
-        <div className="text-xs font-semibold text-white/80 font-mono truncate">{value}</div>
-      </div>
-    </div>
+    <span className="flex items-center gap-1 [&_svg]:size-3">
+      <span aria-hidden="true">{icon}</span>
+      {formatNumber(value)}
+      <span className="sr-only"> {name}</span>
+    </span>
   );
 }

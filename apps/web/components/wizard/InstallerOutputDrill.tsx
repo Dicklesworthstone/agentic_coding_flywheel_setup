@@ -68,32 +68,33 @@ export function InstallerOutputDrill() {
   };
 
   return (
-    <div className="space-y-3">
+    <div>
       <Button
         type="button"
         variant="outline"
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
         onClick={() => setOpen((value) => !value)}
+        disableMotion
       >
         {open ? "Hide the practice questions" : "Practice reading installer output"}
         <ChevronDown
           aria-hidden="true"
-          className={cn("h-4 w-4 transition-transform", open && "rotate-180")}
+          className={cn("size-4 transition-transform duration-200", open && "rotate-180")}
         />
       </Button>
 
       {open && (
-        <div id={panelId} className="space-y-3 rounded-xl border border-border/60 bg-card/50 p-4">
+        <div id={panelId} className="mt-4 space-y-4 rounded-xl border border-border bg-card p-4">
           {scenario ? (
             <>
-              <p className="text-sm font-medium">
+              <p className="text-sm font-medium text-foreground">
                 Question {index + 1} of {total}: keep waiting, or do you need to act?
               </p>
               <div
                 role="group"
                 aria-label="Installer output"
-                className="dark rounded-lg bg-[oklch(0.08_0.015_260)] p-3 font-mono text-sm"
+                className="dark rounded-lg border border-border bg-background p-4 font-mono text-[0.8125rem] leading-relaxed text-foreground"
               >
                 {scenario.lines.map((line) => (
                   <p
@@ -109,11 +110,16 @@ export function InstallerOutputDrill() {
                   <Button
                     key={option}
                     type="button"
-                    size="sm"
-                    variant={choice === option ? "default" : "secondary"}
+                    variant="outline"
                     aria-pressed={choice === option}
                     aria-disabled={choice !== null}
+                    className={cn(
+                      "flex-1 sm:flex-none",
+                      choice === option && "border-primary text-primary",
+                      choice !== null && choice !== option && "opacity-60",
+                    )}
                     onClick={() => answer(option)}
+                    disableMotion
                   >
                     {CHOICE_LABELS[option]}
                   </Button>
@@ -121,22 +127,22 @@ export function InstallerOutputDrill() {
               </div>
             </>
           ) : (
-            <p className="text-sm font-medium">
+            <p className="text-sm font-medium text-foreground">
               You got {correct} of {total} right. You&apos;re ready to read the real thing.
             </p>
           )}
 
           {/* Always rendered so screen readers hear each verdict. */}
-          <div aria-live="polite" className="text-sm">
+          <div aria-live="polite" className="max-w-[68ch] text-sm leading-relaxed empty:-mt-4">
             {scenario && choice && (
-              <p className="flex gap-2">
+              <p className="flex gap-2 text-muted-foreground">
                 {isDrillAnswerCorrect(scenario, choice) ? (
-                  <CheckCircle2 aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-green" />
+                  <CheckCircle2 aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-green" />
                 ) : (
-                  <XCircle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
+                  <XCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-destructive" />
                 )}
-                <span>
-                  <strong>
+                <span className="min-w-0">
+                  <strong className="text-foreground">
                     {isDrillAnswerCorrect(scenario, choice)
                       ? "Right."
                       : `Not quite: ${CHOICE_LABELS[scenario.answer].toLowerCase()}.`}
@@ -148,13 +154,13 @@ export function InstallerOutputDrill() {
           </div>
 
           {scenario && choice && (
-            <Button ref={nextRef} type="button" size="sm" onClick={next}>
+            <Button ref={nextRef} type="button" onClick={next} disableMotion>
               {index + 1 < total ? "Next question" : "See my result"}
             </Button>
           )}
           {!scenario && (
-            <Button ref={startRef} type="button" size="sm" variant="ghost" onClick={restart}>
-              <RotateCcw aria-hidden="true" className="h-4 w-4" />
+            <Button ref={startRef} type="button" variant="outline" onClick={restart} disableMotion>
+              <RotateCcw aria-hidden="true" className="size-4" />
               Start over
             </Button>
           )}
