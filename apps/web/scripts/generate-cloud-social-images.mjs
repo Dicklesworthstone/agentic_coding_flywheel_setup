@@ -1,9 +1,10 @@
 // Regenerate the /cloud-agents share artwork after editing its card data in
 // lib/social-image-routes.ts or the shared template in lib/social-image.tsx.
-// PNGs are bundled as data so the existing Edge routes need no filesystem or
+// The images are bundled as data so those routes need no filesystem access or
 // external fetch. This writes image data only, not application source code.
 import { randomUUID } from "node:crypto";
 import { renameSync, writeFileSync } from "node:fs";
+import sharp from "sharp";
 import { renderSocialImage } from "../lib/social-image.tsx";
 import { getStaticRouteSocialData } from "../lib/social-image-routes.ts";
 
@@ -12,9 +13,9 @@ const images = {};
 for (const [variant, height] of [["opengraph", 630], ["twitter", 600]]) {
   const response = await renderSocialImage(data, variant);
   const bytes = Buffer.from(await response.arrayBuffer());
-  if (response.status !== 200 || bytes.length <= 4096 ||
-      !bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])) ||
-      bytes.readUInt32BE(16) !== 1200 || bytes.readUInt32BE(20) !== height) {
+  const image = await sharp(bytes).metadata();
+  if (response.status !== 200 || bytes.length <= 40_000 ||
+      image.format !== "jpeg" || image.width !== 1200 || image.height !== height) {
     throw new Error(`Invalid ${variant} artwork; existing image data was not changed`);
   }
   images[variant] = bytes.toString("base64");

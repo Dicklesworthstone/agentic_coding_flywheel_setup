@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import sharp from "sharp";
 import { PRESENTATION_SHEET_COUNT } from "../lib/social-image-routes";
 
 /**
@@ -59,10 +60,9 @@ test.describe("Presentation deck", () => {
       expect(url.origin).toBe("https://agent-flywheel.com");
       const image = await request.get(`${url.pathname}${url.search}`);
       expect(image.status()).toBe(200);
-      expect(image.headers()["content-type"]).toContain("image/png");
+      expect(image.headers()["content-type"]).toContain("image/jpeg");
       const bytes = await image.body();
-      expect(bytes.readUInt32BE(16)).toBe(1200);
-      expect(bytes.readUInt32BE(20)).toBe(height);
+      expect(await sharp(bytes).metadata()).toMatchObject({ format: "jpeg", width: 1200, height });
       // A blank canvas compresses to a few KB; the drawn card is far larger.
       expect(bytes.length).toBeGreaterThan(40_000);
     }

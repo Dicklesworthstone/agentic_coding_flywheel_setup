@@ -9,6 +9,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
+import sharp from "sharp";
 
 import {
   CLAUDE_CODE_WEB_OPTIONS,
@@ -117,15 +118,13 @@ describe("cloud agent page data", () => {
     expect(() => getCloudAgentSetupInstructions("__proto__")).toThrow("Unknown cloud agent");
   });
 
-  test("dedicated cloud share images render nonempty PNGs at each platform size", async () => {
+  test("dedicated cloud share images render nonempty JPEGs at each platform size", async () => {
     await Promise.all(([["opengraph", 630], ["twitter", 600]] as const).map(async ([variant, height]) => {
       const response = await createSocialImage(getStaticRouteSocialData("/cloud-agents"), variant);
       expect(response.status).toBe(200);
       const bytes = Buffer.from(await response.arrayBuffer());
       expect(bytes.length).toBeGreaterThan(4096);
-      expect(bytes.subarray(0, 8)).toEqual(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
-      expect(bytes.readUInt32BE(16)).toBe(1200);
-      expect(bytes.readUInt32BE(20)).toBe(height);
+      expect(await sharp(bytes).metadata()).toMatchObject({ format: "jpeg", width: 1200, height });
     }));
   });
 
@@ -136,7 +135,7 @@ describe("cloud agent page data", () => {
       const cacheControl = process.env.NODE_ENV === "development"
         ? "no-cache, no-store"
         : "public, max-age=0, must-revalidate";
-      expect(first.headers.get("content-type")).toBe("image/png");
+      expect(first.headers.get("content-type")).toBe("image/jpeg");
       expect(first.headers.get("cache-control")).toBe(cacheControl);
       expect(second.headers.get("cache-control")).toBe(cacheControl);
       first.headers.set("cache-control", "private");

@@ -5,8 +5,8 @@ const data = getStaticRouteSocialData("/wizard/windows-terminal-setup");
 
 export const alt = socialImageAlt(data);
 export const size = { width: 1200, height: 600 };
-export const contentType = "image/png";
-// Share card design 2: see SOCIAL_CARD_DESIGN in lib/social-image.tsx.
+export const contentType = "image/jpeg";
+// Share card design 3: see SOCIAL_CARD_DESIGN in lib/social-image.tsx.
 
 export default function Image() {
   return createSocialImage(data, "twitter");

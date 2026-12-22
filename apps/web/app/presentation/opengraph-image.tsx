@@ -8,8 +8,8 @@ const data = getStaticRouteSocialData("/presentation");
 
 export const alt = socialImageAlt(data);
 export const size = { width: 1200, height: 630 };
-export const contentType = "image/png";
-// Share card design 2: see SOCIAL_CARD_DESIGN in lib/social-image.tsx.
+export const contentType = "image/jpeg";
+// Share card design 3: see SOCIAL_CARD_DESIGN in lib/social-image.tsx.
 // This card's URL is versioned by hand: after a visible change to it, raise
 // the ?v= on both image URLs in public/presentation/index.html.
 

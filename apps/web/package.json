@@ -10,6 +10,7 @@
     "start:isolated": "bash -lc 'export PATH=\"$PWD/node_modules/.bin:$PATH\"; : \"${ACFS_NEXT_DIST_SCOPE:?Set ACFS_NEXT_DIST_SCOPE to the same value used for build}\"; next start \"$@\"' --",
     "lint": "eslint . --cache",
     "generate:cloud-social-images": "bun scripts/generate-cloud-social-images.mjs",
+    "generate:share-art": "bun scripts/render-share-art.mjs",
     "lint:isolated": "bash -lc 'export PATH=\"$PWD/node_modules/.bin:$PATH\"; scope=${ACFS_NEXT_DIST_SCOPE:-lint-$PPID}; [[ \"$scope\" =~ ^[a-z0-9][a-z0-9_-]{0,63}$ ]] || { printf \"error: ACFS_NEXT_DIST_SCOPE must match ^[a-z0-9][a-z0-9_-]{0,63}$\\n\" >&2; exit 2; }; safe_scope=$scope; eslint . --cache --cache-location \".eslintcache-${safe_scope}\" \"$@\"' --",
     "type-check": "bun run type-check:isolated",
     "type-check:isolated": "bash -lc 'export PATH=\"$PWD/node_modules/.bin:$PATH\"; scope=${ACFS_NEXT_DIST_SCOPE:-typecheck-$PPID}; [[ \"$scope\" =~ ^[a-z0-9][a-z0-9_-]{0,63}$ ]] || { printf \"error: ACFS_NEXT_DIST_SCOPE must match ^[a-z0-9][a-z0-9_-]{0,63}$\\n\" >&2; exit 2; }; safe_scope=$scope; tsconfig=.tsconfig.next-${safe_scope}.json; trap \"rm -f -- \\\"$tsconfig\\\"\" EXIT; cp tsconfig.json \"$tsconfig\"; bun scripts/prepare-isolated-tsconfig.mjs \"$tsconfig\"; export ACFS_NEXT_DIST_SCOPE=\"$scope\" ACFS_NEXT_TSCONFIG_PATH=\"$tsconfig\"; next typegen && tsc -p \"$tsconfig\" --noEmit --incremental false'",
@@ -45,6 +46,7 @@
     "react-markdown": "^10.1.0",
     "rehype-highlight": "^7.0.2",
     "remark-gfm": "^4.0.1",
+    "sharp": "^0.35.5",
     "tailwind-merge": "^3.7.1",
     "three": "^0.187.0",
     "zod": "4"

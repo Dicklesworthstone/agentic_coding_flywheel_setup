@@ -1,13 +1,14 @@
 /**
  * Drift guard for the share cards: every image route has copy, the copy fits
  * the card, wizard positions match the wizard, and each card shape renders a
- * real PNG (Satori fails silently with an empty 200 response).
+ * real image (Satori fails silently with an empty 200 response).
  */
 
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import sharp from "sharp";
 
 import { TOOLS } from "../app/learn/tools/[tool]/tool-data";
 import cloudSocialImages from "./cloud-social-images.json";
@@ -17,6 +18,7 @@ import {
   VALIDATION_GATES,
 } from "./complete-guide";
 import { LESSONS } from "./lessons";
+import { SHARE_HUES } from "./share-wheel";
 import {
   createSocialImage,
   renderSocialImage,
@@ -55,6 +57,18 @@ const files = imageRouteFiles(APP_DIR);
 const lessonCards = LESSONS.map((lesson) => lessonSocialData(lesson, LESSONS.length));
 const toolCards = Object.values(TOOLS).map((tool) => toolSocialData(tool));
 
+/** A response is a drawn, full-size card, and light enough for every platform. */
+async function expectCard(response: Response, height: number): Promise<Buffer> {
+  const bytes = Buffer.from(await response.arrayBuffer());
+  expect(response.status).toBe(200);
+  expect(response.headers.get("content-type")).toBe("image/jpeg");
+  expect(await sharp(bytes).metadata()).toMatchObject({ format: "jpeg", width: 1200, height });
+  // A blank canvas compresses to a few KB; WhatsApp drops images over ~600 KB.
+  expect(bytes.length).toBeGreaterThan(40_000);
+  expect(bytes.length).toBeLessThan(400_000);
+  return bytes;
+}
+
 describe("share card routes", () => {
   test("every route has both an Open Graph and an X card", () => {
     const routes = new Set(files.map(routeOf));
@@ -62,6 +76,22 @@ describe("share card routes", () => {
       const base = join(APP_DIR, route);
       expect(files).toContain(join(base, "opengraph-image.tsx"));
       expect(files).toContain(join(base, "twitter-image.tsx"));
+    }
+  });
+
+  test("every route file declares the format the cards are served in", () => {
+    // Next copies this into og:image:type, and platforms trust it.
+    const wrong = files.filter(
+      (file) => !readFileSync(file, "utf-8").includes('export const contentType = "image/jpeg";'),
+    );
+    expect(wrong.map((file) => relative(APP_DIR, file))).toEqual([]);
+  });
+
+  test("every card theme has its wheel art at the card's size", async () => {
+    // Fix with `bun run generate:share-art`.
+    for (const theme of Object.keys(SHARE_HUES)) {
+      const art = await sharp(join(APP_DIR, "share-art", `${theme}.jpg`)).metadata();
+      expect({ theme, width: art.width, height: art.height }).toEqual({ theme, width: 1200, height: 630 });
     }
   });
 
@@ -119,7 +149,7 @@ describe("share card routes", () => {
     }
   });
 
-  test("copy fits the card: two-line descriptions, two-line titles", () => {
+  test("copy fits the card: two-line descriptions, titles of three lines at most", () => {
     const cards: SocialImageData[] = [
       ...STATIC_SOCIAL_ROUTES.map((route) => getStaticRouteSocialData(route)),
       ...lessonCards,
@@ -141,28 +171,23 @@ describe("share card routes", () => {
     }
   });
 
-  test("each card shape renders a full-size PNG", async () => {
+  test("each card shape renders a full-size image", async () => {
     const shapes: SocialImageData[] = [
       { ...getStaticRouteSocialData("/complete-guide"), stats: [{ value: "42", label: "Prompts" }] },
       getStaticRouteSocialData("/"),
+      getStaticRouteSocialData("/flywheel"),
       getStaticRouteSocialData("/wizard/run-installer"),
       getStaticRouteSocialData("/learn/commands"),
       lessonCards[0],
+      lessonCards[lessonCards.length - 1],
       toolCards[0],
     ];
     for (const card of shapes) {
       for (const [variant, height] of [["opengraph", 630], ["twitter", 600]] as const) {
-        const response = await renderSocialImage(card, variant);
-        const bytes = Buffer.from(await response.arrayBuffer());
-        expect(response.status).toBe(200);
-        expect(bytes.subarray(0, 8)).toEqual(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
-        expect(bytes.readUInt32BE(16)).toBe(1200);
-        expect(bytes.readUInt32BE(20)).toBe(height);
-        // A blank canvas compresses to a few KB; a real card is far larger.
-        expect(bytes.length).toBeGreaterThan(40_000);
+        await expectCard(await renderSocialImage(card, variant), height);
       }
     }
-  });
+  }, 60_000);
 
   test("the /presentation card matches the deck it stands for", async () => {
     // The deck is a static document, so Next writes none of its tags: the
@@ -186,24 +211,21 @@ describe("share card routes", () => {
 
     // The cover-sheet drawing has its own renderer and typeface.
     for (const [variant, height] of [["opengraph", 630], ["twitter", 600]] as const) {
-      const response = await createSocialImage(card, variant);
-      const bytes = Buffer.from(await response.arrayBuffer());
-      expect(response.status).toBe(200);
-      expect(bytes.subarray(0, 8)).toEqual(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
-      expect(bytes.readUInt32BE(16)).toBe(1200);
-      expect(bytes.readUInt32BE(20)).toBe(height);
-      expect(bytes.length).toBeGreaterThan(40_000);
+      await expectCard(await createSocialImage(card, variant), height);
     }
-  });
+  }, 60_000);
 
   test("the pre-rendered /cloud-agents cards match the current template and copy", async () => {
-    // Rendering is deterministic, so a stale bundle shows up as a byte diff.
+    // JPEG encoders differ by a shade or two between machines, so this counts
+    // the pixels that are plainly different: one changed letter is hundreds.
     // Fix with `bun run generate:cloud-social-images`.
     for (const variant of ["opengraph", "twitter"] as const) {
       const response = await renderSocialImage(getStaticRouteSocialData("/cloud-agents"), variant);
-      const fresh = Buffer.from(await response.arrayBuffer());
-      const bundled = Buffer.from(cloudSocialImages[variant], "base64");
-      expect({ variant, upToDate: fresh.equals(bundled) }).toEqual({ variant, upToDate: true });
+      const fresh = await sharp(Buffer.from(await response.arrayBuffer())).raw().toBuffer();
+      const bundled = await sharp(Buffer.from(cloudSocialImages[variant], "base64")).raw().toBuffer();
+      let different = Math.abs(fresh.length - bundled.length);
+      for (let at = 0; at < fresh.length; at++) if (Math.abs(fresh[at] - bundled[at]) > 40) different++;
+      expect({ variant, upToDate: different < 30 }).toEqual({ variant, upToDate: true });
     }
-  });
+  }, 60_000);
 });

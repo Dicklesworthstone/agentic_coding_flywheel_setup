@@ -43,14 +43,16 @@ function wizardStep(
 const STATIC_ROUTE_SOCIAL_DATA: Record<string, SocialImageData> = {
   "/": {
     badge: "Agentic coding, set up for you",
-    title: "AI agents coding",
-    accent: "for you",
+    // The landing page's headline, set the way the page sets it. The wheel's own
+    // ten tools are labelled by the template.
+    title: "Coding For You",
+    accent: "AI Agents",
+    accentFirst: true,
     description:
-      "One command turns a fresh Ubuntu VPS into a complete multi-agent coding environment.",
+      "One command turns a blank cloud server into a crew of coding agents that never sleeps.",
     path: "/",
     theme: "default",
-    nodes: ["Claude Code", "Codex", "Antigravity"],
-    tags: ["One command", "Free & open source", "Ubuntu VPS"],
+    command: "curl -fsSL https://agent-flywheel.com/install | bash",
   },
   "/core-flywheel": {
     badge: "Start here · The core flywheel",
@@ -189,8 +191,8 @@ const STATIC_ROUTE_SOCIAL_DATA: Record<string, SocialImageData> = {
     theme: "security",
     tags: ["Accounts", "SSO strategy", "Guardrails"],
   },
-  // Drawn as the deck's own cover sheet instead of the dial (renderSheetSocialImage
-  // in lib/social-image.tsx): the badge is the cover's byline, the title stacks one
+  // Drawn as the deck's own cover sheet instead of the wheel
+  // (lib/social-image-sheet.tsx): the badge is the cover's byline, the title stacks one
   // word to a line, and the step is the "sheet 01 of 29" in the title block. The
   // accent is not drawn; it completes the alt text. The same copy is written out in
   // the <head> of public/presentation/index.html, which the test compares to this.
@@ -318,10 +320,12 @@ export function getStaticRouteSocialData(routePath: string): SocialImageData {
 /** Every route with static share-card copy (used by the drift test). */
 export const STATIC_SOCIAL_ROUTES = Object.keys(STATIC_ROUTE_SOCIAL_DATA);
 
-/** Set the end of a name in the accent italic: "Case Study: *SLB*", "tmux *Basics*". */
+/** Put the end of a name in the gradient: "Case Study: *SLB*", "tmux *Basics*". */
 function splitAccent(name: string): { title: string; accent: string } {
   const colon = name.indexOf(": ");
   if (colon > 0) return { title: name.slice(0, colon + 1), accent: name.slice(colon + 2) };
+  const aside = name.indexOf(" (");
+  if (aside > 0) return { title: name.slice(0, aside), accent: name.slice(aside + 1) };
   const words = name.trim().split(/\s+/);
   if (words.length === 1) return { title: "", accent: words[0] };
   return { title: words.slice(0, -1).join(" "), accent: words[words.length - 1] };
@@ -338,9 +342,10 @@ export function lessonSocialData(
     description: lesson.description,
     path: `/learn/${lesson.slug}`,
     theme: "learn",
+    step: { current: number, total: lessonCount },
     hub: String(number).padStart(2, "0"),
     hubLabel: `of ${lessonCount}`,
-    tags: [lesson.duration, "Hands-on", "Learning hub"],
+    tags: [lesson.duration, "Hands-on", "Free"],
   };
 }
 
@@ -352,7 +357,7 @@ export function toolSocialData(tool: {
 }): SocialImageData {
   // Only a single short invocation fits the terminal line, and only its first
   // word names the tool: a pipeline such as `printf … | claude-post-compact-reminder`
-  // would put `printf` on the dial and cut the line mid-argument.
+  // would put `printf` on the hub and cut the line mid-argument.
   const example = tool.quickCommand?.trim().replace(/\s+/g, " ");
   const command =
     example && example.length <= 40 && !/[|;]|&&/.test(example) ? example : undefined;
@@ -372,6 +377,7 @@ export function toolSocialData(tool: {
 
 /** Alt text that says what the card says, so it stays in step with the copy. */
 export function socialImageAlt(data: SocialImageData): string {
-  const title = [data.title, data.accent].filter(Boolean).join(" ").replace(/[,:]$/, "");
+  const words = data.accentFirst ? [data.accent, data.title] : [data.title, data.accent];
+  const title = words.filter(Boolean).join(" ").replace(/[,:]$/, "");
   return `Agent Flywheel: ${title}. ${data.description}`;
 }
