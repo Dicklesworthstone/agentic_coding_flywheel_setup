@@ -202,7 +202,7 @@ test.describe("Production Smoke Tests", () => {
     await page.goto("/cloud-agents#codex-step-install-script");
     await expect(page.getByRole("heading", { name: "Paste into the Install script editor" })).toBeInViewport();
     await expect(page.getByRole("region", { name: "Install script for a Codex cloud environment" }))
-      .toContainText("bash || exit 1");
+      .toContainText(") || exit 1");
 
     expect(failedRequests).toEqual([]);
     expect(jsErrors).toEqual([]);
