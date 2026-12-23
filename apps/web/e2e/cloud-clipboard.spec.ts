@@ -65,10 +65,10 @@ test("public Markdown matches every complete brief and follows the selected prov
   }
 
   await page.goto("/cloud-agents");
-  const claude = page.getByRole("link", { name: "Open full instructions for Claude Code as Markdown (new tab)", exact: true });
+  const claude = page.getByRole("link", { name: "Open Markdown: full instructions for Claude Code (new tab)", exact: true });
   await expect(claude).toHaveAttribute("href", `${CLOUD_AGENT_INSTRUCTIONS_PATH}?agent=claude`);
   await chooseCodex(page);
-  const codex = page.getByRole("link", { name: "Open full instructions for ChatGPT / Codex as Markdown (new tab)", exact: true });
+  const codex = page.getByRole("link", { name: "Open Markdown: full instructions for ChatGPT / Codex (new tab)", exact: true });
   await expect(codex).toHaveAttribute("href", `${CLOUD_AGENT_INSTRUCTIONS_PATH}?agent=codex`);
   await page.getByRole("button", { name: "Preview brief", exact: true }).click();
   await expect(page.getByRole("region", { name: "Full agent instructions for ChatGPT / Codex", exact: true })).toHaveText(getCloudAgentSetupInstructions("codex"));

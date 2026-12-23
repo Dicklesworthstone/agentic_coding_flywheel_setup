@@ -49,6 +49,8 @@ interface StageOptions {
   fov: number;
   /** For a scene with solid things in it. The wheels are all light, so they go without. */
   depth?: boolean;
+  /** For a scene too heavy to draw even once on a CPU, which gets the poster instead. */
+  gpuOnly?: boolean;
   reducedMotion: boolean;
   onState: (state: WheelState) => void;
 }
@@ -94,12 +96,16 @@ export function turnBetween(from: number, to: number): number {
 /** Puts a canvas behind `root`'s children and runs a scene in it. Returns its cleanup. */
 export function openStage(
   root: HTMLElement,
-  { fov, depth = false, reducedMotion, onState }: StageOptions,
+  { fov, depth = false, gpuOnly = false, reducedMotion, onState }: StageOptions,
   build: (stage: Stage) => StageScene,
 ): (() => void) | undefined {
   const canvas = document.createElement("canvas");
   const opened = openContext(canvas, depth);
   if (!opened) return undefined;
+  if (gpuOnly && opened.software) {
+    opened.context.getExtension("WEBGL_lose_context")?.loseContext();
+    return undefined;
+  }
   const renderer = new THREE.WebGLRenderer({ canvas, context: opened.context });
   const controller = new AbortController();
   const { signal } = controller;
@@ -211,8 +217,11 @@ export function openStage(
     sync();
   });
   seen.observe(root);
-  // Resizing clears the canvas, so it is redrawn before the browser paints.
-  const resized = new ResizeObserver(refresh);
+  // Resizing clears the canvas, so it is redrawn before the browser paints. The
+  // first report is of the size just drawn, and a second drawing takes a CPU seconds.
+  const resized = new ResizeObserver(() => {
+    if (root.clientWidth !== width || root.clientHeight !== height) refresh();
+  });
   resized.observe(root);
 
   canvas.addEventListener(

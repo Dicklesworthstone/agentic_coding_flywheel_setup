@@ -403,7 +403,7 @@ test.describe("Cloud walkthrough progress", () => {
     await waitForPageSettled(page);
     await doneButton(page, "claude-step-cloud-menu").click();
     await expect(doneButton(page, "claude-step-cloud-menu")).toHaveAttribute("aria-pressed", "true");
-    await page.getByRole("navigation", { name: "Site", exact: true }).getByRole("link", { name: "Agent Flywheel", exact: true }).click();
+    await page.getByRole("banner").getByRole("link", { name: "Agent Flywheel home", exact: true }).click();
     await expect(page).toHaveURL(/\/$/);
     const other = await context.newPage();
     await other.goto("/cloud-agents");
