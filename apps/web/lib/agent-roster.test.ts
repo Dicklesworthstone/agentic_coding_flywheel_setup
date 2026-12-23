@@ -59,9 +59,9 @@ describe("manifest agent roster data", () => {
 
   test("every row carries the fields the table renders", () => {
     for (const agent of manifestAgents) {
-      const module = manifestModules.find((candidate) => candidate.id === agent.moduleId);
-      expect(module).toBeDefined();
-      expect(module?.category === "agents" || module?.tags.includes("agent")).toBe(true);
+      const source = manifestModules.find((candidate) => candidate.id === agent.moduleId);
+      expect(source).toBeDefined();
+      expect(source?.category === "agents" || source?.tags.includes("agent")).toBe(true);
       expect(agent.displayName.length).toBeGreaterThan(0);
       expect(agent.summary.length).toBeGreaterThan(0);
       expect(agent.auth.length).toBeGreaterThan(0);

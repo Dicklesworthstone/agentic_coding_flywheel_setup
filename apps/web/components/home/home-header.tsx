@@ -9,7 +9,7 @@ const LINKS = [
   { href: "/flywheel", label: "Flywheel" },
   { href: "/tldr", label: "Tools" },
   { href: "/learn", label: "Learn" },
-  { href: "#guides", label: "Guides" },
+  { href: "/#guides", label: "Guides" },
 ] as const;
 
 const REPO = "https://github.com/Dicklesworthstone/agentic_coding_flywheel_setup";

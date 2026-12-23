@@ -5,7 +5,7 @@ import * as THREE from "three";
 import { useReducedMotion } from "@/components/motion";
 import { cn } from "@/lib/utils";
 import { buildWheel, LAMP_SIZE, RIM } from "./wheel-scene";
-import { angleOnWheel, openStage, type WheelState } from "./wheel-stage";
+import { openStage, pointOnWheel, turnBetween, type WheelState } from "./wheel-stage";
 import { WHEEL_TOOLS } from "./wheel-tools";
 
 /**
@@ -162,9 +162,9 @@ export default function FlywheelCanvas({ className, avoid, readout, onState }: F
         "pointerdown",
         (event) => {
           if (!stage.running || event.button !== 0 || !event.isPrimary) return;
-          const angle = angleOnWheel(event, root.getBoundingClientRect(), camera, wheel);
-          if (angle === null) return;
-          grip = { id: event.pointerId, angle, at: event.timeStamp };
+          const point = pointOnWheel(event, root.getBoundingClientRect(), camera, wheel);
+          if (!point) return;
+          grip = { id: event.pointerId, angle: point.angle, at: event.timeStamp };
           root.dataset.grabbing = "";
         },
         { signal },
@@ -180,16 +180,16 @@ export default function FlywheelCanvas({ className, avoid, readout, onState }: F
             return;
           }
           if (event.pointerId !== grip.id) return;
-          const angle = angleOnWheel(event, box, camera, wheel);
-          if (angle === null) return;
-          // The short way round, held to the top speed near the hub, where a
-          // small move crosses a wide angle.
+          const point = pointOnWheel(event, box, camera, wheel);
+          if (!point) return;
+          // Held to the top speed near the hub, where a small move crosses a
+          // wide angle.
           const dt = Math.max(event.timeStamp - grip.at, 8) / 1000;
           const limit = MAX_SPEED * 1.6 * dt;
-          const turn = THREE.MathUtils.clamp(Math.atan2(Math.sin(angle - grip.angle), Math.cos(angle - grip.angle)), -limit, limit);
+          const turn = THREE.MathUtils.clamp(turnBetween(grip.angle, point.angle), -limit, limit);
           uniforms.uSpin.value += turn;
           speed = THREE.MathUtils.clamp(speed + (turn / dt - speed) * 0.45, -MAX_SPEED, MAX_SPEED);
-          grip = { id: grip.id, angle, at: event.timeStamp };
+          grip = { id: grip.id, angle: point.angle, at: event.timeStamp };
         },
         { signal, passive: true },
       );

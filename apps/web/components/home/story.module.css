@@ -333,10 +333,11 @@
 
 .facts b {
   display: block;
-  margin-bottom: 0.3rem;
+  margin-bottom: 0.6rem;
   font-family: var(--font-jetbrains), monospace;
   font-size: 1.75rem;
   font-weight: 800;
+  line-height: 1.2;
   letter-spacing: -0.05em;
   color: #fff;
 }

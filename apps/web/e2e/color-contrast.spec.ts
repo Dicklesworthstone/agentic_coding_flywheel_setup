@@ -22,6 +22,7 @@ const ROUTES = [
   "/learn/github-cli",
   "/learn/real-world-case-study",
   "/learn/bv",
+  "/flywheel",
   "/core-flywheel",
   "/complete-guide",
   "/tldr",
@@ -173,7 +174,7 @@ test.describe("Instructional text readability (bd-64cg3)", () => {
   test.use({ contextOptions: { reducedMotion: "reduce" } });
   const readingRoutes = [
     ...LESSONS.map((lesson) => `/learn/${lesson.slug}`),
-    "/complete-guide", "/core-flywheel", "/tldr", "/cloud-agents", "/",
+    "/complete-guide", "/core-flywheel", "/tldr", "/cloud-agents", "/", "/flywheel",
   ];
 
   test.beforeEach(async ({ page }) => {

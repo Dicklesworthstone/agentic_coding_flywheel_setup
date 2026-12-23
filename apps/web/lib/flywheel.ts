@@ -2,14 +2,8 @@
 // AGENTIC CODING FLYWHEEL - The Complete Multi-Agent Ecosystem
 // ============================================================
 //
-// A self-reinforcing system that enables remarkable velocity in
-// complex software development. Multiple AI agents working in
-// parallel across 8+ projects, reviewing each other's work,
-// creating and executing tasks, making incredible autonomous
-// progress.
-//
-// The power comes from composition: three tools used together
-// deliver 10x what any single tool can achieve alone.
+// The tools, what each one plugs into, and the workflows, combinations
+// and prompts on /flywheel. Text in `backticks` is rendered as code.
 // ============================================================
 
 import { getManifestTool } from "./manifest-adapter";
@@ -63,215 +57,210 @@ export type AgentPrompt = {
 export const workflowScenarios: WorkflowScenario[] = [
   {
     id: "daily-parallel",
-    title: "Daily Parallel Progress",
+    title: "Three projects at once",
     description:
-      "Keep multiple projects moving forward simultaneously, even when you don't have mental bandwidth for all of them.",
+      "How I keep several projects moving when I don't have the headspace for all of them.",
     steps: [
       {
         tool: "ntm",
         action:
-          "Spawn agents across 3 projects: `ntm spawn proj1 --cc=2 && ntm spawn proj2 --cod=2 && ntm spawn proj3 --agy=2`",
-        result: "6 agents running in parallel across your machines",
+          "Start agents in each project: `ntm spawn proj1 --cc=2` `ntm spawn proj2 --cod=2` `ntm spawn proj3 --agy=2`",
+        result: "Six agents running at the same time",
       },
       {
         tool: "bv",
-        action: "Each agent runs `bv --robot-triage` to find what to work on",
-        result: "Agents autonomously select high-priority unblocked tasks",
+        action: "Each agent runs `bv --robot-triage`",
+        result: "It picks the most useful task that nothing is blocking",
       },
       {
         tool: "mail",
-        action: "Agents coordinate via mail threads when their work overlaps",
-        result: "No file conflicts, clear communication trails",
+        action: "Agents write to each other when their work overlaps",
+        result: "Files get reserved before anyone edits them",
       },
       {
         tool: "cm",
-        action: "Memory system provides context from previous sessions",
-        result: "Agents don't repeat past mistakes or rediscover solutions",
+        action: "`cm context` brings back rules from earlier sessions",
+        result: "Nobody has to learn the same lesson twice",
       },
     ],
-    outcome: "Come back 3+ hours later to find incredible autonomous progress across all projects",
-    timeframe: "3+ hours of autonomous work",
+    outcome: "You come back three hours later to commits on all three.",
+    timeframe: "About 3 hours, unattended",
   },
   {
     id: "agent-review",
-    title: "Agents Reviewing Agents",
-    description:
-      "Have your agents review each other's work to catch bugs, errors, and issues before they become problems.",
+    title: "Agents reviewing agents",
+    description: "One agent writes the code. Another one, with no stake in it, goes looking for bugs.",
     steps: [
       {
         tool: "cass",
-        action: "Agent searches prior sessions: `cass search 'authentication flow' --robot`",
-        result: "Finds all previous work on the topic across all agents",
+        action: "Look up the history: `cass search 'authentication flow' --robot`",
+        result: "Every earlier session on the topic, whichever agent it was",
       },
       {
         tool: "ubs",
-        action: "Bug scanner runs: `ubs . --format=json`",
-        result: "Static analysis catches issues in 15 languages",
+        action: "Scan for bugs: `ubs . --format=json`",
+        result: "Static analysis across 15 languages",
       },
       {
         tool: "br",
-        action: "Creates beads for each issue: `br create --title='Fix auth bug'`",
-        result: "Issues tracked with dependencies and priorities",
+        action: "File each problem: `br create --title='Fix auth bug'`",
+        result: "It has a priority, and a list of what it blocks",
       },
       {
         tool: "slb",
-        action: "Dangerous fixes require approval: `slb run 'git reset --hard'`",
-        result: "Two-person rule prevents catastrophic mistakes",
+        action: "Ask before anything drastic: `slb run 'git reset --hard'`",
+        result: "The command waits until someone else approves it",
       },
     ],
-    outcome: "Multiple agents catching each other's errors before they ship",
-    timeframe: "Continuous improvement loop",
+    outcome: "Bugs get caught by another agent before they ship.",
+    timeframe: "Runs all day",
   },
   {
     id: "massive-planning",
-    title: "5,500 Lines to 347 Beads",
+    title: "5,500 lines into 347 beads",
     description:
-      "Transform massive planning documents into executable, dependency-tracked task graphs that agents can work through systematically.",
+      "A huge plan is no use to an agent until it's broken into tasks that know what they depend on.",
     steps: [
       {
+        tool: "br",
+        action: "Turn the plan into small beads, each with its dependencies",
+        result: "347 tasks, and a clear record of what blocks what",
+      },
+      {
         tool: "bv",
-        action: "Create granular beads with dependency structure",
-        result: "347 tasks with clear blocking relationships",
+        action: "Put them in order: `bv --robot-plan`",
+        result: "Shows which ones can be done side by side",
       },
       {
         tool: "mail",
-        action: "Agents claim tasks and communicate progress",
-        result: "Coordination without conflicts",
-      },
-      {
-        tool: "cass",
-        action: "Search for prior art and existing solutions",
-        result: "Reuse patterns, avoid reinventing",
+        action: "Agents claim beads and post their progress",
+        result: "No two agents on the same task",
       },
       {
         tool: "cm",
-        action: "Store successful approaches as procedural memory",
-        result: "Future agents learn from successes",
+        action: "Save the approaches that worked",
+        result: "The next project starts with them",
       },
     ],
-    outcome: "Project nearly complete the same day, agents pushing commits while you're in bed",
-    timeframe: "~1 day for complex feature",
+    outcome: "Nearly finished the same day, with agents still pushing commits after I'd gone to bed.",
+    timeframe: "About a day for a complex feature",
   },
   {
     id: "fresh-eyes",
-    title: "Fresh Eyes Code Review",
-    description:
-      "Have agents deeply investigate code with fresh perspectives, finding bugs that humans miss.",
+    title: "Fresh-eyes code review",
+    description: "A new session has no memory of writing the code, so it reads what's really there.",
     steps: [
       {
-        tool: "cass",
-        action: "Agent explores codebase, tracing execution flows",
-        result: "Deep understanding of how code actually works",
+        tool: "ntm",
+        action: "Start a new agent and paste in the exploration prompt from further down this page",
+        result: "It traces the code file by file, looking for mistakes",
       },
       {
         tool: "ubs",
-        action: "Static analysis with 18 detection categories",
-        result: "Null safety, async bugs, security issues found",
+        action: "Scan the project alongside it: `ubs .`",
+        result: "Null safety, async and security bugs, with line numbers",
       },
       {
         tool: "cm",
-        action: "Cross-reference with memory of past bugs",
-        result: "Pattern recognition across projects",
+        action: "Check the playbook: `cm context \"fix auth bug\"`",
+        result: "Rules that came out of similar bugs before",
       },
       {
-        tool: "bv",
-        action: "Critical issues become blocking beads",
-        result: "Nothing ships until issues resolved",
+        tool: "br",
+        action: "File what's left as beads that block the release",
+        result: "The release isn't ready until they're closed",
       },
     ],
-    outcome: "Systematic, methodical bug discovery and correction",
-    timeframe: "Continuous",
+    outcome: "Whatever the first agent talked itself into, the second one questions.",
+    timeframe: "After every big change",
   },
   {
     id: "multi-repo-morning",
-    title: "Multi-Repo Morning Sync",
-    description:
-      "Start your day with all repos synced, agents spawned, and ready to execute tasks across the fleet.",
+    title: "Morning sync across every repo",
+    description: "Everything pulled, checked and staffed before the day starts.",
     steps: [
       {
         tool: "ru",
-        action: "Sync all repos: `ru sync -j4 --autostash`",
-        result: "20+ repos cloned/updated in under 2 minutes",
+        action: "Sync the lot: `ru sync -j4 --autostash`",
+        result: "20+ repos up to date in under two minutes",
       },
       {
         tool: "ru",
-        action: "Check status: `ru status --fetch`",
-        result: "See which repos have unpushed commits or conflicts",
+        action: "See what needs you: `ru status --fetch`",
+        result: "Lists the repos with unpushed commits or conflicts",
       },
       {
         tool: "ntm",
-        action: "Spawn agents into key repos: `ntm spawn proj1 --cc=2 && ntm spawn proj2 --cc=2`",
-        result: "4 Claude agents ready across 2 projects",
+        action: "Put agents where the work is: `ntm spawn proj1 --cc=2` and `ntm spawn proj2 --cc=2`",
+        result: "Four Claude agents ready in two projects",
       },
       {
         tool: "bv",
-        action: "Each agent runs `bv --robot-triage` to find work",
-        result: "Agents autonomously select high-impact tasks",
+        action: "Each agent runs `bv --robot-triage`",
+        result: "It finds its own first task",
       },
     ],
-    outcome: "Full fleet of repos synced and agents working before your first coffee is done",
-    timeframe: "< 10 minutes to full productivity",
+    outcome: "Agents are working before the coffee's ready.",
+    timeframe: "Under 10 minutes",
   },
   {
     id: "commit-sweep-bulk",
-    title: "Bulk Commit Automation",
-    description:
-      "Use RU's Commit Sweep to group dirty worktrees across your entire fleet into logical conventional commits.",
+    title: "Commit every dirty repo",
+    description: "Uncommitted work piles up fast when agents touch 20 repos. This clears it.",
     steps: [
       {
         tool: "ru",
-        action: "Preview sweep: `ru commit-sweep` (dry run by default)",
-        result: "See the planned commits for every dirty repo",
+        action: "Preview the sweep: `ru commit-sweep`",
+        result: "Shows the commits it would make, and changes nothing",
       },
       {
         tool: "ru",
-        action: "Run sweep: `ru commit-sweep --execute`",
-        result: "RU makes the planned conventional commits repo by repo",
+        action: "Run it: `ru commit-sweep --execute`",
+        result: "Related changes go into one commit, repo by repo",
       },
       {
         tool: "ntm",
-        action:
-          "For AI-assisted review of the result, `ru review` drives agents via ntm robot mode",
-        result: "Two-phase workflow: --plan (discover) → --apply (execute)",
+        action: "Then the open issues and PRs: `ru review --plan` first, then `ru review --apply` once you agree",
+        result: "RU runs the reviewers through NTM",
       },
       {
-        tool: "bv",
-        action: "Update beads as work is committed",
-        result: "Tasks auto-close when related commits push",
+        tool: "br",
+        action: "Close what's finished: `br close <id>`",
+        result: "The task list matches what was committed",
       },
     ],
-    outcome: "20+ repos committed with intelligent, contextual messages while you're away",
-    timeframe: "30 mins - 2 hours depending on repo count",
+    outcome: "Every repo is clean, and the history still makes sense.",
+    timeframe: "30 minutes to 2 hours",
   },
   {
     id: "resource-protected-swarm",
-    title: "Resource-Protected Agent Swarm",
+    title: "A swarm that doesn't freeze the machine",
     description:
-      "Run multiple heavy agents simultaneously without your workstation becoming unresponsive. SRPS keeps everything smooth.",
+      "Six agents all compiling at once will lock up a terminal. SRPS gives your own keystrokes priority.",
     steps: [
       {
         tool: "srps",
-        action: "Verify SRPS is running: `systemctl status ananicy-cpp`",
-        result: "ananicy-cpp daemon is active, auto-managing process priorities",
+        action: "Check it's running: `systemctl status ananicy-cpp`",
+        result: "The daemon that sets process priorities is active",
       },
       {
         tool: "ntm",
-        action: "Launch heavy multi-agent sessions: `ntm spawn proj1 --cc=2 && ntm spawn proj2 --cod=2`",
-        result: "4 agents start, each spawning compilers and test runners",
+        action: "Start the heavy work: `ntm spawn proj1 --cc=2` and `ntm spawn proj2 --cod=2`",
+        result: "Four agents, each starting compilers and test runs",
       },
       {
         tool: "srps",
-        action: "Monitor in real-time: `sysmoni`",
-        result: "See agents' subprocesses being auto-deprioritized as they spawn",
+        action: "Watch it live: `sysmoni`",
+        result: "Builds drop to low priority as they start",
       },
       {
-        tool: "slb",
-        action: "Add more agents safely: `slb run 'ntm spawn proj3 --agy=2'`",
-        result: "Even with 6 agents, terminal stays responsive",
+        tool: "ntm",
+        action: "Add two more: `ntm add proj1 --agy=2`",
+        result: "Six agents, and the terminal is still responsive",
       },
     ],
-    outcome: "Run 6+ heavy agents simultaneously without system lockup - SRPS keeps your UI snappy",
-    timeframe: "Hours of unattended work without freezes",
+    outcome: "Hours of heavy work, and you can still type.",
+    timeframe: "As long as you like",
   },
 ];
 
@@ -282,7 +271,7 @@ export const workflowScenarios: WorkflowScenario[] = [
 export const agentPrompts: AgentPrompt[] = [
   {
     id: "exploration",
-    title: "Deep Code Exploration",
+    title: "Deep code exploration",
     category: "exploration",
     prompt: `I want you to sort of randomly explore the code files in this project, choosing code files to deeply investigate and understand and trace their functionality and execution flows through the related code files which they import or which they are imported by. Once you understand the purpose of the code in the larger context of the workflows, I want you to do a super careful, methodical, and critical check with "fresh eyes" to find any obvious bugs, problems, errors, issues, silly mistakes, etc. and then systematically and meticulously and intelligently correct them.`,
     whenToUse: "When you want agents to find hidden bugs and understand the codebase deeply",
@@ -290,7 +279,7 @@ export const agentPrompts: AgentPrompt[] = [
   },
   {
     id: "peer-review",
-    title: "Agent Peer Review",
+    title: "Agent peer review",
     category: "review",
     prompt: `Ok can you now turn your attention to reviewing the code written by your fellow agents and checking for any issues, bugs, errors, problems, inefficiencies, security problems, reliability issues, etc. and carefully diagnose their underlying root causes using first-principle analysis and then fix or revise them if necessary? Don't restrict yourself to the latest commits, cast a wider net and go super deep!`,
     whenToUse: "After agents have been working independently, have them review each other",
@@ -298,15 +287,15 @@ export const agentPrompts: AgentPrompt[] = [
   },
   {
     id: "ux-polish",
-    title: "UX/UI Deep Scrutiny",
+    title: "A hard look at the UX",
     category: "improvement",
     prompt: `I want you to super carefully scrutinize every aspect of the application workflow and implementation and look for things that just seem sub-optimal or even wrong/mistaken to you, things that could very obviously be improved from a user-friendliness and intuitiveness standpoint, places where our UI/UX could be improved and polished to be slicker, more visually appealing, and more premium feeling and just ultra high-quality, like Stripe-level apps.`,
-    whenToUse: "When dissatisfied with UX but don't have energy to grapple with it directly",
+    whenToUse: "When the UX bothers you but you don't have the energy to deal with it yourself",
     bestWith: ["bv", "cm"],
   },
   {
     id: "beads-creation",
-    title: "Comprehensive Beads Planning",
+    title: "Turn a plan into beads",
     category: "planning",
     prompt: `OK so please take ALL of that and elaborate on it more and then create a comprehensive and granular set of beads for all this with tasks, subtasks, and dependency structure overlaid, with detailed comments so that the whole thing is totally self-contained and self-documenting (including relevant background, reasoning/justification, considerations, etc.-- anything we'd want our "future self" to know about the goals and intentions and thought process and how it serves the over-arching goals of the project.)`,
     whenToUse: "After generating improvement suggestions, turn them into actionable tasks",
@@ -314,7 +303,7 @@ export const agentPrompts: AgentPrompt[] = [
   },
   {
     id: "beads-validation",
-    title: "Plan Space Validation",
+    title: "Check the beads first",
     category: "planning",
     prompt: `Check over each bead super carefully-- are you sure it makes sense? Is it optimal? Could we change anything to make the system work better for users? If so, revise the beads. It's a lot easier and faster to operate in "plan space" before we start implementing these things!`,
     whenToUse: "Before executing a large batch of beads, validate the plan",
@@ -322,7 +311,7 @@ export const agentPrompts: AgentPrompt[] = [
   },
   {
     id: "systematic-execution",
-    title: "Systematic Bead Execution",
+    title: "Work through the beads",
     category: "execution",
     prompt: `OK, so start systematically and methodically and meticulously and diligently executing those remaining beads tasks that you created in the optimal logical order! Don't forget to mark beads as you work on them.`,
     whenToUse: "After planning and validation, execute the work",
@@ -330,7 +319,7 @@ export const agentPrompts: AgentPrompt[] = [
   },
   {
     id: "fresh-eyes-review",
-    title: "Post-Implementation Review",
+    title: "Fresh-eyes review",
     category: "review",
     prompt: `Great, now I want you to carefully read over all of the new code you just wrote and other existing code you just modified with "fresh eyes" looking super carefully for any obvious bugs, errors, problems, issues, confusion, etc. Carefully fix anything you uncover.`,
     whenToUse: "After a batch of implementation work, review everything",
@@ -338,7 +327,7 @@ export const agentPrompts: AgentPrompt[] = [
   },
   {
     id: "smart-commit",
-    title: "Intelligent Commit Grouping",
+    title: "Commit in sensible groups",
     category: "execution",
     prompt: `Now, based on your knowledge of the project, commit all changed files now in a series of logically connected groupings with super detailed commit messages for each and then push. Take your time to do it right. Don't edit the code at all. Don't commit obviously ephemeral files.`,
     whenToUse: "Final step after all work is done",
@@ -347,99 +336,75 @@ export const agentPrompts: AgentPrompt[] = [
 ];
 
 // ============================================================
-// SYNERGY EXPLANATIONS - Why using multiple tools is 10x better
+// SYNERGY EXPLANATIONS - What two or three tools do together
 // ============================================================
 
 export const synergyExplanations = [
   {
     tools: ["ntm", "mail", "bv"],
-    title: "The Core Loop",
+    title: "The core loop",
     description:
-      "NTM spawns agents that register with Mail for coordination. They use BV to find tasks to work on. The result: autonomous agents that figure out what to do next without human intervention.",
-    multiplier: "10x",
-    example:
-      "Spawn 6 agents across 3 projects. Each finds work via BV, coordinates via Mail. You return 3 hours later to merged PRs.",
+      "NTM starts the agents, BV tells each one what to work on, and Agent Mail keeps them out of each other's files.",
+    example: "Six agents, three projects, and nobody handing out tasks.",
   },
   {
     tools: ["cass", "cm"],
-    title: "Collective Memory",
+    title: "Collective memory",
     description:
-      "CASS indexes all agent sessions for instant search. CM stores learnings as procedural memory. Together: agents that never repeat mistakes and always remember what worked.",
-    multiplier: "5x",
-    example:
-      "New agent asks 'how did we handle auth?' CASS finds the answer in 60ms. CM surfaces the playbook that worked.",
-  },
-  {
-    tools: ["ubs", "slb"],
-    title: "Safety Net",
-    description:
-      "UBS catches bugs before they're committed. SLB prevents dangerous commands from running without approval. Together: aggressive automation with guardrails.",
-    multiplier: "∞",
-    example:
-      "Agent finds a bug, wants to `git reset --hard`. SLB requires a second agent to approve. UBS validates the fix before merge.",
-  },
-  {
-    tools: ["mail", "slb"],
-    title: "Approval Workflow",
-    description:
-      "SLB sends approval requests directly to agent inboxes via Mail. Recipients can review context and approve or reject. Fully auditable decision trail.",
-    multiplier: "Trust",
-    example:
-      "Agent proposes database migration. SLB notifies reviewers via Mail. Second agent reviews diff, approves. Audit log preserved.",
-  },
-  {
-    tools: ["bv", "cm"],
-    title: "Learned Patterns",
-    description:
-      "BV tracks task patterns and completion history. CM stores what approaches worked. Together: each new task benefits from all past solutions.",
-    multiplier: "Compounding",
-    example:
-      "Similar bug appears in new project. CM surfaces the pattern. BV creates bead linking to successful prior fix.",
-  },
-  {
-    tools: ["caam", "ntm"],
-    title: "Account Orchestration",
-    description:
-      "CAAM manages API keys for all your agent accounts. NTM spawns agents with the right credentials automatically. Seamless multi-account workflows.",
-    multiplier: "Infinite agents",
-    example:
-      "Rate limited on one Claude account? NTM spawns agents with fresh credentials from CAAM. No manual switching.",
-  },
-  {
-    tools: ["ru", "ntm", "bv"],
-    title: "Multi-Repo Orchestra",
-    description:
-      "RU syncs all your repos with parallel workers. NTM spawns agents into each repo. BV tracks tasks across the entire fleet. Coordinated progress across dozens of projects.",
-    multiplier: "N× projects",
-    example:
-      "Morning: `ru sync -j4`. RU clones 3 new repos, pulls 15 updates. NTM spawns agents. By lunch, beads completed across 8 projects.",
-  },
-  {
-    tools: ["ru", "mail"],
-    title: "Repo Coordination",
-    description:
-      "Agents reserve repos through Agent Mail before committing, then each runs RU only on its own repos. Mail supplies the claims and the audit trail of which agent touched which repo.",
-    multiplier: "Conflict-free",
-    example:
-      "Agent A claims repo-1, Agent B claims repo-2. Each runs `ru commit-sweep --execute --repos=<its repo>`. No conflicts, clear ownership.",
+      "CASS searches every past agent session. CM boils those sessions down to rules that agents read before they start.",
+    example: "“How did we handle auth?” CASS finds the session, and CM has the rule that came out of it.",
   },
   {
     tools: ["dcg", "slb"],
-    title: "Layered Safety Net",
+    title: "Two layers of brakes",
     description:
-      "DCG blocks dangerous commands before execution. SLB provides a human-in-the-loop confirmation after Claude proposes risky operations. Together they create defense in depth - DCG catches obvious destructive patterns, SLB catches contextual risks that require human judgment.",
-    multiplier: "Defense in Depth",
-    example:
-      "Claude proposes 'rm -rf ./old_code' - DCG blocks it instantly. Claude rephrases to 'mv ./old_code ./archive' - SLB prompts for confirmation before the move.",
+      "DCG blocks destructive commands before they run. SLB covers the ones that are sometimes right, by getting a second opinion.",
+    example: "`rm -rf ./src` is stopped cold. A force-push you really need goes to another agent for approval.",
+  },
+  {
+    tools: ["ru", "ntm", "bv"],
+    title: "Multi-repo orchestra",
+    description: "RU syncs every repo in parallel, NTM starts agents in them, and BV ranks the work in each.",
+    example: "`ru sync -j4` pulls 15 updates in the morning, and by lunch there's progress on eight projects.",
+  },
+  {
+    tools: ["caam", "ntm"],
+    title: "Account switching",
+    description: "CAAM swaps logins in under 100 ms, so NTM can start agents on whichever account has room.",
+    example: "Rate limited on one Claude account? `caam next claude` moves to the next healthy one.",
+  },
+  {
+    tools: ["ubs", "slb"],
+    title: "A safety net",
+    description:
+      "UBS catches bugs before they're committed. SLB holds a dangerous command until someone else approves it.",
+    example: "An agent wants to run `git reset --hard` on a bad fix. It has to ask first.",
+  },
+  {
+    tools: ["mail", "slb"],
+    title: "Approval by mail",
+    description:
+      "SLB can send its requests to agents' inboxes, so the reviewer sees the context and the decision stays on record.",
+    example: "One agent proposes a database migration. Another reads the diff and says yes.",
+  },
+  {
+    tools: ["bv", "cm"],
+    title: "Learned patterns",
+    description: "BV shows what's done and what it unlocked. CM remembers how it got done.",
+    example: "The same kind of bug turns up in a new project, and the fix from last time comes with it.",
+  },
+  {
+    tools: ["ru", "mail"],
+    title: "Repo coordination",
+    description: "Agents claim a repo over Agent Mail before they commit to it, then run RU only on their own.",
+    example: "One takes repo-1, the other takes repo-2, and each runs `ru commit-sweep --execute --repos=<its repo>`",
   },
   {
     tools: ["dcg", "ntm", "mail"],
-    title: "Protected Agent Fleet",
+    title: "A protected fleet",
     description:
-      "NTM spawns multiple agents (Claude Code, Codex, Antigravity, and more). Each agent runs under DCG protection. If one agent attempts something dangerous, DCG blocks it, and the agent can report the block over Mail so other agents (or you) know what happened.",
-    multiplier: "Fleet-wide protection",
-    example:
-      "Agent 1 working on repo cleanup tries 'git clean -fdx'. DCG blocks it. Agent 1 posts to Mail: 'DCG blocked git clean -fdx in project-x'.",
+      "Every agent NTM starts runs under DCG. When one gets blocked, it can warn the rest over Agent Mail.",
+    example: "“DCG blocked `git clean -fdx` in project-x.” Now nobody else tries it.",
   },
 ];
 
@@ -462,15 +427,15 @@ const _flywheelTools: FlywheelTool[] = [
       "NTM transforms tmux into a multi-agent command center with 110+ commands. Spawn agents with type classification (cc/cod/agy, plus omp and grok), broadcast prompts with filtering, and use the command palette TUI for quick actions. Features context window monitoring with automatic compaction recovery, checkpoints for session state management, agent profiles/personas for specialized roles, and deep integrations with Agent Mail (file reservations, messaging), CASS (session search), and beads (--robot-bead-* commands). Robot mode (--robot-*) provides JSON output for automation.",
     connectsTo: ["slb", "mail", "cass", "caam", "ru", "srps", "bv", "br", "dcg"],
     connectionDescriptions: {
-      slb: "Routes dangerous commands through SLB safety checks",
-      mail: "Agents auto-register with Mail; ntm mail commands for messaging; pre-commit guard for file reservations",
-      cass: "Direct integration via --robot-cass-search, --robot-cass-context, --robot-cass-status",
-      caam: "Quick-switches credentials when spawning new agents",
-      ru: "RU review (ru review) uses ntm robot mode for orchestration",
-      srps: "SRPS keeps tmux sessions responsive when agents spawn heavy builds",
-      bv: "Graph analysis via --robot-plan, --robot-graph for dependency insights",
-      br: "Bead management via --robot-bead-create, --robot-bead-claim, --robot-bead-close",
-      dcg: "DCG hooks protect agents in NTM sessions from destructive commands",
+      slb: "Sends dangerous commands to SLB for approval",
+      mail: "Its agents register with Mail and message each other",
+      cass: "Searches past sessions from robot mode",
+      caam: "Switches accounts when an agent hits a rate limit",
+      ru: "RU runs its issue and PR reviews through NTM",
+      srps: "Keeps the terminal responsive during heavy builds",
+      bv: "Uses BV's plan and graph to hand out work",
+      br: "Creates, claims and closes beads from robot mode",
+      dcg: "Protects every agent in the session",
     },
     stars: 16,
     features: [
@@ -507,11 +472,11 @@ const _flywheelTools: FlywheelTool[] = [
       "Agent Mail is the nervous system of the flywheel. Rust MCP server over Streamable HTTP or stdio, plus the am operator CLI with agent-first robot commands. Provides: agent identities (adjective+noun names like 'BlueLake'), threaded GFM messages, Tantivy-backed full-text search (Search V3), and advisory file reservations. SQLite + Git dual persistence means human-auditable artifacts. 45+ MCP tools including macros for common workflows. Static mailbox export with Ed25519 signing and age encryption for audits. Web UI for exploration and Human Overseer for human-to-agent messaging.",
     connectsTo: ["bv", "cm", "slb", "ntm", "ru"],
     connectionDescriptions: {
-      bv: "Task IDs link conversations to Beads issues",
-      cm: "Shared memories accessible across sessions",
-      slb: "Approval requests delivered to agent inboxes",
-      ntm: "NTM-spawned agents auto-register",
-      ru: "Agents reserve repos via Mail before running RU sweeps",
+      bv: "Task IDs tie a conversation to its bead",
+      cm: "Shared memories, whichever agent learned them",
+      slb: "Delivers approval requests to agents' inboxes",
+      ntm: "Agents that NTM starts register themselves",
+      ru: "Agents reserve a repo before running RU on it",
     },
     stars: 284,
     demoUrl: "https://dicklesworthstone.github.io/cass-memory-system-agent-mailbox-viewer/viewer/",
@@ -550,8 +515,8 @@ const _flywheelTools: FlywheelTool[] = [
       "UBS is a meta-runner that fans out per-language scanners (ubs-js.sh, ubs-python.sh, etc.) and merges results into unified output. Uses ast-grep for AST-based pattern matching with 18 detection categories: null safety, async/await bugs, security holes (XSS, injection), memory leaks, type coercion, and more. Supports --beads-jsonl for Beads integration. The installer auto-detects local coding agents and wires guardrails (on-file-write hooks for Claude Code, .cursor/rules blocks).",
     connectsTo: ["bv", "br"],
     connectionDescriptions: {
-      bv: "Bug findings create blocking issues via --beads-jsonl output",
-      br: "Direct JSONL output for beads_rust issue creation",
+      bv: "Bugs it finds get ranked with the rest of the work",
+      br: "Writes its findings as beads with --beads-jsonl",
     },
     stars: 91,
     features: [
@@ -586,13 +551,13 @@ const _flywheelTools: FlywheelTool[] = [
       "BV treats your project as a Directed Acyclic Graph. Computes PageRank, Betweenness Centrality, HITS, Critical Path, and more. Robot protocol (--robot-*) outputs structured JSON for agents. Time-travel lets you diff across git history.",
     connectsTo: ["br", "mail", "ubs", "cass", "cm", "ru", "ntm"],
     connectionDescriptions: {
-      br: "Reads and visualizes issues created by beads_rust (br)",
-      mail: "Task updates trigger notifications",
-      ubs: "Bug scan results create blocking issues",
-      cass: "Search prior sessions for task context",
-      cm: "Remembers successful approaches",
-      ru: "RU keeps repos (and their .beads/ trackers) synced across machines",
-      ntm: "NTM uses --robot-plan, --robot-graph for dependency insights during agent orchestration",
+      br: "Reads the beads that BR creates and ranks them",
+      mail: "Agents tell each other what they've picked up",
+      ubs: "Bugs from a scan show up as tasks",
+      cass: "Past sessions give a task its background",
+      cm: "Remembers how similar tasks got done",
+      ru: "Keeps each repo and its beads in sync across machines",
+      ntm: "NTM uses its plan and graph to hand out work",
     },
     stars: 1736,
     demoUrl: "https://dicklesworthstone.github.io/beads_viewer-pages/",
@@ -628,11 +593,11 @@ const _flywheelTools: FlywheelTool[] = [
       "beads_rust (br) is the Rust port of the classic SQLite + JSONL beads issue tracker. SQLite for fast local queries, JSONL for git-friendly collaboration. Full dependency graph, labels, priorities, comments. Agent-first design: all commands support --json. Successful changes auto-flush to .beads/issues.jsonl by default; br sync --flush-only is a final check, and br never commits, pushes, or pulls. Works offline. Doctor diagnostics, swarm scheduler, and schema output (--format toon/json).",
     connectsTo: ["bv", "mail", "ntm", "ru", "ubs"],
     connectionDescriptions: {
-      bv: "BV visualizes and analyzes beads from br",
-      mail: "Task updates notify agents via mail",
-      ntm: "NTM spawns agents that pick work from beads",
-      ru: "RU syncs repos containing beads across projects",
-      ubs: "UBS --beads-jsonl outputs findings as importable beads",
+      bv: "BV works out which bead matters most",
+      mail: "Agents announce which bead they've claimed",
+      ntm: "Agents in a session pick their work from beads",
+      ru: "Beads live in the repo, so RU syncs them too",
+      ubs: "Imports the bugs UBS finds as beads",
     },
     stars: 128,
     features: [
@@ -669,8 +634,8 @@ const _flywheelTools: FlywheelTool[] = [
     connectsTo: ["cm", "ntm", "bv"],
     connectionDescriptions: {
       cm: "Supplies the session history CM mines for rules",
-      ntm: "Searches all NTM-managed session histories",
-      bv: "Links search results to related tasks",
+      ntm: "Searches the history of every NTM session",
+      bv: "Finds earlier work on the task in front of you",
     },
     stars: 145,
     features: [
@@ -708,9 +673,9 @@ const _flywheelTools: FlywheelTool[] = [
       "CM implements a three-layer memory system mirroring human expertise: raw sessions (episodic via CASS) → structured summaries (working via diary) → distilled playbook rules (procedural). Rules have 90-day decay half-life and 4× harmful weight. Scientific validation requires evidence from CASS history before rules are accepted. Bad rules auto-invert into anti-pattern warnings.",
     connectsTo: ["cass", "mail", "bv"],
     connectionDescriptions: {
-      cass: "Primary dependency - mines sessions for episodic memory",
-      mail: "Shares memory context across agent conversations",
-      bv: "Task patterns and successful approaches remembered",
+      cass: "Mines the sessions CASS has indexed",
+      mail: "Agents share what they've learned in messages",
+      bv: "Remembers how earlier tasks got done",
     },
     stars: 71,
     features: [
@@ -745,9 +710,9 @@ const _flywheelTools: FlywheelTool[] = [
       "CAAM enables seamless multi-account workflows for AI coding CLIs. Vault profiles store auth files for instant switching without browser flows. Smart rotation considers cooldown state, health status (healthy/warning/critical), recency, and plan type. Robot mode provides JSON output for agent automation. Features include profile isolation for parallel sessions, background token refresh daemon, and multi-machine vault sync. AES-256-GCM encrypted bundles with Argon2id key derivation for secure export/import.",
     connectsTo: ["ntm", "caut", "casr"],
     connectionDescriptions: {
-      ntm: "Provides credentials when spawning agents; enables parallel sessions with isolated profiles",
-      caut: "CAUT shows which provider accounts are near their limits before you switch",
-      casr: "CAAM swaps the account on a rate limit; CASR moves the session to another provider",
+      ntm: "Separate profiles, so agents can run on different accounts",
+      caut: "Shows which accounts are close to their limits",
+      casr: "CAAM swaps the account, CASR moves the session",
     },
     stars: 12,
     features: [
@@ -786,9 +751,9 @@ const _flywheelTools: FlywheelTool[] = [
       "SLB implements a two-person authorization rule for dangerous commands. Commands are classified by regex patterns: CRITICAL (rm -rf /, DROP DATABASE, terraform destroy) needs 2+ approvals, DANGEROUS (git reset --hard, rm -rf) needs 1, CAUTION auto-approves after 30s, SAFE skips entirely. Approvals are cryptographically signed with HMAC. Features include Claude Code hooks, Cursor rules generation, session management for agents, watch mode (NDJSON streaming) for reviewing agents, pre-execution state capture for rollback, and outcome recording for pattern improvement.",
     connectsTo: ["dcg", "mail", "ntm"],
     connectionDescriptions: {
-      dcg: "DCG blocks pre-execution, SLB validates with multi-agent approval",
-      mail: "Approval requests can be routed via Agent Mail for coordination",
-      ntm: "Coordinates approval quorum across NTM-managed agents",
+      dcg: "DCG blocks outright, SLB asks for a second opinion",
+      mail: "Can route approval requests through Agent Mail",
+      ntm: "Collects approvals from the agents in a session",
     },
     stars: 23,
     features: [
@@ -827,10 +792,10 @@ const _flywheelTools: FlywheelTool[] = [
       "DCG protects your codebase from destructive operations. As a pre-execution hook for Claude Code, Codex CLI, Gemini CLI, Copilot, Cursor, agy, OpenCode, and other agents, it intercepts commands before execution with sub-millisecond latency. 100+ protection packs cover git (reset --hard, force push, branch -D), filesystem (rm -rf outside temp dirs), databases (DROP TABLE, TRUNCATE), Kubernetes (delete namespace, drain), and cloud providers (AWS, GCP, Azure). Commands are classified as blocked or allowed with safe directory exceptions for literal /tmp and /var/tmp paths ($TMPDIR-based deletes stay blocked, since the caller controls that variable). Output formats include text, JSON, and SARIF for security tooling integration.",
     connectsTo: ["slb", "ntm", "mail", "srps"],
     connectionDescriptions: {
-      slb: "DCG and SLB form a two-layer safety system - DCG blocks destructive patterns outright, SLB requires peer approval before risky commands run",
-      ntm: "Agents spawned by NTM (Claude Code, Codex, agy, and more) are protected by DCG hooks",
-      mail: "Agents can report DCG denials to each other over Agent Mail",
-      srps: "Together with SRPS: DCG blocks dangerous commands, SRPS blocks resource exhaustion",
+      slb: "SLB gets a second opinion on what DCG lets through",
+      ntm: "Its hooks protect the agents NTM starts",
+      mail: "Agents can warn each other about a blocked command",
+      srps: "DCG stops bad commands, SRPS stops resource hogs",
     },
     stars: 50,
     features: [
@@ -897,9 +862,9 @@ conflict type (dirty tree, diverged branches, auth failures).
 - Orphan repo detection and cleanup with ru prune`,
     connectsTo: ["ntm", "mail", "bv"],
     connectionDescriptions: {
-      ntm: "Uses ntm robot mode for AI-assisted reviews (ru review)",
-      mail: "Agents claim repos via Mail before running RU commands",
-      bv: "Syncs the repos whose beads BV triages",
+      ntm: "Runs its issue and PR reviews through NTM",
+      mail: "Agents claim a repo before running RU on it",
+      bv: "Syncs the repos whose beads BV ranks",
     },
     stars: 78,
     features: [
@@ -964,11 +929,11 @@ feedback, index, validate, config, safety, security, dedup) so Claude, Codex, an
 as a native tool, not string-parsing.`,
     connectsTo: ["cass", "cm", "bv", "br", "jfp"],
     connectionDescriptions: {
-      cass: "One input source for skill extraction (among several)",
-      cm: "Skills and CM memories are complementary knowledge layers",
-      bv: "Graph analysis via bv for PageRank, betweenness, cycles",
-      br: "Skill workflows generate beads for execution tracking",
-      jfp: "JFP downloads remote prompts, MS manages local skills",
+      cass: "Past sessions are one source of new skills",
+      cm: "CM keeps rules, MS keeps whole procedures",
+      bv: "Borrows BV's graph analysis",
+      br: "A skill's workflow can create beads to track itself",
+      jfp: "JFP downloads prompts, MS manages local skills",
     },
     stars: 68,
     features: [
@@ -1007,9 +972,9 @@ as a native tool, not string-parsing.`,
       "RCH runs as a PreToolUse hook (and, via `rch shim`, a cargo shim for every other agent) intercepting build commands before execution. Workers are managed via `rch workers` with health probes and priority scheduling. The rchd daemon owns worker state, slot accounting, and scheduling. `rch agents list` detects installed agents (Claude Code, Codex CLI, Gemini CLI, Cursor, and others), and `rch agents install-hook` adds the RCH hook to the ones that support hooks (Claude Code, Codex CLI, Gemini CLI). Doctor command validates workers, daemon, and hook configuration.",
     connectsTo: ["ntm", "ru", "br"],
     connectionDescriptions: {
-      ntm: "NTM can spawn agents on same machines RCH uses as workers",
-      ru: "RU syncs repos that RCH then builds remotely",
-      br: "Build tasks tracked via beads",
+      ntm: "Agents in a session get their builds sent elsewhere",
+      ru: "RU syncs the repos that RCH builds remotely",
+      br: "Build work gets tracked as beads",
     },
     stars: 45,
     features: [
@@ -1061,9 +1026,9 @@ guard every send. ACFS does not install ft: use the FrankenTerm installer, which
 release checksum and minisign signature.`,
     connectsTo: ["ntm", "mail", "br"],
     connectionDescriptions: {
-      ntm: "A separate tool adjacent to NTM; ft runs its own terminal engine, not tmux",
-      mail: "Built-in Agent Mail file-reservation coordination",
-      br: "Beads coordination snapshots in incident bundles",
+      ntm: "The same job with its own terminal engine, no tmux",
+      mail: "Has Agent Mail's file reservations built in",
+      br: "Incident reports include the state of your beads",
     },
     stars: 129,
     features: [
@@ -1121,10 +1086,10 @@ sections with §n anchors), multi-model syntheses (Opus, GPT, Gemini), and full 
 - Third alternative check: "Both could be wrong" - always consider misspecification`,
     connectsTo: ["mail", "ntm", "cass", "br"],
     connectionDescriptions: {
-      mail: "Research sessions coordinate via Agent Mail threads with acknowledgment tracking",
-      ntm: "Cockpit runtime spawns parallel research agents with role-specific prompts",
-      cass: "Research session history is searchable for prior solutions",
-      br: "Research tasks and session artifacts tracked via beads",
+      mail: "Its researchers talk in Agent Mail threads",
+      ntm: "Starts one research agent per role",
+      cass: "Keeps past research sessions searchable",
+      br: "Tracks research tasks as beads",
     },
     stars: 28,
     features: [
@@ -1166,9 +1131,9 @@ sections with §n anchors), multi-model syntheses (Opus, GPT, Gemini), and full 
       "JFP (JeffreysPrompts.com CLI) is the fastest way to discover prompts that actually work in production agent workflows. It mirrors the website library in a CLI: search, preview, copy, and export prompts in seconds. Features include an interactive fzf-style picker (jfp i), task-based suggestion engine (jfp suggest), and prompt bundles (jfp bundles) for team standardization. Premium features include collections, sync across machines, and premium prompt packs.",
     connectsTo: ["ms", "apr", "cm"],
     connectionDescriptions: {
-      ms: "Use JFP to discover prompts, then manage/curate them locally with MS",
-      apr: "Feed high-quality prompts into APR to refine and harden specifications",
-      cm: "Prompts that work become reusable memory artifacts",
+      ms: "Find a prompt in JFP, keep it as a skill in MS",
+      apr: "A good prompt is a better starting point for a spec",
+      cm: "Prompts that work can be saved as memories",
     },
     stars: 50,
     features: [
@@ -1215,12 +1180,11 @@ Helper tools: check-throttled, cursor-guard (log/renice-only), srps-doctor, srps
 Safety-first: no automated process killing. Aliases: limited, cargo-limited, make-limited.
 
 Supports Linux (Debian/Ubuntu) and WSL2. Idempotent installer with --plan dry-run.`,
-    connectsTo: ["ntm", "dcg", "slb", "pt"],
+    connectsTo: ["ntm", "dcg", "pt"],
     connectionDescriptions: {
-      ntm: "SRPS ensures tmux sessions stay responsive even during heavy builds - no frozen terminals",
-      dcg: "Combined safety: DCG prevents destructive commands, SRPS prevents resource exhaustion from runaway processes",
-      slb: "When SLB launches multiple agents, SRPS keeps them from starving each other for CPU/memory",
-      pt: "PT identifies stuck processes, SRPS deprioritizes resource hogs - complementary approaches",
+      ntm: "Keeps the session responsive while agents build",
+      dcg: "DCG stops bad commands, SRPS stops resource hogs",
+      pt: "PT ends stuck processes, SRPS slows the greedy ones",
     },
     stars: 50,
     features: [
@@ -1257,9 +1221,9 @@ Reliability: Pre-flight validation before expensive Oracle runs. Auto-retry with
 Robot mode (JSON API): apr robot validate <N> → apr robot run <N> → apr robot history. Semantic error codes: ok, usage_error, not_configured, config_error, validation_failed, dependency_missing, busy. TOON format support via tru.`,
     connectsTo: ["jfp", "cm", "bv"],
     connectionDescriptions: {
-      jfp: "Battle-tested prompts from JFP can be refined into comprehensive specifications via APR",
-      cm: "Refined plans become searchable procedural memory - find what worked before",
-      bv: "Well-refined specifications become granular, dependency-tracked beads for execution",
+      jfp: "Refines a prompt from JFP into a full spec",
+      cm: "Finished plans stay around for the next project",
+      bv: "A refined plan becomes beads that BV can rank",
     },
     stars: 85,
     features: [
@@ -1308,8 +1272,8 @@ Agent/robot mode safety gates (robot mode is off by default via robot_mode.enabl
 Tech stack: Rust pt-core inference engine (built-in ftui TUI, MCP server via pt-core mcp, SSH fleet mode) + thin Bash wrapper. Session bundles (.ptb) enable sharing and reproducibility with optional encryption.`,
     connectsTo: ["srps", "ntm"],
     connectionDescriptions: {
-      srps: "PT terminates stuck processes, SRPS prevents them from starving the system",
-      ntm: "Clean up runaway processes across all your tmux sessions",
+      srps: "PT ends stuck processes, SRPS slows the greedy ones",
+      ntm: "Cleans up runaway processes across your sessions",
     },
     stars: 45,
     features: [
@@ -1360,8 +1324,8 @@ Key capabilities:
 - Parses all X archive formats: tweets, likes, DMs, Grok chats, followers`,
     connectsTo: ["cass", "cm"],
     connectionDescriptions: {
-      cass: "Similar search architecture - hybrid retrieval patterns",
-      cm: "Found tweets can become memories for agent context",
+      cass: "The same kind of hybrid search, for your X archive",
+      cm: "A post you find can be saved as a memory",
     },
     stars: 156,
     features: [
@@ -1417,8 +1381,8 @@ Exit codes enable scripting: 0=success, 10=network error, 11=auth required, 12=n
 Tech stack: Bash wrapper orchestrating Node.js/Playwright/Chromium/Sharp for headless browser automation.`,
     connectsTo: ["cass", "cm"],
     connectionDescriptions: {
-      cass: "Downloaded images become part of session context for future reference",
-      cm: "Visual debugging patterns become searchable memories",
+      cass: "Sessions that used an image stay searchable",
+      cm: "What a screenshot taught you can be saved as a rule",
     },
     stars: 24,
     features: [
@@ -1470,8 +1434,8 @@ Key capabilities:
 - Stable, slug-based output filenames`,
     connectsTo: ["cass", "cm"],
     connectionDescriptions: {
-      cass: "Archived conversations become searchable in CASS",
-      cm: "Converted conversations feed into procedural memory",
+      cass: "Archived chats become searchable in CASS",
+      cm: "Converted chats can feed the playbook",
     },
     stars: 45,
     features: [
@@ -1516,8 +1480,8 @@ Key capabilities:
 - Streaming decode, deterministic output, single native binary`,
     connectsTo: ["cm", "cass"],
     connectionDescriptions: {
-      cm: "JSON exported from cm can be encoded as TOON before it enters an agent's context",
-      cass: "cass --json search results can be TOON-encoded before inclusion",
+      cm: "Shrinks CM's JSON before an agent reads it",
+      cass: "Shrinks search results before an agent reads them",
     },
     stars: 67,
     features: [
@@ -1559,8 +1523,8 @@ Key capabilities:
 - SQLite history, CSV/JSONL export, alerts, presets, prompt-friendly rano status`,
     connectsTo: ["caut", "cm"],
     connectionDescriptions: {
-      caut: "RANO shows which endpoints were hit; CAUT shows the usage and cost",
-      cm: "Patterns in API usage become procedural memories",
+      caut: "RANO shows the connections, CAUT shows what they cost",
+      cm: "Usage patterns can be saved as rules",
     },
     stars: 32,
     features: [
@@ -1603,8 +1567,8 @@ Key capabilities:
 - CLI talks to the MDWB FastAPI server; needs an olmOCR API key (or a local olmOCR server)`,
     connectsTo: ["tru", "cm"],
     connectionDescriptions: {
-      tru: "JSON metadata extracted from converted pages can be TOON-encoded to save tokens",
-      cm: "Web content becomes searchable procedural memory",
+      tru: "Shrinks the page metadata it extracts",
+      cm: "What you read on a page can be saved as a memory",
     },
     stars: 89,
     features: [
@@ -1643,8 +1607,8 @@ Processing options: JS/TS minification via Terser, CSS via csso, comment strippi
 Single compiled binary via Bun with zero runtime dependencies. Respects .gitignore recursively including nested gitignores. Handles large projects (10K+ files) with lazy content loading and virtualized rendering.`,
     connectsTo: ["cass", "cm"],
     connectionDescriptions: {
-      cass: "Generated prompts become part of session history for later search",
-      cm: "Effective prompt patterns stored as procedural memories",
+      cass: "Prompts it builds turn up in later searches",
+      cm: "Prompt patterns that work can be saved as rules",
     },
     stars: 78,
     features: [
@@ -1687,7 +1651,7 @@ Key capabilities:
 - Linux and IPv4 only`,
     connectsTo: ["rano"],
     connectionDescriptions: {
-      rano: "Rust Proxy decides which domains go through the upstream proxy; RANO shows which processes opened which connections",
+      rano: "RP picks the route, RANO shows who opened it",
     },
     stars: 28,
     features: [
@@ -1734,7 +1698,7 @@ Perfect for:
 - Checking diagrams in CI before they land`,
     connectsTo: ["cm"],
     connectionDescriptions: {
-      cm: "Diagram correction patterns become procedural memory",
+      cm: "Diagram habits worth keeping can become rules",
     },
     stars: 34,
     features: [
@@ -1778,8 +1742,8 @@ Key capabilities:
 - Shell-prompt integration (caut prompt)`,
     connectsTo: ["rano", "cm"],
     connectionDescriptions: {
-      rano: "RANO shows which processes connected where; CAUT shows quota and cost per provider",
-      cm: "Usage patterns become memories for optimizing future sessions",
+      rano: "RANO shows the connections, CAUT shows what they cost",
+      cm: "Usage patterns can be saved as rules",
     },
     stars: 42,
     features: [
@@ -1822,8 +1786,8 @@ your codebase and get ranked file + line references back. Particularly useful wh
 finds too many results and you need semantic narrowing.`,
     connectsTo: ["cass", "cm"],
     connectionDescriptions: {
-      cass: "CASS is built on FrankenSearch's Quill BM25 and embedding stack",
-      cm: "Semantic search over procedural memory entries",
+      cass: "The search engine inside CASS",
+      cm: "Finds memories by meaning as well as by word",
     },
     stars: 30,
     features: [
@@ -1864,8 +1828,8 @@ The daemon monitors continuously with configurable check intervals. It complemen
 (SBH covers disk, SRPS covers CPU/memory) and prunes idle rch worker staging trees.`,
     connectsTo: ["srps", "ru"],
     connectionDescriptions: {
-      srps: "SBH handles disk pressure, SRPS handles CPU/memory",
-      ru: "Large multi-repo syncs can trigger disk pressure that SBH mitigates",
+      srps: "SBH watches the disk, SRPS watches CPU and memory",
+      ru: "Frees space when a big sync fills the disk",
     },
     stars: 20,
     features: [
@@ -1907,9 +1871,9 @@ and history is capped at about 200k tokens (--max-context-tokens). Quality depen
 conversion with 'casr resume <target> <session-id> --dry-run' before trusting it.`,
     connectsTo: ["cass", "ntm", "caam"],
     connectionDescriptions: {
-      cass: "CASS provides the session logs that CASR converts",
-      ntm: "Resume sessions across NTM-managed agent instances",
-      caam: "Switch accounts then resume sessions across providers",
+      cass: "Converts the session logs CASS has indexed",
+      ntm: "Resumes a session in another of NTM's agents",
+      caam: "Switch accounts, then pick up where you left off",
     },
     stars: 25,
     features: [
@@ -1948,8 +1912,8 @@ own hosts over SSH. Minisign signatures and syft SBOMs ensure release integrity.
 detects throttled Actions runs (queued past the 10-minute default threshold) so you know when to fall back.`,
     connectsTo: ["ru", "slb"],
     connectionDescriptions: {
-      ru: "RU ensures repos are synced before DSR runs local releases",
-      slb: "SLB provides two-person approval for release operations",
+      ru: "RU syncs the repos before DSR releases them",
+      slb: "A release can wait for a second approval",
     },
     stars: 15,
     features: [
@@ -1989,8 +1953,8 @@ Login tokens and API key files (.credentials.json, auth.json, oauth_creds.json, 
 (ASB_INCLUDE_CREDENTIALS=true opts in); still treat backup repos as private.`,
     connectsTo: ["caam", "dcg"],
     connectionDescriptions: {
-      caam: "Back up configs before CAAM switches accounts",
-      dcg: "Backup hook configurations before DCG changes",
+      caam: "Backs up your configs before CAAM switches accounts",
+      dcg: "Backs up hook settings before DCG changes them",
     },
     stars: 10,
     features: [
@@ -2032,7 +1996,7 @@ This is a hook, not an interactive CLI. Verify installation by checking both the
 script and the Claude settings entry.`,
     connectsTo: ["dcg"],
     connectionDescriptions: {
-      dcg: "Both are Claude Code hooks that enforce project safety",
+      dcg: "Both are hooks that keep Claude to your rules",
     },
     stars: 40,
     features: [
@@ -2073,8 +2037,8 @@ Everything runs locally: hybrid BM25 + Model2Vec embeddings and SQLite storage, 
 cloud dependency, no paid API, and no required daemon.`,
     connectsTo: ["cm", "cass"],
     connectionDescriptions: {
-      cm: "CM extracts cross-session playbooks; EE serves durable typed memories per task",
-      cass: "EE imports the CASS session corpus as evidence for its memories",
+      cm: "CM writes playbooks, EE recalls facts for one task",
+      cass: "Imports CASS sessions as evidence for its memories",
     },
     stars: 25,
     features: [
@@ -2117,8 +2081,8 @@ and 'fmd --robot-triage' return stable JSON, and 'fmd render --to both --json' e
 machine-readable status for every render in CI.`,
     connectsTo: ["dsr", "ms"],
     connectionDescriptions: {
-      dsr: "Release notes and docs rendered by FMD ship alongside DSR-built artifacts",
-      ms: "Skills and docs authored in Markdown render to shareable HTML/PDF via FMD",
+      dsr: "Turns release notes into a page that ships with the build",
+      ms: "Turns a skill's Markdown into a PDF you can share",
     },
     stars: 30,
     features: [
@@ -2161,8 +2125,8 @@ capability-gated extension security model with two-stage exec mediation, a per-e
 trust lifecycle, kill switches, and a tamper-evident risk ledger.`,
     connectsTo: ["ntm", "caam"],
     connectionDescriptions: {
-      ntm: "NTM spawns and orchestrates Pi sessions alongside Claude and Codex",
-      caam: "CAAM-style account hygiene applies when Pi points at hosted providers",
+      ntm: "Runs in an NTM session next to Claude and Codex",
+      caam: "Useful when you point Pi at a hosted model",
     },
     stars: 45,
     features: [
@@ -2206,8 +2170,8 @@ There is no --version flag; health-check with 'pfr --doctor --json'. It is a loc
 workstation tool: headless servers can plan and inspect but not reopen terminal tabs.`,
     connectsTo: ["casr", "ntm"],
     connectionDescriptions: {
-      casr: "CASR moves sessions between providers; PFR resurrects them after a crash",
-      ntm: "NTM-spawned panes are excluded by default (override with --include-ntm)",
+      casr: "CASR moves a session, PFR brings it back after a crash",
+      ntm: "Leaves NTM's own panes alone unless you say otherwise",
     },
     stars: 15,
     features: [
@@ -2252,48 +2216,6 @@ export const flywheelTotalStarsLabel = new Intl.NumberFormat("en", {
   notation: "compact",
   maximumFractionDigits: 1,
 }).format(flywheelTotalStars);
-
-// ============================================================
-// FLYWHEEL DESCRIPTION - The big picture
-// ============================================================
-
-export const flywheelDescription = {
-  title: "The Agentic Coding Flywheel",
-  subtitle: `${flywheelToolCount} tools that create unheard-of velocity`,
-  description:
-    "A self-reinforcing system that enables multiple AI agents to work in parallel across 10+ projects, reviewing each other's work, creating and executing tasks, and making incredible autonomous progress while you're away.",
-  philosophy: [
-    {
-      title: "Unix Philosophy",
-      description:
-        "Each tool does one thing exceptionally well. They compose through JSON, MCP, and Git.",
-    },
-    {
-      title: "Agent-First",
-      description: "Every tool has --robot mode. Designed for AI agents to call programmatically.",
-    },
-    {
-      title: "Self-Reinforcing",
-      description:
-        "Using three tools is 10x better than one. The flywheel effect compounds over time.",
-    },
-    {
-      title: "Battle-Tested",
-      description:
-        "Born from daily use across 8+ projects with multiple AI agents running simultaneously.",
-    },
-  ],
-  metrics: {
-    totalStars: flywheelTotalStarsLabel,
-    toolCount: flywheelToolCount,
-    languages: ["Go", "Rust", "TypeScript", "Python", "Bash"],
-    avgInstallTime: "< 30s each",
-    projectsSimultaneous: "8+",
-    agentsParallel: "6+",
-  },
-  keyInsight:
-    "The power comes from how these tools work together. Agents figure out what to work on using BV, coordinate via Mail, search past sessions with CASS, learn from CM, stay protected by SLB and DCG, and sync repos with RU. NTM orchestrates everything.",
-};
 
 // ============================================================
 // HELPER FUNCTIONS

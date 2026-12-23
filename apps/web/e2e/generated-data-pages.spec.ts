@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { flywheelTools, workflowScenarios } from "../lib/flywheel";
 
 /**
  * E2E tests for pages that depend on manifest-generated data.
@@ -81,28 +82,59 @@ test.describe("Flywheel Page (generated data)", () => {
     expect(jsErrors).toEqual([]);
   });
 
-  test("renders tool cards from generated data", async ({ page }) => {
+  test("lists every generated tool, on the map and by name", async ({ page }) => {
     await page.goto("/flywheel");
-    await waitForPageSettled(page);
 
-    // Flywheel page should have substantial content
-    const textContent = await page.textContent("body");
-    expect(textContent?.length).toBeGreaterThan(1000);
+    await expect(page.getByRole("heading", { level: 1 })).toContainText(`${flywheelTools.length} tools`);
+    await expect(page.getByLabel("Choose a tool").locator("option")).toHaveCount(flywheelTools.length);
 
-    // Page should have multiple elements (indicating tools are rendered)
-    const elements = page.locator("div, section, article");
-    const count = await elements.count();
-    expect(count).toBeGreaterThan(10);
+    const byName = page.getByRole("region", { name: `All ${flywheelTools.length}, by name.` });
+    await expect(byName.getByRole("link")).toHaveCount(flywheelTools.length);
+    for (const tool of flywheelTools) {
+      await expect(byName.getByRole("link", { name: tool.name }).first()).toHaveAttribute("href", /^(\/learn\/tools\/|https:\/\/)/);
+    }
   });
 
-  test("has functional navigation links", async ({ page }) => {
+  test("the map shows what a tool plugs into, and its connections lead to the next tool", async ({ page }) => {
     await page.goto("/flywheel");
-    await waitForPageSettled(page);
 
-    // Check for link elements on the page
-    const links = page.locator("a[href]");
-    const count = await links.count();
-    expect(count).toBeGreaterThan(0);
+    const map = page.getByRole("region", { name: "What each tool plugs into" });
+    const dcg = flywheelTools.find((tool) => tool.id === "dcg")!;
+    await map.getByLabel("Choose a tool").selectOption("dcg");
+    await expect(map.getByRole("heading", { level: 2 })).toContainText(dcg.name);
+    const connections = map.getByRole("list").getByRole("button");
+    await expect(connections).toHaveCount(dcg.connectsTo.length);
+    await expect(connections.first()).toContainText(dcg.connectionDescriptions[dcg.connectsTo[0]]);
+
+    // Following one replaces the button that was pressed, so focus goes to the new name.
+    const next = flywheelTools.find((tool) => tool.id === dcg.connectsTo[0])!;
+    await connections.first().click();
+    const name = map.getByRole("heading", { level: 2 });
+    await expect(name).toContainText(next.name);
+    await expect(name).toBeFocused();
+    await expect(name).toBeInViewport();
+    await expect(map.getByRole("status").first()).toHaveText(`${next.shortName}, ${next.name}`);
+
+    // The arrows go round the wheel and come back.
+    await map.getByRole("button", { name: "Next tool" }).click();
+    await expect(name).not.toContainText(next.name);
+    await map.getByRole("button", { name: "Previous tool" }).click();
+    await expect(name).toContainText(next.name);
+  });
+
+  test("a workflow opens where it was pressed", async ({ page }) => {
+    await page.goto("/flywheel");
+
+    const first = page.getByRole("button", { name: workflowScenarios[0].title });
+    const last = page.getByRole("button", { name: workflowScenarios[workflowScenarios.length - 1].title });
+    await expect(first).toHaveAttribute("aria-expanded", "true");
+    await last.scrollIntoViewIfNeeded();
+    const before = (await last.boundingBox())!.y;
+    await last.click();
+    await expect(last).toHaveAttribute("aria-expanded", "true");
+    await expect(first).toHaveAttribute("aria-expanded", "false");
+    await expect(page.getByText(workflowScenarios[workflowScenarios.length - 1].outcome)).toBeVisible();
+    expect(Math.abs((await last.boundingBox())!.y - before)).toBeLessThan(4);
   });
 });
 

@@ -8,7 +8,6 @@
 import { describe, expect, test } from "bun:test";
 import {
   agentPrompts,
-  flywheelDescription,
   flywheelTools,
   getAllConnections,
   getPromptsByCategory,
@@ -204,7 +203,6 @@ describe("synergyExplanations array", () => {
       expect(synergy.tools).toBeDefined();
       expect(synergy.title).toBeDefined();
       expect(synergy.description).toBeDefined();
-      expect(synergy.multiplier).toBeDefined();
       expect(synergy.example).toBeDefined();
     }
   });
@@ -232,42 +230,6 @@ describe("synergyExplanations array", () => {
   test("DCG synergies exist", () => {
     const dcgSynergies = synergyExplanations.filter((s) => s.tools.includes("dcg"));
     expect(dcgSynergies.length).toBeGreaterThan(0);
-  });
-});
-
-describe("flywheelDescription object", () => {
-  test("has required fields", () => {
-    expect(flywheelDescription.title).toBeDefined();
-    expect(flywheelDescription.subtitle).toBeDefined();
-    expect(flywheelDescription.description).toBeDefined();
-    expect(flywheelDescription.philosophy).toBeDefined();
-    expect(flywheelDescription.metrics).toBeDefined();
-    expect(flywheelDescription.keyInsight).toBeDefined();
-  });
-
-  test("philosophy has entries", () => {
-    expect(flywheelDescription.philosophy.length).toBeGreaterThan(0);
-  });
-
-  test("philosophy entries have title and description", () => {
-    for (const item of flywheelDescription.philosophy) {
-      expect(item.title).toBeDefined();
-      expect(item.description).toBeDefined();
-    }
-  });
-
-  test("metrics has expected keys", () => {
-    expect(flywheelDescription.metrics.toolCount).toBeDefined();
-    expect(flywheelDescription.metrics.languages).toBeDefined();
-    expect(flywheelDescription.metrics.avgInstallTime).toBeDefined();
-  });
-
-  test("metrics toolCount matches flywheelTools length", () => {
-    expect(flywheelDescription.metrics.toolCount).toBe(flywheelTools.length);
-  });
-
-  test("keyInsight mentions key tools", () => {
-    expect(flywheelDescription.keyInsight).toMatch(/BV|Mail|CASS|CM|SLB|DCG|RU|NTM/);
   });
 });
 
@@ -409,12 +371,23 @@ describe("getScenarioById", () => {
 // ============================================================
 
 describe("data integrity", () => {
-  test("all tool languages are represented in metrics", () => {
-    const toolLanguages = new Set(flywheelTools.map((t) => t.language));
-    const metricsLanguages = new Set(flywheelDescription.metrics.languages);
+  test("every connection says what it's for, in one line of the /flywheel panel", () => {
+    for (const tool of flywheelTools) {
+      expect(Object.keys(tool.connectionDescriptions).sort()).toEqual([...tool.connectsTo].sort());
+      for (const text of Object.values(tool.connectionDescriptions)) {
+        expect(text.length).toBeGreaterThan(0);
+        expect(text.length).toBeLessThanOrEqual(60);
+      }
+    }
+  });
 
-    for (const lang of toolLanguages) {
-      expect(metricsLanguages.has(lang)).toBe(true);
+  test("backticks in the page's copy come in pairs", () => {
+    const copy = [
+      ...synergyExplanations.map((s) => s.example),
+      ...workflowScenarios.flatMap((s) => s.steps.map((step) => step.action)),
+    ];
+    for (const text of copy) {
+      expect(text.split("`").length % 2).toBe(1);
     }
   });
 

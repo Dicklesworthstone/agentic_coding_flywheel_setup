@@ -68,20 +68,25 @@ const normal = new THREE.Vector3();
 const hit = new THREE.Vector3();
 const ndc = new THREE.Vector2();
 
-/** Where on the wheel's plane the pointer is, as an angle round the hub. */
-export function angleOnWheel(
+/** Where on the wheel's plane the pointer is: the angle round the hub and the distance from it. */
+export function pointOnWheel(
   pointer: { clientX: number; clientY: number },
   box: DOMRect,
   camera: THREE.Camera,
   wheel: THREE.Object3D,
-): number | null {
+): { angle: number; radius: number } | null {
   ndc.set(((pointer.clientX - box.left) / box.width) * 2 - 1, 1 - ((pointer.clientY - box.top) / box.height) * 2);
   ray.setFromCamera(ndc, camera);
   normal.set(0, 0, 1).transformDirection(wheel.matrixWorld);
   plane.setFromNormalAndCoplanarPoint(normal, wheel.position);
   if (!ray.ray.intersectPlane(plane, hit)) return null;
   wheel.worldToLocal(hit);
-  return Math.atan2(hit.y, hit.x);
+  return { angle: Math.atan2(hit.y, hit.x), radius: Math.hypot(hit.x, hit.y) };
+}
+
+/** The short way round from one angle to another. */
+export function turnBetween(from: number, to: number): number {
+  return Math.atan2(Math.sin(to - from), Math.cos(to - from));
 }
 
 /** Puts a canvas behind `root`'s children and runs a scene in it. Returns its cleanup. */

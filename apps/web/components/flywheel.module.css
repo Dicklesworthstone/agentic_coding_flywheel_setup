@@ -1,0 +1,1029 @@
+/* The /flywheel page: the wheel as a map of what each tool plugs into. It takes
+   its colours and headings from home/home.module.css; --c is the colour of
+   whichever tool an element is about. */
+
+/* ----------------------------------------------------------------- Map */
+
+.map {
+  position: relative;
+  overflow: clip;
+  isolation: isolate;
+  padding-block: 6.5rem 3rem;
+  background:
+    radial-gradient(58rem 44rem at 32% 52%, rgb(64 60 220 / 0.28), transparent 68%),
+    radial-gradient(44rem 34rem at 88% 18%, rgb(10 200 220 / 0.14), transparent 70%),
+    radial-gradient(46rem 32rem at 78% 96%, rgb(255 80 180 / 0.13), transparent 70%),
+    var(--ink);
+}
+
+.map::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 7rem;
+  z-index: -1;
+  background: linear-gradient(transparent, var(--ink));
+  pointer-events: none;
+}
+
+/* The map paints over anything above its edge, so this glow starts there. */
+.map + section::before {
+  top: 0;
+}
+
+.grid {
+  position: relative;
+  display: grid;
+  max-width: 88rem;
+  margin-inline: auto;
+}
+
+.heading {
+  position: relative;
+  z-index: 2;
+  font-family: var(--font-jetbrains), monospace;
+  font-weight: 800;
+  font-size: clamp(2.35rem, 12.4vw, 4.6rem);
+  line-height: 1;
+  letter-spacing: -0.065em;
+}
+
+.heading > span {
+  display: block;
+  width: fit-content;
+}
+
+.lede {
+  position: relative;
+  z-index: 2;
+  margin-top: 1rem;
+  max-width: 38rem;
+  font-size: 1.0625rem;
+  line-height: 1.6;
+  color: #c6d0ec;
+}
+
+.slot {
+  position: relative;
+  aspect-ratio: 1 / 0.94;
+  width: calc(100% + 2.5rem);
+  max-width: 40rem;
+  margin: 0.5rem -1.25rem 0;
+  justify-self: center;
+}
+
+.dial {
+  position: absolute;
+  inset: -16% -12%;
+}
+
+.spins {
+  cursor: grab;
+}
+
+.dial[data-over] {
+  cursor: pointer;
+}
+
+.dial[data-grabbing] {
+  cursor: grabbing;
+}
+
+/* The wheel's shape before the 3D arrives, and for good if it never does. */
+.poster {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  transition: opacity 1s ease;
+}
+
+.poster span {
+  width: 79%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  transform: rotateX(30deg);
+  background: conic-gradient(from 210deg, var(--cyan), var(--blue), var(--violet), var(--magenta), var(--amber), var(--cyan));
+  mask: radial-gradient(closest-side, rgb(0 0 0 / 0.5) 12%, rgb(0 0 0 / 0.08) 32%, rgb(0 0 0 / 0.2) 74%, #000 90%, rgb(0 0 0 / 0.25) 94%, transparent);
+  filter: blur(7px);
+  opacity: 0.65;
+}
+
+.gone {
+  opacity: 0;
+}
+
+.label {
+  position: absolute;
+  left: 0;
+  top: 0;
+  opacity: 0;
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.15;
+  white-space: nowrap;
+  color: #aab4d8;
+  text-shadow: 0 0 6px var(--ink), 0 0 2px var(--ink), 0 1px 3px var(--ink);
+  will-change: transform;
+}
+
+.label[data-state="linked"] {
+  color: color-mix(in srgb, var(--l) 45%, #fff);
+}
+
+.label[data-state="active"] {
+  padding: 0.2rem 0.6rem;
+  border-radius: 99px;
+  background: var(--l);
+  box-shadow: 0 0 26px var(--l);
+  color: #05060f;
+  text-shadow: none;
+}
+
+/* One pixel long and stretched to length, so it costs no layout. The glow is
+   part of the picture because a shadow would be stretched too. */
+.beam {
+  position: absolute;
+  left: 0;
+  top: -9px;
+  width: 1px;
+  height: 18px;
+  opacity: 0;
+  background: linear-gradient(
+    transparent,
+    color-mix(in srgb, var(--c) 22%, transparent) 38%,
+    color-mix(in srgb, var(--c) 60%, #fff) 45% 55%,
+    color-mix(in srgb, var(--c) 22%, transparent) 62%,
+    transparent
+  );
+  transform-origin: 0 50%;
+}
+
+/* --------------------------------------------------------------- Panel */
+
+.panel {
+  position: relative;
+  z-index: 2;
+  padding-top: 1.75rem;
+}
+
+/* Where the beam lands. */
+.panel::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--c) 25%, #fff 50%, var(--c) 75%, transparent);
+  box-shadow: 0 0 22px var(--c);
+  transition: background 0.3s;
+}
+
+.picker {
+  display: grid;
+  grid-template-columns: 2.875rem minmax(0, 1fr) 2.875rem;
+  gap: 0.5rem;
+}
+
+.picker button,
+.picker select {
+  height: 2.875rem;
+  border-radius: 0.9rem;
+  border: 1px solid rgb(255 255 255 / 0.16);
+  background-color: rgb(10 13 32 / 0.75);
+  color: #fff;
+  transition: background-color 0.2s, border-color 0.2s;
+}
+
+.picker button {
+  display: grid;
+  place-items: center;
+}
+
+.picker select {
+  width: 100%;
+  min-width: 0;
+  padding-inline: 1rem 2.5rem;
+  appearance: none;
+  font-size: 1rem;
+  text-overflow: ellipsis;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.9rem center;
+  background-size: 1.1rem;
+}
+
+.picker option {
+  background: #0b0e22;
+}
+
+.picker :is(button, select):hover {
+  border-color: var(--c);
+  background-color: color-mix(in srgb, var(--c) 18%, #0a0d20);
+}
+
+.picker :is(button, select):focus-visible,
+.links button:focus-visible,
+.pills button:focus-visible,
+.actions :is(a, button):focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+.name {
+  margin-top: 1.35rem;
+  outline: none;
+  font-family: var(--font-jetbrains), monospace;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.name b {
+  display: block;
+  width: fit-content;
+  font-size: clamp(3.5rem, 19vw, 5rem);
+  line-height: 0.95;
+  letter-spacing: -0.075em;
+  color: color-mix(in srgb, var(--c) 82%, #fff);
+  text-shadow: 0 0 46px color-mix(in srgb, var(--c) 55%, transparent);
+}
+
+.name small {
+  display: block;
+  margin-top: 0.6rem;
+  font-size: 1.125rem;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.3;
+  color: #fff;
+}
+
+.tagline {
+  margin-top: 0.4rem;
+  font-size: 1.0625rem;
+  line-height: 1.5;
+  color: #c6d0ec;
+}
+
+.swap {
+  animation: swapIn 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes swapIn {
+  from {
+    opacity: 0.35;
+    transform: translateX(-0.6rem);
+  }
+}
+
+.count {
+  margin-top: 1.35rem;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: #fff;
+}
+
+.links {
+  margin-top: 0.4rem;
+}
+
+.links li + li {
+  border-top: 1px solid rgb(255 255 255 / 0.08);
+}
+
+.links button {
+  display: grid;
+  width: 100%;
+  min-height: 2.75rem;
+  grid-template-columns: 5.4rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0.5rem;
+  padding-block: 0.45rem;
+  border-radius: 0.5rem;
+  text-align: left;
+  font-size: 0.9375rem;
+  line-height: 1.35;
+  color: #c6d0ec;
+  transition: color 0.2s, background-color 0.2s;
+}
+
+.links b {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 0.875rem;
+  color: #fff;
+}
+
+.links b::before,
+.pills button::before,
+.with i,
+.index b::before {
+  content: "";
+  flex: none;
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--l) 80%, #fff);
+  box-shadow: 0 0 12px 2px var(--l);
+}
+
+.links button:hover {
+  color: #fff;
+  background: color-mix(in srgb, var(--l) 16%, transparent);
+}
+
+.pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.pills button {
+  display: flex;
+  min-height: 2.75rem;
+  align-items: center;
+  gap: 0.5rem;
+  padding-inline: 0.9rem;
+  border-radius: 99px;
+  border: 1px solid color-mix(in srgb, var(--l) 45%, transparent);
+  background: color-mix(in srgb, var(--l) 12%, #080a19);
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: #fff;
+  transition: background-color 0.2s;
+}
+
+.pills button:hover {
+  background: color-mix(in srgb, var(--l) 30%, #080a19);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+  margin-top: 1.5rem;
+}
+
+.actions :is(a, button) {
+  display: inline-flex;
+  min-height: 2.875rem;
+  align-items: center;
+  gap: 0.5rem;
+  padding-inline: 1.1rem;
+  border-radius: 0.9rem;
+  border: 1px solid rgb(255 255 255 / 0.2);
+  background: rgb(255 255 255 / 0.06);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: #fff;
+  transition: background-color 0.2s, border-color 0.2s;
+}
+
+.actions :is(a, button):hover {
+  border-color: rgb(255 255 255 / 0.4);
+  background: rgb(255 255 255 / 0.14);
+}
+
+.actions .main {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--c) 78%, #fff);
+  color: #05060f;
+}
+
+.actions .main:hover {
+  background: #fff;
+}
+
+@media (min-width: 640px) {
+  .slot {
+    width: 100%;
+    margin-inline: 0;
+  }
+  .name b {
+    font-size: 6rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  .map {
+    min-height: min(100svh, 68rem);
+    padding-block: 7rem 4rem;
+  }
+  .grid {
+    grid-template-columns: minmax(0, 1.42fr) minmax(0, 1fr);
+    column-gap: 3.5rem;
+    row-gap: 1.5rem;
+    align-items: start;
+  }
+  .heading {
+    align-self: center;
+    font-size: clamp(2.9rem, 4.7vw, 4.5rem);
+    white-space: nowrap;
+  }
+  .heading > span {
+    display: inline-block;
+  }
+  .lede {
+    margin-top: 0;
+    font-size: 1.125rem;
+  }
+  .slot {
+    /* A tool with many connections makes the panel taller than the screen, and
+       the wheel stays beside it. */
+    position: sticky;
+    top: 5.5rem;
+    max-width: none;
+    aspect-ratio: 1 / 0.84;
+    margin-top: 0;
+  }
+  .panel {
+    min-height: 43rem;
+    padding: 1rem 0 1rem 2.25rem;
+  }
+  .panel::before {
+    inset: 0 auto 0 0;
+    width: 2px;
+    height: auto;
+    background: linear-gradient(transparent, var(--c) 25%, #fff 50%, var(--c) 75%, transparent);
+  }
+}
+
+@media (min-width: 1024px) and (pointer: fine) {
+  .links button {
+    min-height: 2.4rem;
+    padding-block: 0.3rem;
+  }
+  .pills button {
+    min-height: 2rem;
+    padding-inline: 0.75rem;
+  }
+}
+
+/* --------------------------------------------------------------- Relay */
+
+.relay {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.leg {
+  display: contents;
+}
+
+.leg h3 {
+  border-top: 1px solid rgb(255 255 255 / 0.12);
+}
+
+.leg h3 button {
+  display: flex;
+  width: 100%;
+  min-height: 3.75rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-block: 0.9rem;
+  text-align: left;
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 1.1875rem;
+  font-weight: 800;
+  line-height: 1.25;
+  letter-spacing: -0.045em;
+  color: #aab4d8;
+  transition: color 0.2s;
+}
+
+.leg h3 button:hover,
+.leg h3 button[aria-expanded="true"] {
+  color: #fff;
+}
+
+.leg h3 button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+  border-radius: 0.5rem;
+}
+
+.leg h3 svg {
+  flex: none;
+  width: 1.4rem;
+  height: 1.4rem;
+  transition: transform 0.3s;
+}
+
+.leg h3 button[aria-expanded="true"] svg {
+  transform: rotate(45deg);
+}
+
+.run {
+  padding-bottom: 2rem;
+}
+
+.run[hidden] {
+  display: none;
+}
+
+.run > p:first-child {
+  font-size: 1.0625rem;
+  line-height: 1.6;
+  color: #c6d0ec;
+}
+
+.steps {
+  margin-top: 1.5rem;
+}
+
+.steps li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 3.75rem minmax(0, 1fr);
+  gap: 1rem;
+  padding-bottom: 1.6rem;
+}
+
+/* The baton: a line in both tools' colours, with a light running down it. */
+.steps li:not(:last-child)::before,
+.steps li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  left: calc(1.875rem - 1.5px);
+  top: 3.75rem;
+  bottom: 0;
+  width: 3px;
+  background: linear-gradient(var(--c), var(--next));
+  opacity: 0.7;
+}
+
+.steps li:not(:last-child)::after {
+  background: linear-gradient(transparent, #fff, transparent) 0 0 / 100% 1.6rem no-repeat;
+  opacity: 1;
+  animation: baton 3.2s linear infinite;
+  animation-delay: calc(var(--i) * 0.8s);
+}
+
+@keyframes baton {
+  0% {
+    background-position: 0 -1.6rem;
+  }
+  25%,
+  100% {
+    background-position: 0 calc(100% + 1.6rem);
+  }
+}
+
+.runner {
+  display: grid;
+  width: 3.75rem;
+  height: 3.75rem;
+  place-items: center;
+  border-radius: 50%;
+  border: 2px solid var(--c);
+  background: color-mix(in srgb, var(--c) 24%, #080a19);
+  box-shadow: 0 0 34px -4px var(--c);
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 0.875rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: #fff;
+}
+
+.steps p {
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+
+.steps p:first-child {
+  padding-top: 0.35rem;
+  font-size: 1.0625rem;
+  color: #fff;
+}
+
+.steps p:last-child {
+  margin-top: 0.3rem;
+  color: #b3bee0;
+}
+
+/* Moves to the next line whole, and only breaks if it's longer than a line. */
+.code {
+  display: inline-block;
+  max-width: 100%;
+  padding: 0 0.4em;
+  border-radius: 0.4em;
+  background: rgb(255 255 255 / 0.1);
+  overflow-wrap: anywhere;
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 0.9em;
+  color: #dff6ff;
+}
+
+.finish {
+  display: grid;
+  gap: 0.35rem;
+  margin-top: 0.5rem;
+  padding: 1.25rem 1.4rem;
+  border-radius: 1.2rem;
+  background: linear-gradient(100deg, rgb(25 223 232 / 0.16), rgb(160 92 255 / 0.18) 55%, rgb(255 87 189 / 0.16));
+}
+
+.finish b {
+  font-size: 1.1875rem;
+  line-height: 1.4;
+  color: #fff;
+}
+
+.finish span {
+  color: #c6d0ec;
+}
+
+@media (min-width: 1024px) {
+  .relay {
+    grid-template-columns: minmax(0, 24rem) minmax(0, 1fr);
+    column-gap: 5rem;
+    row-gap: 0;
+    /* The last row takes up the slack beside a tall run. */
+    grid-template-rows: repeat(var(--legs), auto) 1fr;
+  }
+  .leg h3 {
+    grid-column: 1;
+  }
+  .leg h3 button {
+    min-height: 4.5rem;
+    font-size: 1.375rem;
+  }
+  .leg h3 svg {
+    transform: rotate(-45deg);
+    opacity: 0;
+  }
+  .leg h3 button[aria-expanded="true"] svg {
+    transform: none;
+    opacity: 1;
+  }
+  .run {
+    grid-column: 2;
+    grid-row: 1 / -1;
+    padding-bottom: 0;
+  }
+  .run > p:first-child {
+    font-size: 1.25rem;
+  }
+  .steps {
+    margin-top: 2rem;
+  }
+  .steps li {
+    grid-template-columns: 5rem minmax(0, 1fr);
+    gap: 1.75rem;
+    padding-bottom: 2rem;
+  }
+  .steps li:not(:last-child)::before,
+  .steps li:not(:last-child)::after {
+    left: calc(2.5rem - 1.5px);
+    top: 5rem;
+  }
+  .runner {
+    width: 5rem;
+    height: 5rem;
+    font-size: 1.1875rem;
+  }
+  .steps p:first-child {
+    padding-top: 0.6rem;
+    font-size: 1.25rem;
+  }
+  .steps p:last-child {
+    font-size: 1.0625rem;
+  }
+  .finish {
+    padding: 1.75rem 2rem;
+  }
+  .finish b {
+    font-size: 1.5rem;
+  }
+}
+
+/* -------------------------------------------------------------- Combos */
+
+.combos {
+  display: grid;
+  gap: 2.5rem;
+}
+
+.combo {
+  display: grid;
+  align-content: start;
+  gap: 0.5rem;
+}
+
+/* Small wheels with their rims lit, adding up where they overlap. */
+.lights {
+  display: flex;
+  margin-inline: -1rem;
+  isolation: isolate;
+}
+
+.lights span {
+  display: grid;
+  width: 7.5rem;
+  height: 7.5rem;
+  place-items: center;
+  border-radius: 50%;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--l) 34%, transparent),
+    color-mix(in srgb, var(--l) 16%, transparent) 44%,
+    color-mix(in srgb, var(--l) 30%, transparent) 66%,
+    color-mix(in srgb, var(--l) 78%, transparent) 79%,
+    color-mix(in srgb, var(--l) 35%, #fff) 81% 82.5%,
+    color-mix(in srgb, var(--l) 46%, transparent) 84%,
+    color-mix(in srgb, var(--l) 14%, transparent) 91%,
+    transparent
+  );
+  mix-blend-mode: screen;
+}
+
+.lights span + span {
+  margin-left: -2.6rem;
+}
+
+.lights b {
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 1.0625rem;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  color: #fff;
+  text-shadow: 0 1px 8px rgb(5 6 15 / 0.9), 0 0 3px rgb(5 6 15 / 0.8);
+}
+
+.combo h3 {
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 1.5rem;
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.05em;
+  color: #fff;
+}
+
+.combo p {
+  margin-top: 0.6rem;
+  font-size: 1.0625rem;
+  line-height: 1.6;
+  color: #c6d0ec;
+  overflow-wrap: break-word;
+}
+
+.combo p + p {
+  color: #fff;
+}
+
+@media (min-width: 768px) {
+  .combos {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 3rem;
+  }
+}
+
+@media (min-width: 1280px) {
+  .combo {
+    gap: 1rem;
+  }
+  .lights {
+    margin: -0.5rem -1.2rem;
+  }
+  .lights span {
+    width: 10rem;
+    height: 10rem;
+  }
+  .lights span + span {
+    margin-left: -3.6rem;
+  }
+  .lights b {
+    font-size: 1.1875rem;
+  }
+  .combo h3 {
+    font-size: 1.625rem;
+  }
+}
+
+/* The first one is the point of the page, so it gets the whole row, and the
+   other nine make three rows of three. */
+@media (min-width: 1024px) {
+  .combos {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 3.5rem 3rem;
+  }
+  .combo:first-child {
+    grid-column: 1 / -1;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 4rem;
+  }
+  .combo:first-child .lights {
+    margin: -1.5rem -2rem;
+  }
+  .combo:first-child .lights span {
+    width: 19rem;
+    height: 19rem;
+  }
+  .combo:first-child .lights span + span {
+    margin-left: -8rem;
+  }
+  .combo:first-child .lights b {
+    font-size: 1.875rem;
+  }
+  .combo:first-child h3 {
+    font-size: 2.75rem;
+  }
+  .combo:first-child p {
+    font-size: 1.25rem;
+  }
+}
+
+/* ------------------------------------------------------------- Prompts */
+
+.prompts {
+  display: flex;
+  gap: 1rem;
+  margin-inline: -1.25rem;
+  padding: 0.25rem 1.25rem 1rem;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: 1.25rem;
+  scrollbar-width: none;
+}
+
+.prompt {
+  display: flex;
+  flex: 0 0 min(86%, 26rem);
+  flex-direction: column;
+  scroll-snap-align: start;
+  padding: 1.5rem;
+  border-radius: 1.6rem;
+  border: 1px solid color-mix(in srgb, var(--c) 40%, transparent);
+  background: linear-gradient(165deg, color-mix(in srgb, var(--c) 24%, #090b1c), #090b1c 60%);
+}
+
+.prompt h3 {
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 1.4375rem;
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.05em;
+  color: #fff;
+}
+
+.prompt h3 + p {
+  margin-top: 0.5rem;
+  line-height: 1.5;
+  color: color-mix(in srgb, var(--c) 45%, #fff);
+}
+
+.prompt blockquote {
+  margin-block: 1.1rem 1.4rem;
+  line-height: 1.65;
+  color: #dbe2f7;
+}
+
+.with {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 1rem;
+  margin-top: auto;
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: #fff;
+}
+
+.with span {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.copy {
+  display: inline-flex;
+  min-height: 2.875rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  margin-top: 1.1rem;
+  padding-inline: 1.1rem;
+  border-radius: 0.9rem;
+  background: color-mix(in srgb, var(--c) 78%, #fff);
+  font-weight: 700;
+  color: #05060f;
+  transition: background-color 0.2s;
+}
+
+.copy:hover {
+  background: #fff;
+}
+
+.copy:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
+
+@media (min-width: 768px) {
+  .prompts {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1.5rem;
+    margin-inline: 0;
+    padding: 0;
+    overflow: visible;
+  }
+  .prompt {
+    padding: 2rem;
+  }
+}
+
+/* --------------------------------------------------------------- Index */
+
+.index {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 1rem;
+}
+
+.index a {
+  display: flex;
+  height: 100%;
+  min-height: 3.75rem;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.2rem;
+  padding-block: 0.7rem;
+  border-top: 1px solid rgb(255 255 255 / 0.1);
+  transition: border-color 0.2s;
+}
+
+.index a:hover {
+  border-color: var(--l);
+}
+
+.index a:hover b {
+  color: color-mix(in srgb, var(--l) 60%, #fff);
+}
+
+.index a:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+  border-radius: 0.4rem;
+}
+
+.index b {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-family: var(--font-jetbrains), monospace;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #fff;
+  transition: color 0.2s;
+}
+
+.index b svg {
+  width: 0.9rem;
+  height: 0.9rem;
+  margin-left: auto;
+  opacity: 0.6;
+}
+
+.index span {
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  color: #b3bee0;
+}
+
+.index span + span {
+  display: none;
+}
+
+@media (min-width: 768px) {
+  .index {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    column-gap: 2.5rem;
+  }
+  .index span:nth-of-type(1) {
+    color: #fff;
+  }
+  .index span + span {
+    display: block;
+  }
+  .index a {
+    justify-content: flex-start;
+    padding-block: 1rem 1.4rem;
+  }
+}
+
+/* The beam and the baton are pictures of a connection, not text. */
+@media (forced-colors: active) {
+  .beam,
+  .links b::before,
+  .index b::before {
+    forced-color-adjust: none;
+  }
+}
