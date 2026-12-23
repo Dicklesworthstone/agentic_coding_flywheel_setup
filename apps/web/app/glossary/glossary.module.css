@@ -1,0 +1,226 @@
+/* /glossary: a split-flap board turning jargon into English, then every term.
+   --c is the colour of whichever term an element is about. */
+
+.hero {
+  position: relative;
+  overflow: clip;
+  isolation: isolate;
+  padding-top: 7rem;
+}
+
+.heroGrid {
+  max-width: 88rem;
+  margin-inline: auto;
+}
+
+.copy {
+  position: relative;
+  z-index: 2;
+}
+
+.copy h1 {
+  font-family: var(--font-jetbrains), monospace;
+  font-size: clamp(2.2rem, 11vw, 5rem);
+  font-weight: 800;
+  line-height: 0.98;
+  letter-spacing: -0.07em;
+}
+
+.copy h1 > span {
+  display: block;
+  width: fit-content;
+}
+
+/* --------------------------------------------------------------- Board */
+
+.stage {
+  position: relative;
+  padding-block: 2.75rem 2.5rem;
+  perspective: 1500px;
+}
+
+/* The word's own light on the wall behind. */
+.stage::before {
+  content: "";
+  position: absolute;
+  inset: 8% 2% 11rem;
+  z-index: -1;
+  border-radius: 40%;
+  background: var(--c);
+  filter: blur(80px);
+  opacity: 0.4;
+  transition: background-color 1.2s;
+}
+
+.board {
+  display: block;
+  padding: clamp(0.5rem, 2.4vw, 1rem);
+  border-radius: clamp(0.8rem, 3vw, 1.4rem);
+  background: linear-gradient(165deg, #1c214c, #0b0d21 70%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.28),
+    inset 0 0 0 1px rgb(255 255 255 / 0.06),
+    2px 2px 0 #12152f,
+    4px 4px 0 #11142d,
+    6px 6px 0 #10132a,
+    8px 8px 0 #0f1228,
+    10px 10px 0 #0e1125,
+    12px 12px 0 #0c0f21,
+    1.5rem 1.75rem 3rem rgb(2 3 10 / 0.7);
+  transform: rotateX(7deg) rotateY(-7deg);
+}
+
+.flaps {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1.882;
+  font-family: var(--font-jetbrains), monospace;
+}
+
+.caption {
+  /* Above the board's shadow. */
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 1.5rem;
+  margin-top: 2rem;
+}
+
+.caption a,
+.caption button {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 600;
+  color: #fff;
+}
+
+.caption button {
+  padding-inline: 1.1rem;
+  border-radius: 0.9rem;
+  background: rgb(255 255 255 / 0.1);
+}
+
+.caption button[hidden] {
+  display: none;
+}
+
+.caption button:hover {
+  background: rgb(255 255 255 / 0.2);
+}
+
+.caption a:hover {
+  text-decoration: underline;
+  text-decoration-color: var(--c);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 6px;
+}
+
+.caption svg {
+  width: 1.1rem;
+  height: 1.1rem;
+  color: var(--c);
+}
+
+.caption :focus-visible,
+.links a:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+  border-radius: 0.5rem;
+}
+
+/* --------------------------------------------------------------- Entry */
+
+.inside {
+  display: grid;
+  gap: 1.5rem;
+  max-width: 46rem;
+  padding-bottom: 2.25rem;
+  font-size: 1.0625rem;
+  line-height: 1.65;
+  color: #c6d0ec;
+}
+
+.inside h4 {
+  margin-bottom: 0.35rem;
+  font-weight: 600;
+  color: #fff;
+}
+
+.analogy {
+  padding-left: 1.1rem;
+  border-left: 3px solid var(--c);
+}
+
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.links a {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  gap: 0.5rem;
+  padding-inline: 1rem;
+  border-radius: 0.9rem;
+  background: rgb(255 255 255 / 0.08);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: #fff;
+}
+
+.links a:hover {
+  background: rgb(255 255 255 / 0.18);
+}
+
+.links .more {
+  background: var(--c);
+  color: #05060f;
+}
+
+.links .more:hover {
+  background: #fff;
+}
+
+.links svg {
+  width: 1.1rem;
+  height: 1.1rem;
+}
+
+@media (min-width: 640px) {
+  .inside {
+    padding-left: 14.75rem;
+    max-width: 60rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  .hero {
+    padding-top: 5.5rem;
+  }
+  .heroGrid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+    gap: 3.5rem;
+    min-height: 36rem;
+    align-items: center;
+  }
+  .stage {
+    padding-block: 3.5rem 1.5rem;
+  }
+  .board {
+    transform: rotateX(8deg) rotateY(-14deg);
+  }
+}
+
+@media (min-width: 1024px) and (max-width: 1279px) {
+  .copy h1 {
+    font-size: 3.5rem;
+  }
+}

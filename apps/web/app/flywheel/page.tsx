@@ -193,7 +193,7 @@ export default function FlywheelPage() {
                     </span>
                   ))}
                 </p>
-                <CopyButton text={prompt.prompt} label="Copy prompt" className={styles.copy} />
+                <CopyButton text={prompt.prompt} label="Copy prompt" name={prompt.title} className={styles.copy} />
               </article>
             ))}
           </div>

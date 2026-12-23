@@ -1,8 +1,8 @@
 "use client";
 
 import { type CSSProperties, useEffect, useRef } from "react";
+import { showEntry } from "@/components/ui/catalog";
 import styles from "./tldr.module.css";
-import { showTool } from "./tldr-tool-grid";
 
 const vars = (values: Record<`--${string}`, string | number>) => values as CSSProperties;
 
@@ -154,7 +154,7 @@ export function TldrDrum({ tools }: { tools: DrumTool[] }) {
             style={vars({ "--i": i, "--c": tool.hex })}
             onClick={(event) => {
               event.preventDefault();
-              showTool(tool.id);
+              showEntry(tool.id);
             }}
           >
             <b>{tool.short}</b>

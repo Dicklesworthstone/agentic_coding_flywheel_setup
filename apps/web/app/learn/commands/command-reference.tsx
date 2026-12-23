@@ -1,139 +1,205 @@
 "use client";
 
-import { ArrowLeft, Home, Search, Terminal } from "lucide-react";
+import { ArrowRight, ArrowUpRight } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useState } from "react";
-import { CommandRefCard } from "@/components/command-ref-card";
-import { ALL_COMMANDS, COMMAND_CATEGORIES, type CommandCategory } from "@/lib/commands";
+import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import home from "@/components/home/home.module.css";
+import { Catalog } from "@/components/ui/catalog";
+import { CopyButton } from "@/components/ui/copy-button";
+import { Rich } from "@/components/ui/rich-text";
+import { cn } from "@/lib/utils";
+import styles from "./commands.module.css";
 
-type CategoryFilter = "all" | CommandCategory;
-
-const CATEGORY_FILTERS: Array<{ id: CategoryFilter; label: string }> = [
-  { id: "all", label: "All" },
-  ...COMMAND_CATEGORIES.map((category) => ({
-    id: category.id,
-    label: category.label,
-  })),
-];
-
-function getCategoryLabel(category: CommandCategory): string {
-  return COMMAND_CATEGORIES.find((item) => item.id === category)?.label ?? category;
+export interface CommandEntry {
+  id: string;
+  name: string;
+  /** What its key says, or null for one that's part of another command. */
+  cap: string | null;
+  fullName: string;
+  description: string;
+  example: string;
+  aliases: string[];
+  docs: string | null;
+  /** Its place on the spectrum, as "r, g, b". */
+  rgb: string;
 }
 
-export function CommandReference() {
-  const [query, setQuery] = useState("");
-  const [category, setCategory] = useState<CategoryFilter>("all");
+export interface CommandGroup {
+  id: string;
+  title: string;
+  note: string;
+  commands: CommandEntry[];
+}
 
-  const filteredCommands = useMemo(() => {
-    const normalizedQuery = query.trim().toLowerCase();
+const colour = (rgb: string) => ({ "--c": `rgb(${rgb})` }) as CSSProperties;
 
-    return ALL_COMMANDS.filter((command) => {
-      if (category !== "all" && command.category !== category) {
-        return false;
-      }
-      if (!normalizedQuery) {
-        return true;
-      }
+function matches(command: CommandEntry, query: string): boolean {
+  return [command.name, command.fullName, command.description, command.example, ...command.aliases].some((text) =>
+    text.toLowerCase().includes(query),
+  );
+}
 
-      const haystack = [
-        command.name,
-        command.fullName,
-        command.description,
-        command.example,
-        ...(command.aliases ?? []),
-      ]
-        .join(" ")
-        .toLowerCase();
+/** Clears the search if it has to, then goes to a command further down the page. */
+function goTo(id: string, clear: () => void) {
+  clear();
+  // The entry may only come back once the search has cleared.
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => {
+      window.location.hash = "";
+      window.location.hash = id;
+    }),
+  );
+}
 
-      return haystack.includes(normalizedQuery);
+/**
+ * Every command as a key on a keyboard. Someone's always typing on it, and a
+ * search darkens the keys it rules out. The list below has the same commands in
+ * reading order, so this copy is hidden from screen readers.
+ */
+function Keyboard({ commands, lit, clear }: { commands: CommandEntry[]; lit: Set<string> | null; clear: () => void }) {
+  const boardRef = useRef<HTMLDivElement>(null);
+  const idle = lit === null;
+
+  useEffect(() => {
+    const board = boardRef.current;
+    if (!board || !idle) return;
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const keys = [...board.querySelectorAll("a")];
+    let timer: ReturnType<typeof setTimeout>;
+    let down: HTMLAnchorElement | undefined;
+    const press = () => {
+      down = keys[Math.floor(Math.random() * keys.length)];
+      down.dataset.down = "";
+      timer = setTimeout(() => {
+        delete down?.dataset.down;
+        // Bursts of typing with the odd pause for thought.
+        timer = setTimeout(press, Math.random() < 0.2 ? 900 : 60 + Math.random() * 180);
+      }, 110);
+    };
+    const observer = new IntersectionObserver(([entry]) => {
+      clearTimeout(timer);
+      delete down?.dataset.down;
+      if (entry.isIntersecting && !calm.matches) timer = setTimeout(press, 700);
     });
-  }, [category, query]);
+    observer.observe(board);
+    return () => {
+      observer.disconnect();
+      clearTimeout(timer);
+      delete down?.dataset.down;
+    };
+  }, [idle]);
 
   return (
-    <div className="relative min-h-screen bg-background">
-      <div className="pointer-events-none fixed inset-0 bg-gradient-cosmic opacity-50" />
-      <div className="pointer-events-none fixed inset-0 bg-grid-pattern opacity-20" />
-
-      <div className="relative mx-auto max-w-6xl px-6 py-8 md:px-12 md:py-12">
-        <div className="mb-8 flex items-center justify-between">
-          <Link
-            href="/learn"
-            className="flex items-center gap-2 text-muted-foreground transition-colors hover:text-foreground"
-          >
-            <ArrowLeft className="h-4 w-4" />
-            <span className="text-sm">Learning Hub</span>
-          </Link>
-          <Link
-            href="/"
-            className="flex items-center gap-2 text-muted-foreground transition-colors hover:text-foreground"
-          >
-            <Home className="h-4 w-4" />
-            <span className="text-sm">Home</span>
-          </Link>
-        </div>
-
-        <div className="mb-10 space-y-4 text-center">
-          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-primary/10 shadow-lg shadow-primary/20">
-            <Terminal className="h-8 w-8 text-primary" />
-          </div>
-          <h1 className="text-3xl font-bold tracking-tight md:text-4xl">Command Reference</h1>
-          <p className="mx-auto max-w-2xl text-base text-muted-foreground md:text-lg">
-            A quick lookup for every command ACFS installs. Search by name or description, copy
-            examples, and jump to detailed docs when you need them.
-          </p>
-        </div>
-
-        <div className="mb-8 grid gap-4 lg:grid-cols-[1.2fr_1fr] lg:items-center">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-3.5 h-4 w-4 text-muted-foreground" />
-            <input
-              type="search"
-              placeholder="Search commands, aliases, or descriptions..."
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              className="w-full rounded-xl border border-border/60 bg-card/50 py-3 pl-10 pr-4 text-sm text-foreground shadow-sm focus-visible:outline-hidden transition focus:border-primary/50 focus:ring-2 focus:ring-primary/20"
-            />
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {CATEGORY_FILTERS.map((filter) => (
-              <button
-                key={filter.id}
-                onClick={() => setCategory(filter.id)}
-                className={`rounded-full border px-3 py-1.5 text-xs font-medium transition ${
-                  category === filter.id
-                    ? "border-primary/60 bg-primary/10 text-primary"
-                    : "border-border/60 bg-muted/40 text-muted-foreground hover:border-primary/30 hover:text-foreground"
-                }`}
-              >
-                {filter.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="mb-6 flex items-center justify-between text-sm text-muted-foreground">
-          <span>
-            Showing {filteredCommands.length} of {ALL_COMMANDS.length} commands
-          </span>
-          {category !== "all" ? <span>Category: {getCategoryLabel(category)}</span> : null}
-        </div>
-
-        <div className="grid gap-5">
-          {filteredCommands.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-border/60 bg-muted/30 p-10 text-center text-sm text-muted-foreground">
-              No commands match your search yet. Try a different keyword or switch categories.
-            </div>
-          ) : (
-            filteredCommands.map((command) => (
-              <CommandRefCard
-                key={command.name}
-                command={command}
-                categoryLabel={getCategoryLabel(command.category)}
-              />
-            ))
-          )}
-        </div>
+    <div aria-hidden="true" className={cn(styles.stage, "select-none")}>
+      <div ref={boardRef} className={styles.board}>
+        {commands.map((command) => (
+          <a
+            key={command.id}
+            href={`#${command.id}`}
+            tabIndex={-1}
+            draggable={false}
+            className={styles.key}
+            style={{ ...colour(command.rgb), "--w": command.cap?.length } as CSSProperties}
+            data-cap={command.cap}
+            data-off={(lit && !lit.has(command.id)) || undefined}
+            onClick={(event) => {
+              event.preventDefault();
+              goTo(command.id, clear);
+            }}
+          />
+        ))}
+        <i className={styles.key} style={colour(commands[commands.length - 1].rgb)} data-off={!idle || undefined} />
       </div>
     </div>
+  );
+}
+
+function Entry({ command, hidden }: { command: CommandEntry; hidden: boolean }) {
+  return (
+    <li id={command.id} className={styles.entry} style={colour(command.rgb)} hidden={hidden}>
+      <h3>
+        <a href={`#${command.id}`}>{command.name}</a>
+      </h3>
+      <div className={styles.about}>
+        {command.fullName.toLowerCase() !== command.name && <p className={styles.full}>{command.fullName}</p>}
+        <p>
+          <Rich>{command.description}</Rich>
+        </p>
+      </div>
+      <div className={styles.example}>
+        <code role="region" aria-label={`${command.name} example`} tabIndex={0}>
+          {command.example}
+        </code>
+        <CopyButton text={command.example} label="Copy" name={`the ${command.name} example`} />
+      </div>
+      {command.docs &&
+        (command.docs.startsWith("/") ? (
+          <Link href={command.docs} prefetch={false} className={styles.docs}>
+            <span>
+              Docs<span className="sr-only"> for {command.name}</span>
+            </span>
+            <ArrowRight aria-hidden="true" />
+          </Link>
+        ) : (
+          <a href={command.docs} target="_blank" rel="noopener noreferrer" className={styles.docs}>
+            <span>
+              Docs<span className="sr-only"> for {command.name}, in a new tab</span>
+            </span>
+            <ArrowUpRight aria-hidden="true" />
+          </a>
+        ))}
+    </li>
+  );
+}
+
+export function CommandReference({ groups, children }: { groups: CommandGroup[]; children: ReactNode }) {
+  const [text, setText] = useState("");
+  const query = text.trim().toLowerCase();
+  const commands = useMemo(() => groups.flatMap((group) => group.commands), [groups]);
+  const lit = useMemo(
+    () => (query ? new Set(commands.filter((command) => matches(command, query)).map((command) => command.id)) : null),
+    [commands, query],
+  );
+  const shown = (command: CommandEntry) => !lit || lit.has(command.id);
+
+  return (
+    <>
+      <section className={styles.hero}>
+        <div className={cn(home.gutter, styles.heroGrid)}>
+          <div className={styles.copy}>{children}</div>
+          <Keyboard commands={commands.filter((command) => command.cap)} lit={lit} clear={() => setText("")} />
+        </div>
+      </section>
+
+      <Catalog
+        search="Search commands"
+        groupsLabel="Kinds of command"
+        noun="commands"
+        query={text}
+        onQuery={setText}
+        found={lit?.size ?? commands.length}
+        total={commands.length}
+        groups={groups.map((group) => ({
+          id: group.id,
+          title: group.title,
+          note: group.note,
+          count: group.commands.length,
+          hidden: !group.commands.some(shown),
+          children: (
+            <ul>
+              {group.commands.map((command) => (
+                <Entry key={command.id} command={command} hidden={!shown(command)} />
+              ))}
+            </ul>
+          ),
+        }))}
+        nothing={
+          <>
+            I don&apos;t have a command for &ldquo;{text.trim()}&rdquo;. Try what you want to do instead, like
+            &ldquo;search&rdquo;, &ldquo;memory&rdquo; or &ldquo;deploy&rdquo;.
+          </>
+        }
+      />
+    </>
   );
 }

@@ -1,0 +1,342 @@
+/* A long list with its search and groups down the side. Colours come from
+   home/home.module.css, so it belongs inside that page class. */
+
+.catalog {
+  position: relative;
+  max-width: 88rem;
+  margin-inline: auto;
+  padding: 1.5rem max(1.25rem, env(safe-area-inset-left), env(safe-area-inset-right)) 4rem;
+}
+
+.search {
+  position: relative;
+}
+
+.search > svg {
+  position: absolute;
+  left: 1.1rem;
+  top: 50%;
+  width: 1.25rem;
+  height: 1.25rem;
+  translate: 0 -50%;
+  color: var(--cyan);
+  pointer-events: none;
+}
+
+.search input {
+  width: 100%;
+  height: 3.5rem;
+  padding-inline: 3rem 3.25rem;
+  border-radius: 1.1rem;
+  border: 1px solid rgb(255 255 255 / 0.2);
+  background: rgb(14 17 42 / 0.85);
+  box-shadow: 0 0 50px -12px rgb(77 125 255 / 0.55);
+  font-size: 1.0625rem;
+  color: #fff;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.search input::placeholder {
+  color: #aab4d8;
+  opacity: 1;
+}
+
+.search input:focus {
+  outline: none;
+  border-color: var(--cyan);
+  box-shadow: 0 0 0 1px var(--cyan), 0 0 60px -6px rgb(25 223 232 / 0.6);
+}
+
+.search button {
+  position: absolute;
+  right: 0.4rem;
+  top: 50%;
+  display: grid;
+  width: 2.75rem;
+  height: 2.75rem;
+  place-items: center;
+  translate: 0 -50%;
+  border-radius: 0.8rem;
+  color: #fff;
+}
+
+.search button:hover {
+  background: rgb(255 255 255 / 0.12);
+}
+
+.search button:focus-visible {
+  outline: 2px solid #fff;
+}
+
+.search button svg {
+  width: 1.2rem;
+  height: 1.2rem;
+}
+
+.search kbd {
+  position: absolute;
+  right: 1rem;
+  top: 50%;
+  translate: 0 -50%;
+  padding: 0.1rem 0.55rem;
+  border-radius: 0.45rem;
+  border: 1px solid rgb(255 255 255 / 0.25);
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 0.875rem;
+  color: #c6d0ec;
+}
+
+@media (hover: none) {
+  .search kbd {
+    display: none;
+  }
+}
+
+.found {
+  margin-top: 1rem;
+  font-family: var(--font-jetbrains), monospace;
+  font-weight: 700;
+  color: #fff;
+}
+
+.groups {
+  display: flex;
+  gap: 0.5rem;
+  margin: 0.9rem -1.25rem 0;
+  padding-inline: 1.25rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.groups[hidden] {
+  display: none;
+}
+
+.groups a {
+  display: flex;
+  flex: none;
+  min-height: 2.75rem;
+  align-items: center;
+  padding-inline: 1rem;
+  border-radius: 99px;
+  border: 1px solid rgb(255 255 255 / 0.18);
+  background: rgb(255 255 255 / 0.05);
+  font-weight: 600;
+  color: #d8e0f7;
+  transition: color 0.2s, background-color 0.2s;
+}
+
+.groups a > span {
+  display: none;
+}
+
+.groups a:hover {
+  color: #fff;
+  background: rgb(255 255 255 / 0.12);
+}
+
+.groups a:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+.list {
+  min-width: 0;
+}
+
+.list section {
+  position: relative;
+  scroll-margin-top: 5.5rem;
+  padding-top: 3.5rem;
+}
+
+.list section[hidden] {
+  display: none;
+}
+
+.list h2 {
+  margin-bottom: 1.25rem;
+  font-family: var(--font-jetbrains), monospace;
+  font-size: clamp(1.75rem, 7.6vw, 2.75rem);
+  font-weight: 800;
+  line-height: 1.08;
+  letter-spacing: -0.055em;
+  text-wrap: balance;
+}
+
+.note {
+  margin: -0.4rem 0 1.5rem;
+  max-width: 42rem;
+  font-size: 1.0625rem;
+  line-height: 1.6;
+  color: #c6d0ec;
+}
+
+.nothing {
+  padding-block: 4rem;
+  max-width: 34rem;
+  font-size: 1.25rem;
+  line-height: 1.6;
+  color: #c6d0ec;
+}
+
+/* One thing in the list. --c is its colour. A page can set --name, the size of
+   its title, and --cols, how the closed entry divides up once there's room. */
+.entry {
+  position: relative;
+  scroll-margin-top: 5.5rem;
+  border-top: 1px solid rgb(255 255 255 / 0.12);
+}
+
+.entry[hidden] {
+  display: none;
+}
+
+/* Its own light, coming in from the left when you're on it. */
+.entry::before {
+  content: "";
+  position: absolute;
+  inset: -1px -1.25rem 0;
+  z-index: -1;
+  background:
+    linear-gradient(90deg, var(--c), transparent 60%) 0 0 / 100% 1px no-repeat,
+    radial-gradient(46rem 24rem at 0% 0%, color-mix(in srgb, var(--c) 30%, transparent), transparent 72%);
+  opacity: 0;
+  transition: opacity 0.35s;
+}
+
+.entry:hover::before {
+  opacity: 0.55;
+}
+
+.entry[open]::before {
+  opacity: 1;
+}
+
+.entry summary {
+  position: relative;
+  display: grid;
+  gap: 0.4rem;
+  padding: 1.35rem 2.75rem 1.35rem 0;
+  list-style: none;
+  cursor: pointer;
+  line-height: 1.5;
+  color: #c6d0ec;
+}
+
+.entry summary::-webkit-details-marker {
+  display: none;
+}
+
+.entry summary:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 0.6rem;
+  border-radius: 0.6rem;
+}
+
+.entry summary > svg {
+  position: absolute;
+  right: 0;
+  top: 1.45rem;
+  width: 1.6rem;
+  height: 1.6rem;
+  color: color-mix(in srgb, var(--c) 60%, #fff);
+  transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.entry[open] summary > svg {
+  transform: rotate(135deg);
+}
+
+.entry h3 {
+  font-family: var(--font-jetbrains), monospace;
+  font-size: var(--name, 1.625rem);
+  font-weight: 800;
+  line-height: 1.08;
+  letter-spacing: -0.07em;
+  color: color-mix(in srgb, var(--c) 82%, #fff);
+  text-shadow: 0 0 34px color-mix(in srgb, var(--c) 50%, transparent);
+  overflow-wrap: anywhere;
+}
+
+.because {
+  margin-top: 0.7rem;
+  padding-left: 0.9rem;
+  border-left: 2px solid var(--c);
+  color: #fff;
+}
+
+@media (min-width: 640px) {
+  .catalog {
+    padding-inline: max(2.5rem, env(safe-area-inset-left), env(safe-area-inset-right));
+  }
+  .groups {
+    flex-wrap: wrap;
+    margin-inline: 0;
+    padding-inline: 0;
+  }
+  .entry summary {
+    grid-template-columns: var(--cols, 13rem minmax(0, 1fr));
+    column-gap: 1.75rem;
+    align-items: baseline;
+    font-size: 1.125rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  .catalog {
+    display: grid;
+    grid-template-columns: 17.5rem minmax(0, 1fr);
+    gap: 4.5rem;
+    padding-block: 1rem 6rem;
+  }
+  .rail {
+    position: sticky;
+    top: 6rem;
+    align-self: start;
+  }
+  .groups {
+    display: grid;
+    gap: 0;
+    margin-top: 1.25rem;
+    overflow: visible;
+  }
+  .groups a {
+    justify-content: space-between;
+    padding-inline: 1rem 0.9rem;
+    border: 0;
+    border-radius: 0.8rem;
+    background: none;
+    color: #b3bee0;
+  }
+  .groups a > span {
+    display: block;
+    font-family: var(--font-jetbrains), monospace;
+    font-size: 0.875rem;
+  }
+  .groups a[aria-current] {
+    background: linear-gradient(90deg, rgb(25 223 232 / 0.24), rgb(160 92 255 / 0.2));
+    color: #fff;
+  }
+  .list section {
+    padding-top: 0;
+  }
+  .list section + section {
+    padding-top: 6rem;
+  }
+  .list h2 {
+    margin-bottom: 1.75rem;
+    font-size: clamp(2.75rem, 4vw, 3.75rem);
+  }
+  .note {
+    margin-top: -0.75rem;
+    font-size: 1.1875rem;
+  }
+  .entry::before {
+    inset: -1px -2rem 0 -3.5rem;
+    background:
+      linear-gradient(90deg, transparent, var(--c) 3.5rem, transparent 60%) 0 0 / 100% 1px no-repeat,
+      radial-gradient(44rem 24rem at 9rem 0%, color-mix(in srgb, var(--c) 30%, transparent), transparent 72%);
+    mask: linear-gradient(90deg, transparent, #000 7rem);
+  }
+}

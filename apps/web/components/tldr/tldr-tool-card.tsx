@@ -1,12 +1,12 @@
 "use client";
 
-import { ArrowRight, Plus, Star } from "lucide-react";
+import { ArrowRight, Star } from "lucide-react";
 import Link from "next/link";
 import type { CSSProperties } from "react";
+import { CatalogEntry, showEntry } from "@/components/ui/catalog";
 import { CopyButton } from "@/components/ui/copy-button";
 import { Rich } from "@/components/ui/rich-text";
 import styles from "./tldr.module.css";
-import { showTool } from "./tldr-tool-grid";
 
 const vars = (values: Record<`--${string}`, string | number>) => values as CSSProperties;
 
@@ -60,10 +60,12 @@ export function TldrToolCard({
   open: boolean;
 }) {
   return (
-    <details id={tool.id} className={styles.entry} style={vars({ "--c": tool.hex })} hidden={hidden} open={open}>
-      <summary>
-        <h3>{tool.short}</h3>
-        <div>
+    <CatalogEntry
+      id={tool.id}
+      colour={tool.hex}
+      title={tool.short}
+      lead={
+        <>
           <p className={styles.sentence}>
             <Rich>{tool.sentence}</Rich>
           </p>
@@ -71,15 +73,13 @@ export function TldrToolCard({
             {tool.name}
             {tool.cli && <code>{tool.cli}</code>}
           </p>
-          {because && (
-            <p className={styles.because}>
-              <Rich>{because}</Rich>
-            </p>
-          )}
-        </div>
-        <Plus aria-hidden="true" />
-      </summary>
-
+        </>
+      }
+      because={because}
+      hidden={hidden}
+      open={open}
+      className={styles.entry}
+    >
       <div className={styles.inside}>
         <div className={styles.prose}>
           <p>
@@ -119,7 +119,7 @@ export function TldrToolCard({
                       href={`#${partner.id}`}
                       onClick={(event) => {
                         event.preventDefault();
-                        showTool(partner.id);
+                        showEntry(partner.id);
                       }}
                     >
                       {partner.short}
@@ -157,6 +157,6 @@ export function TldrToolCard({
           </a>
         </div>
       </div>
-    </details>
+    </CatalogEntry>
   );
 }

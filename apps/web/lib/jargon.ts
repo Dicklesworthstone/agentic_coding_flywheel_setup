@@ -60,7 +60,7 @@ export const jargonDictionary: Record<string, JargonTerm> = {
     long: "NVMe (Non-Volatile Memory Express) SSDs are fast permanent storage. Traditional hard drives use spinning disks and a moving arm, which makes them slow for lots of small reads and writes. SSDs replace moving parts with chips, which is already a big speed jump. NVMe is the modern way to connect those chips directly over a high-speed bus, so the drive can move data with much less waiting. The practical effect is simple: opening projects, searching code, installing dependencies, and starting programs all feel much faster.",
     analogy:
       "Think of it like retrieving files. A hard drive is like sending someone to a records room to find a binder and bring it back. A SATA SSD is like having that binder on a rolling cart nearby. NVMe is like having the file cabinet right next to your desk, with multiple drawers you can open quickly. Same files, far less waiting.",
-    why: "AI coding involves constant file operations: reading thousands of code files, writing changes, searching through entire projects for specific text, and downloading/installing software. NVMe storage makes all of this nearly instant. When searching 10,000 files for a specific phrase, NVMe means results appear in milliseconds instead of seconds. When installing software with many small files, they extract instantly instead of making you wait. Fast storage is one of those upgrades where you don't realize how much time you were losing until you experience the improvement. Most cloud servers now offer NVMe storage, and we recommend insisting on it when choosing a server.",
+    why: "AI coding involves constant file operations: reading thousands of code files, writing changes, searching through entire projects for specific text, and downloading/installing software. NVMe storage makes all of this nearly instant. When searching 10,000 files for a specific phrase, NVMe means results appear in milliseconds instead of seconds. When installing software with many small files, they extract instantly instead of making you wait. Fast storage is one of those upgrades where you don't realize how much time you were losing until you experience the improvement. Most cloud servers now offer NVMe storage, and I'd insist on it when choosing a server.",
     related: ["vcpu", "ram", "vps"],
   },
 
@@ -71,17 +71,17 @@ export const jargonDictionary: Record<string, JargonTerm> = {
   vps: {
     term: "VPS",
     short: "Virtual Private Server, a remote computer you rent by the hour or month",
-    long: "A VPS (Virtual Private Server) is a computer that you rent from a company, but instead of being delivered to your house, it lives in a specialized building called a data center. You never touch it physically; instead, you connect to it over the internet and control it by typing commands, just as if you were sitting in front of it. The 'virtual' part means the physical machine is shared with other customers, but you each get your own isolated section that acts like a completely separate computer. You have full control over your section: you can install any software, run programs 24/7, and restart it whenever you want. Unlike your laptop which you close and carry around, a VPS stays on continuously, connected to very fast internet, ready to work. We recommend OVH and Contabo for their excellent value—you can get a capable VPS for around $10-25/month.",
+    long: "A VPS (Virtual Private Server) is a computer that you rent from a company, but instead of being delivered to your house, it lives in a specialized building called a data center. You never touch it physically; instead, you connect to it over the internet and control it by typing commands, just as if you were sitting in front of it. The 'virtual' part means the physical machine is shared with other customers, but you each get your own isolated section that acts like a completely separate computer. You have full control over your section: you can install any software, run programs 24/7, and restart it whenever you want. Unlike your laptop which you close and carry around, a VPS stays on continuously, connected to very fast internet, ready to work. I recommend OVH and Contabo because they're such good value: you can get a capable VPS for around $10-25/month.",
     analogy:
       "Think of it like renting an apartment instead of buying a house. You get your own private space (your VPS) inside a large building (the data center). Someone else handles the electricity, internet connection, physical security, and maintenance of the building. You just move in and use your space however you want. You can decorate it (install software), have guests over (run services others can access), and leave your appliances running 24/7 (keep programs running continuously). If the building's power goes out, backup generators kick in automatically, something you probably don't have at home.",
-    why: "We use a VPS because AI coding assistants work best with a stable, always-on environment with good resources. Your laptop could technically work, but it has drawbacks: it sleeps when you close it, its internet connection varies as you move around, and you need it for other things. A VPS gives you a dedicated workspace that keeps running even when your laptop is off. Your AI assistants can work through the night while you sleep. And if something goes wrong, you can wipe the VPS and start fresh without affecting your personal computer at all.",
+    why: "I use a VPS because coding agents work best on a computer that's always on and has plenty of memory and CPU. Your laptop could technically work, but it has drawbacks: it sleeps when you close it, its internet connection varies as you move around, and you need it for other things. A VPS gives you a dedicated workspace that keeps running even when your laptop is off. Your AI assistants can work through the night while you sleep. And if something goes wrong, you can wipe the VPS and start fresh without affecting your personal computer at all.",
     related: ["ssh", "cloud-server", "ubuntu"],
   },
 
   "cloud-server": {
     term: "Cloud Server",
     short: "A computer running 24/7 in a data center that you access remotely",
-    long: 'A cloud server is essentially the same idea as a VPS: a computer you rent that lives in a specialized facility and that you control over the internet. "Cloud" just means you don\'t manage the physical hardware yourself—you rent computing power from a provider, and you can access it from anywhere. Major cloud providers include AWS (Amazon Web Services), Google Cloud, and Microsoft Azure for enterprise use, while OVH and Contabo offer excellent value for individual developers. Prices range from around $10/month for a capable VPS to thousands for large, enterprise-grade systems.',
+    long: 'A cloud server is essentially the same idea as a VPS: a computer you rent that lives in a specialized facility and that you control over the internet. "Cloud" just means you don\'t manage the physical hardware yourself. You rent computing power from a provider, and you can access it from anywhere. Major cloud providers include AWS (Amazon Web Services), Google Cloud, and Microsoft Azure for enterprise use, while OVH and Contabo offer excellent value for individual developers. Prices range from around $10/month for a capable VPS to thousands for large, enterprise-grade systems.',
     analogy:
       "Imagine renting a really powerful computer that lives in a building specifically designed for computers: perfect climate control so nothing overheats, backup power generators so it never turns off, super-fast internet connections, and 24/7 security guards. You can access this computer from your laptop at a coffee shop, from your phone on a train, or from a friend's computer across the world. The computer is always there, always on, waiting for your commands.",
     why: "Cloud servers give you access to powerful computing resources without buying, housing, or maintaining physical hardware. You don't need a server closet in your home. You don't need to replace failed hard drives. You don't need to worry about power outages. For AI coding assistants, cloud servers provide the consistent, stable environment these tools need to work reliably. And if you mess something up badly, you can delete the whole server and create a fresh one in minutes.",
@@ -91,7 +91,7 @@ export const jargonDictionary: Record<string, JargonTerm> = {
   ssh: {
     term: "SSH",
     short: "Secure Shell, the encrypted tunnel you use to control remote computers",
-    long: "SSH (Secure Shell) is the standard way to securely log into and control a remote computer over the internet. When you 'SSH into' your cloud server, you get a text session where you can type commands as if you were sitting at that server's keyboard. The \"Secure\" part matters: the contents of the session are encrypted, so people on the network can't read what you type or what the server sends back. (They can still see that you connected to a server—just not the content.) An SSH command typically looks like 'ssh ubuntu@203.0.113.10', which means 'connect to the computer at address 203.0.113.10 as the user named ubuntu.'",
+    long: "SSH (Secure Shell) is the standard way to securely log into and control a remote computer over the internet. When you 'SSH into' your cloud server, you get a text session where you can type commands as if you were sitting at that server's keyboard. The \"Secure\" part matters: the contents of the session are encrypted, so people on the network can't read what you type or what the server sends back. (They can still see that you connected to a server, just not the content.) An SSH command typically looks like 'ssh ubuntu@203.0.113.10', which means 'connect to the computer at address 203.0.113.10 as the user named ubuntu.'",
     analogy:
       "Think of SSH like the lock icon (HTTPS) in your browser, but for a remote command line. You and the server can talk freely, and outsiders can't read the conversation.",
     why: "SSH is how you'll control your cloud server. Without SSH, you'd have no way to interact with a computer that's physically in a building hundreds of miles away. It's been the industry standard for over 25 years because it just works: it's simple to use, incredibly secure, and supported everywhere. When the wizard asks you to 'SSH into your server,' it's asking you to use this secure connection to start typing commands on your new cloud server.",
@@ -181,7 +181,7 @@ export const jargonDictionary: Record<string, JargonTerm> = {
     short: "A tool that keeps your terminal sessions running even when you disconnect",
     long: "tmux (terminal multiplexer) solves a critical problem: normally, when you close a terminal or lose your internet connection, anything running in that terminal stops. If you're running a long installation and your WiFi blips, you have to start over. tmux fixes this by running your terminal sessions inside a persistent container on the server itself. You can disconnect (intentionally or accidentally), reconnect hours later, and find everything exactly as you left it, still running. Beyond persistence, tmux also lets you split your terminal into multiple sections (called panes) so you can see several things at once: perhaps an AI assistant in one pane, its output logs in another, and a file editor in a third. You can create multiple tabs (called windows) for different tasks. And you can switch between these sessions at will.",
     analogy:
-      "Think of tmux like leaving your work open on your desk at the office. You can go home (disconnect), come back later, and everything is still exactly where you left it—notes, processes, and all. A normal terminal connection is more like a phone call: if it drops, it's over.",
+      "Think of tmux like leaving your work open on your desk at the office. You can go home (disconnect), come back later, and everything is still exactly where you left it, notes, processes, and all. A normal terminal connection is more like a phone call: if it drops, it's over.",
     why: "tmux is essential for AI coding assistants because they often run tasks that take hours. Without tmux, you'd have to sit and watch, keeping your connection stable the whole time. With tmux, you can start multiple AI assistants, close your laptop, go to dinner, and come back to find them still working. If one assistant finishes and you want to give it new instructions, it's right there waiting. The installer sets up tmux so you get this persistence automatically.",
     related: ["terminal", "ntm"],
   },
@@ -198,7 +198,7 @@ export const jargonDictionary: Record<string, JargonTerm> = {
 
   lazygit: {
     term: "lazygit",
-    short: "A visual interface for Git that makes version control easier to understand and use",
+    short: "A friendlier way to use Git, with menus instead of commands",
     long: "lazygit is a visual, keyboard-driven interface for Git that runs inside your terminal. Instead of typing Git commands from memory and trying to visualize what's happening, lazygit shows you everything at once in organized panels: files you've changed, changes ready to be saved, your history of saves, and different versions you're working on. You navigate with the keyboard and perform common actions with single-key shortcuts. It makes version control feel concrete by turning it into a clear dashboard you can browse and operate.",
     analogy:
       "Using Git commands is like navigating a city by typing street addresses and turn-by-turn directions. Using lazygit is like having a visual map where you can see the whole city, click on your destination, and see the route highlighted. Both get you there, but the visual approach is much easier when you're learning or when the situation is complex.",
@@ -282,7 +282,7 @@ export const jargonDictionary: Record<string, JargonTerm> = {
 
   uv: {
     term: "uv",
-    short: "Very fast tool for installing Python packages (100x faster than the default)",
+    short: "A tool that installs Python packages, about 100x faster than the usual one",
     long: "uv is a dramatically faster replacement for Python's package installation tools. Python programs often depend on libraries (pre-written code) that need to be downloaded and installed before your program can run. The traditional tool for this (called 'pip') works but is slow: installing a project's dependencies might take 2 minutes of waiting. uv does the same job but about 100 times faster; what took 2 minutes now takes about 2 seconds. This speed comes from uv being written in Rust (a fast, low-level language) and using smarter algorithms for figuring out which packages are compatible with each other.",
     analogy:
       "Imagine the difference between ordering books from a slow mail service (wait days for each book) versus having a personal assistant with a teleporter who can retrieve any book in seconds. The end result is the same (you have the books you need), but uv gets you there almost instantly while the old tool makes you wait.",
@@ -312,7 +312,7 @@ export const jargonDictionary: Record<string, JargonTerm> = {
 
   python: {
     term: "Python",
-    short: "A beginner-friendly programming language popular for AI and data analysis",
+    short: "An easy-to-read programming language, popular for AI and data",
     long: "Python is one of the world's most popular programming languages, known for being readable and approachable. Unlike some languages that use lots of symbols and cryptic syntax, Python reads almost like English: 'if item in list: print(item)' does pretty much what it sounds like. This readability has made Python the dominant language for artificial intelligence, data science, and automation scripts. If you want to work with AI (beyond just using AI assistants), you'll likely encounter Python. Most AI tools and frameworks are written in Python or have Python as their primary way of being controlled. That said, you don't need to learn Python to use the Agent Flywheel setup; the AI assistants handle the coding for you.",
     analogy:
       "Python is the English of programming languages: not always the fastest or most efficient, but very widely understood and excellent for communicating ideas clearly. Just as English became the lingua franca for international business, Python became the lingua franca for AI and data science. When researchers publish AI work, it's almost always in Python.",
@@ -386,7 +386,7 @@ export const jargonDictionary: Record<string, JargonTerm> = {
 
   "gemini-cli": {
     term: "Gemini CLI (legacy)",
-    short: "Google's retired predecessor to Antigravity CLI",
+    short: "Google's old coding assistant, replaced by Antigravity CLI",
     long: "Gemini CLI was Google's earlier terminal coding assistant. ACFS keeps legacy references so old session history and docs remain understandable, but the `gmi` shortcut now routes to the same locked Antigravity path as `agy`.",
     analogy:
       "Gemini CLI is the old doorway into the Google model family. Antigravity is the current doorway for new sessions.",
@@ -421,7 +421,7 @@ export const jargonDictionary: Record<string, JargonTerm> = {
   passphrase: {
     term: "Passphrase",
     short: "An optional password that protects your SSH private key",
-    long: "A passphrase is a password you can add to your SSH private key for extra security. Without a passphrase, anyone who gets your private key file can use it immediately. With a passphrase, they'd also need to know the password. When you set a passphrase, you'll be prompted to enter it each time you use the key (though SSH agents can remember it for your session). For AI coding workflows, we often skip the passphrase because agents need to connect non-interactively.",
+    long: "A passphrase is a password you can add to your SSH private key for extra security. Without a passphrase, anyone who gets your private key file can use it immediately. With a passphrase, they'd also need to know the password. When you set a passphrase, you'll be prompted to enter it each time you use the key (though SSH agents can remember it for your session). For AI coding, I often skip the passphrase because agents need to connect non-interactively.",
     analogy:
       "Like a PIN on your phone. Even if someone steals your phone (gets your key file), they still need the PIN (passphrase) to access it. Without the PIN, the phone is useless to them.",
     why: "Passphrases add a second layer of security, but they require human interaction to enter. For automated workflows where agents connect to servers, passphrase-less keys are common. For personal use, a passphrase is recommended since you can use an SSH agent to remember it.",
@@ -444,7 +444,7 @@ export const jargonDictionary: Record<string, JargonTerm> = {
     long: "Ed25519 is a modern cryptographic algorithm for SSH keys. It's faster, more secure, and produces shorter keys than the older RSA algorithm. Ed25519 keys are 256 bits but provide security equivalent to 3000-bit RSA keys. All modern SSH implementations support Ed25519, and it's now the recommended default for new SSH keys.",
     analogy:
       "Like the difference between a heavy old safe and a modern lightweight one. The new safe is actually more secure AND easier to carry around. Ed25519 is the 'new safe'; better security in a smaller package.",
-    why: "We use Ed25519 for the SSH keys generated by the wizard because it's the most secure option that works everywhere. The key file is named 'acfs_ed25519' because it uses this algorithm. If a server doesn't accept it (very rare, usually ancient systems), RSA is the fallback.",
+    why: "The wizard has you make an Ed25519 key because it's the most secure option that works everywhere. The key file is named 'acfs_ed25519' because it uses this algorithm. If a server doesn't accept it (very rare, usually ancient systems), RSA is the fallback.",
     related: ["ssh-key", "private-key", "public-key"],
   },
 
@@ -454,7 +454,7 @@ export const jargonDictionary: Record<string, JargonTerm> = {
     long: "LTS (Long Term Support) versions of software get bug fixes and security updates for an extended period, typically 5 years for Ubuntu. Regular releases might only get 9 months of support. For example, Ubuntu 24.04 LTS will receive updates until 2029, while Ubuntu 23.10 (non-LTS) stopped receiving updates in mid-2024. LTS releases prioritize stability over cutting-edge features.",
     analogy:
       "Like buying a car with a 5-year warranty versus a 9-month warranty. The LTS car might not have the absolute latest features, but you know it'll be maintained and supported for years to come.",
-    why: "We recommend Ubuntu LTS versions for VPS because servers need reliability. You don't want your production environment to suddenly need an OS upgrade because support ended. LTS gives you a stable, long-lived foundation.",
+    why: "I recommend an LTS version of Ubuntu for your VPS because servers need to be reliable. You don't want your production environment to suddenly need an OS upgrade because support ended. LTS gives you a stable, long-lived foundation.",
     related: ["ubuntu", "linux", "vps"],
   },
 
@@ -531,8 +531,8 @@ export const jargonDictionary: Record<string, JargonTerm> = {
     short: "A self-reinforcing system where each part makes the others more effective",
     long: "A flywheel is a heavy wheel that stores rotational energy. Once you get it spinning, it wants to keep spinning; each push adds to its momentum. In business and product design, 'flywheel' describes a system where each component reinforces the others, creating a positive feedback loop. The 'Agentic Coding Flywheel' means the tools in this setup aren't random; each one makes the others more powerful. Fast search (ripgrep) helps agents understand code quickly. Task tracking (Beads) helps them know what to work on. Coordination (Agent Mail) prevents conflicts. Session persistence (tmux/NTM) lets work continue across time. Together, they create a system greater than the sum of its parts.",
     analogy:
-      "Think of compound interest. A small improvement today doesn't just help once—it makes the next improvement easier and more valuable. The Agent Flywheel is built for that kind of compounding: each tool makes the others work better, so your overall output grows faster than any single change would suggest.",
-    why: "Understanding the flywheel concept helps you see why this specific set of tools matters. We didn't pick them randomly; each one was chosen because it amplifies the effectiveness of the others. If you're wondering 'why so many tools?', the answer is that they work together as a system. Removing one would weaken the whole setup, like removing a spoke from a wheel.",
+      "Think of compound interest. A small improvement today makes the next one easier and more valuable. The Agent Flywheel is built for that kind of compounding: each tool makes the others work better, so your overall output grows faster than any single change would suggest.",
+    why: "Understanding the flywheel concept helps you see why this specific set of tools matters. I didn't pick them at random. Each one is there because it makes the others work better. If you're wondering 'why so many tools?', the answer is that they work together as a system. Removing one would weaken the whole setup, like removing a spoke from a wheel.",
     related: ["agentic", "ai-agents", "parallel-agents"],
   },
 
@@ -558,7 +558,7 @@ export const jargonDictionary: Record<string, JargonTerm> = {
 
   "commit-sweep": {
     term: "Commit Sweep",
-    short: "RU's dirty-worktree-to-conventional-commits feature (ru commit-sweep)",
+    short: "An RU command that turns loose changes into tidy commits",
     long: "Commit Sweep is RU's two-step commit workflow. Step 1: Plan (ru commit-sweep, the default, is a dry run: it inspects every dirty worktree, groups related changes, and prints the conventional commits it would make). Step 2: Execute (ru commit-sweep --execute makes those commits with deterministic git commands; --respect-staging keeps files you staged by hand as their own group, and --repos=PATTERN limits the sweep). It never pushes.",
     analogy:
       "Imagine an assistant who visits each of your workstations, sorts the loose papers into labeled folders, and hands you the filing plan. Only when you say go does Commit Sweep actually file them, one clean folder per commit.",
@@ -568,7 +568,7 @@ export const jargonDictionary: Record<string, JargonTerm> = {
 
   "parallel-sync": {
     term: "Parallel Sync",
-    short: "RU's ability to sync multiple repos simultaneously using parallel worker processes",
+    short: "How RU updates several repos at the same time",
     long: "When you run 'ru sync -j4', RU uses 4 parallel workers to sync repos simultaneously. Instead of waiting for each repo to finish before starting the next, it processes multiple repos at once using a work-stealing queue. This can make syncing 20+ repos take minutes instead of much longer. The number after -j controls how many parallel workers to use.",
     analogy:
       "Like having 4 assistants organizing filing cabinets instead of 1. Each assistant works on a different cabinet, and when they finish one, they grab the next from the queue. The whole job finishes much faster.",
@@ -578,7 +578,7 @@ export const jargonDictionary: Record<string, JargonTerm> = {
 
   srps: {
     term: "SRPS",
-    short: "Installer for ananicy-cpp priority rules + sysmoni monitor",
+    short: "A tool that keeps your terminal quick while heavy programs run",
     long: "SRPS (System Resource Protection Script) installs and tunes the ananicy-cpp background daemon, which watches running processes. When you run CPU-heavy or memory-hungry operations like a large compilation, 'npm install', or spawn multiple AI agents concurrently, ananicy-cpp automatically adjusts their priority to keep your core UI (like tmux and your shell) snappy. It is safety-first: it never automatically kills processes. Instead, it relies on Ananicy rules (thousands of community-maintained rules) to gracefully deprioritize known resource hogs so your machine remains responsive.",
     analogy:
       "Imagine an office manager who notices when the accounting department starts a massive calculation. Instead of letting them hog all the power and bring the elevators and coffee machines to a halt, the manager gently limits their power draw so everyone else can continue working normally. SRPS does this for your CPU and memory.",
@@ -603,7 +603,7 @@ export const jargonDictionary: Record<string, JargonTerm> = {
   "one-liner": {
     term: "One-liner",
     short: "A single command that does everything; just copy, paste, and run",
-    long: "A one-liner is a complete operation condensed into a single command you can copy and paste. Instead of running 50 separate commands, one well-crafted one-liner does everything automatically. For example, our install command downloads the script, sets up your environment, installs all tools, and configures everything from one paste.",
+    long: "A one-liner is a complete operation condensed into a single command you can copy and paste. Instead of running 50 separate commands, one well-crafted one-liner does everything automatically. For example, my install command downloads the script, sets up your environment, installs all tools, and configures everything from one paste.",
     analogy:
       "Like signing one well-prepared form instead of filling out fifty separate fields across a dozen pages. One action kicks off the whole process.",
     why: "One-liners remove friction. Instead of following 50 steps where you might make a typo or miss something, you just paste one command and everything works.",
@@ -616,7 +616,7 @@ export const jargonDictionary: Record<string, JargonTerm> = {
     long: "A dependency is something your software relies on. If you're building a house, lumber is a dependency because you can't build without it. In software, dependencies are libraries, tools, or programs that your code needs. 'Dependency hell' happens when different programs need conflicting versions of the same dependency.",
     analogy:
       "Like a recipe that requires flour. Flour is a dependency because you can't make the recipe without it. Some recipes share ingredients, others conflict (you can't use the same flour for two recipes at once).",
-    why: "Agent Flywheel installs dependencies automatically so you don't have to. Our installer handles the complex web of requirements so everything just works together.",
+    why: "Tools often need particular versions of each other. My installer works that out and installs them in the right order, so you don't have to.",
     related: ["bun", "uv"],
   },
 
@@ -706,7 +706,7 @@ export const jargonDictionary: Record<string, JargonTerm> = {
     long: "GitHub is where most open-source code lives. It hosts Git repositories in the cloud, provides collaboration tools (pull requests, issues, code review), and offers GitHub Actions for CI/CD automation. Public repositories are free and unlimited. Private repositories are free for individuals (with some limits) but teams and heavy Actions usage may require a paid plan ($4-21/user/month). GitHub is the de facto standard; having your code on GitHub means it's backed up, shareable, and ready for collaboration.",
     analogy:
       "Think of GitHub like a massive shared workspace where developers can collaborate, share code, and work on projects together. It's like a shared office where everyone can access and contribute to code projects.",
-    why: "GitHub IS your backup strategy. If your VPS dies, your code is safe on GitHub. We use the 'gh' CLI to interact with GitHub from the terminal. For open-source projects, everything (repos, Actions, Pages) is free. Private projects may need GitHub Pro or Team for unlimited Actions minutes and advanced features.",
+    why: "GitHub IS your backup strategy. If your VPS dies, your code is safe on GitHub. You can do nearly everything on it from the terminal with the 'gh' command. For open-source projects, everything (repos, Actions, Pages) is free. Private projects may need GitHub Pro or Team for unlimited Actions minutes and advanced features.",
     related: ["git", "repository", "deployment"],
   },
 
@@ -732,7 +732,7 @@ export const jargonDictionary: Record<string, JargonTerm> = {
 
   "ci-cd": {
     term: "CI/CD",
-    short: "Continuous Integration/Continuous Deployment, automated testing and deployment",
+    short: "Testing and releasing code automatically every time it changes",
     long: "CI/CD is a practice where code changes are automatically tested and deployed. Continuous Integration (CI) means every code push triggers automated tests, catching bugs immediately. Continuous Deployment (CD) means if tests pass, the code is automatically deployed to production. GitHub Actions, GitLab CI, and CircleCI are popular CI/CD tools. The goal is: push code, tests run automatically, and if everything passes, your changes go live without manual intervention.",
     analogy:
       "Like a conveyor belt at a factory. Parts (code) go in, automated quality checks (tests) happen at each station, and if everything passes, the finished product (deployment) comes out the other end. No human needed to manually inspect each piece.",
@@ -786,14 +786,14 @@ export const jargonDictionary: Record<string, JargonTerm> = {
     long: "A script is a text file containing a series of commands that execute one after another. Instead of typing commands manually, you run the script and it does everything for you. Shell scripts (ending in .sh) run in the terminal. The Agent Flywheel install script contains hundreds of commands that set up your entire development environment automatically.",
     analogy:
       "Like a recipe that a robot chef can follow automatically. You give it the recipe once, and it executes every step in order without you having to supervise each one.",
-    why: "Scripts automate repetitive tasks and ensure consistency. Our install script means you don't have to manually type hundreds of commands; one script does everything perfectly every time.",
+    why: "Scripts automate repetitive tasks and ensure consistency. My install script saves you from typing hundreds of commands by hand.",
     related: ["bash", "one-liner", "curl"],
   },
 
   "root-user": {
     term: "Root User",
     short: "The superuser account with unlimited control over a Linux system",
-    long: "The root user (also called 'superuser') has complete control over a Linux system: it can modify any file, install any software, and change any setting. Root access is powerful but dangerous; a mistake as root can break your entire system. That's why we switch to a regular 'ubuntu' user for day-to-day work, only using root powers when absolutely necessary.",
+    long: "The root user (also called 'superuser') has complete control over a Linux system: it can modify any file, install any software, and change any setting. Root access is powerful but dangerous; a mistake as root can break your entire system. That's why the installer switches to a regular 'ubuntu' user for day-to-day work, only using root powers when absolutely necessary.",
     analogy:
       "Like the master key to a building. The janitor with the master key can open any door, but you wouldn't use it for everyday access since it's too risky if it gets lost or misused.",
     why: "The installer runs as root to set everything up, then creates a safer 'ubuntu' user for your actual work. This follows security best practices.",
@@ -846,7 +846,7 @@ export const jargonDictionary: Record<string, JargonTerm> = {
     long: "An IP address is a numerical label assigned to every device connected to the internet. It's like a phone number for computers: when you want to connect to your VPS, you use its IP address. IPv4 addresses look like '192.168.1.100' (four numbers 0-255, separated by dots). When you create a VPS, the provider gives you an IP address to use for SSH connections.",
     analogy:
       "Like a street address for your house. When you want to send mail (data), you need to know the exact address. Every house (computer) on the internet has a unique address.",
-    why: "You need your VPS's IP address to connect to it. The wizard asks you to enter it so we can generate the correct SSH command for you.",
+    why: "You need your VPS's IP address to connect to it. The wizard asks you for it so it can write the right SSH command for you.",
     related: ["vps", "ssh"],
   },
 
@@ -903,7 +903,7 @@ export const jargonDictionary: Record<string, JargonTerm> = {
   postgresql: {
     term: "PostgreSQL",
     short: "Powerful open-source database for storing and querying data",
-    long: "PostgreSQL (often 'Postgres') is a robust, open-source relational database. It stores data in tables with rows and columns, supporting complex queries, transactions, and data integrity. It's the database of choice for many production applications. We install PostgreSQL 18, the latest version with enhanced performance and features.",
+    long: "PostgreSQL (often 'Postgres') is a robust, open-source relational database. It stores data in tables with rows and columns, supporting complex queries, transactions, and data integrity. It's the database of choice for many production applications. The installer sets up PostgreSQL 18.",
     analogy:
       "Like a highly organized filing cabinet for your application's data. You can store millions of records and find any specific one instantly using queries.",
     why: "Most real applications need a database. Having PostgreSQL ready means you can build full applications with persistent data storage.",
@@ -912,7 +912,7 @@ export const jargonDictionary: Record<string, JargonTerm> = {
 
   supabase: {
     term: "Supabase",
-    short: "Open-source Firebase alternative with database, auth, and APIs instantly",
+    short: "A service that gives an app its database, sign-in and API",
     long: "Supabase gives you a PostgreSQL database plus authentication, real-time subscriptions, storage, and auto-generated APIs in one platform. It's 'backend-as-a-service' that lets you build full applications without writing backend code. You get an admin dashboard, client libraries, and can self-host or use their cloud. Note: some Supabase projects expose the direct Postgres host over IPv6-only; if your VPS/network is IPv4-only, use the Supabase pooler connection string instead.",
     analogy:
       "Like getting a pre-built backend for your app instead of building it from scratch. Database, user login, file storage: it's all there, ready to use.",
@@ -922,7 +922,7 @@ export const jargonDictionary: Record<string, JargonTerm> = {
 
   wrangler: {
     term: "Wrangler",
-    short: "Cloudflare's CLI for deploying serverless functions worldwide",
+    short: "Cloudflare's command for putting code on its servers around the world",
     long: "Wrangler is Cloudflare's command-line tool for building and deploying Workers, which are serverless functions that run at the edge (close to users worldwide). Workers start in milliseconds and scale automatically. Wrangler handles local development, testing, and deployment. Cloudflare's free tier is generous enough for most projects.",
     analogy:
       "Like having tiny restaurants in every city serving your app's logic, instead of one central kitchen. Users get served by the nearest location, making everything faster.",
@@ -956,8 +956,8 @@ export const jargonDictionary: Record<string, JargonTerm> = {
 
   "extended-thinking": {
     term: "Extended Thinking",
-    short: "AI mode where the model 'thinks' longer for more complex reasoning",
-    long: "Extended Thinking (also called 'reasoning mode' or 'Chain of Thought') is a mode where AI models spend more time reasoning before responding. Instead of quickly generating an answer, the model works through the problem step by step, similar to how a human might sketch out their thought process. This produces better results for complex problems like architecture decisions, debugging tricky issues, or planning multi-step implementations. GPT-6 Pro and GPT-6.2 Astra, Claude Fable 5.2 and Claude Opus 5.5 (with extended thinking), and Gemini 4 Carbon all offer deep-reasoning modes.",
+    short: "A mode where the AI thinks for longer before it answers",
+    long: "Extended Thinking (also called 'reasoning mode' or 'Chain of Thought') is a mode where AI models spend more time reasoning before responding. Instead of quickly generating an answer, the model works through the problem step by step, similar to how a human might sketch out their thought process. This produces better results for complex problems like architecture decisions, debugging tricky issues, or planning multi-step implementations. GPT-6 Pro and GPT-6.2 Astra, Claude Fable 5.2 and Claude Opus 5.6 (with extended thinking), and Gemini 4 Carbon all offer deep-reasoning modes.",
     analogy:
       "Like the difference between answering '2+2' instantly versus working through a calculus problem on paper. Some questions benefit from the AI 'showing its work' internally before giving you the final answer.",
     why: "For planning complex features or debugging subtle bugs, extended thinking produces dramatically better results. The Agent Flywheel workflow uses Claude Fable 5.2 at xhigh effort as the lead planner, with GPT-6 Pro in ChatGPT, GPT-6.2 Astra and Gemini 4 Neon writing competing plans and GPT-6 Pro running the review rounds, then Claude Code or Codex CLI for execution. You pay more per query, but the quality difference is worth it for important decisions.",
@@ -1041,16 +1041,16 @@ export const jargonDictionary: Record<string, JargonTerm> = {
   sso: {
     term: "SSO",
     short: "Single Sign-On, logging into multiple services with one account (like Google)",
-    long: "SSO (Single Sign-On) lets you use one login to access multiple different services. Instead of creating separate usernames and passwords for every website, you click 'Sign in with Google' (or GitHub, or Microsoft) and you're in. The service trusts your Google account to verify who you are. This is both convenient (one password to remember) and more secure (Google's security team is better at protecting accounts than most websites). Most developer services support Google SSO, which is why we recommend using it whenever available.",
+    long: "SSO (Single Sign-On) lets you use one login to access multiple different services. Instead of creating separate usernames and passwords for every website, you click 'Sign in with Google' (or GitHub, or Microsoft) and you're in. The service trusts your Google account to verify who you are. This is both convenient (one password to remember) and more secure (Google's security team is better at protecting accounts than most websites). Most developer services support Google SSO, and I'd use it wherever you can.",
     analogy:
       "Think of your Google account like a trusted ID card. Instead of each building (website) issuing you a new ID badge, they just check your universal ID at the door. One ID gets you into many buildings, and if you lose it, you only need to replace one card instead of dozens.",
-    why: "We strongly recommend using Google SSO for all developer services that support it. It's more secure than creating unique passwords (which people often reuse or make weak), provides better account recovery options, and means fewer credentials to manage. When setting up accounts for Claude, GitHub, and other services, look for the 'Sign in with Google' button first.",
+    why: "I'd sign in with Google on every developer service that supports it. It's more secure than creating unique passwords (which people often reuse or make weak), provides better account recovery options, and means fewer credentials to manage. When setting up accounts for Claude, GitHub, and other services, look for the 'Sign in with Google' button first.",
     related: ["api-key", "github"],
   },
 
   "environment-variable": {
     term: "Environment Variable",
-    short: "A named setting stored in your system that programs can read",
+    short: "A named setting that any program you run can read",
     long: "Environment variables are named values stored in your system that programs can access. They're like settings that exist outside any specific program. For example, the PATH variable tells the system where to find executable programs. ANTHROPIC_API_KEY might store your Claude API key. Programs read these variables to find configuration without needing it hardcoded. You typically set them in shell config files (like .zshrc) so they're available every time you open a terminal.",
     analogy:
       "Think of environment variables like labels in a shared kitchen: 'COFFEE_MAKER_LOCATION = top shelf' or 'WIFI_PASSWORD = abc123'. Any program that needs to know can just check the label. You set it once, and every program can read it.",
@@ -1074,8 +1074,7 @@ export const jargonDictionary: Record<string, JargonTerm> = {
 
   dcg: {
     term: "DCG",
-    short:
-      "Destructive Command Guard, a pre-execution hook for Claude Code, Codex and other agent CLIs that blocks dangerous commands",
+    short: "Destructive Command Guard, which stops agents running commands that destroy your work",
     long: "DCG (Destructive Command Guard) is a safety tool that intercepts shell commands from Claude Code, Codex, Gemini, Cursor, Antigravity and other agent CLIs before they execute. It ships 100+ protection packs covering git operations (like hard resets and force pushes), filesystem operations (like rm -rf), database commands (like DROP TABLE), Kubernetes operations, and cloud provider commands; the git and filesystem packs are always on, and the others are enabled in its config as needed. When a dangerous command is detected, DCG blocks it immediately and suggests safer alternatives. If DCG cannot read the hook input at all it allows the command with an audit warning, but when an analysis it started cannot finish in time it asks for review or blocks instead of silently allowing it.",
     analogy:
       "Think of DCG like a safety guard at a factory machine. Before the machine (your AI agent) can operate, the guard checks if the action would be dangerous. If someone tries to stick their hand in the gears (run rm -rf /), the guard stops them and suggests using proper safety equipment (a safer command). If the guard cannot make out the request at all, it waves it through and notes it in the log; if it starts an inspection and runs out of time, it stops the machine and calls a supervisor.",
@@ -1085,7 +1084,7 @@ export const jargonDictionary: Record<string, JargonTerm> = {
 
   "protection-pack": {
     term: "Protection Pack",
-    short: "A collection of DCG rules targeting a specific category of dangerous commands",
+    short: "A set of DCG rules for one kind of dangerous command",
     long: "Protection packs are modular sets of rules in DCG that each protect against a category of dangerous operations. The 'git' pack blocks hard resets and force pushes. The 'filesystem' pack blocks recursive force deletes. The 'database' pack catches DROP TABLE and TRUNCATE. Other packs cover Kubernetes, Terraform, Docker, AWS, and more. You can enable or disable packs based on what's relevant to your workflow. For example, if you never use Kubernetes, you can disable those packs to reduce false positives.",
     analogy:
       "Like different safety regulations for different industries. A construction site has rules about hard hats and fall protection. A chemical plant has rules about protective suits and ventilation. You apply the rules relevant to your work environment. DCG's protection packs work the same way: enable the packs for the technologies you use.",

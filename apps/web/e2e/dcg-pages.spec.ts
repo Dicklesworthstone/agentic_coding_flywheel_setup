@@ -166,7 +166,7 @@ test.describe
 
         const dcgCard = page.locator("#dcg");
         await dcgCard.locator("summary").click();
-        await dcgCard.getByRole("link", { name: "protection-pack", exact: true }).click();
+        await dcgCard.getByRole("link", { name: "Protection Pack", exact: true }).click();
 
         await expect(page).toHaveURL(/#protection-pack$/);
         await expect(page.locator("#protection-pack")).toHaveAttribute("open", "");

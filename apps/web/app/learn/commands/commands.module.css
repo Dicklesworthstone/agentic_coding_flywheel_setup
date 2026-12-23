@@ -1,0 +1,343 @@
+/* /learn/commands: a keyboard with a key for every command, then the list. --c is
+   the colour of whichever command an element is about. */
+
+.hero {
+  /* Keeps the board's negative margin inside. */
+  display: flow-root;
+  position: relative;
+  overflow: clip;
+  isolation: isolate;
+  padding-top: 7rem;
+}
+
+.heroGrid {
+  max-width: 88rem;
+  margin-inline: auto;
+}
+
+.copy {
+  position: relative;
+  z-index: 2;
+}
+
+.copy h1 {
+  font-family: var(--font-jetbrains), monospace;
+  font-size: clamp(2.2rem, 11vw, 5rem);
+  font-weight: 800;
+  line-height: 0.98;
+  letter-spacing: -0.07em;
+}
+
+.copy h1 > span {
+  display: block;
+  width: fit-content;
+}
+
+/* ------------------------------------------------------------ Keyboard */
+
+.stage {
+  position: relative;
+  /* As tall as the board would be lying flat. Tilted, it's shorter, hence the negative margin. */
+  margin: 2.5rem -1.25rem -5.5rem;
+  perspective: 3200px;
+  perspective-origin: 50% 0%;
+}
+
+.board {
+  --unit: 2.35rem;
+  --gap: 0.26rem;
+  /* Room either side of what a key says. */
+  --room: 0.55rem;
+  /* Which way is down on screen, for a board turned this much. */
+  --turn: -5deg;
+  --x: calc(sin(var(--turn)) * 1px);
+  --y: calc(cos(var(--turn)) * 1px);
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--gap) + 0.3rem) var(--gap);
+  width: 88%;
+  margin-left: 4%;
+  transform-origin: 50% 0;
+  padding: 0.9rem 0.9rem 1.6rem;
+  border-radius: 1.5rem;
+  background: linear-gradient(170deg, #14183a, #0b0d22);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.18),
+    calc(var(--x) * 9) calc(var(--y) * 9) 0 #090b1e,
+    calc(var(--x) * 18) calc(var(--y) * 18) 0 #070818,
+    0 6rem 9rem 1rem rgb(5 6 15 / 0.9);
+  transform: rotateX(48deg) rotateZ(var(--turn));
+}
+
+/* The light underneath, spilling out round the edges. */
+.stage::before {
+  content: "";
+  position: absolute;
+  /* Stops well short of the bottom, so the blur has died away before the hero ends. */
+  inset: 2rem 6% 20rem;
+  border-radius: 40%;
+  background: linear-gradient(175deg, var(--cyan), var(--blue) 25%, var(--violet) 50%, var(--magenta) 75%, var(--amber));
+  filter: blur(70px);
+  opacity: 0.5;
+}
+
+/* A solid cap: its sides are a stack of shadows running down the screen. */
+.key {
+  --side: color-mix(in srgb, var(--c) 48%, #05060f);
+  --u: 1;
+  position: relative;
+  display: grid;
+  flex: 1 0 max(var(--unit), calc(var(--w, 3) * 0.6em + var(--room)));
+  height: var(--unit);
+  place-items: center;
+  border-radius: 0.65rem;
+  background: linear-gradient(155deg, color-mix(in srgb, var(--c) 62%, #fff), var(--c) 55%, color-mix(in srgb, var(--c) 84%, #05060f));
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.65),
+    inset 0 -6px 12px -6px color-mix(in srgb, var(--c) 40%, #05060f),
+    calc(var(--x) * var(--u) * 1) calc(var(--y) * var(--u) * 1) 0 var(--side),
+    calc(var(--x) * var(--u) * 2) calc(var(--y) * var(--u) * 2) 0 var(--side),
+    calc(var(--x) * var(--u) * 3) calc(var(--y) * var(--u) * 3) 0 var(--side),
+    calc(var(--x) * var(--u) * 4) calc(var(--y) * var(--u) * 4) 0 var(--side),
+    calc(var(--x) * var(--u) * 5) calc(var(--y) * var(--u) * 5) 0 var(--side),
+    calc(var(--x) * var(--u) * 6) calc(var(--y) * var(--u) * 6) 0 var(--side),
+    calc(var(--x) * var(--u) * 7) calc(var(--y) * var(--u) * 7) 0 var(--side),
+    calc(var(--x) * var(--u) * 8) calc(var(--y) * var(--u) * 8) 0 var(--side),
+    calc(var(--x) * var(--u) * 9) calc(var(--y) * var(--u) * 9) 0 color-mix(in srgb, var(--side) 80%, #05060f),
+    calc(var(--x) * var(--u) * 10) calc(var(--y) * var(--u) * 10) 0 color-mix(in srgb, var(--side) 60%, #05060f);
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: #05060f;
+  transition: translate 0.12s, box-shadow 0.12s, background-color 0.3s, filter 0.3s;
+  cursor: pointer;
+}
+
+.key[data-cap]::after {
+  content: attr(data-cap);
+}
+
+/* The space bar takes whatever's left of the last row. */
+i.key {
+  flex-grow: 40;
+  cursor: default;
+}
+
+.key[data-down],
+a.key:active {
+  --u: 0.3;
+  translate: calc(var(--x) * 7) calc(var(--y) * 7);
+}
+
+.key[data-off] {
+  --u: 0.3;
+  translate: calc(var(--x) * 7) calc(var(--y) * 7);
+  filter: saturate(0.5) brightness(0.28);
+}
+
+@media (hover: hover) {
+  a.key:hover {
+    background: color-mix(in srgb, var(--c) 40%, #fff);
+    filter: none;
+  }
+}
+
+/* --------------------------------------------------------------- Entry */
+
+.entry {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.6rem 1rem;
+  align-items: center;
+  padding: 1.4rem 0;
+  border-top: 1px solid rgb(255 255 255 / 0.12);
+  scroll-margin-top: 6rem;
+}
+
+.entry[hidden] {
+  display: none;
+}
+
+/* Where a key on the board, or a link, has brought you. */
+.entry:target {
+  border-color: var(--c);
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--c) 26%, transparent) 14%, transparent 85%);
+}
+
+.entry h3 {
+  min-width: 0;
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 1.75rem;
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.06em;
+  color: var(--c);
+  overflow-wrap: anywhere;
+}
+
+.entry h3 a:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 6px;
+}
+
+.entry a:focus-visible,
+.example code:focus-visible,
+.example button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+  border-radius: 0.3rem;
+}
+
+.about {
+  grid-column: 1 / -1;
+  line-height: 1.5;
+  color: #c6d0ec;
+}
+
+.full {
+  font-weight: 600;
+  color: #fff;
+}
+
+.example {
+  display: flex;
+  grid-column: 1 / -1;
+  min-width: 0;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.3rem 0.3rem 0.3rem 1.1rem;
+  border-radius: 1rem;
+  border: 1px solid color-mix(in srgb, var(--c) 34%, transparent);
+  background: rgb(8 10 26 / 0.85);
+}
+
+.example code {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  white-space: nowrap;
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 0.9375rem;
+  color: #fff;
+}
+
+.example button {
+  display: flex;
+  flex: none;
+  height: 2.75rem;
+  align-items: center;
+  gap: 0.5rem;
+  padding-inline: 0.9rem;
+  border-radius: 0.75rem;
+  background: rgb(255 255 255 / 0.1);
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #fff;
+}
+
+.example button:hover {
+  background: rgb(255 255 255 / 0.2);
+}
+
+.docs {
+  display: inline-flex;
+  grid-row: 1;
+  grid-column: 2;
+  min-height: 2.75rem;
+  align-items: center;
+  gap: 0.4rem;
+  font-weight: 600;
+  color: #fff;
+}
+
+.docs svg {
+  width: 1.1rem;
+  height: 1.1rem;
+  color: var(--c);
+  transition: translate 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.docs:hover svg {
+  translate: 4px 0;
+}
+
+@media (min-width: 640px) {
+  .stage {
+    margin-top: 4rem;
+    margin-bottom: -3.5rem;
+  }
+  .board {
+    --unit: 3.3rem;
+    --gap: 0.38rem;
+    --room: 1rem;
+    --turn: -8deg;
+    max-width: 58rem;
+    margin-inline: auto;
+  }
+  .key {
+    font-size: 0.9375rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  .board {
+    --unit: 3.9rem;
+    --room: 1.3rem;
+  }
+  .key {
+    font-size: 1rem;
+  }
+}
+
+@media (min-width: 1280px) {
+  .hero {
+    padding-top: 8.5rem;
+  }
+  .heroGrid {
+    position: relative;
+    min-height: 36.5rem;
+  }
+  .copy {
+    width: 31rem;
+  }
+  .stage {
+    position: absolute;
+    inset: 1.75rem -7rem auto 35rem;
+    margin: 0;
+    perspective: 1500px;
+  }
+  .board {
+    --unit: 3.7rem;
+    --room: 1.1rem;
+    --turn: -13deg;
+    width: clamp(47rem, 100vw - 36rem, 54rem);
+    margin-inline: 0;
+    transform: rotateX(51deg) rotateZ(var(--turn));
+  }
+  .entry {
+    grid-template-columns: 11rem minmax(0, 1fr) minmax(0, 1.05fr) 4.5rem;
+    gap: 1.75rem;
+  }
+  .entry h3 {
+    font-size: 1.625rem;
+  }
+  .about,
+  .example {
+    grid-column: auto;
+  }
+  .docs {
+    grid-column: 4;
+    justify-self: end;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .key {
+    transition: none;
+  }
+}

@@ -24,15 +24,23 @@ export function CopyButton({
     return () => clearTimeout(timer);
   }, [result]);
 
+  const outcome = result === "copied" ? "Copied" : result === "failed" ? "Your browser blocked the copy" : "";
+
   return (
-    <button
-      type="button"
-      className={className}
-      onClick={async () => setResult((await copyTextToClipboard(text)) ? "copied" : "failed")}
-    >
-      {result === "copied" ? <Check className="size-4" aria-hidden="true" /> : <Copy className="size-4" aria-hidden="true" />}
-      <span role="status">{result === "copied" ? "Copied" : result === "failed" ? "Your browser blocked the copy" : label}</span>
-      {name && <span className="sr-only"> {name}</span>}
-    </button>
+    <>
+      <button
+        type="button"
+        className={className}
+        aria-label={name ? `${label}: ${name}` : label}
+        onClick={async () => setResult((await copyTextToClipboard(text)) ? "copied" : "failed")}
+      >
+        {result === "copied" ? <Check className="size-4" aria-hidden="true" /> : <Copy className="size-4" aria-hidden="true" />}
+        <span>{outcome || label}</span>
+      </button>
+      {/* Outside the button: inside, it isn't announced and takes the button's name away. */}
+      <span role="status" className="sr-only">
+        {outcome}
+      </span>
+    </>
   );
 }
