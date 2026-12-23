@@ -1350,7 +1350,7 @@ function BeforeAfterPanel({ technique }: { technique: Technique }) {
           </div>
           <div className="rounded-lg border border-white/[0.06] bg-black/30 p-3">
             <span className="text-xs text-muted-foreground uppercase tracking-wider">Agent Output</span>
-            <pre className="font-mono text-xs text-rose-300/60 mt-1 whitespace-pre-wrap leading-relaxed">
+            <pre className="font-mono text-xs text-rose-300 mt-1 whitespace-pre-wrap leading-relaxed">
               {technique.agentOutputBefore}
             </pre>
           </div>
@@ -1370,7 +1370,7 @@ function BeforeAfterPanel({ technique }: { technique: Technique }) {
           </div>
           <div className="rounded-lg border border-white/[0.06] bg-black/30 p-3">
             <span className="text-xs text-muted-foreground uppercase tracking-wider">Agent Output</span>
-            <pre className="font-mono text-xs text-emerald-300/60 mt-1 whitespace-pre-wrap leading-relaxed">
+            <pre className="font-mono text-xs text-emerald-300 mt-1 whitespace-pre-wrap leading-relaxed">
               {technique.agentOutputAfter}
             </pre>
           </div>
@@ -1384,7 +1384,7 @@ function BeforeAfterPanel({ technique }: { technique: Technique }) {
             <span className="text-xs text-rose-400 uppercase tracking-wider font-medium">
               Without
             </span>
-            <span className="text-xs text-rose-400/60">~40%</span>
+            <span className="text-xs text-rose-400">~40%</span>
           </div>
           <div className="h-2 rounded-full bg-white/[0.04] overflow-hidden">
             <motion.div
@@ -1401,7 +1401,7 @@ function BeforeAfterPanel({ technique }: { technique: Technique }) {
             <span className="text-xs text-emerald-400 uppercase tracking-wider font-medium">
               With {technique.shortLabel}
             </span>
-            <span className="text-xs text-emerald-400/60">{technique.effectiveness}%</span>
+            <span className="text-xs text-emerald-400">{technique.effectiveness}%</span>
           </div>
           <div className="h-2 rounded-full bg-white/[0.04] overflow-hidden">
             <motion.div
@@ -1703,11 +1703,11 @@ function TerminalPanel({
                 {line.type === "divider" ? (
                   <div className="border-t border-white/[0.06] my-2" />
                 ) : line.type === "system" ? (
-                  <span className="text-amber-400/60">{line.text}</span>
+                  <span className="text-amber-400">{line.text}</span>
                 ) : line.type === "prompt" ? (
                   <span className="text-emerald-400/70">{line.text}</span>
                 ) : (
-                  <span className="text-cyan-300/60 whitespace-pre-wrap">{line.text}</span>
+                  <span className="text-cyan-300 whitespace-pre-wrap">{line.text}</span>
                 )}
               </motion.div>
             ))}

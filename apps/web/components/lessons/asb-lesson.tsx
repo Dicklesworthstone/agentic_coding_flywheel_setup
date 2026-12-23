@@ -702,9 +702,9 @@ function ChecksumVerification({
             }`}
           >
             <span className="text-muted-foreground">{row.agent}</span>
-            <span className="text-blue-400/60 truncate">{row.backupHash}</span>
+            <span className="text-blue-400 truncate">{row.backupHash}</span>
             <motion.span
-              className={`truncate ${revealed ? (row.match ? "text-emerald-400/60" : "text-amber-400/80") : "text-muted-foreground"}`}
+              className={`truncate ${revealed ? (row.match ? "text-emerald-400/80" : "text-amber-400/80") : "text-muted-foreground"}`}
               animate={
                 inView && revealed && !row.match ? { opacity: [0.5, 1, 0.5] } : { opacity: 1 }
               }
@@ -832,7 +832,7 @@ function MiniTerminal({ lines, visibleCount }: { lines: string[]; visibleCount: 
                         line.includes("verified") ||
                         line.includes("MATCH") ||
                         line.includes("OK")
-                      ? "text-emerald-400/60"
+                      ? "text-emerald-400"
                       : line.includes("Agent") || line.includes("---")
                         ? "text-muted-foreground"
                         : line === ""

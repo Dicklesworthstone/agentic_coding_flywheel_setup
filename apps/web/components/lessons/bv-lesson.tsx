@@ -1073,7 +1073,7 @@ function InteractiveGraphTriage() {
           {triageRun && analysisMode === "cycles" && (
             <div className="flex items-center gap-1.5">
               <div className="h-2.5 w-5 rounded bg-gradient-to-r from-red-400 to-rose-500" />
-              <span className="text-xs text-red-400/70">Cycle</span>
+              <span className="text-xs text-red-400">Cycle</span>
             </div>
           )}
         </div>
@@ -1636,7 +1636,7 @@ function InteractiveGraphTriage() {
                             line.startsWith("$")
                               ? "text-emerald-400"
                               : line.includes("warning") || line.includes("cycle")
-                                ? "text-red-400/70"
+                                ? "text-red-400"
                                 : "text-muted-foreground"
                           }
                         >
@@ -1675,13 +1675,13 @@ function InteractiveGraphTriage() {
                   <div>
                     <p className="text-sm font-semibold text-white/90">{topNode.label}</p>
                     <div className="flex items-center gap-3 mt-1">
-                      <span className="text-xs font-mono text-violet-400/70">
+                      <span className="text-xs font-mono text-violet-400">
                         PR: {topNode.metrics.pageRank.toFixed(2)}
                       </span>
-                      <span className="text-xs font-mono text-violet-400/70">
+                      <span className="text-xs font-mono text-violet-400">
                         BW: {topNode.metrics.betweenness.toFixed(2)}
                       </span>
-                      <span className="text-xs font-mono text-violet-400/70">
+                      <span className="text-xs font-mono text-violet-400">
                         EV: {topNode.metrics.eigenvector.toFixed(2)}
                       </span>
                     </div>
@@ -2084,7 +2084,7 @@ function CriticalPathPanel({ step }: { step: number }) {
       </div>
       <div className="flex items-center gap-1.5 pt-2 border-t border-white/[0.06]">
         <Activity className="h-3 w-3 text-cyan-400/60" />
-        <span className="text-xs text-cyan-400/60">
+        <span className="text-xs text-cyan-400">
           Bottleneck: DB migration (blocks 3 downstream)
         </span>
       </div>
@@ -2122,7 +2122,7 @@ function CycleDetectionPanel() {
           </div>
         ))}
         <ArrowRight className="h-3 w-3 text-red-400/50" />
-        <span className="text-xs font-mono text-red-400/50">API</span>
+        <span className="text-xs font-mono text-red-400">API</span>
       </div>
       <div className="p-2 rounded-lg bg-red-500/[0.06] border border-red-500/20">
         <p className="text-xs text-red-300/70 font-mono">
@@ -2131,7 +2131,7 @@ function CycleDetectionPanel() {
       </div>
       <div className="flex items-center gap-1.5 pt-1">
         <Shield className="h-3 w-3 text-amber-400/60" />
-        <span className="text-xs text-amber-400/60">
+        <span className="text-xs text-amber-400">
           Note: This is a simulated cycle for demonstration
         </span>
       </div>

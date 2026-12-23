@@ -1,6 +1,6 @@
 import { type ClassValue, clsx } from "clsx";
 import { twMerge } from "tailwind-merge";
-import type { KeyboardEvent as ReactKeyboardEvent } from "react";
+import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent } from "react";
 import { manifestSelectionProfiles } from "./generated/manifest-modules";
 import {
   containsIPAddress,
@@ -11,6 +11,31 @@ import {
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
+}
+
+/** The site's spectrum, light enough to read as text on black. */
+const SPECTRUM = [
+  [25, 223, 232],
+  [111, 155, 255],
+  [185, 138, 255],
+  [255, 122, 203],
+  [255, 176, 74],
+];
+
+/** A colour along the spectrum as "r, g, b": cyan at 0, amber at 1. */
+export function spectrumRgb(position: number): string {
+  const at = position * (SPECTRUM.length - 1);
+  const from = Math.min(Math.floor(at), SPECTRUM.length - 2);
+  return SPECTRUM[from].map((start, i) => Math.round(start + (SPECTRUM[from + 1][i] - start) * (at - from))).join(", ");
+}
+
+/** Inline style that gives everything inside an element its own primary colour. Takes "r, g, b". */
+export function primaryColour(rgb: string): CSSProperties {
+  return {
+    "--primary": `rgb(${rgb})`,
+    "--primary-rgb": rgb,
+    "--ring": `rgb(${rgb})`,
+  } as CSSProperties;
 }
 
 /**

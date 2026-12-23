@@ -1009,7 +1009,7 @@ function AlertPanel({ alerts }: { alerts: AlertEvent[] }) {
     return (
       <div className="flex items-center justify-center py-6 gap-2">
         <CheckCircle2 className="h-4 w-4 text-emerald-400/50" />
-        <span className="text-xs text-emerald-400/50">No alerts or warnings</span>
+        <span className="text-xs text-emerald-400">No alerts or warnings</span>
       </div>
     );
   }

@@ -1253,7 +1253,7 @@ function InteractiveHybridSearch() {
                         <BookOpen className="h-3 w-3 text-purple-400" />
                         <span className="text-xs font-semibold text-purple-300">BM25</span>
                       </div>
-                      <span className="text-xs font-mono text-purple-400/60">
+                      <span className="text-xs font-mono text-purple-400">
                         {stage === "done" || stageIndex(stage) >= 2
                           ? `${scenario.bm25TimeMs}ms`
                           : "..."}
@@ -1304,7 +1304,7 @@ function InteractiveHybridSearch() {
                         <Brain className="h-3 w-3 text-cyan-400" />
                         <span className="text-xs font-semibold text-cyan-300">Semantic</span>
                       </div>
-                      <span className="text-xs font-mono text-cyan-400/60">
+                      <span className="text-xs font-mono text-cyan-400">
                         {stage === "done" || stageIndex(stage) >= 3
                           ? `${scenario.vectorTimeMs}ms`
                           : "..."}
@@ -1357,7 +1357,7 @@ function InteractiveHybridSearch() {
                           Hybrid Fused
                         </span>
                       </div>
-                      <span className="text-xs font-mono text-amber-400/60">
+                      <span className="text-xs font-mono text-amber-400">
                         {stage === "done" ? `${scenario.fusionTimeMs}ms` : "..."}
                       </span>
                     </div>
@@ -1474,25 +1474,25 @@ function InteractiveHybridSearch() {
                     <div className="flex flex-wrap gap-3 pt-2 border-t border-white/[0.05]">
                       <div className="flex items-center gap-1.5">
                         <Clock className="h-3 w-3 text-purple-400/60" />
-                        <span className="text-xs font-mono text-purple-300/60">
+                        <span className="text-xs font-mono text-purple-300">
                           BM25: {scenario.bm25TimeMs}ms
                         </span>
                       </div>
                       <div className="flex items-center gap-1.5">
                         <Clock className="h-3 w-3 text-cyan-400/60" />
-                        <span className="text-xs font-mono text-cyan-300/60">
+                        <span className="text-xs font-mono text-cyan-300">
                           Vector: {scenario.vectorTimeMs}ms
                         </span>
                       </div>
                       <div className="flex items-center gap-1.5">
                         <Clock className="h-3 w-3 text-amber-400/60" />
-                        <span className="text-xs font-mono text-amber-300/60">
+                        <span className="text-xs font-mono text-amber-300">
                           Fusion: {scenario.fusionTimeMs}ms
                         </span>
                       </div>
                       <div className="flex items-center gap-1.5">
                         <Zap className="h-3 w-3 text-emerald-400/60" />
-                        <span className="text-xs font-mono text-emerald-300/60">
+                        <span className="text-xs font-mono text-emerald-300">
                           Total:{" "}
                           {scenario.bm25TimeMs + scenario.vectorTimeMs + scenario.fusionTimeMs}ms
                         </span>

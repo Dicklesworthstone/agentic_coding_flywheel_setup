@@ -281,7 +281,7 @@
   background: rgb(255 255 255 / 0.1);
   overflow-wrap: anywhere;
   font-family: var(--font-jetbrains), monospace;
-  font-size: 0.9em;
+  font-size: max(0.9em, 0.75rem);
   color: #dff6ff;
 }
 

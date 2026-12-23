@@ -1062,7 +1062,7 @@ function InteractiveTokenCompressorImpl() {
                             {sample.compressedTokens.toLocaleString()}
                           </span>
                         </motion.div>
-                        <p className="text-xs text-emerald-400/50">tokens</p>
+                        <p className="text-xs text-emerald-400">tokens</p>
                       </div>
                     </div>
 
@@ -1112,7 +1112,7 @@ function InteractiveTokenCompressorImpl() {
                           transition={{ type: "spring", stiffness: 100, damping: 20, delay: 0.3 }}
                           className="w-10 rounded-t-lg bg-gradient-to-t from-emerald-500/30 to-emerald-400/50"
                         />
-                        <span className="text-xs text-emerald-400/60 font-medium">After</span>
+                        <span className="text-xs text-emerald-400 font-medium">After</span>
                       </div>
                     </div>
                   </div>

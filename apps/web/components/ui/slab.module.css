@@ -1,0 +1,50 @@
+/* Set the size with font-size on the class you pass in. */
+.slab {
+  width: max-content;
+  height: 0.86em;
+  font-family: var(--font-jetbrains), monospace;
+  font-weight: 800;
+  line-height: 0.86;
+  letter-spacing: -0.07em;
+  white-space: nowrap;
+  perspective: 5em;
+  perspective-origin: 50% 20%;
+}
+
+.slab > div {
+  position: relative;
+  transform-style: preserve-3d;
+  transform-origin: 0 50%;
+  animation: sway 13s ease-in-out infinite alternate;
+}
+
+.slab span {
+  position: absolute;
+  inset: 0;
+  transform: translateZ(calc(var(--i) * -0.0125em));
+}
+
+.slab span:first-child {
+  position: relative;
+  display: block;
+  padding-right: 0.08em;
+  background: linear-gradient(160deg, #fff 18%, rgb(var(--slab)) 92%);
+  background-clip: text;
+  color: transparent;
+}
+
+@keyframes sway {
+  from {
+    transform: rotateX(12deg) rotateY(-34deg);
+  }
+  to {
+    transform: rotateX(7deg) rotateY(-17deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slab > div {
+    animation: none;
+    transform: rotateX(9deg) rotateY(-26deg);
+  }
+}

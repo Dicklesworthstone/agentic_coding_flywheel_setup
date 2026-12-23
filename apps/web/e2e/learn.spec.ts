@@ -427,7 +427,7 @@ test.describe
 
         // A full revisit must still offer unfinished learning, not claim the whole course is done.
         await page.goto("/learn/" + slug);
-        await expect(page.getByText("You've completed the entire curriculum!", { exact: true }))
+        await expect(page.getByText(`You've finished all ${LESSONS.length} lessons.`, { exact: true }))
           .toHaveCount(0);
         await continueCompletedLesson(page);
         await expect(page).toHaveURL(/\/learn\/welcome$/);

@@ -1337,9 +1337,9 @@ function MakeChangesVisual({ active }: { active: boolean }) {
         className="mt-1 rounded-lg bg-black/30 border border-white/[0.06] px-3 py-2"
       >
         <div className="flex items-center gap-1 font-mono text-xs">
-          <span className="text-violet-400/60">export</span>
-          <span className="text-blue-400/60">async function</span>
-          <span className="text-amber-400/60">authenticate</span>
+          <span className="text-violet-400">export</span>
+          <span className="text-blue-400">async function</span>
+          <span className="text-amber-400">authenticate</span>
           <span className="text-muted-foreground">(</span>
           <span className="text-muted-foreground">)</span>
           <motion.span
@@ -1696,7 +1696,7 @@ function MergeDeployVisual({ active }: { active: boolean }) {
           className="flex items-center gap-2 rounded-full border border-violet-500/20 bg-violet-500/5 px-3 py-1.5"
         >
           <GitBranch className="h-3 w-3 text-violet-400/50" />
-          <span className="text-xs font-mono text-violet-400/50 line-through">
+          <span className="text-xs font-mono text-violet-400/80 line-through">
             feat/add-auth
           </span>
         </motion.div>
@@ -1864,10 +1864,10 @@ function BranchFlowVisualization({ activeStage }: { activeStage: number }) {
 
       {/* Branch status text */}
       <div className="flex items-center justify-between text-xs">
-        <span className="text-blue-400/60 font-mono">main</span>
+        <span className="text-blue-400 font-mono">main</span>
         <span
           className={`font-mono ${
-            branchState === "merged" ? "text-emerald-400/60 line-through" : "text-violet-400/60"
+            branchState === "merged" ? "text-emerald-400/80 line-through" : "text-violet-400"
           }`}
         >
           feat/add-auth
@@ -1939,11 +1939,11 @@ function PRDetailPanel({
           <p className="text-sm font-semibold text-white/70">5</p>
         </div>
         <div className="rounded-lg bg-emerald-500/5 border border-emerald-500/10 p-2 text-center">
-          <p className="text-xs text-emerald-400/60">Added</p>
+          <p className="text-xs text-emerald-400">Added</p>
           <p className="text-sm font-semibold text-emerald-400">+362</p>
         </div>
         <div className="rounded-lg bg-red-500/5 border border-red-500/10 p-2 text-center">
-          <p className="text-xs text-red-400/60">Removed</p>
+          <p className="text-xs text-red-400">Removed</p>
           <p className="text-sm font-semibold text-red-400">-3</p>
         </div>
       </div>

@@ -1027,7 +1027,7 @@ function CoreBar({
       </div>
       {srpsActive && load < 35 && (
         <div className="text-center">
-          <span className="text-xs text-emerald-400/60">throttled</span>
+          <span className="text-xs text-emerald-400">throttled</span>
         </div>
       )}
     </div>
@@ -1129,7 +1129,7 @@ function MemoryPanel({
           />
         </div>
         {srpsActive && (
-          <span className="text-xs text-emerald-400/60">
+          <span className="text-xs text-emerald-400">
             Swap pressure managed by sysctl tweaks
           </span>
         )}
@@ -1532,7 +1532,7 @@ function ProcessTable({
           <motion.span
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
-            className="text-emerald-400/60 flex items-center gap-1"
+            className="text-emerald-400 flex items-center gap-1"
           >
             <ShieldCheck className="h-2.5 w-2.5" />
             All throttled to nice +19, idle sched
@@ -1622,7 +1622,7 @@ function GovernorPanel({
         <span className="text-muted-foreground">|</span>
         <span className="text-muted-foreground">Rules matched: {scenario.governorKicks ? 4 : 0}</span>
         <span className="text-muted-foreground">|</span>
-        <span className="text-emerald-400/60">System responsiveness: optimal</span>
+        <span className="text-emerald-400">System responsiveness: optimal</span>
       </div>
     </motion.div>
   );

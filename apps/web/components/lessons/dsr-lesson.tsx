@@ -502,7 +502,7 @@ function InteractiveReleasePipeline() {
             <span className="text-xs font-semibold text-red-400 uppercase tracking-wider">
               CI Throttled
             </span>
-            <span className="text-xs text-red-400/60">&mdash; Actions minutes exhausted</span>
+            <span className="text-xs text-red-400">&mdash; Actions minutes exhausted</span>
           </div>
         </div>
 
@@ -597,7 +597,7 @@ function InteractiveReleasePipeline() {
                 </span>
                 <Sparkles className="h-4 w-4 text-emerald-400" />
               </div>
-              <p className="text-xs text-emerald-400/60 mt-1">
+              <p className="text-xs text-emerald-400 mt-1">
                 {scenario.targets.length} platform artifacts built and published locally via DSR
               </p>
               {showConfetti && <ConfettiParticles />}
@@ -1325,7 +1325,7 @@ function ChecksumVerification({
                   isVerified
                     ? "text-emerald-400/70"
                     : isVerifying
-                      ? "text-cyan-400/60"
+                      ? "text-cyan-400"
                       : "text-muted-foreground"
                 }`}
               >

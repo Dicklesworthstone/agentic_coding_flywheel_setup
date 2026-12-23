@@ -1,13 +1,12 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { getLessonRgb, LESSONS } from "@/lib/lessons";
+import { getLessonRgb, LESSON_MINUTES, LESSONS } from "@/lib/lessons";
 import styles from "./learn.module.css";
 
 const COUNT = LESSONS.length;
 const STEP = (Math.PI * 2) / COUNT;
-const MINUTES = LESSONS.map((lesson) => Number.parseInt(lesson.duration, 10));
-const LONGEST = Math.max(...MINUTES);
+const LONGEST = Math.max(...LESSON_MINUTES);
 const COLOURS = LESSONS.map((lesson) => getLessonRgb(lesson.id).split(", ").map(Number));
 
 /** Measured in ring radii: how thick a bar is, how wide it is as a share of its slot, how tall the longest lesson stands. */
@@ -105,7 +104,7 @@ export function LessonRing({ completed, next }: { completed: number[]; next: num
       const { done, next: upNext } = progress.current;
       const angle = turn + index * STEP;
       const half = (STEP * FILL) / 2;
-      const tall = (MINUTES[index] / LONGEST) * TALLEST * (1 + lift[index] * 0.12) + lift[index] * 0.06;
+      const tall = (LESSON_MINUTES[index] / LONGEST) * TALLEST * (1 + lift[index] * 0.12) + lift[index] * 0.06;
       const lit = Math.max(done.has(index) ? 1 : 0, glow[index]);
       const colour = COLOURS[index];
       const outer = 1;

@@ -53,13 +53,21 @@ async function contrastViolations(page: Page): Promise<string[]> {
 /** Scan an already-settled page without traversing it a second time. */
 async function scanContrast(page: Page): Promise<string[]> {
   await page.addScriptTag({ path: AXE_SOURCE });
+  // axe files text as "incomplete", which no assertion here sees, when a layer
+  // lies over it or an ancestor paints a pseudo-element. The site's film grain
+  // does the first and its section glows the second, so most text went unjudged.
+  await page.addStyleTag({ content: "body > .bg-noise { display: none; }" });
   return page.evaluate(async (decorative) => {
     type AxeNode = { target: string[]; failureSummary?: string };
     type AxeResult = { violations: { nodes: AxeNode[] }[] };
     const axe = (window as unknown as { axe: { run: (context: unknown, options: unknown) => Promise<AxeResult> } }).axe;
     const result = await axe.run(
       { include: [["body"]], exclude: [[decorative]] },
-      { runOnly: { type: "rule", values: ["color-contrast"] }, resultTypes: ["violations"] },
+      {
+        runOnly: { type: "rule", values: ["color-contrast"] },
+        resultTypes: ["violations"],
+        checks: { "color-contrast": { options: { ignorePseudo: true } } },
+      },
     );
     return result.violations.flatMap((violation) =>
       violation.nodes.map((node) => `${node.target.join(" ")} :: ${(node.failureSummary ?? "").split("\n")[1] ?? ""}`.trim()),

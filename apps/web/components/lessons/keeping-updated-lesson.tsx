@@ -1306,7 +1306,7 @@ function InteractiveUpdatePipeline() {
                 </span>
               )}
               {errorCount > 0 && (
-                <span className="text-xs text-red-400/70">{errorCount} issues</span>
+                <span className="text-xs text-red-400">{errorCount} issues</span>
               )}
               <span className="text-xs text-muted-foreground">{Math.round(totalProgress)}%</span>
             </div>
@@ -1846,7 +1846,7 @@ function TerminalLine({ line, index }: { line: string; index: number }) {
       text.includes("Or:") ||
       text.includes("Resolution")
     )
-      return "text-violet-400/70";
+      return "text-violet-400";
     return "text-muted-foreground";
   };
 

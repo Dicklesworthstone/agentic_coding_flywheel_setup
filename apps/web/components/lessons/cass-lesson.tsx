@@ -1643,10 +1643,10 @@ function InteractiveSessionSearch() {
                                               </span>
                                             )}
                                             {isUser && (
-                                              <span className="text-blue-400/60 mr-1">&gt;</span>
+                                              <span className="text-blue-400 mr-1">&gt;</span>
                                             )}
                                             {!isUser && !isMatch && (
-                                              <span className="text-emerald-400/40 mr-1">&lt;</span>
+                                              <span className="text-emerald-400 mr-1">&lt;</span>
                                             )}
                                             {isMatch
                                               ? line.slice(4)

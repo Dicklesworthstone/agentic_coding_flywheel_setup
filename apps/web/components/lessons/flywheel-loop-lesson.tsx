@@ -1275,7 +1275,7 @@ function VelocityBar({
   const isCurrent = metric.cycle === currentCycle;
   const barWidth = isReached ? `${100 - (metric.cycle - 1) * 18}%` : "10%";
   const warmth = Math.min((metric.cycle - 1) / (maxCycle - 1), 1);
-  const barColor = lerpHexColor("#6366f1", "#f97316", warmth);
+  const barColor = lerpHexColor("#6f9bff", "#ffb04a", warmth);
 
   return (
     <motion.div
@@ -1487,7 +1487,7 @@ function EnergyRings({
         const isReached = i < cycle;
         const ringRadius = baseRadius + 20 + i * 10;
         const warmth = Math.min(i / (maxCycle - 1), 1);
-        const ringColor = lerpHexColor("#6366f1", "#f97316", warmth);
+        const ringColor = lerpHexColor("#6f9bff", "#ffb04a", warmth);
         return (
           <circle
             key={`energy-ring-${i}`}
@@ -1691,7 +1691,7 @@ function InteractiveFlywheelCycle() {
       <div
         className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-96 h-96 rounded-full blur-3xl pointer-events-none transition duration-1000"
         style={{
-          backgroundColor: lerpHexColor("#6366f1", "#f97316", warmth),
+          backgroundColor: lerpHexColor("#6f9bff", "#ffb04a", warmth),
           opacity: 0.06 + warmth * 0.06,
         }}
       />
@@ -1766,7 +1766,7 @@ function InteractiveFlywheelCycle() {
                     style: {
                       backgroundColor:
                         i < cycle
-                          ? lerpHexColor("#6366f1", "#f97316", dotWarmth)
+                          ? lerpHexColor("#6f9bff", "#ffb04a", dotWarmth)
                           : "rgba(255,255,255,0.12)",
                     },
                   }}
@@ -1775,7 +1775,7 @@ function InteractiveFlywheelCycle() {
                     <span
                       className="absolute inset-0 rounded-full animate-ping"
                       style={{
-                        backgroundColor: lerpHexColor("#6366f1", "#f97316", dotWarmth),
+                        backgroundColor: lerpHexColor("#6f9bff", "#ffb04a", dotWarmth),
                         opacity: 0.4,
                       }}
                     />
@@ -1790,7 +1790,7 @@ function InteractiveFlywheelCycle() {
             <span
               className="text-xs font-medium"
               style={{
-                color: lerpHexColor("#6366f1", "#f97316", warmth),
+                color: lerpHexColor("#6f9bff", "#ffb04a", warmth),
               }}
             >
               {speedLabel}
@@ -1833,7 +1833,7 @@ function InteractiveFlywheelCycle() {
               <radialGradient id="ifc-hub-grad" cx="50%" cy="50%" r="50%">
                 <stop
                   offset="0%"
-                  stopColor={lerpHexColor("#6366f1", "#f97316", warmth)}
+                  stopColor={lerpHexColor("#6f9bff", "#ffb04a", warmth)}
                   stopOpacity="0.12"
                 />
                 <stop offset="100%" stopColor="transparent" stopOpacity="0" />
@@ -1892,7 +1892,7 @@ function InteractiveFlywheelCycle() {
               cy={ringCy}
               r={55}
               fill="url(#ifc-hub-grad)"
-              stroke={lerpHexColor("#6366f1", "#f97316", warmth)}
+              stroke={lerpHexColor("#6f9bff", "#ffb04a", warmth)}
               strokeWidth="1"
               strokeOpacity={0.2}
             >
@@ -1907,9 +1907,9 @@ function InteractiveFlywheelCycle() {
               cx={ringCx}
               cy={ringCy}
               r={45}
-              fill={lerpHexColor("#6366f1", "#f97316", warmth)}
+              fill={lerpHexColor("#6f9bff", "#ffb04a", warmth)}
               fillOpacity={0.05}
-              stroke={lerpHexColor("#6366f1", "#f97316", warmth)}
+              stroke={lerpHexColor("#6f9bff", "#ffb04a", warmth)}
               strokeOpacity={0.25}
               strokeWidth="1.5"
             />
@@ -1932,7 +1932,7 @@ function InteractiveFlywheelCycle() {
               x={ringCx}
               y={ringCy + 7}
               textAnchor="middle"
-              fill={lerpHexColor("#6366f1", "#f97316", warmth)}
+              fill={lerpHexColor("#6f9bff", "#ffb04a", warmth)}
               fontSize="12"
               fontWeight="600"
               opacity="0.85"
@@ -2176,7 +2176,7 @@ function InteractiveFlywheelCycle() {
                 <span className="text-xs text-muted-foreground">Each cycle compounds improvements</span>
                 <div className="flex items-center gap-1.5">
                   <TrendingUp className="h-3 w-3 text-emerald-400/60" />
-                  <span className="text-xs text-emerald-400/60 font-medium">
+                  <span className="text-xs text-emerald-400 font-medium">
                     {cycle >= 3 ? "20x faster" : cycle >= 2 ? "2x faster" : "Baseline"}
                   </span>
                 </div>

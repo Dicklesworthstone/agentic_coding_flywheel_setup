@@ -1,329 +1,149 @@
-"use client";
-
-import {
-  ArrowLeft,
-  ArrowUpRight,
-  Check,
-  ChevronRight,
-  Copy,
-  Home,
-  LayoutGrid,
-  ShieldAlert,
-  Sparkles,
-  Terminal,
-} from "lucide-react";
+import { ArrowRight, ArrowUpRight, Star } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { motion } from "@/components/motion";
-import { copyTextToClipboard } from "@/lib/utils";
-import type { ToolCard, ToolId } from "./tool-data";
-import { TOOLS } from "./tool-data";
+import type { CSSProperties } from "react";
+import home from "@/components/home/home.module.css";
+import { HomeHeader } from "@/components/home/home-header";
+import { Footer } from "@/components/home/story";
+import story from "@/components/home/story.module.css";
+import { CodeBlock } from "@/components/ui/code-block";
+import { Rich } from "@/components/ui/rich-text";
+import { Slab } from "@/components/ui/slab";
+import { type ManifestAgent, manifestAgents } from "@/lib/generated/manifest-web-index";
+import { getLessonBySlug } from "@/lib/lessons";
+import { getToolHex } from "@/lib/manifest-adapter";
+import { type TldrFlywheelTool, tldrFlywheelTools, tldrJobs } from "@/lib/tldr-content";
+import { cn, primaryColour } from "@/lib/utils";
+import styles from "./tool.module.css";
+import { TOOLS, type ToolCard, type ToolId, toolPagePath } from "./tool-data";
 
-function FloatingOrb({ className, delay = 0 }: { className: string; delay?: number }) {
-  return (
-    <motion.div
-      className={`absolute rounded-full pointer-events-none ${className}`}
-      animate={{
-        y: [0, -20, 0],
-        scale: [1, 1.05, 1],
-      }}
-      transition={{
-        duration: 8,
-        delay,
-        repeat: Infinity,
-        ease: "easeInOut",
-      }}
-    />
-  );
+/* ----------------------------------------------------------------------- Data */
+
+/** The agents I didn't write. Their facts come from the manifest, not from /tldr. */
+const AGENTS: Partial<Record<ToolId, { moduleId: string; hex: string }>> = {
+  "claude-code": { moduleId: "agents.claude", hex: "#ffb04a" },
+  "codex-cli": { moduleId: "agents.codex", hex: "#34d399" },
+  "antigravity-cli": { moduleId: "agents.antigravity", hex: "#22d3ee" },
+  "gemini-cli": { moduleId: "agents.gemini", hex: "#6f9bff" },
+};
+
+/** Lessons that go by another name than the tool's page. */
+const LESSON_SLUGS: Partial<Record<ToolId, string>> = {
+  "claude-code": "agent-commands",
+  "codex-cli": "agent-commands",
+  "antigravity-cli": "agent-commands",
+  ntm: "ntm-core",
+  slb: "slb-case-study",
+};
+
+const pagePath = (id: ToolId) => `/learn/tools/${id}`;
+const sentences = new Map(tldrJobs.flatMap((job) => job.tools.map((tool) => [tool.id, tool.sentence])));
+
+/** What /tldr says about a tool. The Beads page covers two programs, br and then bv. */
+function writeUps(id: ToolId): TldrFlywheelTool[] {
+  return tldrFlywheelTools
+    .filter((tool) => toolPagePath(tool.id) === pagePath(id))
+    .sort((a, b) => Number(a.id === "bv") - Number(b.id === "bv"));
 }
 
-function RelatedToolCard({ toolId }: { toolId: ToolId }) {
-  const tool = TOOLS[toolId];
-  if (!tool) return null;
-
-  return (
-    <Link href={`/learn/tools/${toolId}`}>
-      <motion.div
-        whileHover={{ y: -2, scale: 1.02 }}
-        whileTap={{ scale: 0.98 }}
-        className="group relative flex items-center gap-3 rounded-xl border border-white/[0.08] bg-white/[0.03] p-3 backdrop-blur-md transition duration-300 hover:border-white/[0.15] hover:bg-white/[0.06]"
-        style={{
-          boxShadow: "0 4px 24px rgba(0,0,0,0.2)",
-        }}
-      >
-        <div
-          className={`absolute inset-0 rounded-xl bg-gradient-to-br ${tool.gradient} opacity-0 transition-opacity duration-300 group-hover:opacity-100`}
-        />
-        <div
-          className={`relative flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br ${tool.gradient} border border-white/10`}
-        >
-          <div className="text-white/90">{tool.icon}</div>
-        </div>
-        <div className="relative min-w-0 flex-1">
-          <div className="truncate font-medium text-sm text-white/90 group-hover:text-white transition-colors">
-            {tool.title}
-          </div>
-        </div>
-        <ChevronRight
-          className="relative h-4 w-4 text-white/60 group-hover:text-white/80 transition-colors"
-          aria-hidden="true"
-        />
-      </motion.div>
-    </Link>
-  );
+interface Partner {
+  href: string;
+  name: string;
+  hex: string;
+  text: string;
 }
 
-function CopyButton({ text }: { text: string }) {
-  const [copied, setCopied] = useState(false);
-  const copyResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+function toolLight(id: ToolId): { short: string; hex: string } {
+  const agent = AGENTS[id];
+  if (agent) return { short: TOOLS[id].quickCommand ?? id, hex: agent.hex };
+  const [main] = writeUps(id);
+  return main ? { short: main.shortName, hex: getToolHex(main.id, main.shortName) } : { short: id, hex: getToolHex(id, id) };
+}
 
-  useEffect(() => {
-    return () => {
-      if (copyResetTimerRef.current) {
-        clearTimeout(copyResetTimerRef.current);
-      }
-    };
-  }, []);
+/** The tools it was built to work with, then any others worth a look. */
+function partners(tool: ToolCard, about: TldrFlywheelTool[]): Partner[] {
+  const found = new Map<string, Partner>();
+  for (const { toolId, description } of about.flatMap((entry) => entry.synergies)) {
+    const other = tldrFlywheelTools.find((entry) => entry.id === toolId);
+    const href = toolPagePath(toolId) ?? `/tldr#${toolId}`;
+    if (!other || href === pagePath(tool.id) || found.has(href)) continue;
+    found.set(href, { href, name: other.shortName, hex: getToolHex(toolId, other.shortName), text: description });
+  }
+  for (const id of tool.relatedTools) {
+    const href = pagePath(id);
+    if (id === tool.id || found.has(href)) continue;
+    const { short, hex } = toolLight(id);
+    const [main] = writeUps(id);
+    found.set(href, {
+      href,
+      name: AGENTS[id] ? TOOLS[id].title : short,
+      hex,
+      text: (main && sentences.get(main.id)) ?? TOOLS[id].tagline,
+    });
+  }
+  return [...found.values()];
+}
 
-  const handleCopy = useCallback(async () => {
-    const copiedOk = await copyTextToClipboard(text);
-    if (!copiedOk) {
-      return;
-    }
-    setCopied(true);
-    if (copyResetTimerRef.current) {
-      clearTimeout(copyResetTimerRef.current);
-    }
-    copyResetTimerRef.current = setTimeout(() => {
-      setCopied(false);
-      copyResetTimerRef.current = null;
-    }, 2000);
-  }, [text]);
+/* --------------------------------------------------------------------- Pieces */
 
+function About({ entry, named }: { entry: TldrFlywheelTool; named: boolean }) {
   return (
-    <button
-      onClick={handleCopy}
-      className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1 rounded-md px-2 py-1 text-xs text-white/60 transition-colors hover:bg-white/10 hover:text-white/80"
-      aria-label={copied ? "Copied!" : "Copy command"}
-    >
-      {copied ? (
-        <>
-          <Check className="h-3 w-3" aria-hidden="true" />
-          <span>Copied!</span>
-        </>
-      ) : (
-        <>
-          <Copy className="h-3 w-3" aria-hidden="true" />
-          <span>Copy</span>
-        </>
+    <>
+      {named && (
+        <h3 className={styles.which}>
+          <code>{entry.cliName ?? entry.id}</code> {entry.name}
+        </h3>
       )}
-    </button>
+      <div className={styles.about}>
+        <div className={styles.prose}>
+          <p>
+            <Rich>{entry.whatItDoes}</Rich>
+          </p>
+          <p>
+            <Rich>{entry.whyItsUseful}</Rich>
+          </p>
+          <p>Built with {new Intl.ListFormat("en").format(entry.techStack)}.</p>
+        </div>
+        <ul className={styles.features}>
+          {entry.keyFeatures.map((feature) => (
+            <li key={feature}>
+              <Rich>{feature}</Rich>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </>
   );
 }
 
-interface ToolPageContentProps {
-  tool: ToolCard;
+function AboutAgent({ agent, command }: { agent: ManifestAgent; command?: string }) {
+  return (
+    <div className={styles.about}>
+      <div className={styles.prose}>
+        <p>{agent.summary}</p>
+      </div>
+      <ul className={styles.features}>
+        {agent.vendor && <li>Made by {agent.vendor}.</li>}
+        {command && (
+          <li>
+            Type <code className={home.code}>{command}</code> to start it.
+          </li>
+        )}
+        {agent.status === "legacy" ? (
+          <li>The installer leaves it out now, unless you ask for it.</li>
+        ) : (
+          <>
+            <li>
+              Sign in with <code className={home.code}>{agent.auth}</code>.
+            </li>
+            <li>The installer sets it up for you.</li>
+          </>
+        )}
+      </ul>
+    </div>
+  );
 }
 
-export function ToolPageContent({ tool: doc }: ToolPageContentProps) {
-  return (
-    <main
-      id="main-content"
-      tabIndex={-1}
-      className="text-aa-floor min-h-screen bg-black relative overflow-x-clip"
-    >
-      {/* Dramatic ambient background */}
-      <div className="fixed inset-0 pointer-events-none">
-        <FloatingOrb
-          className="w-[700px] h-[700px] bg-primary/10 blur-[180px] -top-48 left-1/4"
-          delay={0}
-        />
-        <FloatingOrb
-          className="w-[500px] h-[500px] bg-violet-500/10 blur-[150px] top-1/3 -right-24"
-          delay={2}
-        />
-        <FloatingOrb
-          className="w-[400px] h-[400px] bg-emerald-500/8 blur-[120px] bottom-0 left-0"
-          delay={4}
-        />
-
-        {/* Radial gradient overlay */}
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_80%_50%_at_50%_-20%,_rgba(var(--primary-rgb),0.15),_transparent)]" />
-
-        {/* Grid pattern */}
-        <div className="absolute inset-0 bg-[linear-gradient(to_right,rgba(255,255,255,0.02)_1px,transparent_1px),linear-gradient(to_bottom,rgba(255,255,255,0.02)_1px,transparent_1px)] bg-[size:80px_80px]" />
-      </div>
-
-      <div className="relative mx-auto max-w-2xl px-6 py-10 md:px-12 md:py-16">
-        {/* Navigation */}
-        <motion.div
-          className="mb-10 flex items-center justify-between"
-          initial={{ opacity: 0, y: -10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5 }}
-        >
-          <Link
-            href="/learn"
-            className="group flex min-h-6 items-center gap-2 text-white/50 transition-colors hover:text-white"
-          >
-            <ArrowLeft
-              className="h-4 w-4 transition-transform group-hover:-translate-x-1"
-              aria-hidden="true"
-            />
-            <span className="text-sm font-medium">Learning Hub</span>
-          </Link>
-          <Link
-            href="/"
-            className="group flex min-h-6 items-center gap-2 text-white/50 transition-colors hover:text-white"
-          >
-            <Home className="h-4 w-4" aria-hidden="true" />
-            <span className="text-sm font-medium">Home</span>
-          </Link>
-        </motion.div>
-
-        {/* Main Card */}
-        <motion.div
-          initial={{ opacity: 0, y: 30 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6, delay: 0.1 }}
-          className="group relative"
-        >
-          {/* Glow effect behind card */}
-          <div
-            className="absolute -inset-4 rounded-3xl opacity-0 blur-2xl transition-opacity duration-500 group-hover:opacity-60"
-            style={{ background: doc.glowColor }}
-          />
-
-          <div className="relative rounded-2xl border border-white/[0.08] bg-white/[0.03] backdrop-blur-xl overflow-hidden">
-            {/* Top gradient bar */}
-            <div
-              className={`h-1 w-full bg-gradient-to-r ${doc.gradient}`}
-              style={{
-                boxShadow: `0 0 30px ${doc.glowColor}`,
-              }}
-            />
-
-            <div className="p-8 md:p-10">
-              {/* Icon + Title */}
-              <div className="relative mb-8 flex items-start gap-5">
-                <motion.div
-                  className={`relative flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br ${doc.gradient} border border-white/10`}
-                  initial={{ scale: 0.8, opacity: 0, rotate: -10 }}
-                  animate={{ scale: 1, opacity: 1, rotate: 0 }}
-                  transition={{ duration: 0.5, delay: 0.2, type: "spring" }}
-                  style={{
-                    boxShadow: `0 0 40px ${doc.glowColor}`,
-                  }}
-                >
-                  {/* Shimmer effect */}
-                  <div className="absolute inset-0 rounded-2xl overflow-hidden">
-                    <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/20 to-transparent -translate-x-full animate-[shimmer_3s_infinite]" />
-                  </div>
-                  <div className="text-white relative z-10">{doc.icon}</div>
-                </motion.div>
-
-                <div className="min-w-0 flex-1 pt-1">
-                  <motion.h1
-                    className="mb-2 font-mono text-3xl font-bold tracking-tight text-white md:text-4xl"
-                    initial={{ opacity: 0, x: -20 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    transition={{ duration: 0.5, delay: 0.3 }}
-                  >
-                    {doc.title}
-                  </motion.h1>
-                  <motion.p
-                    className="text-lg text-white/60"
-                    initial={{ opacity: 0, x: -20 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    transition={{ duration: 0.5, delay: 0.4 }}
-                  >
-                    {doc.tagline}
-                  </motion.p>
-                </div>
-              </div>
-
-              {/* Primary CTA - Documentation Link */}
-              <motion.div
-                className="mb-8"
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.5, delay: 0.5 }}
-              >
-                <a
-                  href={doc.docsUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="group/btn relative flex w-full items-center justify-center gap-3 rounded-xl bg-white/10 border border-white/10 py-4 px-6 font-semibold text-white transition duration-300 hover:bg-white/15 hover:border-white/20 hover:shadow-lg"
-                  style={{
-                    boxShadow: `0 4px 30px rgba(0,0,0,0.3)`,
-                  }}
-                >
-                  <Sparkles className="h-5 w-5 text-primary" aria-hidden="true" />
-                  <span>View Full Documentation on {doc.docsLabel}</span>
-                  <ArrowUpRight
-                    className="h-5 w-5 transition-transform group-hover/btn:translate-x-1 group-hover/btn:-translate-y-1"
-                    aria-hidden="true"
-                  />
-                </a>
-              </motion.div>
-
-              {/* Quick Command */}
-              {doc.quickCommand && (
-                <motion.div
-                  className="mb-8"
-                  initial={{ opacity: 0, y: 20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.5, delay: 0.6 }}
-                >
-                  <div className="flex items-center gap-2 mb-3">
-                    <Terminal className="h-4 w-4 text-primary" aria-hidden="true" />
-                    <span className="text-sm font-semibold text-white/70 uppercase tracking-wider">
-                      Quick Start
-                    </span>
-                  </div>
-                  <div className="relative group/cmd rounded-xl border border-white/[0.08] bg-black/40 backdrop-blur-sm overflow-hidden">
-                    <div className="flex items-center gap-2 px-4 py-2 border-b border-white/[0.05]">
-                      <div className="w-3 h-3 rounded-full bg-red-500/70" aria-hidden="true" />
-                      <div className="w-3 h-3 rounded-full bg-yellow-500/70" aria-hidden="true" />
-                      <div className="w-3 h-3 rounded-full bg-green-500/70" aria-hidden="true" />
-                      <span className="ml-2 text-xs text-white/50">terminal</span>
-                    </div>
-                    <div className="p-4 font-mono text-sm pr-24">
-                      <span className="text-emerald-400" aria-hidden="true">
-                        $
-                      </span>
-                      <span className="text-white/90 ml-2">{doc.quickCommand}</span>
-                    </div>
-                    <CopyButton text={doc.quickCommand} />
-                  </div>
-                </motion.div>
-              )}
-
-              {doc.id === "dcg" && (
-                <motion.div
-                  className="mb-8"
-                  initial={{ opacity: 0, y: 20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.5, delay: 0.65 }}
-                >
-                  <div className="flex items-center gap-2 mb-3">
-                    <ShieldAlert className="h-4 w-4 text-primary" aria-hidden="true" />
-                    <span className="text-sm font-semibold text-white/70 uppercase tracking-wider">
-                      Uninstallation
-                    </span>
-                  </div>
-                  <div className="rounded-xl border border-white/[0.08] bg-black/40 p-4 text-sm text-white/70">
-                    <p className="mb-4">
-                      Remove the hook only, remove the hook plus its config, or fully remove DCG
-                      with its uninstall script. While the binary is still installed, you can
-                      re-enable the hook anytime with{" "}
-                      <code className="font-mono text-white/90 bg-white/5 px-1 rounded">
-                        dcg install
-                      </code>
-                      .
-                    </p>
-                    <pre className="rounded-lg border border-white/[0.08] bg-black/60 p-3 text-xs font-mono text-white/90 whitespace-pre overflow-x-auto">
-                      {`# Remove hook only
+const DCG_REMOVAL = `# Remove hook only
 dcg uninstall
 
 # Remove the hook and dcg's config directory (binary stays)
@@ -333,74 +153,136 @@ dcg uninstall --purge
 dcg doctor
 
 # Full removal: run uninstall.sh from a local dcg checkout you trust
-bash ./uninstall.sh`}
-                    </pre>
-                  </div>
-                </motion.div>
-              )}
+bash ./uninstall.sh`;
 
-              {/* Related Tools */}
-              {doc.relatedTools.length > 0 && (
-                <motion.div
-                  initial={{ opacity: 0, y: 20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.5, delay: 0.7 }}
-                >
-                  <div className="flex items-center gap-2 mb-4">
-                    <LayoutGrid className="h-4 w-4 text-primary" aria-hidden="true" />
-                    <span className="text-sm font-semibold text-white/70 uppercase tracking-wider">
-                      Related Tools
-                    </span>
-                  </div>
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    {doc.relatedTools.slice(0, 4).map((relatedId, index) => (
-                      <motion.div
-                        key={relatedId}
-                        initial={{ opacity: 0, y: 10 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ duration: 0.3, delay: 0.8 + index * 0.1 }}
-                      >
-                        <RelatedToolCard toolId={relatedId} />
-                      </motion.div>
-                    ))}
-                  </div>
-                </motion.div>
-              )}
+function RemoveDcg() {
+  return (
+    <section className={home.section} aria-labelledby="remove">
+      <h2 id="remove" className={`${home.title} max-w-[60rem]`}>
+        Changed your mind? <span className={home.spectrum}>Take it out.</span>
+      </h2>
+      <div className={styles.about}>
+        <div className={styles.prose}>
+          <p>
+            You can remove only the hook, the hook and its config, or all of DCG with its uninstall
+            script.
+          </p>
+          <p>
+            While the binary is still installed, <code className={home.code}>dcg install</code> turns
+            the hook back on.
+          </p>
+        </div>
+        <CodeBlock code={DCG_REMOVAL} />
+      </div>
+    </section>
+  );
+}
+
+/* ----------------------------------------------------------------------- Page */
+
+export function ToolPageContent({ tool }: { tool: ToolCard }) {
+  const { short, hex } = toolLight(tool.id);
+  const about = writeUps(tool.id);
+  const agent = manifestAgents.find(({ moduleId }) => moduleId === AGENTS[tool.id]?.moduleId);
+  const others = partners(tool, about);
+  const lesson = getLessonBySlug(LESSON_SLUGS[tool.id] ?? tool.id);
+  const stars = about[0]?.stars;
+  const rgb = [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16)).join(", ");
+
+  return (
+    <div className={home.page} style={primaryColour(rgb)}>
+      <HomeHeader />
+      <main id="main-content" tabIndex={-1}>
+        <section className={styles.hero}>
+          <div aria-hidden="true" className={styles.air} />
+          <div className={cn(home.gutter, styles.heroGrid)}>
+            <Slab rgb={rgb} className={styles.name}>
+              {short}
+            </Slab>
+            <div className={styles.copy}>
+              <h1 className={styles.title}>{tool.title}</h1>
+              <p className={home.lede}>
+                <Rich>{(about[0] && sentences.get(about[0].id)) ?? tool.tagline}</Rich>
+              </p>
+              {tool.quickCommand && <CodeBlock code={tool.quickCommand} filename="Quick start" className={styles.command} />}
+              <div className={styles.actions}>
+                <a href={tool.docsUrl} target="_blank" rel="noopener noreferrer" className={home.cta}>
+                  <span>
+                    {tool.docsLabel === "GitHub" ? "See it on GitHub" : `Open ${tool.docsLabel}`}
+                    <ArrowUpRight className="size-5" aria-hidden="true" />
+                  </span>
+                </a>
+                {lesson && (
+                  <Link href={`/learn/${lesson.slug}`} className={home.link}>
+                    Take lesson {lesson.id + 1}
+                  </Link>
+                )}
+                {stars !== undefined && stars > 0 && (
+                  <span className={styles.stars}>
+                    <Star aria-hidden="true" />
+                    {stars.toLocaleString("en")}
+                    <span className="sr-only"> stars on GitHub</span>
+                  </span>
+                )}
+              </div>
             </div>
           </div>
-        </motion.div>
+        </section>
 
-        {/* Footer Links */}
-        <motion.div
-          className="mt-10 flex flex-col items-center gap-4"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ duration: 0.5, delay: 1 }}
-        >
-          <Link
-            href="/learn/commands"
-            className="group flex min-h-6 items-center gap-2 text-white/50 transition-colors hover:text-primary"
-          >
-            <span className="text-sm">See all commands in the Command Reference</span>
-            <ChevronRight
-              className="h-4 w-4 transition-transform group-hover:translate-x-1"
-              aria-hidden="true"
-            />
-          </Link>
-        </motion.div>
-      </div>
+        <section className={home.section} aria-labelledby="about">
+          <h2 id="about" className={`${home.title} max-w-[60rem]`}>
+            What it <span className={home.spectrum}>does for you.</span>
+          </h2>
+          {agent && <AboutAgent agent={agent} command={tool.quickCommand} />}
+          {about.map((entry) => (
+            <About key={entry.id} entry={entry} named={about.length > 1} />
+          ))}
+        </section>
 
-      {/* Custom shimmer animation */}
-      <style jsx global>{`
-        @keyframes shimmer {
-          0% {
-            transform: translateX(-100%);
-          }
-          100% {
-            transform: translateX(100%);
-          }
-        }
-      `}</style>
-    </main>
+        {tool.id === "dcg" && <RemoveDcg />}
+
+        {others.length > 0 && (
+          <section className={home.section} aria-labelledby="partners">
+            <h2 id="partners" className={`${home.title} max-w-[60rem]`}>
+              Better <span className={home.spectrum}>with company.</span>
+            </h2>
+            <ul className={styles.partners}>
+              {others.map((other) => (
+                <li key={other.href} style={{ "--l": other.hex } as CSSProperties}>
+                  <Link href={other.href} prefetch={false}>
+                    <strong>{other.name}</strong>
+                    <span>
+                      <Rich>{other.text}</Rich>
+                    </span>
+                    <ArrowRight aria-hidden="true" />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        <section className={story.finale} aria-labelledby="more">
+          <div aria-hidden="true" className={story.horizon}>
+            <i />
+          </div>
+          <h2 id="more" className={`${home.title} max-w-[52rem]`}>
+            That&apos;s one tool. <span className={home.spectrum}>Meet the rest.</span>
+          </h2>
+          <div className="mt-10 grid justify-items-center gap-7">
+            <Link href="/tldr" className={home.cta}>
+              <span>
+                Every tool, in a sentence
+                <ArrowRight className="size-5" aria-hidden="true" />
+              </span>
+            </Link>
+            <Link href="/learn/commands" className={home.link}>
+              Open the Command Reference
+            </Link>
+          </div>
+        </section>
+      </main>
+      <Footer />
+    </div>
   );
 }

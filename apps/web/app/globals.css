@@ -3,9 +3,45 @@
 
 @custom-variant dark (&:is(.dark *));
 
-/* ============================================
-   Agent Flywheel Design System - Terminal Noir
-   ============================================ */
+/* One palette for the whole site: the five colours the home page's wheel is
+   drawn in. Tailwind's own accent shades are moved onto it here, so exhibits
+   written with text-violet-400 or bg-amber-500/20 match the pages around them.
+   300 and 400 are for text on dark, 500 for fills. */
+@theme {
+  --color-cyan-300: #7cf0f5;
+  --color-cyan-400: #19dfe8;
+  --color-cyan-500: #10c3d0;
+  --color-blue-300: #a9c4ff;
+  --color-blue-400: #6f9bff;
+  --color-blue-500: #4d7dff;
+  --color-indigo-300: #b6b8ff;
+  --color-indigo-400: #8f90ff;
+  --color-indigo-500: #6f69ff;
+  --color-violet-300: #d0b3ff;
+  --color-violet-400: #b98aff;
+  --color-violet-500: #a05cff;
+  --color-purple-300: #dcb8ff;
+  --color-purple-400: #ca90ff;
+  --color-purple-500: #b45cff;
+  --color-fuchsia-300: #ffb0ea;
+  --color-fuchsia-400: #f984dd;
+  --color-fuchsia-500: #ee5bd0;
+  --color-pink-300: #ffaade;
+  --color-pink-400: #ff7acb;
+  --color-pink-500: #ff57bd;
+  --color-rose-300: #ffabc2;
+  --color-rose-400: #ff7a9c;
+  --color-rose-500: #ff4f7f;
+  --color-orange-300: #ffbd94;
+  --color-orange-400: #ff9559;
+  --color-orange-500: #ff7a3d;
+  --color-amber-300: #ffd08a;
+  --color-amber-400: #ffb04a;
+  --color-amber-500: #f59a2e;
+  --color-emerald-300: #86f5cb;
+  --color-emerald-400: #3ce6a6;
+  --color-emerald-500: #1ccb8c;
+}
 
 @theme inline {
   --color-background: var(--background);
@@ -73,69 +109,58 @@
   color-scheme: dark;
   --radius: 0.75rem;
 
-  /* Deep space palette */
-  --background: oklch(0.11 0.015 260);
-  --foreground: oklch(0.95 0.01 260);
+  /* Blue-black ink, and pale blue text rather than grey */
+  --background: #05060f;
+  --foreground: #f3f6ff;
 
-  /* Cards with subtle elevation */
-  --card: oklch(0.14 0.02 260);
-  --card-foreground: oklch(0.95 0.01 260);
+  --card: #0a0c1c;
+  --card-foreground: #f3f6ff;
 
-  --popover: oklch(0.13 0.02 260);
-  --popover-foreground: oklch(0.95 0.01 260);
+  --popover: #0b0d1f;
+  --popover-foreground: #f3f6ff;
 
-  /* Electric cyan primary */
-  --primary: oklch(0.75 0.18 195);
-  --primary-foreground: oklch(0.13 0.02 260);
-  /* sRGB triplet of --primary for `rgba(var(--primary-rgb), a)` glows and
-     shadows in the Learning Hub and guide visualizations. Without this
-     definition every one of those declarations was invalid and silently
-     dropped. Keep in sync with --primary. */
-  --primary-rgb: 0, 207, 209;
+  --primary: #19dfe8;
+  --primary-foreground: #05060f;
+  /* The same colour as numbers, for `rgba(var(--primary-rgb), a)`. A lesson
+     sets both of these to its own colour. */
+  --primary-rgb: 25, 223, 232;
 
-  /* Muted backgrounds */
-  --secondary: oklch(0.18 0.02 260);
-  --secondary-foreground: oklch(0.85 0.01 260);
+  --secondary: #151933;
+  --secondary-foreground: #dfe5fb;
 
-  --muted: oklch(0.16 0.015 260);
-  /* WCAG AA compliant: 0.7 on 0.16 bg = ~5.5:1 contrast ratio */
-  --muted-foreground: oklch(0.7 0.02 260);
+  --muted: #10132a;
+  /* 8.9:1 on --background, 8.1:1 on --muted */
+  --muted-foreground: #a7b2d6;
 
-  /* Warm amber accent */
-  --accent: oklch(0.78 0.16 75);
-  --accent-foreground: oklch(0.13 0.02 260);
+  --accent: #ffb04a;
+  --accent-foreground: #05060f;
 
-  /* Destructive red */
-  --destructive: oklch(0.65 0.22 25);
+  --destructive: #ff6177;
 
-  /* Borders and inputs */
-  --border: oklch(0.25 0.02 260);
-  --input: oklch(0.2 0.02 260);
-  --ring: oklch(0.75 0.18 195);
+  --border: #232845;
+  --input: #1a1f3b;
+  --ring: #19dfe8;
 
-  /* Chart colors - vibrant spectrum */
-  --chart-1: oklch(0.75 0.18 195);
-  --chart-2: oklch(0.72 0.16 145);
-  --chart-3: oklch(0.78 0.16 75);
-  --chart-4: oklch(0.7 0.2 330);
-  --chart-5: oklch(0.65 0.18 290);
+  --chart-1: #19dfe8;
+  --chart-2: #6f9bff;
+  --chart-3: #b98aff;
+  --chart-4: #ff7acb;
+  --chart-5: #ffb04a;
 
-  /* Sidebar - slightly elevated */
-  --sidebar: oklch(0.12 0.018 260);
-  --sidebar-foreground: oklch(0.9 0.01 260);
-  --sidebar-primary: oklch(0.75 0.18 195);
-  --sidebar-primary-foreground: oklch(0.13 0.02 260);
-  --sidebar-accent: oklch(0.2 0.02 260);
-  --sidebar-accent-foreground: oklch(0.9 0.01 260);
-  --sidebar-border: oklch(0.22 0.02 260);
-  --sidebar-ring: oklch(0.75 0.18 195);
+  --sidebar: #080a18;
+  --sidebar-foreground: #dfe5fb;
+  --sidebar-primary: #19dfe8;
+  --sidebar-primary-foreground: #05060f;
+  --sidebar-accent: #151933;
+  --sidebar-accent-foreground: #dfe5fb;
+  --sidebar-border: #1c2140;
+  --sidebar-ring: #19dfe8;
 
-  /* Custom accent colors */
-  --cyan: oklch(0.75 0.18 195);
-  --amber: oklch(0.78 0.16 75);
-  --magenta: oklch(0.7 0.2 330);
-  --green: oklch(0.72 0.19 145);
-  --purple: oklch(0.65 0.18 290);
+  --cyan: #19dfe8;
+  --amber: #ffb04a;
+  --magenta: #ff7acb;
+  --green: #3ce6a6;
+  --purple: #b98aff;
 
   /* ============================================
      Typography Scale - Fluid (1.25 Major Third)

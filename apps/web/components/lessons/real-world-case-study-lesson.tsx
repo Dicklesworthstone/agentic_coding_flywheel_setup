@@ -3098,17 +3098,17 @@ function BeforeAfterView({ playheadMin }: { playheadMin: number }) {
             </div>
           </div>
           <div>
-            <span className="text-xs text-emerald-400/60 uppercase tracking-wider">T=5h</span>
-            <div className="mt-2 rounded-lg bg-black/30 border border-emerald-500/10 p-3 font-mono text-xs text-emerald-400/60 leading-relaxed">
+            <span className="text-xs text-emerald-400 uppercase tracking-wider">T=5h</span>
+            <div className="mt-2 rounded-lg bg-black/30 border border-emerald-500/10 p-3 font-mono text-xs text-emerald-400 leading-relaxed">
               <div>cass-memory/</div>
               <div className="ml-3 text-muted-foreground">src/</div>
-              <div className="ml-5 text-emerald-400/50">types/ cli/ storage/</div>
-              <div className="ml-5 text-emerald-400/50">reflect/ playbook/</div>
-              <div className="ml-5 text-emerald-400/50">mcp/ config/ llm/</div>
+              <div className="ml-5 text-emerald-400">types/ cli/ storage/</div>
+              <div className="ml-5 text-emerald-400">reflect/ playbook/</div>
+              <div className="ml-5 text-emerald-400">mcp/ config/ llm/</div>
               <div className="ml-3 text-muted-foreground">tests/</div>
-              <div className="ml-5 text-teal-400/50">unit/ integration/</div>
+              <div className="ml-5 text-teal-400">unit/ integration/</div>
               <div className="ml-3 text-muted-foreground">dist/ docs/</div>
-              <div className="ml-3 text-amber-400/50">67 source files</div>
+              <div className="ml-3 text-amber-400">67 source files</div>
             </div>
           </div>
         </div>
@@ -3187,7 +3187,7 @@ function TerminalReplayView({ playheadMin, active }: { playheadMin: number; acti
               </div>
               <div className="ml-12 mt-0.5">
                 {c.cmd.startsWith("#") ? (
-                  <span className="text-amber-400/60">{c.cmd}</span>
+                  <span className="text-amber-400">{c.cmd}</span>
                 ) : (
                   <>
                     <span className="text-emerald-400/50 select-none">$ </span>

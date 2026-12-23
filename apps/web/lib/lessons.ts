@@ -8,6 +8,8 @@
  * For progress tracking hooks, see lessonProgress.ts.
  */
 
+import { spectrumRgb } from "./utils";
+
 export interface Lesson {
   /** Lesson number (0-indexed) */
   id: number;
@@ -571,6 +573,9 @@ export function isReferenceLesson(lessonId: number): boolean {
 /** Total number of lessons */
 export const TOTAL_LESSONS = LESSONS.length;
 
+/** How long each lesson takes, by lesson id. */
+export const LESSON_MINUTES = LESSONS.map((lesson) => Number.parseInt(lesson.duration, 10));
+
 /** The lessons in five stretches. Each one runs from `first` to the start of the next. */
 export const LESSON_CHAPTERS: { title: string; about: string; first: number }[] = [
   {
@@ -600,20 +605,9 @@ export const LESSON_CHAPTERS: { title: string; about: string; first: number }[] 
   },
 ];
 
-/** The site's spectrum, light enough to read as text on black. */
-const SPECTRUM = [
-  [25, 223, 232],
-  [111, 155, 255],
-  [185, 138, 255],
-  [255, 122, 203],
-  [255, 176, 74],
-];
-
 /** Each lesson's own colour, as "r, g, b": cyan for the first, amber for the last. */
 export function getLessonRgb(lessonId: number): string {
-  const at = (lessonId / (TOTAL_LESSONS - 1)) * (SPECTRUM.length - 1);
-  const from = Math.min(Math.floor(at), SPECTRUM.length - 2);
-  return SPECTRUM[from].map((start, i) => Math.round(start + (SPECTRUM[from + 1][i] - start) * (at - from))).join(", ");
+  return spectrumRgb(lessonId / (TOTAL_LESSONS - 1));
 }
 
 /** Get a lesson by its ID (0-indexed) */

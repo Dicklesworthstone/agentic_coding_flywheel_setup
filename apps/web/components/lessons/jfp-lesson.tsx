@@ -1027,7 +1027,7 @@ function VagueVsPreciseTab() {
                   {["Ambiguous scope", "No context", "Missing constraints"].map((tag) => (
                     <span
                       key={tag}
-                      className="px-1.5 py-0.5 rounded text-xs bg-red-500/10 text-red-400/70 border border-red-500/20"
+                      className="px-1.5 py-0.5 rounded text-xs bg-red-500/10 text-red-400 border border-red-500/20"
                     >
                       {tag}
                     </span>

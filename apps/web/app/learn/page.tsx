@@ -22,7 +22,7 @@ import {
   TOTAL_LESSONS,
   useCompletedLessons,
 } from "@/lib/lessonProgress";
-import { getLessonBySlug, getLessonRgb, LESSON_CHAPTERS, type Lesson } from "@/lib/lessons";
+import { getLessonBySlug, getLessonRgb, LESSON_CHAPTERS, LESSON_MINUTES, type Lesson } from "@/lib/lessons";
 import { useModuleSelection } from "@/lib/userPreferences";
 import { isInteractiveKeyboardTarget, withCurrentSearch } from "@/lib/utils";
 import { useWizardInstallation } from "@/lib/wizardInstallation";
@@ -30,8 +30,7 @@ import { useWizardInstallation } from "@/lib/wizardInstallation";
 const vars = (values: Record<`--${string}`, string>) => values as CSSProperties;
 const colour = (lesson: Lesson) => vars({ "--c": `rgb(${getLessonRgb(lesson.id)})` });
 
-const MINUTES = LESSONS.map((lesson) => Number.parseInt(lesson.duration, 10));
-const HOURS = Math.round(MINUTES.reduce((sum, minutes) => sum + minutes, 0) / 60);
+const HOURS = Math.round(LESSON_MINUTES.reduce((sum, minutes) => sum + minutes, 0) / 60);
 
 const CHAPTERS = LESSON_CHAPTERS.map((chapter, i) => ({
   ...chapter,
@@ -162,7 +161,7 @@ export default function LearnDashboard() {
                 <span>{TOTAL_LESSONS} lessons.</span> <span className={home.spectrum}>One at a time.</span>
               </h1>
               <p className={home.lede}>
-                Each one takes {Math.min(...MINUTES)} to {Math.max(...MINUTES)} minutes, about {HOURS} hours
+                Each one takes {Math.min(...LESSON_MINUTES)} to {Math.max(...LESSON_MINUTES)} minutes, about {HOURS} hours
                 for the lot. Finish one and the next opens. Your progress is kept in this browser, so there&apos;s
                 nothing to sign up for.
               </p>

@@ -1123,7 +1123,7 @@ function PlanDocument({
                 <span
                   className={`flex-1 text-xs font-mono py-0.5 ${
                     isRemoved
-                      ? "text-red-400/50 line-through"
+                      ? "text-red-400/80 line-through"
                       : line.status === "added"
                         ? "text-emerald-300/80"
                         : line.status === "modified"

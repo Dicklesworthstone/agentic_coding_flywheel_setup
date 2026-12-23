@@ -1312,7 +1312,7 @@ function MiniTerminal({ lines }: { lines: string[] }) {
                       : line.includes("[rch]")
                         ? "text-blue-300/70"
                         : line.includes("[vps-")
-                          ? "text-amber-300/60"
+                          ? "text-amber-300"
                           : line === ""
                             ? ""
                             : "text-muted-foreground"

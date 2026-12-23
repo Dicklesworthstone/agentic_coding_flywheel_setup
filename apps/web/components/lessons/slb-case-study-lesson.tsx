@@ -1768,7 +1768,7 @@ function AbortDisplay({ reason }: { reason?: string }) {
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.3 }}
-          className="text-sm text-red-400/70 font-mono max-w-md mx-auto"
+          className="text-sm text-red-400 font-mono max-w-md mx-auto"
         >
           {reason}
         </motion.p>
@@ -1830,7 +1830,7 @@ function CompleteDisplay({ command }: { command: string }) {
           Execution Complete
         </span>
       </motion.div>
-      <p className="text-xs font-mono text-emerald-400/50 break-all max-w-lg mx-auto">{command}</p>
+      <p className="text-xs font-mono text-emerald-400 break-all max-w-lg mx-auto">{command}</p>
     </motion.div>
   );
 }

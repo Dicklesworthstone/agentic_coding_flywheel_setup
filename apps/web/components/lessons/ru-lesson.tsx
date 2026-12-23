@@ -547,6 +547,7 @@ function InteractiveRepoSync() {
   const terminalRef = useRef<HTMLDivElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const inView = useInView(rootRef, { amount: 0.15 });
+  const reducedMotion = useReducedMotion();
 
   const clearTimers = useCallback(() => {
     timersRef.current.forEach((t) => clearTimeout(t));
@@ -1032,8 +1033,9 @@ function InteractiveRepoSync() {
     runFullSweep,
   ]);
 
-  // Auto-play on mount
+  // Auto-play on mount, unless they've asked for less motion: then it waits for a scenario to be picked.
   useEffect(() => {
+    if (reducedMotion) return;
     const id = setTimeout(() => {
       setIsRunning(true);
       runParallelSync();
@@ -1043,7 +1045,7 @@ function InteractiveRepoSync() {
       clearTimers();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [reducedMotion]);
 
   // Counters
   const syncedCount = repos.filter((r) => r.status === "synced").length;
@@ -1286,7 +1288,7 @@ function InteractiveRepoSync() {
                   />
                 </div>
                 <div className="font-mono text-xs text-white/70 break-all">
-                  <span className="text-violet-400/60 mr-1">msg:</span>
+                  <span className="text-violet-400 mr-1">msg:</span>
                   {aiTyping}
                   <motion.span
                     animate={inView ? { opacity: [1, 0] } : { opacity: 1 }}
@@ -1518,7 +1520,7 @@ function SyncRepoTile({
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
-          className="mt-1 text-xs font-mono text-violet-400/60 truncate"
+          className="mt-1 text-xs font-mono text-violet-400 truncate"
         >
           {aiTyping.slice(-20)}
         </motion.div>
@@ -1567,10 +1569,10 @@ function BranchRow({ repo }: { repo: SyncRepo }) {
       <span className="text-xs font-mono text-muted-foreground w-10">{repo.branch}</span>
       <div className="flex items-center gap-1 ml-auto">
         {repo.ahead > 0 && (
-          <span className="text-xs font-mono text-blue-400/60">+{repo.ahead}</span>
+          <span className="text-xs font-mono text-blue-400">+{repo.ahead}</span>
         )}
         {repo.behind > 0 && (
-          <span className="text-xs font-mono text-amber-400/60">-{repo.behind}</span>
+          <span className="text-xs font-mono text-amber-400">-{repo.behind}</span>
         )}
         {repo.commitMsg && <FileText className="h-2.5 w-2.5 text-violet-400/40 ml-1" />}
       </div>

@@ -1362,7 +1362,7 @@ function InteractiveBugScanner() {
                                 >
                                   <div className="p-2.5 space-y-2">
                                     <div>
-                                      <span className="text-xs text-red-400/60 uppercase tracking-wider font-bold">
+                                      <span className="text-xs text-red-400 uppercase tracking-wider font-bold">
                                         Bug
                                       </span>
                                       <pre className="mt-0.5 text-xs text-red-300/80 font-mono bg-red-500/5 rounded p-1.5 overflow-x-auto">
@@ -1370,7 +1370,7 @@ function InteractiveBugScanner() {
                                       </pre>
                                     </div>
                                     <div>
-                                      <span className="text-xs text-emerald-400/60 uppercase tracking-wider font-bold">
+                                      <span className="text-xs text-emerald-400 uppercase tracking-wider font-bold">
                                         Fix
                                       </span>
                                       <pre className="mt-0.5 text-xs text-emerald-300/80 font-mono bg-emerald-500/5 rounded p-1.5 overflow-x-auto">
@@ -1489,7 +1489,7 @@ function InteractiveBugScanner() {
                           </motion.div>
                         )}
                         {isComplete && (
-                          <span className="ml-auto text-xs text-emerald-400/60">Done</span>
+                          <span className="ml-auto text-xs text-emerald-400/80">Done</span>
                         )}
                       </motion.div>
                     );
@@ -1513,7 +1513,7 @@ function InteractiveBugScanner() {
                         <span className="text-xs text-emerald-400/70 line-through">
                           {f.title}
                         </span>
-                        <span className="text-xs text-emerald-400/40 ml-auto">Fixed</span>
+                        <span className="text-xs text-emerald-400/80 ml-auto">Fixed</span>
                       </div>
                     ))}
                   </motion.div>

@@ -804,18 +804,18 @@ function SizeComparison({ source }: { source: SourceInfo }) {
       <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/[0.04] p-3 space-y-2">
         <div className="flex items-center gap-1.5">
           <FileText className="h-3 w-3 text-emerald-400/60" />
-          <span className="text-xs font-semibold text-emerald-400/60 uppercase tracking-wider">
+          <span className="text-xs font-semibold text-emerald-400 uppercase tracking-wider">
             Clean Output
           </span>
         </div>
         <div className="space-y-1">
           <div className="flex items-center justify-between">
-            <span className="text-xs text-emerald-400/50">Size</span>
-            <span className="text-xs font-mono text-emerald-400/80">{source.outputSize}</span>
+            <span className="text-xs text-emerald-400">Size</span>
+            <span className="text-xs font-mono text-emerald-300">{source.outputSize}</span>
           </div>
           <div className="flex items-center justify-between">
-            <span className="text-xs text-emerald-400/50">Tokens</span>
-            <span className="text-xs font-mono text-emerald-400/80">
+            <span className="text-xs text-emerald-400">Tokens</span>
+            <span className="text-xs font-mono text-emerald-300">
               {source.outputTokens.toLocaleString()}
             </span>
           </div>

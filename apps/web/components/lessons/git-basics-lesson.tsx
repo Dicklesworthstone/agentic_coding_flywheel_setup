@@ -910,7 +910,7 @@ function InteractiveGitFlow() {
                 </div>
                 <div>
                   <h3 className="text-sm font-bold text-red-300">DCG: Dangerous Commands</h3>
-                  <p className="text-xs text-red-400/70">Always review before approving</p>
+                  <p className="text-xs text-red-400">Always review before approving</p>
                 </div>
               </div>
               <div className="space-y-2 mb-5">
@@ -922,7 +922,7 @@ function InteractiveGitFlow() {
                     <AlertTriangle className="h-3.5 w-3.5 text-red-400 shrink-0" />
                     <div>
                       <code className="text-xs font-mono text-red-300">{d.cmd}</code>
-                      <p className="text-xs text-red-400/60 mt-0.5">{d.desc}</p>
+                      <p className="text-xs text-red-400 mt-0.5">{d.desc}</p>
                     </div>
                   </div>
                 ))}

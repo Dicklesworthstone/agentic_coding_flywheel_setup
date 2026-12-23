@@ -1,27 +1,19 @@
 "use client";
 
 import confetti from "canvas-confetti";
-import { PartyPopper, Sparkles, Trophy } from "lucide-react";
-import { useCallback, useEffect } from "react";
-import { Button } from "@/components/ui/button";
+import { ArrowRight, Check } from "lucide-react";
+import { useCallback, useEffect, useRef } from "react";
+import home from "@/components/home/home.module.css";
 import { useReducedMotion } from "@/lib/hooks/useReducedMotion";
 
-// Encouraging messages for lesson completion
 const COMPLETION_MESSAGES = [
-  "Great job!",
-  "You're crushing it!",
-  "Nicely done!",
-  "Keep it up!",
-  "Excellent work!",
-  "You're on fire!",
+  "Done. On to the next one.",
+  "That's another one lit.",
+  "Nice. One more down.",
+  "Good. Keep going.",
 ] as const;
 
-// Special messages for completing all lessons
-const FINAL_MESSAGES = [
-  "You did it! All lessons complete!",
-  "Congratulations! You're now an agent pro!",
-  "Amazing! You've mastered the fundamentals!",
-] as const;
+const COLOURS = ["#19dfe8", "#6f9bff", "#a05cff", "#ff57bd", "#ffb04a"];
 
 /**
  * Fire a confetti burst from the center of the screen
@@ -31,6 +23,7 @@ function fireConfetti() {
   const defaults = {
     origin: { y: 0.7 },
     zIndex: 9999,
+    colors: COLOURS,
   };
 
   function fire(particleRatio: number, opts: confetti.Options) {
@@ -72,7 +65,13 @@ function fireConfetti() {
 function fireFinalConfetti() {
   const duration = 3000;
   const animationEnd = Date.now() + duration;
-  const defaults = { startVelocity: 30, spread: 360, ticks: 60, zIndex: 9999 };
+  const defaults = {
+    startVelocity: 30,
+    spread: 360,
+    ticks: 60,
+    zIndex: 9999,
+    colors: COLOURS,
+  };
 
   function randomInRange(min: number, max: number) {
     return Math.random() * (max - min) + min;
@@ -127,12 +126,10 @@ export function useConfetti() {
   return { celebrate, prefersReducedMotion };
 }
 
-/**
- * Get a random completion message
- */
+/** What to say when a lesson is finished. */
 export function getCompletionMessage(isFinalLesson = false): string {
-  const messages = isFinalLesson ? FINAL_MESSAGES : COMPLETION_MESSAGES;
-  return messages[Math.floor(Math.random() * messages.length)];
+  if (isFinalLesson) return "That's all of them.";
+  return COMPLETION_MESSAGES[Math.floor(Math.random() * COMPLETION_MESSAGES.length)];
 }
 
 interface FinalCelebrationModalProps {
@@ -141,71 +138,55 @@ interface FinalCelebrationModalProps {
   onGoToDashboard: () => void;
 }
 
-/**
- * Special celebration modal for completing all lessons
- */
+/** Shown once every lesson is finished. A native dialog: it holds focus, and Escape closes it. */
 export function FinalCelebrationModal({
   isOpen,
   onClose,
   onGoToDashboard,
 }: FinalCelebrationModalProps) {
-  const prefersReducedMotion = useReducedMotion();
+  const dialog = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
-    if (isOpen) {
-      // Escape key closes modal
-      const handleEscape = (e: KeyboardEvent) => {
-        if (e.key === "Escape") onClose();
-      };
-      window.addEventListener("keydown", handleEscape);
-      return () => window.removeEventListener("keydown", handleEscape);
-    }
-  }, [isOpen, onClose]);
+    if (isOpen) dialog.current?.showModal();
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-sm"
-      onClick={onClose}
-      role="dialog"
-      aria-modal="true"
+    <dialog
+      ref={dialog}
+      onClose={onClose}
+      onClick={(event) => {
+        // The backdrop belongs to the dialog element itself.
+        if (event.target === event.currentTarget) event.currentTarget.close();
+      }}
       aria-labelledby="celebration-title"
+      className="m-auto w-[min(30rem,calc(100vw-2rem))] rounded-3xl border border-white/15 bg-[#0b0d1f] text-center text-foreground shadow-[0_0_120px_-20px_rgb(160_92_255/0.8)] backdrop:bg-[#05060f]/80 motion-safe:animate-in motion-safe:fade-in motion-safe:zoom-in-95 motion-safe:duration-300"
     >
-      <div
-        className={`mx-4 max-w-md rounded-2xl border border-primary/30 bg-card/95 p-8 text-center shadow-2xl ${
-          prefersReducedMotion ? "" : "animate-in fade-in zoom-in-95 duration-300"
-        }`}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="mb-6 flex justify-center">
-          <div className="flex h-20 w-20 items-center justify-center rounded-full bg-gradient-to-br from-amber-400 to-orange-500">
-            <Trophy className="h-10 w-10 text-white" />
-          </div>
-        </div>
-
-        <h2 id="celebration-title" className="mb-2 text-2xl font-bold tracking-tight">
-          <span className="text-gradient-cosmic">Congratulations!</span>
+      <div className="p-7 sm:p-10">
+        <h2 id="celebration-title" className={home.title}>
+          <span className="text-[0.72em]">Congratulations!</span>
         </h2>
-
-        <p className="mb-2 text-lg text-foreground">You&apos;ve completed all lessons!</p>
-
-        <p className="mb-6 text-muted-foreground">
-          You now have a solid foundation in agentic coding. Time to put your knowledge into
-          practice!
+        <p className="mt-4 text-lg text-white">You&apos;ve completed all lessons!</p>
+        <p className="mt-2 text-[#c6d0ec]">
+          The whole ring is lit. Now pick something you want built, and run the loop on it.
         </p>
-
-        <div className="flex flex-col gap-3 sm:flex-row sm:justify-center">
-          <Button onClick={onGoToDashboard} className="bg-primary text-primary-foreground">
-            <Sparkles className="mr-2 h-4 w-4" />
-            Back to Dashboard
-          </Button>
-          <Button variant="outline" onClick={onClose}>
+        <div className="mt-8 flex flex-col items-center gap-3">
+          <button type="button" onClick={onGoToDashboard} className={home.cta}>
+            <span>
+              See the ring <ArrowRight className="size-5" aria-hidden="true" />
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => dialog.current?.close()}
+            className="min-h-11 rounded-xl px-5 font-semibold text-[#c6d0ec] transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-white"
+          >
             Stay Here
-          </Button>
+          </button>
         </div>
       </div>
-    </div>
+    </dialog>
   );
 }
 
@@ -214,25 +195,19 @@ interface CompletionToastProps {
   isVisible: boolean;
 }
 
-/**
- * Brief toast notification for lesson completion
- */
+/** Brief notice that a lesson was marked complete */
 export function CompletionToast({ message, isVisible }: CompletionToastProps) {
-  const prefersReducedMotion = useReducedMotion();
-
   if (!isVisible) return null;
 
   return (
     <div
-      className={`fixed left-1/2 top-20 z-50 -translate-x-1/2 rounded-full border border-primary/30 bg-card/95 px-6 py-3 shadow-lg backdrop-blur-sm ${
-        prefersReducedMotion ? "" : "animate-in fade-in slide-in-from-top-4 duration-300"
-      }`}
+      className="fixed left-1/2 top-20 z-50 -translate-x-1/2 rounded-2xl border border-white/15 bg-[#0b0d1f]/95 px-5 py-3 shadow-[0_0_60px_-10px_rgba(var(--primary-rgb),0.8)] motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-top-4 motion-safe:duration-300"
       role="status"
       aria-live="polite"
     >
-      <div className="flex items-center gap-2">
-        <PartyPopper className="h-5 w-5 text-primary" />
-        <span className="font-medium text-foreground">{message}</span>
+      <div className="flex items-center gap-2.5 whitespace-nowrap font-semibold text-white">
+        <Check className="size-5 text-primary" strokeWidth={3} aria-hidden="true" />
+        {message}
       </div>
     </div>
   );

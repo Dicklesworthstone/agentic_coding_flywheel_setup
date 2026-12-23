@@ -778,14 +778,14 @@ function InteractiveDiagramFixerImpl() {
                         <div key={`diff-changed-${i}`}>
                           {/* Removed line */}
                           <div className="whitespace-pre bg-red-500/5 rounded-sm">
-                            <span className="inline-block w-4 text-right mr-1 text-red-400/40 select-none text-xs">
+                            <span className="inline-block w-4 text-right mr-1 text-red-400 select-none text-xs">
                               -
                             </span>
-                            <span className="text-red-400/60">{brokenLine}</span>
+                            <span className="text-red-400">{brokenLine}</span>
                           </div>
                           {/* Added line with char-level highlighting */}
                           <div className="whitespace-pre bg-emerald-500/5 rounded-sm">
-                            <span className="inline-block w-4 text-right mr-1 text-emerald-400/40 select-none text-xs">
+                            <span className="inline-block w-4 text-right mr-1 text-emerald-400 select-none text-xs">
                               +
                             </span>
                             {charDiffs.map((cd, ci) => (
@@ -794,7 +794,7 @@ function InteractiveDiagramFixerImpl() {
                                 className={
                                   cd.status === "added"
                                     ? "text-emerald-300 bg-emerald-400/15"
-                                    : "text-emerald-400/60"
+                                    : "text-emerald-400/80"
                                 }
                               >
                                 {cd.char}

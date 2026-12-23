@@ -200,45 +200,28 @@ export function CodeBlock({
   return (
     <div
       className={cn(
-        "group relative rounded-xl border border-white/10 bg-[#09090b] overflow-hidden shadow-2xl transition duration-500 hover:border-white/20 hover:shadow-[0_0_30px_-5px_rgba(34,211,238,0.15)] ring-1 ring-inset ring-white/5",
+        "relative overflow-hidden rounded-2xl border border-white/12 bg-[#090b1c] shadow-[0_18px_50px_-24px_rgb(0_0_0/0.9)]",
         className,
       )}
     >
-      {/* Noise Texture */}
-      <div className="absolute inset-0 bg-noise opacity-[0.03] pointer-events-none mix-blend-overlay" />
-
-      {/* Terminal header */}
-      <div className="relative z-10 flex items-center justify-between px-4 py-2 border-b border-white/10 bg-[#1a1b1e]/80 backdrop-blur-md">
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2">
-            <div className="w-3 h-3 rounded-full bg-[#ff5f56] shadow-[inset_0_1px_1px_rgba(255,255,255,0.2)]" />
-            <div className="w-3 h-3 rounded-full bg-[#ffbd2e] shadow-[inset_0_1px_1px_rgba(255,255,255,0.2)]" />
-            <div className="w-3 h-3 rounded-full bg-[#27c93f] shadow-[inset_0_1px_1px_rgba(255,255,255,0.2)]" />
-          </div>
-          {filename ? (
-            <span className="ml-2 text-xs text-white/50 font-mono tracking-wide">{filename}</span>
-          ) : (
-            <div className="ml-2 flex items-center gap-1.5 text-white/50">
-              <Terminal className="h-3.5 w-3.5" />
-              <span className="text-xs font-mono tracking-wide">{language}</span>
-            </div>
-          )}
-        </div>
-        {/* Hidden until hover, but a keyboard user must be able to see what
-            they focused: reveal on focus-visible and on touch (no hover). */}
+      <div className="flex min-h-12 items-center justify-between gap-3 pl-5 pr-1.5 pt-1">
+        <span className="flex min-w-0 items-center gap-2 font-mono text-sm text-[#a7b2d6]">
+          {!filename && <Terminal className="size-4 shrink-0" aria-hidden="true" />}
+          <span className="truncate">{filename ?? language}</span>
+        </span>
         {copyable && (
           <CopyButton
             text={displayCode}
             state={state}
             onCopy={handleCopy}
-            className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity bg-white/10 border border-white/5 text-white hover:bg-white/20"
+            className="text-sm text-[#dfe5fb]"
           />
         )}
       </div>
 
       {/* Code content (focusable so long lines can be panned by keyboard) */}
       <div
-        className="relative z-10 p-5 overflow-x-auto focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400/60"
+        className="overflow-x-auto px-5 pb-5 pt-1.5 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400/60"
         tabIndex={0}
       >
         {/* overflow-visible: the focusable wrapper above is the one scroll
@@ -246,30 +229,22 @@ export function CodeBlock({
             nesting a second, non-focusable scroller. */}
         <pre
           ref={codeRef as RefObject<HTMLPreElement | null>}
-          className="overflow-visible font-mono text-[0.85rem] leading-[1.7] selection:bg-cyan-900/40 selection:text-white"
+          className="overflow-visible font-mono text-[0.9375rem] leading-[1.7]"
         >
           {lines.map((line, i) => (
-            <div
-              key={i}
-              className={cn(
-                "flex -mx-5 px-5 transition-colors duration-150",
-                // Line highlight on hover for better readability
-                "hover:bg-white/[0.03]",
-              )}
-            >
+            // A blank line still takes up a line.
+            <div key={i} className="flex min-h-[1lh]">
               {showLineNumbers && (
-                <span className="select-none w-8 text-white/20 text-right pr-4 shrink-0">
-                  {i + 1}
-                </span>
+                <span className="w-8 shrink-0 select-none pr-4 text-right text-[#7f8ab3]">{i + 1}</span>
               )}
-              <code className="text-[#a1a1aa]">
+              <code className="text-[#e6ebff]">
                 {line.startsWith("$") ? (
                   <>
-                    <span className="text-cyan-400 font-semibold">$</span>
-                    <span className="text-white/90">{line.slice(1)}</span>
+                    <span className="font-bold text-primary">$</span>
+                    <span>{line.slice(1)}</span>
                   </>
                 ) : line.startsWith("#") ? (
-                  <span className="text-white/40 italic">{line}</span>
+                  <span className="text-[#97a3cc]">{line}</span>
                 ) : (
                   line
                 )}
@@ -284,7 +259,7 @@ export function CodeBlock({
       {copyable && (
         <CopyStatus
           state={state}
-          className="relative z-10 border-t border-white/10 px-5 py-2 text-red-300"
+          className="border-t border-white/10 px-5 py-2 text-red-300"
         />
       )}
     </div>

@@ -15,6 +15,19 @@ const LINKS = [
 const REPO = "https://github.com/Dicklesworthstone/agentic_coding_flywheel_setup";
 const focus = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300";
 
+export function Brand() {
+  return (
+    <Link href="/" aria-label="Agent Flywheel home" className={cn("flex min-h-11 items-center gap-2.5 rounded-xl", focus)}>
+      <span className="flex size-9 items-center justify-center rounded-xl bg-linear-to-br from-cyan-300 via-violet-500 to-pink-500 text-white shadow-[0_0_24px_rgb(160_92_255/0.6)]">
+        <Terminal className="size-5" strokeWidth={2.5} aria-hidden="true" />
+      </span>
+      <span className="whitespace-nowrap font-mono text-base font-bold tracking-tight text-white">
+        Agent Flywheel
+      </span>
+    </Link>
+  );
+}
+
 export function HomeHeader() {
   const [open, setOpen] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
@@ -34,14 +47,7 @@ export function HomeHeader() {
     <header className="fixed inset-x-0 top-0 z-40 pt-3 pr-[max(0.75rem,env(safe-area-inset-right))] pl-[max(0.75rem,env(safe-area-inset-left))] sm:pt-4 sm:pr-[max(1.5rem,env(safe-area-inset-right))] sm:pl-[max(1.5rem,env(safe-area-inset-left))]">
       <div className="mx-auto max-w-[86rem] rounded-2xl border border-white/10 bg-[#080a1a]/65 shadow-[0_12px_50px_-12px_rgb(0_0_0/0.8)] backdrop-blur-xl">
         <div className="flex h-14 items-center justify-between gap-3 pl-3 pr-2 sm:pl-4">
-          <Link href="/" aria-label="Agent Flywheel home" className={cn("flex min-h-11 items-center gap-2.5 rounded-xl", focus)}>
-            <span className="flex size-9 items-center justify-center rounded-xl bg-linear-to-br from-cyan-300 via-violet-500 to-pink-500 text-white shadow-[0_0_24px_rgb(160_92_255/0.6)]">
-              <Terminal className="size-5" strokeWidth={2.5} aria-hidden="true" />
-            </span>
-            <span className="whitespace-nowrap font-mono text-base font-bold tracking-tight text-white">
-              Agent Flywheel
-            </span>
-          </Link>
+          <Brand />
 
           <nav aria-label="Main" className="hidden items-center gap-1 lg:flex">
             {LINKS.map((link) => (

@@ -1127,7 +1127,7 @@ function PipelineView({
                   <button
                     type="button"
                     onClick={() => setShowBypass(!showBypass)}
-                    className="text-xs text-amber-400/60 hover:text-amber-400 transition-colors"
+                    className="text-xs text-amber-400/80 hover:text-amber-400 transition-colors"
                   >
                     {showBypass ? "Hide" : "Try It"}
                   </button>
@@ -1418,13 +1418,13 @@ function BlockHistoryLog({ entries }: { entries: BlockLogEntry[] }) {
           <p className="text-lg font-bold text-red-400">
             {entries.filter((e) => e.blocked).length}
           </p>
-          <p className="text-xs text-red-400/50 uppercase tracking-wider">Blocked</p>
+          <p className="text-xs text-red-400 uppercase tracking-wider">Blocked</p>
         </div>
         <div className="rounded-lg border border-emerald-500/20 bg-emerald-500/[0.05] p-2 text-center">
           <p className="text-lg font-bold text-emerald-400">
             {entries.filter((e) => !e.blocked).length}
           </p>
-          <p className="text-xs text-emerald-400/50 uppercase tracking-wider">Allowed</p>
+          <p className="text-xs text-emerald-400 uppercase tracking-wider">Allowed</p>
         </div>
       </div>
     </div>

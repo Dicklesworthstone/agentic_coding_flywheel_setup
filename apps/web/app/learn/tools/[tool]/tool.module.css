@@ -1,0 +1,196 @@
+/* One tool's page, lit in the tool's own colour (--primary, set on the page). */
+
+.hero {
+  position: relative;
+}
+
+/* Fades out before the hero ends, so the next section starts without a line. */
+.air {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  mask-image: linear-gradient(#000 60%, transparent);
+  pointer-events: none;
+  background:
+    radial-gradient(48rem 36rem at 78% 42%, rgba(var(--primary-rgb), 0.24), rgba(var(--primary-rgb), 0.08) 55%, transparent),
+    radial-gradient(44rem 34rem at 12% 100%, rgb(110 70 255 / 0.16), transparent 72%);
+}
+
+.heroGrid {
+  display: grid;
+  gap: 2.5rem;
+  max-width: 88rem;
+  margin-inline: auto;
+  padding-block: 7.5rem 4rem;
+}
+
+/* Fills the width it has, whether the name is two letters or ten. */
+.name {
+  font-size: min(9rem, calc((100vw - 3.5rem) / var(--characters) / 0.55));
+}
+
+.copy {
+  min-width: 0;
+}
+
+.title {
+  font-family: var(--font-jetbrains), monospace;
+  font-size: clamp(2.1rem, 9.2vw, 3rem);
+  font-weight: 800;
+  line-height: 1.03;
+  letter-spacing: -0.06em;
+  text-wrap: balance;
+  overflow-wrap: break-word;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem 1.75rem;
+  margin-top: 2rem;
+}
+
+.stars {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.stars svg {
+  width: 1.1rem;
+  height: 1.1rem;
+  fill: currentColor;
+  color: #ffd166;
+}
+
+.command {
+  margin-top: 2.25rem;
+  max-width: 40rem;
+}
+
+.which {
+  margin-top: 3rem;
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 1.5rem;
+  font-weight: 800;
+  letter-spacing: -0.05em;
+}
+
+.which code {
+  margin-right: 0.35em;
+  color: rgb(var(--primary-rgb));
+}
+
+.about {
+  display: grid;
+  gap: 2rem 4.5rem;
+  margin-top: 2rem;
+}
+
+.prose {
+  display: grid;
+  align-content: start;
+  gap: 1.1rem;
+  font-size: 1.125rem;
+  line-height: 1.65;
+  color: #c6d0ec;
+}
+
+.features > li {
+  padding: 0.95rem 0;
+  border-top: 1px solid rgb(255 255 255 / 0.13);
+  line-height: 1.5;
+  color: #e6ebff;
+}
+
+.partners {
+  margin-top: 2rem;
+}
+
+.partners a {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.15rem 1rem;
+  padding: 1.15rem 0;
+  border-top: 1px solid rgb(255 255 255 / 0.13);
+  transition: border-color 0.25s;
+}
+
+.partners strong {
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 1.5rem;
+  font-weight: 800;
+  letter-spacing: -0.05em;
+  color: var(--l);
+}
+
+.partners span {
+  grid-column: 1;
+  line-height: 1.5;
+  color: #c6d0ec;
+}
+
+.partners svg {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  width: 1.35rem;
+  height: 1.35rem;
+  color: var(--l);
+  transition: translate 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.partners a:hover {
+  border-color: var(--l);
+}
+
+.partners a:hover svg {
+  translate: 5px 0;
+}
+
+.partners a:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
+
+@media (min-width: 640px) {
+  .title {
+    font-size: clamp(2.9rem, 5.2vw, 4.5rem);
+  }
+  .features {
+    column-gap: 3rem;
+  }
+  .partners a {
+    grid-template-columns: 13rem minmax(0, 1fr) auto;
+    gap: 2rem;
+  }
+  .partners span {
+    grid-column: 2;
+    font-size: 1.125rem;
+  }
+  .partners svg {
+    grid-row: 1;
+    grid-column: 3;
+  }
+}
+
+@media (min-width: 1024px) {
+  .heroGrid {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    align-items: center;
+    gap: 5rem;
+    min-height: min(46rem, 92svh);
+    padding-block: 8rem 5rem;
+  }
+  .name {
+    order: 1;
+    justify-self: center;
+    font-size: min(17rem, calc(38vw / var(--characters) / 0.55), calc(34rem / var(--characters) / 0.55));
+  }
+  .about {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}

@@ -795,7 +795,7 @@ function TmuxStatusBar({
     <div
       className={`flex items-center justify-between px-3 py-1 font-mono text-xs transition-colors duration-300 ${
         isDetached
-          ? "bg-red-950/60 border-t border-red-500/20 text-red-400/60"
+          ? "bg-red-950/60 border-t border-red-500/20 text-red-400"
           : "bg-emerald-950/60 border-t border-emerald-500/20 text-emerald-300/90"
       }`}
     >
@@ -822,8 +822,8 @@ function TmuxStatusBar({
                       ? "bg-red-500/20 text-red-300"
                       : "bg-emerald-500/30 text-white"
                     : isDetached
-                      ? "text-red-400/40 hover:text-red-400/60"
-                      : "text-emerald-400/50 hover:text-emerald-300/80"
+                      ? "text-red-400 hover:text-red-300"
+                      : "text-emerald-400/80 hover:text-emerald-300/80"
                 }`}
               >
                 {i}:{w.name}
@@ -961,7 +961,7 @@ function SimPaneContent({
                 <>
                   <span className="text-green-400/80">ubuntu@vps</span>
                   <span className="text-muted-foreground">:</span>
-                  <span className="text-blue-400/70">~</span>
+                  <span className="text-blue-400">~</span>
                   <span className="text-muted-foreground">{line}</span>
                 </>
               ) : (
@@ -974,7 +974,7 @@ function SimPaneContent({
             <div className="inline-flex items-center mt-0.5">
               <span className="text-green-400/80">ubuntu@vps</span>
               <span className="text-muted-foreground">:</span>
-              <span className="text-blue-400/70">~</span>
+              <span className="text-blue-400">~</span>
               <span className="text-muted-foreground">$ </span>
               <motion.span
                 animate={active ? { opacity: [1, 0] } : { opacity: 1 }}

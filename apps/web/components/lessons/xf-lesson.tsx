@@ -977,7 +977,7 @@ function InteractiveArchiveSearch() {
                           {result.hashtags.map((tag) => (
                             <span
                               key={tag}
-                              className="text-xs font-mono px-1.5 py-0.5 rounded bg-sky-500/10 text-sky-400/60 border border-sky-500/20"
+                              className="text-xs font-mono px-1.5 py-0.5 rounded bg-sky-500/10 text-sky-400 border border-sky-500/20"
                             >
                               {tag}
                             </span>

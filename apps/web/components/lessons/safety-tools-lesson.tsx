@@ -785,7 +785,7 @@ function InteractiveSafetyDemo() {
             <div className="p-4 space-y-4">
               {/* Critical command display */}
               <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 px-4 py-3">
-                <p className="text-xs uppercase tracking-wider text-amber-400/60 font-semibold mb-1">
+                <p className="text-xs uppercase tracking-wider text-amber-400 font-semibold mb-1">
                   Critical Command Pending
                 </p>
                 <code className="text-sm text-amber-300 font-mono">{SLB_CRITICAL_CMD}</code>

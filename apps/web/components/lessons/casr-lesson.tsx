@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useInView } from "@/components/motion";
+import { useReducedMotion } from "@/lib/hooks/useReducedMotion";
 import {
   CodeBlock,
   CommandList,
@@ -325,6 +326,7 @@ function InteractiveSessionHandoffImpl() {
   const [pipelineProgress, setPipelineProgress] = useState(0);
   const rootRef = useRef<HTMLDivElement>(null);
   const inView = useInView(rootRef, { amount: 0.15 });
+  const reducedMotion = useReducedMotion();
   const terminalRef = useRef<HTMLDivElement>(null);
   const animFrameRef = useRef(0);
   const pipelineFrameRef = useRef(0);
@@ -335,9 +337,10 @@ function InteractiveSessionHandoffImpl() {
 
   // Animate terminal lines appearing one by one when step changes
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- restart the line-by-line animation for the new step
-    setTerminalVisibleLines(0);
     const totalLines = SCENARIO_STEPS[currentStep].terminalLines.length;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- restart the line-by-line animation for the new step
+    setTerminalVisibleLines(reducedMotion ? totalLines : 0);
+    if (reducedMotion) return;
     const timers: ReturnType<typeof setTimeout>[] = [];
     for (let i = 0; i < totalLines; i++) {
       const timer = setTimeout(
@@ -351,7 +354,7 @@ function InteractiveSessionHandoffImpl() {
     return () => {
       timers.forEach(clearTimeout);
     };
-  }, [currentStep]);
+  }, [currentStep, reducedMotion]);
 
   // Auto-scroll terminal
   useEffect(() => {
@@ -1003,7 +1006,7 @@ function InteractiveSessionHandoffImpl() {
                     128K
                   </div>
                   <div className="absolute bottom-1.5 left-2 flex items-center gap-1">
-                    <span className="text-xs font-mono text-cyan-400/60">
+                    <span className="text-xs font-mono text-cyan-400">
                       {contextFillPct > 0 ? `${contextFillPct.toFixed(1)}% used` : "empty"}
                     </span>
                   </div>
@@ -1011,9 +1014,9 @@ function InteractiveSessionHandoffImpl() {
 
                 {currentStep >= 4 && (
                   <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
-                    <span className="text-orange-300/50">sys</span>
-                    <span className="text-violet-300/50">task+diffs</span>
-                    <span className="text-emerald-300/50">decisions</span>
+                    <span className="text-orange-300">sys</span>
+                    <span className="text-violet-300">task+diffs</span>
+                    <span className="text-emerald-300">decisions</span>
                   </div>
                 )}
 

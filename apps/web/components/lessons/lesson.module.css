@@ -1,0 +1,803 @@
+/* A lesson page and the parts lessons are written with. The page sets --primary
+   to the lesson's own colour on the ring at /learn, so everything inside it,
+   exhibits included, is lit in that colour. */
+
+.page {
+  display: flow-root;
+  min-height: 100svh;
+}
+
+/* A real element, not a pseudo-element on .page: axe won't judge the contrast
+   of any text inside a box that paints one of those. */
+.air {
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 auto;
+  height: 72rem;
+  background:
+    radial-gradient(44rem 34rem at 76% 12%, rgba(var(--primary-rgb), 0.2), rgba(var(--primary-rgb), 0.07) 55%, transparent),
+    radial-gradient(52rem 34rem at 24% 56%, rgb(110 70 255 / 0.13), transparent 72%);
+  pointer-events: none;
+}
+
+/* ------------------------------------------------------ Reading progress */
+
+.reading {
+  position: fixed;
+  z-index: 50;
+  inset: 0 0 auto;
+  height: 3px;
+  transform: scaleX(0);
+  transform-origin: left;
+  background: var(--primary);
+  pointer-events: none;
+}
+
+/* --------------------------------------------------------------- Sidebar */
+
+.side {
+  position: fixed;
+  z-index: 30;
+  inset: 0 auto 0 0;
+  width: 20rem;
+  flex-direction: column;
+  border-right: 1px solid rgb(255 255 255 / 0.09);
+  background: linear-gradient(180deg, rgb(13 16 40 / 0.9), rgb(7 8 20 / 0.94));
+}
+
+.sideTop {
+  padding: 1.5rem 1.25rem 1.1rem;
+}
+
+.tally {
+  display: block;
+  margin-top: 1.25rem;
+  border-radius: 0.6rem;
+}
+
+.tally strong {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-weight: 600;
+  color: #fff;
+}
+
+.tally strong svg {
+  width: 1rem;
+  height: 1rem;
+  transition: translate 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tally:hover strong svg {
+  translate: -3px 0;
+}
+
+.tally small {
+  display: block;
+  margin-top: 0.15rem;
+  font-size: 0.875rem;
+  color: #b3bee0;
+}
+
+/* One dash per chapter, as long as the chapter is. */
+.dashes {
+  display: flex;
+  gap: 4px;
+  margin-top: 0.7rem;
+}
+
+.dashes i {
+  position: relative;
+  height: 5px;
+  border-radius: 9px;
+  background: rgb(255 255 255 / 0.13);
+  overflow: hidden;
+}
+
+.dashes i::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: rgb(var(--row));
+  transform: translateX(calc((var(--done) - 1) * 100%));
+  transition: transform 0.8s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.list {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  padding: 0 0.6rem 2rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(255 255 255 / 0.18) transparent;
+  mask-image: linear-gradient(transparent, #000 1.2rem, #000 calc(100% - 2.5rem), transparent);
+}
+
+.list > p {
+  padding: 1.4rem 0.7rem 0.4rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #fff;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 1.9rem minmax(0, 1fr) 1rem;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  padding: 0.45rem 0.7rem;
+  border-radius: 0.8rem;
+  font-size: 0.9375rem;
+  line-height: 1.3;
+  color: #c6d0ec;
+  transition: background 0.2s, color 0.2s;
+}
+
+.row b {
+  font-family: var(--font-jetbrains), monospace;
+  font-weight: 800;
+  letter-spacing: -0.06em;
+  color: rgb(var(--row));
+}
+
+.row svg {
+  width: 1rem;
+  height: 1rem;
+  color: rgb(var(--row));
+}
+
+.row:hover {
+  background: rgb(255 255 255 / 0.06);
+  color: #fff;
+}
+
+.row[aria-current] {
+  background: linear-gradient(90deg, rgba(var(--row), 0.3), rgba(var(--row), 0.06));
+  box-shadow: 0 0 34px -12px rgba(var(--row), 0.9);
+  font-weight: 600;
+  color: #fff;
+}
+
+.row[data-status="locked"] {
+  cursor: default;
+  background: none;
+  color: #8a95bd;
+}
+
+.row[data-status="locked"] b {
+  color: #7f8ab3;
+}
+
+/* --------------------------------------------------- Bars at the top/foot */
+
+.topBar {
+  position: sticky;
+  z-index: 20;
+  top: max(0.75rem, env(safe-area-inset-top));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 3.5rem;
+  margin: 0.75rem 0.75rem 0;
+  padding: 0 1.1rem 0 0.4rem;
+  border: 1px solid rgb(255 255 255 / 0.1);
+  border-radius: 1rem;
+  background: rgb(8 10 26 / 0.78);
+  box-shadow: 0 12px 50px -12px rgb(0 0 0 / 0.8);
+  backdrop-filter: blur(20px);
+}
+
+.topBar a {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  padding-inline: 0.75rem;
+  border-radius: 0.75rem;
+  font-weight: 600;
+  color: #fff;
+}
+
+.topBar svg {
+  width: 1.1rem;
+  height: 1.1rem;
+}
+
+.topBar p {
+  font-family: var(--font-jetbrains), monospace;
+  color: #b3bee0;
+}
+
+.topBar b {
+  font-weight: 800;
+  color: var(--primary);
+}
+
+.dock {
+  position: fixed;
+  z-index: 30;
+  inset: auto 0.75rem max(0.75rem, env(safe-area-inset-bottom));
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  max-width: 34rem;
+  margin-inline: auto;
+  padding: 0.4rem;
+  border: 1px solid rgb(255 255 255 / 0.16);
+  border-radius: 1.2rem;
+  background: rgb(10 13 32 / 0.86);
+  box-shadow: 0 12px 50px -12px rgb(0 0 0 / 0.9);
+  backdrop-filter: blur(16px);
+}
+
+.dock > :is(a, button) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 3rem;
+  min-width: 3rem;
+  border-radius: 0.85rem;
+  color: #fff;
+  transition: background 0.2s, scale 0.2s;
+}
+
+.dock > :is(a, button):active {
+  scale: 0.97;
+}
+
+.dock > .finishButton {
+  flex: 1;
+  background: #fff;
+  font-size: 1.0625rem;
+  font-weight: 700;
+  color: #0a0d24;
+}
+
+.dock button:disabled {
+  color: #7f8ab3;
+}
+
+.dock > .finishButton:disabled {
+  background: rgb(255 255 255 / 0.14);
+  color: #c6d0ec;
+}
+
+.dock svg {
+  width: 1.4rem;
+  height: 1.4rem;
+}
+
+/* ------------------------------------------------------------------ Hero */
+
+.body {
+  padding: 2.5rem max(1.25rem, env(safe-area-inset-right)) 9rem max(1.25rem, env(safe-area-inset-left));
+}
+
+.column {
+  max-width: 47.5rem;
+  margin-inline: auto;
+}
+
+.numeral {
+  font-size: clamp(7rem, 34vw, 9rem);
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1.1rem;
+  margin-top: 1.9rem;
+  color: #b3bee0;
+}
+
+.meta b {
+  font-weight: 600;
+  color: var(--primary);
+}
+
+.meta span {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.meta svg {
+  width: 1.1rem;
+  height: 1.1rem;
+  color: var(--primary);
+}
+
+.title {
+  margin-top: 0.7rem;
+  font-family: var(--font-jetbrains), monospace;
+  font-size: clamp(2.1rem, 9.2vw, 3rem);
+  font-weight: 800;
+  line-height: 1.03;
+  letter-spacing: -0.06em;
+  overflow-wrap: break-word;
+  text-wrap: balance;
+  color: #fff;
+}
+
+.lede {
+  margin-top: 1.1rem;
+  font-size: 1.125rem;
+  line-height: 1.6;
+  color: #c6d0ec;
+}
+
+/* The ring from /learn, laid out flat: a bar for each lesson, as tall as it is
+   long, with a light standing on this one. */
+.strip {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  gap: clamp(1px, 0.35vw, 4px);
+  height: 6.5rem;
+  margin-top: 1.5rem;
+  padding-bottom: 6px;
+  border-bottom: 2px solid rgba(var(--primary-rgb), 0.65);
+}
+
+.strip::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 100% -2rem auto;
+  height: 3.5rem;
+  background: radial-gradient(50% 100% at 50% 0, rgba(var(--primary-rgb), 0.28), rgba(var(--primary-rgb), 0.08) 55%, transparent);
+  pointer-events: none;
+}
+
+.strip i {
+  position: relative;
+  flex: 1;
+  height: calc(var(--tall) * 62%);
+  border-radius: 2px 2px 0 0;
+  background: linear-gradient(rgba(var(--row), 0.42), rgba(var(--row), 0.14));
+}
+
+.strip i[data-done] {
+  background: linear-gradient(rgb(var(--row)), rgba(var(--row), 0.5));
+  box-shadow: 0 0 12px -1px rgba(var(--row), 0.6);
+}
+
+.strip i[data-now] {
+  background: linear-gradient(#fff, rgb(var(--row)));
+  box-shadow: 0 0 20px 2px rgba(var(--row), 0.9);
+}
+
+.strip i[data-now]::before {
+  content: "";
+  position: absolute;
+  inset: auto 0 100%;
+  height: 5.5rem;
+  background: linear-gradient(transparent, rgba(var(--row), 0.75));
+}
+
+.prompt {
+  margin-top: 2.5rem;
+}
+
+.article {
+  margin-top: 3.25rem;
+}
+
+/* -------------------------------------------------------------- The end */
+
+.finish {
+  position: relative;
+  margin-top: 6rem;
+  padding-top: 3.25rem;
+  text-align: center;
+}
+
+.finish::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 -20% -30%;
+  background: radial-gradient(50% 55% at 50% 0, rgba(var(--primary-rgb), 0.3), rgba(var(--primary-rgb), 0.09) 55%, transparent);
+  border-top: 2px solid transparent;
+  border-image: linear-gradient(90deg, transparent, var(--primary) 30% 70%, transparent) 1;
+  pointer-events: none;
+}
+
+.finish h2 {
+  font-family: var(--font-jetbrains), monospace;
+  font-size: clamp(1.9rem, 8vw, 3rem);
+  font-weight: 800;
+  line-height: 1.06;
+  letter-spacing: -0.055em;
+  color: #fff;
+}
+
+.finish > p {
+  margin: 1rem auto 0;
+  max-width: 34rem;
+  font-size: 1.125rem;
+  line-height: 1.6;
+  color: #c6d0ec;
+}
+
+.finish > button {
+  margin-top: 2rem;
+}
+
+.finish > button:disabled {
+  filter: saturate(0.3) brightness(0.72);
+  pointer-events: none;
+}
+
+.finish > .error {
+  color: #ffb3c4;
+}
+
+.finish > .keys {
+  display: none;
+  font-size: 0.9375rem;
+  color: #b3bee0;
+}
+
+.keys kbd {
+  display: inline-block;
+  min-width: 1.7em;
+  margin-inline: 0.15em;
+  padding: 0.05em 0.45em;
+  border: 1px solid rgb(255 255 255 / 0.25);
+  border-radius: 0.4em;
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 0.875em;
+  color: #fff;
+}
+
+.around {
+  display: none;
+  grid-template-columns: 1fr 1fr;
+  gap: 3rem;
+  margin-top: 5rem;
+}
+
+.around a {
+  display: block;
+  padding: 1.25rem 0;
+  border-top: 1px solid rgb(255 255 255 / 0.16);
+  transition: border-color 0.25s;
+}
+
+.around a:hover {
+  border-color: rgb(var(--row));
+}
+
+.around a:last-child {
+  text-align: right;
+}
+
+.around small {
+  display: block;
+  font-size: 0.9375rem;
+  color: #b3bee0;
+}
+
+.around strong {
+  display: block;
+  margin-top: 0.2rem;
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.3;
+  color: rgb(var(--row));
+}
+
+.page :is(.side a, .topBar a, .dock a, .dock button, .around a):focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+/* ---------------------------------------------------------------- Locked */
+
+.locked {
+  display: flex;
+  min-height: 100svh;
+  flex-direction: column;
+  justify-content: center;
+  max-width: 47.5rem;
+  margin-inline: auto;
+  padding: 3rem max(1.25rem, env(safe-area-inset-left), env(safe-area-inset-right));
+}
+
+.locked > p:last-of-type {
+  max-width: 34rem;
+}
+
+.lockedActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1.25rem 2rem;
+  margin-top: 2.25rem;
+}
+
+/* ================================================= Parts of a lesson ==== */
+
+.section {
+  position: relative;
+  margin-bottom: 4rem;
+  animation: rise 0.6s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    translate: 0 1.5rem;
+  }
+}
+
+.section > h2 {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  margin-bottom: 1.5rem;
+  font-family: var(--font-jetbrains), monospace;
+  font-size: clamp(1.6rem, 6.8vw, 2.4rem);
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.055em;
+  color: #fff;
+}
+
+.section > h2 > span:first-child:not(:last-child) {
+  display: flex;
+  flex: none;
+  height: 1.1em;
+  align-items: center;
+  color: var(--primary);
+  filter: drop-shadow(0 0 0.6rem rgba(var(--primary-rgb), 0.75));
+}
+
+.section > h2 svg {
+  width: 0.92em;
+  height: 0.92em;
+}
+
+.goal {
+  margin-bottom: 3.5rem;
+  font-size: 1.375rem;
+  font-weight: 500;
+  line-height: 1.45;
+  color: #fff;
+}
+
+.goal > span {
+  display: block;
+  margin-bottom: 0.35rem;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--primary);
+}
+
+.features {
+  display: grid;
+  column-gap: 2.5rem;
+}
+
+.feature {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 1rem;
+  padding: 1.15rem 0;
+  border-top: 1px solid rgb(255 255 255 / 0.12);
+}
+
+.feature h3 {
+  font-size: 1.0625rem;
+  font-weight: 700;
+  line-height: 1.35;
+  color: #fff;
+}
+
+.feature p {
+  margin-top: 0.2rem;
+  font-size: 1rem;
+  line-height: 1.5;
+  color: #b3bee0;
+}
+
+.tip {
+  --t: var(--primary-rgb);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.9rem;
+  padding: 1.25rem;
+  border-radius: 1.25rem;
+  background: radial-gradient(130% 170% at 0 0, rgba(var(--t), 0.2), rgba(var(--t), 0.07) 60%, rgba(var(--t), 0.04));
+}
+
+.tip[data-variant="tip"] {
+  --t: 255, 176, 74;
+}
+
+.tip[data-variant="warning"] {
+  --t: 255, 97, 119;
+}
+
+.tip svg:first-child {
+  width: 1.35rem;
+  height: 1.35rem;
+  margin-top: 0.1rem;
+  color: rgb(var(--t));
+}
+
+.tip > div > strong {
+  display: block;
+  font-weight: 700;
+  color: rgb(var(--t));
+}
+
+.tip > div > div {
+  margin-top: 0.25rem;
+  line-height: 1.6;
+  color: #dbe2f7;
+}
+
+.commands {
+  border-top: 1px solid rgb(255 255 255 / 0.12);
+}
+
+.commands li {
+  display: grid;
+  align-items: center;
+  padding: 0.6rem 0;
+  border-bottom: 1px solid rgb(255 255 255 / 0.12);
+}
+
+.commands button {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 2.75rem;
+  min-width: 0;
+  border-radius: 0.6rem;
+  text-align: left;
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 0.9375rem;
+  color: #fff;
+}
+
+.commands button > span:not(:first-child) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.commands b {
+  font-weight: 700;
+  color: var(--primary);
+}
+
+.commands svg {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  color: #8a95bd;
+  transition: color 0.2s;
+}
+
+.commands :is(button:hover svg, svg[data-copied]) {
+  color: var(--primary);
+}
+
+.commands p {
+  line-height: 1.5;
+  color: #b3bee0;
+}
+
+.steps > li {
+  display: grid;
+  grid-template-columns: 2.4rem minmax(0, 1fr);
+  gap: 0.6rem;
+  padding: 1.05rem 0;
+  border-top: 1px solid rgb(255 255 255 / 0.12);
+}
+
+.steps b {
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 1.75rem;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.08em;
+  color: var(--primary);
+  text-shadow: 0 0 22px rgba(var(--primary-rgb), 0.75);
+}
+
+.steps :is(h3, h4) {
+  font-size: 1.0625rem;
+  font-weight: 700;
+  line-height: 1.4;
+  color: #fff;
+}
+
+.steps p {
+  margin-top: 0.15rem;
+  line-height: 1.55;
+  color: #b3bee0;
+}
+
+.bullets > li {
+  position: relative;
+  padding: 0.3rem 0 0.3rem 1.5rem;
+  font-size: 1.0625rem;
+  line-height: 1.6;
+  color: #c6d0ec;
+}
+
+.bullets > li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 1.05em;
+  width: 0.7rem;
+  height: 3px;
+  border-radius: 3px;
+  background: var(--primary);
+  box-shadow: 0 0 10px rgba(var(--primary-rgb), 0.8);
+}
+
+@media (min-width: 640px) {
+  .body {
+    padding-inline: 3rem;
+    padding-top: 3.5rem;
+  }
+  .title {
+    font-size: clamp(3rem, 5.4vw, 4rem);
+  }
+  .lede {
+    margin-top: 1.4rem;
+    font-size: 1.375rem;
+  }
+  .goal {
+    font-size: 1.625rem;
+  }
+  .features {
+    grid-template-columns: 1fr 1fr;
+  }
+  .commands li {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    gap: 1.5rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  .numeral {
+    font-size: 12rem;
+  }
+  .around {
+    display: grid;
+  }
+  .finish > .keys {
+    display: block;
+  }
+}
+
+@media (min-width: 1280px) {
+  .body {
+    padding-top: 5rem;
+    padding-bottom: 7rem;
+  }
+  .topBar,
+  .dock {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .section {
+    animation: none;
+  }
+}

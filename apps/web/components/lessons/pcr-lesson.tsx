@@ -668,7 +668,7 @@ function CompactionSimulatorImpl() {
               </div>
               <p
                 className={`text-xs leading-relaxed ${
-                  phase === "restored" ? "text-emerald-400/70" : "text-red-400/70"
+                  phase === "restored" ? "text-emerald-400" : "text-red-400"
                 }`}
               >
                 {phase === "restored"

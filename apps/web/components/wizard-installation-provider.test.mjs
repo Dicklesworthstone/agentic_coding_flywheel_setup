@@ -140,6 +140,10 @@ function fixture(sessionEntries = new Map(), initialPath = "/wizard/run-installe
     TextDecoder,
     crypto: webcrypto,
     structuredClone,
+    IntersectionObserver: class {
+      observe() {}
+      disconnect() {}
+    },
   });
   function load(url, dependencies) {
     const source = readFileSync(url, "utf8");
@@ -430,7 +434,14 @@ function fixture(sessionEntries = new Map(), initialPath = "/wizard/run-installe
   let learnPage;
   function getLearnPage() {
     if (learnPage) return learnPage;
-    const lessons = load(new URL("../lib/lessons.ts", import.meta.url), {});
+    const lessons = load(new URL("../lib/lessons.ts", import.meta.url), {
+      "./utils": load(new URL("../lib/utils.ts", import.meta.url), {
+        clsx: require("clsx"),
+        "tailwind-merge": require("tailwind-merge"),
+        "./generated/manifest-modules": catalogue,
+        "./inputValidation": inputValidation,
+      }),
+    });
     const progress = load(new URL("../lib/lessonProgress.ts", import.meta.url), {
       react,
       "./lessons": lessons,
@@ -451,15 +462,20 @@ function fixture(sessionEntries = new Map(), initialPath = "/wizard/run-installe
       "@/lib/hooks/useInstallationHealth": getHealthHook(),
       "@/lib/vpsProviders": { ACFS_RECOMMENDED_UBUNTU: "26.04" },
     });
+    const stylesheet = { default: new Proxy({}, { get: (_object, name) => String(name) }) };
     learnPage = load(new URL("../app/learn/page.tsx", import.meta.url), {
       ...common,
       "next/link": { default: "link" },
       "next/navigation": { useRouter: () => ({ push() {}, replace() {} }) },
-      "@/components/motion": { motion: new Proxy({}, { get: (_object, tag) => `motion-${String(tag)}` }) },
       "@/components/doctor-report-panel": doctor,
+      "@/components/home/home.module.css": stylesheet,
+      "@/components/home/home-header": { HomeHeader: "home-header" },
+      "@/components/home/story": { Footer: "footer" },
+      "@/components/home/story.module.css": stylesheet,
+      "@/components/learn/learn.module.css": stylesheet,
+      "@/components/learn/lesson-ring": { LessonRing: "lesson-ring" },
       "@/lib/analytics": { getLessonFunnelData: () => ({}), initLessonFunnel() {}, sendEvent() {} },
-      "@/lib/design-tokens": { springs: {} },
-      "@/lib/hooks/useReducedMotion": { useReducedMotion: () => true },
+      "@/lib/lessons": lessons,
       "@/lib/lessonProgress": {
         ...progress,
         getCompletedLessons: () => [],
@@ -822,7 +838,7 @@ for (const unavailable of [false, true]) {
     f.render();
     const view = f.learnPage();
     assert.match(view.text(), unavailable ? /cannot read its session storage/ : /needs review again/);
-    assert.match(view.text(), /All Lessons/);
+    assert.ok(view.nodes.some((node) => node.props.id === "all-lessons"));
     assert.ok(view.nodes.some((node) => node.type === "link" && node.props.href === "/wizard/run-installer"));
     assert.ok(view.nodes.some((node) => node.type === "link" && node.props.href === "/learn/welcome"));
     assert.ok(!view.nodes.some((node) => node.props["data-recommendation-id"]));
@@ -840,7 +856,8 @@ test("a first-time Learning Hub visitor retains generic guidance without assumin
   const recommendations = view.nodes.find((node) => node.props["data-testid"] === "learning-recommendations");
   assert.equal(recommendations?.props["data-persona"], "getting-started");
   assert.equal(recommendations?.props["data-fallback"], "no-selection");
-  assert.match(view.text(), /All Lessons/);
+  assert.ok(view.nodes.some((node) => node.props.id === "all-lessons"));
+  assert.ok(view.nodes.some((node) => node.type === "link" && node.props.href === "/learn/welcome"));
   assert.ok(!view.nodes.some((node) => node.type === "input" && node.props.type === "file"));
   assert.deepEqual(f.storageWrites, []);
 });

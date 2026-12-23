@@ -871,7 +871,7 @@ function InteractiveWebToMarkdown() {
                     key={`${page.id}-${i}`}
                     initial={{ opacity: 0, x: -10 }}
                     animate={{
-                      opacity: isStripped ? 0.25 : 1,
+                      opacity: isStripped ? 0.75 : 1,
                       x: 0,
                       scale: isHighlighted ? 1.02 : 1,
                     }}
@@ -896,7 +896,7 @@ function InteractiveWebToMarkdown() {
                               ? "text-red-400"
                               : "text-emerald-400"
                             : isStripped
-                              ? "text-red-400/40"
+                              ? "text-red-400"
                               : "text-muted-foreground"
                         }`}
                       >
@@ -1014,7 +1014,7 @@ function InteractiveWebToMarkdown() {
                       <motion.div
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
-                        className="flex items-center gap-2 text-xs text-amber-300/50"
+                        className="flex items-center gap-2 text-xs text-amber-300"
                       >
                         <motion.div
                           animate={inView ? { opacity: [0.3, 1, 0.3] } : { opacity: 1 }}
@@ -1031,7 +1031,7 @@ function InteractiveWebToMarkdown() {
                       <motion.div
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
-                        className="flex items-center gap-2 text-xs text-red-300/50"
+                        className="flex items-center gap-2 text-xs text-red-300"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                         Removing {noiseCount} noise elements...
@@ -1040,11 +1040,11 @@ function InteractiveWebToMarkdown() {
                     {stage === "converting" && convertedTokens.length < contentCount && (
                       <motion.div
                         initial={{ opacity: 0 }}
-                        animate={inView ? { opacity: [0.4, 1, 0.4] } : { opacity: 1 }}
+                        animate={inView ? { opacity: [0.75, 1, 0.75] } : { opacity: 1 }}
                         transition={
                           inView ? { duration: 0.8, repeat: Infinity } : { duration: 0.2 }
                         }
-                        className="flex items-center gap-2 text-xs text-violet-300/50"
+                        className="flex items-center gap-2 text-xs text-violet-300"
                       >
                         <FileCode2 className="h-3.5 w-3.5" />
                         Converting...
@@ -1269,14 +1269,14 @@ function InteractiveWebToMarkdown() {
                   <motion.div
                     animate={{
                       scale: isActive ? 1.08 : 1,
-                      opacity: isActive || isPast ? 1 : 0.25,
+                      opacity: isActive || isPast ? 1 : 0.75,
                     }}
                     transition={SPRING}
                     className={`flex items-center gap-1 rounded-lg border px-2 py-1 text-xs font-medium ${
                       isActive
                         ? "border-white/20 bg-white/[0.06] text-white/80"
                         : isPast
-                          ? "border-emerald-500/20 bg-emerald-500/[0.04] text-emerald-400/60"
+                          ? "border-emerald-500/20 bg-emerald-500/[0.04] text-emerald-400/80"
                           : "border-white/[0.04] bg-white/[0.01] text-muted-foreground"
                     }`}
                   >

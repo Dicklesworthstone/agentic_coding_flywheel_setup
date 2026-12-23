@@ -1781,7 +1781,7 @@ function InteractiveDependencyGraph() {
                   >
                     <code className="text-muted-foreground font-mono">{bead.id}</code>
                     <span className="text-muted-foreground truncate flex-1">{bead.title}</span>
-                    <span className="text-red-400/60 whitespace-nowrap">
+                    <span className="text-red-400 whitespace-nowrap">
                       {"\u2190"} {blockerIds.join(", ")}
                     </span>
                   </div>
@@ -1930,7 +1930,7 @@ function InteractiveDependencyGraph() {
                   <p className="text-xs text-amber-400 font-medium">
                     Click to mark complete and unblock downstream beads
                   </p>
-                  <code className="ml-auto text-xs text-amber-400/60 font-mono">
+                  <code className="ml-auto text-xs text-amber-400 font-mono">
                     br close {activeBead.id}
                   </code>
                 </div>
