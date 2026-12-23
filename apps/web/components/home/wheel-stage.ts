@@ -47,13 +47,15 @@ export interface StageScene {
 interface StageOptions {
   /** Field of view in degrees. */
   fov: number;
+  /** For a scene with solid things in it. The wheels are all light, so they go without. */
+  depth?: boolean;
   reducedMotion: boolean;
   onState: (state: WheelState) => void;
 }
 
 /** A context, and whether it runs on a real GPU. Null without WebGL 2. */
-function openContext(canvas: HTMLCanvasElement) {
-  const context = canvas.getContext("webgl2", { alpha: true, antialias: true, depth: false });
+function openContext(canvas: HTMLCanvasElement, depth: boolean) {
+  const context = canvas.getContext("webgl2", { alpha: true, antialias: true, depth });
   if (!context) return null;
   // Chrome doesn't admit to a software renderer through
   // `failIfMajorPerformanceCaveat`, so go by its name.
@@ -92,11 +94,11 @@ export function turnBetween(from: number, to: number): number {
 /** Puts a canvas behind `root`'s children and runs a scene in it. Returns its cleanup. */
 export function openStage(
   root: HTMLElement,
-  { fov, reducedMotion, onState }: StageOptions,
+  { fov, depth = false, reducedMotion, onState }: StageOptions,
   build: (stage: Stage) => StageScene,
 ): (() => void) | undefined {
   const canvas = document.createElement("canvas");
-  const opened = openContext(canvas);
+  const opened = openContext(canvas, depth);
   if (!opened) return undefined;
   const renderer = new THREE.WebGLRenderer({ canvas, context: opened.context });
   const controller = new AbortController();

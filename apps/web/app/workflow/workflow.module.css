@@ -1,0 +1,577 @@
+/* /workflow: the whole job as a marble run, then each stage of it. Colours and
+   headings come from home/home.module.css; --c is the colour of the stage an
+   element is about. */
+
+.hero {
+  position: relative;
+  overflow: clip;
+  isolation: isolate;
+}
+
+.hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    radial-gradient(90% 26rem at 0% 48%, rgb(20 190 214 / 0.17), transparent 72%),
+    radial-gradient(100% 30rem at 40% 66%, rgb(120 70 255 / 0.22), transparent 72%),
+    radial-gradient(90% 24rem at 20% 86%, rgb(255 90 170 / 0.16), transparent 72%);
+  mask: linear-gradient(#000 82%, transparent);
+  pointer-events: none;
+}
+
+.copy {
+  position: relative;
+  max-width: 88rem;
+  margin-inline: auto;
+  padding-top: 7rem;
+}
+
+.copy h1 {
+  font-family: var(--font-jetbrains), monospace;
+  font-size: clamp(2.2rem, 10.4vw, 4rem);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.07em;
+}
+
+.copy h1 > span {
+  display: block;
+  width: fit-content;
+}
+
+/* On a phone the run goes down the left, with each stage named beside it. */
+.track {
+  position: relative;
+  margin-top: 2.25rem;
+  padding-bottom: 3.5rem;
+}
+
+.band {
+  position: absolute;
+  left: 0.5rem;
+  top: 0;
+  bottom: 3.5rem;
+  width: 45%;
+}
+
+.band svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  opacity: 0.55;
+  transition: opacity 0.7s;
+}
+
+.band[data-gone] svg {
+  opacity: 0;
+}
+
+.band svg:not([data-upright]) {
+  display: none;
+}
+
+.stages {
+  display: grid;
+  margin-left: 50%;
+}
+
+.stages a {
+  display: grid;
+  min-height: 7.5rem;
+  align-content: center;
+  gap: 0.2rem;
+  border-radius: 1rem;
+  line-height: 1.4;
+  text-wrap: balance;
+  color: #c6d0ec;
+}
+
+.stages strong {
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 1.625rem;
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.06em;
+  color: color-mix(in srgb, var(--c) 85%, #fff);
+  text-shadow: 0 0 34px color-mix(in srgb, var(--c) 60%, transparent);
+}
+
+.stages a:hover {
+  color: #fff;
+}
+
+.stages a:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -0.5rem;
+}
+
+@media (min-width: 768px) {
+  .hero {
+    display: flex;
+    flex-direction: column;
+  }
+  .hero::before {
+    background:
+      radial-gradient(70rem 40rem at 12% 74%, rgb(20 190 214 / 0.16), transparent 70%),
+      radial-gradient(60rem 40rem at 52% 66%, rgb(120 70 255 / 0.24), transparent 70%),
+      radial-gradient(60rem 36rem at 92% 70%, rgb(255 90 170 / 0.17), transparent 70%);
+  }
+  .copy {
+    width: 100%;
+    padding-top: 7.5rem;
+  }
+  .copy h1 {
+    font-size: clamp(3.2rem, 6.6vw, 6.25rem);
+  }
+  .copy h1 + p {
+    margin-top: 1.4rem;
+  }
+  .track {
+    display: flex;
+    flex: 1;
+    width: 100%;
+    max-width: 88rem;
+    flex-direction: column;
+    margin: 0 auto;
+    padding-bottom: 2rem;
+  }
+  .band {
+    position: relative;
+    inset: auto;
+    flex: 1;
+    width: 100%;
+    min-height: 18rem;
+    max-height: 26rem;
+    margin-top: auto;
+  }
+  .band svg:not([data-upright]) {
+    display: block;
+  }
+  .band svg[data-upright] {
+    display: none;
+  }
+  .stages {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    margin-left: 0;
+    text-align: center;
+  }
+  .stages a {
+    min-height: 0;
+    height: 100%;
+    align-content: start;
+    justify-items: center;
+    padding: 0.9rem 0.5rem 1.1rem;
+    transition: background-color 0.25s, color 0.25s;
+  }
+  .stages a:hover {
+    background: radial-gradient(closest-side, color-mix(in srgb, var(--c) 26%, transparent), transparent);
+  }
+  .stages a:focus-visible {
+    outline-offset: -2px;
+  }
+  .stages span {
+    max-width: 13rem;
+    font-size: 0.9375rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  .hero {
+    min-height: min(100svh, 62rem);
+  }
+  .band {
+    min-height: 15rem;
+  }
+  .stages strong {
+    font-size: 2.125rem;
+  }
+  .stages span {
+    font-size: 1.0625rem;
+  }
+}
+
+/* -------------------------------------------------------------- Phases */
+
+.phase {
+  display: grid;
+  gap: 2.75rem;
+  scroll-margin-top: 1rem;
+}
+
+/* One of the beads off the run. */
+.bead {
+  display: block;
+  width: 4.25rem;
+  height: 4.25rem;
+  margin-bottom: 1.5rem;
+  border-radius: 50%;
+  background:
+    radial-gradient(38% 20% at 42% 19%, rgb(255 255 255 / 0.95), rgb(255 255 255 / 0.25) 62%, transparent 72%),
+    radial-gradient(70% 55% at 58% 96%, color-mix(in srgb, var(--c) 65%, #fff), transparent 68%),
+    radial-gradient(circle at 42% 28%, var(--c) 8%, color-mix(in srgb, var(--c) 42%, #05060f) 58%, color-mix(in srgb, var(--c) 82%, #fff) 100%);
+  box-shadow:
+    0 0 70px -4px var(--c),
+    0 1.1rem 2.6rem -0.8rem var(--c);
+}
+
+.note {
+  margin-top: 1.25rem;
+  max-width: 42rem;
+  line-height: 1.65;
+  color: #a9b5da;
+}
+
+.steps {
+  position: relative;
+  display: grid;
+  gap: 2.75rem;
+  min-width: 0;
+  counter-reset: step;
+}
+
+.steps > li {
+  position: relative;
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+  padding-left: 2.75rem;
+  counter-increment: step;
+}
+
+.steps > li::before {
+  content: counter(step);
+  position: absolute;
+  left: 0;
+  top: -0.1rem;
+  display: grid;
+  width: 2rem;
+  height: 2rem;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--c);
+  box-shadow: 0 0 26px -2px var(--c);
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 1rem;
+  font-weight: 800;
+  color: #070918;
+}
+
+/* The track they're all on. */
+.steps > li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  left: calc(1rem - 1px);
+  top: 2.4rem;
+  bottom: -2.25rem;
+  width: 2px;
+  background: var(--c);
+  opacity: 0.45;
+}
+
+.steps h3 {
+  font-size: 1.375rem;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #fff;
+}
+
+.steps h3 + p {
+  margin-top: -0.5rem;
+}
+
+.steps p {
+  max-width: 44rem;
+  font-size: 1.0625rem;
+  line-height: 1.65;
+  color: #c6d0ec;
+}
+
+.commands > div {
+  display: grid;
+  gap: 0.1rem 1.5rem;
+  padding-block: 0.75rem;
+  border-top: 1px solid rgb(255 255 255 / 0.12);
+}
+
+.commands > div:last-child {
+  border-bottom: 1px solid rgb(255 255 255 / 0.12);
+}
+
+.commands dt {
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: color-mix(in srgb, var(--c) 60%, #fff);
+  overflow-wrap: anywhere;
+}
+
+.commands dd {
+  line-height: 1.5;
+  color: #c6d0ec;
+}
+
+@media (min-width: 640px) {
+  .steps > li {
+    gap: 1.25rem;
+    padding-left: 4rem;
+  }
+  .steps > li::before {
+    top: -0.35rem;
+    width: 2.75rem;
+    height: 2.75rem;
+    font-size: 1.25rem;
+  }
+  .steps > li:not(:last-child)::after {
+    left: calc(1.375rem - 1px);
+    top: 3.1rem;
+  }
+  .steps h3 {
+    font-size: 1.625rem;
+  }
+  .steps p {
+    font-size: 1.125rem;
+  }
+  .commands > div {
+    grid-template-columns: 20rem minmax(0, 1fr);
+    align-items: baseline;
+  }
+}
+
+@media (min-width: 1024px) {
+  .phase {
+    grid-template-columns: minmax(0, 27rem) minmax(0, 1fr);
+    gap: 5.5rem;
+  }
+  .phase h2 {
+    font-size: clamp(2.75rem, 3.9vw, 3.6rem);
+  }
+  /* Stays beside its steps while you read them, if it all fits. */
+  .about {
+    align-self: start;
+  }
+  .steps {
+    gap: 3.75rem;
+  }
+  .steps > li:not(:last-child)::after {
+    bottom: -3.4rem;
+  }
+}
+
+@media (min-width: 1024px) and (min-height: 46rem) {
+  .about {
+    position: sticky;
+    top: 7rem;
+  }
+}
+
+/* --------------------------------------------------------------- Daily */
+
+.day {
+  display: grid;
+  gap: 2.25rem;
+  margin-top: 2.75rem;
+}
+
+.day li {
+  position: relative;
+  padding-top: 1.6rem;
+}
+
+.day li::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, var(--c), color-mix(in srgb, var(--c) 15%, transparent));
+  box-shadow: 0 0 24px var(--c);
+}
+
+.day h3 {
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 1.625rem;
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.055em;
+  color: color-mix(in srgb, var(--c) 82%, #fff);
+}
+
+.day p {
+  margin-top: 0.75rem;
+  font-size: 1.0625rem;
+  line-height: 1.65;
+  color: #c6d0ec;
+}
+
+.caution {
+  margin-top: 2.5rem;
+  max-width: 46rem;
+  font-size: 1.0625rem;
+  line-height: 1.65;
+  color: #ffd9a8;
+}
+
+@media (min-width: 768px) {
+  .day {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 2.5rem;
+    margin-top: 3.5rem;
+  }
+  .day h3 {
+    font-size: 1.875rem;
+  }
+  .day p,
+  .caution {
+    font-size: 1.125rem;
+  }
+}
+
+/* --------------------------------------------------------------- Queue */
+
+.queued {
+  display: grid;
+  gap: 2.5rem;
+}
+
+/* A stack of messages waiting their turn: the first is lit, the rest wait. */
+.queue {
+  display: grid;
+  gap: 0.6rem;
+  align-self: center;
+}
+
+.queue li {
+  --c: color-mix(in srgb, #19dfe8, #ff57bd calc(var(--i) * 16%));
+  display: flex;
+  min-height: 4rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.5rem 0.6rem 0.5rem 1.25rem;
+  border-radius: 1.1rem;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--c) 30%, #0b0e22), #0d1027 78%);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 30%, transparent);
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.4;
+  color: #fff;
+}
+
+.queue button {
+  display: inline-flex;
+  flex: none;
+  min-height: 2.75rem;
+  align-items: center;
+  gap: 0.5rem;
+  padding-inline: 0.9rem;
+  border-radius: 0.75rem;
+  background: rgb(255 255 255 / 0.1);
+  font-size: 0.9375rem;
+  transition: background-color 0.2s;
+}
+
+.queue button:hover {
+  background: rgb(255 255 255 / 0.2);
+}
+
+.queue button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+@media (min-width: 1024px) {
+  .queued {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+    gap: 5rem;
+  }
+  .queue li {
+    margin-left: calc(var(--i) * 0.9rem);
+    font-size: 1.1875rem;
+  }
+}
+
+/* ------------------------------------------------------------- Library */
+
+.libraryTop {
+  padding-bottom: 1.5rem;
+}
+
+.entry {
+  --name: 1.5rem;
+  --cols: 17rem minmax(0, 1fr);
+}
+
+.entry summary code {
+  margin-top: 0.5rem;
+}
+
+.inside {
+  padding-bottom: 2rem;
+}
+
+@media (min-width: 640px) {
+  .inside {
+    padding-left: 18.75rem;
+  }
+}
+
+/* --------------------------------------------------------------- Needs */
+
+.needs {
+  --c: #19dfe8;
+  display: grid;
+  gap: 3.5rem;
+  margin-top: 3rem;
+}
+
+.needs > div {
+  display: grid;
+  align-content: start;
+  gap: 1.25rem;
+  min-width: 0;
+}
+
+.needs h3 {
+  font-family: var(--font-jetbrains), monospace;
+  font-size: clamp(1.5rem, 6.4vw, 2rem);
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.055em;
+}
+
+.needs p {
+  font-size: 1.0625rem;
+  line-height: 1.65;
+  color: #c6d0ec;
+}
+
+.needs .commands > div {
+  grid-template-columns: 8.5rem minmax(0, 1fr);
+  align-items: baseline;
+}
+
+.stack li {
+  padding-block: 0.7rem;
+  border-top: 1px solid rgb(255 255 255 / 0.12);
+  font-size: 1.0625rem;
+  line-height: 1.5;
+  color: #c6d0ec;
+}
+
+.stack b {
+  color: #fff;
+}
+
+@media (min-width: 1024px) {
+  .needs {
+    grid-template-columns: 1fr 1fr;
+    gap: 6rem;
+    margin-top: 4rem;
+  }
+}
