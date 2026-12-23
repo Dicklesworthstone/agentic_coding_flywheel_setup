@@ -1,16 +1,15 @@
 import type { Metadata } from "next";
+import { tldrFlywheelTools } from "@/lib/tldr-content";
 
 export const metadata: Metadata = {
   title: "The Agentic Coding Flywheel - TL;DR",
-  description:
-    "A comprehensive overview of 13 open-source tools that work together to supercharge multi-agent AI coding workflows. NTM, SLB, Agent Mail, Beads Viewer, UBS, CASS Memory, CASS Search, and more.",
+  description: `What each of my ${tldrFlywheelTools.length} open-source tools for coding agents does, in one plain sentence: NTM, Agent Mail, Beads Viewer, CASS, DCG, UBS and the rest, sorted by the job you need done.`,
   alternates: {
     canonical: "/tldr",
   },
 };
 
 export default function TldrLayout({ children }: { children: React.ReactNode }) {
-  // Dark-only surface: keep dark tokens even when the wizard's light theme
-  // is active (the catalog cards and hero use white text on black).
+  // Dark-only: keep the dark tokens even when the wizard's light theme is on.
   return <div className="dark bg-background text-foreground">{children}</div>;
 }

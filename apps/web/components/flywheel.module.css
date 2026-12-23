@@ -606,19 +606,6 @@
   color: #b3bee0;
 }
 
-/* Moves to the next line whole, and only breaks if it's longer than a line. */
-.code {
-  display: inline-block;
-  max-width: 100%;
-  padding: 0 0.4em;
-  border-radius: 0.4em;
-  background: rgb(255 255 255 / 0.1);
-  overflow-wrap: anywhere;
-  font-family: var(--font-jetbrains), monospace;
-  font-size: 0.9em;
-  color: #dff6ff;
-}
-
 .finish {
   display: grid;
   gap: 0.35rem;

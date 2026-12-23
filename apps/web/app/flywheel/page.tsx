@@ -1,15 +1,17 @@
 import { ArrowRight, ArrowUpRight } from "lucide-react";
 import Link from "next/link";
 import type { CSSProperties } from "react";
-import { TOOL_IDS } from "@/app/learn/tools/[tool]/tool-data";
+import { toolPagePath } from "@/app/learn/tools/[tool]/tool-data";
 import styles from "@/components/flywheel.module.css";
-import { CopyButton, FlywheelMap, FlywheelRelay, type MapTool, Rich } from "@/components/flywheel-visualization";
+import { FlywheelMap, FlywheelRelay, type MapTool } from "@/components/flywheel-visualization";
 import { InstallCommand } from "@/components/home/hero";
 import home from "@/components/home/home.module.css";
 import { HomeHeader } from "@/components/home/home-header";
 import { Footer } from "@/components/home/story";
 import story from "@/components/home/story.module.css";
 import { WHEEL_TOOLS } from "@/components/home/wheel-tools";
+import { CopyButton } from "@/components/ui/copy-button";
+import { Rich } from "@/components/ui/rich-text";
 import {
   type AgentPrompt,
   agentPrompts,
@@ -20,34 +22,28 @@ import {
   workflowScenarios,
 } from "@/lib/flywheel";
 import { manifestModules } from "@/lib/generated/manifest-modules";
-import { getManifestTool, shortIdToModuleId } from "@/lib/manifest-adapter";
+import { getToolHex, shortIdToModuleId } from "@/lib/manifest-adapter";
 
 const vars = (values: Record<`--${string}`, string | number>) => values as CSSProperties;
 
 /* ----------------------------------------------------------------------- Data */
 
-/** Tools whose page on this site goes by another name. */
-const PAGE_NAMES: Record<string, string> = { mail: "agent-mail", bv: "beads", br: "beads" };
-const PAGES = new Set<string>(TOOL_IDS);
-
-const wheelHex = new Map<string, string>(WHEEL_TOOLS.map((tool) => [tool.name, tool.hex]));
 /** BR is the other half of BV, so it rides the inner track with the ten. */
-const isCore = (tool: FlywheelTool) => tool.id === "br" || wheelHex.has(tool.shortName);
+const CORE = new Set<string>(["BR", ...WHEEL_TOOLS.map((tool) => tool.name)]);
 
 function toMapTool(tool: FlywheelTool): MapTool {
-  const page = PAGE_NAMES[tool.id] ?? tool.id;
   return {
     id: tool.id,
     short: tool.shortName,
     name: tool.name,
     tagline: tool.tagline,
-    hex: wheelHex.get(tool.shortName) ?? getManifestTool(tool.id)?.color ?? "#a78bfa",
-    core: isCore(tool),
+    hex: getToolHex(tool.id, tool.shortName),
+    core: CORE.has(tool.shortName),
     links: tool.connectsTo.map((id) => ({ id, text: tool.connectionDescriptions[id] ?? "" })),
     incoming: flywheelTools
       .filter((other) => other.connectsTo.includes(tool.id) && !tool.connectsTo.includes(other.id))
       .map((other) => other.id),
-    page: PAGES.has(page) ? `/learn/tools/${page}` : null,
+    page: toolPagePath(tool.id),
     repo: tool.href,
     stars: tool.stars ?? 0,
     install: tool.installCommand ?? "",

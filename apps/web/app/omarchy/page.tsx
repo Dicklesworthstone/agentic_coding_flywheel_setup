@@ -932,15 +932,9 @@ export default function OmarchyPage() {
                 tool writes and another reads. Hover a node to see its connections.
               </p>
             </motion.div>
-            <motion.div
-              className="mx-auto w-full max-w-md lg:max-w-none"
-              initial={{ opacity: 0, x: 16 }}
-              whileInView={{ opacity: 1, x: 0 }}
-              viewport={{ once: true, margin: "-60px" }}
-              transition={springs.smooth}
-            >
+            <div className="mx-auto w-full max-w-md lg:max-w-none">
               <TldrSynergyDiagram tools={tldrFlywheelTools} />
-            </motion.div>
+            </div>
           </div>
         </section>
 

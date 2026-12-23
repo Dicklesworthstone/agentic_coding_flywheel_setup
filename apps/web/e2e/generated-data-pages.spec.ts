@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { flywheelTools, workflowScenarios } from "../lib/flywheel";
+import { tldrFlywheelTools, tldrJobs } from "../lib/tldr-content";
 
 /**
  * E2E tests for pages that depend on manifest-generated data.
@@ -153,33 +154,45 @@ test.describe("TL;DR Page (generated data)", () => {
     expect(jsErrors).toEqual([]);
   });
 
-  test("renders tool summaries from generated data", async ({ page }) => {
+  test("lists every tool once, with its sentence showing", async ({ page }) => {
     await page.goto("/tldr");
     await waitForPageSettled(page);
 
-    // TL;DR page should have tool summaries displayed
-    // Check for presence of content sections
-    const contentSections = page.locator("section, article, [class*='tool'], [class*='card']");
-    const count = await contentSections.count();
-    expect(count).toBeGreaterThan(0);
-
-    // Page should have substantial content (not empty)
-    const textContent = await page.textContent("body");
-    expect(textContent?.length).toBeGreaterThan(500);
+    await expect(page.locator("details")).toHaveCount(tldrFlywheelTools.length);
+    for (const { tools } of tldrJobs) {
+      const { id, sentence } = tools[0];
+      await expect(page.locator(`details#${id}`)).toContainText(sentence.replaceAll("`", ""));
+      await expect(page.locator(`details#${id} summary p`).first()).toBeVisible();
+    }
   });
 
-  test("shows tech stack or feature information", async ({ page }) => {
+  test("search looks inside closed entries and shows the line that matched", async ({ page }) => {
     await page.goto("/tldr");
     await waitForPageSettled(page);
 
-    // TL;DR page should have substantial content from generated data
-    const textContent = await page.textContent("body");
-    expect(textContent?.length).toBeGreaterThan(1000);
+    const search = page.getByRole("textbox", { name: "Search the tools" });
+    await search.fill("tantivy");
+    const entries = page.locator("details:not([hidden])");
+    await expect(entries).not.toHaveCount(tldrFlywheelTools.length);
+    for (const summary of await entries.locator("summary").all()) await expect(summary).toContainText(/tantivy/i);
+    await expect(page.getByText(new RegExp(`of ${tldrFlywheelTools.length} tools`))).toBeVisible();
 
-    // Page should have multiple elements
-    const elements = page.locator("div, section, article");
-    const count = await elements.count();
-    expect(count).toBeGreaterThan(10);
+    await search.press("Escape");
+    await expect(entries).toHaveCount(tldrFlywheelTools.length);
+  });
+
+  test("a link to a tool opens it, and so does a tool it works with", async ({ page }) => {
+    await page.goto("/tldr#slb");
+    const slb = page.locator("details#slb");
+    await expect(slb).toHaveAttribute("open", "");
+    await expect(slb).toBeInViewport();
+
+    const partner = slb.getByRole("listitem").getByRole("link").first();
+    const href = await partner.getAttribute("href");
+    await partner.click();
+    await expect(page).toHaveURL(new RegExp(`${href}$`));
+    await expect(page.locator(`details${href}`)).toHaveAttribute("open", "");
+    await expect(page.locator(`details${href}`)).toBeInViewport();
   });
 });
 

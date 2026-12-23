@@ -51,7 +51,7 @@ const _tldrFlywheelTools: TldrFlywheelTool[] = [
     category: "core",
     stars: 284,
     whatItDoes:
-      "A mail-like coordination layer for multi-agent workflows. Agents send messages, read threads, and reserve files asynchronously via MCP tools - like Gmail for AI coding agents. Rust MCP server (Streamable HTTP or stdio) with an am operator CLI and static export.",
+      "A mail-like coordination layer for multi-agent workflows. Agents send messages, read threads, and reserve files asynchronously via MCP tools, like Gmail for AI coding agents. Rust MCP server (Streamable HTTP or stdio) with an am operator CLI and static export.",
     whyItsUseful:
       "Critical for multi-agent setups. When 5+ Claude Code instances work the same codebase, they need to coordinate who's editing what. Agent Mail prevents merge conflicts via advisory file reservations with pre-commit guard enforcement, and builds an audit trail of all agent decisions via SQLite + Git dual persistence.",
     implementationHighlights: [
@@ -162,7 +162,7 @@ const _tldrFlywheelTools: TldrFlywheelTool[] = [
     whatItDoes:
       "Local-first issue tracking for AI agents. SQLite for fast local queries, JSONL export for git-friendly collaboration. Full dependency graph with blocking/blocked-by relationships, priorities P0-P4.",
     whyItsUseful:
-      "Your issues travel with your repo - no external service required. Non-invasive design: never runs git commands automatically. Agents can create, update, and close issues with simple CLI commands. The bd alias provides backward compatibility.",
+      "Your issues travel with your repo, with no external service required. Non-invasive design: never runs git commands automatically. Agents can create, update, and close issues with simple CLI commands. The bd alias provides backward compatibility.",
     implementationHighlights: [
       "Rust port that freezes the classic SQLite + JSONL beads architecture",
       "SQLite primary storage + JSONL export (hybrid architecture)",
@@ -210,9 +210,9 @@ const _tldrFlywheelTools: TldrFlywheelTool[] = [
     category: "core",
     stars: 307,
     whatItDoes:
-      "Blazing-fast search across all your past AI coding agent sessions. Indexes 35 agent connectors, including Claude Code, Codex, Cursor, Antigravity, Gemini CLI, Copilot, ChatGPT, Cline, Aider, Pi-Agent, Factory, OpenCode, and Amp. Sub-60ms queries with optional semantic search.",
+      "Fast search across all your past AI coding agent sessions. Indexes 35 agent connectors, including Claude Code, Codex, Cursor, Antigravity, Gemini CLI, Copilot, ChatGPT, Cline, Aider, Pi-Agent, Factory, OpenCode, and Amp. Sub-60ms queries with optional semantic search.",
     whyItsUseful:
-      "You've solved this problem before - but which session? CASS lets you search 'how did I fix that React hydration error' and instantly find the exact conversation. Three search modes (lexical, semantic, hybrid), HTML export with encryption, and multi-machine sync via SSH.",
+      "You've solved this problem before, but in which session? CASS lets you search 'how did I fix that React hydration error' and find the exact conversation. Three search modes (lexical, semantic, hybrid), HTML export with encryption, and multi-machine sync via SSH.",
     implementationHighlights: [
       "Rust + Quill BM25 (frankensearch) with edge n-gram prefix indexing",
       "Three search modes: lexical, semantic (MiniLM; hash embedder opt-in), hybrid (RRF)",
@@ -459,7 +459,7 @@ const _tldrFlywheelTools: TldrFlywheelTool[] = [
     synergies: [
       {
         toolId: "cass",
-        description: "Primary dependency - provides episodic memory via session search",
+        description: "Primary dependency: provides episodic memory via session search",
       },
       {
         toolId: "mail",
@@ -606,7 +606,7 @@ const _tldrFlywheelTools: TldrFlywheelTool[] = [
     whatItDoes:
       "Local-first skill management platform: dual persistence (SQLite + Git), hybrid search (BM25 + semantic + RRF), UCB bandit optimization, multi-layer security (ACIP + DCG), graph analysis via bv, MCP server for AI agents.",
     whyItsUseful:
-      "AI agents need reusable context to be effective. MS doesn't just store skills—it learns which ones work via UCB bandit optimization. Context-aware auto-loading suggests skills based on project type. Pack contracts optimize token budgets. The MCP server makes skills native tools for any AI agent.",
+      "AI agents need reusable context to be effective. MS stores your skills and learns which ones work via UCB bandit optimization. Context-aware auto-loading suggests skills based on project type. Pack contracts optimize token budgets. The MCP server makes skills native tools for any AI agent.",
     implementationHighlights: [
       "Dual persistence: SQLite for queries + Git for audit trails (neither privileged)",
       "UCB bandit learns from feedback to optimize suggestions",
@@ -707,7 +707,7 @@ const _tldrFlywheelTools: TldrFlywheelTool[] = [
     whatItDoes:
       "Manages multiple accounts for Claude Code, Codex CLI, Antigravity CLI, Gemini CLI, Grok Build, OpenCode, and Cursor with sub-100ms switching. Vault profiles store auth files for instant activation without browser flows. Smart rotation algorithms automatically select the best profile based on cooldown state, health, and usage patterns.",
     whyItsUseful:
-      "When running multiple agents, you'll hit rate limits. CAAM lets you switch accounts instantly - no browser login, no waiting. Profile isolation enables parallel sessions where each agent uses its own credentials. Health scoring (🟢/🟡/🔴) shows which profiles are ready vs. cooling down.",
+      "When running multiple agents, you'll hit rate limits. CAAM lets you switch accounts instantly, with no browser login and no waiting. Profile isolation enables parallel sessions where each agent uses its own credentials. Health scoring (🟢/🟡/🔴) shows which profiles are ready vs. cooling down.",
     implementationHighlights: [
       "Go implementation with 50+ commands",
       "Vault-based profile storage for instant switching",
@@ -907,7 +907,7 @@ const _tldrFlywheelTools: TldrFlywheelTool[] = [
     whatItDoes:
       "Ultra-fast search over X/Twitter data archives with sub-millisecond latency. Uses hybrid BM25 + semantic search with Reciprocal Rank Fusion. Indexes tweets, likes, DMs, Grok conversations, and bookmarks.",
     whyItsUseful:
-      "Your X archive is a goldmine of bookmarks, threads, and ideas, but Twitter's search is terrible. XF makes your archive instantly searchable (<10ms) with both keyword and semantic matching. DM context search shows full conversation threads.",
+      "Your X archive is full of bookmarks, threads, and ideas, but Twitter's search is terrible. XF makes your archive instantly searchable (<10ms) with both keyword and semantic matching. DM context search shows full conversation threads.",
     implementationHighlights: [
       "Rust + Tantivy for sub-millisecond lexical search",
       "Hybrid BM25 + semantic search with RRF fusion",
@@ -948,7 +948,7 @@ const _tldrFlywheelTools: TldrFlywheelTool[] = [
     category: "supporting",
     stars: 78,
     whatItDoes:
-      "World-class terminal UI for combining source code files into LLM-ready prompts. Tree explorer with vim-style navigation, live syntax preview, token counting, and structured XML-like output optimized for AI parsing.",
+      "Terminal UI for combining source code files into LLM-ready prompts. Tree explorer with vim-style navigation, live syntax preview, token counting, and structured XML-like output optimized for AI parsing.",
     whyItsUseful:
       "Crafting prompts with code context is tedious and error-prone. S2P provides visual file selection with sizes and line counts, real-time token/cost estimation, quick file-type shortcuts (1-9,0,r), and produces structured output that LLMs parse reliably.",
     implementationHighlights: [
@@ -1047,7 +1047,7 @@ const _tldrFlywheelTools: TldrFlywheelTool[] = [
     category: "supporting",
     stars: 120,
     whatItDoes:
-      "Official CLI for jeffreysprompts.com - browse, search, copy, and export battle-tested prompts as Markdown (Claude Code skills live in its sibling CLI, jsm). Features interactive fzf-style picker and task-based suggestion engine.",
+      "Official CLI for jeffreysprompts.com. Browse, search, copy, and export battle-tested prompts as Markdown (Claude Code skills live in its sibling CLI, jsm). Features interactive fzf-style picker and task-based suggestion engine.",
     whyItsUseful:
       "Instead of writing prompts from scratch, reuse proven patterns. The interactive mode (jfp i) lets you fuzzy-search the entire library, while jfp suggest recommends prompts based on your task description. Premium features include collections, cross-machine sync, and premium prompt packs.",
     implementationHighlights: [
@@ -1061,7 +1061,7 @@ const _tldrFlywheelTools: TldrFlywheelTool[] = [
       {
         toolId: "ms",
         description:
-          "JFP downloads remote prompts, MS manages local skills - they complement each other",
+          "JFP downloads remote prompts and MS manages local skills, so they complement each other",
       },
       {
         toolId: "apr",
@@ -2020,34 +2020,117 @@ export const tldrFlywheelTools: TldrFlywheelTool[] = [
   ..._generatedExtras,
 ];
 
-export const tldrPageData = {
-  hero: {
-    title: "The Agentic Coding Flywheel",
-    subtitle: "TL;DR Edition",
-    description: `${tldrFlywheelTools.filter((t) => t.category === "core").length} core tools and ${tldrFlywheelTools.filter((t) => t.category === "supporting").length} supporting utilities that transform multi-agent AI coding workflows. Each tool makes the others more powerful - the more you use it, the faster it spins. While others argue about agentic coding, we're just over here building as fast as we can.`,
-    stats: [
-      { label: "Ecosystem Tools", value: String(tldrFlywheelTools.length) },
-      {
-        // Sum over the manifest-merged array so star counts stay as fresh as
-        // the generated data, rounded down to the nearest hundred.
-        label: "GitHub Stars",
-        value: `${new Intl.NumberFormat("en").format(
-          Math.floor(tldrFlywheelTools.reduce((sum, t) => sum + (t.stars ?? 0), 0) / 100) * 100,
-        )}+`,
-      },
-      { label: "Languages", value: "5" },
-    ],
+/**
+ * What each tool is for, in one plain sentence, under the job you'd reach for
+ * it to do. This is the order /tldr lists them in.
+ */
+const JOBS: { id: string; title: string; tools: Record<string, string> }[] = [
+  {
+    id: "run",
+    title: "Run a room full of agents",
+    tools: {
+      ntm: "Starts a whole swarm of agents in named terminal panes and lets me message any of them from one place.",
+      mail: "Gives every agent an inbox, so they can talk to each other and claim files before they edit them.",
+      caam: "Switches an agent to another account the moment one hits its rate limit.",
+      casr: "Picks up a half-finished session in a different agent, say from Codex to Claude Code.",
+      caut: "Shows how much of each provider's quota is left and what the tokens are costing.",
+      pfr: "Brings a whole fleet of agent sessions back after the power goes out.",
+      wa: "Watches every agent's terminal and notices when one finishes, hits a limit or needs approval.",
+      pi: "A coding agent in a single binary that can run on local models, no API key needed.",
+    },
   },
-  coreDescription:
-    "The core flywheel tools form the backbone: Agent Mail for coordination, BV for graph-based prioritization, CASS for instant session search, CM for persistent memory, UBS for bug detection, MS for skill management with MCP integration, plus session management, safety guards, and automated setup.",
-  supportingDescription:
-    "Supporting tools extend the ecosystem: GIIL for remote image debugging, SRPS for system responsiveness under heavy load, XF for searching your X archive, S2P for crafting prompts from source code, APR for spec refinement, JFP for curated prompt discovery, PT for process triage, TRU for token-optimized notation, RANO for network observation, MDWB for website-to-Markdown conversion, AADC for ASCII diagram correction, CAUT for usage tracking, FSFS for hybrid local search, EE for durable agent memory, SBH for disk-pressure defense, CASR for resuming sessions across agents, DSR for local releases when CI is throttled, ASB for versioned agent config backups, PCR for post-compaction rule reminders, FMD for Markdown-to-HTML/PDF rendering, PI for a native Rust coding agent, PFR for recovering sessions after a power cut, CSCTF for archiving AI chat share links, and FrankenTerm (the successor to WA, installed separately rather than by ACFS) for observing and driving agent terminal panes.",
-  flywheelExplanation: {
-    title: "Why a Flywheel?",
-    paragraphs: [
-      "A flywheel stores rotational energy - the more you spin it, the easier each push becomes. These tools work the same way. The more you use them, the more valuable the system becomes.",
-      "Every agent session generates searchable history (CASS). Past solutions become retrievable memory (CM). Dependencies surface bottlenecks (BV). Agents coordinate without conflicts (Mail). Each piece feeds the others.",
-      "The result: I shipped 20,000+ lines of production Go code in a single day with BV. The flywheel keeps spinning faster - my GitHub commits accelerate each week because each tool amplifies the others.",
-    ],
+  {
+    id: "plan",
+    title: "Decide what to build next",
+    tools: {
+      br: "Keeps a project's tasks, and what each one is waiting on, in files that travel with the repo.",
+      bv: "Reads that graph of tasks and says which one would unblock the most work.",
+      apr: "Sends a plan through round after round of review by GPT Pro and tells you when it has settled down.",
+      s2p: "Lets you pick files from a project and packs them into one prompt, counting tokens as you go.",
+      jfp: "Finds the right prompt in my library without leaving the terminal.",
+      brenner: "Runs agents like a research group: hypotheses, tests that could rule them out, and critiques.",
+    },
   },
-};
+  {
+    id: "remember",
+    title: "Remember what worked",
+    tools: {
+      cass: "Searches everything you've ever said to a coding agent, and everything it said back.",
+      cm: "Turns those old sessions into rules every agent can use.",
+      ms: "Stores the skills your agents use and learns which ones actually help.",
+      ee: "Gives agents somewhere to write down a lesson, and hands the right ones back before the next task.",
+      pcr: "Makes Claude read AGENTS.md again whenever its context gets compacted.",
+      fsfs: "Searches your files by meaning as well as by exact words, all on your own machine.",
+      xf: "Searches your whole X archive: posts, likes, DMs and bookmarks.",
+      csctf: "Saves a shared ChatGPT, Claude, Gemini or Grok conversation as Markdown and HTML.",
+    },
+  },
+  {
+    id: "protect",
+    title: "Stop the accidents",
+    tools: {
+      dcg: "Blocks `rm -rf`, `git reset --hard` and their friends before an agent can run them.",
+      slb: "Makes an agent get a second opinion before it runs anything dangerous.",
+      ubs: "Scans code in 15 languages for more than a thousand kinds of bug, in seconds.",
+      rano: "Shows which servers your agents are talking to, and how often.",
+      asb: "Keeps every agent's settings in git, so a bad experiment is easy to undo.",
+    },
+  },
+  {
+    id: "machine",
+    title: "Keep the machine fast",
+    tools: {
+      rch: "Sends heavy builds to other machines, so ten agents compiling at once don't bring yours down.",
+      srps: "Keeps the terminal responsive while builds and agents fight over the processor.",
+      sbh: "Sees a full disk coming and frees up space before it gets there.",
+      pt: "Finds processes nobody is using any more and works out which are safe to kill.",
+      rust_proxy: "Sends only the domains you list through a proxy, for the whole machine.",
+    },
+  },
+  {
+    id: "ship",
+    title: "Set up, sync and ship",
+    tools: {
+      acfs: "Installs nearly everything on this page with one command, then checks that it all works.",
+      ru: "Keeps a hundred repos in sync, and goes through their issues and pull requests.",
+      dsr: "Builds and publishes a release from your own machines when GitHub Actions is backed up.",
+    },
+  },
+  {
+    id: "convert",
+    title: "Turn one thing into another",
+    tools: {
+      giil: "Downloads the full-size photo behind an iCloud, Dropbox or Google share link, even over SSH.",
+      mdwb: "Turns a web page into Markdown by rendering it in a real browser and reading the screenshots.",
+      fmd: "Turns Markdown into a good-looking web page or PDF with one small program.",
+      aadc: "Straightens the ragged right edge of ASCII diagrams.",
+      tru: "Rewrites JSON in a shorter notation, so the same data costs an agent about half the tokens.",
+    },
+  },
+];
+
+export interface TldrJobTool extends TldrFlywheelTool {
+  /** What it's for, in one sentence. */
+  sentence: string;
+}
+
+/** Every tool, grouped by what you'd use it for. One nobody has placed yet goes at the end. */
+export const tldrJobs: { id: string; title: string; tools: TldrJobTool[] }[] = JOBS.map((job, i) => ({
+  id: job.id,
+  title: job.title,
+  tools: [
+    ...Object.entries(job.tools).map(([id, sentence]) => {
+      const tool = tldrFlywheelTools.find((candidate) => candidate.id === id);
+      if (!tool) throw new Error(`Unknown tool in the /tldr jobs: ${id}`);
+      return { ...tool, sentence };
+    }),
+    ...(i === JOBS.length - 1
+      ? tldrFlywheelTools
+          .filter((tool) => !JOBS.some((other) => Object.hasOwn(other.tools, tool.id)))
+          .map((tool) => ({ ...tool, sentence: tool.whyItsUseful }))
+      : []),
+  ],
+}));
+
+/** GitHub stars across all of them, rounded down to the nearest hundred. */
+export const tldrTotalStars = Math.floor(tldrFlywheelTools.reduce((sum, tool) => sum + (tool.stars ?? 0), 0) / 100) * 100;

@@ -17,6 +17,7 @@ import {
   synergyExplanations,
   workflowScenarios,
 } from "./flywheel";
+import { tldrFlywheelTools, tldrJobs } from "./tldr-content";
 
 // ============================================================
 // DATA STRUCTURE TESTS
@@ -379,6 +380,18 @@ describe("data integrity", () => {
         expect(text.length).toBeLessThanOrEqual(60);
       }
     }
+  });
+
+  test("the /tldr catalog files every tool under one job, with a sentence of its own", () => {
+    const filed = tldrJobs.flatMap(({ tools }) => tools);
+    expect(filed.map(({ id }) => id).sort()).toEqual(tldrFlywheelTools.map(({ id }) => id).sort());
+    for (const { id, sentence, whyItsUseful } of filed) {
+      // A tool nobody has placed yet borrows its long "why" text.
+      expect(`${id}: ${sentence}`).not.toBe(`${id}: ${whyItsUseful}`);
+      expect(sentence).toEndWith(".");
+      expect(sentence.split("`").length % 2).toBe(1);
+    }
+    expect(new Set(filed.map(({ sentence }) => sentence)).size).toBe(filed.length);
   });
 
   test("backticks in the page's copy come in pairs", () => {

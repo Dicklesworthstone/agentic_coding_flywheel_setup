@@ -10,6 +10,7 @@
  * stays hand-maintained.
  */
 
+import { WHEEL_TOOLS } from "../components/home/wheel-tools";
 import type { ManifestCommand } from "./generated/manifest-commands";
 import { manifestCommands } from "./generated/manifest-commands";
 import type { ManifestTldrTool } from "./generated/manifest-tldr";
@@ -84,6 +85,13 @@ export function getManifestTool(shortId: string): ManifestWebTool | undefined {
 export function getManifestTldr(shortId: string): ManifestTldrTool | undefined {
   const moduleId = shortIdToModuleId[shortId];
   return moduleId ? tldrByModuleId.get(moduleId) : undefined;
+}
+
+const wheelHex = new Map<string, string>(WHEEL_TOOLS.map((tool) => [tool.name, tool.hex]));
+
+/** The one colour a tool keeps across the site: its light on the wheel, else its manifest accent. */
+export function getToolHex(shortId: string, shortName: string): string {
+  return wheelHex.get(shortName) ?? getManifestTool(shortId)?.color ?? "#a78bfa";
 }
 
 /** Look up a ManifestCommand by the short ID used in commands.ts */

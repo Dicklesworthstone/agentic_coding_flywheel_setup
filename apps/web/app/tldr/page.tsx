@@ -1,196 +1,147 @@
-"use client";
+import { ArrowRight } from "lucide-react";
+import Link from "next/link";
+import { toolPagePath } from "@/app/learn/tools/[tool]/tool-data";
+import { InstallCommand } from "@/components/home/hero";
+import home from "@/components/home/home.module.css";
+import { HomeHeader } from "@/components/home/home-header";
+import { Footer } from "@/components/home/story";
+import story from "@/components/home/story.module.css";
+import styles from "@/components/tldr/tldr.module.css";
+import { TldrDrum } from "@/components/tldr/tldr-hero";
+import { type CatalogJob, TldrToolGrid } from "@/components/tldr/tldr-tool-grid";
+import { getToolHex } from "@/lib/manifest-adapter";
+import { tldrFlywheelTools, tldrJobs, tldrTotalStars } from "@/lib/tldr-content";
 
-import { Check, Copy } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { motion, useInView, useReducedMotion } from "@/components/motion";
-import { TldrHero } from "@/components/tldr/tldr-hero";
-import { TldrSynergyDiagram } from "@/components/tldr/tldr-synergy-diagram";
-import { TldrToolGrid } from "@/components/tldr/tldr-tool-grid";
-import { ErrorBoundary } from "@/components/ui/error-boundary";
-import { tldrFlywheelTools, tldrPageData } from "@/lib/tldr-content";
-import { copyTextToClipboard } from "@/lib/utils";
+/* ----------------------------------------------------------------------- Data */
 
-// =============================================================================
-// FLYWHEEL EXPLANATION SECTION
-// =============================================================================
+const toolById = new Map(tldrFlywheelTools.map((tool) => [tool.id, tool]));
 
-function FlywheelExplanation() {
-  const containerRef = useRef<HTMLDivElement>(null);
-  const isInView = useInView(containerRef, { once: true, margin: "-50px" });
-  const prefersReducedMotion = useReducedMotion();
-  const reducedMotion = prefersReducedMotion ?? false;
+const JOBS: CatalogJob[] = tldrJobs.map((job) => ({
+  ...job,
+  tools: job.tools.map((tool) => ({
+    id: tool.id,
+    short: tool.shortName,
+    name: tool.name,
+    hex: getToolHex(tool.id, tool.shortName),
+    sentence: tool.sentence,
+    what: tool.whatItDoes,
+    why: tool.whyItsUseful,
+    features: tool.keyFeatures,
+    builtWith: tool.techStack,
+    worksWith: tool.synergies.flatMap(({ toolId, description }) => {
+      const other = toolById.get(toolId);
+      return other ? [{ id: toolId, short: other.shortName, hex: getToolHex(toolId, other.shortName), text: description }] : [];
+    }),
+    cli: tool.cliName ?? null,
+    command: tool.commandExample ?? null,
+    repo: tool.href,
+    stars: tool.stars ?? 0,
+    page: toolPagePath(tool.id),
+  })),
+}));
 
-  const { flywheelExplanation } = tldrPageData;
-
-  return (
-    <section ref={containerRef} className="relative overflow-hidden py-12 md:py-24">
-      {/* Background gradient */}
-      <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-transparent via-primary/5 to-transparent" />
-
-      <div className="container relative mx-auto px-4 sm:px-6">
-        <div className="grid items-center gap-8 lg:grid-cols-2 lg:gap-12">
-          {/* Text content */}
-          <motion.div
-            initial={reducedMotion ? {} : { opacity: 0, x: -20 }}
-            animate={reducedMotion || isInView ? { opacity: 1, x: 0 } : {}}
-            transition={{ duration: reducedMotion ? 0 : 0.5 }}
-          >
-            <h2 className="text-xl font-bold text-white sm:text-2xl md:text-3xl">
-              {flywheelExplanation.title}
-            </h2>
-            <div className="mt-4 space-y-3 sm:mt-6 sm:space-y-4">
-              {flywheelExplanation.paragraphs.map((paragraph, index) => (
-                <motion.p
-                  key={paragraph.slice(0, 50)}
-                  initial={reducedMotion ? {} : { opacity: 0, y: 10 }}
-                  animate={reducedMotion || isInView ? { opacity: 1, y: 0 } : {}}
-                  transition={{
-                    duration: reducedMotion ? 0 : 0.4,
-                    delay: reducedMotion ? 0 : 0.1 + index * 0.1,
-                  }}
-                  className="text-sm leading-relaxed text-muted-foreground sm:text-base"
-                >
-                  {paragraph}
-                </motion.p>
-              ))}
-            </div>
-          </motion.div>
-
-          {/* Synergy diagram */}
-          <motion.div
-            initial={reducedMotion ? {} : { opacity: 0, x: 20 }}
-            animate={reducedMotion || isInView ? { opacity: 1, x: 0 } : {}}
-            transition={{ duration: reducedMotion ? 0 : 0.5, delay: reducedMotion ? 0 : 0.2 }}
-            className="mx-auto max-w-sm lg:max-w-none"
-          >
-            <TldrSynergyDiagram tools={tldrFlywheelTools} />
-          </motion.div>
-        </div>
-      </div>
-    </section>
-  );
+/** Where a colour sits in the site's own order: cyan, blue, violet, magenta, amber, then green back to cyan. */
+function hue(hex: string): number {
+  const [r, g, b] = [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16));
+  const max = Math.max(r, g, b);
+  const range = max - Math.min(r, g, b) || 1;
+  const sector = max === r ? ((g - b) / range + 6) % 6 : max === g ? (b - r) / range + 2 : (r - g) / range + 4;
+  return (sector * 60 + 360 - 175) % 360;
 }
 
-// =============================================================================
-// FOOTER CTA WITH COPY BUTTON
-// =============================================================================
+/** Round the rim by colour, so the lit wheel runs through the whole spectrum. */
+const RIM = JOBS.flatMap((job) => job.tools)
+  .map(({ id, short, name, hex }) => ({ id, short, name, hex }))
+  .sort((a, b) => hue(a.hex) - hue(b.hex));
 
-const INSTALL_COMMAND = `curl -fsSL https://raw.githubusercontent.com/Dicklesworthstone/agentic_coding_flywheel_setup/main/install.sh | bash -s -- --yes --mode vibe`;
-
-function FooterCTA({ id }: { id?: string }) {
-  const [copied, setCopied] = useState(false);
-  const copyResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (copyResetTimerRef.current) {
-        clearTimeout(copyResetTimerRef.current);
-      }
-    };
-  }, []);
-
-  const handleCopy = useCallback(async () => {
-    const copiedOk = await copyTextToClipboard(INSTALL_COMMAND);
-    if (!copiedOk) {
-      return;
-    }
-    setCopied(true);
-    if (copyResetTimerRef.current) {
-      clearTimeout(copyResetTimerRef.current);
-    }
-    copyResetTimerRef.current = setTimeout(() => {
-      setCopied(false);
-      copyResetTimerRef.current = null;
-    }, 2000);
-  }, []);
-
-  return (
-    <section id={id} className="border-t border-border/50 py-12 md:py-16">
-      <div className="container mx-auto px-4 text-center">
-        <h2 className="text-xl font-bold text-white sm:text-2xl md:text-3xl">Get Started</h2>
-        <p className="mx-auto mt-4 max-w-xl text-sm text-muted-foreground sm:text-base">
-          The fastest way to set up the entire flywheel ecosystem is with ACFS. One command, 30
-          minutes, and you&apos;re ready to go.
-        </p>
-        <div className="mt-6 flex flex-col items-center gap-4 md:mt-8">
-          <div className="group relative w-full max-w-6xl">
-            {/* The command scrolls inside its own box; the copy button sits
-                outside that scroll region so it never overlaps the text or
-                scrolls away on phones. */}
-            <div className="flex items-center gap-2 rounded-xl bg-card/80 pr-2 ring-1 ring-border/50 transition duration-200 hover:ring-primary/30 sm:gap-3 sm:pr-3">
-              <div
-                className="min-w-0 flex-1 overflow-x-auto px-4 py-3 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:px-6 sm:py-4"
-                tabIndex={0}
-                role="region"
-                aria-label="Install command"
-              >
-                {/* No `block` class here: globals.css turns `code.block` into
-                    its own scroll container, which would nest a second,
-                    non-focusable scroller inside this region. */}
-                <code className="whitespace-nowrap font-mono text-xs text-primary sm:text-sm md:text-base">
-                  {INSTALL_COMMAND}
-                </code>
-              </div>
-              <button
-                type="button"
-                onClick={handleCopy}
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-secondary text-muted-foreground transition duration-200 hover:bg-primary hover:text-white active:scale-95"
-                aria-label={copied ? "Copied!" : "Copy install command"}
-              >
-                {copied ? (
-                  <Check className="h-4 w-4 text-success sm:h-5 sm:w-5" />
-                ) : (
-                  <Copy className="h-4 w-4 sm:h-5 sm:w-5" />
-                )}
-              </button>
-            </div>
-            {copied && (
-              <div className="absolute -top-10 left-1/2 -translate-x-1/2 rounded-lg bg-success px-3 py-1.5 text-xs font-medium text-white shadow-lg">
-                Copied!
-              </div>
-            )}
-          </div>
-          <p className="text-xs text-muted-foreground">
-            Or use the{" "}
-            <a href="/wizard/os-selection" className="text-primary underline hover:text-primary/80">
-              step-by-step wizard
-            </a>{" "}
-            for guided setup.
-          </p>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-// =============================================================================
-// MAIN PAGE COMPONENT
-// =============================================================================
+/* ----------------------------------------------------------------------- Page */
 
 export default function TldrPage() {
   return (
-    <ErrorBoundary>
-      <main id="main-content" tabIndex={-1} className="min-h-screen overflow-x-clip">
-        {/* Hero Section */}
-        <TldrHero id="tldr-hero" />
-
-        {/* Flywheel Explanation with Diagram */}
-        <ErrorBoundary>
-          <FlywheelExplanation />
-        </ErrorBoundary>
-
-        {/* Tools Grid */}
-        <section className="py-12 md:py-24">
-          <div className="container mx-auto px-4 sm:px-6">
-            <ErrorBoundary>
-              <TldrToolGrid tools={tldrFlywheelTools} />
-            </ErrorBoundary>
+    <div className={home.page}>
+      <HomeHeader />
+      <main id="main-content" tabIndex={-1}>
+        <section className={styles.hero}>
+          <div className={`${home.gutter} ${styles.heroGrid}`}>
+            <div className={styles.copy}>
+              <h1 className={styles.heading}>
+                <span>Every tool,</span> <span className={home.spectrum}>in a sentence.</span>
+              </h1>
+              <p className={home.lede}>
+                These are the programs I wrote so I could work with a lot of coding agents at once.
+                Find the one you need, then open it for the details and a command to try.
+              </p>
+              <p className={styles.numbers}>
+                <span>
+                  <b>{RIM.length}</b> tools
+                </span>
+                <span>
+                  <b>{tldrTotalStars.toLocaleString("en")}+</b> GitHub stars
+                </span>
+                <span>
+                  <b>$0</b> to use
+                </span>
+              </p>
+            </div>
+            <div className={styles.stage}>
+              <TldrDrum tools={RIM} />
+            </div>
           </div>
         </section>
 
-        {/* Footer CTA */}
-        <FooterCTA id="get-started" />
+        <TldrToolGrid jobs={JOBS} first="ntm" />
+
+        <section className={home.section} aria-labelledby="why-title">
+          <h2 id="why-title" className={`${home.title} max-w-[60rem]`}>
+            Why I call it <span className={home.spectrum}>a flywheel.</span>
+          </h2>
+          <p className={home.lede}>
+            A flywheel is slow to start, and then every push adds to the ones before it. These tools
+            work the same way, because each one leaves something behind that another can use.
+          </p>
+          <ul className={`${story.facts} text-slate-300`}>
+            <li>
+              <b>Work leaves a trail</b>
+              Every session ends up in a history that CASS can search. CM reads it and writes down
+              what worked.
+            </li>
+            <li>
+              <b>The next job starts ahead</b>
+              Agents begin with those rules, BV points them at the task that frees up the most
+              others, and Mail keeps them off each other&apos;s files.
+            </li>
+            <li>
+              <b>And I keep speeding up</b>
+              With the rest of the tools behind me, I shipped the 20,000 lines of Go that became BV
+              in a single day.
+            </li>
+          </ul>
+          <p className="mt-10 sm:mt-14">
+            <Link href="/flywheel" className={home.link}>
+              Spin the wheel to see how they connect
+            </Link>
+          </p>
+        </section>
+
+        <section className={story.finale} aria-labelledby="get-started">
+          <div aria-hidden="true" className={story.horizon}>
+            <i />
+          </div>
+          <h2 id="get-started" className={`${home.title} max-w-[52rem]`}>
+            One command <span className={home.spectrum}>gets you going.</span>
+          </h2>
+          <div className="mt-10 grid w-full max-w-[37.5rem] justify-items-center gap-4">
+            <Link href="/wizard/os-selection" className={home.cta}>
+              <span>
+                Start the Wizard
+                <ArrowRight className="size-5" aria-hidden="true" />
+              </span>
+            </Link>
+            <InstallCommand />
+          </div>
+        </section>
       </main>
-    </ErrorBoundary>
+      <Footer />
+    </div>
   );
 }

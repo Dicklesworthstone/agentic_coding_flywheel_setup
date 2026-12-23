@@ -1,11 +1,10 @@
 "use client";
 
-import { ArrowRight, Check, ChevronLeft, ChevronRight, Copy, Plus, Star } from "lucide-react";
+import { ArrowRight, ChevronLeft, ChevronRight, Plus, Star } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import {
   type CSSProperties,
-  Fragment,
   type ReactNode,
   useEffect,
   useId,
@@ -16,8 +15,10 @@ import {
 } from "react";
 import home from "@/components/home/home.module.css";
 import type { WheelState } from "@/components/home/wheel-stage";
+import { CopyButton } from "@/components/ui/copy-button";
 import { ErrorBoundary } from "@/components/ui/error-boundary";
-import { cn, copyTextToClipboard } from "@/lib/utils";
+import { Rich } from "@/components/ui/rich-text";
+import { cn } from "@/lib/utils";
 import styles from "./flywheel.module.css";
 
 /** The interactive parts of /flywheel. The page itself is app/flywheel/page.tsx. */
@@ -46,39 +47,6 @@ export interface MapTool {
   repo: string;
   stars: number;
   install: string;
-}
-
-/** Text with `code` in it. */
-export function Rich({ children }: { children: string }): ReactNode {
-  return children.split("`").map((part, i) =>
-    i % 2 ? (
-      <code key={i} className={styles.code}>
-        {part}
-      </code>
-    ) : (
-      <Fragment key={i}>{part}</Fragment>
-    ),
-  );
-}
-
-export function CopyButton({ text, label, className }: { text: string; label: string; className?: string }) {
-  const [result, setResult] = useState<"copied" | "failed" | null>(null);
-  useEffect(() => {
-    if (!result) return;
-    const timer = setTimeout(() => setResult(null), result === "copied" ? 2000 : 5000);
-    return () => clearTimeout(timer);
-  }, [result]);
-
-  return (
-    <button
-      type="button"
-      className={className}
-      onClick={async () => setResult((await copyTextToClipboard(text)) ? "copied" : "failed")}
-    >
-      {result === "copied" ? <Check className="size-4" aria-hidden="true" /> : <Copy className="size-4" aria-hidden="true" />}
-      <span role="status">{result === "copied" ? "Copied" : result === "failed" ? "Your browser blocked the copy" : label}</span>
-    </button>
-  );
 }
 
 /* ------------------------------------------------------------------------ Map */

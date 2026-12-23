@@ -418,7 +418,7 @@ test.describe("Instructional text readability (bd-64cg3)", () => {
   });
 
   test("reduced-motion synergy content stays visible before scroll reveal", async ({ page }) => {
-    await page.goto("/tldr");
+    await page.goto("/omarchy");
     const scroller = page.getByRole("region", { name: "Tool synergy diagram (scrolls sideways when needed)" });
     // Playwright visibility and the font inspector both allow opacity-zero
     // content. Require real visual opacity without firing scroll observers.

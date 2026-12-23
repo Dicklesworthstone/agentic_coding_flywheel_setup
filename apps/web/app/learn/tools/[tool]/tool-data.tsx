@@ -508,3 +508,12 @@ export const TOOL_IDS = Object.keys(TOOLS) as ToolId[];
 export function getTool(id: string): ToolCard | undefined {
   return Object.hasOwn(TOOLS, id) ? TOOLS[id as ToolId] : undefined;
 }
+
+/** Tools whose page here goes by another name than their short id. */
+const PAGE_NAMES: Record<string, string> = { mail: "agent-mail", bv: "beads", br: "beads" };
+
+/** The page for a tool from lib/flywheel.ts or lib/tldr-content.ts, or null if it has none. */
+export function toolPagePath(shortId: string): string | null {
+  const id = PAGE_NAMES[shortId] ?? shortId;
+  return getTool(id) ? `/learn/tools/${id}` : null;
+}

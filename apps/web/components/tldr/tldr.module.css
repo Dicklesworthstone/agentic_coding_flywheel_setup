@@ -1,0 +1,887 @@
+/* /tldr: the wheel seen from its edge, then every tool in a sentence. Colours
+   and headings come from home/home.module.css; --c is the colour of whichever
+   tool an element is about. */
+
+@property --turn {
+  syntax: "<angle>";
+  inherits: true;
+  initial-value: 0deg;
+}
+
+/* ---------------------------------------------------------------- Hero */
+
+.hero {
+  position: relative;
+  overflow: clip;
+  isolation: isolate;
+  padding-top: 6.5rem;
+  background:
+    radial-gradient(52rem 40rem at 82% 46%, rgb(96 60 230 / 0.34), transparent 70%),
+    radial-gradient(40rem 30rem at 100% 100%, rgb(255 80 180 / 0.18), transparent 70%),
+    radial-gradient(48rem 36rem at 12% 0%, rgb(10 200 220 / 0.17), transparent 70%),
+    var(--ink);
+}
+
+.hero::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 9rem;
+  z-index: 1;
+  background: linear-gradient(transparent, var(--ink));
+  pointer-events: none;
+}
+
+.heroGrid {
+  max-width: 88rem;
+  margin-inline: auto;
+}
+
+.copy {
+  position: relative;
+  z-index: 2;
+}
+
+.heading {
+  font-family: var(--font-jetbrains), monospace;
+  font-weight: 800;
+  font-size: clamp(2.2rem, 11.6vw, 5rem);
+  line-height: 0.98;
+  letter-spacing: -0.07em;
+}
+
+.heading > span {
+  display: block;
+  width: fit-content;
+}
+
+.numbers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 2rem;
+  margin-top: 1.5rem;
+  color: #c6d0ec;
+}
+
+.numbers b {
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 1.375rem;
+  letter-spacing: -0.04em;
+  color: #fff;
+}
+
+/* ---------------------------------------------------------------- Drum */
+
+.stage {
+  position: relative;
+  height: 27rem;
+  margin: 1rem -1.25rem 0;
+}
+
+.drum {
+  --h: 2.6rem;
+  --w: 17.5rem;
+  /* As many faces as there are tools, edge to edge. */
+  --r: calc(var(--h) * var(--n) / 6.2832);
+  position: absolute;
+  inset: 0;
+  perspective: 1150px;
+  perspective-origin: 50% 50%;
+  cursor: grab;
+}
+
+.drum[data-grabbing] {
+  cursor: grabbing;
+}
+
+.drum[data-grabbing] a {
+  cursor: grabbing;
+}
+
+.barrel {
+  position: absolute;
+  left: 55%;
+  top: 54%;
+  transform-style: preserve-3d;
+  transform: translateZ(calc(var(--r) * -1)) rotateZ(5deg) rotateY(-25deg);
+}
+
+.tread {
+  --a: calc(var(--turn) - var(--i) * 360deg / var(--n));
+  position: absolute;
+  left: calc(var(--w) / -2);
+  top: calc(var(--h) / -2);
+  display: flex;
+  width: var(--w);
+  height: calc(var(--h) + 1px);
+  align-items: center;
+  gap: 0.5rem;
+  padding-inline: 1rem 0.75rem;
+  overflow: hidden;
+  border-inline: 3px solid color-mix(in srgb, var(--c) 60%, #fff);
+  background:
+    linear-gradient(rgb(255 255 255 / 0.22), transparent 2px),
+    linear-gradient(90deg, color-mix(in srgb, var(--c) 86%, #0a0c1e), color-mix(in srgb, var(--c) 34%, #0a0c1e) 50%, color-mix(in srgb, var(--c) 72%, #0a0c1e));
+  color: #fff;
+  white-space: nowrap;
+  user-select: none;
+  backface-visibility: hidden;
+  transform: rotateX(var(--a)) translateZ(var(--r));
+}
+
+/* Darker as each face turns away. */
+.tread::after {
+  content: "";
+  position: absolute;
+  inset: 0 -3px;
+  background: #04050d;
+  opacity: calc(1 - pow(max(0, cos(var(--a))), 0.8));
+}
+
+.tread b {
+  flex: none;
+  min-width: 4.4rem;
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 1.4375rem;
+  font-weight: 800;
+  letter-spacing: -0.06em;
+  text-shadow: 0 1px 10px rgb(5 6 15 / 0.75);
+}
+
+.tread span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 0.8125rem;
+  color: rgb(255 255 255 / 0.92);
+  text-shadow: 0 1px 8px rgb(5 6 15 / 0.7);
+}
+
+@media (hover: hover) {
+  .tread:hover {
+    background: color-mix(in srgb, var(--c) 82%, #fff);
+    color: #05060f;
+  }
+  .tread:hover :is(b, span) {
+    color: #05060f;
+    text-shadow: none;
+  }
+}
+
+/* The side of the wheel, turning with the rim. */
+.cap {
+  position: absolute;
+  left: calc(var(--r) * -1);
+  top: calc(var(--r) * -1);
+  width: calc(var(--r) * 2);
+  height: calc(var(--r) * 2);
+  border-radius: 50%;
+  transform: rotateY(90deg) translateZ(calc(var(--w) / 2)) rotateZ(var(--turn));
+  background: conic-gradient(var(--cyan), var(--blue), var(--violet), var(--magenta), var(--amber), var(--magenta), var(--violet), var(--blue), var(--cyan));
+  box-shadow: 0 0 110px rgb(160 92 255 / 0.75);
+}
+
+/* Spokes, one for each tool, and the shade between hub and rim. */
+.cap::before {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border-radius: 50%;
+  background:
+    radial-gradient(closest-side, transparent 88%, rgb(5 6 15 / 0.75) 89% 90%, transparent 91%),
+    repeating-conic-gradient(transparent, rgb(5 6 15 / 0.62) 0.5deg calc(180deg / var(--n) - 0.5deg), transparent calc(180deg / var(--n)) calc(360deg / var(--n))),
+    radial-gradient(closest-side, transparent 12%, rgb(5 6 15 / 0.45) 34%, rgb(5 6 15 / 0.78) 66%, rgb(5 6 15 / 0.3) 88%, transparent);
+}
+
+.cap i {
+  position: absolute;
+  inset: 34%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, #fff 12%, rgb(25 223 232 / 0.95) 30%, rgb(160 92 255 / 0.55) 60%, transparent);
+}
+
+/* ------------------------------------------------------------- Catalog */
+
+.catalog {
+  position: relative;
+  max-width: 88rem;
+  margin-inline: auto;
+  padding: 1.5rem max(1.25rem, env(safe-area-inset-left), env(safe-area-inset-right)) 4rem;
+}
+
+.search {
+  position: relative;
+}
+
+.search > svg {
+  position: absolute;
+  left: 1.1rem;
+  top: 50%;
+  width: 1.25rem;
+  height: 1.25rem;
+  translate: 0 -50%;
+  color: var(--cyan);
+  pointer-events: none;
+}
+
+.search input {
+  width: 100%;
+  height: 3.5rem;
+  padding-inline: 3rem 3.25rem;
+  border-radius: 1.1rem;
+  border: 1px solid rgb(255 255 255 / 0.2);
+  background: rgb(14 17 42 / 0.85);
+  box-shadow: 0 0 50px -12px rgb(77 125 255 / 0.55);
+  font-size: 1.0625rem;
+  color: #fff;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.search input::placeholder {
+  color: #aab4d8;
+  opacity: 1;
+}
+
+.search input:focus {
+  outline: none;
+  border-color: var(--cyan);
+  box-shadow: 0 0 0 1px var(--cyan), 0 0 60px -6px rgb(25 223 232 / 0.6);
+}
+
+.search button {
+  position: absolute;
+  right: 0.4rem;
+  top: 50%;
+  display: grid;
+  width: 2.75rem;
+  height: 2.75rem;
+  place-items: center;
+  translate: 0 -50%;
+  border-radius: 0.8rem;
+  color: #fff;
+}
+
+.search button:hover {
+  background: rgb(255 255 255 / 0.12);
+}
+
+.search button:focus-visible {
+  outline: 2px solid #fff;
+}
+
+.search button svg {
+  width: 1.2rem;
+  height: 1.2rem;
+}
+
+.search kbd {
+  position: absolute;
+  right: 1rem;
+  top: 50%;
+  translate: 0 -50%;
+  padding: 0.1rem 0.55rem;
+  border-radius: 0.45rem;
+  border: 1px solid rgb(255 255 255 / 0.25);
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 0.875rem;
+  color: #c6d0ec;
+}
+
+@media (hover: none) {
+  .search kbd {
+    display: none;
+  }
+}
+
+.found {
+  margin-top: 1rem;
+  font-family: var(--font-jetbrains), monospace;
+  font-weight: 700;
+  color: #fff;
+}
+
+.jobs {
+  display: flex;
+  gap: 0.5rem;
+  margin: 0.9rem -1.25rem 0;
+  padding-inline: 1.25rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.jobs[hidden] {
+  display: none;
+}
+
+.jobs a {
+  display: flex;
+  flex: none;
+  min-height: 2.75rem;
+  align-items: center;
+  padding-inline: 1rem;
+  border-radius: 99px;
+  border: 1px solid rgb(255 255 255 / 0.18);
+  background: rgb(255 255 255 / 0.05);
+  font-weight: 600;
+  color: #d8e0f7;
+  transition: color 0.2s, background-color 0.2s;
+}
+
+.jobs a > span {
+  display: none;
+}
+
+.jobs a:hover {
+  color: #fff;
+  background: rgb(255 255 255 / 0.12);
+}
+
+.jobs a:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+.list {
+  min-width: 0;
+}
+
+.list section {
+  position: relative;
+  scroll-margin-top: 5.5rem;
+  padding-top: 3.5rem;
+}
+
+.list section[hidden] {
+  display: none;
+}
+
+.list h2 {
+  margin-bottom: 1.25rem;
+  font-family: var(--font-jetbrains), monospace;
+  font-size: clamp(1.75rem, 7.6vw, 2.75rem);
+  font-weight: 800;
+  line-height: 1.08;
+  letter-spacing: -0.055em;
+  text-wrap: balance;
+}
+
+.nothing {
+  padding-block: 4rem;
+  max-width: 34rem;
+  font-size: 1.25rem;
+  line-height: 1.6;
+  color: #c6d0ec;
+}
+
+/* --------------------------------------------------------------- Entry */
+
+.entry {
+  position: relative;
+  scroll-margin-top: 5.5rem;
+  border-top: 1px solid rgb(255 255 255 / 0.12);
+}
+
+.entry[hidden] {
+  display: none;
+}
+
+/* The tool's own light, coming in from the left when you're on it. */
+.entry::before {
+  content: "";
+  position: absolute;
+  inset: -1px -1.25rem 0;
+  z-index: -1;
+  background:
+    linear-gradient(90deg, var(--c), transparent 60%) 0 0 / 100% 1px no-repeat,
+    radial-gradient(46rem 24rem at 0% 0%, color-mix(in srgb, var(--c) 30%, transparent), transparent 72%);
+  opacity: 0;
+  transition: opacity 0.35s;
+}
+
+.entry:hover::before {
+  opacity: 0.55;
+}
+
+.entry[open]::before {
+  opacity: 1;
+}
+
+.entry summary {
+  position: relative;
+  display: grid;
+  gap: 0.35rem;
+  padding: 1.35rem 2.75rem 1.35rem 0;
+  list-style: none;
+  cursor: pointer;
+}
+
+.entry summary::-webkit-details-marker {
+  display: none;
+}
+
+.entry summary:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 0.6rem;
+  border-radius: 0.6rem;
+}
+
+.entry summary > svg {
+  position: absolute;
+  right: 0;
+  top: 1.7rem;
+  width: 1.6rem;
+  height: 1.6rem;
+  color: color-mix(in srgb, var(--c) 60%, #fff);
+  transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.entry[open] summary > svg {
+  transform: rotate(135deg);
+}
+
+.entry h3 {
+  width: fit-content;
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 2.5rem;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.075em;
+  color: color-mix(in srgb, var(--c) 82%, #fff);
+  text-shadow: 0 0 34px color-mix(in srgb, var(--c) 50%, transparent);
+}
+
+.sentence {
+  font-size: 1.125rem;
+  line-height: 1.45;
+  color: #fff;
+}
+
+.full {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.2rem 0.7rem;
+  margin-top: 0.35rem;
+  color: #b3bee0;
+}
+
+.full code {
+  padding: 0 0.45em;
+  border-radius: 0.4em;
+  background: color-mix(in srgb, var(--c) 20%, #0a0c1e);
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 0.875rem;
+  color: color-mix(in srgb, var(--c) 40%, #fff);
+}
+
+.because {
+  margin-top: 0.7rem;
+  padding-left: 0.9rem;
+  border-left: 2px solid var(--c);
+  line-height: 1.5;
+  color: #dbe2f7;
+}
+
+.inside {
+  display: grid;
+  gap: 2rem;
+  padding-bottom: 2.25rem;
+}
+
+.prose {
+  display: grid;
+  align-content: start;
+  gap: 1rem;
+  min-width: 0;
+  font-size: 1.0625rem;
+  line-height: 1.65;
+  color: #c6d0ec;
+  overflow-wrap: break-word;
+}
+
+.command {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.3rem 0.3rem 0.3rem 1.1rem;
+  border-radius: 1rem;
+  border: 1px solid color-mix(in srgb, var(--c) 45%, transparent);
+  background: rgb(8 10 26 / 0.85);
+}
+
+.command code {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  white-space: nowrap;
+  border-radius: 0.25rem;
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 0.9375rem;
+  color: #fff;
+}
+
+.command code:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 4px;
+}
+
+.command button {
+  display: flex;
+  flex: none;
+  height: 2.75rem;
+  align-items: center;
+  gap: 0.5rem;
+  padding-inline: 0.9rem;
+  border-radius: 0.75rem;
+  background: rgb(255 255 255 / 0.1);
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #fff;
+}
+
+.command button:hover {
+  background: rgb(255 255 255 / 0.2);
+}
+
+.command button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+.features {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.features li {
+  position: relative;
+  padding-left: 1.5rem;
+  line-height: 1.5;
+  color: #dbe2f7;
+}
+
+.features li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0.5em;
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--c) 80%, #fff);
+  box-shadow: 0 0 12px 2px var(--c);
+}
+
+.side {
+  min-width: 0;
+  line-height: 1.5;
+  color: #b3bee0;
+}
+
+.side h4 {
+  margin-top: 1.5rem;
+  font-weight: 600;
+  color: #fff;
+}
+
+.partners {
+  margin-top: 0.4rem;
+}
+
+.partners li {
+  display: grid;
+  grid-template-columns: 5.4rem minmax(0, 1fr);
+  gap: 0.6rem;
+  align-items: baseline;
+  font-size: 0.9375rem;
+}
+
+.partners li + li {
+  border-top: 1px solid rgb(255 255 255 / 0.08);
+}
+
+.partners a {
+  display: flex;
+  min-height: 2.75rem;
+  align-items: center;
+  gap: 0.6rem;
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: #fff;
+}
+
+.partners a::before {
+  content: "";
+  flex: none;
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--l) 80%, #fff);
+  box-shadow: 0 0 12px 2px var(--l);
+}
+
+.partners a:hover {
+  color: color-mix(in srgb, var(--l) 60%, #fff);
+}
+
+.partners a:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+  border-radius: 0.3rem;
+}
+
+/* A small wheel for one tool. Its partners sit round the rim, and their
+   colours run into each other between them. */
+.rim {
+  position: relative;
+  display: grid;
+  width: min(100%, 15rem);
+  aspect-ratio: 1;
+  margin: 1.25rem auto 0.5rem;
+  place-items: center;
+  isolation: isolate;
+}
+
+.rim::before,
+.rim::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 50%;
+  background: var(--ring);
+}
+
+.rim::before {
+  filter: blur(22px);
+  opacity: 0.55;
+  mask: radial-gradient(closest-side, rgb(0 0 0 / 0.35), rgb(0 0 0 / 0.6) 70%, #000 92%);
+}
+
+.rim::after {
+  mask: radial-gradient(closest-side, rgb(0 0 0 / 0.1) 40%, rgb(0 0 0 / 0.3) 84%, #000 97% 99%, transparent);
+}
+
+.rim > b {
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 2.25rem;
+  font-weight: 800;
+  letter-spacing: -0.075em;
+  color: #fff;
+  text-shadow: 0 0 30px var(--c), 0 0 60px var(--c);
+}
+
+.rim > span {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  padding: 0.15rem 0.6rem;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--l) 78%, #fff);
+  box-shadow: 0 0 22px var(--l);
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 0.8125rem;
+  font-weight: 800;
+  color: #05060f;
+  transform: translate(-50%, -50%) translate(calc(sin(var(--at)) * 7.3rem), calc(cos(var(--at)) * -7.3rem));
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+}
+
+.actions a {
+  display: inline-flex;
+  min-height: 2.875rem;
+  align-items: center;
+  gap: 0.5rem;
+  padding-inline: 1.1rem;
+  border-radius: 0.9rem;
+  border: 1px solid rgb(255 255 255 / 0.2);
+  background: rgb(255 255 255 / 0.06);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: #fff;
+  transition: background-color 0.2s, border-color 0.2s;
+}
+
+.actions a:hover {
+  border-color: rgb(255 255 255 / 0.4);
+  background: rgb(255 255 255 / 0.14);
+}
+
+.actions a:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+.actions .main {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--c) 78%, #fff);
+  color: #05060f;
+}
+
+.actions .main:hover {
+  background: #fff;
+}
+
+@media (min-width: 640px) {
+  .stage {
+    height: 30rem;
+    margin: 5rem 0 0;
+  }
+  .catalog {
+    padding-inline: max(2.5rem, env(safe-area-inset-left), env(safe-area-inset-right));
+  }
+  .jobs {
+    flex-wrap: wrap;
+    margin-inline: 0;
+    padding-inline: 0;
+  }
+  .drum {
+    --h: 3.4rem;
+    --w: 28rem;
+  }
+  .tread {
+    gap: 1rem;
+    padding-inline: 1.25rem;
+  }
+  .tread b {
+    min-width: 7.5rem;
+    font-size: 2.125rem;
+  }
+  .tread span {
+    font-size: 1rem;
+  }
+  .entry summary {
+    grid-template-columns: 9.5rem minmax(0, 1fr);
+    gap: 1.5rem;
+    align-items: baseline;
+  }
+  .inside {
+    padding-left: 11rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  .hero {
+    padding-top: 0;
+  }
+  .heroGrid {
+    display: grid;
+    min-height: min(46rem, 84svh);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+    align-items: center;
+  }
+  .copy {
+    padding-top: 5rem;
+  }
+  .heading {
+    font-size: clamp(3.75rem, 5.7vw, 5.75rem);
+  }
+  .stage {
+    height: 100%;
+    min-height: 44rem;
+    margin: 0 -8rem 0 -2rem;
+  }
+  .barrel {
+    left: 48%;
+    top: 55%;
+    transform: translateZ(calc(var(--r) * -1)) rotateZ(5deg) rotateY(-31deg);
+  }
+  .catalog {
+    display: grid;
+    grid-template-columns: 17.5rem minmax(0, 1fr);
+    gap: 4.5rem;
+    padding-block: 1rem 6rem;
+  }
+  .rail {
+    position: sticky;
+    top: 6rem;
+    align-self: start;
+  }
+  .jobs {
+    display: grid;
+    gap: 0;
+    margin-top: 1.25rem;
+    overflow: visible;
+  }
+  .jobs a {
+    justify-content: space-between;
+    padding-inline: 1rem 0.9rem;
+    border: 0;
+    border-radius: 0.8rem;
+    background: none;
+    color: #b3bee0;
+  }
+  .jobs a > span {
+    display: block;
+    font-family: var(--font-jetbrains), monospace;
+    font-size: 0.875rem;
+  }
+  .jobs a[aria-current] {
+    background: linear-gradient(90deg, rgb(25 223 232 / 0.24), rgb(160 92 255 / 0.2));
+    color: #fff;
+  }
+  .list section {
+    padding-top: 0;
+  }
+  .list section + section {
+    padding-top: 6rem;
+  }
+  .list h2 {
+    margin-bottom: 1.75rem;
+    font-size: clamp(2.75rem, 4vw, 3.75rem);
+  }
+  .entry summary {
+    grid-template-columns: 12.5rem minmax(0, 1fr);
+    padding-block: 1.6rem;
+  }
+  .entry::before {
+    inset: -1px -2rem 0 -3.5rem;
+    background:
+      linear-gradient(90deg, transparent, var(--c) 3.5rem, transparent 60%) 0 0 / 100% 1px no-repeat,
+      radial-gradient(44rem 24rem at 9rem 0%, color-mix(in srgb, var(--c) 30%, transparent), transparent 72%);
+    mask: linear-gradient(90deg, transparent, #000 7rem);
+  }
+  .entry h3 {
+    font-size: 3.25rem;
+  }
+  .sentence {
+    font-size: 1.375rem;
+    line-height: 1.4;
+  }
+  .full {
+    font-size: 1.0625rem;
+  }
+  .inside {
+    grid-template-columns: minmax(0, 1fr) 19rem;
+    gap: 1.75rem 3.5rem;
+    padding: 0.5rem 0 3rem 14rem;
+  }
+  .actions {
+    grid-column: 1;
+    align-self: end;
+  }
+  .side {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+  .rim {
+    margin-top: 0;
+  }
+  .side h4:first-child {
+    margin-top: 0;
+  }
+}
+
+@media (min-width: 1024px) and (pointer: fine) {
+  .partners a {
+    min-height: 2.3rem;
+  }
+}
