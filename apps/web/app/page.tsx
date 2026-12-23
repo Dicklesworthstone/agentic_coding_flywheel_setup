@@ -4,6 +4,7 @@ import { Hero, InstallCommand } from "@/components/home/hero";
 import home from "@/components/home/home.module.css";
 import { HomeHeader } from "@/components/home/home-header";
 import { Journey } from "@/components/home/journey";
+import { Spectrum } from "@/components/home/spectrum";
 import { About, AlwaysOn, Cost, Fit, Footer, Guides, Marquee } from "@/components/home/story";
 import story from "@/components/home/story.module.css";
 import { SwarmSession } from "@/components/home/swarm-session";
@@ -24,7 +25,7 @@ export default function HomePage() {
 
         <section className={home.section} aria-labelledby="crew-title">
           <h2 id="crew-title" className={`${home.title} mx-auto max-w-[56rem] text-center`}>
-            You write the plan. <span className={home.spectrum}>They build it.</span>
+            You write the plan. <Spectrum>They build it.</Spectrum>
           </h2>
           <div className="mt-12 sm:mt-16">
             <SwarmSession />
@@ -33,7 +34,7 @@ export default function HomePage() {
 
         <section className={home.section} aria-labelledby="tools-title">
           <h2 id="tools-title" className={`${home.title} max-w-[60rem]`}>
-            Ten tools keep the <span className={home.spectrum}>wheel turning.</span>
+            Ten tools keep the <Spectrum>wheel turning.</Spectrum>
           </h2>
           <p className={home.lede}>
             I originally built these for my own work. They feed each other, so every project you
@@ -50,7 +51,7 @@ export default function HomePage() {
         <section className="relative py-16 sm:py-24" aria-labelledby="install-title">
           <div className={`${home.gutter} mx-auto max-w-[88rem]`}>
             <h2 id="install-title" className={`${home.title} mx-auto max-w-[60rem] text-center`}>
-              One command installs <span className={home.spectrum}>all of it.</span>
+              One command installs <Spectrum>all of it.</Spectrum>
             </h2>
             <p className={`${home.lede} mx-auto text-center`}>
               Every upstream installer is checked against a known SHA256 before it runs. If your
@@ -66,7 +67,7 @@ export default function HomePage() {
           <div className="grid gap-12 lg:grid-cols-2 lg:gap-20">
             <div className="lg:sticky lg:top-32 lg:self-start">
               <h2 id="steps-title" className={home.title}>
-                Never opened a terminal? <span className={home.spectrum}>Good.</span>
+                Never opened a terminal? <Spectrum>Good.</Spectrum>
               </h2>
               <p className={home.lede}>
                 The wizard starts at “I have a laptop” and gives you one thing to do at a time. Every
@@ -94,7 +95,7 @@ export default function HomePage() {
 
         <section id="guides" className={`${home.section} scroll-mt-10`} aria-labelledby="guides-title">
           <h2 id="guides-title" className={`${home.title} max-w-[58rem]`}>
-            Then learn <span className={home.spectrum}>how I use it.</span>
+            Then learn <Spectrum>how I use it.</Spectrum>
           </h2>
           <p className={home.lede}>
             Two free guides cover the whole way I work, with the exact prompts to paste.
@@ -106,7 +107,7 @@ export default function HomePage() {
 
         <section className={home.section} aria-labelledby="server-title">
           <h2 id="server-title" className={`${home.title} max-w-[62rem]`}>
-            Your laptop sleeps. <span className={home.spectrum}>Your server doesn&apos;t.</span>
+            Your laptop sleeps. <Spectrum>Your server doesn&apos;t.</Spectrum>
           </h2>
           <div className="mt-12 sm:mt-16">
             <AlwaysOn />
@@ -140,7 +141,7 @@ export default function HomePage() {
             <i />
           </div>
           <h2 id="finale-title" className={`${home.title} max-w-[52rem]`}>
-            Give it a push. <span className={home.spectrum}>It keeps going.</span>
+            Give it a push. <Spectrum>It keeps going.</Spectrum>
           </h2>
           <div className="mt-10 grid w-full max-w-[37.5rem] justify-items-center gap-4">
             <Link href="/wizard/os-selection" className={home.cta}>

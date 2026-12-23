@@ -4,6 +4,7 @@ import Link from "next/link";
 import type { CSSProperties } from "react";
 import home from "@/components/home/home.module.css";
 import { HomeHeader } from "@/components/home/home-header";
+import { Spectrum } from "@/components/home/spectrum";
 import { Footer } from "@/components/home/story";
 import story from "@/components/home/story.module.css";
 import { Checklist } from "./lock";
@@ -62,7 +63,7 @@ export default function SecurityDocsPage() {
       <main id="main-content" tabIndex={-1}>
         <Checklist>
           <h1>
-            <span>One login opens it all.</span> <span className={home.spectrum}>Close every other way in.</span>
+            <span>One login opens it all.</span> <Spectrum>Close every other way in.</Spectrum>
           </h1>
           <p className={home.lede}>
             You sign in to almost everything here with Google, so there&apos;s one account to guard.
@@ -73,7 +74,7 @@ export default function SecurityDocsPage() {
 
         <section className={home.section} aria-labelledby="opens">
           <h2 id="opens" className={`${home.title} max-w-[60rem]`}>
-            What that login <span className={home.spectrum}>gets you into.</span>
+            What that login <Spectrum>gets you into.</Spectrum>
           </h2>
           <p className={home.lede}>
             This is why I do it this way. You have fewer passwords to look after, and if you&apos;re
@@ -114,7 +115,7 @@ export default function SecurityDocsPage() {
           <div className="grid gap-10 lg:grid-cols-2 lg:gap-20">
             <div>
               <h2 id="others" className={home.title}>
-                Some sites <span className={home.spectrum}>don&apos;t take Google.</span>
+                Some sites <Spectrum>don&apos;t take Google.</Spectrum>
               </h2>
               <p className={home.lede}>GitHub and Cloudflare are two of them. For each one:</p>
               <ul className={styles.rules}>
@@ -160,7 +161,7 @@ export default function SecurityDocsPage() {
           <div className="grid gap-12 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:gap-20">
             <div className="lg:sticky lg:top-28 lg:self-start">
               <h2 id="rescue" className={home.title}>
-                If somebody <span className={home.spectrum}>does get in.</span>
+                If somebody <Spectrum>does get in.</Spectrum>
               </h2>
               <p className={home.lede}>
                 Don&apos;t wait until you&apos;re sure. Do these five right away, in this order.
@@ -196,7 +197,7 @@ export default function SecurityDocsPage() {
             <i />
           </div>
           <h2 id="next" className={home.title}>
-            Guarded? <span className={home.spectrum}>Now use it.</span>
+            Guarded? <Spectrum>Now use it.</Spectrum>
           </h2>
           <p className={`${home.lede} mx-auto`}>
             This page is only about your accounts. It isn&apos;t a guide to hardening the server.

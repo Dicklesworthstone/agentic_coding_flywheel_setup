@@ -20,6 +20,7 @@ import dynamic from "next/dynamic";
 import Image from "next/image";
 import { type CSSProperties, Fragment, type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import home from "@/components/home/home.module.css";
+import { Spectrum } from "@/components/home/spectrum";
 import story from "@/components/home/story.module.css";
 import type { WheelState } from "@/components/home/wheel-stage";
 import { ErrorBoundary } from "@/components/ui/error-boundary";
@@ -710,7 +711,7 @@ function GuideSection({ agent, choose, onOpenShot }: { agent: CloudAgent; choose
   return (
     <section id="guide" aria-labelledby="guide-heading" className={cn(home.section, styles.landing, styles.guide)}>
       <h2 id="guide-heading" tabIndex={-1} className={cn(home.title, "max-w-[60rem]")}>
-        Set up <span className={home.spectrum}>{agent.name}</span>
+        Set up <Spectrum>{agent.name}</Spectrum>
       </h2>
       <p className={home.lede}>{walkthrough.introduction}</p>
       <div className={styles.proof} style={vars({ "--proof": PROOF[agent.evidence] })}>
@@ -1035,7 +1036,7 @@ function CloudHero() {
       <div className={cn(home.gutter, "relative z-10 mx-auto flex min-h-[inherit] w-full max-w-[88rem] flex-col justify-end pb-12 lg:justify-center lg:pb-0")}>
         <div ref={copy} className={cn(home.heroCopy, "w-full max-w-[38rem] lg:pt-16")}>
           <h1 id="hero-heading" className={styles.headline}>
-            <span>Give your</span> <span>cloud agent</span> <span className={home.spectrum}>a flywheel.</span>
+            <span>Give your</span> <span>cloud agent</span> <Spectrum>a flywheel.</Spectrum>
           </h1>
           <p className={cn(home.lede, styles.short)}>
             One script puts {CLAUDE_CODE_WEB_TOOLS.length} tools on the machine your agent works in. There&apos;s
@@ -1109,7 +1110,7 @@ export function Setup() {
 
       <section id="choose" className={cn(home.section, styles.landing)} aria-labelledby="choose-heading">
         <h2 id="choose-heading" className={cn(home.title, "max-w-[60rem]")}>
-          Which agent <span className={home.spectrum}>do you use?</span>
+          Which agent <Spectrum>do you use?</Spectrum>
         </h2>
         <p className={home.lede}>
           Each one keeps its setup in a different place, so I wrote a guide for each. “Hosted test” means
@@ -1141,7 +1142,7 @@ export function Setup() {
 
       <section className={home.section} aria-labelledby="how-heading">
         <h2 id="how-heading" className={cn(home.title, "max-w-[62rem]")}>
-          It&apos;s quick, and <span className={home.spectrum}>it says what broke.</span>
+          It&apos;s quick, and <Spectrum>it says what broke.</Spectrum>
         </h2>
         <div className={styles.how}>
           <ul>
@@ -1158,7 +1159,7 @@ export function Setup() {
 
       <section className={home.section} aria-labelledby="tools-heading">
         <h2 id="tools-heading" className={cn(home.title, "max-w-[60rem]")}>
-          What&apos;s <span className={home.spectrum}>in the box</span>
+          What&apos;s <Spectrum>in the box</Spectrum>
         </h2>
         <p className={home.lede}>
           {CLAUDE_CODE_WEB_TOOLS.length} tools, which make {CLOUD_EXECUTABLES.length} commands because Agent
@@ -1190,7 +1191,7 @@ export function Setup() {
 
       <section className={home.section} aria-labelledby="network-heading">
         <h2 id="network-heading" className={cn(home.title, "max-w-[60rem]")}>
-          It downloads from <span className={home.spectrum}>two places</span>
+          It downloads from <Spectrum>two places</Spectrum>
         </h2>
         <p className={home.lede}>
           Both are public, so there&apos;s nothing to sign in to. Give the environment full internet access,
@@ -1222,7 +1223,7 @@ export function Setup() {
 
       <section className={home.section} aria-labelledby="reference-heading">
         <h2 id="reference-heading" className={cn(home.title, "max-w-[60rem]")}>
-          What it skips, and <span className={home.spectrum}>what you can change</span>
+          What it skips, and <Spectrum>what you can change</Spectrum>
         </h2>
         <p className={home.lede}>
           You can also{" "}

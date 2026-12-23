@@ -15,6 +15,63 @@ import { toolHex, type WheelToolName } from "./wheel-tools";
 
 const vars = (values: Record<`--${string}`, string | number>) => values as CSSProperties;
 
+/** How far into its tile's cycle a loop makes its last movement, in milliseconds. */
+function lastMove(loop: Animation): number {
+  const { effect } = loop;
+  if (!(effect instanceof KeyframeEffect)) return Infinity;
+  const { delay = 0, duration } = effect.getTiming();
+  const frames = effect.getKeyframes().map((frame) => ({
+    at: frame.computedOffset,
+    look: JSON.stringify({ ...frame, offset: 0, computedOffset: 0, easing: "" }),
+  }));
+  let last = frames.length - 1;
+  while (last > 0 && frames[last].look === frames[last - 1].look) last--;
+  return delay + (frames[last]?.at ?? 1) * Number(duration);
+}
+
+/**
+ * Plays a tile's loops until it's told to stop. They all move for a while and
+ * then hold still until the next time round. The browser would go on drawing
+ * every frame of that, so they're paused for as long as nothing moves.
+ */
+function play(tile: HTMLElement): VoidFunction {
+  tile.toggleAttribute("data-live", true);
+  const loops = tile.getAnimations({ subtree: true }).filter((one) => one instanceof CSSAnimation);
+  const cycle = Number(loops[0]?.effect?.getTiming().duration);
+  const still = Math.max(...loops.map(lastMove));
+  const isInStep = loops.every((loop) => loop.effect?.getTiming().duration === cycle);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  const now = () => Number(document.timeline.currentTime);
+  const began = now();
+  const hold = () => {
+    // This may run late, so it's only for a tile that's still now and for a while yet.
+    const at = (now() - began) % cycle;
+    if (at < still + 50 || at > cycle - 200) {
+      timer = setTimeout(hold, (still + 60 - at + cycle) % cycle);
+      return;
+    }
+    const starts = loops.map((loop) => Number(loop.startTime));
+    tile.toggleAttribute("data-still", true);
+    // Going on a little early leaves time to be ready for the next movement.
+    timer = setTimeout(() => {
+      tile.toggleAttribute("data-still", false);
+      loops.forEach((loop, i) => {
+        // As if it had never stopped. (Asking for its state applies the line above first.)
+        if (loop.playState === "running") loop.startTime = starts[i];
+      });
+      timer = setTimeout(hold, still + 160);
+    }, cycle - at - 100);
+  };
+  if (isInStep && still < cycle - 400) hold();
+
+  return () => {
+    clearTimeout(timer);
+    tile.toggleAttribute("data-live", false);
+    tile.toggleAttribute("data-still", false);
+  };
+}
+
 function Tile({
   name,
   slug,
@@ -34,12 +91,21 @@ function Tile({
   useEffect(() => {
     const node = ref.current;
     if (!node) return;
+    let stop: VoidFunction | undefined;
     const observer = new IntersectionObserver(
-      (entries) => node.toggleAttribute("data-live", entries[entries.length - 1].isIntersecting),
+      (entries) => {
+        const { isIntersecting } = entries[entries.length - 1];
+        if (isIntersecting === !!stop) return;
+        stop?.();
+        stop = isIntersecting ? play(node) : undefined;
+      },
       { threshold: 0.3 },
     );
     observer.observe(node);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      stop?.();
+    };
   }, []);
 
   return (

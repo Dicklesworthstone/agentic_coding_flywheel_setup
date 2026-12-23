@@ -3,6 +3,7 @@ import Link from "next/link";
 import type { CSSProperties } from "react";
 import home from "@/components/home/home.module.css";
 import { HomeHeader } from "@/components/home/home-header";
+import { Spectrum } from "@/components/home/spectrum";
 import { Footer } from "@/components/home/story";
 import story from "@/components/home/story.module.css";
 import { CodeBlock } from "@/components/ui/code-block";
@@ -159,7 +160,7 @@ function RemoveDcg() {
   return (
     <section className={home.section} aria-labelledby="remove">
       <h2 id="remove" className={`${home.title} max-w-[60rem]`}>
-        Changed your mind? <span className={home.spectrum}>Take it out.</span>
+        Changed your mind? <Spectrum>Take it out.</Spectrum>
       </h2>
       <div className={styles.about}>
         <div className={styles.prose}>
@@ -231,7 +232,7 @@ export function ToolPageContent({ tool }: { tool: ToolCard }) {
 
         <section className={home.section} aria-labelledby="about">
           <h2 id="about" className={`${home.title} max-w-[60rem]`}>
-            What it <span className={home.spectrum}>does for you.</span>
+            What it <Spectrum>does for you.</Spectrum>
           </h2>
           {agent && <AboutAgent agent={agent} command={tool.quickCommand} />}
           {about.map((entry) => (
@@ -244,7 +245,7 @@ export function ToolPageContent({ tool }: { tool: ToolCard }) {
         {others.length > 0 && (
           <section className={home.section} aria-labelledby="partners">
             <h2 id="partners" className={`${home.title} max-w-[60rem]`}>
-              Better <span className={home.spectrum}>with company.</span>
+              Better <Spectrum>with company.</Spectrum>
             </h2>
             <ul className={styles.partners}>
               {others.map((other) => (
@@ -267,7 +268,7 @@ export function ToolPageContent({ tool }: { tool: ToolCard }) {
             <i />
           </div>
           <h2 id="more" className={`${home.title} max-w-[52rem]`}>
-            That&apos;s one tool. <span className={home.spectrum}>Meet the rest.</span>
+            That&apos;s one tool. <Spectrum>Meet the rest.</Spectrum>
           </h2>
           <div className="mt-10 grid justify-items-center gap-7">
             <Link href="/tldr" className={home.cta}>

@@ -4,6 +4,7 @@ import { domAnimation, LazyMotion, MotionConfig } from "framer-motion";
 import { useEffect } from "react";
 import { springs } from "./index";
 import { restOffscreen, restOffscreenLoops } from "./rest-offscreen";
+import { showSelectedSpectrum } from "./selected-spectrum";
 
 interface MotionProviderProps {
   children: React.ReactNode;
@@ -25,6 +26,7 @@ const features = { ...domAnimation, restOffscreen };
  */
 export function MotionProvider({ children }: MotionProviderProps) {
   useEffect(restOffscreenLoops, []);
+  useEffect(showSelectedSpectrum, []);
 
   return (
     <LazyMotion features={features} strict>

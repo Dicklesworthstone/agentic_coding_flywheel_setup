@@ -7,6 +7,7 @@ import { FlywheelMap, FlywheelRelay, type MapTool } from "@/components/flywheel-
 import { InstallCommand } from "@/components/home/hero";
 import home from "@/components/home/home.module.css";
 import { HomeHeader } from "@/components/home/home-header";
+import { Spectrum } from "@/components/home/spectrum";
 import { Footer } from "@/components/home/story";
 import story from "@/components/home/story.module.css";
 import { WHEEL_TOOLS } from "@/components/home/wheel-tools";
@@ -100,7 +101,7 @@ export default function FlywheelPage() {
       <main id="main-content" tabIndex={-1}>
         <FlywheelMap tools={WHEEL} first="ntm">
           <h1 className={styles.heading}>
-            <span>{TOOLS.length} tools.</span> <span className={home.spectrum}>One wheel.</span>
+            <span>{TOOLS.length} tools.</span> <Spectrum>One wheel.</Spectrum>
           </h1>
           <p className={styles.lede}>
             I built each of these to fix something that kept slowing me down. The real speed comes
@@ -110,7 +111,7 @@ export default function FlywheelPage() {
 
         <section className={home.section} aria-labelledby="relay-title">
           <h2 id="relay-title" className={`${home.title} max-w-[60rem]`}>
-            One finishes. <span className={home.spectrum}>The next one starts.</span>
+            One finishes. <Spectrum>The next one starts.</Spectrum>
           </h2>
           <p className={home.lede}>
             {inWords(LEGS.length)} ways I chain them together. The commands are real, so take
@@ -123,7 +124,7 @@ export default function FlywheelPage() {
 
         <section className={home.section} aria-labelledby="combos-title">
           <h2 id="combos-title" className={`${home.title} max-w-[60rem]`}>
-            Put a few together and <span className={home.spectrum}>they do more.</span>
+            Put a few together and <Spectrum>they do more.</Spectrum>
           </h2>
           <div className={`${styles.combos} mt-12 sm:mt-16`}>
             {synergyExplanations.map((combo) => (
@@ -149,7 +150,7 @@ export default function FlywheelPage() {
 
         <section className={home.section} aria-labelledby="why-title">
           <h2 id="why-title" className={`${home.title} max-w-[60rem]`}>
-            Why they <span className={home.spectrum}>fit together.</span>
+            Why they <Spectrum>fit together.</Spectrum>
           </h2>
           <ul className={`${story.facts} text-slate-300`}>
             <li>
@@ -172,7 +173,7 @@ export default function FlywheelPage() {
 
         <section className={home.section} aria-labelledby="prompts-title">
           <h2 id="prompts-title" className={`${home.title} max-w-[60rem]`}>
-            The prompts <span className={home.spectrum}>I paste in.</span>
+            The prompts <Spectrum>I paste in.</Spectrum>
           </h2>
           <p className={home.lede}>
             {inWords(agentPrompts.length)} of them, word for word. None of them mention a particular
@@ -201,7 +202,7 @@ export default function FlywheelPage() {
 
         <section className={home.section} aria-labelledby="index-title">
           <h2 id="index-title" className={`${home.title} max-w-[60rem]`}>
-            All {TOOLS.length}, <span className={home.spectrum}>by name.</span>
+            All {TOOLS.length}, <Spectrum>by name.</Spectrum>
           </h2>
           <p className={home.lede}>
             Free, open source, and {flywheelTotalStarsLabel} GitHub stars between them. The one-line
@@ -243,7 +244,7 @@ export default function FlywheelPage() {
             <i />
           </div>
           <h2 id="finale-title" className={`${home.title} max-w-[52rem]`}>
-            One command <span className={home.spectrum}>sets it spinning.</span>
+            One command <Spectrum>sets it spinning.</Spectrum>
           </h2>
           <div className="mt-10 grid w-full max-w-[37.5rem] justify-items-center gap-4">
             <Link href="/wizard/os-selection" className={home.cta}>

@@ -7,6 +7,7 @@ import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState }
 import { DoctorReportPanel } from "@/components/doctor-report-panel";
 import home from "@/components/home/home.module.css";
 import { HomeHeader } from "@/components/home/home-header";
+import { Spectrum } from "@/components/home/spectrum";
 import { Footer } from "@/components/home/story";
 import story from "@/components/home/story.module.css";
 import styles from "@/components/learn/learn.module.css";
@@ -158,7 +159,7 @@ export default function LearnDashboard() {
           <div className={`${home.gutter} ${styles.heroGrid}`}>
             <div>
               <h1 className={styles.heading}>
-                <span>{TOTAL_LESSONS} lessons.</span> <span className={home.spectrum}>One at a time.</span>
+                <span>{TOTAL_LESSONS} lessons.</span> <Spectrum>One at a time.</Spectrum>
               </h1>
               <p className={home.lede}>
                 Each one takes {Math.min(...LESSON_MINUTES)} to {Math.max(...LESSON_MINUTES)} minutes, about {HOURS} hours
@@ -201,7 +202,7 @@ export default function LearnDashboard() {
         <section className={`${home.section} ${styles.next}`} aria-labelledby="learning-next-actions">
           <div>
             <h2 id="learning-next-actions" className={home.title}>
-              What to do <span className={home.spectrum}>next.</span>
+              What to do <Spectrum>next.</Spectrum>
             </h2>
             <p className={home.lede}>
               I pick these from your progress in this browser and the tools you chose in the wizard. I can&apos;t
@@ -259,7 +260,7 @@ export default function LearnDashboard() {
 
         <section className={home.section} aria-labelledby="all-lessons">
           <h2 id="all-lessons" className={`${home.title} max-w-[60rem]`}>
-            All {TOTAL_LESSONS}, <span className={home.spectrum}>in order.</span>
+            All {TOTAL_LESSONS}, <Spectrum>in order.</Spectrum>
           </h2>
           <p className={styles.rule}>
             {nextLesson ? (
@@ -330,7 +331,7 @@ export default function LearnDashboard() {
 
         <section className={home.section} aria-labelledby="reference">
           <h2 id="reference" className={`${home.title} max-w-[60rem]`}>
-            Keep these <span className={home.spectrum}>within reach.</span>
+            Keep these <Spectrum>within reach.</Spectrum>
           </h2>
           <div className={styles.reference}>
             {REFERENCE.map((item) => {

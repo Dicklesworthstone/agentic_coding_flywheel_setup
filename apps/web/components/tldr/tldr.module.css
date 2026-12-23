@@ -2,12 +2,6 @@
    and headings come from home/home.module.css; --c is the colour of whichever
    tool an element is about. */
 
-@property --turn {
-  syntax: "<angle>";
-  inherits: true;
-  initial-value: 0deg;
-}
-
 /* ---------------------------------------------------------------- Hero */
 
 .hero {
@@ -106,14 +100,27 @@
   transform: translateZ(calc(var(--r) * -1)) rotateZ(5deg) rotateY(-25deg);
 }
 
-.tread {
-  --a: calc(var(--turn) - var(--i) * 360deg / var(--n));
+/* --turn is only where the wheel starts. After that tldr-hero.tsx turns these
+   two, and sets each face's shade, on the elements themselves. */
+.faces,
+.cap {
+  rotate: x var(--turn);
+}
+
+/* The same box as one face, so that both turn about exactly the same middle. */
+.faces {
   position: absolute;
   left: calc(var(--w) / -2);
   top: calc(var(--h) / -2);
-  display: flex;
   width: var(--w);
   height: calc(var(--h) + 1px);
+  transform-style: preserve-3d;
+}
+
+.tread {
+  position: absolute;
+  inset: 0;
+  display: flex;
   align-items: center;
   gap: 0.5rem;
   padding-inline: 1rem 0.75rem;
@@ -123,19 +130,21 @@
     linear-gradient(rgb(255 255 255 / 0.22), transparent 2px),
     linear-gradient(90deg, color-mix(in srgb, var(--c) 86%, #0a0c1e), color-mix(in srgb, var(--c) 34%, #0a0c1e) 50%, color-mix(in srgb, var(--c) 72%, #0a0c1e));
   color: #fff;
+  /* Links normally inherit this, and then every one of them is restyled each
+     time the wheel turns. */
+  text-decoration: none;
   white-space: nowrap;
   user-select: none;
   backface-visibility: hidden;
-  transform: rotateX(var(--a)) translateZ(var(--r));
+  transform: rotateX(calc(var(--i) * -360deg / var(--n))) translateZ(var(--r));
 }
 
 /* Darker as each face turns away. */
-.tread::after {
-  content: "";
+.tread i {
   position: absolute;
   inset: 0 -3px;
   background: #04050d;
-  opacity: calc(1 - pow(max(0, cos(var(--a))), 0.8));
+  opacity: calc(1 - pow(max(0, cos(var(--turn) - var(--i) * 360deg / var(--n))), 0.8));
 }
 
 .tread b {
@@ -176,7 +185,7 @@
   width: calc(var(--r) * 2);
   height: calc(var(--r) * 2);
   border-radius: 50%;
-  transform: rotateY(90deg) translateZ(calc(var(--w) / 2)) rotateZ(var(--turn));
+  transform: rotateY(90deg) translateZ(calc(var(--w) / 2));
   background: conic-gradient(var(--cyan), var(--blue), var(--violet), var(--magenta), var(--amber), var(--magenta), var(--violet), var(--blue), var(--cyan));
   box-shadow: 0 0 110px rgb(160 92 255 / 0.75);
 }

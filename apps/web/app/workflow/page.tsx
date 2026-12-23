@@ -5,6 +5,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { CommandCard } from "@/components/command-card";
 import home from "@/components/home/home.module.css";
 import { HomeHeader } from "@/components/home/home-header";
+import { Spectrum } from "@/components/home/spectrum";
 import { Footer } from "@/components/home/story";
 import story from "@/components/home/story.module.css";
 import { CopyButton } from "@/components/ui/copy-button";
@@ -116,7 +117,7 @@ export default function WorkflowPage() {
       <main id="main-content" tabIndex={-1}>
         <Run stages={STAGES}>
           <h1>
-            <span>One idea rolls in.</span> <span className={home.spectrum}>Finished code rolls out.</span>
+            <span>One idea rolls in.</span> <Spectrum>Finished code rolls out.</Spectrum>
           </h1>
           <p className={home.lede}>
             This is how I build everything now, from the first rough idea to the release. It&apos;s five
@@ -128,7 +129,7 @@ export default function WorkflowPage() {
           stage={plan}
           title={
             <>
-              Argue about the plan, <span className={home.spectrum}>not the code.</span>
+              Argue about the plan, <Spectrum>not the code.</Spectrum>
             </>
           }
           about="It's a lot easier and faster to operate in plan space, before anything has been built. So nobody writes a line of code until the plan is good."
@@ -183,7 +184,7 @@ export default function WorkflowPage() {
           stage={beads}
           title={
             <>
-              Cut it into <span className={home.spectrum}>beads.</span>
+              Cut it into <Spectrum>beads.</Spectrum>
             </>
           }
           about="A bead is a task that knows why it exists and what has to be finished before it. That's what lets a lot of agents work at once: nobody starts on something that isn't ready."
@@ -225,7 +226,7 @@ export default function WorkflowPage() {
           stage={swarm}
           title={
             <>
-              Fill the room <span className={home.spectrum}>with agents.</span>
+              Fill the room <Spectrum>with agents.</Spectrum>
             </>
           }
           about="Claude Code, Codex and Antigravity all work at the same time, each on its own bead, and write to each other through Agent Mail. That's how CASS got about 11,000 lines in five hours, with 204 commits and 151 passing tests."
@@ -264,7 +265,7 @@ export default function WorkflowPage() {
           stage={review}
           title={
             <>
-              Make them check <span className={home.spectrum}>each other.</span>
+              Make them check <Spectrum>each other.</Spectrum>
             </>
           }
           about="Agents miss things on the first pass, just like people do. They're also very good at finding what they missed, as long as you ask."
@@ -295,7 +296,7 @@ export default function WorkflowPage() {
           stage={ship}
           title={
             <>
-              Ship it, and <span className={home.spectrum}>leave it to them.</span>
+              Ship it, and <Spectrum>leave it to them.</Spectrum>
             </>
           }
           about="Don't edit files by hand while the agents are working. Your changes and theirs will collide. Tell one of them what you want instead."
@@ -309,7 +310,7 @@ export default function WorkflowPage() {
 
         <section className={home.section} aria-labelledby="daily">
           <h2 id="daily" className={`${home.title} max-w-[62rem]`}>
-            Every project moves forward, <span className={home.spectrum}>every day.</span>
+            Every project moves forward, <Spectrum>every day.</Spectrum>
           </h2>
           <p className={home.lede}>
             Even the ones I&apos;m too busy to think about. I run this on eight or more projects a day,
@@ -350,7 +351,7 @@ export default function WorkflowPage() {
         <section className={`${home.section} ${styles.queued}`} aria-labelledby="queue">
           <div>
             <h2 id="queue" className={home.title}>
-              Or line up <span className={home.spectrum}>the whole afternoon.</span>
+              Or line up <Spectrum>the whole afternoon.</Spectrum>
             </h2>
             <p className={home.lede}>
               Codex keeps a queue. Send it several messages and it does them one at a time, each when
@@ -374,7 +375,7 @@ export default function WorkflowPage() {
 
         <section className={home.section} aria-labelledby="models">
           <h2 id="models" className={`${home.title} max-w-[60rem]`}>
-            Which model <span className={home.spectrum}>for what?</span>
+            Which model <Spectrum>for what?</Spectrum>
           </h2>
           <div className={story.facts}>
             <p>
@@ -398,7 +399,7 @@ export default function WorkflowPage() {
 
         <section className={`${home.section} ${styles.libraryTop}`} aria-labelledby="library">
           <h2 id="library" className={`${home.title} max-w-[60rem]`}>
-            All {PROMPT_COUNT} prompts, <span className={home.spectrum}>word for word.</span>
+            All {PROMPT_COUNT} prompts, <Spectrum>word for word.</Spectrum>
           </h2>
           <p className={home.lede}>
             Put them in <Code>~/.config/ntm/command_palette.md</Code> and run <Code>ntm bind</Code>.
@@ -411,7 +412,7 @@ export default function WorkflowPage() {
 
         <section className={home.section} aria-labelledby="needs">
           <h2 id="needs" className={`${home.title} max-w-[60rem]`}>
-            What you need <span className={home.spectrum}>before you start.</span>
+            What you need <Spectrum>before you start.</Spectrum>
           </h2>
           <p className={home.lede}>
             A 64 GB server is about ${VPS_TOP_PICK.recommended.priceUSD} a month. The agents need
@@ -465,7 +466,7 @@ export default function WorkflowPage() {
             <i />
           </div>
           <h2 id="go" className={`${home.title} max-w-[56rem]`}>
-            Got an idea? <span className={home.spectrum}>Roll it in.</span>
+            Got an idea? <Spectrum>Roll it in.</Spectrum>
           </h2>
           <p className={home.lede}>
             If you don&apos;t have a server yet, the wizard gets you one with all of this on it in about

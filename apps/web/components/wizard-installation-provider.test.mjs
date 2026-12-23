@@ -470,6 +470,7 @@ function fixture(sessionEntries = new Map(), initialPath = "/wizard/run-installe
       "@/components/doctor-report-panel": doctor,
       "@/components/home/home.module.css": stylesheet,
       "@/components/home/home-header": { HomeHeader: "home-header" },
+      "@/components/home/spectrum": { Spectrum: "spectrum" },
       "@/components/home/story": { Footer: "footer" },
       "@/components/home/story.module.css": stylesheet,
       "@/components/learn/learn.module.css": stylesheet,

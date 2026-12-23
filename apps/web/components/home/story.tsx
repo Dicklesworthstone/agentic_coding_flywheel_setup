@@ -17,6 +17,7 @@ import {
 import { cn } from "@/lib/utils";
 import { VPS_TOP_PICK } from "@/lib/vpsProviders";
 import home from "./home.module.css";
+import { Spectrum } from "./spectrum";
 import styles from "./story.module.css";
 
 const vars = (values: Record<`--${string}`, string | number>) => values as CSSProperties;
@@ -199,9 +200,9 @@ export function Cost() {
       {/* Low: VPS, one Claude Max, the $100 ChatGPT Pro tier.
           High: VPS, two Claude Max, the $200 tier. */}
       <p className={styles.total}>
-        <span className={home.spectrum}>
+        <Spectrum>
           ${vps + 300}–${vps + 600}
-        </span>
+        </Spectrum>
         <small>a month, all in</small>
       </p>
       <div aria-hidden="true" className={styles.split}>

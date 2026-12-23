@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import home from "@/components/home/home.module.css";
 import { HomeHeader } from "@/components/home/home-header";
+import { Spectrum } from "@/components/home/spectrum";
 import { Footer } from "@/components/home/story";
 import story from "@/components/home/story.module.css";
 import { Setup } from "./setup";
@@ -21,7 +22,7 @@ export default function LocalVmPage() {
       <main id="main-content" tabIndex={-1}>
         <Setup>
           <h1>
-            <span>A whole server,</span> <span className={home.spectrum}>inside your computer.</span>
+            <span>A whole server,</span> <Spectrum>inside your computer.</Spectrum>
           </h1>
           <p className={home.lede}>
             You don&apos;t have to rent anything to try this. Make a fresh Ubuntu virtual machine and my
@@ -40,7 +41,7 @@ export default function LocalVmPage() {
             <i />
           </div>
           <h2 id="rent" className={`${home.title} max-w-[56rem]`}>
-            Your laptop sleeps. <span className={home.spectrum}>A server doesn&apos;t.</span>
+            Your laptop sleeps. <Spectrum>A server doesn&apos;t.</Spectrum>
           </h2>
           <p className={home.lede}>
             When you want agents working through the night, the wizard gets you a rented one with the

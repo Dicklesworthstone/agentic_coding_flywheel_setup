@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import home from "@/components/home/home.module.css";
 import { HomeHeader } from "@/components/home/home-header";
+import { Spectrum } from "@/components/home/spectrum";
 import { Footer } from "@/components/home/story";
 import story from "@/components/home/story.module.css";
 import { Troubleshooting } from "./troubleshooting";
@@ -21,7 +22,7 @@ export default function TroubleshootingPage() {
       <main id="main-content" tabIndex={-1}>
         <Troubleshooting>
           <h1>
-            <span>Find where</span> <span className={home.spectrum}>it stops.</span>
+            <span>Find where</span> <Spectrum>it stops.</Spectrum>
           </h1>
           <p className={home.lede}>
             Your laptop reaches a server, the server runs my installer, and the installer sets up
@@ -35,7 +36,7 @@ export default function TroubleshootingPage() {
             <i />
           </div>
           <h2 id="stuck" className={`${home.title} max-w-[52rem]`}>
-            Not in the list? <span className={home.spectrum}>Tell me.</span>
+            Not in the list? <Spectrum>Tell me.</Spectrum>
           </h2>
           <p className={home.lede}>
             Open an issue with the whole error and what you were doing when it appeared. If it&apos;s

@@ -546,7 +546,7 @@
 
 /* The baton: a line in both tools' colours, with a light running down it. */
 .steps li:not(:last-child)::before,
-.steps li:not(:last-child)::after {
+.steps li > i {
   content: "";
   position: absolute;
   left: calc(1.875rem - 1.5px);
@@ -557,20 +557,29 @@
   opacity: 0.7;
 }
 
-.steps li:not(:last-child)::after {
-  background: linear-gradient(transparent, #fff, transparent) 0 0 / 100% 1.6rem no-repeat;
+.steps li > i {
+  overflow: hidden;
+  background: none;
   opacity: 1;
+}
+
+/* As long as the line, with the light at its top end. */
+.steps li > i::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(transparent, #fff, transparent) 0 0 / 100% 1.6rem no-repeat;
   animation: baton 3.2s linear infinite;
   animation-delay: calc(var(--i) * 0.8s);
 }
 
 @keyframes baton {
   0% {
-    background-position: 0 -1.6rem;
+    transform: translateY(-1.6rem);
   }
   25%,
   100% {
-    background-position: 0 calc(100% + 1.6rem);
+    transform: translateY(100%);
   }
 }
 
@@ -665,7 +674,7 @@
     padding-bottom: 2rem;
   }
   .steps li:not(:last-child)::before,
-  .steps li:not(:last-child)::after {
+  .steps li > i {
     left: calc(2.5rem - 1.5px);
     top: 5rem;
   }

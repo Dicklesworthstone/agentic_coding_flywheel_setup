@@ -304,15 +304,24 @@
 }
 
 .allDay {
-  overflow: visible;
-  background: linear-gradient(90deg, var(--cyan), var(--blue), var(--violet), var(--magenta), var(--amber), var(--magenta), var(--violet), var(--blue), var(--cyan)) 0 0 / 200% 100%;
+  background: none;
   box-shadow: 0 0 80px -8px var(--violet);
+}
+
+/* A strip of one and a half spectrums, each twice as wide as the bar. It moves
+   along by one whole spectrum and starts again. */
+.allDay::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 300%;
+  background: linear-gradient(90deg, var(--cyan), var(--blue), var(--violet), var(--magenta), var(--amber), var(--magenta), var(--violet), var(--blue), var(--cyan)) 0 0 / 66.6667% 100%;
   animation: flow 9s linear infinite;
 }
 
 @keyframes flow {
   from {
-    background-position: 200% 0;
+    transform: translateX(-66.6667%);
   }
 }
 

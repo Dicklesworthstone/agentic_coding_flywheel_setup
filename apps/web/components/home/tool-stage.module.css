@@ -38,6 +38,11 @@
   animation: none !important;
 }
 
+/* Between the last movement of a cycle and the first of the next. */
+.tile[data-still] * {
+  animation-play-state: paused !important;
+}
+
 .demo {
   position: relative;
   display: grid;

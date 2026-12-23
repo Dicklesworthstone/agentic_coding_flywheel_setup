@@ -4,6 +4,7 @@ import Link from "next/link";
 import { AgentRoster } from "@/components/agent-roster";
 import home from "@/components/home/home.module.css";
 import { HomeHeader } from "@/components/home/home-header";
+import { Spectrum } from "@/components/home/spectrum";
 import { Footer } from "@/components/home/story";
 import story from "@/components/home/story.module.css";
 import { ALL_COMMANDS, type CommandCategory, type CommandRef } from "@/lib/commands";
@@ -160,7 +161,7 @@ export default function CommandReferencePage() {
       <main id="main-content" tabIndex={-1}>
         <CommandReference groups={COMMAND_GROUPS}>
           <h1>
-            <span>{TOTAL} commands</span> <span className={home.spectrum}>worth knowing.</span>
+            <span>{TOTAL} commands</span> <Spectrum>worth knowing.</Spectrum>
           </h1>
           <p className={home.lede}>
             The installer sets these up for you, apart from a few optional extras. Press a key to
@@ -170,7 +171,7 @@ export default function CommandReferencePage() {
 
         <section id="compatible-agents" className={home.section} aria-labelledby="agents-title">
           <h2 id="agents-title" className={`${home.title} max-w-[60rem]`}>
-            Which agents <span className={home.spectrum}>can I use?</span>
+            Which agents <Spectrum>can I use?</Spectrum>
           </h2>
           <p className={home.lede}>
             Every coding agent the installer knows about, and how to turn each one on.
@@ -183,7 +184,7 @@ export default function CommandReferencePage() {
             <i />
           </div>
           <h2 id="get-started" className={`${home.title} max-w-[52rem]`}>
-            Nothing to type them into? <span className={home.spectrum}>Get a server.</span>
+            Nothing to type them into? <Spectrum>Get a server.</Spectrum>
           </h2>
           <div className="mt-10 grid justify-items-center gap-7">
             <Link href="/wizard/os-selection" className={home.cta}>

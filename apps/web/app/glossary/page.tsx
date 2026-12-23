@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import home from "@/components/home/home.module.css";
 import { HomeHeader } from "@/components/home/home-header";
+import { Spectrum } from "@/components/home/spectrum";
 import { Footer } from "@/components/home/story";
 import story from "@/components/home/story.module.css";
 import { jargonDictionary } from "@/lib/jargon";
@@ -22,7 +23,7 @@ export default function GlossaryPage() {
       <main id="main-content" tabIndex={-1}>
         <Glossary>
           <h1>
-            <span>Jargon,</span> <span className={home.spectrum}>translated.</span>
+            <span>Jargon,</span> <Spectrum>translated.</Spectrum>
           </h1>
           <p className={home.lede}>
             {Object.keys(jargonDictionary).length} words you&apos;ll run into here, explained the way
@@ -36,7 +37,7 @@ export default function GlossaryPage() {
             <i />
           </div>
           <h2 id="next" className={`${home.title} max-w-[52rem]`}>
-            You don&apos;t have to know them all. <span className={home.spectrum}>Just start.</span>
+            You don&apos;t have to know them all. <Spectrum>Just start.</Spectrum>
           </h2>
           <div className="mt-10 grid justify-items-center gap-7">
             <Link href="/wizard/os-selection" className={home.cta}>

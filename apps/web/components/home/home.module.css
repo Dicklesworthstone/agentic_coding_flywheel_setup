@@ -82,17 +82,60 @@
   text-wrap: nowrap;
 }
 
+/* See spectrum.tsx: the glow is on the outside, the words are inside. */
 .spectrum {
+  --pan: linear-gradient(100deg, var(--cyan), #6f9bff 22%, #b98aff 42%, #ff7acb 64%, #ffc069 84%, var(--cyan));
+  display: inline-block;
+  margin-bottom: -0.2em;
+  position: relative;
+}
+
+.spectrum > span {
   display: inline-block;
   /* Room for descenders: a clipped background stops at the box edge. */
   padding: 0 0.08em 0.2em 0;
-  margin-bottom: -0.2em;
-  background: linear-gradient(100deg, var(--cyan), #6f9bff 22%, #b98aff 42%, #ff7acb 64%, #ffc069 84%, var(--cyan)) 0 0 / 220% 100%;
+  background: var(--pan) 0 0 / 220% 100%;
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  position: relative;
   animation: spectrumPan 14s ease-in-out infinite alternate;
+}
+
+.spectrum i {
+  display: none;
+}
+
+/* A moving background is painted again on every frame, and most of the page
+   is gone through to do it. So where a mask can have the shape of the words,
+   the gradient slides by behind one, which the graphics card does by itself.
+   Forced colours and selected words need the plain way: see
+   selected-spectrum.ts. */
+@supports (-webkit-mask-clip: text) {
+  @media (forced-colors: none) {
+    .spectrum > span:not([data-selected]) {
+      position: relative;
+      background: none;
+      -webkit-mask-image: linear-gradient(#000, #000);
+      mask-image: linear-gradient(#000, #000);
+      -webkit-mask-clip: text;
+      animation: none;
+    }
+    .spectrum > span:not([data-selected]) i {
+      display: block;
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      pointer-events: none;
+    }
+    .spectrum > span:not([data-selected]) i::after {
+      content: "";
+      position: absolute;
+      inset: 0 auto 0 0;
+      width: 220%;
+      background: var(--pan);
+      animation: spectrumSlide 14s ease-in-out infinite alternate;
+    }
+  }
 }
 
 /* The glow is a still gradient. A blur filter here would be redrawn on every
@@ -111,14 +154,23 @@
    then cover the line above. */
 @media (forced-colors: active) {
   .spectrum {
-    padding-bottom: 0;
     margin-bottom: 0;
+  }
+  .spectrum > span {
+    padding-bottom: 0;
   }
 }
 
 @keyframes spectrumPan {
   to {
     background-position: 78% 0;
+  }
+}
+
+/* The same distance: 78% of the 120% that sticks out, as a share of 220%. */
+@keyframes spectrumSlide {
+  to {
+    transform: translateX(-42.5454545%);
   }
 }
 

@@ -24,6 +24,9 @@ const ROLL = 0.11;
  * The flywheel seen from its edge, with every tool's name on the rim. It turns
  * by itself, rolls with the page and can be dragged. The catalog below it has
  * the same names in reading order, so this copy is hidden from screen readers.
+ *
+ * A script turns it, not an animation: Chrome draws the text at 1x while an
+ * animation is turning it, which is blurry on a sharper screen.
  */
 export function TldrDrum({ tools }: { tools: DrumTool[] }) {
   const drumRef = useRef<HTMLDivElement>(null);
@@ -39,8 +42,18 @@ export function TldrDrum({ tools }: { tools: DrumTool[] }) {
     let scrolled = window.scrollY;
     let grip: { y: number; at: number; moved: number } | null = null;
     let hovering = false;
+    const turning = drum.querySelectorAll<HTMLElement>(`.${styles.faces}, .${styles.cap}`);
+    const shades = drum.querySelectorAll<HTMLElement>(`.${styles.tread} i`);
 
-    const draw = () => drum.style.setProperty("--turn", `${turn.toFixed(3)}deg`);
+    // Set on the elements that need it, because a property the whole wheel
+    // inherits would restyle everything in it on every frame.
+    const draw = () => {
+      for (const part of turning) part.style.rotate = `x ${turn.toFixed(3)}deg`;
+      shades.forEach((shade, i) => {
+        const angle = (turn / 360 - i / shades.length) * 2 * Math.PI;
+        shade.style.opacity = (1 - Math.max(0, Math.cos(angle)) ** 0.8).toFixed(3);
+      });
+    };
     const tick = (now: number) => {
       const seconds = Math.min((now - last) / 1000, 0.05);
       last = now;
@@ -144,23 +157,26 @@ export function TldrDrum({ tools }: { tools: DrumTool[] }) {
         <div className={styles.cap}>
           <i />
         </div>
-        {tools.map((tool, i) => (
-          <a
-            key={tool.id}
-            href={`#${tool.id}`}
-            tabIndex={-1}
-            draggable={false}
-            className={styles.tread}
-            style={vars({ "--i": i, "--c": tool.hex })}
-            onClick={(event) => {
-              event.preventDefault();
-              showEntry(tool.id);
-            }}
-          >
-            <b>{tool.short}</b>
-            <span>{tool.name}</span>
-          </a>
-        ))}
+        <div className={styles.faces}>
+          {tools.map((tool, i) => (
+            <a
+              key={tool.id}
+              href={`#${tool.id}`}
+              tabIndex={-1}
+              draggable={false}
+              className={styles.tread}
+              style={vars({ "--i": i, "--c": tool.hex })}
+              onClick={(event) => {
+                event.preventDefault();
+                showEntry(tool.id);
+              }}
+            >
+              <b>{tool.short}</b>
+              <span>{tool.name}</span>
+              <i />
+            </a>
+          ))}
+        </div>
       </div>
     </div>
   );

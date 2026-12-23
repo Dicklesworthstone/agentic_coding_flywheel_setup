@@ -250,6 +250,7 @@ export function FlywheelRelay({ legs }: { legs: RelayLeg[] }) {
                     </p>
                     <p>{step.result}</p>
                   </div>
+                  {s < leg.steps.length - 1 && <i aria-hidden="true" />}
                 </li>
               ))}
             </ol>

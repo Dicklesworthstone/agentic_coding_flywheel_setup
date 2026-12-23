@@ -4,6 +4,7 @@ import { toolPagePath } from "@/app/learn/tools/[tool]/tool-data";
 import { InstallCommand } from "@/components/home/hero";
 import home from "@/components/home/home.module.css";
 import { HomeHeader } from "@/components/home/home-header";
+import { Spectrum } from "@/components/home/spectrum";
 import { Footer } from "@/components/home/story";
 import story from "@/components/home/story.module.css";
 import styles from "@/components/tldr/tldr.module.css";
@@ -65,7 +66,7 @@ export default function TldrPage() {
           <div className={`${home.gutter} ${styles.heroGrid}`}>
             <div className={styles.copy}>
               <h1 className={styles.heading}>
-                <span>Every tool,</span> <span className={home.spectrum}>in a sentence.</span>
+                <span>Every tool,</span> <Spectrum>in a sentence.</Spectrum>
               </h1>
               <p className={home.lede}>
                 These are the programs I wrote so I could work with a lot of coding agents at once.
@@ -93,7 +94,7 @@ export default function TldrPage() {
 
         <section className={home.section} aria-labelledby="why-title">
           <h2 id="why-title" className={`${home.title} max-w-[60rem]`}>
-            Why I call it <span className={home.spectrum}>a flywheel.</span>
+            Why I call it <Spectrum>a flywheel.</Spectrum>
           </h2>
           <p className={home.lede}>
             A flywheel is slow to start, and then every push adds to the ones before it. These tools
@@ -128,7 +129,7 @@ export default function TldrPage() {
             <i />
           </div>
           <h2 id="get-started" className={`${home.title} max-w-[52rem]`}>
-            One command <span className={home.spectrum}>gets you going.</span>
+            One command <Spectrum>gets you going.</Spectrum>
           </h2>
           <div className="mt-10 grid w-full max-w-[37.5rem] justify-items-center gap-4">
             <Link href="/wizard/os-selection" className={home.cta}>

@@ -8,6 +8,7 @@ import { Jargon } from "@/components/jargon";
 import { ErrorBoundary } from "@/components/ui/error-boundary";
 import { cn, copyTextToClipboard } from "@/lib/utils";
 import styles from "./home.module.css";
+import { Spectrum } from "./spectrum";
 import type { WheelState } from "./wheel-stage";
 
 // A failed download leaves the poster up. Safari also fails it for a visitor
@@ -98,7 +99,7 @@ export function Hero({ toolCount }: { toolCount: string }) {
       <div className={cn(styles.gutter, "pointer-events-none relative z-10 mx-auto flex min-h-[inherit] w-full max-w-[88rem] flex-col justify-end pb-10 lg:justify-center lg:pb-0")}>
         <div ref={copyRef} className={cn(styles.heroCopy, "w-full max-w-[46rem] lg:pt-16 [&_a]:pointer-events-auto [&_button]:pointer-events-auto [&_code]:pointer-events-auto [&_p]:pointer-events-auto")}>
           <h1 className={styles.headline}>
-            <span className={styles.spectrum}>AI Agents</span>
+            <Spectrum>AI Agents</Spectrum>
             <span className="block">Coding For You</span>
           </h1>
           <p className="mt-5 max-w-[34rem] text-[1.0625rem] leading-relaxed text-slate-300 sm:mt-7 sm:text-xl sm:leading-relaxed">

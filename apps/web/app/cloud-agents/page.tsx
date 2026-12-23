@@ -2,6 +2,7 @@ import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import home from "@/components/home/home.module.css";
 import { HomeHeader } from "@/components/home/home-header";
+import { Spectrum } from "@/components/home/spectrum";
 import { Footer } from "@/components/home/story";
 import story from "@/components/home/story.module.css";
 import { Setup } from "./setup";
@@ -17,7 +18,7 @@ export default function CloudAgentsPage() {
             <i />
           </div>
           <h2 id="whole-stack" className={`${home.title} max-w-[56rem]`}>
-            Want <span className={home.spectrum}>the whole thing?</span>
+            Want <Spectrum>the whole thing?</Spectrum>
           </h2>
           <p className={home.lede}>
             This script has the tools an agent calls for itself. A server of your own gets the rest: the

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { type CSSProperties, type ReactNode, useState } from "react";
 import { CommandCard } from "@/components/command-card";
 import home from "@/components/home/home.module.css";
+import { Spectrum } from "@/components/home/spectrum";
 import story from "@/components/home/story.module.css";
 import { buildPreflightCommand, getLocalVmInstallation, LOCAL_VM_GUEST_PROBE } from "@/lib/commandBuilder";
 import { cn } from "@/lib/utils";
@@ -45,7 +46,7 @@ export function Setup({ children }: { children: ReactNode }) {
 
       <section className={styles.body} aria-labelledby="steps">
         <h2 id="steps" className={home.title}>
-          Four steps, <span className={home.spectrum}>all in the VM.</span>
+          Four steps, <Spectrum>all in the VM.</Spectrum>
         </h2>
         <ol className={cn(story.steps, "mt-10")}>
           <Step number={1} title="Open the VM's own console">
