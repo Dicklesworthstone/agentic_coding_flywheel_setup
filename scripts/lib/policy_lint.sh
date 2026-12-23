@@ -176,7 +176,11 @@ policy_lint_has_allow_directive() {
 
     lower="$(policy_lint_lower "$line")"
     [[ "$lower" == *"acfs-policy-lint: allow"* ]] || return 1
-    [[ "$lower" == *"acfs-policy-lint: allow $policy_id"* || "$lower" == *"acfs-policy-lint: allow"* ]]
+    # A directive that names a policy allows only that policy; a bare one
+    # allows them all.
+    lower="${lower#*acfs-policy-lint: allow}"
+    [[ "$lower" =~ ^[[:space:]]+[a-z0-9_]+\.[a-z0-9_]+ ]] || return 0
+    [[ "$lower" =~ ^[[:space:]]+"$policy_id"([^a-z0-9_.]|$) ]]
 }
 
 policy_lint_context_is_negative() {
@@ -478,7 +482,9 @@ policy_lint_scan_file() {
     grep -Eiq 'before editing' "$path" && mentions_before_editing=true
     grep -Eiq 'agent mail' "$path" && mentions_agent_mail=true
     grep -Eiq 'reservation|reserve files|file_reservation_paths' "$path" && mentions_reservation=true
-    grep -Eiq 'acfs-policy-lint: allow( coordination\.agent_mail_reservation)?' "$path" && allow_reservation=true
+    while IFS= read -r line; do
+        policy_lint_has_allow_directive "coordination.agent_mail_reservation" "$line" && allow_reservation=true
+    done < <(grep -Ei 'acfs-policy-lint: allow' "$path" || true)
 
     while IFS= read -r hit; do
         line_number="${hit%%:*}"

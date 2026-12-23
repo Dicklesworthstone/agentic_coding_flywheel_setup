@@ -456,16 +456,17 @@ swarm_convergence_collect_commits_json() {
         --no-patch --color=never --no-decorate --encoding=UTF-8 \
         | "$jq_bin" -R -n --slurpfile child_ids <(printf '%s\n' "$child_ids_json") '
             def bead_id_in_subject($id; $subject):
-                ($id | tostring) as $needle
-                | ($subject | tostring) as $body
-                | ($needle | length) as $width
-                | any($body | indices($needle)[]?;
-                    . as $offset
-                    | ($body[$offset - 1:$offset] // "") as $before
-                    | ($body[$offset + $width:$offset + $width + 1] // "") as $after
-                    | (($offset == 0) or ($before | test("[A-Za-z0-9._-]") | not))
-                      and (($offset + $width == ($body | length)) or
-                           ($after | test("[A-Za-z0-9._-]") | not)));
+                # Split rather than use indices(): jq before 1.8 returns byte
+                # offsets there, while slices count characters.
+                ($subject | tostring | split($id | tostring)) as $parts
+                | ($parts | length - 1) as $last
+                | any(range(0; $last);
+                    ($parts[.][-1:]) as $before
+                    | ($parts[. + 1][:1]) as $after
+                    | (if $before == "" then . == 0
+                       else ($before | test("[A-Za-z0-9._-]") | not) end)
+                      and (if $after == "" then . + 1 == $last
+                           else ($after | test("[A-Za-z0-9._-]") | not) end));
             [inputs
              | index(" ") as $end
              | if (($end == 40 or $end == 64) and
@@ -521,16 +522,17 @@ def bead_id_in_subject($id; $subject):
   # Commit evidence is untrusted input: a non-string subject is malformed and
   # must fail the whole report rather than be coerced into matchable text.
   if ($subject | type) != "string" then error("commit subject must be a string") else . end
-  | ($id | tostring) as $needle
-  | $subject as $body
-  | ($needle | length) as $width
-  | any($body | indices($needle)[]?;
-      . as $offset
-      | ($body[$offset - 1:$offset] // "") as $before
-      | ($body[$offset + $width:$offset + $width + 1] // "") as $after
-      | (($offset == 0) or ($before | test("[A-Za-z0-9._-]") | not))
-        and (($offset + $width == ($body | length)) or
-             ($after | test("[A-Za-z0-9._-]") | not)));
+  # Split rather than use indices(): jq before 1.8 returns byte offsets there,
+  # while slices count characters.
+  | ($subject | split($id | tostring)) as $parts
+  | ($parts | length - 1) as $last
+  | any(range(0; $last);
+      ($parts[.][-1:]) as $before
+      | ($parts[. + 1][:1]) as $after
+      | (if $before == "" then . == 0
+         else ($before | test("[A-Za-z0-9._-]") | not) end)
+        and (if $after == "" then . + 1 == $last
+             else ($after | test("[A-Za-z0-9._-]") | not) end));
 def commits_for($id): [commit_list[]? | select(bead_id_in_subject($id; (.subject // "")))];
 
 def criteria_from_description($description):

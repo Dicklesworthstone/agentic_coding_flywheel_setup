@@ -2569,7 +2569,7 @@ cleanup() {
         fi
         # Send ntfy.sh notification for failure (bd-2igt6)
         if type -t acfs_notify_install_failure &>/dev/null; then
-            acfs_notify_install_failure 2>/dev/null || true
+            acfs_notify_install_failure "${failed_phase:-unknown phase}${failed_step:+: $failed_step}" 2>/dev/null || true
         fi
     fi
 

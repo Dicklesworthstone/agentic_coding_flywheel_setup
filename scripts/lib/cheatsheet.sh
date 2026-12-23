@@ -895,6 +895,8 @@ cheatsheet_parse_zshrc() {
       current_category="$(normalize_category "${BASH_REMATCH[1]}")"
       continue
     fi
+    # Other comments can mention aliases ("alias cc='claude'") without defining them.
+    [[ "$line" =~ ^[[:space:]]*# ]] && continue
 
     # Track simple conditional blocks used in acfs.zshrc (command -v ...; then / elif / else / fi).
     # This keeps the cheatsheet aligned with what will actually be active on the current system.
@@ -984,9 +986,9 @@ cheatsheet_parse_zshrc() {
       # Move to the next alias segment.
       rest="${rest#*alias }"
 
-      local name="${rest%%=*}"
-      name="${name%%[[:space:]]*}"
-      [[ -n "$name" ]] || break
+      # Only `alias name=...` defines one; `alias br &>/dev/null` looks one up.
+      local name="${rest%%[=[:space:]]*}"
+      [[ -n "$name" && "$rest" == "$name="* ]] || continue
 
       local value="${rest#*=}"
       [[ -n "$value" ]] || break

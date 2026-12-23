@@ -1553,6 +1553,12 @@ JSON
     cat > "$work/exact-commits.json" <<'JSON'
 [{"hash":"e","subject":"test(bd-12): quartz tests passed"}]
 JSON
+    # Wide characters before the ID: jq 1.7's indices() counts bytes.
+    printf '%s\n' '[{"hash":"f","subject":"📝 é ü: quartz tests passed (bd-12)"}]' > "$work/wide-commits.json"
+    bash "$SWARM_CONVERGENCE_SH" --json --epic-file "$work/epic.json" \
+        --issues-file "$work/issues.json" --commits-file "$work/wide-commits.json" \
+        > "$work/wide.json" || return 1
+    jq -e '.summary.satisfied == 1' "$work/wide.json" >/dev/null || return 1
     for mode in json markdown; do
         bash "$SWARM_CONVERGENCE_SH" "--$mode" --epic-file "$work/epic.json" \
             --issues-file "$work/issues.json" --commits-file "$work/near-miss-commits.json" \

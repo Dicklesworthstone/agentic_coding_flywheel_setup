@@ -1057,7 +1057,11 @@ function InteractiveBuildTimeline() {
   const resetSimulation = useCallback(() => {
     if (phaseTimerRef.current) clearTimeout(phaseTimerRef.current);
     if (auditTimerRef.current) clearTimeout(auditTimerRef.current);
-    // simTimersRef cleared in startSimulation before use
+    // Otherwise a reset, or a switch to another scenario, plays on by itself.
+    while (simTimersRef.current.length > 0) {
+      const t = simTimersRef.current.pop();
+      if (t) clearTimeout(t);
+    }
     setPhase("idle");
     setCountdownValue(5);
     setAuditIndex(0);
@@ -1068,11 +1072,6 @@ function InteractiveBuildTimeline() {
 
   const startSimulation = useCallback(() => {
     resetSimulation();
-    // Clear previous simulation timers
-    while (simTimersRef.current.length > 0) {
-      const t = simTimersRef.current.pop();
-      if (t) clearTimeout(t);
-    }
 
     // Use setTimeout to avoid synchronous setState in sequence
     const t0 = setTimeout(() => {

@@ -54,8 +54,7 @@ test.describe
         });
 
         // Set localStorage to unlock lesson 20 (RU)
-        await page.goto("/");
-        await page.evaluate(() => {
+        await page.addInitScript(() => {
           localStorage.setItem(
             "acfs-learning-hub-completed-lessons",
             JSON.stringify(Array.from({ length: 20 }, (_, i) => i)),

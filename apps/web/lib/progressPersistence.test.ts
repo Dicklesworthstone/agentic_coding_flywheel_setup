@@ -5,6 +5,7 @@ import {
   analyticsContextContainsSensitiveState,
   analyticsPayloadIsPrivacySafe,
   commandCopyAnalyticsProperties,
+  createGtag,
   disableAnalyticsForDocument,
   getAnalyticsPrivacyBoundarySnapshot,
   getAnalyticsPrivacyBoundaryServerSnapshot,
@@ -27,6 +28,7 @@ import {
 import {
   ACFS_REF_KEY,
   CREATE_VPS_CHECKLIST_KEY,
+  detectOS,
   EXISTING_VPS,
   EXISTING_VPS_ADMIN,
   getACFSRef,
@@ -93,8 +95,10 @@ function installMockBrowser(options?: {
   failSetItemForKey?: string;
   globalPrivacyControl?: boolean;
   initialValues?: Record<string, string>;
+  maxTouchPoints?: number;
   navigatorDoNotTrack?: string;
   url?: string;
+  userAgent?: string;
   windowDoNotTrack?: string;
 }): StorageController {
   const dispatchCalls: Event[] = [];
@@ -162,6 +166,8 @@ function installMockBrowser(options?: {
     value: {
       globalPrivacyControl: options?.globalPrivacyControl,
       doNotTrack: options?.navigatorDoNotTrack,
+      maxTouchPoints: options?.maxTouchPoints ?? 0,
+      userAgent: options?.userAgent ?? "",
     },
   });
 
@@ -188,6 +194,32 @@ afterEach(() => {
   Object.defineProperty(globalThis, "navigator", {
     configurable: true,
     value: originalNavigator,
+  });
+});
+
+describe("visitor detection and analytics queue", () => {
+  const MAC_SAFARI =
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15";
+
+  test("an iPad, which sends a Mac user agent, is not taken for a Mac", () => {
+    installMockBrowser({ userAgent: MAC_SAFARI });
+    expect(detectOS()).toBe("mac");
+    installMockBrowser({ userAgent: MAC_SAFARI, maxTouchPoints: 5 });
+    expect(detectOS()).toBeNull();
+  });
+
+  test("gtag queues arguments objects, the only form Google's script reads", () => {
+    const dataLayer: unknown[] = [];
+    const gtag = createGtag(dataLayer);
+    gtag("config", "G-TEST", { send_page_view: true });
+
+    expect(dataLayer).toHaveLength(1);
+    expect(Object.prototype.toString.call(dataLayer[0])).toBe("[object Arguments]");
+    expect(Array.from(dataLayer[0] as ArrayLike<unknown>)).toEqual([
+      "config",
+      "G-TEST",
+      { send_page_view: true },
+    ]);
   });
 });
 

@@ -634,6 +634,44 @@ test.describe
       await expect(page).toHaveURL(/\/learn\/ssh-basics$/);
     });
 
+    test("the lesson picked with the arrow keys stays on screen", async ({ page }) => {
+      await page.addInitScript(() => {
+        localStorage.setItem(
+          "acfs-learning-hub-completed-lessons",
+          JSON.stringify(Array.from({ length: 20 }, (_, index) => index)),
+        );
+      });
+      await page.goto("/learn");
+      await page.waitForLoadState("networkidle");
+
+      for (let i = 0; i < 18; i++) await page.keyboard.press("ArrowDown");
+      const selected = page.locator(".ring-2.ring-primary").filter({ visible: true });
+      await expect(selected).toHaveCount(1);
+      await expect(selected).toBeInViewport({ ratio: 0.95 });
+    });
+
+    test("resetting the beads demo stops its autoplay", async ({ page }) => {
+      await page.addInitScript(() => {
+        localStorage.setItem(
+          "acfs-learning-hub-completed-lessons",
+          JSON.stringify(Array.from({ length: 20 }, (_, index) => index)),
+        );
+      });
+      await page.goto("/learn/beads");
+      await page.waitForLoadState("networkidle");
+
+      const ready = page.getByText("2 issues ready to work on.");
+      await ready.scrollIntoViewIfNeeded();
+      await page.getByRole("button", { name: "Auto Demo" }).click();
+      await expect(page.getByText("$ br dep add bd-3 bd-1")).toBeVisible({ timeout: 10_000 });
+      await page.getByRole("button", { name: "Reset", exact: true }).first().click();
+      await expect(ready).toBeVisible();
+      // The next autoplay steps would have come 2.5 and 5 seconds later.
+      await page.waitForTimeout(6000);
+      await expect(ready).toBeVisible();
+      await expect(page.getByText("$ br update bd-3 --status=in_progress")).toHaveCount(0);
+    });
+
     test("lesson shortcuts ignore browser modifier combinations", async ({ page }) => {
       const unlockedLessons = JSON.stringify(Array.from({ length: 10 }, (_, index) => index));
 

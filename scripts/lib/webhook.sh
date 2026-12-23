@@ -388,7 +388,7 @@ webhook_format_payload() {
     local jq_bin=""
 
     # Read summary data
-    local hostname ip duration_seconds tools_installed acfs_version timestamp
+    local hostname ip duration_seconds phases_completed failure acfs_version timestamp
     hostname=$(hostname 2>/dev/null || echo "unknown")
     ip=$(webhook_public_ip)
     jq_bin="$(webhook_system_binary_path jq 2>/dev/null || true)"
@@ -396,13 +396,15 @@ webhook_format_payload() {
 
     if [[ -f "$summary_file" ]]; then
         duration_seconds=$("$jq_bin" -r '.total_seconds // 0' "$summary_file" 2>/dev/null) || duration_seconds=0
-        tools_installed=$("$jq_bin" -r '.phases | length // 0' "$summary_file" 2>/dev/null) || tools_installed=0
+        phases_completed=$("$jq_bin" -r '.phases | length' "$summary_file" 2>/dev/null) || phases_completed=0
+        failure=$("$jq_bin" -c '.failure | if type == "object" then {phase, step} else null end' "$summary_file" 2>/dev/null) || failure="null"
         acfs_version=$("$jq_bin" -r '.environment.acfs_version // "unknown"' "$summary_file" 2>/dev/null) || acfs_version="unknown"
         timestamp=$("$jq_bin" -r '.timestamp // empty' "$summary_file" 2>/dev/null) || timestamp=""
         [[ -n "$timestamp" ]] || timestamp=$(date -Iseconds)
     else
         duration_seconds=0
-        tools_installed=0
+        phases_completed=0
+        failure="null"
         acfs_version="${ACFS_VERSION:-unknown}"
         timestamp=$(date -Iseconds)
     fi
@@ -410,19 +412,19 @@ webhook_format_payload() {
     # Detect platform and format appropriately
     if [[ "$url" == *"hooks.slack.com"* ]]; then
         # Slack webhook format
-        _webhook_format_slack "$jq_bin" "$status" "$hostname" "$ip" "$duration_seconds" "$tools_installed" "$acfs_version" "$timestamp"
-    elif [[ "$url" == *"discord.com/api/webhooks"* ]]; then
+        _webhook_format_slack "$jq_bin" "$status" "$hostname" "$ip" "$duration_seconds" "$phases_completed" "$acfs_version" "$timestamp"
+    elif [[ "$url" == *"discord.com/api/webhooks"* || "$url" == *"discordapp.com/api/webhooks"* ]]; then
         # Discord webhook format
-        _webhook_format_discord "$jq_bin" "$status" "$hostname" "$ip" "$duration_seconds" "$tools_installed" "$acfs_version" "$timestamp"
+        _webhook_format_discord "$jq_bin" "$status" "$hostname" "$ip" "$duration_seconds" "$phases_completed" "$acfs_version" "$timestamp"
     else
         # Generic JSON format
-        _webhook_format_generic "$jq_bin" "$status" "$hostname" "$ip" "$duration_seconds" "$tools_installed" "$acfs_version" "$timestamp"
+        _webhook_format_generic "$jq_bin" "$status" "$hostname" "$ip" "$duration_seconds" "$phases_completed" "$acfs_version" "$timestamp" "$failure"
     fi
 }
 
 # Generic JSON payload
 _webhook_format_generic() {
-    local jq_bin="$1" status="$2" hostname="$3" ip="$4" duration="$5" tools="$6" version="$7" timestamp="$8"
+    local jq_bin="$1" status="$2" hostname="$3" ip="$4" duration="$5" phases="$6" version="$7" timestamp="$8" failure="$9"
 
     "$jq_bin" -n \
         --arg event "install_${status}" \
@@ -430,8 +432,8 @@ _webhook_format_generic() {
         --arg hostname "$hostname" \
         --arg ip "$ip" \
         --argjson duration_seconds "$duration" \
-        --argjson tools_installed "$tools" \
-        --argjson tools_failed 0 \
+        --argjson phases_completed "$phases" \
+        --argjson failure "$failure" \
         --arg version "$version" \
         '{
             event: $event,
@@ -439,10 +441,9 @@ _webhook_format_generic() {
             hostname: $hostname,
             ip: $ip,
             duration_seconds: $duration_seconds,
-            tools_installed: $tools_installed,
-            tools_failed: $tools_failed,
+            phases_completed: $phases_completed,
             version: $version,
-            errors: []
+            failure: $failure
         }'
 }
 

@@ -385,14 +385,16 @@ export default function GlossaryPage() {
                         Related terms
                       </h3>
                       <div className="mt-2 flex flex-wrap gap-2">
+                        {/* Plain anchors: a next/link hash change never fires
+                            the `hashchange` event that opens the entry. */}
                         {entry.related!.map((key) => (
-                          <Link
+                          <a
                             key={key}
-                            href={`/glossary#${encodeURIComponent(key)}`}
+                            href={`#${encodeURIComponent(key)}`}
                             className="inline-flex min-h-6 items-center rounded-full border border-border/60 bg-muted/30 px-3 py-1 text-xs font-medium text-muted-foreground hover:border-primary/40 hover:text-foreground"
                           >
                             {key}
-                          </Link>
+                          </a>
                         ))}
                       </div>
                     </div>

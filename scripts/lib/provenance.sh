@@ -280,7 +280,9 @@ provenance_collect_tool() {
         redacted_path="$(provenance_redact_text "$resolved_path")"
         [[ "$redacted_path" != "$resolved_path" ]] && path_redacted=true
         binary_sha="$(provenance_hash_file "$resolved_path" 2>/dev/null || true)"
-        installed_version="$(provenance_version_output "$resolved_path" "$version_args")"
+        # Run the command by its own name: multi-call binaries such as rustup
+        # (cargo, rustc) report a different tool when started by real path.
+        installed_version="$(provenance_version_output "$(provenance_binary_path "$command_name")" "$version_args")"
     fi
 
     if [[ -n "$checksum_key" && -n "$checksum_file" ]]; then

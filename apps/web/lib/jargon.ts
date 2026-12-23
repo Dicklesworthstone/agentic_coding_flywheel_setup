@@ -583,7 +583,7 @@ export const jargonDictionary: Record<string, JargonTerm> = {
     analogy:
       "Imagine an office manager who notices when the accounting department starts a massive calculation. Instead of letting them hog all the power and bring the elevators and coffee machines to a halt, the manager gently limits their power draw so everyone else can continue working normally. SRPS does this for your CPU and memory.",
     why: "In agentic coding, launching 5-10 AI agents in parallel can easily overwhelm even a powerful VPS. SRPS prevents resource exhaustion, allowing multiple agents to work concurrently without locking up your terminal.",
-    related: ["pt", "linux"],
+    related: ["linux", "vps", "ai-agents"],
   },
 
   "open-source": {
@@ -1080,7 +1080,7 @@ export const jargonDictionary: Record<string, JargonTerm> = {
     analogy:
       "Think of DCG like a safety guard at a factory machine. Before the machine (your AI agent) can operate, the guard checks if the action would be dangerous. If someone tries to stick their hand in the gears (run rm -rf /), the guard stops them and suggests using proper safety equipment (a safer command). If the guard cannot make out the request at all, it waves it through and notes it in the log; if it starts an inspection and runs out of time, it stops the machine and calls a supervisor.",
     why: "AI coding agents occasionally make mistakes or misunderstand instructions, leading to destructive commands that can destroy hours of uncommitted work in seconds. DCG provides a sub-50ms safety net that catches these mistakes before any damage occurs. It's especially important in 'vibe mode' where agents have more autonomy. DCG works alongside SLB (Simultaneous Launch Button) to provide layered safety: DCG blocks obvious destructive patterns instantly, while SLB handles contextual risks that need human judgment.",
-    related: ["slb", "claude-code", "hook"],
+    related: ["protection-pack", "claude-code", "git"],
   },
 
   "protection-pack": {
@@ -1090,7 +1090,7 @@ export const jargonDictionary: Record<string, JargonTerm> = {
     analogy:
       "Like different safety regulations for different industries. A construction site has rules about hard hats and fall protection. A chemical plant has rules about protective suits and ventilation. You apply the rules relevant to your work environment. DCG's protection packs work the same way: enable the packs for the technologies you use.",
     why: "Different projects use different technologies. A web project might need git and filesystem protection but not Kubernetes rules. A DevOps project might need everything. Protection packs let you customize DCG to your specific needs, reducing false positives while maintaining safety where it matters.",
-    related: ["dcg", "hook"],
+    related: ["dcg", "git"],
   },
 };
 

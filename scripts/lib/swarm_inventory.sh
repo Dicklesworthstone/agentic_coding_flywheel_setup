@@ -492,7 +492,7 @@ swarm_inventory_validation_json() {
             # the key is called (free-text notes are the usual leak).
             $inventory_obj
             | paths(type == "string") as $p
-            | select(getpath($p) | test("(^|[^0-9.])[0-9]{1,3}(\\.[0-9]{1,3}){3}([^0-9.]|$)|[0-9a-f]{0,4}(:[0-9a-f]{0,4}){5,7}|(ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}|github_pat_|tskey-|sk-[A-Za-z0-9]{20,}|hvs\\.|xox[bpsar]-|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY|(ssh|scp) +[A-Za-z0-9._-]+@"; "i"))
+            | select(getpath($p) | test("(^|[^0-9.])[0-9]{1,3}(\\.[0-9]{1,3}){3}([^0-9.]|$)|[0-9a-f]{0,4}(:[0-9a-f]{0,4}){5,7}|(ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}|github_pat_|tskey-|(^|[^A-Za-z0-9])sk-[A-Za-z0-9_-]{20,}|hvs\\.|xox[bpsar]-|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY|(ssh|scp) +[A-Za-z0-9._-]+@"; "i"))
             | pathstr($p)
           ] | unique) as $sensitive_paths
         | ($host_list | map(select(type == "object") | select((.id | type) == "string") | .id) | group_by(.) | map(select(length > 1) | .[0])) as $duplicates
@@ -740,6 +740,7 @@ swarm_inventory_emit_action_human() {
       (if .output_file then "Output: \(.output_file)" else empty end),
       (if .inventory_file then "Inventory: \(.inventory_file)" else empty end),
       (if .summary then "Hosts: \(.summary.hosts_total // .summary.imported_hosts // .summary.exported_hosts // 0)" else empty end),
+      (.errors[]? | "Error: \(.message // .code)"),
       "Advisory only: no NTM, RU, Agent Mail, Beads, or RCH state was mutated."
     ' <<< "$action_json"
 }
@@ -821,7 +822,9 @@ swarm_inventory_command_validate() {
     if [[ "$SWARM_INV_JSON" == true ]]; then
         printf '%s\n' "$validation_json"
     else
-        swarm_inventory_emit_action_human "$("$jq_bin" '{operation:"validate", status:.status, inventory_file:.source_file, summary:{hosts_total:0}}' <<< "$validation_json")" "$jq_bin"
+        local hosts_total=0
+        hosts_total="$("$jq_bin" '.hosts | if type == "array" then length else 0 end' <<< "$inventory_json" 2>/dev/null)" || hosts_total=0
+        swarm_inventory_emit_action_human "$("$jq_bin" --argjson hosts_total "$hosts_total" '{operation:"validate", status:.status, inventory_file:.source_file, summary:{hosts_total:$hosts_total}, errors:(.errors // [])}' <<< "$validation_json")" "$jq_bin"
     fi
 
     [[ "$("$jq_bin" -r '.status' <<< "$validation_json")" == "pass" ]] || return 2
@@ -1179,7 +1182,10 @@ swarm_inventory_command_export() {
             return 2
         fi
     else
+        # The export itself is the output; a summary after it would break
+        # `export > hosts.json`.
         printf '%s\n' "$export_json"
+        return 0
     fi
 
     action_json="$(printf '%s\n' "$export_json" "$validation_json" | "$jq_bin" -s \
@@ -1190,7 +1196,7 @@ swarm_inventory_command_export() {
           operation: "export",
           status: "pass",
           inventory_file: $inventory_file,
-          output_file: (if $output_file == "" then null else $output_file end),
+          output_file: $output_file,
           summary: {
             exported_hosts: (($inventory.hosts // []) | length),
             unknown_field_count: ($validation.unknown_field_count // 0)
@@ -1199,9 +1205,9 @@ swarm_inventory_command_export() {
           mutations: {ntm:false, ru:false, agent_mail:false, beads:false, rch_config:false}
         }')"
 
-    if [[ "$SWARM_INV_JSON" == true && -n "$output_file" ]]; then
+    if [[ "$SWARM_INV_JSON" == true ]]; then
         printf '%s\n' "$action_json"
-    elif [[ "$SWARM_INV_JSON" != true ]]; then
+    else
         swarm_inventory_emit_action_human "$action_json" "$jq_bin"
     fi
 }

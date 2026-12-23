@@ -28,12 +28,14 @@ fail() {
     return 0
 }
 
+# Write each entry as one NUL-terminated `git status -z` record.
 write_status_file() {
     local name="$1"
-    local body="$2"
     local path="$ARTIFACT_DIR/$name.status"
+    shift
 
-    printf '%s\n' "$body" > "$path"
+    : > "$path"
+    [[ $# -eq 0 ]] || printf '%s\0' "$@" > "$path"
     printf '%s\n' "$path"
 }
 
@@ -43,9 +45,11 @@ run_landing_json() {
     local reservations_json="$3"
     local mail_sent="$4"
     local gates_passed="$5"
+    local dirty_beads="${6:-0}"
 
     env \
         ACFS_LAND_GIT_STATUS_FILE="$status_file" \
+        ACFS_LAND_BEADS_SYNC_JSON="{\"dirty_count\":$dirty_beads,\"db_newer\":false}" \
         ACFS_LAND_IN_PROGRESS_JSON="$in_progress_json" \
         ACFS_LAND_RESERVATIONS_JSON="$reservations_json" \
         ACFS_LAND_MAIL_SENT="$mail_sent" \
@@ -66,7 +70,7 @@ assert_no_forbidden_copy() {
 
 test_clean_session_passes() {
     local status_file output
-    status_file="$(write_status_file clean "")"
+    status_file="$(write_status_file clean)"
     output="$(run_landing_json "$status_file" '{"issues":[]}' '{"active":[]}' true true)"
     printf '%s\n' "$output" > "$ARTIFACT_DIR/clean.json"
 
@@ -87,8 +91,8 @@ test_clean_session_passes() {
 
 test_dirty_session_prints_exact_gates_and_staging() {
     local status_file output
-    status_file="$(write_status_file dirty $' M scripts/lib/foo.sh\n?? tests/unit/test_foo.sh\n M .beads/beads.db')"
-    output="$(run_landing_json "$status_file" '{"issues":[{"id":"bd-r86ef"}]}' '{"active":[]}' false false)"
+    status_file="$(write_status_file dirty ' M scripts/lib/foo.sh' '?? tests/unit/test_foo.sh')"
+    output="$(run_landing_json "$status_file" '{"issues":[{"id":"bd-r86ef"}]}' '{"active":[]}' false false 1)"
     printf '%s\n' "$output" > "$ARTIFACT_DIR/dirty.json"
 
     jq -e '
@@ -131,7 +135,7 @@ test_missing_gate_scenario_warns() {
 
 test_active_reservations_are_called_out() {
     local status_file output
-    status_file="$(write_status_file active_reservations "")"
+    status_file="$(write_status_file active_reservations)"
     output="$(run_landing_json "$status_file" '{"issues":[]}' '{"active":[{"path_pattern":"scripts/lib/landing_plane.sh"},{"path_pattern":"tests/unit/test_landing_plane.sh"}]}' true true)"
     printf '%s\n' "$output" > "$ARTIFACT_DIR/active-reservations.json"
 
@@ -145,6 +149,35 @@ test_active_reservations_are_called_out() {
     assert_no_forbidden_copy "$output" || return 1
 
     pass "active_reservations_are_called_out"
+}
+
+test_real_git_status_names_every_file() {
+    local repo="$ARTIFACT_DIR/real-git" outside="$ARTIFACT_DIR/not-a-repo" output
+    mkdir -p "$repo/scripts" "$outside" || return 1
+    git -C "$repo" init -q -b main || return 1
+    printf 'one\ntwo\nthree\n' > "$repo/scripts/old name.sh"
+    git -C "$repo" add -A || return 1
+    git -C "$repo" -c user.name=Fixture -c user.email=fixture@example.invalid commit -q -m init || return 1
+    git -C "$repo" mv "scripts/old name.sh" "scripts/new name.sh" || return 1
+    mkdir -p "$repo/scripts/fresh" || return 1
+    printf 'x\n' > "$repo/scripts/fresh/added.sh"
+
+    output="$(cd "$repo" && env ACFS_LAND_BEADS_SYNC_JSON='{"dirty_count":0}' \
+        ACFS_LAND_IN_PROGRESS_JSON='{"issues":[]}' ACFS_LAND_RESERVATIONS_JSON='{"active":[]}' \
+        bash "$LANDING_PLANE_SH" --json)" || return 1
+    printf '%s\n' "$output" > "$ARTIFACT_DIR/real-git.json"
+    # One entry per file: the rename's new name, unquoted, and the file inside
+    # the new directory rather than the directory.
+    jq -e '(.changed_files | sort) == ["scripts/fresh/added.sh", "scripts/new name.sh"]
+        and (.quality_gates.shell_files | length) == 2' <<<"$output" >/dev/null || return 1
+
+    # Not being in a repository must be reported, never read as a clean tree.
+    output="$(cd "$outside" && env GIT_CEILING_DIRECTORIES="$ARTIFACT_DIR" ACFS_LAND_BEADS_SYNC_JSON='{"dirty_count":0}' \
+        ACFS_LAND_IN_PROGRESS_JSON='{"issues":[]}' ACFS_LAND_RESERVATIONS_JSON='{"active":[]}' \
+        bash "$LANDING_PLANE_SH" --json)" || return 1
+    jq -e 'any(.warnings[]; contains("git status failed"))' <<<"$output" >/dev/null || return 1
+
+    pass "real_git_status_names_every_file"
 }
 
 run_test() {
@@ -161,6 +194,7 @@ main() {
     run_test test_dirty_session_prints_exact_gates_and_staging
     run_test test_missing_gate_scenario_warns
     run_test test_active_reservations_are_called_out
+    run_test test_real_git_status_names_every_file
 
     echo ""
     echo "Tests passed: $TESTS_PASSED"

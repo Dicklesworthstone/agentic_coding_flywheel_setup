@@ -13,6 +13,7 @@ import {
 } from "react";
 import {
   analyticsContextContainsSensitiveState,
+  createGtag,
   disableAnalyticsForDocument,
   getAnalyticsPrivacyBoundarySnapshot,
   getAnalyticsPrivacyBoundaryServerSnapshot,
@@ -34,7 +35,6 @@ import {
   isPrivateWizardPath,
   queryContainsSensitiveState,
   safeGetItem,
-  safeSetItem,
   stripSensitiveQueryState,
 } from "@/lib/utils";
 
@@ -42,9 +42,8 @@ interface AnalyticsProviderProps {
   children: ReactNode;
 }
 
-type DataLayerEntry = Record<string, unknown> | readonly unknown[];
 type AnalyticsWindow = Window & {
-  dataLayer?: DataLayerEntry[];
+  dataLayer?: unknown[];
   gtag?: NonNullable<Window["gtag"]>;
 };
 
@@ -81,17 +80,8 @@ function AnalyticsTracker() {
     const dataLayer = analyticsWindow.dataLayer ?? [];
     analyticsWindow.dataLayer = dataLayer;
 
-    const gtag: NonNullable<Window["gtag"]> = (command, targetId, config) => {
-      if (typeof config === "undefined") {
-        dataLayer.push([command, targetId]);
-        return;
-      }
-
-      dataLayer.push([command, targetId, config]);
-    };
-
     if (!analyticsWindow.gtag) {
-      analyticsWindow.gtag = gtag;
+      analyticsWindow.gtag = createGtag(dataLayer);
     }
 
     if (!hasInitializedGa.current && analyticsWindow.gtag) {
@@ -157,12 +147,8 @@ function AnalyticsTracker() {
       first_visit_date: safeGetItem("acfs_first_visit") || new Date().toISOString(),
     });
 
-    // Store first visit date
-    if (!safeGetItem("acfs_first_visit")) {
-      safeSetItem("acfs_first_visit", new Date().toISOString());
-    }
-
-    // Track enhanced session start
+    // Track enhanced session start. It also stores the first-visit date, which
+    // must still be missing here for a first visit to be reported as one.
     trackSessionStart();
   }, [gaId, sensitiveQuery, privacyAllowed]);
 

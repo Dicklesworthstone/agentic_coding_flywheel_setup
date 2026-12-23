@@ -85,7 +85,7 @@ harness_init() {
     HARNESS_SKIP_COUNT=0
 
     # Create artifact directory
-    HARNESS_ARTIFACT_DIR="${HARNESS_ARTIFACT_DIR:-/tmp/acfs-test-artifacts-$(date +%Y%m%d-%H%M%S)}"
+    HARNESS_ARTIFACT_DIR="${HARNESS_ARTIFACT_DIR:-/tmp/acfs-test-artifacts-$(date +%Y%m%d-%H%M%S)-$$}"
     mkdir -p "$HARNESS_ARTIFACT_DIR"
 
     {

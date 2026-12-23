@@ -1376,26 +1376,20 @@ info_get_onboard_progress_file() {
     fi
 }
 
-info_get_lesson_file_by_index() {
-    local index="${1:-}"
+# Print the lesson files in the order onboard offers them.
+info_list_lesson_files() {
     local lessons_dir
     local find_bin=""
     local sort_bin=""
-    local sed_bin=""
     lessons_dir=$(info_get_onboard_lessons_dir)
-
-    if [[ ! "$index" =~ ^[0-9]+$ ]] || [[ ! -d "$lessons_dir" ]]; then
-        return 1
-    fi
+    [[ -d "$lessons_dir" ]] || return 1
 
     find_bin="$(info_system_binary_path find 2>/dev/null || true)"
     sort_bin="$(info_system_binary_path sort 2>/dev/null || true)"
-    sed_bin="$(info_system_binary_path sed 2>/dev/null || true)"
-    [[ -n "$find_bin" && -n "$sort_bin" && -n "$sed_bin" ]] || return 1
+    [[ -n "$find_bin" && -n "$sort_bin" ]] || return 1
 
     "$find_bin" "$lessons_dir" -maxdepth 1 -type f -name '*.md' -print 2>/dev/null \
-        | LC_ALL=C "$sort_bin" \
-        | "$sed_bin" -n "$((index + 1))p"
+        | LC_ALL=C "$sort_bin"
 }
 
 info_get_onboard_progress() {
@@ -1493,16 +1487,11 @@ info_get_lessons_total() {
     echo "$lesson_count"
 }
 
-# Map an onboard lesson index to its discovered title.
+# Print the title of an onboard lesson file.
 info_get_lesson_title() {
-    local lesson_path
-    local title
+    local lesson_path="$1"
+    local title=""
     local line=""
-
-    lesson_path=$(info_get_lesson_file_by_index "${1:-}") || {
-        echo "unknown"
-        return 0
-    }
 
     while IFS= read -r line; do
         case "$line" in
@@ -1522,60 +1511,43 @@ info_get_lesson_title() {
 }
 
 # Get next lesson
+# Progress records the number in the lesson's file name (33_fsfs.md is 33), not
+# its position in the list, and the numbers have gaps.
 info_get_next_lesson() {
-    local progress
-    local total
     local jq_bin=""
-    progress=$(info_get_onboard_progress)
-    total=$(info_get_lessons_total)
-
-    if [[ ! "$total" =~ ^[0-9]+$ ]] || [[ "$total" -le 0 ]]; then
-        echo "No lessons available"
-        return 0
-    fi
+    local completed_csv=""
+    local lesson_path=""
+    local lesson_name=""
+    local lesson_number=0
+    local position=0
 
     jq_bin="$(info_system_binary_path jq 2>/dev/null || true)"
     if [[ -n "$jq_bin" ]]; then
-        local completed_count
-        completed_count=$("$jq_bin" -r '(.completed // []) | length' <<< "$progress" 2>/dev/null || echo "0")
-
-        if [[ "$completed_count" -ge "$total" ]]; then
-            echo "All complete!"
-            return 0
-        fi
-
-        local next_idx
-        next_idx=$("$jq_bin" -r --argjson total "$total" '(.completed // []) as $c | ([range(0;$total) as $i | select(($c | index($i)) == null) | $i] | first // 0)' <<< "$progress" 2>/dev/null || echo "0")
-        [[ "$next_idx" =~ ^[0-9]+$ ]] || next_idx=0
-
-        local title
-        title=$(info_get_lesson_title "$next_idx")
-        echo "Lesson $((next_idx + 1)) - $title"
+        completed_csv="$("$jq_bin" -r '(.completed // []) | map(tostring) | join(",")' <<< "$(info_get_onboard_progress)" 2>/dev/null || true)"
     else
-        local completed_count
-        completed_count=$(info_get_lessons_completed)
-
-        if [[ "$completed_count" =~ ^[0-9]+$ ]] && [[ "$completed_count" -ge "$total" ]]; then
-            echo "All complete!"
-            return 0
-        fi
-
-        local completed_csv
         completed_csv="$(info_get_onboard_completed_csv || true)"
         completed_csv="${completed_csv//[[:space:]]/}"
+    fi
 
-        local next_idx=0
-        local idx
-        for ((idx = 0; idx < total; idx++)); do
-            if [[ ",${completed_csv}," != *",$idx,"* ]]; then
-                next_idx="$idx"
-                break
-            fi
-        done
+    while IFS= read -r lesson_path; do
+        [[ -n "$lesson_path" ]] || continue
+        lesson_name="${lesson_path##*/}"
+        lesson_number="$position"
+        if [[ "$lesson_name" =~ ^([0-9]+)(_|$) ]]; then
+            lesson_number="$((10#${BASH_REMATCH[1]}))"
+        fi
+        position=$((position + 1))
 
-        local title
-        title=$(info_get_lesson_title "$next_idx")
-        echo "Lesson $((next_idx + 1)) - $title"
+        if [[ ",${completed_csv}," != *",${lesson_number},"* ]]; then
+            echo "Lesson ${lesson_number} - $(info_get_lesson_title "$lesson_path")"
+            return 0
+        fi
+    done < <(info_list_lesson_files || true)
+
+    if (( position == 0 )); then
+        echo "No lessons available"
+    else
+        echo "All complete!"
     fi
 }
 

@@ -16,7 +16,12 @@ import {
   SimplerGuide,
 } from "@/components/simpler-guide";
 import { Button } from "@/components/ui/button";
-import { buildKeyRepairCommands, buildSshKeyLoginCommands } from "@/lib/commandBuilder";
+import {
+  buildKeyRepairCommands,
+  buildSshKeyLoginCommands,
+  SSH_KEY_PERMISSIONS_COMMAND,
+  SSH_KEY_PERMISSIONS_WINDOWS_COMMAND,
+} from "@/lib/commandBuilder";
 import { useWizardAnalytics } from "@/lib/hooks/useWizardAnalytics";
 import { useSSHUsername, useVPSIP } from "@/lib/userPreferences";
 import { withCurrentSearch } from "@/lib/utils";
@@ -179,7 +184,11 @@ export default function VerifyKeyConnectionPage() {
           <AlertCard variant="warning" title="Permission denied (publickey)">
             Your key file permissions may be too open. Fix with:
             <div className="mt-2">
-              <CommandCard command="chmod 600 ~/.ssh/acfs_ed25519" runLocation="local" />
+              <CommandCard
+                command={SSH_KEY_PERMISSIONS_COMMAND}
+                windowsCommand={SSH_KEY_PERMISSIONS_WINDOWS_COMMAND}
+                runLocation="local"
+              />
             </div>
           </AlertCard>
           <AlertCard variant="warning" title="Connection refused">

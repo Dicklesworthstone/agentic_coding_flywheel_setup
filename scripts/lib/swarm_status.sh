@@ -51,6 +51,7 @@ BEADS_DURATION_MS=0
 BEADS_AVAILABLE=false
 BEADS_READY_COUNT="null"
 BEADS_IN_PROGRESS_COUNT="null"
+BEADS_STALE_IN_PROGRESS_COUNT="null"
 BEADS_OPEN_COUNT="null"
 BEADS_IN_PROGRESS_ITEMS_JSON="[]"
 
@@ -171,6 +172,7 @@ swarm_status_run_with_timeout() {
     # Keep the monitored process alive through escalation even if a wrapper
     # exits on TERM while its descendants retain our captured output pipe.
     # Use the calling Bash and disable startup hooks in this guardian only.
+    # Callers parse stdout, so a tool's stderr notices must stay out of it.
     "$timeout_bin" --kill-after=1 -- "$timeout_secs" "$BASH" --noprofile --norc -p -c '
         set +e
         set +m
@@ -182,7 +184,7 @@ swarm_status_run_with_timeout() {
         probe_status=0
         wait "$probe_pid" || probe_status=$?
         exit "$probe_status"
-    ' _ "$sleep_bin" "$@" </dev/null 2>&1
+    ' _ "$sleep_bin" "$@" </dev/null 2>/dev/null
 }
 
 swarm_status_json_array() {
@@ -211,8 +213,9 @@ swarm_status_count_json_items() {
     local jq_bin="$2"
     local count=""
 
+    # Unreadable output is unknown, not an empty queue.
     count="$(printf '%s' "$json" | "$jq_bin" -r 'if type == "array" then length else (.total // (.issues | length) // 0) end' 2>/dev/null || true)"
-    [[ "$count" =~ ^[0-9]+$ ]] || count="0"
+    [[ "$count" =~ ^[0-9]+$ ]] || return 1
     printf '%s\n' "$count"
 }
 
@@ -237,6 +240,34 @@ swarm_status_beads_in_progress_items_json() {
             }
         ][0:20]
     ' 2>/dev/null || printf '[]\n'
+}
+
+# Count in-progress Beads with no update for ACFS_SWARM_STALE_HOURS. The launch
+# planner reads this count and waits when it is above zero. Same default and
+# timestamp rules as swarm doctor.
+swarm_status_stale_beads_count() {
+    local json="$1"
+    local jq_bin="$2"
+    local stale_hours="${ACFS_SWARM_STALE_HOURS:-12}"
+
+    [[ "$stale_hours" =~ ^[1-9][0-9]{0,5}$ ]] || stale_hours=12
+    printf '%s' "$json" | "$jq_bin" --argjson stale_seconds "$((stale_hours * 3600))" '
+        def items:
+            if type == "array" then .
+            elif (.issues | type) == "array" then .issues
+            elif (.items | type) == "array" then .items
+            else []
+            end;
+        def ts_epoch:
+            if type == "string" and length > 0 then
+                (try (sub("\\.[0-9]+Z$"; "Z") | sub("\\+00:00$"; "Z") | fromdateiso8601) catch null)
+            else null end;
+        [
+            items[]?
+            | ((.updated_at // .created_at) | ts_epoch) as $activity
+            | select($activity != null and (now - $activity) >= $stale_seconds)
+        ] | length
+    ' 2>/dev/null || printf 'null\n'
 }
 
 swarm_status_parse_rch_status_metrics() {
@@ -530,9 +561,15 @@ swarm_status_collect_agent_mail() {
     if [[ $exit_status -eq 0 && -n "$output" ]]; then
         jq_bin="$(swarm_status_binary_path jq 2>/dev/null || true)"
         if [[ -n "$jq_bin" ]]; then
-            AGENT_MAIL_HEALTHY="$(printf '%s' "$output" | "$jq_bin" -r '.healthy // .ok // null' 2>/dev/null || echo null)"
+            # Not `.healthy // .ok`: jq's // skips false, which hid a failing report.
+            AGENT_MAIL_HEALTHY="$(printf '%s' "$output" | "$jq_bin" -r '[.healthy, .ok] | map(select(type == "boolean")) | first' 2>/dev/null || true)"
+            [[ "$AGENT_MAIL_HEALTHY" == true || "$AGENT_MAIL_HEALTHY" == false ]] || AGENT_MAIL_HEALTHY="null"
         fi
-        AGENT_MAIL_STATUS="pass"
+        if [[ "$AGENT_MAIL_HEALTHY" == false ]]; then
+            AGENT_MAIL_WARNINGS+=("Agent Mail doctor reports an unhealthy mailbox; run: am doctor check")
+        else
+            AGENT_MAIL_STATUS="pass"
+        fi
     else
         AGENT_MAIL_WARNINGS+=("Agent Mail doctor check failed or timed out")
     fi
@@ -567,7 +604,10 @@ swarm_status_collect_beads() {
 
     output="$(swarm_status_run_with_timeout "$SWARM_STATUS_TIMEOUT" "$br_bin" ready --json)" || exit_status=$?
     if [[ $exit_status -eq 0 ]]; then
-        BEADS_READY_COUNT="$(swarm_status_count_json_items "$output" "$jq_bin")"
+        BEADS_READY_COUNT="$(swarm_status_count_json_items "$output" "$jq_bin")" || {
+            BEADS_READY_COUNT="null"
+            BEADS_WARNINGS+=("br ready --json returned unreadable JSON")
+        }
     else
         BEADS_WARNINGS+=("br ready --json failed or timed out")
     fi
@@ -575,8 +615,12 @@ swarm_status_collect_beads() {
     exit_status=0
     output="$(swarm_status_run_with_timeout "$SWARM_STATUS_TIMEOUT" "$br_bin" list --status in_progress --json)" || exit_status=$?
     if [[ $exit_status -eq 0 ]]; then
-        BEADS_IN_PROGRESS_COUNT="$(swarm_status_count_json_items "$output" "$jq_bin")"
+        BEADS_IN_PROGRESS_COUNT="$(swarm_status_count_json_items "$output" "$jq_bin")" || {
+            BEADS_IN_PROGRESS_COUNT="null"
+            BEADS_WARNINGS+=("br list --status in_progress --json returned unreadable JSON")
+        }
         BEADS_IN_PROGRESS_ITEMS_JSON="$(swarm_status_beads_in_progress_items_json "$output" "$jq_bin")"
+        BEADS_STALE_IN_PROGRESS_COUNT="$(swarm_status_stale_beads_count "$output" "$jq_bin")"
     else
         BEADS_WARNINGS+=("br list --status in_progress --json failed or timed out")
     fi
@@ -584,7 +628,10 @@ swarm_status_collect_beads() {
     exit_status=0
     output="$(swarm_status_run_with_timeout "$SWARM_STATUS_TIMEOUT" "$br_bin" list --status open --json)" || exit_status=$?
     if [[ $exit_status -eq 0 ]]; then
-        BEADS_OPEN_COUNT="$(swarm_status_count_json_items "$output" "$jq_bin")"
+        BEADS_OPEN_COUNT="$(swarm_status_count_json_items "$output" "$jq_bin")" || {
+            BEADS_OPEN_COUNT="null"
+            BEADS_WARNINGS+=("br list --status open --json returned unreadable JSON")
+        }
     else
         BEADS_WARNINGS+=("br list --status open --json failed or timed out")
     fi
@@ -754,6 +801,7 @@ swarm_status_emit_json() {
         --argjson beads_available "$BEADS_AVAILABLE" \
         --argjson beads_ready_count "$BEADS_READY_COUNT" \
         --argjson beads_in_progress_count "$BEADS_IN_PROGRESS_COUNT" \
+        --argjson beads_stale_in_progress_count "$BEADS_STALE_IN_PROGRESS_COUNT" \
         --argjson beads_open_count "$BEADS_OPEN_COUNT" \
         --argjson beads_in_progress_items "$BEADS_IN_PROGRESS_ITEMS_JSON" \
         --arg bv_status "$BV_STATUS" \
@@ -820,6 +868,7 @@ swarm_status_emit_json() {
                     available: $beads_available,
                     ready_count: $beads_ready_count,
                     in_progress_count: $beads_in_progress_count,
+                    stale_in_progress_count: $beads_stale_in_progress_count,
                     open_count: $beads_open_count,
                     in_progress_items: $beads_in_progress_items,
                     duration_ms: $beads_duration_ms,

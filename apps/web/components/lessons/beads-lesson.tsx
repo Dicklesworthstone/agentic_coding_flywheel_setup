@@ -523,6 +523,16 @@ const WORKFLOW_STEPS = [
   },
 ] as const;
 
+// What `br ready` prints for INITIAL_BEADS: the open ones whose dependencies
+// are all closed.
+const INITIAL_TERMINAL_LINES = [
+  "$ br ready",
+  "  bd-3  P0  Auth middleware        (feature)",
+  "  bd-4  P2  User endpoints         (feature)",
+  "",
+  "2 issues ready to work on.",
+];
+
 const INITIAL_BEADS: BeadNode[] = [
   {
     id: "bd-1",
@@ -770,16 +780,8 @@ function InteractiveDependencyGraph() {
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [showCriticalPath, setShowCriticalPath] = useState(false);
   const [activeStep, setActiveStep] = useState(0);
-  const [terminalLines, setTerminalLines] = useState<string[]>([
-    "$ br ready",
-    "  bd-3  P0  Auth middleware        (feature)",
-    "  bd-4  P2  User endpoints         (feature)",
-    "  bd-7  P0  Fix login bug          (bug)",
-    "",
-    "3 issues ready to work on.",
-  ]);
+  const [terminalLines, setTerminalLines] = useState<string[]>(INITIAL_TERMINAL_LINES);
   const [isAutoPlaying, setIsAutoPlaying] = useState(false);
-  const autoPlayRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const beadMap = useMemo(() => new Map(beads.map((b) => [b.id, b])), [beads]);
 
@@ -825,16 +827,6 @@ function InteractiveDependencyGraph() {
     setTerminalLines((prev) => [...prev.slice(-8), line]);
   }, []);
 
-  const recalcBeadStatuses = useCallback((updated: BeadNode[]): BeadNode[] => {
-    const byId = new Map(updated.map((b) => [b.id, b]));
-    return updated.map((b) => {
-      if (b.status === "closed" || b.status === "in_progress") return b;
-      const allDepsClosed = b.deps.every((d) => byId.get(d)?.status === "closed");
-      // Keep open status -- readiness is computed separately
-      return allDepsClosed ? b : b;
-    });
-  }, []);
-
   const handleNodeClick = useCallback(
     (id: string) => {
       setSelectedId(id);
@@ -855,17 +847,18 @@ function InteractiveDependencyGraph() {
         }, 0);
       } else if (bead.status === "in_progress") {
         // Complete it
-        setBeads((prev) => {
-          const closed = prev.map((b) =>
-            b.id === id ? { ...b, status: "closed" as BeadStatus } : b,
-          );
-          return recalcBeadStatuses(closed);
-        });
+        const closedMap = new Map(beadMap).set(id, { ...bead, status: "closed" as BeadStatus });
+        setBeads((prev) =>
+          prev.map((b) => (b.id === id ? { ...b, status: "closed" as BeadStatus } : b)),
+        );
         addTerminalLine(`$ br close ${id}`);
         addTerminalLine(`  Closed ${id}: ${bead.title}`);
 
-        // Check what gets unblocked
-        const unblocked = unblocksMap[id] ?? [];
+        // A dependent is unblocked only when nothing else holds it back.
+        const unblocked = (unblocksMap[id] ?? []).filter((dependentId) => {
+          const dependent = closedMap.get(dependentId);
+          return dependent !== undefined && isBeadReady(dependent, closedMap);
+        });
         if (unblocked.length > 0) {
           setTimeout(() => {
             addTerminalLine(`  Unblocked: ${unblocked.join(", ")}`);
@@ -876,40 +869,26 @@ function InteractiveDependencyGraph() {
         }, 0);
       }
     },
-    [beadMap, recalcBeadStatuses, addTerminalLine, unblocksMap],
+    [beadMap, addTerminalLine, unblocksMap],
   );
-
-  const handleReset = useCallback(() => {
-    setBeads(INITIAL_BEADS);
-    setSelectedId(null);
-    setHoveredId(null);
-    setShowCriticalPath(false);
-    setActiveStep(0);
-    setIsAutoPlaying(false);
-    if (autoPlayRef.current) {
-      clearTimeout(autoPlayRef.current);
-      autoPlayRef.current = null;
-    }
-    setTerminalLines([
-      "$ br ready",
-      "  bd-3  P0  Auth middleware        (feature)",
-      "  bd-4  P2  User endpoints         (feature)",
-      "  bd-7  P0  Fix login bug          (bug)",
-      "",
-      "3 issues ready to work on.",
-    ]);
-  }, []);
 
   const autoPlayTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
 
   const clearAutoPlayTimers = useCallback(() => {
     for (const t of autoPlayTimersRef.current) clearTimeout(t);
     autoPlayTimersRef.current.length = 0;
-    if (autoPlayRef.current) {
-      clearTimeout(autoPlayRef.current);
-      autoPlayRef.current = null;
-    }
   }, []);
+
+  const handleReset = useCallback(() => {
+    clearAutoPlayTimers();
+    setBeads(INITIAL_BEADS);
+    setSelectedId(null);
+    setHoveredId(null);
+    setShowCriticalPath(false);
+    setActiveStep(0);
+    setIsAutoPlaying(false);
+    setTerminalLines(INITIAL_TERMINAL_LINES);
+  }, [clearAutoPlayTimers]);
 
   // Auto-play demo: walk through workflow steps
   const handleAutoPlay = useCallback(() => {
@@ -920,7 +899,6 @@ function InteractiveDependencyGraph() {
     }
     handleReset();
     setIsAutoPlaying(true);
-    clearAutoPlayTimers();
 
     // Step 0: create (already done, just show)
     const step0 = setTimeout(() => {
@@ -933,7 +911,6 @@ function InteractiveDependencyGraph() {
       ]);
     }, 0);
     autoPlayTimersRef.current.push(step0);
-    autoPlayRef.current = step0;
 
     // Step 1: deps
     const t1 = setTimeout(() => {
@@ -974,7 +951,8 @@ function InteractiveDependencyGraph() {
       );
       addTerminalLine("$ br close bd-3");
       addTerminalLine("  Closed bd-3: Auth middleware");
-      addTerminalLine("  Unblocked: bd-5, bd-7");
+      // bd-5 also waits for bd-4.
+      addTerminalLine("  Unblocked: bd-7");
     }, 10000);
     autoPlayTimersRef.current.push(t4);
 
@@ -990,7 +968,6 @@ function InteractiveDependencyGraph() {
       autoPlayTimersRef.current.push(tEnd);
     }, 12500);
     autoPlayTimersRef.current.push(step5);
-    autoPlayRef.current = step5;
   }, [isAutoPlaying, handleReset, addTerminalLine, clearAutoPlayTimers]);
 
   // Cleanup on unmount

@@ -279,7 +279,7 @@ test_missing_agent_mail_blocks_launch_command() {
       .quiesce_advisory.recommendation == "wait" and
       .launch_profile.command == null and
       (.checks[] | select(.id == "coordination_health" and .status == "fail")) and
-      (.next_commands[] | select(. == "mcp-agent-mail doctor check --json")) and
+      (.next_commands[] | select(. == "am doctor check --json")) and
       ([.examples[] | select(.status == "fail" and .recommendation == "block")] | length) == 3
     ' <<<"$output" >/dev/null || return 1
 

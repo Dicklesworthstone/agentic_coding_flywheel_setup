@@ -55,6 +55,13 @@ export const SSH_PUBLIC_KEY_PATH_UNIX = `${SSH_KEY_PATH_UNIX}.pub`;
 export const SSH_KEY_PATH_WINDOWS_POWERSHELL = "$HOME\\.ssh\\acfs_ed25519";
 export const SSH_PUBLIC_KEY_PATH_WINDOWS_POWERSHELL = `${SSH_KEY_PATH_WINDOWS_POWERSHELL}.pub`;
 export const SSH_KEY_PATH_WINDOWS_TERMINAL_PROFILE = "%USERPROFILE%\\.ssh\\acfs_ed25519";
+// ssh refuses a private key that other accounts can read. Windows has no
+// chmod; icacls drops the inherited access and leaves only the current user.
+export const SSH_KEY_PERMISSIONS_COMMAND = "chmod 600 ~/.ssh/acfs_ed25519";
+export const SSH_KEY_PERMISSIONS_WINDOWS_COMMAND = `icacls ${SSH_KEY_PATH_WINDOWS_POWERSHELL} /inheritance:r /grant:r "$($env:USERNAME):F"`;
+export const SSH_FOLDER_PERMISSIONS_COMMAND = "mkdir -p ~/.ssh && chmod 700 ~/.ssh";
+export const SSH_FOLDER_PERMISSIONS_WINDOWS_COMMAND =
+  'icacls $HOME\\.ssh /grant "$($env:USERNAME):(OI)(CI)F"';
 const SAFE_SSH_HOST_PLACEHOLDERS = new Set(["YOUR_VPS_IP", "YOUR_VPS_IPV4", "YOUR_VPS_IPV6"]);
 
 export interface CommandBuilderInputs {
@@ -2533,7 +2540,7 @@ export function buildHandoffRunbook(inputs: CommandBuilderInputs): HandoffRunboo
     support: hasSupport
       ? {
           bundleCommand: "acfs support-bundle",
-          bundlePathPattern: "~/.acfs/support/<timestamp>/",
+          bundlePathPattern: "~/.acfs/support/<run>/diagnostics/",
           reviewArtifacts: ["support-report.md", "manifest.json"],
         }
       : null,

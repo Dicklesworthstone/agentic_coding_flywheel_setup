@@ -147,6 +147,23 @@ test_ledger_includes_installer_references() {
     pass "ledger_includes_installer_references"
 }
 
+test_ledger_reads_versions_through_the_command_name() {
+    # Multi-call programs (uutils coreutils, busybox) answer according to the
+    # name they are run by, so the symlink itself must be run.
+    local fixture output home_dir bin_dir spec_file checksums_file
+    fixture="$(make_fixture multicall)"
+    IFS='|' read -r home_dir bin_dir spec_file checksums_file <<<"$fixture"
+    write_executable "$bin_dir/multicall" '#!/usr/bin/env bash
+printf "%s 4.5.6\n" "${0##*/}"'
+    ln -s multicall "$bin_dir/linked-tool"
+    printf 'linked|linked-tool|--version|manual|local test tool||\n' > "$spec_file"
+
+    output="$(run_provenance_fixture "$fixture")"
+    jq -e '.tools[0].installed_version == "linked-tool 4.5.6"' <<<"$output" >/dev/null || return 1
+
+    pass "ledger_reads_versions_through_the_command_name"
+}
+
 test_support_capture_records_provenance_json() {
     local fixture home_dir bin_dir spec_file checksums_file bundle_dir output
     fixture="$(make_fixture support_capture)"
@@ -221,6 +238,7 @@ main() {
     run_test test_ledger_reports_present_missing_mismatch_and_unknown
     run_test test_ledger_redacts_paths_and_version_secrets
     run_test test_ledger_includes_installer_references
+    run_test test_ledger_reads_versions_through_the_command_name
     run_test test_support_capture_records_provenance_json
     run_test test_ledger_finds_user_tools_under_minimal_dispatch_path
 

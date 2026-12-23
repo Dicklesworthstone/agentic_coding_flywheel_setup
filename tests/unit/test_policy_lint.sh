@@ -199,6 +199,36 @@ Use `main`, Bun, and `bv --robot-triage`.
     pass "detects_missing_agent_mail_reservation_guidance"
 }
 
+test_allow_directive_covers_only_the_policy_it_names() {
+    local fixture="$ARTIFACT_DIR/allow/README.md"
+    local output="$ARTIFACT_DIR/allow.json"
+
+    write_fixture "$fixture" '# Cleanup
+
+Run `rm -rf /tmp/one` now. <!-- acfs-policy-lint: allow filesystem.no_destructive_cleanup -->
+Run `rm -rf /tmp/two` now. <!-- acfs-policy-lint: allow -->
+Run `rm -rf /tmp/three` now. <!-- acfs-policy-lint: allow toolchain.bun_only -->
+'
+
+    if bash "$POLICY_LINT_SH" --json --file "$fixture" > "$output"; then
+        return 1
+    fi
+    jq -e '[.violations[] | select(.policy_id == "filesystem.no_destructive_cleanup") | .line] == [5]' \
+        "$output" >/dev/null || return 1
+
+    # The whole-file reservation check follows the same rule.
+    write_fixture "$ARTIFACT_DIR/allow/agent-template.md" '# Agent template
+
+Use `npm install` here. <!-- acfs-policy-lint: allow toolchain.bun_only -->
+'
+    if bash "$POLICY_LINT_SH" --json --file "$ARTIFACT_DIR/allow/agent-template.md" > "$output"; then
+        return 1
+    fi
+    jq -e '[.violations[].policy_id] == ["coordination.agent_mail_reservation"]' "$output" >/dev/null || return 1
+
+    pass "allow_directive_covers_only_the_policy_it_names"
+}
+
 test_policy_matrix_reports_expected_policy_ids() {
     local fixture="$ARTIFACT_DIR/matrix/AGENTS.md"
     local output="$ARTIFACT_DIR/matrix.json"
@@ -277,6 +307,7 @@ main() {
     run_test test_detects_bare_bv_example
     run_test test_detects_local_cpu_heavy_cargo_example
     run_test test_detects_missing_agent_mail_reservation_guidance
+    run_test test_allow_directive_covers_only_the_policy_it_names
     run_test test_policy_matrix_reports_expected_policy_ids
     run_test test_shipped_guidance_passes
 

@@ -749,7 +749,7 @@ alias cod='_acfs_launch_codex'
 alias agy='$HOME/.local/bin/agy-locked'
 alias gmi='$HOME/.local/bin/agy-locked'
 
-# bun project helpers (common)
+# --- Bun project helpers ---
 alias bdev='bun run dev'
 alias bl='bun run lint'
 alias bt='bun run type-check'

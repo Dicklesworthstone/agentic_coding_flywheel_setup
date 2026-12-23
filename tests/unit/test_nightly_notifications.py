@@ -66,6 +66,18 @@ class NightlyNotificationTests(unittest.TestCase):
         self.assertIn("Title: ACFS Update Complete", delivered)
         self.assertIn("https://ntfy.invalid/test-topic", delivered)
 
+    def test_message_starting_with_at_sign_is_sent_as_text(self):
+        # curl reads "-d @name" from the file called name.
+        self.run_notify(
+            'source "$1"; '
+            '_acfs_notify_system_binary_path() { '
+            '  if [[ "$1" == curl ]]; then printf "%s\\n" "$FAKE_CURL"; '
+            '  else command -v "$1"; fi; '
+            '}; '
+            'ACFS_NTFY_SYNC=true; acfs_notify "Title" "@/etc/hostname"'
+        )
+        self.assertIn("--data-raw @/etc/hostname", self.marker.read_text())
+
     def test_sync_update_failure_is_best_effort(self):
         self.curl.write_text('#!/usr/bin/env bash\nexit 22\n')
         self.run_notify(

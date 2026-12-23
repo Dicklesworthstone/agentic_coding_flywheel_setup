@@ -307,6 +307,21 @@ test_secret_values_are_refused() {
       any(.validation.errors[]; contains("Secret-looking value refused"))
     ' <<<"$output" >/dev/null || return 1
 
+    # Built from parts so secret scanners do not flag this file.
+    local value name
+    for value in "sk-""ant-api03-abcdefghij_KLMNOPQRSTUVWX" "sk-""proj-abcdefghij_KLMNOPQRSTUVWX" \
+        "github_""pat_11ABCDEFG0123456789abcdefghij"; do
+        name="secret-${value%%[0-9]*}"
+        jq --arg value "$value" '.access.sshPublicKeyLabel = $value' "$packet" > "$ARTIFACT_DIR/secret-value.json"
+        output="$(run_packet "$name" --json --file "$ARTIFACT_DIR/secret-value.json")"
+        jq -e 'any(.validation.errors[]; contains("Secret-looking value refused"))' <<<"$output" >/dev/null || return 1
+        [[ "$output" != *"$value"* ]] || return 1
+    done
+    # "sk-" inside an ordinary word is not a key.
+    jq '.access.sshPublicKeyLabel = "disk-cache-warmup-worker-key.pub"' "$packet" > "$ARTIFACT_DIR/not-secret.json"
+    output="$(run_packet not-secret --json --file "$ARTIFACT_DIR/not-secret.json")"
+    [[ "$(cat "$ARTIFACT_DIR/not-secret.exit")" -eq 0 ]] || return 1
+
     pass "secret_values_are_refused"
 }
 

@@ -324,7 +324,10 @@ export function detectOS(): OperatingSystem | null {
   if (ua.includes("linux") && !ua.includes("android")) return "linux";
 
   // Avoid mis-detecting iOS user agents that contain "like Mac OS X".
-  if (ua.includes("mac") && !ua.includes("like mac os x")) return "mac";
+  // iPads send a Mac user agent; no Mac has a touch screen.
+  if (ua.includes("mac") && !ua.includes("like mac os x") && !(navigator.maxTouchPoints > 1)) {
+    return "mac";
+  }
   return null;
 }
 

@@ -324,14 +324,14 @@ export const PROVIDER_PACKET_EXPECTED_ARTIFACTS = [
   },
   {
     id: "support-report",
-    pathPattern: "~/.acfs/support/<timestamp>/support-report.md",
+    pathPattern: "~/.acfs/support/<run>/diagnostics/support-report.md",
     producedBy: "installer",
     supportBundleSafe: true,
     redactionRequired: true,
   },
   {
     id: "support-manifest",
-    pathPattern: "~/.acfs/support/<timestamp>/manifest.json",
+    pathPattern: "~/.acfs/support/<run>/diagnostics/manifest.json",
     producedBy: "installer",
     supportBundleSafe: true,
     redactionRequired: true,

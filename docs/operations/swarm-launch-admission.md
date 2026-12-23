@@ -288,7 +288,7 @@ candidate as a prompt for human verification:
 ```bash
 br show bd-example --json
 br list --status in_progress --json
-mcp-agent-mail doctor check --json
+am doctor check --json
 ```
 
 Only after verifying the assignee or reservation holder is inactive should an

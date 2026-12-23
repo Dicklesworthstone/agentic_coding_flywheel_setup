@@ -1395,12 +1395,12 @@ _status_editor_json() {
             {id: "status", argv: ["acfs","status","--ide"], read_only: true},
             {id: "sessions", argv: ["acfs","status","--ide","--live"], read_only: true},
             {id: "diagnose", argv: ["acfs","doctor","--json"], read_only: true},
-            {id: "support_help", argv: ["acfs","support","--help"], read_only: true}
+            {id: "support_help", argv: ["acfs","support-bundle","--help"], read_only: true}
           ],
           next_actions: (if $install_status == "failed" then [{command_id: "diagnose", reason: "install_failed"}]
             elif $install_status != "complete" or $health != "ok" then [{command_id: "diagnose", reason: "install_or_tools_incomplete"}]
             elif $status != "ok" then [{command_id: "sessions", reason: "session_query_unavailable"}] else [] end),
-          support: {help_command_id: "support_help", bundle_argv: ["acfs","support"], creates_files: true, redacted_by_default: true},
+          support: {help_command_id: "support_help", bundle_argv: ["acfs","support-bundle"], creates_files: true, redacted_by_default: true},
           execute_automatically: false
         }' <<< "$state_json"
 }

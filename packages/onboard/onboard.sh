@@ -2804,7 +2804,7 @@ show_auth_flow() {
                 [[ $status -eq 0 ]] && ((configured += 1))
             fi
 
-            printf "  %s  %-15s %s\n" "$status_icon" "$name" "${DIM}$desc${NC}"
+            printf "  %s  %-15s %b%s%b\n" "$status_icon" "$name" "$DIM" "$desc" "$NC"
         done
 
         echo ""
@@ -2831,10 +2831,11 @@ show_auth_flow() {
             items+=("📋 [m] Back to menu")
             items+=("🔄 [r] Refresh status")
 
+            # gum draws its menu on stderr, so stderr must stay on the terminal.
             local choice
             choice=$(printf '%s\n' "${items[@]}" | gum choose \
                 --cursor.foreground "$ACFS_ACCENT" \
-                --selected.foreground "$ACFS_SUCCESS" 2>/dev/null) || true
+                --selected.foreground "$ACFS_SUCCESS") || true
 
             # Empty choice (Esc or Ctrl+C) -> back to menu
             if [[ -z "$choice" ]]; then
@@ -3145,7 +3146,7 @@ show_menu_gum() {
         --cursor.foreground "$ACFS_ACCENT" \
         --selected.foreground "$ACFS_SUCCESS" \
         --header.foreground "$ACFS_PRIMARY" \
-        --header "Select a lesson:" 2>/dev/null) || true
+        --header "Select a lesson:") || true
 
     # Parse choice (handles single and double digit lesson numbers)
     # Empty choice (Esc or gum failure) is treated as "invalid" to redraw menu
@@ -3878,7 +3879,7 @@ $(gum style --foreground "$ACFS_PINK" --bold "${LESSON_TITLES[$idx]}")"
         local action=""
         action=$(printf '%s\n' "${nav_items[@]}" | gum choose \
             --cursor.foreground "$ACFS_ACCENT" \
-            --selected.foreground "$ACFS_SUCCESS" 2>/dev/null) || true
+            --selected.foreground "$ACFS_SUCCESS") || true
 
         # Handle empty action (Esc pressed or gum failed) -> return to menu
         if [[ -z "$action" ]]; then
@@ -4092,11 +4093,11 @@ $(gum style --foreground "$ACFS_PRIMARY" "$bar") $(gum style --foreground "$ACFS
         local filled=$((completed_count * 45 / NUM_LESSONS))
         local empty=$((45 - filled))
         local i
-        printf '%s' "${GREEN}"
+        printf '%b' "${GREEN}"
         for ((i = 0; i < filled; i++)); do printf '█'; done
-        printf '%s' "${DIM}"
+        printf '%b' "${DIM}"
         for ((i = 0; i < empty; i++)); do printf '░'; done
-        printf '%s' "${NC}"
+        printf '%b' "${NC}"
         echo " $((completed_count * 100 / NUM_LESSONS))%"
         echo ""
 

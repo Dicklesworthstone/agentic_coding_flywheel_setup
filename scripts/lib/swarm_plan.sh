@@ -526,7 +526,7 @@ $status as $s
        elif (($am.status // "warn") != "pass" or ($am.healthy == false)) then "Agent Mail health is uncertain"
        else "Coordination probes are usable" end);
       (($am.warnings // []) + ($beads.warnings // []) + ($bv.warnings // []));
-      ["br ready --json", "bv --robot-next", "mcp-agent-mail doctor check --json"]
+      ["br ready --json", "bv --robot-next", "am doctor check --json"]
     ),
     check(
       "ntm_tmux";

@@ -29,6 +29,18 @@ declare global {
   }
 }
 
+/**
+ * The `gtag` function that queues commands for Google's script. That script
+ * acts only on `arguments` objects and silently skips arrays, so this has to
+ * stay a plain function that pushes `arguments`.
+ */
+export function createGtag(dataLayer: unknown[]): NonNullable<Window["gtag"]> {
+  return function () {
+    // eslint-disable-next-line prefer-rest-params
+    dataLayer.push(arguments);
+  };
+}
+
 function sanitizeGaMeasurementId(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined;
 
@@ -870,12 +882,14 @@ function readFirstSource(): FirstSourceData | null {
 function detectPlatform(): string {
   if (typeof navigator === "undefined") return "unknown";
 
+  // Phones first: iPhone user agents say "like Mac OS X" and Android ones say
+  // "Linux". iPads send a Mac user agent and differ only in having touch.
   const ua = navigator.userAgent;
-  if (ua.includes("Mac")) return "macOS";
-  if (ua.includes("Win")) return "Windows";
-  if (ua.includes("Linux") && !ua.includes("Android")) return "Linux";
-  if (ua.includes("iPhone") || ua.includes("iPad")) return "iOS";
+  if (/iPhone|iPad|iPod/.test(ua)) return "iOS";
   if (ua.includes("Android")) return "Android";
+  if (ua.includes("Mac")) return navigator.maxTouchPoints > 1 ? "iOS" : "macOS";
+  if (ua.includes("Win")) return "Windows";
+  if (ua.includes("Linux")) return "Linux";
   return "unknown";
 }
 

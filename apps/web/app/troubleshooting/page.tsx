@@ -18,7 +18,12 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { CommandCard } from "@/components/command-card";
 import { Card } from "@/components/ui/card";
-import { buildRootKeyRepairCommand, buildUserKeyRepairCommand } from "@/lib/commandBuilder";
+import {
+  buildRootKeyRepairCommand,
+  buildUserKeyRepairCommand,
+  SSH_KEY_PERMISSIONS_COMMAND,
+  SSH_KEY_PERMISSIONS_WINDOWS_COMMAND,
+} from "@/lib/commandBuilder";
 
 type TroubleshootingCategory = "all" | "ssh" | "installation" | "agents" | "network";
 type CommandRunLocation = "vps" | "local";
@@ -33,6 +38,8 @@ interface TroubleshootingIssue {
     title: string;
     steps: string[];
     command?: string;
+    /** Shown instead of `command` to visitors on Windows. */
+    windowsCommand?: string;
     runLocation?: CommandRunLocation;
   }>;
   prevention?: string;
@@ -170,9 +177,10 @@ const ISSUES: Omit<TroubleshootingIssue, "searchable">[] = [
         title: "Check SSH key permissions",
         steps: [
           "SSH keys must have restricted permissions (600 or 400)",
-          "Run the chmod command to fix permissions",
+          "Run this command to fix permissions",
         ],
-        command: "chmod 600 ~/.ssh/acfs_ed25519",
+        command: SSH_KEY_PERMISSIONS_COMMAND,
+        windowsCommand: SSH_KEY_PERMISSIONS_WINDOWS_COMMAND,
       },
       {
         title: "Use password authentication first",
@@ -730,7 +738,11 @@ function IssueCard({
                   </ul>
                   {solution.command && (
                     <div className="pl-7">
-                      <CommandCard command={solution.command} runLocation={solution.runLocation} />
+                      <CommandCard
+                        command={solution.command}
+                        windowsCommand={solution.windowsCommand}
+                        runLocation={solution.runLocation}
+                      />
                     </div>
                   )}
                 </div>

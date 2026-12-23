@@ -139,6 +139,49 @@ _write_leaky_bundle() {
     grep -qF '<REDACTED:hostname>' "$BUNDLE_DIR/environment.txt"
 }
 
+@test "a hostname that is also an ACFS word does not block the bundle" {
+    local real_lookup
+    real_lookup="$(declare -f support_system_binary_path)"
+    eval "fixture_real_binary_path${real_lookup#support_system_binary_path}"
+    printf '#!/usr/bin/env bash\necho acfs\n' > "$BATS_TEST_TMPDIR/hostname"
+    chmod +x "$BATS_TEST_TMPDIR/hostname"
+    support_system_binary_path() {
+        [[ "$1" != hostname ]] || { printf '%s\n' "$BATS_TEST_TMPDIR/hostname"; return 0; }
+        fixture_real_binary_path "$1"
+    }
+    printf 'host acfs booted\n' > "$BUNDLE_DIR/environment.txt"
+    support_redact_identity "$BUNDLE_DIR"
+    grep -qF 'host <REDACTED:hostname> booted' "$BUNDLE_DIR/environment.txt"
+
+    # The files written after redaction say "acfs" in their own fixed text.
+    printf '{"tool":"acfs support-bundle"}\n' > "$BUNDLE_DIR/manifest.json"
+    printf '# ACFS Support Report\nRun acfs doctor\n' > "$BUNDLE_DIR/support-report.md"
+    support_verify_identity_redaction "$BUNDLE_DIR" --with-index
+    [[ "$SUPPORT_IDENTITY_SCAN_STATUS" == "pass" ]]
+
+    # A home path in them, or the hostname in any collected file, still fails.
+    printf 'see %s/.zshrc\n' "$SUPPORT_TARGET_HOME" >> "$BUNDLE_DIR/support-report.md"
+    run support_verify_identity_redaction "$BUNDLE_DIR" --with-index
+    [[ "$status" -eq 1 ]]
+    printf '# ACFS Support Report\n' > "$BUNDLE_DIR/support-report.md"
+    printf 'host acfs\n' > "$BUNDLE_DIR/late.txt"
+    run support_verify_identity_redaction "$BUNDLE_DIR" --with-index
+    [[ "$status" -eq 1 ]]
+}
+
+@test "timeline counts read the shapes rch and Agent Mail really use" {
+    local jq_bin mailbox="$BATS_TEST_TMPDIR/mailbox"
+    jq_bin="$(command -v jq)"
+    [[ "$(support_json_count_items '{"data":{"queue_depth":2,"queued_builds":[{"id":1},{"id":2}]}}' "$jq_bin")" == 2 ]]
+    [[ "$(support_json_count_items '{"issues":[{"id":"bd-a"}],"total":1}' "$jq_bin")" == 1 ]]
+
+    mkdir -p "$mailbox/projects/one/messages/2026/12" "$mailbox/projects/one/agents/Blue/inbox/2026/12"
+    printf 'hi\n' > "$mailbox/projects/one/messages/2026/12/a.md"
+    printf 'hi\n' > "$mailbox/projects/one/agents/Blue/inbox/2026/12/a.md"
+    [[ "$(support_count_agent_mail_messages "$mailbox")" == 1 ]]
+    [[ "$(support_count_agent_mail_messages "$BATS_TEST_TMPDIR/none")" == 0 ]]
+}
+
 @test "literal replacement treats regex metacharacters as data" {
     SUPPORT_TARGET_HOME='/home/fix.ture+user'
     printf 'path=%s/bin and also /home/fixXture+user/bin stays\n' \

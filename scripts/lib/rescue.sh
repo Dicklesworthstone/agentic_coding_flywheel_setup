@@ -415,7 +415,10 @@ rescue_latest_support_path() {
 
     [[ -n "$support_dir" && -d "$support_dir" ]] || return 1
     [[ "$support_dir" == /* ]] || support_dir="$PWD/$support_dir"
-    latest="$(find "$support_dir" -maxdepth 1 \( -type d -o -type f \) \( -name 'acfs-support-*' -o -name 'support-*' -o -name '*.tar.gz' \) 2>/dev/null | sort | tail -n 1)"
+    # support.sh writes support/<timestamp>_<random>/ holding diagnostics/ and,
+    # unless tar failed, diagnostics.tar.gz. The archive sorts after the
+    # directory, so the last entry is the newest run's best artifact.
+    latest="$(find "$support_dir" -mindepth 2 -maxdepth 2 \( \( -type f -name 'diagnostics.tar.gz' \) -o \( -type d -name 'diagnostics' \) \) 2>/dev/null | LC_ALL=C sort | tail -n 1)"
     [[ -n "$latest" ]] || return 1
     printf '%s\n' "$latest"
 }

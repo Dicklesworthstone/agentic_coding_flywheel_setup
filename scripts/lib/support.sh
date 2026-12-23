@@ -2464,8 +2464,11 @@ support_json_count_items() {
     local jq_bin="$2"
     local count=""
 
+    # rch wraps its JSON in .data and lists waiting work as queued_builds.
     count="$(printf '%s' "$json" | "$jq_bin" -r '
-        if type == "array" then length
+        if type == "object" and (.data | type) == "object" then .data else . end
+        | if type == "array" then length
+        elif has("queued_builds") and (.queued_builds | type == "array") then .queued_builds | length
         elif has("issues") and (.issues | type == "array") then .issues | length
         elif has("items") and (.items | type == "array") then .items | length
         elif has("jobs") and (.jobs | type == "array") then .jobs | length
@@ -2497,12 +2500,14 @@ support_agent_mail_storage_root() {
 support_count_agent_mail_messages() {
     local storage_root="$1"
 
-    [[ -n "$storage_root" && -d "$storage_root/messages" ]] || {
+    # Agent Mail keeps one copy per message in projects/<slug>/messages; the
+    # inbox and outbox copies live under projects/<slug>/agents.
+    [[ -n "$storage_root" && -d "$storage_root/projects" ]] || {
         printf '0\n'
         return 0
     }
 
-    find "$storage_root/messages" -type f -name '*.md' 2>/dev/null | wc -l | tr -d ' '
+    find "$storage_root"/projects/*/messages -type f -name '*.md' 2>/dev/null | wc -l | tr -d ' '
 }
 
 capture_swarm_timeline_json() {
@@ -3764,8 +3769,15 @@ redact_bundle() {
 # Prove the default-share artifact does not retain the machine hostname or the
 # homes used while collecting it.  This is a final-byte postcondition, not an
 # assertion that a sanitizer happened to run.
+#
+# --with-index also covers manifest.json and support-report.md, which are written
+# after redaction from ACFS's own file names, fixed text and already-scanned
+# data. Those two are checked for home paths but not for the hostname: their
+# fixed text ("acfs support-bundle", swarm_status.json) contains it whenever the
+# machine is called acfs, agent or swarm, and no archive could ever be made.
 support_verify_identity_redaction() {
     local bundle_dir="$1"
+    local with_index="${2:-}"
     local find_bin=""
     local grep_bin=""
     local hostname_bin=""
@@ -3798,6 +3810,10 @@ support_verify_identity_redaction() {
         candidate="${identity_candidates[1]}"
         identity_candidates=("${identity_candidates[@]:2}")
         while IFS= read -r -d '' file; do
+            if [[ "$label" == "hostname" && "$with_index" == "--with-index" ]] &&
+               [[ "$file" == "$bundle_dir/manifest.json" || "$file" == "$bundle_dir/support-report.md" ]]; then
+                continue
+            fi
             if "$grep_bin" -F -q -- "$candidate" "$file" 2>/dev/null; then
                 SUPPORT_IDENTITY_SCAN_STATUS="fail"
                 log_error "Support bundle still contains raw ${label}; no archive was created"
@@ -4013,7 +4029,7 @@ main() (
     log_detail "Writing support report..."
     write_support_report_index "$bundle_dir" || true
     write_manifest "$bundle_dir"
-    if ! support_verify_identity_redaction "$bundle_dir"; then
+    if ! support_verify_identity_redaction "$bundle_dir" --with-index; then
         return 1
     fi
 

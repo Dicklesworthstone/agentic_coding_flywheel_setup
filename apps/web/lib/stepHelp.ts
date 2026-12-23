@@ -88,7 +88,7 @@ export const STEP_HELP: Partial<Record<number, StepHelp>> = {
       {
         symptom: "Which VPS plan should I pick?",
         solution:
-          "Use the plan calculator on this step. For most people, start with a 64GB RAM / 16 vCPU Contabo or OVH plan; use 48GB only for smaller swarms, and choose a larger host or multiple hosts for 25+ heavy agents.",
+          "Use the plan calculator on this step. For most people, start with Contabo's 64GB RAM / 16 vCPU plan; use 48GB only for smaller swarms, and choose a larger host or multiple hosts for 25+ heavy agents.",
       },
       {
         symptom: "The calculator says my target is undersized",

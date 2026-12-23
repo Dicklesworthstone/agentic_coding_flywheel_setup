@@ -507,6 +507,37 @@ test_changelog_json_is_valid() {
     cleanup_mock_env
 }
 
+# The real CHANGELOG.md links each version and uses "--" before the date; the
+# parser missed those dates and stamped every entry with today's.
+test_changelog_reads_dates_from_linked_headers() {
+    setup_mock_env
+
+    cat > "$TEST_REPO/CHANGELOG.md" <<'EOF'
+# Changelog
+
+## [9.9.0](https://example.com/compare/v9.8.0...v9.9.0) -- 2020-02-03
+
+### Added
+- A linked release
+
+## [9.8.0] - 2019-01-02
+
+### Fixed
+- A plain release
+EOF
+
+    local output
+    output=$(ACFS_HOME="$TEST_ACFS" ACFS_REPO="$TEST_REPO" bash "$CHANGELOG_SH" --all --json)
+
+    if printf '%s\n' "$output" | jq -e '[.changes[] | [.version, .date]] == [["9.9.0","2020-02-03"],["9.8.0","2019-01-02"]]' >/dev/null 2>&1; then
+        harness_pass "changelog reads dates from linked version headers"
+    else
+        harness_fail "changelog reads dates from linked version headers" "$output"
+    fi
+
+    cleanup_mock_env
+}
+
 test_changelog_rejects_invalid_duration() {
     setup_mock_env
 
@@ -1697,6 +1728,40 @@ EOF
     cleanup_mock_env
 }
 
+test_webhook_generic_payload_reports_phases_and_failure() {
+    setup_mock_env
+
+    local summary="$TEST_HOME/failure-summary.json"
+    local output=""
+    cat > "$summary" <<'EOF'
+{"total_seconds": 7, "phases": [{"id": "user_setup"}, {"id": "filesystem"}],
+ "failure": {"phase": "agents", "step": "Install Codex", "error": "line with a path", "resume_hint": "x"}}
+EOF
+
+    output=$(cd "$TEST_HOME" && HOME="$TEST_HOME" ACFS_WEBHOOK_URL="https://example.com/hook" \
+        bash -c '
+            log_warn() { :; }
+            log_detail() { :; }
+            unset _ACFS_WEBHOOK_SH_LOADED
+            source "$1"
+            webhook_public_ip() { printf "unknown\n"; }
+            webhook_format_payload failure "$2"
+            ACFS_WEBHOOK_URL="https://discordapp.com/api/webhooks/1/x" webhook_format_payload failure "$2"
+        ' _ "$WEBHOOK_SH" "$summary" 2>&1)
+
+    if printf '%s\n' "$output" | jq -es '
+        .[0].event == "install_failure" and .[0].phases_completed == 2 and
+        .[0].failure == {"phase": "agents", "step": "Install Codex"} and
+        (.[0] | has("tools_installed") or has("errors") | not) and
+        (.[1] | has("embeds"))' >/dev/null 2>&1; then
+        harness_pass "webhook payload reports completed phases and the failed step"
+    else
+        harness_fail "webhook payload reports completed phases and the failed step" "$output"
+    fi
+
+    cleanup_mock_env
+}
+
 test_acfs_notify_uses_resolved_curl_path() {
     setup_mock_env
 
@@ -2097,7 +2162,7 @@ test_notifications_cli_rejects_stray_options_before_sending() {
     calls="$(cat "$capture" 2>/dev/null || true)"
     [[ "$output" == *"[send -- --help -5 tests failed] status=0"* ]] || failures+=" dashdash-status"
     [[ "$(printf '%s\n' "$calls" | grep -c .)" == "1" ]] || failures+=" dashdash-calls"
-    [[ "$calls" == *"Title: --help"* && "$calls" == *"-d -5 tests failed"* ]] || failures+=" dashdash-args"
+    [[ "$calls" == *"Title: --help"* && "$calls" == *"--data-raw -5 tests failed"* ]] || failures+=" dashdash-args"
 
     if [[ -z "$failures" ]]; then
         harness_pass "notifications CLI rejects stray options and extra args before sending"
@@ -5276,6 +5341,31 @@ EOF
     cleanup_mock_env
 }
 
+test_cheatsheet_lists_only_real_alias_definitions() {
+    setup_mock_env
+
+    local zshrc="$TEST_HOME/cheat.zshrc"
+    local output=""
+    cat > "$zshrc" <<'EOF'
+# --- Agents ---
+# Older setups used alias ghost='claude' here.
+alias br &>/dev/null && unalias br
+alias cc='claude --fast'
+# --- Bun project helpers ---
+alias bi='bun install'
+EOF
+
+    output=$(HOME="$TEST_HOME" bash "$CHEATSHEET_SH" --zshrc "$zshrc" --json)
+
+    if printf '%s\n' "$output" | jq -e '[.. | objects | select(.kind? == "alias" or .type? == "alias") | .name] | sort == ["bi","cc"]' >/dev/null 2>&1; then
+        harness_pass "cheatsheet lists only real alias definitions"
+    else
+        harness_fail "cheatsheet lists only real alias definitions" "$output"
+    fi
+
+    cleanup_mock_env
+}
+
 test_cheatsheet_can_be_sourced_without_running_main() {
     setup_mock_env
 
@@ -6958,6 +7048,34 @@ test_info_uses_installed_layout_under_root_home() {
         harness_pass "info uses installed-layout state and lessons under root home"
     else
         harness_fail "info uses installed-layout state and lessons under root home" "$output"
+    fi
+
+    cleanup_mock_env
+}
+
+# Onboard records the number in the file name, and the numbers have gaps.
+test_info_next_lesson_follows_lesson_file_numbers() {
+    setup_installed_layout_env
+
+    local lessons="$TEST_INSTALLED_ACFS/onboard/lessons"
+    local progress="$TEST_INSTALLED_ACFS/onboard_progress.json"
+    local first="" second="" finished=""
+    printf '# Search Lesson\n' > "$lessons/33_search.md"
+
+    printf '{"completed": [], "current": 0}\n' > "$progress"
+    first=$(HOME="$TEST_ROOT_HOME" PATH="$TEST_FAKE_BIN:/usr/bin:/bin" \
+        bash "$TEST_INSTALLED_ACFS/scripts/lib/info.sh" --json | jq -r '.onboard.next_lesson')
+    printf '{"completed": [1], "current": 33}\n' > "$progress"
+    second=$(HOME="$TEST_ROOT_HOME" PATH="$TEST_FAKE_BIN:/usr/bin:/bin" \
+        bash "$TEST_INSTALLED_ACFS/scripts/lib/info.sh" --json | jq -r '.onboard.next_lesson')
+    printf '{"completed": [1, 33], "current": 33}\n' > "$progress"
+    finished=$(HOME="$TEST_ROOT_HOME" PATH="$TEST_FAKE_BIN:/usr/bin:/bin" \
+        bash "$TEST_INSTALLED_ACFS/scripts/lib/info.sh" --json | jq -r '.onboard.next_lesson')
+
+    if [[ "$first" == "Lesson 1 - Installed Lesson" && "$second" == "Lesson 33 - Search Lesson" && "$finished" == "All complete!" ]]; then
+        harness_pass "info's next lesson follows the lesson file numbers"
+    else
+        harness_fail "info's next lesson follows the lesson file numbers" "$first|$second|$finished"
     fi
 
     cleanup_mock_env
@@ -12467,7 +12585,7 @@ JSON
     if status_protocol_run 2 poisoned --ide &&
         jq -e '.install.failed_phase == null and .install.current_phase == null and .install.completed_phases == ["user_setup"] and
           .install.mode == null and .freshness.state_updated_at == null and .redaction.count >= 2 and
-          [.commands[].argv] == [["acfs","status","--ide"],["acfs","status","--ide","--live"],["acfs","doctor","--json"],["acfs","support","--help"]]' "$PROTOCOL_OUTPUT" >/dev/null &&
+          [.commands[].argv] == [["acfs","status","--ide"],["acfs","status","--ide","--live"],["acfs","doctor","--json"],["acfs","support-bundle","--help"]]' "$PROTOCOL_OUTPUT" >/dev/null &&
         ! grep -Fq fixture-private "$PROTOCOL_OUTPUT" && [[ ! -e "$PROTOCOL_HOME/tool-called" ]]; then
         harness_pass "editor advice and exposed metadata reject arbitrary state strings"
     else harness_fail "editor advice and exposed metadata reject arbitrary state strings"; fi
@@ -14090,6 +14208,7 @@ main() {
 
     harness_section "Changelog"
     test_changelog_json_is_valid || true
+    test_changelog_reads_dates_from_linked_headers || true
     test_changelog_defaults_to_last_updated || true
     test_changelog_rejects_invalid_duration || true
     test_changelog_accepts_documented_since_forms || true
@@ -14137,6 +14256,7 @@ main() {
     test_webhook_payload_rejects_non_ip_public_ip_response || true
     test_webhook_public_ip_accepts_valid_ips_only || true
     test_webhook_payload_defaults_missing_summary_timestamp || true
+    test_webhook_generic_payload_reports_phases_and_failure || true
     test_acfs_notify_uses_resolved_curl_path || true
     test_notifications_cli_uses_target_home_when_home_is_relative || true
     test_notifications_cli_source_preserves_shell_options || true
@@ -14289,6 +14409,7 @@ main() {
     test_cheatsheet_repo_local_ignores_poisoned_explicit_acfs_home || true
     test_cheatsheet_repo_local_prefers_system_state_target_user_over_stale_installed_state || true
     test_cheatsheet_prefers_live_home_adjacent_acfs_path_over_stale_state_target_home || true
+    test_cheatsheet_lists_only_real_alias_definitions || true
     test_cheatsheet_can_be_sourced_without_running_main || true
     test_cheatsheet_copy_install_ignores_relative_home_trap || true
     test_cheatsheet_uses_explicit_target_home_when_state_is_missing || true
@@ -14303,6 +14424,7 @@ main() {
     test_runtime_helpers_fail_closed_when_current_home_unresolved || true
     test_runtime_helpers_fail_closed_on_invalid_passwd_home_for_target_user || true
     test_info_uses_installed_layout_under_root_home || true
+    test_info_next_lesson_follows_lesson_file_numbers || true
     test_info_uses_explicit_target_home_when_state_is_missing || true
     test_info_does_not_fall_back_to_current_home_when_explicit_target_is_unresolved || true
     test_info_uses_system_state_target_home_when_getent_unavailable || true

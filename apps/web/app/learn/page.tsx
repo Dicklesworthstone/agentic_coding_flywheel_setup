@@ -115,9 +115,21 @@ function LessonCard({
 }) {
   const isAccessible = status !== "locked";
   const lockHintId = `lesson-${lesson.slug}-lock-hint`;
+  const cardRef = useRef<HTMLDivElement>(null);
+
+  // The arrow keys and j/k move the selection instead of the page, so the page
+  // has to follow the selected card.
+  useEffect(() => {
+    if (!isSelected) return;
+    cardRef.current?.scrollIntoView({
+      block: "nearest",
+      behavior: prefersReducedMotion ? "auto" : "smooth",
+    });
+  }, [isSelected, prefersReducedMotion]);
 
   const cardContent = (
     <motion.div
+      ref={cardRef}
       initial={prefersReducedMotion ? false : { opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       transition={
@@ -125,7 +137,7 @@ function LessonCard({
       }
       whileHover={isAccessible && !prefersReducedMotion ? { y: -6, scale: 1.02 } : undefined}
       whileTap={isAccessible && !prefersReducedMotion ? { scale: 0.98 } : undefined}
-      className="h-full"
+      className="h-full scroll-my-6"
     >
       <div
         className={`group relative h-full overflow-hidden rounded-2xl border p-5 transition duration-500 ${

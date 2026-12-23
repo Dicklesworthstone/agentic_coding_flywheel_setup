@@ -767,10 +767,12 @@ parse_changelog() {
     local current_type=""
     local in_entry=false
     local entry_text=""
+    # Version header: ## [X.Y.Z](compare-url) -- YYYY-MM-DD, with the link and
+    # date optional and any run of dashes, or ## [Unreleased]
+    local header_re='^##[[:space:]]*\[([^]]+)\](\([^)]*\))?([[:space:]]*-+[[:space:]]*([0-9]{4}-[0-9]{2}-[0-9]{2}))?'
 
     while IFS= read -r line || [[ -n "$line" ]]; do
-        # Version header: ## [X.Y.Z] - YYYY-MM-DD or ## [Unreleased]
-        if [[ "$line" =~ ^##[[:space:]]*\[([^\]]+)\]([[:space:]]*-[[:space:]]*([0-9]{4}-[0-9]{2}-[0-9]{2}))? ]]; then
+        if [[ "$line" =~ $header_re ]]; then
             # Output previous entry if exists
             if [[ -n "$entry_text" ]]; then
                 echo "${current_version}|${current_date}|${current_type}|${entry_text}"
@@ -778,7 +780,7 @@ parse_changelog() {
             fi
 
             current_version="${BASH_REMATCH[1]}"
-            current_date="${BASH_REMATCH[3]:-$(date '+%Y-%m-%d')}"
+            current_date="${BASH_REMATCH[4]:-$(date '+%Y-%m-%d')}"
             current_type=""
             in_entry=false
             continue

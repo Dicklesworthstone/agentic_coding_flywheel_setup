@@ -63,8 +63,7 @@ test.describe
         });
 
         // Unlock lesson 23 (SRPS)
-        await page.goto("/");
-        await page.evaluate(() => {
+        await page.addInitScript(() => {
           localStorage.setItem(
             "acfs-learning-hub-completed-lessons",
             JSON.stringify(Array.from({ length: 23 }, (_, i) => i)),

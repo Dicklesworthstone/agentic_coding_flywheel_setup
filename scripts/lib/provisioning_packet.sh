@@ -410,7 +410,7 @@ provisioning_packet_validate_install_command() {
 }
 
 provisioning_packet_scan_secret_values() {
-    local secret_pattern='(BEGIN (OPENSSH|RSA|DSA|EC) PRIVATE KEY|AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9_]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}|sk-[A-Za-z0-9]{20,})'
+    local secret_pattern='(BEGIN (OPENSSH|RSA|DSA|EC) PRIVATE KEY|AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{22,}|xox[baprs]-[A-Za-z0-9-]{10,}|(^|[^A-Za-z0-9])sk-[A-Za-z0-9_-]{20,})'
     local ipv4_pattern='(^|[^0-9])([0-9]{1,3}\.){3}[0-9]{1,3}([^0-9]|$)'
     local path_value=""
     local value=""

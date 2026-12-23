@@ -671,7 +671,7 @@ cmd_send() {
         -H "Title: ${title}" \
         -H "Priority: ${priority}" \
         -H "Tags: computer,acfs" \
-        -d "${body:-$title}" \
+        --data-raw "${body:-$title}" \
         "${server}/${topic}" 2>/dev/null) || http_code="000"
 
     if [[ "$http_code" =~ ^2 ]]; then

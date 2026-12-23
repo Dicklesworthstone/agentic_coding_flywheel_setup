@@ -230,7 +230,7 @@ def check($id; $status; $summary; $details; $commands):
         id: (.id // .file_reservation_id // null),
         holder: (.agent_name // .holder // .owner // null),
         reason: "missing or malformed reservation timestamp",
-        verify_command: "mcp-agent-mail doctor check --json"
+        verify_command: "am doctor check --json"
       }
   ] as $malformed_reservations
 | (
@@ -257,7 +257,7 @@ def check($id; $status; $summary; $details; $commands):
        elif ($am.status == "pass") then "Agent Mail health is usable"
        else "Agent Mail health is uncertain" end);
       ($am.warnings // []);
-      ["mcp-agent-mail doctor check --json", "acfs swarm status --json"]
+      ["am doctor check --json", "acfs swarm status --json"]
     ),
     check(
       "beads";
@@ -337,7 +337,7 @@ def check($id; $status; $summary; $details; $commands):
       (if n($beads.in_progress_count) > 0 then "warn" else "pass" end);
       (if n($beads.in_progress_count) > 0 then "There are active in-progress beads; inspect for stale work before launch" else "No in-progress Beads work reported" end);
       [];
-      ["br list --status in_progress --json", "mcp-agent-mail fetch-inbox --limit 20"]
+      ["br list --status in_progress --json", "am inbox --json"]
     ),
     check(
       "stale_work";
@@ -345,9 +345,10 @@ def check($id; $status; $summary; $details; $commands):
       (if $stale_candidate_count > 0 then "Potentially stale Beads or Agent Mail reservations need human verification"
        elif ($malformed_stale_inputs | length) > 0 then "Some stale-work inputs have malformed timestamps"
        elif ($stale_detail_warnings | length) > 0 then "Detailed stale-work evidence is unavailable"
-       else "No stale in-progress Beads or reservations detected from available evidence" end);
+       elif ([$am.file_reservations, $am.reservations, $am.active_reservations] | any(type == "array")) then "No stale in-progress Beads or reservations detected from available evidence"
+       else "No stale in-progress Beads detected; this snapshot has no Agent Mail reservations to check" end);
       ($stale_detail_warnings + ($malformed_stale_inputs | map(.reason)));
-      ["br list --status in_progress --json", "mcp-agent-mail doctor check --json", "acfs swarm status --json"]
+      ["br list --status in_progress --json", "am reservations --json", "acfs swarm status --json"]
     )
   ] as $checks
 | {

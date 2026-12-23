@@ -249,12 +249,16 @@ JSON
 }
 
 test_support_bundle_hint_includes_latest_report() {
-    local acfs_home support_dir bundle_dir output json_output status
+    local acfs_home bundle_dir archived_dir output json_output status
     acfs_home="$ARTIFACT_DIR/support/.acfs"
-    support_dir="$acfs_home/support"
-    bundle_dir="$support_dir/acfs-support-20260508T120000Z"
-    mkdir -p "$bundle_dir"
+    # The layout support.sh writes: one directory per run, with the archive
+    # beside the diagnostics directory. This run is the one tar failed on.
+    bundle_dir="$acfs_home/support/20260508_120000_Ab3xYz/diagnostics"
+    archived_dir="$acfs_home/support/20260507_090000_Zz9aBc"
+    mkdir -p "$bundle_dir" "$archived_dir/diagnostics"
     printf '# Support Report\n' > "$bundle_dir/support-report.md"
+    printf '# Older Report\n' > "$archived_dir/diagnostics/support-report.md"
+    printf 'archive\n' > "$archived_dir/diagnostics.tar.gz"
 
     json_output="$(run_rescue_json support_hint --acfs-home "$acfs_home")"
     status="$(cat "$ARTIFACT_DIR/support_hint.exit")"
@@ -442,9 +446,9 @@ test_option_like_search_paths_remain_paths() {
     if [[ "$output" == "$probe/-delete"$'\n'"$probe/-exec" ]]; then
         pass "search helpers prefix relative option-like directories before find"
     else fail "search helpers prefix relative option-like directories before find" "$output"; fi
-    mkdir -p "$probe/-true/support-only" "$probe/support-outside"
+    mkdir -p "$probe/-true/run/diagnostics" "$probe/outside/diagnostics"
     output="$(bash -c 'source "$1"; cd "$2" || exit 2; rescue_latest_support_path -true' _ "$RESCUE_SH" "$probe")"
-    if [[ "$output" == "$probe/-true/support-only" ]]; then
+    if [[ "$output" == "$probe/-true/run/diagnostics" ]]; then
         pass "native find stays inside the option-like directory"
     else fail "native find stays inside the option-like directory" "$output"; fi
 }

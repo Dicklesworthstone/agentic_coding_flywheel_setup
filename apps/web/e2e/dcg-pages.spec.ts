@@ -54,8 +54,7 @@ test.describe
         });
 
         // Unlock lesson 21 (DCG)
-        await page.goto("/");
-        await page.evaluate(() => {
+        await page.addInitScript(() => {
           localStorage.setItem(
             "acfs-learning-hub-completed-lessons",
             JSON.stringify(Array.from({ length: 21 }, (_, i) => i)),
@@ -159,6 +158,19 @@ test.describe
         await expect(dcgCard).toHaveAttribute("open", "");
 
         await expect(dcgCard.getByText(/Destructive Command Guard/i).first()).toBeVisible();
+      });
+
+      test("a related term opens the entry it names", async ({ page }) => {
+        await page.goto("/glossary");
+        await page.waitForLoadState("networkidle");
+
+        const dcgCard = page.locator("#dcg");
+        await dcgCard.locator("summary").click();
+        await dcgCard.getByRole("link", { name: "protection-pack", exact: true }).click();
+
+        await expect(page).toHaveURL(/#protection-pack$/);
+        await expect(page.locator("#protection-pack")).toHaveAttribute("open", "");
+        await expect(page.locator("#protection-pack")).toBeInViewport();
       });
 
       test("glossary page loads without JS errors with DCG entry", async ({ page }) => {

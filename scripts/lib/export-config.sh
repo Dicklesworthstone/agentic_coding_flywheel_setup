@@ -1020,6 +1020,9 @@ get_tool_version() {
         codex)
             version=$(codex --version 2>/dev/null | grep -Eo '[0-9]+\.[0-9]+\.[0-9]+' | head -1 || true)
             ;;
+        agy)
+            version=$(agy --version 2>/dev/null | grep -Eo '[0-9]+\.[0-9]+\.[0-9]+' | head -1 || true)
+            ;;
         gemini)
             version=$(gemini --version 2>/dev/null | grep -Eo '[0-9]+\.[0-9]+\.[0-9]+' | head -1 || true)
             ;;
@@ -1249,7 +1252,7 @@ EOF
     echo "agents:"
 
     # AI agents
-    local agents=("claude" "codex" "gemini")
+    local agents=("claude" "codex" "agy" "gemini")
     for agent in "${agents[@]}"; do
         local version
         version=$(get_tool_version "$agent")
@@ -1348,7 +1351,7 @@ EOF
 EOF
 
     # AI agents
-    local agents=("claude" "codex" "gemini")
+    local agents=("claude" "codex" "agy" "gemini")
     first=true
     for agent in "${agents[@]}"; do
         local version

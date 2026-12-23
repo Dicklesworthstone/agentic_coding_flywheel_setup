@@ -66,7 +66,9 @@ ntm send onboard-practice "Read AGENTS.md and review the current changes for cor
 The prompt goes to the agents in that session and can use provider credits.
 Complete provider setup first; an installed command does not establish an
 authenticated account. Give collaborators separate responsibilities when they
-will edit the same project.
+will edit the same project. If you installed Agent Mail, also ask each one to
+make a file reservation before editing, so two agents don't change the same
+file.
 
 Without NTM, open an available selected agent using the instructions in
 `onboard 4`, then paste the reviewed prompt into that agent. This keeps the same

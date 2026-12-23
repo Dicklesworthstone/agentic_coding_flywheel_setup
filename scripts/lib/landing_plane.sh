@@ -16,12 +16,12 @@ LANDING_PROJECT_KEY="${ACFS_LAND_PROJECT_KEY:-$(pwd)}"
 LANDING_THREAD_ID="${ACFS_LAND_THREAD_ID:-}"
 LANDING_COMMIT_MESSAGE="${ACFS_LAND_COMMIT_MESSAGE:-close out session work}"
 
+LANDING_GIT_STATUS_ENTRIES=()
 LANDING_CHANGED_FILES=()
 LANDING_SHELL_FILES=()
 LANDING_ZSH_FILES=()
 LANDING_WEB_FILES=()
 LANDING_RUST_FILES=()
-LANDING_BEADS_DB_DIRTY=false
 LANDING_BEADS_JSONL_DIRTY=false
 LANDING_BEADS_SYNC_STATUS="unknown"
 LANDING_BEADS_IN_PROGRESS_IDS=()
@@ -56,7 +56,8 @@ Options:
   --help, -h          Show this help
 
 Environment for tests or nonstandard shells:
-  ACFS_LAND_GIT_STATUS_FILE       File containing git status --porcelain=v1 output
+  ACFS_LAND_GIT_STATUS_FILE       File containing git status --porcelain=v1 -z output
+  ACFS_LAND_BEADS_SYNC_JSON       br sync --status --json payload or file path
   ACFS_LAND_IN_PROGRESS_JSON      br list --status in_progress --json payload or file path
   ACFS_LAND_RESERVATIONS_JSON     Active reservation payload or file path
   ACFS_LAND_GATES_PASSED=true     Same as --gates-passed
@@ -181,13 +182,15 @@ landing_quote_args() {
     printf '%s\n' "$quoted"
 }
 
-landing_git_status_output() {
+# Fill LANDING_GIT_STATUS_ENTRIES with NUL-separated `git status -z` records.
+# Without -z git quotes names that contain spaces, and without
+# --untracked-files=all it reports a new directory instead of its files.
+landing_read_git_status() {
     local git_bin=""
-    local output=""
-    local exit_status=0
 
+    LANDING_GIT_STATUS_ENTRIES=()
     if [[ -n "${ACFS_LAND_GIT_STATUS_FILE:-}" ]]; then
-        cat "$ACFS_LAND_GIT_STATUS_FILE"
+        mapfile -d '' -t LANDING_GIT_STATUS_ENTRIES < "$ACFS_LAND_GIT_STATUS_FILE"
         return 0
     fi
 
@@ -197,16 +200,10 @@ landing_git_status_output() {
         return 0
     fi
 
-    set +e
-    output="$("$git_bin" status --porcelain=v1 2>/dev/null)"
-    exit_status=$?
-    set -e
-    if [[ $exit_status -ne 0 ]]; then
+    mapfile -d '' -t LANDING_GIT_STATUS_ENTRIES < <("$git_bin" status --porcelain=v1 -z --untracked-files=all 2>/dev/null)
+    if ! wait "$!"; then
         landing_add_warning "git status failed; run inside a git worktree for exact-file closeout"
-        return 0
     fi
-
-    printf '%s\n' "$output"
 }
 
 landing_add_changed_file() {
@@ -222,10 +219,7 @@ landing_add_changed_file() {
 landing_classify_changed_file() {
     local path="$1"
 
-    case "$path" in
-        .beads/beads.db) LANDING_BEADS_DB_DIRTY=true ;;
-        .beads/issues.jsonl) LANDING_BEADS_JSONL_DIRTY=true ;;
-    esac
+    [[ "$path" != ".beads/issues.jsonl" ]] || LANDING_BEADS_JSONL_DIRTY=true
 
     case "$path" in
         install.sh|*.sh|scripts/acfs-*)
@@ -257,26 +251,44 @@ landing_classify_changed_file() {
 }
 
 landing_collect_changed_files() {
-    local status_output=""
-    local line=""
-    local path=""
+    local entry=""
+    local index=0
 
-    status_output="$(landing_git_status_output)"
-    while IFS= read -r line; do
-        [[ -n "$line" ]] || continue
-        path="${line:3}"
-        if [[ "$path" == *" -> "* ]]; then
-            path="${path##* -> }"
-        fi
-        landing_add_changed_file "$path"
-        landing_classify_changed_file "$path"
-    done <<<"$status_output"
+    landing_read_git_status
+    for ((index = 0; index < ${#LANDING_GIT_STATUS_ENTRIES[@]}; index++)); do
+        entry="${LANDING_GIT_STATUS_ENTRIES[index]}"
+        [[ ${#entry} -gt 3 ]] || continue
+        landing_add_changed_file "${entry:3}"
+        landing_classify_changed_file "${entry:3}"
+        # A rename or copy record is followed by one holding the old path.
+        [[ "${entry:0:2}" != *[RC]* ]] || index=$((index + 1))
+    done
+}
 
-    if [[ "$LANDING_BEADS_DB_DIRTY" == true && "$LANDING_BEADS_JSONL_DIRTY" != true ]]; then
+# Beads keeps unexported changes in its database, which git ignores, so only br
+# can say whether issues.jsonl is up to date.
+landing_collect_beads_sync() {
+    local jq_bin="$1"
+    local br_bin=""
+    local payload=""
+    local unexported=""
+
+    if [[ -n "${ACFS_LAND_BEADS_SYNC_JSON:-}" ]]; then
+        payload="$(landing_read_payload "$ACFS_LAND_BEADS_SYNC_JSON")"
+    else
+        br_bin="$(landing_binary_path br 2>/dev/null || true)"
+        [[ -z "$br_bin" ]] || payload="$("$br_bin" sync --status --json 2>/dev/null || true)"
+    fi
+
+    unexported="$(printf '%s' "$payload" | "$jq_bin" -r '
+        select(type == "object" and (.dirty_count | type) == "number")
+        | (.dirty_count > 0 or .db_newer == true)
+    ' 2>/dev/null || true)"
+    if [[ "$unexported" == true ]]; then
         LANDING_BEADS_SYNC_STATUS="needs_sync"
     elif [[ "$LANDING_BEADS_JSONL_DIRTY" == true ]]; then
         LANDING_BEADS_SYNC_STATUS="export_changed"
-    else
+    elif [[ "$unexported" == false || ! -d "$LANDING_PROJECT_KEY/.beads" ]]; then
         LANDING_BEADS_SYNC_STATUS="clean"
     fi
 }
@@ -603,6 +615,7 @@ landing_main() {
     fi
 
     landing_collect_changed_files
+    landing_collect_beads_sync "$jq_bin"
     landing_collect_beads "$jq_bin"
     landing_collect_reservations "$jq_bin"
     landing_set_statuses_and_commands

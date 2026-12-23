@@ -536,6 +536,8 @@ gum() {
             local item answer
             local -a options=()
             while IFS= read -r item; do options+=("$item"); done
+            # The real gum draws the menu on stderr.
+            printf 'GUM_MENU:%s\\n' "${options[@]}" >&2
             IFS= read -r answer <&3 || return 1
             for item in "${options[@]}"; do
                 if [[ "$item" == "$answer" ]]; then printf '%s\\n' "$answer"; return 0; fi
@@ -551,6 +553,7 @@ gum() {
                 self.assertIn(f"Review {name} setup", result.stdout)
                 self.assertIn(guidance, result.stdout)
                 self.assertIn("GUM_CONFIRM:confirm --affirmative Back to status", result.stderr)
+                self.assertIn(f"GUM_MENU:🔎 Review {name} setup", result.stderr)
                 self.assertNotIn("I've authenticated", result.stdout + result.stderr)
 
     def test_installed_command_reaches_pi_setup_and_returns_to_main_menu_in_a_terminal(self):

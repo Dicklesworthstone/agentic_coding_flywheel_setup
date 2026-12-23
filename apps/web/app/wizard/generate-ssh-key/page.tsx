@@ -17,6 +17,10 @@ import {
 } from "@/components/simpler-guide";
 import { Button } from "@/components/ui/button";
 import { CodeBlock } from "@/components/ui/code-block";
+import {
+  SSH_FOLDER_PERMISSIONS_COMMAND,
+  SSH_FOLDER_PERMISSIONS_WINDOWS_COMMAND,
+} from "@/lib/commandBuilder";
 import { useWizardAnalytics } from "@/lib/hooks/useWizardAnalytics";
 import { type OperatingSystem, useUserOS } from "@/lib/userPreferences";
 import { withCurrentSearch } from "@/lib/utils";
@@ -88,6 +92,8 @@ export default function GenerateSSHKeyPage() {
   const [os, , osLoaded] = useUserOS();
   const [isNavigating, setIsNavigating] = useState(false);
   const ready = osLoaded;
+  const folderPermissionsCommand =
+    os === "windows" ? SSH_FOLDER_PERMISSIONS_WINDOWS_COMMAND : SSH_FOLDER_PERMISSIONS_COMMAND;
 
   // Analytics tracking for this wizard step
   const { markComplete } = useWizardAnalytics({
@@ -218,8 +224,8 @@ export default function GenerateSSHKeyPage() {
           creates it if it is missing.
         </p>
         <CommandCard
-          command="mkdir -p ~/.ssh && chmod 700 ~/.ssh"
-          windowsCommand="if (!(Test-Path $HOME\\.ssh)) { New-Item -ItemType Directory -Path $HOME\\.ssh | Out-Null }"
+          command={SSH_FOLDER_PERMISSIONS_COMMAND}
+          windowsCommand="if (!(Test-Path $HOME\.ssh)) { New-Item -ItemType Directory -Path $HOME\.ssh | Out-Null }"
           showCheckbox
           persistKey="prepare-ssh-folder"
         />
@@ -268,7 +274,7 @@ export default function GenerateSSHKeyPage() {
         </p>
         <CommandCard
           command="cat ~/.ssh/acfs_ed25519.pub"
-          windowsCommand="type $HOME\\.ssh\\acfs_ed25519.pub"
+          windowsCommand="type $HOME\.ssh\acfs_ed25519.pub"
           showCheckbox
           persistKey="copy-ssh-pubkey"
         />
@@ -301,7 +307,7 @@ export default function GenerateSSHKeyPage() {
             <p className="text-muted-foreground">
               Fix folder permissions:{" "}
               <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">
-                chmod 700 ~/.ssh
+                {folderPermissionsCommand}
               </code>
             </p>
           </div>
@@ -468,7 +474,7 @@ export default function GenerateSSHKeyPage() {
               <GuideStep number={1} title="Check the files exist">
                 <CommandCard
                   command="ls -la ~/.ssh/acfs_*"
-                  windowsCommand="dir $HOME\\.ssh\\acfs_*"
+                  windowsCommand="dir $HOME\.ssh\acfs_*"
                   description="List your new key files"
                 />
                 <p className="mt-3 text-sm text-muted-foreground">You should see two files:</p>
@@ -563,13 +569,15 @@ export default function GenerateSSHKeyPage() {
             <p>
               <strong>&quot;Command not found&quot;:</strong> Make sure you&apos;re in the terminal,
               not in a web browser or text editor.
-              <br />
-              <br />
+            </p>
+            <p className="mt-4">
               <strong>&quot;Permission denied&quot;:</strong> Try this command first, then run the
               ssh-keygen command again:
-              <div className="my-2">
-                <CodeBlock code="mkdir -p ~/.ssh && chmod 700 ~/.ssh" variant="compact" />
-              </div>
+            </p>
+            <div className="my-2">
+              <CodeBlock code={folderPermissionsCommand} variant="compact" />
+            </div>
+            <p>
               <strong>&quot;File already exists&quot;:</strong> Make sure you copied the full
               command from Step 2. The ACFS command checks for an existing private key first and
               should not ask to overwrite it.

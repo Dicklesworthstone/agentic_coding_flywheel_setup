@@ -336,6 +336,9 @@ test.describe("Wizard Flow", () => {
         })
         .first(),
     ).toBeVisible();
+    await expect(
+      page.locator("code").filter({ hasText: "type $HOME\\.ssh\\acfs_ed25519.pub" }).first(),
+    ).toBeVisible();
     // PowerShell 5.1 drops a literal empty "" argument, so the Windows command
     // must pick the empty-passphrase argument per PowerShell version instead.
     await expect(
@@ -1095,6 +1098,37 @@ test.describe("Complete Wizard Flow Integration", () => {
     // Step 13: Launch Onboarding - Final step!
     await expect(page.locator("h1").first()).toContainText(/congratulations|set up/i);
   });
+});
+
+test("a visitor whose saved steps were lost keeps going from the step they opened", async ({
+  page,
+}) => {
+  // The OS and the server address are saved, the list of finished steps is not.
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem("seeded")) return;
+    sessionStorage.setItem("seeded", "1");
+    localStorage.clear();
+    localStorage.setItem("agent-flywheel-user-os", "mac");
+    localStorage.setItem("agent-flywheel-vps-ip", "192.168.1.100");
+  });
+  await page.goto("/wizard/ssh-connect");
+  await expect(page).toHaveURL(urlPathWithOptionalQuery("/wizard/ssh-connect"));
+  await expect
+    .poll(() =>
+      page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? "[]"), COMPLETED_STEPS_KEY),
+    )
+    .toEqual([1, 2, 3, 4, 5]);
+
+  await clickWizardForward(page);
+  await expect(page).toHaveURL(urlPathWithOptionalQuery("/wizard/accounts"));
+});
+
+test("Windows visitors get a Windows fix for a key file that is too open", async ({ page }) => {
+  await setupWizardState(page, { os: "windows", ip: "192.168.1.100" });
+  await page.goto("/troubleshooting");
+  await page.getByText("Permission Denied (publickey)", { exact: false }).first().click();
+  await expect(page.locator("code").filter({ hasText: "icacls $HOME\\.ssh" }).first()).toBeVisible();
+  await expect(page.locator("code").filter({ hasText: "chmod 600 ~/.ssh/acfs" })).toHaveCount(0);
 });
 
 test.describe("Query Param Fallback", () => {

@@ -24,6 +24,7 @@ import {
   getCompletedSteps,
   getNextReachableWizardStep,
   getStepBySlug,
+  setCompletedSteps,
   useCompletedSteps,
   WIZARD_STEPS,
   type WizardForwardAction,
@@ -97,7 +98,8 @@ export default function WizardLayout({ children }: { children: React.ReactNode }
     // entered on create-vps, step 5). The IP is never imported from a `?ip=`
     // query parameter (lib/userPreferences.ts scrubs it for privacy), so an
     // OS-known / IP-missing deep link lands on the next reachable step.
-    const impliedComplete = new Set(getCompletedSteps());
+    const savedSteps = getCompletedSteps();
+    const impliedComplete = new Set(savedSteps);
     if (getUserOS() !== null) {
       impliedComplete.add(1);
     }
@@ -108,6 +110,13 @@ export default function WizardLayout({ children }: { children: React.ReactNode }
     }
     const persistedSteps = [...impliedComplete];
     if (canAccessWizardStep(persistedSteps, currentStep)) {
+      // Save the implied steps before this one. The stepper, the Next button
+      // and the later pages read the saved list, and a gap in it sends the
+      // visitor back to step 1.
+      const missing = persistedSteps.filter(
+        (step) => step < currentStep && !savedSteps.includes(step),
+      );
+      if (missing.length > 0) setCompletedSteps([...savedSteps, ...missing]);
       return;
     }
 

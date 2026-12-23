@@ -191,6 +191,17 @@ test_fast_host_reports_conservative_with_rch_timing() {
       (.scenarios[] | select(.agent_count == 50 and .classification == "model_conservative"))
     ' <<< "$output" >/dev/null || return 1
 
+    # The shape `rch status --json` prints, which the docs say to save as the
+    # --rch-file.
+    rch_file="$ARTIFACT_DIR/rch-status.json"
+    cat > "$rch_file" <<'JSON'
+{"data":{"daemon":{"daemon":{"workers_total":3,"workers_healthy":2,"slots_total":10,"slots_available":4},
+ "workers":[{"id":"a"},{"id":"b"},{"id":"c"}],"active_builds":[{"id":1},{"id":2}],"queued_builds":[{"id":3}]}}}
+JSON
+    output="$(run_cal_json fast_status --artifact-dir "$run_dir" --rch-file "$rch_file")"
+    jq -e '.rch | .queue_depth == 1 and .active_build_count == 2 and .slots_total == 10
+        and .slots_available == 4 and .workers_total == 3 and .workers_healthy == 2' <<< "$output" >/dev/null || return 1
+
     pass "fast_host_reports_conservative_with_rch_timing"
 }
 

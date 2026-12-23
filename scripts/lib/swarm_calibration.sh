@@ -394,6 +394,7 @@ swarm_calibration_build_report() {
           else null end;
         def max_or_null: if length == 0 then null else max end;
         def avg_or_null: if length == 0 then null else (add / length) end;
+        def count_or_null($v): if ($v | type) == "array" then ($v | length) else null end;
         def bad_status($s): (($s // "unknown") | IN("fail", "failed", "error"));
         def warn_status($s): (($s // "unknown") | IN("warn", "warning", "degraded"));
         def pass_status($s): (($s // "unknown") | IN("pass", "passed", "ok", "success"));
@@ -434,16 +435,18 @@ swarm_calibration_build_report() {
               warnings: $rch.warnings
             }
           else
-            ($rch.raw // {}) as $raw
+            # rch wraps its JSON in .data, and `rch status` nests the daemon again.
+            ($rch.raw // {} | if (.data | type) == "object" then .data else . end
+             | if (.daemon.daemon | type) == "object" then .daemon += .daemon.daemon else . end) as $raw
             | {
                 status: $rch.status,
                 provided: $rch.provided,
                 source: $rch.source,
-                queue_depth: n($raw.queue_depth // $raw.queue.depth // $raw.daemon.queue_depth),
-                active_build_count: n($raw.active_build_count // $raw.active_builds_count // ($raw.active_builds | length?)),
+                queue_depth: n($raw.queue_depth // $raw.queue.depth // $raw.daemon.queue_depth // count_or_null($raw.queued_builds // $raw.daemon.queued_builds)),
+                active_build_count: n($raw.active_build_count // $raw.active_builds_count // count_or_null($raw.active_builds // $raw.daemon.active_builds)),
                 slots_total: n($raw.slots_total // $raw.daemon.slots_total),
                 slots_available: n($raw.slots_available // $raw.daemon.slots_available),
-                workers_total: n($raw.workers_total // $raw.daemon.workers_total // ($raw.workers | length?)),
+                workers_total: n($raw.workers_total // $raw.daemon.workers_total // count_or_null($raw.workers // $raw.daemon.workers)),
                 workers_healthy: n($raw.workers_healthy // $raw.workers_available // $raw.daemon.workers_healthy),
                 duration_ms: n($raw.duration_ms // $raw.timing.duration_ms),
                 build_duration_ms: ([($raw.builds // $raw.timings // [])[]? | n(.duration_ms // .elapsed_ms // .wall_ms)] | map(select(. != null)) | avg_or_null),

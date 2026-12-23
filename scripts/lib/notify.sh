@@ -430,7 +430,7 @@ acfs_notify() {
             -H "Title: ${title}" \
             -H "Priority: ${priority}" \
             -H "Tags: ${tags}" \
-            -d "${body:-$title}" \
+            --data-raw "${body:-$title}" \
             "${server}/${topic}" 2>/dev/null || true
     else
         (
@@ -439,7 +439,7 @@ acfs_notify() {
                 -H "Title: ${title}" \
                 -H "Priority: ${priority}" \
                 -H "Tags: ${tags}" \
-                -d "${body:-$title}" \
+                --data-raw "${body:-$title}" \
                 "${server}/${topic}" 2>/dev/null || true
         ) &
         disown 2>/dev/null || true

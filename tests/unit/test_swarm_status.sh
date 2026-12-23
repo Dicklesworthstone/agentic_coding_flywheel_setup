@@ -284,6 +284,41 @@ echo "not json"'
     pass "partial_swarm_records_down_subsystems"
 }
 
+test_probe_output_is_reported_as_the_tools_gave_it() {
+    local stub_dir output fresh
+    stub_dir="$(make_stub_dir)"
+    fresh="$(date -u +%Y-%m-%dT%H:%M:%S.123456Z)"
+
+    write_executable "$stub_dir/am" '#!/usr/bin/env bash
+echo "{\"healthy\":false}"'
+    write_executable "$stub_dir/br" "#!/usr/bin/env bash
+echo 'WARN: a notice on stderr' >&2
+case \"\$*\" in
+  'ready --json') echo '{\"issues\":[{\"id\":\"bd-a\"}],\"total\":1}' ;;
+  'list --status in_progress --json') echo '{\"issues\":[{\"id\":\"bd-old\",\"updated_at\":\"2020-01-01T00:00:00Z\"},{\"id\":\"bd-new\",\"updated_at\":\"$fresh\"}],\"total\":2}' ;;
+  'list --status open --json') echo 'not json' ;;
+  *) exit 2 ;;
+esac"
+
+    output="$(run_and_capture probe_output env PATH="$stub_dir:/usr/bin:/bin" ACFS_SWARM_STATUS_TIMEOUT=1 "$BASH" "$SWARM_STATUS_SH" --json)"
+    write_artifact "probe_output.json" "$output"
+
+    # stderr notices do not spoil the counts, unreadable JSON is unknown rather
+    # than zero, and an unhealthy mailbox is not reported as healthy.
+    jq -e '
+      .probes.agent_mail.healthy == false and
+      .probes.agent_mail.status == "warn" and
+      any(.probes.agent_mail.warnings[]; contains("unhealthy mailbox")) and
+      .probes.beads.ready_count == 1 and
+      .probes.beads.in_progress_count == 2 and
+      .probes.beads.stale_in_progress_count == 1 and
+      .probes.beads.open_count == null and
+      any(.probes.beads.warnings[]; contains("unreadable JSON"))
+    ' <<<"$output" >/dev/null || return 1
+
+    pass "probe_output_is_reported_as_the_tools_gave_it"
+}
+
 test_resource_pressure_snapshot_records_host_data() {
     local stub_dir
     stub_dir="$(make_stub_dir)"
@@ -620,6 +655,7 @@ main() {
     run_test test_stubbed_tools_pass
     run_test test_rch_queue_pressure_metrics
     run_test test_partial_swarm_records_down_subsystems
+    run_test test_probe_output_is_reported_as_the_tools_gave_it
     run_test test_resource_pressure_snapshot_records_host_data
     run_test test_memory_pressure_values_and_no_swap
     run_test test_invalid_swap_is_unknown

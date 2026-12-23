@@ -352,6 +352,11 @@ test_import_export_preserve_unknown_fields() {
     jq -e '.status == "pass" and .summary.exported_hosts == 3 and .summary.unknown_field_count == 2' <<< "$output" >/dev/null || return 1
     jq -e '.fleet_note == "benign unknown top-level field" and .hosts[0].rack == "a1"' "$exported" >/dev/null || return 1
 
+    # Without --output the export is stdout, so `export > hosts.json` must hold
+    # one JSON document and nothing else.
+    bash "$SWARM_INV_SH" export --inventory "$imported" > "$ARTIFACT_DIR/export.stdout" || return 1
+    jq -es 'length == 1 and (.[0].hosts | length) == 3' "$ARTIFACT_DIR/export.stdout" >/dev/null || return 1
+
     pass "import_export_preserve_unknown_fields"
 }
 
@@ -461,6 +466,11 @@ test_duplicate_ids_write_validate_artifacts() {
     [[ -f "$artifact_dir/swarm_inventory.validate.error.json" ]] || return 1
     [[ -f "$artifact_dir/swarm_inventory.validate.log" ]] || return 1
     jq -e '.error_code == "duplicate_host_id"' "$artifact_dir/swarm_inventory.validate.error.json" >/dev/null || return 1
+
+    # The human report says why it failed and how many hosts it read.
+    ! bash "$SWARM_INV_SH" validate --inventory "$inventory" > "$ARTIFACT_DIR/duplicate.human" || return 1
+    grep -Fq "Error: duplicate host id:" "$ARTIFACT_DIR/duplicate.human" || return 1
+    grep -Fxq "Hosts: $(jq '.hosts | length' "$inventory")" "$ARTIFACT_DIR/duplicate.human" || return 1
 
     pass "duplicate_ids_write_validate_artifacts"
 }

@@ -410,7 +410,9 @@ JSON
     [[ "$status" -eq 2 ]] || return 1
     grep -Fq "ACFS Swarm Doctor" <<<"$output" || return 1
     grep -Fq "Next commands:" <<<"$output" || return 1
-    grep -Fq "mcp-agent-mail doctor check --json" <<<"$output" || return 1
+    grep -Fq "am doctor check --json" <<<"$output" || return 1
+    # The binary's own subcommands differ; only am has "doctor check".
+    ! grep -Fq "mcp-agent-mail doctor" <<<"$output" || return 1
 
     pass "human_output_lists_next_commands"
 }
