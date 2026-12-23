@@ -1,364 +1,217 @@
-"use client";
-
-import { AlertTriangle, ExternalLink, RotateCcw, Shield, Sparkles } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Check } from "lucide-react";
+import type { Metadata } from "next";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { AlertCard } from "@/components/alert-card";
-import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
-import { safeGetJSON, safeSetJSON } from "@/lib/utils";
+import type { CSSProperties } from "react";
+import home from "@/components/home/home.module.css";
+import { HomeHeader } from "@/components/home/home-header";
+import { Footer } from "@/components/home/story";
+import story from "@/components/home/story.module.css";
+import { Checklist } from "./lock";
+import styles from "./security.module.css";
 
-type ChecklistItem = {
-  id: string;
-  label: string;
-  href?: string;
+export const metadata: Metadata = {
+  title: "Account Security",
+  description:
+    "You sign in to almost everything here with one Google account. Here's how to guard it, what to do for the sites that don't take it, and what to do first if somebody gets in.",
+  alternates: { canonical: "/docs/security" },
 };
 
-const CHECKLIST_STORAGE_KEY = "acfs-security-checklist-v1";
+const OPENS = [
+  { name: "Your server", hex: "#19dfe8", how: "Tailscale lets you onto it." },
+  { name: "Your agents", hex: "#6f9bff", how: "Claude Code, Codex and Antigravity." },
+  { name: "Your sites", hex: "#b98aff", how: "Vercel puts them online." },
+  { name: "Your data", hex: "#ff7acb", how: "Supabase keeps it." },
+];
 
-const CHECKLIST_ITEMS: ChecklistItem[] = [
+const MANAGERS = [
+  { name: "1Password", about: "The best all-round, with good tools for developers.", href: "https://1password.com/" },
+  { name: "Bitwarden", about: "The best free one, and it's open source.", href: "https://bitwarden.com/" },
+  { name: "Apple Passwords", about: "Already on your Mac and iPhone, if that's all you use." },
+];
+
+const RESCUE: { title: string; text: string; link?: { text: string; href: string } }[] = [
   {
-    id: "google-2sv",
-    label: "Enable Google 2‑Step Verification (use an authenticator app, not SMS).",
-    href: "https://myaccount.google.com/signinoptions/two-step-verification",
+    title: "Change your Google password",
+    text: "Do it from a computer or phone you trust, not the one you think they got into.",
   },
   {
-    id: "google-recovery",
-    label: "Set recovery email + recovery phone (so you can recover access).",
-    href: "https://myaccount.google.com/security",
+    title: "Take access away from every app",
+    text: "All of them, even the ones you know. You can let them back in afterwards.",
+    link: { text: "Apps with access", href: "https://myaccount.google.com/permissions" },
   },
   {
-    id: "google-permissions",
-    label: "Review and revoke unknown connected apps.",
-    href: "https://myaccount.google.com/permissions",
+    title: "See where you're signed in",
+    text: "Sign out anything that isn't yours.",
+    link: { text: "Your devices", href: "https://myaccount.google.com/device-activity" },
   },
   {
-    id: "password-manager",
-    label: "Use a password manager for anything that isn’t Google SSO.",
+    title: "Sign out of everything and back in",
+    text: "That means every service you use your Google account for.",
   },
   {
-    id: "github-2fa",
-    label: "Enable GitHub 2FA (email/password services need their own 2FA).",
-    href: "https://github.com/settings/security",
-  },
-  {
-    id: "cloudflare-2fa",
-    label: "Enable Cloudflare 2FA (email/password service).",
-    href: "https://dash.cloudflare.com/profile/authentication",
+    title: "Turn on Advanced Protection",
+    text: "It's Google's strictest setting. You sign in with a passkey or a security key, so a stolen password isn't enough.",
+    link: { text: "Advanced Protection", href: "https://landing.google.com/advancedprotection/" },
   },
 ];
 
-function linkHost(href: string): string {
-  try {
-    return new URL(href).host;
-  } catch {
-    return href;
-  }
-}
-
 export default function SecurityDocsPage() {
-  const itemsById = useMemo(() => new Map(CHECKLIST_ITEMS.map((i) => [i.id, i])), []);
-  const [checked, setChecked] = useState<Set<string>>(new Set());
-
-  useEffect(() => {
-    const saved = safeGetJSON<string[]>(CHECKLIST_STORAGE_KEY);
-    if (Array.isArray(saved)) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage access must happen after mount (SSR-safe)
-      setChecked(new Set(saved.filter((id) => itemsById.has(id))));
-    }
-  }, [itemsById]);
-
-  const persist = useCallback((next: Set<string>) => {
-    safeSetJSON(CHECKLIST_STORAGE_KEY, Array.from(next));
-  }, []);
-
-  const toggle = useCallback(
-    (id: string) => {
-      setChecked((prev) => {
-        const next = new Set(prev);
-        if (next.has(id)) next.delete(id);
-        else next.add(id);
-        persist(next);
-        return next;
-      });
-    },
-    [persist],
-  );
-
-  const reset = useCallback(() => {
-    const next = new Set<string>();
-    setChecked(next);
-    persist(next);
-  }, [persist]);
-
   return (
-    <main id="main-content" tabIndex={-1} className="relative mx-auto max-w-3xl space-y-10 px-6 py-12">
-      <div className="pointer-events-none absolute inset-0 -z-10 bg-gradient-cosmic opacity-35" />
-
-      {/* Header */}
-      <div className="space-y-3">
-        <div className="flex items-start gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary/20">
-            <Shield className="h-5 w-5 text-primary" />
-          </div>
-          <div className="min-w-0">
-            <h1 className="bg-gradient-to-r from-foreground via-foreground to-muted-foreground bg-clip-text text-2xl font-bold tracking-tight text-transparent sm:text-3xl">
-              Security best practices (Google SSO strategy)
-            </h1>
-            <p className="mt-1 text-sm text-muted-foreground">
-              ACFS is built for velocity. This page covers account security so your “one login
-              everywhere” setup stays safe.
-            </p>
-          </div>
-        </div>
-
-        <div className="text-sm text-muted-foreground">
-          <Link href="/" className="inline-flex min-h-6 items-center text-primary hover:underline">
-            Home
-          </Link>
-          <span className="px-2">/</span>
-          <span className="text-foreground/80">Docs</span>
-          <span className="px-2">/</span>
-          <span className="text-foreground/80">Security</span>
-        </div>
-      </div>
-
-      <AlertCard variant="warning" icon={AlertTriangle} title="Scope note">
-        This is <span className="font-medium">account security</span> (SSO, passwords, recovery).
-        It’s not a full VPS-hardening guide.
-      </AlertCard>
-
-      {/* Strategy */}
-      <Card className="space-y-4 p-6">
-        <div className="flex items-center gap-2">
-          <Sparkles className="h-4 w-4 text-[oklch(0.78_0.16_75)]" />
-          <h2 className="text-lg font-semibold tracking-tight">Why we recommend Google SSO</h2>
-        </div>
-        <ul className="list-disc space-y-2 pl-5 text-sm text-muted-foreground">
-          <li>
-            <span className="text-foreground/80">Fewer passwords</span> means fewer weak points.
-          </li>
-          <li>
-            <span className="text-foreground/80">One identity across services</span> makes setup
-            smoother (especially for beginners).
-          </li>
-          <li>
-            <span className="text-foreground/80">Faster recovery</span>: if you lose access to a
-            service, you recover through Google.
-          </li>
-        </ul>
-
-        <div className="rounded-xl border border-border/50 bg-card/50 p-4 text-sm text-muted-foreground">
-          <div className="font-medium text-foreground/90">The model:</div>
-          <div className="mt-2 font-mono text-xs leading-relaxed text-muted-foreground">
-            Your Google Account
-            <br />
-            ├── Tailscale (VPS access)
-            <br />
-            ├── Claude (primary coding agent)
-            <br />
-            ├── ChatGPT / Codex (secondary agent)
-            <br />
-            ├── Gemini (optional agent)
-            <br />
-            ├── Vercel (deployments)
-            <br />
-            └── Supabase / Cloudflare (optional)
-          </div>
-        </div>
-      </Card>
-
-      <AlertCard variant="warning" title="The trade-off">
-        Centralizing access is powerful, but it creates a{" "}
-        <span className="font-medium">single point of failure</span>. That’s why securing your
-        Google account is step zero.
-      </AlertCard>
-
-      {/* How to secure Google */}
-      <Card className="space-y-4 p-6">
-        <h2 className="text-lg font-semibold tracking-tight">Secure your Google account</h2>
-        <div className="space-y-3 text-sm text-muted-foreground">
-          <p>
-            If you do only one thing: enable 2‑Step Verification with an authenticator app (not
-            SMS).
+    <div className={home.page}>
+      <HomeHeader />
+      <main id="main-content" tabIndex={-1}>
+        <Checklist>
+          <h1>
+            <span>One login opens it all.</span> <span className={home.spectrum}>Close every other way in.</span>
+          </h1>
+          <p className={home.lede}>
+            You sign in to almost everything here with Google, so there&apos;s one account to guard.
+            It&apos;s also the one somebody else would want. Each thing you tick off closes another
+            ring around it.
           </p>
-          <div className="flex flex-wrap gap-2">
-            <a
-              href="https://myaccount.google.com/signinoptions/two-step-verification"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 rounded-lg border border-border/50 bg-card/50 px-3 py-2 text-xs font-medium text-muted-foreground hover:border-primary/30 hover:text-foreground"
-            >
-              Enable 2‑Step Verification
-              <ExternalLink className="h-3 w-3" />
-            </a>
-            <a
-              href="https://landing.google.com/advancedprotection/"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 rounded-lg border border-border/50 bg-card/50 px-3 py-2 text-xs font-medium text-muted-foreground hover:border-primary/30 hover:text-foreground"
-            >
-              Advanced Protection Program (security keys)
-              <ExternalLink className="h-3 w-3" />
-            </a>
+        </Checklist>
+
+        <section className={home.section} aria-labelledby="opens">
+          <h2 id="opens" className={`${home.title} max-w-[60rem]`}>
+            What that login <span className={home.spectrum}>gets you into.</span>
+          </h2>
+          <p className={home.lede}>
+            This is why I do it this way. You have fewer passwords to look after, and if you&apos;re
+            ever locked out of one of these, you get back in through Google.
+          </p>
+          <div className={styles.split}>
+            <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+              <defs>
+                {OPENS.map((thing, i) => (
+                  <linearGradient key={thing.name} id={`opens-${i}`} gradientUnits="userSpaceOnUse" x1="3" y1="0" x2={12.5 + i * 25} y2="100">
+                    <stop offset="0" stopColor="#fff" stopOpacity="0" />
+                    <stop offset="0.25" stopColor="#dfe6ff" stopOpacity="0.8" />
+                    <stop offset="0.8" stopColor={thing.hex} />
+                  </linearGradient>
+                ))}
+              </defs>
+              {OPENS.map((thing, i) => {
+                const x = 12.5 + i * 25;
+                return <path key={thing.name} className={styles.wire} stroke={`url(#opens-${i})`} d={`M3 0C3 ${62 - i * 9} ${x} ${46 - i * 6} ${x} 100`} />;
+              })}
+            </svg>
+            <ul>
+              {OPENS.map((thing, i) => (
+                <li key={thing.name} style={{ "--c": thing.hex, "--next": OPENS[i + 1]?.hex ?? thing.hex } as CSSProperties}>
+                  <h3>{thing.name}</h3>
+                  <p>{thing.how}</p>
+                </li>
+              ))}
+            </ul>
           </div>
-        </div>
-      </Card>
+          <p className={home.lede}>
+            It&apos;s also the catch. Anybody who gets into that account gets into all four, so guard
+            it before you set up anything else.
+          </p>
+        </section>
 
-      {/* Services without SSO */}
-      <Card className="space-y-4 p-6">
-        <h2 className="text-lg font-semibold tracking-tight">Services without Google SSO</h2>
-        <p className="text-sm text-muted-foreground">
-          Some services don&apos;t support Google SSO (or you may choose not to use it). For those:
-        </p>
-        <ul className="list-disc space-y-2 pl-5 text-sm text-muted-foreground">
-          <li>Use a strong, unique password (password manager recommended).</li>
-          <li>Enable the service&apos;s built-in 2FA.</li>
-          <li>Prefer authenticator apps or security keys over SMS.</li>
-        </ul>
-      </Card>
-
-      {/* Password manager */}
-      <Card className="space-y-4 p-6">
-        <h2 className="text-lg font-semibold tracking-tight">Password manager recommendations</h2>
-        <p className="text-sm text-muted-foreground">
-          For services without Google SSO, use a password manager to generate and store strong,
-          unique passwords.
-        </p>
-        <div className="grid gap-3 sm:grid-cols-3">
-          <a
-            href="https://1password.com/"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="rounded-xl border border-primary/30 bg-primary/5 p-4 transition-colors hover:bg-primary/10"
-          >
-            <div className="font-medium text-foreground">1Password</div>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Best overall. Great UX, developer tools.
-            </p>
-          </a>
-          <a
-            href="https://bitwarden.com/"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="rounded-xl border border-border/50 bg-card/50 p-4 transition-colors hover:border-primary/30"
-          >
-            <div className="font-medium text-foreground">Bitwarden</div>
-            <p className="mt-1 text-xs text-muted-foreground">Best free option. Open-source.</p>
-          </a>
-          <div className="rounded-xl border border-border/50 bg-card/50 p-4">
-            <div className="font-medium text-foreground">Apple Keychain</div>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Built into macOS/iOS. Good if already in Apple ecosystem.
-            </p>
+        <section className={home.section} aria-labelledby="others">
+          <div className="grid gap-10 lg:grid-cols-2 lg:gap-20">
+            <div>
+              <h2 id="others" className={home.title}>
+                Some sites <span className={home.spectrum}>don&apos;t take Google.</span>
+              </h2>
+              <p className={home.lede}>GitHub and Cloudflare are two of them. For each one:</p>
+              <ul className={styles.rules}>
+                {[
+                  "Give it a long password you don't use anywhere else.",
+                  "Turn on its own 2FA.",
+                  "Use an authenticator app or a security key for that, not text messages.",
+                ].map((rule) => (
+                  <li key={rule}>
+                    <Check className="size-5" strokeWidth={3} aria-hidden="true" />
+                    {rule}
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div>
+              <h3 className="mb-6 text-xl font-bold text-white lg:mt-3">
+                A password manager makes up the passwords and remembers them
+              </h3>
+              <ul className={styles.managers}>
+                {MANAGERS.map((manager) => (
+                  <li key={manager.name}>
+                    {manager.href ? (
+                      <a href={manager.href} target="_blank" rel="noopener noreferrer">
+                        <b>{manager.name}</b>
+                        <span>{manager.about}</span>
+                        <ArrowUpRight className="size-6" aria-hidden="true" />
+                      </a>
+                    ) : (
+                      <div>
+                        <b>{manager.name}</b>
+                        <span>{manager.about}</span>
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
           </div>
-        </div>
-      </Card>
+        </section>
 
-      {/* What if compromised */}
-      <Card className="space-y-4 p-6">
-        <h2 className="text-lg font-semibold tracking-tight">What if Google gets compromised?</h2>
-        <p className="text-sm text-muted-foreground">
-          If you suspect unauthorized access, act immediately:
-        </p>
-        <ol className="list-decimal space-y-2 pl-5 text-sm text-muted-foreground">
-          <li>
-            <span className="text-foreground/80">Change your Google password</span> from a trusted
-            device.
-          </li>
-          <li>
-            <span className="text-foreground/80">Revoke all app permissions</span> at{" "}
-            <a
-              href="https://myaccount.google.com/permissions"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-primary hover:underline"
-            >
-              myaccount.google.com/permissions
-            </a>
-            .
-          </li>
-          <li>
-            <span className="text-foreground/80">Check recent activity</span> at{" "}
-            <a
-              href="https://myaccount.google.com/device-activity"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-primary hover:underline"
-            >
-              myaccount.google.com/device-activity
-            </a>
-            .
-          </li>
-          <li>
-            <span className="text-foreground/80">Re-authenticate all SSO services</span> (log out
-            and back in).
-          </li>
-          <li>
-            <span className="text-foreground/80">Enable Advanced Protection</span> to prevent future
-            compromises.
-          </li>
-        </ol>
-      </Card>
-
-      {/* Checklist */}
-      <Card className="space-y-5 p-6">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="space-y-1">
-            <h2 className="text-lg font-semibold tracking-tight">Quick security checklist</h2>
-            <p className="text-sm text-muted-foreground">
-              Track your progress here (saved to localStorage on this device).
-            </p>
+        <section className={home.section} aria-labelledby="rescue">
+          <div className="grid gap-12 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:gap-20">
+            <div className="lg:sticky lg:top-28 lg:self-start">
+              <h2 id="rescue" className={home.title}>
+                If somebody <span className={home.spectrum}>does get in.</span>
+              </h2>
+              <p className={home.lede}>
+                Don&apos;t wait until you&apos;re sure. Do these five right away, in this order.
+              </p>
+            </div>
+            <ol className={story.steps}>
+              {RESCUE.map((step, i) => (
+                <li key={step.title} style={{ "--c": ["#ff5f8f", "#ff7acb", "#b98aff", "#6f9bff", "#19dfe8"][i] } as CSSProperties}>
+                  <span aria-hidden="true">{i + 1}</span>
+                  <div>
+                    <h3>{step.title}</h3>
+                    <p>{step.text}</p>
+                    {step.link && (
+                      <a
+                        href={step.link.href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={`${home.link} inline-flex min-h-11 items-center gap-1`}
+                      >
+                        {step.link.text}
+                        <ArrowUpRight className="size-4" aria-hidden="true" />
+                      </a>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ol>
           </div>
-          <Button variant="outline" size="sm" onClick={reset}>
-            <RotateCcw className="mr-2 h-4 w-4" />
-            Reset
-          </Button>
-        </div>
+        </section>
 
-        <div className="space-y-3">
-          {CHECKLIST_ITEMS.map((item) => {
-            const isChecked = checked.has(item.id);
-            return (
-              <div key={item.id}>
-                {/* The whole row is the toggle target and names the checkbox.
-                    The external link stays outside the label: nested
-                    interactive content inside a <label> is invalid. */}
-                <label
-                  htmlFor={`security-check-${item.id}`}
-                  className="flex min-h-11 cursor-pointer items-start gap-3 py-2"
-                >
-                  <Checkbox
-                    id={`security-check-${item.id}`}
-                    checked={isChecked}
-                    onCheckedChange={() => toggle(item.id)}
-                    aria-label={item.label}
-                    className="mt-0.5 border-muted-foreground/60"
-                  />
-                  <span className="min-w-0 text-sm text-foreground/90">{item.label}</span>
-                </label>
-                {item.href && (
-                  <a
-                    href={item.href}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="ml-7 inline-flex min-h-6 items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
-                  >
-                    {linkHost(item.href)}
-                    <ExternalLink className="h-3 w-3" />
-                  </a>
-                )}
-              </div>
-            );
-          })}
-        </div>
-
-        <div className="text-xs text-muted-foreground">
-          Tip: if you’re in the wizard, go back to <span className="font-mono">Accounts</span> after
-          you’ve secured your Google account.
-        </div>
-      </Card>
-    </main>
+        <section className={story.finale} aria-labelledby="next">
+          <div aria-hidden="true" className={story.horizon}>
+            <i />
+          </div>
+          <h2 id="next" className={home.title}>
+            Guarded? <span className={home.spectrum}>Now use it.</span>
+          </h2>
+          <p className={`${home.lede} mx-auto`}>
+            This page is only about your accounts. It isn&apos;t a guide to hardening the server.
+          </p>
+          <div className="mt-9 flex justify-center">
+            <Link href="/wizard/accounts" className={home.cta}>
+              <span>
+                Set up your accounts
+                <ArrowRight className="size-5" aria-hidden="true" />
+              </span>
+            </Link>
+          </div>
+        </section>
+      </main>
+      <Footer />
+    </div>
   );
 }

@@ -1,0 +1,616 @@
+/* /docs/security: six rings around one account, each closed by an item on the
+   checklist. Colours and headings come from home/home.module.css. */
+
+.hero {
+  position: relative;
+  display: grid;
+  max-width: 88rem;
+  margin-inline: auto;
+  padding-top: 7rem;
+  padding-bottom: 3rem;
+}
+
+.hero::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 -50vw;
+  background:
+    radial-gradient(38rem 30rem at 62% 34rem, rgb(110 70 255 / 0.26), transparent 70%),
+    radial-gradient(34rem 26rem at 40% 14rem, rgb(255 70 150 / 0.12), transparent 70%);
+  pointer-events: none;
+}
+
+.headline h1 {
+  font-family: var(--font-jetbrains), monospace;
+  font-size: clamp(2.2rem, 10.2vw, 4rem);
+  font-weight: 800;
+  line-height: 1.02;
+  letter-spacing: -0.07em;
+}
+
+.headline h1 > span {
+  display: block;
+  width: fit-content;
+}
+
+/* ---------------------------------------------------------------- Lock */
+
+.stage {
+  margin: 1.5rem -1.25rem 0.5rem;
+}
+
+.lock {
+  position: relative;
+  aspect-ratio: 240 / 172;
+  container-type: inline-size;
+}
+
+.lock > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.lock circle[pathLength] {
+  transition:
+    stroke-dashoffset 1.3s cubic-bezier(0.3, 1.28, 0.4, 1),
+    stroke 0.7s,
+    opacity 0.7s;
+}
+
+.edge circle {
+  stroke: color-mix(in srgb, var(--c) 76%, #fff);
+}
+
+.wall circle {
+  stroke: color-mix(in srgb, color-mix(in srgb, var(--c) 26%, #2a35a0) var(--up), #05060f);
+}
+
+.wall circle[data-closed] {
+  stroke: color-mix(in srgb, var(--c) calc(var(--up) * 1.7), #05060f);
+}
+
+.top circle {
+  stroke: color-mix(in srgb, var(--c) 20%, #161c5e);
+}
+
+.top circle[data-closed] {
+  stroke: var(--c);
+}
+
+.top circle[data-lit] {
+  stroke: color-mix(in srgb, var(--c) 58%, #2b3266);
+}
+
+.top circle[data-lit][data-closed] {
+  stroke: color-mix(in srgb, var(--c) 55%, #fff);
+}
+
+.glow circle {
+  stroke: var(--c);
+  opacity: 0;
+}
+
+.glow {
+  filter: blur(6px);
+}
+
+.glow circle[data-lit] {
+  opacity: 0.3;
+}
+
+.glow circle[data-closed] {
+  opacity: 0.6;
+}
+
+.reach {
+  transition: transform 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mote {
+  fill: #fff0e6;
+  opacity: 0;
+}
+
+.spark {
+  stroke: #ffd9b8;
+  stroke-width: 0.8;
+  stroke-linecap: round;
+  opacity: 0;
+}
+
+/* Your account, floating in the middle. It's hot while the light can reach it. */
+.account {
+  position: absolute;
+  left: 50%;
+  top: calc(92 / 172 * 100%);
+  display: grid;
+  width: 11cqw;
+  height: 11cqw;
+  place-items: center;
+  border-radius: 50%;
+  transform: translate(-50%, -96%);
+  background:
+    radial-gradient(40% 22% at 42% 17%, rgb(255 255 255 / 0.95), rgb(255 255 255 / 0.2) 62%, transparent 74%),
+    radial-gradient(circle at 74% 34%, #ffd2ad, #ff5f8f 42%, #7a1d6a 100%);
+  box-shadow:
+    0 0 9cqw -1cqw #ff4f8d,
+    0 0 3cqw -0.4cqw #ffb27a;
+  color: #fff;
+}
+
+.account::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background:
+    radial-gradient(40% 22% at 42% 17%, #fff, rgb(255 255 255 / 0.25) 62%, transparent 74%),
+    radial-gradient(70% 55% at 58% 96%, #d9fbff, transparent 70%),
+    radial-gradient(circle at 42% 30%, #59e6f2, #2f7df0 52%, #6d49f0 100%);
+  box-shadow: 0 0 10cqw -0.5cqw #4db4ff;
+  opacity: 0;
+  transition: opacity 0.8s 0.15s;
+}
+
+.lock[data-safe] .account::before {
+  opacity: 1;
+}
+
+.account svg {
+  position: relative;
+  width: 46%;
+  height: 46%;
+  filter: drop-shadow(0 1px 3px rgb(10 5 40 / 0.6));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lock circle[pathLength],
+  .reach,
+  .account::before {
+    transition: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mote {
+    animation: fly 2.6s calc(var(--n) * -0.37s) linear infinite;
+  }
+  .spark {
+    animation: spark 0.9s calc(var(--n) * -0.31s) ease-out infinite;
+  }
+  .hit {
+    animation: hit 1.7s ease-in-out infinite;
+  }
+  .account {
+    animation: hover 5s ease-in-out infinite;
+  }
+  .lock[data-sealed] .account::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    border: 2px solid #bfeaff;
+    animation: sealed 1.8s 0.5s ease-out both;
+  }
+}
+
+@keyframes fly {
+  0% {
+    transform: translateX(260px);
+    opacity: 0;
+  }
+  25%,
+  90% {
+    opacity: 0.95;
+  }
+  100% {
+    transform: translateX(2px);
+    opacity: 0;
+  }
+}
+
+@keyframes spark {
+  0% {
+    transform: translateX(0);
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(13px);
+    opacity: 0;
+  }
+}
+
+@keyframes hit {
+  50% {
+    transform: scale(0.8);
+    opacity: 0.8;
+  }
+}
+
+@keyframes hover {
+  50% {
+    transform: translate(-50%, -106%);
+  }
+}
+
+@keyframes sealed {
+  from {
+    transform: scale(1, 1);
+    opacity: 1;
+  }
+  to {
+    transform: scale(11, 6.8);
+    opacity: 0;
+  }
+}
+
+/* ----------------------------------------------------------- Checklist */
+
+.tally {
+  display: flex;
+  min-height: 3rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-bottom: 0.4rem;
+}
+
+.tally p {
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 1.25rem;
+  font-weight: 800;
+  line-height: 1.25;
+  letter-spacing: -0.05em;
+  text-wrap: balance;
+  color: #fff;
+}
+
+.tally button {
+  display: inline-flex;
+  min-height: 2.75rem;
+  flex: none;
+  align-items: center;
+  gap: 0.5rem;
+  margin-right: -0.75rem;
+  padding-inline: 0.75rem;
+  border-radius: 0.75rem;
+  font-weight: 600;
+  color: #c6d0ec;
+  cursor: pointer;
+}
+
+.tally button:hover {
+  background: rgb(255 255 255 / 0.08);
+  color: #fff;
+}
+
+.list li {
+  position: relative;
+  padding: 0.55rem 0 0.7rem 3.25rem;
+  border-top: 1px solid rgb(255 255 255 / 0.13);
+}
+
+.list li::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 -1.25rem;
+  background: radial-gradient(60% 130% at 1.25rem 50%, color-mix(in srgb, var(--c) 26%, transparent), transparent);
+  mask: linear-gradient(90deg, transparent, #000 2.5rem);
+  opacity: 0;
+  transition: opacity 0.25s;
+}
+
+.list li:hover::before {
+  opacity: 1;
+}
+
+.list label {
+  display: flex;
+  min-height: 2.75rem;
+  align-items: center;
+  margin-left: -3.25rem;
+  padding: 0.3rem 0 0.3rem 3.25rem;
+  font-size: 1.1875rem;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #fff;
+  cursor: pointer;
+}
+
+/* A small ring with a gap in it, like the big ones: ticking it closes it. */
+.list input {
+  position: absolute;
+  left: 0;
+  top: 0.85rem;
+  width: 2.125rem;
+  height: 2.125rem;
+  appearance: none;
+  border-radius: 50%;
+  background: conic-gradient(from 80deg, transparent 52deg, var(--c) 56deg 356deg, transparent 360deg);
+  mask: radial-gradient(closest-side, transparent 71%, #000 74%);
+  cursor: pointer;
+}
+
+.list input:checked {
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23070918' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6.5 12.5 3.6 3.6 7.4-8'/%3E%3C/svg%3E") center / 82% no-repeat,
+    var(--c);
+  mask: none;
+  box-shadow: 0 0 26px -2px var(--c);
+}
+
+.list li:focus-within:has(input:focus-visible) {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+  border-radius: 0.5rem;
+}
+
+.list input:focus-visible {
+  outline: none;
+}
+
+.list li > p {
+  max-width: 34rem;
+  line-height: 1.5;
+  color: #b9c4e4;
+}
+
+.list a {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  gap: 0.3rem;
+  margin-bottom: -0.5rem;
+  border-radius: 0.4rem;
+  font-weight: 600;
+  color: color-mix(in srgb, var(--c) 72%, #fff);
+}
+
+.list a:hover {
+  color: #fff;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.list a:focus-visible,
+.tally button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+@media (forced-colors: active) {
+  .list input {
+    appearance: auto;
+    mask: none;
+  }
+}
+
+@media (min-width: 640px) {
+  .stage {
+    margin-inline: 0;
+  }
+  .list li::before {
+    inset-inline: -1.5rem 0;
+  }
+}
+
+@media (min-width: 900px) {
+  .hero {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr);
+    column-gap: 3rem;
+    padding-top: 7.5rem;
+    padding-bottom: 5rem;
+  }
+  .headline {
+    display: contents;
+  }
+  .headline h1 {
+    grid-column: 1 / -1;
+    font-size: clamp(3.2rem, 6.4vw, 6rem);
+  }
+  .headline > p {
+    grid-column: 1;
+    margin-top: 1.6rem;
+    font-size: 1.1875rem;
+  }
+  .list {
+    grid-column: 1;
+    margin-top: 1.5rem;
+  }
+  .stage {
+    grid-column: 2;
+    grid-row: 2 / span 2;
+    margin: 0;
+  }
+  .lock {
+    position: sticky;
+    top: max(5rem, 50svh - 17rem);
+    margin-top: 1rem;
+  }
+}
+
+@media (min-width: 1280px) {
+  .list li > p {
+    font-size: 1.0625rem;
+  }
+}
+
+/* ---------------------------------------------------------- One login */
+
+/* One line splitting into four, the way one account opens four things. */
+.split {
+  display: grid;
+  margin-top: 2.5rem;
+}
+
+.split svg {
+  display: none;
+}
+
+.split > ul {
+  display: grid;
+}
+
+.split li {
+  position: relative;
+  padding: 0 0 2rem 2.5rem;
+  line-height: 1.6;
+  color: #c6d0ec;
+}
+
+.split li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0.45rem;
+  width: 1.125rem;
+  height: 1.125rem;
+  border-radius: 50%;
+  background: radial-gradient(circle at 38% 30%, #fff, var(--c) 45%);
+  box-shadow: 0 0 28px 1px var(--c);
+}
+
+.split li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  left: calc(0.5625rem - 1px);
+  top: 2.1rem;
+  bottom: -0.1rem;
+  width: 2px;
+  background: linear-gradient(var(--c), var(--next));
+  opacity: 0.6;
+}
+
+.split h3 {
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 1.625rem;
+  font-weight: 800;
+  line-height: 1.25;
+  letter-spacing: -0.055em;
+  color: color-mix(in srgb, var(--c) 80%, #fff);
+  text-shadow: 0 0 36px color-mix(in srgb, var(--c) 55%, transparent);
+}
+
+@media (min-width: 900px) {
+  .split {
+    margin-top: 1rem;
+  }
+  .split svg {
+    display: block;
+    width: 100%;
+    height: 11rem;
+    overflow: visible;
+  }
+  .split > ul {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .split li {
+    padding: 1.9rem 1rem 0;
+    text-align: center;
+    text-wrap: balance;
+  }
+  .split li::before {
+    left: calc(50% - 0.5625rem);
+    top: -0.5625rem;
+  }
+  .split li:not(:last-child)::after {
+    content: none;
+  }
+  .split h3 {
+    font-size: clamp(1.7rem, 2.6vw, 2.25rem);
+  }
+  .split li p {
+    margin-top: 0.4rem;
+    font-size: 1.125rem;
+  }
+}
+
+.wire {
+  fill: none;
+  stroke-width: 2.5;
+  vector-effect: non-scaling-stroke;
+  opacity: 0.8;
+}
+
+/* ----------------------------------------------------------- Managers */
+
+.managers a,
+.managers div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.15rem 1rem;
+  align-items: center;
+  padding: 1.35rem 0.25rem;
+  border-top: 1px solid rgb(255 255 255 / 0.14);
+  line-height: 1.5;
+  color: #c6d0ec;
+}
+
+.managers li:last-child > * {
+  border-bottom: 1px solid rgb(255 255 255 / 0.14);
+}
+
+.managers b {
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 1.5rem;
+  font-weight: 800;
+  line-height: 1.25;
+  letter-spacing: -0.055em;
+  color: #fff;
+}
+
+.managers span {
+  grid-column: 1;
+}
+
+.managers svg {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  color: var(--cyan);
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.managers a:hover b {
+  color: var(--cyan);
+}
+
+.managers a:hover svg {
+  transform: translate(3px, -3px);
+}
+
+.managers a:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+.rules {
+  display: grid;
+  gap: 0.9rem;
+  margin-top: 1.75rem;
+  max-width: 36rem;
+  font-size: 1.125rem;
+  line-height: 1.6;
+  color: #c6d0ec;
+}
+
+.rules li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.85rem;
+}
+
+.rules svg {
+  margin-top: 0.3rem;
+  color: var(--cyan);
+}
+
+@media (min-width: 640px) {
+  .managers b {
+    font-size: 1.875rem;
+  }
+}

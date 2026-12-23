@@ -1,0 +1,221 @@
+/* /local-vm: a box in a box, and the steps that put a server in it. Colours
+   and headings come from home/home.module.css, the steps from story.module.css. */
+
+.layout {
+  position: relative;
+  display: grid;
+  max-width: 88rem;
+  margin-inline: auto;
+  padding-top: 7rem;
+  padding-bottom: 3rem;
+}
+
+.layout::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 -50vw;
+  background: radial-gradient(40rem 32rem at 50% 38rem, rgb(110 70 255 / 0.24), transparent 70%);
+  pointer-events: none;
+}
+
+.copy h1 {
+  font-family: var(--font-jetbrains), monospace;
+  font-size: clamp(2.2rem, 11vw, 4rem);
+  font-weight: 800;
+  line-height: 1.02;
+  letter-spacing: -0.07em;
+}
+
+.copy h1 > span {
+  display: block;
+  width: fit-content;
+}
+
+/* ---------------------------------------------------------------- Cube */
+
+.side {
+  display: grid;
+  justify-items: center;
+}
+
+.side p {
+  margin-top: -1.5rem;
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 1rem;
+  font-weight: 700;
+  color: #c6d0ec;
+}
+
+.cube {
+  position: relative;
+  width: min(100%, 25rem);
+  aspect-ratio: 1;
+}
+
+.cube canvas,
+.cube svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.cube svg {
+  opacity: 0.75;
+}
+
+.cube canvas[data-drawn] + svg {
+  display: none;
+}
+
+/* --------------------------------------------------------------- Steps */
+
+.body {
+  margin-top: 3.5rem;
+  min-width: 0;
+}
+
+.input {
+  width: 100%;
+  min-height: 3.5rem;
+  margin-top: -0.5rem;
+  padding-inline: 1.1rem;
+  border: 1px solid rgb(255 255 255 / 0.28);
+  border-radius: 1rem;
+  background: rgb(10 13 32 / 0.72);
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 1rem;
+  color: #fff;
+  transition: border-color 0.25s, box-shadow 0.25s;
+}
+
+.input::placeholder {
+  color: #93a0c8;
+}
+
+.input:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+.input[data-ok] {
+  border-color: var(--cyan);
+  box-shadow: 0 0 34px -8px var(--cyan);
+}
+
+.verdict {
+  display: flex;
+  gap: 0.6rem;
+  max-width: 38rem;
+  line-height: 1.55;
+  color: #ffc48a;
+}
+
+.verdict:empty {
+  display: none;
+}
+
+.verdict svg {
+  flex: none;
+  margin-top: 0.15rem;
+}
+
+.verdict[data-ok] {
+  font-weight: 600;
+  color: #8ff3f7;
+}
+
+.body .small {
+  max-width: 40rem;
+  font-size: 1rem;
+  line-height: 1.6;
+  color: #a9b5da;
+}
+
+.confirm {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 1rem;
+  align-items: center;
+  padding: 1.1rem 1.25rem;
+  border: 1px solid rgb(255 255 255 / 0.18);
+  border-radius: 1.1rem;
+  background: linear-gradient(120deg, color-mix(in srgb, var(--c) 18%, transparent), transparent 70%);
+  line-height: 1.5;
+  color: #e6ecff;
+  cursor: pointer;
+}
+
+.confirm:hover {
+  border-color: var(--c);
+}
+
+.confirm input {
+  width: 1.875rem;
+  height: 1.875rem;
+  appearance: none;
+  border: 2px solid var(--c);
+  border-radius: 0.6rem;
+  background: rgb(5 6 15 / 0.5);
+  cursor: pointer;
+}
+
+.confirm input:checked {
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23070918' stroke-width='3.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5.5 12.5 4 4 9-9.5'/%3E%3C/svg%3E") center / 92% no-repeat,
+    var(--c);
+  box-shadow: 0 0 26px -2px var(--c);
+}
+
+@media (forced-colors: active) {
+  .confirm input {
+    appearance: auto;
+  }
+}
+
+.confirm input:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
+
+@media (min-width: 640px) {
+  .cube {
+    width: 30rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  .layout {
+    grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    column-gap: 3rem;
+    padding-top: 9rem;
+    padding-bottom: 5rem;
+  }
+  .layout::before {
+    background: radial-gradient(48rem 40rem at 68% 28rem, rgb(110 70 255 / 0.26), transparent 70%);
+  }
+  .copy h1 {
+    font-size: clamp(3.4rem, 5.6vw, 5.4rem);
+  }
+  .body {
+    grid-column: 1;
+    margin-top: 6rem;
+  }
+  .side {
+    position: sticky;
+    top: max(4rem, 50svh - 22rem);
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    align-self: start;
+    margin-top: -4rem;
+  }
+  .side p {
+    margin-top: -3.75rem;
+    font-size: 1.125rem;
+  }
+  .cube {
+    width: min(108%, 42rem);
+  }
+}

@@ -8,11 +8,11 @@ test("local VM setup uses the guest console without advancing the VPS wizard", a
   const original = await saved();
   await page.getByRole("link", { name: "Set up a local Ubuntu virtual machine" }).click();
   await expect(page).toHaveURL(/\/local-vm$/);
-  const install = page.getByRole("heading", { name: "3. Install the Minimal profile in safe mode" });
+  const install = page.getByRole("heading", { name: "Run my installer" });
   await expect(install).toHaveCount(0);
-  const output = page.getByLabel("Paste the single line printed by the guest check");
+  const output = page.getByLabel("Paste the line it prints");
   await output.fill("ubuntu 24.04 x86_64 root");
-  await expect(page.getByText("Use a supported Ubuntu guest", { exact: false })).toBeVisible();
+  await expect(page.getByText("I can't use that line", { exact: false })).toBeVisible();
   await expect(page.getByRole("checkbox")).toHaveCount(0);
   await output.fill("ubuntu 24.04 x86_64 dev");
   await expect(install).toHaveCount(0);
@@ -24,7 +24,7 @@ test("local VM setup uses the guest console without advancing the VPS wizard", a
   await output.fill("ubuntu 26.04 aarch64 ubuntu");
   await expect(page.getByRole("checkbox")).not.toBeChecked();
   await expect(install).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Back to VPS setup" })).toHaveAttribute("href", "/wizard/os-selection");
+  await expect(page.getByRole("link", { name: "Or rent a server instead" })).toHaveAttribute("href", "/wizard/os-selection");
   expect(await saved()).toBe(original);
 });
 
