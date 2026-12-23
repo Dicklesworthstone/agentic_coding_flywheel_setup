@@ -2,8 +2,8 @@
 
 import { type RefObject, useEffect, useRef } from "react";
 import * as THREE from "three";
-import { arcGeometry, arcTint, buildArc, buildWheel, LAMP_SIZE, RIM } from "@/components/home/wheel-scene";
-import { openStage, pointOnWheel, turnBetween, type WheelState } from "@/components/home/wheel-stage";
+import { type Arc, arcsGeometry, arcTint, buildArcs, buildWheel, LAMP_SIZE, RIM } from "@/components/home/wheel-scene";
+import { labelMover, openStage, pointOnWheel, turnBetween, type WheelState } from "@/components/home/wheel-stage";
 import { useReducedMotion } from "@/components/motion";
 import { cn } from "@/lib/utils";
 import styles from "./flywheel.module.css";
@@ -75,12 +75,14 @@ export default function FlywheelDial({ className, tools, activeId, panel, onSele
 
     return openStage(root, { fov: 34, reducedMotion, onState }, (stage) => {
       const { scene, camera, renderer, signal } = stage;
-      const { wheel, rim, anchors, lampSprites, uniforms, sparkSize, dispose } = buildWheel({
+      const { wheel, rim, anchors, setLamp, uniforms, sparkSize, dispose } = buildWheel({
         lamps: tools.map((tool) => tool.hex),
         reach: tools.map((tool) => (tool.core ? INNER : 1)),
         sparks: root.clientWidth < 700 ? 160 : 380,
       });
       scene.add(wheel);
+      // `draw` does it, because the labels need the wheel's place before it's drawn.
+      scene.matrixWorldAutoUpdate = false;
       const slots = tools.length;
       const slotAngle = TAU / slots;
       const indexOf = new Map(tools.map((tool, i) => [tool.id, i]));
@@ -120,26 +122,20 @@ export default function FlywheelDial({ className, tools, activeId, panel, onSele
       rim.add(new THREE.LineSegments(webGeometry, webMaterial));
 
       // --- The chosen tool's connections --------------------------------------
-      const arcs = new THREE.Group();
-      rim.add(arcs);
       const arcUniforms = { uTime: uniforms.uTime, uEnergy: uniforms.uEnergy, uIgnition: { value: 0 } };
+      const arcs = buildArcs(arcUniforms, []);
+      arcs.frustumCulled = false;
+      rim.add(arcs);
       let arcsFor = -1;
-      const clearArcs = () => {
-        for (const arc of arcs.children as THREE.Mesh<THREE.BufferGeometry, THREE.Material>[]) {
-          arc.geometry.dispose();
-          arc.material.dispose();
-        }
-        arcs.clear();
-      };
       const drawArcs = (i: number) => {
-        clearArcs();
         arcsFor = i;
         arcUniforms.uIgnition.value = 0;
-        const add = (from: number, to: number, radius: number) => {
-          arcs.add(buildArc(arcUniforms, arcGeometry(anchors[from], anchors[to], radius), tints[from], tints[to], arcs.children.length * 0.37));
-        };
-        for (const id of tools[i].links) add(i, indexOf.get(id) ?? i, 0.026);
-        for (const id of tools[i].incoming) add(indexOf.get(id) ?? i, i, 0.013);
+        const arc = (from: number, to: number, radius: number): Arc => ({ from: anchors[from], to: anchors[to], fromTint: tints[from], toTint: tints[to], radius });
+        arcs.geometry.dispose();
+        arcs.geometry = arcsGeometry([
+          ...tools[i].links.map((id) => arc(i, indexOf.get(id) ?? i, 0.026)),
+          ...tools[i].incoming.map((id) => arc(indexOf.get(id) ?? i, i, 0.013)),
+        ]);
       };
 
       // --- Which tool is at the mark ------------------------------------------
@@ -160,11 +156,14 @@ export default function FlywheelDial({ className, tools, activeId, panel, onSele
       const slotAt = (at: number) => ((Math.round((mark - at) / slotAngle) % slots) + slots) % slots;
 
       const labels = Array.from(labelLayer.children) as HTMLElement[];
+      const moveLabel = labels.map((label) => labelMover(label));
+      let states: ("active" | "linked" | "")[] = [];
       const choose = (i: number) => {
         chosen = i;
         const near = new Set([...tools[i].links, ...tools[i].incoming]);
+        states = tools.map((tool, j) => (j === i ? "active" : near.has(tool.id) ? "linked" : ""));
         labels.forEach((label, j) => {
-          label.dataset.state = j === i ? "active" : near.has(tools[j].id) ? "linked" : "";
+          label.dataset.state = states[j];
         });
         root.style.setProperty("--c", tools[i].hex);
       };
@@ -206,63 +205,79 @@ export default function FlywheelDial({ className, tools, activeId, panel, onSele
       /** Seconds since the wheel started; the lamps come on over the first one. */
       let running = stage.canSpin ? 0 : Number.POSITIVE_INFINITY;
       const levels = tools.map(() => ({ size: 0, light: 0, label: 0 }));
-      const spots = tools.map(() => ({ x: 0, y: 0, left: 0, top: 0 }));
+      /** Where each lamp is, where its label is, and whether there was room for that. */
+      const spots = tools.map(() => ({ x: 0, y: 0, left: 0, top: 0, free: false }));
+      /** The tools in the order their labels get a place, and which choice and hover that was for. */
       const order = tools.map((_, i) => i);
+      const rankedFor = { chosen: -1, hovered: -1 };
       const point = new THREE.Vector3();
       const hub = new THREE.Vector3();
-      const project = (from: THREE.Vector3, matrix: THREE.Matrix4) => {
+      const project = (from: THREE.Vector3, matrix: THREE.Matrix4, to: { x: number; y: number }) => {
         point.copy(from).applyMatrix4(matrix).project(camera);
-        return { x: ((point.x + 1) / 2) * stage.width, y: ((1 - point.y) / 2) * stage.height };
+        to.x = ((point.x + 1) / 2) * stage.width;
+        to.y = ((1 - point.y) / 2) * stage.height;
       };
 
       /** Moves everything toward its state by `dt` seconds; Infinity gets it there. */
       const settleBy = (dt: number) => {
         // At speed every lamp is lit; slowing down, the chosen one takes over.
         const focus = 1 - THREE.MathUtils.smoothstep(Math.abs(speed), 0.8, 3.2);
-        const near = labels.map((label) => label.dataset.state);
+        const rate = Number.isFinite(dt) ? ease(9, dt) : 1;
         levels.forEach((level, i) => {
           const on = clamp((running - 0.15 - i * 0.022) / 0.3, 0, 1);
-          const state = near[i];
+          const state = states[i];
           const base = tools[i].core ? 0.8 : 0.58;
           const size = state === "active" ? 1.7 : state === "linked" ? base * 1.35 : base * (1 - 0.22 * focus);
           const light = state ? 1 : 1 - 0.62 * focus;
-          const rate = Number.isFinite(dt) ? ease(9, dt) : 1;
           level.size += (size * (i === hovered ? 1.4 : 1) * on - level.size) * rate;
           level.light += ((i === hovered ? 1 : light) * on - level.light) * rate;
         });
       };
 
+      const middle = { x: 0, y: 0 };
       const placeLabels = (dt: number) => {
-        order.sort((a, b) => rank(a) - rank(b));
-        const taken: { left: number; top: number; right: number; bottom: number }[] = [];
-        const middle = project(hub.set(0, 0, 0), wheel.matrixWorld);
+        if (rankedFor.chosen !== chosen || rankedFor.hovered !== hovered) {
+          rankedFor.chosen = chosen;
+          rankedFor.hovered = hovered;
+          order.sort((a, b) => rank(a) - rank(b));
+        }
+        project(hub.set(0, 0, 0), wheel.matrixWorld, middle);
         const rate = Number.isFinite(dt) ? ease(12, dt) : 1;
         for (const i of order) {
-          const at = project(anchors[i], rim.matrixWorld);
+          const spot = spots[i];
+          project(anchors[i], rim.matrixWorld, spot);
           const { w, h } = sizes[i];
-          const away = Math.hypot(at.x - middle.x, at.y - middle.y) || 1;
-          const dx = (at.x - middle.x) / away;
-          const dy = (at.y - middle.y) / away;
+          const away = Math.hypot(spot.x - middle.x, spot.y - middle.y) || 1;
+          const dx = (spot.x - middle.x) / away;
+          const dy = (spot.y - middle.y) / away;
           const gap = i === chosen ? (beside ? 26 : 20) : beside ? 13 : 9;
-          const left = clamp(at.x + dx * (gap + w / 2) - w / 2, bounds.left, bounds.right - w);
-          const top = at.y + dy * (gap + h / 2) - h / 2;
-          const box = { left: left - 3, top: top - 1, right: left + w + 3, bottom: top + h + 1 };
-          const free = !taken.some((t) => box.left < t.right && box.right > t.left && box.top < t.bottom && box.bottom > t.top);
-          if (free) taken.push(box);
+          const left = clamp(spot.x + dx * (gap + w / 2) - w / 2, bounds.left, bounds.right - w);
+          const top = spot.y + dy * (gap + h / 2) - h / 2;
+          spot.left = left;
+          spot.top = top;
+          // Those before it in the order have had their pick.
+          spot.free = true;
+          for (const j of order) {
+            if (j === i) break;
+            const other = spots[j];
+            const size = sizes[j];
+            if (other.free && left - 3 < other.left + size.w + 3 && left + w + 3 > other.left - 3 && top - 1 < other.top + size.h + 1 && top + h + 1 > other.top - 1) {
+              spot.free = false;
+              break;
+            }
+          }
           const level = levels[i];
-          level.label += ((free ? 1 : 0) - level.label) * rate;
-          spots[i] = { ...at, left, top };
-          const label = labels[i];
-          label.style.transform = `translate3d(${left.toFixed(1)}px, ${top.toFixed(1)}px, 0)`;
-          label.style.opacity = (level.label * clamp(level.light * 1.6, 0, 1)).toFixed(3);
+          level.label += ((spot.free ? 1 : 0) - level.label) * rate;
+          moveLabel[i](left, top, level.label * clamp(level.light * 1.6, 0, 1));
         }
       };
       const rank = (i: number) => {
         if (i === chosen) return 0;
         if (i === hovered) return 1;
-        return (labels[i].dataset.state ? 2 : tools[i].core ? 3 : 4) + i / 1000;
+        return (states[i] ? 2 : tools[i].core ? 3 : 4) + i / 1000;
       };
 
+      let beamPlace = "";
       const placeBeam = () => {
         const { left, top } = spots[chosen];
         const { w, h } = sizes[chosen];
@@ -270,7 +285,10 @@ export default function FlywheelDial({ className, tools, activeId, panel, onSele
         const [x, y, length] = beside
           ? [left + w + 6, top + h / 2, landing.x - left - w - 6]
           : [left + w / 2, top + h + 4, landing.y - top - h - 4];
-        beam.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) ${beside ? "" : "rotate(90deg)"} scaleX(${(Math.max(length, 0) * clamp(grown * 1.6, 0, 1)).toFixed(2)})`;
+        const place = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) ${beside ? "" : "rotate(90deg)"} scaleX(${(Math.max(length, 0) * clamp(grown * 1.6, 0, 1)).toFixed(2)})`;
+        if (place === beamPlace) return;
+        beamPlace = place;
+        beam.style.transform = place;
         beam.style.opacity = grown > 0 ? "1" : "0";
       };
 
@@ -287,10 +305,7 @@ export default function FlywheelDial({ className, tools, activeId, panel, onSele
         wheel.rotation.set(tilt + pitch, yaw, 0);
         camera.position.set(0, 0, distance);
         rim.rotation.z = spin.value;
-        lampSprites.forEach((lamp, i) => {
-          lamp.scale.setScalar(Math.max(LAMP_SIZE * levels[i].size, 0.001));
-          lamp.material.opacity = levels[i].light;
-        });
+        levels.forEach((level, i) => setLamp(i, Math.max(LAMP_SIZE * level.size, 0.001), level.light));
         scene.updateMatrixWorld();
         camera.updateMatrixWorld();
         placeLabels(lastDt);
@@ -465,7 +480,8 @@ export default function FlywheelDial({ className, tools, activeId, panel, onSele
         dispose: () => {
           showRef.current = null;
           resized.disconnect();
-          clearArcs();
+          arcs.geometry.dispose();
+          arcs.material.dispose();
           webGeometry.dispose();
           webMaterial.dispose();
           delete root.dataset.grabbing;

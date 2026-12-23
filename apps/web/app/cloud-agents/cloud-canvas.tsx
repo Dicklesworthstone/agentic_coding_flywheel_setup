@@ -2,8 +2,8 @@
 
 import { type RefObject, useEffect, useRef } from "react";
 import * as THREE from "three";
-import { arcTint, buildWheel, LAMP_SIZE, RIM } from "@/components/home/wheel-scene";
-import { openStage, type WheelState } from "@/components/home/wheel-stage";
+import { arcTint, buildWheel, LAMP_SIZE, RIM, SPECTRUM_GLSL } from "@/components/home/wheel-scene";
+import { labelMover, openStage, type WheelState } from "@/components/home/wheel-stage";
 import { useReducedMotion } from "@/lib/hooks/useReducedMotion";
 import { cn } from "@/lib/utils";
 import { BASE, PUFFS, ROLL, TILT } from "./cloud-shape";
@@ -22,12 +22,62 @@ const FRICTION = 0.7;
 /** Seconds between one tool arriving and the next. */
 const STAGGER = 0.22;
 
+type Three = readonly [number, number, number];
+const vec3 = (at: Three) => `vec3(${at.map((n) => n.toFixed(3)).join(", ")})`;
+
+/** The box the cloud is in. Only this much of the picture is drawn, and only this much of a ray is walked. */
+const BOX: { from: Three; to: Three } = { from: [-6.4, -2, -3.4], to: [6.4, 4.8, 3.9] };
+
+/** The heaps never move, so how far everything is from them is worked out once and kept: this many cells, in this much room. */
+const CELLS: Three = [140, 80, 85];
+const ROOM: { from: Three; size: Three } = { from: [-7, -2.6, -4], size: [14, 8, 8.5] };
+
+/** Distance to the heaps, run together. */
+const HEAPS_GLSL = /* glsl */ `
+  float heaps(vec3 p) {
+    float d = 1e3;
+    float one;
+    float h;
+    ${PUFFS.map(
+      ([x, y, z, size]) => `
+    one = distance(p, ${vec3([x, y, z])}) - ${size.toFixed(3)};
+    h = max(0.8 - abs(d - one), 0.0) / 0.8;
+    d = min(d, one) - h * h * 0.2;`,
+    ).join("")}
+    return d;
+  }
+`;
+
+const FILL_VERTEX = /* glsl */ `
+  void main() {
+    gl_Position = vec4(position.xy, 0.0, 1.0);
+  }
+`;
+
+const HEAPS_FRAGMENT = /* glsl */ `
+  precision highp float;
+  uniform float uSlice;
+  ${HEAPS_GLSL}
+  void main() {
+    vec3 cell = ${vec3(ROOM.size)} / ${vec3(CELLS)};
+    vec3 p = ${vec3(ROOM.from)} + vec3(gl_FragCoord.xy, uSlice + 0.5) * cell;
+    // Straight lines between cells cut the corners of a curve. This takes the average of that error out.
+    float d = heaps(p);
+    float curve = heaps(p + vec3(cell.x, 0.0, 0.0)) + heaps(p - vec3(cell.x, 0.0, 0.0));
+    curve += heaps(p + vec3(0.0, cell.y, 0.0)) + heaps(p - vec3(0.0, cell.y, 0.0));
+    curve += heaps(p + vec3(0.0, 0.0, cell.z)) + heaps(p - vec3(0.0, 0.0, cell.z));
+    gl_FragColor = vec4(d - (curve - 6.0 * d) / 12.0);
+  }
+`;
+
 const CLOUD_VERTEX = /* glsl */ `
   uniform mat4 uFromScreen;
+  uniform vec4 uBounds;
   varying vec4 vFar;
   void main() {
-    vFar = uFromScreen * vec4(position.xy, 1.0, 1.0);
-    gl_Position = vec4(position.xy, 0.0, 1.0);
+    vec2 at = mix(uBounds.xy, uBounds.zw, position.xy * 0.5 + 0.5);
+    vFar = uFromScreen * vec4(at, 1.0, 1.0);
+    gl_Position = vec4(at, 0.0, 1.0);
   }
 `;
 
@@ -36,11 +86,11 @@ const CLOUD_FRAGMENT = /* glsl */ `
   precision highp sampler3D;
   varying vec4 vFar;
   uniform sampler3D uNoise;
+  uniform sampler3D uHeaps;
   uniform vec3 uEye;
   uniform mat3 uToWheel;
-  uniform vec4 uPuffs[${PUFFS.length}];
-  uniform vec3 uTints[10];
-  uniform float uLit[10];
+  uniform vec3 uLampAt[10];
+  uniform vec3 uLampLight[10];
   uniform vec3 uHues[5];
   uniform float uSpin;
   uniform float uTime;
@@ -48,14 +98,7 @@ const CLOUD_FRAGMENT = /* glsl */ `
 
   const float STEP = 0.21;
 
-  vec3 spectrum(float t) {
-    t = fract(t) * 5.0;
-    vec3 c = mix(uHues[0], uHues[1], smoothstep(0.0, 1.0, t));
-    c = mix(c, uHues[2], smoothstep(1.0, 2.0, t));
-    c = mix(c, uHues[3], smoothstep(2.0, 3.0, t));
-    c = mix(c, uHues[4], smoothstep(3.0, 4.0, t));
-    return mix(c, uHues[0], smoothstep(4.0, 5.0, t));
-  }
+  ${SPECTRUM_GLSL}
 
   float noise(vec3 p) {
     vec3 i = floor(p);
@@ -63,15 +106,11 @@ const CLOUD_FRAGMENT = /* glsl */ `
     return texture(uNoise, (i + f * f * (3.0 - 2.0 * f) + 0.5) / 32.0).r;
   }
 
-  /** Distance to the heaps, run together. */
-  float heaps(vec3 p) {
-    float d = 1e3;
-    for (int i = 0; i < ${PUFFS.length}; i++) {
-      float one = length(p - uPuffs[i].xyz) - uPuffs[i].w;
-      float h = max(0.8 - abs(d - one), 0.0) / 0.8;
-      d = min(d, one) - h * h * 0.2;
-    }
-    return max(d, ${BASE.toFixed(2)} - p.y);
+  ${HEAPS_GLSL}
+
+  /** Distance to the cloud: the heaps, cut off flat underneath. */
+  float edge(vec3 p) {
+    return max(texture(uHeaps, (p - ${vec3(ROOM.from)}) / ${vec3(ROOM.size)}).r, ${BASE.toFixed(2)} - p.y);
   }
 
   /** Rounded lumps, with creases between them. */
@@ -79,12 +118,15 @@ const CLOUD_FRAGMENT = /* glsl */ `
     return 1.0 - abs(n * 2.0 - 1.0);
   }
 
+  /** Each noise is looked up only where it could still make a difference. The lumps come to 0.82 at most, and the fine ones to 0.2. */
   float thickness(vec3 p, float d, bool fine) {
+    float base = (uFormed - 1.0) * 2.5 - d * 1.15 - 1.55;
+    if (base + (fine ? 1.02 : 0.92) * 2.5 <= 0.0) return 0.0;
     vec3 q = p + vec3(uTime * 0.05, uTime * -0.02, uTime * 0.03);
     float n = lump(noise(q * 0.85)) * 0.55 + lump(noise(q * 1.9 + 7.3)) * 0.27;
-    if (fine) n += noise(q * 4.3 + 3.1) * 0.13 + noise(q * 9.1 + 1.7) * 0.07;
-    else n += 0.1;
-    return clamp((uFormed - 1.0) * 2.5 - d * 1.15 + (n - 0.62) * 2.5, 0.0, 1.0);
+    if (!fine) n += 0.1;
+    else if (base + (n + 0.2) * 2.5 > 0.0 && base + n * 2.5 < 1.0) n += noise(q * 4.3 + 3.1) * 0.13 + noise(q * 9.1 + 1.7) * 0.07;
+    return clamp(base + n * 2.5, 0.0, 1.0);
   }
 
   /** The wheel's light at a point in the cloud. */
@@ -99,10 +141,9 @@ const CLOUD_FRAGMENT = /* glsl */ `
     // Only the lamps on either side of this point are near enough to matter.
     float slot = floor((a - uSpin) / ${(TAU / 10).toFixed(6)} + 0.5);
     for (float k = -1.0; k < 1.5; k += 1.0) {
-      float at = (slot + k) * ${(TAU / 10).toFixed(6)} + uSpin;
       int lamp = int(mod(slot + k, 10.0));
-      vec3 away = q - vec3(cos(at), sin(at), 0.0) * ${RIM.toFixed(1)};
-      light += uTints[lamp] * uLit[lamp] * 1.5 / (0.35 + dot(away, away) * 1.4);
+      vec3 away = q - uLampAt[lamp];
+      light += uLampLight[lamp] / (0.35 + dot(away, away) * 1.4);
     }
     return light;
   }
@@ -111,8 +152,8 @@ const CLOUD_FRAGMENT = /* glsl */ `
     vec3 way = normalize(vFar.xyz / vFar.w - uEye);
 
     // Only the box the cloud is in is worth walking through.
-    vec3 a = (vec3(-6.4, -2.0, -3.4) - uEye) / way;
-    vec3 b = (vec3(6.4, 4.8, 3.9) - uEye) / way;
+    vec3 a = (${vec3(BOX.from)} - uEye) / way;
+    vec3 b = (${vec3(BOX.to)} - uEye) / way;
     vec3 lo = min(a, b);
     vec3 hi = max(a, b);
     float t = max(max(lo.x, lo.y), lo.z);
@@ -124,6 +165,8 @@ const CLOUD_FRAGMENT = /* glsl */ `
     vec3 wheelWay = uToWheel * way;
     float wheelAt = -fromEye.z / wheelWay.z;
     if (wheelAt < 0.0) wheelAt = 1e3;
+    // Straight out from the wheel's face.
+    vec3 axis = vec3(uToWheel[0].z, uToWheel[1].z, uToWheel[2].z);
 
     // A different start for each pixel turns banding into grain.
     t += STEP * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
@@ -134,7 +177,9 @@ const CLOUD_FRAGMENT = /* glsl */ `
     for (int i = 0; i < 56; i++) {
       if (t > end || through < 0.02) break;
       vec3 p = uEye + way * t;
-      float d = heaps(p);
+      float d = edge(p);
+      // Out here the distance decides where the ray stops next, so it has to be exact.
+      if (d > 0.98) d = max(heaps(p), ${BASE.toFixed(2)} - p.y);
       if (d > 1.0) {
         t += max(d - 0.8, STEP);
         continue;
@@ -143,13 +188,12 @@ const CLOUD_FRAGMENT = /* glsl */ `
       if (thick > 0.01) {
         vec3 q = uToWheel * p;
         // What stands between here and the disc.
-        vec3 toward = transpose(uToWheel) * vec3(0.0, 0.0, -sign(q.z)) * 0.55;
-        vec3 nearer = p + toward;
-        float veil = thickness(nearer, heaps(nearer), false);
+        vec3 nearer = p - axis * sign(q.z) * 0.55;
+        float veil = thickness(nearer, edge(nearer), false);
         vec3 lit = glow(q) * exp(-veil * 1.3) * 1.9;
         // The night sky, up and to the left. What stands in its way gives the heaps their shape.
         vec3 above = p + vec3(-0.34, 0.5, 0.3);
-        float shade = thickness(above, heaps(above), false);
+        float shade = thickness(above, edge(above), false);
         // The higher up, the more the wheel's own colours give way to the sky's: all of them mixed is brown.
         lit = mix(lit, dot(lit, vec3(0.3, 0.4, 0.3)) * vec3(0.42, 0.62, 1.35), smoothstep(-0.4, 2.0, p.y) * 0.85);
         lit += mix(vec3(0.13, 0.10, 0.60), vec3(0.20, 0.42, 1.0), smoothstep(-1.0, 3.6, p.y)) * exp(-shade * 2.8) * 0.72;
@@ -166,10 +210,12 @@ const CLOUD_FRAGMENT = /* glsl */ `
 `;
 
 const LAY_VERTEX = /* glsl */ `
+  uniform vec4 uBounds;
   varying vec2 vAt;
   void main() {
-    vAt = position.xy * 0.5 + 0.5;
-    gl_Position = vec4(position.xy, 0.0, 1.0);
+    vec2 at = mix(uBounds.xy, uBounds.zw, position.xy * 0.5 + 0.5);
+    vAt = at * 0.5 + 0.5;
+    gl_Position = vec4(at, 0.0, 1.0);
   }
 `;
 
@@ -228,7 +274,7 @@ export default function CloudCanvas({ className, tools, avoid, onState }: CloudC
 
     return openStage(root, { fov: 34, gpuOnly: true, reducedMotion, onState }, (stage) => {
       const { scene, camera, renderer, signal } = stage;
-      const { wheel, rim, anchors, lampSprites, uniforms, sparkSize, dispose } = buildWheel({
+      const { wheel, rim, anchors, setLamp, uniforms, sparkSize, dispose } = buildWheel({
         lamps: tools.map((tool) => tool.hex),
         sparks: root.clientWidth < 640 ? 160 : 380,
       });
@@ -236,6 +282,8 @@ export default function CloudCanvas({ className, tools, avoid, onState }: CloudC
       const sky = new THREE.Group();
       sky.add(wheel);
       scene.add(sky);
+      // `draw` does it, because the rays and the labels need everything's place first.
+      scene.matrixWorldAutoUpdate = false;
       wheel.rotation.set(TILT, 0, 0);
       wheel.rotateOnWorldAxis(new THREE.Vector3(0, 0, 1), ROLL);
 
@@ -243,15 +291,24 @@ export default function CloudCanvas({ className, tools, avoid, onState }: CloudC
       const small = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
       const cover = new THREE.PlaneGeometry(2, 2);
       const noise = noiseTexture();
-      const lit = tools.map(() => 1);
+      const heaps = new THREE.WebGL3DRenderTarget(...CELLS, {
+        type: THREE.HalfFloatType,
+        format: THREE.RedFormat,
+        magFilter: THREE.LinearFilter,
+        depthBuffer: false,
+      });
+      const tints = tools.map((tool) => arcTint(tool.hex));
+      /** The part of the picture the cloud is in, from its bottom left to its top right. */
+      const bounds = { value: new THREE.Vector4(-1, -1, 1, 1) };
       const cloudUniforms = {
         uNoise: { value: noise },
+        uHeaps: { value: heaps.texture },
         uEye: { value: new THREE.Vector3() },
         uFromScreen: { value: new THREE.Matrix4() },
         uToWheel: { value: new THREE.Matrix3() },
-        uPuffs: { value: PUFFS.map((puff) => new THREE.Vector4(...puff)) },
-        uTints: { value: tools.map((tool) => arcTint(tool.hex)) },
-        uLit: { value: lit },
+        uBounds: bounds,
+        uLampAt: { value: new Float32Array(30) },
+        uLampLight: { value: new Float32Array(30) },
         uHues: uniforms.uHues,
         uSpin: uniforms.uSpin,
         uTime: uniforms.uTime,
@@ -273,7 +330,7 @@ export default function CloudCanvas({ className, tools, avoid, onState }: CloudC
       const lay = new THREE.Mesh(
         cover,
         new THREE.ShaderMaterial({
-          uniforms: { uCloud: { value: small.texture }, uTexel: { value: new THREE.Vector2() } },
+          uniforms: { uCloud: { value: small.texture }, uTexel: { value: new THREE.Vector2() }, uBounds: bounds },
           vertexShader: LAY_VERTEX,
           fragmentShader: LAY_FRAGMENT,
           transparent: true,
@@ -285,6 +342,29 @@ export default function CloudCanvas({ className, tools, avoid, onState }: CloudC
       lay.renderOrder = 1;
       scene.add(lay);
       for (const quad of [cloud, lay]) quad.frustumCulled = false;
+
+      /** Fills in how far everything is from the heaps, a slice at a time. A lost context takes it away. */
+      const fillHeaps = () => {
+        const slice = { value: 0 };
+        const material = new THREE.ShaderMaterial({
+          uniforms: { uSlice: slice },
+          vertexShader: FILL_VERTEX,
+          fragmentShader: HEAPS_FRAGMENT,
+          blending: THREE.NoBlending,
+          depthTest: false,
+          depthWrite: false,
+        });
+        const quad = new THREE.Mesh(cover, material);
+        quad.frustumCulled = false;
+        for (; slice.value < CELLS[2]; slice.value++) {
+          renderer.setRenderTarget(heaps, slice.value);
+          renderer.render(quad, camera);
+        }
+        renderer.setRenderTarget(null);
+        material.dispose();
+      };
+      fillHeaps();
+      renderer.domElement.addEventListener("webglcontextrestored", fillHeaps, { signal });
 
       // --- Layout -------------------------------------------------------------
       let blocked = { left: 0, right: 0, top: 0, bottom: 0 };
@@ -315,8 +395,9 @@ export default function CloudCanvas({ className, tools, avoid, onState }: CloudC
       };
 
       // --- Frame --------------------------------------------------------------
-      const labels = Array.from(labelLayer.children) as HTMLElement[];
+      const moveLabel = (Array.from(labelLayer.children) as HTMLElement[]).map((label) => labelMover(label, " translate(-50%, 16px)"));
       const point = new THREE.Vector3();
+      const toScreen = new THREE.Matrix4();
       const pointer = { x: 0, y: 0 };
       /** Seconds since each tool last went to work. */
       const since = tools.map(() => Number.POSITIVE_INFINITY);
@@ -330,23 +411,37 @@ export default function CloudCanvas({ className, tools, avoid, onState }: CloudC
       const draw = () => {
         rim.rotation.z = uniforms.uSpin.value;
         uniforms.uIgnition.value = between(running, 0.6, 2.8);
-        tools.forEach((_, i) => {
-          const on = between(running, 0.7 + i * STAGGER, 1.2 + i * STAGGER);
-          lit[i] = on * (1 + flare(i) * 3.6);
-          lampSprites[i].scale.setScalar(Math.max(LAMP_SIZE * on * (0.9 + flare(i) * 0.6), 0.001));
-        });
         scene.updateMatrixWorld();
         camera.updateMatrixWorld();
 
         // Everything the rays need, in the cloud's own space.
-        cloudUniforms.uFromScreen.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(sky.matrixWorld).invert();
+        toScreen.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(sky.matrixWorld);
+        cloudUniforms.uFromScreen.value.copy(toScreen).invert();
         cloudUniforms.uEye.value.copy(camera.position);
         sky.worldToLocal(cloudUniforms.uEye.value);
         cloudUniforms.uToWheel.value.setFromMatrix4(wheel.matrix).transpose();
 
+        // Its box on the screen, and room for the four taps around each pixel.
+        const [sideways, upwards] = [4 / small.width, 4 / small.height];
+        const edges = bounds.value.set(1, 1, -1, -1);
+        for (let corner = 0; corner < 8; corner++) {
+          const from = (axis: 0 | 1 | 2) => (corner & (1 << axis) ? BOX.to : BOX.from)[axis];
+          point.set(from(0), from(1), from(2)).applyMatrix4(toScreen);
+          edges.x = Math.max(Math.min(edges.x, point.x - sideways), -1);
+          edges.y = Math.max(Math.min(edges.y, point.y - upwards), -1);
+          edges.z = Math.min(Math.max(edges.z, point.x + sideways), 1);
+          edges.w = Math.min(Math.max(edges.w, point.y + upwards), 1);
+        }
+
         anchors.forEach((anchor, i) => {
-          const label = labels[i];
-          if (!label) return;
+          const on = between(running, 0.7 + i * STAGGER, 1.2 + i * STAGGER);
+          const flash = flare(i);
+          const lit = on * (1 + flash * 3.6);
+          setLamp(i, Math.max(LAMP_SIZE * on * (0.9 + flash * 0.6), 0.001));
+          const angle = (i / 10) * TAU + uniforms.uSpin.value;
+          point.set(Math.cos(angle), Math.sin(angle), 0).multiplyScalar(RIM).toArray(cloudUniforms.uLampAt.value, i * 3);
+          point.setFromColor(tints[i]).multiplyScalar(lit * 1.5).toArray(cloudUniforms.uLampLight.value, i * 3);
+
           point.copy(anchor).applyMatrix4(rim.matrixWorld);
           // Only the near side of the wheel is out of the cloud.
           const near = between(point.z, 1.6, 3.4);
@@ -355,8 +450,7 @@ export default function CloudCanvas({ className, tools, avoid, onState }: CloudC
           const y = ((1 - point.y) / 2) * stage.height;
           const inside = Math.min(x - blocked.left, blocked.right - x, y - blocked.top, blocked.bottom - y);
           const clear = 1 - between(inside, -40, 20);
-          label.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, 16px)`;
-          label.style.opacity = (near * clear * Math.min(lit[i], 1)).toFixed(3);
+          moveLabel[i](x, y, near * clear * Math.min(lit, 1));
         });
 
         renderer.setRenderTarget(small);
@@ -426,6 +520,7 @@ export default function CloudCanvas({ className, tools, avoid, onState }: CloudC
           resized.disconnect();
           cover.dispose();
           noise.dispose();
+          heaps.dispose();
           small.dispose();
           cloud.material.dispose();
           lay.material.dispose();

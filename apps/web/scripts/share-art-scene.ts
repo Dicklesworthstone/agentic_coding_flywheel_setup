@@ -114,7 +114,7 @@ function renderShareArt(theme: ShareTheme): string {
   const hex = SHARE_HUES[theme];
   const hues = theme === "default" ? SPECTRUM : (hex.map(rgb) as unknown as WheelHues);
   const scene = new THREE.Scene();
-  const { wheel, rim, core, lampSprites, sparkCloud, uniforms, sparkSize } = buildWheel({
+  const { wheel, rim, sparkCloud, uniforms, sparkSize } = buildWheel({
     // Only the home card has the ten tools on it; the others draw their own lamps.
     lamps: theme === "default" ? WHEEL_TOOLS.map((tool) => tool.hex) : [],
     hues,
@@ -130,8 +130,6 @@ function renderShareArt(theme: ShareTheme): string {
   wheel.rotateOnWorldAxis(new THREE.Vector3(0, 0, 1), SHARE_POSE.roll);
   sparkSize.value = 40 * SCALE;
   uniforms.uEnergy.value = 0.55;
-  // three.js encodes sprite colours only when it draws straight to the screen.
-  for (const sprite of [core, ...lampSprites]) sprite.material.color.convertLinearToSRGB();
 
   const target = (w: number, h: number, samples = 0) =>
     new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: false, samples });

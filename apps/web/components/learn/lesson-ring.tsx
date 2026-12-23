@@ -22,12 +22,17 @@ const FAST = 0.75;
 
 type Point = [number, number];
 
-const mix = (colour: number[], other: number[], share: number) =>
-  `rgb(${colour.map((value, i) => Math.round(value * share + other[i] * (1 - share))).join(" ")})`;
 const INK = [9, 11, 30];
+/** A colour part of the way to white and then to ink, as one number, so it's quick to see whether it has changed. */
+const mix = (colour: number[], white: number, share: number) =>
+  colour.reduce((sum, value, i) => sum * 256 + Math.round((value + (255 - value) * white) * share + INK[i] * (1 - share)), 0);
+const hex = (colour: number) => `#${colour.toString(16).padStart(6, "0")}`;
+/** The canvas rounds the alpha in a colour to one of 256 steps, but not its own `globalAlpha`. */
+const rounded = (alpha: number) => Math.round(alpha * 255) / 255;
 
 /** A bar's glow, blurred once and then stretched to fit whichever bar needs it. */
 const GLOW = { width: 96, height: 160, bar: 22, tall: 96, blur: 30 };
+const GLOW_HIGH = GLOW.height / GLOW.tall;
 function drawGlow(colour: number[]) {
   const canvas = document.createElement("canvas");
   canvas.width = GLOW.width;
@@ -69,6 +74,15 @@ export function LessonRing({ completed, next }: { completed: number[]; next: num
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
     const font = getComputedStyle(canvas).fontFamily;
     const glows = COLOURS.map(drawGlow);
+    // Making a gradient or reading a colour takes as long as drawing with it, so
+    // each bar keeps its own until they change. They run from its top, 0, to its foot, 1.
+    const skins = COLOURS.map((colour) => {
+      const mirror = context.createLinearGradient(0, 1, 0, 1.75);
+      mirror.addColorStop(0, `rgb(${colour.join(" ")})`);
+      mirror.addColorStop(1, `rgb(${colour.join(" ")} / 0)`);
+      return { mirror, track: `rgb(${colour.join(" ")})`, body: mirror, crown: -1, foot: -1, side: "", sideOf: -1, top: "", topOf: -1 };
+    });
+    let ratio = 1;
     let width = 0;
     let height = 0;
     let turn = Math.PI / 2 - STEP * 3;
@@ -83,7 +97,11 @@ export function LessonRing({ completed, next }: { completed: number[]; next: num
     let hovered = -1;
     const lift = new Float32Array(COUNT);
     const glow = new Float32Array(COUNT);
-    let shapes: { index: number; path: Path2D }[] = [];
+    /** Every bar, from the furthest away to the nearest, and how near each one is. */
+    const order = LESSONS.map((_, i) => i);
+    const facings = new Float64Array(COUNT);
+    /** The corners of every bar's front in pixels, x then y, to find what the pointer is over. */
+    const fronts = new Float64Array(COUNT * 8);
 
     const sin = Math.sin(TILT);
     const cos = Math.cos(TILT);
@@ -93,11 +111,15 @@ export function LessonRing({ completed, next }: { completed: number[]; next: num
       const scale = (Math.min(width * 0.44, height * 0.72) * DISTANCE) / depth;
       return [width / 2 + x * scale, height * 0.55 - (y * cos - z * sin) * scale];
     };
-    const face = (points: Point[]) => {
-      const path = new Path2D();
-      points.forEach(([x, y], i) => (i ? path.lineTo(x, y) : path.moveTo(x, y)));
-      path.closePath();
-      return path;
+    const fill = (style: string | CanvasGradient, [ax, ay]: Point, [bx, by]: Point, [cx, cy]: Point, [dx, dy]: Point) => {
+      context.fillStyle = style;
+      context.beginPath();
+      context.moveTo(ax, ay);
+      context.lineTo(bx, by);
+      context.lineTo(cx, cy);
+      context.lineTo(dx, dy);
+      context.closePath();
+      context.fill();
     };
 
     const drawBar = (index: number) => {
@@ -107,58 +129,83 @@ export function LessonRing({ completed, next }: { completed: number[]; next: num
       const tall = (LESSON_MINUTES[index] / LONGEST) * TALLEST * (1 + lift[index] * 0.12) + lift[index] * 0.06;
       const lit = Math.max(done.has(index) ? 1 : 0, glow[index]);
       const colour = COLOURS[index];
+      const skin = skins[index];
       const outer = 1;
       const inner = 1 - DEPTH;
-      const corner = (radius: number, side: number, y: number) =>
-        project(Math.cos(angle + side) * radius, y, Math.sin(angle + side) * radius);
-
-      const facing = Math.sin(angle);
+      const facing = facings[index];
       const near = facing > -0.12 ? outer : inner;
-      const front = [corner(near, -half, 0), corner(near, half, 0), corner(near, half, tall), corner(near, -half, tall)];
-      // The side you can see is the one turned towards the middle of the picture.
-      const seen = Math.cos(angle) > 0 === facing > 0 ? half : -half;
-      const side = [corner(outer, seen, 0), corner(inner, seen, 0), corner(inner, seen, tall), corner(outer, seen, tall)];
-      const top = [corner(outer, -half, tall), corner(outer, half, tall), corner(inner, half, tall), corner(inner, -half, tall)];
-      const base = (front[0][1] + front[1][1]) / 2;
-      const crown = (front[2][1] + front[3][1]) / 2;
+      const far = near === outer ? inner : outer;
+      const [leftX, leftZ, rightX, rightZ] = [Math.cos(angle - half), Math.sin(angle - half), Math.cos(angle + half), Math.sin(angle + half)];
+
+      const a = project(leftX * near, 0, leftZ * near);
+      const b = project(rightX * near, 0, rightZ * near);
+      const c = project(rightX * near, tall, rightZ * near);
+      const d = project(leftX * near, tall, leftZ * near);
+      fronts.set(a, index * 8);
+      fronts.set(b, index * 8 + 2);
+      fronts.set(c, index * 8 + 4);
+      fronts.set(d, index * 8 + 6);
+      const base = (a[1] + b[1]) / 2;
+      const crown = (c[1] + d[1]) / 2;
+      const high = base - crown;
       // Further away is dimmer, as if the light fell off.
       const shade = 0.7 + 0.3 * ((facing + 1) / 2);
 
+      // From here to the end of the bar, y runs from 0 at its top to 1 at its foot.
+      context.setTransform(ratio, 0, 0, ratio * high, 0, ratio * crown);
+      const flat = (point: Point): Point => {
+        point[1] = (point[1] - crown) / high;
+        return point;
+      };
+      for (const point of [a, b, c, d]) flat(point);
+
       // Its reflection in the floor.
-      const mirror = context.createLinearGradient(0, base, 0, base + (base - crown) * 0.75);
-      mirror.addColorStop(0, `rgb(${colour.join(" ")} / ${(0.1 + lit * 0.34) * shade})`);
-      mirror.addColorStop(1, `rgb(${colour.join(" ")} / 0)`);
-      context.fillStyle = mirror;
-      context.fill(face([front[0], front[1], corner(near, half, -tall * 0.8), corner(near, -half, -tall * 0.8)]));
+      context.globalAlpha = rounded((0.1 + lit * 0.34) * shade);
+      fill(skin.mirror, a, b, flat(project(rightX * near, -tall * 0.8, rightZ * near)), flat(project(leftX * near, -tall * 0.8, leftZ * near)));
 
       if (lit > 0.02) {
-        const wide = ((Math.abs(front[1][0] - front[0][0]) + width * 0.004) * GLOW.width) / GLOW.bar;
-        const high = ((base - crown) * GLOW.height) / GLOW.tall;
+        const wide = ((Math.abs(b[0] - a[0]) + width * 0.004) * GLOW.width) / GLOW.bar;
         context.globalCompositeOperation = "lighter";
         context.globalAlpha = lit * shade * 0.75;
-        context.drawImage(glows[index], (front[0][0] + front[2][0] - wide) / 2, (base + crown - high) / 2, wide, high);
-        context.globalAlpha = 1;
+        context.drawImage(glows[index], (a[0] + c[0] - wide) / 2, (1 - GLOW_HIGH) / 2, wide, GLOW_HIGH);
         context.globalCompositeOperation = "source-over";
       }
+      context.globalAlpha = 1;
 
-      const body = context.createLinearGradient(0, crown, 0, base);
-      body.addColorStop(0, mix(colour.map((value) => value + (255 - value) * 0.26 * lit), INK, (0.66 + lit * 0.34) * shade));
-      body.addColorStop(1, mix(colour, INK, (0.2 + lit * 0.62) * shade));
-      context.fillStyle = mix(colour, INK, (0.18 + lit * 0.42) * shade);
-      context.fill(face(side));
-      context.fillStyle = body;
-      const path = face(front);
-      context.fill(path);
-      context.fillStyle = mix(colour.map((value) => value + (255 - value) * 0.45), INK, (0.75 + lit * 0.25) * shade);
-      context.fill(face(top));
-      shapes.push({ index, path });
+      const crownOf = mix(colour, 0.26 * lit, (0.66 + lit * 0.34) * shade);
+      const footOf = mix(colour, 0, (0.2 + lit * 0.62) * shade);
+      if (skin.crown !== crownOf || skin.foot !== footOf) {
+        skin.crown = crownOf;
+        skin.foot = footOf;
+        skin.body = context.createLinearGradient(0, 0, 0, 1);
+        skin.body.addColorStop(0, hex(crownOf));
+        skin.body.addColorStop(1, hex(footOf));
+      }
+      const sideOf = mix(colour, 0, (0.18 + lit * 0.42) * shade);
+      if (skin.sideOf !== sideOf) {
+        skin.sideOf = sideOf;
+        skin.side = hex(sideOf);
+      }
+      const topOf = mix(colour, 0.45, (0.75 + lit * 0.25) * shade);
+      if (skin.topOf !== topOf) {
+        skin.topOf = topOf;
+        skin.top = hex(topOf);
+      }
+      const backC = flat(project(rightX * far, tall, rightZ * far));
+      const backD = flat(project(leftX * far, tall, leftZ * far));
+      // The side you can see is the one turned towards the middle of the picture.
+      if (Math.cos(angle) > 0 === facing > 0) fill(skin.side, b, flat(project(rightX * far, 0, rightZ * far)), backC, c);
+      else fill(skin.side, a, flat(project(leftX * far, 0, leftZ * far)), backD, d);
+      fill(skin.body, a, b, c, d);
+      fill(skin.top, d, c, backC, backD);
 
       if (index === upNext) {
+        context.setTransform(ratio, 0, 0, ratio, 0, 0);
         const [x, y] = project(Math.cos(angle) * (1 - DEPTH / 2), tall, Math.sin(angle) * (1 - DEPTH / 2));
         const beat = 0.8 + 0.2 * Math.sin(clock * 2.4);
         // Shorter at the front, where it would run through the count.
         const reach = Math.min(height * (0.34 - 0.25 * Math.max(facing, 0)), y);
-        const wide = Math.abs(front[1][0] - front[0][0]) / 2 + 1;
+        const wide = Math.abs(b[0] - a[0]) / 2 + 1;
         const beam = context.createLinearGradient(0, y, 0, y - reach);
         beam.addColorStop(0, `rgb(255 255 255 / ${0.95 * beat})`);
         beam.addColorStop(0.2, `rgb(${colour.join(" ")} / ${0.55 * beat})`);
@@ -176,35 +223,48 @@ export function LessonRing({ completed, next }: { completed: number[]; next: num
       }
     };
 
+    const track = Array.from({ length: COUNT + 1 }, () => ({ at: [0, 0] as Point, near: 0 }));
     /** A lit track on the floor, just outside the bars. */
     const drawTrack = () => {
       context.globalCompositeOperation = "lighter";
+      for (let i = 0; i <= COUNT; i++) {
+        const from = turn + (i - 0.5) * STEP;
+        const z = Math.sin(from);
+        track[i].at = project(Math.cos(from) * 1.09, 0, z * 1.09);
+        track[i].near = 0.62 + 0.38 * z;
+      }
       for (const [reach, strength] of [[0.03, 0.06], [0.014, 0.12], [0.004, 0.8]]) {
         context.lineWidth = Math.max(width * reach, 1.2);
         for (let i = 0; i < COUNT; i++) {
-          const from = turn + (i - 0.5) * STEP;
-          context.strokeStyle = `rgb(${COLOURS[i].join(" ")} / ${strength * (0.62 + 0.38 * Math.sin(from))})`;
+          const { at: from, near } = track[i];
+          const to = track[i + 1].at;
+          context.strokeStyle = skins[i].track;
+          context.globalAlpha = rounded(strength * near);
           context.beginPath();
-          context.moveTo(...project(Math.cos(from) * 1.09, 0, Math.sin(from) * 1.09));
-          context.lineTo(...project(Math.cos(from + STEP) * 1.09, 0, Math.sin(from + STEP) * 1.09));
+          context.moveTo(from[0], from[1]);
+          context.lineTo(to[0], to[1]);
           context.stroke();
         }
       }
+      context.globalAlpha = 1;
       context.globalCompositeOperation = "source-over";
     };
 
     const draw = () => {
       if (!width) return;
+      context.setTransform(ratio, 0, 0, ratio, 0, 0);
       context.clearRect(0, 0, width, height);
-      shapes = [];
       drawTrack();
-      const order = LESSONS.map((_, i) => i).sort((a, b) => Math.sin(turn + a * STEP) - Math.sin(turn + b * STEP));
-      const middle = order.findIndex((i) => Math.sin(turn + i * STEP) > 0);
-      order.slice(0, middle).forEach(drawBar);
+      for (let i = 0; i < COUNT; i++) facings[i] = Math.sin(turn + i * STEP);
+      // Hardly ever out of order by more than a place, so this is quick.
+      order.sort((a, b) => facings[a] - facings[b]);
+      const middle = order.findIndex((i) => facings[i] > 0);
+      for (let i = 0; i < middle; i++) drawBar(order[i]);
 
       // The count stands inside the ring, so the nearest bars pass in front of it.
       const size = Math.min(width * 0.17, height * 0.3);
       const [x, y] = project(0, 0.02, 0.02);
+      context.setTransform(ratio, 0, 0, ratio, 0, 0);
       context.textAlign = "center";
       context.fillStyle = "#fff";
       context.font = `800 ${size}px ${font}`;
@@ -215,14 +275,21 @@ export function LessonRing({ completed, next }: { completed: number[]; next: num
       context.font = `600 ${Math.max(size * 0.19, 13)}px ${font}`;
       context.fillText(`of ${COUNT} done`, x, y + size * 0.3);
 
-      order.slice(middle).forEach(drawBar);
+      for (let i = middle; i < COUNT; i++) drawBar(order[i]);
     };
 
     /** The nearest bar under a point, or -1. */
-    const find = ([x, y]: Point) => {
-      const ratio = canvas.width / width;
-      return shapes.findLast(({ path }) => context.isPointInPath(path, x * ratio, y * ratio))?.index ?? -1;
-    };
+    const find = ([x, y]: Point) =>
+      order.findLast((index) => {
+        // Inside if the point is on the same side of all four edges.
+        let left = 0;
+        for (let i = 0; i < 8; i += 2) {
+          const [fromX, fromY] = [fronts[index * 8 + i], fronts[index * 8 + i + 1]];
+          const [toX, toY] = [fronts[index * 8 + ((i + 2) % 8)], fronts[index * 8 + ((i + 3) % 8)]];
+          left += Math.sign((toX - fromX) * (y - fromY) - (toY - fromY) * (x - fromX));
+        }
+        return Math.abs(left) === 4;
+      }) ?? -1;
 
     const name = () => {
       const found = pointer && !grip ? find(pointer) : -1;
@@ -274,10 +341,9 @@ export function LessonRing({ completed, next }: { completed: number[]; next: num
     const resize = new ResizeObserver(([entry]) => {
       width = entry.contentRect.width;
       height = entry.contentRect.height;
-      const ratio = Math.min(window.devicePixelRatio, 2);
+      ratio = Math.min(window.devicePixelRatio, 2);
       canvas.width = Math.round(width * ratio);
       canvas.height = Math.round(height * ratio);
-      context.setTransform(ratio, 0, 0, ratio, 0, 0);
       still();
     });
     resize.observe(canvas);

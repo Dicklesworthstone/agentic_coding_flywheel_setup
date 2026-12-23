@@ -128,7 +128,11 @@ export function SplitFlap({ term, meaning, rgb, quick }: { term: string; meaning
       return made;
     };
 
-    const drawFlap = (flap: Flap, x: number, y: number) => {
+    /** Every flap is on whole pixels and stays inside its own place, so one can be drawn again without the others. */
+    const drawFlap = (flap: Flap, i: number) => {
+      const x = (i % COLUMNS) * (wide + gap);
+      const y = Math.floor(i / COLUMNS) * (tall + gap);
+      context.clearRect(x, y, wide, tall);
       const from = sprite(flap.now);
       if (!flap.at) {
         context.drawImage(from, x, y);
@@ -148,28 +152,27 @@ export function SplitFlap({ term, meaning, rgb, quick }: { term: string; meaning
     };
 
     const draw = () => {
-      if (!wide) return;
-      context.clearRect(0, 0, canvas.width, canvas.height);
-      flaps.forEach((flap, i) => drawFlap(flap, (i % COLUMNS) * (wide + gap), Math.floor(i / COLUMNS) * (tall + gap)));
+      if (wide) flaps.forEach(drawFlap);
     };
 
     const tick = (now: number) => {
       const seconds = Math.min((now - last) / 1000, 0.05);
       last = now;
       let busy = false;
-      for (const flap of flaps) {
-        if (!flap.left) continue;
+      flaps.forEach((flap, i) => {
+        if (!flap.left) return;
         busy = true;
         flap.wait -= seconds;
-        if (flap.wait > 0) continue;
+        if (flap.wait > 0) return;
         flap.at += seconds / FLIP;
-        if (flap.at < 1) continue;
-        flap.now = flap.next;
-        flap.at = 0;
-        flap.left--;
-        flap.next = flap.left > 1 ? between(flap.target) : flap.target;
-      }
-      draw();
+        if (flap.at >= 1) {
+          flap.now = flap.next;
+          flap.at = 0;
+          flap.left--;
+          flap.next = flap.left > 1 ? between(flap.target) : flap.target;
+        }
+        if (wide) drawFlap(flap, i);
+      });
       frame = busy ? requestAnimationFrame(tick) : 0;
     };
 

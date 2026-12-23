@@ -16,6 +16,9 @@ const FACES = [1, 2, 4, 8].flatMap((a) =>
     .filter((b) => b > a)
     .flatMap((b) => CORNERS.map((_, i) => i).filter((i) => !(i & a) && !(i & b)).map((i) => [i, i | a, i | a | b, i | b])),
 );
+/** Every edge is drawn five times, wide and faint to narrow and bright, so that it glows. */
+const STROKES = [[24, 0.022], [16, 0.032], [10, 0.055], [5.5, 0.14], [2.2, 1]];
+const LIGHTS = 12;
 /** The inside cube starts out cyan to violet, and the outside one violet to amber. */
 const COLOURS = CORNERS.map(([x, , , w]) => spectrumRgb(((x + 1) * 0.42 + (w + 1) * 0.58) / 2));
 
@@ -31,15 +34,16 @@ interface Point {
 
 /** Where the corners fall on a square running from -1 to 1. */
 function pose(turn: number, yaw: number, pitch: number): Point[] {
+  const [cosTurn, sinTurn, cosYaw, sinYaw, cosPitch, sinPitch] = [turn, yaw, pitch].flatMap((angle) => [Math.cos(angle), Math.sin(angle)]);
   return CORNERS.map(([x0, y0, z0, w0]) => {
-    const x4 = x0 * Math.cos(turn) - w0 * Math.sin(turn);
-    const w4 = x0 * Math.sin(turn) + w0 * Math.cos(turn);
+    const x4 = x0 * cosTurn - w0 * sinTurn;
+    const w4 = x0 * sinTurn + w0 * cosTurn;
     const shrink = 1.95 / (2.95 - w4);
     const [x, y, z] = [x4 * shrink, y0 * shrink, z0 * shrink];
-    const x3 = x * Math.cos(yaw) + z * Math.sin(yaw);
-    const z3 = z * Math.cos(yaw) - x * Math.sin(yaw);
-    const y3 = y * Math.cos(pitch) - z3 * Math.sin(pitch);
-    const depth = z3 * Math.cos(pitch) + y * Math.sin(pitch);
+    const x3 = x * cosYaw + z * sinYaw;
+    const z3 = z * cosYaw - x * sinYaw;
+    const y3 = y * cosPitch - z3 * sinPitch;
+    const depth = z3 * cosPitch + y * sinPitch;
     const near = 5.6 / (5.6 - depth);
     return { x: x3 * near * 0.43, y: y3 * near * 0.43, near: Math.min(Math.max((depth + 1.8) / 3.6, 0), 1) };
   });
@@ -53,6 +57,17 @@ function turnAt(seconds: number): number {
 }
 
 const REST = pose(0, REST_YAW, PITCH);
+
+/** A gradient, and what it was made from. */
+interface Kept {
+  from: string;
+  start: number;
+  end: number;
+  style: CanvasGradient | null;
+}
+const kept = (): Kept => ({ from: "", start: -1, end: -1, style: null });
+/** The canvas rounds the alpha in a colour to one of 256 steps. */
+const rounded = (alpha: number) => Math.round(Math.min(alpha, 1) * 255);
 
 /** `power` runs from 0, an empty box, to 1, one with a server running in it. */
 export function Hypercube({ power, className }: { power: number; className?: string }) {
@@ -78,12 +93,31 @@ export function Hypercube({ power, className }: { power: number; className?: str
     let lit = powerRef.current;
     const lean = { x: 0, y: 0, toX: 0, toY: 0 };
 
+    // Making a gradient takes longer than drawing with it, so each one is kept
+    // until its colours change. They all run from 0 to 1, and the transform puts
+    // them where they belong.
+    const faceFills = FACES.map(kept);
+    const edgeStrokes = EDGES.map(() => STROKES.map(kept));
+    const spots = Array.from({ length: CORNERS.length + LIGHTS }, kept);
+    const line = (slot: Kept, from: string, fromAlpha: number, to: string, toAlpha: number) => {
+      const [start, end] = [rounded(fromAlpha), rounded(toAlpha)];
+      if (!slot.style || slot.start !== start || slot.end !== end) {
+        slot.style = ctx.createLinearGradient(0, 0, 1, 0);
+        slot.style.addColorStop(0, `rgba(${from}, ${start / 255})`);
+        slot.style.addColorStop(1, `rgba(${to}, ${end / 255})`);
+        Object.assign(slot, { start, end });
+      }
+      return slot.style;
+    };
+
     const draw = () => {
       if (half === 0) return;
       const points = pose(turnAt(seconds), REST_YAW + seconds * 0.11 + lean.x, PITCH + lean.y);
       const at = points.map((p) => [p.x * half, p.y * half]);
       const bright = 0.84 + lit * 0.3;
-      ctx.setTransform(canvas.width / 2 / half, 0, 0, canvas.height / 2 / half, canvas.width / 2, canvas.height / 2);
+      const middle = canvas.width / 2;
+      const scale = middle / half;
+      ctx.setTransform(scale, 0, 0, scale, middle, middle);
       ctx.clearRect(-half, -half, half * 2, half * 2);
       ctx.globalCompositeOperation = "lighter";
       ctx.lineCap = "round";
@@ -98,51 +132,68 @@ export function Hypercube({ power, className }: { power: number; className?: str
       ctx.fillStyle = glow;
       ctx.fillRect(-heart, -heart, heart * 2, heart * 2);
 
-      for (const face of FACES) {
+      /** Puts (0, 0) at one corner and (1, 0) at another. */
+      const span = ([ax, ay]: number[], [bx, by]: number[]) =>
+        ctx.setTransform(scale * (bx - ax), scale * (by - ay), scale * (ay - by), scale * (bx - ax), middle + scale * ax, middle + scale * ay);
+
+      FACES.forEach((face, i) => {
+        const [[ax, ay], b, [cx, cy], d] = face.map((corner) => at[corner]);
+        const [dx, dy] = [cx - ax, cy - ay];
+        const square = dx * dx + dy * dy;
+        if (!square) return;
+        span([ax, ay], [cx, cy]);
         ctx.beginPath();
-        for (const corner of face) ctx.lineTo(at[corner][0], at[corner][1]);
+        ctx.moveTo(0, 0);
+        ctx.lineTo(((b[0] - ax) * dx + (b[1] - ay) * dy) / square, ((b[1] - ay) * dx - (b[0] - ax) * dy) / square);
+        ctx.lineTo(1, 0);
+        ctx.lineTo(((d[0] - ax) * dx + (d[1] - ay) * dy) / square, ((d[1] - ay) * dx - (d[0] - ax) * dy) / square);
         ctx.closePath();
-        const fill = ctx.createLinearGradient(at[face[0]][0], at[face[0]][1], at[face[2]][0], at[face[2]][1]);
-        fill.addColorStop(0, `rgba(${COLOURS[face[0]]}, ${0.085 * bright})`);
-        fill.addColorStop(1, `rgba(${COLOURS[face[2]]}, ${0.02 * bright})`);
-        ctx.fillStyle = fill;
+        ctx.fillStyle = line(faceFills[i], COLOURS[face[0]], 0.085 * bright, COLOURS[face[2]], 0.02 * bright);
         ctx.fill();
-      }
+      });
 
       const thick = half / 260;
-      for (const [a, b] of EDGES) {
+      EDGES.forEach(([a, b], i) => {
         const near = (points[a].near + points[b].near) / 2;
-        for (const [width, alpha] of [[24, 0.022], [16, 0.032], [10, 0.055], [5.5, 0.14], [2.2, 1]]) {
-          const stroke = ctx.createLinearGradient(at[a][0], at[a][1], at[b][0], at[b][1]);
-          stroke.addColorStop(0, `rgba(${COLOURS[a]}, ${alpha * bright * (0.42 + points[a].near * 0.58)})`);
-          stroke.addColorStop(1, `rgba(${COLOURS[b]}, ${alpha * bright * (0.42 + points[b].near * 0.58)})`);
-          ctx.strokeStyle = stroke;
-          ctx.lineWidth = width * thick * (0.55 + near * 0.8);
-          ctx.beginPath();
-          ctx.moveTo(at[a][0], at[a][1]);
-          ctx.lineTo(at[b][0], at[b][1]);
+        const long = Math.hypot(at[b][0] - at[a][0], at[b][1] - at[a][1]);
+        if (!long) return;
+        span(at[a], at[b]);
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(1, 0);
+        STROKES.forEach(([width, alpha], j) => {
+          const [start, end] = [alpha * bright * (0.42 + points[a].near * 0.58), alpha * bright * (0.42 + points[b].near * 0.58)];
+          ctx.strokeStyle = line(edgeStrokes[i][j], COLOURS[a], start, COLOURS[b], end);
+          ctx.lineWidth = (width * thick * (0.55 + near * 0.8)) / long;
           ctx.stroke();
-        }
-      }
+        });
+      });
 
-      const spot = (x: number, y: number, radius: number, colour: string, alpha: number) => {
-        const light = ctx.createRadialGradient(x, y, 0, x, y, radius);
-        light.addColorStop(0, `rgba(255, 255, 255, ${alpha})`);
-        light.addColorStop(0.2, `rgba(${colour}, ${alpha * 0.75})`);
-        light.addColorStop(1, `rgba(${colour}, 0)`);
-        ctx.fillStyle = light;
-        ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+      const spot = (slot: Kept, x: number, y: number, radius: number, colour: string, alpha: number) => {
+        const [start, end] = [rounded(alpha), rounded(alpha * 0.75)];
+        if (!slot.style || slot.from !== colour || slot.start !== start || slot.end !== end) {
+          slot.style = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+          slot.style.addColorStop(0, `rgba(255, 255, 255, ${start / 255})`);
+          slot.style.addColorStop(0.2, `rgba(${colour}, ${end / 255})`);
+          slot.style.addColorStop(1, `rgba(${colour}, 0)`);
+          Object.assign(slot, { from: colour, start, end });
+        }
+        ctx.setTransform(scale * radius, 0, 0, scale * radius, middle + scale * x, middle + scale * y);
+        ctx.fillStyle = slot.style;
+        ctx.fillRect(-1, -1, 2, 2);
       };
-      points.forEach((p, i) => spot(at[i][0], at[i][1], thick * (13 + p.near * 17) * (0.8 + lit * 0.35), COLOURS[i], bright * (0.5 + p.near * 0.5)));
+      points.forEach((p, i) =>
+        spot(spots[i], at[i][0], at[i][1], thick * (13 + p.near * 17) * (0.8 + lit * 0.35), COLOURS[i], bright * (0.5 + p.near * 0.5)),
+      );
       // Once there's something running in there, light moves along the edges.
       if (lit > 0.02) {
-        for (let i = 0; i < 12; i++) {
+        for (let i = 0; i < LIGHTS; i++) {
           const way = seconds * 0.42 + i * 0.618;
           const [a, b] = EDGES[(i * 7 + Math.floor(way) * 5) % EDGES.length];
           const part = way % 1;
           const x = at[a][0] + (at[b][0] - at[a][0]) * part;
           const y = at[a][1] + (at[b][1] - at[a][1]) * part;
-          spot(x, y, thick * 16, COLOURS[a], lit * Math.sin(part * Math.PI));
+          spot(spots[CORNERS.length + i], x, y, thick * 16, COLOURS[a], lit * Math.sin(part * Math.PI));
         }
       }
     };

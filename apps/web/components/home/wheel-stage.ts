@@ -93,6 +93,28 @@ export function turnBetween(from: number, to: number): number {
   return Math.atan2(Math.sin(to - from), Math.cos(to - from));
 }
 
+/**
+ * Moves one of a scene's labels, telling the page only what has changed. `rest`
+ * is the part of its transform that stays the same. A label that can't be seen
+ * is left where it was, and put in its place when it comes back.
+ */
+export function labelMover(label: HTMLElement, rest = "") {
+  let shown = -1;
+  let placed = "";
+  return (x: number, y: number, opacity: number, scale = 1) => {
+    const show = Math.round(opacity * 1000) / 1000;
+    if (show !== shown) {
+      shown = show;
+      label.style.opacity = String(show);
+    }
+    if (!show) return;
+    const place = `translate3d(${Math.round(x * 10) / 10}px, ${Math.round(y * 10) / 10}px, 0)${rest}${scale === 1 ? "" : ` scale(${Math.round(scale * 1000) / 1000})`}`;
+    if (place === placed) return;
+    placed = place;
+    label.style.transform = place;
+  };
+}
+
 /** Puts a canvas behind `root`'s children and runs a scene in it. Returns its cleanup. */
 export function openStage(
   root: HTMLElement,

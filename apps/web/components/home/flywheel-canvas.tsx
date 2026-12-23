@@ -5,7 +5,7 @@ import * as THREE from "three";
 import { useReducedMotion } from "@/components/motion";
 import { cn } from "@/lib/utils";
 import { buildWheel, LAMP_SIZE, RIM } from "./wheel-scene";
-import { openStage, pointOnWheel, turnBetween, type WheelState } from "./wheel-stage";
+import { labelMover, openStage, pointOnWheel, turnBetween, type WheelState } from "./wheel-stage";
 import { WHEEL_TOOLS } from "./wheel-tools";
 
 /**
@@ -53,11 +53,13 @@ export default function FlywheelCanvas({ className, avoid, readout, onState }: F
 
     return openStage(root, { fov: 38, reducedMotion, onState }, (stage) => {
       const { scene, camera, renderer, signal } = stage;
-      const { wheel, rim, anchors, lampSprites, uniforms, sparkSize, dispose } = buildWheel({
+      const { wheel, rim, anchors, setLamp, uniforms, sparkSize, dispose } = buildWheel({
         lamps: WHEEL_TOOLS.map((tool) => tool.hex),
         sparks: root.clientWidth < 640 ? 260 : 620,
       });
       scene.add(wheel);
+      // `draw` does it, because the labels need the wheel's place before it's drawn.
+      scene.matrixWorldAutoUpdate = false;
 
       // --- Layout -------------------------------------------------------------
       const pose = { x: 0, y: 0, tilt: 0, distance: 0 };
@@ -92,7 +94,7 @@ export default function FlywheelCanvas({ className, avoid, readout, onState }: F
       };
 
       // --- Frame --------------------------------------------------------------
-      const labels = Array.from(labelLayer.children) as HTMLElement[];
+      const moveLabel = (Array.from(labelLayer.children) as HTMLElement[]).map((label) => labelMover(label, " translate(-50%, 14px)"));
       const point = new THREE.Vector3();
       const viewAxis = new THREE.Vector3(0, 0, 1);
       const pointer = { x: 0, y: 0 };
@@ -111,12 +113,12 @@ export default function FlywheelCanvas({ className, avoid, readout, onState }: F
         camera.position.set(0, 0, pose.distance);
         rim.rotation.z = uniforms.uSpin.value;
         uniforms.uIgnition.value = Math.min(Math.max((running - 0.6) / 1.5, 0), 1);
-        lampSprites.forEach((lamp, i) => lamp.scale.setScalar(Math.max(LAMP_SIZE * lit(i), 0.001)));
         scene.updateMatrixWorld();
+        camera.updateMatrixWorld();
 
         anchors.forEach((anchor, i) => {
-          const label = labels[i];
-          if (!label) return;
+          const on = lit(i);
+          setLamp(i, Math.max(LAMP_SIZE * on, 0.001));
           point.copy(anchor).applyMatrix4(rim.matrixWorld);
           const near = THREE.MathUtils.clamp((point.z / RIM + 1) / 2, 0, 1);
           point.project(camera);
@@ -125,9 +127,7 @@ export default function FlywheelCanvas({ className, avoid, readout, onState }: F
           // Distance inside the text column, eased over 60px at its edge.
           const inside = Math.min(x - blocked.left, blocked.right - x, y - blocked.top, blocked.bottom - y);
           const clear = 1 - THREE.MathUtils.smoothstep(inside, -40, 20);
-          const scale = 0.74 + near * 0.42;
-          label.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, 14px) scale(${scale.toFixed(3)})`;
-          label.style.opacity = (clear * (0.72 + near * 0.28) * THREE.MathUtils.clamp(lit(i), 0, 1)).toFixed(3);
+          moveLabel[i](x, y, clear * (0.72 + near * 0.28) * THREE.MathUtils.clamp(on, 0, 1), 0.74 + near * 0.42);
         });
 
         renderer.render(scene, camera);
@@ -153,7 +153,9 @@ export default function FlywheelCanvas({ className, avoid, readout, onState }: F
         draw();
         if (now - readoutAt > 120 && readout.current) {
           readoutAt = now;
-          readout.current.textContent = ((Math.abs(speed) / TAU) * 60).toFixed(1);
+          const turns = ((Math.abs(speed) / TAU) * 60).toFixed(1);
+          // Setting the text lays it out and paints it again, even when it's the same.
+          if (turns !== readout.current.textContent) readout.current.textContent = turns;
         }
       };
 

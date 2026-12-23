@@ -23,6 +23,15 @@ export const SPECTRUM: WheelHues = [
   [1.0, 0.62, 0.18],
 ];
 
+/** The five hues wrapped into a colour wheel, for a shader that has them as `uHues`. */
+export const SPECTRUM_GLSL = /* glsl */ `
+  vec3 spectrum(float t) {
+    t = min(fract(t) * 5.0, 4.9999);
+    int from = int(t);
+    return mix(uHues[from], uHues[(from + 1) % 5], smoothstep(0.0, 1.0, fract(t)));
+  }
+`;
+
 const DISC_VERTEX = /* glsl */ `
   varying vec2 vPos;
   void main() {
@@ -39,45 +48,41 @@ const DISC_FRAGMENT = /* glsl */ `
   uniform float uTime;
   uniform vec3 uHues[5];
 
-  float hash(vec3 p) {
-    p = fract(p * 0.3183099 + vec3(0.1, 0.2, 0.3));
-    p *= 17.0;
-    return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
-  }
+  // The random values at a cell's eight corners share their coordinates, so
+  // each of those is scrambled once and the corners are done four at a time.
   float noise(vec3 x) {
     vec3 i = floor(x);
     vec3 f = fract(x);
     f = f * f * (3.0 - 2.0 * f);
-    return mix(
-      mix(mix(hash(i), hash(i + vec3(1, 0, 0)), f.x),
-          mix(hash(i + vec3(0, 1, 0)), hash(i + vec3(1, 1, 0)), f.x), f.y),
-      mix(mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), f.x),
-          mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), f.x), f.y),
-      f.z);
+    vec3 p = fract(i * 0.3183099 + vec3(0.1, 0.2, 0.3)) * 17.0;
+    vec3 q = fract((i + 1.0) * 0.3183099 + vec3(0.1, 0.2, 0.3)) * 17.0;
+    vec4 across = vec4(p.x, q.x, p.x, q.x);
+    vec4 up = vec4(p.y, p.y, q.y, q.y);
+    vec4 product = across * up;
+    vec4 sum = across + up;
+    vec4 c = mix(fract(product * p.z * (sum + p.z)), fract(product * q.z * (sum + q.z)), f.z);
+    c.xy = mix(c.xz, c.yw, f.x);
+    return mix(c.x, c.y, f.y);
   }
 
-  // The five hues wrapped into a colour wheel.
-  vec3 spectrum(float t) {
-    t = fract(t) * 5.0;
-    vec3 c = mix(uHues[0], uHues[1], smoothstep(0.0, 1.0, t));
-    c = mix(c, uHues[2], smoothstep(1.0, 2.0, t));
-    c = mix(c, uHues[3], smoothstep(2.0, 3.0, t));
-    c = mix(c, uHues[4], smoothstep(3.0, 4.0, t));
-    return mix(c, uHues[0], smoothstep(4.0, 5.0, t));
-  }
+  ${SPECTRUM_GLSL}
 
   // Long filaments: slow variation along the orbit, fast variation across it.
   float filaments(float r, float a, float along, float across) {
     return noise(vec3(cos(a) * along, sin(a) * along, r * across));
   }
 
-  // A light running round a track, bright at the head with a tail behind it.
-  float comet(float r, float a, float track, float width, float head, float tail) {
+  // How bright a light running round a track is at this distance from it.
+  float beside(float r, float track, float width) {
+    float d = abs(r - track);
+    return exp(-d * d / (width * width)) + 0.16 * exp(-d * 24.0);
+  }
+
+  // And along it: bright at the head with a tail behind it.
+  float comet(float a, float head, float tail) {
     float behind = mod(head - a, ${TAU.toFixed(6)});
     float ahead = ${TAU.toFixed(6)} - behind;
-    float along = max(exp(-behind * tail) - 0.0002, exp(-ahead * 16.0));
-    float d = abs(r - track);
-    return along * (exp(-d * d / (width * width)) + 0.16 * exp(-d * 24.0));
+    return max(exp(-behind * tail) - 0.0002, exp(-ahead * 16.0));
   }
 
   void main() {
@@ -85,29 +90,34 @@ const DISC_FRAGMENT = /* glsl */ `
     if (r > 1.35) discard;
     float a = atan(vPos.y, vPos.x);
 
-    // Inner orbits run faster, like anything that orbits.
-    float shear = uSpin * (0.55 + 0.75 / (0.45 + r));
-    float f1 = filaments(r, a - shear, 1.5, 24.0);
-    float f2 = filaments(r, a - shear * 1.18, 2.6, 62.0);
-    float f3 = filaments(r, a - shear * 0.8, 4.5, 120.0);
-    float haze = noise(vec3(cos(a - shear * 0.5) * 1.3, sin(a - shear * 0.5) * 1.3, r * 5.0));
-
     float body = smoothstep(0.2, 0.52, r) * (1.0 - smoothstep(0.9, 1.04, r));
-    float light = body * (0.10 + 0.20 * haze + 0.85 * pow(f1, 3.0) + 1.5 * pow(f2, 5.0) + 0.9 * pow(f3, 7.0));
-    light *= 0.62 + 0.55 * smoothstep(0.35, 0.95, r);
+    float light = 0.0;
+    // The filaments are most of the work, and the hub and the halo have none.
+    if (body > 0.0) {
+      // Inner orbits run faster, like anything that orbits.
+      float shear = uSpin * (0.55 + 0.75 / (0.45 + r));
+      float f1 = filaments(r, a - shear, 1.5, 24.0);
+      float f2 = filaments(r, a - shear * 1.18, 2.6, 62.0);
+      float f3 = filaments(r, a - shear * 0.8, 4.5, 120.0);
+      float haze = filaments(r, a - shear * 0.5, 1.3, 5.0);
+      light = body * (0.10 + 0.20 * haze + 0.85 * pow(f1, 3.0) + 1.5 * pow(f2, 5.0) + 0.9 * pow(f3, 7.0));
+      light *= 0.62 + 0.55 * smoothstep(0.35, 0.95, r);
+    }
 
     // The rim and two inner tracks.
     float rim = exp(-pow((r - 1.0) / 0.0065, 2.0)) * 1.25 + 0.30 * exp(-abs(r - 1.0) * 26.0);
     rim += 0.40 * exp(-pow((r - 0.72) / 0.0035, 2.0));
     rim += 0.32 * exp(-pow((r - 0.44) / 0.003, 2.0));
 
+    // Below this share a light adds less than a tenth of a shade.
+    const float DARK = 0.0001;
     float runners = 0.0;
-    runners += comet(r, a, 1.0, 0.013, uSpin * 1.9, 1.5);
-    runners += comet(r, a, 1.0, 0.013, uSpin * 1.9 + 2.09, 1.5);
-    runners += comet(r, a, 1.0, 0.013, uSpin * 1.9 + 4.19, 1.5);
-    runners += 0.8 * comet(r, a, 0.72, 0.009, uSpin * 2.8 + 1.0, 1.9);
-    runners += 0.8 * comet(r, a, 0.72, 0.009, uSpin * 2.8 + 4.1, 1.9);
-    runners += 0.8 * comet(r, a, 0.44, 0.008, uSpin * 4.2, 2.2);
+    float outer = beside(r, 1.0, 0.013);
+    if (outer > DARK) runners += outer * (comet(a, uSpin * 1.9, 1.5) + comet(a, uSpin * 1.9 + 2.09, 1.5) + comet(a, uSpin * 1.9 + 4.19, 1.5));
+    float middle = beside(r, 0.72, 0.009);
+    if (middle > DARK) runners += 0.8 * middle * (comet(a, uSpin * 2.8 + 1.0, 1.9) + comet(a, uSpin * 2.8 + 4.1, 1.9));
+    float inner = beside(r, 0.44, 0.008);
+    if (inner > DARK) runners += 0.8 * inner * comet(a, uSpin * 4.2, 2.2);
 
     // One side of the disc sits in brighter light, which gives it its volume.
     float shade = 0.74 + 0.5 * cos(a - 0.7);
@@ -131,31 +141,62 @@ const DISC_FRAGMENT = /* glsl */ `
   }
 `;
 
-const ARC_VERTEX = /* glsl */ `
+const LAMP_VERTEX = (count: number) => /* glsl */ `
+  attribute vec3 aAt;
+  attribute vec3 aTint;
+  uniform vec2 uLamps[${count}];
   varying vec2 vUv;
+  varying vec4 vTint;
   void main() {
+    vec2 lamp = uLamps[gl_InstanceID];
     vUv = uv;
+    vTint = vec4(aTint, lamp.y);
+    vec4 mv = modelViewMatrix * vec4(aAt, 1.0);
+    mv.xy += position.xy * lamp.x;
+    gl_Position = projectionMatrix * mv;
+  }
+`;
+
+const LAMP_FRAGMENT = /* glsl */ `
+  precision highp float;
+  varying vec2 vUv;
+  varying vec4 vTint;
+  uniform sampler2D uGlow;
+  void main() {
+    gl_FragColor = vec4(vTint.rgb, vTint.a * texture2D(uGlow, vUv).a);
+  }
+`;
+
+const ARC_VERTEX = /* glsl */ `
+  attribute vec3 aTint;
+  /** How far along its arc, and which part of the pulse's round the arc is in. */
+  attribute vec2 aPath;
+  uniform float uTime;
+  uniform float uEnergy;
+  varying vec3 vTint;
+  varying float vAlong;
+  varying float vPulse;
+  void main() {
+    vTint = aTint;
+    vAlong = aPath.x;
+    vPulse = fract(uTime * (0.26 + uEnergy * 0.35) + aPath.y) * 1.6;
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   }
 `;
 
 const ARC_FRAGMENT = /* glsl */ `
   precision highp float;
-  varying vec2 vUv;
-  uniform float uTime;
-  uniform float uPhase;
-  uniform float uEnergy;
+  varying vec3 vTint;
+  varying float vAlong;
+  varying float vPulse;
   uniform float uIgnition;
-  uniform vec3 uFrom;
-  uniform vec3 uTo;
   void main() {
     // Each arc grows out of its first lamp as the wheel lights up.
-    float reach = smoothstep(vUv.x - 0.06, vUv.x, uIgnition * 1.06);
-    float ends = smoothstep(0.0, 0.10, vUv.x) * smoothstep(1.0, 0.90, vUv.x) * reach;
-    float d = fract(uTime * (0.26 + uEnergy * 0.35) + uPhase) * 1.6 - vUv.x;
+    float reach = smoothstep(vAlong - 0.06, vAlong, uIgnition * 1.06);
+    float ends = smoothstep(0.0, 0.10, vAlong) * smoothstep(1.0, 0.90, vAlong) * reach;
+    float d = vPulse - vAlong;
     float pulse = d > 0.0 ? exp(-d * 13.0) : exp(d * 90.0);
-    vec3 col = mix(uFrom, uTo, vUv.x);
-    gl_FragColor = vec4(col * (0.20 + pulse * 1.7) + vec3(pulse * pulse * 0.5), ends);
+    gl_FragColor = vec4(vTint * (0.20 + pulse * 1.7) + vec3(pulse * pulse * 0.5), ends);
   }
 `;
 
@@ -165,8 +206,8 @@ const SPARK_VERTEX = /* glsl */ `
   uniform float uSpin;
   uniform float uEnergy;
   uniform float uSize;
-  varying float vLife;
-  varying float vHue;
+  uniform vec3 uHues[5];
+  varying vec4 vTint;
   void main() {
     float life = fract(uTime * (0.10 + aSeed.y * 0.16) + aSeed.x);
     float a = aSeed.z * ${TAU.toFixed(6)} + uSpin * 1.1;
@@ -179,22 +220,18 @@ const SPARK_VERTEX = /* glsl */ `
     vec4 mv = modelViewMatrix * vec4(p, 1.0);
     gl_Position = projectionMatrix * mv;
     gl_PointSize = uSize * (0.35 + aSeed.w) * (1.0 - life * 0.6) / -mv.z;
-    vLife = life;
-    vHue = aSeed.z;
+    vTint = vec4(uHues[int(floor(aSeed.z * 4.999))], smoothstep(0.0, 0.06, life) * pow(1.0 - life, 1.5));
   }
 `;
 
 const SPARK_FRAGMENT = /* glsl */ `
   precision highp float;
-  varying float vLife;
-  varying float vHue;
-  uniform vec3 uHues[5];
+  varying vec4 vTint;
   void main() {
     float d = length(gl_PointCoord - 0.5) * 2.0;
     if (d > 1.0) discard;
-    vec3 c = uHues[int(floor(vHue * 4.999))];
     float glow = pow(1.0 - d, 2.4);
-    gl_FragColor = vec4(mix(c, vec3(1.0), glow * 0.6), glow * smoothstep(0.0, 0.06, vLife) * pow(1.0 - vLife, 1.5));
+    gl_FragColor = vec4(mix(vTint.rgb, vec3(1.0), glow * 0.6), glow * vTint.a);
   }
 `;
 
@@ -256,35 +293,62 @@ interface ArcUniforms {
   uIgnition: { value: number };
 }
 
-/** A shape for `buildArc`: a tube bowed out of the wheel's plane between two points on it. */
-export function arcGeometry(from: THREE.Vector3, to: THREE.Vector3, radius = 0.018): THREE.TubeGeometry {
-  const mid = from.clone().add(to).multiplyScalar(0.28);
-  mid.z = 1.1 + from.distanceTo(to) * 0.2;
-  return new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(from, mid, to), 72, radius, 5, false);
-}
-
-/** A lamp's colour as the arc shader wants it. */
+/** A lamp's colour as these shaders want it. */
 export function arcTint(hex: string): THREE.Color {
   return new THREE.Color(hex).convertLinearToSRGB();
 }
 
 /** An arc of light, with pulses running from its first end to its second. */
-export function buildArc(uniforms: ArcUniforms, geometry: THREE.BufferGeometry, from: THREE.Color, to: THREE.Color, phase: number) {
+export interface Arc {
+  from: THREE.Vector3;
+  to: THREE.Vector3;
+  fromTint: THREE.Color;
+  toTint: THREE.Color;
+  radius?: number;
+}
+
+/** Tubes bowed out of the wheel's plane, all in one shape so that they take one drawing call. */
+export function arcsGeometry(arcs: readonly Arc[]): THREE.BufferGeometry {
+  const ALONG = 72;
+  const ROUND = 5;
+  const vertices = (ALONG + 1) * (ROUND + 1);
+  const position = new Float32Array(arcs.length * vertices * 3);
+  const tint = new Float32Array(arcs.length * vertices * 3);
+  const path = new Float32Array(arcs.length * vertices * 2);
+  const index = new Uint16Array(arcs.length * ALONG * ROUND * 6);
+  const color = new THREE.Color();
+  arcs.forEach(({ from, to, fromTint, toTint, radius = 0.018 }, a) => {
+    const mid = from.clone().add(to).multiplyScalar(0.28);
+    mid.z = 1.1 + from.distanceTo(to) * 0.2;
+    const tube = new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(from, mid, to), ALONG, radius, ROUND, false);
+    const first = a * vertices;
+    position.set(tube.getAttribute("position").array, first * 3);
+    for (let i = 0; i < vertices; i++) {
+      const along = Math.floor(i / (ROUND + 1)) / ALONG;
+      color.copy(fromTint).lerp(toTint, along).toArray(tint, (first + i) * 3);
+      path[(first + i) * 2] = along;
+      path[(first + i) * 2 + 1] = a * 0.37;
+    }
+    const triangles = tube.getIndex()!.array;
+    for (let i = 0; i < triangles.length; i++) index[a * triangles.length + i] = first + triangles[i];
+  });
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.BufferAttribute(position, 3));
+  geometry.setAttribute("aTint", new THREE.BufferAttribute(tint, 3));
+  geometry.setAttribute("aPath", new THREE.BufferAttribute(path, 2));
+  geometry.setIndex(new THREE.BufferAttribute(index, 1));
+  return geometry;
+}
+
+export function buildArcs(uniforms: ArcUniforms, arcs: readonly Arc[]) {
   return new THREE.Mesh(
-    geometry,
+    arcsGeometry(arcs),
     new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
       depthTest: false,
       blending: THREE.AdditiveBlending,
-      uniforms: {
-        uTime: uniforms.uTime,
-        uEnergy: uniforms.uEnergy,
-        uIgnition: uniforms.uIgnition,
-        uPhase: { value: phase },
-        uFrom: { value: from },
-        uTo: { value: to },
-      },
+      uniforms: { uTime: uniforms.uTime, uEnergy: uniforms.uEnergy, uIgnition: uniforms.uIgnition },
       vertexShader: ARC_VERTEX,
       fragmentShader: ARC_FRAGMENT,
     }),
@@ -352,30 +416,39 @@ export function buildWheel({ lamps, reach, hues = SPECTRUM, sparks, mark = true,
     const r = RIM * (reach?.[i] ?? 1);
     return new THREE.Vector3(Math.cos(a) * r, Math.sin(a) * r, 0);
   });
-  const lampSprites = lamps.map((hex, i) => {
-    const sprite = new THREE.Sprite(
-      keep(new THREE.SpriteMaterial({ ...additive, map: glow, color: new THREE.Color(hex) })),
-    );
-    sprite.position.copy(anchors[i]);
-    sprite.scale.setScalar(LAMP_SIZE);
-    rim.add(sprite);
-    return sprite;
-  });
-
-  // The hub: a bright core with the prompt mark facing the viewer.
+  // Every ball of light in one drawing call, the lamps and then the hub's core.
+  const tints = lamps.map(arcTint);
   const [r, g, b] = hues[0];
-  const core = new THREE.Sprite(
+  const lights = new Float32Array((lamps.length + 1) * 2);
+  /** Sets how wide a lamp is, in world units, and how bright, from 0 to 1. */
+  const setLamp = (i: number, size: number, light = 1) => {
+    lights[i * 2] = size;
+    lights[i * 2 + 1] = light;
+  };
+  lamps.forEach((_, i) => setLamp(i, LAMP_SIZE));
+  setLamp(lamps.length, 3.6, 0.8);
+  const ball = new THREE.PlaneGeometry(1, 1);
+  const balls = keep(new THREE.InstancedBufferGeometry());
+  balls.setIndex(ball.getIndex());
+  balls.setAttribute("position", ball.getAttribute("position"));
+  balls.setAttribute("uv", ball.getAttribute("uv"));
+  balls.setAttribute("aAt", new THREE.InstancedBufferAttribute(new Float32Array([...anchors.flatMap((at) => [at.x, at.y, at.z]), 0, 0, 0]), 3));
+  balls.setAttribute("aTint", new THREE.InstancedBufferAttribute(new Float32Array([...tints.flatMap((tint) => [tint.r, tint.g, tint.b]), 0.1 + r * 0.35, g * 0.72, b * 0.84]), 3));
+  balls.instanceCount = lamps.length + 1;
+  const ballMesh = new THREE.Mesh(
+    balls,
     keep(
-      new THREE.SpriteMaterial({
+      new THREE.ShaderMaterial({
         ...additive,
-        map: glow,
-        color: new THREE.Color().setRGB(0.1 + r * 0.35, g * 0.72, b * 0.84, THREE.SRGBColorSpace),
-        opacity: 0.8,
+        uniforms: { uGlow: { value: glow }, uLamps: { value: lights } },
+        vertexShader: LAMP_VERTEX(lamps.length + 1),
+        fragmentShader: LAMP_FRAGMENT,
       }),
     ),
   );
-  core.scale.setScalar(3.6);
-  wheel.add(core);
+  ballMesh.frustumCulled = false;
+  rim.add(ballMesh);
+
   if (mark) {
     const prompt = new THREE.Sprite(keep(new THREE.SpriteMaterial({ ...additive, map: keep(promptTexture()) })));
     prompt.scale.setScalar(1.7);
@@ -384,12 +457,13 @@ export function buildWheel({ lamps, reach, hues = SPECTRUM, sparks, mark = true,
   }
 
   if (lamps.length === 10) {
-    const tints = lamps.map(arcTint);
-    ARCS.forEach(([from, to], i) => {
-      const arc = buildArc(uniforms, keep(arcGeometry(anchors[from], anchors[to])), tints[from], tints[to], i * 0.37);
-      keep(arc.material);
-      rim.add(arc);
-    });
+    const arcs = buildArcs(
+      uniforms,
+      ARCS.map(([from, to]) => ({ from: anchors[from], to: anchors[to], fromTint: tints[from], toTint: tints[to] })),
+    );
+    keep(arcs.geometry);
+    keep(arcs.material);
+    rim.add(arcs);
   }
 
   const seeds = new Float32Array(sparks * 4);
@@ -415,8 +489,7 @@ export function buildWheel({ lamps, reach, hues = SPECTRUM, sparks, mark = true,
     wheel,
     rim,
     anchors,
-    lampSprites,
-    core,
+    setLamp,
     sparkCloud,
     uniforms,
     sparkSize,
