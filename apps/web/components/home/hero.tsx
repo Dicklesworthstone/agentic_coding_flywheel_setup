@@ -7,10 +7,12 @@ import { useEffect, useRef, useState } from "react";
 import { Jargon } from "@/components/jargon";
 import { ErrorBoundary } from "@/components/ui/error-boundary";
 import { cn, copyTextToClipboard } from "@/lib/utils";
-import type { WheelState } from "./flywheel-canvas";
 import styles from "./home.module.css";
+import type { WheelState } from "./wheel-stage";
 
-const FlywheelCanvas = dynamic(() => import("./flywheel-canvas"), { ssr: false });
+// A failed download leaves the poster up. Safari also fails it for a visitor
+// who moves on before it has finished, so it isn't worth an error.
+const FlywheelCanvas = dynamic(() => import("./flywheel-canvas").catch(() => ({ default: () => null })), { ssr: false });
 
 const INSTALL_COMMAND = "curl -fsSL https://agent-flywheel.com/install | bash";
 
@@ -77,8 +79,8 @@ export function Hero({ toolCount }: { toolCount: string }) {
       <div aria-hidden="true" className={cn(styles.poster, wheel !== "off" && styles.posterGone)}>
         <span />
       </div>
-      {/* The page works without the wheel, so a failed download or a driver
-          error leaves the poster up instead of taking the page down. */}
+      {/* The page works without the wheel, so a driver error leaves the poster
+          up instead of taking the page down. */}
       <ErrorBoundary fallback={<></>}>
         <FlywheelCanvas
           className={cn(

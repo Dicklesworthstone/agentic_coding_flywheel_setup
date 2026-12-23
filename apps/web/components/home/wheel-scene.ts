@@ -249,9 +249,53 @@ const ARCS: readonly [number, number][] = [
   [0, 3], [1, 8], [2, 5], [3, 7], [4, 9], [6, 1], [7, 0], [5, 8],
 ];
 
+interface ArcUniforms {
+  uTime: { value: number };
+  uEnergy: { value: number };
+  /** How far along each arc has grown, from 0 to 1. */
+  uIgnition: { value: number };
+}
+
+/** A shape for `buildArc`: a tube bowed out of the wheel's plane between two points on it. */
+export function arcGeometry(from: THREE.Vector3, to: THREE.Vector3, radius = 0.018): THREE.TubeGeometry {
+  const mid = from.clone().add(to).multiplyScalar(0.28);
+  mid.z = 1.1 + from.distanceTo(to) * 0.2;
+  return new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(from, mid, to), 72, radius, 5, false);
+}
+
+/** A lamp's colour as the arc shader wants it. */
+export function arcTint(hex: string): THREE.Color {
+  return new THREE.Color(hex).convertLinearToSRGB();
+}
+
+/** An arc of light, with pulses running from its first end to its second. */
+export function buildArc(uniforms: ArcUniforms, geometry: THREE.BufferGeometry, from: THREE.Color, to: THREE.Color, phase: number) {
+  return new THREE.Mesh(
+    geometry,
+    new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      depthTest: false,
+      blending: THREE.AdditiveBlending,
+      uniforms: {
+        uTime: uniforms.uTime,
+        uEnergy: uniforms.uEnergy,
+        uIgnition: uniforms.uIgnition,
+        uPhase: { value: phase },
+        uFrom: { value: from },
+        uTo: { value: to },
+      },
+      vertexShader: ARC_VERTEX,
+      fragmentShader: ARC_FRAGMENT,
+    }),
+  );
+}
+
 export interface WheelOptions {
   /** Colours of the lamps, evenly spaced round the rim. Ten lamps also get arcs. */
   lamps: readonly string[];
+  /** How far out each lamp sits, as a fraction of the rim. All on the rim by default. */
+  reach?: readonly number[];
   hues?: WheelHues;
   sparks: number;
   /** Whether the prompt mark floats over the hub. */
@@ -260,7 +304,7 @@ export interface WheelOptions {
   random?: () => number;
 }
 
-export function buildWheel({ lamps, hues = SPECTRUM, sparks, mark = true, random = Math.random }: WheelOptions) {
+export function buildWheel({ lamps, reach, hues = SPECTRUM, sparks, mark = true, random = Math.random }: WheelOptions) {
   const disposables: { dispose: () => void }[] = [];
   const keep = <T extends { dispose: () => void }>(item: T): T => {
     disposables.push(item);
@@ -305,7 +349,8 @@ export function buildWheel({ lamps, hues = SPECTRUM, sparks, mark = true, random
   const glow = keep(glowTexture());
   const anchors = lamps.map((_, i) => {
     const a = (i / lamps.length) * TAU;
-    return new THREE.Vector3(Math.cos(a) * RIM, Math.sin(a) * RIM, 0);
+    const r = RIM * (reach?.[i] ?? 1);
+    return new THREE.Vector3(Math.cos(a) * r, Math.sin(a) * r, 0);
   });
   const lampSprites = lamps.map((hex, i) => {
     const sprite = new THREE.Sprite(
@@ -339,32 +384,11 @@ export function buildWheel({ lamps, hues = SPECTRUM, sparks, mark = true, random
   }
 
   if (lamps.length === 10) {
-    const tints = lamps.map((hex) => new THREE.Color(hex).convertLinearToSRGB());
+    const tints = lamps.map(arcTint);
     ARCS.forEach(([from, to], i) => {
-      const a = anchors[from];
-      const z = anchors[to];
-      const mid = a.clone().add(z).multiplyScalar(0.28);
-      mid.z = 1.1 + a.distanceTo(z) * 0.2;
-      rim.add(
-        new THREE.Mesh(
-          keep(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(a, mid, z), 72, 0.018, 5, false)),
-          keep(
-            new THREE.ShaderMaterial({
-              ...additive,
-              uniforms: {
-                uTime: uniforms.uTime,
-                uEnergy: uniforms.uEnergy,
-                uIgnition: uniforms.uIgnition,
-                uPhase: { value: i * 0.37 },
-                uFrom: { value: tints[from] },
-                uTo: { value: tints[to] },
-              },
-              vertexShader: ARC_VERTEX,
-              fragmentShader: ARC_FRAGMENT,
-            }),
-          ),
-        ),
-      );
+      const arc = buildArc(uniforms, keep(arcGeometry(anchors[from], anchors[to])), tints[from], tints[to], i * 0.37);
+      keep(arc.material);
+      rim.add(arc);
     });
   }
 
