@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, CheckCircle2, Copy, Monitor, Server, Terminal } from "lucide-react";
+import { Check, CheckCircle2, Copy, Monitor, Server } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, springs } from "@/components/motion";
 import { Button } from "@/components/ui/button";
@@ -86,15 +86,15 @@ function setCompletionInStorage(key: string, completed: boolean): void {
 function LocationBadge({ location }: { location: "vps" | "local" }) {
   if (location === "vps") {
     return (
-      <div className="inline-flex items-center gap-1.5 rounded-md border border-primary/30 bg-primary/10 px-2 py-1 text-xs font-medium text-primary">
-        <Server className="h-3 w-3" aria-hidden="true" />
+      <div className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary">
+        <Server className="h-4 w-4" aria-hidden="true" />
         <span>Run on VPS</span>
       </div>
     );
   }
   return (
-    <div className="inline-flex items-center gap-1.5 rounded-md border border-amber/30 bg-amber/10 px-2 py-1 text-xs font-medium text-amber">
-      <Monitor className="h-3 w-3" aria-hidden="true" />
+    <div className="inline-flex items-center gap-1.5 text-sm font-semibold text-amber">
+      <Monitor className="h-4 w-4" aria-hidden="true" />
       <span>Run on your computer</span>
     </div>
   );
@@ -219,58 +219,46 @@ export function CommandCard({
         // No backdrop-blur here: the card's bg-card/50 sits over an opaque
         // page, and launch-onboarding mounts ~30 of these (one compositor
         // layer each on mobile) for no visible gain.
-        "group overflow-hidden rounded-xl border border-border/50 bg-card/50 transition duration-300",
-        completed && "border-green/30 bg-green/5",
-        !completed && "hover:border-primary/30 hover:shadow-lg hover:shadow-primary/5",
+        "group overflow-hidden rounded-2xl border border-border bg-card transition-colors duration-300",
+        completed ? "border-green/40 bg-green/5" : "hover:border-primary/50",
         className,
       )}
     >
       {/* Description and Location Badge */}
       {(description || runLocation) && (
-        <div className="border-b border-border/30 px-4 py-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            {description && <p className="text-sm text-muted-foreground">{description}</p>}
-            {runLocation && <LocationBadge location={runLocation} />}
-          </div>
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 pt-3.5 sm:px-5">
+          {description && <p className="font-medium text-foreground">{description}</p>}
+          {runLocation && <LocationBadge location={runLocation} />}
         </div>
       )}
 
       {/* Command area */}
-      <div className="relative flex items-stretch min-h-[52px]">
-        {/* Terminal icon */}
-        <div className="flex items-center justify-center border-r border-border/30 bg-muted/30 px-4">
-          <Terminal className="h-4 w-4 text-primary" />
-        </div>
-
-        {/* Command text with scroll fade indicators. The scroller is
-            focusable so keyboard users can pan a long command (WCAG 2.1.1). */}
-        <div className="relative flex-1 overflow-hidden">
+      <div className="relative flex items-center">
+        {/* The scroller is focusable so keyboard users can pan a long command (WCAG 2.1.1). */}
+        <div className="relative min-w-0 flex-1">
           <div
-            className="flex items-center overflow-x-auto px-4 py-3 scrollbar-hide focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            className="overflow-x-auto px-4 py-4 scrollbar-hide focus-visible:rounded-2xl focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:px-5"
             tabIndex={0}
             role="region"
             // Unique per card: several cards on a page each make a region
             // landmark, and identical names made them indistinguishable.
             aria-label={`Command: ${displayCommand}`}
           >
-            <code ref={codeRef} className="whitespace-nowrap font-mono text-sm text-foreground">
+            <code ref={codeRef} className="whitespace-nowrap font-mono text-[0.9375rem] text-foreground">
               {displayCommand}
             </code>
           </div>
-          {/* Left fade indicator */}
-          <div className="pointer-events-none absolute inset-y-0 left-0 w-6 bg-gradient-to-r from-card/80 to-transparent" />
-          {/* Right fade indicator */}
-          <div className="pointer-events-none absolute inset-y-0 right-0 w-6 bg-gradient-to-l from-card/80 to-transparent" />
+          {/* A long command runs under the button rather than stopping short of it. */}
+          <div className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-card to-transparent" />
         </div>
 
-        {/* Copy button - 52px touch target */}
-        <motion.div className="shrink-0" whileTap={{ scale: 0.95 }} transition={springs.snappy}>
+        {/* Copy button - at least 44px each way */}
+        <motion.div className="shrink-0 p-1.5" whileTap={{ scale: 0.95 }} transition={springs.snappy}>
           <Button
             variant="ghost"
-            size="icon"
             className={cn(
-              "h-[52px] w-14 rounded-none border-l border-border/30",
-              copied && "bg-green/10 text-green",
+              "h-11 min-w-11 bg-foreground/10 px-3.5 font-semibold text-foreground hover:bg-foreground/20 hover:text-foreground active:bg-foreground/25",
+              copied && "bg-green/15 text-green hover:bg-green/15 hover:text-green",
             )}
             onClick={handleCopy}
             aria-label={copied ? "Copied!" : "Copy command"}
@@ -299,6 +287,7 @@ export function CommandCard({
                 </motion.div>
               )}
             </AnimatePresence>
+            <span className="hidden sm:inline">{copied ? "Copied" : "Copy"}</span>
           </Button>
         </motion.div>
 

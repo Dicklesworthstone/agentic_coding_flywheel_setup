@@ -1,0 +1,564 @@
+/* /troubleshooting: a signal falls from your laptop to your agents, and goes
+   out where the problem is. --c is the colour of the stop an element is about. */
+
+.hero {
+  --out: #ff5f7d;
+  position: relative;
+  overflow: clip;
+  isolation: isolate;
+  padding-top: 7rem;
+}
+
+.heroGrid {
+  max-width: 88rem;
+  margin-inline: auto;
+}
+
+.copy h1 {
+  font-family: var(--font-jetbrains), monospace;
+  font-size: clamp(2.2rem, 11vw, 5rem);
+  font-weight: 800;
+  line-height: 0.98;
+  letter-spacing: -0.07em;
+}
+
+.copy h1 > span {
+  display: block;
+  width: fit-content;
+}
+
+/* -------------------------------------------------------------- Screen */
+
+.screen {
+  margin-top: 2rem;
+}
+
+.screen p {
+  min-height: 7rem;
+  color: #c6d0ec;
+}
+
+.screen code {
+  display: block;
+  margin-block: 0.1rem 0.35rem;
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 1.375rem;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -0.04em;
+  color: #ff8ba1;
+  text-shadow: 0 0 30px rgb(255 95 125 / 0.6);
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+
+.actions a,
+.actions button {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  gap: 0.5rem;
+  padding-inline: 1.15rem;
+  border-radius: 0.9rem;
+  background: rgb(255 255 255 / 0.1);
+  font-weight: 600;
+  color: #fff;
+}
+
+.actions a {
+  background: #fff;
+  color: #05060f;
+}
+
+.actions a:hover {
+  background: var(--cyan);
+}
+
+.actions button:hover {
+  background: rgb(255 255 255 / 0.2);
+}
+
+.actions button[hidden] {
+  display: none;
+}
+
+.actions svg {
+  width: 1.1rem;
+  height: 1.1rem;
+}
+
+.actions :focus-visible,
+.stops a:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+  border-radius: 0.5rem;
+}
+
+/* --------------------------------------------------------------- Tower */
+
+.stage {
+  /* The width of a floor, how far apart they are, and how far down the first one is. */
+  --w: 8rem;
+  --rise: 4rem;
+  --lead: 5rem;
+  position: relative;
+  height: calc(var(--lead) + var(--rise) * 4 + 5.5rem);
+  margin-top: 1.5rem;
+}
+
+.tower {
+  position: absolute;
+  left: calc(var(--w) / 2);
+  top: 0;
+}
+
+.floor {
+  position: absolute;
+  top: calc(var(--lead) + var(--i) * var(--rise));
+}
+
+/* A square seen from above and to one side. Its thickness is a stack of
+   shadows, which that view turns into an edge. */
+.slab {
+  --side: calc(var(--w) * 0.7071);
+  position: absolute;
+  width: var(--side);
+  height: var(--side);
+  margin: calc(var(--side) / -2);
+  overflow: visible;
+  border-radius: 1.1rem;
+  border: 1.5px solid var(--rim);
+  background: var(--face);
+  box-shadow:
+    1px 1px 0 var(--edge), 2px 2px 0 var(--edge), 3px 3px 0 var(--edge), 4px 4px 0 var(--edge), 5px 5px 0 var(--edge),
+    6px 6px 0 var(--edge), 7px 7px 0 var(--edge), 8px 8px 0 var(--edge), 9px 9px 0 var(--edge), 10px 10px 0 var(--edge),
+    11px 11px 0 var(--edge), 12px 12px 0 var(--edge), 0 0 4.5rem var(--halo);
+  transform: rotateX(60deg) rotateZ(45deg);
+  transition: background-color 0.5s, border-color 0.5s, box-shadow 0.5s;
+}
+
+.floor[data-state="lit"] .slab {
+  --rim: color-mix(in srgb, var(--c) 75%, #fff);
+  --face: linear-gradient(135deg, color-mix(in srgb, var(--c) 80%, #fff), color-mix(in srgb, var(--c) 72%, #05060f));
+  --edge: color-mix(in srgb, var(--c) 42%, #05060f);
+  --halo: color-mix(in srgb, var(--c) 45%, transparent);
+}
+
+.floor[data-state="broken"] .slab {
+  --rim: #ffb3c0;
+  --face: radial-gradient(circle, #fff, #ff8ba1 12%, var(--out) 34%, #7d1c3b 82%);
+  --edge: #6a1631;
+  --halo: rgb(255 95 125 / 0.75);
+  animation: jolt 0.45s cubic-bezier(0.36, 0.07, 0.19, 0.97);
+}
+
+.floor[data-state="dark"] .slab {
+  --rim: #333a63;
+  --face: linear-gradient(135deg, #1d2247, #0f1229);
+  --edge: #0a0c1d;
+  --halo: transparent;
+}
+
+.crack {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: #2a0714;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+  opacity: 0;
+}
+
+.floor[data-state="broken"] .crack {
+  opacity: 0.85;
+}
+
+/* Rings spreading over the floor from where the signal hits it. */
+.slab > span {
+  display: none;
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 3px solid #fff;
+  opacity: 0;
+}
+
+.floor[data-state="broken"] .slab > span {
+  display: block;
+  animation: ring 2.4s cubic-bezier(0.2, 0.6, 0.4, 1) infinite;
+}
+
+.floor[data-state="broken"] .slab > span + span {
+  animation-delay: 1.2s;
+}
+
+/* The signal, from the floor above down to this one. */
+.beam {
+  position: absolute;
+  bottom: 0;
+  left: -0.25rem;
+  width: 0.5rem;
+  height: var(--rise);
+  overflow: hidden;
+  border-radius: 99px;
+  background: linear-gradient(var(--c), #fff);
+  box-shadow: 0 0 1.4rem var(--c), 0 0 0.4rem #fff;
+  transition: opacity 0.35s;
+}
+
+.floor:first-child .beam {
+  height: var(--lead);
+  background: linear-gradient(transparent, var(--c) 40%, #fff);
+}
+
+.beam i {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(transparent, #fff 80%, transparent);
+  animation: fall 0.8s linear infinite;
+}
+
+.floor[data-state="dark"] .beam {
+  opacity: 0.1;
+  box-shadow: none;
+}
+
+.floor[data-state="dark"] .beam i {
+  display: none;
+}
+
+.sparks {
+  display: none;
+}
+
+.floor[data-state="broken"] .sparks {
+  display: block;
+}
+
+.sparks i {
+  position: absolute;
+  width: 0.3rem;
+  height: 0.3rem;
+  border-radius: 50%;
+  background: #ffd3da;
+  box-shadow: 0 0 0.6rem 0.1rem var(--out);
+  opacity: 0;
+  animation: spark 1.3s ease-out infinite;
+  animation-delay: calc(var(--n) * 0.21s);
+}
+
+/* The name of each floor, level with it. */
+.stops {
+  position: absolute;
+  inset: 0 0 0 calc(var(--w) + 1.1rem);
+}
+
+.stops li {
+  position: absolute;
+  top: calc(var(--lead) + var(--i) * var(--rise));
+  translate: 0 -50%;
+  white-space: nowrap;
+}
+
+.stops a {
+  display: flex;
+  min-height: 2.75rem;
+  align-items: center;
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 1rem;
+  font-weight: 800;
+  letter-spacing: -0.05em;
+  color: color-mix(in srgb, var(--c) 78%, #fff);
+  transition: color 0.4s;
+}
+
+.stops li[data-state="broken"] a {
+  color: #ff8ba1;
+  text-shadow: 0 0 24px rgb(255 95 125 / 0.8);
+}
+
+.stops li[data-state="dark"] a {
+  color: #8f9ac4;
+}
+
+.stops a:hover {
+  color: #fff;
+}
+
+@keyframes fall {
+  from {
+    transform: translateY(-100%);
+  }
+  to {
+    transform: translateY(100%);
+  }
+}
+
+@keyframes ring {
+  from {
+    transform: scale(0.08);
+    opacity: 0.9;
+  }
+  to {
+    transform: scale(1.35);
+    opacity: 0;
+  }
+}
+
+@keyframes spark {
+  0% {
+    transform: translate(0, 0);
+    opacity: 1;
+  }
+  45% {
+    transform: translate(calc(var(--x) * 0.65), -2.1rem);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(var(--x), 1.4rem);
+    opacity: 0;
+  }
+}
+
+@keyframes jolt {
+  20% {
+    translate: -3px 2px;
+  }
+  45% {
+    translate: 4px -2px;
+  }
+  70% {
+    translate: -2px 1px;
+  }
+}
+
+/* --------------------------------------------------------------- Entry */
+
+.entry {
+  --name: 1.75rem;
+  --cols: minmax(0, 1fr);
+}
+
+.said {
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 0.9375rem;
+  color: #ff9db0;
+  overflow-wrap: anywhere;
+}
+
+.inside {
+  display: grid;
+  gap: 2.5rem;
+  padding: 0.75rem 0 3rem;
+  font-size: 1.0625rem;
+  line-height: 1.6;
+  color: #c6d0ec;
+}
+
+.inside h4 {
+  font-weight: 600;
+  color: #fff;
+}
+
+.about {
+  display: grid;
+  gap: 1.75rem 3rem;
+}
+
+.about h4 {
+  margin-bottom: 0.5rem;
+}
+
+.about ul {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.about li {
+  position: relative;
+  padding-left: 1.25rem;
+}
+
+.about li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0.72em;
+  width: 0.55rem;
+  height: 2px;
+  background: var(--c);
+}
+
+.also {
+  line-height: 1.5;
+}
+
+/* One fix after another, on a line in the stop's colour. */
+.fixes {
+  counter-reset: fix;
+}
+
+.fixes > li {
+  position: relative;
+  display: grid;
+  gap: 0.6rem;
+  min-width: 0;
+  padding: 0 0 2.25rem 3.5rem;
+  counter-increment: fix;
+}
+
+.fixes > li:last-child {
+  padding-bottom: 0;
+}
+
+.fixes > li::before {
+  content: counter(fix);
+  position: absolute;
+  left: 0;
+  top: -0.3rem;
+  display: grid;
+  width: 2.25rem;
+  height: 2.25rem;
+  place-items: center;
+  border-radius: 0.75rem;
+  background: var(--c);
+  font-family: var(--font-jetbrains), monospace;
+  font-weight: 800;
+  color: #05060f;
+}
+
+.fixes > li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  left: calc(1.125rem - 1px);
+  top: 2.4rem;
+  bottom: 0.75rem;
+  width: 2px;
+  background: color-mix(in srgb, var(--c) 40%, transparent);
+}
+
+.fixes h4 {
+  font-size: 1.1875rem;
+  line-height: 1.4;
+}
+
+.fixes p {
+  max-width: 44rem;
+}
+
+.fixes > li > div {
+  min-width: 0;
+  margin-top: 0.4rem;
+}
+
+.next {
+  max-width: 44rem;
+  padding-left: 1.1rem;
+  border-left: 3px solid var(--c);
+}
+
+.next b {
+  font-weight: 600;
+  color: #fff;
+}
+
+@media (min-width: 375px) {
+  .stage {
+    --w: 11rem;
+    --rise: 5rem;
+    --lead: 6rem;
+  }
+  .stops a {
+    font-size: 1.125rem;
+  }
+}
+
+@media (min-width: 480px) {
+  .stage {
+    --w: 14rem;
+    --rise: 5.6rem;
+  }
+  .stops a {
+    font-size: 1.375rem;
+  }
+}
+
+/* The tower stands beside the words. */
+@media (min-width: 768px) {
+  .hero {
+    padding-top: 0;
+  }
+  .heroGrid {
+    display: grid;
+    grid-template: 1fr auto / minmax(0, 1fr) minmax(0, 23rem);
+    column-gap: 2.5rem;
+    padding-top: 5.5rem;
+  }
+  .copy {
+    align-self: end;
+    padding-top: 2.25rem;
+  }
+  .copy h1 {
+    font-size: clamp(3.3rem, 5.3vw, 5rem);
+  }
+  .screen {
+    padding-bottom: 4rem;
+  }
+  .stage {
+    --w: 12rem;
+    --rise: 6.5rem;
+    --lead: 7rem;
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    height: calc(var(--lead) + var(--rise) * 4 + 6.5rem);
+    margin-top: 0;
+  }
+  .stops a {
+    font-size: 1.1875rem;
+  }
+  .about {
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  }
+}
+
+@media (min-width: 1024px) {
+  .heroGrid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 33rem);
+    column-gap: 4rem;
+  }
+  .screen {
+    padding-bottom: 5rem;
+  }
+  .stage {
+    --w: 17rem;
+    --rise: 6.25rem;
+  }
+  .stops a {
+    font-size: 1.5rem;
+  }
+  .screen code {
+    font-size: 1.625rem;
+  }
+  .entry {
+    --name: 2rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .beam i,
+  .sparks {
+    display: none !important;
+  }
+  .floor[data-state="broken"] .slab,
+  .floor[data-state="broken"] .slab > span {
+    animation: none;
+  }
+}
