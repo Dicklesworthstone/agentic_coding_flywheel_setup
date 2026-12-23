@@ -1,11 +1,15 @@
 "use client";
 
 import { domAnimation, LazyMotion, MotionConfig } from "framer-motion";
+import { useEffect } from "react";
 import { springs } from "./index";
+import { restOffscreen, restOffscreenLoops } from "./rest-offscreen";
 
 interface MotionProviderProps {
   children: React.ReactNode;
 }
+
+const features = { ...domAnimation, restOffscreen };
 
 /**
  * MotionProvider wraps the app with optimized Framer Motion configuration.
@@ -14,13 +18,16 @@ interface MotionProviderProps {
  * - LazyMotion with domAnimation for smaller bundle (~13KB gzipped vs ~25KB full)
  * - MotionConfig sets default transition for consistent feel across app
  * - Strict mode catches missing features at build time
+ * - Endless animations of every kind rest while they're out of sight
  *
  * Usage: Wrap your app's root layout with this provider:
  * <MotionProvider>{children}</MotionProvider>
  */
 export function MotionProvider({ children }: MotionProviderProps) {
+  useEffect(restOffscreenLoops, []);
+
   return (
-    <LazyMotion features={domAnimation} strict>
+    <LazyMotion features={features} strict>
       <MotionConfig transition={springs.smooth} reducedMotion="user">
         {children}
       </MotionConfig>

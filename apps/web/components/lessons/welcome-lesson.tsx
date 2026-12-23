@@ -514,6 +514,8 @@ function InteractiveArchitecture() {
   return (
     <div
       ref={rootRef}
+      // The status lights pulse together.
+      data-scene
       className="relative rounded-3xl border border-white/[0.08] bg-gradient-to-br from-white/[0.02] to-transparent backdrop-blur-xl overflow-hidden"
     >
       {/* Background glow effects */}

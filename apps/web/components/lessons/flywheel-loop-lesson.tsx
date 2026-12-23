@@ -32,7 +32,7 @@ import {
   Zap,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AnimatePresence, motion } from "@/components/motion";
+import { AnimatePresence, motion, useInView } from "@/components/motion";
 import {
   CodeBlock,
   DiagramScroller,
@@ -1138,6 +1138,15 @@ function getCycleDuration(cycle: number): number {
   return Math.max(2000, 10000 - (cycle - 1) * 2000);
 }
 
+/** How far the wheel has turned `ms` later. That can be several cycles, if it's been out of sight. */
+function turnWheel(rotation: number, ms: number): number {
+  const cycle = Math.floor(rotation / 360) + 1;
+  const duration = getCycleDuration(cycle);
+  const left = ((cycle * 360 - rotation) / 360) * duration;
+  if (ms <= left || getCycleDuration(cycle + 1) === duration) return rotation + (360 / duration) * ms;
+  return turnWheel(cycle * 360, ms - left);
+}
+
 /** Interpolate between cool and warm hex colors */
 function lerpHexColor(cool: string, warm: string, t: number): string {
   const parse = (hex: string) => {
@@ -1524,24 +1533,22 @@ function InteractiveFlywheelCycle() {
   const [selectedStageIdx, setSelectedStageIdx] = useState<number | null>(null);
   const [rotation, setRotation] = useState(0);
   const [activeTab, setActiveTab] = useState<FlywheelTab>("details");
+  const [isCatchingUp, setIsCatchingUp] = useState(false);
 
   // Stable initial particle offsets (no Math.random in render)
   const [particleOffsets] = useState<number[]>(() =>
     Array.from({ length: STAGE_COUNT * 3 }, () => Math.random()),
   );
 
+  const rootRef = useRef<HTMLDivElement>(null);
+  const isNear = useInView(rootRef, { margin: "200px" });
   const animFrameRef = useRef<number>(0);
   const lastTimeRef = useRef<number>(0);
   const isPlayingRef = useRef(isPlaying);
-  const cycleRef = useRef(cycle);
 
   useEffect(() => {
     isPlayingRef.current = isPlaying;
   }, [isPlaying]);
-
-  useEffect(() => {
-    cycleRef.current = cycle;
-  }, [cycle]);
 
   const maxCycle = 5;
   const warmth = useMemo(() => Math.min((cycle - 1) / (maxCycle - 1), 1), [cycle]);
@@ -1551,23 +1558,29 @@ function InteractiveFlywheelCycle() {
     [warmth],
   );
 
-  // Animation loop
+  // The wheel speeds up from the moment the page opens, seen or not.
   useEffect(() => {
+    lastTimeRef.current = performance.now();
+  }, []);
+
+  // Animation loop: it rests while it's out of sight, and catches up on its way back.
+  useEffect(() => {
+    if (!isNear) return;
     let mounted = true;
+    let isFirst = true;
 
     const animate = (time: number) => {
       if (!mounted) return;
+      if (isFirst) setIsCatchingUp(true);
+      isFirst = false;
       if (lastTimeRef.current === 0) {
         lastTimeRef.current = time;
       }
-      const delta = time - lastTimeRef.current;
+      // A frame's time can be a little earlier than the clock read just before it.
+      const delta = Math.max(0, time - lastTimeRef.current);
       lastTimeRef.current = time;
 
-      if (isPlayingRef.current) {
-        const dur = getCycleDuration(cycleRef.current);
-        const degreesPerMs = 360 / dur;
-        setRotation((prev) => prev + degreesPerMs * delta);
-      }
+      if (isPlayingRef.current) setRotation((prev) => turnWheel(prev, delta));
 
       animFrameRef.current = requestAnimationFrame(animate);
     };
@@ -1578,7 +1591,7 @@ function InteractiveFlywheelCycle() {
       mounted = false;
       cancelAnimationFrame(animFrameRef.current);
     };
-  }, []);
+  }, [isNear]);
 
   const normalizedRotation = rotation % 360;
   const derivedStageIdx = Math.floor((normalizedRotation / 360) * STAGE_COUNT) % STAGE_COUNT;
@@ -1589,7 +1602,11 @@ function InteractiveFlywheelCycle() {
       const t = setTimeout(() => setActiveStageIdx(derivedStageIdx), 0);
       return () => clearTimeout(t);
     }
-  }, [derivedStageIdx, activeStageIdx]);
+    if (isCatchingUp) {
+      const t = setTimeout(() => setIsCatchingUp(false), 0);
+      return () => clearTimeout(t);
+    }
+  }, [derivedStageIdx, activeStageIdx, isCatchingUp]);
 
   useEffect(() => {
     if (derivedCycle !== cycle) {
@@ -1623,6 +1640,8 @@ function InteractiveFlywheelCycle() {
 
   const displayStageIdx = selectedStageIdx ?? activeStageIdx;
   const displayStage = FLYWHEEL_STAGES_V2[displayStageIdx];
+  // A stage that's long over by the time it's seen again makes way at once.
+  const stageExit = { opacity: 1, y: -10, scale: 1, transition: isCatchingUp ? { duration: 0 } : undefined };
 
   // SVG parameters
   const viewSize = 500;
@@ -1679,6 +1698,7 @@ function InteractiveFlywheelCycle() {
 
   return (
     <motion.div
+      ref={rootRef}
       {...{
         initial: { opacity: 0, y: 20 },
         animate: { opacity: 1, y: 0 },
@@ -2075,7 +2095,7 @@ function InteractiveFlywheelCycle() {
                 key: `details-${displayStageIdx}`,
                 initial: { opacity: 1, y: 10, scale: 1 },
                 animate: { opacity: 1, y: 0, scale: 1 },
-                exit: { opacity: 1, y: -10, scale: 1 },
+                exit: stageExit,
                 transition: { type: "spring", stiffness: 200, damping: 25 },
                 className:
                   "rounded-2xl border border-white/[0.08] bg-black/30 backdrop-blur-xl p-5",
@@ -2132,7 +2152,7 @@ function InteractiveFlywheelCycle() {
                 key: `terminal-${displayStageIdx}`,
                 initial: { opacity: 1, y: 10, scale: 1 },
                 animate: { opacity: 1, y: 0, scale: 1 },
-                exit: { opacity: 1, y: -10, scale: 1 },
+                exit: stageExit,
                 transition: { type: "spring", stiffness: 200, damping: 25 },
               }}
             >
@@ -2190,7 +2210,7 @@ function InteractiveFlywheelCycle() {
                 key: `agents-${displayStageIdx}`,
                 initial: { opacity: 1, y: 10, scale: 1 },
                 animate: { opacity: 1, y: 0, scale: 1 },
-                exit: { opacity: 1, y: -10, scale: 1 },
+                exit: stageExit,
                 transition: { type: "spring", stiffness: 200, damping: 25 },
                 className:
                   "rounded-2xl border border-white/[0.08] bg-black/30 backdrop-blur-xl p-5",

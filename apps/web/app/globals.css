@@ -1134,6 +1134,14 @@
   background: linear-gradient(to left, var(--card), transparent);
 }
 
+/* An endless animation waiting out of sight. Set by components/motion/rest-offscreen.ts,
+   and only there: it holds the element's one-shot animations as well. */
+[data-resting],
+[data-resting]::before,
+[data-resting]::after {
+  animation-play-state: paused !important;
+}
+
 /* ============================================
    Accessibility
    ============================================ */

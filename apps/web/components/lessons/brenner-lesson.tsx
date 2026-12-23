@@ -1003,8 +1003,8 @@ function CorpusSearchViz({
           </div>
         </div>
 
-        {/* Source fan-out */}
-        <div className="space-y-1.5 ml-4">
+        {/* Source fan-out. The dots light up one after another. */}
+        <div className="space-y-1.5 ml-4" data-scene>
           <AnimatePresence>
             {visibleSources.map((source, i) => (
               <motion.div

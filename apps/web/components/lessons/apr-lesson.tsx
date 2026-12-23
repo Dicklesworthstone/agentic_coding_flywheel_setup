@@ -1291,13 +1291,15 @@ function InteractiveRefinementLoop() {
   const [activeTab, setActiveTab] = useState<ActiveTab>("checks");
   const [animateKey, setAnimateKey] = useState(0);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const isNear = useInView(rootRef, { margin: "200px" });
 
   const iteration = ITERATION_DATA[currentIdx];
   const totalIterations = ITERATION_DATA.length;
 
-  // Auto-advance
+  // Auto-advance, while it can be seen
   useEffect(() => {
-    if (!isPlaying) return;
+    if (!isPlaying || !isNear) return;
     timerRef.current = setTimeout(() => {
       setCurrentIdx((prev) => (prev < totalIterations - 1 ? prev + 1 : 0));
       setAnimateKey((prev) => prev + 1);
@@ -1305,7 +1307,7 @@ function InteractiveRefinementLoop() {
     return () => {
       if (timerRef.current) clearTimeout(timerRef.current);
     };
-  }, [isPlaying, currentIdx, totalIterations]);
+  }, [isPlaying, isNear, currentIdx, totalIterations]);
 
   const goToIteration = useCallback((idx: number) => {
     setCurrentIdx(idx);
@@ -1329,7 +1331,7 @@ function InteractiveRefinementLoop() {
   const progressPercent = ((currentIdx + 1) / totalIterations) * 100;
 
   return (
-    <div className="relative rounded-3xl border border-white/[0.08] bg-gradient-to-br from-white/[0.02] to-transparent backdrop-blur-xl overflow-hidden">
+    <div ref={rootRef} className="relative rounded-3xl border border-white/[0.08] bg-gradient-to-br from-white/[0.02] to-transparent backdrop-blur-xl overflow-hidden">
       {/* Background glows */}
       <div
         className="absolute top-0 left-1/4 w-72 h-72 rounded-full blur-3xl pointer-events-none transition-colors duration-1000"

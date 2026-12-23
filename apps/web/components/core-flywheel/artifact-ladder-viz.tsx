@@ -453,6 +453,8 @@ function DetailPanel({ stage, reducedMotion }: { stage: Stage; reducedMotion: bo
 export function ArtifactLadderViz() {
   const ref = useRef<HTMLDivElement>(null);
   const isInView = useInView(ref, { once: true, margin: "-100px" });
+  // `isInView` stays true once it's been seen; auto-play rests while it's out of sight.
+  const isNear = useInView(ref, { margin: "200px" });
   const prefersReducedMotion = useReducedMotion();
   const reducedMotion = prefersReducedMotion ?? false;
 
@@ -493,14 +495,14 @@ export function ArtifactLadderViz() {
 
   /* Auto-play timer */
   useEffect(() => {
-    if (!autoPlay || !isInView || reducedMotion) return undefined;
+    if (!autoPlay || !isInView || !isNear || reducedMotion) return undefined;
 
     const id = window.setInterval(() => {
       setActiveIndex((prev) => (prev + 1) % STAGES.length);
     }, AUTO_PLAY_INTERVAL);
 
     return () => window.clearInterval(id);
-  }, [autoPlay, isInView, reducedMotion]);
+  }, [autoPlay, isInView, isNear, reducedMotion]);
 
   const activeStage = STAGES[activeIndex];
 

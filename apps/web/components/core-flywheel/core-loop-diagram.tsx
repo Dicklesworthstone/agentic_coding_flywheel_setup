@@ -681,6 +681,8 @@ function TravelingDot({
 export function CoreLoopDiagram() {
   const ref = useRef<HTMLDivElement>(null);
   const isInView = useInView(ref, { once: true, margin: "-100px" });
+  // `isInView` stays true once it's been seen; the tour rests while it's out of sight.
+  const isNear = useInView(ref, { margin: "200px" });
   const prefersReducedMotion = useReducedMotion();
   const rm = prefersReducedMotion ?? false;
 
@@ -691,14 +693,14 @@ export function CoreLoopDiagram() {
 
   /* Auto-tour timer */
   useEffect(() => {
-    if (!isInView || rm || !autoTour) return undefined;
+    if (!isInView || !isNear || rm || !autoTour) return undefined;
 
     const id = window.setInterval(() => {
       setActiveIndex((cur) => (cur + 1) % STAGE_COUNT);
     }, AUTO_TOUR_INTERVAL_MS);
 
     return () => window.clearInterval(id);
-  }, [autoTour, isInView, rm]);
+  }, [autoTour, isInView, isNear, rm]);
 
   /* Keyboard navigation — only when this viz is in the viewport. Left/Right
      only: Space and Up/Down scroll the page, so the tour toggle stays on its

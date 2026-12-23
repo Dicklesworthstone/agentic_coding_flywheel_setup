@@ -212,7 +212,8 @@ export function Troubleshooting({ children }: { children: ReactNode }) {
             </div>
           </div>
 
-          <div className={styles.stage}>
+          {/* The signal falls from floor to floor, in step. */}
+          <div className={styles.stage} data-scene>
             <Tower broken={problem.stop} />
             <ol className={styles.stops}>
               {STOPS.map((stop, i) => (

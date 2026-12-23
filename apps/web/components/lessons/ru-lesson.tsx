@@ -547,6 +547,9 @@ function InteractiveRepoSync() {
   const terminalRef = useRef<HTMLDivElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const inView = useInView(rootRef, { amount: 0.15 });
+  const isNear = useInView(rootRef, { margin: "200px" });
+  // The first run starts with the page. While it's out of sight its bars go straight to where they're going.
+  const isUnseen = isRunning && !isNear;
   const reducedMotion = useReducedMotion();
 
   const clearTimers = useCallback(() => {
@@ -1169,6 +1172,7 @@ function InteractiveRepoSync() {
                 isAiTarget={aiTargetRepo === repo.name}
                 aiTyping={aiTargetRepo === repo.name ? aiTyping : ""}
                 active={inView}
+                isUnseen={isUnseen}
               />
             ))}
           </div>
@@ -1334,7 +1338,7 @@ function InteractiveRepoSync() {
                       : "bg-blue-500/70"
                 }`}
                 animate={{ width: `${((syncedCount + errorCount) / 10) * 100}%` }}
-                transition={{ type: "spring", stiffness: 100, damping: 20 }}
+                transition={isUnseen ? { duration: 0 } : { type: "spring", stiffness: 100, damping: 20 }}
               />
             </div>
           </div>
@@ -1353,11 +1357,13 @@ function SyncRepoTile({
   isAiTarget,
   aiTyping,
   active,
+  isUnseen,
 }: {
   repo: SyncRepo;
   isAiTarget: boolean;
   aiTyping: string;
   active: boolean;
+  isUnseen: boolean;
 }) {
   const statusStyles: Record<
     RepoSyncStatus,
@@ -1511,7 +1517,7 @@ function SyncRepoTile({
                         : "bg-white/10"
           }`}
           animate={{ width: `${repo.progress}%` }}
-          transition={{ type: "spring", stiffness: 120, damping: 20 }}
+          transition={isUnseen ? { duration: 0 } : { type: "spring", stiffness: 120, damping: 20 }}
         />
       </div>
 

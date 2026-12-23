@@ -434,6 +434,8 @@ export function OperatingRhythmViz() {
   const [autoPlay, setAutoPlay] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const isInView = useInView(containerRef, { once: true, margin: "-100px" });
+  // `isInView` stays true once it's been seen; auto-play rests while it's out of sight.
+  const isNear = useInView(containerRef, { margin: "200px" });
   const prefersReducedMotion = useReducedMotion();
   const reducedMotion = prefersReducedMotion ?? false;
 
@@ -467,14 +469,14 @@ export function OperatingRhythmViz() {
   }, [isInView]);
 
   useEffect(() => {
-    if (!autoPlay || !isInView || reducedMotion) return;
+    if (!autoPlay || !isInView || !isNear || reducedMotion) return;
 
     const timer = setInterval(() => {
       setActiveIndex((prev) => (prev + 1) % STEP_COUNT);
     }, AUTO_PLAY_INTERVAL_MS);
 
     return () => clearInterval(timer);
-  }, [autoPlay, isInView, reducedMotion]);
+  }, [autoPlay, isInView, isNear, reducedMotion]);
 
   const activeStep = STEPS[activeIndex];
   const loopActive = activeStep.inLoop;

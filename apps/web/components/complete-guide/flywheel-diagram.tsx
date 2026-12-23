@@ -17,6 +17,8 @@ export function FlywheelDiagram() {
   const ref = useRef<HTMLDivElement>(null);
   const isFinePointer = useRef(false);
   const isInView = useInView(ref, { once: true, margin: "-100px" });
+  // `isInView` stays true once it's been seen; the tour rests while it's out of sight.
+  const isNear = useInView(ref, { margin: "200px" });
   const prefersReducedMotion = useReducedMotion();
   const rm = prefersReducedMotion ?? false;
   const [activeStage, setActiveStage] = useState(0);
@@ -96,14 +98,14 @@ export function FlywheelDiagram() {
   };
 
   useEffect(() => {
-    if (!isInView || rm || !autoTour) return undefined;
+    if (!isInView || !isNear || rm || !autoTour) return undefined;
 
     const intervalId = window.setInterval(() => {
       setActiveStage((current) => (current + 1) % stages.length);
     }, 2600);
 
     return () => window.clearInterval(intervalId);
-  }, [autoTour, isInView, rm, stages.length]);
+  }, [autoTour, isInView, isNear, rm, stages.length]);
 
   const getConnectorPath = (from: { x: number; y: number }, to: { x: number; y: number }) => {
     const center = { x: 320, y: 210 };
