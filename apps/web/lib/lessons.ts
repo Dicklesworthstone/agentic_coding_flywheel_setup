@@ -44,7 +44,7 @@ export const LESSONS: Lesson[] = [
     id: 2,
     slug: "ssh-basics",
     title: "SSH & Persistence",
-    description: "Master secure connections and stay connected",
+    description: "Connect securely and stay connected",
     duration: "6 min",
     file: "02_ssh_basics.md",
   },
@@ -100,7 +100,7 @@ export const LESSONS: Lesson[] = [
     id: 9,
     slug: "flywheel-loop",
     title: "The Flywheel Loop",
-    description: "Put it all together for maximum velocity",
+    description: "How the tools feed each other, one turn after another",
     duration: "10 min",
     file: "09_flywheel_loop.md",
   },
@@ -164,7 +164,7 @@ export const LESSONS: Lesson[] = [
     id: 17,
     slug: "prompt-engineering",
     title: "The Art of Agent Direction",
-    description: "Prompting patterns that produce excellent results",
+    description: "Prompts that get good work out of an agent",
     duration: "12 min",
     file: "17_prompt_engineering.md",
   },
@@ -244,7 +244,7 @@ export const LESSONS: Lesson[] = [
     id: 27,
     slug: "xf",
     title: "XF: X Archive Search",
-    description: "Blazingly fast search across your X/Twitter archive",
+    description: "Search everything in your X/Twitter archive",
     duration: "6 min",
     file: "27_xf.md",
   },
@@ -308,7 +308,7 @@ export const LESSONS: Lesson[] = [
     id: 35,
     slug: "casr",
     title: "CASR: Cross-Agent Sessions",
-    description: "Resume coding sessions across AI providers seamlessly",
+    description: "Start a session in one agent and resume it in another",
     duration: "6 min",
     file: "35_casr.md",
   },
@@ -570,6 +570,51 @@ export function isReferenceLesson(lessonId: number): boolean {
 
 /** Total number of lessons */
 export const TOTAL_LESSONS = LESSONS.length;
+
+/** The lessons in five stretches. Each one runs from `first` to the start of the next. */
+export const LESSON_CHAPTERS: { title: string; about: string; first: number }[] = [
+  {
+    title: "Find your feet",
+    about: "The terminal, SSH, tmux and git, then your first agents and the loop they run in.",
+    first: 0,
+  },
+  {
+    title: "The tools I use all day",
+    about: "Checks, messages, memory and tasks, how I talk to agents, and two real projects.",
+    first: 11,
+  },
+  {
+    title: "One tool at a time",
+    about: "A short lesson for each of the others.",
+    first: 22,
+  },
+  {
+    title: "Bigger jobs",
+    about: "Running a swarm, keeping it on track, and looking after the machine underneath.",
+    first: 48,
+  },
+  {
+    title: "The newest arrivals",
+    about: "Tools I've added most recently.",
+    first: 61,
+  },
+];
+
+/** The site's spectrum, light enough to read as text on black. */
+const SPECTRUM = [
+  [25, 223, 232],
+  [111, 155, 255],
+  [185, 138, 255],
+  [255, 122, 203],
+  [255, 176, 74],
+];
+
+/** Each lesson's own colour, as "r, g, b": cyan for the first, amber for the last. */
+export function getLessonRgb(lessonId: number): string {
+  const at = (lessonId / (TOTAL_LESSONS - 1)) * (SPECTRUM.length - 1);
+  const from = Math.min(Math.floor(at), SPECTRUM.length - 2);
+  return SPECTRUM[from].map((start, i) => Math.round(start + (SPECTRUM[from + 1][i] - start) * (at - from))).join(", ");
+}
 
 /** Get a lesson by its ID (0-indexed) */
 export function getLessonById(id: number): Lesson | undefined {

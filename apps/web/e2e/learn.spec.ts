@@ -645,7 +645,7 @@ test.describe
       await page.waitForLoadState("networkidle");
 
       for (let i = 0; i < 18; i++) await page.keyboard.press("ArrowDown");
-      const selected = page.locator(".ring-2.ring-primary").filter({ visible: true });
+      const selected = page.locator("[data-selected]").filter({ visible: true });
       await expect(selected).toHaveCount(1);
       await expect(selected).toBeInViewport({ ratio: 0.95 });
     });

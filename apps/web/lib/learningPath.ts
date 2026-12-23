@@ -71,7 +71,7 @@ export function recommendLearningPath(input: LearningPathInput): LearningPath {
   if (next) {
     signalIds.push(completed.size ? "lesson-progress" : "first-lesson");
     recommendations.push({ id: `lesson-${next.slug}`, href: `/learn/${next.slug}`, title: next.title,
-      reason: completed.size ? "This is your next unfinished lesson in the guided sequence." : "Start here to learn how the environment fits together.", kind: "lesson" });
+      reason: completed.size ? "Your next unfinished lesson." : "What you have, and how the pieces fit together.", kind: "lesson" });
   }
   if (plan?.ok) {
     signalIds.push("selected-modules");
@@ -87,7 +87,7 @@ export function recommendLearningPath(input: LearningPathInput): LearningPath {
       if (!tool || !slug || completed.has(LESSONS.find((lesson) => lesson.slug === slug)?.id ?? -1)) continue;
       mappedTools++;
       recommendations.push({ id: `tool-${slug}`, href: `/learn/tools/${slug}`, title: `${tool.displayName} reference`,
-        reason: "This tool is included in your selected stack. Its reference is available at any lesson level.", kind: "reference" });
+        reason: "It's in your selected stack. This page is open whatever lesson you're on.", kind: "reference" });
       if (recommendations.length >= 3) break;
     }
     if (!mappedTools) fallbackReason = "no-mapped-tools";

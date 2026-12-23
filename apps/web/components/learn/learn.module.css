@@ -1,0 +1,562 @@
+/* /learn: a ring of lessons, then all of them in order. Colours and headings
+   come from home/home.module.css; --c is a lesson's own colour. */
+
+/* ---------------------------------------------------------------- Hero */
+
+.hero {
+  position: relative;
+  overflow: clip;
+  isolation: isolate;
+  padding-top: 6.5rem;
+  background:
+    radial-gradient(54rem 40rem at 78% 52%, rgb(92 60 235 / 0.34), transparent 70%),
+    radial-gradient(38rem 28rem at 100% 100%, rgb(255 120 90 / 0.15), transparent 70%),
+    radial-gradient(48rem 36rem at 12% 0%, rgb(10 200 220 / 0.17), transparent 70%),
+    var(--ink);
+}
+
+.hero::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 7rem;
+  z-index: -1;
+  background: linear-gradient(transparent, var(--ink));
+  pointer-events: none;
+}
+
+.heroGrid {
+  max-width: 88rem;
+  margin-inline: auto;
+}
+
+.heading {
+  font-family: var(--font-jetbrains), monospace;
+  font-weight: 800;
+  font-size: clamp(2.2rem, 11.6vw, 5rem);
+  line-height: 0.98;
+  letter-spacing: -0.07em;
+}
+
+.heading > span {
+  display: block;
+  width: fit-content;
+  white-space: nowrap;
+}
+
+.start {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem 1.75rem;
+  margin-top: 2rem;
+  min-height: 3.6rem;
+  line-height: 1.45;
+  color: #c6d0ec;
+}
+
+.start b {
+  display: block;
+  font-weight: 600;
+  color: #fff;
+}
+
+.ring {
+  position: relative;
+  height: min(27rem, 84vw);
+  margin: 0 -1.25rem;
+  font-family: var(--font-jetbrains), monospace;
+}
+
+/* Out of the flow: its size follows the box, so the box mustn't follow it. */
+.ring canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+}
+
+.ring canvas:active {
+  cursor: grabbing;
+}
+
+.ring p {
+  position: absolute;
+  inset: auto 0 1.5rem;
+  width: fit-content;
+  margin-inline: auto;
+  padding: 0.45rem 1rem;
+  border-radius: 99px;
+  border: 1px solid rgb(255 255 255 / 0.22);
+  background: rgb(8 10 26 / 0.86);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: #fff;
+  opacity: 0;
+  translate: 0 0.4rem;
+  transition: opacity 0.2s, translate 0.2s;
+  pointer-events: none;
+}
+
+.ring p[data-shown="true"] {
+  opacity: 1;
+  translate: 0 0;
+}
+
+/* ---------------------------------------------------------- Next steps */
+
+.next {
+  display: grid;
+  gap: 2rem;
+}
+
+/* The hero paints over anything above it, so this glow starts at its edge. */
+.hero + .next::before {
+  top: 0;
+}
+
+.goal {
+  display: grid;
+  gap: 0.6rem;
+  justify-items: start;
+  margin-top: 1.75rem;
+  font-weight: 600;
+  color: #fff;
+}
+
+.goal select {
+  min-height: 3.25rem;
+  width: min(100%, 24rem);
+  padding: 0 3rem 0 1.1rem;
+  appearance: none;
+  border: 1px solid rgb(255 255 255 / 0.24);
+  border-radius: 1rem;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2319dfe8' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 1rem center / 1.25rem,
+    #0d1024;
+  font-size: 1.0625rem;
+  font-weight: 500;
+  color: #fff;
+}
+
+.goal select:hover {
+  border-color: var(--cyan);
+}
+
+.goal select:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+.steps li + li {
+  border-top: 1px solid rgb(255 255 255 / 0.13);
+}
+
+.steps a {
+  position: relative;
+  display: grid;
+  grid-template-columns: 3.25rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.25rem 1rem;
+  padding: 1.35rem 0;
+}
+
+.steps a > b {
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 2.75rem;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.08em;
+  color: var(--c);
+  text-shadow: 0 0 34px color-mix(in srgb, var(--c) 65%, transparent);
+}
+
+.steps strong {
+  display: block;
+  font-size: 1.3125rem;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #fff;
+}
+
+.steps a span {
+  line-height: 1.5;
+  color: #b9c4e4;
+}
+
+.steps svg {
+  color: var(--c);
+  transition: translate 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.steps a:hover strong {
+  color: var(--c);
+}
+
+.steps a:hover svg {
+  translate: 5px 0;
+}
+
+.steps a:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 0.4rem;
+  border-radius: 0.6rem;
+}
+
+/* ------------------------------------------------------------- Lessons */
+
+.rule {
+  margin-top: 1.25rem;
+  max-width: 42rem;
+  line-height: 1.65;
+  color: #c6d0ec;
+}
+
+.rule kbd {
+  padding: 0.1rem 0.5rem;
+  border-radius: 0.45rem;
+  border: 1px solid rgb(255 255 255 / 0.25);
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 0.875rem;
+  color: #fff;
+}
+
+.keys {
+  display: none;
+}
+
+@media (hover: hover) {
+  .keys {
+    display: inline;
+  }
+}
+
+.chapter {
+  display: grid;
+  gap: 1.5rem;
+  padding-top: 3.5rem;
+}
+
+.chapter h3 {
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 1.75rem;
+  font-weight: 800;
+  line-height: 1.12;
+  letter-spacing: -0.055em;
+  color: #fff;
+}
+
+.chapter header p {
+  margin-top: 0.6rem;
+  line-height: 1.6;
+  color: #b9c4e4;
+}
+
+/* One pip for each lesson in the chapter. */
+.pips {
+  display: flex;
+  gap: 0.25rem;
+  margin-top: 1.1rem;
+  max-width: 24rem;
+}
+
+.pips i {
+  flex: 1;
+  height: 0.4rem;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--c) 30%, #0c0f24);
+}
+
+.pips i[data-done] {
+  background: var(--c);
+  box-shadow: 0 0 14px 1px color-mix(in srgb, var(--c) 70%, transparent);
+}
+
+.lesson {
+  position: relative;
+  display: grid;
+  height: 100%;
+  grid-template-columns: 2.9rem minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0.8rem;
+  padding: 1.15rem 0;
+  border-top: 1px solid rgb(255 255 255 / 0.12);
+  isolation: isolate;
+  scroll-margin-block: 7rem 6rem;
+}
+
+.lesson::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -1rem -1rem -1rem -5rem;
+  background: radial-gradient(46% 50% at 38% 50%, color-mix(in srgb, var(--c) 26%, transparent), color-mix(in srgb, var(--c) 10%, transparent) 50%, transparent);
+  opacity: 0;
+  transition: opacity 0.25s;
+  pointer-events: none;
+}
+
+.lesson > b {
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 2.1rem;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.08em;
+  color: var(--c);
+}
+
+.lesson strong {
+  display: block;
+  font-size: 1.1875rem;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #fff;
+}
+
+.lesson em {
+  display: block;
+  margin-top: 0.2rem;
+  font-style: normal;
+  line-height: 1.5;
+  color: #b3bee0;
+}
+
+.lesson small {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding-top: 0.15rem;
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 0.8125rem;
+  white-space: nowrap;
+  color: #b3bee0;
+}
+
+.lesson svg {
+  width: 1.1rem;
+  height: 1.1rem;
+}
+
+.lesson[data-status="completed"] svg {
+  color: var(--c);
+}
+
+.lesson[data-status="current"]::before {
+  opacity: 1;
+}
+
+.lesson[data-status="current"] small {
+  margin-top: -0.1rem;
+  padding: 0.3rem 0.8rem;
+  border-radius: 99px;
+  background: #fff;
+  font-weight: 700;
+  color: #0a0d24;
+}
+
+.lesson[data-status="locked"] {
+  cursor: default;
+}
+
+.lesson[data-status="locked"] > b {
+  color: color-mix(in srgb, var(--c) 62%, #20243f);
+}
+
+.lesson[data-status="locked"] :is(strong, em, small) {
+  color: #929dc4;
+}
+
+.lesson[data-selected] {
+  border-radius: 0.9rem;
+  outline: 2px solid var(--c);
+  outline-offset: 0.35rem;
+}
+
+.lesson:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 0.35rem;
+  border-radius: 0.9rem;
+}
+
+@media (hover: hover) {
+  .lesson:hover::before {
+    opacity: 1;
+  }
+}
+
+/* ----------------------------------------------------------- Reference */
+
+.reference {
+  display: grid;
+  margin-top: 2.5rem;
+}
+
+.reference a {
+  display: grid;
+  gap: 0.35rem;
+  padding: 1.35rem 0;
+  border-top: 1px solid rgb(255 255 255 / 0.13);
+}
+
+.reference strong {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 1.4375rem;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: -0.055em;
+  color: var(--c);
+}
+
+.reference span {
+  line-height: 1.55;
+  color: #c6d0ec;
+}
+
+.reference svg {
+  flex: none;
+  transition: translate 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.reference a:hover svg {
+  translate: 5px 0;
+}
+
+.reference a:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 0.35rem;
+  border-radius: 0.6rem;
+}
+
+/* ----------------------------------------------------------- Phone bar */
+
+.dock {
+  position: fixed;
+  inset: auto 0.75rem max(0.75rem, env(safe-area-inset-bottom));
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.45rem 0.45rem 0.45rem 1.1rem;
+  border-radius: 1.2rem;
+  border: 1px solid rgb(255 255 255 / 0.16);
+  background: rgb(10 13 32 / 0.86);
+  box-shadow: 0 12px 50px -12px rgb(0 0 0 / 0.9);
+  backdrop-filter: blur(16px);
+  transition: translate 0.35s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.35s;
+}
+
+.dock[data-away="true"] {
+  visibility: hidden;
+  translate: 0 140%;
+}
+
+.dock p {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  color: #fff;
+}
+
+.dock a {
+  display: flex;
+  flex: none;
+  min-height: 2.9rem;
+  align-items: center;
+  gap: 0.5rem;
+  padding-inline: 1.1rem;
+  border-radius: 0.85rem;
+  background: #fff;
+  font-weight: 700;
+  color: #0a0d24;
+}
+
+@media (min-width: 640px) {
+  .dock {
+    display: none;
+  }
+  .ring {
+    height: 32rem;
+    margin-inline: 0;
+  }
+  .lesson {
+    grid-template-columns: 4.2rem minmax(0, 1fr) auto;
+  }
+  .reference {
+    grid-template-columns: 1fr 1fr;
+    column-gap: 4rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  .hero {
+    padding-top: 0;
+  }
+  .heroGrid {
+    display: grid;
+    min-height: min(48rem, 88svh);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+    align-items: center;
+  }
+  .heroGrid > :first-child {
+    padding-top: 5rem;
+  }
+  .heading {
+    font-size: clamp(3.75rem, 5.7vw, 5.75rem);
+  }
+  .ring {
+    height: 100%;
+    min-height: 40rem;
+    margin: 3rem -4rem 0 -1rem;
+  }
+  .next {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+    gap: 5rem;
+  }
+  .steps a {
+    grid-template-columns: 4.5rem minmax(0, 1fr) auto;
+    padding-block: 1.75rem;
+    font-size: 1.125rem;
+  }
+  .steps a > b {
+    font-size: 3.75rem;
+  }
+  .steps strong {
+    font-size: 1.625rem;
+  }
+  .chapter {
+    grid-template-columns: 17.5rem minmax(0, 1fr);
+    gap: 4.5rem;
+    padding-top: 5rem;
+  }
+  .chapter header {
+    position: sticky;
+    top: 7rem;
+    align-self: start;
+  }
+  .reference {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+@media (min-width: 1280px) {
+  .lessons {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 3.5rem;
+  }
+}
+
+/* The pips are a chart, so forced colours must not flatten them. */
+@media (forced-colors: active) {
+  .pips i {
+    forced-color-adjust: none;
+  }
+}
