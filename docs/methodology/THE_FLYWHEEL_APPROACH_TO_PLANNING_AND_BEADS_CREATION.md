@@ -1695,7 +1695,7 @@ This is an important distinction. A tool changes what the agent can do. A skill 
 
 Every Flywheel tool has a corresponding Claude Code skill that encodes best practices and automates common workflows. Many of these skills are bundled directly in the repos for the tools themselves and get installed automatically when the tool is installed, which means users often benefit from them without having to think about "skill management" explicitly. There is also a broader public skills collection here: https://github.com/Dicklesworthstone/agent_flywheel_clawdbot_skills_and_integrations/tree/main/skills
 
-For a much larger paid library of higher-end skills, see [jeffreys-skills.md](https://jeffreys-skills.md). It is a $20/month service with many of the strongest curated skills, new skills added continuously, and a dedicated proprietary CLI called `jsm` for managing them. Unlike jeffreysprompts.com, it does not have a free section.
+For a much larger paid library of higher-end skills, see [jeffreys-skills.md](https://jeffreys-skills.md). It has many of the strongest curated skills, new skills added continuously, and a dedicated proprietary CLI called `jsm` for managing them. It costs $20/month, or $30/month if you subscribe from January 1, 2027. Unlike jeffreysprompts.com, it does not have a free section.
 
 The prompt side has a similar split. [jeffreysprompts.com](https://jeffreysprompts.com) has a generous free section and is open source at [Dicklesworthstone/jeffreysprompts.com](https://github.com/Dicklesworthstone/jeffreysprompts.com). It also has a paid Pro tier with additional prompts and a dedicated proprietary CLI called `jfp` for managing prompt collections.
 
