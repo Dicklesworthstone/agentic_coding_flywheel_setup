@@ -13,5 +13,14 @@ export const instrumentSerif = localFont({
   ],
   variable: "--font-instrument-serif",
   display: "swap",
-  fallback: ["Georgia", "Times New Roman", "serif"],
+  adjustFontFallback: false,
+  fallback: [
+    "Guide stand-in Georgia",
+    "Guide stand-in Liberation",
+    "Guide stand-in Noto",
+    "Guide signs",
+    "Georgia",
+    "Times New Roman",
+    "serif",
+  ],
 });

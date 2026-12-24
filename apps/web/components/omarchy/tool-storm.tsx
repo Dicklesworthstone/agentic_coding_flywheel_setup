@@ -494,10 +494,11 @@ export default function ToolStorm({
 
     // The plates are baked onto <canvas>. With font-display: swap the webfont
     // is usually not ready on first paint, so every plate would be rasterised
-    // in the fallback face. Re-bake once the real font is available.
+    // in the fallback face. Re-bake once the real font is available. Only that
+    // one is asked for: the promise fails if any of its stand-ins isn't installed.
     if (typeof document.fonts?.load === "function") {
       document.fonts
-        .load(font)
+        .load(font.split(",")[0])
         .then(() => {
           if (signal.aborted) return;
           for (const plate of plates) {

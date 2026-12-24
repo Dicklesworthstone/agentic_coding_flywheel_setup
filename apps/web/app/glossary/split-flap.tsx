@@ -212,7 +212,8 @@ export function SplitFlap({ term, meaning, rgb, quick }: { term: string; meaning
     });
     resize.observe(canvas);
     let gone = false;
-    void document.fonts.load(`800 40px ${font}`).then(() => {
+    // Only the site's own font: the promise fails if any of its stand-ins isn't installed.
+    void document.fonts.load(`800 40px ${font.split(",")[0]}`).then(() => {
       if (gone) return;
       sprites.clear();
       draw();

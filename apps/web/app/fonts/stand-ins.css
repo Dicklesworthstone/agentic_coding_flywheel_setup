@@ -1,0 +1,187 @@
+/* What text is set in until the site's own fonts have arrived: whichever of
+   these the visitor's system has. size-adjust makes a line as long as it will
+   be, so it breaks at the same words and nothing below it moves; ascent- and
+   descent-override are the web font's own, divided by size-adjust.
+
+   The order they're tried in is the `fallback` list of each font, in
+   layout.tsx and instrument-serif.ts. unicode-range keeps them to characters
+   the web font has, so they never show on a finished page; signs it lacks go
+   on to the "signs" faces at the end. */
+
+/* JetBrains Mono: every character is 0.6 em wide, like the first of these. */
+@font-face {
+  font-family: "Mono stand-in";
+  src: local("JetBrains Mono Regular"), local("JetBrainsMono-Regular"), local("Droid Sans Mono"), local("DroidSansMono"),
+    local("Liberation Mono"), local("LiberationMono"), local("Noto Sans Mono Regular"), local("NotoSansMono-Regular");
+  ascent-override: 102%;
+  descent-override: 30%;
+  line-gap-override: 0%;
+  unicode-range: U+20-7E, U+A0-AC, U+AE-FF, U+2013-2014, U+2018-2022, U+2026, U+2190-2199, U+2500-25A1, U+2713, U+2717;
+}
+@font-face {
+  font-family: "Mono stand-in";
+  font-weight: 600 800;
+  src: local("JetBrains Mono Bold"), local("JetBrainsMono-Bold"), local("Liberation Mono Bold"), local("LiberationMono-Bold"),
+    local("Noto Sans Mono Bold"), local("NotoSansMono-Bold");
+  ascent-override: 102%;
+  descent-override: 30%;
+  line-gap-override: 0%;
+  unicode-range: U+20-7E, U+A0-AC, U+AE-FF, U+2013-2014, U+2018-2022, U+2026, U+2190-2199, U+2500-25A1, U+2713, U+2717;
+}
+@font-face {
+  font-family: "Mono stand-in Menlo";
+  src: local("Menlo Regular"), local("Menlo-Regular"), local("DejaVu Sans Mono"), local("DejaVuSansMono");
+  size-adjust: 99.66%;
+  ascent-override: 102.35%;
+  descent-override: 30.1%;
+  line-gap-override: 0%;
+  unicode-range: U+20-7E, U+A0-AC, U+AE-FF, U+2013-2014, U+2018-2022, U+2026, U+2190-2199, U+2500-25A1, U+2713, U+2717;
+}
+@font-face {
+  font-family: "Mono stand-in Menlo";
+  font-weight: 600 800;
+  src: local("Menlo Bold"), local("Menlo-Bold"), local("DejaVu Sans Mono Bold"), local("DejaVuSansMono-Bold");
+  size-adjust: 99.66%;
+  ascent-override: 102.35%;
+  descent-override: 30.1%;
+  line-gap-override: 0%;
+  unicode-range: U+20-7E, U+A0-AC, U+AE-FF, U+2013-2014, U+2018-2022, U+2026, U+2190-2199, U+2500-25A1, U+2713, U+2717;
+}
+@font-face {
+  font-family: "Mono stand-in Consolas";
+  src: local("Consolas");
+  size-adjust: 109.13%;
+  ascent-override: 93.47%;
+  descent-override: 27.49%;
+  line-gap-override: 0%;
+  unicode-range: U+20-7E, U+A0-AC, U+AE-FF, U+2013-2014, U+2018-2022, U+2026, U+2190-2199, U+2500-25A1, U+2713, U+2717;
+}
+@font-face {
+  font-family: "Mono stand-in Consolas";
+  font-weight: 600 800;
+  src: local("Consolas Bold"), local("Consolas-Bold");
+  size-adjust: 109.13%;
+  ascent-override: 93.47%;
+  descent-override: 27.49%;
+  line-gap-override: 0%;
+  unicode-range: U+20-7E, U+A0-AC, U+AE-FF, U+2013-2014, U+2018-2022, U+2026, U+2190-2199, U+2500-25A1, U+2713, U+2717;
+}
+
+/* Instrument Sans, measured on the site's own sentences: half the lines come
+   out within 1% of their final length. */
+@font-face {
+  font-family: "Sans stand-in Arial";
+  src: local("Arial"), local("ArialMT"), local("Liberation Sans"), local("LiberationSans");
+  size-adjust: 102.34%;
+  ascent-override: 94.78%;
+  descent-override: 24.43%;
+  line-gap-override: 0%;
+  unicode-range: U+20-7E, U+A0, U+A7, U+B0, U+B7, U+D7, U+2013-2014, U+2018-2019, U+201C-201D, U+2022, U+2026;
+}
+@font-face {
+  font-family: "Sans stand-in Arial";
+  font-weight: 600 700;
+  src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"), local("LiberationSans-Bold");
+  size-adjust: 98.4%;
+  ascent-override: 98.58%;
+  descent-override: 25.41%;
+  line-gap-override: 0%;
+  unicode-range: U+20-7E, U+A0, U+A7, U+B0, U+B7, U+D7, U+2013-2014, U+2018-2019, U+201C-201D, U+2022, U+2026;
+}
+@font-face {
+  font-family: "Sans stand-in Roboto";
+  src: local("Roboto"), local("Roboto Regular"), local("Roboto-Regular");
+  size-adjust: 102.75%;
+  ascent-override: 94.4%;
+  descent-override: 24.33%;
+  line-gap-override: 0%;
+  unicode-range: U+20-7E, U+A0, U+A7, U+B0, U+B7, U+D7, U+2013-2014, U+2018-2019, U+201C-201D, U+2022, U+2026;
+}
+
+/* Instrument Serif, on the guides. Not named "Serif …": the minifier drops the
+   quotes, and without them a name can't begin with a generic one. */
+@font-face {
+  font-family: "Guide stand-in Georgia";
+  src: local("Georgia");
+  size-adjust: 75.01%;
+  ascent-override: 131.98%;
+  descent-override: 41.33%;
+  line-gap-override: 0%;
+  unicode-range: U+20-7E, U+A0, U+A7, U+B0, U+B7, U+D7, U+2013-2014, U+2018-2019, U+201C-201D, U+2022, U+2026;
+}
+@font-face {
+  font-family: "Guide stand-in Georgia";
+  font-style: italic;
+  src: local("Georgia Italic"), local("Georgia-Italic");
+  size-adjust: 79.05%;
+  ascent-override: 125.24%;
+  descent-override: 39.22%;
+  line-gap-override: 0%;
+  unicode-range: U+20-7E, U+A0, U+A7, U+B0, U+B7, U+D7, U+2013-2014, U+2018-2019, U+201C-201D, U+2022, U+2026;
+}
+@font-face {
+  font-family: "Guide stand-in Liberation";
+  src: local("Liberation Serif"), local("LiberationSerif");
+  size-adjust: 81.61%;
+  ascent-override: 121.31%;
+  descent-override: 37.99%;
+  line-gap-override: 0%;
+  unicode-range: U+20-7E, U+A0, U+A7, U+B0, U+B7, U+D7, U+2013-2014, U+2018-2019, U+201C-201D, U+2022, U+2026;
+}
+@font-face {
+  font-family: "Guide stand-in Liberation";
+  font-style: italic;
+  src: local("Liberation Serif Italic"), local("LiberationSerif-Italic");
+  size-adjust: 88.53%;
+  ascent-override: 111.83%;
+  descent-override: 35.02%;
+  line-gap-override: 0%;
+  unicode-range: U+20-7E, U+A0, U+A7, U+B0, U+B7, U+D7, U+2013-2014, U+2018-2019, U+201C-201D, U+2022, U+2026;
+}
+@font-face {
+  font-family: "Guide stand-in Noto";
+  src: local("Noto Serif"), local("Noto Serif Regular"), local("NotoSerif-Regular"), local("NotoSerif");
+  size-adjust: 70.25%;
+  ascent-override: 140.93%;
+  descent-override: 44.13%;
+  line-gap-override: 0%;
+  unicode-range: U+20-7E, U+A0, U+A7, U+B0, U+B7, U+D7, U+2013-2014, U+2018-2019, U+201C-201D, U+2022, U+2026;
+}
+@font-face {
+  font-family: "Guide stand-in Noto";
+  font-style: italic;
+  src: local("Noto Serif Italic"), local("NotoSerif-Italic");
+  size-adjust: 76.72%;
+  ascent-override: 129.04%;
+  descent-override: 40.41%;
+  line-gap-override: 0%;
+  unicode-range: U+20-7E, U+A0, U+A7, U+B0, U+B7, U+D7, U+2013-2014, U+2018-2019, U+201C-201D, U+2022, U+2026;
+}
+
+/* Signs the web fonts lack (≥ or → in some of them) come from Arial at these
+   sizes on the finished page too. They're what next/font adds by itself, but it
+   would put them ahead of the stand-ins. */
+@font-face {
+  font-family: "Mono signs";
+  src: local("Arial");
+  size-adjust: 131.49%;
+  ascent-override: 77.57%;
+  descent-override: 22.82%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Sans signs";
+  src: local("Arial");
+  size-adjust: 103.22%;
+  ascent-override: 93.97%;
+  descent-override: 24.22%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Guide signs";
+  src: local("Arial");
+  size-adjust: 76.79%;
+  ascent-override: 128.92%;
+  descent-override: 40.37%;
+  line-gap-override: 0%;
+}

@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "tw-animate-css";
+@import "./fonts/stand-ins.css";
 
 @custom-variant dark (&:is(.dark *));
 

@@ -8,12 +8,16 @@ import { ThirdPartyScripts } from "@/components/third-party-scripts";
 import { WizardInstallation } from "@/components/wizard-installation";
 import "./globals.css";
 
+// Until they've loaded, text is set in the stand-ins of fonts/stand-ins.css.
+// Names without quotes: `next dev` can't read a list with double quotes in it.
 const jetbrainsMono = localFont({
   src: "./fonts/JetBrainsMono.woff2",
   variable: "--font-jetbrains",
   weight: "100 800",
   style: "normal",
   display: "swap",
+  adjustFontFallback: false,
+  fallback: ["Mono stand-in Menlo", "Mono stand-in Consolas", "Mono stand-in", "Mono signs"],
 });
 
 const instrumentSans = localFont({
@@ -22,6 +26,8 @@ const instrumentSans = localFont({
   weight: "400 700",
   style: "normal",
   display: "swap",
+  adjustFontFallback: false,
+  fallback: ["Sans stand-in Arial", "Sans stand-in Roboto", "Sans signs"],
 });
 
 const siteUrl = "https://agent-flywheel.com";

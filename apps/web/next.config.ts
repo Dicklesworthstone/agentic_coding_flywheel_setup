@@ -38,6 +38,14 @@ const parseBuildCpus = (value: string | undefined): number | undefined => {
 
 const buildCpus = parseBuildCpus(process.env[NEXT_BUILD_CPUS_ENV]) ?? DEFAULT_BUILD_CPUS;
 
+/** The loaders behind next/font, wherever Next keeps them among webpack's rules. */
+const fontLoaders = (rules: unknown): { loader: string; ident?: string }[] =>
+  (Array.isArray(rules) ? rules : [rules]).flatMap((rule) => {
+    if (!rule || typeof rule !== "object") return [];
+    if (rule.loader === "next-font-loader") return [rule];
+    return [rule.oneOf, rule.rules, rule.use].flatMap(fontLoaders);
+  });
+
 const nextConfig: NextConfig = {
   // The isolated package scripts pair this scoped output with a private
   // tsconfig so Next never writes scope-specific includes into tsconfig.json.
@@ -59,7 +67,20 @@ const nextConfig: NextConfig = {
     // to resolve `next` and other packages when multiple lockfiles exist.
     root: workspaceRoot,
   },
-  webpack(config, { dev, isServer }) {
+  webpack(config, { dev, isServer, config: { deploymentId } }) {
+    // On Vercel the address of a font ends in the deployment's id. Pages preload
+    // it under the current one, but the stylesheet comes out of webpack's cache,
+    // which Vercel keeps between deployments and which doesn't look at the id:
+    // it went on asking for an earlier one, so every font was downloaded twice.
+    // As part of the loader's name the id makes webpack build the fonts afresh
+    // for each deployment, and nothing else.
+    const loaders = fontLoaders(config.module.rules);
+    if (!loaders.length) throw new Error("next.config.ts: Next has moved its font loader; see fontLoaders");
+    if (deploymentId) {
+      loaders.forEach((loader, i) => {
+        loader.ident = `next-font-${i}-${deploymentId}`;
+      });
+    }
     if (!dev && !isServer) {
       // The root layout loads these on demand, and the wizard and the Learning
       // Hub also bring them with their own scripts. Webpack copies modules this
