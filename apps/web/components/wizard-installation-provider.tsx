@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { TeamProfileImportPanel } from "@/components/team-profile-import-panel";
@@ -35,9 +36,16 @@ import {
   type WizardInstallationSession,
 } from "@/lib/wizardInstallation";
 
+// Split off: every page loads this provider, only the wizard needs its first
+// screen. No `loading` option, which would keep it out of the first paint.
+const WizardFirstScreen = dynamic(() =>
+  import("@/components/wizard/first-screen").then((m) => ({ default: m.WizardFirstScreen })),
+);
+
 type Active = { installation: ApprovedTeamProfileInstallation; context: TeamProfileReviewContext };
 type Guard = ReturnType<typeof readTeamProfileSessionGuard>;
 const INITIALIZING = "loading" as const;
+const LOADING_TEXT = "Loading installation choices...";
 
 function guard(): Guard {
   try {
@@ -76,6 +84,8 @@ export function WizardInstallationProvider({ children }: { children: ReactNode }
   const [, , hostReady] = useVPSIP();
   const [, , providerReady] = useVPSReadinessSelection();
   const ready = modeReady && profileReady && refReady && userReady && hostReady && providerReady;
+  // The server's HTML for this visit was a wizard page: its first screen stays.
+  const [openedInWizard] = useState(inWizard);
   const [hydrated, setHydrated] = useState(false);
   const [active, setActive] = useState<Active | null>(null);
   const [reviewRequired, setReviewRequired] = useState(false);
@@ -226,11 +236,7 @@ export function WizardInstallationProvider({ children }: { children: ReactNode }
   const blocked = status === "review_required" || (status === "unavailable" && pendingSeen);
   return (
     <WizardInstallationContext.Provider value={session}>
-      {status === "loading" ? (
-        <main id="main-content" className="mx-auto max-w-2xl p-8" role="status">
-          Loading installation choices...
-        </main>
-      ) : blocked ? (
+      {blocked ? (
         <main id="main-content" className="mx-auto max-w-2xl space-y-6 p-8">
           <section role="alert" className="space-y-3 rounded-lg border border-destructive/40 p-4">
             <h1 className="text-xl font-semibold">Review the pending team installation</h1>
@@ -287,7 +293,17 @@ export function WizardInstallationProvider({ children }: { children: ReactNode }
               )}
             </aside>
           )}
-          {children}
+          {openedInWizard ? (
+            <WizardFirstScreen pathname={pathname} waiting={status === "loading"}>
+              {status === "loading" ? LOADING_TEXT : children}
+            </WizardFirstScreen>
+          ) : status === "loading" ? (
+            <main id="main-content" className="mx-auto max-w-2xl p-8" role="status">
+              {LOADING_TEXT}
+            </main>
+          ) : (
+            children
+          )}
         </>
       )}
     </WizardInstallationContext.Provider>

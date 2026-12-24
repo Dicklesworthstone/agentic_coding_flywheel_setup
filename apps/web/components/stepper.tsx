@@ -2,8 +2,6 @@
 
 import { Check, Circle } from "lucide-react";
 import { useCallback } from "react";
-import { motion } from "@/components/motion";
-import { useReducedMotion } from "@/lib/hooks/useReducedMotion";
 import { useUserOS } from "@/lib/userPreferences";
 import { cn } from "@/lib/utils";
 import {
@@ -18,6 +16,8 @@ export interface StepperProps {
   currentStep: number;
   /** Callback when a step is clicked */
   onStepClick?: (step: number) => void;
+  /** Show the steps before this one as done until the saved progress is read. */
+  earlierStepsDone?: boolean;
   /** Additional class names for the container */
   className?: string;
 }
@@ -127,6 +127,13 @@ function StepItem({
   );
 }
 
+/** The completed steps, or every step before this one while they're still being read. */
+function useStepsShownDone(currentStep: number, earlierStepsDone = false): number[] {
+  const [completedSteps] = useCompletedSteps();
+  if (!earlierStepsDone || completedSteps.length > 0) return completedSteps;
+  return WIZARD_STEPS.filter((step) => step.id < currentStep).map((step) => step.id);
+}
+
 /**
  * Stepper component for wizard navigation.
  *
@@ -136,8 +143,13 @@ function StepItem({
  * - Connection lines between steps
  * - Click navigation to completed steps only
  */
-export function Stepper({ currentStep, onStepClick, className }: StepperProps) {
-  const [completedSteps] = useCompletedSteps();
+export function Stepper({
+  currentStep,
+  onStepClick,
+  earlierStepsDone,
+  className,
+}: StepperProps) {
+  const completedSteps = useStepsShownDone(currentStep, earlierStepsDone);
   // Linux users skip step 2 (they already have a terminal); the sidebar
   // labels it as skipped rather than pretending they installed one.
   const [userOS] = useUserOS();
@@ -192,10 +204,10 @@ export function Stepper({ currentStep, onStepClick, className }: StepperProps) {
  */
 export function StepperMobile({
   currentStep,
+  earlierStepsDone,
   className,
-}: Pick<StepperProps, "currentStep" | "className">) {
-  const [completedSteps] = useCompletedSteps();
-  const prefersReducedMotion = useReducedMotion();
+}: Pick<StepperProps, "currentStep" | "earlierStepsDone" | "className">) {
+  const completedSteps = useStepsShownDone(currentStep, earlierStepsDone);
 
   const currentStepData = WIZARD_STEPS.find((s) => s.id === currentStep);
 
@@ -226,12 +238,7 @@ export function StepperMobile({
               )}
             >
               {isActive && (
-                <motion.div
-                  className="h-full w-full bg-gradient-to-r from-primary via-magenta to-primary"
-                  initial={prefersReducedMotion ? false : { scaleX: 0, originX: 0 }}
-                  animate={{ scaleX: 1 }}
-                  transition={{ type: "spring", stiffness: 300, damping: 30 }}
-                />
+                <div className="animate-dock-fill h-full w-full bg-gradient-to-r from-primary via-magenta to-primary" />
               )}
             </div>
           );
@@ -241,15 +248,12 @@ export function StepperMobile({
       {/* Current step label, step count, and swipe hint on one line */}
       {currentStepData && (
         <p className="mt-2.5 flex items-baseline justify-between gap-3 text-xs text-muted-foreground">
-          <motion.span
+          <span
             key={currentStepData.id}
-            className="truncate text-sm font-medium text-foreground"
-            initial={{ opacity: 0, y: 4 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ type: "spring", stiffness: 300, damping: 25 }}
+            className="animate-dock-title truncate text-sm font-medium text-foreground"
           >
             {currentStepData.title}
-          </motion.span>
+          </span>
           <span className="shrink-0 whitespace-nowrap">
             {currentStep}/{WIZARD_STEPS.length}
             <span className="mx-1.5 opacity-50">|</span>

@@ -43,10 +43,10 @@ export interface VPSReadinessSelection {
   workloadId: WorkloadId;
 }
 
-const OS_KEY = "agent-flywheel-user-os";
-const VPS_IP_KEY = "agent-flywheel-vps-ip";
+export const OS_KEY = "agent-flywheel-user-os";
+export const VPS_IP_KEY = "agent-flywheel-vps-ip";
 const INSTALL_MODE_KEY = "agent-flywheel-install-mode";
-const SSH_USERNAME_KEY = "agent-flywheel-ssh-username";
+export const SSH_USERNAME_KEY = "agent-flywheel-ssh-username";
 const MODULE_PROFILE_KEY = "agent-flywheel-module-profile";
 export const WIZARD_SETUP_PROFILE_KEY = "agent-flywheel-wizard-setup-profile";
 export const ACFS_REF_KEY = "agent-flywheel-acfs-ref";

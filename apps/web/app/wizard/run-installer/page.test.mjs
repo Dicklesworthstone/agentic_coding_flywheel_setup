@@ -289,6 +289,8 @@ function fixture(initial = {}) {
     ),
     "@/components/jargon": { Jargon: "jargon" },
     "@/components/wizard/InstallerOutputDrill": { InstallerOutputDrill: "installer-output-drill" },
+    "@/components/wizard/step-heading": { StepPage: "step-page" },
+    "@/components/wizard/step-headings": { RunInstallerHeading: "run-installer-heading" },
     "@/lib/wizardSteps": {
       canAccessWizardStep: () => true,
       getCompletedSteps: () => [],

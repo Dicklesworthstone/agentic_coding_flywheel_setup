@@ -13,7 +13,6 @@ import {
   Pin,
   Rocket,
   ShieldCheck,
-  Sparkles,
   Wifi,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -32,6 +31,8 @@ import {
 import { TrackedLink } from "@/components/tracked-link";
 import { Button } from "@/components/ui/button";
 import { InstallerOutputDrill } from "@/components/wizard/InstallerOutputDrill";
+import { StepPage } from "@/components/wizard/step-heading";
+import { RunInstallerHeading } from "@/components/wizard/step-headings";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   buildHandoffRunbook,
@@ -551,28 +552,7 @@ export default function RunInstallerPage() {
   }
 
   return (
-    <div className="space-y-8">
-      {/* Header with sparkle */}
-      <div className="space-y-2">
-        <div className="flex items-center gap-3">
-          <div className="relative flex h-12 w-12 items-center justify-center rounded-xl bg-gradient-to-br from-primary/30 to-magenta/30 shadow-lg shadow-primary/20">
-            <Rocket className="h-6 w-6 text-primary" />
-            <Sparkles className="absolute -right-1 -top-1 h-4 w-4 text-amber animate-pulse" />
-          </div>
-          <div>
-            <h1 className="bg-gradient-to-r from-primary via-foreground to-magenta bg-clip-text text-2xl font-bold tracking-tight text-transparent sm:text-3xl">
-              Run the Agent Flywheel installer
-            </h1>
-            <p className="text-sm text-muted-foreground">
-              15–25 min (+30–60 min per Ubuntu upgrade hop)
-            </p>
-          </div>
-        </div>
-        <p className="text-lg text-muted-foreground">
-          One command installs the profile you review below, including its required dependencies.
-        </p>
-      </div>
-
+    <StepPage heading={<RunInstallerHeading />}>
       {/* Connected user check */}
       <AlertCard variant="info" title="Confirm you're SSH'd into your VPS">
         <div className="space-y-2">
@@ -1378,6 +1358,6 @@ export default function RunInstallerPage() {
           {isNavigating ? "Loading..." : "Installation finished"}
         </Button>
       </div>
-    </div>
+    </StepPage>
   );
 }

@@ -27,6 +27,10 @@ const features = { ...domAnimation, restOffscreen };
 export function MotionProvider({ children }: MotionProviderProps) {
   useEffect(restOffscreenLoops, []);
   useEffect(showSelectedSpectrum, []);
+  useEffect(() => {
+    // From here on entrances run; the root layout's inline script stands down.
+    document.documentElement.dataset.started = "true";
+  }, []);
 
   return (
     <LazyMotion features={features} strict>

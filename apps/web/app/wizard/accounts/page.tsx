@@ -11,14 +11,12 @@ import {
   Shield,
   Sparkles,
   Terminal,
-  Users,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useMemo, useState } from "react";
 import { AgentRoster } from "@/components/agent-roster";
 import { AlertCard } from "@/components/alert-card";
-import { Jargon } from "@/components/jargon";
 import {
   GuideExplain,
   GuideSection,
@@ -29,6 +27,8 @@ import {
 import { TrackedLink } from "@/components/tracked-link";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { StepPage } from "@/components/wizard/step-heading";
+import { AccountsHeading } from "@/components/wizard/step-headings";
 import { manifestSelectionProfiles } from "@/lib/generated/manifest-modules";
 import { manifestAgents } from "@/lib/generated/manifest-web-index";
 import { useWizardAnalytics } from "@/lib/hooks/useWizardAnalytics";
@@ -386,26 +386,7 @@ export default function AccountsPage() {
   }
 
   return (
-    <div className="space-y-8">
-      {/* Header */}
-      <div className="space-y-2">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/20">
-            <Users className="h-5 w-5 text-primary" />
-          </div>
-          <div>
-            <h1 className="bg-gradient-to-r from-foreground via-foreground to-muted-foreground bg-clip-text text-2xl font-bold tracking-tight text-transparent sm:text-3xl">
-              Set up your accounts
-            </h1>
-            <p className="text-sm text-muted-foreground">~5-10 min</p>
-          </div>
-        </div>
-        <p className="text-muted-foreground">
-          Set up accounts for the tools selected for your <Jargon term="vps">VPS</Jargon>.
-          You can wait until installation is complete to sign in.
-        </p>
-      </div>
-
+    <StepPage heading={<AccountsHeading />}>
       {selectionControl}
 
       {/* Cost warning - prominent placement for subscription services */}
@@ -594,6 +575,6 @@ export default function AccountsPage() {
           {isNavigating ? "Loading..." : "Continue to pre-flight check"}
         </Button>
       </div>
-    </div>
+    </StepPage>
   );
 }

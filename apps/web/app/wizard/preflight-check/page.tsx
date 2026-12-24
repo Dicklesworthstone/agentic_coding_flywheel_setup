@@ -6,7 +6,6 @@ import { useCallback, useMemo, useState } from "react";
 import { AlertCard, DetailsSection, OutputPreview } from "@/components/alert-card";
 import { CommandCard } from "@/components/command-card";
 import { ConnectionCheck } from "@/components/connection-check";
-import { Jargon } from "@/components/jargon";
 import {
   GuideCaution,
   GuideExplain,
@@ -16,6 +15,8 @@ import {
 } from "@/components/simpler-guide";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { StepPage } from "@/components/wizard/step-heading";
+import { PreflightCheckHeading } from "@/components/wizard/step-headings";
 import { buildPreflightCommand, formatSshTarget } from "@/lib/commandBuilder";
 import { useWizardAnalytics } from "@/lib/hooks/useWizardAnalytics";
 import { useACFSRef, useVPSIP } from "@/lib/userPreferences";
@@ -132,25 +133,7 @@ export default function PreflightCheckPage() {
   }
 
   return (
-    <div className="space-y-8">
-      {/* Header */}
-      <div className="space-y-2">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/20">
-            <ShieldCheck className="h-5 w-5 text-primary" />
-          </div>
-          <div>
-            <h1 className="bg-gradient-to-r from-foreground via-foreground to-muted-foreground bg-clip-text text-2xl font-bold tracking-tight text-transparent sm:text-3xl">
-              Pre-flight check your VPS
-            </h1>
-            <p className="text-sm text-muted-foreground">~1 min</p>
-          </div>
-        </div>
-        <p className="text-muted-foreground">
-          Before installing, let&apos;s confirm your <Jargon term="vps">VPS</Jargon> is ready.
-        </p>
-      </div>
-
+    <StepPage heading={<PreflightCheckHeading />}>
       {/* CRITICAL: Connection check */}
       <ConnectionCheck
         vpsIP={displayIP}
@@ -334,6 +317,6 @@ export default function PreflightCheckPage() {
           </GuideCaution>
         </div>
       </SimplerGuide>
-    </div>
+    </StepPage>
   );
 }

@@ -658,45 +658,33 @@ export default function OmarchyPage() {
 
           {/* Text column sits left on the scrim; the storm owns the right side */}
           <div className="relative z-10 mx-auto grid w-full max-w-7xl flex-1 grid-cols-1 items-center px-6 pb-24 pt-8 lg:grid-cols-[minmax(0,42rem)_1fr]">
-            <motion.div
+            <div
               ref={heroCopyRef}
-              variants={staggerContainer}
-              initial="hidden"
-              animate="visible"
-              className="flex w-full flex-col items-start text-left"
+              className="animate-hero-lines flex w-full flex-col items-start text-left"
             >
-              <motion.div
-                className="mb-6 inline-flex items-center gap-2 rounded-full border border-[#9ece6a]/30 bg-[#9ece6a]/10 px-4 py-1.5 font-mono text-xs tracking-widest text-[#9ece6a]"
-                variants={fadeUp}
-              >
+              <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-[#9ece6a]/30 bg-[#9ece6a]/10 px-4 py-1.5 font-mono text-xs tracking-widest text-[#9ece6a]">
                 OMARCHY · ARCH LINUX · HYPRLAND
-              </motion.div>
+              </div>
 
-              <motion.h1
-                className="mb-6 font-mono text-5xl font-bold leading-[1.06] tracking-tighter sm:text-6xl xl:text-[4.25rem]"
-                variants={fadeUp}
-              >
+              <h1 className="mb-6 font-mono text-5xl font-bold leading-[1.06] tracking-tighter sm:text-6xl xl:text-[4.25rem]">
                 <span className="text-white">The Flywheel,</span>
                 <br />
                 <span className="text-[#9ece6a]">native on Omarchy.</span>
-              </motion.h1>
+              </h1>
 
-              <motion.p
-                className="mb-8 max-w-xl text-lg leading-relaxed text-[#c0caf5]/85"
-                variants={fadeUp}
-              >
+              <p className="mb-8 max-w-xl text-lg leading-relaxed text-[#c0caf5]/85">
                 The same one-liner as on Ubuntu. The installer detects Arch and Omarchy, installs
                 the system layer with <span className="font-mono text-[#9ece6a]">pacman</span>,
                 keeps your <span className="font-mono text-[#e0af68]">starship</span> prompt, and
                 skips <span className="font-mono">oh-my-zsh</span>. All {MODULE_COUNT} modules,{" "}
                 {AGENT_COUNT} agent CLIs, and the full tool stack.
-              </motion.p>
+              </p>
 
-              <motion.div className="mb-8 w-full max-w-xl" variants={fadeUp}>
+              <div className="mb-8 w-full max-w-xl">
                 <CopyCommand command={INSTALL_COMMAND} />
-              </motion.div>
+              </div>
 
-              <motion.div className="flex flex-col gap-3 sm:flex-row" variants={fadeUp}>
+              <div className="flex flex-col gap-3 sm:flex-row">
                 <Button
                   asChild
                   size="lg"
@@ -720,12 +708,12 @@ export default function OmarchyPage() {
                     Read the Arch notes
                   </a>
                 </Button>
-              </motion.div>
+              </div>
 
-              <motion.p className="mt-6 font-mono text-xs text-[#a9b1d6]/70" variants={fadeUp}>
+              <p className="mt-6 font-mono text-xs text-[#a9b1d6]/70">
                 Run it as your own user; the installer calls sudo only for the steps that need it.
-              </motion.p>
-            </motion.div>
+              </p>
+            </div>
           </div>
         </section>
 

@@ -402,6 +402,15 @@ function fixture(sessionEntries = new Map(), initialPath = "/wizard/run-installe
   let statusPage;
   function getStatusPage() {
     if (statusPage) return statusPage;
+    const heading = load(new URL("./wizard/step-heading.tsx", import.meta.url), {
+      ...common,
+      "@/lib/wizardFirstScreen": { useShownByFirstScreen: () => false },
+    });
+    const headings = load(new URL("./wizard/step-headings.tsx", import.meta.url), {
+      ...common,
+      "@/components/jargon": { Jargon: "jargon" },
+      "@/components/wizard/step-heading": heading,
+    });
     statusPage = load(new URL("../app/wizard/status-check/page.tsx", import.meta.url), {
       ...common,
       "@/lib/hooks/useInstallationHealth": getHealthHook(),
@@ -415,7 +424,8 @@ function fixture(sessionEntries = new Map(), initialPath = "/wizard/run-installe
           (key) => [key, `guide-${key}`],
         ),
       ),
-      "@/components/jargon": { Jargon: "jargon" },
+      "@/components/wizard/step-heading": heading,
+      "@/components/wizard/step-headings": headings,
       "@/lib/wizardSteps": {
         canAccessWizardStep: () => true,
         getCompletedSteps: () => [],
@@ -505,6 +515,7 @@ function fixture(sessionEntries = new Map(), initialPath = "/wizard/run-installe
   const component = load(new URL("./wizard-installation-provider.tsx", import.meta.url), {
     react,
     "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "fragment" },
+    "next/dynamic": { default: () => "wizard-first-screen" },
     "next/navigation": { usePathname: () => path },
     "@/components/ui/button": { Button: "button" },
     "@/components/team-profile-import-panel": panel,

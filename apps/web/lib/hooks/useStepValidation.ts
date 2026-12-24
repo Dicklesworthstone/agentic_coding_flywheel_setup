@@ -51,7 +51,8 @@ export function useStepValidation() {
   const [validationErrors, setValidationErrors] = useState<string[]>([]);
 
   const clearErrors = useCallback(() => {
-    setValidationErrors([]);
+    // Same array when there's nothing to clear, or the whole wizard renders again.
+    setValidationErrors((errors) => (errors.length > 0 ? [] : errors));
   }, []);
 
   const showErrors = useCallback((messages: string[]) => {

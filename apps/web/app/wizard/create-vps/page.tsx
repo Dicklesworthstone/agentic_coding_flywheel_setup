@@ -6,14 +6,12 @@ import {
   Check,
   ChevronDown,
   ExternalLink,
-  HardDrive,
   Server,
   ShieldCheck,
 } from "lucide-react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Jargon } from "@/components/jargon";
 import {
   GuideCaution,
   GuideExplain,
@@ -24,6 +22,8 @@ import {
 } from "@/components/simpler-guide";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { StepPage } from "@/components/wizard/step-heading";
+import { CreateVPSHeading } from "@/components/wizard/step-headings";
 import { useWizardAnalytics } from "@/lib/hooks/useWizardAnalytics";
 import {
   EXISTING_VPS,
@@ -291,29 +291,7 @@ export default function CreateVPSPage() {
   };
 
   return (
-    <div className="space-y-8">
-      {/* Header */}
-      <div className="space-y-2">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/20">
-            <HardDrive className="h-5 w-5 text-primary" />
-          </div>
-          <div>
-            <h1 className="bg-gradient-to-r from-foreground via-foreground to-muted-foreground bg-clip-text text-2xl font-bold tracking-tight text-transparent sm:text-3xl">
-              {existingServer ? "Set up your existing VPS" : (
-                <>Create your <Jargon term="vps" gradientHeading>VPS</Jargon> instance</>
-              )}
-            </h1>
-            <p className="text-sm text-muted-foreground">~5 min</p>
-          </div>
-        </div>
-        <p className="text-muted-foreground">
-          {existingServer
-            ? "Use the IP address and Linux release of the server where you plan to install ACFS."
-            : "Use your provider account to create the server that will run your development environment."}
-        </p>
-      </div>
-
+    <StepPage heading={<CreateVPSHeading existingServer={existingServer} />}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -792,6 +770,6 @@ export default function CreateVPSPage() {
           </div>
         )}
       </form>
-    </div>
+    </StepPage>
   );
 }

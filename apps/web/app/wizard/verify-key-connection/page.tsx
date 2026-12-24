@@ -6,7 +6,6 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { AlertCard, OutputPreview } from "@/components/alert-card";
 import { CommandCard } from "@/components/command-card";
-import { Jargon } from "@/components/jargon";
 import {
   GuideCaution,
   GuideExplain,
@@ -16,6 +15,8 @@ import {
   SimplerGuide,
 } from "@/components/simpler-guide";
 import { Button } from "@/components/ui/button";
+import { StepPage } from "@/components/wizard/step-heading";
+import { VerifyKeyConnectionHeading } from "@/components/wizard/step-headings";
 import {
   buildKeyRepairCommands,
   buildSshKeyLoginCommands,
@@ -84,26 +85,7 @@ export default function VerifyKeyConnectionPage() {
   const keyRepair = buildKeyRepairCommands(effectiveUsername, vpsIP);
 
   return (
-    <div className="space-y-8">
-      {/* Header */}
-      <div className="space-y-2">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/20">
-            <KeyRound className="h-5 w-5 text-primary" />
-          </div>
-          <div>
-            <h1 className="bg-gradient-to-r from-foreground via-foreground to-muted-foreground bg-clip-text text-2xl font-bold tracking-tight text-transparent sm:text-3xl">
-              Verify key-based connection
-            </h1>
-            <p className="text-sm text-muted-foreground">~1 min</p>
-          </div>
-        </div>
-        <p className="text-muted-foreground">
-          Make sure your <Jargon term="ssh">SSH</Jargon> key works so you never need the password
-          again.
-        </p>
-      </div>
-
+    <StepPage heading={<VerifyKeyConnectionHeading />}>
       <AlertCard variant="info" icon={ShieldCheck} title="Why this matters">
         This confirms the installer set up your key correctly and that future logins are fast and
         secure.
@@ -258,6 +240,6 @@ export default function VerifyKeyConnectionPage() {
           {isNavigating ? "Loading..." : "My key works, continue"}
         </Button>
       </div>
-    </div>
+    </StepPage>
   );
 }

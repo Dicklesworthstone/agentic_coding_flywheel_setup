@@ -17,7 +17,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertCard, OutputPreview } from "@/components/alert-card";
 import { CodeBlock, CommandCard } from "@/components/command-card";
 import { WhereAmICheck } from "@/components/connection-check";
-import { Jargon } from "@/components/jargon";
 import {
   GuideCaution,
   GuideExplain,
@@ -27,6 +26,8 @@ import {
   SimplerGuide,
 } from "@/components/simpler-guide";
 import { Button } from "@/components/ui/button";
+import { StepPage } from "@/components/wizard/step-heading";
+import { StatusCheckHeading } from "@/components/wizard/step-headings";
 import { formatSshTarget } from "@/lib/commandBuilder";
 import { DOCTOR_COMMAND, useInstallationHealth } from "@/lib/hooks/useInstallationHealth";
 import { useWizardAnalytics } from "@/lib/hooks/useWizardAnalytics";
@@ -232,25 +233,7 @@ export default function StatusCheckPage() {
   }
 
   return (
-    <div className="space-y-8">
-      {/* Header */}
-      <div className="space-y-2">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/20">
-            <Stethoscope className="h-5 w-5 text-primary" />
-          </div>
-          <div>
-            <h1 className="bg-gradient-to-r from-foreground via-foreground to-muted-foreground bg-clip-text text-2xl font-bold tracking-tight text-transparent sm:text-3xl">
-              Agent Flywheel status check
-            </h1>
-            <p className="text-sm text-muted-foreground">~1 min</p>
-          </div>
-        </div>
-        <p className="text-muted-foreground">
-          Let&apos;s verify everything installed correctly on your <Jargon term="vps">VPS</Jargon>.
-        </p>
-      </div>
-
+    <StepPage heading={<StatusCheckHeading />}>
       {/* Reconnection Reminder */}
       <AlertCard variant="warning" icon={AlertCircle} title="Before running these commands">
         <div className="space-y-2">
@@ -954,6 +937,6 @@ export default function StatusCheckPage() {
           </Button>
         </div>
       </div>
-    </div>
+    </StepPage>
   );
 }

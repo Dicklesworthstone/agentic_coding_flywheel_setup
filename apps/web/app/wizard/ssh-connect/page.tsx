@@ -8,7 +8,6 @@ import { AlertCard, OutputPreview } from "@/components/alert-card";
 import { CommandCard } from "@/components/command-card";
 import { DoctorReportPanel } from "@/components/doctor-report-panel";
 import { TwoComputersExplainer } from "@/components/connection-check";
-import { Jargon } from "@/components/jargon";
 import {
   GuideCaution,
   GuideExplain,
@@ -21,6 +20,8 @@ import { Button } from "@/components/ui/button";
 import { ExistingServerReconnect } from "@/components/wizard/existing-server-reconnect";
 import { useInstallationHealth } from "@/lib/hooks/useInstallationHealth";
 import { SshRehearsal } from "@/components/wizard/SshRehearsal";
+import { StepPage } from "@/components/wizard/step-heading";
+import { SSHConnectHeading } from "@/components/wizard/step-headings";
 import { formatSshHost, formatSshTarget } from "@/lib/commandBuilder";
 import { useWizardAnalytics } from "@/lib/hooks/useWizardAnalytics";
 import { EXISTING_VPS, getInPlaceUbuntuRelease, useCreateVPSChecklist, useUserOS, useVPSIP } from "@/lib/userPreferences";
@@ -262,31 +263,7 @@ export default function SSHConnectPage() {
   const becomeRootCommand = "sudo -i";
 
   return (
-    <div className="space-y-8">
-      {/* Header */}
-      <div className="space-y-2">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/20">
-            <Terminal className="h-5 w-5 text-primary" />
-          </div>
-          <div>
-            <h1 className="bg-gradient-to-r from-foreground via-foreground to-muted-foreground bg-clip-text text-2xl font-bold tracking-tight text-transparent sm:text-3xl">
-              <Jargon term="ssh" gradientHeading>
-                SSH
-              </Jargon>{" "}
-              into your{" "}
-              <Jargon term="vps" gradientHeading>
-                VPS
-              </Jargon>
-            </h1>
-            <p className="text-sm text-muted-foreground">~1 min</p>
-          </div>
-        </div>
-        <p className="text-muted-foreground">
-          Connect to your new <Jargon term="vps">VPS</Jargon> for the first time.
-        </p>
-      </div>
-
+    <StepPage heading={<SSHConnectHeading />}>
       {/* Two Computers Mental Model - CRITICAL for beginners */}
       <TwoComputersExplainer />
 
@@ -627,6 +604,6 @@ export default function SSHConnectPage() {
 
       {/* Continue button */}
       {continueButton}
-    </div>
+    </StepPage>
   );
 }

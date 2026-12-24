@@ -1,8 +1,9 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import type { ComponentType, ReactNode } from "react";
+import { type ComponentType, type ReactNode, Suspense } from "react";
 import { Skeleton, SkeletonText } from "@/components/ui/skeleton";
+import { useCameInHtml } from "@/lib/hooks/useCameInHtml";
 
 // Shared lightweight fallback shown while a lesson chunk streams in on
 // client-side navigation. SSR still renders the real lesson, so this only
@@ -24,418 +25,202 @@ function LessonLoading() {
   );
 }
 
+/**
+ * A lesson opened by a link gets the skeleton above while its chunk arrives.
+ * One that came in the HTML gets no Suspense boundary at all: React writes any
+ * boundary over 500 bytes at the end of the page and puts the skeleton where
+ * the lesson belongs until a script swaps them, so the first paint would show
+ * no lesson, and a visitor without scripts never would.
+ */
+function LessonBoundary({ children }: { children: ReactNode }) {
+  const cameInHtml = useCameInHtml();
+  return cameInHtml ? children : <Suspense fallback={<LessonLoading />}>{children}</Suspense>;
+}
+
 // Each lesson is code-split into its own chunk via next/dynamic (SSR stays on).
 // Keeping the map at module scope means no component is created during render,
-// which is what the previous static switch guaranteed. The `loading` option is
-// repeated inline because next/dynamic requires an object literal there.
+// which is what the previous static switch guaranteed. Don't pass `loading`
+// here: next/dynamic would add the boundary that LessonBoundary leaves out.
 const LESSON_COMPONENTS = new Map<string, ComponentType>([
   [
     "welcome",
-    dynamic(() => import("./welcome-lesson").then((m) => ({ default: m.WelcomeLesson })), {
-      loading: LessonLoading,
-    }),
+    dynamic(() => import("./welcome-lesson").then((m) => ({ default: m.WelcomeLesson }))),
   ],
   [
     "linux-basics",
-    dynamic(() => import("./linux-basics-lesson").then((m) => ({ default: m.LinuxBasicsLesson })), {
-      loading: LessonLoading,
-    }),
+    dynamic(() => import("./linux-basics-lesson").then((m) => ({ default: m.LinuxBasicsLesson }))),
   ],
   [
     "ssh-basics",
-    dynamic(() => import("./ssh-basics-lesson").then((m) => ({ default: m.SSHBasicsLesson })), {
-      loading: LessonLoading,
-    }),
+    dynamic(() => import("./ssh-basics-lesson").then((m) => ({ default: m.SSHBasicsLesson }))),
   ],
   [
     "tmux-basics",
-    dynamic(() => import("./tmux-basics-lesson").then((m) => ({ default: m.TmuxBasicsLesson })), {
-      loading: LessonLoading,
-    }),
+    dynamic(() => import("./tmux-basics-lesson").then((m) => ({ default: m.TmuxBasicsLesson }))),
   ],
   [
     "git-basics",
-    dynamic(() => import("./git-basics-lesson").then((m) => ({ default: m.GitBasicsLesson })), {
-      loading: LessonLoading,
-    }),
+    dynamic(() => import("./git-basics-lesson").then((m) => ({ default: m.GitBasicsLesson }))),
   ],
   [
     "github-cli",
-    dynamic(() => import("./github-cli-lesson").then((m) => ({ default: m.GithubCliLesson })), {
-      loading: LessonLoading,
-    }),
+    dynamic(() => import("./github-cli-lesson").then((m) => ({ default: m.GithubCliLesson }))),
   ],
   [
     "agent-commands",
-    dynamic(() => import("./agents-login-lesson").then((m) => ({ default: m.AgentsLoginLesson })), {
-      loading: LessonLoading,
-    }),
+    dynamic(() => import("./agents-login-lesson").then((m) => ({ default: m.AgentsLoginLesson }))),
   ],
   [
     "ntm-core",
-    dynamic(() => import("./ntm-core-lesson").then((m) => ({ default: m.NtmCoreLesson })), {
-      loading: LessonLoading,
-    }),
+    dynamic(() => import("./ntm-core-lesson").then((m) => ({ default: m.NtmCoreLesson }))),
   ],
   [
     "ntm-palette",
-    dynamic(() => import("./ntm-palette-lesson").then((m) => ({ default: m.NtmPaletteLesson })), {
-      loading: LessonLoading,
-    }),
+    dynamic(() => import("./ntm-palette-lesson").then((m) => ({ default: m.NtmPaletteLesson }))),
   ],
   [
     "flywheel-loop",
-    dynamic(
-      () => import("./flywheel-loop-lesson").then((m) => ({ default: m.FlywheelLoopLesson })),
-      { loading: LessonLoading },
+    dynamic(() =>
+      import("./flywheel-loop-lesson").then((m) => ({ default: m.FlywheelLoopLesson })),
     ),
   ],
   [
     "keeping-updated",
-    dynamic(
-      () => import("./keeping-updated-lesson").then((m) => ({ default: m.KeepingUpdatedLesson })),
-      { loading: LessonLoading },
+    dynamic(() =>
+      import("./keeping-updated-lesson").then((m) => ({ default: m.KeepingUpdatedLesson })),
     ),
   ],
-  [
-    "ubs",
-    dynamic(() => import("./ubs-lesson").then((m) => ({ default: m.UbsLesson })), {
-      loading: LessonLoading,
-    }),
-  ],
+  ["ubs", dynamic(() => import("./ubs-lesson").then((m) => ({ default: m.UbsLesson })))],
   [
     "agent-mail",
-    dynamic(() => import("./agent-mail-lesson").then((m) => ({ default: m.AgentMailLesson })), {
-      loading: LessonLoading,
-    }),
+    dynamic(() => import("./agent-mail-lesson").then((m) => ({ default: m.AgentMailLesson }))),
   ],
-  [
-    "cass",
-    dynamic(() => import("./cass-lesson").then((m) => ({ default: m.CassLesson })), {
-      loading: LessonLoading,
-    }),
-  ],
-  [
-    "cm",
-    dynamic(() => import("./cm-lesson").then((m) => ({ default: m.CmLesson })), {
-      loading: LessonLoading,
-    }),
-  ],
-  [
-    "beads",
-    dynamic(() => import("./beads-lesson").then((m) => ({ default: m.BeadsLesson })), {
-      loading: LessonLoading,
-    }),
-  ],
+  ["cass", dynamic(() => import("./cass-lesson").then((m) => ({ default: m.CassLesson })))],
+  ["cm", dynamic(() => import("./cm-lesson").then((m) => ({ default: m.CmLesson })))],
+  ["beads", dynamic(() => import("./beads-lesson").then((m) => ({ default: m.BeadsLesson })))],
   [
     "safety-tools",
-    dynamic(() => import("./safety-tools-lesson").then((m) => ({ default: m.SafetyToolsLesson })), {
-      loading: LessonLoading,
-    }),
+    dynamic(() => import("./safety-tools-lesson").then((m) => ({ default: m.SafetyToolsLesson }))),
   ],
-  [
-    "dcg",
-    dynamic(() => import("./dcg-lesson").then((m) => ({ default: m.DcgLesson })), {
-      loading: LessonLoading,
-    }),
-  ],
+  ["dcg", dynamic(() => import("./dcg-lesson").then((m) => ({ default: m.DcgLesson })))],
   [
     "prompt-engineering",
-    dynamic(
-      () =>
-        import("./prompt-engineering-lesson").then((m) => ({ default: m.PromptEngineeringLesson })),
-      { loading: LessonLoading },
+    dynamic(() =>
+      import("./prompt-engineering-lesson").then((m) => ({ default: m.PromptEngineeringLesson })),
     ),
   ],
   [
     "real-world-case-study",
-    dynamic(
-      () =>
-        import("./real-world-case-study-lesson").then((m) => ({
-          default: m.RealWorldCaseStudyLesson,
-        })),
-      { loading: LessonLoading },
+    dynamic(() =>
+      import("./real-world-case-study-lesson").then((m) => ({
+        default: m.RealWorldCaseStudyLesson,
+      })),
     ),
   ],
   [
     "slb-case-study",
-    dynamic(
-      () => import("./slb-case-study-lesson").then((m) => ({ default: m.SlbCaseStudyLesson })),
-      { loading: LessonLoading },
+    dynamic(() =>
+      import("./slb-case-study-lesson").then((m) => ({ default: m.SlbCaseStudyLesson })),
     ),
   ],
-  [
-    "ru",
-    dynamic(() => import("./ru-lesson").then((m) => ({ default: m.RuLesson })), {
-      loading: LessonLoading,
-    }),
-  ],
-  [
-    "ms",
-    dynamic(() => import("./ms-lesson").then((m) => ({ default: m.MsLesson })), {
-      loading: LessonLoading,
-    }),
-  ],
-  [
-    "apr",
-    dynamic(() => import("./apr-lesson").then((m) => ({ default: m.AprLesson })), {
-      loading: LessonLoading,
-    }),
-  ],
-  [
-    "jfp",
-    dynamic(() => import("./jfp-lesson").then((m) => ({ default: m.JfpLesson })), {
-      loading: LessonLoading,
-    }),
-  ],
-  [
-    "pt",
-    dynamic(() => import("./pt-lesson").then((m) => ({ default: m.PtLesson })), {
-      loading: LessonLoading,
-    }),
-  ],
-  [
-    "xf",
-    dynamic(() => import("./xf-lesson").then((m) => ({ default: m.XfLesson })), {
-      loading: LessonLoading,
-    }),
-  ],
-  [
-    "srps",
-    dynamic(() => import("./srps-lesson").then((m) => ({ default: m.SrpsLesson })), {
-      loading: LessonLoading,
-    }),
-  ],
-  [
-    "rch",
-    dynamic(() => import("./rch-lesson").then((m) => ({ default: m.RchLesson })), {
-      loading: LessonLoading,
-    }),
-  ],
-  [
-    "wa",
-    dynamic(() => import("./wa-lesson").then((m) => ({ default: m.WaLesson })), {
-      loading: LessonLoading,
-    }),
-  ],
+  ["ru", dynamic(() => import("./ru-lesson").then((m) => ({ default: m.RuLesson })))],
+  ["ms", dynamic(() => import("./ms-lesson").then((m) => ({ default: m.MsLesson })))],
+  ["apr", dynamic(() => import("./apr-lesson").then((m) => ({ default: m.AprLesson })))],
+  ["jfp", dynamic(() => import("./jfp-lesson").then((m) => ({ default: m.JfpLesson })))],
+  ["pt", dynamic(() => import("./pt-lesson").then((m) => ({ default: m.PtLesson })))],
+  ["xf", dynamic(() => import("./xf-lesson").then((m) => ({ default: m.XfLesson })))],
+  ["srps", dynamic(() => import("./srps-lesson").then((m) => ({ default: m.SrpsLesson })))],
+  ["rch", dynamic(() => import("./rch-lesson").then((m) => ({ default: m.RchLesson })))],
+  ["wa", dynamic(() => import("./wa-lesson").then((m) => ({ default: m.WaLesson })))],
   [
     "brenner",
-    dynamic(() => import("./brenner-lesson").then((m) => ({ default: m.BrennerLesson })), {
-      loading: LessonLoading,
-    }),
+    dynamic(() => import("./brenner-lesson").then((m) => ({ default: m.BrennerLesson }))),
   ],
-  [
-    "giil",
-    dynamic(() => import("./giil-lesson").then((m) => ({ default: m.GiilLesson })), {
-      loading: LessonLoading,
-    }),
-  ],
-  [
-    "s2p",
-    dynamic(() => import("./s2p-lesson").then((m) => ({ default: m.S2pLesson })), {
-      loading: LessonLoading,
-    }),
-  ],
-  [
-    "fsfs",
-    dynamic(() => import("./fsfs-lesson").then((m) => ({ default: m.FsfsLesson })), {
-      loading: LessonLoading,
-    }),
-  ],
-  [
-    "sbh",
-    dynamic(() => import("./sbh-lesson").then((m) => ({ default: m.SbhLesson })), {
-      loading: LessonLoading,
-    }),
-  ],
-  [
-    "casr",
-    dynamic(() => import("./casr-lesson").then((m) => ({ default: m.CasrLesson })), {
-      loading: LessonLoading,
-    }),
-  ],
-  [
-    "dsr",
-    dynamic(() => import("./dsr-lesson").then((m) => ({ default: m.DsrLesson })), {
-      loading: LessonLoading,
-    }),
-  ],
-  [
-    "asb",
-    dynamic(() => import("./asb-lesson").then((m) => ({ default: m.AsbLesson })), {
-      loading: LessonLoading,
-    }),
-  ],
-  [
-    "pcr",
-    dynamic(() => import("./pcr-lesson").then((m) => ({ default: m.PcrLesson })), {
-      loading: LessonLoading,
-    }),
-  ],
-  [
-    "csctf",
-    dynamic(() => import("./csctf-lesson").then((m) => ({ default: m.CsctfLesson })), {
-      loading: LessonLoading,
-    }),
-  ],
-  [
-    "tru",
-    dynamic(() => import("./tru-lesson").then((m) => ({ default: m.TruLesson })), {
-      loading: LessonLoading,
-    }),
-  ],
-  [
-    "mdwb",
-    dynamic(() => import("./mdwb-lesson").then((m) => ({ default: m.MdwbLesson })), {
-      loading: LessonLoading,
-    }),
-  ],
-  [
-    "rano",
-    dynamic(() => import("./rano-lesson").then((m) => ({ default: m.RanoLesson })), {
-      loading: LessonLoading,
-    }),
-  ],
-  [
-    "caut",
-    dynamic(() => import("./caut-lesson").then((m) => ({ default: m.CautLesson })), {
-      loading: LessonLoading,
-    }),
-  ],
-  [
-    "aadc",
-    dynamic(() => import("./aadc-lesson").then((m) => ({ default: m.AadcLesson })), {
-      loading: LessonLoading,
-    }),
-  ],
+  ["giil", dynamic(() => import("./giil-lesson").then((m) => ({ default: m.GiilLesson })))],
+  ["s2p", dynamic(() => import("./s2p-lesson").then((m) => ({ default: m.S2pLesson })))],
+  ["fsfs", dynamic(() => import("./fsfs-lesson").then((m) => ({ default: m.FsfsLesson })))],
+  ["sbh", dynamic(() => import("./sbh-lesson").then((m) => ({ default: m.SbhLesson })))],
+  ["casr", dynamic(() => import("./casr-lesson").then((m) => ({ default: m.CasrLesson })))],
+  ["dsr", dynamic(() => import("./dsr-lesson").then((m) => ({ default: m.DsrLesson })))],
+  ["asb", dynamic(() => import("./asb-lesson").then((m) => ({ default: m.AsbLesson })))],
+  ["pcr", dynamic(() => import("./pcr-lesson").then((m) => ({ default: m.PcrLesson })))],
+  ["csctf", dynamic(() => import("./csctf-lesson").then((m) => ({ default: m.CsctfLesson })))],
+  ["tru", dynamic(() => import("./tru-lesson").then((m) => ({ default: m.TruLesson })))],
+  ["mdwb", dynamic(() => import("./mdwb-lesson").then((m) => ({ default: m.MdwbLesson })))],
+  ["rano", dynamic(() => import("./rano-lesson").then((m) => ({ default: m.RanoLesson })))],
+  ["caut", dynamic(() => import("./caut-lesson").then((m) => ({ default: m.CautLesson })))],
+  ["aadc", dynamic(() => import("./aadc-lesson").then((m) => ({ default: m.AadcLesson })))],
   [
     "rust-proxy",
-    dynamic(() => import("./rust-proxy-lesson").then((m) => ({ default: m.RustProxyLesson })), {
-      loading: LessonLoading,
-    }),
+    dynamic(() => import("./rust-proxy-lesson").then((m) => ({ default: m.RustProxyLesson }))),
   ],
-  [
-    "bv",
-    dynamic(() => import("./bv-lesson").then((m) => ({ default: m.BvLesson })), {
-      loading: LessonLoading,
-    }),
-  ],
-  [
-    "caam",
-    dynamic(() => import("./caam-lesson").then((m) => ({ default: m.CaamLesson })), {
-      loading: LessonLoading,
-    }),
-  ],
+  ["bv", dynamic(() => import("./bv-lesson").then((m) => ({ default: m.BvLesson })))],
+  ["caam", dynamic(() => import("./caam-lesson").then((m) => ({ default: m.CaamLesson })))],
   [
     "swarm-coordination",
-    dynamic(
-      () =>
-        import("./swarm-coordination-lesson").then((m) => ({ default: m.SwarmCoordinationLesson })),
-      { loading: LessonLoading },
+    dynamic(() =>
+      import("./swarm-coordination-lesson").then((m) => ({ default: m.SwarmCoordinationLesson })),
     ),
   ],
   [
     "debugging-agents",
-    dynamic(
-      () => import("./debugging-agents-lesson").then((m) => ({ default: m.DebuggingAgentsLesson })),
-      { loading: LessonLoading },
+    dynamic(() =>
+      import("./debugging-agents-lesson").then((m) => ({ default: m.DebuggingAgentsLesson })),
     ),
   ],
   [
     "context-mastery",
-    dynamic(
-      () => import("./context-mastery-lesson").then((m) => ({ default: m.ContextMasteryLesson })),
-      { loading: LessonLoading },
+    dynamic(() =>
+      import("./context-mastery-lesson").then((m) => ({ default: m.ContextMasteryLesson })),
     ),
   ],
-  [
-    "ci-cd",
-    dynamic(() => import("./ci-cd-lesson").then((m) => ({ default: m.CiCdLesson })), {
-      loading: LessonLoading,
-    }),
-  ],
+  ["ci-cd", dynamic(() => import("./ci-cd-lesson").then((m) => ({ default: m.CiCdLesson })))],
   [
     "project-bootstrap",
-    dynamic(
-      () =>
-        import("./project-bootstrap-lesson").then((m) => ({ default: m.ProjectBootstrapLesson })),
-      { loading: LessonLoading },
+    dynamic(() =>
+      import("./project-bootstrap-lesson").then((m) => ({ default: m.ProjectBootstrapLesson })),
     ),
   ],
   [
     "ast-grep",
-    dynamic(() => import("./ast-grep-lesson").then((m) => ({ default: m.AstGrepLesson })), {
-      loading: LessonLoading,
-    }),
+    dynamic(() => import("./ast-grep-lesson").then((m) => ({ default: m.AstGrepLesson }))),
   ],
   [
     "agents-md",
-    dynamic(() => import("./agents-md-lesson").then((m) => ({ default: m.AgentsMdLesson })), {
-      loading: LessonLoading,
-    }),
+    dynamic(() => import("./agents-md-lesson").then((m) => ({ default: m.AgentsMdLesson }))),
   ],
   [
     "modern-cli",
-    dynamic(() => import("./modern-cli-lesson").then((m) => ({ default: m.ModernCliLesson })), {
-      loading: LessonLoading,
-    }),
+    dynamic(() => import("./modern-cli-lesson").then((m) => ({ default: m.ModernCliLesson }))),
   ],
   [
     "tailscale",
-    dynamic(() => import("./tailscale-lesson").then((m) => ({ default: m.TailscaleLesson })), {
-      loading: LessonLoading,
-    }),
+    dynamic(() => import("./tailscale-lesson").then((m) => ({ default: m.TailscaleLesson }))),
   ],
   [
     "lang-runtimes",
-    dynamic(
-      () => import("./lang-runtimes-lesson").then((m) => ({ default: m.LangRuntimesLesson })),
-      { loading: LessonLoading },
+    dynamic(() =>
+      import("./lang-runtimes-lesson").then((m) => ({ default: m.LangRuntimesLesson })),
     ),
   ],
   [
     "cloud-infra",
-    dynamic(() => import("./cloud-infra-lesson").then((m) => ({ default: m.CloudInfraLesson })), {
-      loading: LessonLoading,
-    }),
+    dynamic(() => import("./cloud-infra-lesson").then((m) => ({ default: m.CloudInfraLesson }))),
   ],
   [
     "security-layers",
-    dynamic(
-      () => import("./security-layers-lesson").then((m) => ({ default: m.SecurityLayersLesson })),
-      { loading: LessonLoading },
+    dynamic(() =>
+      import("./security-layers-lesson").then((m) => ({ default: m.SecurityLayersLesson })),
     ),
   ],
   [
     "acfs-doctor",
-    dynamic(() => import("./acfs-doctor-lesson").then((m) => ({ default: m.AcfsDoctorLesson })), {
-      loading: LessonLoading,
-    }),
+    dynamic(() => import("./acfs-doctor-lesson").then((m) => ({ default: m.AcfsDoctorLesson }))),
   ],
-  [
-    "ee",
-    dynamic(() => import("./ee-lesson").then((m) => ({ default: m.EeLesson })), {
-      loading: LessonLoading,
-    }),
-  ],
-  [
-    "fmd",
-    dynamic(() => import("./fmd-lesson").then((m) => ({ default: m.FmdLesson })), {
-      loading: LessonLoading,
-    }),
-  ],
-  [
-    "pi",
-    dynamic(() => import("./pi-lesson").then((m) => ({ default: m.PiLesson })), {
-      loading: LessonLoading,
-    }),
-  ],
-  [
-    "pfr",
-    dynamic(() => import("./pfr-lesson").then((m) => ({ default: m.PfrLesson })), {
-      loading: LessonLoading,
-    }),
-  ],
+  ["ee", dynamic(() => import("./ee-lesson").then((m) => ({ default: m.EeLesson })))],
+  ["fmd", dynamic(() => import("./fmd-lesson").then((m) => ({ default: m.FmdLesson })))],
+  ["pi", dynamic(() => import("./pi-lesson").then((m) => ({ default: m.PiLesson })))],
+  ["pfr", dynamic(() => import("./pfr-lesson").then((m) => ({ default: m.PfrLesson })))],
 ]);
 
 // Render the lesson content for a given slug. Returns null for unknown slugs.
@@ -444,5 +229,9 @@ export function renderLessonComponent(slug: string): ReactNode | null {
   if (!LessonComponent) {
     return null;
   }
-  return <LessonComponent />;
+  return (
+    <LessonBoundary>
+      <LessonComponent />
+    </LessonBoundary>
+  );
 }

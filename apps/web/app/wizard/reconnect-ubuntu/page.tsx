@@ -1,12 +1,11 @@
 "use client";
 
-import { BookOpen, Check, RefreshCw, UserCheck } from "lucide-react";
+import { BookOpen, Check, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { AlertCard, OutputPreview } from "@/components/alert-card";
 import { CommandCard } from "@/components/command-card";
-import { Jargon } from "@/components/jargon";
 import {
   GuideExplain,
   GuideSection,
@@ -22,6 +21,8 @@ import {
 } from "@/lib/commandBuilder";
 import { useWizardAnalytics } from "@/lib/hooks/useWizardAnalytics";
 import { ExistingServerReconnect } from "@/components/wizard/existing-server-reconnect";
+import { StepPage } from "@/components/wizard/step-heading";
+import { ReconnectUbuntuHeading } from "@/components/wizard/step-headings";
 import { EXISTING_VPS, useCreateVPSChecklist, useSSHUsername, useVPSIP } from "@/lib/userPreferences";
 import { withCurrentSearch } from "@/lib/utils";
 import { markStepComplete, useWizardForwardNav } from "@/lib/wizardSteps";
@@ -108,30 +109,7 @@ export default function ReconnectUbuntuPage() {
   const keyRepair = buildKeyRepairCommands(effectiveUsername, vpsIP);
 
   return (
-    <div className="space-y-8">
-      {/* Header */}
-      <div className="space-y-2">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/20">
-            <UserCheck className="h-5 w-5 text-primary" />
-          </div>
-          <div>
-            <h1 className="bg-gradient-to-r from-foreground via-foreground to-muted-foreground bg-clip-text text-2xl font-bold tracking-tight text-transparent sm:text-3xl">
-              Reconnect with your SSH user
-            </h1>
-            <p className="text-sm text-muted-foreground">~1 min</p>
-          </div>
-        </div>
-        <p className="text-muted-foreground">
-          If you ran the installer as <Jargon term="root-user">root</Jargon>, reconnect as your
-          normal SSH user (
-          <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">
-            {effectiveUsername}
-          </code>
-          ) to get the full shell experience.
-        </p>
-      </div>
-
+    <StepPage heading={<ReconnectUbuntuHeading username={effectiveUsername} />}>
       {/* Already ubuntu? */}
       <div className="rounded-xl border border-green/30 bg-green/8 p-4">
         <div className="flex items-start gap-3">
@@ -356,6 +334,6 @@ export default function ReconnectUbuntuPage() {
           {isNavigating ? "Loading..." : forwardLabel}
         </Button>
       </div>
-    </div>
+    </StepPage>
   );
 }

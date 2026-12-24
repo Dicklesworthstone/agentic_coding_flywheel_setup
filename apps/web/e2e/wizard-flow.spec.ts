@@ -675,6 +675,8 @@ test.describe("SSH Connect Page - Critical Bug Prevention", () => {
     // The key is it MUST appear within the timeout, not get stuck
     const h1 = page.locator("h1").first();
     await expect(h1).toBeVisible({ timeout: TIMEOUTS.LOADING_SPINNER });
+    // The server's HTML has the heading already; this is the step itself.
+    await expect(page.locator("[data-step-rest]")).toBeVisible({ timeout: TIMEOUTS.LOADING_SPINNER });
 
     // Once h1 is visible, the loading spinner should NOT be visible
     // The loading spinner uses Terminal icon with animate-pulse
@@ -754,6 +756,8 @@ test.describe("SSH Connect Page - Critical Bug Prevention", () => {
 
     await page.goto("/wizard/ssh-connect");
     await expect(page.locator("h1").first()).toBeVisible({ timeout: TIMEOUTS.LOADING_SPINNER });
+    // The server's HTML has the heading already; this is the step itself.
+    await expect(page.locator("[data-step-rest]")).toBeVisible({ timeout: TIMEOUTS.LOADING_SPINNER });
 
     const bodyText = (await page.locator("body").textContent()) ?? "";
     expect(bodyText).toContain('If "root" is disabled, try ubuntu and become root');
@@ -1432,6 +1436,8 @@ test.describe("Step 9: Run Installer Page", () => {
     await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible({
       timeout: TIMEOUTS.LOADING_SPINNER,
     });
+    // The server's HTML has the heading already; this is the step itself.
+    await expect(page.locator("[data-step-rest]")).toBeVisible({ timeout: TIMEOUTS.LOADING_SPINNER });
 
     let bodyText = (await page.locator("body").textContent()) ?? "";
     expect(bodyText).toContain("Run this command from that root session");
@@ -1562,6 +1568,8 @@ test.describe("Step 10: Reconnect Ubuntu Page", () => {
     // Content should appear within timeout
     const h1 = page.locator("h1").first();
     await expect(h1).toBeVisible({ timeout: TIMEOUTS.LOADING_SPINNER });
+    // The server's HTML has the heading already; this is the step itself.
+    await expect(page.locator("[data-step-rest]")).toBeVisible({ timeout: TIMEOUTS.LOADING_SPINNER });
 
     // Loading spinner should NOT be visible once content loads
     const loadingSpinner = page.locator("svg.animate-spin");

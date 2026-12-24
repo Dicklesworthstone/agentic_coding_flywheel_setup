@@ -5,7 +5,6 @@ import {
   Calculator,
   Check,
   ChevronDown,
-  Cloud,
   Cpu,
   ExternalLink,
   HardDrive,
@@ -29,6 +28,8 @@ import {
 } from "@/components/simpler-guide";
 import { TrackedLink } from "@/components/tracked-link";
 import { Button } from "@/components/ui/button";
+import { StepPage } from "@/components/wizard/step-heading";
+import { RentVPSHeading } from "@/components/wizard/step-headings";
 import { VPSComparison } from "@/components/wizard/VPSComparison";
 import { useWizardAnalytics } from "@/lib/hooks/useWizardAnalytics";
 import {
@@ -791,31 +792,7 @@ export default function RentVPSPage() {
   });
 
   return (
-    <div className="space-y-8">
-      {/* Header */}
-      <div className="space-y-2">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/20">
-            <Cloud className="h-5 w-5 text-primary" />
-          </div>
-          <div>
-            <h1 className="bg-gradient-to-r from-foreground via-foreground to-muted-foreground bg-clip-text text-2xl font-bold tracking-tight text-transparent sm:text-3xl">
-              Rent a{" "}
-              <Jargon term="vps" gradientHeading>
-                VPS
-              </Jargon>
-            </h1>
-            <p className="text-sm text-muted-foreground">
-              ~10 min (+ provider account verification, sometimes hours)
-            </p>
-          </div>
-        </div>
-        <p className="text-muted-foreground">
-          Pick a <Jargon term="vps">VPS</Jargon> provider and rent a server. This is where your{" "}
-          <Jargon term="ai-agents">coding agents</Jargon> will live.
-        </p>
-      </div>
-
+    <StepPage heading={<RentVPSHeading />}>
       <Button
         type="button"
         variant="outline"
@@ -1342,6 +1319,6 @@ export default function RentVPSPage() {
           {isNavigating ? "Loading..." : "I rented a VPS"}
         </Button>
       </div>
-    </div>
+    </StepPage>
   );
 }

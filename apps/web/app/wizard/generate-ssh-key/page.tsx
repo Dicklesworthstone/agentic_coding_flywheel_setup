@@ -17,6 +17,8 @@ import {
 } from "@/components/simpler-guide";
 import { Button } from "@/components/ui/button";
 import { CodeBlock } from "@/components/ui/code-block";
+import { StepPage } from "@/components/wizard/step-heading";
+import { GenerateSSHKeyHeading } from "@/components/wizard/step-headings";
 import {
   SSH_FOLDER_PERMISSIONS_COMMAND,
   SSH_FOLDER_PERMISSIONS_WINDOWS_COMMAND,
@@ -134,26 +136,7 @@ export default function GenerateSSHKeyPage() {
   }
 
   return (
-    <div className="space-y-8">
-      {/* Header */}
-      <div className="space-y-2">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/20">
-            <Key className="h-5 w-5 text-primary" />
-          </div>
-          <div>
-            <h1 className="bg-gradient-to-r from-foreground via-foreground to-muted-foreground bg-clip-text text-2xl font-bold tracking-tight text-transparent sm:text-3xl">
-              Create your SSH key
-            </h1>
-            <p className="text-sm text-muted-foreground">~2 min</p>
-          </div>
-        </div>
-        <p className="text-muted-foreground">
-          This is your secure &quot;login key&quot; for connecting to your{" "}
-          <Jargon term="vps">VPS</Jargon>.
-        </p>
-      </div>
-
+    <StepPage heading={<GenerateSSHKeyHeading />}>
       {/* Explanation */}
       <AlertCard variant="info" title="How SSH keys work">
         You&apos;re creating a <strong className="text-foreground">key pair</strong>: a{" "}
@@ -599,6 +582,6 @@ export default function GenerateSSHKeyPage() {
           {isNavigating ? "Loading..." : "I saved my public key"}
         </Button>
       </div>
-    </div>
+    </StepPage>
   );
 }

@@ -598,6 +598,84 @@
   animation: scale-in 0.3s ease-out forwards;
 }
 
+/* The wizard's first screen in the server's HTML (components/wizard/first-screen.tsx):
+   the step, or only the loading text for a visitor who won't stay on it. */
+[data-wizard-first-screen="held"],
+[data-wizard-hold] [data-wizard-first-screen="step"] {
+  display: none;
+}
+
+[data-wizard-hold] [data-wizard-first-screen="held"] {
+  display: block;
+}
+
+/* Its heading is already there when the step arrives, so the rest comes in alone.
+   A fade without `scale-in`: Chrome would leave some rows of text a pixel off. */
+:root:not([data-wizard-hold]) [data-wizard-arrival] [data-step-rest] {
+  animation: guide-fade-in 0.3s ease-out;
+}
+
+/* The wizard dock's progress segment and step title. They're in the server's
+   HTML, so they come in with CSS from the first paint; the timing functions are
+   the springs they had in framer-motion (stiffness 300, damping 30 and 25). */
+@keyframes dock-fill {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes dock-title {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+/* The Omarchy hero's lines, one after another: `fadeUp`, `staggerContainer` and
+   `springs.smooth` from components/motion, but from the first paint. */
+@keyframes hero-line {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+}
+
+.animate-hero-lines > * {
+  animation: hero-line 0.7s ease-out calc(0.1s + 0.06s * var(--line, 0)) backwards;
+  animation-timing-function: linear(0, 0.165, 0.441, 0.673, 0.829, 0.921, 0.969, 0.991, 1, 1.002, 1.003, 1.002, 1.001, 1.001, 1);
+}
+
+.animate-hero-lines > :nth-child(2) { --line: 1; }
+.animate-hero-lines > :nth-child(3) { --line: 2; }
+.animate-hero-lines > :nth-child(4) { --line: 3; }
+.animate-hero-lines > :nth-child(5) { --line: 4; }
+.animate-hero-lines > :nth-child(6) { --line: 5; }
+
+.animate-dock-fill {
+  transform-origin: left;
+  animation: dock-fill 0.48s ease-out backwards;
+  animation-timing-function: linear(0, 0.161, 0.435, 0.669, 0.829, 0.923, 0.972, 0.994, 1.003, 1.004, 1.004, 1.003, 1);
+}
+
+.animate-dock-title {
+  animation: dock-title 0.56s ease-out backwards;
+  animation-timing-function: linear(0, 0.17, 0.475, 0.74, 0.913, 1.002, 1.035, 1.036, 1.026, 1.015, 1.006, 1.001, 0.999, 0.999, 1);
+}
+
+/* With reduced motion these still fade, only without moving, as framer-motion
+   had it. The rule for `*` further down would end the fade at once. */
+@media (prefers-reduced-motion: reduce) {
+  .animate-hero-lines > * {
+    animation-name: guide-fade-in;
+    animation-duration: 0.7s !important;
+  }
+
+  .animate-dock-title {
+    animation-name: guide-fade-in;
+    animation-duration: 0.56s !important;
+  }
+}
+
 .animate-glow-pulse {
   position: relative;
 }

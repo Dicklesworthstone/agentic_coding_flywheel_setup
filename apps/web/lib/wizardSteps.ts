@@ -552,6 +552,26 @@ export interface WizardForwardAction {
   ctaElement?: HTMLElement | null;
 }
 
+/**
+ * What each page's forward button says when the page opens, by step, and
+ * whether something on the page has to be done first. The server's HTML shows
+ * it in the mobile dock before the page can register its own.
+ */
+export const WIZARD_FORWARD_AT_FIRST: Record<number, { label: string; disabled?: boolean }> = {
+  1: { label: "Continue", disabled: true },
+  2: { label: "I installed it, continue" },
+  3: { label: "I saved my public key" },
+  4: { label: "I rented a VPS" },
+  5: { label: "Continue to SSH", disabled: true },
+  6: { label: "I'm connected, continue" },
+  7: { label: "Continue to pre-flight check" },
+  8: { label: "Continue to installer", disabled: true },
+  9: { label: "Installation finished", disabled: true },
+  10: { label: "I'm connected as ubuntu" },
+  11: { label: "My key works, continue" },
+  12: { label: "Everything looks good!", disabled: true },
+};
+
 /** What a page passes to useWizardForwardNav (the element is attached via the returned ref). */
 export type WizardForwardNavInput = Omit<WizardForwardAction, "ctaElement">;
 

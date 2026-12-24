@@ -335,6 +335,17 @@ function fixture() {
     dependencies,
     scope,
   );
+  dependencies["@/lib/wizardFirstScreen"] = { useShownByFirstScreen: () => false };
+  dependencies["@/components/wizard/step-heading"] = load(
+    new URL("../../../components/wizard/step-heading.tsx", import.meta.url),
+    dependencies,
+    scope,
+  );
+  dependencies["@/components/wizard/step-headings"] = load(
+    new URL("../../../components/wizard/step-headings.tsx", import.meta.url),
+    dependencies,
+    scope,
+  );
   let page = load(new URL("./page.tsx", import.meta.url), dependencies, scope);
   function render() {
     let nodes;

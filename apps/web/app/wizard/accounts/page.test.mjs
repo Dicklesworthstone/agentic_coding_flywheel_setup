@@ -105,6 +105,7 @@ function fixture(selection = { profile: "full" }) {
     "@/lib/moduleSelection": resolver,
     "@/lib/userPreferences": preferences,
     "@/lib/utils": { withCurrentSearch: (path) => path, cn: (...values) => values.filter(Boolean).join(" ") },
+    "@/lib/wizardFirstScreen": { useShownByFirstScreen: () => false },
     "@/lib/wizardInstallation": { useWizardInstallation: () => session },
     "@/lib/wizardSteps": {
       markStepComplete: (step) => completion.push(step),
@@ -112,6 +113,14 @@ function fixture(selection = { profile: "full" }) {
     },
   };
   const roster = load(new URL("../../../components/agent-roster.tsx", import.meta.url), common);
+  common["@/components/wizard/step-heading"] = load(
+    new URL("../../../components/wizard/step-heading.tsx", import.meta.url),
+    common,
+  );
+  common["@/components/wizard/step-headings"] = load(
+    new URL("../../../components/wizard/step-headings.tsx", import.meta.url),
+    common,
+  );
   const page = load(new URL("./page.tsx", import.meta.url), { ...common, "@/components/agent-roster": roster });
   function render() {
     const nodes = [];

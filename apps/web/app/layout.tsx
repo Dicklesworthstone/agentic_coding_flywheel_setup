@@ -85,6 +85,14 @@ export const viewport: Viewport = {
   viewportFit: "cover", // Enable safe area insets for notch/home bar
 };
 
+// framer-motion writes where an entrance starts into the HTML (style="opacity:0"),
+// and only a script can bring the element in. When scripts are off, or one of
+// ours can't be loaded before the page has started (MotionProvider marks that),
+// everything shows as it is. A selector on `style` has to be checked on every
+// frame of an animation, so this stays out of the stylesheet.
+const SHOW_ENTRANCES = `[style*="opacity:0;"],[style$="opacity:0"]{opacity:1!important}`;
+const SHOW_ENTRANCES_IF_SCRIPTS_FAIL = `addEventListener("error",function(e){var d=document,t=e.target,s;if(!d.documentElement.dataset.started&&t.tagName==="SCRIPT"&&/\\/_next\\//.test(t.src)){s=d.createElement("style");s.textContent=${JSON.stringify(SHOW_ENTRANCES)};d.head.appendChild(s)}},true)`;
+
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -99,6 +107,10 @@ export default function RootLayout({
             __html: `(function(){try{var s=localStorage.getItem("acfs-theme")||"dark";var r=s==="system"?matchMedia("(prefers-color-scheme:light)").matches?"light":"dark":s;var d=document.documentElement;d.classList.remove("dark","light");d.classList.add(r==="light"?"light":"dark")}catch(e){}})()`,
           }}
         />
+        <noscript>
+          <style dangerouslySetInnerHTML={{ __html: SHOW_ENTRANCES }} />
+        </noscript>
+        <script dangerouslySetInnerHTML={{ __html: SHOW_ENTRANCES_IF_SCRIPTS_FAIL }} />
       </head>
       <body
         className={`${jetbrainsMono.variable} ${instrumentSans.variable} font-sans antialiased`}

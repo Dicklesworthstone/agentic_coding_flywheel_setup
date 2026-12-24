@@ -4,7 +4,7 @@ import { useDrag } from "@use-gesture/react";
 import { AlertCircle, ChevronLeft, ChevronRight, Home, Terminal } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { Stepper, StepperMobile } from "@/components/stepper";
 import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
@@ -19,6 +19,8 @@ import {
   useUserOS,
 } from "@/lib/userPreferences";
 import { cn, withCurrentSearch } from "@/lib/utils";
+import { isWizardHeld, WizardFirstScreenContext } from "@/lib/wizardFirstScreen";
+import { useWizardInstallation } from "@/lib/wizardInstallation";
 import {
   canAccessWizardStep,
   getCompletedSteps,
@@ -27,12 +29,20 @@ import {
   setCompletedSteps,
   useCompletedSteps,
   WIZARD_STEPS,
+  WIZARD_FORWARD_AT_FIRST,
   type WizardForwardAction,
   WizardForwardNavContext,
   type WizardForwardNavRegistry,
 } from "@/lib/wizardSteps";
 
 export default function WizardLayout({ children }: { children: React.ReactNode }) {
+  // A visitor who came by address already has the wizard around the page, from
+  // the server's HTML (components/wizard/first-screen.tsx).
+  const alreadyThere = useContext(WizardFirstScreenContext) !== null;
+  return alreadyThere ? children : <Wizard>{children}</Wizard>;
+}
+
+function Wizard({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const currentSlug = pathname?.split("/").pop() || "";
@@ -44,6 +54,17 @@ export default function WizardLayout({ children }: { children: React.ReactNode }
     return step?.id ?? 1;
   }, [currentSlug]);
   const hideSharedStepChrome = isBonusRoute;
+
+  // The server's HTML shows this layout around the step's heading while the
+  // saved choices load (components/wizard/first-screen.tsx). Nothing here acts
+  // yet: what a click or a redirect should do depends on those choices.
+  const waiting = useWizardInstallation()?.status === "loading";
+  // The step the HTML shows, until the visitor goes to another one: the steps
+  // before it are done, and the dock names its forward action before it's registered.
+  const [stepInHtml, setStepInHtml] = useState(waiting ? pathname : null);
+  if (stepInHtml !== null && (stepInHtml !== pathname || (!waiting && isWizardHeld()))) {
+    setStepInHtml(null);
+  }
 
   // Linux users skip step 2 (they already have a terminal), so from step 3
   // the previous step is 1. Deriving it from step ids alone sent Back to
@@ -59,7 +80,7 @@ export default function WizardLayout({ children }: { children: React.ReactNode }
   const inPlaceRelease = checklistLoaded
     ? getInPlaceUbuntuRelease(getCreateVPSChecklist())
     : null;
-  const showStepContent = hideSharedStepChrome || currentStep <= 6 ||
+  const showStepContent = waiting || hideSharedStepChrome || currentStep <= 6 ||
     (checklistLoaded && inPlaceRelease === null);
   const prevStepId = currentStep === 3 && userOS === "linux" ? 1 : currentStep - 1;
   const prevStep = WIZARD_STEPS.find((s) => s.id === prevStepId);
@@ -82,7 +103,7 @@ export default function WizardLayout({ children }: { children: React.ReactNode }
   }, [pathname, clearErrors]);
 
   useEffect(() => {
-    if (hideSharedStepChrome) return;
+    if (waiting || hideSharedStepChrome) return;
     if (currentStep > 6) {
       if (!checklistLoaded) return;
       if (inPlaceRelease) {
@@ -122,7 +143,7 @@ export default function WizardLayout({ children }: { children: React.ReactNode }
 
     const redirectStep = getNextReachableWizardStep(persistedSteps);
     router.replace(withCurrentSearch(`/wizard/${redirectStep.slug}`));
-  }, [currentStep, hideSharedStepChrome, router, checklistLoaded, inPlaceRelease]);
+  }, [waiting, currentStep, hideSharedStepChrome, router, checklistLoaded, inPlaceRelease]);
 
   // Check again when navigation is invoked, including a callback registered
   // before a same-tab or cross-tab change to the server's upgrade choice.
@@ -140,7 +161,7 @@ export default function WizardLayout({ children }: { children: React.ReactNode }
   const handleStepClick = useCallback(
     (stepId: number) => {
       const step = WIZARD_STEPS.find((s) => s.id === stepId);
-      if (!step) return;
+      if (!step || waiting) return;
       if (guardInPlaceNavigation(stepId)) return;
 
       // Advancing to the immediate next step completes the current one: the
@@ -190,7 +211,7 @@ export default function WizardLayout({ children }: { children: React.ReactNode }
 
       router.push(withCurrentSearch(`/wizard/${step.slug}`));
     },
-    [router, currentStep, validate, showErrors, clearErrors, completedSteps, markCompletedStep, guardInPlaceNavigation],
+    [waiting, router, currentStep, validate, showErrors, clearErrors, completedSteps, markCompletedStep, guardInPlaceNavigation],
   );
 
   const progress = (currentStep / WIZARD_STEPS.length) * 100;
@@ -220,8 +241,10 @@ export default function WizardLayout({ children }: { children: React.ReactNode }
 
   const hasNextStep = Boolean(nextStep) && !hideSharedStepChrome && showStepContent;
   const showDockNext = hasNextStep && !(forwardCtaEl && ctaInView);
-  const dockNextLabel = forwardAction?.label ?? "Next";
-  const dockNextBlocked = Boolean(forwardAction?.disabled) || Boolean(forwardAction?.loading);
+  const forwardLook =
+    forwardAction ?? (stepInHtml !== null ? WIZARD_FORWARD_AT_FIRST[currentStep] : undefined);
+  const dockNextLabel = forwardLook?.label ?? "Next";
+  const dockNextBlocked = Boolean(forwardLook?.disabled) || Boolean(forwardAction?.loading);
   const handleDockNext = useCallback(() => {
     if (nextStep && guardInPlaceNavigation(nextStep.id)) return;
     if (forwardAction) {
@@ -269,7 +292,14 @@ export default function WizardLayout({ children }: { children: React.ReactNode }
 
   return (
     <WizardForwardNavContext.Provider value={forwardNavRegistry}>
-      <div className="relative min-h-screen overflow-x-clip bg-background">
+      <div
+        className={cn(
+          "relative min-h-screen overflow-x-clip bg-background",
+          // Every step is taller than the screen. Until it's there, this keeps
+          // room for the scrollbar, which would push the heading sideways.
+          waiting && "min-h-[101vh]",
+        )}
+      >
         {/* Subtle background effects */}
         <div className="pointer-events-none fixed inset-0 bg-gradient-cosmic opacity-50" />
         <div className="pointer-events-none fixed inset-0 bg-grid-pattern opacity-20" />
@@ -319,7 +349,11 @@ export default function WizardLayout({ children }: { children: React.ReactNode }
                     This is an optional detour, not a numbered wizard step.
                   </div>
                 ) : (
-                  <Stepper currentStep={currentStep} onStepClick={handleStepClick} />
+                  <Stepper
+                    currentStep={currentStep}
+                    onStepClick={handleStepClick}
+                    earlierStepsDone={stepInHtml !== null}
+                  />
                 )}
               </div>
 
@@ -455,7 +489,7 @@ export default function WizardLayout({ children }: { children: React.ReactNode }
                 {/* Back link (desktop). Forward navigation belongs to the
                   page's own contextual Continue button, which sits directly
                   above this row; a second "Next" here competed with it. */}
-                {!hideSharedStepChrome && prevStep && (
+                {!waiting && !hideSharedStepChrome && prevStep && (
                   <div className="mt-12 hidden items-center md:flex">
                     <Button
                       variant="ghost"
@@ -486,7 +520,10 @@ export default function WizardLayout({ children }: { children: React.ReactNode }
               className="select-none"
               style={{ touchAction: "pan-x pan-y" }}
             >
-              <StepperMobile currentStep={currentStep} />
+              <StepperMobile
+                currentStep={currentStep}
+                earlierStepsDone={stepInHtml !== null}
+              />
             </div>
           )}
 

@@ -18,6 +18,8 @@ import {
 import { TrackedLink } from "@/components/tracked-link";
 import { Button } from "@/components/ui/button";
 import { CodeBlock } from "@/components/ui/code-block";
+import { StepPage } from "@/components/wizard/step-heading";
+import { InstallTerminalHeading } from "@/components/wizard/step-headings";
 import { useWizardAnalytics } from "@/lib/hooks/useWizardAnalytics";
 import { useUserOS } from "@/lib/userPreferences";
 import { cn, withCurrentSearch } from "@/lib/utils";
@@ -550,23 +552,7 @@ export default function InstallTerminalPage() {
   }
 
   return (
-    <div className="space-y-8">
-      {/* Header */}
-      <div className="space-y-2">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/20">
-            <Terminal className="h-5 w-5 text-primary" />
-          </div>
-          <div>
-            <h1 className="bg-gradient-to-r from-foreground via-foreground to-muted-foreground bg-clip-text text-2xl font-bold tracking-tight text-transparent sm:text-3xl">
-              Install a terminal you&apos;ll love
-            </h1>
-            <p className="text-sm text-muted-foreground">~2 min</p>
-          </div>
-        </div>
-        <p className="text-muted-foreground">A good terminal makes everything easier.</p>
-      </div>
-
+    <StepPage heading={<InstallTerminalHeading />}>
       {/* OS-specific content */}
       {os === "mac" ? <MacContent /> : <WindowsContent />}
 
@@ -586,6 +572,6 @@ export default function InstallTerminalPage() {
           {isNavigating ? "Loading..." : "I installed it, continue"}
         </Button>
       </div>
-    </div>
+    </StepPage>
   );
 }
