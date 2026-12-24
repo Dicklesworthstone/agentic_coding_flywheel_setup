@@ -198,6 +198,8 @@ export function SplitFlap({ term, meaning, rgb, quick }: { term: string; meaning
     };
 
     const resize = new ResizeObserver(() => {
+      // Leaving the page takes the board's size away just before the board itself.
+      if (!canvas.clientWidth) return;
       const ratio = Math.min(window.devicePixelRatio || 1, 2);
       const width = Math.round(canvas.clientWidth * ratio);
       gap = Math.max(1, Math.round(width * 0.0045));
