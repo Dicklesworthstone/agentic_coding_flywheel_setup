@@ -88,11 +88,14 @@ async function browser({ stored, search = '', blockStorage = false, blockHistory
     'tailwind-merge': { twMerge: (value) => value },
     './installerCheckpoint': { isRenderedCheckpointComplete() { return false; } },
     './generated/manifest-modules': { manifestSelectionProfiles: [{ id: 'full' }, { id: 'minimal' }] },
+    './moduleSelection': { getGuidedModuleSelection(profile) { return { profile }; } },
     './wizardInstallation': {
       useInstallationPreference(saved) { return saved; }, useWizardInstallation() { return null; },
     },
     './vpsProviders': {
+      ACFS_RECOMMENDED_UBUNTU: '26.04',
       VPS_PROVIDERS: [],
+      VPS_UBUNTU_IMAGE_OPTIONS: ['26.04', '24.04', '22.04'],
       validateUbuntuImage(value) {
         return { status: /^(?:22\.04|24\.04|25\.10|26\.04)$/.test(value) ? 'known' : 'unknown' };
       },
