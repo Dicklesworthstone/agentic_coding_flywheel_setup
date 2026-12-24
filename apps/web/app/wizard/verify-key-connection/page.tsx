@@ -17,16 +17,17 @@ import {
 import { Button } from "@/components/ui/button";
 import { StepPage } from "@/components/wizard/step-heading";
 import { VerifyKeyConnectionHeading } from "@/components/wizard/step-headings";
+import { useWizardAnalytics } from "@/lib/hooks/useWizardAnalytics";
 import {
   buildKeyRepairCommands,
   buildSshKeyLoginCommands,
   SSH_KEY_PERMISSIONS_COMMAND,
   SSH_KEY_PERMISSIONS_WINDOWS_COMMAND,
-} from "@/lib/commandBuilder";
-import { useWizardAnalytics } from "@/lib/hooks/useWizardAnalytics";
+} from "@/lib/sshCommands";
 import { useSSHUsername, useVPSIP } from "@/lib/userPreferences";
 import { withCurrentSearch } from "@/lib/utils";
-import { markStepComplete, useWizardForwardNav } from "@/lib/wizardSteps";
+import { markStepComplete } from "@/lib/wizardProgress";
+import { useWizardForwardNav } from "@/lib/wizardSteps";
 
 export default function VerifyKeyConnectionPage() {
   const router = useRouter();

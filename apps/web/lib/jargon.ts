@@ -10,6 +10,19 @@
  * - Related terms for context
  */
 
+import { antigravityCli, claudeCode, cloudServer, codex, openSource } from "./page-terms/hero";
+import { aiAgents, rootUser, ssh, vps } from "./page-terms/wizard";
+import { agentic, git, lazygit, ntm, ripgrep, tmux } from "./page-terms/wizard-launch";
+import {
+  beads,
+  github,
+  idempotent,
+  privateKey,
+  publicKey,
+  terminal,
+  ubuntu,
+} from "./page-terms/wizard-setup";
+
 export interface JargonTerm {
   /** The technical term */
   term: string;
@@ -25,9 +38,17 @@ export interface JargonTerm {
   related?: string[];
 }
 
+/** A term that a page explains in place, with its key in the dictionary. */
+export interface PageTerm extends JargonTerm {
+  key: string;
+}
+
 /**
  * Dictionary of technical terms used throughout the site.
  * Keys are lowercase with hyphens for easy lookup.
+ *
+ * It's all sent to the browser, so only the glossary pages should import it.
+ * The terms other pages explain in place are in ./page-terms.
  */
 export const jargonDictionary: Record<string, JargonTerm> = {
   // ═══════════════════════════════════════════════════════════════
@@ -68,45 +89,13 @@ export const jargonDictionary: Record<string, JargonTerm> = {
   // CORE INFRASTRUCTURE CONCEPTS
   // ═══════════════════════════════════════════════════════════════
 
-  vps: {
-    term: "VPS",
-    short: "Virtual Private Server, a remote computer you rent by the hour or month",
-    long: "A VPS (Virtual Private Server) is a computer that you rent from a company, but instead of being delivered to your house, it lives in a specialized building called a data center. You never touch it physically; instead, you connect to it over the internet and control it by typing commands, just as if you were sitting in front of it. The 'virtual' part means the physical machine is shared with other customers, but you each get your own isolated section that acts like a completely separate computer. You have full control over your section: you can install any software, run programs 24/7, and restart it whenever you want. Unlike your laptop which you close and carry around, a VPS stays on continuously, connected to very fast internet, ready to work. I recommend OVH and Contabo because they're such good value: you can get a capable VPS for around $10-25/month.",
-    analogy:
-      "Think of it like renting an apartment instead of buying a house. You get your own private space (your VPS) inside a large building (the data center). Someone else handles the electricity, internet connection, physical security, and maintenance of the building. You just move in and use your space however you want. You can decorate it (install software), have guests over (run services others can access), and leave your appliances running 24/7 (keep programs running continuously). If the building's power goes out, backup generators kick in automatically, something you probably don't have at home.",
-    why: "I use a VPS because coding agents work best on a computer that's always on and has plenty of memory and CPU. Your laptop could technically work, but it has drawbacks: it sleeps when you close it, its internet connection varies as you move around, and you need it for other things. A VPS gives you a dedicated workspace that keeps running even when your laptop is off. Your AI assistants can work through the night while you sleep. And if something goes wrong, you can wipe the VPS and start fresh without affecting your personal computer at all.",
-    related: ["ssh", "cloud-server", "ubuntu"],
-  },
+  vps,
 
-  "cloud-server": {
-    term: "Cloud Server",
-    short: "A computer running 24/7 in a data center that you access remotely",
-    long: 'A cloud server is essentially the same idea as a VPS: a computer you rent that lives in a specialized facility and that you control over the internet. "Cloud" just means you don\'t manage the physical hardware yourself. You rent computing power from a provider, and you can access it from anywhere. Major cloud providers include AWS (Amazon Web Services), Google Cloud, and Microsoft Azure for enterprise use, while OVH and Contabo offer excellent value for individual developers. Prices range from around $10/month for a capable VPS to thousands for large, enterprise-grade systems.',
-    analogy:
-      "Imagine renting a really powerful computer that lives in a building specifically designed for computers: perfect climate control so nothing overheats, backup power generators so it never turns off, super-fast internet connections, and 24/7 security guards. You can access this computer from your laptop at a coffee shop, from your phone on a train, or from a friend's computer across the world. The computer is always there, always on, waiting for your commands.",
-    why: "Cloud servers give you access to powerful computing resources without buying, housing, or maintaining physical hardware. You don't need a server closet in your home. You don't need to replace failed hard drives. You don't need to worry about power outages. For AI coding assistants, cloud servers provide the consistent, stable environment these tools need to work reliably. And if you mess something up badly, you can delete the whole server and create a fresh one in minutes.",
-    related: ["vps", "ssh", "ubuntu"],
-  },
+  "cloud-server": cloudServer,
 
-  ssh: {
-    term: "SSH",
-    short: "Secure Shell, the encrypted tunnel you use to control remote computers",
-    long: "SSH (Secure Shell) is the standard way to securely log into and control a remote computer over the internet. When you 'SSH into' your cloud server, you get a text session where you can type commands as if you were sitting at that server's keyboard. The \"Secure\" part matters: the contents of the session are encrypted, so people on the network can't read what you type or what the server sends back. (They can still see that you connected to a server, just not the content.) An SSH command typically looks like 'ssh ubuntu@203.0.113.10', which means 'connect to the computer at address 203.0.113.10 as the user named ubuntu.'",
-    analogy:
-      "Think of SSH like the lock icon (HTTPS) in your browser, but for a remote command line. You and the server can talk freely, and outsiders can't read the conversation.",
-    why: "SSH is how you'll control your cloud server. Without SSH, you'd have no way to interact with a computer that's physically in a building hundreds of miles away. It's been the industry standard for over 25 years because it just works: it's simple to use, incredibly secure, and supported everywhere. When the wizard asks you to 'SSH into your server,' it's asking you to use this secure connection to start typing commands on your new cloud server.",
-    related: ["terminal", "vps", "bash"],
-  },
+  ssh,
 
-  terminal: {
-    term: "Terminal",
-    short: "A text-based interface to control your computer by typing commands",
-    long: "The terminal (also called the command line, console, or command prompt) is a way to control your computer by typing text commands instead of clicking icons with a mouse. When you open a terminal, you see a mostly blank window with a blinking cursor waiting for you to type something. You type a command (like 'ls' to list files), press Enter, and the computer responds with text output. It might look intimidating at first, like something from an old movie about hackers, but it's actually incredibly powerful and, once you get used to it, often faster than clicking through folders and menus. Before graphical interfaces with icons and windows existed, the terminal was the only way to use a computer. It never went away because it's still the most efficient way to do many things.",
-    analogy:
-      "Instead of pointing and clicking at pictures (icons) on screen, you're having a text conversation with your computer. You type what you want in a specific format ('show me the files in this folder'), press Enter, and it responds in text. It's like texting with your computer rather than playing a point-and-click game. 'list all files' becomes 'ls', 'change to this folder' becomes 'cd foldername', and 'show me what's in this file' becomes 'cat filename'.",
-    why: "AI coding assistants work primarily through the terminal because it's the most direct, precise way to tell a computer what to do. When you click icons, the computer has to interpret where you clicked and what you meant. With typed commands, there's no ambiguity. Commands can also be saved and replayed perfectly, which is how the automated installer works: it runs dozens of commands automatically that would take hours to click through manually. You don't need to master the terminal to use this setup; the wizard guides you through the exact commands to copy and paste.",
-    related: ["bash", "zsh", "cli"],
-  },
+  terminal,
 
   // ═══════════════════════════════════════════════════════════════
   // COMMAND LINE & SHELL
@@ -176,45 +165,13 @@ export const jargonDictionary: Record<string, JargonTerm> = {
   // DEVELOPER TOOLS
   // ═══════════════════════════════════════════════════════════════
 
-  tmux: {
-    term: "tmux",
-    short: "A tool that keeps your terminal sessions running even when you disconnect",
-    long: "tmux (terminal multiplexer) solves a critical problem: normally, when you close a terminal or lose your internet connection, anything running in that terminal stops. If you're running a long installation and your WiFi blips, you have to start over. tmux fixes this by running your terminal sessions inside a persistent container on the server itself. You can disconnect (intentionally or accidentally), reconnect hours later, and find everything exactly as you left it, still running. Beyond persistence, tmux also lets you split your terminal into multiple sections (called panes) so you can see several things at once: perhaps an AI assistant in one pane, its output logs in another, and a file editor in a third. You can create multiple tabs (called windows) for different tasks. And you can switch between these sessions at will.",
-    analogy:
-      "Think of tmux like leaving your work open on your desk at the office. You can go home (disconnect), come back later, and everything is still exactly where you left it, notes, processes, and all. A normal terminal connection is more like a phone call: if it drops, it's over.",
-    why: "tmux is essential for AI coding assistants because they often run tasks that take hours. Without tmux, you'd have to sit and watch, keeping your connection stable the whole time. With tmux, you can start multiple AI assistants, close your laptop, go to dinner, and come back to find them still working. If one assistant finishes and you want to give it new instructions, it's right there waiting. The installer sets up tmux so you get this persistence automatically.",
-    related: ["terminal", "ntm"],
-  },
+  tmux,
 
-  git: {
-    term: "Git",
-    short: "Version control that tracks every change to your code and lets you undo mistakes",
-    long: "Git is a version control system that tracks every change you make to your project files. Imagine writing a document and having an automatic save after every paragraph, where each save remembers exactly what the document looked like at that moment, who made the change, when they made it, and a note about why. With Git, you can go back to any of these saved moments (called 'commits') at any time. If you break something, you can revert to a version from yesterday, last week, or last year. Git also enables multiple people (or multiple AI assistants!) to work on the same project simultaneously without overwriting each other's work. Created in 2005 by Linus Torvalds (who also created Linux), Git is now used by virtually every software company and developer in the world. GitHub, GitLab, and similar services provide cloud storage for Git projects.",
-    analogy:
-      'Think of Git like version history for an entire project. Each "commit" is a labeled snapshot: what changed, when, and why. You can compare snapshots, roll back to an earlier one, or create a separate line of work ("branch") to experiment safely and merge it back when it\'s ready.',
-    why: "Git prevents disasters ('I accidentally deleted everything') because committed changes can be recovered from history. It enables collaboration because people (and agents) can work in parallel and merge changes. And for AI-assisted development specifically, it's a safety net: if an AI makes a change you don't like, you can review exactly what changed and revert cleanly.",
-    related: ["lazygit", "repository", "github"],
-  },
+  git,
 
-  lazygit: {
-    term: "lazygit",
-    short: "A friendlier way to use Git, with menus instead of commands",
-    long: "lazygit is a visual, keyboard-driven interface for Git that runs inside your terminal. Instead of typing Git commands from memory and trying to visualize what's happening, lazygit shows you everything at once in organized panels: files you've changed, changes ready to be saved, your history of saves, and different versions you're working on. You navigate with the keyboard and perform common actions with single-key shortcuts. It makes version control feel concrete by turning it into a clear dashboard you can browse and operate.",
-    analogy:
-      "Using Git commands is like navigating a city by typing street addresses and turn-by-turn directions. Using lazygit is like having a visual map where you can see the whole city, click on your destination, and see the route highlighted. Both get you there, but the visual approach is much easier when you're learning or when the situation is complex.",
-    why: "Git is powerful but has a steep learning curve. There are hundreds of commands with subtle differences, and it's easy to make mistakes. lazygit makes Git accessible by showing you what's happening instead of making you imagine it. AI coding assistants interact with Git constantly, and if you want to understand what they're doing or fix something they got wrong, lazygit helps you see and manage the situation visually.",
-    related: ["git", "terminal", "repository"],
-  },
+  lazygit,
 
-  ripgrep: {
-    term: "ripgrep",
-    short: "Lightning-fast search tool that finds text across thousands of files instantly",
-    long: "ripgrep (you type 'rg' to use it) searches through all your files for any text pattern incredibly fast. You've probably used Ctrl+F (or Cmd+F on Mac) to search within a single document. ripgrep does the same thing but across your entire project, potentially thousands of files, in milliseconds. Type 'rg login' and it shows you every file that contains the word 'login', with the matching line, its line number, and a few lines of surrounding context so you understand what you're seeing. It's smart enough to skip irrelevant files (like downloaded dependencies or compiled output) automatically. ripgrep is written in Rust, a language known for producing extremely fast programs, which is why it can search so quickly.",
-    analogy:
-      "Imagine needing to find every mention of a name in a library with 10,000 books. Normally, you'd have to open each book and scan through it, which would take months. ripgrep is like a librarian with superhuman speed who can check every book in seconds and hand you a list of exact page numbers with the surrounding sentences for context. What was once impractical becomes instant.",
-    why: "When working on code, you constantly need to find things: where is this function used? where is this error message defined? what files reference this configuration? Without fast search, these questions take minutes of clicking around. With ripgrep, they take seconds. AI coding assistants use ripgrep behind the scenes to quickly understand codebases. And when you want to find something yourself, 'rg something' gets you answers instantly.",
-    related: ["fzf", "terminal"],
-  },
+  ripgrep,
 
   fzf: {
     term: "fzf",
@@ -334,55 +291,15 @@ export const jargonDictionary: Record<string, JargonTerm> = {
   // AI & AGENTS
   // ═══════════════════════════════════════════════════════════════
 
-  agentic: {
-    term: "Agentic",
-    short: "AI that takes independent action rather than just answering questions",
-    long: "Agentic AI goes beyond answering questions; it takes actions in the real world. Give it a goal ('fix this bug' or 'add a login page'), and it figures out the steps needed: read the relevant code, understand the problem, write a solution, test that it works, save the changes. This is a fundamental shift from AI as a question-answering tool to AI as a capable assistant that does work for you. The key difference is autonomy: instead of you making every decision and the AI just executing, the AI makes many intermediate decisions on its own. You stay in the loop for important choices, but the AI handles the routine problem-solving and execution.",
-    analogy:
-      "Traditional AI is like asking a knowledgeable friend for advice: 'What should I do about X?' They tell you, but you still have to do everything yourself. Agentic AI is like hiring a capable contractor: 'I want X done.' They figure out the steps, gather the materials, do the work, and come back with results. You're still the decision-maker, but you're operating at the level of goals rather than individual actions.",
-    why: "Agentic AI is why this setup matters. Instead of spending hours writing code yourself with AI suggestions, you can describe what you want and let AI assistants build it while you focus on bigger-picture decisions. It's like having a team of skilled helpers who can execute while you direct. This doesn't mean you're not involved; you're deeply involved in deciding what to build and reviewing results, just not in every keystroke.",
-    related: ["ai-agents", "claude-code", "codex"],
-  },
+  agentic,
 
-  "ai-agents": {
-    term: "AI Agents",
-    short: "AI programs that can take actions to complete tasks on their own",
-    long: "AI agents are programs that combine large AI models (the technology behind ChatGPT, Claude, etc.) with the ability to take actions in the real world: writing and modifying code, creating and editing files, running programs, searching the internet, and more. The word 'agent' emphasizes that these programs have agency; they can decide what to do next based on results, recover when something goes wrong, and pursue multi-step goals. For example, if you ask an AI agent to 'add user authentication to this application,' it might: search the codebase to understand its structure, decide which authentication approach fits best, write the necessary code across potentially multiple files, and can run tests to verify the changes work. It's designed for substantial tasks, not just quick questions. By default Claude Code asks for your permission before making changes; ACFS's vibe-mode `cc` shortcut turns those prompts off (safe-mode installs keep them), and DCG still blocks destructive commands.",
-    analogy:
-      "Regular AI is like a brilliant consultant who sits in a chair and answers questions. AI agents are like that same brilliant consultant, but now they can get up, walk around your office, use your computer, look through your files, and actually do work. They still need your guidance on what work to do, but they can execute tasks independently rather than just advising you on how to do them yourself.",
-    why: "AI agents are the core of what this setup enables. Once your cloud server is configured with these tools, AI agents can work on your projects: writing code, fixing problems, running tests, and building features. You become like a manager directing a team, deciding priorities and reviewing work, rather than doing every task personally. This doesn't replace understanding what's being built; you're deeply involved in guiding and reviewing. But the agents handle execution.",
-    related: ["agentic", "claude-code", "codex", "antigravity-cli"],
-  },
+  "ai-agents": aiAgents,
 
-  "claude-code": {
-    term: "Claude Code",
-    short: "Anthropic's AI coding assistant that runs in your terminal and can edit your files",
-    long: "Claude Code is an AI coding assistant made by Anthropic (the company behind Claude). Unlike chatbot interfaces where you copy and paste code back and forth, Claude Code runs directly in your terminal and can read your project files, write new code, edit existing files, run programs to test things, and search the web for information. When you give it a task like 'add a password reset feature,' it explores your project to understand how it's structured, writes the necessary code across potentially multiple files, and can run tests to verify the changes work. It's designed for substantial tasks, not just quick questions. By default Claude Code asks for your permission before making changes; ACFS's vibe-mode `cc` shortcut turns those prompts off (safe-mode installs keep them), and DCG still blocks destructive commands.",
-    analogy:
-      "Most AI chatbots are like texting a smart friend for coding advice: they give you suggestions, but you still have to do everything yourself. Claude Code is more like having a developer join a video call where they can see your screen and you can say 'go ahead and make that change.' They understand your project, make the edits directly, and you can review what they did. The difference is between receiving instructions and receiving completed work.",
-    why: "Claude Code is one of the primary AI assistants in the Agent Flywheel setup. It's known for producing high-quality code and being able to handle complex, multi-step tasks. When you have substantial work to do (implementing features, fixing complex bugs, restructuring code), Claude Code can often complete it with minimal guidance. The installer sets it up so you can start using it immediately after setup completes.",
-    related: ["ai-agents", "codex", "antigravity-cli", "agentic"],
-  },
+  "claude-code": claudeCode,
 
-  codex: {
-    term: "Codex CLI",
-    short: "OpenAI's command-line coding assistant",
-    long: "Codex CLI is OpenAI's terminal-based coding assistant, built on the same AI technology that powers ChatGPT. Like Claude Code, it runs in your terminal and can understand your project, write code, run commands, and help with development tasks. It integrates directly into your workflow, meaning you don't have to copy and paste back and forth. Different AI models have different strengths; some excel at certain types of problems or coding styles. Having Codex available alongside Claude Code gives you options when one approach isn't working or when you want a second opinion on a complex problem.",
-    analogy:
-      "If Claude Code is like having one brilliant developer available to help, Codex is like having a second brilliant developer from a different background. They might approach problems differently, have different knowledge, or excel at different types of tasks. Having both available means you can get diverse perspectives and choose the best solution.",
-    why: "Having multiple AI assistants gives you flexibility. Sometimes one model produces better results for a particular task, or you want to compare approaches. The Agent Flywheel installs Codex alongside Claude Code so you can easily switch between them or even use them on different parts of a project.",
-    related: ["ai-agents", "claude-code", "antigravity-cli"],
-  },
+  codex,
 
-  "antigravity-cli": {
-    term: "Antigravity CLI",
-    short: "Google's current terminal coding assistant, launched with agy",
-    long: "Antigravity CLI is Google's current command-line coding agent. In this setup it launches through the `agy` command, with ACFS pinning the model to Gemini 4 Neon (XHigh), always-proceed tool permissions in vibe mode (review prompts plus --sandbox in safe mode), terminal rendering, telemetry off, and the DCG destructive-command guard wired in before each shell command. It replaces the retired Gemini CLI for new work while keeping old Gemini history readable through legacy tooling.",
-    analogy:
-      "If Claude Code and Codex are two senior developers with different instincts, Antigravity is the Google-side third reviewer. It is most useful when you want another model family to inspect a plan, challenge assumptions, or work through a large codebase from a different angle.",
-    why: "Having multiple AI assistants gives you flexibility. Antigravity provides the Google/Gemini model family as the third default agent in the Agent Flywheel setup, so you can compare approaches or assign different agents to parallel work.",
-    related: ["ai-agents", "claude-code", "codex", "gemini-cli"],
-  },
+  "antigravity-cli": antigravityCli,
 
   "gemini-cli": {
     term: "Gemini CLI (legacy)",
@@ -398,15 +315,7 @@ export const jargonDictionary: Record<string, JargonTerm> = {
   // SECURITY & TECHNICAL CONCEPTS
   // ═══════════════════════════════════════════════════════════════
 
-  idempotent: {
-    term: "Idempotent",
-    short: "Safe to run multiple times without causing duplicate effects",
-    long: "An idempotent operation produces the same result no matter how many times you run it. The Agent Flywheel installer is designed to be idempotent: if you run it once, it installs everything. If you run it again, it checks what's already installed and only fixes what's missing. You don't end up with duplicate installations or corrupted settings. This is critical for reliability because installations often fail partway through (network interruptions, temporary server problems, etc.). With idempotent design, you can safely re-run the installer from the beginning whenever something goes wrong, without needing to clean up or uninstall first.",
-    analogy:
-      "Think about pressing an elevator button. Pressing it once calls the elevator to your floor. Pressing it ten more times doesn't call ten more elevators or make the first one arrive faster; the outcome is exactly the same regardless of how many times you press. Similarly, running an idempotent installer multiple times leaves your system in exactly the same correct state, not a more-installed or broken state.",
-    why: "Real-world installations frequently fail partway through. Internet connections drop, servers have temporary outages, permissions sometimes need adjustment. Without idempotent design, a failed installation leaves your system in a broken half-installed state that's hard to fix. With idempotent design, you just run the installer again, and it picks up where it left off or verifies everything is correct. It removes the fear of 'what if something goes wrong?'",
-    related: ["sha256"],
-  },
+  idempotent,
 
   sha256: {
     term: "SHA256",
@@ -482,15 +391,7 @@ export const jargonDictionary: Record<string, JargonTerm> = {
   // OPERATING SYSTEMS & PLATFORMS
   // ═══════════════════════════════════════════════════════════════
 
-  ubuntu: {
-    term: "Ubuntu",
-    short: "A popular, beginner-friendly version of Linux",
-    long: "Ubuntu is one of the most popular versions ('distributions') of Linux. It's completely free, extremely well-documented, has a huge community ready to help with questions, and is the default choice on most cloud server providers. When you create a VPS, 'Ubuntu' will likely be the first operating system option listed. Ubuntu releases new versions every 6 months, with special 'LTS' (Long Term Support) versions every 2 years that receive security updates for 5 years. Because Ubuntu is so popular, most tutorials and guides assume you're using it, and AI assistants have seen so much Ubuntu-related training data that they're particularly good at helping with it.",
-    analogy:
-      "If Linux is a type of cuisine (like 'Italian food'), Ubuntu is a specific popular restaurant chain serving that cuisine. There are other Linux restaurants (Debian, Fedora, Arch), but Ubuntu is the one most people recognize, most delivery services support, and most recipes are written for. Choosing Ubuntu means you'll find the most help and the fewest surprises.",
-    why: "The Agent Flywheel targets Ubuntu because it's the most common server operating system. Almost every cloud provider offers Ubuntu, almost every tutorial assumes Ubuntu, and almost every AI assistant can help with Ubuntu questions. When the installer runs, it's running commands designed and tested for Ubuntu.",
-    related: ["linux", "vps", "lts"],
-  },
+  ubuntu,
 
   linux: {
     term: "Linux",
@@ -506,15 +407,7 @@ export const jargonDictionary: Record<string, JargonTerm> = {
   // FLYWHEEL ECOSYSTEM
   // ═══════════════════════════════════════════════════════════════
 
-  ntm: {
-    term: "NTM",
-    short: "Named Tmux Manager, a control center for running multiple AI agents",
-    long: "NTM (Named Tmux Manager) is a tool for organizing and managing multiple terminal sessions where AI agents are running. When you're working with several AI assistants simultaneously (perhaps one writing code, one running tests, one fixing bugs), keeping track of them becomes challenging. NTM provides a unified interface: you can see all your running sessions at a glance, switch between them instantly, and manage the whole operation from one place. It builds on top of tmux (the terminal persistence tool) by adding a layer of organization specifically designed for managing AI agent workflows.",
-    analogy:
-      "NTM is like air traffic control for AI agents. Instead of looking out the window and trying to spot planes (terminal windows scattered across your screen), you have a radar display showing all flights (agent sessions) with their status. You can communicate with any flight, see which ones are active, and keep everything organized even when many things are happening simultaneously.",
-    why: "When running multiple AI agents, organization becomes critical. Without NTM, you'd have multiple terminal windows scattered around, possibly losing track of which agent is doing what. NTM prevents that chaos by giving you a single command center. You can start work, step away for hours, come back, and immediately see the status of all your agents and what they've accomplished.",
-    related: ["tmux", "ai-agents", "parallel-agents"],
-  },
+  ntm,
 
   "agent-mail": {
     term: "Agent Mail",
@@ -536,15 +429,7 @@ export const jargonDictionary: Record<string, JargonTerm> = {
     related: ["agentic", "ai-agents", "parallel-agents"],
   },
 
-  beads: {
-    term: "Beads",
-    short: "A task tracking system designed specifically for AI coding agents",
-    long: "Beads is a task management system that solves a critical problem: AI agents lose their memory between sessions. When you close a session and come back later, the AI doesn't remember what was done, what's left to do, or what depends on what. Beads provides that memory. It stores tasks in a structured format within your project (in a .beads/ folder that's saved with your code). Each task has a unique ID, can list other tasks it depends on, and tracks its status. Crucially, Beads understands dependencies: if Task B depends on Task A, it won't show Task B as 'ready to work on' until Task A is complete. This makes complex, multi-step projects manageable across many sessions and multiple AI agents.",
-    analogy:
-      "Beads is like a project manager who never forgets anything and never goes home. They know every task, every dependency, every completion status. When a new AI agent shows up and asks 'what should I work on?', Beads can instantly answer: 'Task 14 and 17 are ready because their dependencies are complete, but Task 15 is blocked until Task 12 finishes.' This coordination happens automatically, without requiring humans to track everything manually.",
-    why: "Beads is central to how the Agent Flywheel workflow operates. You start by planning (with a lead planner such as Claude Fable 5.2 in Claude Code), then break that plan into tasks tracked by Beads. AI agents check Beads to find available work. They mark tasks complete when done. Everything persists in your project's version control, so work is never lost. Commands like 'br ready' (show tasks ready to work on), 'br create' (add a new task), and 'br close' (mark a task done) make it easy to interact with.",
-    related: ["ai-agents", "ntm", "agent-mail", "git"],
-  },
+  beads,
 
   ru: {
     term: "RU",
@@ -586,15 +471,7 @@ export const jargonDictionary: Record<string, JargonTerm> = {
     related: ["linux", "vps", "ai-agents"],
   },
 
-  "open-source": {
-    term: "Open-source",
-    short: "Software whose code is publicly available for anyone to inspect, use, and improve",
-    long: "Open-source software makes its underlying code freely available to the public. Unlike proprietary software where the code is secret, open-source projects are transparent: you can see how they work, modify them, and share your changes. This collaborative model has produced world-class tools like Linux, Git, and countless development libraries. Open-source projects are maintained by communities of users who contribute improvements.",
-    analogy:
-      "Open-source is like a recipe that anyone can read, cook from, modify, and share. A restaurant might keep its recipes secret, but open-source is like a community cookbook where everyone contributes their best recipes. No secrets, no license fees, and if you want to add more garlic, you're free to fork off and make your own version.",
-    why: "All tools in the Agent Flywheel are open-source. This matters for several reasons: (1) Security: you can verify the code isn't malicious, (2) Cost: there are no license fees, (3) Longevity: even if the original author disappears, the community can continue maintaining it, (4) Customization: if something doesn't work for you, you or others can fix it. Open-source is the foundation of modern software development.",
-    related: ["linux"],
-  },
+  "open-source": openSource,
 
   // ═══════════════════════════════════════════════════════════════
   // ADDITIONAL TERMS FOR CLARITY
@@ -700,15 +577,7 @@ export const jargonDictionary: Record<string, JargonTerm> = {
     related: ["git", "lazygit", "github"],
   },
 
-  github: {
-    term: "GitHub",
-    short: "The world's largest code hosting platform, owned by Microsoft",
-    long: "GitHub is where most open-source code lives. It hosts Git repositories in the cloud, provides collaboration tools (pull requests, issues, code review), and offers GitHub Actions for CI/CD automation. Public repositories are free and unlimited. Private repositories are free for individuals (with some limits) but teams and heavy Actions usage may require a paid plan ($4-21/user/month). GitHub is the de facto standard; having your code on GitHub means it's backed up, shareable, and ready for collaboration.",
-    analogy:
-      "Think of GitHub like a massive shared workspace where developers can collaborate, share code, and work on projects together. It's like a shared office where everyone can access and contribute to code projects.",
-    why: "GitHub IS your backup strategy. If your VPS dies, your code is safe on GitHub. You can do nearly everything on it from the terminal with the 'gh' command. For open-source projects, everything (repos, Actions, Pages) is free. Private projects may need GitHub Pro or Team for unlimited Actions minutes and advanced features.",
-    related: ["git", "repository", "deployment"],
-  },
+  github,
 
   webhook: {
     term: "Webhook",
@@ -790,15 +659,7 @@ export const jargonDictionary: Record<string, JargonTerm> = {
     related: ["bash", "one-liner", "curl"],
   },
 
-  "root-user": {
-    term: "Root User",
-    short: "The superuser account with unlimited control over a Linux system",
-    long: "The root user (also called 'superuser') has complete control over a Linux system: it can modify any file, install any software, and change any setting. Root access is powerful but dangerous; a mistake as root can break your entire system. That's why the installer switches to a regular 'ubuntu' user for day-to-day work, only using root powers when absolutely necessary.",
-    analogy:
-      "Like the master key to a building. The janitor with the master key can open any door, but you wouldn't use it for everyday access since it's too risky if it gets lost or misused.",
-    why: "The installer runs as root to set everything up, then creates a safer 'ubuntu' user for your actual work. This follows security best practices.",
-    related: ["sudo", "ubuntu-user"],
-  },
+  "root-user": rootUser,
 
   "ubuntu-user": {
     term: "Ubuntu User",
@@ -810,25 +671,9 @@ export const jargonDictionary: Record<string, JargonTerm> = {
     related: ["root-user", "sudo"],
   },
 
-  "public-key": {
-    term: "Public Key",
-    short: "The shareable half of your SSH key pair, like your email address",
-    long: "Your public key is one half of an SSH key pair. It's designed to be shared freely: you give it to servers you want to access. When you add your public key to a VPS, you're telling that server: \"Allow logins from whoever can prove they have the matching private key.\" The server can use your public key to verify that proof, without ever needing your private key. Your public key typically starts with 'ssh-ed25519' or 'ssh-rsa'.",
-    analogy:
-      "Like your email address: you share it with everyone who needs to contact you. Anyone can send you encrypted messages using your public key, but only you (with your private key) can read them.",
-    why: "Public keys enable passwordless, secure authentication. You share this with every VPS provider; they use it to verify you're really you.",
-    related: ["private-key", "ssh", "ssh-key"],
-  },
+  "public-key": publicKey,
 
-  "private-key": {
-    term: "Private Key",
-    short: "The secret half of your SSH key pair. NEVER share this.",
-    long: "Your private key is the secret half of your SSH key pair. It lives on your computer (in ~/.ssh/) and should NEVER be shared, copied to servers, or shown to anyone. When you connect to a VPS, your computer uses the private key to prove your identity. If someone gets your private key, they can access all your servers. Keep it secret!",
-    analogy:
-      "Like the PIN to your bank card: anyone can know your card number (public key), but only you should know the PIN (private key). Together, they prove you're authorized.",
-    why: "The private key is your proof of identity. Guard it carefully; it's the only thing standing between your servers and unauthorized access.",
-    related: ["public-key", "ssh", "ssh-key"],
-  },
+  "private-key": privateKey,
 
   "ssh-key": {
     term: "SSH Key",
@@ -1092,14 +937,6 @@ export const jargonDictionary: Record<string, JargonTerm> = {
     related: ["dcg", "git"],
   },
 };
-
-/**
- * Get a term definition by key (case-insensitive, handles spaces and underscores)
- */
-export function getJargon(key: string): JargonTerm | undefined {
-  const normalized = key.toLowerCase().replace(/[\s_]+/g, "-");
-  return jargonDictionary[normalized];
-}
 
 /**
  * Check if a term exists in the dictionary

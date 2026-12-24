@@ -288,14 +288,18 @@ function fixture(initial = {}) {
       ),
     ),
     "@/components/jargon": { Jargon: "jargon" },
+    "@/lib/page-terms/wizard": { ssh: { key: "ssh" } },
+    "@/lib/page-terms/wizard-setup": { idempotent: { key: "idempotent" }, terminal: { key: "terminal" } },
     "@/components/wizard/InstallerOutputDrill": { InstallerOutputDrill: "installer-output-drill" },
     "@/components/wizard/step-heading": { StepPage: "step-page" },
     "@/components/wizard/step-headings": { RunInstallerHeading: "run-installer-heading" },
-    "@/lib/wizardSteps": {
+    "@/lib/wizardProgress": {
       canAccessWizardStep: () => true,
       getCompletedSteps: () => [],
-      getNextReachableWizardStep: () => ({ slug: "create-vps" }),
       markStepComplete: (step) => completed.push(step),
+    },
+    "@/lib/wizardSteps": {
+      getNextReachableWizardStep: () => ({ slug: "create-vps" }),
       useWizardForwardNav: (options) => {
         navigation = options;
         return { current: null };
@@ -310,8 +314,16 @@ function fixture(initial = {}) {
       safeGetItem: () => null,
       withCurrentSearch: (path) => path,
     },
+    "@/lib/inputValidation": {
+      normalizeGitRef: (value) =>
+        typeof value === "string" &&
+        /^[A-Za-z0-9_./-]+$/.test(value.trim()) &&
+        !value.includes("..")
+          ? value.trim()
+          : null,
+    },
+    "@/lib/userOS": { useUserOS: pref("os") },
     "@/lib/userPreferences": {
-      useUserOS: pref("os"),
       useInstallMode: pref("mode"),
       useACFSRef: pref("ref"),
       useVPSIP: pref("ip"),
@@ -330,12 +342,6 @@ function fixture(initial = {}) {
           selectionHelpers.getGuidedModuleSelection(prefs.profile, prefs.setupProfile === prefs.profile),
         loaded.profile && loaded.setup,
       ],
-      normalizeGitRef: (value) =>
-        typeof value === "string" &&
-        /^[A-Za-z0-9_./-]+$/.test(value.trim()) &&
-        !value.includes("..")
-          ? value.trim()
-          : null,
     },
     "@/lib/wizardInstallation": { useWizardInstallation: () => session },
     "@/lib/generated/manifest-modules": {
@@ -377,6 +383,8 @@ function fixture(initial = {}) {
       serializeHandoffRunbookJson: JSON.stringify,
       formatTeamProfileReviewMarkdown: JSON.stringify,
       serializeTeamProfileJson: JSON.stringify,
+    },
+    "@/lib/sshCommands": {
       formatSshTarget: (username, host) => `${username}@${host}`,
       formatScpTarget: (username, host) => `${username}@${host.includes(":") ? `[${host}]` : host}`,
     },

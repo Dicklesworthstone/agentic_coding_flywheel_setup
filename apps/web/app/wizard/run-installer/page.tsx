@@ -39,14 +39,13 @@ import {
   buildInstallCommandDetails,
   buildTeamProfile,
   formatHandoffRunbookMarkdown,
-  formatScpTarget,
-  formatSshTarget,
   formatTeamProfileReviewMarkdown,
   serializeHandoffRunbookJson,
   serializeTeamProfileJson,
 } from "@/lib/commandBuilder";
 import { manifestProvenance, manifestSelectionProfiles } from "@/lib/generated/manifest-modules";
 import { useWizardAnalytics } from "@/lib/hooks/useWizardAnalytics";
+import { normalizeGitRef } from "@/lib/inputValidation";
 import {
   createInstallerCheckpoint,
   type InstallerCheckpoint,
@@ -54,18 +53,20 @@ import {
   installerCheckpointMatches,
 } from "@/lib/installerCheckpoint";
 import { getMissingWizardPrerequisites, resolveModuleSelection } from "@/lib/moduleSelection";
+import { ssh } from "@/lib/page-terms/wizard";
+import { idempotent, terminal } from "@/lib/page-terms/wizard-setup";
 import {
   buildProviderProvisioningPacket,
   serializeProviderProvisioningPacketJson,
 } from "@/lib/providerProvisioningPacket";
+import { formatScpTarget, formatSshTarget } from "@/lib/sshCommands";
+import { useUserOS } from "@/lib/userOS";
 import {
-  normalizeGitRef,
   useACFSRef,
   useInstallMode,
   useModuleProfile,
   useModuleSelection,
   useSSHUsername,
-  useUserOS,
   useVPSIP,
   useVPSReadinessSelection,
   useWizardSetup,
@@ -74,13 +75,8 @@ import {
 import { copyTextToClipboard, safeGetItem, withCurrentSearch } from "@/lib/utils";
 import { ACFS_RECOMMENDED_UBUNTU } from "@/lib/vpsProviders";
 import { useWizardInstallation } from "@/lib/wizardInstallation";
-import {
-  canAccessWizardStep,
-  getCompletedSteps,
-  getNextReachableWizardStep,
-  markStepComplete,
-  useWizardForwardNav,
-} from "@/lib/wizardSteps";
+import { canAccessWizardStep, getCompletedSteps, markStepComplete } from "@/lib/wizardProgress";
+import { getNextReachableWizardStep, useWizardForwardNav } from "@/lib/wizardSteps";
 
 const DEFAULT_VPS_READINESS_SELECTION: VPSReadinessSelection = {
   providerId: "other",
@@ -579,7 +575,7 @@ export default function RunInstallerPage() {
 
       {/* Warning */}
       <AlertCard variant="warning" title="Don't close the terminal">
-        Stay connected during installation. If disconnected, <Jargon term="ssh">SSH</Jargon> back in
+        Stay connected during installation. If disconnected, <Jargon term={ssh}>SSH</Jargon> back in
         and check if it&apos;s still running.
       </AlertCard>
 
@@ -1206,14 +1202,14 @@ export default function RunInstallerPage() {
             running it; a narrow profile does not install every tool.
             <br />
             <br />
-            The script is <Jargon term="idempotent">&quot;idempotent&quot;</Jargon> which means
+            The script is <Jargon term={idempotent}>&quot;idempotent&quot;</Jargon> which means
             it&apos;s safe to run multiple times. If something fails, you can just run it again.
           </GuideExplain>
 
           <GuideSection title="Step-by-Step">
             <div className="space-y-4">
               <GuideStep number={1} title="Make sure you're in the root shell on your VPS">
-                Your <Jargon term="terminal">terminal</Jargon> should show something like{" "}
+                Your <Jargon term={terminal}>terminal</Jargon> should show something like{" "}
                 <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">root@vps:~#</code>,
                 and the prompt should end with{" "}
                 <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">#</code> before you

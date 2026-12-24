@@ -237,12 +237,9 @@ function fixture(sessionEntries = new Map(), initialPath = "/wizard/run-installe
     normalizeSSHUsername: (value) =>
       typeof value === "string" && /^[a-z][a-z0-9_-]*$/.test(value.trim()) ? value.trim() : null,
   };
-  const preferences = load(new URL("../lib/userPreferences.ts", import.meta.url), {
+  const preferenceImports = {
     react,
-    "./wizardInstallation": contextModule,
-    "./moduleSelection": selections,
     "@tanstack/react-query": { useQuery, useQueryClient: () => queryClient },
-    "./inputValidation": inputValidation,
     "./utils": {
       safeGetItem: (name) => local.get(name) ?? null,
       safeGetJSON: (name) => (local.has(name) ? JSON.parse(local.get(name)) : null),
@@ -258,6 +255,20 @@ function fixture(sessionEntries = new Map(), initialPath = "/wizard/run-installe
       stripSensitiveQueryState: (search) => search,
       urlContainsSensitiveState: () => false,
     },
+  };
+  preferenceImports["./preferenceStore"] = load(
+    new URL("../lib/preferenceStore.ts", import.meta.url),
+    preferenceImports,
+  );
+  preferenceImports["./userOS"] = load(
+    new URL("../lib/userOS.ts", import.meta.url),
+    preferenceImports,
+  );
+  const preferences = load(new URL("../lib/userPreferences.ts", import.meta.url), {
+    ...preferenceImports,
+    "./wizardInstallation": contextModule,
+    "./moduleSelection": selections,
+    "./inputValidation": inputValidation,
     "./vpsProviders": { VPS_PROVIDERS: [], validateUbuntuImage: () => ({ status: "supported" }) },
     "./generated/manifest-modules": catalogue,
   });
@@ -273,7 +284,6 @@ function fixture(sessionEntries = new Map(), initialPath = "/wizard/run-installe
       commandCalls.push(plain(args));
       return command(...args) + commandRevision;
     },
-    formatSshTarget: (user, host) => `${user}@${host}`,
     buildCommands: (input) => [
       {
         id: "installer",
@@ -342,10 +352,13 @@ function fixture(sessionEntries = new Map(), initialPath = "/wizard/run-installe
       CodeBlock: "code-block",
       commandCompletionKeys: { completion: (value) => ["command", value] },
     },
+    "@/lib/userOS": preferenceImports["./userOS"],
     "@/lib/userPreferences": preferences,
+    "@/lib/inputValidation": inputValidation,
     "@/lib/wizardInstallation": contextModule,
     "@/lib/teamProfileImport": core,
     "@/lib/commandBuilder": commands,
+    "@/lib/sshCommands": { formatSshTarget: (user, host) => `${user}@${host}` },
     "@/lib/moduleSelection": selections,
     "@/lib/utils": {
       cn: (...parts) => parts.filter(Boolean).join(" "),
@@ -412,6 +425,7 @@ function fixture(sessionEntries = new Map(), initialPath = "/wizard/run-installe
       ...common,
       "@/components/jargon": { Jargon: "jargon" },
       "@/components/wizard/step-heading": heading,
+      "@/lib/page-terms/wizard": load(new URL("../lib/page-terms/wizard.ts", import.meta.url), {}),
     });
     statusPage = load(new URL("../app/wizard/status-check/page.tsx", import.meta.url), {
       ...common,
@@ -428,11 +442,13 @@ function fixture(sessionEntries = new Map(), initialPath = "/wizard/run-installe
       ),
       "@/components/wizard/step-heading": heading,
       "@/components/wizard/step-headings": headings,
-      "@/lib/wizardSteps": {
+      "@/lib/wizardProgress": {
         canAccessWizardStep: () => true,
         getCompletedSteps: () => [],
-        getNextReachableWizardStep: () => ({ slug: "create-vps" }),
         markStepComplete() {},
+      },
+      "@/lib/wizardSteps": {
+        getNextReachableWizardStep: () => ({ slug: "create-vps" }),
         useWizardForwardNav: () => ({}),
         validateStep: () => ({ valid: true }),
       },
@@ -461,8 +477,6 @@ function fixture(sessionEntries = new Map(), initialPath = "/wizard/run-installe
       "@tanstack/react-query": {},
     });
     const learningPath = load(new URL("../lib/learningPath.ts", import.meta.url), {
-      "./generated/manifest-tools": load(new URL("../lib/generated/manifest-tools.ts", import.meta.url), {}),
-      "./generated/manifest-agents": load(new URL("../lib/generated/manifest-agents.ts", import.meta.url), {}),
       "./lessons": lessons,
       "./moduleSelection": selections,
     });
@@ -483,7 +497,7 @@ function fixture(sessionEntries = new Map(), initialPath = "/wizard/run-installe
       "@/components/home/home.module.css": stylesheet,
       "@/components/home/home-header": { HomeHeader: "home-header" },
       "@/components/home/spectrum": { Spectrum: "spectrum" },
-      "@/components/home/story": { Footer: "footer" },
+      "@/components/home/footer": { Footer: "footer" },
       "@/components/home/story.module.css": stylesheet,
       "@/components/learn/learn.module.css": stylesheet,
       "@/components/learn/lesson-ring": { LessonRing: "lesson-ring" },

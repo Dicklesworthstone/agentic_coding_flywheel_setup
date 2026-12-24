@@ -60,6 +60,9 @@ const commands = loadSource(new URL("../lib/commandBuilder.ts", import.meta.url)
   "./generated/manifest-modules": catalogue,
   "./inputValidation": validation,
   "./moduleSelection": selection,
+  "./sshCommands": loadSource(new URL("../lib/sshCommands.ts", import.meta.url), {
+    "./inputValidation": validation,
+  }),
   "./vpsProviders": loadSource(new URL("../lib/vpsProviders.ts", import.meta.url)),
 });
 const text = (value) =>
@@ -148,9 +151,10 @@ function fixture() {
         },
       }),
     },
+    "@/lib/inputValidation": validation,
+    "@/lib/userOS": { useUserOS: preference("os") },
     "@/lib/userPreferences": {
       useVPSIP: preference("ip"),
-      useUserOS: preference("os"),
       useInstallMode: preference("mode"),
       useSSHUsername: preference("username"),
       useACFSRef: preference("ref"),
@@ -162,7 +166,6 @@ function fixture() {
         ),
         loaded.profile && loaded.selection,
       ],
-      ...validation,
     },
     "@/lib/moduleSelection": selection,
     "@/lib/wizardInstallation": { useWizardInstallation: () => null },

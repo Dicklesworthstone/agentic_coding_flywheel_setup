@@ -31,6 +31,7 @@ const LESSONS = "apps/web/components/lessons";
 const COMMANDS = "apps/web/lib/commands.ts";
 const FLYWHEEL = "apps/web/lib/flywheel.ts";
 const JARGON = "apps/web/lib/jargon.ts";
+const PAGE_TERMS = "apps/web/lib/page-terms";
 const TOOL_DATA = "apps/web/app/learn/tools/[tool]/tool-data.tsx";
 const MANIFEST = "acfs.manifest.yaml";
 const README = "README.md";
@@ -43,7 +44,8 @@ function listSources(): string[] {
   const tsx = readdirSync(join(REPO_ROOT, LESSONS))
     .filter((f) => f.endsWith(".tsx"))
     .map((f) => `${LESSONS}/${f}`);
-  return [...md, ...tsx, COMMANDS, FLYWHEEL, JARGON, TOOL_DATA, MANIFEST, README, ONBOARD_SH];
+  const terms = readdirSync(join(REPO_ROOT, PAGE_TERMS)).map((f) => `${PAGE_TERMS}/${f}`);
+  return [...md, ...tsx, COMMANDS, FLYWHEEL, JARGON, ...terms, TOOL_DATA, MANIFEST, README, ONBOARD_SH];
 }
 
 const SOURCES = listSources();

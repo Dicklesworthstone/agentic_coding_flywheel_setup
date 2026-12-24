@@ -5,7 +5,7 @@ import {
   buildUserKeyRepairCommandWindows,
   SSH_KEY_PERMISSIONS_COMMAND,
   SSH_KEY_PERMISSIONS_WINDOWS_COMMAND,
-} from "@/lib/commandBuilder";
+} from "@/lib/sshCommands";
 
 export interface Fix {
   title: string;

@@ -174,30 +174,42 @@ function fixture() {
   const catalogue = load(new URL("../../../lib/services.ts", import.meta.url), {
     "./generated/manifest-agents": agentCatalogue,
   }, scope);
-  const rawSteps = load(
-    new URL("../../../lib/wizardSteps.ts", import.meta.url),
+  const stepList = load(
+    new URL("../../../lib/wizardStepList.ts", import.meta.url),
+    {},
+    scope,
+  );
+  const rawProgress = load(
+    new URL("../../../lib/wizardProgress.ts", import.meta.url),
     {
       react,
       "@tanstack/react-query": {},
-      "./installerCheckpoint": checkpoint,
+      "./wizardStepList": stepList,
       "./utils": {
         safeGetItem: (key) => storage.get(key) ?? null,
         safeGetJSON: () => [],
         safeSetJSON: () => true,
       },
-      "./userPreferences": {
+    },
+    scope,
+  );
+  const rawSteps = load(
+    new URL("../../../lib/wizardSteps.ts", import.meta.url),
+    {
+      react,
+      "./installerCheckpoint": checkpoint,
+      "./wizardProgress": rawProgress,
+      "./userOS": {
         detectOS: () => null,
         getUserOS: () => "linux",
+        setUserOS: () => {},
+      },
+      "./userPreferences": {
         getVPSIP: () => prefs.host,
         getCreateVPSChecklist: () => [],
         isCreateVPSChecklistComplete: () => true,
-        setUserOS: () => {},
       },
-      "./wizardStepList": load(
-        new URL("../../../lib/wizardStepList.ts", import.meta.url),
-        {},
-        scope,
-      ),
+      "./wizardStepList": stepList,
     },
     scope,
   );
@@ -275,13 +287,18 @@ function fixture() {
       ),
     ),
     "@/components/jargon": { Jargon: "jargon" },
+    "@/lib/page-terms/wizard": { vps: { key: "vps" } },
+    "@/lib/page-terms/wizard-launch": Object.fromEntries(
+      ["agentic", "git", "lazygit", "ntm", "ripgrep", "tmux"].map((key) => [key, { key }]),
+    ),
     "@/lib/services": catalogue,
     "@/lib/installerCheckpoint": checkpoint,
     "@/lib/generated/manifest-modules": { manifestProvenance: metadata },
     "@/lib/generated/manifest-agents": agentCatalogue,
     "@/lib/wizardInstallation": { useWizardInstallation: () => session },
-    "@/lib/wizardSteps": {
-      ...rawSteps,
+    "@/lib/wizardStepList": stepList,
+    "@/lib/wizardProgress": {
+      ...rawProgress,
       getCompletedSteps: () => Array.from({ length: completedStepCount }, (_, i) => i + 1),
       markStepComplete: (step) => {
         marked++;
@@ -291,6 +308,9 @@ function fixture() {
         progressWrites.push(plain(steps));
         completedStepCount = Math.max(...steps);
       },
+    },
+    "@/lib/wizardSteps": {
+      ...rawSteps,
       useWizardForwardNav: (action) => {
         forward = action;
         return () => {};
@@ -298,7 +318,6 @@ function fixture() {
     },
     "@/lib/hooks/useWizardAnalytics": { useWizardAnalytics: () => ({ markComplete }) },
     "@/lib/analytics": { trackConversion: () => {} },
-    "@/lib/lessons": { TOTAL_LESSONS: 1 },
     "@/lib/userPreferences": {
       useVPSIP: pref("host"),
       useSSHUsername: pref("username"),
@@ -330,10 +349,8 @@ function fixture() {
         };
       },
     },
-    "@/lib/commandBuilder": {
-      buildInstallCommand: builder,
-      formatSshTarget: (user, host) => `${user}@${host}`,
-    },
+    "@/lib/commandBuilder": { buildInstallCommand: builder },
+    "@/lib/sshCommands": { formatSshTarget: (user, host) => `${user}@${host}` },
   };
   dependencies["@/lib/hooks/useInstallationHealth"] = load(
     new URL("../../../lib/hooks/useInstallationHealth.ts", import.meta.url),

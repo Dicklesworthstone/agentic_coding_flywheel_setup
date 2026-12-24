@@ -5,14 +5,14 @@
 
 import { createContext, type ReactNode, useContext, useLayoutEffect } from "react";
 import { TEAM_PROFILE_SESSION_KEY } from "./teamProfileImport";
+import { OS_KEY } from "./userOS";
 import {
   CREATE_VPS_CHECKLIST_KEY,
   EXISTING_VPS,
-  OS_KEY,
   SSH_USERNAME_KEY,
   VPS_IP_KEY,
 } from "./userPreferences";
-import { COMPLETED_STEPS_KEY } from "./wizardSteps";
+import { COMPLETED_STEPS_KEY } from "./wizardProgress";
 
 /** Set on <html> while the step in the HTML isn't the one this visitor will get. */
 export const WIZARD_HOLD_ATTRIBUTE = "data-wizard-hold";

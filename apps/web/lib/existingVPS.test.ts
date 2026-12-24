@@ -4,7 +4,8 @@ import { chownSync, existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileS
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { buildInstallCommandDetails, buildRootSessionKeyRepairCommand } from "./commandBuilder";
+import { buildInstallCommandDetails } from "./commandBuilder";
+import { buildRootSessionKeyRepairCommand } from "./sshCommands";
 
 test("in-place installer preserves ref, user, mode and modules without requesting an upgrade", () => {
   const modules = { onlyModules: ["lang.bun"] };

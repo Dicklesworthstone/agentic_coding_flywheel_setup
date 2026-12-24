@@ -12,13 +12,12 @@ import { ThemeToggle } from "@/components/ui/theme-toggle";
 import "@/components/wizard-installation-provider";
 import { HelpPanel } from "@/components/wizard/HelpPanel";
 import { useStepValidation } from "@/lib/hooks/useStepValidation";
+import { getUserOS, useUserOS } from "@/lib/userOS";
 import {
   getCreateVPSChecklist,
   getInPlaceUbuntuRelease,
-  getUserOS,
   getVPSIP,
   useCreateVPSChecklist,
-  useUserOS,
 } from "@/lib/userPreferences";
 import { cn, withCurrentSearch } from "@/lib/utils";
 import { isWizardHeld, WizardFirstScreenContext } from "@/lib/wizardFirstScreen";
@@ -26,10 +25,12 @@ import { useWizardInstallation } from "@/lib/wizardInstallation";
 import {
   canAccessWizardStep,
   getCompletedSteps,
-  getNextReachableWizardStep,
-  getStepBySlug,
   setCompletedSteps,
   useCompletedSteps,
+} from "@/lib/wizardProgress";
+import {
+  getNextReachableWizardStep,
+  getStepBySlug,
   WIZARD_STEPS,
   WIZARD_FORWARD_AT_FIRST,
   type WizardForwardAction,

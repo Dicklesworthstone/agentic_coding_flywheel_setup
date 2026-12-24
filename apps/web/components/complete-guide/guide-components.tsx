@@ -43,7 +43,8 @@ import {
   PromptLibrary,
 } from "./prompt-library";
 
-export { FlywheelDiagram } from "./flywheel-diagram";
+// Exhibits aren't re-exported here: both guides import this file, and each
+// would then load the other's.
 
 // Shared type scale for the long-form guides. Body copy is 17px on phones and
 // 18px from `sm`, at a measure of ~68 characters; figures, tables and prompt
@@ -1296,11 +1297,3 @@ export function GuideNav({
     </>
   );
 }
-
-export * from "./agent-mail-viz";
-export * from "./context-horizon-viz";
-export * from "./convergence-viz";
-export * from "./flywheel-diagram";
-export * from "./plan-evolution-studio";
-export * from "./plan-to-beads-viz";
-export * from "./swarm-execution-viz";

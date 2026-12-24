@@ -20,16 +20,17 @@ import {
   subscribeAnalyticsPrivacyBoundary,
 } from "./analytics";
 import { manifestSelectionProfiles } from "./generated/manifest-modules";
+import { normalizeGitRef, normalizeSSHUsername } from "./inputValidation";
 import {
   addCompletedLesson,
   COMPLETED_LESSONS_CHANGED_EVENT,
   COMPLETED_LESSONS_KEY,
   TOTAL_LESSONS,
 } from "./lessonProgress";
+import { detectOS } from "./userOS";
 import {
   ACFS_REF_KEY,
   CREATE_VPS_CHECKLIST_KEY,
-  detectOS,
   EXISTING_VPS,
   EXISTING_VPS_ADMIN,
   getACFSRef,
@@ -42,8 +43,6 @@ import {
   getVPSIP,
   getVPSReadinessSelection,
   isCreateVPSChecklistComplete,
-  normalizeGitRef,
-  normalizeSSHUsername,
   setACFSRef,
   setCheckedServices,
   setCreateVPSChecklist,
@@ -72,11 +71,11 @@ import {
   COMPLETED_STEPS_KEY,
   canAccessWizardStep,
   getCompletedSteps,
-  getNextReachableWizardStep,
   markStepComplete,
   setCompletedSteps,
-  TOTAL_STEPS,
-} from "./wizardSteps";
+} from "./wizardProgress";
+import { TOTAL_STEPS } from "./wizardStepList";
+import { getNextReachableWizardStep } from "./wizardSteps";
 
 type StorageController = {
   dispatchCalls: Event[];
@@ -230,6 +229,11 @@ describe("progress persistence guards", () => {
 
     expect(addCompletedLesson(current, -1)).toBe(current);
     expect(addCompletedLesson(current, TOTAL_LESSONS)).toBe(current);
+  });
+
+  test("the wizard's last page promises as many lessons as there are", async () => {
+    const page = Bun.file(new URL("../app/wizard/launch-onboarding/page.tsx", import.meta.url));
+    expect(await page.text()).toContain(`const TOTAL_LESSONS = ${TOTAL_LESSONS};`);
   });
 
   test("addCompletedStep ignores invalid step ids", () => {

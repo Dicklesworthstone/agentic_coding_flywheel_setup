@@ -7,7 +7,7 @@ import {
   SSH_KEY_PATH_UNIX,
   SSH_PUBLIC_KEY_PATH_WINDOWS_POWERSHELL,
   SSH_KEY_PATH_WINDOWS_POWERSHELL,
-} from "@/lib/commandBuilder";
+} from "@/lib/sshCommands";
 
 export function ExistingServerReconnect({ username, host }: { username: string; host: string }) {
   const target = formatSshTarget(username, host);

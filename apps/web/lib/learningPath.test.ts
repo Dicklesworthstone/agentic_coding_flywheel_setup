@@ -1,9 +1,17 @@
 import { describe, expect, test } from "bun:test";
+import { manifestAgents } from "./generated/manifest-agents";
+import { manifestTools } from "./generated/manifest-tools";
 import { LESSONS } from "./lessons";
-import { recommendLearningPath, type LearningPathInput } from "./learningPath";
+import { recommendLearningPath, TOOL_REFERENCES, type LearningPathInput } from "./learningPath";
 import { resolveModuleSelection } from "./moduleSelection";
 
 describe("local learning recommendations", () => {
+  test("every tool reference has the name the manifest gives it", () => {
+    for (const [moduleId, { name }] of Object.entries(TOOL_REFERENCES)) {
+      const tool = [...manifestTools, ...manifestAgents].find((entry) => entry.moduleId === moduleId);
+      expect(tool?.displayName).toBe(name);
+    }
+  });
   test("no-state beginner receives an accessible first lesson and useful fallback", () => {
     const path = recommendLearningPath({ completedLessons: [] });
     expect(path.persona).toBe("getting-started");

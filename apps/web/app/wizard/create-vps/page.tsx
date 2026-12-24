@@ -1,6 +1,5 @@
 "use client";
 
-import { useForm, useStore } from "@tanstack/react-form";
 import {
   AlertCircle,
   Check,
@@ -25,6 +24,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { StepPage } from "@/components/wizard/step-heading";
 import { CreateVPSHeading } from "@/components/wizard/step-headings";
 import { useWizardAnalytics } from "@/lib/hooks/useWizardAnalytics";
+import { isValidIP } from "@/lib/inputValidation";
 import {
   EXISTING_VPS,
   EXISTING_VPS_ADMIN,
@@ -33,7 +33,6 @@ import {
   getInPlaceUbuntuRelease,
   type CreateVPSChecklistItemId,
   isCreateVPSChecklistComplete,
-  isValidIP,
   useCreateVPSChecklist,
   useVPSIP,
 } from "@/lib/userPreferences";
@@ -46,7 +45,8 @@ import {
   VPS_TOP_PICK,
   VPS_UBUNTU_IMAGE_OPTIONS,
 } from "@/lib/vpsProviders";
-import { getCompletedSteps, markStepComplete, setCompletedSteps, useWizardForwardNav } from "@/lib/wizardSteps";
+import { getCompletedSteps, markStepComplete, setCompletedSteps } from "@/lib/wizardProgress";
+import { useWizardForwardNav } from "@/lib/wizardSteps";
 
 type ScreenshotSpec = {
   file: string;
@@ -221,56 +221,43 @@ export default function CreateVPSPage() {
     stepTitle: "Create VPS Instance",
   });
 
-  // Store markComplete in a ref for use in form's onSubmit
+  // Store markComplete in a ref for use in submitForm
   const markCompleteRef = useRef(markComplete);
   useEffect(() => {
     markCompleteRef.current = markComplete;
   }, [markComplete]);
 
-  const form = useForm({
-    defaultValues: {
-      ipAddress: storedIP ?? "",
-    },
-    onSubmit: async ({ value }) => {
-      const normalizedIP = value.ipAddress.trim();
-      if (!allChecked || !isValidIP(normalizedIP)) {
-        return;
-      }
+  // Until the visitor types, the field shows the saved address, which arrives
+  // after hydration. An error is only looked for when they leave the field (not
+  // on every keystroke), and is hidden as soon as the address is valid again.
+  const [typedIP, setTypedIP] = useState<string | null>(null);
+  const [leftInvalid, setLeftInvalid] = useState(false);
+  const ipAddress = typedIP ?? storedIP ?? "";
+  const isValid = isValidIP(ipAddress);
+  const showError = leftInvalid && !isValid;
+  const canSubmit = allChecked && isValid && !isNavigating;
 
-      markCompleteRef.current({ ip_entered: true });
-      setStoredIP(normalizedIP);
-      if (getInPlaceUbuntuRelease(storedChecklist)) {
-        setCompletedSteps(getCompletedSteps().filter((step) => step < 6));
-      }
-      markStepComplete(5);
-      setIsNavigating(true);
-      router.push(withCurrentSearch("/wizard/ssh-connect"));
-    },
-  });
+  const submitForm = useCallback(() => {
+    if (!canSubmit) return;
+    const normalizedIP = ipAddress.trim();
+    markCompleteRef.current({ ip_entered: true });
+    setStoredIP(normalizedIP);
+    if (getInPlaceUbuntuRelease(storedChecklist)) {
+      setCompletedSteps(getCompletedSteps().filter((step) => step < 6));
+    }
+    markStepComplete(5);
+    setIsNavigating(true);
+    router.push(withCurrentSearch("/wizard/ssh-connect"));
+  }, [canSubmit, ipAddress, router, setStoredIP, storedChecklist]);
 
   // The mobile dock's "Next" submits this form, with the same gate as the
   // inline "Continue to SSH" button (checklist complete + valid IP).
-  const ipAddress = useStore(form.store, (state) => state.values.ipAddress);
-  const submitForm = useCallback(() => {
-    void form.handleSubmit();
-  }, [form]);
   const forwardCtaRef = useWizardForwardNav({
     onContinue: submitForm,
-    disabled: !allChecked || !isValidIP(ipAddress.trim()) || isNavigating,
+    disabled: !canSubmit,
     loading: isNavigating,
     label: "Continue to SSH",
   });
-
-  // Track if we've synced the stored IP to avoid overwriting user edits
-  const hasSyncedStoredIP = useRef(false);
-
-  // Sync stored IP to form after hydration (storedIP is null during SSR)
-  useEffect(() => {
-    if (storedIP && !hasSyncedStoredIP.current && !form.state.values.ipAddress) {
-      form.setFieldValue("ipAddress", storedIP);
-      hasSyncedStoredIP.current = true;
-    }
-  }, [storedIP, form]);
 
   // Both handlers start from the saved checklist, not this render's copy: the
   // query re-renders on a later task, so a second input that arrives first
@@ -296,7 +283,7 @@ export default function CreateVPSPage() {
         onSubmit={(e) => {
           e.preventDefault();
           e.stopPropagation();
-          form.handleSubmit();
+          submitForm();
         }}
         className="space-y-8"
       >
@@ -441,119 +428,82 @@ export default function CreateVPSPage() {
             </div>
           </div>
 
-          <form.Field
-            name="ipAddress"
-            validators={{
-              // Errors surface on blur/submit only (not on every keystroke);
-              // the live "Valid IP address" hint is derived from the value.
-              onBlur: ({ value }) => {
-                if (!value) return undefined;
-                if (!isValidIP(value)) {
-                  return "Please enter a valid IP address (e.g., 203.0.113.42)";
-                }
-                return undefined;
-              },
-              onSubmit: ({ value }) => {
-                if (!value) {
-                  return "Please enter your VPS IP address";
-                }
-                if (!isValidIP(value)) {
-                  return "Please enter a valid IP address";
-                }
-                return undefined;
-              },
-            }}
-          >
-            {(field) => {
-              const isValid = isValidIP(field.state.value);
-              // Errors come from the blur/submit validators. Once the value is
-              // valid again the stale message is hidden immediately (without
-              // waiting for the next blur) so the field never shows "invalid"
-              // and "Valid IP address" at the same time.
-              const showError = field.state.meta.errors.length > 0 && !isValid;
-              const canSubmit = allChecked && isValid && !isNavigating;
+          <div className="space-y-2">
+            <label
+              htmlFor="vps-ip-input"
+              className="block text-sm font-medium text-foreground"
+            >
+              IP address
+            </label>
+            <input
+              id="vps-ip-input"
+              data-vps-ip-input
+              type="text"
+              // "text" (not "decimal"): the validator accepts IPv6, which
+              // needs ":" and hex letters the decimal keypad lacks.
+              inputMode="text"
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              aria-invalid={showError || undefined}
+              aria-describedby={showError ? "vps-ip-error" : undefined}
+              value={ipAddress}
+              onChange={(e) => setTypedIP(e.target.value)}
+              onBlur={() => setLeftInvalid(ipAddress !== "" && !isValid)}
+              placeholder="e.g., 203.0.113.42"
+              className={cn(
+                "w-full rounded-xl border bg-background px-4 py-3 font-mono text-sm focus-visible:outline-hidden transition",
+                "focus:border-primary focus:ring-2 focus:ring-primary/20",
+                showError
+                  ? "border-destructive focus:border-destructive focus:ring-destructive/20"
+                  : "border-border/50",
+              )}
+            />
+            {showError && (
+              <p
+                id="vps-ip-error"
+                role="alert"
+                className="flex items-center gap-1 text-sm text-destructive"
+              >
+                <AlertCircle className="h-4 w-4" aria-hidden="true" />
+                Please enter a valid IP address (e.g., 203.0.113.42)
+              </p>
+            )}
+            {isValid && (
+              <p className="flex items-center gap-1 text-sm text-green">
+                <Check className="h-4 w-4" aria-hidden="true" />
+                Valid IP address
+              </p>
+            )}
 
-              return (
-                <div className="space-y-2">
-                  <label
-                    htmlFor="vps-ip-input"
-                    className="block text-sm font-medium text-foreground"
-                  >
-                    IP address
-                  </label>
-                  <input
-                    id="vps-ip-input"
-                    data-vps-ip-input
-                    type="text"
-                    // "text" (not "decimal"): the validator accepts IPv6, which
-                    // needs ":" and hex letters the decimal keypad lacks.
-                    inputMode="text"
-                    autoComplete="off"
-                    autoCapitalize="none"
-                    spellCheck={false}
-                    aria-invalid={showError || undefined}
-                    aria-describedby={showError ? "vps-ip-error" : undefined}
-                    value={field.state.value}
-                    onChange={(e) => field.handleChange(e.target.value)}
-                    onBlur={field.handleBlur}
-                    placeholder="e.g., 203.0.113.42"
-                    className={cn(
-                      "w-full rounded-xl border bg-background px-4 py-3 font-mono text-sm focus-visible:outline-hidden transition",
-                      "focus:border-primary focus:ring-2 focus:ring-primary/20",
-                      showError
-                        ? "border-destructive focus:border-destructive focus:ring-destructive/20"
-                        : "border-border/50",
-                    )}
-                  />
-                  {showError && (
-                    <p
-                      id="vps-ip-error"
-                      role="alert"
-                      className="flex items-center gap-1 text-sm text-destructive"
-                    >
-                      <AlertCircle className="h-4 w-4" aria-hidden="true" />
-                      {field.state.meta.errors[0]}
-                    </p>
-                  )}
-                  {isValid && (
-                    <p className="flex items-center gap-1 text-sm text-green">
-                      <Check className="h-4 w-4" aria-hidden="true" />
-                      Valid IP address
-                    </p>
-                  )}
+            {/* Hint when IP is valid but checklist isn't complete */}
+            {isValid && !allChecked && (
+              <p className="flex items-center gap-1 text-sm text-muted-foreground">
+                <AlertCircle className="h-4 w-4" />
+                Complete the checklist above to continue
+              </p>
+            )}
 
-                  {/* Hint when IP is valid but checklist isn't complete */}
-                  {isValid && !allChecked && (
-                    <p className="flex items-center gap-1 text-sm text-muted-foreground">
-                      <AlertCircle className="h-4 w-4" />
-                      Complete the checklist above to continue
-                    </p>
-                  )}
+            {/* Hint when checklist is complete but IP is missing */}
+            {allChecked && !ipAddress && (
+              <p className="flex items-center gap-1 text-sm text-muted-foreground">
+                <AlertCircle className="h-4 w-4" />
+                Enter your VPS IP address above to continue
+              </p>
+            )}
 
-                  {/* Hint when checklist is complete but IP is missing */}
-                  {allChecked && !field.state.value && (
-                    <p className="flex items-center gap-1 text-sm text-muted-foreground">
-                      <AlertCircle className="h-4 w-4" />
-                      Enter your VPS IP address above to continue
-                    </p>
-                  )}
-
-                  {/* Continue button - rendered inside field for access to validation state */}
-                  <div className="flex justify-end pt-6">
-                    <Button
-                      ref={forwardCtaRef}
-                      data-wizard-primary-cta
-                      type="submit"
-                      disabled={!canSubmit}
-                      size="lg"
-                    >
-                      {isNavigating ? "Loading..." : "Continue to SSH"}
-                    </Button>
-                  </div>
-                </div>
-              );
-            }}
-          </form.Field>
+            <div className="flex justify-end pt-6">
+              <Button
+                ref={forwardCtaRef}
+                data-wizard-primary-cta
+                type="submit"
+                disabled={!canSubmit}
+                size="lg"
+              >
+                {isNavigating ? "Loading..." : "Continue to SSH"}
+              </Button>
+            </div>
+          </div>
         </div>
 
         {!existingServer && (

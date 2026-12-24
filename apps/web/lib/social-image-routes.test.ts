@@ -34,7 +34,8 @@ import {
   toolSocialData,
   WIZARD_SOCIAL_TOTAL,
 } from "./social-image-routes";
-import { TOTAL_STEPS, WIZARD_STEPS } from "./wizardSteps";
+import { TOTAL_STEPS } from "./wizardStepList";
+import { WIZARD_STEPS } from "./wizardSteps";
 
 const APP_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "../app");
 

@@ -1,11 +1,13 @@
 import { ArrowRight } from "lucide-react";
 import Link from "next/link";
-import { Hero, InstallCommand } from "@/components/home/hero";
+import { Footer } from "@/components/home/footer";
+import { Hero } from "@/components/home/hero";
 import home from "@/components/home/home.module.css";
 import { HomeHeader } from "@/components/home/home-header";
+import { InstallCommand } from "@/components/home/install-command";
 import { Journey } from "@/components/home/journey";
 import { Spectrum } from "@/components/home/spectrum";
-import { About, AlwaysOn, Cost, Fit, Footer, Guides, Marquee } from "@/components/home/story";
+import { About, AlwaysOn, Cost, Fit, Guides, Marquee } from "@/components/home/story";
 import story from "@/components/home/story.module.css";
 import { SwarmSession } from "@/components/home/swarm-session";
 import { ToolStage } from "@/components/home/tool-stage";

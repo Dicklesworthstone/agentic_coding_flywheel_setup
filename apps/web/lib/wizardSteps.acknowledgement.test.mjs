@@ -43,11 +43,12 @@ function fixture() {
     return cjs.exports;
   }
   const helper = load("./installerCheckpoint.ts", {});
-  const steps = load("./wizardSteps.ts", {
-    "./installerCheckpoint": helper,
-    "./wizardStepList": load("./wizardStepList.ts", {}),
-    react: { createContext: () => ({}) },
+  const react = { createContext: () => ({}) };
+  const stepList = load("./wizardStepList.ts", {});
+  const progress = load("./wizardProgress.ts", {
+    react,
     "@tanstack/react-query": {},
+    "./wizardStepList": stepList,
     "./utils": {
       safeGetItem(key) {
         legacyReads++;
@@ -56,13 +57,21 @@ function fixture() {
       safeGetJSON: () => [],
       safeSetJSON: () => true,
     },
-    "./userPreferences": {
+  });
+  const steps = load("./wizardSteps.ts", {
+    "./installerCheckpoint": helper,
+    "./wizardStepList": stepList,
+    "./wizardProgress": progress,
+    react,
+    "./userOS": {
       getUserOS: () => "linux",
       detectOS: () => null,
+      setUserOS: () => {},
+    },
+    "./userPreferences": {
       getVPSIP: () => "203.0.113.7",
       getCreateVPSChecklist: () => [],
       isCreateVPSChecklistComplete: () => true,
-      setUserOS: () => {},
     },
   });
   function control(kind, state = "checked", disabled = false) {
@@ -84,7 +93,7 @@ function fixture() {
     };
   }
   return {
-    steps,
+    steps: { ...steps, ...progress },
     control,
     setControls: (values) => {
       controls = values;

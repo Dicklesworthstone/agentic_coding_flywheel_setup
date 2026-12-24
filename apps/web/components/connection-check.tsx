@@ -1,7 +1,7 @@
 "use client";
 
 import { AlertCircle, ArrowRight, HelpCircle, Monitor, Server, Terminal } from "lucide-react";
-import { formatSshTarget } from "@/lib/commandBuilder";
+import { formatSshTarget } from "@/lib/sshCommands";
 import { cn } from "@/lib/utils";
 
 interface ConnectionCheckProps {

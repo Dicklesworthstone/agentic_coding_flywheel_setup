@@ -7,7 +7,7 @@ import {
   PersistQueryClientProvider,
 } from "@tanstack/react-query-persist-client";
 import { type ReactNode, useState } from "react";
-import type { wizardStepsKeys } from "../lib/wizardSteps";
+import type { wizardStepsKeys } from "../lib/wizardProgress";
 
 const PERSIST_KEY = "acfs-query-cache";
 // Only the type is imported: this file is on every page, the wizard's steps aren't.

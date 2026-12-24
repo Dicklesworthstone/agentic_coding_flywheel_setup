@@ -1,24 +1,18 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { TEAM_PROFILE_SESSION_KEY } from "./teamProfileImport";
+import { getUserOS, OS_KEY } from "./userOS";
 import {
   CREATE_VPS_CHECKLIST_KEY,
   getCreateVPSChecklist,
   getSSHUsername,
-  getUserOS,
   getVPSIP,
-  OS_KEY,
   SSH_USERNAME_KEY,
   VPS_IP_KEY,
 } from "./userPreferences";
 import { WIZARD_HOLD_ATTRIBUTE, wizardHoldScript } from "./wizardFirstScreen";
-import {
-  canAccessWizardStep,
-  COMPLETED_STEPS_KEY,
-  getCompletedSteps,
-  WIZARD_FORWARD_AT_FIRST,
-  WIZARD_STEPS,
-} from "./wizardSteps";
+import { canAccessWizardStep, COMPLETED_STEPS_KEY, getCompletedSteps } from "./wizardProgress";
+import { WIZARD_FORWARD_AT_FIRST, WIZARD_STEPS } from "./wizardSteps";
 
 const originalWindow = globalThis.window;
 const originalLocalStorage = globalThis.localStorage;

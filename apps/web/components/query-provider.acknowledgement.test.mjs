@@ -49,7 +49,7 @@ function fixture(storage, nativePersistence = false) {
       },
     },
     "react/jsx-runtime": { jsx: (type, props) => ({ type, props }) },
-    "../lib/wizardSteps": { wizardStepsKeys: { completedSteps: ["wizardSteps", "completed"] } },
+    "../lib/wizardProgress": { wizardStepsKeys: { completedSteps: ["wizardSteps", "completed"] } },
   };
   runInNewContext(output.outputText, {
     module: cjs,

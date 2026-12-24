@@ -18,19 +18,10 @@ import {
   buildHandoffRunbook,
   buildInstallCommand,
   buildInstallCommandDetails,
-  buildKeyRepairCommands,
-  buildRootKeyRepairCommand,
-  buildRootKeyRepairCommandWindows,
   buildShareURL,
-  buildSshKeyLoginCommands,
   buildTeamProfile,
   buildTeamProfileImportDiff,
-  buildUserKeyRepairCommand,
-  buildUserKeyRepairCommandWindows,
-  buildWindowsTerminalProfileSshCommand,
   formatHandoffRunbookMarkdown,
-  formatScpTarget,
-  formatSshTarget,
   formatTeamProfileImportDiffMarkdown,
   formatTeamProfileReviewMarkdown,
   serializeHandoffRunbookJson,
@@ -38,6 +29,17 @@ import {
   serializeTeamProfileJson,
 } from "./commandBuilder";
 import { getGuidedModuleSelection, type ModuleSelectionInput } from "./moduleSelection";
+import {
+  buildKeyRepairCommands,
+  buildRootKeyRepairCommand,
+  buildRootKeyRepairCommandWindows,
+  buildSshKeyLoginCommands,
+  buildUserKeyRepairCommand,
+  buildUserKeyRepairCommandWindows,
+  buildWindowsTerminalProfileSshCommand,
+  formatScpTarget,
+  formatSshTarget,
+} from "./sshCommands";
 import { withGnuCoreutils } from "./test-support/production-shell";
 
 describe("formatSshTarget", () => {

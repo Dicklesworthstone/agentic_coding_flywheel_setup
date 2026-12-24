@@ -2,14 +2,10 @@
 
 import { Check, Circle } from "lucide-react";
 import { useCallback } from "react";
-import { useUserOS } from "@/lib/userPreferences";
+import { useUserOS } from "@/lib/userOS";
 import { cn } from "@/lib/utils";
-import {
-  getHighestContiguousCompletedStep,
-  useCompletedSteps,
-  WIZARD_STEPS,
-  type WizardStep,
-} from "@/lib/wizardSteps";
+import { getHighestContiguousCompletedStep, useCompletedSteps } from "@/lib/wizardProgress";
+import { WIZARD_STEPS, type WizardStep } from "@/lib/wizardSteps";
 
 export interface StepperProps {
   /** Current active step (1-indexed) */

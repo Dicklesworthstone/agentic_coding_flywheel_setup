@@ -14,18 +14,19 @@ import {
   SimplerGuide,
 } from "@/components/simpler-guide";
 import { Button } from "@/components/ui/button";
-import {
-  buildKeyRepairCommands,
-  buildSshKeyLoginCommands,
-  SSH_KEY_PATH_WINDOWS_POWERSHELL,
-} from "@/lib/commandBuilder";
 import { useWizardAnalytics } from "@/lib/hooks/useWizardAnalytics";
 import { ExistingServerReconnect } from "@/components/wizard/existing-server-reconnect";
 import { StepPage } from "@/components/wizard/step-heading";
 import { ReconnectUbuntuHeading } from "@/components/wizard/step-headings";
+import {
+  buildKeyRepairCommands,
+  buildSshKeyLoginCommands,
+  SSH_KEY_PATH_WINDOWS_POWERSHELL,
+} from "@/lib/sshCommands";
 import { EXISTING_VPS, useCreateVPSChecklist, useSSHUsername, useVPSIP } from "@/lib/userPreferences";
 import { withCurrentSearch } from "@/lib/utils";
-import { markStepComplete, useWizardForwardNav } from "@/lib/wizardSteps";
+import { markStepComplete } from "@/lib/wizardProgress";
+import { useWizardForwardNav } from "@/lib/wizardSteps";
 
 export default function ReconnectUbuntuPage() {
   const router = useRouter();

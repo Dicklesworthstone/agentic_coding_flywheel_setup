@@ -21,9 +21,11 @@ import { CodeBlock } from "@/components/ui/code-block";
 import { StepPage } from "@/components/wizard/step-heading";
 import { InstallTerminalHeading } from "@/components/wizard/step-headings";
 import { useWizardAnalytics } from "@/lib/hooks/useWizardAnalytics";
-import { useUserOS } from "@/lib/userPreferences";
+import { ssh, vps } from "@/lib/page-terms/wizard";
+import { useUserOS } from "@/lib/userOS";
 import { cn, withCurrentSearch } from "@/lib/utils";
-import { markStepComplete, useWizardForwardNav } from "@/lib/wizardSteps";
+import { markStepComplete } from "@/lib/wizardProgress";
+import { useWizardForwardNav } from "@/lib/wizardSteps";
 
 interface TerminalCardProps {
   name: string;
@@ -90,8 +92,8 @@ function MacContent() {
       </div>
 
       <AlertCard variant="success" icon={Check} title="SSH is already installed">
-        macOS includes <Jargon term="ssh">SSH</Jargon> by default, so you&apos;re ready to connect
-        to your <Jargon term="vps">VPS</Jargon>.
+        macOS includes <Jargon term={ssh}>SSH</Jargon> by default, so you&apos;re ready to connect
+        to your <Jargon term={vps}>VPS</Jargon>.
       </AlertCard>
 
       {/* Beginner Guide for Mac */}
@@ -108,7 +110,7 @@ function MacContent() {
             <br />
             <br />
             We&apos;ll be using the terminal to connect to your remote server (
-            <Jargon term="vps">VPS</Jargon>) and run programs on it.
+            <Jargon term={vps}>VPS</Jargon>) and run programs on it.
           </GuideExplain>
 
           <GuideSection title="Quick Download (Click to Start)">

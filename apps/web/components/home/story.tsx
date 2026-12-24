@@ -14,6 +14,8 @@ import {
   CORE_FLYWHEEL_PROMPT_COUNT,
   guidePartCount,
 } from "@/lib/guide-outlines";
+import { vps as vpsTerm } from "@/lib/page-terms/wizard";
+import { agentic } from "@/lib/page-terms/wizard-launch";
 import { cn } from "@/lib/utils";
 import { VPS_TOP_PICK } from "@/lib/vpsProviders";
 import home from "./home.module.css";
@@ -172,7 +174,7 @@ export function AlwaysOn() {
         </li>
         <li>
           <b>~${VPS_TOP_PICK.recommended.priceUSD} a month</b>
-          gets you a 64 GB <Jargon term="vps">VPS</Jargon> at a flat price, if you take the{" "}
+          gets you a 64 GB <Jargon term={vpsTerm}>VPS</Jargon> at a flat price, if you take the{" "}
           {VPS_TOP_PICK.recommended.commitmentMonths}-month term. The big clouds charge by the hour,
           often 3 to 5 times more.
         </li>
@@ -294,7 +296,7 @@ export function About() {
             they have almost no computer expertise, just motivation and desire.
           </p>
           <p>
-            It&apos;s also how I share my own <Jargon term="agentic">agentic</Jargon> coding tools. I
+            It&apos;s also how I share my own <Jargon term={agentic}>agentic</Jargon> coding tools. I
             built them for myself, to move faster in my consulting work with private equity and hedge
             funds. Now I want to help other people be more productive and creative too.
           </p>
@@ -309,36 +311,5 @@ export function About() {
         </p>
       </div>
     </div>
-  );
-}
-
-/* --------------------------------------------------------------------- Footer */
-
-const FOOTER = [
-  { href: "https://github.com/Dicklesworthstone/agentic_coding_flywheel_setup", label: "GitHub" },
-  { href: "/learn", label: "Learning Hub" },
-  { href: "/tldr", label: "TL;DR" },
-  { href: "https://github.com/Dicklesworthstone/ntm", label: "NTM" },
-  { href: "https://github.com/Dicklesworthstone/mcp_agent_mail_rust", label: "Agent Mail" },
-  { href: "https://jeffreyemanuel.com/", label: "Jeffrey Emanuel" },
-];
-
-export function Footer() {
-  return (
-    <footer className="relative border-t border-white/10 bg-[#05060f]">
-      <div className={cn(home.gutter, "mx-auto flex max-w-[88rem] flex-wrap items-center gap-x-7 py-6 text-[0.9375rem] text-slate-300")}>
-        <span className="mr-auto py-3 font-mono font-bold text-white max-sm:w-full">Agent Flywheel</span>
-        {FOOTER.map((link) => (
-          <a
-            key={link.href}
-            href={link.href}
-            {...(link.href.startsWith("http") ? outside : {})}
-            className="flex min-h-11 items-center underline-offset-4 hover:text-white hover:underline focus-visible:outline-2 focus-visible:outline-cyan-300"
-          >
-            {link.label}
-          </a>
-        ))}
-      </div>
-    </footer>
   );
 }

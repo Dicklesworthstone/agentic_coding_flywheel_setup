@@ -82,3 +82,6 @@ export const WIZARD_STEP_LIST = [
     slug: "launch-onboarding",
   },
 ] as const;
+
+/** Total number of wizard steps */
+export const TOTAL_STEPS: number = WIZARD_STEP_LIST.length;

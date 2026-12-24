@@ -17,20 +17,18 @@ import { CopyStatus } from "@/components/ui/code-block";
 import { buildCommands, buildShareURL } from "@/lib/commandBuilder";
 import { manifestModules, manifestSelectionProfiles } from "@/lib/generated/manifest-modules";
 import { useCopyFeedback } from "@/lib/hooks/useCopyFeedback";
+import { isValidIP, normalizeGitRef, normalizeSSHUsername } from "@/lib/inputValidation";
 import { resolveModuleSelection } from "@/lib/moduleSelection";
 import type { ApprovedTeamProfileInstallation } from "@/lib/teamProfileImport";
+import { useUserOS } from "@/lib/userOS";
 import {
   type InstallMode,
-  isValidIP,
   type ModuleSelectionProfileId,
-  normalizeGitRef,
-  normalizeSSHUsername,
   useACFSRef,
   useInstallMode,
   useModuleProfile,
   useSavedModuleSelection,
   useSSHUsername,
-  useUserOS,
   useVPSIP,
 } from "@/lib/userPreferences";
 import { cn } from "@/lib/utils";

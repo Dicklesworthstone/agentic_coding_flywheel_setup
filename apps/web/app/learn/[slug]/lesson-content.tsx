@@ -37,11 +37,8 @@ import {
 } from "@/lib/lessonProgress";
 import { getLessonRgb, LESSON_CHAPTERS, LESSON_MINUTES } from "@/lib/lessons";
 import { cn, isInteractiveKeyboardTarget, primaryColour } from "@/lib/utils";
-import {
-  getStepBySlug,
-  TOTAL_STEPS as TOTAL_WIZARD_STEPS,
-  useCompletedSteps,
-} from "@/lib/wizardSteps";
+import { useCompletedSteps } from "@/lib/wizardProgress";
+import { TOTAL_STEPS as TOTAL_WIZARD_STEPS, WIZARD_STEP_LIST } from "@/lib/wizardStepList";
 
 interface Props {
   lesson: Lesson;
@@ -324,7 +321,7 @@ export function LessonContent({ lesson }: Props) {
     "agent-commands": "accounts",
   };
   const wizardStepSlug = wizardStepSlugByLesson[lesson.slug] ?? "os-selection";
-  const wizardStep = getStepBySlug(wizardStepSlug);
+  const wizardStep = WIZARD_STEP_LIST.find((step) => step.slug === wizardStepSlug);
   const wizardStepTitle = wizardStep?.title ?? "Setup Wizard";
 
   const handleMarkComplete = useCallback(async () => {

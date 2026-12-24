@@ -17,12 +17,14 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { StepPage } from "@/components/wizard/step-heading";
 import { PreflightCheckHeading } from "@/components/wizard/step-headings";
-import { buildPreflightCommand, formatSshTarget } from "@/lib/commandBuilder";
+import { buildPreflightCommand } from "@/lib/commandBuilder";
 import { useWizardAnalytics } from "@/lib/hooks/useWizardAnalytics";
+import { formatSshTarget } from "@/lib/sshCommands";
 import { useACFSRef, useVPSIP } from "@/lib/userPreferences";
 import { withCurrentSearch } from "@/lib/utils";
 import { ACFS_RECOMMENDED_UBUNTU } from "@/lib/vpsProviders";
-import { markStepComplete, useWizardForwardNav } from "@/lib/wizardSteps";
+import { markStepComplete } from "@/lib/wizardProgress";
+import { useWizardForwardNav } from "@/lib/wizardSteps";
 
 const TROUBLESHOOTING = [
   {

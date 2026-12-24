@@ -1,5 +1,3 @@
-import { manifestTools } from "./generated/manifest-tools";
-import { manifestAgents } from "./generated/manifest-agents";
 import { LESSONS } from "./lessons";
 import { resolveModuleSelection, type ModuleSelectionInput } from "./moduleSelection";
 
@@ -25,22 +23,24 @@ export interface LearningPath {
   recommendations: LearningRecommendation[];
 }
 
-// Route names are the existing tool-reference IDs, not assumed CLI names.
-const TOOL_ROUTES: Readonly<Record<string, string>> = {
-  "stack.beads_rust": "beads",
-  "stack.mcp_agent_mail": "agent-mail",
-  "stack.ntm": "ntm",
-  "stack.ultimate_bug_scanner": "ubs",
-  "stack.cass": "cass",
-  "stack.cm": "cm",
-  "stack.rch": "rch",
-  "stack.dcg": "dcg",
-  "stack.ru": "ru",
-  "agents.claude": "claude-code",
-  "agents.codex": "codex-cli",
-  "agents.antigravity": "antigravity-cli",
+// The slugs are the existing tool-reference IDs, not assumed CLI names. The names
+// are the manifest's, written out so that /learn doesn't load the whole tool
+// catalogue for twelve of them; learningPath.test.ts checks they still match.
+export const TOOL_REFERENCES: Readonly<Record<string, { slug: string; name: string }>> = {
+  "stack.beads_rust": { slug: "beads", name: "beads_rust" },
+  "stack.mcp_agent_mail": { slug: "agent-mail", name: "MCP Agent Mail" },
+  "stack.ntm": { slug: "ntm", name: "Named Tmux Manager" },
+  "stack.ultimate_bug_scanner": { slug: "ubs", name: "Ultimate Bug Scanner" },
+  "stack.cass": { slug: "cass", name: "Coding Agent Session Search" },
+  "stack.cm": { slug: "cm", name: "CASS Memory System" },
+  "stack.rch": { slug: "rch", name: "Remote Compilation Helper" },
+  "stack.dcg": { slug: "dcg", name: "Destructive Command Guard" },
+  "stack.ru": { slug: "ru", name: "Repo Updater" },
+  "agents.claude": { slug: "claude-code", name: "Claude Code" },
+  "agents.codex": { slug: "codex-cli", name: "Codex CLI" },
+  "agents.antigravity": { slug: "antigravity-cli", name: "Antigravity CLI" },
 };
-const TOOL_ORDER = Object.keys(TOOL_ROUTES);
+const TOOL_ORDER = Object.keys(TOOL_REFERENCES);
 
 /** Deterministic, local-only recommendations. A selection never proves installation. */
 export function recommendLearningPath(input: LearningPathInput): LearningPath {
@@ -82,11 +82,10 @@ export function recommendLearningPath(input: LearningPathInput): LearningPath {
     for (const moduleId of order) {
       if (!selected.has(moduleId) || added.has(moduleId)) continue;
       added.add(moduleId);
-      const tool = manifestTools.find((entry) => entry.moduleId === moduleId) ?? manifestAgents.find((entry) => entry.moduleId === moduleId);
-      const slug = TOOL_ROUTES[moduleId];
-      if (!tool || !slug || completed.has(LESSONS.find((lesson) => lesson.slug === slug)?.id ?? -1)) continue;
+      const { slug, name } = TOOL_REFERENCES[moduleId];
+      if (completed.has(LESSONS.find((lesson) => lesson.slug === slug)?.id ?? -1)) continue;
       mappedTools++;
-      recommendations.push({ id: `tool-${slug}`, href: `/learn/tools/${slug}`, title: `${tool.displayName} reference`,
+      recommendations.push({ id: `tool-${slug}`, href: `/learn/tools/${slug}`, title: `${name} reference`,
         reason: "It's in your selected stack. This page is open whatever lesson you're on.", kind: "reference" });
       if (recommendations.length >= 3) break;
     }

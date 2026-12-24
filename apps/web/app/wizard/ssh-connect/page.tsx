@@ -22,11 +22,13 @@ import { useInstallationHealth } from "@/lib/hooks/useInstallationHealth";
 import { SshRehearsal } from "@/components/wizard/SshRehearsal";
 import { StepPage } from "@/components/wizard/step-heading";
 import { SSHConnectHeading } from "@/components/wizard/step-headings";
-import { formatSshHost, formatSshTarget } from "@/lib/commandBuilder";
 import { useWizardAnalytics } from "@/lib/hooks/useWizardAnalytics";
-import { EXISTING_VPS, getInPlaceUbuntuRelease, useCreateVPSChecklist, useUserOS, useVPSIP } from "@/lib/userPreferences";
+import { formatSshHost, formatSshTarget } from "@/lib/sshCommands";
+import { useUserOS } from "@/lib/userOS";
+import { EXISTING_VPS, getInPlaceUbuntuRelease, useCreateVPSChecklist, useVPSIP } from "@/lib/userPreferences";
 import { cn, withCurrentSearch } from "@/lib/utils";
-import { markStepComplete, useWizardForwardNav } from "@/lib/wizardSteps";
+import { markStepComplete } from "@/lib/wizardProgress";
+import { useWizardForwardNav } from "@/lib/wizardSteps";
 
 interface TroubleshootingItem {
   error: string;

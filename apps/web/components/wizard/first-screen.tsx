@@ -5,7 +5,8 @@ import WizardLayout from "@/app/wizard/layout";
 import { OSSelectionView } from "@/components/wizard/os-selection-view";
 import { WindowsTerminalHeading } from "@/components/wizard/step-heading";
 import { StepHeadingFor } from "@/components/wizard/step-headings";
-import { useCheckedServices, useDetectedOS } from "@/lib/userPreferences";
+import { useDetectedOS } from "@/lib/userOS";
+import { useCheckedServices } from "@/lib/userPreferences";
 import { WizardFirstScreenContext, wizardHoldScript } from "@/lib/wizardFirstScreen";
 import { getStepBySlug } from "@/lib/wizardSteps";
 

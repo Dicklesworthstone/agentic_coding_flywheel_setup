@@ -10,7 +10,7 @@ import { CopyStatus } from "@/components/ui/code-block";
 import { commandCopyAnalyticsProperties, trackInteraction } from "@/lib/analytics";
 import { useCopyFeedback } from "@/lib/hooks/useCopyFeedback";
 import { useReducedMotion } from "@/lib/hooks/useReducedMotion";
-import { useDetectedOS, useUserOS } from "@/lib/userPreferences";
+import { useDetectedOS, useUserOS } from "@/lib/userOS";
 import { cn, safeGetItem, safeSetItem } from "@/lib/utils";
 
 export interface CommandCardProps {

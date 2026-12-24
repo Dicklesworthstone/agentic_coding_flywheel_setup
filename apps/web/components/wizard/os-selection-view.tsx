@@ -6,7 +6,7 @@ import type { Ref } from "react";
 import { GuideExplain, GuideSection, GuideTip, SimplerGuide } from "@/components/simpler-guide";
 import { Button } from "@/components/ui/button";
 import { StepHeading } from "@/components/wizard/step-heading";
-import type { OperatingSystem } from "@/lib/userPreferences";
+import type { OperatingSystem } from "@/lib/userOS";
 import { cn } from "@/lib/utils";
 
 interface OSCardProps {

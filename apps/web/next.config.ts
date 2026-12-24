@@ -69,6 +69,15 @@ const nextConfig: NextConfig = {
         name: "installation",
         enforce: true,
       };
+      // The same goes for what the wizard's layout, its pages and its first
+      // screen (loaded on demand, so its chunk has no name) know about the steps.
+      // Not for other pages: a lesson needs one of these files, not all of them.
+      config.optimization.splitChunks.cacheGroups.wizardSteps = {
+        chunks: (chunk: { name?: string | null }) => !chunk.name || chunk.name.startsWith("app/wizard/"),
+        test: /[\\/]lib[\\/](?:wizardSteps|wizardProgress|wizardStepList|wizardFirstScreen|installerCheckpoint)\.ts$/,
+        name: "wizard-steps",
+        enforce: true,
+      };
     }
     return config;
   },

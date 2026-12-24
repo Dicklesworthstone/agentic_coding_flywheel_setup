@@ -18,8 +18,8 @@ import { GuideExplain, GuideSection, GuideTip, SimplerGuide } from "@/components
 import { Button } from "@/components/ui/button";
 import { CodeBlock } from "@/components/ui/code-block";
 import { StepPage, WindowsTerminalHeading } from "@/components/wizard/step-heading";
-import { buildWindowsTerminalProfileSshCommand, formatSshTarget } from "@/lib/commandBuilder";
 import { useWizardAnalytics } from "@/lib/hooks/useWizardAnalytics";
+import { buildWindowsTerminalProfileSshCommand, formatSshTarget } from "@/lib/sshCommands";
 import { useSSHUsername, useVPSIP } from "@/lib/userPreferences";
 import { copyTextToClipboard, withCurrentSearch } from "@/lib/utils";
 import { ACFS_RECOMMENDED_UBUNTU } from "@/lib/vpsProviders";

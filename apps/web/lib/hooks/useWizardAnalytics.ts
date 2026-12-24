@@ -11,7 +11,7 @@ import {
   trackWizardStepComplete,
   type WizardStep,
 } from "@/lib/analytics";
-import { TOTAL_STEPS } from "@/lib/wizardSteps";
+import { TOTAL_STEPS } from "@/lib/wizardStepList";
 
 interface UseWizardAnalyticsOptions {
   step: WizardStep;

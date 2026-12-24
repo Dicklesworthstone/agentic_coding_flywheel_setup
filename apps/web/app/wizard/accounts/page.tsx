@@ -41,7 +41,8 @@ import {
 import { useCheckedServices, useModuleProfile, useModuleSelection } from "@/lib/userPreferences";
 import { withCurrentSearch } from "@/lib/utils";
 import { useWizardInstallation } from "@/lib/wizardInstallation";
-import { markStepComplete, useWizardForwardNav } from "@/lib/wizardSteps";
+import { markStepComplete } from "@/lib/wizardProgress";
+import { useWizardForwardNav } from "@/lib/wizardSteps";
 
 const TIER_META: Record<
   ServiceTier,

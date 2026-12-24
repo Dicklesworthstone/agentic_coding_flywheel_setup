@@ -12,7 +12,10 @@ import { SourceTextModule, SyntheticModule, createContext } from 'node:vm';
 import { test } from 'node:test';
 
 const sources = Object.fromEntries(
-  ['wizardSteps', 'wizardStepList', 'userPreferences', 'utils', 'inputValidation'].map((name) => [
+  [
+    'wizardSteps', 'wizardStepList', 'wizardProgress', 'userPreferences', 'preferenceStore', 'userOS',
+    'utils', 'inputValidation',
+  ].map((name) => [
     `./${name}`,
     readFileSync(new URL(`../../apps/web/lib/${name}.ts`, import.meta.url), 'utf8'),
   ]),
@@ -122,10 +125,12 @@ async function browser({ stored, search = '', blockStorage = false, blockHistory
   await module.evaluate();
   const utils = load('./utils').namespace;
   sanitizeHistory = utils.sanitizeSensitiveNavigationUrl;
+  // The steps and what's saved about them are two modules; the tests call both.
+  const progress = load('./wizardProgress').namespace;
   return {
-    api: module.namespace, prefs: load('./userPreferences').namespace, utils,
+    api: { ...module.namespace, ...progress }, prefs: load('./userPreferences').namespace, utils,
     controls, context, events, storage, window, queryClient,
-    steps: () => Array.from(module.namespace.getCompletedSteps()),
+    steps: () => Array.from(progress.getCompletedSteps()),
     params: () => url.searchParams,
     navigate(path) {
       window.history.replaceState(window.history.state, '', utils.withCurrentSearch(path));

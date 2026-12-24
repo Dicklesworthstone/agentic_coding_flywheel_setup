@@ -29,14 +29,15 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { trackConversion } from "@/lib/analytics";
-import { formatSshTarget } from "@/lib/commandBuilder";
 import { manifestAgents } from "@/lib/generated/manifest-agents";
 import {
   useCommandAcknowledgement,
   useInstallationHealth,
 } from "@/lib/hooks/useInstallationHealth";
 import { useWizardAnalytics } from "@/lib/hooks/useWizardAnalytics";
-import { TOTAL_LESSONS } from "@/lib/lessons";
+import { vps } from "@/lib/page-terms/wizard";
+import { agentic, git, lazygit, ntm, ripgrep, tmux } from "@/lib/page-terms/wizard-launch";
+import { formatSshTarget } from "@/lib/sshCommands";
 import { withCurrentSearch } from "@/lib/utils";
 import {
   canAccessWizardStep,
@@ -44,8 +45,12 @@ import {
   getHighestContiguousCompletedStep,
   markStepComplete,
   setCompletedSteps,
-  TOTAL_STEPS,
-} from "@/lib/wizardSteps";
+} from "@/lib/wizardProgress";
+import { TOTAL_STEPS } from "@/lib/wizardStepList";
+
+// Written out, because lib/lessons would bring the text of every lesson with it.
+// progressPersistence.test.ts checks it.
+const TOTAL_LESSONS = 65;
 
 // Confetti colors
 const CONFETTI_COLORS = [
@@ -505,8 +510,8 @@ export default function LaunchOnboardingStep() {
           Congratulations! You&apos;re all set up!
         </h1>
         <p className="text-lg text-muted-foreground">
-          Your <Jargon term="vps">VPS</Jargon> is now a powerful coding environment ready for{" "}
-          <Jargon term="agentic">AI-assisted</Jargon> development.
+          Your <Jargon term={vps}>VPS</Jargon> is now a powerful coding environment ready for{" "}
+          <Jargon term={agentic}>AI-assisted</Jargon> development.
         </p>
       </div>
 
@@ -938,21 +943,21 @@ export default function LaunchOnboardingStep() {
           </Card>
           <Card className="p-4">
             <h3 className="mb-2 font-medium">
-              Use <Jargon term="tmux">tmux</Jargon> with <Jargon term="ntm">ntm</Jargon>
+              Use <Jargon term={tmux}>tmux</Jargon> with <Jargon term={ntm}>ntm</Jargon>
             </h3>
             <p className="mb-3 text-sm text-muted-foreground">Manage terminal sessions</p>
             <code className="rounded bg-muted px-2 py-1 text-sm">ntm create myproject --panes=1</code>
           </Card>
           <Card className="p-4">
             <h3 className="mb-2 font-medium">
-              Search with <Jargon term="ripgrep">ripgrep</Jargon>
+              Search with <Jargon term={ripgrep}>ripgrep</Jargon>
             </h3>
             <p className="mb-3 text-sm text-muted-foreground">Fast code search</p>
             <code className="rounded bg-muted px-2 py-1 text-sm">rg &quot;pattern&quot;</code>
           </Card>
           <Card className="p-4">
             <h3 className="mb-2 font-medium">
-              <Jargon term="git">Git</Jargon> with <Jargon term="lazygit">lazygit</Jargon>
+              <Jargon term={git}>Git</Jargon> with <Jargon term={lazygit}>lazygit</Jargon>
             </h3>
             <p className="mb-3 text-sm text-muted-foreground">Visual git interface</p>
             <code className="rounded bg-muted px-2 py-1 text-sm">lazygit</code>
@@ -1105,7 +1110,7 @@ export default function LaunchOnboardingStep() {
               lose internet, your terminal session dies. Any running commands stop.
             </p>
             <p className="mt-3">
-              <strong>The solution:</strong> <Jargon term="tmux">tmux</Jargon> creates
+              <strong>The solution:</strong> <Jargon term={tmux}>tmux</Jargon> creates
               &quot;sessions&quot; that keep running on the VPS even when you disconnect. Your
               processes continue regardless of your connection state.
             </p>

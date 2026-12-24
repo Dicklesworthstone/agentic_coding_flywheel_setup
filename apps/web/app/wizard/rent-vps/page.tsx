@@ -32,6 +32,8 @@ import { StepPage } from "@/components/wizard/step-heading";
 import { RentVPSHeading } from "@/components/wizard/step-headings";
 import { VPSComparison } from "@/components/wizard/VPSComparison";
 import { useWizardAnalytics } from "@/lib/hooks/useWizardAnalytics";
+import { ssh, vps } from "@/lib/page-terms/wizard";
+import { beads, github, ubuntu } from "@/lib/page-terms/wizard-setup";
 import {
   EXISTING_VPS,
   getCreateVPSChecklist,
@@ -56,7 +58,8 @@ import {
   type VPSReadinessStatus,
   validateVPSReadiness,
 } from "@/lib/vpsProviders";
-import { getCompletedSteps, markStepComplete, setCompletedSteps, useWizardForwardNav } from "@/lib/wizardSteps";
+import { getCompletedSteps, markStepComplete, setCompletedSteps } from "@/lib/wizardProgress";
+import { useWizardForwardNav } from "@/lib/wizardSteps";
 
 interface ProviderInfo {
   id: string;
@@ -890,8 +893,8 @@ export default function RentVPSPage() {
 
       {/* Other providers note */}
       <AlertCard variant="tip" title="Using a different provider?">
-        Any provider with an <Jargon term="ubuntu">Ubuntu</Jargon> <Jargon term="vps">VPS</Jargon>,{" "}
-        <Jargon term="ssh">SSH</Jargon> access, and a first-login root password or root console
+        Any provider with an <Jargon term={ubuntu}>Ubuntu</Jargon> <Jargon term={vps}>VPS</Jargon>,{" "}
+        <Jargon term={ssh}>SSH</Jargon> access, and a first-login root password or root console
         works. Choose password authentication when it is offered; ACFS sets up your SSH key after
         the first install.
       </AlertCard>
@@ -992,7 +995,7 @@ export default function RentVPSPage() {
                   that writes your plan and runs the project, for up to half of each weekly limit.
                   <strong> This is the key to making this approach work</strong>: everything
                   depends on an extremely detailed, granular plan, which you then convert into
-                  trackable tasks using <Jargon term="beads">Beads</Jargon>. For serious
+                  trackable tasks using <Jargon term={beads}>Beads</Jargon>. For serious
                   multi-agent workflows, consider 2 accounts ($400/month) to maximize parallel
                   capacity.
                 </p>
@@ -1263,7 +1266,7 @@ export default function RentVPSPage() {
               code,
               <strong>
                 {" "}
-                <Jargon term="github">GitHub</Jargon> is your real backup
+                <Jargon term={github}>GitHub</Jargon> is your real backup
               </strong>
               :
             </p>

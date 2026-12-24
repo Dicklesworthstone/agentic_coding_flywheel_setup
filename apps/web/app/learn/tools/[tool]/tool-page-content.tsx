@@ -1,10 +1,10 @@
 import { ArrowRight, ArrowUpRight, Star } from "lucide-react";
 import Link from "next/link";
 import type { CSSProperties } from "react";
+import { Footer } from "@/components/home/footer";
 import home from "@/components/home/home.module.css";
 import { HomeHeader } from "@/components/home/home-header";
 import { Spectrum } from "@/components/home/spectrum";
-import { Footer } from "@/components/home/story";
 import story from "@/components/home/story.module.css";
 import { CodeBlock } from "@/components/ui/code-block";
 import { Rich } from "@/components/ui/rich-text";

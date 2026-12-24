@@ -4,10 +4,11 @@ import { useRouter } from "next/navigation";
 import { useCallback, useState } from "react";
 import { OSSelectionView } from "@/components/wizard/os-selection-view";
 import { useWizardAnalytics } from "@/lib/hooks/useWizardAnalytics";
-import { type OperatingSystem, useDetectedOS, useUserOS } from "@/lib/userPreferences";
+import { type OperatingSystem, useDetectedOS, useUserOS } from "@/lib/userOS";
 import { withCurrentSearch } from "@/lib/utils";
 import { useShownByFirstScreen } from "@/lib/wizardFirstScreen";
-import { markStepComplete, useWizardForwardNav } from "@/lib/wizardSteps";
+import { markStepComplete } from "@/lib/wizardProgress";
+import { useWizardForwardNav } from "@/lib/wizardSteps";
 
 export default function OSSelectionPage() {
   const router = useRouter();

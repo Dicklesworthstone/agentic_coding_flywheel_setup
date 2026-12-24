@@ -19,14 +19,16 @@ import { Button } from "@/components/ui/button";
 import { CodeBlock } from "@/components/ui/code-block";
 import { StepPage } from "@/components/wizard/step-heading";
 import { GenerateSSHKeyHeading } from "@/components/wizard/step-headings";
+import { useWizardAnalytics } from "@/lib/hooks/useWizardAnalytics";
+import { privateKey, publicKey, terminal } from "@/lib/page-terms/wizard-setup";
 import {
   SSH_FOLDER_PERMISSIONS_COMMAND,
   SSH_FOLDER_PERMISSIONS_WINDOWS_COMMAND,
-} from "@/lib/commandBuilder";
-import { useWizardAnalytics } from "@/lib/hooks/useWizardAnalytics";
-import { type OperatingSystem, useUserOS } from "@/lib/userPreferences";
+} from "@/lib/sshCommands";
+import { type OperatingSystem, useUserOS } from "@/lib/userOS";
 import { withCurrentSearch } from "@/lib/utils";
-import { markStepComplete, useWizardForwardNav } from "@/lib/wizardSteps";
+import { markStepComplete } from "@/lib/wizardProgress";
+import { useWizardForwardNav } from "@/lib/wizardSteps";
 
 const GENERATE_SSH_KEY_COMMAND = [
   "if [ -f ~/.ssh/acfs_ed25519 ]; then",
@@ -140,8 +142,8 @@ export default function GenerateSSHKeyPage() {
       {/* Explanation */}
       <AlertCard variant="info" title="How SSH keys work">
         You&apos;re creating a <strong className="text-foreground">key pair</strong>: a{" "}
-        <Jargon term="private-key">private key</Jargon> (stays on your computer) and a{" "}
-        <Jargon term="public-key">public key</Jargon> (safe to share when setting up server login).
+        <Jargon term={privateKey}>private key</Jargon> (stays on your computer) and a{" "}
+        <Jargon term={publicKey}>public key</Jargon> (safe to share when setting up server login).
         Think of it like a lock and key: you share the lock, but only you have the key.
       </AlertCard>
 
@@ -217,7 +219,7 @@ export default function GenerateSSHKeyPage() {
       <div className="space-y-4">
         <h2 className="text-xl font-semibold">Step 2: Generate or reuse the key</h2>
         <p className="text-sm text-muted-foreground">
-          Run this command in your <Jargon term="terminal">terminal</Jargon>. It is safe to rerun:
+          Run this command in your <Jargon term={terminal}>terminal</Jargon>. It is safe to rerun:
           if the ACFS key already exists, it reuses it and refreshes the public key file.
         </p>
         <div className="rounded-lg border border-border/50 bg-muted/30 p-3 text-sm">

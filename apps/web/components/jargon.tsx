@@ -16,12 +16,12 @@ import { createPortal } from "react-dom";
 import { AnimatePresence, motion, springs } from "@/components/motion";
 import { BottomSheet } from "@/components/ui/bottom-sheet";
 import { useReducedMotion } from "@/lib/hooks/useReducedMotion";
-import { getJargon, type JargonTerm } from "@/lib/jargon";
+import type { JargonTerm, PageTerm } from "@/lib/jargon";
 import { cn } from "@/lib/utils";
 
 interface JargonProps {
-  /** The term key to look up in the dictionary */
-  term: string;
+  /** The entry itself, from lib/page-terms, so a page loads only the terms it explains */
+  term: PageTerm;
   /** Optional: override the display text (defaults to term.term) */
   children?: ReactNode;
   /** Optional: additional class names */
@@ -52,9 +52,6 @@ export function Jargon({ term, children, className, gradientHeading }: JargonPro
   const closeTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const prefersReducedMotion = useReducedMotion();
   const hintId = useId();
-
-  const termKey = term.toLowerCase().replace(/[\s_]+/g, "-");
-  const jargonData = getJargon(termKey);
 
   // Check if we can use portals (client-side only)
   const canUsePortal = typeof document !== "undefined";
@@ -153,12 +150,7 @@ export function Jargon({ term, children, className, gradientHeading }: JargonPro
     setIsOpen(false);
   }, []);
 
-  if (!jargonData) {
-    // If term not found, just render children without styling
-    return <>{children || term}</>;
-  }
-
-  const displayText = children || jargonData.term;
+  const displayText = children || term.term;
 
   return (
     <>
@@ -252,7 +244,7 @@ export function Jargon({ term, children, className, gradientHeading }: JargonPro
                   }, 150);
                 }}
               >
-                <TooltipContent term={jargonData} termKey={termKey} />
+                <TooltipContent term={term} termKey={term.key} />
               </motion.div>
             )}
           </AnimatePresence>,
@@ -264,12 +256,12 @@ export function Jargon({ term, children, className, gradientHeading }: JargonPro
         <BottomSheet
           open={isOpen && isMobile}
           onClose={handleClose}
-          title={jargonData.term}
+          title={term.term}
           showHandle
           closeOnBackdrop
           swipeable={!prefersReducedMotion}
         >
-          <SheetContent term={jargonData} termKey={termKey} />
+          <SheetContent term={term} termKey={term.key} />
         </BottomSheet>
       )}
     </>

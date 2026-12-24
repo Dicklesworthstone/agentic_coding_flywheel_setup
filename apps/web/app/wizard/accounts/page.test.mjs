@@ -94,6 +94,7 @@ function fixture(selection = { profile: "full" }) {
     "@/components/ui/checkbox": { Checkbox: "checkbox" },
     "@/components/alert-card": { AlertCard: "alert" },
     "@/components/jargon": { Jargon: "jargon" },
+    "@/lib/page-terms/wizard": { vps: { key: "vps" } },
     "@/components/simpler-guide": Object.fromEntries(
       ["GuideExplain", "GuideSection", "GuideStep", "GuideTip", "SimplerGuide"].map((name) => [name, name]),
     ),
@@ -107,8 +108,8 @@ function fixture(selection = { profile: "full" }) {
     "@/lib/utils": { withCurrentSearch: (path) => path, cn: (...values) => values.filter(Boolean).join(" ") },
     "@/lib/wizardFirstScreen": { useShownByFirstScreen: () => false },
     "@/lib/wizardInstallation": { useWizardInstallation: () => session },
+    "@/lib/wizardProgress": { markStepComplete: (step) => completion.push(step) },
     "@/lib/wizardSteps": {
-      markStepComplete: (step) => completion.push(step),
       useWizardForwardNav: (value) => { forward = value; return () => {}; },
     },
   };

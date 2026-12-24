@@ -1,11 +1,11 @@
 import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { toolPagePath } from "@/app/learn/tools/[tool]/tool-data";
-import { InstallCommand } from "@/components/home/hero";
+import { Footer } from "@/components/home/footer";
 import home from "@/components/home/home.module.css";
 import { HomeHeader } from "@/components/home/home-header";
+import { InstallCommand } from "@/components/home/install-command";
 import { Spectrum } from "@/components/home/spectrum";
-import { Footer } from "@/components/home/story";
 import story from "@/components/home/story.module.css";
 import styles from "@/components/tldr/tldr.module.css";
 import { TldrDrum } from "@/components/tldr/tldr-hero";

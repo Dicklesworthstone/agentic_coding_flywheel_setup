@@ -10,7 +10,7 @@
 
 import { BetaAnalyticsDataClient } from "@google-analytics/data";
 import { TOTAL_LESSONS } from "../lib/lessons";
-import { TOTAL_STEPS } from "../lib/wizardSteps";
+import { TOTAL_STEPS } from "../lib/wizardStepList";
 
 const PROPERTY_ID = "517085078";
 

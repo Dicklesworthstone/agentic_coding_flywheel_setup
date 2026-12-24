@@ -7,9 +7,11 @@
  * @see bd-1yfv for the full spec
  */
 
-import { getUserOS, getVPSIP } from "./userPreferences";
+import { getUserOS } from "./userOS";
+import { getVPSIP } from "./userPreferences";
 import { ACFS_RECOMMENDED_UBUNTU } from "./vpsProviders";
-import { getCompletedSteps, TOTAL_STEPS } from "./wizardSteps";
+import { getCompletedSteps } from "./wizardProgress";
+import { TOTAL_STEPS } from "./wizardStepList";
 
 export interface StepIssue {
   symptom: string;

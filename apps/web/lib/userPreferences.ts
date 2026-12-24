@@ -14,11 +14,14 @@ import {
 import { isValidIP, normalizeGitRef, normalizeSSHUsername } from "./inputValidation";
 import { getGuidedModuleSelection, type ModuleSelectionInput } from "./moduleSelection";
 import {
-  safeGetItem,
-  safeSetItem,
-  stripSensitiveQueryState,
-  urlContainsSensitiveState,
-} from "./utils";
+  emitUserPreferencesUpdate,
+  getPrivateJSONPreference,
+  getQueryParam,
+  setPrivateJSONPreference,
+  setQueryParam,
+  usePreferenceSync,
+} from "./preferenceStore";
+import { safeGetItem, safeSetItem, urlContainsSensitiveState } from "./utils";
 import {
   ACFS_RECOMMENDED_UBUNTU,
   VPS_PROVIDERS,
@@ -28,9 +31,6 @@ import {
 } from "./vpsProviders";
 import { useInstallationPreference, useWizardInstallation } from "./wizardInstallation";
 
-export { isValidIP, normalizeGitRef, normalizeSSHUsername } from "./inputValidation";
-
-export type OperatingSystem = "mac" | "windows" | "linux";
 export type InstallMode = "vibe" | "safe";
 export type ModuleSelectionProfileId = ManifestSelectionProfileId;
 
@@ -43,7 +43,6 @@ export interface VPSReadinessSelection {
   workloadId: WorkloadId;
 }
 
-export const OS_KEY = "agent-flywheel-user-os";
 export const VPS_IP_KEY = "agent-flywheel-vps-ip";
 const INSTALL_MODE_KEY = "agent-flywheel-install-mode";
 export const SSH_USERNAME_KEY = "agent-flywheel-ssh-username";
@@ -63,70 +62,17 @@ export const EXISTING_VPS = "existing-vps";
 export const EXISTING_VPS_ADMIN = "existing-admin-access";
 export type CreateVPSChecklistItemId = (typeof CREATE_VPS_REQUIRED_CHECKLIST_ITEMS)[number];
 
-const OS_QUERY_KEY = "os";
 const VPS_IP_QUERY_KEY = "ip";
 const INSTALL_MODE_QUERY_KEY = "mode";
 const SSH_USERNAME_QUERY_KEY = "user";
 const MODULE_PROFILE_QUERY_KEY = "profile";
 const ACFS_REF_QUERY_KEY = "ref";
 const WIZARD_SETUP_QUERY_KEY = "setup";
-const USER_PREFERENCES_EVENT = "acfs:user-preferences-updated";
 const WORKLOAD_IDS: readonly WorkloadId[] = ["light", "standard", "heavy"];
 const MIN_TARGET_AGENTS = 5;
 const MAX_TARGET_AGENTS = 50;
 const TARGET_AGENT_STEP = 5;
 const volatileVPSIPs = new WeakMap<object, string>();
-const volatileJSONPreferences = new WeakMap<
-  object,
-  Map<string, { storedSnapshot: string | null; serialized: string }>
->();
-
-/**
- * Private choices must remain readable by validators, not just React's cache.
- * A failed durable write is retained only in this browser document, never in
- * navigation URLs. A different stored snapshot supersedes that local fallback.
- */
-function getPrivateJSONPreference(key: string): unknown {
-  const stored = safeGetItem(key);
-  if (typeof window !== "undefined") {
-    const fallbacks = volatileJSONPreferences.get(window);
-    const fallback = fallbacks?.get(key);
-    if (fallback) {
-      if (fallback.storedSnapshot === stored) {
-        return JSON.parse(fallback.serialized);
-      }
-      fallbacks?.delete(key);
-    }
-  }
-  try {
-    return stored === null ? null : JSON.parse(stored);
-  } catch {
-    return null;
-  }
-}
-
-/** Success means available in this document; a fallback does not survive reload. */
-function setPrivateJSONPreference(key: string, value: unknown): boolean {
-  if (typeof window === "undefined") return false;
-  try {
-    const serialized = JSON.stringify(value);
-    if (serialized === undefined) return false;
-    const storedSnapshot = safeGetItem(key);
-    if (safeSetItem(key, serialized)) {
-      volatileJSONPreferences.get(window)?.delete(key);
-    } else {
-      let fallbacks = volatileJSONPreferences.get(window);
-      if (!fallbacks) {
-        fallbacks = new Map();
-        volatileJSONPreferences.set(window, fallbacks);
-      }
-      fallbacks.set(key, { storedSnapshot, serialized });
-    }
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 function normalizeStringList(values: unknown): string[] {
   if (!Array.isArray(values)) {
@@ -194,73 +140,9 @@ export function normalizeVPSReadinessSelection(value: unknown): VPSReadinessSele
   };
 }
 
-function getQueryParam(key: string): string | null {
-  if (typeof window === "undefined") return null;
-  try {
-    return new URLSearchParams(window.location.search).get(key);
-  } catch {
-    return null;
-  }
-}
-
-function setQueryParam(key: string, value: string | null): boolean {
-  if (typeof window === "undefined") return false;
-  try {
-    const url = new URL(window.location.href);
-    url.search = stripSensitiveQueryState(url.search);
-    // An empty ref is an explicit clear override; null removes the override.
-    if (value === null) {
-      url.searchParams.delete(key);
-    } else {
-      url.searchParams.set(key, value);
-    }
-    window.history.replaceState(window.history.state, "", url.toString());
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-function emitUserPreferencesUpdate() {
-  if (typeof window === "undefined") return;
-  window.dispatchEvent(new Event(USER_PREFERENCES_EVENT));
-}
-
-/**
- * Subscribes a TanStack Query to external writes (other tabs, imperative setters).
- * Invalidates the query whenever localStorage or URL params change externally.
- */
-function usePreferenceSync(queryKey: readonly string[]) {
-  const queryClient = useQueryClient();
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const invalidate = (event: Event) => {
-      if (event.type === "storage") {
-        const changedKey = (event as StorageEvent).key;
-        if (changedKey === null) {
-          volatileJSONPreferences.delete(window);
-        } else {
-          volatileJSONPreferences.get(window)?.delete(changedKey);
-        }
-      }
-      queryClient.invalidateQueries({ queryKey });
-    };
-    window.addEventListener(USER_PREFERENCES_EVENT, invalidate);
-    window.addEventListener("storage", invalidate);
-    window.addEventListener("popstate", invalidate);
-    return () => {
-      window.removeEventListener(USER_PREFERENCES_EVENT, invalidate);
-      window.removeEventListener("storage", invalidate);
-      window.removeEventListener("popstate", invalidate);
-    };
-  }, [queryClient, queryKey]);
-}
-
 // Query keys for TanStack Query
 export const userPreferencesKeys = {
-  userOS: ["userPreferences", "os"] as const,
   vpsIP: ["userPreferences", "vpsIP"] as const,
-  detectedOS: ["userPreferences", "detectedOS"] as const,
   installMode: ["userPreferences", "installMode"] as const,
   sshUsername: ["userPreferences", "sshUsername"] as const,
   moduleProfile: ["userPreferences", "moduleProfile"] as const,
@@ -270,66 +152,6 @@ export const userPreferencesKeys = {
   vpsReadinessSelection: ["userPreferences", "vpsReadinessSelection"] as const,
   checkedServices: ["userPreferences", "checkedServices"] as const,
 };
-
-/**
- * Get the user's selected operating system from localStorage.
- */
-export function getUserOS(): OperatingSystem | null {
-  const fromQuery = getQueryParam(OS_QUERY_KEY);
-  if (fromQuery === "mac" || fromQuery === "windows" || fromQuery === "linux") {
-    return fromQuery;
-  }
-  const stored = safeGetItem(OS_KEY);
-  if (stored === "mac" || stored === "windows" || stored === "linux") {
-    return stored;
-  }
-  return null;
-}
-
-/**
- * Save the user's operating system selection to localStorage.
- */
-export function setUserOS(os: OperatingSystem): boolean {
-  const storedOk = safeSetItem(OS_KEY, os);
-  const urlOk = setQueryParam(OS_QUERY_KEY, os);
-  if (storedOk || urlOk) {
-    emitUserPreferencesUpdate();
-  }
-  return storedOk || urlOk;
-}
-
-/**
- * Detect the user's OS from the browser's user agent.
- * Returns null if detection fails or on server-side.
- */
-export function detectOS(): OperatingSystem | null {
-  if (typeof window === "undefined") return null;
-
-  const ua = navigator.userAgent.toLowerCase();
-
-  // If the user is on a phone/tablet, we can't reliably infer the OS of the
-  // computer they'll use for the terminal/VPS steps. Force an explicit choice.
-  if (
-    ua.includes("iphone") ||
-    ua.includes("ipad") ||
-    ua.includes("ipod") ||
-    ua.includes("android")
-  ) {
-    return null;
-  }
-
-  if (ua.includes("win")) return "windows";
-
-  // Detect Linux before Mac to avoid false positives
-  if (ua.includes("linux") && !ua.includes("android")) return "linux";
-
-  // Avoid mis-detecting iOS user agents that contain "like Mac OS X".
-  // iPads send a Mac user agent; no Mac has a touch screen.
-  if (ua.includes("mac") && !ua.includes("like mac os x") && !(navigator.maxTouchPoints > 1)) {
-    return "mac";
-  }
-  return null;
-}
 
 /**
  * Get the user's VPS IP address from localStorage or the in-memory fallback.
@@ -422,32 +244,6 @@ export function setVPSReadinessSelection(selection: VPSReadinessSelection): bool
 // --- React Hooks for User Preferences ---
 // Uses TanStack Query for SSR-safe reactive state backed by localStorage.
 // Each hook returns [value, setter, loaded] to match the existing API.
-
-/**
- * Hook to get and set the user's operating system.
- */
-export function useUserOS(): [OperatingSystem | null, (os: OperatingSystem) => void, boolean] {
-  const queryClient = useQueryClient();
-  usePreferenceSync(userPreferencesKeys.userOS);
-
-  const { data, status } = useQuery({
-    queryKey: userPreferencesKeys.userOS,
-    queryFn: getUserOS,
-    staleTime: 0,
-    gcTime: Infinity,
-  });
-
-  const setOS = useCallback(
-    (newOS: OperatingSystem) => {
-      if (setUserOS(newOS)) {
-        queryClient.setQueryData(userPreferencesKeys.userOS, getUserOS());
-      }
-    },
-    [queryClient],
-  );
-
-  return [data ?? null, setOS, status === "success"];
-}
 
 /**
  * Hook to get and set the VPS IP address.
@@ -616,21 +412,6 @@ export function useCheckedServices(): [string[], (serviceId: string) => void, bo
   );
 
   return [data ?? [], toggleService, status === "success"];
-}
-
-/**
- * Hook to get the detected OS (from user agent).
- * Only runs on client side.
- */
-export function useDetectedOS(): OperatingSystem | null {
-  const { data: detectedOS } = useQuery({
-    queryKey: userPreferencesKeys.detectedOS,
-    queryFn: detectOS,
-    staleTime: Infinity,
-    gcTime: Infinity,
-  });
-
-  return detectedOS ?? null;
 }
 
 /**

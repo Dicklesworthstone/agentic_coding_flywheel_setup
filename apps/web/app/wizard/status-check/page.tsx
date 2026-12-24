@@ -28,7 +28,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { StepPage } from "@/components/wizard/step-heading";
 import { StatusCheckHeading } from "@/components/wizard/step-headings";
-import { formatSshTarget } from "@/lib/commandBuilder";
 import { DOCTOR_COMMAND, useInstallationHealth } from "@/lib/hooks/useInstallationHealth";
 import { useWizardAnalytics } from "@/lib/hooks/useWizardAnalytics";
 import { getMissingWizardPrerequisites } from "@/lib/moduleSelection";
@@ -39,15 +38,10 @@ import {
   type Service,
   type ServiceCategory,
 } from "@/lib/services";
+import { formatSshTarget } from "@/lib/sshCommands";
 import { withCurrentSearch } from "@/lib/utils";
-import {
-  canAccessWizardStep,
-  getCompletedSteps,
-  getNextReachableWizardStep,
-  markStepComplete,
-  useWizardForwardNav,
-  validateStep,
-} from "@/lib/wizardSteps";
+import { canAccessWizardStep, getCompletedSteps, markStepComplete } from "@/lib/wizardProgress";
+import { getNextReachableWizardStep, useWizardForwardNav, validateStep } from "@/lib/wizardSteps";
 
 const QUICK_CHECKS = [
   {

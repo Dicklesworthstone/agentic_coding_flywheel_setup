@@ -109,7 +109,7 @@ function fixture() {
         return true;
       },
     },
-    "@/lib/userPreferences": { useUserOS: () => ["linux"], useDetectedOS: () => "linux" },
+    "@/lib/userOS": { useUserOS: () => ["linux"], useDetectedOS: () => "linux" },
     "@/lib/hooks/useReducedMotion": { useReducedMotion: () => false },
     "@/lib/hooks/useCopyFeedback": {
       useCopyFeedback: () => ({
