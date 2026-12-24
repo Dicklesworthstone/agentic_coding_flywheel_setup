@@ -1,7 +1,7 @@
 "use client";
 
 import { Check, Circle } from "lucide-react";
-import { useCallback } from "react";
+import { memo, useCallback } from "react";
 import { useUserOS } from "@/lib/userOS";
 import { cn } from "@/lib/utils";
 import { getHighestContiguousCompletedStep, useCompletedSteps } from "@/lib/wizardProgress";
@@ -51,6 +51,7 @@ function StepItem({
     // "finish the steps in order" banner instead of silently ignoring it.
     <button
       type="button"
+      data-early-tap
       onClick={onClick}
       aria-disabled={!isClickable || undefined}
       className={cn(
@@ -138,8 +139,11 @@ function useStepsShownDone(currentStep: number, earlierStepsDone = false): numbe
  * - Completed steps with green checkmarks
  * - Connection lines between steps
  * - Click navigation to completed steps only
+ *
+ * `memo`, like the other parts of the wizard's frame: the layout around them
+ * renders again several times as a step opens, and again as its button scrolls by.
  */
-export function Stepper({
+export const Stepper = memo(function Stepper({
   currentStep,
   onStepClick,
   earlierStepsDone,
@@ -188,7 +192,7 @@ export function Stepper({
       })}
     </nav>
   );
-}
+});
 
 /**
  * Mobile-friendly bottom navigation version of the stepper: a segmented
@@ -198,7 +202,7 @@ export function Stepper({
  * wizard layout to the whole fixed dock (this strip plus the Back/Next row),
  * where swipe-forward runs the same registered forward action as "Next".
  */
-export function StepperMobile({
+export const StepperMobile = memo(function StepperMobile({
   currentStep,
   earlierStepsDone,
   className,
@@ -259,6 +263,6 @@ export function StepperMobile({
       )}
     </div>
   );
-}
+});
 
 export type { WizardStep };

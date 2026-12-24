@@ -5,10 +5,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   type CSSProperties,
+  memo,
   type ReactNode,
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -110,7 +112,13 @@ function Numeral({ lesson }: { lesson: Lesson }) {
   );
 }
 
-function LessonStrip({ lesson, completedLessons }: { lesson: Lesson; completedLessons: number[] }) {
+const LessonStrip = memo(function LessonStrip({
+  lesson,
+  completedLessons,
+}: {
+  lesson: Lesson;
+  completedLessons: number[];
+}) {
   return (
     <div aria-hidden="true" className={styles.strip}>
       {LESSONS.map((item) => (
@@ -123,9 +131,9 @@ function LessonStrip({ lesson, completedLessons }: { lesson: Lesson; completedLe
       ))}
     </div>
   );
-}
+});
 
-function LessonSidebar({
+const LessonSidebar = memo(function LessonSidebar({
   completedLessons,
   currentLessonId,
 }: {
@@ -253,7 +261,7 @@ function LessonSidebar({
       </nav>
     </aside>
   );
-}
+});
 
 /** Everything inside takes the lesson's own colour as the site's primary one. */
 function LessonPage({ lesson, children }: { lesson: Lesson; children: ReactNode }) {
@@ -313,7 +321,8 @@ export function LessonContent({ lesson }: Props) {
     };
   }, []);
 
-  const lessonContent = renderLessonComponent(lesson.slug);
+  // The lesson itself doesn't depend on progress, so it doesn't render again when that changes.
+  const lessonContent = useMemo(() => renderLessonComponent(lesson.slug), [lesson.slug]);
 
   const wizardStepSlugByLesson: Record<string, string> = {
     welcome: "launch-onboarding",

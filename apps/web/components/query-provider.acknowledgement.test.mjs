@@ -33,7 +33,10 @@ function fixture(storage, nativePersistence = false) {
     [],
   );
   const deps = {
-    "@tanstack/react-query": { QueryClient: nativePersistence ? QueryClient : class {} },
+    "@tanstack/react-query": {
+      QueryClient: nativePersistence ? QueryClient : class {},
+      QueryClientProvider: "client-provider",
+    },
     "@tanstack/react-query-persist-client": { PersistQueryClientProvider: "persist-provider" },
     "@tanstack/query-sync-storage-persister": {
       createSyncStoragePersister: (input) => {
@@ -48,7 +51,10 @@ function fixture(storage, nativePersistence = false) {
         return [slots[at], () => {}];
       },
     },
-    "react/jsx-runtime": { jsx: (type, props) => ({ type, props }) },
+    "react/jsx-runtime": {
+      jsx: (type, props) => ({ type, props }),
+      jsxs: (type, props) => ({ type, props }),
+    },
     "../lib/wizardProgress": { wizardStepsKeys: { completedSteps: ["wizardSteps", "completed"] } },
   };
   runInNewContext(output.outputText, {
@@ -63,9 +69,16 @@ function fixture(storage, nativePersistence = false) {
   });
   return {
     persisters,
+    /** The persisting provider. The page is beside it, under the same client, so it never waits for a snapshot. */
     render() {
       cursor = 0;
-      return cjs.exports.QueryProvider({ children: "page" });
+      const root = cjs.exports.QueryProvider({ children: "page" });
+      assert.equal(root.type, "client-provider");
+      const [persisting, page] = root.props.children;
+      assert.equal(page, "page");
+      assert.equal(persisting.props.client, root.props.client);
+      assert.equal(persisting.props.children, undefined);
+      return persisting;
     },
   };
 }
@@ -117,7 +130,6 @@ test("provider/client/options identity remains stable across rerenders", () => {
   assert.equal(first.props.client, next.props.client);
   assert.equal(first.props.persistOptions, next.props.persistOptions);
   assert.equal(f.persisters.length, 1);
-  assert.equal(first.props.children, "page");
 });
 
 test("server rendering and unavailable storage keep the no-op persistence path", () => {

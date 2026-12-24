@@ -471,6 +471,9 @@ const CY = 250;
 const RADIUS = 160;
 const NODE_COUNT = FLYWHEEL_NODES.length;
 
+/** The last digits of a sine differ between the server and some browsers, and React compares them. */
+const roundPoint = (value: number) => Math.round(value * 1e4) / 1e4;
+
 /** Get the position of node i on the circle (in degrees, 0 = top) */
 function nodeAngleDeg(i: number): number {
   return (360 / NODE_COUNT) * i - 90;
@@ -478,7 +481,7 @@ function nodeAngleDeg(i: number): number {
 
 function nodePos(i: number): { x: number; y: number } {
   const angle = (nodeAngleDeg(i) * Math.PI) / 180;
-  return { x: CX + RADIUS * Math.cos(angle), y: CY + RADIUS * Math.sin(angle) };
+  return { x: roundPoint(CX + RADIUS * Math.cos(angle)), y: roundPoint(CY + RADIUS * Math.sin(angle)) };
 }
 
 /** Build a quadratic Bezier arc between adjacent nodes, curving through the circle */
@@ -488,8 +491,8 @@ function arcPath(fromIdx: number, toIdx: number): string {
   // Control point pulled toward center for a nice curve
   const midAngle = (((nodeAngleDeg(fromIdx) + nodeAngleDeg(toIdx)) / 2) * Math.PI) / 180;
   const cpRadius = RADIUS * 0.72;
-  const cx = CX + cpRadius * Math.cos(midAngle);
-  const cy = CY + cpRadius * Math.sin(midAngle);
+  const cx = roundPoint(CX + cpRadius * Math.cos(midAngle));
+  const cy = roundPoint(CY + cpRadius * Math.sin(midAngle));
   return `M ${from.x} ${from.y} Q ${cx} ${cy} ${to.x} ${to.y}`;
 }
 
@@ -805,8 +808,8 @@ function AnimatedFlywheel() {
         <AnimatePresence>
           {activeNode && activeIdx !== null && (
             <motion.div
+              key={activeIdx}
               {...{
-                key: activeIdx,
                 initial: { opacity: 0, y: 10, scale: 0.95 },
                 animate: { opacity: 1, y: 0, scale: 1 },
                 exit: { opacity: 0, y: 10, scale: 0.95 },
@@ -1124,6 +1127,15 @@ const FLYWHEEL_STAGES_V2: FlywheelStageData[] = [
 
 const STAGE_COUNT = FLYWHEEL_STAGES_V2.length;
 
+/**
+ * When each energy particle sets off, from 0 to 1. Scattered, but the server and
+ * the browser both have to draw the same ones, so not Math.random().
+ */
+const PARTICLE_OFFSETS = (() => {
+  let seed = 48271;
+  return Array.from({ length: STAGE_COUNT * 3 }, () => (seed = (seed * 16807) % 2147483647) / 2147483647);
+})();
+
 /** Cycle velocity data: shows improvement over time */
 const CYCLE_METRICS = [
   { cycle: 1, duration: "4 hrs", tasks: 1, bugs: 3, label: "Cold start" },
@@ -1164,7 +1176,7 @@ function lerpHexColor(cool: string, warm: string, t: number): string {
 /** Get position on a circle */
 function getCirclePoint(cx: number, cy: number, radius: number, angleDeg: number) {
   const rad = ((angleDeg - 90) * Math.PI) / 180;
-  return { x: cx + radius * Math.cos(rad), y: cy + radius * Math.sin(rad) };
+  return { x: roundPoint(cx + radius * Math.cos(rad)), y: roundPoint(cy + radius * Math.sin(rad)) };
 }
 
 // ---- Particle sub-component (no random in render) ----
@@ -1534,11 +1546,6 @@ function InteractiveFlywheelCycle() {
   const [rotation, setRotation] = useState(0);
   const [activeTab, setActiveTab] = useState<FlywheelTab>("details");
   const [isCatchingUp, setIsCatchingUp] = useState(false);
-
-  // Stable initial particle offsets (no Math.random in render)
-  const [particleOffsets] = useState<number[]>(() =>
-    Array.from({ length: STAGE_COUNT * 3 }, () => Math.random()),
-  );
 
   const rootRef = useRef<HTMLDivElement>(null);
   const isNear = useInView(rootRef, { margin: "200px" });
@@ -1996,7 +2003,7 @@ function InteractiveFlywheelCycle() {
             {arcPaths.map((_, i) =>
               Array.from({ length: 2 + Math.min(cycle - 1, 3) }, (__, pi) => {
                 const offsetIdx = i * 3 + (pi % 3);
-                const delayOffset = particleOffsets[offsetIdx] ?? 0;
+                const delayOffset = PARTICLE_OFFSETS[offsetIdx] ?? 0;
                 return (
                   <EnergyParticle
                     key={`ep-${i}-${pi}`}
@@ -2018,10 +2025,10 @@ function InteractiveFlywheelCycle() {
               // Push slightly outward
               const midAngle = (i * arcAngle + (i + 1) * arcAngle) / 2;
               const outward = getCirclePoint(ringCx, ringCy, ringR + 2, midAngle);
-              const ax = (midX + outward.x) / 2;
-              const ay = (midY + outward.y) / 2;
+              const ax = roundPoint((midX + outward.x) / 2);
+              const ay = roundPoint((midY + outward.y) / 2);
               const angle = Math.atan2(nextPos.y - pos.y, nextPos.x - pos.x);
-              const angleDeg = (angle * 180) / Math.PI;
+              const angleDeg = roundPoint((angle * 180) / Math.PI);
 
               return (
                 <g
@@ -2091,8 +2098,8 @@ function InteractiveFlywheelCycle() {
         <AnimatePresence mode="wait">
           {activeTab === "details" && (
             <motion.div
+              key={`details-${displayStageIdx}`}
               {...{
-                key: `details-${displayStageIdx}`,
                 initial: { opacity: 1, y: 10, scale: 1 },
                 animate: { opacity: 1, y: 0, scale: 1 },
                 exit: stageExit,
@@ -2148,8 +2155,8 @@ function InteractiveFlywheelCycle() {
 
           {activeTab === "terminal" && (
             <motion.div
+              key={`terminal-${displayStageIdx}`}
               {...{
-                key: `terminal-${displayStageIdx}`,
                 initial: { opacity: 1, y: 10, scale: 1 },
                 animate: { opacity: 1, y: 0, scale: 1 },
                 exit: stageExit,
@@ -2166,8 +2173,8 @@ function InteractiveFlywheelCycle() {
 
           {activeTab === "metrics" && (
             <motion.div
+              key="metrics"
               {...{
-                key: "metrics",
                 initial: { opacity: 1, y: 10, scale: 1 },
                 animate: { opacity: 1, y: 0, scale: 1 },
                 exit: { opacity: 1, y: -10, scale: 1 },
@@ -2206,8 +2213,8 @@ function InteractiveFlywheelCycle() {
 
           {activeTab === "agents" && (
             <motion.div
+              key={`agents-${displayStageIdx}`}
               {...{
-                key: `agents-${displayStageIdx}`,
                 initial: { opacity: 1, y: 10, scale: 1 },
                 animate: { opacity: 1, y: 0, scale: 1 },
                 exit: stageExit,

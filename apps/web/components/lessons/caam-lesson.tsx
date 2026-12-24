@@ -18,7 +18,7 @@ import {
   Users,
   Zap,
 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { AnimatePresence, motion, useInView } from "@/components/motion";
 import {
   CodeBlock,
@@ -782,7 +782,6 @@ const SCENARIOS: Scenario[] = [
 // Sub-components
 // ---------------------------------------------------------------------------
 
-let sparkIdCounter = 0;
 function SparklineChart({
   data,
   color,
@@ -794,7 +793,7 @@ function SparklineChart({
   width?: number;
   height?: number;
 }) {
-  const [gradientId] = useState(() => `spark-${++sparkIdCounter}`);
+  const gradientId = useId();
   const points = data
     .map((v, i) => {
       const x = (i / (data.length - 1)) * width;

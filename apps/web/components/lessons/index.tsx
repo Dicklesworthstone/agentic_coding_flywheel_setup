@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { type ComponentType, type ReactNode, Suspense } from "react";
+import { Activity, type ComponentType, type ReactNode, Suspense } from "react";
 import { Skeleton, SkeletonText } from "@/components/ui/skeleton";
 import { useCameInHtml } from "@/lib/hooks/useCameInHtml";
 import "./lessons.css";
@@ -31,11 +31,13 @@ function LessonLoading() {
  * One that came in the HTML gets no Suspense boundary at all: React writes any
  * boundary over 500 bytes at the end of the page and puts the skeleton where
  * the lesson belongs until a script swaps them, so the first paint would show
- * no lesson, and a visitor without scripts never would.
+ * no lesson, and a visitor without scripts never would. Activity keeps it where
+ * it is, and lets React take over the page around it first.
  */
 function LessonBoundary({ children }: { children: ReactNode }) {
   const cameInHtml = useCameInHtml();
-  return cameInHtml ? children : <Suspense fallback={<LessonLoading />}>{children}</Suspense>;
+  if (cameInHtml) return <Activity>{children}</Activity>;
+  return <Suspense fallback={<LessonLoading />}>{children}</Suspense>;
 }
 
 // Each lesson is code-split into its own chunk via next/dynamic (SSR stays on).

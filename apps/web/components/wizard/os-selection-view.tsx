@@ -29,6 +29,7 @@ function OSCard({ icon, title, description, selected, detected, onClick }: OSCar
           : "border-border/50 bg-card/50 hover:border-primary/30 hover:bg-card/80 hover:shadow-md",
       )}
       style={{ touchAction: "manipulation" }}
+      data-early-tap
       onClick={onClick}
       role="radio"
       tabIndex={0}

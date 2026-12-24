@@ -20,7 +20,7 @@ import {
   useCreateVPSChecklist,
 } from "@/lib/userPreferences";
 import { cn, withCurrentSearch } from "@/lib/utils";
-import { isWizardHeld, WizardFirstScreenContext } from "@/lib/wizardFirstScreen";
+import { isWizardHeld, repeatEarlyTap, WizardFirstScreenContext } from "@/lib/wizardFirstScreen";
 import { useWizardInstallation } from "@/lib/wizardInstallation";
 import {
   canAccessWizardStep,
@@ -263,6 +263,13 @@ function Wizard({ children }: { children: React.ReactNode }) {
     }
     if (nextStep) handleStepClick(nextStep.id);
   }, [forwardAction, nextStep, handleStepClick, validate, currentStep, guardInPlaceNavigation]);
+
+  // The step from the HTML works from here on, so a button pressed before that counts now.
+  const stepWorks = stepInHtml !== null && !waiting &&
+    (forwardAction !== null || !WIZARD_FORWARD_AT_FIRST[currentStep]);
+  useEffect(() => {
+    if (stepWorks) repeatEarlyTap();
+  }, [stepWorks]);
 
   // "Swipe to navigate" (the hint in StepperMobile) is bound to the whole
   // fixed dock — progress strip and Back/Next row — not just the 60px strip.
@@ -539,6 +546,7 @@ function Wizard({ children }: { children: React.ReactNode }) {
               <Button
                 variant="outline"
                 size="lg"
+                data-early-tap
                 onClick={() => prevStep && handleStepClick(prevStep.id)}
                 disabled={!prevStep}
                 // Compact next to a labelled forward action; full width when the
@@ -551,6 +559,7 @@ function Wizard({ children }: { children: React.ReactNode }) {
               {showDockNext && (
                 <Button
                   size="lg"
+                  data-early-tap
                   onClick={handleDockNext}
                   aria-disabled={dockNextBlocked || undefined}
                   aria-busy={Boolean(forwardAction?.loading) || undefined}

@@ -1127,6 +1127,54 @@ test("a visitor whose saved steps were lost keeps going from the step they opene
   await expect(page).toHaveURL(urlPathWithOptionalQuery("/wizard/accounts"));
 });
 
+test.describe("A button pressed before the page's scripts have arrived", () => {
+  /** Keeps the scripts back until it's called. */
+  async function holdScripts(page: Page): Promise<() => void> {
+    let release = () => {};
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route("**/_next/static/**/*.js", async (route) => {
+      await released;
+      await route.continue();
+    });
+    return release;
+  }
+
+  test("picks the computer once they have", async ({ page }) => {
+    const release = await holdScripts(page);
+    await page.goto("/wizard/os-selection", { waitUntil: "commit" });
+    // Not Windows: the test browsers say they run on it, so it's picked without a press.
+    const linux = page.getByRole("radio", { name: /linux/i });
+    await linux.click();
+    await expect(linux).toHaveAttribute("aria-checked", "false");
+
+    release();
+    await expect(linux).toHaveAttribute("aria-checked", "true");
+    await expect(page).toHaveURL(urlPathWithOptionalQuery("/wizard/os-selection"));
+  });
+
+  test("goes one step on, however often it was pressed", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.addInitScript((key) => {
+      localStorage.setItem("agent-flywheel-user-os", "mac");
+      if (!localStorage.getItem(key)) localStorage.setItem(key, "[1,2,3]");
+    }, COMPLETED_STEPS_KEY);
+    const release = await holdScripts(page);
+    await page.goto("/wizard/rent-vps", { waitUntil: "commit" });
+    const next = page.getByTestId("wizard-dock-next");
+    await next.click();
+    await next.click();
+
+    release();
+    await expect(page).toHaveURL(urlPathWithOptionalQuery("/wizard/create-vps"));
+    // Long enough for a second press to have gone further.
+    await page.waitForTimeout(1500);
+    await expect(page).toHaveURL(urlPathWithOptionalQuery("/wizard/create-vps"));
+    expect(await page.evaluate((key) => localStorage.getItem(key), COMPLETED_STEPS_KEY)).toBe("[1,2,3,4]");
+  });
+});
+
 test("Windows visitors get a Windows fix for a key file that is too open", async ({ page }) => {
   await setupWizardState(page, { os: "windows", ip: "192.168.1.100" });
   await page.goto("/troubleshooting");

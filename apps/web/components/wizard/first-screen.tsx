@@ -7,7 +7,7 @@ import { WindowsTerminalHeading } from "@/components/wizard/step-heading";
 import { StepHeadingFor } from "@/components/wizard/step-headings";
 import { useDetectedOS } from "@/lib/userOS";
 import { useCheckedServices } from "@/lib/userPreferences";
-import { WizardFirstScreenContext, wizardHoldScript } from "@/lib/wizardFirstScreen";
+import { EARLY_TAP_SCRIPT, WizardFirstScreenContext, wizardHoldScript } from "@/lib/wizardFirstScreen";
 import { getStepBySlug } from "@/lib/wizardSteps";
 
 const nothing = () => {};
@@ -52,7 +52,7 @@ export const WizardFirstScreen = memo(function WizardFirstScreen({
       {waiting && (
         <script
           dangerouslySetInnerHTML={{
-            __html: wizardHoldScript(step.id, slug === "windows-terminal-setup"),
+            __html: EARLY_TAP_SCRIPT + wizardHoldScript(step.id, slug === "windows-terminal-setup"),
           }}
         />
       )}

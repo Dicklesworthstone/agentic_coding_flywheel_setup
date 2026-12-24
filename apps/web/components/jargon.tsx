@@ -33,6 +33,8 @@ interface JargonProps {
   gradientHeading?: boolean;
 }
 
+const isPhone = () => window.matchMedia("(max-width: 768px)").matches;
+
 /**
  * Jargon component - makes technical terms accessible to beginners.
  *
@@ -64,15 +66,18 @@ export function Jargon({ term, children, className, gradientHeading }: JargonPro
     };
   }, []);
 
-  // Detect mobile on mount
+  // Decided as it opens rather than on arrival, so a page doesn't render every
+  // term on it a second time. While it's open it follows the window.
+  const open = useCallback(() => {
+    setIsMobile(isPhone());
+    setIsOpen(true);
+  }, []);
   useEffect(() => {
-    const checkMobile = () => {
-      setIsMobile(window.matchMedia("(max-width: 768px)").matches);
-    };
-    checkMobile();
+    if (!isOpen) return;
+    const checkMobile = () => setIsMobile(isPhone());
     window.addEventListener("resize", checkMobile);
     return () => window.removeEventListener("resize", checkMobile);
-  }, []);
+  }, [isOpen]);
 
   // Calculate tooltip position and style to avoid viewport edges
   // useLayoutEffect is correct here as we're measuring DOM elements
@@ -99,52 +104,47 @@ export function Jargon({ term, children, className, gradientHeading }: JargonPro
   }, [isOpen, isMobile]);
 
   const handleMouseEnter = useCallback(() => {
-    if (isMobile) return;
+    if (isPhone()) return;
     if (closeTimeoutRef.current) {
       clearTimeout(closeTimeoutRef.current);
     }
-    setIsOpen(true);
-  }, [isMobile]);
+    open();
+  }, [open]);
 
   const handleMouseLeave = useCallback(() => {
-    if (isMobile) return;
+    if (isPhone()) return;
     closeTimeoutRef.current = setTimeout(() => {
       setIsOpen(false);
     }, 150);
-  }, [isMobile]);
+  }, []);
 
   const handleFocus = useCallback(() => {
-    if (isMobile) return;
+    if (isPhone()) return;
     if (closeTimeoutRef.current) {
       clearTimeout(closeTimeoutRef.current);
     }
-    setIsOpen(true);
-  }, [isMobile]);
+    open();
+  }, [open]);
 
-  const handleBlur = useCallback(
-    (e: React.FocusEvent) => {
-      if (isMobile) return;
-      if (closeTimeoutRef.current) {
-        clearTimeout(closeTimeoutRef.current);
-      }
-      // Check if focus is moving to an element inside the tooltip
-      // If so, don't close immediately - let the user interact with tooltip links
-      const relatedTarget = e.relatedTarget as Node | null;
-      if (relatedTarget && tooltipRef.current?.contains(relatedTarget)) {
-        return;
-      }
-      // Use a small delay to allow focus to settle (same as mouse leave)
-      closeTimeoutRef.current = setTimeout(() => {
-        setIsOpen(false);
-      }, 150);
-    },
-    [isMobile],
-  );
-
-  const handleClick = useCallback(() => {
-    // Always open on click - supports both mobile tap and desktop keyboard activation
-    setIsOpen(true);
+  const handleBlur = useCallback((e: React.FocusEvent) => {
+    if (isPhone()) return;
+    if (closeTimeoutRef.current) {
+      clearTimeout(closeTimeoutRef.current);
+    }
+    // Check if focus is moving to an element inside the tooltip
+    // If so, don't close immediately - let the user interact with tooltip links
+    const relatedTarget = e.relatedTarget as Node | null;
+    if (relatedTarget && tooltipRef.current?.contains(relatedTarget)) {
+      return;
+    }
+    // Use a small delay to allow focus to settle (same as mouse leave)
+    closeTimeoutRef.current = setTimeout(() => {
+      setIsOpen(false);
+    }, 150);
   }, []);
+
+  // Always open on click - supports both mobile tap and desktop keyboard activation
+  const handleClick = open;
 
   const handleClose = useCallback(() => {
     setIsOpen(false);

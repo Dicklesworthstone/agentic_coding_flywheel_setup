@@ -5,10 +5,11 @@
  */
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback } from "react";
+import { useCallback, useSyncExternalStore } from "react";
 import {
   emitUserPreferencesUpdate,
   getQueryParam,
+  onPreferencesChange,
   setQueryParam,
   usePreferenceSync,
 } from "./preferenceStore";
@@ -123,4 +124,15 @@ export function useDetectedOS(): OperatingSystem | null {
   });
 
   return detectedOS ?? null;
+}
+
+const commandOS = (): OperatingSystem => getUserOS() ?? detectOS() ?? "mac";
+const commandOSInHtml = (): OperatingSystem => "mac";
+
+/**
+ * The system to show commands for. The server's HTML has the Mac's, so for
+ * anyone on a Mac or a phone the commands on a page don't render a second time.
+ */
+export function useCommandOS(): OperatingSystem {
+  return useSyncExternalStore(onPreferencesChange, commandOS, commandOSInHtml);
 }

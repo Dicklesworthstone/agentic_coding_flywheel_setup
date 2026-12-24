@@ -10,7 +10,7 @@ import { CopyStatus } from "@/components/ui/code-block";
 import { commandCopyAnalyticsProperties, trackInteraction } from "@/lib/analytics";
 import { useCopyFeedback } from "@/lib/hooks/useCopyFeedback";
 import { useReducedMotion } from "@/lib/hooks/useReducedMotion";
-import { useDetectedOS, useUserOS } from "@/lib/userOS";
+import { useCommandOS } from "@/lib/userOS";
 import { cn, safeGetItem, safeSetItem } from "@/lib/utils";
 
 export interface CommandCardProps {
@@ -39,8 +39,6 @@ export interface CommandCardProps {
   /** Additional class names */
   className?: string;
 }
-
-type OS = "mac" | "windows" | "linux";
 
 type CheckedState = boolean | "indeterminate";
 
@@ -123,9 +121,7 @@ export function CommandCard({
   const codeRef = useRef<HTMLElement | null>(null);
   const queryClient = useQueryClient();
 
-  const [storedOS] = useUserOS();
-  const detectedOS = useDetectedOS();
-  const os: OS = storedOS ?? detectedOS ?? "mac";
+  const os = useCommandOS();
   const prefersReducedMotion = useReducedMotion();
 
   // Use TanStack Query for completion state

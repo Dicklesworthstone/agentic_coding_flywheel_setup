@@ -133,6 +133,8 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         <m.span
           className="inline-flex items-center gap-2"
           aria-hidden={loading}
+          // Without this, every button on a page asks the browser for its styles as it mounts.
+          initial={false}
           animate={{ opacity: loading ? 0 : 1, scale: loading ? 0.98 : 1 }}
           transition={shouldDisableMotion ? { duration: 0 } : { duration: 0.15 }}
         >

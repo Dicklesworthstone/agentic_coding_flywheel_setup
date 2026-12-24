@@ -10,6 +10,7 @@
  */
 
 import { Monitor, Moon, Sun } from "lucide-react";
+import { memo } from "react";
 import { type ThemeMode, useTheme } from "@/lib/hooks/useTheme";
 import { cn } from "@/lib/utils";
 
@@ -23,7 +24,7 @@ interface ThemeToggleProps {
   className?: string;
 }
 
-export function ThemeToggle({ className }: ThemeToggleProps) {
+export const ThemeToggle = memo(function ThemeToggle({ className }: ThemeToggleProps) {
   const { mode, cycle } = useTheme();
   const { icon: Icon, label } = MODE_CONFIG[mode];
 
@@ -46,4 +47,4 @@ export function ThemeToggle({ className }: ThemeToggleProps) {
       <Icon className="h-5 w-5" />
     </button>
   );
-}
+});

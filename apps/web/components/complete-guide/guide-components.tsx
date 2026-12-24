@@ -16,6 +16,7 @@ import {
   SquareTerminal,
 } from "lucide-react";
 import {
+  Activity,
   createContext,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
@@ -192,7 +193,11 @@ export function GuideSection({ id, children }: { id: string; children: ReactNode
         </h2>
       </header>
       <GuideSectionContext.Provider value={id}>
-        <div className="space-y-6 sm:space-y-7">{children}</div>
+        <div className="space-y-6 sm:space-y-7">
+          {/* Always visible. It lets React take the page over one part at a time, so a
+              tap while the page loads waits for its own part, not for all of them. */}
+          <Activity>{children}</Activity>
+        </div>
       </GuideSectionContext.Provider>
 
       {/* End of part. The next part's opener follows directly, so a quiet

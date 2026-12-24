@@ -150,6 +150,9 @@ type UseCompletedLessonsResult = {
   markComplete: MarkCompleteLesson;
 };
 
+/** Always the same array, so for a new visitor nothing changes once their progress has been read. */
+const NONE: number[] = [];
+
 export function useCompletedLessons(): UseCompletedLessonsResult {
   const queryClient = useQueryClient();
 
@@ -223,7 +226,7 @@ export function useCompletedLessons(): UseCompletedLessonsResult {
   );
 
   return {
-    completedLessons: lessons ?? [],
+    completedLessons: lessons?.length ? lessons : NONE,
     hasLoaded: typeof window !== "undefined" && status === "success",
     markComplete,
   };

@@ -44,7 +44,28 @@ ${step === 10 ? `if((q.get("user")||l.getItem(${key(SSH_USERNAME_KEY)})||"ubuntu
 if(hold)document.documentElement.setAttribute(${key(WIZARD_HOLD_ATTRIBUTE)},"")})()`;
 }
 
-/** Whether the script above has hidden the step. */
+declare global {
+  interface Window {
+    /** The button to press again, or null once that's been done. */
+    acfsEarlyTap?: HTMLElement | null;
+  }
+}
+
+/**
+ * Goes with the script above. The HTML shows buttons that can't do anything
+ * before the saved choices are read; they have `data-early-tap`. This remembers
+ * the last one the visitor pressed until then.
+ */
+export const EARLY_TAP_SCRIPT = `addEventListener("click",function(e){var b=window.acfsEarlyTap!==null&&e.target.closest("[data-early-tap]");if(b)window.acfsEarlyTap=b},true);`;
+
+/** Presses it, once, now that it works. */
+export function repeatEarlyTap() {
+  const tapped = window.acfsEarlyTap;
+  window.acfsEarlyTap = null;
+  if (tapped?.isConnected) tapped.click();
+}
+
+/** Whether the first script has hidden the step. */
 export function isWizardHeld(): boolean {
   return typeof document !== "undefined" && document.documentElement.hasAttribute(WIZARD_HOLD_ATTRIBUTE);
 }

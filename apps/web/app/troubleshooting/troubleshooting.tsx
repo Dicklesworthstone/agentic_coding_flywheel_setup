@@ -159,11 +159,66 @@ function Answer({ problem, hidden, because }: { problem: Problem; hidden: boolea
   );
 }
 
+/* ---------------------------------------------------------------------- Hero */
+
+/** The problem on show. It moves on by itself, and only this renders again when it does, not the list below. */
+function Hero({ best, children }: { best: Problem | null; children: ReactNode }) {
+  const heroRef = useRef<HTMLDivElement>(null);
+  const { turn, goTo, hold } = useTour(heroRef, { every: 6000, paused: best !== null });
+  const problem = best ?? TOUR[turn % TOUR.length];
+
+  return (
+    <section className={styles.hero}>
+      <div ref={heroRef} className={cn(home.gutter, styles.heroGrid)} {...hold}>
+        <div className={styles.copy}>{children}</div>
+
+        <div className={styles.screen}>
+          <p>
+            {best ? "That looks like" : "Say you see"}
+            <code>{problem.says[0]}</code>
+            {STOPS[problem.stop].stopsAt}.
+          </p>
+          <div className={styles.actions}>
+            <a
+              href={`#${problem.id}`}
+              onClick={(event) => {
+                event.preventDefault();
+                showEntry(problem.id);
+              }}
+            >
+              Show me the fix<span className="sr-only"> for {problem.title}</span>
+              <ArrowDown aria-hidden="true" />
+            </a>
+            <button type="button" hidden={best !== null} onClick={() => goTo(turn + 1)}>
+              Another one
+            </button>
+          </div>
+        </div>
+
+        {/* The signal falls from floor to floor, in step. */}
+        <div className={styles.stage} data-scene>
+          <Tower broken={problem.stop} />
+          <ol className={styles.stops}>
+            {STOPS.map((stop, i) => (
+              <li
+                key={stop.id}
+                data-state={i < problem.stop ? "lit" : i === problem.stop ? "broken" : "dark"}
+                style={{ "--i": i, "--c": colour(i) } as CSSProperties}
+              >
+                <a href={`#${stop.id}`}>{stop.title}</a>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 /* ---------------------------------------------------------------------- Page */
 
 export function Troubleshooting({ children }: { children: ReactNode }) {
   const [text, setText] = useState("");
-  const heroRef = useRef<HTMLDivElement>(null);
   useEntryLinks(setText);
 
   const query = text.trim().toLowerCase();
@@ -180,55 +235,9 @@ export function Troubleshooting({ children }: { children: ReactNode }) {
     return PROBLEMS.reduce((a, b) => (rank(b) < rank(a) ? b : a));
   }, [matches, query]);
 
-  const { turn, goTo, hold } = useTour(heroRef, { every: 6000, paused: best !== null });
-  const problem = best ?? TOUR[turn % TOUR.length];
-
   return (
     <>
-      <section className={styles.hero}>
-        <div ref={heroRef} className={cn(home.gutter, styles.heroGrid)} {...hold}>
-          <div className={styles.copy}>{children}</div>
-
-          <div className={styles.screen}>
-            <p>
-              {best ? "That looks like" : "Say you see"}
-              <code>{problem.says[0]}</code>
-              {STOPS[problem.stop].stopsAt}.
-            </p>
-            <div className={styles.actions}>
-              <a
-                href={`#${problem.id}`}
-                onClick={(event) => {
-                  event.preventDefault();
-                  showEntry(problem.id);
-                }}
-              >
-                Show me the fix<span className="sr-only"> for {problem.title}</span>
-                <ArrowDown aria-hidden="true" />
-              </a>
-              <button type="button" hidden={best !== null} onClick={() => goTo(turn + 1)}>
-                Another one
-              </button>
-            </div>
-          </div>
-
-          {/* The signal falls from floor to floor, in step. */}
-          <div className={styles.stage} data-scene>
-            <Tower broken={problem.stop} />
-            <ol className={styles.stops}>
-              {STOPS.map((stop, i) => (
-                <li
-                  key={stop.id}
-                  data-state={i < problem.stop ? "lit" : i === problem.stop ? "broken" : "dark"}
-                  style={{ "--i": i, "--c": colour(i) } as CSSProperties}
-                >
-                  <a href={`#${stop.id}`}>{stop.title}</a>
-                </li>
-              ))}
-            </ol>
-          </div>
-        </div>
-      </section>
+      <Hero best={best}>{children}</Hero>
 
       <Catalog
         search="Paste your error"

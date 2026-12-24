@@ -47,6 +47,47 @@ const fontLoaders = (rules: unknown): { loader: string; ident?: string }[] =>
     return [rule.oneOf, rule.rules, rule.use].flatMap(fontLoaders);
   });
 
+/** The parts of webpack that compileAhead uses; Next ships it without types. */
+interface Compiler {
+  webpack: {
+    Compilation: { PROCESS_ASSETS_STAGE_OPTIMIZE_SIZE: number };
+    sources: { ConcatSource: new (...parts: unknown[]) => unknown };
+  };
+  hooks: { thisCompilation: { tap(name: string, run: (compilation: Compilation) => void): void } };
+}
+interface Compilation {
+  entrypoints: Map<string, { getFiles(): string[] }>;
+  hooks: { processAssets: { tap(options: { name: string; stage: number }, run: () => void): void } };
+  updateAsset(file: string, update: (source: unknown) => unknown): void;
+}
+
+/**
+ * A browser compiles a function when it's first called, on the thread that also
+ * answers taps, and starting a page calls most of React and Next at once. With
+ * this comment on the first line Chrome compiles a file while it downloads, on
+ * another thread; other browsers ignore it. Only for what every page runs: a
+ * page's own files also arrive ahead of time for links nobody may follow.
+ */
+const compileAhead = {
+  apply(compiler: Compiler) {
+    const { Compilation, sources } = compiler.webpack;
+    compiler.hooks.thisCompilation.tap("CompileAhead", (compilation) => {
+      // After the minifier, which takes comments out.
+      const stage = Compilation.PROCESS_ASSETS_STAGE_OPTIMIZE_SIZE + 1;
+      compilation.hooks.processAssets.tap({ name: "CompileAhead", stage }, () => {
+        const files = ["main-app", "app/layout"].flatMap((name) => {
+          const entry = compilation.entrypoints.get(name);
+          if (!entry) throw new Error(`next.config.ts: Next has renamed its "${name}" entry; see compileAhead`);
+          return entry.getFiles().filter((file) => file.endsWith(".js"));
+        });
+        for (const file of new Set(files)) {
+          compilation.updateAsset(file, (source) => new sources.ConcatSource("//# allFunctionsCalledOnLoad\n", source));
+        }
+      });
+    });
+  },
+};
+
 const nextConfig: NextConfig = {
   // The isolated package scripts pair this scoped output with a private
   // tsconfig so Next never writes scope-specific includes into tsconfig.json.
@@ -123,6 +164,7 @@ const nextConfig: NextConfig = {
         name: (module: { identifier(): string }) => `styles-${createHash("sha1").update(module.identifier()).digest("hex").slice(0, 8)}`,
         priority: 1,
       };
+      config.plugins.push(compileAhead);
     }
     return config;
   },

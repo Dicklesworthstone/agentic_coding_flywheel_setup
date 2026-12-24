@@ -4,10 +4,17 @@ import { useSyncExternalStore } from "react";
 
 const PREFERS_REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
 
-function subscribe(callback: () => void) {
-  if (typeof window === "undefined") return () => {};
+let sharedQuery: MediaQueryList | undefined;
 
-  const mediaQuery = window.matchMedia(PREFERS_REDUCED_MOTION_QUERY);
+/** One for the whole page. Every component that asks does so two or three times as it mounts. */
+function getMediaQuery(): MediaQueryList | undefined {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return undefined;
+  return (sharedQuery ??= window.matchMedia(PREFERS_REDUCED_MOTION_QUERY));
+}
+
+function subscribe(callback: () => void) {
+  const mediaQuery = getMediaQuery();
+  if (!mediaQuery) return () => {};
   const handler = () => callback();
 
   if (typeof mediaQuery.addEventListener === "function") {
@@ -21,8 +28,7 @@ function subscribe(callback: () => void) {
 }
 
 function getSnapshot() {
-  if (typeof window === "undefined") return false;
-  return window.matchMedia(PREFERS_REDUCED_MOTION_QUERY).matches;
+  return getMediaQuery()?.matches ?? false;
 }
 
 function getServerSnapshot() {

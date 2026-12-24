@@ -739,7 +739,9 @@ function hexPoints(cx: number, cy: number, r: number): string {
   const pts: string[] = [];
   for (let i = 0; i < 6; i++) {
     const angle = (Math.PI / 3) * i - Math.PI / 6;
-    pts.push(`${cx + r * Math.cos(angle)},${cy + r * Math.sin(angle)}`);
+    // The last digits of a sine differ between the server and some browsers, and React compares them.
+    const [x, y] = [cx + r * Math.cos(angle), cy + r * Math.sin(angle)].map((at) => Math.round(at * 1e4) / 1e4);
+    pts.push(`${x},${y}`);
   }
   return pts.join(" ");
 }

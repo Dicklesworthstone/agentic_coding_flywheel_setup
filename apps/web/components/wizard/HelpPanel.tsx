@@ -11,7 +11,7 @@
 
 import { Check, ChevronRight, Copy, HelpCircle, Lightbulb, X } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { getDebugInfo, STEP_HELP, type StepHelp } from "@/lib/stepHelp";
 import { copyTextToClipboard } from "@/lib/utils";
@@ -37,7 +37,7 @@ interface HelpPanelProps {
 
 type CopyState = "idle" | "copied" | "failed";
 
-export function HelpPanel({ currentStep, title }: HelpPanelProps) {
+export const HelpPanel = memo(function HelpPanel({ currentStep, title }: HelpPanelProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [copyState, setCopyState] = useState<CopyState>("idle");
   const headingId = useId();
@@ -236,4 +236,4 @@ export function HelpPanel({ currentStep, title }: HelpPanelProps) {
       </dialog>
     </>
   );
-}
+});

@@ -1,7 +1,7 @@
 "use client";
 
 import { createSyncStoragePersister } from "@tanstack/query-sync-storage-persister";
-import { type Query, QueryClient } from "@tanstack/react-query";
+import { type Query, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   type PersistQueryClientOptions,
   PersistQueryClientProvider,
@@ -34,10 +34,10 @@ function makeQueryClient() {
  *
  * `createSyncStoragePersister` with `storage: undefined` returns a no-op
  * persister (persist/restore/remove are all noops), so the same provider
- * element type can be rendered on the server, during hydration, and in
+ * element types can be rendered on the server, during hydration, and in
  * browsers where localStorage throws (private mode, storage quota, blocked
  * third-party contexts). Swapping `QueryClientProvider` for
- * `PersistQueryClientProvider` after mount — the previous approach —
+ * `PersistQueryClientProvider` after mount — an earlier approach —
  * changed the element type at the root of the tree, which made React
  * unmount and recreate every descendant one tick after hydration (refs
  * reset, every effect ran twice, entrance animations replayed, and the
@@ -101,9 +101,13 @@ export function QueryProvider({ children }: { children: ReactNode }) {
     dehydrateOptions: { shouldDehydrateQuery },
   }));
 
+  // The page goes beside the persisting provider, not inside it. In there every
+  // query waits for the snapshot, and then everything that uses one renders
+  // again. Ours read localStorage themselves, snapshot or not.
   return (
-    <PersistQueryClientProvider client={queryClient} persistOptions={persistOptions}>
+    <QueryClientProvider client={queryClient}>
+      <PersistQueryClientProvider client={queryClient} persistOptions={persistOptions} />
       {children}
-    </PersistQueryClientProvider>
+    </QueryClientProvider>
   );
 }

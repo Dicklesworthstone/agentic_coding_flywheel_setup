@@ -93,6 +93,15 @@ export function emitUserPreferencesUpdate() {
   window.dispatchEvent(new Event(USER_PREFERENCES_EVENT));
 }
 
+/** Calls back whenever a preference may have changed: here, in another tab, or in the URL. */
+export function onPreferencesChange(listener: (event: Event) => void): () => void {
+  const types = [USER_PREFERENCES_EVENT, "storage", "popstate"];
+  for (const type of types) window.addEventListener(type, listener);
+  return () => {
+    for (const type of types) window.removeEventListener(type, listener);
+  };
+}
+
 /**
  * Subscribes a TanStack Query to external writes (other tabs, imperative setters).
  * Invalidates the query whenever localStorage or URL params change externally.
@@ -101,7 +110,7 @@ export function usePreferenceSync(queryKey: readonly string[]) {
   const queryClient = useQueryClient();
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const invalidate = (event: Event) => {
+    return onPreferencesChange((event) => {
       if (event.type === "storage") {
         const changedKey = (event as StorageEvent).key;
         if (changedKey === null) {
@@ -111,14 +120,6 @@ export function usePreferenceSync(queryKey: readonly string[]) {
         }
       }
       queryClient.invalidateQueries({ queryKey });
-    };
-    window.addEventListener(USER_PREFERENCES_EVENT, invalidate);
-    window.addEventListener("storage", invalidate);
-    window.addEventListener("popstate", invalidate);
-    return () => {
-      window.removeEventListener(USER_PREFERENCES_EVENT, invalidate);
-      window.removeEventListener("storage", invalidate);
-      window.removeEventListener("popstate", invalidate);
-    };
+    });
   }, [queryClient, queryKey]);
 }

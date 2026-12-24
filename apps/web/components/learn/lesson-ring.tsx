@@ -353,7 +353,8 @@ export function LessonRing({ completed, next }: { completed: number[]; next: num
       else stop();
     });
     seen.observe(canvas);
-    redraw.current = still;
+    // In the next frame, because by then the ring may have started, and draws itself.
+    redraw.current = () => requestAnimationFrame(still);
     void document.fonts.ready.then(() => redraw.current());
 
     const onCalm = () => {

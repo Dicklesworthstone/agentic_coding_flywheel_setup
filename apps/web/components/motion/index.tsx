@@ -1,28 +1,8 @@
 "use client";
 
 import { AnimatePresence, m, useInView, type Variants } from "framer-motion";
-import { useSyncExternalStore } from "react";
 
-function subscribeReducedMotion(onChange: () => void): () => void {
-  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return () => {};
-  const query = window.matchMedia("(prefers-reduced-motion: reduce)");
-  query.addEventListener("change", onChange);
-  return () => query.removeEventListener("change", onChange);
-}
-
-function reducedMotionSnapshot(): boolean {
-  return typeof window !== "undefined" && typeof window.matchMedia === "function"
-    && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-}
-
-function reducedMotionServerSnapshot(): boolean {
-  return false;
-}
-
-/** Keep server and first hydration DOM identical, then follow the live preference. */
-export function useReducedMotion(): boolean {
-  return useSyncExternalStore(subscribeReducedMotion, reducedMotionSnapshot, reducedMotionServerSnapshot);
-}
+export { useReducedMotion } from "@/lib/hooks/useReducedMotion";
 
 /**
  * Spring configurations optimized for Stripe/Linear-style subtle, professional feel.

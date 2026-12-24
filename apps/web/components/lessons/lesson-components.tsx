@@ -1,7 +1,7 @@
 "use client";
 
 import { AlertTriangle, Check, ChevronRight, Copy, Lightbulb, Sparkles } from "lucide-react";
-import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
+import { Activity, type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
 import home from "@/components/home/home.module.css";
 import {
   CodeBlock as SharedCodeBlock,
@@ -25,7 +25,11 @@ export function Section({ title, icon, children, delay = 0 }: SectionProps) {
         {icon && <span aria-hidden="true">{icon}</span>}
         <span>{title}</span>
       </h2>
-      <div className="space-y-6">{children}</div>
+      <div className="space-y-6">
+        {/* Always visible. It lets React take the page over one part at a time, so a
+            tap while the page loads waits for its own part, not for all of them. */}
+        <Activity>{children}</Activity>
+      </div>
     </section>
   );
 }
