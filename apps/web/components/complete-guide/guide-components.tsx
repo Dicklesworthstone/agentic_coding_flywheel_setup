@@ -42,6 +42,7 @@ import {
   OPEN_PROMPT_LIBRARY_EVENT,
   PromptLibrary,
 } from "./prompt-library";
+import "./guides.css";
 
 // Exhibits aren't re-exported here: both guides import this file, and each
 // would then load the other's.

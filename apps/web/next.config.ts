@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { NextConfig } from "next";
@@ -98,6 +99,29 @@ const nextConfig: NextConfig = {
         test: /[\\/]lib[\\/](?:wizardSteps|wizardProgress|wizardStepList|wizardFirstScreen|installerCheckpoint)\.ts$/,
         name: "wizard-steps",
         enforce: true,
+      };
+      // Stylesheets. Next puts small ones together whichever pages they're for, so
+      // most pages waited for most others' styles. (`experimental.cssChunking` turns
+      // that off as well, but `next dev` and `next typegen` won't start with it.)
+      const chunking = config.plugins.findIndex((plugin: object | false) => plugin && plugin.constructor.name === "CssChunkingPlugin");
+      if (chunking < 0) throw new Error("next.config.ts: Next has renamed its CssChunkingPlugin");
+      config.plugins.splice(chunking, 1);
+      // A visitor who follows links keeps the stylesheets of the pages before, in
+      // the order they came, and between equal rules the later one wins. So a
+      // stylesheet is never copied into two files: what pages share comes first,
+      // and each page's own after it.
+      const styles = { type: /^css/, chunks: "all", enforce: true };
+      config.optimization.splitChunks.cacheGroups.siteStyles = {
+        ...styles,
+        test: /[\\/]components[\\/]home[\\/](?:home|story)\.module\.css$/,
+        name: "site-styles",
+        priority: 2,
+      };
+      config.optimization.splitChunks.cacheGroups.sharedStyles = {
+        ...styles,
+        minChunks: 2,
+        name: (module: { identifier(): string }) => `styles-${createHash("sha1").update(module.identifier()).digest("hex").slice(0, 8)}`,
+        priority: 1,
       };
     }
     return config;

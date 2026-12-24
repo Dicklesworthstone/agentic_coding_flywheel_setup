@@ -179,85 +179,14 @@
   --text-6xl: clamp(3.5rem, 3rem + 3vw, 6rem);
 
   /* Line heights per tier (tighter for headlines) */
-  --leading-xs: 1.6;
-  --leading-sm: 1.6;
-  --leading-base: 1.65;
-  --leading-lg: 1.5;
-  --leading-xl: 1.4;
-  --leading-2xl: 1.3;
-  --leading-3xl: 1.2;
-  --leading-4xl: 1.1;
   --leading-5xl: 1.05;
   --leading-6xl: 1;
 
   /* Letter spacing (looser for small, tighter for headlines) */
-  --tracking-xs: 0.025em;
-  --tracking-sm: 0.015em;
-  --tracking-base: 0em;
-  --tracking-lg: -0.01em;
-  --tracking-xl: -0.015em;
-  --tracking-2xl: -0.02em;
-  --tracking-3xl: -0.025em;
-  --tracking-4xl: -0.03em;
   --tracking-5xl: -0.035em;
   --tracking-6xl: -0.04em;
 
-  /* ============================================
-     Spacing System - 8px Base Unit
-     ============================================ */
-  --space-0: 0;
-  --space-px: 1px;
-  --space-0_5: 0.125rem;
-  --space-1: 0.25rem;
-  --space-1_5: 0.375rem;
-  --space-2: 0.5rem;
-  --space-2_5: 0.625rem;
-  --space-3: 0.75rem;
-  --space-3_5: 0.875rem;
-  --space-4: 1rem;
-  --space-5: 1.25rem;
-  --space-6: 1.5rem;
-  --space-7: 1.75rem;
-  --space-8: 2rem;
-  --space-9: 2.25rem;
-  --space-10: 2.5rem;
-  --space-11: 2.75rem;
-  --space-12: 3rem;
-  --space-14: 3.5rem;
-  --space-16: 4rem;
-  --space-20: 5rem;
-  --space-24: 6rem;
-  --space-28: 7rem;
-  --space-32: 8rem;
-
-  /* Fluid section spacing */
-  --section-y: clamp(3rem, 6vw, 6rem);
-  --section-y-lg: clamp(4rem, 8vw, 8rem);
-  --container-x: clamp(1rem, 4vw, 2rem);
-  --container-x-lg: clamp(1.5rem, 5vw, 3rem);
-
-  /* ============================================
-     Enhanced Shadow System
-     ============================================ */
-  --shadow-xs: 0 1px 2px oklch(0 0 0 / 0.08);
-  --shadow-sm: 0 2px 4px oklch(0 0 0 / 0.08), 0 1px 2px oklch(0 0 0 / 0.06);
-  --shadow-md: 0 4px 8px oklch(0 0 0 / 0.1), 0 2px 4px oklch(0 0 0 / 0.06);
   --shadow-lg: 0 8px 24px oklch(0 0 0 / 0.12), 0 4px 8px oklch(0 0 0 / 0.06);
-  --shadow-xl: 0 16px 48px oklch(0 0 0 / 0.16), 0 8px 16px oklch(0 0 0 / 0.08);
-  --shadow-2xl: 0 24px 64px oklch(0 0 0 / 0.2), 0 12px 24px oklch(0 0 0 / 0.1);
-
-  /* Colored glow shadows */
-  --shadow-glow-sm: 0 0 12px oklch(0.75 0.18 195 / 0.2);
-  --shadow-glow: 0 0 24px oklch(0.75 0.18 195 / 0.25), 0 0 48px oklch(0.75 0.18 195 / 0.1);
-  --shadow-glow-lg: 0 0 40px oklch(0.75 0.18 195 / 0.3), 0 0 80px oklch(0.75 0.18 195 / 0.15);
-  --shadow-glow-primary: 0 4px 20px oklch(0.75 0.18 195 / 0.35), 0 0 0 1px oklch(0.75 0.18 195 / 0.15);
-  --shadow-glow-amber: 0 4px 20px oklch(0.78 0.16 75 / 0.3), 0 0 0 1px oklch(0.78 0.16 75 / 0.15);
-
-  /* Elevation shadows (for cards, modals) */
-  --shadow-elevation-1: 0 1px 3px oklch(0 0 0 / 0.12), 0 1px 2px oklch(0 0 0 / 0.08);
-  --shadow-elevation-2: 0 4px 6px oklch(0 0 0 / 0.1), 0 2px 4px oklch(0 0 0 / 0.06);
-  --shadow-elevation-3: 0 10px 20px oklch(0 0 0 / 0.15), 0 6px 6px oklch(0 0 0 / 0.1);
-  --shadow-elevation-4: 0 14px 28px oklch(0 0 0 / 0.18), 0 10px 10px oklch(0 0 0 / 0.12);
 }
 
 /* Light mode fallback (less common for this tool) */
@@ -420,15 +349,6 @@
    Animations
    ============================================ */
 
-@keyframes gradient-shift {
-  0%, 100% {
-    background-position: 0% 50%;
-  }
-  50% {
-    background-position: 100% 50%;
-  }
-}
-
 @keyframes float {
   0%, 100% {
     transform: translateY(0px);
@@ -471,35 +391,7 @@
   }
 }
 
-@keyframes typing {
-  from {
-    width: 0;
-  }
-  to {
-    width: 100%;
-  }
-}
-
-@keyframes blink {
-  0%, 50% {
-    opacity: 1;
-  }
-  51%, 100% {
-    opacity: 0;
-  }
-}
-
-@keyframes slide-up {
-  from {
-    opacity: 0;
-    transform: translateY(20px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
+/* Named in a style attribute by app/cloud-agents/setup.tsx. */
 @keyframes slide-in-left {
   from {
     opacity: 0;
@@ -535,15 +427,6 @@
   }
 }
 
-@keyframes border-glow {
-  0%, 100% {
-    border-color: oklch(0.75 0.18 195 / 0.3);
-  }
-  50% {
-    border-color: oklch(0.75 0.18 195 / 0.6);
-  }
-}
-
 @keyframes confetti-fall {
   0% {
     transform: translateY(-100vh) rotate(0deg);
@@ -555,21 +438,7 @@
   }
 }
 
-@keyframes orbit {
-  from {
-    transform: rotate(0deg) translateX(100px) rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg) translateX(100px) rotate(-360deg);
-  }
-}
-
 /* Animation utility classes */
-.animate-gradient-shift {
-  animation: gradient-shift 8s ease infinite;
-  background-size: 200% 200%;
-}
-
 .animate-float {
   animation: float 6s ease-in-out infinite;
 }
@@ -585,14 +454,6 @@
 
 .animate-shimmer-sweep {
   animation: shimmer-sweep 2.4s ease-in-out infinite;
-}
-
-.animate-slide-up {
-  animation: slide-up 0.5s ease-out forwards;
-}
-
-.animate-slide-in-left {
-  animation: slide-in-left 0.5s ease-out forwards;
 }
 
 .animate-scale-in {
@@ -693,28 +554,8 @@
   z-index: -1;
 }
 
-.animate-border-glow {
-  animation: border-glow 2s ease-in-out infinite;
-}
-
 .animate-confetti-fall {
   animation: confetti-fall 3s ease-out forwards;
-}
-
-/* Gentle attention pulse for a small status badge. A CSS transform animation
-   runs on the compositor; the framer-motion version it replaces kept a
-   requestAnimationFrame loop alive for as long as the page was open. */
-@keyframes badge-pulse {
-  0%, 100% {
-    transform: scale(1);
-  }
-  50% {
-    transform: scale(1.15);
-  }
-}
-
-.animate-badge-pulse {
-  animation: badge-pulse 2s ease-in-out infinite;
 }
 
 /* Scanline sweep effect for terminal blocks */
@@ -731,47 +572,6 @@
   animation: scanline-sweep 1.2s ease-in-out;
 }
 
-/* Rotating conic-gradient border glow for strong terminal block */
-@keyframes border-rotate {
-  from {
-    --border-angle: 0deg;
-  }
-  to {
-    --border-angle: 360deg;
-  }
-}
-
-@property --border-angle {
-  syntax: "<angle>";
-  initial-value: 0deg;
-  inherits: false;
-}
-
-.animate-border-rotate {
-  animation: border-rotate 4s linear infinite;
-  border-image: conic-gradient(
-    from var(--border-angle),
-    rgba(16, 185, 129, 0.4),
-    rgba(16, 185, 129, 0.05) 30%,
-    rgba(16, 185, 129, 0.4) 50%,
-    rgba(16, 185, 129, 0.05) 70%,
-    rgba(16, 185, 129, 0.4)
-  ) 1;
-}
-
-/* Safe area padding for mobile bottom bars */
-.safe-bottom {
-  padding-bottom: env(safe-area-inset-bottom, 0px);
-}
-
-/* Staggered animation delays */
-.stagger-1 { animation-delay: 0.1s; }
-.stagger-2 { animation-delay: 0.2s; }
-.stagger-3 { animation-delay: 0.3s; }
-.stagger-4 { animation-delay: 0.4s; }
-.stagger-5 { animation-delay: 0.5s; }
-.stagger-6 { animation-delay: 0.6s; }
-
 /* ============================================
    Background Effects
    ============================================ */
@@ -786,10 +586,6 @@
 .bg-noise {
   background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 400 400' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E");
   opacity: 0.03;
-}
-
-.bg-gradient-radial {
-  background: radial-gradient(ellipse at center, var(--tw-gradient-from), var(--tw-gradient-to));
 }
 
 .bg-gradient-cosmic {
@@ -839,36 +635,9 @@
   -webkit-backdrop-filter: blur(14px);
 }
 
-/* Glow effects */
-.glow-cyan {
-  box-shadow: 0 0 20px oklch(0.75 0.18 195 / 0.3);
-}
-
-.glow-amber {
-  box-shadow: 0 0 20px oklch(0.78 0.16 75 / 0.3);
-}
-
-.glow-magenta {
-  box-shadow: 0 0 20px oklch(0.7 0.2 330 / 0.3);
-}
-
 /* Text gradients */
 .text-gradient-cyan {
   background: linear-gradient(135deg, oklch(0.75 0.18 195), oklch(0.72 0.16 165));
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-}
-
-.text-gradient-warm {
-  background: linear-gradient(135deg, oklch(0.78 0.16 75), oklch(0.7 0.2 330));
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-}
-
-.text-gradient-cosmic {
-  background: linear-gradient(135deg, oklch(0.75 0.18 195), oklch(0.7 0.2 330), oklch(0.78 0.16 75));
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;
@@ -914,92 +683,6 @@
 .terminal-dot-yellow { background: oklch(0.78 0.16 75); }
 .terminal-dot-green { background: oklch(0.72 0.19 145); }
 
-.terminal-content {
-  padding: 20px;
-  font-family: var(--font-jetbrains), monospace;
-  font-size: 14px;
-  line-height: 1.7;
-}
-
-.terminal-line {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-}
-
-.terminal-prompt {
-  color: oklch(0.72 0.19 145);
-  user-select: none;
-}
-
-.terminal-command {
-  color: oklch(0.9 0.01 260);
-}
-
-.terminal-output {
-  color: oklch(0.6 0.02 260);
-  padding-left: 20px;
-}
-
-.terminal-cursor {
-  display: inline-block;
-  width: 8px;
-  height: 18px;
-  background: oklch(0.75 0.18 195);
-  animation: blink 1s step-end infinite;
-  margin-left: 2px;
-  vertical-align: middle;
-}
-
-/* Syntax highlighting for terminal */
-.syntax-string { color: oklch(0.78 0.16 75); }
-.syntax-number { color: oklch(0.7 0.2 330); }
-.syntax-keyword { color: oklch(0.75 0.18 195); }
-.syntax-comment { color: oklch(0.5 0.02 260); }
-.syntax-function { color: oklch(0.72 0.16 145); }
-
-/* Card hover effects */
-.card-hover {
-  transition: transform 0.3s ease, box-shadow 0.3s ease;
-}
-
-.card-hover:hover {
-  transform: translateY(-4px);
-  box-shadow:
-    0 20px 40px oklch(0 0 0 / 0.3),
-    0 0 0 1px oklch(0.75 0.18 195 / 0.2);
-}
-
-/* Button styles */
-.btn-glow {
-  position: relative;
-  overflow: hidden;
-}
-
-.btn-glow::before {
-  content: '';
-  position: absolute;
-  inset: -2px;
-  background: linear-gradient(135deg, oklch(0.75 0.18 195), oklch(0.7 0.2 330));
-  border-radius: inherit;
-  z-index: -1;
-  opacity: 0;
-  transition: opacity 0.3s ease;
-}
-
-.btn-glow:hover::before {
-  opacity: 1;
-}
-
-.btn-glow::after {
-  content: '';
-  position: absolute;
-  inset: 1px;
-  background: inherit;
-  border-radius: inherit;
-  z-index: -1;
-}
-
 /* ============================================
    Typography
    ============================================ */
@@ -1017,64 +700,11 @@
   font-variant-ligatures: contextual;
 }
 
-/* Fancy underline effect */
-.fancy-underline {
-  position: relative;
-  display: inline-block;
-}
-
-.fancy-underline::after {
-  content: '';
-  position: absolute;
-  bottom: -2px;
-  left: 0;
-  width: 100%;
-  height: 2px;
-  background: linear-gradient(90deg, oklch(0.75 0.18 195), oklch(0.7 0.2 330));
-  transform: scaleX(0);
-  transform-origin: right;
-  transition: transform 0.3s ease;
-}
-
-.fancy-underline:hover::after {
-  transform: scaleX(1);
-  transform-origin: left;
-}
-
-/* ============================================
-   Page Transitions
-   ============================================ */
-
-.page-enter {
-  opacity: 0;
-  transform: translateY(10px);
-}
-
-.page-enter-active {
-  opacity: 1;
-  transform: translateY(0);
-  transition: opacity 0.3s ease, transform 0.3s ease;
-}
-
-.page-exit {
-  opacity: 1;
-}
-
-.page-exit-active {
-  opacity: 0;
-  transition: opacity 0.2s ease;
-}
-
 /* ============================================
    Mobile Optimizations
    ============================================ */
 
 @media (max-width: 768px) {
-  .terminal-content {
-    font-size: 12px;
-    padding: 16px;
-  }
-
   .bg-gradient-hero {
     background:
       radial-gradient(ellipse at 50% 20%, oklch(0.75 0.18 195 / 0.2) 0%, transparent 50%),
@@ -1082,64 +712,17 @@
   }
 }
 
-/* Touch-friendly tap highlights */
-@media (hover: none) {
-  .card-hover:active {
-    transform: scale(0.98);
-  }
-}
-
 /* ============================================
    Safe Area Utilities (for notch/home bar)
    ============================================ */
-
-.pt-safe {
-  padding-top: max(0.75rem, env(safe-area-inset-top));
-}
 
 .pb-safe {
   padding-bottom: max(1rem, env(safe-area-inset-bottom));
 }
 
-.pl-safe {
-  padding-left: max(1rem, env(safe-area-inset-left));
-}
-
-.pr-safe {
-  padding-right: max(1rem, env(safe-area-inset-right));
-}
-
-.px-safe {
-  padding-left: max(1rem, env(safe-area-inset-left));
-  padding-right: max(1rem, env(safe-area-inset-right));
-}
-
-.py-safe {
-  padding-top: max(0.75rem, env(safe-area-inset-top));
-  padding-bottom: max(1rem, env(safe-area-inset-bottom));
-}
-
-.p-safe {
-  padding-top: max(0.75rem, env(safe-area-inset-top));
-  padding-bottom: max(1rem, env(safe-area-inset-bottom));
-  padding-left: max(1rem, env(safe-area-inset-left));
-  padding-right: max(1rem, env(safe-area-inset-right));
-}
-
 /* Bottom nav safe area (extra padding for fixed bottom elements) */
 .bottom-nav-safe {
   padding-bottom: calc(1rem + env(safe-area-inset-bottom));
-}
-
-/* Minimum touch target size (Apple HIG 44px) */
-.touch-target {
-  min-width: 44px;
-  min-height: 44px;
-}
-
-.touch-target-lg {
-  min-width: 48px;
-  min-height: 48px;
 }
 
 /* Hide scrollbar but keep functionality. `scrollbar-none` is the name the
@@ -1191,28 +774,6 @@
   }
 }
 
-/* Scroll fade indicators */
-.scroll-fade-left::before,
-.scroll-fade-right::after {
-  content: '';
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 24px;
-  pointer-events: none;
-  z-index: 1;
-}
-
-.scroll-fade-left::before {
-  left: 0;
-  background: linear-gradient(to right, var(--card), transparent);
-}
-
-.scroll-fade-right::after {
-  right: 0;
-  background: linear-gradient(to left, var(--card), transparent);
-}
-
 /* An endless animation waiting out of sight. Set by components/motion/rest-offscreen.ts,
    and only there: it holds the element's one-shot animations as well. */
 [data-resting],
@@ -1255,85 +816,6 @@
     --border: oklch(0.5 0.02 260);
     --muted-foreground: oklch(0.75 0.02 260);
   }
-}
-
-/* ============================================
-   Fluid Typography Utility Classes
-   ============================================ */
-
-.text-fluid-xs {
-  font-size: var(--text-xs);
-  line-height: var(--leading-xs);
-  letter-spacing: var(--tracking-xs);
-}
-
-.text-fluid-sm {
-  font-size: var(--text-sm);
-  line-height: var(--leading-sm);
-  letter-spacing: var(--tracking-sm);
-}
-
-.text-fluid-base {
-  font-size: var(--text-base);
-  line-height: var(--leading-base);
-  letter-spacing: var(--tracking-base);
-}
-
-.text-fluid-lg {
-  font-size: var(--text-lg);
-  line-height: var(--leading-lg);
-  letter-spacing: var(--tracking-lg);
-}
-
-.text-fluid-xl {
-  font-size: var(--text-xl);
-  line-height: var(--leading-xl);
-  letter-spacing: var(--tracking-xl);
-}
-
-.text-fluid-2xl {
-  font-size: var(--text-2xl);
-  line-height: var(--leading-2xl);
-  letter-spacing: var(--tracking-2xl);
-}
-
-.text-fluid-3xl {
-  font-size: var(--text-3xl);
-  line-height: var(--leading-3xl);
-  letter-spacing: var(--tracking-3xl);
-}
-
-.text-fluid-4xl {
-  font-size: var(--text-4xl);
-  line-height: var(--leading-4xl);
-  letter-spacing: var(--tracking-4xl);
-}
-
-.text-fluid-5xl {
-  font-size: var(--text-5xl);
-  line-height: var(--leading-5xl);
-  letter-spacing: var(--tracking-5xl);
-}
-
-/* Heading utility (monospace with tight tracking) */
-.heading-display {
-  font-family: var(--font-jetbrains), monospace;
-  font-weight: 700;
-  letter-spacing: var(--tracking-3xl);
-  line-height: var(--leading-3xl);
-}
-
-/* Body text with optimal reading line-height */
-.text-body {
-  font-size: var(--text-base);
-  line-height: 1.7;
-  letter-spacing: 0;
-}
-
-.text-body-lg {
-  font-size: var(--text-lg);
-  line-height: 1.65;
-  letter-spacing: var(--tracking-lg);
 }
 
 /* ============================================

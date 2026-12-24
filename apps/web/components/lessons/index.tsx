@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { type ComponentType, type ReactNode, Suspense } from "react";
 import { Skeleton, SkeletonText } from "@/components/ui/skeleton";
 import { useCameInHtml } from "@/lib/hooks/useCameInHtml";
+import "./lessons.css";
 
 // Shared lightweight fallback shown while a lesson chunk streams in on
 // client-side navigation. SSR still renders the real lesson, so this only

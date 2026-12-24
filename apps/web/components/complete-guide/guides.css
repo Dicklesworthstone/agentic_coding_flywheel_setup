@@ -1,0 +1,2 @@
+/* Tailwind utilities only the two long guides use. scripts/split-utilities.cjs picks them out of globals.css. */
+@import "../../app/globals.css";
