@@ -992,8 +992,8 @@ function InteractiveSkillBrowser() {
             <div>
               <h3 className="text-sm font-bold text-white">Skill Library Dashboard</h3>
               <p className="text-xs text-muted-foreground">
-                Browse, search, and manage {localSkills.length} skills across{" "}
-                {CATEGORIES.length - 1} categories
+                A sample library of {localSkills.length} skills across {CATEGORIES.length - 1}{" "}
+                categories. Its usage counts and ratings are made up for the demo.
               </p>
             </div>
           </div>

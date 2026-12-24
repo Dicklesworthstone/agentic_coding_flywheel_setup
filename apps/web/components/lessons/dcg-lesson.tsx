@@ -378,13 +378,14 @@ const DCG_SCENARIOS: DcgScenario[] = [
 ];
 
 // Rule counts are each pack's destructive patterns (`dcg pack info <pack>`, dcg 0.15).
+// The two core packs are always on: no dcg setting turns them off.
 const PACKS_DATA = [
-  { name: "core.git", rules: 28, desc: "Reset, force push, branch delete", enabled: true },
-  { name: "core.filesystem", rules: 39, desc: "rm -rf outside temp dirs", enabled: true },
-  { name: "database.postgresql", rules: 10, desc: "DROP, TRUNCATE, ALTER", enabled: true },
-  { name: "containers.docker", rules: 9, desc: "Prune, remove, system wipe", enabled: true },
-  { name: "cloud.aws", rules: 41, desc: "AWS resource deletes", enabled: false },
-  { name: "infrastructure.terraform", rules: 8, desc: "terraform destroy, state rm", enabled: false },
+  { name: "core.git", rules: 28, desc: "Reset, force push, branch delete", enabled: true, alwaysOn: true },
+  { name: "core.filesystem", rules: 39, desc: "rm -rf outside temp dirs", enabled: true, alwaysOn: true },
+  { name: "database.postgresql", rules: 10, desc: "DROP, TRUNCATE, ALTER", enabled: true, alwaysOn: false },
+  { name: "containers.docker", rules: 9, desc: "Prune, remove, system wipe", enabled: true, alwaysOn: false },
+  { name: "cloud.aws", rules: 41, desc: "AWS resource deletes", enabled: false, alwaysOn: false },
+  { name: "infrastructure.terraform", rules: 8, desc: "terraform destroy, state rm", enabled: false, alwaysOn: false },
 ];
 
 // ---------------------------------------------------------------------------
@@ -580,7 +581,9 @@ function InteractiveDcgDemo() {
   }, [scenario, bypassInput]);
 
   const togglePack = useCallback((idx: number) => {
-    setPacks((prev) => prev.map((p, i) => (i === idx ? { ...p, enabled: !p.enabled } : p)));
+    setPacks((prev) =>
+      prev.map((p, i) => (i === idx && !p.alwaysOn ? { ...p, enabled: !p.enabled } : p)),
+    );
   }, []);
 
   const totalRulesActive = packs.filter((p) => p.enabled).reduce((s, p) => s + p.rules, 0);
@@ -1251,7 +1254,7 @@ function PacksBrowser({
   packs: packsList,
   onToggle,
 }: {
-  packs: { name: string; rules: number; desc: string; enabled: boolean }[];
+  packs: { name: string; rules: number; desc: string; enabled: boolean; alwaysOn: boolean }[];
   onToggle: (idx: number) => void;
 }) {
   return (
@@ -1295,17 +1298,22 @@ function PacksBrowser({
               </div>
               <div className="flex items-center gap-3 flex-shrink-0">
                 <span className="text-xs text-muted-foreground">{p.rules} rules</span>
-                <button
-                  type="button"
-                  onClick={() => onToggle(i)}
-                  className="text-muted-foreground hover:text-white/80 transition-colors"
-                >
-                  {p.enabled ? (
-                    <ToggleRight className="h-5 w-5 text-emerald-400" />
-                  ) : (
-                    <ToggleLeft className="h-5 w-5 text-muted-foreground" />
-                  )}
-                </button>
+                {p.alwaysOn ? (
+                  <span className="text-xs font-semibold text-emerald-400">always on</span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => onToggle(i)}
+                    aria-label={`${p.enabled ? "Disable" : "Enable"} ${p.name}`}
+                    className="text-muted-foreground hover:text-white/80 transition-colors"
+                  >
+                    {p.enabled ? (
+                      <ToggleRight className="h-5 w-5 text-emerald-400" />
+                    ) : (
+                      <ToggleLeft className="h-5 w-5 text-muted-foreground" />
+                    )}
+                  </button>
+                )}
               </div>
             </motion.div>
           ))}

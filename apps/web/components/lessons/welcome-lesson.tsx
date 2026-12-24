@@ -431,7 +431,7 @@ const archLayers: ArchLayer[] = [
         name: "Git Safety Net",
         shortName: "Git Safety",
         description:
-          "Automatic branch protection and commit hygiene. Agents work on branches, never directly on main. Easy to roll back any change.",
+          "DCG stops destructive git commands, such as git reset --hard, git clean -fd and force pushes, before they run. Agents commit straight to main, so git log shows every change and any of them can be reverted.",
         commands: ["git log --oneline", "git diff", "git stash"],
         dependencies: ["git"],
         status: "active",

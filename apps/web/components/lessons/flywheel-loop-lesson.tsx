@@ -71,10 +71,10 @@ export function FlywheelLoopLesson() {
 
       <Divider />
 
-      {/* The Twenty Tools */}
+      {/* Ten Tools */}
       <Section
         {...{
-          title: "The Twenty Tools (And When To Use Them)",
+          title: "Ten Tools (And When To Use Them)",
           icon: <Zap className="h-5 w-5" />,
           delay: 0.15,
         }}
