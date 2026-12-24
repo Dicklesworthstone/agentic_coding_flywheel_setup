@@ -25,6 +25,7 @@ import {
   getVPSIP,
   getVPSReadinessSelection,
   useSavedACFSRef,
+  useSavedInstallationAtOnce,
   useSavedInstallMode,
   useSavedModuleSelection,
   useSavedSSHUsername,
@@ -36,8 +37,8 @@ import {
   type WizardInstallationSession,
 } from "@/lib/wizardInstallation";
 
-// Split off: every page loads this provider, only the wizard needs its first
-// screen. No `loading` option, which would keep it out of the first paint.
+// Split off: the Learning Hub loads this provider too, only the wizard needs its
+// first screen. No `loading` option, which would keep it out of the first paint.
 const WizardFirstScreen = dynamic(() =>
   import("@/components/wizard/first-screen").then((m) => ({ default: m.WizardFirstScreen })),
 );
@@ -71,9 +72,19 @@ function currentContext(reviewed: TeamProfileReviewContext): TeamProfileReviewCo
   };
 }
 
+interface WizardInstallationProviderProps {
+  children: ReactNode;
+  /** The visitor came by a link from a page without this provider: nothing to hydrate. */
+  arrivedByLink?: boolean;
+}
+
 /** Root-mounted so client-side wizard navigation never drops the approved choice. */
-export function WizardInstallationProvider({ children }: { children: ReactNode }) {
+export function WizardInstallationProvider({
+  children,
+  arrivedByLink = false,
+}: WizardInstallationProviderProps) {
   const pathname = usePathname();
+  useSavedInstallationAtOnce(arrivedByLink);
   const inWizard =
     pathname === null || pathname === "/wizard" || pathname?.startsWith("/wizard/") === true;
   const inLearning = pathname === "/learn" || pathname?.startsWith("/learn/") === true;
@@ -85,8 +96,8 @@ export function WizardInstallationProvider({ children }: { children: ReactNode }
   const [, , providerReady] = useVPSReadinessSelection();
   const ready = modeReady && profileReady && refReady && userReady && hostReady && providerReady;
   // The server's HTML for this visit was a wizard page: its first screen stays.
-  const [openedInWizard] = useState(inWizard);
-  const [hydrated, setHydrated] = useState(false);
+  const [openedInWizard] = useState(inWizard && !arrivedByLink);
+  const [hydrated, setHydrated] = useState(arrivedByLink);
   const [active, setActive] = useState<Active | null>(null);
   const [reviewRequired, setReviewRequired] = useState(false);
   // Latches once this document has seen evidence of a reviewed installation.

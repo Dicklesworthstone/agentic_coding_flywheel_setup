@@ -19,6 +19,7 @@ import {
   sendServerEvent,
   subscribeAnalyticsPrivacyBoundary,
 } from "./analytics";
+import { manifestSelectionProfiles } from "./generated/manifest-modules";
 import {
   addCompletedLesson,
   COMPLETED_LESSONS_CHANGED_EVENT,
@@ -549,6 +550,9 @@ describe("progress persistence guards", () => {
       "mode=safe&profile=cloud-only",
     );
     expect(queryContainsSensitiveState("?profile=safe")).toBe(true);
+    for (const { id, mode } of manifestSelectionProfiles) {
+      expect([id, queryContainsSensitiveState(`?profile=${id}`)]).toEqual([id, Boolean(mode)]);
+    }
     expect(queryContainsSensitiveState("?profile=unknown-profile")).toBe(true);
     expect(queryContainsSensitiveState("?from=verify-key-connection")).toBe(false);
     expect(queryContainsSensitiveState("?from=arbitrary-low-entropy-value")).toBe(true);

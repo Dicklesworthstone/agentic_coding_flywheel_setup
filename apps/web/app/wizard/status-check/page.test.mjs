@@ -193,6 +193,11 @@ function fixture() {
         isCreateVPSChecklistComplete: () => true,
         setUserOS: () => {},
       },
+      "./wizardStepList": load(
+        new URL("../../../lib/wizardStepList.ts", import.meta.url),
+        {},
+        scope,
+      ),
     },
     scope,
   );

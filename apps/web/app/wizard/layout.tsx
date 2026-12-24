@@ -8,6 +8,8 @@ import { useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { Stepper, StepperMobile } from "@/components/stepper";
 import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
+// components/wizard-installation.tsx renders it around this layout.
+import "@/components/wizard-installation-provider";
 import { HelpPanel } from "@/components/wizard/HelpPanel";
 import { useStepValidation } from "@/lib/hooks/useStepValidation";
 import {

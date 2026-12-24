@@ -2,9 +2,11 @@
 import { strict as assert } from "node:assert";
 import { webcrypto } from "node:crypto";
 import { getEventListeners, setMaxListeners } from "node:events";
-import { readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { dirname, join, relative } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { createContext, runInContext } from "node:vm";
 
 const require = createRequire(import.meta.url);
@@ -485,6 +487,7 @@ function fixture(sessionEntries = new Map(), initialPath = "/wizard/run-installe
       "@/components/home/story.module.css": stylesheet,
       "@/components/learn/learn.module.css": stylesheet,
       "@/components/learn/lesson-ring": { LessonRing: "lesson-ring" },
+      "@/components/wizard-installation-provider": component,
       "@/lib/analytics": { getLessonFunnelData: () => ({}), initLessonFunnel() {}, sendEvent() {} },
       "@/lib/lessons": lessons,
       "@/lib/lessonProgress": {
@@ -524,6 +527,14 @@ function fixture(sessionEntries = new Map(), initialPath = "/wizard/run-installe
     "@/lib/teamProfileImport": core,
     "@/lib/commandBuilder": commands,
   });
+  // What the root layout mounts: it renders the provider only where it's needed.
+  const mount = load(new URL("./wizard-installation.tsx", import.meta.url), {
+    react,
+    "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "fragment" },
+    "next/dynamic": { default: () => component.WizardInstallationProvider },
+    "next/navigation": { usePathname: () => path },
+    "@/lib/wizardInstallation": contextModule,
+  });
   let rootLayout;
   function getRootLayout() {
     return (rootLayout ??= load(new URL("../app/layout.tsx", import.meta.url), {
@@ -537,7 +548,7 @@ function fixture(sessionEntries = new Map(), initialPath = "/wizard/run-installe
       "@/components/analytics-provider": { AnalyticsProvider: "analytics-provider" },
       "@/components/motion/motion-provider": { MotionProvider: "motion-provider" },
       "@/components/third-party-scripts": { ThirdPartyScripts: "third-party-scripts" },
-      "@/components/wizard-installation-provider": component,
+      "@/components/wizard-installation": mount,
     }));
   }
   function invoke(name, fn, effects = true) {
@@ -560,10 +571,14 @@ function fixture(sessionEntries = new Map(), initialPath = "/wizard/run-installe
   let tree;
   function render(effects = true) {
     tree = invoke(
-      "provider",
-      () => component.WizardInstallationProvider({ children: jsx("wizard-children", {}) }),
+      "mount",
+      () => mount.WizardInstallation({ children: jsx("wizard-children", {}) }),
       effects,
     );
+    if (tree.type === component.WizardInstallationProvider) {
+      const { props } = tree;
+      tree = invoke("provider", () => component.WizardInstallationProvider(props), effects);
+    }
     contextModule.WizardInstallationContext.value =
       tree.type === contextModule.WizardInstallationContext.Provider ? tree.props.value : null;
     return tree;
@@ -656,7 +671,10 @@ function fixture(sessionEntries = new Map(), initialPath = "/wizard/run-installe
     health: () => invoke("health-consumer", () => getHealthHook().useInstallationHealth()),
     commands: () => ui("command-panel", () => getCommandPanel().CommandBuilderPanel()),
     root: () => getRootLayout().default({ children: jsx("route", {}) }),
-    providerType: component.WizardInstallationProvider,
+    contextModule,
+    providerType: mount.WizardInstallation,
+    queriesRead: () => [...queryCache.keys()],
+    showsFirstScreen: () => JSON.stringify(tree).includes("wizard-first-screen"),
     session: () => contextModule.WizardInstallationContext.value,
     hooks: () =>
       invoke("consumer", () => ({
@@ -668,9 +686,9 @@ function fixture(sessionEntries = new Map(), initialPath = "/wizard/run-installe
         setup: preferences.useWizardSetup(),
       })),
     review: () => core.reviewTeamProfileFile(new Blob([JSON.stringify(profile)]), context()),
-    navigate: (value) => {
+    navigate: (value, effects = true) => {
       path = value;
-      return render();
+      return render(effects);
     },
     refuse: () => {
       validate = false;
@@ -784,6 +802,71 @@ test("visiting a public route leaves its preference consumers unchanged and reta
   assert.equal(f.hooks().user[0], "ubuntu");
   f.navigate("/wizard/run-installer");
   assert.equal(f.session().installation, first);
+});
+
+test("a page that doesn't follow the installation runs none of its code", () => {
+  for (const route of ["/", "/glossary", "/troubleshooting", "/learn/welcome", "/learning"]) {
+    const f = fixture(new Map([[key, "review-required"]]), route);
+    f.render();
+    assert.equal(f.session(), null);
+    assert.equal(f.hasChildren(), true);
+    assert.equal(f.listenerCount(), 0);
+    assert.deepEqual(f.queriesRead(), []);
+  }
+});
+
+for (const route of ["/learn", "/wizard/run-installer"]) {
+  test(`a visitor who follows a link to ${route} never sees a loading state`, () => {
+    const f = fixture(new Map(), "/");
+    f.render();
+    assert.deepEqual(f.queryWrites, []);
+    f.navigate(route, false);
+    assert.equal(f.session().status, "saved", "the first render, before any effect");
+    assert.equal(f.hasChildren(), true);
+    assert.equal(f.showsFirstScreen(), false);
+    const opened = fixture();
+    opened.render();
+    assert.equal(opened.showsFirstScreen(), true, "but it's there for a wizard address");
+    // Every saved choice the provider asks for was already in the cache.
+    const filled = f.queryWrites.map(([queryKey]) => JSON.stringify(queryKey));
+    assert.deepEqual(filled.sort(), f.queriesRead().sort());
+  });
+}
+
+test("a link into the wizard cannot get past a pending review", () => {
+  const f = fixture(new Map([[key, "review-required"]]), "/");
+  f.render();
+  f.navigate("/wizard/run-installer", false);
+  assert.equal(f.session().status, "review_required");
+  assert.equal(f.hasChildren(), false);
+});
+
+test("no page outside the provider asks for the installation", () => {
+  const web = fileURLToPath(new URL("../", import.meta.url));
+  const asks =
+    /\buse(?:WizardInstallation|InstallationHealth|InstallMode|SSHUsername|ACFSRef|ModuleProfile|ModuleSelection|WizardSetup)\(/;
+  const definitions = ["lib/userPreferences.ts", "lib/wizardInstallation.ts"];
+  const { followsInstallation } = fixture().contextModule;
+  const resolve = (from, name) => {
+    const base = name.startsWith("@/") ? join(web, name.slice(2)) : join(dirname(from), name);
+    return ["", ".tsx", ".ts", "/index.tsx", "/index.ts"]
+      .map((end) => base + end)
+      .find((path) => /\.tsx?$/.test(path) && existsSync(path));
+  };
+  const files = readdirSync(join(web, "app"), { recursive: true })
+    .filter((name) => /[/\\](page|layout)\.tsx$/.test(name))
+    .filter((name) => !followsInstallation(`/${dirname(name)}`));
+  assert.ok(files.length > 10);
+  const seen = new Set(files.map((name) => join(web, "app", name)));
+  for (const path of seen) {
+    const source = readFileSync(path, "utf8");
+    if (!definitions.includes(relative(web, path))) assert.doesNotMatch(source, asks, path);
+    for (const [, name] of source.matchAll(/(?:from|import)\s*\(?\s*"((?:@\/|\.)[^"]+)"/g)) {
+      const next = resolve(path, name);
+      if (next) seen.add(next);
+    }
+  }
+  assert.ok(seen.has(join(web, "lib/userPreferences.ts")), "the imports were followed");
 });
 
 for (const route of ["/learn", "/learn/tools/claude-code"]) {

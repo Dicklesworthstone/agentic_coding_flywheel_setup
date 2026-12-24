@@ -12,6 +12,8 @@ import { Footer } from "@/components/home/story";
 import story from "@/components/home/story.module.css";
 import styles from "@/components/learn/learn.module.css";
 import { LessonRing } from "@/components/learn/lesson-ring";
+// components/wizard-installation.tsx renders it around this page.
+import "@/components/wizard-installation-provider";
 import { getLessonFunnelData, initLessonFunnel, sendEvent } from "@/lib/analytics";
 import { type LearningGoal, recommendLearningPath } from "@/lib/learningPath";
 import {

@@ -920,6 +920,29 @@ export function getSavedModuleSelection(): ModuleSelectionInput {
   return getGuidedModuleSelection(profile, getWizardSetupProfile() === profile);
 }
 
+/**
+ * Fill the queries behind the saved installation choices during the first
+ * render. The hooks below and above otherwise report `loaded: false` until an
+ * effect has read the browser, which only a page being hydrated has to wait for.
+ */
+export function useSavedInstallationAtOnce(atOnce: boolean): void {
+  const queryClient = useQueryClient();
+  useState(() => {
+    if (!atOnce) return;
+    queryClient.setQueryData(userPreferencesKeys.installMode, getInstallMode());
+    queryClient.setQueryData(userPreferencesKeys.moduleProfile, getModuleProfile());
+    queryClient.setQueryData(userPreferencesKeys.wizardSetupProfile, getWizardSetupProfile());
+    queryClient.setQueryData(userPreferencesKeys.acfsRef, getACFSRef());
+    queryClient.setQueryData(userPreferencesKeys.sshUsername, getSSHUsername());
+    queryClient.setQueryData(userPreferencesKeys.vpsIP, getVPSIP());
+    queryClient.setQueryData(userPreferencesKeys.createVPSChecklist, getCreateVPSChecklist());
+    queryClient.setQueryData(
+      userPreferencesKeys.vpsReadinessSelection,
+      getPurchasePlannerSelection(),
+    );
+  });
+}
+
 /** The review baseline includes any setup modules the user explicitly added. */
 export function useSavedModuleSelection(): [ModuleSelectionInput, boolean] {
   const [profile, , profileLoaded] = useSavedModuleProfile();

@@ -1,14 +1,7 @@
-import { ArrowRight, BookOpen, Home, Terminal } from "lucide-react";
-import Link from "next/link";
-
-const LINKS = [
-  { href: "/", label: "Home", icon: Home },
-  { href: "/wizard/os-selection", label: "Setup Wizard", icon: Terminal },
-  { href: "/learn", label: "Learning Hub", icon: BookOpen },
-] as const;
+import { NotFoundLinks } from "@/components/not-found-links";
 
 /**
- * Branded 404. Server-rendered, no client JS of its own. The `dark` island
+ * Branded 404. Server-rendered, with a script only for its links. The `dark` island
  * keeps the composition on the dark tokens even when the wizard's toggle
  * stored `light`, and the `main#main-content` landmark lets the layout's
  * skip link land here like on every other route.
@@ -38,19 +31,7 @@ export default function NotFound() {
           has a typo.
         </p>
 
-        <nav aria-label="Where to go next" className="flex flex-col gap-3 sm:flex-row">
-          {LINKS.map(({ href, label, icon: Icon }) => (
-            <Link
-              key={href}
-              href={href}
-              className="inline-flex h-12 items-center justify-center gap-2 rounded-xl border border-border/50 bg-card/50 px-5 text-sm font-medium text-foreground transition-colors hover:border-primary/30 hover:bg-card focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-            >
-              <Icon className="h-4 w-4 text-primary" aria-hidden="true" />
-              {label}
-              <ArrowRight className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-            </Link>
-          ))}
-        </nav>
+        <NotFoundLinks />
       </main>
     </div>
   );

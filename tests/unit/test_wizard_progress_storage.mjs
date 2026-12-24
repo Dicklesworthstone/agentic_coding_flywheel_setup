@@ -12,7 +12,7 @@ import { SourceTextModule, SyntheticModule, createContext } from 'node:vm';
 import { test } from 'node:test';
 
 const sources = Object.fromEntries(
-  ['wizardSteps', 'userPreferences', 'utils', 'inputValidation'].map((name) => [
+  ['wizardSteps', 'wizardStepList', 'userPreferences', 'utils', 'inputValidation'].map((name) => [
     `./${name}`,
     readFileSync(new URL(`../../apps/web/lib/${name}.ts`, import.meta.url), 'utf8'),
   ]),

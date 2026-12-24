@@ -5,7 +5,7 @@ import { AnalyticsProvider } from "@/components/analytics-provider";
 import { MotionProvider } from "@/components/motion/motion-provider";
 import { QueryProvider } from "@/components/query-provider";
 import { ThirdPartyScripts } from "@/components/third-party-scripts";
-import { WizardInstallationProvider } from "@/components/wizard-installation-provider";
+import { WizardInstallation } from "@/components/wizard-installation";
 import "./globals.css";
 
 const jetbrainsMono = localFont({
@@ -131,7 +131,7 @@ export default function RootLayout({
         <QueryProvider>
           <MotionProvider>
             <AnalyticsProvider>
-              <WizardInstallationProvider>{children}</WizardInstallationProvider>
+              <WizardInstallation>{children}</WizardInstallation>
             </AnalyticsProvider>
           </MotionProvider>
         </QueryProvider>

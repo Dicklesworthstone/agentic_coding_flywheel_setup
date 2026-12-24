@@ -1,7 +1,8 @@
 /**
  * Wizard Steps Configuration
  *
- * Defines the steps of the Agent Flywheel setup wizard.
+ * Defines the steps of the Agent Flywheel setup wizard: their titles, text and
+ * order are in wizardStepList.ts, what each one checks and saves is here.
  * The actual count is derived from the WIZARD_STEPS array (see TOTAL_STEPS).
  * Each step guides beginners from "I have a laptop" to "fully configured VPS".
  * Uses TanStack Query for React state management with localStorage persistence.
@@ -20,6 +21,7 @@ import {
   setUserOS,
 } from "./userPreferences";
 import { safeGetJSON, safeSetJSON, stripSensitiveQueryState } from "./utils";
+import { WIZARD_STEP_LIST } from "./wizardStepList";
 
 export interface ValidationResult {
   valid: boolean;
@@ -105,93 +107,23 @@ function validateStatusCheck(): ValidationResult {
       };
 }
 
-export const WIZARD_STEPS: WizardStep[] = [
-  {
-    id: 1,
-    title: "Choose Your OS",
-    description: "Select whether you're using Mac, Windows, or Linux",
-    slug: "os-selection",
-    validate: validateOSSelection,
-  },
-  {
-    id: 2,
-    title: "Install Terminal",
-    description: "Get a proper terminal application set up",
-    slug: "install-terminal",
-  },
-  {
-    id: 3,
-    title: "Generate SSH Key",
-    description: "Create your SSH key pair for secure VPS access",
-    slug: "generate-ssh-key",
-  },
-  {
-    id: 4,
-    title: "Rent a VPS",
-    description: "Choose and sign up for a VPS provider",
-    slug: "rent-vps",
-  },
-  {
-    id: 5,
-    title: "Create VPS Instance",
-    description: "Launch your VPS with password authentication",
-    slug: "create-vps",
-    validate: validateVPSCreation,
-  },
-  {
-    id: 6,
-    title: "SSH Into Your VPS",
-    description: "Connect to your VPS for the first time",
-    slug: "ssh-connect",
-    validate: () => getInPlaceUbuntuRelease(getCreateVPSChecklist())
+const VALIDATORS: Partial<
+  Record<(typeof WIZARD_STEP_LIST)[number]["slug"], () => ValidationResult>
+> = {
+  "os-selection": validateOSSelection,
+  "create-vps": validateVPSCreation,
+  "ssh-connect": () =>
+    getInPlaceUbuntuRelease(getCreateVPSChecklist())
       ? { valid: false, errors: ["Follow the in-place installation instructions on this page."] }
       : { valid: true, errors: [] },
-  },
-  {
-    id: 7,
-    title: "Set Up Accounts",
-    description: "Create accounts for the services you'll use",
-    slug: "accounts",
-  },
-  {
-    id: 8,
-    title: "Pre-Flight Check",
-    description: "Verify your VPS is ready before installing",
-    slug: "preflight-check",
-  },
-  {
-    id: 9,
-    title: "Run Installer",
-    description: "Paste and run the one-liner to install everything",
-    slug: "run-installer",
-    validate: validateRunInstaller,
-  },
-  {
-    id: 10,
-    title: "Reconnect as Ubuntu",
-    description: "Switch from root to your ubuntu user",
-    slug: "reconnect-ubuntu",
-  },
-  {
-    id: 11,
-    title: "Verify Key Connection",
-    description: "Reconnect using your SSH key and confirm it works",
-    slug: "verify-key-connection",
-  },
-  {
-    id: 12,
-    title: "Status Check",
-    description: "Verify everything installed correctly",
-    slug: "status-check",
-    validate: validateStatusCheck,
-  },
-  {
-    id: 13,
-    title: "Launch Onboarding",
-    description: "Start the interactive tutorial",
-    slug: "launch-onboarding",
-  },
-];
+  "run-installer": validateRunInstaller,
+  "status-check": validateStatusCheck,
+};
+
+export const WIZARD_STEPS: WizardStep[] = WIZARD_STEP_LIST.map((step) => ({
+  ...step,
+  validate: VALIDATORS[step.slug],
+}));
 
 /** Total number of wizard steps */
 export const TOTAL_STEPS = WIZARD_STEPS.length;

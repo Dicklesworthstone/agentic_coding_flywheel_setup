@@ -23,10 +23,13 @@ import {
 const originalWindow = globalThis.window;
 const originalLocalStorage = globalThis.localStorage;
 
-afterEach(() => {
-  globalThis.window = originalWindow;
-  globalThis.localStorage = originalLocalStorage;
-});
+/** Another test file may have left these read-only, so they can't just be assigned. */
+function setGlobals(window: unknown, localStorage: unknown) {
+  Object.defineProperty(globalThis, "window", { configurable: true, value: window });
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: localStorage });
+}
+
+afterEach(() => setGlobals(originalWindow, originalLocalStorage));
 
 function storage(values: Record<string, string>): Storage {
   const map = new Map(Object.entries(values));
@@ -61,14 +64,15 @@ function held(step: number, { saved, session = {}, search = "" }: Visitor, optio
 
 /** The rules of the layout and the pages, on their own readers of the same storage. */
 function keepsStandardStep(step: number, { saved, search = "" }: Visitor) {
-  globalThis.localStorage = storage(saved);
-  globalThis.window = {
-    localStorage: globalThis.localStorage,
+  const localStorage = storage(saved);
+  const window = {
+    localStorage,
     location: { search, href: `https://example.test/wizard/x${search}` },
     addEventListener() {},
     removeEventListener() {},
     dispatchEvent: () => true,
-  } as unknown as Window & typeof globalThis;
+  };
+  setGlobals(window, localStorage);
   const os = getUserOS();
   const ip = getVPSIP();
   const done = new Set(getCompletedSteps());

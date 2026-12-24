@@ -22,6 +22,19 @@ export interface WizardInstallationSession {
 
 export const WizardInstallationContext = createContext<WizardInstallationSession | null>(null);
 
+/**
+ * The pages that follow the installation: the wizard and the Learning Hub's
+ * front page. An unknown address counts, so that it can't bypass the guards.
+ */
+export function followsInstallation(pathname: string | null): boolean {
+  return (
+    pathname === null ||
+    pathname === "/learn" ||
+    pathname === "/wizard" ||
+    pathname.startsWith("/wizard/")
+  );
+}
+
 export function useWizardInstallation(): WizardInstallationSession | null {
   return useContext(WizardInstallationContext);
 }

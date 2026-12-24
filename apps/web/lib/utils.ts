@@ -1,7 +1,7 @@
 import { type ClassValue, clsx } from "clsx";
 import { twMerge } from "tailwind-merge";
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent } from "react";
-import { manifestSelectionProfiles } from "./generated/manifest-modules";
+import type { ManifestSelectionProfileId } from "./generated/manifest-modules";
 import {
   containsIPAddress,
   looksLikeOpaqueCredential,
@@ -105,9 +105,15 @@ const CAMPAIGN_QUERY_KEYS = new Set([
   "utm_source",
   "utm_term",
 ]);
-const SAFE_PROFILE_QUERY_VALUES: ReadonlySet<string> = new Set(
-  manifestSelectionProfiles.filter((profile) => !profile.mode).map((profile) => profile.id),
-);
+// The manifest's profiles without a mode of their own, written out because every
+// page loads this file and the manifest is large. A test compares the two.
+const SAFE_PROFILE_QUERY_VALUES: ReadonlySet<string> = new Set<ManifestSelectionProfileId>([
+  "full",
+  "minimal",
+  "agents-only",
+  "cloud-only",
+  "stack-only",
+]);
 
 function normalizedQueryKey(key: string): string {
   return key.replace(/[^a-z0-9]/gi, "").toLowerCase();

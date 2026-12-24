@@ -7,9 +7,11 @@ import {
   PersistQueryClientProvider,
 } from "@tanstack/react-query-persist-client";
 import { type ReactNode, useState } from "react";
-import { wizardStepsKeys } from "../lib/wizardSteps";
+import type { wizardStepsKeys } from "../lib/wizardSteps";
 
 const PERSIST_KEY = "acfs-query-cache";
+// Only the type is imported: this file is on every page, the wizard's steps aren't.
+const WIZARD_STEPS_KEY: typeof wizardStepsKeys.completedSteps = ["wizardSteps", "completed"];
 
 function makeQueryClient() {
   return new QueryClient({
@@ -65,10 +67,7 @@ function makePersister() {
 function shouldDehydrateQuery(query: Query): boolean {
   const queryKey = query.queryKey;
   // Exclude wizard steps (manually persisted to separate key)
-  if (
-    queryKey[0] === wizardStepsKeys.completedSteps[0] &&
-    queryKey[1] === wizardStepsKeys.completedSteps[1]
-  ) {
+  if (queryKey[0] === WIZARD_STEPS_KEY[0] && queryKey[1] === WIZARD_STEPS_KEY[1]) {
     return false;
   }
   // Exclude all user preferences (each preference has its own

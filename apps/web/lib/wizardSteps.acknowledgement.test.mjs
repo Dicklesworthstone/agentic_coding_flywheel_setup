@@ -45,6 +45,7 @@ function fixture() {
   const helper = load("./installerCheckpoint.ts", {});
   const steps = load("./wizardSteps.ts", {
     "./installerCheckpoint": helper,
+    "./wizardStepList": load("./wizardStepList.ts", {}),
     react: { createContext: () => ({}) },
     "@tanstack/react-query": {},
     "./utils": {

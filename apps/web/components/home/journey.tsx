@@ -1,7 +1,5 @@
-"use client";
-
 import type { CSSProperties } from "react";
-import { WIZARD_STEPS } from "@/lib/wizardSteps";
+import { WIZARD_STEP_LIST } from "@/lib/wizardStepList";
 import styles from "./story.module.css";
 
 const STOPS = [
@@ -23,8 +21,8 @@ function spectrumAt(t: number): string {
 export function Journey() {
   return (
     <ol className={styles.steps}>
-      {WIZARD_STEPS.map((step, i) => (
-        <li key={step.id} style={{ "--c": spectrumAt(i / (WIZARD_STEPS.length - 1)) } as CSSProperties}>
+      {WIZARD_STEP_LIST.map((step, i) => (
+        <li key={step.id} style={{ "--c": spectrumAt(i / (WIZARD_STEP_LIST.length - 1)) } as CSSProperties}>
           <span aria-hidden="true">{step.id}</span>
           <div>
             <h3>{step.title}</h3>

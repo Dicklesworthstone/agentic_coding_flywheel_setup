@@ -59,6 +59,19 @@ const nextConfig: NextConfig = {
     // to resolve `next` and other packages when multiple lockfiles exist.
     root: workspaceRoot,
   },
+  webpack(config, { dev, isServer }) {
+    if (!dev && !isServer) {
+      // The root layout loads these on demand, and the wizard and the Learning
+      // Hub also bring them with their own scripts. Webpack copies modules this
+      // small into both places unless they have a file of their own.
+      config.optimization.splitChunks.cacheGroups.installation = {
+        test: /[\\/](?:wizard-installation-provider|team-profile-import-panel|teamProfileImport)\.tsx?$/,
+        name: "installation",
+        enforce: true,
+      };
+    }
+    return config;
+  },
   experimental: {
     // Next defaults to os.cpus() - 1 workers. Under Bun 1.3.12, even moderate
     // static-generation worker fanout can SIGILL during teardown on this host.
