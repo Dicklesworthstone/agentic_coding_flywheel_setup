@@ -69,6 +69,17 @@ interface ExampleRow {
 }
 
 const L = (name: string) => `${LESSONS}/${name}`;
+
+/** `ntm send` with a named session and a quoted prompt (#393). */
+const NTM_SEND_EXAMPLE = /ntm send [a-z0-9][\w.-]* "/;
+/**
+ * `acfs <tool>` run as if acfs launched the tool (#394). A shell word list
+ * that merely names both (`for command_name in acfs ntm ...` in onboard.sh)
+ * runs neither, so it is not an example. Read line by line: a line that
+ * opens such a list is skipped.
+ */
+const ACFS_TOOL_LAUNCH =
+  /^(?!\s*for \w+ in ).*\bacfs (bv|br|cm|ntm|am|ubs|caut|dcg|apr|ru|dsr|cass|beads|agents-md)\b/m;
 const O = (name: string) => `${ONBOARD}/${name}`;
 
 const ROWS: ExampleRow[] = [
@@ -79,8 +90,9 @@ const ROWS: ExampleRow[] = [
     // `ntm palette` is an interactive TUI: its only local flag is --help.
     wrong: /ntm palette\b[^\n"'`]*--(send|list)\b/,
     right: {
-      // The non-interactive sender is `ntm send <session> ...`.
-      pattern: /ntm send myproject/,
+      // The non-interactive sender is `ntm send <session> "<prompt>"`. Each
+      // lesson names its own session (the onboarding one, `onboard-practice`).
+      pattern: NTM_SEND_EXAMPLE,
       in: [O("06_ntm_command_palette.md"), L("ntm-palette-lesson.tsx")],
     },
   },
@@ -424,7 +436,7 @@ const ROWS: ExampleRow[] = [
   {
     issue: "#394",
     cli: "acfs",
-    wrong: /\bacfs (bv|br|cm|ntm|am|ubs|caut|dcg|apr|ru|dsr|cass|beads|agents-md)\b/,
+    wrong: ACFS_TOOL_LAUNCH,
     right: { pattern: /bv --robot-triage/, in: [L("flywheel-loop-lesson.tsx")] },
   },
   {
@@ -483,6 +495,28 @@ describe("lesson examples match the installed CLIs", () => {
       });
     }
   }
+});
+
+describe("the generalized example patterns still separate the forms", () => {
+  test("NTM_SEND_EXAMPLE needs a named session and a prompt (#393)", () => {
+    expect(NTM_SEND_EXAMPLE.test('ntm send onboard-practice "Read AGENTS.md"')).toBe(true);
+    expect(NTM_SEND_EXAMPLE.test('ntm send myproject "Review the changes"')).toBe(true);
+    expect(NTM_SEND_EXAMPLE.test("ntm send <session> <prompt>")).toBe(false);
+    expect(NTM_SEND_EXAMPLE.test('ntm send --cc "review"')).toBe(false);
+    expect(NTM_SEND_EXAMPLE.test("ntm palette --send")).toBe(false);
+  });
+
+  test("ACFS_TOOL_LAUNCH bans every launch form and spares a word list (#394)", () => {
+    for (const wrong of [
+      "acfs ntm spawn myproject",
+      "$ acfs bv --robot-triage",
+      "`acfs br ready`",
+      "intro text\n  acfs cass search x",
+    ]) {
+      expect({ wrong, banned: ACFS_TOOL_LAUNCH.test(wrong) }).toEqual({ wrong, banned: true });
+    }
+    expect(ACFS_TOOL_LAUNCH.test("    for command_name in acfs ntm caam br bv cm ubs; do")).toBe(false);
+  });
 });
 
 describe("the ntm palette e2e test does not probe flags the palette lacks (#393)", () => {
