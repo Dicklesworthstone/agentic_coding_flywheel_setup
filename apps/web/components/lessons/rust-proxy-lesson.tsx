@@ -1096,7 +1096,7 @@ function HeaderTree({ headers, title }: { headers: RequestHeader[]; title: strin
                     </span>
                   )}
                   {h.redacted && (
-                    <span className="shrink-0 px-1 py-0.5 rounded text-xs bg-red-500/10 text-red-400/80 border border-red-500/20">
+                    <span className="shrink-0 px-1 py-0.5 rounded text-xs bg-red-500/10 text-red-400 border border-red-500/20">
                       REDACTED
                     </span>
                   )}
