@@ -115,6 +115,48 @@ export function labelMover(label: HTMLElement, rest = "") {
   };
 }
 
+/**
+ * A processor that has to do a graphics card's work takes a good part of a second to get each
+ * material ready, the first time it's drawn, and the page can't show anything new meanwhile. So
+ * every material gets that first drawing here, one pixel of one triangle, with room for the page in between.
+ */
+async function warmUp(scene: THREE.Scene, camera: THREE.Camera, renderer: THREE.WebGLRenderer, signal: AbortSignal) {
+  const gl = renderer.getContext() as WebGL2RenderingContext;
+  const users = new Map<unknown, THREE.Object3D[]>();
+  const restore: (() => void)[] = [];
+  scene.traverse((part) => {
+    if (!("material" in part && "geometry" in part)) return;
+    users.set(part.material, [...(users.get(part.material) ?? []), part]);
+    const { frustumCulled } = part;
+    const geometry = part.geometry as THREE.BufferGeometry;
+    const { start, count } = geometry.drawRange;
+    restore.push(() => {
+      part.layers.enable(0);
+      part.frustumCulled = frustumCulled;
+      geometry.setDrawRange(start, count);
+    });
+    part.layers.disableAll();
+    // Nothing is in its place yet, so all of it counts as in view.
+    part.frustumCulled = false;
+    geometry.setDrawRange(0, 3);
+  });
+  renderer.setScissor(0, 0, 1, 1);
+  renderer.setScissorTest(true);
+  for (const parts of users.values()) {
+    for (const part of parts) part.layers.enable(0);
+    renderer.render(scene, camera);
+    for (const part of parts) part.layers.disable(0);
+    const drawn = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    gl.flush();
+    do await new Promise(requestAnimationFrame);
+    while (!signal.aborted && drawn && gl.getSyncParameter(drawn, gl.SYNC_STATUS) === gl.UNSIGNALED);
+    if (signal.aborted) return;
+  }
+  // Last one first: what two parts share goes back to how the first of them found it.
+  for (const undo of restore.reverse()) undo();
+  renderer.setScissorTest(false);
+}
+
 /** Puts a canvas behind `root`'s children and runs a scene in it. Returns its cleanup. */
 export function openStage(
   root: HTMLElement,
@@ -141,6 +183,10 @@ export function openStage(
   let stoppedAt = 0;
   let onScreen = true;
   let lost = false;
+  /** Whether the whole scene can be drawn without holding up the page. */
+  let warm = !opened.software;
+  /** Drawings asked for before that. A scene can move on a little with each one, so they're all made up for. */
+  let owed = 1;
   /** The trial run that decides the resolution, until it is over. */
   let trial: { seconds: number; frames: number; slow: number } | null = { seconds: 0, frames: 0, slow: 0 };
 
@@ -150,20 +196,28 @@ export function openStage(
   canvas.setAttribute("aria-hidden", "true");
   root.prepend(canvas);
 
+  const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(fov, 1, 0.1, 100);
-  const refresh = () => {
-    if (lost) return;
+  const layout = () => {
     width = Math.max(root.clientWidth, 1);
     height = Math.max(root.clientHeight, 1);
     renderer.setSize(width, height, false);
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
     view.layout();
+  };
+  const refresh = () => {
+    if (lost) return;
+    if (!warm) {
+      owed += 1;
+      return;
+    }
+    layout();
     view.draw();
   };
   const view = build({
     renderer,
-    scene: new THREE.Scene(),
+    scene,
     camera,
     signal,
     get width() {
@@ -184,7 +238,7 @@ export function openStage(
     refresh,
   });
 
-  const report = () => onState(lost ? "off" : canSpin ? "spinning" : "still");
+  const report = () => onState(lost || !warm ? "off" : canSpin ? "spinning" : "still");
 
   const sync = () => {
     const run = canSpin && !lost && onScreen && document.visibilityState === "visible";
@@ -230,8 +284,18 @@ export function openStage(
     judgePace(elapsed);
   }
 
-  refresh();
-  report();
+  if (warm) {
+    refresh();
+    report();
+  } else {
+    layout();
+    void warmUp(scene, camera, renderer, signal).then(() => {
+      if (signal.aborted) return;
+      warm = true;
+      for (; owed > 0; owed -= 1) refresh();
+      report();
+    });
+  }
 
   document.addEventListener("visibilitychange", sync, { signal });
   const seen = new IntersectionObserver((entries) => {

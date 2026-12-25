@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo } from "react";
 import home from "@/components/home/home.module.css";
-import { Catalog, CatalogEntry, findSentence, useEntryLinks } from "@/components/ui/catalog";
+import { Catalog, CatalogEntry, findSentence, useCatalogSearch, useEntryLinks } from "@/components/ui/catalog";
 import { Prompt } from "@/components/ui/prompt";
 import { spectrumRgb } from "@/lib/utils";
 import { PROMPT_COUNT, PROMPT_GROUPS } from "./prompts";
@@ -10,11 +10,11 @@ import styles from "./workflow.module.css";
 
 /** All the prompts, with search. */
 export function Library() {
-  const [query, setQuery] = useState("");
-  useEntryLinks(setQuery);
-  const wanted = query.trim().toLowerCase();
+  const search = useCatalogSearch();
+  useEntryLinks(search.clear);
+  const wanted = search.query.trim().toLowerCase();
 
-  const groups = PROMPT_GROUPS.map((group, i) => {
+  const groups = useMemo(() => PROMPT_GROUPS.map((group, i) => {
     const colour = `rgb(${spectrumRgb(i / (PROMPT_GROUPS.length - 1))})`;
     const matches = group.prompts.map((prompt) => {
       const shown = [prompt.name, prompt.about, prompt.key].some((text) => text.toLowerCase().includes(wanted));
@@ -49,15 +49,14 @@ export function Library() {
         </CatalogEntry>
       )),
     };
-  });
+  }), [wanted]);
 
   return (
     <Catalog
-      search="Search the prompts"
+      label="Search the prompts"
+      search={search}
       groupsLabel="Kinds of prompt"
       noun="prompts"
-      query={query}
-      onQuery={setQuery}
       found={groups.reduce((sum, group) => sum + group.found, 0)}
       total={PROMPT_COUNT}
       groups={groups}

@@ -2,7 +2,7 @@
 
 import { ArrowRight, Star } from "lucide-react";
 import Link from "next/link";
-import type { CSSProperties } from "react";
+import { type CSSProperties, memo } from "react";
 import { CatalogEntry, showEntry } from "@/components/ui/catalog";
 import { CopyButton } from "@/components/ui/copy-button";
 import { Rich } from "@/components/ui/rich-text";
@@ -47,7 +47,7 @@ function Rim({ tool }: { tool: CatalogTool }) {
 }
 
 /** One tool: its name and what it's for, opening to the rest. */
-export function TldrToolCard({
+export const TldrToolCard = memo(function TldrToolCard({
   tool,
   hidden,
   because,
@@ -159,4 +159,4 @@ export function TldrToolCard({
       </div>
     </CatalogEntry>
   );
-}
+});

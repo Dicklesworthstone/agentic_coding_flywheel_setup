@@ -28,7 +28,7 @@ import {
   Upload,
   XCircle,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useInView } from "@/components/motion";
 import { copyTextToClipboard } from "@/lib/utils";
 import {
@@ -664,7 +664,7 @@ function InteractiveReleasePipeline() {
 // Scenario Stepper
 // ---------------------------------------------------------------------------
 
-function ScenarioStepper({
+const ScenarioStepper = memo(function ScenarioStepper({
   scenarios,
   activeIndex,
   onPrev,
@@ -742,7 +742,7 @@ function ScenarioStepper({
       </span>
     </div>
   );
-}
+});
 
 // ---------------------------------------------------------------------------
 // Draft/Final Toggle
@@ -806,7 +806,7 @@ const STAGE_COLORS: Record<string, { fill: string; stroke: string; text: string 
   publish: { fill: "#10b981", stroke: "#34d399", text: "#6ee7b7" },
 };
 
-function ArtifactFlowDiagram({
+const ArtifactFlowDiagram = memo(function ArtifactFlowDiagram({
   phase,
   stageProgress,
   isDraft,
@@ -1109,7 +1109,7 @@ function ArtifactFlowDiagram({
       </DiagramScroller>
     </div>
   );
-}
+});
 
 // ---------------------------------------------------------------------------
 // Platform Build Grid
@@ -1213,7 +1213,7 @@ function PlatformBuildGrid({
 // Checksum Verification
 // ---------------------------------------------------------------------------
 
-function ChecksumVerification({
+const ChecksumVerification = memo(function ChecksumVerification({
   targets,
   checksumPrefix,
   revealed,
@@ -1360,7 +1360,7 @@ function ChecksumVerification({
       </div>
     </div>
   );
-}
+});
 
 // ---------------------------------------------------------------------------
 // Mini Terminal
@@ -1381,7 +1381,7 @@ const TERMINAL_LINE_COLORS: Record<TerminalLine["type"], string> = {
   error: "text-red-400",
 };
 
-function MiniTerminal({
+const MiniTerminal = memo(function MiniTerminal({
   lines,
   terminalRef,
 }: {
@@ -1445,7 +1445,7 @@ function MiniTerminal({
       </div>
     </div>
   );
-}
+});
 
 // ---------------------------------------------------------------------------
 // Confetti Particles

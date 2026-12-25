@@ -1,10 +1,10 @@
 "use client";
 
 import { ArrowDown, ArrowRight } from "lucide-react";
-import { type CSSProperties, type ReactNode, useMemo, useRef, useState } from "react";
+import { type CSSProperties, memo, type ReactNode, useMemo, useRef } from "react";
 import home from "@/components/home/home.module.css";
 import { PageLink as Link } from "@/components/page-link";
-import { Catalog, CatalogEntry, findSentence, showEntry, useEntryLinks } from "@/components/ui/catalog";
+import { Catalog, CatalogEntry, findSentence, showEntry, useCatalogSearch, useEntryLinks } from "@/components/ui/catalog";
 import { Rich } from "@/components/ui/rich-text";
 import { useTour } from "@/lib/hooks/useTour";
 import { type JargonTerm, jargonDictionary } from "@/lib/jargon";
@@ -129,7 +129,7 @@ function match({ id, term, short, long, analogy = "", why = "" }: Entry, query: 
 /* ---------------------------------------------------------------------- Board */
 
 /** The split-flap board. It moves on by itself until you take over, by searching or asking for the next word. */
-function Board({ found }: { found: Entry | null }) {
+const Board = memo(function Board({ found }: { found: Entry | null }) {
   const stageRef = useRef<HTMLDivElement>(null);
   const { turn, goTo, hold } = useTour(stageRef, { every: 5500, paused: found !== null });
   // A stride rather than one after another, so each word comes from a different group.
@@ -156,11 +156,19 @@ function Board({ found }: { found: Entry | null }) {
       </div>
     </div>
   );
-}
+});
 
 /* ---------------------------------------------------------------------- Entry */
 
-function Definition({ entry, hidden, because }: { entry: Entry; hidden: boolean; because: string | null }) {
+const Definition = memo(function Definition({
+  entry,
+  hidden,
+  because,
+}: {
+  entry: Entry;
+  hidden: boolean;
+  because: string | null;
+}) {
   const more = LEARN_MORE[entry.id];
   return (
     <CatalogEntry id={entry.id} colour={`rgb(${entry.rgb})`} title={entry.term} lead={<p>{entry.short}</p>} because={because} hidden={hidden}>
@@ -211,13 +219,13 @@ function Definition({ entry, hidden, because }: { entry: Entry; hidden: boolean;
       </div>
     </CatalogEntry>
   );
-}
+});
 
 export function Glossary({ children }: { children: ReactNode }) {
-  const [text, setText] = useState("");
-  useEntryLinks(setText);
+  const search = useCatalogSearch();
+  useEntryLinks(search.clear);
 
-  const query = text.trim().toLowerCase();
+  const query = search.query.trim().toLowerCase();
   const matches = useMemo(
     () => new Map(ENTRIES.flatMap((entry) => {
       const found = query ? match(entry, query) : { rank: 0, because: null };
@@ -230,6 +238,20 @@ export function Glossary({ children }: { children: ReactNode }) {
     const rank = (entry: Entry) => matches.get(entry.id)?.rank ?? Infinity;
     return ENTRIES.reduce((a, b) => (rank(b) < rank(a) ? b : a));
   }, [matches, query]);
+  const groups = useMemo(
+    () =>
+      SECTIONS.map(({ id, title, note, entries }) => ({
+        id,
+        title,
+        note,
+        count: entries.length,
+        hidden: !entries.some((entry) => matches.has(entry.id)),
+        children: entries.map((entry) => (
+          <Definition key={entry.id} entry={entry} hidden={!matches.has(entry.id)} because={matches.get(entry.id)?.because ?? null} />
+        )),
+      })),
+    [matches],
+  );
 
   return (
     <>
@@ -241,26 +263,16 @@ export function Glossary({ children }: { children: ReactNode }) {
       </section>
 
       <Catalog
-        search="Search glossary terms"
+        label="Search glossary terms"
+        search={search}
         groupsLabel="Kinds of term"
         noun="terms"
-        query={text}
-        onQuery={setText}
         found={matches.size}
         total={ENTRIES.length}
-        groups={SECTIONS.map(({ id, title, note, entries }) => ({
-          id,
-          title,
-          note,
-          count: entries.length,
-          hidden: !entries.some((entry) => matches.has(entry.id)),
-          children: entries.map((entry) => (
-            <Definition key={entry.id} entry={entry} hidden={!matches.has(entry.id)} because={matches.get(entry.id)?.because ?? null} />
-          )),
-        }))}
+        groups={groups}
         nothing={
           <>
-            I haven&apos;t written up &ldquo;{text.trim()}&rdquo; yet. Try a shorter word, or one of
+            I haven&apos;t written up &ldquo;{search.query.trim()}&rdquo; yet. Try a shorter word, or one of
             the groups.
           </>
         }

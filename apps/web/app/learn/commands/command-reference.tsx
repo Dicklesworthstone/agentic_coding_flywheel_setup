@@ -2,9 +2,9 @@
 
 import { ArrowRight, ArrowUpRight } from "lucide-react";
 import Link from "next/link";
-import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, memo, type ReactNode, useEffect, useMemo, useRef } from "react";
 import home from "@/components/home/home.module.css";
-import { Catalog } from "@/components/ui/catalog";
+import { Catalog, useCatalogSearch } from "@/components/ui/catalog";
 import { CopyButton } from "@/components/ui/copy-button";
 import { Rich } from "@/components/ui/rich-text";
 import { cn } from "@/lib/utils";
@@ -56,7 +56,15 @@ function goTo(id: string, clear: () => void) {
  * search darkens the keys it rules out. The list below has the same commands in
  * reading order, so this copy is hidden from screen readers.
  */
-function Keyboard({ commands, lit, clear }: { commands: CommandEntry[]; lit: Set<string> | null; clear: () => void }) {
+const Keyboard = memo(function Keyboard({
+  commands,
+  lit,
+  clear,
+}: {
+  commands: CommandEntry[];
+  lit: Set<string> | null;
+  clear: () => void;
+}) {
   const boardRef = useRef<HTMLDivElement>(null);
   const idle = lit === null;
 
@@ -112,9 +120,9 @@ function Keyboard({ commands, lit, clear }: { commands: CommandEntry[]; lit: Set
       </div>
     </div>
   );
-}
+});
 
-function Entry({ command, hidden }: { command: CommandEntry; hidden: boolean }) {
+const Entry = memo(function Entry({ command, hidden }: { command: CommandEntry; hidden: boolean }) {
   return (
     <li id={command.id} className={styles.entry} style={colour(command.rgb)} hidden={hidden}>
       <h3>
@@ -150,52 +158,55 @@ function Entry({ command, hidden }: { command: CommandEntry; hidden: boolean }) 
         ))}
     </li>
   );
-}
+});
 
 export function CommandReference({ groups, children }: { groups: CommandGroup[]; children: ReactNode }) {
-  const [text, setText] = useState("");
-  const query = text.trim().toLowerCase();
+  const search = useCatalogSearch();
+  const query = search.query.trim().toLowerCase();
   const commands = useMemo(() => groups.flatMap((group) => group.commands), [groups]);
+  const keys = useMemo(() => commands.filter((command) => command.cap), [commands]);
   const lit = useMemo(
     () => (query ? new Set(commands.filter((command) => matches(command, query)).map((command) => command.id)) : null),
     [commands, query],
   );
-  const shown = (command: CommandEntry) => !lit || lit.has(command.id);
+  const list = useMemo(() => {
+    const shown = (command: CommandEntry) => !lit || lit.has(command.id);
+    return groups.map((group) => ({
+      id: group.id,
+      title: group.title,
+      note: group.note,
+      count: group.commands.length,
+      hidden: !group.commands.some(shown),
+      children: (
+        <ul>
+          {group.commands.map((command) => (
+            <Entry key={command.id} command={command} hidden={!shown(command)} />
+          ))}
+        </ul>
+      ),
+    }));
+  }, [groups, lit]);
 
   return (
     <>
       <section className={styles.hero}>
         <div className={cn(home.gutter, styles.heroGrid)}>
           <div className={styles.copy}>{children}</div>
-          <Keyboard commands={commands.filter((command) => command.cap)} lit={lit} clear={() => setText("")} />
+          <Keyboard commands={keys} lit={lit} clear={search.clear} />
         </div>
       </section>
 
       <Catalog
-        search="Search commands"
+        label="Search commands"
+        search={search}
         groupsLabel="Kinds of command"
         noun="commands"
-        query={text}
-        onQuery={setText}
         found={lit?.size ?? commands.length}
         total={commands.length}
-        groups={groups.map((group) => ({
-          id: group.id,
-          title: group.title,
-          note: group.note,
-          count: group.commands.length,
-          hidden: !group.commands.some(shown),
-          children: (
-            <ul>
-              {group.commands.map((command) => (
-                <Entry key={command.id} command={command} hidden={!shown(command)} />
-              ))}
-            </ul>
-          ),
-        }))}
+        groups={list}
         nothing={
           <>
-            I don&apos;t have a command for &ldquo;{text.trim()}&rdquo;. Try what you want to do instead, like
+            I don&apos;t have a command for &ldquo;{search.query.trim()}&rdquo;. Try what you want to do instead, like
             &ldquo;search&rdquo;, &ldquo;memory&rdquo; or &ldquo;deploy&rdquo;.
           </>
         }

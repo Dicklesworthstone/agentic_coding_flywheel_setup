@@ -1,7 +1,7 @@
 "use client";
 
 import { Plus, Search, X } from "lucide-react";
-import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
+import { type CSSProperties, type ReactNode, startTransition, useCallback, useEffect, useRef, useState } from "react";
 import { cn, isInteractiveKeyboardTarget } from "@/lib/utils";
 import styles from "./catalog.module.css";
 import { Rich } from "./rich-text";
@@ -22,13 +22,38 @@ export function showEntry(id: string) {
   window.dispatchEvent(new CustomEvent("catalog:show", { detail: id }));
 }
 
+/** What's typed into a list's search box, and what the list is showing. */
+export interface CatalogSearch {
+  text: string;
+  /** The same as `text`, or what it was a moment ago while someone's typing. */
+  query: string;
+  /** Shows the letter at once, and works out the list right after it. */
+  type: (text: string) => void;
+  /** Brings the whole list back at once, for going to something the search had hidden. */
+  clear: () => void;
+}
+
+export function useCatalogSearch(): CatalogSearch {
+  const [text, setText] = useState("");
+  const [query, setQuery] = useState("");
+  const type = useCallback((typed: string) => {
+    setText(typed);
+    startTransition(() => setQuery(typed));
+  }, []);
+  const clear = useCallback(() => {
+    setText("");
+    setQuery("");
+  }, []);
+  return { text, query, type, clear };
+}
+
 /** Lets showEntry and links like /tldr#dcg open an entry, clearing any search that hides it. */
-export function useEntryLinks(onQuery: (query: string) => void) {
+export function useEntryLinks(clear: () => void) {
   useEffect(() => {
     const show = (id: string, focus = true) => {
       const entry = document.getElementById(id);
       if (!(entry instanceof HTMLDetailsElement)) return;
-      onQuery("");
+      clear();
       // It may only come back once the search has cleared.
       requestAnimationFrame(() =>
         requestAnimationFrame(() => {
@@ -51,7 +76,7 @@ export function useEntryLinks(onQuery: (query: string) => void) {
       window.removeEventListener("catalog:show", onShow);
       window.removeEventListener("hashchange", fromHash);
     };
-  }, [onQuery]);
+  }, [clear]);
 }
 
 /** The sentence a search is in, to show why an entry matched on something it isn't showing. */
@@ -111,26 +136,25 @@ export function CatalogEntry({
  * matching: it holds the search and says how much it found.
  */
 export function Catalog({
-  search,
+  label,
+  search: { text, query, type },
   groupsLabel,
   noun,
-  query,
-  onQuery,
   found,
   total,
   groups,
   nothing,
 }: {
   /** The search box's name and placeholder. */
-  search: string;
+  label: string;
+  search: CatalogSearch;
   /** The name of the list of groups, for screen readers. */
   groupsLabel: string;
   /** What's being counted, as in "3 of 27 tools". */
   noun: string;
-  query: string;
-  onQuery: (query: string) => void;
   found: number;
   total: number;
+  /** The same array until the query changes, or every letter waits for the whole list. */
   groups: CatalogGroup[];
   /** Shown when a search finds nothing. */
   nothing: ReactNode;
@@ -174,21 +198,21 @@ export function Catalog({
           <input
             ref={inputRef}
             type="text"
-            value={query}
-            onChange={(event) => onQuery(event.target.value)}
-            onKeyDown={(event) => event.key === "Escape" && onQuery("")}
-            placeholder={search}
-            aria-label={search}
+            value={text}
+            onChange={(event) => type(event.target.value)}
+            onKeyDown={(event) => event.key === "Escape" && type("")}
+            placeholder={label}
+            aria-label={label}
             autoComplete="off"
             autoCapitalize="off"
             spellCheck={false}
           />
-          {query ? (
+          {text ? (
             <button
               type="button"
               aria-label="Clear search"
               onClick={() => {
-                onQuery("");
+                type("");
                 inputRef.current?.focus();
               }}
             >

@@ -26,6 +26,8 @@ interface Box {
   at: number;
   /** ...and where it will have scrolled to when this comes or goes. */
   turns: number[];
+  /** Stays put while its scene scrolls away. */
+  isFixed?: boolean;
 }
 
 const boxes = new Map<Element, Box>();
@@ -90,6 +92,12 @@ function measurePassed() {
 function report(entries: IntersectionObserverEntry[]) {
   // The page's own box says how far it had scrolled when the others were measured.
   const page = entries.find(({ target }) => target === document.documentElement);
+  // The browser has just styled the page, and no listener has changed it yet. Asked
+  // any sooner, while React is still adding elements, it would do all of that again.
+  for (const { target } of entries) {
+    const box = boxes.get(target);
+    if (box) box.isFixed ??= getComputedStyle(target).position === "fixed";
+  }
   for (const entry of entries) {
     const { target, isIntersecting, boundingClientRect: rect, rootBounds: view } = entry;
     const box = boxes.get(target);
@@ -164,15 +172,13 @@ function isWithin(inner: DOMRectReadOnly, outer: DOMRectReadOnly): boolean {
 /** Calls back with whether `el` or its scene is near the viewport, now and whenever that changes. */
 function watch(el: Element, scene: Element, onChange: (near: boolean) => void) {
   const own = whole(el);
-  // This one stays put while its scene scrolls away.
-  const isFixed = own !== scene && getComputedStyle(own).position === "fixed";
   const last = new Map<Element, IntersectionObserverEntry>();
   const listener: Listener = (entry) => {
     last.set(entry.target, entry);
     onChange([...last.values()].some((box) => box.isIntersecting));
     // The scene is enough for an element that keeps within it.
     const [inner, outer] = [last.get(own), last.get(scene)];
-    if (own === scene || isFixed || !inner || inner.time !== outer?.time) return;
+    if (own === scene || boxes.get(own)?.isFixed || !inner || inner.time !== outer?.time) return;
     if (!isWithin(inner.boundingClientRect, outer.boundingClientRect)) return;
     last.delete(own);
     const box = boxes.get(own);

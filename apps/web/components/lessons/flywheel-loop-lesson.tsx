@@ -32,6 +32,7 @@ import {
   Zap,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { AnimatePresence, motion, useInView } from "@/components/motion";
 import {
   CodeBlock,
@@ -1543,7 +1544,6 @@ function InteractiveFlywheelCycle() {
   const [cycle, setCycle] = useState(1);
   const [activeStageIdx, setActiveStageIdx] = useState(0);
   const [selectedStageIdx, setSelectedStageIdx] = useState<number | null>(null);
-  const [rotation, setRotation] = useState(0);
   const [activeTab, setActiveTab] = useState<FlywheelTab>("details");
   const [isCatchingUp, setIsCatchingUp] = useState(false);
 
@@ -1552,6 +1552,10 @@ function InteractiveFlywheelCycle() {
   const animFrameRef = useRef<number>(0);
   const lastTimeRef = useRef<number>(0);
   const isPlayingRef = useRef(isPlaying);
+  // How far the wheel has turned changes on every frame, so it's kept out of
+  // React: only the marker moves, and the rest hears of a new stage or cycle.
+  const rotationRef = useRef(0);
+  const markerRef = useRef<SVGGElement>(null);
 
   useEffect(() => {
     isPlayingRef.current = isPlaying;
@@ -1570,16 +1574,19 @@ function InteractiveFlywheelCycle() {
     lastTimeRef.current = performance.now();
   }, []);
 
+  const turnTo = useCallback((rotation: number) => {
+    rotationRef.current = rotation;
+    const angle = rotation % 360;
+    if (markerRef.current) markerRef.current.style.transform = `rotate(${angle}deg)`;
+    setActiveStageIdx(Math.floor((angle / 360) * STAGE_COUNT) % STAGE_COUNT);
+    setCycle(Math.min(Math.floor(rotation / 360) + 1, maxCycle));
+  }, []);
+
   // Animation loop: it rests while it's out of sight, and catches up on its way back.
   useEffect(() => {
     if (!isNear) return;
-    let mounted = true;
-    let isFirst = true;
 
     const animate = (time: number) => {
-      if (!mounted) return;
-      if (isFirst) setIsCatchingUp(true);
-      isFirst = false;
       if (lastTimeRef.current === 0) {
         lastTimeRef.current = time;
       }
@@ -1587,55 +1594,29 @@ function InteractiveFlywheelCycle() {
       const delta = Math.max(0, time - lastTimeRef.current);
       lastTimeRef.current = time;
 
-      if (isPlayingRef.current) setRotation((prev) => turnWheel(prev, delta));
+      if (isPlayingRef.current) turnTo(turnWheel(rotationRef.current, delta));
 
       animFrameRef.current = requestAnimationFrame(animate);
     };
 
-    animFrameRef.current = requestAnimationFrame(animate);
+    animFrameRef.current = requestAnimationFrame((time) => {
+      // The stage on show has to know it's to leave at once before the wheel moves on.
+      flushSync(() => setIsCatchingUp(true));
+      animate(time);
+      setIsCatchingUp(false);
+    });
 
-    return () => {
-      mounted = false;
-      cancelAnimationFrame(animFrameRef.current);
-    };
-  }, [isNear]);
-
-  const normalizedRotation = rotation % 360;
-  const derivedStageIdx = Math.floor((normalizedRotation / 360) * STAGE_COUNT) % STAGE_COUNT;
-  const derivedCycle = Math.min(Math.floor(rotation / 360) + 1, maxCycle);
-
-  useEffect(() => {
-    if (derivedStageIdx !== activeStageIdx) {
-      const t = setTimeout(() => setActiveStageIdx(derivedStageIdx), 0);
-      return () => clearTimeout(t);
-    }
-    if (isCatchingUp) {
-      const t = setTimeout(() => setIsCatchingUp(false), 0);
-      return () => clearTimeout(t);
-    }
-  }, [derivedStageIdx, activeStageIdx, isCatchingUp]);
-
-  useEffect(() => {
-    if (derivedCycle !== cycle) {
-      const t = setTimeout(() => setCycle(derivedCycle), 0);
-      return () => clearTimeout(t);
-    }
-  }, [derivedCycle, cycle]);
+    return () => cancelAnimationFrame(animFrameRef.current);
+  }, [isNear, turnTo]);
 
   const handleTogglePlay = useCallback(() => {
     setIsPlaying((prev) => !prev);
   }, []);
 
   const handleReset = useCallback(() => {
-    setRotation(0);
+    turnTo(0);
     lastTimeRef.current = 0;
-    const t1 = setTimeout(() => setCycle(1), 0);
-    const t2 = setTimeout(() => setActiveStageIdx(0), 0);
-    return () => {
-      clearTimeout(t1);
-      clearTimeout(t2);
-    };
-  }, []);
+  }, [turnTo]);
 
   const handleStageClick = useCallback((idx: number) => {
     setSelectedStageIdx((prev) => (prev === idx ? null : idx));
@@ -1979,10 +1960,8 @@ function InteractiveFlywheelCycle() {
 
             {/* Animated position indicator */}
             <g
-              style={{
-                transform: `rotate(${normalizedRotation}deg)`,
-                transformOrigin: `${ringCx}px ${ringCy}px`,
-              }}
+              ref={markerRef}
+              style={{ transform: "rotate(0deg)", transformOrigin: `${ringCx}px ${ringCy}px` }}
             >
               <circle cx={ringCx} cy={ringCy - ringR} r={4} fill="white" opacity={0.95}>
                 <animate attributeName="r" values="3;5;3" dur="1.2s" repeatCount="indefinite" />

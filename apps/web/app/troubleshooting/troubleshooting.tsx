@@ -1,10 +1,10 @@
 "use client";
 
 import { ArrowDown } from "lucide-react";
-import { type CSSProperties, type ReactNode, useMemo, useRef, useState } from "react";
+import { type CSSProperties, memo, type ReactNode, useMemo, useRef } from "react";
 import { CommandCard } from "@/components/command-card";
 import home from "@/components/home/home.module.css";
-import { Catalog, CatalogEntry, findSentence, showEntry, useEntryLinks } from "@/components/ui/catalog";
+import { Catalog, CatalogEntry, findSentence, showEntry, useCatalogSearch, useEntryLinks } from "@/components/ui/catalog";
 import { CodeBlock } from "@/components/ui/code-block";
 import { Rich } from "@/components/ui/rich-text";
 import { useTour } from "@/lib/hooks/useTour";
@@ -97,7 +97,15 @@ function Tower({ broken }: { broken: number }) {
 
 /* --------------------------------------------------------------------- Entry */
 
-function Answer({ problem, hidden, because }: { problem: Problem; hidden: boolean; because: string | null }) {
+const Answer = memo(function Answer({
+  problem,
+  hidden,
+  because,
+}: {
+  problem: Problem;
+  hidden: boolean;
+  because: string | null;
+}) {
   return (
     <CatalogEntry
       id={problem.id}
@@ -157,12 +165,12 @@ function Answer({ problem, hidden, because }: { problem: Problem; hidden: boolea
       </div>
     </CatalogEntry>
   );
-}
+});
 
 /* ---------------------------------------------------------------------- Hero */
 
 /** The problem on show. It moves on by itself, and only this renders again when it does, not the list below. */
-function Hero({ best, children }: { best: Problem | null; children: ReactNode }) {
+const Hero = memo(function Hero({ best, children }: { best: Problem | null; children: ReactNode }) {
   const heroRef = useRef<HTMLDivElement>(null);
   const { turn, goTo, hold } = useTour(heroRef, { every: 6000, paused: best !== null });
   const problem = best ?? TOUR[turn % TOUR.length];
@@ -213,15 +221,15 @@ function Hero({ best, children }: { best: Problem | null; children: ReactNode })
       </div>
     </section>
   );
-}
+});
 
 /* ---------------------------------------------------------------------- Page */
 
 export function Troubleshooting({ children }: { children: ReactNode }) {
-  const [text, setText] = useState("");
-  useEntryLinks(setText);
+  const search = useCatalogSearch();
+  useEntryLinks(search.clear);
 
-  const query = text.trim().toLowerCase();
+  const query = search.query.trim().toLowerCase();
   const matches = useMemo(
     () => new Map(PROBLEMS.flatMap((problem) => {
       const found = query ? match(problem, query) : { rank: 0, because: null };
@@ -234,29 +242,33 @@ export function Troubleshooting({ children }: { children: ReactNode }) {
     const rank = (problem: Problem) => matches.get(problem.id)?.rank ?? Infinity;
     return PROBLEMS.reduce((a, b) => (rank(b) < rank(a) ? b : a));
   }, [matches, query]);
+  const groups = useMemo(
+    () =>
+      STOPS.map(({ id, title, note, issues }) => ({
+        id,
+        title,
+        note,
+        count: issues.length,
+        hidden: !issues.some((issue) => matches.has(issue.id)),
+        children: PROBLEMS.filter((each) => STOPS[each.stop].id === id).map((each) => (
+          <Answer key={each.id} problem={each} hidden={!matches.has(each.id)} because={matches.get(each.id)?.because ?? null} />
+        )),
+      })),
+    [matches],
+  );
 
   return (
     <>
       <Hero best={best}>{children}</Hero>
 
       <Catalog
-        search="Paste your error"
+        label="Paste your error"
+        search={search}
         groupsLabel="Where it stops"
         noun="problems"
-        query={text}
-        onQuery={setText}
         found={matches.size}
         total={PROBLEMS.length}
-        groups={STOPS.map(({ id, title, note, issues }) => ({
-          id,
-          title,
-          note,
-          count: issues.length,
-          hidden: !issues.some((issue) => matches.has(issue.id)),
-          children: PROBLEMS.filter((each) => STOPS[each.stop].id === id).map((each) => (
-            <Answer key={each.id} problem={each} hidden={!matches.has(each.id)} because={matches.get(each.id)?.because ?? null} />
-          )),
-        }))}
+        groups={groups}
         nothing={
           <>
             I don&apos;t have that one. Try just the last line of the error, or ask an agent: paste

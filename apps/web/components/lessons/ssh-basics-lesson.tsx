@@ -21,7 +21,8 @@ import {
   WifiOff,
   Zap,
 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { AnimatePresence, motion, useInView } from "@/components/motion";
 import {
   CodeBlock,
@@ -602,23 +603,67 @@ function EncryptedTunnel({
   );
 }
 
+const isInTunnel = (progress: number) => progress > 0.15 && progress < 0.85;
+
+function packetTransform({ direction, progress }: TunnelPacket) {
+  const [start, end] = direction === "outgoing" ? [140, 460] : [460, 140];
+  return `translate(${start + (end - start) * progress} 0)`;
+}
+
+/**
+ * The packets on their way. `move` takes each one a step further by moving its element; React only hears of a packet that
+ * sets out, goes into the tunnel, comes out of it or arrives.
+ */
+function usePackets(step: number) {
+  const [packets, setPackets] = useState<TunnelPacket[]>([]);
+  const elementsRef = useRef(new Map<number, SVGGElement>());
+  // Where the packets are now; the state has them as they last rendered.
+  const liveRef = useRef<TunnelPacket[]>([]);
+
+  const move = useCallback(() => {
+    let turned = false;
+    liveRef.current = liveRef.current.flatMap((packet) => {
+      const next = { ...packet, progress: packet.progress + step };
+      const arrived = next.progress > 1;
+      if (arrived || isInTunnel(next.progress) !== isInTunnel(packet.progress)) turned = true;
+      return arrived ? [] : [next];
+    });
+    // The new colour and label belong to the same picture as the step.
+    if (turned) flushSync(() => setPackets(liveRef.current));
+    for (const packet of liveRef.current) {
+      elementsRef.current.get(packet.id)?.setAttribute("transform", packetTransform(packet));
+    }
+  }, [step]);
+
+  const send = useCallback((packet: TunnelPacket) => {
+    liveRef.current = [...liveRef.current, packet];
+    setPackets(liveRef.current);
+  }, []);
+
+  const clear = useCallback(() => {
+    liveRef.current = [];
+    setPackets([]);
+  }, []);
+
+  return { packets, elementsRef, move, send, clear };
+}
+
 function DataPackets({
   packets,
+  elementsRef,
   encrypted,
   active,
 }: {
   packets: TunnelPacket[];
+  elementsRef: RefObject<Map<number, SVGGElement>>;
   encrypted: boolean;
   active: boolean;
 }) {
   return (
     <>
       {packets.map((pkt) => {
-        const startX = pkt.direction === "outgoing" ? 140 : 460;
-        const endX = pkt.direction === "outgoing" ? 460 : 140;
-        const x = startX + (endX - startX) * pkt.progress;
         const y = 130;
-        const inTunnel = pkt.progress > 0.15 && pkt.progress < 0.85;
+        const inTunnel = isInTunnel(pkt.progress);
         const showEncrypted = encrypted && inTunnel;
         const fillColor = showEncrypted
           ? "#eab308"
@@ -634,88 +679,99 @@ function DataPackets({
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.4 }}
           >
-            {/* Packet glow */}
-            <motion.circle
-              cx={x}
-              cy={y}
-              r="14"
-              fill={fillColor}
-              opacity={0.08}
-              animate={
-                active ? { r: [14, 18, 14], opacity: [0.06, 0.12, 0.06] } : { r: 14, opacity: 0.08 }
-              }
-              transition={active ? { duration: 1.2, repeat: Infinity } : { duration: 0.2 }}
-            />
-            {/* Packet body */}
-            <rect
-              x={x - 48}
-              y={y - 11}
-              width="96"
-              height="22"
-              rx="4"
-              fill={fillColor}
-              opacity={0.15}
-            />
-            <rect
-              x={x - 48}
-              y={y - 11}
-              width="96"
-              height="22"
-              rx="4"
-              fill="none"
-              stroke={fillColor}
-              strokeWidth="0.8"
-              opacity={0.5}
-            />
-            <text
-              x={x}
-              y={y + 3.5}
-              textAnchor="middle"
-              fill={fillColor}
-              fontSize="12"
-              fontFamily="monospace"
-              fontWeight="600"
+            <g
+              ref={(element) => {
+                const elements = elementsRef.current;
+                if (element) elements.set(pkt.id, element);
+                return () => void elements.delete(pkt.id);
+              }}
+              transform={packetTransform(pkt)}
             >
-              {displayText}
-            </text>
-            {showEncrypted && (
-              <motion.g
-                animate={active ? { opacity: [0.4, 0.9, 0.4] } : { opacity: 0.9 }}
-                transition={active ? { duration: 0.6, repeat: Infinity } : { duration: 0.2 }}
+              {/* Packet glow */}
+              <motion.circle
+                cx={0}
+                cy={y}
+                r="14"
+                fill={fillColor}
+                opacity={0.08}
+                animate={
+                  active
+                    ? { r: [14, 18, 14], opacity: [0.06, 0.12, 0.06] }
+                    : { r: 14, opacity: 0.08 }
+                }
+                transition={active ? { duration: 1.2, repeat: Infinity } : { duration: 0.2 }}
+              />
+              {/* Packet body */}
+              <rect
+                x={-48}
+                y={y - 11}
+                width="96"
+                height="22"
+                rx="4"
+                fill={fillColor}
+                opacity={0.15}
+              />
+              <rect
+                x={-48}
+                y={y - 11}
+                width="96"
+                height="22"
+                rx="4"
+                fill="none"
+                stroke={fillColor}
+                strokeWidth="0.8"
+                opacity={0.5}
+              />
+              <text
+                x={0}
+                y={y + 3.5}
+                textAnchor="middle"
+                fill={fillColor}
+                fontSize="12"
+                fontFamily="monospace"
+                fontWeight="600"
               >
-                <rect
-                  x={x + 38}
-                  y={y - 7}
-                  width="8"
-                  height="7"
-                  rx="1.5"
-                  fill="none"
-                  stroke="#eab308"
-                  strokeWidth="0.7"
-                />
-                <path
-                  d={`M${x + 40} ${y - 7} V${y - 9.5} A2.5 2.5 0 0 1 ${x + 44.5} ${y - 9.5} V${y - 7}`}
-                  fill="none"
-                  stroke="#eab308"
-                  strokeWidth="0.7"
-                />
-              </motion.g>
-            )}
-            {!encrypted && inTunnel && (
-              <motion.g
-                animate={active ? { opacity: [0.5, 1, 0.5] } : { opacity: 1 }}
-                transition={active ? { duration: 0.8, repeat: Infinity } : { duration: 0.2 }}
-              >
-                <AlertTriangle
-                  x={x + 36}
-                  y={y - 10}
-                  width={10}
-                  height={10}
-                  className="text-red-500"
-                  strokeWidth={2}
-                />
-              </motion.g>
-            )}
+                {displayText}
+              </text>
+              {showEncrypted && (
+                <motion.g
+                  animate={active ? { opacity: [0.4, 0.9, 0.4] } : { opacity: 0.9 }}
+                  transition={active ? { duration: 0.6, repeat: Infinity } : { duration: 0.2 }}
+                >
+                  <rect
+                    x={38}
+                    y={y - 7}
+                    width="8"
+                    height="7"
+                    rx="1.5"
+                    fill="none"
+                    stroke="#eab308"
+                    strokeWidth="0.7"
+                  />
+                  <path
+                    d={`M40 ${y - 7} V${y - 9.5} A2.5 2.5 0 0 1 44.5 ${y - 9.5} V${y - 7}`}
+                    fill="none"
+                    stroke="#eab308"
+                    strokeWidth="0.7"
+                  />
+                </motion.g>
+              )}
+              {!encrypted && inTunnel && (
+                <motion.g
+                  animate={active ? { opacity: [0.5, 1, 0.5] } : { opacity: 1 }}
+                  transition={active ? { duration: 0.8, repeat: Infinity } : { duration: 0.2 }}
+                >
+                  <AlertTriangle
+                    x={36}
+                    y={y - 10}
+                    width={10}
+                    height={10}
+                    className="text-red-500"
+                    strokeWidth={2}
+                  />
+                </motion.g>
+              )}
+            </g>
           </motion.g>
         );
       })}
@@ -786,7 +842,7 @@ function StatusBadge({
 
 function ScenarioConnect({ active }: { active: boolean }) {
   const [phase, setPhase] = useState(0); // 0=idle, 1=handshake, 2=auth, 3=established
-  const [packets, setPackets] = useState<TunnelPacket[]>([]);
+  const { packets, elementsRef, move, send, clear } = usePackets(0.018);
   const counterRef = useRef(0);
   const phaseRef = useRef(0);
   const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
@@ -810,11 +866,11 @@ function ScenarioConnect({ active }: { active: boolean }) {
 
   const replay = useCallback(() => {
     setPhase(0);
-    setPackets([]);
+    clear();
     counterRef.current = 0;
     phaseRef.current = 0;
     schedulePhases();
-  }, [schedulePhases]);
+  }, [schedulePhases, clear]);
 
   useEffect(() => {
     schedulePhases();
@@ -826,11 +882,7 @@ function ScenarioConnect({ active }: { active: boolean }) {
   // Packet animation when established
   useEffect(() => {
     if (!active) return;
-    const moveInterval = setInterval(() => {
-      setPackets((prev) =>
-        prev.map((p) => ({ ...p, progress: p.progress + 0.018 })).filter((p) => p.progress <= 1),
-      );
-    }, 32);
+    const moveInterval = setInterval(move, 32);
 
     const spawnInterval = setInterval(() => {
       if (phaseRef.current < 3) return;
@@ -840,24 +892,21 @@ function ScenarioConnect({ active }: { active: boolean }) {
       const encs = ["x9#kQ!", "aZ&2mP", "!Rv8$f", "qW3@nL", "7b*Yj#"];
       const isOut = id % 2 !== 0;
       const idx = id % cmds.length;
-      setPackets((prev) => [
-        ...prev,
-        {
-          id,
-          progress: 0,
-          direction: isOut ? "outgoing" : "incoming",
-          label: cmds[idx],
-          encryptedLabel: encs[idx],
-          color: isOut ? "#22c55e" : "#06b6d4",
-        },
-      ]);
+      send({
+        id,
+        progress: 0,
+        direction: isOut ? "outgoing" : "incoming",
+        label: cmds[idx],
+        encryptedLabel: encs[idx],
+        color: isOut ? "#22c55e" : "#06b6d4",
+      });
     }, 1800);
 
     return () => {
       clearInterval(moveInterval);
       clearInterval(spawnInterval);
     };
-  }, [active]);
+  }, [active, move, send]);
 
   const phaseLabels = [
     { step: "Initiating...", detail: "Client sends hello" },
@@ -941,7 +990,9 @@ function ScenarioConnect({ active }: { active: boolean }) {
           </motion.g>
         )}
 
-        {phase >= 3 && <DataPackets packets={packets} encrypted={true} active={active} />}
+        {phase >= 3 && (
+          <DataPackets packets={packets} elementsRef={elementsRef} encrypted active={active} />
+        )}
         <StatusBadge
           connected={phase >= 3}
           latencyMs={phase >= 3 ? 42 : 0}
@@ -1185,16 +1236,12 @@ function ScenarioKeyAuth({ active }: { active: boolean }) {
 }
 
 function ScenarioPortForward({ active }: { active: boolean }) {
-  const [packets, setPackets] = useState<TunnelPacket[]>([]);
+  const { packets, elementsRef, move, send } = usePackets(0.015);
   const counterRef = useRef(0);
 
   useEffect(() => {
     if (!active) return;
-    const moveInterval = setInterval(() => {
-      setPackets((prev) =>
-        prev.map((p) => ({ ...p, progress: p.progress + 0.015 })).filter((p) => p.progress <= 1),
-      );
-    }, 32);
+    const moveInterval = setInterval(move, 32);
 
     const spawnInterval = setInterval(() => {
       counterRef.current += 1;
@@ -1203,24 +1250,21 @@ function ScenarioPortForward({ active }: { active: boolean }) {
       const labels = ["GET /api", "POST /db", "SELECT *", "200 OK", "JSON {}"];
       const encs = ["a#F2!q", "kP9&xZ", "mR$7jL", "vN3@wQ", "bY8*hT"];
       const idx = id % labels.length;
-      setPackets((prev) => [
-        ...prev,
-        {
-          id,
-          progress: 0,
-          direction: isOut ? "outgoing" : "incoming",
-          label: labels[idx],
-          encryptedLabel: encs[idx],
-          color: isOut ? "#f59e0b" : "#8b5cf6",
-        },
-      ]);
+      send({
+        id,
+        progress: 0,
+        direction: isOut ? "outgoing" : "incoming",
+        label: labels[idx],
+        encryptedLabel: encs[idx],
+        color: isOut ? "#f59e0b" : "#8b5cf6",
+      });
     }, 1600);
 
     return () => {
       clearInterval(moveInterval);
       clearInterval(spawnInterval);
     };
-  }, [active]);
+  }, [active, move, send]);
 
   return (
     <div className="space-y-3">
@@ -1231,7 +1275,7 @@ function ScenarioPortForward({ active }: { active: boolean }) {
         <CloudIcon x={300} y={56} />
         <ServerIcon x={500} y={82} active={active} />
         <EncryptedTunnel encrypted={true} active={active} />
-        <DataPackets packets={packets} encrypted={true} active={active} />
+        <DataPackets packets={packets} elementsRef={elementsRef} encrypted active={active} />
 
         {/* Local port label */}
         <motion.g
@@ -1382,7 +1426,7 @@ function ScenarioPortForward({ active }: { active: boolean }) {
 
 function ScenarioReconnect({ active }: { active: boolean }) {
   const [phase, setPhase] = useState(0); // 0=connected, 1=dropping, 2=broken, 3=reconnecting, 4=restored
-  const [packets, setPackets] = useState<TunnelPacket[]>([]);
+  const { packets, elementsRef, move, send, clear } = usePackets(0.018);
   const counterRef = useRef(0);
   const phaseRef = useRef(0);
   const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
@@ -1396,7 +1440,7 @@ function ScenarioReconnect({ active }: { active: boolean }) {
     const t2 = setTimeout(() => {
       setPhase(2);
       phaseRef.current = 2;
-      setPackets([]);
+      clear();
     }, 3000);
     const t3 = setTimeout(() => {
       setPhase(3);
@@ -1407,15 +1451,15 @@ function ScenarioReconnect({ active }: { active: boolean }) {
       phaseRef.current = 4;
     }, 6500);
     timersRef.current = [t1, t2, t3, t4];
-  }, []);
+  }, [clear]);
 
   const replay = useCallback(() => {
     setPhase(0);
-    setPackets([]);
+    clear();
     counterRef.current = 0;
     phaseRef.current = 0;
     schedulePhases();
-  }, [schedulePhases]);
+  }, [schedulePhases, clear]);
 
   useEffect(() => {
     schedulePhases();
@@ -1426,11 +1470,7 @@ function ScenarioReconnect({ active }: { active: boolean }) {
 
   useEffect(() => {
     if (!active) return;
-    const moveInterval = setInterval(() => {
-      setPackets((prev) =>
-        prev.map((p) => ({ ...p, progress: p.progress + 0.018 })).filter((p) => p.progress <= 1),
-      );
-    }, 32);
+    const moveInterval = setInterval(move, 32);
 
     const spawnInterval = setInterval(() => {
       const p = phaseRef.current;
@@ -1441,24 +1481,21 @@ function ScenarioReconnect({ active }: { active: boolean }) {
       const cmds = ["vim app", "npm run", "git push", "make", "tail -f"];
       const encs = ["x9#kQ!", "aZ&2mP", "!Rv8$f", "qW3@nL", "7b*Yj#"];
       const idx = id % cmds.length;
-      setPackets((prev) => [
-        ...prev,
-        {
-          id,
-          progress: 0,
-          direction: isOut ? "outgoing" : "incoming",
-          label: cmds[idx],
-          encryptedLabel: encs[idx],
-          color: isOut ? "#22c55e" : "#06b6d4",
-        },
-      ]);
+      send({
+        id,
+        progress: 0,
+        direction: isOut ? "outgoing" : "incoming",
+        label: cmds[idx],
+        encryptedLabel: encs[idx],
+        color: isOut ? "#22c55e" : "#06b6d4",
+      });
     }, 1800);
 
     return () => {
       clearInterval(moveInterval);
       clearInterval(spawnInterval);
     };
-  }, [active]);
+  }, [active, move, send]);
 
   const connected = phase === 0 || phase === 4;
   const broken = phase === 2;
@@ -1488,7 +1525,9 @@ function ScenarioReconnect({ active }: { active: boolean }) {
           active={active}
         />
 
-        {connected && <DataPackets packets={packets} encrypted={true} active={active} />}
+        {connected && (
+          <DataPackets packets={packets} elementsRef={elementsRef} encrypted active={active} />
+        )}
 
         {/* Disconnect flash */}
         {phase === 2 && (
@@ -1765,16 +1804,12 @@ function InteractiveSSHTunnel() {
 
 /** Unencrypted variant of the connect scenario -- shows readable packets with red warnings */
 function ScenarioConnectUnencrypted({ active }: { active: boolean }) {
-  const [packets, setPackets] = useState<TunnelPacket[]>([]);
+  const { packets, elementsRef, move, send } = usePackets(0.018);
   const counterRef = useRef(0);
 
   useEffect(() => {
     if (!active) return;
-    const moveInterval = setInterval(() => {
-      setPackets((prev) =>
-        prev.map((p) => ({ ...p, progress: p.progress + 0.018 })).filter((p) => p.progress <= 1),
-      );
-    }, 32);
+    const moveInterval = setInterval(move, 32);
 
     const spawnInterval = setInterval(() => {
       counterRef.current += 1;
@@ -1782,24 +1817,21 @@ function ScenarioConnectUnencrypted({ active }: { active: boolean }) {
       const isOut = id % 2 !== 0;
       const cmds = ["password", "ls -la", "secret", "cat .env", "token=X"];
       const idx = id % cmds.length;
-      setPackets((prev) => [
-        ...prev,
-        {
-          id,
-          progress: 0,
-          direction: isOut ? "outgoing" : "incoming",
-          label: cmds[idx],
-          encryptedLabel: cmds[idx],
-          color: "#ef4444",
-        },
-      ]);
+      send({
+        id,
+        progress: 0,
+        direction: isOut ? "outgoing" : "incoming",
+        label: cmds[idx],
+        encryptedLabel: cmds[idx],
+        color: "#ef4444",
+      });
     }, 1600);
 
     return () => {
       clearInterval(moveInterval);
       clearInterval(spawnInterval);
     };
-  }, [active]);
+  }, [active, move, send]);
 
   return (
     <div className="space-y-3">
@@ -1810,7 +1842,12 @@ function ScenarioConnectUnencrypted({ active }: { active: boolean }) {
         <CloudIcon x={300} y={56} />
         <ServerIcon x={500} y={82} active={active} />
         <EncryptedTunnel encrypted={false} active={active} />
-        <DataPackets packets={packets} encrypted={false} active={active} />
+        <DataPackets
+          packets={packets}
+          elementsRef={elementsRef}
+          encrypted={false}
+          active={active}
+        />
 
         {/* Eavesdropper icon */}
         <motion.g

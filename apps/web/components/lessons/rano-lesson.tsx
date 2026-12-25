@@ -21,7 +21,16 @@ import {
   Terminal,
   Zap,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type Ref,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { flushSync } from "react-dom";
 import { AnimatePresence, motion, useInView } from "@/components/motion";
 import {
   CodeBlock,
@@ -732,13 +741,152 @@ function makeScenarios(): Scenario[] {
 // Process → endpoint socket map
 // ---------------------------------------------------------------------------
 
+interface PacketsHandle {
+  clear: () => void;
+}
+
+function packetPoint(packet: SocketPacket, nodeMap: Record<string, ObservedNode>) {
+  const from = nodeMap[packet.fromNode];
+  const to = nodeMap[packet.toNode];
+  if (!from || !to) return null;
+  return {
+    x: from.x + (to.x - from.x) * packet.progress,
+    y: from.y + (to.y - from.y) * packet.progress,
+  };
+}
+
+/**
+ * The packets on the map. Every frame moves their circles; React only hears of a packet that sets out or arrives.
+ */
+function SocketPackets({
+  ref,
+  nodeMap,
+  flows,
+  running,
+}: {
+  ref: Ref<PacketsHandle>;
+  nodeMap: Record<string, ObservedNode>;
+  flows: Scenario["flows"];
+  running: boolean;
+}) {
+  const [packets, setPackets] = useState<SocketPacket[]>([]);
+  // Where the packets are now; the state has them as they last rendered.
+  const liveRef = useRef<SocketPacket[]>([]);
+  const elementsRef = useRef(new Map<number, SVGGElement>());
+  const packetIdRef = useRef(0);
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      clear: () => {
+        liveRef.current = [];
+        setPackets([]);
+      },
+    }),
+    [],
+  );
+
+  useEffect(() => {
+    if (!running) return;
+    let last = 0;
+    let frame: number;
+
+    const animate = (time: number) => {
+      const dt = last === 0 ? 0 : (time - last) / 1000;
+      last = time;
+
+      const before = liveRef.current;
+      liveRef.current = before
+        .map((p) => ({ ...p, progress: p.progress + dt * 0.5 }))
+        .filter((p) => p.progress < 1);
+      // At once, or a render that comes after the next frame would put them back to where they were in this one.
+      if (liveRef.current.length !== before.length) flushSync(() => setPackets(liveRef.current));
+      for (const packet of liveRef.current) {
+        const point = packetPoint(packet, nodeMap);
+        const circles = elementsRef.current.get(packet.id)?.children;
+        if (!point || !circles) continue;
+        for (const circle of circles) {
+          circle.setAttribute("cx", `${point.x}`);
+          circle.setAttribute("cy", `${point.y}`);
+        }
+      }
+
+      frame = requestAnimationFrame(animate);
+    };
+
+    frame = requestAnimationFrame(animate);
+    return () => cancelAnimationFrame(frame);
+  }, [running, nodeMap]);
+
+  // Spawn packets on a schedule, the first one immediately
+  useEffect(() => {
+    if (!running) return;
+    const spawn = () => {
+      if (flows.length === 0) return;
+      const flow = flows[Math.floor(Math.random() * flows.length)];
+      packetIdRef.current += 1;
+      const packet: SocketPacket = {
+        id: packetIdRef.current,
+        fromNode: flow.from,
+        toNode: flow.to,
+        type: flow.type,
+        progress: 0,
+      };
+      liveRef.current = [...liveRef.current.slice(-20), packet];
+      flushSync(() => setPackets(liveRef.current));
+    };
+
+    const first = setTimeout(spawn, 0);
+    const interval = setInterval(spawn, 600);
+    return () => {
+      clearTimeout(first);
+      clearInterval(interval);
+    };
+  }, [running, flows]);
+
+  return packets.map((pkt) => {
+    const point = packetPoint(pkt, nodeMap);
+    if (!point) return null;
+    const color = PACKET_COLORS[pkt.type];
+    return (
+      <g
+        key={pkt.id}
+        ref={(element) => {
+          const elements = elementsRef.current;
+          if (element) elements.set(pkt.id, element);
+          return () => void elements.delete(pkt.id);
+        }}
+      >
+        <circle
+          cx={point.x}
+          cy={point.y}
+          r="4"
+          fill={color}
+          opacity={0.3}
+          filter="url(#noc-glow-strong)"
+        />
+        <circle
+          cx={point.x}
+          cy={point.y}
+          r="2"
+          fill={color}
+          opacity={0.9}
+          filter="url(#noc-glow)"
+        />
+      </g>
+    );
+  });
+}
+
 function SocketMapSvg({
   nodes,
-  packets,
+  packetsRef,
+  running,
   activeScenario,
 }: {
   nodes: ObservedNode[];
-  packets: SocketPacket[];
+  packetsRef: Ref<PacketsHandle>;
+  running: boolean;
   activeScenario: Scenario;
 }) {
   const nodeMap = useMemo(() => {
@@ -862,27 +1010,12 @@ function SocketMapSvg({
       })}
 
       {/* Animated packets */}
-      {packets.map((pkt) => {
-        const from = nodeMap[pkt.fromNode];
-        const to = nodeMap[pkt.toNode];
-        if (!from || !to) return null;
-        const px = from.x + (to.x - from.x) * pkt.progress;
-        const py = from.y + (to.y - from.y) * pkt.progress;
-        const color = PACKET_COLORS[pkt.type];
-        return (
-          <g key={pkt.id}>
-            <circle
-              cx={px}
-              cy={py}
-              r="4"
-              fill={color}
-              opacity={0.3}
-              filter="url(#noc-glow-strong)"
-            />
-            <circle cx={px} cy={py} r="2" fill={color} opacity={0.9} filter="url(#noc-glow)" />
-          </g>
-        );
-      })}
+      <SocketPackets
+        ref={packetsRef}
+        nodeMap={nodeMap}
+        flows={activeScenario.flows}
+        running={running}
+      />
 
       {/* Process and endpoint nodes */}
       {nodes.map((node) => {
@@ -1104,11 +1237,7 @@ function InteractiveTrafficMonitor() {
   const scenarios = useMemo(() => makeScenarios(), []);
   const [stepIndex, setStepIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
-  const [packets, setPackets] = useState<SocketPacket[]>([]);
-  const packetIdRef = useRef(0);
-  const frameRef = useRef<ReturnType<typeof requestAnimationFrame> | null>(null);
-  const lastTickRef = useRef<number>(0);
-  const spawnTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const packetsRef = useRef<PacketsHandle>(null);
   const ref = useRef<HTMLDivElement>(null);
   const inView = useInView(ref, { amount: 0.15 });
 
@@ -1124,95 +1253,20 @@ function InteractiveTrafficMonitor() {
     return { totalConnects, totalActive, processCount, alertCount };
   }, [activeScenario]);
 
-  // Spawn packets on a schedule
-  const spawnPacket = useCallback(() => {
-    const flows = activeScenario.flows;
-    if (flows.length === 0) return;
-    const flow = flows[Math.floor(Math.random() * flows.length)];
-    packetIdRef.current += 1;
-    const newPacket: SocketPacket = {
-      id: packetIdRef.current,
-      fromNode: flow.from,
-      toNode: flow.to,
-      type: flow.type,
-      progress: 0,
-    };
-    setPackets((prev) => [...prev.slice(-20), newPacket]);
-  }, [activeScenario.flows]);
-
-  // Animation loop for packet progress
-  useEffect(() => {
-    if (!isPlaying || !inView) {
-      if (frameRef.current !== null) {
-        cancelAnimationFrame(frameRef.current);
-        frameRef.current = null;
-      }
-      return;
-    }
-
-    const animate = (time: number) => {
-      if (lastTickRef.current === 0) {
-        lastTickRef.current = time;
-      }
-      const dt = (time - lastTickRef.current) / 1000;
-      lastTickRef.current = time;
-
-      setPackets((prev) =>
-        prev.map((p) => ({ ...p, progress: p.progress + dt * 0.5 })).filter((p) => p.progress < 1),
-      );
-
-      frameRef.current = requestAnimationFrame(animate);
-    };
-
-    lastTickRef.current = 0;
-    frameRef.current = requestAnimationFrame(animate);
-
-    return () => {
-      if (frameRef.current !== null) {
-        cancelAnimationFrame(frameRef.current);
-        frameRef.current = null;
-      }
-    };
-  }, [isPlaying, inView]);
-
-  // Spawn packets periodically when playing
-  useEffect(() => {
-    if (!isPlaying || !inView) {
-      if (spawnTimerRef.current !== null) {
-        clearInterval(spawnTimerRef.current);
-        spawnTimerRef.current = null;
-      }
-      return;
-    }
-
-    // Spawn one immediately
-    const id = setTimeout(() => spawnPacket(), 0);
-    const interval = setInterval(() => {
-      spawnPacket();
-    }, 600);
-    spawnTimerRef.current = interval;
-
-    return () => {
-      clearTimeout(id);
-      clearInterval(interval);
-      spawnTimerRef.current = null;
-    };
-  }, [isPlaying, inView, spawnPacket]);
-
   const handlePrev = useCallback(() => {
     setStepIndex((i) => Math.max(0, i - 1));
-    setPackets([]);
+    packetsRef.current?.clear();
   }, []);
 
   const handleNext = useCallback(() => {
     setStepIndex((i) => Math.min(scenarios.length - 1, i + 1));
-    setPackets([]);
+    packetsRef.current?.clear();
   }, [scenarios.length]);
 
   const handleReset = useCallback(() => {
     setIsPlaying(false);
     setStepIndex(0);
-    setPackets([]);
+    packetsRef.current?.clear();
   }, []);
 
   const handleTogglePlay = useCallback(() => {
@@ -1262,7 +1316,7 @@ function InteractiveTrafficMonitor() {
               aria-current={i === stepIndex ? "step" : undefined}
               onClick={() => {
                 setStepIndex(i);
-                setPackets([]);
+                packetsRef.current?.clear();
               }}
               className={`h-1.5 rounded-full transition-[width,background-color] ${
                 i === stepIndex
@@ -1348,7 +1402,12 @@ function InteractiveTrafficMonitor() {
             </div>
             <DiagramScroller label="Map of process-to-endpoint sockets" minWidth={640}>
               <div className="p-2">
-                <SocketMapSvg nodes={NODES} packets={packets} activeScenario={activeScenario} />
+                <SocketMapSvg
+                  nodes={NODES}
+                  packetsRef={packetsRef}
+                  running={isPlaying && inView}
+                  activeScenario={activeScenario}
+                />
               </div>
             </DiagramScroller>
           </div>

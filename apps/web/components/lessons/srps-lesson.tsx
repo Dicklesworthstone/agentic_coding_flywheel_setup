@@ -19,8 +19,19 @@ import {
   Wifi,
   Zap,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AnimatePresence, motion, useInView } from "@/components/motion";
+import {
+  type CSSProperties,
+  memo,
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { useIsPresent } from "framer-motion";
+import { AnimatePresence, motion, useInView, useReducedMotion } from "@/components/motion";
+import { Glide } from "@/components/motion/glide";
 import {
   BulletList,
   CodeBlock,
@@ -410,17 +421,6 @@ const SCENARIOS: ScenarioConfig[] = [
   },
 ];
 
-interface ProcessEntry {
-  pid: number;
-  name: string;
-  agent: string;
-  cpu: number;
-  mem: number;
-  nice: number;
-  ioClass: string;
-  rule: string;
-}
-
 const AGENT_COLORS = [
   "text-orange-400",
   "text-sky-400",
@@ -441,218 +441,316 @@ const TERMINAL_LINES = [
   { cmd: "  Currently Throttled (nice>0): rustc, cargo, node, tsc", delay: 8.0 },
 ];
 
-function useAnimationFrame(callback: (dt: number) => void, active: boolean) {
-  const callbackRef = useRef(callback);
-
-  useEffect(() => {
-    callbackRef.current = callback;
-  });
-
-  useEffect(() => {
-    if (!active) return;
-    let prev = performance.now();
-    let id: number;
-    const loop = (now: number) => {
-      const dt = (now - prev) / 1000;
-      prev = now;
-      callbackRef.current(dt);
-      id = requestAnimationFrame(loop);
-    };
-    id = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(id);
-  }, [active]);
-}
-
 function clamp(v: number, min: number, max: number) {
   return Math.max(min, Math.min(max, v));
+}
+
+/** What the machine is doing: eight cores, four agents. */
+interface Load {
+  cores: number[];
+  mem: number[];
+  swap: number;
+  reads: number[];
+  writes: number[];
+  up: number;
+  down: number;
+  history: Array<{ up: number; down: number }>;
+}
+
+type Read = (load: Load) => number;
+
+const START: Load = {
+  cores: [12, 10, 8, 6, 9, 5, 7, 4],
+  mem: [22, 18, 15, 10],
+  swap: 2,
+  reads: [5, 12, 3, 8],
+  writes: [2, 6, 1, 4],
+  up: 8,
+  down: 15,
+  history: Array.from({ length: 30 }, () => ({ up: 8, down: 15 })),
+};
+
+const AGENTS = [
+  { pid: 14823, name: "rustc", agent: "agent-1", rule: "compile.rules" },
+  { pid: 14901, name: "webpack", agent: "agent-2", rule: "bundle.rules" },
+  { pid: 15042, name: "jest", agent: "agent-3", rule: "test.rules" },
+  { pid: 15108, name: "tsc", agent: "agent-4", rule: "check.rules" },
+];
+
+const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
+const each = (length: number, read: (load: Load, i: number) => number) =>
+  Array.from({ length }, (_, i): Read => (load) => read(load, i));
+
+const CORES = each(8, (load, i) => load.cores[i]);
+const MEM = each(4, (load, i) => load.mem[i]);
+const READS = each(4, (load, i) => load.reads[i]);
+const WRITES = each(4, (load, i) => load.writes[i]);
+/** The two cores each agent runs on. */
+const AGENT_CPU = each(4, (load, i) => load.cores[i * 2] + load.cores[i * 2 + 1]);
+const totalCpu: Read = (load) => sum(load.cores) / 8;
+const totalMem: Read = (load) => sum(load.mem);
+/** Assuming a 200% scale for 4 agents. */
+const memPercent: Read = (load) => clamp(totalMem(load) / 2, 0, 100);
+const swap: Read = (load) => load.swap;
+const netUp: Read = (load) => load.up;
+const netDown: Read = (load) => load.down;
+
+function nextLoad(
+  load: Load,
+  scenario: ScenarioConfig,
+  srpsActive: boolean,
+  seeds: number[],
+  dt: number,
+): Load {
+  const now = Date.now();
+
+  return {
+    cores: load.cores.map((val, i) => {
+      const target = scenario.cpuProfile[i];
+      const seed = seeds[i];
+      const noise = Math.sin(now / (400 + seed)) * 5 + Math.cos(now / (600 + seed * 0.7)) * 3;
+
+      if (srpsActive) {
+        const throttled = target * 0.3 + noise * 0.3;
+        return clamp(val + (throttled - val) * dt * 3, 2, 35);
+      }
+      const full = target + noise * 1.5;
+      return clamp(val + (full - val) * dt * 2.5, 5, 99);
+    }),
+
+    mem: load.mem.map((val, i) => {
+      const target = scenario.memProfile[i];
+      const seed = seeds[i + 8];
+      const noise = Math.cos(now / (500 + seed)) * 3 + Math.sin(now / (700 + seed * 0.5)) * 2;
+
+      if (srpsActive) {
+        const throttled = target * 0.45 + noise * 0.2;
+        return clamp(val + (throttled - val) * dt * 2.5, 3, 35);
+      }
+      const full = target + noise;
+      return clamp(val + (full - val) * dt * 1.8, 5, 80);
+    }),
+
+    swap: srpsActive
+      ? clamp(
+          load.swap +
+            (scenario.swapPressure * 0.2 + Math.sin(now / 800) * 3 * 0.2 - load.swap) * dt * 2,
+          0,
+          15,
+        )
+      : clamp(
+          load.swap + (scenario.swapPressure + Math.sin(now / 800) * 3 - load.swap) * dt * 1.5,
+          0,
+          90,
+        ),
+
+    reads: load.reads.map((val, i) => {
+      const target = scenario.diskReadProfile[i];
+      const noise = Math.sin(now / (350 + seeds[i + 4])) * 8;
+      if (srpsActive) {
+        const throttled = target * 0.3 + noise * 0.3;
+        return clamp(val + (throttled - val) * dt * 3, 1, 30);
+      }
+      return clamp(val + (target + noise - val) * dt * 2, 2, 98);
+    }),
+
+    writes: load.writes.map((val, i) => {
+      const target = scenario.diskWriteProfile[i];
+      const noise = Math.cos(now / (420 + seeds[i + 12])) * 6;
+      if (srpsActive) {
+        const throttled = target * 0.25 + noise * 0.2;
+        return clamp(val + (throttled - val) * dt * 3, 1, 25);
+      }
+      return clamp(val + (target + noise - val) * dt * 2, 1, 98);
+    }),
+
+    up: srpsActive
+      ? clamp(
+          load.up +
+            (scenario.netUpload * 0.35 + Math.sin(now / 600) * 5 * 0.3 - load.up) * dt * 2.5,
+          1,
+          30,
+        )
+      : clamp(
+          load.up + (scenario.netUpload + Math.sin(now / 600) * 5 - load.up) * dt * 2,
+          1,
+          98,
+        ),
+
+    down: srpsActive
+      ? clamp(
+          load.down +
+            (scenario.netDownload * 0.3 + Math.cos(now / 550) * 6 * 0.3 - load.down) * dt * 2.5,
+          1,
+          35,
+        )
+      : clamp(
+          load.down + (scenario.netDownload + Math.cos(now / 550) * 6 - load.down) * dt * 2,
+          1,
+          98,
+        ),
+
+    history: [
+      ...load.history.slice(-29),
+      {
+        up: clamp(
+          srpsActive
+            ? scenario.netUpload * 0.35 + Math.sin(now / 600) * 3
+            : scenario.netUpload + Math.sin(now / 600) * 5,
+          1,
+          98,
+        ),
+        down: clamp(
+          srpsActive
+            ? scenario.netDownload * 0.3 + Math.cos(now / 550) * 4
+            : scenario.netDownload + Math.cos(now / 550) * 6,
+          1,
+          98,
+        ),
+      },
+    ],
+  };
+}
+
+/**
+ * The load changes on every frame, so it lives outside React. Figures, bars and curves are written to their elements; a
+ * colour, a label or the order of the rows renders the small part that shows it, and only when it changes.
+ */
+function createMonitor() {
+  const seeds = Array.from({ length: 16 }, () => Math.random() * 1000);
+  const listeners = new Set<() => void>();
+  const glides = new Map<Glide, Read>();
+  let load = START;
+
+  return {
+    load: () => load,
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    /** Lets a bar follow a number of the load. */
+    follow(glide: Glide, read: Read) {
+      glides.set(glide, read);
+      glide.aim(read(load), performance.now());
+      return () => void glides.delete(glide);
+    },
+    /** Moves the bars; false once they've all arrived. */
+    move(now: number) {
+      let moving = false;
+      for (const glide of glides.keys()) moving = glide.move(now) || moving;
+      return moving;
+    },
+    step(scenario: ScenarioConfig, srpsActive: boolean, dt: number, now: number) {
+      load = nextLoad(load, scenario, srpsActive, seeds, dt);
+      for (const [glide, read] of glides) glide.aim(read(load), now);
+      for (const listener of listeners) listener();
+    },
+  };
+}
+
+type Monitor = ReturnType<typeof createMonitor>;
+
+/** Something read off the load; renders again only when it's a different value. */
+function useLoad<T extends string | number | boolean>(
+  monitor: Monitor,
+  read: (load: Load) => T,
+): T {
+  return useSyncExternalStore(
+    monitor.subscribe,
+    () => read(monitor.load()),
+    () => read(START),
+  );
+}
+
+/**
+ * Keeps the last bit of text in an element at what `text` makes of the load. A figure or two changes in nearly every frame,
+ * and a render of its own would cost far more than the figure does. Render `text(START)` there.
+ */
+function useReading<T extends Element>(
+  monitor: Monitor,
+  text: (load: Load) => string,
+  live = true,
+) {
+  const ref = useRef<T>(null);
+  // After every render, for the `text` of that render; there are few.
+  useLayoutEffect(() => {
+    const words = ref.current?.lastChild;
+    if (!words || !live) return;
+    let shown = words.nodeValue;
+    const write = () => {
+      const now = text(monitor.load());
+      if (now !== shown) words.nodeValue = shown = now;
+    };
+    write();
+    return monitor.subscribe(write);
+  });
+  return ref;
+}
+
+const rounded = (value: number, unit = "%") => `${Math.round(value)}${unit}`;
+
+/** A figure read off the load. */
+function Reading({
+  monitor,
+  text,
+  className,
+  children,
+}: {
+  monitor: Monitor;
+  text: (load: Load) => string;
+  className?: string;
+  children?: ReactNode;
+}) {
+  const ref = useReading<HTMLSpanElement>(monitor, text);
+  return (
+    <span ref={ref} className={className}>
+      {children}
+      {text(START)}
+    </span>
+  );
 }
 
 function InteractiveResourceMonitor() {
   const [srpsActive, setSrpsActive] = useState(false);
   const [scenarioIdx, setScenarioIdx] = useState(0);
   const scenario = SCENARIOS[scenarioIdx];
+  const [monitor] = useState(createMonitor);
 
-  // Use useState initializer to avoid Math.random in render/useMemo
-  const [initialSeeds] = useState<number[]>(() =>
-    Array.from({ length: 16 }, () => Math.random() * 1000),
-  );
-
-  // CPU cores (8)
-  const [coreLoads, setCoreLoads] = useState<number[]>([12, 10, 8, 6, 9, 5, 7, 4]);
-  // Memory per agent (4 agents)
-  const [memValues, setMemValues] = useState<number[]>([22, 18, 15, 10]);
-  const [swapUsage, setSwapUsage] = useState(2);
-  // Disk I/O per process (4 agents): [read, write] each
-  const [diskReads, setDiskReads] = useState<number[]>([5, 12, 3, 8]);
-  const [diskWrites, setDiskWrites] = useState<number[]>([2, 6, 1, 4]);
-  // Network
-  const [netUp, setNetUp] = useState(8);
-  const [netDown, setNetDown] = useState(15);
-  // Network history for chart
-  const [netHistory, setNetHistory] = useState<Array<{ up: number; down: number }>>(() =>
-    Array.from({ length: 30 }, () => ({ up: 8, down: 15 })),
-  );
   // Terminal output
   const [terminalVisibleLines, setTerminalVisibleLines] = useState(0);
-  const termTimerRef = useRef(0);
   const rootRef = useRef<HTMLDivElement>(null);
   const inView = useInView(rootRef, { amount: 0.15 });
 
   // Process table
   const [sortColumn, setSortColumn] = useState<"cpu" | "mem">("cpu");
 
-  // Derived values
-  const totalCpu = useMemo(() => coreLoads.reduce((a, b) => a + b, 0) / 8, [coreLoads]);
-  const totalMem = useMemo(() => memValues.reduce((a, b) => a + b, 0), [memValues]);
-  const totalDiskRead = useMemo(() => diskReads.reduce((a, b) => a + b, 0) / 4, [diskReads]);
-  const totalDiskWrite = useMemo(() => diskWrites.reduce((a, b) => a + b, 0) / 4, [diskWrites]);
-
-  const systemOverloaded = !srpsActive && totalCpu > 80;
-  const oomWarning = !srpsActive && scenario.oomRisk && totalMem > 150;
+  const systemOverloaded = useLoad(monitor, (load) => !srpsActive && totalCpu(load) > 80);
+  const oomWarning = useLoad(
+    monitor,
+    (load) => !srpsActive && scenario.oomRisk && totalMem(load) > 150,
+  );
   const governorVisible = srpsActive && scenario.governorKicks;
 
-  const processTable: ProcessEntry[] = useMemo(() => {
-    const agentNames = ["rustc", "webpack", "jest", "tsc"];
-    const agentLabels = ["agent-1", "agent-2", "agent-3", "agent-4"];
-    const rules = ["compile.rules", "bundle.rules", "test.rules", "check.rules"];
-    const pids = [14823, 14901, 15042, 15108];
+  const stepRef = useRef<(dt: number, now: number) => void>(() => {});
+  useEffect(() => {
+    stepRef.current = (dt, now) => monitor.step(scenario, srpsActive, dt, now);
+  });
 
-    const entries = agentNames.map((name, i) => ({
-      pid: pids[i],
-      name,
-      agent: agentLabels[i],
-      cpu: coreLoads[i * 2] + coreLoads[i * 2 + 1],
-      mem: memValues[i],
-      nice: srpsActive ? 19 : 0,
-      ioClass: srpsActive ? "idle" : "best-effort",
-      rule: srpsActive ? rules[i] : "none",
-    }));
-
-    return entries.sort((a, b) => (sortColumn === "cpu" ? b.cpu - a.cpu : b.mem - a.mem));
-  }, [coreLoads, memValues, srpsActive, sortColumn]);
-
-  const simulate = useCallback(
-    (dt: number) => {
-      const now = Date.now();
-
-      setCoreLoads((prev) =>
-        prev.map((val, i) => {
-          const target = scenario.cpuProfile[i];
-          const seed = initialSeeds[i];
-          const noise = Math.sin(now / (400 + seed)) * 5 + Math.cos(now / (600 + seed * 0.7)) * 3;
-
-          if (srpsActive) {
-            const throttled = target * 0.3 + noise * 0.3;
-            return clamp(val + (throttled - val) * dt * 3, 2, 35);
-          }
-          const full = target + noise * 1.5;
-          return clamp(val + (full - val) * dt * 2.5, 5, 99);
-        }),
-      );
-
-      setMemValues((prev) =>
-        prev.map((val, i) => {
-          const target = scenario.memProfile[i];
-          const seed = initialSeeds[i + 8];
-          const noise = Math.cos(now / (500 + seed)) * 3 + Math.sin(now / (700 + seed * 0.5)) * 2;
-
-          if (srpsActive) {
-            const throttled = target * 0.45 + noise * 0.2;
-            return clamp(val + (throttled - val) * dt * 2.5, 3, 35);
-          }
-          const full = target + noise;
-          return clamp(val + (full - val) * dt * 1.8, 5, 80);
-        }),
-      );
-
-      setSwapUsage((prev) => {
-        const target = scenario.swapPressure;
-        const noise = Math.sin(now / 800) * 3;
-        if (srpsActive) {
-          const throttled = target * 0.2 + noise * 0.2;
-          return clamp(prev + (throttled - prev) * dt * 2, 0, 15);
-        }
-        return clamp(prev + (target + noise - prev) * dt * 1.5, 0, 90);
-      });
-
-      setDiskReads((prev) =>
-        prev.map((val, i) => {
-          const target = scenario.diskReadProfile[i];
-          const seed = initialSeeds[i + 4];
-          const noise = Math.sin(now / (350 + seed)) * 8;
-          if (srpsActive) {
-            const throttled = target * 0.3 + noise * 0.3;
-            return clamp(val + (throttled - val) * dt * 3, 1, 30);
-          }
-          return clamp(val + (target + noise - val) * dt * 2, 2, 98);
-        }),
-      );
-
-      setDiskWrites((prev) =>
-        prev.map((val, i) => {
-          const target = scenario.diskWriteProfile[i];
-          const seed = initialSeeds[i + 12];
-          const noise = Math.cos(now / (420 + seed)) * 6;
-          if (srpsActive) {
-            const throttled = target * 0.25 + noise * 0.2;
-            return clamp(val + (throttled - val) * dt * 3, 1, 25);
-          }
-          return clamp(val + (target + noise - val) * dt * 2, 1, 98);
-        }),
-      );
-
-      setNetUp((prev) => {
-        const target = scenario.netUpload;
-        const noise = Math.sin(now / 600) * 5;
-        if (srpsActive) {
-          const throttled = target * 0.35 + noise * 0.3;
-          return clamp(prev + (throttled - prev) * dt * 2.5, 1, 30);
-        }
-        return clamp(prev + (target + noise - prev) * dt * 2, 1, 98);
-      });
-
-      setNetDown((prev) => {
-        const target = scenario.netDownload;
-        const noise = Math.cos(now / 550) * 6;
-        if (srpsActive) {
-          const throttled = target * 0.3 + noise * 0.3;
-          return clamp(prev + (throttled - prev) * dt * 2.5, 1, 35);
-        }
-        return clamp(prev + (target + noise - prev) * dt * 2, 1, 98);
-      });
-
-      // Network history (sampled every ~200ms)
-      setNetHistory((prev) => {
-        const last = prev[prev.length - 1];
-        // Only push a new sample every ~200ms worth of accumulated dt
-        if (last) {
-          const newEntry = {
-            up: clamp(
-              srpsActive
-                ? scenario.netUpload * 0.35 + Math.sin(now / 600) * 3
-                : scenario.netUpload + Math.sin(now / 600) * 5,
-              1,
-              98,
-            ),
-            down: clamp(
-              srpsActive
-                ? scenario.netDownload * 0.3 + Math.cos(now / 550) * 4
-                : scenario.netDownload + Math.cos(now / 550) * 6,
-              1,
-              98,
-            ),
-          };
-          const next = [...prev.slice(-29), newEntry];
-          return next;
-        }
-        return prev;
-      });
-
-      // Terminal line progression
-      termTimerRef.current += dt;
-    },
-    [srpsActive, scenario, initialSeeds],
-  );
+  useEffect(() => {
+    let prev = performance.now();
+    let id: number;
+    const loop = (now: number) => {
+      const moving = monitor.move(now);
+      if (inView) {
+        stepRef.current((now - prev) / 1000, now);
+        prev = now;
+      }
+      // Out of view the load stands still, and the bars finish their way.
+      if (inView || moving) id = requestAnimationFrame(loop);
+    };
+    id = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(id);
+  }, [inView, monitor]);
 
   // Terminal line advancement via setTimeout in useEffect
   useEffect(() => {
@@ -665,18 +763,10 @@ function InteractiveResourceMonitor() {
     return () => clearTimeout(timeout);
   }, [terminalVisibleLines]);
 
-  useAnimationFrame(simulate, inView);
-
   // Cycle terminal lines
   useEffect(() => {
     if (!inView) return;
-    const interval = setInterval(() => {
-      setTerminalVisibleLines(0);
-      // Defer the reset using setTimeout so we don't setState synchronously in effect
-      setTimeout(() => {
-        termTimerRef.current = 0;
-      }, 0);
-    }, 12000);
+    const interval = setInterval(() => setTerminalVisibleLines(0), 12000);
     return () => clearInterval(interval);
   }, [inView]);
 
@@ -771,12 +861,11 @@ function InteractiveResourceMonitor() {
           {/* Left column */}
           <div className="space-y-4">
             {/* CPU Cores */}
-            <CpuCorePanel coreLoads={coreLoads} srpsActive={srpsActive} />
+            <CpuCorePanel monitor={monitor} srpsActive={srpsActive} />
 
             {/* Memory + Swap */}
             <MemoryPanel
-              memValues={memValues}
-              swapUsage={swapUsage}
+              monitor={monitor}
               oomWarning={oomWarning}
               srpsActive={srpsActive}
               active={inView}
@@ -786,21 +875,16 @@ function InteractiveResourceMonitor() {
           {/* Right column */}
           <div className="space-y-4">
             {/* Disk I/O */}
-            <DiskIoPanel
-              diskReads={diskReads}
-              diskWrites={diskWrites}
-              totalRead={totalDiskRead}
-              totalWrite={totalDiskWrite}
-            />
+            <DiskIoPanel monitor={monitor} />
 
             {/* Network */}
-            <NetworkPanel netUp={netUp} netDown={netDown} netHistory={netHistory} />
+            <NetworkPanel monitor={monitor} />
           </div>
         </div>
 
         {/* Process Table */}
         <ProcessTable
-          processes={processTable}
+          monitor={monitor}
           sortColumn={sortColumn}
           onSortChange={setSortColumn}
           srpsActive={srpsActive}
@@ -809,7 +893,7 @@ function InteractiveResourceMonitor() {
         {/* Governor Panel */}
         <AnimatePresence>
           {governorVisible && srpsActive && (
-            <GovernorPanel scenario={scenario} totalCpu={totalCpu} active={inView} />
+            <GovernorPanel scenario={scenario} monitor={monitor} active={inView} />
           )}
         </AnimatePresence>
 
@@ -948,9 +1032,20 @@ function SystemStatusBanner({
 // CPU Core Panel -- 8 animated cores
 // ---------------------------------------------------------------------------
 
-function CpuCorePanel({ coreLoads, srpsActive }: { coreLoads: number[]; srpsActive: boolean }) {
-  const avgLoad =
-    coreLoads.length > 0 ? coreLoads.reduce((a, b) => a + b, 0) / coreLoads.length : 0;
+const CpuCorePanel = memo(function CpuCorePanel({
+  monitor,
+  srpsActive,
+}: {
+  monitor: Monitor;
+  srpsActive: boolean;
+}) {
+  const tone = useLoad(monitor, (load) =>
+    totalCpu(load) > 80
+      ? "text-red-400"
+      : totalCpu(load) > 50
+        ? "text-amber-400"
+        : "text-emerald-400",
+  );
 
   return (
     <div className="rounded-2xl border border-white/[0.08] bg-white/[0.02] p-4 space-y-3">
@@ -961,18 +1056,16 @@ function CpuCorePanel({ coreLoads, srpsActive }: { coreLoads: number[]; srpsActi
             CPU Cores
           </span>
         </div>
-        <span
-          className={`font-mono text-xs ${
-            avgLoad > 80 ? "text-red-400" : avgLoad > 50 ? "text-amber-400" : "text-emerald-400"
-          }`}
-        >
-          Avg {Math.round(avgLoad)}%
-        </span>
+        <Reading
+          monitor={monitor}
+          text={(load) => `Avg ${rounded(totalCpu(load))}`}
+          className={`font-mono text-xs ${tone}`}
+        />
       </div>
 
       <div className="grid grid-cols-4 gap-2">
-        {coreLoads.map((load, i) => (
-          <CoreBar key={i} coreIndex={i} load={load} srpsActive={srpsActive} />
+        {CORES.map((core, i) => (
+          <CoreBar key={i} coreIndex={i} monitor={monitor} core={core} srpsActive={srpsActive} />
         ))}
       </div>
 
@@ -980,52 +1073,98 @@ function CpuCorePanel({ coreLoads, srpsActive }: { coreLoads: number[]; srpsActi
       <div className="space-y-1">
         <div className="flex items-center justify-between text-xs text-muted-foreground">
           <span>Total System CPU</span>
-          <span className="font-mono">{Math.round(avgLoad)}%</span>
+          <Reading
+            monitor={monitor}
+            text={(load) => rounded(totalCpu(load))}
+            className="font-mono"
+          />
         </div>
         <div className="h-2 w-full rounded-full bg-white/[0.06] overflow-hidden">
-          <motion.div
-            className={`h-full rounded-full ${getBarColorClass(avgLoad, 100)}`}
-            animate={{ width: `${clamp(avgLoad, 0, 100)}%` }}
-            transition={{ type: "spring", stiffness: 200, damping: 25 }}
-          />
+          <Bar monitor={monitor} read={totalCpu} className="h-full rounded-full" colored />
         </div>
       </div>
     </div>
   );
+});
+
+/** A bar as wide (or as high) as a number of the load, in percent. `colored` gives it the colour of its load. */
+function Bar({
+  monitor,
+  read,
+  side = "width",
+  className,
+  colored,
+  style,
+}: {
+  monitor: Monitor;
+  read: Read;
+  side?: "width" | "height";
+  className: string;
+  colored?: boolean;
+  style?: CSSProperties;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const reducedMotion = useReducedMotion();
+  const color = useLoad(monitor, (load) => (colored ? getBarColorClass(read(load), 100) : ""));
+
+  useEffect(() => {
+    const bar = ref.current;
+    if (!bar) return;
+    // Without a size of its own the bar fills the row, or lies flat on the ground.
+    const glide = new Glide(side === "width" ? 100 : 0, {
+      percent: true,
+      jump: reducedMotion ?? false,
+      write: (value) => (bar.style[side] = `${value}%`),
+    });
+    return monitor.follow(glide, (load) => clamp(read(load), 0, 100));
+  }, [monitor, read, side, reducedMotion]);
+
+  return <div ref={ref} className={color ? `${className} ${color}` : className} style={style} />;
 }
 
 function CoreBar({
   coreIndex,
-  load,
+  monitor,
+  core,
   srpsActive,
 }: {
   coreIndex: number;
-  load: number;
+  monitor: Monitor;
+  core: Read;
   srpsActive: boolean;
 }) {
-  const colorClass = getBarColorClass(load, 100);
-  const glowClass = getBarGlowClass(load, 100);
+  const tone = useLoad(monitor, (load) =>
+    core(load) > 80
+      ? "text-red-400"
+      : core(load) > 50
+        ? "text-amber-400"
+        : "text-muted-foreground",
+  );
+  const barClass = useLoad(
+    monitor,
+    (load) => `${getBarColorClass(core(load), 100)} ${getBarGlowClass(core(load), 100)}`,
+  );
+  const throttled = useLoad(monitor, (load) => srpsActive && core(load) < 35);
 
   return (
     <div className="space-y-1">
       <div className="flex items-center justify-between">
         <span className="text-xs text-muted-foreground font-mono">C{coreIndex}</span>
-        <span
-          className={`text-xs font-mono ${
-            load > 80 ? "text-red-400" : load > 50 ? "text-amber-400" : "text-muted-foreground"
-          }`}
-        >
-          {Math.round(load)}%
-        </span>
-      </div>
-      <div className="h-16 w-full rounded-lg bg-white/[0.04] overflow-hidden flex flex-col-reverse">
-        <motion.div
-          className={`w-full rounded-lg ${colorClass} ${glowClass}`}
-          animate={{ height: `${clamp(load, 0, 100)}%` }}
-          transition={{ type: "spring", stiffness: 200, damping: 25 }}
+        <Reading
+          monitor={monitor}
+          text={(load) => rounded(core(load))}
+          className={`text-xs font-mono ${tone}`}
         />
       </div>
-      {srpsActive && load < 35 && (
+      <div className="h-16 w-full rounded-lg bg-white/[0.04] overflow-hidden flex flex-col-reverse">
+        <Bar
+          monitor={monitor}
+          read={core}
+          side="height"
+          className={`w-full rounded-lg ${barClass}`}
+        />
+      </div>
+      {throttled && (
         <div className="text-center">
           <span className="text-xs text-emerald-400">throttled</span>
         </div>
@@ -1038,23 +1177,24 @@ function CoreBar({
 // Memory Panel
 // ---------------------------------------------------------------------------
 
-function MemoryPanel({
-  memValues,
-  swapUsage,
+const MemoryPanel = memo(function MemoryPanel({
+  monitor,
   oomWarning,
   srpsActive,
   active,
 }: {
-  memValues: number[];
-  swapUsage: number;
+  monitor: Monitor;
   oomWarning: boolean;
   srpsActive: boolean;
   active: boolean;
 }) {
-  const totalMem = memValues.reduce((a, b) => a + b, 0);
-  const memPct = clamp(totalMem / 2, 0, 100); // Assuming ~200% scale for 4 agents
-  const swapPct = clamp(swapUsage, 0, 100);
-  const agentNames = ["rustc", "webpack", "jest", "tsc"];
+  const swapTone = useLoad(monitor, (load) =>
+    swap(load) > 50
+      ? "text-red-400"
+      : swap(load) > 25
+        ? "text-amber-400"
+        : "text-muted-foreground",
+  );
 
   return (
     <div className="rounded-2xl border border-white/[0.08] bg-white/[0.02] p-4 space-y-3">
@@ -1075,34 +1215,34 @@ function MemoryPanel({
               OOM RISK
             </motion.span>
           )}
-          <span className="font-mono text-xs text-muted-foreground">{Math.round(totalMem)}% used</span>
+          <Reading
+            monitor={monitor}
+            text={(load) => rounded(totalMem(load), "% used")}
+            className="font-mono text-xs text-muted-foreground"
+          />
         </div>
       </div>
 
       {/* Circular gauge */}
       <div className="flex items-center gap-4">
-        <MemoryGauge percentage={memPct} oomRisk={oomWarning} active={active} />
+        <MemoryGauge monitor={monitor} oomRisk={oomWarning} active={active} />
 
         <div className="flex-1 space-y-2">
-          {agentNames.map((name, i) => (
+          {AGENTS.map(({ name }, i) => (
             <div key={name} className="space-y-0.5">
               <div className="flex items-center justify-between">
                 <span className={`text-xs font-mono ${AGENT_COLORS[i]}`}>{name}</span>
-                <span className="text-xs font-mono text-muted-foreground">
-                  {Math.round(memValues[i])}%
-                </span>
+                <Reading
+                  monitor={monitor}
+                  text={(load) => rounded(load.mem[i])}
+                  className="text-xs font-mono text-muted-foreground"
+                />
               </div>
               <div className="h-1.5 w-full rounded-full bg-white/[0.06] overflow-hidden">
-                <motion.div
+                <Bar
+                  monitor={monitor}
+                  read={MEM[i]}
                   className={`h-full rounded-full ${AGENT_BG_COLORS[i]}`}
-                  animate={{
-                    width: `${clamp(memValues[i], 0, 100)}%`,
-                  }}
-                  transition={{
-                    type: "spring",
-                    stiffness: 200,
-                    damping: 25,
-                  }}
                   style={{ opacity: 0.7 }}
                 />
               </div>
@@ -1115,18 +1255,14 @@ function MemoryPanel({
       <div className="space-y-1 pt-1 border-t border-white/[0.06]">
         <div className="flex items-center justify-between text-xs">
           <span className="text-muted-foreground">Swap Usage</span>
-          <span
-            className={`font-mono ${swapPct > 50 ? "text-red-400" : swapPct > 25 ? "text-amber-400" : "text-muted-foreground"}`}
-          >
-            {Math.round(swapPct)}%
-          </span>
+          <Reading
+            monitor={monitor}
+            text={(load) => rounded(load.swap)}
+            className={`font-mono ${swapTone}`}
+          />
         </div>
         <div className="h-1.5 w-full rounded-full bg-white/[0.06] overflow-hidden">
-          <motion.div
-            className={`h-full rounded-full ${getBarColorClass(swapPct, 100)}`}
-            animate={{ width: `${swapPct}%` }}
-            transition={{ type: "spring", stiffness: 200, damping: 25 }}
-          />
+          <Bar monitor={monitor} read={swap} className="h-full rounded-full" colored />
         </div>
         {srpsActive && (
           <span className="text-xs text-emerald-400">
@@ -1136,28 +1272,43 @@ function MemoryPanel({
       </div>
     </div>
   );
-}
+});
+
+const GAUGE_RADIUS = 32;
+const GAUGE_LENGTH = 2 * Math.PI * GAUGE_RADIUS;
 
 function MemoryGauge({
-  percentage,
+  monitor,
   oomRisk,
   active,
 }: {
-  percentage: number;
+  monitor: Monitor;
   oomRisk: boolean;
   active: boolean;
 }) {
-  const radius = 32;
-  const circumference = 2 * Math.PI * radius;
-  const offset = circumference - (percentage / 100) * circumference;
-  const gaugeColor =
-    percentage > 80
+  const arcRef = useRef<SVGCircleElement>(null);
+  const gaugeColor = useLoad(monitor, (load) =>
+    memPercent(load) > 80
       ? "stroke-red-500"
-      : percentage > 55
+      : memPercent(load) > 55
         ? "stroke-amber-500"
-        : percentage > 35
+        : memPercent(load) > 35
           ? "stroke-yellow-500"
-          : "stroke-emerald-500";
+          : "stroke-emerald-500",
+  );
+
+  useEffect(() => {
+    const arc = arcRef.current;
+    if (!arc) return;
+    const glide = new Glide(0, {
+      standstill: true,
+      write: (value) => arc.setAttribute("stroke-dashoffset", `${value}`),
+    });
+    return monitor.follow(
+      glide,
+      (load) => GAUGE_LENGTH - (memPercent(load) / 100) * GAUGE_LENGTH,
+    );
+  }, [monitor]);
 
   return (
     <div className="relative flex-shrink-0">
@@ -1165,30 +1316,29 @@ function MemoryGauge({
         <circle
           cx="40"
           cy="40"
-          r={radius}
+          r={GAUGE_RADIUS}
           fill="none"
           stroke="rgba(255,255,255,0.06)"
           strokeWidth="6"
         />
-        <motion.circle
+        <circle
+          ref={arcRef}
           cx="40"
           cy="40"
-          r={radius}
+          r={GAUGE_RADIUS}
           fill="none"
           className={gaugeColor}
           strokeWidth="6"
           strokeLinecap="round"
-          strokeDasharray={circumference}
-          animate={{ strokeDashoffset: offset }}
-          transition={{ type: "spring", stiffness: 200, damping: 25 }}
+          strokeDasharray={GAUGE_LENGTH}
         />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center">
-        <span
+        <Reading
+          monitor={monitor}
+          text={(load) => rounded(memPercent(load))}
           className={`text-sm font-bold font-mono ${oomRisk ? "text-red-400" : "text-white/70"}`}
-        >
-          {Math.round(percentage)}%
-        </span>
+        />
         <span className="text-xs text-muted-foreground">MEM</span>
       </div>
       {oomRisk && (
@@ -1208,19 +1358,7 @@ function MemoryGauge({
 // Disk I/O Panel
 // ---------------------------------------------------------------------------
 
-function DiskIoPanel({
-  diskReads,
-  diskWrites,
-  totalRead,
-  totalWrite,
-}: {
-  diskReads: number[];
-  diskWrites: number[];
-  totalRead: number;
-  totalWrite: number;
-}) {
-  const agentNames = ["rustc", "webpack", "jest", "tsc"];
-
+const DiskIoPanel = memo(function DiskIoPanel({ monitor }: { monitor: Monitor }) {
   return (
     <div className="rounded-2xl border border-white/[0.08] bg-white/[0.02] p-4 space-y-3">
       <div className="flex items-center justify-between">
@@ -1231,48 +1369,48 @@ function DiskIoPanel({
           </span>
         </div>
         <div className="flex items-center gap-3 text-xs font-mono">
-          <span className="text-sky-400">R {Math.round(totalRead)} MB/s</span>
-          <span className="text-orange-400">W {Math.round(totalWrite)} MB/s</span>
+          <Reading
+            monitor={monitor}
+            text={(load) => `R ${rounded(sum(load.reads) / 4, " MB/s")}`}
+            className="text-sky-400"
+          />
+          <Reading
+            monitor={monitor}
+            text={(load) => `W ${rounded(sum(load.writes) / 4, " MB/s")}`}
+            className="text-orange-400"
+          />
         </div>
       </div>
 
       {/* Waterfall bars */}
       <div className="space-y-2">
-        {agentNames.map((name, i) => (
+        {AGENTS.map(({ name }, i) => (
           <div key={name} className="space-y-1">
             <div className="flex items-center justify-between">
               <span className={`text-xs font-mono ${AGENT_COLORS[i]}`}>{name}</span>
+              {/* In pieces, because this font draws "R:2" differently as one word. */}
               <span className="text-xs font-mono text-muted-foreground">
-                R:{Math.round(diskReads[i])} W:{Math.round(diskWrites[i])}
+                {"R:"}
+                <Reading monitor={monitor} text={(load) => rounded(load.reads[i], "")} />
+                {" W:"}
+                <Reading monitor={monitor} text={(load) => rounded(load.writes[i], "")} />
               </span>
             </div>
             <div className="flex gap-1">
               {/* Read bar */}
               <div className="flex-1 h-2 rounded-full bg-white/[0.04] overflow-hidden">
-                <motion.div
+                <Bar
+                  monitor={monitor}
+                  read={READS[i]}
                   className="h-full rounded-full bg-sky-500/70"
-                  animate={{
-                    width: `${clamp(diskReads[i], 0, 100)}%`,
-                  }}
-                  transition={{
-                    type: "spring",
-                    stiffness: 200,
-                    damping: 25,
-                  }}
                 />
               </div>
               {/* Write bar */}
               <div className="flex-1 h-2 rounded-full bg-white/[0.04] overflow-hidden">
-                <motion.div
+                <Bar
+                  monitor={monitor}
+                  read={WRITES[i]}
                   className="h-full rounded-full bg-orange-500/70"
-                  animate={{
-                    width: `${clamp(diskWrites[i], 0, 100)}%`,
-                  }}
-                  transition={{
-                    type: "spring",
-                    stiffness: 200,
-                    damping: 25,
-                  }}
                 />
               </div>
             </div>
@@ -1293,21 +1431,13 @@ function DiskIoPanel({
       </div>
     </div>
   );
-}
+});
 
 // ---------------------------------------------------------------------------
 // Network Panel
 // ---------------------------------------------------------------------------
 
-function NetworkPanel({
-  netUp,
-  netDown,
-  netHistory,
-}: {
-  netUp: number;
-  netDown: number;
-  netHistory: Array<{ up: number; down: number }>;
-}) {
+const NetworkPanel = memo(function NetworkPanel({ monitor }: { monitor: Monitor }) {
   return (
     <div className="rounded-2xl border border-white/[0.08] bg-white/[0.02] p-4 space-y-3">
       <div className="flex items-center justify-between">
@@ -1318,19 +1448,25 @@ function NetworkPanel({
           </span>
         </div>
         <div className="flex items-center gap-3 text-xs font-mono">
-          <span className="flex items-center gap-0.5 text-emerald-400">
+          <Reading
+            monitor={monitor}
+            text={(load) => rounded(load.up, " Mbps")}
+            className="flex items-center gap-0.5 text-emerald-400"
+          >
             <ArrowUp className="h-3 w-3" />
-            {Math.round(netUp)} Mbps
-          </span>
-          <span className="flex items-center gap-0.5 text-sky-400">
+          </Reading>
+          <Reading
+            monitor={monitor}
+            text={(load) => rounded(load.down, " Mbps")}
+            className="flex items-center gap-0.5 text-sky-400"
+          >
             <ArrowDown className="h-3 w-3" />
-            {Math.round(netDown)} Mbps
-          </span>
+          </Reading>
         </div>
       </div>
 
       {/* Mini bandwidth chart */}
-      <NetworkChart history={netHistory} />
+      <NetworkChart monitor={monitor} />
 
       {/* Upload / Download gauges */}
       <div className="grid grid-cols-2 gap-3">
@@ -1340,13 +1476,17 @@ function NetworkPanel({
               <ArrowUp className="h-2.5 w-2.5 text-emerald-400" />
               Upload
             </span>
-            <span className="font-mono text-emerald-400">{Math.round(netUp)}%</span>
+            <Reading
+              monitor={monitor}
+              text={(load) => rounded(load.up)}
+              className="font-mono text-emerald-400"
+            />
           </div>
           <div className="h-2 w-full rounded-full bg-white/[0.06] overflow-hidden">
-            <motion.div
+            <Bar
+              monitor={monitor}
+              read={netUp}
               className="h-full rounded-full bg-emerald-500/70"
-              animate={{ width: `${clamp(netUp, 0, 100)}%` }}
-              transition={{ type: "spring", stiffness: 200, damping: 25 }}
             />
           </div>
         </div>
@@ -1356,54 +1496,78 @@ function NetworkPanel({
               <ArrowDown className="h-2.5 w-2.5 text-sky-400" />
               Download
             </span>
-            <span className="font-mono text-sky-400">{Math.round(netDown)}%</span>
+            <Reading
+              monitor={monitor}
+              text={(load) => rounded(load.down)}
+              className="font-mono text-sky-400"
+            />
           </div>
           <div className="h-2 w-full rounded-full bg-white/[0.06] overflow-hidden">
-            <motion.div
-              className="h-full rounded-full bg-sky-500/70"
-              animate={{ width: `${clamp(netDown, 0, 100)}%` }}
-              transition={{ type: "spring", stiffness: 200, damping: 25 }}
-            />
+            <Bar monitor={monitor} read={netDown} className="h-full rounded-full bg-sky-500/70" />
           </div>
         </div>
       </div>
     </div>
   );
+});
+
+const CHART_WIDTH = 280;
+const CHART_HEIGHT = 50;
+
+function buildPath(history: Load["history"], key: "up" | "down") {
+  const step = CHART_WIDTH / (history.length - 1);
+  let d = "";
+  history.forEach((entry, i) => {
+    const x = i * step;
+    const y = CHART_HEIGHT - (entry[key] / 100) * CHART_HEIGHT;
+    if (i === 0) {
+      d += `M ${x} ${y}`;
+    } else {
+      const prevX = (i - 1) * step;
+      const prevY = CHART_HEIGHT - (history[i - 1][key] / 100) * CHART_HEIGHT;
+      const cpx = (prevX + x) / 2;
+      d += ` C ${cpx} ${prevY}, ${cpx} ${y}, ${x} ${y}`;
+    }
+  });
+  return d;
 }
 
-function NetworkChart({ history }: { history: Array<{ up: number; down: number }> }) {
-  const width = 280;
-  const height = 50;
-  const points = history.length;
+/** The ground under a curve. */
+const buildArea = (path: string) => `${path} L ${CHART_WIDTH} ${CHART_HEIGHT} L 0 ${CHART_HEIGHT} Z`;
 
-  const buildPath = (key: "up" | "down") => {
-    const step = width / (points - 1);
-    let d = "";
-    history.forEach((entry, i) => {
-      const x = i * step;
-      const y = height - (entry[key] / 100) * height;
-      if (i === 0) {
-        d += `M ${x} ${y}`;
-      } else {
-        const prevX = (i - 1) * step;
-        const prevY = height - (history[i - 1][key] / 100) * height;
-        const cpx = (prevX + x) / 2;
-        d += ` C ${cpx} ${prevY}, ${cpx} ${y}, ${x} ${y}`;
-      }
+const START_PATHS = {
+  up: buildPath(START.history, "up"),
+  down: buildPath(START.history, "down"),
+};
+
+function NetworkChart({ monitor }: { monitor: Monitor }) {
+  const width = CHART_WIDTH;
+  const height = CHART_HEIGHT;
+  const chartRef = useRef<SVGSVGElement>(null);
+
+  useEffect(() => {
+    const paths = chartRef.current?.querySelectorAll("path");
+    if (!paths) return;
+    const [downArea, downLine, upArea, upLine] = paths;
+    return monitor.subscribe(() => {
+      const { history } = monitor.load();
+      const down = buildPath(history, "down");
+      const up = buildPath(history, "up");
+      downArea.setAttribute("d", buildArea(down));
+      downLine.setAttribute("d", down);
+      upArea.setAttribute("d", buildArea(up));
+      upLine.setAttribute("d", up);
     });
-    return d;
-  };
-
-  const buildArea = (key: "up" | "down") => {
-    const path = buildPath(key);
-    const step = width / (points - 1);
-    const lastX = (points - 1) * step;
-    return `${path} L ${lastX} ${height} L 0 ${height} Z`;
-  };
+  }, [monitor]);
 
   return (
     <div className="rounded-lg bg-white/[0.02] border border-white/[0.05] p-2 overflow-hidden">
-      <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-12" preserveAspectRatio="none">
+      <svg
+        ref={chartRef}
+        viewBox={`0 0 ${width} ${height}`}
+        className="w-full h-12"
+        preserveAspectRatio="none"
+      >
         {/* Grid lines */}
         {[0.25, 0.5, 0.75].map((pct) => (
           <line
@@ -1418,12 +1582,12 @@ function NetworkChart({ history }: { history: Array<{ up: number; down: number }
         ))}
 
         {/* Download area + line */}
-        <path d={buildArea("down")} fill="rgba(56,189,248,0.08)" />
-        <path d={buildPath("down")} fill="none" stroke="rgba(56,189,248,0.5)" strokeWidth="1.5" />
+        <path d={buildArea(START_PATHS.down)} fill="rgba(56,189,248,0.08)" />
+        <path d={START_PATHS.down} fill="none" stroke="rgba(56,189,248,0.5)" strokeWidth="1.5" />
 
         {/* Upload area + line */}
-        <path d={buildArea("up")} fill="rgba(52,211,153,0.08)" />
-        <path d={buildPath("up")} fill="none" stroke="rgba(52,211,153,0.5)" strokeWidth="1.5" />
+        <path d={buildArea(START_PATHS.up)} fill="rgba(52,211,153,0.08)" />
+        <path d={START_PATHS.up} fill="none" stroke="rgba(52,211,153,0.5)" strokeWidth="1.5" />
       </svg>
     </div>
   );
@@ -1433,17 +1597,22 @@ function NetworkChart({ history }: { history: Array<{ up: number; down: number }
 // Process Table
 // ---------------------------------------------------------------------------
 
-function ProcessTable({
-  processes,
+const ProcessTable = memo(function ProcessTable({
+  monitor,
   sortColumn,
   onSortChange,
   srpsActive,
 }: {
-  processes: ProcessEntry[];
+  monitor: Monitor;
   sortColumn: "cpu" | "mem";
   onSortChange: (col: "cpu" | "mem") => void;
   srpsActive: boolean;
 }) {
+  const order = useLoad(monitor, (load) => {
+    const by = sortColumn === "cpu" ? AGENT_CPU : MEM;
+    return [0, 1, 2, 3].sort((a, b) => by[b](load) - by[a](load)).join();
+  });
+
   return (
     <div className="rounded-2xl border border-white/[0.08] bg-white/[0.02] p-4 space-y-3">
       <div className="flex items-center justify-between">
@@ -1485,43 +1654,14 @@ function ProcessTable({
 
       {/* Rows */}
       <div className="space-y-1">
-        {processes.map((proc, idx) => (
-          <motion.div
-            key={proc.pid}
-            layout
-            transition={{ type: "spring", stiffness: 200, damping: 25 }}
-            className={`grid grid-cols-12 gap-1 text-xs font-mono py-1.5 px-1 rounded-lg ${
-              idx === 0 ? "bg-white/[0.04] border border-white/[0.06]" : "hover:bg-white/[0.02]"
-            }`}
-          >
-            <span className="col-span-1 text-muted-foreground">{proc.pid}</span>
-            <span className="col-span-2 text-white/70">{proc.name}</span>
-            <span
-              className={`col-span-2 ${AGENT_COLORS[["agent-1", "agent-2", "agent-3", "agent-4"].indexOf(proc.agent)]}`}
-            >
-              {proc.agent}
-            </span>
-            <span
-              className={`col-span-2 text-right ${proc.cpu > 100 ? "text-red-400" : proc.cpu > 60 ? "text-amber-400" : "text-white/60"}`}
-            >
-              {Math.round(proc.cpu)}%
-            </span>
-            <span
-              className={`col-span-2 text-right ${proc.mem > 60 ? "text-red-400" : proc.mem > 35 ? "text-amber-400" : "text-white/60"}`}
-            >
-              {Math.round(proc.mem)}%
-            </span>
-            <span
-              className={`col-span-1 text-right ${srpsActive ? "text-emerald-400" : "text-muted-foreground"}`}
-            >
-              {proc.nice}
-            </span>
-            <span
-              className={`col-span-2 text-right truncate ${srpsActive ? "text-emerald-400/70" : "text-muted-foreground"}`}
-            >
-              {proc.rule}
-            </span>
-          </motion.div>
+        {order.split(",").map((agent, idx) => (
+          <ProcessRow
+            key={AGENTS[Number(agent)].pid}
+            monitor={monitor}
+            agent={Number(agent)}
+            first={idx === 0}
+            srpsActive={srpsActive}
+          />
         ))}
       </div>
 
@@ -1541,21 +1681,80 @@ function ProcessTable({
       </div>
     </div>
   );
-}
+});
+
+const ProcessRow = memo(function ProcessRow({
+  monitor,
+  agent,
+  first,
+  srpsActive,
+}: {
+  monitor: Monitor;
+  agent: number;
+  first: boolean;
+  srpsActive: boolean;
+}) {
+  const process = AGENTS[agent];
+  const cpu = AGENT_CPU[agent];
+  const mem = MEM[agent];
+  const cpuTone = useLoad(monitor, (load) =>
+    cpu(load) > 100 ? "text-red-400" : cpu(load) > 60 ? "text-amber-400" : "text-white/60",
+  );
+  const memTone = useLoad(monitor, (load) =>
+    mem(load) > 60 ? "text-red-400" : mem(load) > 35 ? "text-amber-400" : "text-white/60",
+  );
+
+  return (
+    <div
+      className={`grid grid-cols-12 gap-1 text-xs font-mono py-1.5 px-1 rounded-lg ${
+        first ? "bg-white/[0.04] border border-white/[0.06]" : "hover:bg-white/[0.02]"
+      }`}
+    >
+      <span className="col-span-1 text-muted-foreground">{process.pid}</span>
+      <span className="col-span-2 text-white/70">{process.name}</span>
+      <span className={`col-span-2 ${AGENT_COLORS[agent]}`}>{process.agent}</span>
+      <Reading
+        monitor={monitor}
+        text={(load) => rounded(cpu(load))}
+        className={`col-span-2 text-right ${cpuTone}`}
+      />
+      <Reading
+        monitor={monitor}
+        text={(load) => rounded(mem(load))}
+        className={`col-span-2 text-right ${memTone}`}
+      />
+      <span
+        className={`col-span-1 text-right ${srpsActive ? "text-emerald-400" : "text-muted-foreground"}`}
+      >
+        {srpsActive ? 19 : 0}
+      </span>
+      <span
+        className={`col-span-2 text-right truncate ${srpsActive ? "text-emerald-400/70" : "text-muted-foreground"}`}
+      >
+        {srpsActive ? process.rule : "none"}
+      </span>
+    </div>
+  );
+});
 
 // ---------------------------------------------------------------------------
 // Governor Panel
 // ---------------------------------------------------------------------------
 
+/** How far the CPU came down. */
+const cpuDrop = (load: Load) => `${rounded(totalCpu(load) * 2.8)} to ${rounded(totalCpu(load))}`;
+
 function GovernorPanel({
   scenario,
-  totalCpu,
+  monitor,
   active,
 }: {
   scenario: ScenarioConfig;
-  totalCpu: number;
+  monitor: Monitor;
   active: boolean;
 }) {
+  // On its way out the panel keeps the figures it had.
+  const dropRef = useReading<HTMLParagraphElement>(monitor, cpuDrop, useIsPresent());
   const throttleActions = [
     { process: "rustc", action: "nice +19, sched idle", savings: "~60% CPU" },
     {
@@ -1588,9 +1787,8 @@ function GovernorPanel({
         </motion.div>
         <div>
           <p className="text-sm font-semibold text-emerald-400">SRPS Governor Throttling</p>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            Scenario: {scenario.label} &mdash; CPU reduced from {Math.round(totalCpu * 2.8)}% to{" "}
-            {Math.round(totalCpu)}%
+          <p ref={dropRef} className="text-xs text-muted-foreground mt-0.5">
+            Scenario: {scenario.label} &mdash; CPU reduced from {cpuDrop(START)}
           </p>
         </div>
       </div>
