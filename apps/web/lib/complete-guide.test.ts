@@ -115,7 +115,7 @@ describe("complete guide derived claims", () => {
   });
 
   test("intentional current-model exceptions remain explicit", () => {
-    expect(COMPLETE_GUIDE_MODELS.antigravity).toBe("Gemini 4 Neon (XHigh)");
+    expect(COMPLETE_GUIDE_MODELS.antigravity).toBe("Gemini Neon (XHigh)");
     // GPT Pro is the ChatGPT Chat option, a different product from GPT-6.2 Astra in Work/Codex.
     expect(COMPLETE_GUIDE_MODELS.gptPro).toBe("GPT-6 Pro");
     expect(COMPLETE_GUIDE_MODELS.gptPro).not.toBe(COMPLETE_GUIDE_MODELS.openaiPlanner);

@@ -72,7 +72,7 @@ export function AgentsLoginLesson() {
         </div>
 
         <Paragraph>
-          The Antigravity CLI (<Highlight>agy</Highlight>) is pinned to Gemini 4 Neon (XHigh). It
+          The Antigravity CLI (<Highlight>agy</Highlight>) is pinned to Gemini Neon (XHigh). It
           replaced the Gemini CLI (<Highlight>gmi</Highlight>), which retired 2026-06-18 —{" "}
           <Highlight>gmi</Highlight> is kept only as a legacy shortcut and now launches the same
           locked Antigravity launcher as <Highlight>agy</Highlight>. Old{" "}
@@ -124,9 +124,9 @@ export function AgentsLoginLesson() {
             alias="agy"
             name="Antigravity CLI"
             code={`$HOME/.local/bin/agy-locked
-# = agy-real --model "Gemini 4 Neon (XHigh)" --dangerously-skip-permissions`}
+# = agy-real --model "Gemini Neon (XHigh)" --dangerously-skip-permissions`}
             features={[
-              'Model pinned to "Gemini 4 Neon (XHigh)"',
+              'Model pinned to "Gemini Neon (XHigh)"',
               "Auto-approves tool permissions (no confirmations)",
               "Successor to the retired Gemini CLI",
             ]}
@@ -167,7 +167,7 @@ export function AgentsLoginLesson() {
           <LoginStep
             agent="Antigravity CLI"
             command="agy"
-            description="Run agy once and follow the prompts to authenticate with your Google account. The model is pinned to Gemini 4 Neon (XHigh)."
+            description="Run agy once and follow the prompts to authenticate with your Google account. The model is pinned to Gemini Neon (XHigh)."
             gradient="from-blue-500/10 to-purple-500/10"
           />
 
@@ -748,7 +748,7 @@ const SCENARIOS: Scenario[] = [
           { text: "Opening browser for Google sign-in...", type: "info", delay: 500 },
           { text: "Visit: https://accounts.google.com/o/oauth2/...", type: "output", delay: 900 },
           { text: "Welcome to Antigravity CLI!", type: "info", delay: 1300 },
-          { text: "Model pinned: Gemini 4 Neon (XHigh)", type: "success", delay: 1800 },
+          { text: "Model pinned: Gemini Neon (XHigh)", type: "success", delay: 1800 },
           { text: "Ready to chat as user@gmail.com", type: "success", delay: 2400 },
         ],
         result: "success",
@@ -849,7 +849,7 @@ const SCENARIOS: Scenario[] = [
         lines: [
           { text: '$ agy -p "Update the documentation"', type: "command", delay: 0 },
           { text: "Processing request...", type: "info", delay: 400 },
-          { text: "Error: Quota exceeded for Gemini 4 Neon", type: "error", delay: 1000 },
+          { text: "Error: Quota exceeded for Gemini Neon", type: "error", delay: 1000 },
           { text: "$ caam activate agy work-acct", type: "command", delay: 1500 },
           { text: "Switched to work-acct", type: "success", delay: 2000 },
           { text: '$ agy -p "Update the documentation"', type: "command", delay: 2400 },

@@ -607,7 +607,7 @@ function credentialEnvPresent(env: Record<string, string | undefined>, names: st
 }
 
 const ANTIGRAVITY_EXPECTED_SETTINGS: Record<string, string | boolean> = {
-  model: "Gemini 4 Neon (XHigh)",
+  model: "Gemini Neon (XHigh)",
   toolPermission: "always-proceed",
   artifactReviewPolicy: "always-proceed",
   enableTelemetry: false,

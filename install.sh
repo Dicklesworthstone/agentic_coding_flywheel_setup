@@ -10921,7 +10921,7 @@ projects_base = "/data/projects"
 # Default models when no specifier given
 default_claude = "claude-opus-5-6"
 default_codex = "gpt-6.3-astra"
-default_gemini = "Gemini 4 Neon (XHigh)"
+default_gemini = "Gemini Neon (XHigh)"
 
 [agents]
 # Keep Codex model and effort independent of the installed NTM binary's defaults.

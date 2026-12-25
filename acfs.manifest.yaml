@@ -1335,7 +1335,7 @@ modules:
             raise SystemExit(1)
         PY
     notes:
-      - "Default to 'Gemini 4 Neon (XHigh)'; operator model/effort preferences in ~/.config/acfs/agy.json survive updates"
+      - "Default to 'Gemini Neon (XHigh)'; operator model/effort preferences in ~/.config/acfs/agy.json survive updates"
       - "Explicit agy_model_guard.sh launches retain the XHigh pin; ordinary agy/gmi launches honor operator preferences"
       - "Auth is Google OAuth (a human step); the agy shell alias in acfs.zshrc launches the locked policy wrapper"
       - "ACFS installs agy-locked and maps both agy and gmi to it; the legacy Gemini CLI module is not installed by default"

@@ -125,7 +125,7 @@ const COMMANDS: CommandEntry[] = [
   {
     name: "agy",
     fullName: "Antigravity CLI",
-    description: "Google coding agent, pinned to Gemini 4 Neon (XHigh)",
+    description: "Google coding agent, pinned to Gemini Neon (XHigh)",
     example: 'agy -p "explain the repo structure"',
     category: "agents",
     learnMoreHref: "/learn/tools/antigravity-cli",

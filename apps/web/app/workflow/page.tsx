@@ -973,7 +973,7 @@ export default function WorkflowPage() {
                 >
                   ChatGPT
                 </a>
-                , on any ChatGPT Pro plan), to GPT-6.2 Astra in Codex, and to Gemini 4 Neon in
+                , on any ChatGPT Pro plan), to GPT-6.2 Astra in Codex, and to Gemini Neon in
                 Antigravity, without showing any of them the other plans. Each model family has
                 its own tastes and blind spots, so the plans come out quite different.
               </p>
@@ -1762,7 +1762,7 @@ export default function WorkflowPage() {
               {[
                 {
                   color: "from-amber-500 to-orange-600",
-                  text: "Plan with several AI models: Claude Fable 5.2 leads; GPT-6 Pro, GPT-6.2 Astra and Gemini 4 Neon compete → the lead synthesizes, then GPT-6 Pro review rounds",
+                  text: "Plan with several AI models: Claude Fable 5.2 leads; GPT-6 Pro, GPT-6.2 Astra and Gemini Neon compete → the lead synthesizes, then GPT-6 Pro review rounds",
                 },
                 {
                   color: "from-amber-500 to-orange-600",
