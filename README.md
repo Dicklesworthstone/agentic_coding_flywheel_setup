@@ -57,6 +57,12 @@ The installer is **idempotent**—if interrupted, simply re-run it. Resume revis
 > ```
 > Tagged releases are tested and stable. Passing `--ref` ensures all fetched scripts use the same version.
 
+### Skills for these tools
+
+[Jeffrey's Skills.md](https://jeffreys-skills.md/?utm_source=github&utm_campaign=agentic_coding_flywheel_setup) has skills that teach Claude Code, Codex and other coding agents to use the tools
+ACFS installs, among them ntm, Agent Mail, beads, cass, ubs and dcg.
+They need a paid subscription; the tools work without them.
+
 ---
 
 ## TL;DR
