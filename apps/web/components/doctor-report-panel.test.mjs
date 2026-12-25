@@ -138,7 +138,7 @@ function fixture(panelProps = {}) {
     {
       react,
       "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "fragment" },
-      "next/link": { default: "link" },
+      "@/components/page-link": { PageLink: "link" },
       "@/components/ui/button": { Button: "button" },
       "@/components/command-card": { CommandCard: "command-card" },
       "@/lib/hooks/useInstallationHealth": {

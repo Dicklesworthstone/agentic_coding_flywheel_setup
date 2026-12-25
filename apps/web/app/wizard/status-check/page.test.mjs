@@ -247,7 +247,7 @@ function fixture() {
       },
     },
     "next/navigation": { useRouter: () => router },
-    "next/link": { default: "link" },
+    "@/components/page-link": { PageLink: "link" },
     "lucide-react": Object.fromEntries(
       [
         "AlertCircle",

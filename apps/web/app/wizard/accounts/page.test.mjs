@@ -87,7 +87,7 @@ function fixture(selection = { profile: "full" }) {
   const common = {
     react,
     "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "fragment" },
-    "next/link": { default: "link" },
+    "@/components/page-link": { PageLink: "link" },
     "next/navigation": { useRouter: () => ({ push: (path) => routes.push(path) }) },
     "lucide-react": new Proxy({}, { get: (_target, name) => `icon-${String(name)}` }),
     "@/components/ui/button": { Button: "button" },

@@ -431,7 +431,7 @@ function fixture(sessionEntries = new Map(), initialPath = "/wizard/run-installe
       ...common,
       "@/lib/hooks/useInstallationHealth": getHealthHook(),
       "@tanstack/react-query": { useQuery },
-      "next/link": { default: "link" },
+      "@/components/page-link": { PageLink: "link" },
       "next/navigation": { useRouter: () => ({ push() {}, replace() {} }) },
       "@/components/alert-card": { AlertCard: "alert", OutputPreview: "output-preview" },
       "@/components/connection-check": { WhereAmICheck: "connection-check" },
@@ -482,7 +482,7 @@ function fixture(sessionEntries = new Map(), initialPath = "/wizard/run-installe
     });
     const doctor = load(new URL("./doctor-report-panel.tsx", import.meta.url), {
       ...common,
-      "next/link": { default: "link" },
+      "@/components/page-link": { PageLink: "link" },
       "@/lib/doctorReport": load(new URL("../lib/doctorReport.ts", import.meta.url), {}),
       "@/lib/generated/manifest-modules": { ...selectionCatalogue, ...catalogue },
       "@/lib/hooks/useInstallationHealth": getHealthHook(),
@@ -499,6 +499,7 @@ function fixture(sessionEntries = new Map(), initialPath = "/wizard/run-installe
       "@/components/home/spectrum": { Spectrum: "spectrum" },
       "@/components/home/footer": { Footer: "footer" },
       "@/components/home/story.module.css": stylesheet,
+      "@/components/page-link": { PageLink: "link" },
       "@/components/learn/learn.module.css": stylesheet,
       "@/components/learn/lesson-ring": { LessonRing: "lesson-ring" },
       "@/components/wizard-installation-provider": component,
@@ -561,6 +562,7 @@ function fixture(sessionEntries = new Map(), initialPath = "/wizard/run-installe
       "@/components/query-provider": { QueryProvider: "query-provider" },
       "@/components/analytics-provider": { AnalyticsProvider: "analytics-provider" },
       "@/components/motion/motion-provider": { MotionProvider: "motion-provider" },
+      "@/components/pages-ahead": { PagesAhead: "pages-ahead" },
       "@/components/third-party-scripts": { ThirdPartyScripts: "third-party-scripts" },
       "@/components/wizard-installation": mount,
     }));
