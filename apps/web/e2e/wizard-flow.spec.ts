@@ -2857,6 +2857,27 @@ test.describe("Command Builder Panel", () => {
     expect(consoleErrors.join("\n")).not.toContain("useInsertionEffect");
   });
 
+  test("should load the wizard straight away from a link, without the router fetching it first", async ({
+    page,
+  }) => {
+    let isLeaving = false;
+    const fetched: string[] = [];
+    page.on("request", (request) => {
+      const { pathname, searchParams } = new URL(request.url());
+      if (!pathname.startsWith("/wizard/")) return;
+      if (request.isNavigationRequest()) isLeaving = true;
+      else if (!isLeaving && searchParams.has("_rsc")) fetched.push(request.url());
+    });
+    await page.goto("/");
+    await page.waitForFunction(() => !String(window.history.pushState).includes("[native code]"));
+
+    await page.locator('main a[href="/wizard/os-selection"]').first().click();
+    await expect(page).toHaveURL(/\/wizard\/os-selection(?:\?|$)/);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    expect(isLeaving).toBe(true);
+    expect(fetched).toEqual([]);
+  });
+
   test("should route a final-step visit without a stored IP back to Create VPS", async ({
     page,
   }) => {

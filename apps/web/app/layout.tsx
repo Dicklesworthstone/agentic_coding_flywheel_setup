@@ -3,6 +3,7 @@ import localFont from "next/font/local";
 import { Suspense } from "react";
 import { AnalyticsProvider } from "@/components/analytics-provider";
 import { MotionProvider } from "@/components/motion/motion-provider";
+import { PagesAhead } from "@/components/pages-ahead";
 import { QueryProvider } from "@/components/query-provider";
 import { ThirdPartyScripts } from "@/components/third-party-scripts";
 import { WizardInstallation } from "@/components/wizard-installation";
@@ -134,6 +135,7 @@ export default function RootLayout({
         <Suspense fallback={null}>
           <ThirdPartyScripts />
         </Suspense>
+        <PagesAhead />
         <QueryProvider>
           <MotionProvider>
             <AnalyticsProvider>

@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { Fragment } from "react";
 import { AgentMailViz } from "@/components/complete-guide/agent-mail-viz";
 import { ContextHorizonViz } from "@/components/complete-guide/context-horizon-viz";
@@ -12,6 +11,7 @@ import {
   CodeBlock,
   DataTable,
   GuideArticle,
+  GuideBody,
   GuideNav,
   GuideSection,
   Hl,
@@ -30,6 +30,7 @@ import { PlanToBeadsViz } from "@/components/complete-guide/plan-to-beads-viz";
 import { RecursiveImprovementViz } from "@/components/complete-guide/recursive-improvement-viz";
 import { RepresentationLadder } from "@/components/complete-guide/representation-ladder";
 import { SwarmExecutionViz } from "@/components/complete-guide/swarm-execution-comparison";
+import { PageLink } from "@/components/page-link";
 import { ErrorBoundary } from "@/components/ui/error-boundary";
 import { buildInstallCommand } from "@/lib/commandBuilder";
 import {
@@ -97,12 +98,12 @@ export default function CompleteGuidePage() {
           note={
             <>
               New to agentic coding?{" "}
-              <Link
+              <PageLink
                 href="/core-flywheel"
                 className="font-medium text-zinc-200 underline decoration-[#FF5500]/60 underline-offset-4 transition-colors hover:text-white"
               >
                 Start with the Core Flywheel
-              </Link>
+              </PageLink>
               , the three-tool version. Last reviewed {COMPLETE_GUIDE_REVIEWED_ON}.
             </>
           }
@@ -116,7 +117,7 @@ export default function CompleteGuidePage() {
           promptCount={COMPLETE_GUIDE_PROMPT_COUNT}
         />
 
-        <div className="relative mx-auto max-w-[1320px] px-5 sm:px-8 xl:grid xl:grid-cols-[14.5rem_minmax(0,1fr)] xl:gap-14 xl:px-10 2xl:grid-cols-[16rem_minmax(0,1fr)] 2xl:gap-20">
+        <GuideBody parts={COMPLETE_GUIDE_OUTLINE.length}>
           <GuideNav
             items={COMPLETE_GUIDE_OUTLINE}
             title="The complete guide"
@@ -5287,7 +5288,7 @@ ntm spawn my-first-project --cc=2 --cod=1 --agy=1`}
           />
           <GuideColophon reviewedOn={COMPLETE_GUIDE_REVIEWED_ON} sourcePath="complete-guide/page.tsx" />
           </GuideArticle>
-        </div>
+        </GuideBody>
       </main>
     </ErrorBoundary>
   );

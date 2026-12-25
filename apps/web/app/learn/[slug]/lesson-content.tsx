@@ -24,6 +24,7 @@ import {
 } from "@/components/learn/confetti-celebration";
 import { renderLessonComponent } from "@/components/lessons";
 import styles from "@/components/lessons/lesson.module.css";
+import { PageLink } from "@/components/page-link";
 import { ErrorBoundary } from "@/components/ui/error-boundary";
 import { Slab } from "@/components/ui/slab";
 import { useLessonAnalytics } from "@/lib/hooks/useLessonAnalytics";
@@ -237,6 +238,7 @@ const LessonSidebar = memo(function LessonSidebar({
                 <li key={lesson.id} ref={isCurrent ? currentLessonRef : undefined}>
                   <Link
                     href={isAccessible ? `/learn/${lesson.slug}` : "#"}
+                    prefetch={isCurrent ? false : null}
                     aria-disabled={!isAccessible}
                     aria-current={isCurrent ? "page" : undefined}
                     tabIndex={isAccessible ? 0 : -1}
@@ -521,13 +523,13 @@ export function LessonContent({ lesson }: Props) {
               </header>
 
               {!isWizardComplete && (
-                <Link href={`/wizard/${wizardStepSlug}`} className={cn(home.aside, styles.prompt)}>
+                <PageLink href={`/wizard/${wizardStepSlug}`} className={cn(home.aside, styles.prompt)}>
                   <span>
                     <b>No server yet?</b> These lessons run on one. The wizard sets it up; this one
                     goes with “{wizardStepTitle}”.
                   </span>
                   <ArrowRight className="size-5 shrink-0" aria-hidden="true" />
-                </Link>
+                </PageLink>
               )}
 
               <article className={styles.article}>

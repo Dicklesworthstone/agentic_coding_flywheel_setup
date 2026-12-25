@@ -1,5 +1,4 @@
 import { ArrowRight } from "lucide-react";
-import Link from "next/link";
 import { Footer } from "@/components/home/footer";
 import { Hero } from "@/components/home/hero";
 import home from "@/components/home/home.module.css";
@@ -11,6 +10,7 @@ import { About, AlwaysOn, Cost, Fit, Guides, Marquee } from "@/components/home/s
 import story from "@/components/home/story.module.css";
 import { SwarmSession } from "@/components/home/swarm-session";
 import { ToolStage } from "@/components/home/tool-stage";
+import { PageLink as Link } from "@/components/page-link";
 import { manifestTools } from "@/lib/generated/manifest-tools";
 
 // The tool pages' list, rounded down to the nearest 5. A few of those tools are

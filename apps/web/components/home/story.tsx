@@ -1,8 +1,8 @@
 import { ArrowRight, Check, X } from "lucide-react";
 import Image from "next/image";
-import Link from "next/link";
 import type { CSSProperties } from "react";
 import { Jargon } from "@/components/jargon";
+import { PageLink } from "@/components/page-link";
 import { COMPLETE_GUIDE_PROMPT_COUNT } from "@/lib/complete-guide";
 import { manifestModules } from "@/lib/generated/manifest-modules";
 import { manifestTools } from "@/lib/generated/manifest-tools";
@@ -121,7 +121,7 @@ export function Guides() {
   return (
     <div className="grid gap-4 lg:grid-cols-2 lg:gap-6">
       {GUIDES.map((guide) => (
-        <Link key={guide.href} href={guide.href} className={styles.guide} style={vars({ "--from": guide.from, "--to": guide.to })}>
+        <PageLink key={guide.href} href={guide.href} className={styles.guide} style={vars({ "--from": guide.from, "--to": guide.to })}>
           {guide.art}
           <h3>{guide.title}</h3>
           <p>{guide.text}</p>
@@ -133,7 +133,7 @@ export function Guides() {
             ))}
             <ArrowRight className="ml-auto size-6 text-white max-sm:hidden" aria-hidden="true" />
           </p>
-        </Link>
+        </PageLink>
       ))}
     </div>
   );

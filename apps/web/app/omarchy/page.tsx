@@ -19,12 +19,12 @@ import {
   Users,
   Zap,
 } from "lucide-react";
-import Link from "next/link";
 import { useMemo, useRef } from "react";
 import { fadeUp, motion, springs, staggerContainer } from "@/components/motion";
 import CopyCommand from "@/components/omarchy/copy-command";
 import StormCanvas from "@/components/omarchy/storm-canvas";
 import type { StormTools } from "@/components/omarchy/tool-storm";
+import { PageLink as Link } from "@/components/page-link";
 import { TldrSynergyDiagram } from "@/components/tldr/tldr-synergy-diagram";
 import { Button } from "@/components/ui/button";
 import { manifestModules } from "@/lib/generated/manifest-modules";

@@ -12,13 +12,13 @@ import {
   Sparkles,
   Terminal,
 } from "lucide-react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AlertCard } from "@/components/alert-card";
 import { CommandBuilderPanel } from "@/components/command-builder-panel";
 import { CodeBlock, CommandCard } from "@/components/command-card";
 import { Jargon } from "@/components/jargon";
+import { PageLink as Link } from "@/components/page-link";
 import {
   GuideExplain,
   GuideSection,
@@ -655,7 +655,10 @@ export default function LaunchOnboardingStep() {
             className="w-full sm:w-auto"
             onClick={() => {
               trackConversion("learning_hub_started");
-              router.push("/learn");
+              // Leaving the wizard is a page load anyway (analytics-provider.tsx),
+              // and the router would first fetch and render /learn here.
+              // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+              window.location.assign("/learn");
             }}
           >
             <BookOpen className="mr-2 h-4 w-4" />

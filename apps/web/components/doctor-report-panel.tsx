@@ -1,8 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { CommandCard } from "@/components/command-card";
+import { PageLink as Link } from "@/components/page-link";
 import { Button } from "@/components/ui/button";
 import {
   DOCTOR_REPORT_MAX_BYTES,

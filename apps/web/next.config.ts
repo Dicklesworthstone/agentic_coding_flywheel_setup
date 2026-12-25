@@ -47,10 +47,11 @@ const fontLoaders = (rules: unknown): { loader: string; ident?: string }[] =>
     return [rule.oneOf, rule.rules, rule.use].flatMap(fontLoaders);
   });
 
-/** The parts of webpack that compileAhead uses; Next ships it without types. */
+/** The parts of webpack that the two plugins below use; Next ships it without types. */
 interface Compiler {
   webpack: {
     Compilation: { PROCESS_ASSETS_STAGE_OPTIMIZE_SIZE: number };
+    javascript: { JavascriptModulesPlugin: { getCompilationHooks(compilation: Compilation): ScriptHooks } };
     sources: { ConcatSource: new (...parts: unknown[]) => unknown };
   };
   hooks: { thisCompilation: { tap(name: string, run: (compilation: Compilation) => void): void } };
@@ -59,6 +60,21 @@ interface Compilation {
   entrypoints: Map<string, { getFiles(): string[] }>;
   hooks: { processAssets: { tap(options: { name: string; stage: number }, run: () => void): void } };
   updateAsset(file: string, update: (source: unknown) => unknown): void;
+}
+interface Chunk {
+  name?: string | null;
+}
+interface Module {
+  dependencies: { type: string }[];
+}
+interface RenderContext {
+  chunk: Chunk;
+  chunkGraph: { getModuleId(module: Module): string | number };
+  moduleGraph: { getModule(dependency: Module["dependencies"][number]): Module };
+}
+interface ScriptHooks {
+  renderStartup: { tap(name: string, render: (source: unknown, entry: Module, context: RenderContext) => unknown): void };
+  chunkHash: { tap(name: string, add: (chunk: Chunk, hash: { update(text: string): void }) => void): void };
 }
 
 /**
@@ -83,6 +99,48 @@ const compileAhead = {
         for (const file of new Set(files)) {
           compilation.updateAsset(file, (source) => new sources.ConcatSource("//# allFunctionsCalledOnLoad\n", source));
         }
+      });
+    });
+  },
+};
+
+/** The addresses that a chunk such as "app/learn/[slug]/page" is for, as a regular expression. */
+const addressesOf = (chunkName: string) => {
+  const route = chunkName.replace(/^app|\/[^/]+$/g, "").replace(/\[[^/]+\]/g, "[^/]+");
+  return chunkName.endsWith("/layout") ? `${route}(/.*)?` : route || "/";
+};
+
+/**
+ * A page's script ends by running everything the page is made of. That's right
+ * for the page that was opened, but Next also loads the scripts of every page
+ * that a link in view leads to, and ran those too, while the visitor was
+ * scrolling. Webpack marks the scripts it adds itself; those now leave a list of
+ * what they would have run to components/pages-ahead.tsx.
+ */
+const runWhenQuiet = {
+  apply(compiler: Compiler) {
+    const { javascript, sources } = compiler.webpack;
+    compiler.hooks.thisCompilation.tap("RunWhenQuiet", (compilation) => {
+      const hooks = javascript.JavascriptModulesPlugin.getCompilationHooks(compilation);
+      hooks.renderStartup.tap("RunWhenQuiet", (startup, entry, { chunk, chunkGraph, moduleGraph }) => {
+        if (!chunk.name?.startsWith("app/")) return startup;
+        const parts = entry.dependencies
+          .filter(({ type }) => type === "import() eager")
+          .map((part) => chunkGraph.getModuleId(moduleGraph.getModule(part)));
+        // `startup` waits for the page's other scripts and then runs the entry. In
+        // the second copy "running" the entry, which lists the parts, hands them over.
+        return new sources.ConcatSource(
+          'if (!document.currentScript?.hasAttribute("data-webpack")) {\n',
+          startup,
+          "} else ((run) => {\nconst __webpack_require__ = Object.assign(() => {\n",
+          `(self.pagesAhead ??= []).push({ path: ${JSON.stringify(addressesOf(chunk.name))}, parts: ${JSON.stringify(parts)}.map((id) => () => run(id)) });\n`,
+          "}, { O: run.O });\n",
+          startup,
+          "})(__webpack_require__);\n",
+        );
+      });
+      hooks.chunkHash.tap("RunWhenQuiet", (chunk, hash) => {
+        if (chunk.name?.startsWith("app/")) hash.update("RunWhenQuiet");
       });
     });
   },
@@ -164,7 +222,7 @@ const nextConfig: NextConfig = {
         name: (module: { identifier(): string }) => `styles-${createHash("sha1").update(module.identifier()).digest("hex").slice(0, 8)}`,
         priority: 1,
       };
-      config.plugins.push(compileAhead);
+      config.plugins.push(compileAhead, runWhenQuiet);
     }
     return config;
   },

@@ -15,12 +15,14 @@ import {
   SquareSlash,
   SquareTerminal,
 } from "lucide-react";
+import { usePathname } from "next/navigation";
 import {
   Activity,
   createContext,
   memo,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
+  startTransition,
   useCallback,
   useContext,
   useEffect,
@@ -37,6 +39,7 @@ import {
 } from "@/lib/hooks/useCopyFeedback";
 import { type GuidePart, guideSlug } from "@/lib/guide-outlines";
 import { type GuideSkill, skillUrl } from "@/lib/guide-skills";
+import { useCameInHtml } from "@/lib/hooks/useCameInHtml";
 import { useReducedMotion } from "@/lib/hooks/useReducedMotion";
 import { cn } from "@/lib/utils";
 import {
@@ -108,11 +111,68 @@ function renderHighlightedPrompt(text: string): ReactNode[] {
 // part's number and title, and for whether a part has another after it.
 const GuideOutlineContext = createContext<readonly GuidePart[]>([]);
 
+/** How many of the guide's parts are on the page so far. */
+const PartsShownContext = createContext(Number.POSITIVE_INFINITY);
+
+const wait = (ms: number) => new Promise<void>((resolve) => { window.setTimeout(resolve, ms); });
+
+/**
+ * The outline and the article side by side. The article is thousands of
+ * elements, and with all of them in one go the page before stayed on screen for
+ * seconds on a phone. So when a link leads here the cover shows first, and the
+ * parts join it below the screen, one at a time to keep the page moving. Not
+ * when the server's HTML has them, or on the way back, when the browser
+ * restores the reader's place.
+ */
+export function GuideBody({ parts, children }: { parts: number; children: ReactNode }) {
+  const cameInHtml = useCameInHtml();
+  const path = usePathname();
+  // A link's address only takes effect once its page is on screen.
+  const [shown, setShown] = useState(() => (cameInHtml || window.location.pathname === path ? parts : 0));
+
+  useEffect(() => {
+    if (shown >= parts) return;
+    let isGone = false;
+    const frame = requestAnimationFrame(async () => {
+      if (shown === 0) {
+        // The cover asks for its fonts when it's painted, after this. They would
+        // have to wait for the parts, so give them up to a second to come first.
+        await wait(0);
+        await Promise.race([document.fonts.ready, wait(1000)]);
+      }
+      if (!isGone) startTransition(() => setShown(shown + 1));
+    });
+    return () => {
+      isGone = true;
+      cancelAnimationFrame(frame);
+    };
+  }, [shown, parts]);
+
+  return (
+    <PartsShownContext.Provider value={shown}>
+      <div className="relative mx-auto max-w-[1320px] px-5 sm:px-8 xl:grid xl:grid-cols-[14.5rem_minmax(0,1fr)] xl:gap-14 xl:px-10 2xl:grid-cols-[16rem_minmax(0,1fr)] 2xl:gap-20">
+        {children}
+      </div>
+    </PartsShownContext.Provider>
+  );
+}
+
 export function GuideArticle({ outline, children }: { outline: readonly GuidePart[]; children: ReactNode }) {
+  const shown = useContext(PartsShownContext);
+  const before = useRef(shown);
+  useEffect(() => {
+    if (shown === before.current) return;
+    before.current = shown;
+    // The address may have pointed into this part before it was there.
+    const target = document.getElementById(window.location.hash.slice(1));
+    const newPart = document.getElementById(outline[shown - 1].id);
+    if (target && newPart?.contains(target)) target.scrollIntoView();
+  }, [shown, outline]);
+
   return (
     <GuideOutlineContext.Provider value={outline}>
       <article data-guide-article className="mx-auto min-w-0 max-w-[57rem] pt-14 sm:pt-20 xl:mx-0">
-        {children}
+        {shown > 0 && children}
       </article>
     </GuideOutlineContext.Provider>
   );
@@ -157,8 +217,10 @@ const GuideSectionContext = createContext<string | null>(null);
 
 export function GuideSection({ id, children }: { id: string; children: ReactNode }) {
   const outline = useContext(GuideOutlineContext);
+  const shown = useContext(PartsShownContext);
   const index = outline.findIndex((part) => part.id === id);
   if (index < 0) throw new Error(`[guide] "${id}" is not in this guide's outline`);
+  if (index >= shown) return null;
   const part = outline[index];
   const next = outline[index + 1];
   const totalParts = outline.filter((entry) => entry.number).length;
@@ -1034,6 +1096,7 @@ export function GuideNav({
   const [sheetOpen, setSheetOpen] = useState(false);
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [libraryPrompts, setLibraryPrompts] = useState<LibraryPrompt[]>([]);
+  const isComplete = useContext(PartsShownContext) >= items.length;
   const reducedMotion = useReducedMotion();
   const listRef = useRef<HTMLOListElement>(null);
   const bars = useRef(new Set<HTMLElement>());
@@ -1065,6 +1128,17 @@ export function GuideNav({
       set.delete(el);
     };
   }, [reading]);
+
+  // The library reads the prompts from the page when it opens, so it always
+  // matches what is rendered (and costs nothing until someone asks for it).
+  // Asked for before every part is there, it opens when they are.
+  const isLibraryDue = useRef(false);
+  const openLibrary = useCallback(() => {
+    isLibraryDue.current = !isComplete;
+    if (!isComplete) return;
+    setLibraryPrompts(collectGuidePrompts());
+    setLibraryOpen(true);
+  }, [isComplete]);
 
   useEffect(() => {
     const article = document.querySelector<HTMLElement>("[data-guide-article]");
@@ -1118,6 +1192,7 @@ export function GuideNav({
     frame = requestAnimationFrame(() => {
       setSubheadings(bySection);
       update();
+      if (isLibraryDue.current) openLibrary();
     });
     window.addEventListener("scroll", schedule, { passive: true });
     window.addEventListener("resize", schedule, { passive: true });
@@ -1126,7 +1201,7 @@ export function GuideNav({
       window.removeEventListener("scroll", schedule);
       window.removeEventListener("resize", schedule);
     };
-  }, [items, reading]);
+  }, [items, reading, isComplete, openLibrary]);
 
   // Keep the current entry visible inside the list itself: sideways on the
   // phone rail, vertically in the desktop sidebar. Never scrolls the page.
@@ -1148,13 +1223,6 @@ export function GuideNav({
   }, [activeId, activeSubId, reducedMotion]);
 
   const jumpTo = useCallback((id: string) => jumpToGuideTarget(id, !reducedMotion), [reducedMotion]);
-
-  // The library reads the prompts from the page when it opens, so it always
-  // matches what is rendered (and costs nothing until someone asks for it).
-  const openLibrary = useCallback(() => {
-    setLibraryPrompts(collectGuidePrompts());
-    setLibraryOpen(true);
-  }, []);
 
   useEffect(() => {
     window.addEventListener(OPEN_PROMPT_LIBRARY_EVENT, openLibrary);
@@ -1178,7 +1246,10 @@ export function GuideNav({
     e.preventDefault();
     setSheetOpen(false);
     // Let the sheet release its scroll lock before scrolling the page.
-    requestAnimationFrame(() => requestAnimationFrame(() => jumpTo(id)));
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      // Its part may still be on the way, see GuideArticle.
+      if (!jumpTo(id)) window.location.hash = id;
+    }));
   };
 
   const activeIndex = items.findIndex((item) => item.id === activeId);

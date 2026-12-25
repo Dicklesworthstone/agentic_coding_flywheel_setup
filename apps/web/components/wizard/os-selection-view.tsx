@@ -1,8 +1,8 @@
 "use client";
 
 import { Apple, ChevronRight, Laptop, Monitor, Sparkles, Terminal } from "lucide-react";
-import Link from "next/link";
 import type { Ref } from "react";
+import { PageLink as Link } from "@/components/page-link";
 import { GuideExplain, GuideSection, GuideTip, SimplerGuide } from "@/components/simpler-guide";
 import { Button } from "@/components/ui/button";
 import { StepHeading } from "@/components/wizard/step-heading";

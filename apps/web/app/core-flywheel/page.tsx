@@ -1,5 +1,4 @@
 import { Bug, Search, Shield } from "lucide-react";
-import Link from "next/link";
 import { Fragment } from "react";
 import { CoordinationTrioViz } from "@/components/complete-guide/coordination-trio-viz";
 
@@ -9,6 +8,7 @@ import {
   CodeBlock,
   DataTable,
   GuideArticle,
+  GuideBody,
   GuideNav,
   GuideSection,
   Hl,
@@ -26,6 +26,7 @@ import { CoreLoopDiagram } from "@/components/core-flywheel/core-loop-diagram";
 import { HumanAgentTimelineViz } from "@/components/core-flywheel/human-agent-timeline-viz";
 import { OperatingRhythmViz } from "@/components/core-flywheel/operating-rhythm-viz";
 import { SwarmChaosViz } from "@/components/core-flywheel/swarm-chaos-viz";
+import { PageLink } from "@/components/page-link";
 import { ErrorBoundary } from "@/components/ui/error-boundary";
 import { COMPLETE_GUIDE_MODELS } from "@/lib/complete-guide";
 import {
@@ -63,12 +64,12 @@ export default function CoreFlywheelPage() {
           note={
             <>
               Already comfortable with the loop?{" "}
-              <Link
+              <PageLink
                 href="/complete-guide"
                 className="font-medium text-zinc-200 underline decoration-[#FF5500]/60 underline-offset-4 transition-colors hover:text-white"
               >
                 Read the complete guide
-              </Link>{" "}
+              </PageLink>{" "}
               for the full methodology.
             </>
           }
@@ -81,7 +82,7 @@ export default function CoreFlywheelPage() {
           promptCount={CORE_FLYWHEEL_PROMPT_COUNT}
         />
 
-        <div className="relative mx-auto max-w-[1320px] px-5 sm:px-8 xl:grid xl:grid-cols-[14.5rem_minmax(0,1fr)] xl:gap-14 xl:px-10 2xl:grid-cols-[16rem_minmax(0,1fr)] 2xl:gap-20">
+        <GuideBody parts={CORE_FLYWHEEL_OUTLINE.length}>
           <GuideNav
             items={CORE_FLYWHEEL_OUTLINE}
             title="The core flywheel"
@@ -1406,7 +1407,7 @@ When you're not sure what to do next, use the bv tool mentioned in AGENTS.md to 
           />
           <GuideColophon reviewedOn={CORE_FLYWHEEL_REVIEWED_ON} sourcePath="core-flywheel/page.tsx" />
           </GuideArticle>
-        </div>
+        </GuideBody>
       </main>
     </ErrorBoundary>
   );

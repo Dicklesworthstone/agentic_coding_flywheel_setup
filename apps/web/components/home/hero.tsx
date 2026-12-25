@@ -2,9 +2,9 @@
 
 import { ArrowRight } from "lucide-react";
 import dynamic from "next/dynamic";
-import Link from "next/link";
 import { useRef, useState } from "react";
 import { Jargon } from "@/components/jargon";
+import { PageLink as Link } from "@/components/page-link";
 import { ErrorBoundary } from "@/components/ui/error-boundary";
 import { antigravityCli, claudeCode, cloudServer, codex, openSource } from "@/lib/page-terms/hero";
 import { cn } from "@/lib/utils";

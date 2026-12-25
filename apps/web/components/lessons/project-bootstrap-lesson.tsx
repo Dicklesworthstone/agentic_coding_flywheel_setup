@@ -1,7 +1,7 @@
 "use client";
 
 import { CheckSquare, FileText, FolderPlus, Rocket, Users } from "lucide-react";
-import Link from "next/link";
+import { PageLink as Link } from "@/components/page-link";
 import {
   CommandList,
   Divider,

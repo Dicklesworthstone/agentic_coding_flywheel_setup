@@ -1,6 +1,7 @@
 import { ArrowDown, ArrowRight, ArrowUp, ArrowUpRight } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { PageLink } from "@/components/page-link";
 import { GUIDE_ISSUES_URL, GUIDE_SOURCE_BASE, type GuidePart } from "@/lib/guide-outlines";
 import { FlywheelDial } from "./flywheel-dial";
 import { PromptLibraryButton } from "./prompt-library";
@@ -86,7 +87,7 @@ export function GuideHero({
             {GUIDE_LINKS.map((link) => {
               const active = link.key === current;
               return (
-                <Link
+                <PageLink
                   key={link.key}
                   href={link.href}
                   aria-current={active ? "page" : undefined}
@@ -96,7 +97,7 @@ export function GuideHero({
                 >
                   <span className="sm:hidden">{link.short}</span>
                   <span className="hidden sm:inline">{link.label}</span>
-                </Link>
+                </PageLink>
               );
             })}
           </nav>
@@ -121,13 +122,13 @@ export function GuideHero({
                 {primary.label}
                 <ArrowDown aria-hidden="true" className="h-4 w-4" />
               </a>
-              <Link
+              <PageLink
                 href={secondary.href}
                 className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full border border-white/15 px-6 text-[0.9375rem] font-semibold text-zinc-100 transition-colors hover:border-white/30 hover:bg-white/[0.04] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#FF5500]/70"
               >
                 {secondary.label}
                 <ArrowRight aria-hidden="true" className="h-4 w-4" />
-              </Link>
+              </PageLink>
             </div>
             {note && <p className="mt-6 max-w-[40rem] text-[0.9375rem] leading-relaxed text-zinc-400">{note}</p>}
 
@@ -226,19 +227,19 @@ export function GuideFooterCTA({ eyebrow, title, body, primary, secondary }: Gui
         {body}
       </p>
       <div className="mt-9 flex flex-col gap-3 sm:flex-row">
-        <Link
+        <PageLink
           href={primary.href}
           className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-[#FF5500] px-6 text-[0.9375rem] font-semibold text-black transition-colors hover:bg-[#FF7A33] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#06080C]"
         >
           {primary.label}
           <ArrowRight aria-hidden="true" className="h-4 w-4" />
-        </Link>
-        <Link
+        </PageLink>
+        <PageLink
           href={secondary.href}
           className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full border border-white/15 px-6 text-[0.9375rem] font-semibold text-zinc-100 transition-colors hover:border-white/30 hover:bg-white/[0.04] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#FF5500]/70"
         >
           {secondary.label}
-        </Link>
+        </PageLink>
       </div>
     </aside>
   );

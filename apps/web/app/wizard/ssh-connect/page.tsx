@@ -1,13 +1,13 @@
 "use client";
 
 import { BookOpen, ChevronDown, Terminal } from "lucide-react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { AlertCard, OutputPreview } from "@/components/alert-card";
 import { CommandCard } from "@/components/command-card";
 import { DoctorReportPanel } from "@/components/doctor-report-panel";
 import { TwoComputersExplainer } from "@/components/connection-check";
+import { PageLink as Link } from "@/components/page-link";
 import {
   GuideCaution,
   GuideExplain,

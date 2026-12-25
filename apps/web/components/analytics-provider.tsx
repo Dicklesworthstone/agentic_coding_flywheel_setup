@@ -347,6 +347,30 @@ function PrivacyControlledScripts() {
     browserHistory.pushState = guardedPushState;
     browserHistory.replaceState = guardedReplaceState;
 
+    // A link into or out of the wizard ends as a page load up there, but only
+    // after Next has fetched and rendered the whole page here for nothing. So
+    // answer the click before Next does.
+    const handleClick = (event: MouseEvent): void => {
+      const link = event.target instanceof Element ? event.target.closest("a") : null;
+      if (
+        !link ||
+        event.button !== 0 ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.altKey ||
+        (link.target && link.target !== "_self") ||
+        link.hasAttribute("download") ||
+        link.origin !== window.location.origin ||
+        isPrivateWizardPath(link.pathname) === isPrivateWizardPath(window.location.pathname)
+      ) {
+        return;
+      }
+      event.preventDefault();
+      routeInCurrentDocument("push", null, "", link.href);
+    };
+    window.addEventListener("click", handleClick, { capture: true });
+
     const scrubCurrentLocation = (): void => {
       const result = inspectSensitiveNavigationUrl(window.location.href, window.location.href);
       if (isPrivateWizardPath(window.location.pathname) !== documentIsPrivate) {
@@ -373,6 +397,7 @@ function PrivacyControlledScripts() {
 
     return () => {
       releaseBoundary();
+      window.removeEventListener("click", handleClick, { capture: true });
       window.removeEventListener("popstate", handlePopState);
       window.removeEventListener("hashchange", handlePopState);
       if (browserHistory.pushState === guardedPushState) {
@@ -385,7 +410,11 @@ function PrivacyControlledScripts() {
   }, []);
 
   if (!analyticsAllowed) return null;
-  return <AnalyticsTracker />;
+  return (
+    <Suspense fallback={null}>
+      <AnalyticsTracker />
+    </Suspense>
+  );
 }
 
 /**
@@ -398,10 +427,9 @@ function PrivacyControlledScripts() {
 export function AnalyticsProvider({ children }: AnalyticsProviderProps) {
   return (
     <>
-      {/* Vendor runtimes mount only after the document privacy boundary exists. */}
-      <Suspense fallback={null}>
-        <PrivacyControlledScripts />
-      </Suspense>
+      {/* Vendor runtimes mount only after the document privacy boundary exists. Not
+          in a Suspense of its own: React would get to it after the page's links. */}
+      <PrivacyControlledScripts />
       {children}
     </>
   );

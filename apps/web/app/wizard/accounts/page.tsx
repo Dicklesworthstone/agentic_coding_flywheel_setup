@@ -12,11 +12,11 @@ import {
   Sparkles,
   Terminal,
 } from "lucide-react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useMemo, useState } from "react";
 import { AgentRoster } from "@/components/agent-roster";
 import { AlertCard } from "@/components/alert-card";
+import { PageLink as Link } from "@/components/page-link";
 import {
   GuideExplain,
   GuideSection,

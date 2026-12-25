@@ -11,6 +11,7 @@ import { InstallCommand } from "@/components/home/install-command";
 import { Spectrum } from "@/components/home/spectrum";
 import story from "@/components/home/story.module.css";
 import { WHEEL_TOOLS } from "@/components/home/wheel-tools";
+import { PageLink } from "@/components/page-link";
 import { CopyButton } from "@/components/ui/copy-button";
 import { Rich } from "@/components/ui/rich-text";
 import {
@@ -247,18 +248,18 @@ export default function FlywheelPage() {
             One command <Spectrum>sets it spinning.</Spectrum>
           </h2>
           <div className="mt-10 grid w-full max-w-[37.5rem] justify-items-center gap-4">
-            <Link href="/wizard/os-selection" className={home.cta}>
+            <PageLink href="/wizard/os-selection" className={home.cta}>
               <span>
                 Start the Wizard
                 <ArrowRight className="size-5" aria-hidden="true" />
               </span>
-            </Link>
+            </PageLink>
             <InstallCommand />
             <p className="mt-2 text-slate-300">
               Want the method first?{" "}
-              <Link href="/core-flywheel" className={home.link}>
+              <PageLink href="/core-flywheel" className={home.link}>
                 Read the core guide
-              </Link>
+              </PageLink>
             </p>
           </div>
         </section>

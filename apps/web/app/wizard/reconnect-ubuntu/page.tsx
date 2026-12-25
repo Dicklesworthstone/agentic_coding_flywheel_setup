@@ -1,11 +1,11 @@
 "use client";
 
 import { BookOpen, Check, RefreshCw } from "lucide-react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { AlertCard, OutputPreview } from "@/components/alert-card";
 import { CommandCard } from "@/components/command-card";
+import { PageLink as Link } from "@/components/page-link";
 import {
   GuideExplain,
   GuideSection,

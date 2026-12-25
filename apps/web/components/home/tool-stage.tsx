@@ -1,8 +1,8 @@
 "use client";
 
 import { ArrowUpRight, Check, KeyRound, Search } from "lucide-react";
-import Link from "next/link";
 import { type CSSProperties, type PointerEvent, type ReactNode, useEffect, useRef } from "react";
+import { PageLink } from "@/components/page-link";
 import { cn } from "@/lib/utils";
 import styles from "./tool-stage.module.css";
 import { toolHex, type WheelToolName } from "./wheel-tools";
@@ -116,7 +116,13 @@ function Tile({
   }, []);
 
   return (
-    <Link ref={ref} href={`/learn/tools/${slug}`} className={cn(styles.tile, span)} style={vars({ "--c": toolHex(name) })}>
+    <PageLink
+      ref={ref}
+      href={`/learn/tools/${slug}`}
+      ahead="at-rest"
+      className={cn(styles.tile, span)}
+      style={vars({ "--c": toolHex(name) })}
+    >
       <div aria-hidden="true" className={styles.demo}>
         {children}
       </div>
@@ -128,7 +134,7 @@ function Tile({
         <p className="font-semibold text-white">{title}</p>
         <p className="mt-1 text-slate-300">{blurb}</p>
       </div>
-    </Link>
+    </PageLink>
   );
 }
 

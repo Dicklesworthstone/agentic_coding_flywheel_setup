@@ -10,8 +10,8 @@
  */
 
 import { Check, ChevronRight, Copy, HelpCircle, Lightbulb, X } from "lucide-react";
-import Link from "next/link";
 import { memo, useCallback, useEffect, useId, useRef, useState } from "react";
+import { PageLink as Link } from "@/components/page-link";
 import { Button } from "@/components/ui/button";
 import { getDebugInfo, STEP_HELP, type StepHelp } from "@/lib/stepHelp";
 import { copyTextToClipboard } from "@/lib/utils";

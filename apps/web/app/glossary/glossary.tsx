@@ -1,9 +1,9 @@
 "use client";
 
 import { ArrowDown, ArrowRight } from "lucide-react";
-import Link from "next/link";
 import { type CSSProperties, type ReactNode, useMemo, useRef, useState } from "react";
 import home from "@/components/home/home.module.css";
+import { PageLink as Link } from "@/components/page-link";
 import { Catalog, CatalogEntry, findSentence, showEntry, useEntryLinks } from "@/components/ui/catalog";
 import { Rich } from "@/components/ui/rich-text";
 import { useTour } from "@/lib/hooks/useTour";

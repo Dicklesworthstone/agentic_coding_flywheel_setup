@@ -1,12 +1,12 @@
 import { ArrowRight } from "lucide-react";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { AgentRoster } from "@/components/agent-roster";
 import { Footer } from "@/components/home/footer";
 import home from "@/components/home/home.module.css";
 import { HomeHeader } from "@/components/home/home-header";
 import { Spectrum } from "@/components/home/spectrum";
 import story from "@/components/home/story.module.css";
+import { PageLink as Link } from "@/components/page-link";
 import { ALL_COMMANDS, type CommandCategory, type CommandRef } from "@/lib/commands";
 import { defaultManifestAgents, manifestAgents } from "@/lib/generated/manifest-web-index";
 import { tldrJobs } from "@/lib/tldr-content";

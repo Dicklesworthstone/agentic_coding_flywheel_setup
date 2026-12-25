@@ -2,9 +2,9 @@
 
 import { useDrag } from "@use-gesture/react";
 import { AlertCircle, ChevronLeft, ChevronRight, Home, Terminal } from "lucide-react";
-import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { PageLink as Link } from "@/components/page-link";
 import { Stepper, StepperMobile } from "@/components/stepper";
 import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/ui/theme-toggle";

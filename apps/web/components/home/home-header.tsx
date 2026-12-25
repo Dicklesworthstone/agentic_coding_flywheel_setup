@@ -1,8 +1,8 @@
 "use client";
 
 import { ArrowRight, Menu, Terminal, X } from "lucide-react";
-import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { PageLink } from "@/components/page-link";
 import { cn } from "@/lib/utils";
 
 const LINKS = [
@@ -17,14 +17,14 @@ const focus = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visi
 
 export function Brand() {
   return (
-    <Link href="/" aria-label="Agent Flywheel home" className={cn("flex min-h-11 items-center gap-2.5 rounded-xl", focus)}>
+    <PageLink href="/" aria-label="Agent Flywheel home" className={cn("flex min-h-11 items-center gap-2.5 rounded-xl", focus)}>
       <span className="flex size-9 items-center justify-center rounded-xl bg-linear-to-br from-cyan-300 via-violet-500 to-pink-500 text-white shadow-[0_0_24px_rgb(160_92_255/0.6)]">
         <Terminal className="size-5" strokeWidth={2.5} aria-hidden="true" />
       </span>
       <span className="whitespace-nowrap font-mono text-base font-bold tracking-tight text-white">
         Agent Flywheel
       </span>
-    </Link>
+    </PageLink>
   );
 }
 
@@ -51,13 +51,13 @@ export function HomeHeader() {
 
           <nav aria-label="Main" className="hidden items-center gap-1 lg:flex">
             {LINKS.map((link) => (
-              <Link
+              <PageLink
                 key={link.href}
                 href={link.href}
                 className={cn("flex h-11 items-center rounded-xl px-4 text-[0.9375rem] font-medium text-slate-300 transition hover:bg-white/8 hover:text-white", focus)}
               >
                 {link.label}
-              </Link>
+              </PageLink>
             ))}
             <a
               href={REPO}
@@ -67,13 +67,13 @@ export function HomeHeader() {
             >
               GitHub
             </a>
-            <Link
+            <PageLink
               href="/wizard/os-selection"
               className={cn("ml-2 flex h-11 items-center gap-2 rounded-xl bg-white px-4 text-[0.9375rem] font-bold text-[#0a0d24] transition hover:shadow-[0_0_30px_rgb(160_92_255/0.7)]", focus)}
             >
               Get Started
               <ArrowRight className="size-4" aria-hidden="true" />
-            </Link>
+            </PageLink>
           </nav>
 
           <button
@@ -96,14 +96,14 @@ export function HomeHeader() {
           className="max-h-[calc(100dvh-6rem)] overflow-y-auto overscroll-contain border-t border-white/10 p-2 lg:hidden"
         >
           {[...LINKS, { href: REPO, label: "GitHub" }].map((link) => (
-            <Link
+            <PageLink
               key={link.href}
               href={link.href}
               onClick={() => setOpen(false)}
               className={cn("flex min-h-12 items-center rounded-xl px-3 text-lg font-medium text-slate-200 active:bg-white/10", focus)}
             >
               {link.label}
-            </Link>
+            </PageLink>
           ))}
         </nav>
       </div>

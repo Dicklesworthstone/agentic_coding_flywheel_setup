@@ -1,6 +1,5 @@
 import { ArrowRight } from "lucide-react";
 import type { Metadata } from "next";
-import Link from "next/link";
 import type { CSSProperties, ReactNode } from "react";
 import { CommandCard } from "@/components/command-card";
 import { Footer } from "@/components/home/footer";
@@ -8,6 +7,7 @@ import home from "@/components/home/home.module.css";
 import { HomeHeader } from "@/components/home/home-header";
 import { Spectrum } from "@/components/home/spectrum";
 import story from "@/components/home/story.module.css";
+import { PageLink } from "@/components/page-link";
 import { CopyButton } from "@/components/ui/copy-button";
 import { Prompt } from "@/components/ui/prompt";
 import { COMPLETE_GUIDE_MODELS as MODELS } from "@/lib/complete-guide";
@@ -473,15 +473,15 @@ export default function WorkflowPage() {
             30 minutes.
           </p>
           <div className="mt-10 grid justify-items-center gap-7">
-            <Link href="/wizard/os-selection" className={home.cta}>
+            <PageLink href="/wizard/os-selection" className={home.cta}>
               <span>
                 Start the Wizard
                 <ArrowRight className="size-5" aria-hidden="true" />
               </span>
-            </Link>
-            <Link href="/complete-guide" className={home.link}>
+            </PageLink>
+            <PageLink href="/complete-guide" className={home.link}>
               Or read the complete guide
-            </Link>
+            </PageLink>
           </div>
         </section>
       </main>

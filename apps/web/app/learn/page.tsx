@@ -12,6 +12,7 @@ import { Spectrum } from "@/components/home/spectrum";
 import story from "@/components/home/story.module.css";
 import styles from "@/components/learn/learn.module.css";
 import { LessonRing } from "@/components/learn/lesson-ring";
+import { PageLink } from "@/components/page-link";
 // components/wizard-installation.tsx renders it around this page.
 import "@/components/wizard-installation-provider";
 import { getLessonFunnelData, initLessonFunnel, sendEvent } from "@/lib/analytics";
@@ -167,11 +168,11 @@ export default function LearnDashboard() {
                 )}
                 {finished && (
                   <>
-                    <Link href="/complete-guide" className={home.cta}>
+                    <PageLink href="/complete-guide" className={home.cta}>
                       <span>
                         Read the complete guide <ArrowRight className="size-5" aria-hidden="true" />
                       </span>
-                    </Link>
+                    </PageLink>
                     <p>
                       <b>You&apos;ve done all {TOTAL_LESSONS}.</b>
                       Now see how I run a whole project.
@@ -216,23 +217,23 @@ export default function LearnDashboard() {
                     : "Your reviewed installation needs review again before personalized recommendations or doctor reports are available."}
                 </p>
                 <p>You can keep reading the lessons below.</p>
-                <Link href={withCurrentSearch("/wizard/run-installer")} className={`${home.link} inline-flex min-h-11 items-center`}>
+                <PageLink href={withCurrentSearch("/wizard/run-installer")} className={`${home.link} inline-flex min-h-11 items-center`}>
                   Review installation choices in the setup wizard
-                </Link>
+                </PageLink>
               </div>
             ) : !learningPath ? <p role="status" className="text-[#c6d0ec]">Loading your progress...</p> : (
               <ol className={styles.steps} data-testid="learning-recommendations" data-persona={learningPath.persona}
                 data-signals={learningPath.signalIds.join(",")} data-fallback={learningPath.fallbackReason ?? "none"}>
                 {learningPath.recommendations.map((recommendation, i) => (
                   <li key={recommendation.id} style={vars({ "--c": STEP_COLOURS[i] })}>
-                    <Link href={recommendation.href} data-recommendation-id={recommendation.id}>
+                    <PageLink href={recommendation.href} data-recommendation-id={recommendation.id}>
                       <b aria-hidden="true">{i + 1}</b>
                       <span>
                         <strong>{recommendation.title}</strong>
                         {recommendation.reason}
                       </span>
                       <ArrowRight className="size-6" aria-hidden="true" />
-                    </Link>
+                    </PageLink>
                   </li>
                 ))}
               </ol>
@@ -279,15 +280,16 @@ export default function LearnDashboard() {
                     const locked = status === "locked";
                     return (
                       <li key={lesson.id}>
-                        <Link
+                        <PageLink
                           id={`lesson-${lesson.slug}`}
                           href={`/learn/${lesson.slug}`}
                           className={styles.lesson}
                           style={colour(lesson)}
                           data-status={status}
                           data-selected={lesson.slug === selectedSlug || undefined}
-                          // Nobody can follow a locked one, so scrolling past dozens of them fetches nothing.
-                          prefetch={status && !locked ? null : false}
+                          // Scrolling past dozens of them fetches nothing: nobody can follow a locked
+                          // one, and few people go back to one they've done.
+                          ahead={!status || locked ? "never" : status === "completed" ? "at-rest" : "in-view"}
                           // Locked lessons stay in the tab order, so a keyboard or
                           // screen-reader user can find them and hear why.
                           aria-disabled={locked || undefined}
@@ -306,7 +308,7 @@ export default function LearnDashboard() {
                             {status === "completed" && <Check role="img" aria-label="Done" strokeWidth={3} />}
                             {locked && <Lock role="img" aria-label="Locked" />}
                           </small>
-                        </Link>
+                        </PageLink>
                       </li>
                     );
                   })}
@@ -347,11 +349,11 @@ export default function LearnDashboard() {
           <p className={`${home.lede} mb-9`}>
             The wizard rents one with you, signs you in and installs everything these lessons use.
           </p>
-          <Link href="/wizard/os-selection" className={home.cta}>
+          <PageLink href="/wizard/os-selection" className={home.cta}>
             <span>
               Start the Wizard <ArrowRight className="size-5" aria-hidden="true" />
             </span>
-          </Link>
+          </PageLink>
         </section>
       </main>
       <Footer />

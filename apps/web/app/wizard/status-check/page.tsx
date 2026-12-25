@@ -11,12 +11,12 @@ import {
   Stethoscope,
   Wrench,
 } from "lucide-react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertCard, OutputPreview } from "@/components/alert-card";
 import { CodeBlock, CommandCard } from "@/components/command-card";
 import { WhereAmICheck } from "@/components/connection-check";
+import { PageLink as Link } from "@/components/page-link";
 import {
   GuideCaution,
   GuideExplain,
