@@ -279,11 +279,11 @@ function ConnectorLine({
         />
         {isActive && !reducedMotion && (
           <motion.div
-            className="absolute left-0 right-0 h-3"
+            className="absolute inset-x-0 top-0 h-3"
             style={{
               background: `linear-gradient(to bottom, transparent, ${toColor}, transparent)`,
             }}
-            animate={{ top: ["-12px", "32px"] }}
+            animate={{ y: [-12, 32] }}
             transition={{
               duration: 1.2,
               repeat: Infinity,

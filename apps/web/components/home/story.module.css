@@ -562,7 +562,9 @@
   isolation: isolate;
 }
 
-/* The wheel again, rising over the horizon. */
+/* The wheel again, rising over the horizon. It turns as one piece, the dark
+   middle too, which looks the same at any angle. When only the colours turned,
+   each part was a layer of its own: 90 MB on a phone instead of 40. */
 .horizon {
   position: absolute;
   left: 50%;
@@ -571,6 +573,7 @@
   width: max(150vw, 62rem);
   aspect-ratio: 1;
   translate: -50% 0;
+  animation: turning 26s linear infinite;
 }
 
 @media (min-width: 640px) {
@@ -586,7 +589,6 @@
   inset: 0;
   border-radius: 50%;
   background: conic-gradient(var(--cyan), var(--blue), var(--violet), var(--magenta), var(--amber), var(--magenta), var(--violet), var(--blue), var(--cyan));
-  animation: turning 26s linear infinite;
 }
 
 .horizon::before {

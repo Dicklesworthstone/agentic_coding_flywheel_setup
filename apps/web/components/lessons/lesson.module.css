@@ -391,6 +391,16 @@
   margin-top: 3.25rem;
 }
 
+/* The cards in a lesson. One that lies on the page itself has nothing behind it
+   that a blur would change, but blurring it can still be more than half of what
+   the GPU does in a frame. It stays the layer that the blur made of it, because
+   the blurs of the cards inside it only take in what's in that layer. */
+.article :global(.backdrop-blur-xl):not(:global(:is(.backdrop-blur-xl, .backdrop-blur-sm, .backdrop-blur-md)) *) {
+  position: relative;
+  backdrop-filter: none;
+  will-change: opacity;
+}
+
 /* -------------------------------------------------------------- The end */
 
 .finish {

@@ -22,6 +22,9 @@
   position: absolute;
   inset: 0;
   transform: translateZ(calc(var(--i) * -0.0125em));
+  /* There's only text in a slice, so this changes nothing but the work: Chrome
+     first draws every flat part of a 3D scene into a picture of its own. */
+  transform-style: preserve-3d;
 }
 
 .slab span:first-child {

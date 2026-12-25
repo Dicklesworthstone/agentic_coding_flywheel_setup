@@ -387,18 +387,23 @@ function DesktopTimeline({
                     opacity: isPast || isActive ? 0.6 : 1,
                   }}
                 >
-                  {/* Animated flow dot */}
+                  {/* Animated flow dot, at the end of a box as long as the
+                      segment: moving that box by 100% needs no layout. */}
                   {isActive && !reducedMotion && (
                     <motion.div
-                      className="absolute top-[-2px] w-1.5 h-1.5 rounded-full"
-                      style={{ backgroundColor: nodeColor }}
-                      animate={{ left: ["0%", "100%"] }}
+                      className="absolute top-[-2px] right-full w-full h-1.5"
+                      animate={{ x: ["0%", "100%"] }}
                       transition={{
                         duration: 1.5,
                         repeat: Infinity,
                         ease: "linear",
                       }}
-                    />
+                    >
+                      <div
+                        className="absolute left-full w-1.5 h-1.5 rounded-full"
+                        style={{ backgroundColor: nodeColor }}
+                      />
+                    </motion.div>
                   )}
                 </div>
               )}
