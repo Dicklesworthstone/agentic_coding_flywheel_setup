@@ -162,9 +162,8 @@ test.describe
         await page.goto("/learn/glossary");
         await page.waitForLoadState("networkidle");
 
-        // Check for commit-sweep or repo-related terms
-        const commitSweepTerm = page.getByText(/commit.*sweep/i).first();
-        await expect(commitSweepTerm).toBeVisible();
+        // The entry itself, not a mention inside another one, which may be closed.
+        await expect(page.getByRole("heading", { name: "Commit Sweep" })).toBeVisible();
       });
 
       test("glossary page loads without JS errors", async ({ page }) => {
