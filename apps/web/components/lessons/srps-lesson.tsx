@@ -946,6 +946,9 @@ function ScenarioSelector({
 // System Status Banner
 // ---------------------------------------------------------------------------
 
+/** Not a spring, like the rest of the banner: a spring only takes two steps. */
+const SHAKE = { duration: 0.4, ease: "easeInOut" } as const;
+
 function SystemStatusBanner({
   systemOverloaded,
   oomWarning,
@@ -969,7 +972,7 @@ function SystemStatusBanner({
             x: [0, -2, 2, -1, 1, 0],
           }}
           exit={{ opacity: 0, y: -8 }}
-          transition={{ type: "spring", stiffness: 200, damping: 25 }}
+          transition={{ type: "spring", stiffness: 200, damping: 25, x: SHAKE }}
           className="flex items-center justify-center gap-2 rounded-xl border border-red-500/30 bg-red-500/[0.08] px-4 py-2"
         >
           <AlertTriangle className="h-4 w-4 text-red-400 animate-pulse" />
@@ -987,7 +990,7 @@ function SystemStatusBanner({
             x: [0, -1, 1, 0],
           }}
           exit={{ opacity: 0, y: -8 }}
-          transition={{ type: "spring", stiffness: 200, damping: 25 }}
+          transition={{ type: "spring", stiffness: 200, damping: 25, x: SHAKE }}
           className="flex items-center justify-center gap-2 rounded-xl border border-orange-500/30 bg-orange-500/[0.08] px-4 py-2"
         >
           <AlertTriangle className="h-4 w-4 text-orange-400 animate-pulse" />

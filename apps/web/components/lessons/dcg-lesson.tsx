@@ -909,7 +909,8 @@ function PipelineView({
       {/* Terminal display */}
       <motion.div
         animate={phase === "verdict" && scenario.blocked ? { x: [0, -4, 4, -3, 3, -1, 1, 0] } : {}}
-        transition={{ type: "spring", stiffness: 500, damping: 30 }}
+        // Not a spring: that only takes two steps.
+        transition={{ duration: 0.4, ease: "easeInOut" }}
         className={`rounded-xl border bg-black/40 overflow-hidden transition-colors duration-300 ${
           phase === "verdict"
             ? scenario.blocked

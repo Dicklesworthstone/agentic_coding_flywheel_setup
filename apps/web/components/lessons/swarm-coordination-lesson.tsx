@@ -991,8 +991,8 @@ function MessageDot({
           ? {
               cx: [x1, x2],
               cy: [y1, y2],
-              opacity: [0.9, 0.9, 0.4],
-              scale: [0.8, 1.2, 0.6],
+              opacity: [0.9, 0.4],
+              scale: [0.8, 0.6],
             }
           : { cx: x1, cy: y1, opacity: 0.9, scale: 0.8 }
       }
