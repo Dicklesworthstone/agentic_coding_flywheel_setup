@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import dynamic from "next/dynamic";
 import Image from "next/image";
-import { type CSSProperties, Fragment, type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { type CSSProperties, Fragment, memo, type ReactNode, type RefObject, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import home from "@/components/home/home.module.css";
 import { Spectrum } from "@/components/home/spectrum";
 import story from "@/components/home/story.module.css";
@@ -773,58 +773,80 @@ function GuideSection({ agent, choose, onOpenShot }: { agent: CloudAgent; choose
           <div>{switcher("guide-agent-desktop")}</div>
         </div>
 
-        <ol aria-label={`${agent.name} setup walkthrough`} className="min-w-0">
-          {steps.map((step, index) => {
-            const isDone = done.has(step.id);
-            const next = steps[index + 1];
-            return (
-              <li
-                key={step.id}
-                id={stepAnchor(agent.id, step.id)}
-                ref={(node) => { stepRefs.current[index] = node; }}
-                className={styles.step}
-                data-done={isDone || undefined}
-                style={vars({ "--c": hue(index, steps.length), "--next": hue(Math.min(index + 1, steps.length - 1), steps.length) })}
-              >
-                <div className={styles.top}>
-                  <span aria-hidden="true" className={styles.number}>
-                    {isDone ? <Check className="size-6" strokeWidth={3.5} /> : index + 1}
-                  </span>
-                  <h3 tabIndex={-1}>{step.title}</h3>
-                </div>
-                <StepBody agent={agent} step={step} onOpenShot={onOpenShot}>
-                  {agent.id === "muse" && step.id === "template" && (
-                    <button type="button" onClick={() => choose("generic")} className={cn(styles.quiet, "justify-self-start")}>
-                      Open Linux template
-                      <ArrowRight className="size-4" aria-hidden="true" />
-                    </button>
-                  )}
-                </StepBody>
-                <div className={styles.foot}>
-                  <button
-                    type="button"
-                    aria-pressed={isDone}
-                    aria-label={`Mark as done: ${step.title}`}
-                    onClick={() => toggle(step.id)}
-                    className={styles.done}
-                  >
-                    <Check className="size-5" strokeWidth={3} aria-hidden="true" />
-                    {isDone ? "Done" : "Mark as done"}
-                  </button>
-                  {next && (
-                    <a href={`#${stepAnchor(agent.id, next.id)}`} className={styles.quiet}>
-                      Next: {next.title}
-                    </a>
-                  )}
-                </div>
-              </li>
-            );
-          })}
-        </ol>
+        <Walkthrough agent={agent} done={done} toggle={toggle} choose={choose} onOpenShot={onOpenShot} stepRefs={stepRefs} />
       </div>
     </section>
   );
 }
+
+/** The steps themselves. Which one is being read is the rail's business, so scrolling doesn't draw them again. */
+const Walkthrough = memo(function Walkthrough({
+  agent,
+  done,
+  toggle,
+  choose,
+  onOpenShot,
+  stepRefs,
+}: {
+  agent: CloudAgent;
+  done: ReadonlySet<string>;
+  toggle: (stepId: string) => void;
+  choose: (id: string) => void;
+  onOpenShot: OpenShot;
+  stepRefs: RefObject<(HTMLLIElement | null)[]>;
+}) {
+  const { steps } = CLOUD_WALKTHROUGHS[agent.id];
+  return (
+    <ol aria-label={`${agent.name} setup walkthrough`} className="min-w-0">
+      {steps.map((step, index) => {
+        const isDone = done.has(step.id);
+        const next = steps[index + 1];
+        return (
+          <li
+            key={step.id}
+            id={stepAnchor(agent.id, step.id)}
+            ref={(node) => { stepRefs.current[index] = node; }}
+            className={styles.step}
+            data-done={isDone || undefined}
+            style={vars({ "--c": hue(index, steps.length), "--next": hue(Math.min(index + 1, steps.length - 1), steps.length) })}
+          >
+            <div className={styles.top}>
+              <span aria-hidden="true" className={styles.number}>
+                {isDone ? <Check className="size-6" strokeWidth={3.5} /> : index + 1}
+              </span>
+              <h3 tabIndex={-1}>{step.title}</h3>
+            </div>
+            <StepBody agent={agent} step={step} onOpenShot={onOpenShot}>
+              {agent.id === "muse" && step.id === "template" && (
+                <button type="button" onClick={() => choose("generic")} className={cn(styles.quiet, "justify-self-start")}>
+                  Open Linux template
+                  <ArrowRight className="size-4" aria-hidden="true" />
+                </button>
+              )}
+            </StepBody>
+            <div className={styles.foot}>
+              <button
+                type="button"
+                aria-pressed={isDone}
+                aria-label={`Mark as done: ${step.title}`}
+                onClick={() => toggle(step.id)}
+                className={styles.done}
+              >
+                <Check className="size-5" strokeWidth={3} aria-hidden="true" />
+                {isDone ? "Done" : "Mark as done"}
+              </button>
+              {next && (
+                <a href={`#${stepAnchor(agent.id, next.id)}`} className={styles.quiet}>
+                  Next: {next.title}
+                </a>
+              )}
+            </div>
+          </li>
+        );
+      })}
+    </ol>
+  );
+});
 
 /* ------------------------------------------------------------------ */
 /* What a run prints                                                   */

@@ -3,7 +3,7 @@
 import { ArrowRight, Check, Lock } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DoctorReportPanel } from "@/components/doctor-report-panel";
 import { Footer } from "@/components/home/footer";
 import home from "@/components/home/home.module.css";
@@ -130,25 +130,8 @@ export default function LearnDashboard() {
     });
   }, [selectedSlug]);
 
-  // On a phone the button follows you down the page once the first one is gone,
-  // and leaves again at the end so it doesn't sit on the footer.
   const startRef = useRef<HTMLDivElement>(null);
   const endRef = useRef<HTMLElement>(null);
-  const [dockAway, setDockAway] = useState(true);
-  useEffect(() => {
-    const inView = new Set<Element>();
-    const observer = new IntersectionObserver((entries) => {
-      for (const entry of entries) {
-        if (entry.isIntersecting) inView.add(entry.target);
-        else inView.delete(entry.target);
-      }
-      setDockAway(inView.size > 0);
-    });
-    for (const part of [startRef.current, endRef.current]) {
-      if (part) observer.observe(part);
-    }
-    return () => observer.disconnect();
-  }, []);
 
   const finished = hasLoaded && !nextLesson;
   const begin = nextLesson && (completedLessons.length ? `Go on to lesson ${nextLesson.id + 1}` : `Start with lesson ${nextLesson.id + 1}`);
@@ -303,6 +286,8 @@ export default function LearnDashboard() {
                           style={colour(lesson)}
                           data-status={status}
                           data-selected={lesson.slug === selectedSlug || undefined}
+                          // Nobody can follow a locked one, so scrolling past dozens of them fetches nothing.
+                          prefetch={status && !locked ? null : false}
                           // Locked lessons stay in the tab order, so a keyboard or
                           // screen-reader user can find them and hear why.
                           aria-disabled={locked || undefined}
@@ -370,14 +355,39 @@ export default function LearnDashboard() {
         </section>
       </main>
       <Footer />
-      {nextLesson && (
-        <div className={styles.dock} data-away={dockAway}>
-          <p>{nextLesson.title}</p>
-          <Link href={`/learn/${nextLesson.slug}`}>
-            Continue <ArrowRight className="size-5" aria-hidden="true" />
-          </Link>
-        </div>
-      )}
+      {nextLesson && <Dock lesson={nextLesson} start={startRef} end={endRef} />}
+    </div>
+  );
+}
+
+/**
+ * On a phone the button follows you down the page once the first one is gone,
+ * and leaves again at the end so it doesn't sit on the footer. Coming and going
+ * is its own state, or the whole page would draw again in the middle of a scroll.
+ */
+function Dock({ lesson, start, end }: { lesson: Lesson; start: RefObject<Element | null>; end: RefObject<Element | null> }) {
+  const [away, setAway] = useState(true);
+  useEffect(() => {
+    const inView = new Set<Element>();
+    const observer = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) inView.add(entry.target);
+        else inView.delete(entry.target);
+      }
+      setAway(inView.size > 0);
+    });
+    for (const part of [start.current, end.current]) {
+      if (part) observer.observe(part);
+    }
+    return () => observer.disconnect();
+  }, [start, end]);
+
+  return (
+    <div className={styles.dock} data-away={away}>
+      <p>{lesson.title}</p>
+      <Link href={`/learn/${lesson.slug}`}>
+        Continue <ArrowRight className="size-5" aria-hidden="true" />
+      </Link>
     </div>
   );
 }

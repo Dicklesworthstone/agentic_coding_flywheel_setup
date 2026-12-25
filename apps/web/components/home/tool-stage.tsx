@@ -15,18 +15,25 @@ import { toolHex, type WheelToolName } from "./wheel-tools";
 
 const vars = (values: Record<`--${string}`, string | number>) => values as CSSProperties;
 
+/** When each @keyframes makes its last movement, from 0 to 1: many loops share one, and all of them start again with their tile. */
+const lastMoves = new Map<string, number>();
+
 /** How far into its tile's cycle a loop makes its last movement, in milliseconds. */
-function lastMove(loop: Animation): number {
-  const { effect } = loop;
+function lastMove({ animationName, effect }: CSSAnimation): number {
   if (!(effect instanceof KeyframeEffect)) return Infinity;
+  let at = lastMoves.get(animationName);
+  if (at === undefined) {
+    const frames = effect.getKeyframes().map((frame) => ({
+      at: frame.computedOffset,
+      look: JSON.stringify({ ...frame, offset: 0, computedOffset: 0, easing: "" }),
+    }));
+    let last = frames.length - 1;
+    while (last > 0 && frames[last].look === frames[last - 1].look) last--;
+    at = frames[last]?.at ?? 1;
+    lastMoves.set(animationName, at);
+  }
   const { delay = 0, duration } = effect.getTiming();
-  const frames = effect.getKeyframes().map((frame) => ({
-    at: frame.computedOffset,
-    look: JSON.stringify({ ...frame, offset: 0, computedOffset: 0, easing: "" }),
-  }));
-  let last = frames.length - 1;
-  while (last > 0 && frames[last].look === frames[last - 1].look) last--;
-  return delay + (frames[last]?.at ?? 1) * Number(duration);
+  return delay + at * Number(duration);
 }
 
 /**

@@ -18,6 +18,7 @@ import {
 import {
   Activity,
   createContext,
+  memo,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
   useCallback,
@@ -26,6 +27,7 @@ import {
   useId,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { BottomSheet } from "@/components/ui/bottom-sheet";
 import {
@@ -888,6 +890,133 @@ function formatMinutes(minutes: number): string {
   return rest ? `${hours} h ${rest} min` : `${hours} h`;
 }
 
+/**
+ * How far down the article the reader is. It changes all the time while the page
+ * scrolls, so it isn't state of the nav: only the words that show it draw again.
+ */
+function createReading() {
+  const listeners = new Set<VoidFunction>();
+  let progress = 0;
+  let words: number | null = null;
+  return {
+    progress: () => progress,
+    percent: () => Math.round(progress * 100),
+    /** Null until the article's words have been counted. */
+    minutesLeft: () => (words === null ? null : Math.max(0, Math.ceil((words * (1 - progress)) / WORDS_PER_MINUTE))),
+    move(to: number, wordsInAll: number) {
+      progress = to;
+      words = wordsInAll;
+      for (const tell of listeners) tell();
+    },
+    subscribe(tell: VoidFunction) {
+      listeners.add(tell);
+      return () => {
+        listeners.delete(tell);
+      };
+    },
+  };
+}
+type Reading = ReturnType<typeof createReading>;
+
+function Percent({ reading }: { reading: Reading }) {
+  return useSyncExternalStore(reading.subscribe, reading.percent, () => 0);
+}
+
+function TimeLeft({ reading, before = "" }: { reading: Reading; before?: string }) {
+  const minutes = useSyncExternalStore(reading.subscribe, reading.minutesLeft, () => null);
+  if (minutes === null) return null;
+  return before + (minutes === 0 ? "Finished" : `≈ ${formatMinutes(minutes)} left`);
+}
+
+/**
+ * The last of these whose top has passed a line. They come in the order they have
+ * on the page, so asking a few of them is enough.
+ */
+function lastAbove(list: readonly HTMLElement[], line: number): HTMLElement | undefined {
+  let from = 0;
+  let to = list.length;
+  while (from < to) {
+    const middle = Math.floor((from + to) / 2);
+    if (list[middle].getBoundingClientRect().top <= line) from = middle + 1;
+    else to = middle;
+  }
+  return list[from - 1];
+}
+
+type NavClick = (e: ReactMouseEvent<HTMLAnchorElement>, id: string) => void;
+
+/** One part in the nav, with its sub-headings while it's being read. Only the parts that change draw again. */
+const NavEntry = memo(function NavEntry({
+  item,
+  isActive,
+  activeSubId,
+  subs,
+  onNavClick,
+}: {
+  item: GuidePart;
+  isActive: boolean;
+  activeSubId: string;
+  subs: readonly SubHeading[] | undefined;
+  onNavClick: NavClick;
+}) {
+  return (
+    <li data-nav-id={item.id} className="shrink-0 xl:shrink">
+      <a
+        href={`#${item.id}`}
+        aria-current={isActive ? "location" : undefined}
+        onClick={(e) => onNavClick(e, item.id)}
+        className={cn(
+          "group/link relative inline-flex min-h-11 items-center gap-2 whitespace-nowrap rounded-full px-3 text-[0.8125rem] font-medium transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#FF5500]/70",
+          "xl:flex xl:min-h-0 xl:items-baseline xl:gap-3 xl:whitespace-normal xl:rounded-md xl:py-[0.45rem] xl:pl-3 xl:pr-2 xl:text-[0.875rem] xl:leading-snug",
+          isActive
+            ? "bg-white/[0.08] text-white xl:bg-white/[0.05]"
+            : "text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-100",
+        )}
+      >
+        {isActive && (
+          <span
+            aria-hidden="true"
+            className="absolute inset-y-1.5 left-0 hidden w-[2px] rounded-full bg-[#FF5500] xl:block"
+          />
+        )}
+        <span
+          className={cn(
+            "font-mono text-xs tabular-nums",
+            isActive ? "text-[#FF7A33]" : "text-zinc-500 group-hover/link:text-zinc-400",
+          )}
+        >
+          {item.number ? item.number.padStart(2, "0") : "··"}
+        </span>
+        {item.label}
+      </a>
+      {isActive && subs && subs.length > 0 && (
+        <ul role="list" className="mb-2 ml-[1.15rem] mt-1 hidden border-l border-white/10 xl:block">
+          {subs.map((sub) => {
+            const subActive = sub.id === activeSubId;
+            return (
+              <li key={sub.id}>
+                <a
+                  href={`#${sub.id}`}
+                  onClick={(e) => onNavClick(e, sub.id)}
+                  data-active={subActive || undefined}
+                  className={cn(
+                    "-ml-px block border-l py-1.5 pl-4 pr-2 text-[0.8125rem] leading-snug transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#FF5500]/70",
+                    subActive
+                      ? "border-[#FF5500] text-zinc-100"
+                      : "border-transparent text-zinc-500 hover:text-zinc-200",
+                  )}
+                >
+                  {sub.title}
+                </a>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </li>
+  );
+});
+
 export function GuideNav({
   items,
   title,
@@ -901,14 +1030,12 @@ export function GuideNav({
   const [activeId, setActiveId] = useState("");
   const [activeSubId, setActiveSubId] = useState("");
   const [subheadings, setSubheadings] = useState<Record<string, SubHeading[]>>({});
-  const [minutesLeft, setMinutesLeft] = useState<number | null>(null);
-  const [percent, setPercent] = useState(0);
+  const [reading] = useState(createReading);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [libraryPrompts, setLibraryPrompts] = useState<LibraryPrompt[]>([]);
   const reducedMotion = useReducedMotion();
   const listRef = useRef<HTMLOListElement>(null);
-  const progressRef = useRef(0);
   const bars = useRef(new Set<HTMLElement>());
   const rings = useRef(new Set<SVGCircleElement>());
 
@@ -921,11 +1048,11 @@ export function GuideNav({
     if (!el) return;
     const set = bars.current;
     set.add(el);
-    el.style.transform = `scaleX(${progressRef.current})`;
+    el.style.transform = `scaleX(${reading.progress()})`;
     return () => {
       set.delete(el);
     };
-  }, []);
+  }, [reading]);
 
   // The desktop progress dial: a circle drawn with pathLength=1, so the
   // remaining fraction is exactly its dash offset.
@@ -933,11 +1060,11 @@ export function GuideNav({
     if (!el) return;
     const set = rings.current;
     set.add(el);
-    el.style.strokeDashoffset = String(1 - progressRef.current);
+    el.style.strokeDashoffset = String(1 - reading.progress());
     return () => {
       set.delete(el);
     };
-  }, []);
+  }, [reading]);
 
   useEffect(() => {
     const article = document.querySelector<HTMLElement>("[data-guide-article]");
@@ -966,32 +1093,23 @@ export function GuideNav({
       const viewport = window.innerHeight;
       const line = Math.min(viewport * 0.3, 220);
 
-      let current = "";
-      for (const section of sections) {
-        if (section.getBoundingClientRect().top <= line) current = section.id;
-        else break;
-      }
+      let current = lastAbove(sections, line)?.id ?? "";
       const atBottom =
         window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
       if (atBottom) current = sections[sections.length - 1].id;
 
-      let currentSub = "";
-      for (const heading of headings) {
-        if (heading.getBoundingClientRect().top > line) break;
-        currentSub = headingSection.get(heading) === current ? heading.id : "";
-      }
+      const heading = lastAbove(headings, line);
+      const currentSub = heading && headingSection.get(heading) === current ? heading.id : "";
 
       const rect = article.getBoundingClientRect();
       const travel = rect.height - viewport;
       const progress = travel > 0 ? Math.min(1, Math.max(0, -rect.top / travel)) : 0;
-      progressRef.current = progress;
       for (const bar of bars.current) bar.style.transform = `scaleX(${progress})`;
       for (const ring of rings.current) ring.style.strokeDashoffset = String(1 - progress);
 
       setActiveId(current);
       setActiveSubId(currentSub);
-      setPercent(Math.round(progress * 100));
-      setMinutesLeft(Math.max(0, Math.ceil((words * (1 - progress)) / WORDS_PER_MINUTE)));
+      reading.move(progress, words);
     };
     const schedule = () => {
       if (!frame) frame = requestAnimationFrame(update);
@@ -1008,7 +1126,7 @@ export function GuideNav({
       window.removeEventListener("scroll", schedule);
       window.removeEventListener("resize", schedule);
     };
-  }, [items]);
+  }, [items, reading]);
 
   // Keep the current entry visible inside the list itself: sideways on the
   // phone rail, vertically in the desktop sidebar. Never scrolls the page.
@@ -1049,11 +1167,11 @@ export function GuideNav({
     requestAnimationFrame(() => requestAnimationFrame(() => jumpTo(id)));
   };
 
-  const onNavClick = (e: ReactMouseEvent<HTMLAnchorElement>, id: string) => {
+  const onNavClick = useCallback<NavClick>((e, id) => {
     // Keep native new-tab/window behavior and respect an earlier handler.
     if (!isPlainLeftClick(e)) return;
     if (jumpTo(id)) e.preventDefault();
-  };
+  }, [jumpTo]);
 
   const onSheetClick = (e: ReactMouseEvent<HTMLAnchorElement>, id: string) => {
     if (!isPlainLeftClick(e)) return;
@@ -1065,7 +1183,6 @@ export function GuideNav({
 
   const activeIndex = items.findIndex((item) => item.id === activeId);
   const activeItem = activeIndex >= 0 ? items[activeIndex] : null;
-  const timeLeft = minutesLeft === null ? null : minutesLeft === 0 ? "Finished" : `≈ ${formatMinutes(minutesLeft)} left`;
 
   return (
     <>
@@ -1092,7 +1209,7 @@ export function GuideNav({
               />
             </svg>
             <span className="absolute inset-0 flex items-center justify-center font-mono text-xs font-medium tabular-nums tracking-[-0.02em] text-zinc-200">
-              {percent}
+              <Percent reading={reading} />
               <span className="text-zinc-500">%</span>
             </span>
           </div>
@@ -1101,7 +1218,7 @@ export function GuideNav({
               {title}
             </p>
             <p className="mt-1.5 min-h-[1rem] font-mono text-xs tabular-nums text-zinc-400">
-              {timeLeft}
+              <TimeLeft reading={reading} />
             </p>
           </div>
         </div>
@@ -1112,66 +1229,16 @@ export function GuideNav({
             role="list"
             className="guide-rail-mask scrollbar-none relative flex min-w-0 flex-1 gap-1 overflow-x-auto px-4 py-2 sm:px-7 xl:block xl:h-full xl:space-y-0.5 xl:overflow-y-auto xl:overflow-x-hidden xl:px-0 xl:pb-10 xl:pt-1"
           >
-            {items.map((item) => {
-              const isActive = item.id === activeId;
-              const subs = subheadings[item.id] ?? [];
-              return (
-                <li key={item.id} data-nav-id={item.id} className="shrink-0 xl:shrink">
-                  <a
-                    href={`#${item.id}`}
-                    aria-current={isActive ? "location" : undefined}
-                    onClick={(e) => onNavClick(e, item.id)}
-                    className={cn(
-                      "group/link relative inline-flex min-h-11 items-center gap-2 whitespace-nowrap rounded-full px-3 text-[0.8125rem] font-medium transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#FF5500]/70",
-                      "xl:flex xl:min-h-0 xl:items-baseline xl:gap-3 xl:whitespace-normal xl:rounded-md xl:py-[0.45rem] xl:pl-3 xl:pr-2 xl:text-[0.875rem] xl:leading-snug",
-                      isActive
-                        ? "bg-white/[0.08] text-white xl:bg-white/[0.05]"
-                        : "text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-100",
-                    )}
-                  >
-                    {isActive && (
-                      <span
-                        aria-hidden="true"
-                        className="absolute inset-y-1.5 left-0 hidden w-[2px] rounded-full bg-[#FF5500] xl:block"
-                      />
-                    )}
-                    <span
-                      className={cn(
-                        "font-mono text-xs tabular-nums",
-                        isActive ? "text-[#FF7A33]" : "text-zinc-500 group-hover/link:text-zinc-400",
-                      )}
-                    >
-                      {item.number ? item.number.padStart(2, "0") : "··"}
-                    </span>
-                    {item.label}
-                  </a>
-                  {isActive && subs.length > 0 && (
-                    <ul role="list" className="mb-2 ml-[1.15rem] mt-1 hidden border-l border-white/10 xl:block">
-                      {subs.map((sub) => {
-                        const subActive = sub.id === activeSubId;
-                        return (
-                          <li key={sub.id}>
-                            <a
-                              href={`#${sub.id}`}
-                              onClick={(e) => onNavClick(e, sub.id)}
-                              data-active={subActive || undefined}
-                              className={cn(
-                                "-ml-px block border-l py-1.5 pl-4 pr-2 text-[0.8125rem] leading-snug transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#FF5500]/70",
-                                subActive
-                                  ? "border-[#FF5500] text-zinc-100"
-                                  : "border-transparent text-zinc-500 hover:text-zinc-200",
-                              )}
-                            >
-                              {sub.title}
-                            </a>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  )}
-                </li>
-              );
-            })}
+            {items.map((item) => (
+              <NavEntry
+                key={item.id}
+                item={item}
+                isActive={item.id === activeId}
+                activeSubId={item.id === activeId ? activeSubId : ""}
+                subs={subheadings[item.id]}
+                onNavClick={onNavClick}
+              />
+            ))}
           </ol>
 
           <button
@@ -1227,7 +1294,7 @@ export function GuideNav({
           </div>
           <p className="mt-2 font-mono text-xs tabular-nums text-zinc-400">
             {activeItem ? `Now reading: ${activeItem.label}` : "Not started"}
-            {timeLeft ? ` · ${timeLeft}` : ""}
+            <TimeLeft reading={reading} before=" · " />
           </p>
         </div>
         <button
