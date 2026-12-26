@@ -285,8 +285,9 @@
       max-width: 100%;
     }
 
-    /* Allow flex children to shrink below content size */
-    .flex > *,
+    /* Allow flex children to shrink below content size, but not in a row that
+       scrolls sideways: its tabs would print over each other instead. */
+    .flex:not(.overflow-x-auto) > *,
     .flex-1 {
       min-width: 0;
     }

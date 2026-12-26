@@ -719,6 +719,33 @@ test.describe
       await expect(page.getByText("$ br update bd-3 --status=in_progress")).toHaveCount(0);
     });
 
+    test("on a phone, rows of tabs scroll sideways instead of printing over each other", async ({ page }) => {
+      await page.addInitScript(() => {
+        localStorage.setItem(
+          "acfs-learning-hub-completed-lessons",
+          JSON.stringify(Array.from({ length: 100 }, (_, index) => index)),
+        );
+      });
+      await page.setViewportSize({ width: 390, height: 844 });
+      for (const [slug, tab] of [
+        ["linux-basics", "Permissions"],
+        ["cass", "Solution Mining"],
+        ["rust-proxy", "Non-Target: Direct"],
+        ["real-world-case-study", "Before / After"],
+        ["caut", "Account Switch"],
+      ]) {
+        await page.goto(`/learn/${slug}`);
+        const button = page.getByRole("button", { name: tab, exact: true });
+        await expect(button, slug).toBeAttached();
+        const tooWide = await button.evaluate((el) =>
+          [...(el.parentElement?.children ?? [])]
+            .filter((child) => child.scrollWidth > child.clientWidth + 1)
+            .map((child) => child.textContent),
+        );
+        expect(tooWide, slug).toEqual([]);
+      }
+    });
+
     test("lesson shortcuts ignore browser modifier combinations", async ({ page }) => {
       const unlockedLessons = JSON.stringify(Array.from({ length: 10 }, (_, index) => index));
 
