@@ -1,0 +1,191 @@
+/* The loop as a wheel of light with a lamp for each stage. Each lamp stands
+   where its colour is on the rim. */
+
+.wheel {
+  position: relative;
+  width: min(100%, 31rem);
+  aspect-ratio: 1;
+  margin-inline: auto;
+}
+
+.wheel > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* The rim, and the same again out of focus. */
+.rim {
+  position: absolute;
+  inset: 15%;
+  border-radius: 50%;
+  background: conic-gradient(var(--stops));
+  mask: radial-gradient(closest-side, rgb(0 0 0 / 0.05) 30%, rgb(0 0 0 / 0.16) 80%, rgb(0 0 0 / 0.34) 94.5%, #000 96%, #000 99%, transparent);
+}
+
+.glow {
+  position: absolute;
+  inset: 15%;
+  border-radius: 50%;
+  background: conic-gradient(var(--stops));
+  mask: radial-gradient(closest-side, transparent 60%, #000);
+  filter: blur(26px);
+  opacity: 0.55;
+}
+
+/* From the hub to the lit lamp. */
+.beam {
+  position: absolute;
+  inset: 15%;
+  border-radius: 50%;
+  background: conic-gradient(from -34deg, transparent, rgba(var(--c), 0.62) 34deg, transparent 68deg);
+  mask: radial-gradient(closest-side, transparent 24%, #000 98%, transparent);
+  rotate: var(--turn);
+  transition: rotate 0.8s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.comet {
+  transform-origin: 200px 200px;
+  animation: round 14s linear infinite;
+}
+
+@keyframes round {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.number {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  font-size: clamp(5.5rem, 27vw, 9rem);
+  pointer-events: none;
+}
+
+.number > div {
+  grid-area: 1 / 1;
+  display: grid;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.25s, visibility 0s 0.25s;
+}
+
+.number > div[data-shown] {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.4s;
+}
+
+.lamp {
+  position: absolute;
+  left: calc(50% + var(--x) * 35%);
+  top: calc(50% + var(--y) * 35%);
+  display: grid;
+  place-items: center;
+  width: clamp(3.1rem, 15vw, 4.5rem);
+  aspect-ratio: 1;
+  border: 2px solid rgb(var(--c));
+  border-radius: 50%;
+  background: #0a0c22;
+  color: rgb(var(--c));
+  translate: -50% -50%;
+  transition: background 0.3s, color 0.3s, box-shadow 0.3s, scale 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.lamp svg {
+  width: 42%;
+  height: 42%;
+}
+
+.lamp:hover {
+  box-shadow: 0 0 2.5rem -0.2rem rgba(var(--c), 0.8);
+}
+
+.lamp[aria-pressed="true"] {
+  background: rgb(var(--c));
+  color: #05060f;
+  box-shadow: 0 0 1.2rem rgba(var(--c), 0.9), 0 0 4.5rem 0.6rem rgba(var(--c), 0.55);
+  scale: 1.14;
+}
+
+.name {
+  position: absolute;
+  left: calc(50% + var(--x) * 35%);
+  top: calc(50% + var(--y) * 35% + var(--side) * clamp(2.6rem, 11.5vw, 3.7rem));
+  font-family: var(--font-jetbrains), monospace;
+  font-size: clamp(0.8125rem, 3.6vw, 1.0625rem);
+  font-weight: 800;
+  letter-spacing: -0.05em;
+  color: #c6d0ec;
+  translate: -50% -50%;
+  pointer-events: none;
+  transition: color 0.3s;
+}
+
+.name[data-on] {
+  color: #fff;
+}
+
+.stage h4 {
+  font-family: var(--font-jetbrains), monospace;
+  font-size: clamp(2.5rem, 11vw, 3.5rem);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.065em;
+  color: rgb(var(--c));
+}
+
+.stage h4 + p {
+  margin-top: 0.9rem;
+  font-size: 1.25rem;
+  line-height: 1.5;
+  color: #fff;
+}
+
+.stage dl {
+  margin-top: 1.6rem;
+}
+
+.stage dl > div {
+  display: grid;
+  gap: 0.2rem;
+  padding-block: 0.9rem;
+  border-top: 1px solid rgb(255 255 255 / 0.13);
+}
+
+.stage dt {
+  font-size: 0.9375rem;
+  color: #a9b5da;
+}
+
+.stage dd {
+  font-weight: 600;
+  line-height: 1.5;
+  color: #fff;
+}
+
+.stage dd[data-command] {
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 0.9375rem;
+  letter-spacing: -0.02em;
+}
+
+.stage dl + p {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.7rem;
+  padding-top: 1rem;
+  border-top: 1px solid rgb(255 255 255 / 0.13);
+  line-height: 1.55;
+  color: #b3bee0;
+}
+
+.stage dl + p svg {
+  width: 1.2rem;
+  height: 1.2rem;
+  margin-top: 0.15rem;
+  color: rgb(var(--c));
+}

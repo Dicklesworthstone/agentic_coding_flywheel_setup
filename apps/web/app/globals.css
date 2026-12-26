@@ -830,15 +830,15 @@
    ============================================ */
 @layer base {
   [data-guide-article] :where(p, li, td, blockquote, figcaption, h3, h4) :where(code):not(pre code) {
-    border-radius: 0.3rem;
-    border: 1px solid rgb(255 255 255 / 0.08);
-    background: rgb(255 255 255 / 0.05);
-    padding: 0.1em 0.35em;
+    border-radius: 0.35em;
+    background: rgba(var(--primary-rgb), 0.17);
+    padding: 0.12em 0.4em;
     /* --font-mono lives in `@theme inline`, which emits no variable. */
     font-family: var(--font-jetbrains), ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: 0.84em;
+    font-size: 0.86em;
     font-weight: 500;
-    color: #fdba8c;
+    letter-spacing: -0.02em;
+    color: #fff;
     overflow-wrap: anywhere;
     -webkit-box-decoration-break: clone;
     box-decoration-break: clone;
@@ -846,148 +846,26 @@
 
   [data-guide-article] :where(strong) {
     font-weight: 600;
-    color: #fafafa;
-  }
-}
-
-/* Inside the guides the theme's accent is the guides' orange, not the site's
-   cyan: exhibits written with text-/bg-/border-primary and rgba(var(--primary-rgb))
-   pick it up, and so does the default focus outline. */
-[data-guide-article] {
-  --primary: #ff5500;
-  --primary-foreground: #0a0a0a;
-  --primary-rgb: 255, 85, 0;
-  --ring: #ff7a33;
-}
-
-/* An exhibit's "Illustrative simulation" note is its caption: pull the
-   exhibit's own bottom margin in so the note sits under it. Unlayered, so it
-   wins over the exhibit's my-* utility. */
-[data-guide-article] :has(+ [data-guide-disclosure]) {
-  margin-bottom: 1rem;
-}
-
-/* Fade the overflowing edges of the guide section list: sideways on the
-   phone rail, at the bottom of the desktop sidebar. */
-.guide-rail-mask {
-  mask-image: linear-gradient(to right, transparent 0, #000 16px, #000 calc(100% - 28px), transparent 100%);
-}
-
-@media (min-width: 80rem) {
-  .guide-rail-mask {
-    mask-image: linear-gradient(to bottom, #000 calc(100% - 40px), transparent 100%);
-  }
-}
-
-/* Chapter numerals: a warm serif figure that cools as it descends. The
-   numeral is aria-hidden; the heading carries the part number in text. */
-.guide-numeral {
-  background-image: linear-gradient(180deg, #ff7a33 0%, rgb(255 85 0 / 0.5) 55%, rgb(255 85 0 / 0.1) 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
-
-/* The flywheel dial spins up once and its momentum arc draws itself in. */
-@media (prefers-reduced-motion: no-preference) {
-  .guide-dial {
-    animation: guide-dial-spin 2.8s cubic-bezier(0.16, 1, 0.3, 1) both;
+    color: #fff;
   }
 
-  .guide-dial-arc {
-    stroke-dasharray: 1;
-    animation: guide-arc-draw 2.1s 0.3s cubic-bezier(0.65, 0, 0.35, 1) both;
+  /* A link in running text. */
+  [data-guide-article] :where(p, li, td, dd):not(nav *) > :where(a:not([class])) {
+    font-weight: 500;
+    color: #fff;
+    text-decoration: underline;
+    text-decoration-color: var(--primary);
+    text-decoration-thickness: 2px;
+    text-underline-offset: 0.26em;
+    transition: text-decoration-thickness 0.15s;
   }
 
-  .guide-dial-head {
-    animation: guide-fade-in 0.6s 2.1s ease-out both;
+  [data-guide-article] :where(p, li, td, dd) > :where(a:not([class])):hover {
+    text-decoration-thickness: 4px;
   }
-
-  dialog[data-guide-dialog][open] .guide-dialog-panel {
-    animation: guide-sheet-in 0.36s cubic-bezier(0.16, 1, 0.3, 1) both;
-  }
-
-  dialog[data-guide-dialog][open]::backdrop {
-    animation: guide-fade-in 0.24s ease-out both;
-  }
-}
-
-@media (prefers-reduced-motion: no-preference) and (min-width: 40rem) {
-  dialog[data-guide-dialog][open] .guide-dialog-panel {
-    animation-name: guide-dialog-in;
-    animation-duration: 0.26s;
-  }
-}
-
-@keyframes guide-dial-spin {
-  from {
-    rotate: -48deg;
-  }
-  to {
-    rotate: 0deg;
-  }
-}
-
-@keyframes guide-arc-draw {
-  from {
-    stroke-dashoffset: 1;
-  }
-  to {
-    stroke-dashoffset: 0;
-  }
-}
-
-@keyframes guide-fade-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-@keyframes guide-sheet-in {
-  from {
-    translate: 0 100%;
-  }
-  to {
-    translate: 0 0;
-  }
-}
-
-@keyframes guide-dialog-in {
-  from {
-    opacity: 0;
-    translate: 0 10px;
-    scale: 0.985;
-  }
-  to {
-    opacity: 1;
-    translate: 0 0;
-    scale: 1;
-  }
-}
-
-/* A jump from the prompt library outlines the prompt it landed on. */
-.guide-prompt {
-  transition:
-    border-color 0.9s ease,
-    box-shadow 0.9s ease;
-}
-
-.guide-prompt[data-flash] {
-  border-color: rgb(255 85 0 / 0.75);
-  box-shadow: 0 0 0 4px rgb(255 85 0 / 0.16);
-  transition-duration: 0.12s;
 }
 
 /* No page scroll behind the open prompt library. */
 html:has(dialog[data-guide-dialog][open]) {
   overflow: hidden;
-}
-
-/* The library's search field shows focus on its whole frame (an orange
-   focus-within edge), so the bare input needs no second outline. */
-dialog[data-guide-dialog] input[type="search"]:focus-visible {
-  outline: none;
 }

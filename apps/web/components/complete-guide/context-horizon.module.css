@@ -1,0 +1,129 @@
+/* The plan and the code as two stacks of written lines, under the most that a
+   model can hold at once. */
+
+.sky {
+  position: relative;
+  height: clamp(20rem, 60vw, 27rem);
+  overflow: hidden;
+  /* What rises past the top fades rather than being cut. */
+  mask: linear-gradient(transparent, #000 4rem);
+}
+
+.limit {
+  position: absolute;
+  z-index: 1;
+  inset: 34% 0 auto;
+  border-top: 2px solid #fff;
+  filter: drop-shadow(0 0 7px rgb(255 255 255 / 0.9));
+}
+
+.limit::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 9rem;
+  background: linear-gradient(rgb(255 255 255 / 0.1), transparent);
+}
+
+.limitName {
+  position: absolute;
+  z-index: 2;
+  bottom: calc(66% + 0.6rem);
+  left: 0;
+  max-width: 48%;
+  font-weight: 600;
+  line-height: 1.3;
+  color: #fff;
+}
+
+.column {
+  position: absolute;
+  bottom: 0;
+  left: var(--left);
+  width: 32%;
+  height: 100%;
+}
+
+/* Lines of writing, as long as a page is wide. */
+.pages {
+  position: absolute;
+  inset: auto 0 0;
+  height: 60rem;
+  --line: linear-gradient(rgb(var(--c)) 8px, transparent 8px);
+  background:
+    var(--line) 0 0 / 100% 65px repeat-y,
+    var(--line) 0 13px / 74% 65px repeat-y,
+    var(--line) 0 26px / 92% 65px repeat-y,
+    var(--line) 0 39px / 83% 65px repeat-y,
+    var(--line) 0 52px / 48% 65px repeat-y;
+  transform: translateY(calc(100% - var(--tall)));
+  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.column::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: auto -30% -20%;
+  height: 80%;
+  background: radial-gradient(closest-side, rgba(var(--c), 0.42), transparent);
+}
+
+/* The part of the code that no longer fits. */
+.over {
+  position: absolute;
+  inset: 0 0 66%;
+  overflow: hidden;
+}
+
+.over .pages {
+  bottom: calc(-66 / 34 * 100%);
+  opacity: 0.75;
+}
+
+.under {
+  position: absolute;
+  inset: 34% 0 0;
+  overflow: hidden;
+}
+
+.names {
+  position: relative;
+  height: 4.2rem;
+  margin-top: 0.9rem;
+  border-top: 1px solid rgb(255 255 255 / 0.13);
+}
+
+.names p {
+  position: absolute;
+  top: 0.8rem;
+  left: var(--left);
+  width: 34%;
+  line-height: 1.35;
+  color: #b3bee0;
+}
+
+.names b {
+  display: block;
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 1.25rem;
+  letter-spacing: -0.05em;
+  color: #fff;
+}
+
+.names p[data-over] {
+  color: rgb(255 122 156);
+}
+
+.slide {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  margin-top: 1rem;
+  font-size: 1rem;
+  font-weight: 600;
+  color: #c6d0ec;
+}
+
+.slide > :first-child {
+  grid-column: 1 / -1;
+}

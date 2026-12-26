@@ -1,7 +1,7 @@
 import { Bug, Search, Shield } from "lucide-react";
-import { Fragment } from "react";
+import { type CSSProperties, Fragment } from "react";
 import { CoordinationTrioViz } from "@/components/complete-guide/coordination-trio-viz";
-
+import guide from "@/components/complete-guide/guide.module.css";
 import {
   BlockQuote,
   BulletList,
@@ -19,15 +19,17 @@ import {
   SubSection,
   TipBox,
 } from "@/components/complete-guide/guide-components";
-import { GuideColophon, GuideFooterCTA, GuideHero } from "@/components/complete-guide/guide-shell";
+import { GuideContents, GuideFinale, GuideHero, GuidePage } from "@/components/complete-guide/guide-shell";
 import { ArtifactLadderViz } from "@/components/core-flywheel/artifact-ladder-viz";
 import { BeadComparisonViz } from "@/components/core-flywheel/bead-comparison-viz";
 import { CoreLoopDiagram } from "@/components/core-flywheel/core-loop-diagram";
+import { Gyroscope } from "@/components/core-flywheel/gyroscope";
 import { HumanAgentTimelineViz } from "@/components/core-flywheel/human-agent-timeline-viz";
 import { OperatingRhythmViz } from "@/components/core-flywheel/operating-rhythm-viz";
 import { SwarmChaosViz } from "@/components/core-flywheel/swarm-chaos-viz";
+import home from "@/components/home/home.module.css";
+import { Spectrum } from "@/components/home/spectrum";
 import { PageLink } from "@/components/page-link";
-import { ErrorBoundary } from "@/components/ui/error-boundary";
 import { COMPLETE_GUIDE_MODELS } from "@/lib/complete-guide";
 import {
   CORE_FLYWHEEL_OUTLINE,
@@ -38,49 +40,43 @@ import {
 
 export default function CoreFlywheelPage() {
   return (
-    <ErrorBoundary>
-      <main
-        id="main-content"
-        tabIndex={-1}
-        className="text-aa-floor min-h-screen bg-[#020408] pb-24 focus-visible:outline-hidden overflow-x-clip sm:pb-32"
-      >
+    <GuidePage>
         <GuideHero
-          current="core"
-          eyebrow="Start here · The core flywheel"
+          picture={Gyroscope}
           title={
             <>
-              The Core <em className="italic text-[#FF5500]">Flywheel</em>
+              <span>The core</span> <Spectrum>flywheel</Spectrum>
             </>
           }
           dek={
             <>
-              Most of the value of the Agentic Coding Flywheel comes from three tools run as one
-              loop: Agent Mail for coordination, br for task structure, and bv for deciding what to
-              work on next. This guide teaches that beginner-friendly core.
+              Three tools, run as one loop, give you most of what the whole Agentic Coding Flywheel
+              can do. If you&apos;re new to this, start here.
             </>
           }
-          primary={{ href: "#why", label: "Start reading" }}
-          secondary={{ href: "/wizard/os-selection", label: "Set up the stack" }}
           note={
             <>
               Already comfortable with the loop?{" "}
-              <PageLink
-                href="/complete-guide"
-                className="font-medium text-zinc-200 underline decoration-[#FF5500]/60 underline-offset-4 transition-colors hover:text-white"
-              >
+              <PageLink href="/complete-guide" className={home.link}>
                 Read the complete guide
-              </PageLink>{" "}
-              for the full methodology.
+              </PageLink>
+              .
             </>
           }
-          stats={[
-            { value: String(guidePartCount(CORE_FLYWHEEL_OUTLINE)), label: "Parts" },
-            { value: "3", label: "Core tools" },
-            { value: String(CORE_FLYWHEEL_PROMPT_COUNT), label: "Copy-ready prompts" },
-          ]}
+          contents={CORE_FLYWHEEL_OUTLINE}
+        />
+        <GuideContents
+          title={
+            <>
+              Half an hour, <Spectrum>start to finish</Spectrum>
+            </>
+          }
           contents={CORE_FLYWHEEL_OUTLINE}
           promptCount={CORE_FLYWHEEL_PROMPT_COUNT}
-        />
+        >
+          {guidePartCount(CORE_FLYWHEEL_OUTLINE)} short parts. The longer a part, the longer its
+          bar, so you can see what you&apos;re in for.
+        </GuideContents>
 
         <GuideBody parts={CORE_FLYWHEEL_OUTLINE.length}>
           <GuideNav
@@ -112,7 +108,7 @@ export default function CoreFlywheelPage() {
             </P>
 
             <DataTable
-              headers={["Layer", "What It Is For"]}
+              headers={["Layer", "What it is for"]}
               rows={[
                 ["Frontier models", "Writing and refining the markdown plan"],
                 [
@@ -137,7 +133,7 @@ export default function CoreFlywheelPage() {
               execution once the beads are ready).
             </P>
 
-            <SubSection title="Who This Is For">
+            <SubSection title="Who this is for">
               <P>
                 This guide is for a capable software developer who is new to agentic coding and
                 does not want to absorb the full Flywheel guide up front. The goal is narrower: get
@@ -193,7 +189,7 @@ export default function CoreFlywheelPage() {
               ]}
             />
 
-            <SubSection title="How the Tools Work Together (Behind the Scenes)">
+            <SubSection title="How the tools work together (behind the scenes)">
               <P>
                 You do not wire these tools together by hand. When your <code>AGENTS.md</code>{" "}
                 describes the workflow, the agents do it themselves: they claim beads in br, reserve
@@ -221,9 +217,9 @@ export default function CoreFlywheelPage() {
 
             <CoreLoopDiagram />
 
-            <SubSection title="Normal Chat Coding vs. The Core Loop">
+            <SubSection title="Normal chat coding vs. the core loop">
               <DataTable
-                headers={["Normal Chat Coding", "The Core Loop"]}
+                headers={["Normal chat coding", "The core loop"]}
                 rows={[
                   [
                     "The task mostly lives in chat",
@@ -267,7 +263,7 @@ export default function CoreFlywheelPage() {
               the payoff comes when they run together as one loop.
             </P>
 
-            <SubSection title="Agent Mail Solves Coordination">
+            <SubSection title="Agent Mail solves coordination">
               <P>
                 Without Agent Mail, parallel agents collide: two of them edit the same files, nobody
                 knows who is doing what, messages vanish into chat history, and work is stranded
@@ -289,7 +285,7 @@ export default function CoreFlywheelPage() {
               </SkillNote>
             </SubSection>
 
-            <SubSection title="br Solves Task Structure">
+            <SubSection title="br solves task structure">
               <P>
                 Without br, work collapses into vague conversational intentions: &quot;fix the auth
                 stuff,&quot; &quot;clean up the admin area,&quot; &quot;someone should improve
@@ -304,7 +300,7 @@ export default function CoreFlywheelPage() {
               </P>
             </SubSection>
 
-            <SubSection title="bv Solves Routing">
+            <SubSection title="bv solves routing">
               <P>
                 Even with good beads, agents still need to know what to do next. Without bv, they
                 choose work based on local convenience or whatever they most recently saw in
@@ -313,7 +309,7 @@ export default function CoreFlywheelPage() {
               <P>
                 <code>bv</code> reads the bead graph, scores it with graph metrics such as PageRank
                 and critical path, and recommends the ready bead most worth doing next. Agents call
-                it with <code>--robot-*</code> flags such as <code>bv --robot-triage</code>; bare{" "}
+                it with <code className="whitespace-nowrap">--robot-*</code> flags such as <code className="whitespace-nowrap">bv --robot-triage</code>; bare{" "}
                 <code>bv</code> opens an interactive TUI meant for humans. With bv routing the work,
                 the swarm keeps <Hl>moving the project forward in the right order</Hl>.
               </P>
@@ -321,9 +317,9 @@ export default function CoreFlywheelPage() {
 
             <CoordinationTrioViz />
 
-            <SubSection title="What Goes Wrong If You Skip One">
+            <SubSection title="What goes wrong if you skip one">
               <DataTable
-                headers={["If You Skip...", "What Usually Happens"]}
+                headers={["If you skip...", "What usually happens"]}
                 rows={[
                   [
                     "Agent Mail",
@@ -355,7 +351,7 @@ export default function CoreFlywheelPage() {
 
             <ArtifactLadderViz />
 
-            <SubSection title="Plan Space, Bead Space, and Code Space">
+            <SubSection title="Plan space, bead space, and code space">
               <P>
                 <strong>Plan space</strong> is where you decide the workflows, constraints,
                 architecture, and testing expectations. <strong>Bead space</strong> is where you
@@ -374,7 +370,7 @@ export default function CoreFlywheelPage() {
               </TipBox>
             </SubSection>
 
-            <SubSection title="What a Good Plan Looks Like">
+            <SubSection title="What a good plan looks like">
               <P>
                 A strong plan lets a fresh reader answer five questions without guessing: what are
                 the main workflows? What constraints matter? What architecture are we choosing? How
@@ -405,7 +401,7 @@ export default function CoreFlywheelPage() {
               </P>
             </SubSection>
 
-            <SubSection title="Escalation Ladder">
+            <SubSection title="Escalation ladder">
               <P>
                 When something feels wrong, use the smallest escalation that fits the problem:
               </P>
@@ -460,7 +456,7 @@ export default function CoreFlywheelPage() {
               ]}
             />
 
-            <SubSection title="What a Good Bead Looks Like">
+            <SubSection title="What a good bead looks like">
               <P>
                 The bead is the unit of work agents execute. A weak bead leaves the agent to
                 improvise; a rich one makes execution mechanical. Here is a real bead from the ACFS
@@ -492,7 +488,7 @@ Files to Modify:
               <P>
                 The <code>bd-</code> prefix is just this repo&apos;s configured ID prefix, left over
                 from the original beads tool. <code>br init</code> takes the prefix from{" "}
-                <code>--prefix</code> or the directory name, so your IDs will look different; this
+                <code className="whitespace-nowrap">--prefix</code> or the directory name, so your IDs will look different; this
                 guide uses <code>br-123</code>-style examples.
               </P>
               <P>
@@ -503,7 +499,6 @@ Files to Modify:
                   href="https://dicklesworthstone.github.io/beads_for_franken_engine"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-[#FF5500] hover:text-[#FFBD2E] underline underline-offset-4 decoration-[#FF5500]/30 hover:decoration-[#FFBD2E]/50 transition-colors"
                 >
                   FrankenEngine
                 </a>
@@ -512,7 +507,6 @@ Files to Modify:
                   href="https://dicklesworthstone.github.io/beads-for-frankentui/"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-[#FF5500] hover:text-[#FFBD2E] underline underline-offset-4 decoration-[#FF5500]/30 hover:decoration-[#FFBD2E]/50 transition-colors"
                 >
                   FrankenTUI
                 </a>
@@ -521,7 +515,6 @@ Files to Modify:
                   href="https://dicklesworthstone.github.io/beads_for_asupersync"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-[#FF5500] hover:text-[#FFBD2E] underline underline-offset-4 decoration-[#FF5500]/30 hover:decoration-[#FFBD2E]/50 transition-colors"
                 >
                   Asupersync
                 </a>
@@ -529,7 +522,7 @@ Files to Modify:
               </P>
             </SubSection>
 
-            <SubSection title="Weak vs. Strong Artifacts">
+            <SubSection title="Weak vs. strong artifacts">
               <P>
                 The difference between a weak and a strong artifact is easiest to see side by side.
                 In both examples below, the weak version names a topic and the strong version tells
@@ -538,7 +531,7 @@ Files to Modify:
               <BeadComparisonViz />
             </SubSection>
 
-            <SubSection title="What the Agents Do Automatically">
+            <SubSection title="What the agents do automatically">
               <P>
                 Once you launch agents with good marching orders, they handle the coordination
                 mechanics themselves. A typical bead thread in Agent Mail looks like this, written
@@ -581,7 +574,7 @@ Closed br-103 and released my file reservations.`}
 
             <OperatingRhythmViz />
 
-            <SubSection title="Step 1: Create an Excellent Markdown Plan">
+            <SubSection title="Step 1: Create an excellent markdown plan">
               <P>
                 Before beads, swarms, or file reservations, get a serious markdown plan. One lead
                 planner, {COMPLETE_GUIDE_MODELS.leadPlanner} in{" "}
@@ -623,7 +616,7 @@ Closed br-103 and released my file reservations.`}
               </SkillNote>
             </SubSection>
 
-            <SubSection title="Step 2: Tell an Agent to Convert the Plan into Beads">
+            <SubSection title="Step 2: Tell an agent to convert the plan into beads">
               <P>
                 You do not create every bead by hand. Run <code>br init</code> once in the repo,
                 and give the lead, which already knows the final plan, this prompt:
@@ -666,11 +659,11 @@ Also, make sure that as part of these beads, we include comprehensive unit tests
                 sync-then-commit routine. <code>/beads-br</code> and <code>/beads-bv</code> teach
                 agents the two tools, including the traps: br never commits for you, and
                 bare <code>bv</code> opens an interactive screen an agent cannot drive, so agents
-                use its <code>--robot-*</code> modes.
+                use its <code className="whitespace-nowrap">--robot-*</code> modes.
               </SkillNote>
             </SubSection>
 
-            <SubSection title="Step 3: Launch Agents with Marching Orders">
+            <SubSection title="Step 3: Launch agents with marching orders">
               <P>
                 Once the beads are polished and your AGENTS.md is solid, start the agents. Separate
                 terminal tabs are enough. On an ACFS machine,{" "}
@@ -699,7 +692,7 @@ When you're not sure what to do next, use the bv tool mentioned in AGENTS.md to 
               </P>
             </SubSection>
 
-            <SubSection title="Step 4: Tend the Swarm">
+            <SubSection title="Step 4: Tend the swarm">
               <P>
                 Now you are the operator. Every 10-15 minutes or so, check on the swarm:
               </P>
@@ -707,7 +700,7 @@ When you're not sure what to do next, use the bv tool mentioned in AGENTS.md to 
               <NumberedList
                 items={[
                   <Fragment key="triage">
-                    Run <code>bv --robot-triage</code> and check whether the top recommendation
+                    Run <code className="whitespace-nowrap">bv --robot-triage</code> and check whether the top recommendation
                     still makes sense.
                   </Fragment>,
                   <Fragment key="threads">
@@ -740,7 +733,7 @@ When you're not sure what to do next, use the bv tool mentioned in AGENTS.md to 
               </SkillNote>
             </SubSection>
 
-            <SubSection title="Step 5: Review, Close, Repeat">
+            <SubSection title="Step 5: Review, close, repeat">
               <P>After an agent finishes a bead, have it review its own work:</P>
 
               <PromptBlock
@@ -789,7 +782,7 @@ When you're not sure what to do next, use the bv tool mentioned in AGENTS.md to 
 
               <P>
                 Committing is a separate step, because br never runs git. Every hour or two, have
-                one agent run <code>br sync --flush-only</code> and commit the code and the{" "}
+                one agent run <code className="whitespace-nowrap">br sync --flush-only</code> and commit the code and the{" "}
                 <code>.beads/</code> files together in logical groups.
               </P>
 
@@ -802,7 +795,7 @@ When you're not sure what to do next, use the bv tool mentioned in AGENTS.md to 
               </SkillNote>
             </SubSection>
 
-            <SubSection title="Starting a Session on an Existing Project">
+            <SubSection title="Starting a session on an existing project">
               <P>
                 Steps 1-5 start a project. When I open a new session on a project that already has
                 code, my first prompt asks for a full read and a diagnosis. It begins with the first
@@ -843,7 +836,7 @@ When you're not sure what to do next, use the bv tool mentioned in AGENTS.md to 
 
             <HumanAgentTimelineViz />
 
-            <SubSection title="What You Do">
+            <SubSection title="What you do">
               <BulletList
                 items={[
                   <Fragment key="plan">
@@ -873,7 +866,7 @@ When you're not sure what to do next, use the bv tool mentioned in AGENTS.md to 
               />
             </SubSection>
 
-            <SubSection title="What the Agents Do (Not You)">
+            <SubSection title="What the agents do (not you)">
               <BulletList
                 items={[
                   "Register with Agent Mail and discover the other active agents",
@@ -891,7 +884,7 @@ When you're not sure what to do next, use the bv tool mentioned in AGENTS.md to 
               </P>
             </SubSection>
 
-            <SubSection title="A Few Prompts Do Most of the Work">
+            <SubSection title="A few prompts do most of the work">
               <P>
                 I don&apos;t type much. On one recent project I sent my main agent session about 40
                 messages over four and a half days, most of them saved prompts pasted again and
@@ -919,7 +912,7 @@ When you're not sure what to do next, use the bv tool mentioned in AGENTS.md to 
               />
             </SubSection>
 
-            <SubSection title="Decisions That Stay With You">
+            <SubSection title="Decisions that stay with you">
               <P>A handful of decisions stay with you. These are the ones I keep for myself:</P>
               <BulletList
                 items={[
@@ -961,7 +954,7 @@ When you're not sure what to do next, use the bv tool mentioned in AGENTS.md to 
               </P>
             </SubSection>
 
-            <SubSection title="The Reality Check">
+            <SubSection title="The reality check">
               <P>
                 When the swarm looks busy but you suspect it is not closing the gap between what
                 exists and what you are trying to build, stop and ask:
@@ -986,7 +979,7 @@ When you're not sure what to do next, use the bv tool mentioned in AGENTS.md to 
               </SkillNote>
             </SubSection>
 
-            <SubSection title="Minimum Viable AGENTS.md">
+            <SubSection title="Minimum viable AGENTS.md">
               <P>
                 Even the core loop needs a minimal <code>AGENTS.md</code> at the repo root. It can
                 be short, but it should cover:
@@ -1000,24 +993,24 @@ When you're not sure what to do next, use the bv tool mentioned in AGENTS.md to 
                     bead ID as the thread ID, and prefix subjects with it (<code>[br-123]</code>)
                   </Fragment>,
                   <Fragment key="beads">
-                    Task flow: pick work with <code>bv --robot-triage</code> or{" "}
-                    <code>bv --robot-next</code>, claim it with <code>br update &lt;id&gt; --claim</code>,
+                    Task flow: pick work with <code className="whitespace-nowrap">bv --robot-triage</code> or{" "}
+                    <code className="whitespace-nowrap">bv --robot-next</code>, claim it with <code>br update &lt;id&gt; --claim</code>,
                     finish with <code>br close &lt;id&gt;</code>
                   </Fragment>,
                   <Fragment key="robot">
-                    Only <code>--robot-*</code> flags for bv: bare <code>bv</code> opens an
+                    Only <code className="whitespace-nowrap">--robot-*</code> flags for bv: bare <code>bv</code> opens an
                     interactive TUI that stalls an agent
                   </Fragment>,
                   <Fragment key="sync">
-                    br never commits: run <code>br sync --flush-only</code>, then commit{" "}
+                    br never commits: run <code className="whitespace-nowrap">br sync --flush-only</code>, then commit{" "}
                     <code>.beads/</code> with the code
                   </Fragment>,
                 ]}
               />
               <P>
                 You do not have to write the tool sections from scratch. The Agent Mail, br, and bv
-                READMEs each include a ready-made AGENTS.md blurb, and <code>br agents --add</code>{" "}
-                and <code>bv --agents-add</code> insert theirs for you.
+                READMEs each include a ready-made AGENTS.md blurb, and <code className="whitespace-nowrap">br agents --add</code>{" "}
+                and <code className="whitespace-nowrap">bv --agents-add</code> insert theirs for you.
               </P>
               <BlockQuote>
                 Treat AGENTS.md as the swarm&apos;s durable operating manual. It tells a fresh or
@@ -1039,7 +1032,7 @@ When you're not sure what to do next, use the bv tool mentioned in AGENTS.md to 
           {/* ============================================================= */}
           <GuideSection id="failure-modes">
             <DataTable
-              headers={["Symptom", "Likely Cause", "Fix"]}
+              headers={["Symptom", "Likely cause", "Fix"]}
               rows={[
                 [
                   "Agents keep overlapping",
@@ -1084,7 +1077,7 @@ When you're not sure what to do next, use the bv tool mentioned in AGENTS.md to 
               ]}
             />
 
-            <SubSection title="Measuring Progress Against the Plan">
+            <SubSection title="Measuring progress against the plan">
               <P>
                 The last two rows come from my own projects. On one, a reality check found 17 of 76
                 beads closed but only 13 of the plan&apos;s 58 goals met, and a later audit reopened
@@ -1097,7 +1090,7 @@ When you're not sure what to do next, use the bv tool mentioned in AGENTS.md to 
               </P>
             </SubSection>
 
-            <SubSection title="Agent Disappeared Mid-Bead">
+            <SubSection title="Agent disappeared mid-bead">
               <P>When an agent vanishes mid-bead, the recovery path should be boring:</P>
               <NumberedList
                 items={[
@@ -1109,7 +1102,7 @@ When you're not sure what to do next, use the bv tool mentioned in AGENTS.md to 
                   <Fragment key="release">
                     Hand the bead back with{" "}
                     <code>br update &lt;id&gt; --status open --assignee &quot;&quot;</code>. Until
-                    you do, bv will not offer it as a new claim and <code>br update --claim</code>{" "}
+                    you do, bv will not offer it as a new claim and <code className="whitespace-nowrap">br update --claim</code>{" "}
                     will refuse it. The missing agent&apos;s file reservations expire on their own.
                   </Fragment>,
                   "Launch a fresh agent with the standard marching orders. It will find the bead through bv, claim it, and continue from the code on disk plus the thread history.",
@@ -1158,7 +1151,7 @@ When you're not sure what to do next, use the bv tool mentioned in AGENTS.md to 
               state of the work, so your short-term memory does not have to.
             </P>
 
-            <SubSection title="Why This Captures Most of the Value">
+            <SubSection title="Why this captures most of the value">
               <P>
                 Most of the Flywheel&apos;s value comes from three properties of how the work is
                 organized, not from the number of tools:
@@ -1176,7 +1169,7 @@ When you're not sure what to do next, use the bv tool mentioned in AGENTS.md to 
               </P>
             </SubSection>
 
-            <SubSection title="When Not to Use the Core Loop">
+            <SubSection title="When not to use the core loop">
               <P>
                 You probably do not need it for a tiny one-file change with no real dependency
                 structure, a purely local experiment, or a quick one-agent cleanup that does not
@@ -1200,30 +1193,30 @@ When you're not sure what to do next, use the bv tool mentioned in AGENTS.md to 
               the core loop without any of them.
             </P>
 
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            <div className={guide.helpers}>
               <HelperCard
-                icon={<Shield className="h-6 w-6" />}
+                icon={<Shield />}
                 name="DCG"
                 fullName="Destructive Command Guard"
-                color="#FF5F56"
+                color="#ff7acb"
                 description="A hook for Claude Code, Codex, and other agent CLIs that blocks destructive git and filesystem commands before they run, with optional packs for databases, containers, and cloud CLIs. Checks are fast enough to run on every command."
                 usage="Runs automatically once installed. When it blocks a command, take the safer route it suggests or ask a human to run the command."
                 command="dcg explain 'git reset --hard'"
               />
               <HelperCard
-                icon={<Bug className="h-6 w-6" />}
+                icon={<Bug />}
                 name="UBS"
                 fullName="Ultimate Bug Scanner"
-                color="#FFBD2E"
+                color="#ffb04a"
                 description="A static bug scanner for JS/TS, Python, Rust, Go, Bash, and more. It flags likely bugs, such as security risks and shell quoting mistakes, before they reach a commit."
                 usage="Scan staged changes before every commit. Exit 0 means no critical findings; 1 means review the findings, fix the real ones, and re-run; 2 means the scan failed or was refused (for an environment error, run ubs doctor --fix); 3 means nothing was scanned, which is not a pass."
                 command="ubs --staged"
               />
               <HelperCard
-                icon={<Search className="h-6 w-6" />}
+                icon={<Search />}
                 name="CASS"
                 fullName="Coding Agent Session Search"
-                color="#a78bfa"
+                color="#b98aff"
                 description="Indexes past sessions from Claude Code, Codex, and many other agents, so a problem that was already solved can be found instead of solved again."
                 usage="Search before re-solving something. Agents always pass --robot or --json; bare cass opens an interactive TUI."
                 command="cass search 'auth middleware' --robot --limit 5"
@@ -1239,7 +1232,7 @@ When you're not sure what to do next, use the bv tool mentioned in AGENTS.md to 
               unknown rather than as nothing found.
             </SkillNote>
 
-            <SubSection title="What You Can Ignore for Now">
+            <SubSection title="What you can ignore for now">
               <P>
                 If you are just getting started, you do not need to master any of this yet:
               </P>
@@ -1258,7 +1251,7 @@ When you're not sure what to do next, use the bv tool mentioned in AGENTS.md to 
               </P>
             </SubSection>
 
-            <SubSection title="What You Should Not Ignore">
+            <SubSection title="What you should not ignore">
               <P>Even in the smaller version, a few principles still matter a lot:</P>
               <BulletList
                 items={[
@@ -1280,7 +1273,7 @@ When you're not sure what to do next, use the bv tool mentioned in AGENTS.md to 
           {/* SECTION 12: GETTING STARTED & GRADUATION                       */}
           {/* ============================================================= */}
           <GuideSection id="getting-started">
-            <SubSection title="Your First Project">
+            <SubSection title="Your first project">
               <P>
                 Expect planning, from the first markdown plan through the polished beads, to take
                 hours, not minutes. That time is where the method gets its quality.
@@ -1299,7 +1292,7 @@ When you're not sure what to do next, use the bv tool mentioned in AGENTS.md to 
                   "Tell the lead to create beads from the plan, with dependencies.",
                   "Polish the beads 8-10 times with fresh review passes.",
                   <Fragment key="triage">
-                    Run <code>bv --robot-triage</code> to check that the graph and its top
+                    Run <code className="whitespace-nowrap">bv --robot-triage</code> to check that the graph and its top
                     recommendations make sense.
                   </Fragment>,
                   "Launch 2-4 agents, one at a time, with the standard marching orders.",
@@ -1309,7 +1302,7 @@ When you're not sure what to do next, use the bv tool mentioned in AGENTS.md to 
 
               <P>Start smaller than your ego wants to:</P>
               <DataTable
-                headers={["Mode", "What It Is Good For"]}
+                headers={["Mode", "What it is good for"]}
                 rows={[
                   ["1 agent", "Learn the artifact flow without coordination overhead"],
                   ["2 agents", "Feel the first real coordination benefits"],
@@ -1321,7 +1314,7 @@ When you're not sure what to do next, use the bv tool mentioned in AGENTS.md to 
               />
             </SubSection>
 
-            <SubSection title="Try This Now">
+            <SubSection title="Try this now">
               <P>If you want to feel the method instead of only reading about it:</P>
               <NumberedList
                 items={[
@@ -1329,7 +1322,7 @@ When you're not sure what to do next, use the bv tool mentioned in AGENTS.md to 
                   "Write one serious markdown plan for a small feature",
                   "Tell an agent to create three real beads, one of which depends on another",
                   <Fragment key="next">
-                    Run <code>bv --robot-next</code> and check that it recommends an unblocked bead
+                    Run <code className="whitespace-nowrap">bv --robot-next</code> and check that it recommends an unblocked bead
                   </Fragment>,
                   "Launch two agents with the marching orders, one after the other, and watch them split the ready beads",
                 ]}
@@ -1337,7 +1330,7 @@ When you're not sure what to do next, use the bv tool mentioned in AGENTS.md to 
               <P>Those five steps are enough to make the core loop stop feeling theoretical.</P>
             </SubSection>
 
-            <SubSection title="The Cheat Card">
+            <SubSection title="The cheat card">
               <P highlight>If you want the loop on one screen, keep this:</P>
               <NumberedList
                 items={[
@@ -1354,15 +1347,10 @@ When you're not sure what to do next, use the bv tool mentioned in AGENTS.md to 
               />
             </SubSection>
 
-            <SubSection title="When to Graduate to the Full Flywheel">
+            <SubSection title="When to graduate to the full flywheel">
               <P>
                 Move up to the{" "}
-                <a
-                  href="/complete-guide"
-                  className="text-[#FF5500] hover:text-[#FFBD2E] transition-colors font-medium underline decoration-[#FF5500]/30 underline-offset-4 hover:decoration-[#FFBD2E]/50"
-                >
-                  full guide
-                </a>{" "}
+                <PageLink href="/complete-guide">full guide</PageLink>{" "}
                 when one or more of these becomes true:
               </P>
               <BulletList
@@ -1388,28 +1376,26 @@ When you're not sure what to do next, use the bv tool mentioned in AGENTS.md to 
             </SubSection>
           </GuideSection>
 
-          <GuideFooterCTA
-            eyebrow="Ready for more?"
-            title={
-              <>
-                Graduate to the full <em className="italic text-[#FF5500]">Flywheel</em>
-              </>
-            }
-            body={
-              <>
-                Once the core loop feels natural, the complete guide adds richer planning
-                workflows, memory systems, prompt libraries, and the rest of the Agent Flywheel
-                stack.
-              </>
-            }
-            primary={{ href: "/complete-guide", label: "Read the complete guide" }}
-            secondary={{ href: "/wizard/os-selection", label: "Install the stack" }}
-          />
-          <GuideColophon reviewedOn={CORE_FLYWHEEL_REVIEWED_ON} sourcePath="core-flywheel/page.tsx" />
           </GuideArticle>
         </GuideBody>
-      </main>
-    </ErrorBoundary>
+
+        <GuideFinale
+          title={
+            <>
+              Now go <Spectrum>spin it up.</Spectrum>
+            </>
+          }
+          primary={{ href: "/wizard/os-selection", label: "Install the stack" }}
+          reviewedOn={CORE_FLYWHEEL_REVIEWED_ON}
+          sourcePath="core-flywheel/page.tsx"
+        >
+          Once the core loop feels natural,{" "}
+          <PageLink href="/complete-guide" className={home.link}>
+            the complete guide
+          </PageLink>{" "}
+          adds richer planning workflows, memory systems, and the rest of the stack.
+        </GuideFinale>
+    </GuidePage>
   );
 }
 
@@ -1434,36 +1420,13 @@ function HelperCard({
   command: string;
 }) {
   return (
-    <div className="flex flex-col rounded-xl border border-white/[0.08] bg-white/[0.02] p-5 sm:p-6">
-      <div className="flex items-center gap-3.5">
-        <span
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border"
-          style={{ borderColor: `${color}40`, backgroundColor: `${color}14`, color }}
-        >
-          {icon}
-        </span>
-        <div className="min-w-0">
-          <p className="font-mono text-xs font-medium uppercase tracking-[0.14em]" style={{ color }}>
-            {fullName}
-          </p>
-          <h3 className="mt-0.5 text-xl font-semibold tracking-[-0.01em] text-white">{name}</h3>
-        </div>
-      </div>
-
-      <p className="mt-4 flex-1 text-[0.9375rem] leading-relaxed text-zinc-300">{description}</p>
-
-      <div className="mt-5 border-t border-white/[0.07] pt-4">
-        <p className="font-mono text-xs font-medium uppercase tracking-[0.14em] text-zinc-400">
-          Usage
-        </p>
-        <p className="mt-1.5 text-sm leading-relaxed text-zinc-300">{usage}</p>
-        <code
-          className="mt-3 block overflow-x-auto whitespace-nowrap rounded-md border border-l-2 border-white/[0.07] bg-black/30 px-3 py-2 font-mono text-[0.8125rem] text-zinc-200"
-          style={{ borderLeftColor: color }}
-        >
-          {command}
-        </code>
-      </div>
+    <div className={guide.helper} style={{ "--c": color } as CSSProperties}>
+      <span aria-hidden="true">{icon}</span>
+      <h3>{name}</h3>
+      <p>{fullName}</p>
+      <p>{description}</p>
+      <p>{usage}</p>
+      <code>{command}</code>
     </div>
   );
 }

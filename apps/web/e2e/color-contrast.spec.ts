@@ -712,7 +712,7 @@ test.describe("Complete guide crash recovery", () => {
     await expect(progress).toHaveAttribute("aria-valuenow", "10");
     const agent = simulation.getByRole("button", { name: "Kill agent ScarletCave", exact: true });
     await agent.click();
-    if (await agent.getByText("Tap Again to Kill", { exact: true }).isVisible()) await agent.click();
+    if (await agent.getByText("Tap again to kill", { exact: true }).isVisible()) await agent.click();
     await expect(simulation.getByRole("button", { name: "Agent ScarletCave is crashed" })).toBeDisabled();
     const advance = simulation.getByRole("button", { name: "Advance simulation by one second" });
     // The real simulation advances at least one percent per tick. Sixty
@@ -735,7 +735,7 @@ test.describe("Complete guide crash recovery", () => {
     while (await workers.count() > 0) {
       const worker = workers.first();
       await worker.click();
-      if (await worker.getByText("Tap Again to Kill", { exact: true }).isVisible()) await worker.click();
+      if (await worker.getByText("Tap again to kill", { exact: true }).isVisible()) await worker.click();
     }
     await advance.click();
     await expect(simulation.getByText(/^Orphaned:/)).toHaveText("Orphaned: 6");
@@ -854,7 +854,7 @@ test.describe("Complete guide reduced motion", () => {
 
   test("plan exhibits reveal instructional text before scrolling", async ({ page }) => {
     await page.goto("/complete-guide");
-    for (const label of ["Hybrid Plan Quality", "Human Plan"]) {
+    for (const label of ["Hybrid plan quality", "Human plan"]) {
       const exhibit = page.getByText(label, { exact: true }).first()
         .locator("xpath=ancestor::*[contains(@class, 'group/viz')][1]");
       expect(await exhibit.getByRole("button").count()).toBeGreaterThan(0);

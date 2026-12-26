@@ -1,0 +1,152 @@
+/* Three lamps that keep each other lit. Put one out and its beams go too. */
+
+.trio {
+  position: relative;
+  width: 100%;
+  max-width: 32rem;
+  aspect-ratio: 520 / 450;
+  margin-inline: auto;
+}
+
+.trio > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.beam {
+  fill: none;
+  stroke-width: 5;
+  transition: opacity 0.5s;
+}
+
+.beam[data-soft] {
+  stroke-width: 22;
+  opacity: 0.32;
+}
+
+.broken {
+  fill: none;
+  stroke: rgb(255 255 255 / 0.22);
+  stroke-width: 2;
+  stroke-dasharray: 3 9;
+  stroke-linecap: round;
+}
+
+.beam[data-out] {
+  opacity: 0;
+}
+
+.trio button {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  display: grid;
+  place-items: center;
+  width: 27%;
+  aspect-ratio: 1;
+  /* Of the picture's width, not of its own: "Agent Mail" takes two lines. */
+  padding: 0 4%;
+  border-radius: 50%;
+  text-align: center;
+  background: radial-gradient(circle at 35% 28%, rgb(255 255 255 / 0.75), transparent 38%), rgb(var(--c));
+  box-shadow: 0 0 1.5rem rgba(var(--c), 0.75), 0 0 6rem 0.5rem rgba(var(--c), 0.42);
+  font-family: var(--font-jetbrains), monospace;
+  font-size: clamp(0.9375rem, 4.4vw, 1.25rem);
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.06em;
+  color: #05060f;
+  translate: -50% -50%;
+  transition: background 0.4s, box-shadow 0.5s, color 0.3s, scale 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.trio button:hover {
+  scale: 1.05;
+}
+
+.trio button[aria-pressed="true"] {
+  background: #0a0c22;
+  box-shadow: inset 0 0 0 2px rgba(var(--c), 0.6);
+  color: rgb(var(--c));
+}
+
+.link {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  width: 6.8rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: center;
+  color: #c6d0ec;
+  translate: -50% 0;
+  transition: opacity 0.4s;
+}
+
+.link[data-side="left"] {
+  text-align: right;
+  translate: -100% -50%;
+}
+
+.link[data-side="right"] {
+  text-align: left;
+  translate: 0 -50%;
+}
+
+@media (min-width: 480px) {
+  .link {
+    width: 8.5rem;
+    font-size: 0.9375rem;
+  }
+}
+
+@media (max-width: 359px) {
+  .link {
+    width: 6rem;
+    font-size: 0.8125rem;
+  }
+}
+
+.link[data-out] {
+  opacity: 0;
+}
+
+.words h4 {
+  font-family: var(--font-jetbrains), monospace;
+  font-size: clamp(1.9rem, 8.4vw, 2.625rem);
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.065em;
+  color: #fff;
+}
+
+.words h4 + p {
+  margin-top: 0.9rem;
+  font-size: 1.1875rem;
+  line-height: 1.55;
+  color: #fff;
+}
+
+.words dl {
+  margin-top: 1.2rem;
+}
+
+.words dl > div {
+  padding-block: 0.85rem;
+  border-top: 1px solid rgb(255 255 255 / 0.13);
+}
+
+.words dt {
+  font-weight: 700;
+  color: rgb(var(--c));
+}
+
+.words dd {
+  margin-top: 0.15rem;
+  line-height: 1.55;
+  color: #c6d0ec;
+}

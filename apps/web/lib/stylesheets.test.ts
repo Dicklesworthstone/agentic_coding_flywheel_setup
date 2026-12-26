@@ -108,7 +108,10 @@ describe("split-utilities", () => {
 
   test("moves a good part of them out of globals.css", () => {
     expect(after[0].length).toBeLessThan(before.length * 0.6);
-    expect(after.slice(1).every(({ length }) => length > 500)).toBe(true);
+    // Most of them are the lessons'. The guides have styles of their own and only need a few.
+    const [lessons, guides] = after.slice(1);
+    expect(lessons.length).toBeGreaterThan(500);
+    expect(guides.length).toBeGreaterThan(0);
   });
 
   test("lets the same rule win as in one file, whichever sheets are there and in any order", () => {

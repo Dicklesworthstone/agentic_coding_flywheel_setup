@@ -1,0 +1,112 @@
+/* A topic beside a task. Each kind of thing that the strong one says has its
+   own light, and in the weak one all of those are out. */
+
+.pair {
+  display: grid;
+  gap: 2.75rem;
+}
+
+.side > h4 {
+  font-size: 1rem;
+  font-weight: 600;
+  color: #a9b5da;
+}
+
+.weak {
+  margin-top: 0.6rem;
+  font-family: var(--font-jetbrains), monospace;
+  font-size: clamp(1.75rem, 8vw, 2.5rem);
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.06em;
+  overflow-wrap: anywhere;
+  color: #8b95bb;
+}
+
+.missing {
+  margin-top: 1.6rem;
+  color: #c6d0ec;
+}
+
+.missing ul {
+  margin-top: 0.7rem;
+}
+
+.missing li {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  padding-block: 0.7rem;
+  border-top: 1px solid rgb(255 255 255 / 0.13);
+  color: #a9b5da;
+}
+
+.missing li::before {
+  content: "";
+  width: 0.8rem;
+  height: 0.8rem;
+  border: 2px solid rgb(255 255 255 / 0.3);
+  border-radius: 50%;
+}
+
+.says {
+  margin-top: 0.5rem;
+}
+
+.says > div {
+  position: relative;
+  display: grid;
+  gap: 0.35rem;
+  padding: 1.05rem 0 1.15rem 1.9rem;
+}
+
+.says > div + div {
+  border-top: 1px solid rgb(255 255 255 / 0.13);
+}
+
+.says > div::before {
+  content: "";
+  position: absolute;
+  top: 1.45rem;
+  left: 0;
+  width: 0.8rem;
+  height: 0.8rem;
+  border-radius: 50%;
+  background: rgb(var(--c));
+  box-shadow: 0 0 1.1rem 0.25rem rgba(var(--c), 0.75);
+}
+
+.says dt {
+  font-weight: 700;
+  color: rgb(var(--c));
+}
+
+.says dd {
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 0.9375rem;
+  line-height: 1.65;
+  letter-spacing: -0.02em;
+  color: #fff;
+}
+
+.takeaway {
+  max-width: 44rem;
+  font-size: 1.125rem;
+  line-height: 1.6;
+  color: #c6d0ec;
+}
+
+.takeaways {
+  margin-top: 2rem;
+}
+
+@media (min-width: 900px) {
+  .pair {
+    grid-template-columns: minmax(0, 21rem) minmax(0, 1fr);
+    gap: 5rem;
+  }
+  .says > div {
+    grid-template-columns: 9.5rem minmax(0, 1fr);
+    align-items: baseline;
+  }
+}

@@ -1,0 +1,232 @@
+/* A track that runs into a loop. Two steps happen once; the other three go
+   round for as long as there are beads. */
+
+.rhythm {
+  display: flex;
+  flex-direction: column;
+}
+
+.track {
+  position: relative;
+  /* On a phone the words come first, so they're in sight of every button. */
+  order: 1;
+  container-type: inline-size;
+  width: 100%;
+  max-width: 24rem;
+  aspect-ratio: 350 / 470;
+  margin-inline: auto;
+}
+
+.track svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.wide {
+  display: none;
+}
+
+.rail,
+.ride {
+  fill: none;
+  stroke-width: 7;
+  stroke-linecap: round;
+}
+
+.rail {
+  stroke: rgb(255 255 255 / 0.13);
+}
+
+.ride {
+  stroke-dasharray: 1 1.02;
+  stroke-dashoffset: calc(1 - var(--ridden));
+  transition: stroke-dashoffset 0.9s cubic-bezier(0.5, 0, 0.1, 1);
+}
+
+.loop {
+  opacity: 0;
+  transition: opacity 0.6s;
+}
+
+.loop[data-on] {
+  opacity: 1;
+  transition-delay: 0.45s;
+}
+
+.train {
+  transform-origin: var(--cx) var(--cy);
+  animation: round 5s linear infinite;
+}
+
+@keyframes round {
+  to {
+    transform: rotate(-360deg);
+  }
+}
+
+.stop {
+  position: absolute;
+  left: var(--px);
+  top: var(--py);
+  display: grid;
+  place-items: center;
+  width: 3.5rem;
+  height: 3.5rem;
+  border: 2px solid rgb(var(--c));
+  border-radius: 50%;
+  background: #0a0c22;
+  color: rgb(var(--c));
+  translate: -50% -50%;
+  transition: background 0.3s, color 0.3s, box-shadow 0.3s, scale 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.stop svg {
+  position: static;
+  width: 1.4rem;
+  height: 1.4rem;
+}
+
+.stop:hover {
+  box-shadow: 0 0 2.5rem -0.2rem rgba(var(--c), 0.8);
+}
+
+.stop[aria-pressed="true"] {
+  background: rgb(var(--c));
+  color: #05060f;
+  box-shadow: 0 0 1.2rem rgba(var(--c), 0.9), 0 0 4.5rem 0.6rem rgba(var(--c), 0.55);
+  scale: 1.14;
+}
+
+.name {
+  position: absolute;
+  left: calc(var(--px) + var(--pdx));
+  top: calc(var(--py) + var(--pdy));
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 1.0625rem;
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.05em;
+  white-space: nowrap;
+  color: #c6d0ec;
+  translate: var(--panchor, 0) -50%;
+  pointer-events: none;
+}
+
+.name[data-on] {
+  color: #fff;
+}
+
+.laps {
+  position: absolute;
+  left: 51%;
+  top: 71%;
+  text-align: center;
+  font-size: 0.9375rem;
+  line-height: 1.25;
+  color: #b3bee0;
+  translate: -50% -50%;
+}
+
+.laps b {
+  display: block;
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 3.5rem;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.06em;
+  color: #fff;
+}
+
+@media (min-width: 768px) {
+  .track {
+    order: 0;
+    max-width: none;
+    aspect-ratio: 1000 / 372;
+  }
+  .wide {
+    display: block;
+  }
+  .narrow {
+    display: none;
+  }
+  .stop {
+    left: var(--x);
+    top: var(--y);
+    width: clamp(3.5rem, 7.4cqw, 4.6rem);
+    height: clamp(3.5rem, 7.4cqw, 4.6rem);
+  }
+  .stop svg {
+    width: 42%;
+    height: 42%;
+  }
+  .name {
+    left: calc(var(--x) + var(--dx));
+    top: calc(var(--y) + var(--dy));
+    font-size: 1.1875rem;
+    translate: var(--anchor, 0) -50%;
+  }
+  .laps {
+    left: 73%;
+    top: 43%;
+  }
+  .laps b {
+    font-size: 4.5rem;
+  }
+}
+
+.words {
+  margin-bottom: 2.5rem;
+}
+
+@media (min-width: 768px) {
+  .words {
+    margin-block: 2.5rem 0;
+  }
+}
+
+.words h4 {
+  font-family: var(--font-jetbrains), monospace;
+  font-size: clamp(2.1rem, 9.4vw, 3rem);
+  font-weight: 800;
+  line-height: 1.02;
+  letter-spacing: -0.065em;
+  color: rgb(var(--c));
+}
+
+.words h4 + p {
+  margin-top: 0.6rem;
+  font-size: 1.0625rem;
+  color: #b3bee0;
+}
+
+.words dl {
+  display: grid;
+  gap: 1.25rem;
+}
+
+.words dt {
+  font-size: 0.9375rem;
+  color: #a9b5da;
+}
+
+.words dd {
+  margin-top: 0.3rem;
+  font-size: 1.1875rem;
+  line-height: 1.5;
+  color: #fff;
+}
+
+.words dl > div {
+  padding-top: 1rem;
+  border-top: 1px solid rgb(255 255 255 / 0.13);
+}
+
+@media (min-width: 768px) {
+  .words dl {
+    grid-template-columns: 1fr 1fr;
+    gap: 3rem;
+  }
+}

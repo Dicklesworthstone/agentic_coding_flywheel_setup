@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { instrumentSerif } from "@/app/fonts/instrument-serif";
 import { COMPLETE_GUIDE_REVIEWED_ON } from "@/lib/complete-guide";
 
 // Share images come from opengraph-image.tsx and twitter-image.tsx: Next gives
@@ -26,9 +25,5 @@ export const metadata: Metadata = {
 export default function CompleteGuideLayout({ children }: { children: React.ReactNode }) {
   // Dark-only editorial surface (#020408 background, white text): keep the
   // dark tokens even when the wizard's light theme is active.
-  return (
-    <div className={`${instrumentSerif.variable} dark bg-background text-foreground`}>
-      {children}
-    </div>
-  );
+  return <div className="dark bg-background text-foreground">{children}</div>;
 }
