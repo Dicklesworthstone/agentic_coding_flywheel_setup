@@ -425,26 +425,28 @@ test.describe("Instructional text readability (bd-64cg3)", () => {
     await expect(tinyLabels(page)).rejects.toThrow("No visible instructional text was measured in the lesson body");
   });
 
-  test("reduced-motion synergy content stays visible before scroll reveal", async ({ page }) => {
+  test("reduced motion shows the simulated desktop with its install finished", async ({ page }) => {
     await page.goto("/omarchy");
-    const scroller = page.getByRole("region", { name: "Tool synergy diagram (scrolls sideways when needed)" });
-    // Playwright visibility and the font inspector both allow opacity-zero
-    // content. Require real visual opacity without firing scroll observers.
-    await expect.poll(() => scroller.evaluate((element) => {
+    const desktop = page.getByRole("group", { name: "A simulated Omarchy desktop" });
+    await desktop.scrollIntoViewIfNeeded();
+    await expect(desktop.getByText("Agent Flywheel stack installed")).toBeVisible();
+    const swap = desktop.getByRole("button", { name: "Put ntm in the big tile" });
+    // Playwright's visibility allows opacity-zero content, which is how a
+    // window looks while it opens. Require real visual opacity.
+    await expect.poll(() => swap.evaluate((element) => {
       let opacity = 1;
       for (let node: Element | null = element; node; node = node.parentElement) {
         opacity *= Number(getComputedStyle(node).opacity);
       }
       return opacity;
     })).toBe(1);
-    const label = scroller.locator("text").filter({ hasText: "FLYWHEEL" });
-    await expect.poll(() => label.evaluate((element) => {
-      let opacity = 1;
-      for (let node: Element | null = element; node; node = node.parentElement) {
-        opacity *= Number(getComputedStyle(node).opacity);
-      }
-      return opacity;
-    })).toBe(1);
+    // The windows lean out of the page over the wallpaper, and still have to
+    // get the clicks that land on them.
+    await swap.click();
+    await expect(swap).toHaveAttribute("aria-pressed", "true");
+    await desktop.getByRole("button", { name: "Workspace 2" }).click();
+    await expect(swap).toBeHidden();
+    await expect(desktop.getByText("Only the wallpaper on this one.")).toBeVisible();
   });
 
   test("diagram keyboard scrolling preserves the lesson, while main navigation still works", async ({ page }) => {

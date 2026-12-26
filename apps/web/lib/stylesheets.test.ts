@@ -98,7 +98,8 @@ describe("split-utilities", () => {
 
   test("keeps every utility", () => {
     const kept = new Set(after.flat().map(keyOf));
-    expect(before.length).toBeGreaterThan(5000);
+    // That it read the site's styles at all. How many there are goes down with every page that has its own.
+    expect(before.length).toBeGreaterThan(1000);
     expect(before.filter((utility) => !kept.has(keyOf(utility))).map(keyOf)).toEqual([]);
     const known = new Set(before.map(keyOf));
     expect(after.flat().filter((utility) => !known.has(keyOf(utility))).map(keyOf)).toEqual([]);

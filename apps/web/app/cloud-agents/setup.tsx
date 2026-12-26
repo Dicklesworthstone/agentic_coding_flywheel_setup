@@ -709,7 +709,7 @@ function GuideSection({ agent, choose, onOpenShot }: { agent: CloudAgent; choose
   ) : null;
 
   return (
-    <section id="guide" aria-labelledby="guide-heading" className={cn(home.section, styles.landing, styles.guide)}>
+    <section id="guide" aria-labelledby="guide-heading" className={cn(home.section, styles.guide)}>
       <h2 id="guide-heading" tabIndex={-1} className={cn(home.title, "max-w-[60rem]")}>
         Set up <Spectrum>{agent.name}</Spectrum>
       </h2>
@@ -1130,7 +1130,7 @@ export function Setup() {
     <>
       <CloudHero />
 
-      <section id="choose" className={cn(home.section, styles.landing)} aria-labelledby="choose-heading">
+      <section id="choose" className={home.section} aria-labelledby="choose-heading">
         <h2 id="choose-heading" className={cn(home.title, "max-w-[60rem]")}>
           Which agent <Spectrum>do you use?</Spectrum>
         </h2>

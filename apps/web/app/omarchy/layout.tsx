@@ -3,9 +3,7 @@ import type { ReactNode } from "react";
 import { manifestModules } from "@/lib/generated/manifest-modules";
 
 /**
- * Server-owned metadata for the /omarchy route. The page itself is a client
- * component (site convention — see app/page.tsx) because it renders
- * framer-motion variants directly.
+ * Metadata for the /omarchy route.
  *
  * The module count derives from the generated manifest data so the share-card
  * copy cannot drift from the installer; "35+" matches the page's own tool

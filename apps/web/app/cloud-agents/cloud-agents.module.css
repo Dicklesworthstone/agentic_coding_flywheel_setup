@@ -19,11 +19,6 @@
   max-width: 31rem;
 }
 
-/* With the section's own padding, clear of the fixed header. */
-.landing {
-  scroll-margin-top: 1.5rem;
-}
-
 /* --------------------------------------------------------------- Poster */
 
 /* The cloud before WebGL has drawn it, and for good if it never does. It has

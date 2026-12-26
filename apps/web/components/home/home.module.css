@@ -278,6 +278,8 @@
   max-width: 88rem;
   margin-inline: auto;
   padding: 4rem max(1.25rem, env(safe-area-inset-left), env(safe-area-inset-right));
+  /* With the padding, a link to it stops clear of the fixed header. */
+  scroll-margin-top: 1.5rem;
 }
 
 /* Colour in the air behind each section, alternating sides down the page. */
