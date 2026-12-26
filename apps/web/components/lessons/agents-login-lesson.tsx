@@ -2,6 +2,7 @@
 
 import {
   AlertTriangle,
+  Bell,
   Bot,
   CheckCircle2,
   Database,
@@ -233,6 +234,45 @@ caam backup agy my-main-account`}
           prompt as <InlineCode>-p</InlineCode>, but <InlineCode>-p</InlineCode> is the form that
           works everywhere.
         </Paragraph>
+      </Section>
+
+      <Divider />
+
+      {/* Messages on the phone */}
+      <Section
+        title="Get a Message When They're Done"
+        icon={<Bell className="h-5 w-5" />}
+        delay={0.32}
+      >
+        <Paragraph>
+          You don&apos;t have to sit there and watch. Claude Code and Codex can send a message to
+          your phone when they finish or need you:
+        </Paragraph>
+
+        <div className="mt-6">
+          <CodeBlock
+            code={`acfs notifications enable
+acfs notifications agents on`}
+          />
+        </div>
+
+        <Paragraph>
+          The first command prints an address. Open it in the free ntfy app or in a browser and
+          subscribe. Then start Codex once, type <InlineCode>/hooks</InlineCode> and trust the two
+          new hooks, because Codex skips them until you do.
+        </Paragraph>
+        <Paragraph>
+          Claude writes about a minute after its last reply, if you haven&apos;t typed anything.
+          Codex writes after every turn.
+        </Paragraph>
+
+        <div className="mt-6">
+          <TipBox variant="info">
+            A message names the agent, the machine and the project&apos;s folder. Your prompts and
+            code are never in it. Anyone who knows the address can read along, so treat it like a
+            password.
+          </TipBox>
+        </div>
       </Section>
 
       <Divider />
