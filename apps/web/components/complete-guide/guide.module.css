@@ -36,11 +36,13 @@
   pointer-events: none;
 }
 
+/* It lies over the scene, which wants the pointer wherever there's no text. */
 .cover {
   position: relative;
   max-width: 92rem;
   margin-inline: auto;
   padding-top: 5rem;
+  pointer-events: none;
 }
 
 .scene {
@@ -90,19 +92,6 @@
 
 .copy :is(a, button, p, h1) {
   pointer-events: auto;
-}
-
-.facts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.1rem 1.1rem;
-  font-size: 0.9375rem;
-  color: #b3bee0;
-}
-
-.facts b {
-  font-weight: 600;
-  color: var(--cyan);
 }
 
 .headline {
@@ -1048,6 +1037,13 @@
   max-height: 19rem;
   overflow: hidden;
   mask-image: linear-gradient(#000 9rem, transparent);
+}
+
+@media (scripting: none) {
+  .folded {
+    max-height: none;
+    mask-image: none;
+  }
 }
 
 .unfold {

@@ -38,7 +38,7 @@ const STEPS = [
   {
     label: "Execute & close",
     icon: Code,
-    action: "Implement, test, fresh-eyes review, close the bead, repeat from step 3.",
+    action: "Implement, test, fresh-eyes review, close the bead, and go back to Route.",
     output: "Working code and tests, an updated graph, the next bead ready.",
     timing: "Minutes to hours per bead",
   },

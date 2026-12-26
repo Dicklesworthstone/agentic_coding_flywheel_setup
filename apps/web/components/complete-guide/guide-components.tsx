@@ -452,7 +452,7 @@ export function IllustrativeDisclosure() {
     <p data-guide-disclosure className={styles.disclosure}>
       <Info aria-hidden="true" />
       <span>
-        Illustrative simulation: scores, percentages, timings, and agent state in this exhibit
+        Illustrative simulation: scores, percentages, prices, timings, and agent state in this exhibit
         explain the mechanism; they are not measured benchmarks or performance guarantees.
       </span>
     </p>
@@ -1164,7 +1164,8 @@ export function GuideNav({
             setSheetOpen(false);
             requestAnimationFrame(() => requestAnimationFrame(openLibrary));
           }}
-          className={cn(styles.library, "mt-0")}
+          className={styles.library}
+          style={{ marginTop: 0 }}
         >
           <SquareTerminal aria-hidden="true" />
           <span>

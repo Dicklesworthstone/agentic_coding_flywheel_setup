@@ -91,6 +91,10 @@
   line-height: 1.3;
 }
 
+.agent[data-dead] button {
+  cursor: default;
+}
+
 .agent b {
   font-size: 0.9375rem;
   font-weight: 700;
@@ -128,13 +132,13 @@
 }
 
 @media (hover: hover) {
-  .agent button:enabled:hover span:nth-of-type(1) {
+  .agent:not([data-dead]) button:hover span:nth-of-type(1) {
     opacity: 0;
   }
-  .agent button:enabled:hover span + span {
+  .agent:not([data-dead]) button:hover span + span {
     opacity: 1;
   }
-  .agent:has(button:enabled:hover) svg:first-child circle + circle {
+  .agent:not([data-dead]):has(button:hover) svg:first-child circle + circle {
     stroke: rgb(255 92 134);
   }
 }
@@ -250,6 +254,13 @@
   font-size: 1.125rem;
   line-height: 1.6;
   color: #dbe2f7;
+}
+
+/* It's only there to keep the room. */
+@media (scripting: none) {
+  .takeaway > div:last-child {
+    display: none;
+  }
 }
 
 .takeaway code {

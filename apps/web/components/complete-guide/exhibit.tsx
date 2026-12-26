@@ -1,7 +1,7 @@
 "use client";
 
 import { Pause, Play } from "lucide-react";
-import { type CSSProperties, type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from "react";
+import { type CSSProperties, type ReactNode, type RefObject, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useInView } from "@/components/motion";
 import { useReducedMotion } from "@/lib/hooks/useReducedMotion";
 import { cn, isInteractiveKeyboardTarget, spectrumRgb } from "@/lib/utils";
@@ -53,6 +53,14 @@ export function Exhibit({ ref, title, intro, controls, className, label, childre
   );
 }
 
+function onTabChange(callback: () => void) {
+  document.addEventListener("visibilitychange", callback);
+  return () => document.removeEventListener("visibilitychange", callback);
+}
+
+/** Whether the page's tab is the one in front. In a hidden one nothing scrolls, so what's in view never changes. */
+export const useTabInFront = () => useSyncExternalStore(onTabChange, () => !document.hidden, () => true);
+
 interface StepsOptions {
   count: number;
   /** How long auto-play stays on a step. Without it there's nothing to play. */
@@ -65,14 +73,15 @@ interface StepsOptions {
 
 /**
  * A figure with steps. The left and right arrow keys go through them while it's
- * on screen, and nothing else is taken from the page. Auto-play rests out of
- * sight, ends as soon as someone picks a step, and doesn't exist with reduced
- * motion.
+ * in the middle of the screen or one of its buttons has the focus, and nothing
+ * else is taken from the page. Auto-play rests out of sight, ends as soon as
+ * someone picks a step, and doesn't exist with reduced motion.
  */
 export function useSteps({ count, every, autoPlay = false, after = 0 }: StepsOptions) {
   const ref = useRef<HTMLDivElement>(null);
   const wasSeen = useInView(ref, { once: true, margin: "-80px" });
-  const isNear = useInView(ref, { margin: "150px" });
+  const isInFront = useTabInFront();
+  const isNear = useInView(ref, { margin: "150px" }) && isInFront;
   const isStill = useReducedMotion();
   const [step, setStep] = useState(0);
   const [isPlaying, setIsPlaying] = useState(autoPlay);
@@ -101,10 +110,14 @@ export function useSteps({ count, every, autoPlay = false, after = 0 }: StepsOpt
   useEffect(() => {
     if (!wasSeen) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey || isInteractiveKeyboardTarget(event.target)) return;
       const isForward = event.key === "ArrowRight";
-      const bounds = ref.current?.getBoundingClientRect();
-      if ((!isForward && event.key !== "ArrowLeft") || !bounds || bounds.bottom <= 0 || bounds.top >= window.innerHeight) return;
+      if (!ref.current || (!isForward && event.key !== "ArrowLeft")) return;
+      if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (!(event.target instanceof HTMLButtonElement && ref.current.contains(event.target))) {
+        const { top, bottom } = ref.current.getBoundingClientRect();
+        const middle = window.innerHeight / 2;
+        if (isInteractiveKeyboardTarget(event.target) || top > middle || bottom < middle) return;
+      }
       event.preventDefault();
       setIsPlaying(false);
       setStep((at) => {
@@ -139,10 +152,14 @@ interface ActionProps {
   "aria-label"?: string;
 }
 
-/** A button of an exhibit that does something once. */
-export function Action({ icon: Icon, children, ...rest }: ActionProps) {
+/**
+ * A button of an exhibit that does something once. It's never really disabled,
+ * because many have nothing left to do once they're pressed, and a disabled
+ * button loses the focus.
+ */
+export function Action({ icon: Icon, children, onClick, disabled, ...rest }: ActionProps) {
   return (
-    <button type="button" className={styles.toggle} {...rest}>
+    <button type="button" className={styles.toggle} aria-disabled={disabled || undefined} onClick={disabled ? undefined : onClick} {...rest}>
       {Icon && <Icon aria-hidden="true" />}
       {children}
     </button>

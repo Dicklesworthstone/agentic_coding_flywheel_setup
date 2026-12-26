@@ -78,7 +78,7 @@ const STAGES: readonly Stage[] = [
     description: "Close the bead, release reservations, ask bv what’s next.",
     icon: CheckCircle,
     artifact: "Updated graph",
-    command: "br close br-123 --reason 'Completed'",
+    command: "br close br-123 --reason 'commit a1b2c3d; test: …'",
     tip: "Closing a bead can unblock others, so bv may recommend something different next time.",
   },
 ];
@@ -104,7 +104,7 @@ export function CoreLoopDiagram() {
   return (
     <Exhibit
       ref={ref}
-      title="Once round the loop"
+      title="Once around the loop"
       intro={
         <>
           Every bead that closes changes the graph, so what bv recommends next always fits where the

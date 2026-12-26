@@ -41,16 +41,18 @@ interface TwoRunsProps {
 /** The same agents with the same work on the same clock, twice. */
 export function TwoRuns({ title, intro, runs, counts, says }: TwoRunsProps) {
   const count = runs[0].tally.length;
-  const { ref, step, pick, start, isPlaying } = useSteps({ count, every: 2500, after: null });
+  const { ref, step, pick, start, isPlaying, isStill } = useSteps({ count, every: 2500, after: null });
   const isOver = step === count - 1;
+  // With reduced motion nothing plays: there's the start, and there's the outcome.
+  const names = isStill ? ["Show the outcome", "Back to the start"] : ["Start simulation", "Replay simulation"];
   return (
     <Exhibit
       ref={ref}
       title={title}
       intro={intro}
       controls={
-        <Action icon={isOver ? RotateCcw : Play} onClick={start} disabled={isPlaying}>
-          {isOver ? "Replay simulation" : "Start simulation"}
+        <Action icon={isOver ? RotateCcw : Play} onClick={isStill && isOver ? () => pick(0) : start} disabled={isPlaying && !isStill}>
+          {names[isOver ? 1 : 0]}
         </Action>
       }
     >
@@ -67,7 +69,8 @@ export function TwoRuns({ title, intro, runs, counts, says }: TwoRunsProps) {
                       {bars.map((bar) => (
                         <span key={bar.from} data-kind={bar.kind} className={styles.bar} style={vars({ "--from": bar.from, "--for": bar.lasts })}>
                           {bar.what}
-                          {bar.isDone && <Check aria-hidden="true" />}
+                          {/* It counts, here and below, once the clock has moved past it. */}
+                          {bar.isDone && <Check data-on={bar.from + bar.lasts <= step ? "" : undefined} aria-hidden="true" />}
                         </span>
                       ))}
                     </div>

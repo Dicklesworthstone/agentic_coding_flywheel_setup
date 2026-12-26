@@ -276,8 +276,9 @@ export default function EngineCanvas({ className, parts, frame, onPick, onState 
       root.addEventListener("pointercancel", release, { signal });
       root.addEventListener(
         "pointerleave",
-        () => {
-          if (!grip) chosen = -1;
+        (event) => {
+          // A finger leaves with every tap, and what it chose has to wait for the second.
+          if (!grip && event.pointerType === "mouse") chosen = -1;
         },
         { signal },
       );

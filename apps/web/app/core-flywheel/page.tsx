@@ -50,8 +50,8 @@ export default function CoreFlywheelPage() {
           }
           dek={
             <>
-              Three tools, run as one loop, give you most of what the whole Agentic Coding Flywheel
-              can do. If you&apos;re new to this, start here.
+              Three tools, run as one loop, give you most of the value of the whole Agentic Coding
+              Flywheel. If you&apos;re new to this, start here.
             </>
           }
           note={
@@ -873,7 +873,7 @@ When you're not sure what to do next, use the bv tool mentioned in AGENTS.md to 
                   "Claim beads in br (which marks them in_progress) and announce them in Agent Mail",
                   "Reserve files before editing to prevent conflicts",
                   "Send progress updates and completion messages in each bead's thread",
-                  "Close beads when done and release their file reservations",
+                  "Close beads when done, or post the proof for whoever closes them, and release their file reservations",
                   "Use bv to find the next best bead when they finish one",
                 ]}
               />
@@ -995,7 +995,8 @@ When you're not sure what to do next, use the bv tool mentioned in AGENTS.md to 
                   <Fragment key="beads">
                     Task flow: pick work with <code className="whitespace-nowrap">bv --robot-triage</code> or{" "}
                     <code className="whitespace-nowrap">bv --robot-next</code>, claim it with <code>br update &lt;id&gt; --claim</code>,
-                    finish with <code>br close &lt;id&gt;</code>
+                    finish with <code>br close &lt;id&gt;</code>, or with the proof in its thread if one
+                    agent closes for everyone
                   </Fragment>,
                   <Fragment key="robot">
                     Only <code className="whitespace-nowrap">--robot-*</code> flags for bv: bare <code>bv</code> opens an

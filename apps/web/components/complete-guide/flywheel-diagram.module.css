@@ -62,6 +62,13 @@
   transition: opacity 0.4s;
 }
 
+.output > span {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.2;
+  color: #c6d0ec;
+}
+
 .stage {
   position: absolute;
   left: var(--x);
