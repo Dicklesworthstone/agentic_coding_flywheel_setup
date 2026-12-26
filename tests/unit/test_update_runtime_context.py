@@ -2992,7 +2992,7 @@ update_run_in_target_context "" /usr/bin/python3 -c 'import json, os; print(json
             "XDG_CONFIG_HOME": str(self.caller / "foreign-config"),
         }, command="MODE=safe\nupdate_install_agy_locked_launchers")
         settings = json.loads((self.home / ".gemini/antigravity-cli/settings.json").read_text())
-        self.assertEqual(settings["model"], "Gemini 4 Neon (High)")
+        self.assertEqual(settings["model"], "Gemini Neon (High)")
         self.assertEqual(settings["effort"], "high")
         self.assertEqual(settings["toolPermission"], "request-review")
         self.assertEqual(config.read_text(), content)
@@ -3752,7 +3752,7 @@ fi
         for _ in range(2):
             self.run_update(command="MODE=safe\nupdate_install_agy_locked_launchers")
             settings = json.loads(settings_path.read_text())
-            self.assertEqual(settings["model"], "Gemini 4 Neon (High)")
+            self.assertEqual(settings["model"], "Gemini Neon (High)")
             self.assertEqual(settings["effort"], "high")
             self.assertEqual(settings["toolPermission"], "request-review")
             self.assertEqual(config.read_text(), content)
@@ -3777,10 +3777,10 @@ update_install_agy_locked_launchers
 '''
         self.run_update(command=command)
         settings_path = self.home / ".gemini/antigravity-cli/settings.json"
-        self.assertEqual(json.loads(settings_path.read_text())["model"], "Gemini 4 Neon (High)")
+        self.assertEqual(json.loads(settings_path.read_text())["model"], "Gemini Neon (High)")
         self.run_update(command='export ACFS_AGY_EFFORT=medium\n' + command)
         settings = json.loads(settings_path.read_text())
-        self.assertEqual(settings["model"], "Gemini 4 Neon (Medium)")
+        self.assertEqual(settings["model"], "Gemini Neon (Medium)")
         self.assertEqual(settings["effort"], "medium")
         self.assertEqual(config.read_text(), content)
         self.assertEqual(self.events(), [])

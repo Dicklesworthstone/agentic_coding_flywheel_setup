@@ -53,8 +53,8 @@ export function RealWorldCaseStudyLesson() {
   return (
     <div className="space-y-8">
       <GoalBanner>
-        Learn the full flywheel workflow through a real project: 693 beads, 282 commits on day one,
-        85% complete in hours.
+        Learn the full flywheel workflow through a real project: 479 beads, 282 commits on day one,
+        and a tool Claude rated 85-90% done after five hours.
       </GoalBanner>
 
       {/* Introduction */}
@@ -606,7 +606,11 @@ Don't commit ephemeral files. Use /effort max."`}
             label="Tests Passing"
             gradient="from-violet-500/20 to-purple-500/20"
           />
-          <StatCard value="85-90%" label="Complete" gradient="from-amber-500/20 to-orange-500/20" />
+          <StatCard
+            value="85-90%"
+            label="Done, by Claude's estimate"
+            gradient="from-amber-500/20 to-orange-500/20"
+          />
         </div>
 
         <div className="mt-8">
@@ -652,7 +656,7 @@ Don't commit ephemeral files. Use /effort max."`}
         <div className="mt-6">
           <CodeBlock
             code={`# 1. Gather proposals from multiple models
-# (Claude Fable 5.2 leads; GPT-6 Pro, GPT-6.2 Astra and Gemini 4 Neon write competing plans)
+# (Claude Fable 5.2 leads; GPT-6 Pro, GPT-6.2 Astra and Gemini Neon write competing plans)
 # Save each as markdown in competing_proposal_plans/
 
 # 2. Synthesize into a master plan
@@ -714,7 +718,7 @@ function ResultsCard() {
 
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <div className="text-center">
-            <div className="text-3xl font-bold text-emerald-400">693</div>
+            <div className="text-3xl font-bold text-emerald-400">479</div>
             <div className="text-sm text-white/60">Total Beads</div>
           </div>
           <div className="text-center">
@@ -723,11 +727,11 @@ function ResultsCard() {
           </div>
           <div className="text-center">
             <div className="text-3xl font-bold text-emerald-400">25+</div>
-            <div className="text-sm text-white/60">Agents Involved</div>
+            <div className="text-sm text-white/60">Agents Took Part (About 11 at a Time)</div>
           </div>
           <div className="text-center">
             <div className="text-3xl font-bold text-emerald-400">~5hrs</div>
-            <div className="text-sm text-white/60">To 85% Complete</div>
+            <div className="text-sm text-white/60">Until Claude Rated It 85-90% Done</div>
           </div>
         </div>
       </div>
@@ -876,6 +880,10 @@ function SwarmSetupCard() {
         <Users className="h-5 w-5 text-amber-400" />
         <h3 className="font-bold text-white">The Agent Swarm</h3>
       </div>
+      <p className="mb-4 text-sm text-white/60">
+        About 11 agents at a time. Sessions came and went, so at least 25 took part in the first
+        five hours.
+      </p>
 
       <div className="grid gap-3 sm:grid-cols-3">
         <div className="flex items-center gap-3 p-3 rounded-xl bg-black/20">
@@ -1221,7 +1229,7 @@ const TIMELINE_EVENTS: TimelineEvent[] = [
     kind: "kickoff",
     icon: <Rocket className="h-4 w-4" />,
     description:
-      "Master plan loaded, beads initialized. 693 beads with 14 epics ready for assignment. NTM session spawned.",
+      "Master plan loaded and turned into 347 beads under 4 epics, ready for assignment. NTM session spawned.",
     agentIds: [],
     files: ["PLAN_FOR_CASS_MEMORY_SYSTEM.md", ".beads/issues.jsonl"],
     command: "ntm spawn cass-memory --cc=6 --cod=3 --agy=2",
@@ -1328,7 +1336,7 @@ const TIMELINE_EVENTS: TimelineEvent[] = [
     kind: "deployment",
     icon: <Trophy className="h-4 w-4" />,
     description:
-      "282 commits pushed. 11K+ lines of code. 85-90% of all beads complete. CLI tool fully functional.",
+      "205 commits pushed. 11K+ lines of code. 272 of 471 beads closed, and Claude rates the tool 85-90% done. CLI tool fully functional.",
     agentIds: ["a1", "a2", "a3", "a4", "a5", "a6", "a7", "a8", "a9", "a10", "a11"],
     files: ["package.json", "dist/**", "README.md"],
     command: "bv --robot-triage  # remaining: polish, docs, advanced features",
@@ -1562,7 +1570,7 @@ const TERMINAL_COMMANDS: { time: string; cmd: string; agent: string }[] = [
     cmd: "br close BEAD-050 BEAD-051  # MCP server operational",
     agent: "VioletStar",
   },
-  { time: "3:00", cmd: "bv --robot-triage  # 380/693 beads done, 55%", agent: "operator" },
+  { time: "3:00", cmd: "bv --robot-triage  # 65/350 beads done, 19%", agent: "operator" },
   { time: "3:15", cmd: "br close BEAD-060 BEAD-061  # CI pipeline green", agent: "CodBot-1" },
   { time: "3:30", cmd: "bun test --coverage  # 128 passing, 72% coverage", agent: "CodBot-2" },
   {
@@ -1570,7 +1578,7 @@ const TERMINAL_COMMANDS: { time: string; cmd: string; agent: string }[] = [
     cmd: "bun test --coverage  # 151 passing, 0 failing, 78% coverage",
     agent: "CodBot-2",
   },
-  { time: "4:00", cmd: "git push origin main  # 218 commits total", agent: "SilverWind" },
+  { time: "4:00", cmd: "git push origin main  # 142 commits total", agent: "SilverWind" },
   {
     time: "4:15",
     cmd: 'mcp.send_message(to=["all"], subject="Test suite fully green, 151 tests")',
@@ -1582,7 +1590,7 @@ const TERMINAL_COMMANDS: { time: string; cmd: string; agent: string }[] = [
     agent: "BlueLake",
   },
   { time: "4:45", cmd: 'git commit -m "docs: generate README and AGENTS.md"', agent: "VioletStar" },
-  { time: "5:00", cmd: "bv --robot-triage  # 590/693 beads done (85%)", agent: "operator" },
+  { time: "5:00", cmd: "bv --robot-triage  # 272/471 beads done (58%)", agent: "operator" },
 ];
 
 // -- Agent Accomplishment Details ---------------------------------------------
@@ -1755,14 +1763,14 @@ const FINAL_METRICS: MetricDef[] = [
   },
   {
     label: "Commits",
-    value: "282",
+    value: "205",
     icon: <GitBranch className="h-4 w-4" />,
     color: "text-violet-400",
   },
   { label: "Agents Used", value: "11", icon: <Bot className="h-4 w-4" />, color: "text-amber-400" },
   {
     label: "Beads Closed",
-    value: "590 / 693",
+    value: "272 / 471",
     icon: <Grid3X3 className="h-4 w-4" />,
     color: "text-rose-400",
   },
@@ -1787,7 +1795,7 @@ const COMPARISONS: ComparisonItem[] = [
   { label: "Test Files", before: "0", after: "23" },
   { label: "CLI Commands", before: "0", after: "15" },
   { label: "Type Definitions", before: "0", after: "42" },
-  { label: "Beads Completed", before: "0 / 693", after: "590 / 693" },
+  { label: "Beads Completed", before: "0", after: "272 / 471" },
   { label: "Test Coverage", before: "0%", after: "78%" },
 ];
 
@@ -1900,7 +1908,7 @@ function InteractiveSwarmTimeline() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-5 pb-0">
         <h3 className="text-lg font-bold text-white flex items-center gap-2">
           <Rocket className="h-5 w-5 text-primary" />
-          Swarm Replay: Zero to 85% in 5 Hours
+          Swarm Replay: The First 5 Hours
         </h3>
         <div className="flex items-center gap-2">
           <button
@@ -2926,7 +2934,7 @@ function MetricsDashboardView({ playheadMin }: { playheadMin: number }) {
       return { ...m, liveValue: `${hours}h ${mins}m` };
     }
     if (m.label === "Beads Closed") {
-      return { ...m, liveValue: `${Math.round(progress * 590)} / 693` };
+      return { ...m, liveValue: `${Math.round(progress * 272)} / 471` };
     }
     return {
       ...m,
@@ -2970,7 +2978,7 @@ function MetricsDashboardView({ playheadMin }: { playheadMin: number }) {
       {/* Completion progress */}
       <div className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-4">
         <div className="flex items-center justify-between mb-2">
-          <span className="text-xs font-semibold text-white/60">Overall Completion</span>
+          <span className="text-xs font-semibold text-white/60">Done, by Claude&apos;s estimate</span>
           <span className="text-xs font-mono text-primary">{Math.round(progress * 85)}%</span>
         </div>
         <div className="h-3 rounded-full bg-white/[0.06] overflow-hidden">
@@ -2982,7 +2990,7 @@ function MetricsDashboardView({ playheadMin }: { playheadMin: number }) {
         </div>
         <div className="flex justify-between mt-2">
           <span className="text-xs text-muted-foreground">0%</span>
-          <span className="text-xs text-muted-foreground">85% target</span>
+          <span className="text-xs text-muted-foreground">85-90% after 5 hours</span>
           <span className="text-xs text-muted-foreground">100%</span>
         </div>
       </div>
@@ -3059,7 +3067,7 @@ function BeforeAfterView({ playheadMin }: { playheadMin: number }) {
               const displayVal = isNaN(afterNum)
                 ? c.after
                 : c.after.includes("/")
-                  ? `${Math.round(progress * 590)} / 693`
+                  ? `${Math.round(progress * 272)} / 471`
                   : c.after.includes("%")
                     ? `${Math.round(progress * 78)}%`
                     : String(Math.round(progress * afterNum));

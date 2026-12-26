@@ -117,7 +117,7 @@ const RAW_TOOLS: Record<ToolId, ToolCard> = {
   "antigravity-cli": {
     id: "antigravity-cli",
     title: "Antigravity CLI",
-    tagline: "Google's coding agent, pinned to Gemini 4 Neon (XHigh), for docs and fresh-eyes review",
+    tagline: "Google's coding agent, pinned to Gemini Neon (XHigh), for docs and fresh-eyes review",
     docsUrl: "https://antigravity.google/cli",
     docsLabel: "Antigravity Docs",
     quickCommand: "agy",

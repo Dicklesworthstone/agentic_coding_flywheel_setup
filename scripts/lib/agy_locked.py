@@ -13,7 +13,7 @@ import sys
 import tempfile
 
 
-MODEL = "Gemini 4 Neon (XHigh)"
+MODEL = "Gemini Neon (XHigh)"
 HOME = pathlib.Path.home()
 REAL_AGY = HOME / ".local" / "bin" / "agy-real"
 SETTINGS_PATH = HOME / ".gemini" / "antigravity-cli" / "settings.json"
@@ -344,25 +344,33 @@ def apply_model_overrides(resolved, overrides):
     the explicitly selected model on the wrong tier. Both its display name
     and command-line ID carry that tier. Other models keep their own names
     and use the persisted effort setting.
+
+    agy 1.6.4 lists Neon as "Gemini Neon (XHigh)" and its print mode refuses
+    the older "Gemini 4 Neon (XHigh)", so a display name in either form is
+    passed on in the listed form. The preference file itself is not changed.
     """
     resolved.update(overrides)
-    display = re.fullmatch(r"(Gemini [0-9]+(?:\.[0-9]+)* Neon) \((Low|Medium|High|XHigh)\)",
+    display = re.fullmatch(r"Gemini (?:[0-9]+(?:\.[0-9]+)* )?Neon \((Low|Medium|High|XHigh)\)",
                            resolved["model"], re.IGNORECASE)
     model_id = re.fullmatch(r"(gemini-[0-9]+(?:\.[0-9]+)*-neon)-(low|medium|high|xhigh)",
                             resolved["model"], re.IGNORECASE)
-    match = display or model_id
-    if not match:
-        return
-    if "effort" not in overrides:
-        resolved["effort"] = match.group(2).lower()
-        return
-    effort = resolved["effort"].lower()
     tiers = {"low": "Low", "medium": "Medium", "high": "High", "xhigh": "XHigh"}
-    if effort not in tiers:
-        fail_config("Neon effort must be low, medium, high or xhigh")
+    if display:
+        effort = display.group(1).lower()
+    elif model_id:
+        effort = model_id.group(2).lower()
+    else:
+        return
+    if "effort" in overrides:
+        effort = resolved["effort"].lower()
+        if effort not in tiers:
+            fail_config("Neon effort must be low, medium, high or xhigh")
+    elif model_id:
+        resolved["effort"] = effort
+        return
     resolved["effort"] = effort
-    resolved["model"] = (f"{match.group(1)} ({tiers[effort]})" if display
-                         else f"{match.group(1)}-{effort}")
+    resolved["model"] = (f"Gemini Neon ({tiers[effort]})" if display
+                         else f"{model_id.group(1)}-{effort}")
 
 
 def resolve_model_config(argv=()):

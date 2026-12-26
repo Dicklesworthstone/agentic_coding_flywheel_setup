@@ -57,6 +57,12 @@ The installer is **idempotent**—if interrupted, simply re-run it. Resume revis
 > ```
 > Tagged releases are tested and stable. Passing `--ref` ensures all fetched scripts use the same version.
 
+### Skills for these tools
+
+[Jeffrey's Skills.md](https://jeffreys-skills.md/?utm_source=github&utm_campaign=agentic_coding_flywheel_setup) has skills that teach Claude Code, Codex and other coding agents to use the tools
+ACFS installs, among them ntm, Agent Mail, beads, cass, ubs and dcg.
+They need a paid subscription; the tools work without them.
+
 ---
 
 ## TL;DR
@@ -1407,7 +1413,7 @@ Example output:
 ║  Quick Commands:                                              ║
 ║    cc    → Claude Code (dangerous mode)                       ║
 ║    cod   → Codex CLI (dangerous mode)                         ║
-║    agy   → Antigravity CLI (Gemini 4 Neon XHigh)              ║
+║    agy   → Antigravity CLI (Gemini Neon XHigh)                ║
 ║    ntm   → Named Tmux Manager                                 ║
 ╚══════════════════════════════════════════════════════════════╝
 ```
@@ -1440,7 +1446,7 @@ Example output:
 ║  Agents                                                        ║
 ║    cc   → claude --dangerously-skip-permissions                ║
 ║    cod  → codex --dangerously-bypass-approvals-and-sandbox     ║
-║    agy  → agy --model 'Gemini 4 Neon (XHigh)'                  ║
+║    agy  → agy --model 'Gemini Neon (XHigh)'                    ║
 ║                                                                ║
 ║  Git                                                           ║
 ║    gs   → git status                                           ║
@@ -1947,12 +1953,12 @@ alias gmi='$HOME/.local/bin/agy-locked'
 
 **Antigravity model preferences:**
 
-`agy` keeps the default `Gemini 4 Neon (XHigh)` model. To choose a different
+`agy` keeps the default `Gemini Neon (XHigh)` model. To choose a different
 default, save your preferences in `~/.config/acfs/agy.json`:
 
 ```json
 {
-  "model": "Gemini 4 Neon (High)",
+  "model": "Gemini Neon (High)",
   "effort": "high"
 }
 ```
@@ -1967,13 +1973,15 @@ the original model pin.
 For a temporary override, use environment variables:
 
 ```bash
-ACFS_AGY_MODEL='Gemini 4 Neon (High)' agy -p 'Explain this project'
+ACFS_AGY_MODEL='Gemini Neon (High)' agy -p 'Explain this project'
 ACFS_AGY_EFFORT=medium agy -p 'Summarize the changes'
 agy --acfs-print-config
 ```
 
 For Neon, `low`, `medium`, `high`, and `xhigh` select the actual model tier;
 the launcher does not pass the unsupported separate `--effort` flag to Neon.
+Older numbered names such as `Gemini 4 Neon (High)` still work: the launcher
+passes them to agy as `Gemini Neon (High)`, the name agy 1.6.4 lists.
 `--acfs-print-config` reports the resolved model and effort without changing
 settings or starting an agent. Invalid preferences fail before a launch or
 settings write.

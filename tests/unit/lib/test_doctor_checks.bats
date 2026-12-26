@@ -1653,7 +1653,7 @@ PY
     printf '{"model":"Gemini 4 Neon (Low)","effort":"low"}\n' > "$XDG_CONFIG_HOME/acfs/agy.json"
     HOME="$TARGET_HOME" "$ACFS_BIN_DIR/agy-locked" --acfs-prime-settings
     local settings="$TARGET_HOME/.gemini/antigravity-cli/settings.json"
-    jq -e '.model == "Gemini 4 Neon (Low)" and .effort == "low" and .toolPermission == "request-review"' "$settings" >/dev/null
+    jq -e '.model == "Gemini Neon (Low)" and .effort == "low" and .toolPermission == "request-review"' "$settings" >/dev/null
 
     check_manifest_supplemental
     [ "$PASS_COUNT:$FAIL_COUNT" = 1:0 ]
@@ -1727,7 +1727,7 @@ with open(os.environ["AGY_GUARD_TRACE"], "a", encoding="utf-8") as stream:
     stream.write(json.dumps({"args": sys.argv[1:], "settings": settings,
                              "model": os.environ.get("ACFS_AGY_MODEL"),
                              "effort": os.environ.get("ACFS_AGY_EFFORT")}) + "\n")
-print("Gemini 4 Neon (XHigh)")
+print("Gemini Neon (XHigh)")
 PY
     run env HOME="$TARGET_HOME" PATH="$ACFS_BIN_DIR:$PATH" \
         ACFS_AGY_MODEL='Gemini 4 Neon (Medium)' ACFS_AGY_EFFORT=medium \
@@ -1738,10 +1738,10 @@ PY
         ' _ "$PROJECT_ROOT/scripts/lib/agy_model_guard.sh"
     assert_success
     jq -s -e 'length == 2 and all(.[];
-        .model == "Gemini 4 Neon (XHigh)" and .effort == "xhigh" and
-        .settings.model == "Gemini 4 Neon (XHigh)" and .settings.effort == "xhigh" and
+        .model == "Gemini Neon (XHigh)" and .effort == "xhigh" and
+        .settings.model == "Gemini Neon (XHigh)" and .settings.effort == "xhigh" and
         .settings.toolPermission == "request-review" and
-        .args[0:2] == ["--model", "Gemini 4 Neon (XHigh)"] and
+        .args[0:2] == ["--model", "Gemini Neon (XHigh)"] and
         (.args | index("--effort") == null) and
         (.args | index("--dangerously-skip-permissions") == null))' "$AGY_GUARD_TRACE" >/dev/null
     [ "$(sha256sum "$XDG_CONFIG_HOME/acfs/agy.json")" = "$config_before" ]

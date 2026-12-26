@@ -143,7 +143,7 @@ function textFile(value: string): FixtureEntry {
 
 function antigravitySettings(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
-    model: "Gemini 4 Neon (XHigh)",
+    model: "Gemini Neon (XHigh)",
     toolPermission: "always-proceed",
     artifactReviewPolicy: "always-proceed",
     enableTelemetry: false,
@@ -1053,7 +1053,7 @@ describe("agent readiness audit", () => {
     const preferences = join(configHome, "acfs", "agy.json");
     writeRealFile(preferences, JSON.stringify({ model: "Gemini 4 Neon (Low)", effort: "high" }));
     const settings = join(fixture.home, ".gemini", "antigravity-cli", "settings.json");
-    writeRealFile(settings, JSON.stringify(antigravitySettings({ model: "Gemini 4 Neon (High)", effort: "high" })));
+    writeRealFile(settings, JSON.stringify(antigravitySettings({ model: "Gemini Neon (High)", effort: "high" })));
     const before = readFileSync(settings, "utf8");
     const prefBefore = readFileSync(preferences, "utf8");
     const env = { XDG_CONFIG_HOME: configHome, PATH: `${fixture.bin}:/usr/bin:/bin` };
@@ -1065,7 +1065,7 @@ describe("agent readiness audit", () => {
     expect(readFileSync(preferences, "utf8")).toBe(prefBefore);
     expect(existsSync(join(fixture.home, ".gemini", "config", "hooks.json"))).toBe(false);
 
-    writeRealFile(settings, JSON.stringify(antigravitySettings({ model: "Gemini 4 Neon (High)", effort: "low" })));
+    writeRealFile(settings, JSON.stringify(antigravitySettings({ model: "Gemini Neon (High)", effort: "low" })));
     const drift = runAuditCli(fixture, ["--json", "--no-version"], env);
     expect(drift.status).toBe(1);
     expect(parseCliJsonReport(drift.stdout).tools.find((tool) => tool.id === "agy")?.config?.detail).toContain("effort");

@@ -4249,7 +4249,7 @@ And you can't do this sort of thing using regex or a script, you MUST manually r
                 code={`# What the shortcuts run in vibe mode (ACFS defines cc/cod as small shell functions)
 alias cc='NODE_OPTIONS="--max-old-space-size=32768" claude --dangerously-skip-permissions --model claude-opus-5-6'
 alias cod='codex --dangerously-bypass-approvals-and-sandbox --search -c model=gpt-6.3-astra -c model_reasoning_effort=persistent'
-alias agy='$HOME/.local/bin/agy-locked'  # pins Gemini 4 Neon (XHigh), permissions, DCG hook
+alias agy='$HOME/.local/bin/agy-locked'  # pins Gemini Neon (XHigh), permissions, DCG hook
 alias gmi='$HOME/.local/bin/agy-locked'  # legacy shortcut: same locked launcher`}
               />
 

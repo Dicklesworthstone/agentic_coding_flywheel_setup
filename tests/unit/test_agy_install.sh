@@ -535,7 +535,7 @@ raise SystemExit(int(os.environ.get("FIXTURE_EXIT", "0")))
         self.assertEqual(self.managed_snapshot(), before)
         return proc
 
-    def assert_policy(self, result, mode, model="Gemini 4 Neon (XHigh)"):
+    def assert_policy(self, result, mode, model="Gemini Neon (XHigh)"):
         safe = mode == "safe"
         self.assertEqual("--dangerously-skip-permissions" in result["argv"], not safe)
         self.assertEqual("--sandbox" in result["argv"], safe)
@@ -640,9 +640,9 @@ raise SystemExit(int(os.environ.get("FIXTURE_EXIT", "0")))
         result = json.loads(self.invoke(
             "--model", "Gemini 4 Neon (Medium)", "--mode", "plan", "-p", "hi",
         ).stdout)
-        self.assert_policy(result, "safe", model="Gemini 4 Neon (Medium)")
+        self.assert_policy(result, "safe", model="Gemini Neon (Medium)")
         self.assertEqual(result["argv"][3:], ["--mode", "plan", "-p", "hi"])
-        self.assertEqual(result["settings"]["model"], "Gemini 4 Neon (Medium)")
+        self.assertEqual(result["settings"]["model"], "Gemini Neon (Medium)")
 
     def test_state_mode_changes_apply_to_the_next_launch(self):
         for mode in ("vibe", "safe", "vibe"):
@@ -870,7 +870,7 @@ raise SystemExit(int(os.environ.get("FIXTURE_EXIT", "0")))
         settings_by_mode = config.pop("settingsByMode")
         hook_policy = config.pop("dcgHook")
         self.assertEqual(config, {
-            "model": "Gemini 4 Neon (XHigh)", "effort": "high", "allowCallerModel": False,
+            "model": "Gemini Neon (XHigh)", "effort": "high", "allowCallerModel": False,
         })
         self.assertEqual(set(settings_by_mode), {"safe", "vibe"})
         for mode, settings in settings_by_mode.items():
@@ -900,7 +900,7 @@ raise SystemExit(int(os.environ.get("FIXTURE_EXIT", "0")))
         preferences = self.model_config.read_bytes()
         env = {"ACFS_AGY_EFFORT": "medium"}
         config = json.loads(self.invoke("--acfs-print-config", env=env).stdout)
-        self.assertEqual(config["model"], "Gemini 4 Neon (Medium)")
+        self.assertEqual(config["model"], "Gemini Neon (Medium)")
         self.assertEqual(config["effort"], "medium")
         self.assertTrue(config["allowCallerModel"])
         for mode in ("safe", "vibe"):
@@ -975,14 +975,14 @@ raise SystemExit(int(os.environ.get("FIXTURE_EXIT", "0")))
         result = json.loads(self.invoke("-p", "hi", env={
             "FIXTURE_REWRITE_SETTINGS": "1", "FIXTURE_EXIT": "17",
         }, status=17).stdout)
-        self.assert_policy(result, "safe", model="Gemini 4 Neon (High)")
-        self.assertEqual(result["settings"]["model"], "Gemini 4 Neon (High)")
+        self.assert_policy(result, "safe", model="Gemini Neon (High)")
+        self.assertEqual(result["settings"]["model"], "Gemini Neon (High)")
         self.assertEqual(result["settings"]["effort"], "high")
         for _ in range(2):
             self.settings.write_text('{"model":"stale pin","effort":"low"}')
             self.invoke("--acfs-prime-settings", env={"MODE": "safe"})
             settings = json.loads(self.settings.read_text())
-            self.assertEqual(settings["model"], "Gemini 4 Neon (High)")
+            self.assertEqual(settings["model"], "Gemini Neon (High)")
             self.assertEqual(settings["effort"], "high")
             self.assertEqual(settings["toolPermission"], "request-review")
         self.assertEqual(self.model_config.read_bytes(), original)
@@ -997,17 +997,23 @@ raise SystemExit(int(os.environ.get("FIXTURE_EXIT", "0")))
             env={"ACFS_AGY_MODEL": "Gemini 4 Neon (XHigh)", "ACFS_AGY_EFFORT": "xhigh"},
         ).stdout)
         self.assert_policy(result, "safe")
-        self.assertEqual(result["argv"], ["--model", "Gemini 4 Neon (XHigh)", "--sandbox", "-p", "hi"])
+        self.assertEqual(result["argv"], ["--model", "Gemini Neon (XHigh)", "--sandbox", "-p", "hi"])
         self.assertEqual(result["settings"]["effort"], "xhigh")
         self.assertEqual(json.loads(self.settings.read_text())["effort"], "xhigh")
 
     def test_neon_effort_selects_the_actual_model_tier(self):
         cases = [
-            ({"effort": "high"}, {}, "Gemini 4 Neon (High)", "high"),
-            ({"model": "Gemini 4 Neon (Low)"}, {}, "Gemini 4 Neon (Low)", "low"),
+            ({"effort": "high"}, {}, "Gemini Neon (High)", "high"),
+            # Older releases listed Neon with the version; such names are passed on
+            # in the form agy 1.6.4 lists, and the effort follows their tier.
+            ({"model": "Gemini 4 Neon (Low)"}, {}, "Gemini Neon (Low)", "low"),
+            # agy 1.6.4 names Neon without the version number.
+            ({"model": "Gemini Neon (Low)"}, {}, "Gemini Neon (Low)", "low"),
+            ({"model": "Gemini Neon (Medium)", "effort": "high"}, {}, "Gemini Neon (High)", "high"),
+            ({"effort": "low"}, {"ACFS_AGY_MODEL": "Gemini Neon (Medium)"}, "Gemini Neon (Medium)", "medium"),
             ({"model": "gemini-4-neon-medium", "effort": "high"}, {}, "gemini-4-neon-high", "high"),
-            ({"effort": "low"}, {"ACFS_AGY_MODEL": "Gemini 4 Neon (Medium)"}, "Gemini 4 Neon (Medium)", "medium"),
-            ({}, {"ACFS_AGY_EFFORT": "xhigh"}, "Gemini 4 Neon (XHigh)", "xhigh"),
+            ({"effort": "low"}, {"ACFS_AGY_MODEL": "Gemini 4 Neon (Medium)"}, "Gemini Neon (Medium)", "medium"),
+            ({}, {"ACFS_AGY_EFFORT": "xhigh"}, "Gemini Neon (XHigh)", "xhigh"),
         ]
         for config, env, model, effort in cases:
             with self.subTest(config=config, env=env):
@@ -1026,9 +1032,9 @@ raise SystemExit(int(os.environ.get("FIXTURE_EXIT", "0")))
         self.assertEqual(result["argv"][3:], ["--print", "Review this code."])
         self.save_model_config({"model": "Gemini 4 Neon (High)", "allowCallerModel": True})
         result = json.loads(self.invoke(*args).stdout)
-        self.assertEqual(result["argv"][:2], ["--model", "Gemini 4 Neon (Low)"])
+        self.assertEqual(result["argv"][:2], ["--model", "Gemini Neon (Low)"])
         self.assertEqual(result["settings"]["effort"], "low")
-        self.assertEqual(json.loads(self.settings.read_text())["model"], "Gemini 4 Neon (High)")
+        self.assertEqual(json.loads(self.settings.read_text())["model"], "Gemini Neon (High)")
 
     def test_model_like_prompt_values_and_double_dash_are_preserved(self):
         self.save_model_config({"allowCallerModel": True})
@@ -1037,7 +1043,7 @@ raise SystemExit(int(os.environ.get("FIXTURE_EXIT", "0")))
             with self.subTest(args=args):
                 result = json.loads(self.invoke(*args).stdout)
                 self.assertEqual(result["argv"][3:], args)
-                self.assertEqual(result["settings"]["model"], "Gemini 4 Neon (XHigh)")
+                self.assertEqual(result["settings"]["model"], "Gemini Neon (XHigh)")
 
     def test_xdg_config_is_used_without_writing_or_changing_the_preference_file(self):
         custom = self.home / "operator config/acfs/agy.json"
@@ -1047,7 +1053,7 @@ raise SystemExit(int(os.environ.get("FIXTURE_EXIT", "0")))
         env = {"XDG_CONFIG_HOME": str(custom.parent.parent)}
         self.invoke("--acfs-prime-settings", env=env)
         result = json.loads(self.invoke("-p", "hi", env=env).stdout)
-        self.assertEqual(result["settings"]["model"], "Gemini 4 Neon (Medium)")
+        self.assertEqual(result["settings"]["model"], "Gemini Neon (Medium)")
         self.assertEqual(custom.read_bytes(), before)
         self.assertEqual(json.loads(self.model_config.read_text())["model"], "Gemini 4 Neon (Low)")
 
@@ -1081,7 +1087,7 @@ raise SystemExit(int(os.environ.get("FIXTURE_EXIT", "0")))
         self.invoke("--acfs-print-config", status=2)
         self.save_model_config({"model": "Gemini 4 Neon (High)"}, path=target)
         self.assertEqual(json.loads(self.invoke("--acfs-print-config").stdout)["model"],
-                         "Gemini 4 Neon (High)")
+                         "Gemini Neon (High)")
         self.assertTrue(self.model_config.is_symlink())
         other = self.home / "fifo preferences/acfs/agy.json"
         other.parent.mkdir(parents=True)
@@ -1255,7 +1261,7 @@ acfs_install_terminal_exit_status
                                 text=True, capture_output=True, timeout=10)
         self.assertEqual(result.returncode, 23, result.stderr)
         self.assertEqual(json.loads(result.stdout),
-                         ["--model", "Gemini 4 Neon (XHigh)", "--sandbox", "models"])
+                         ["--model", "Gemini Neon (XHigh)", "--sandbox", "models"])
 
     def test_legacy_checkpoint_still_receives_policy_assets(self):
         self.state.write_text('{"mode":"safe"}')
@@ -1387,7 +1393,7 @@ check "uca delegates all agent updates to the authoritative verified updater" \
 check "uca contains no direct network-to-shell installer" \
   "! grep '^alias uca=' acfs/zsh/acfs.zshrc | grep -Eq 'curl|wget|\\|[[:space:]]*(bash|sh)([[:space:]]|$)'"
 check "agy locked launcher pins the required model" \
-  "grep -q 'MODEL = \"Gemini 4 Neon (XHigh)\"' scripts/lib/agy_locked.py"
+  "grep -q 'MODEL = \"Gemini Neon (XHigh)\"' scripts/lib/agy_locked.py"
 check "agy locked launcher strips -m and -model flags" \
   "python3 -c 'import sys; sys.path.insert(0, \"scripts/lib\"); import agy_locked; res = agy_locked.filtered_args([\"-m\", \"foo\", \"-m=bar\", \"--model=baz\", \"--model\", \"qux\", \"prompt\"]); assert res == [\"prompt\"], f\"got {res}\"'"
 check "agy locked launcher strips --effort (the pinned Neon model rejects it)" \

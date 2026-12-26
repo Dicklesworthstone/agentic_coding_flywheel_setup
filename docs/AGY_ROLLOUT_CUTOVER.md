@@ -19,7 +19,7 @@ forward path for all new work.
 - **Operational** ("start a session" / spawn / recommend / default swarm) → `agy`
   through the ACFS `agy-locked` launcher.
 - **Historical** (resume/read/discover an existing Gemini session) → keep `gmi`/`gemini`.
-- **Model mandate**: every `agy` invocation is pinned to **`Gemini 4 Neon (XHigh)`** —
+- **Model mandate**: every `agy` invocation is pinned to **`Gemini Neon (XHigh)`** —
   the only allowed model. Single source of truth: `scripts/lib/agy_model_guard.sh`
   (referenced by the bash, Go, and Rust ports).
 - **Disambiguation**: the `~/.gemini/` parent is shared. `~/.gemini/tmp` = gmi;
@@ -103,7 +103,8 @@ history and must not break:
   cass index, casr resume, caam provider, dcg guard, am detection, ntm agy type, a
   deployed skill drives agy. It has not been re-run since the pin moved (3.7 Flash
   2026-08-24, 3.8 Flash 2026-09-03, Gemini 4 Argon (High) 2026-10-13, Gemini 4
-  Neon (XHigh) 2026-11-19).
+  Neon (XHigh) 2026-11-19, renamed Gemini Neon (XHigh) by agy 1.6.4
+  on 2026-12-25).
 - 2026-10-13: `agy-locked --effort max -p "…"` returned a real completion from
   Gemini 4 Argon on all 11 dev hosts (the stray `--effort` was stripped by the
   launcher).
@@ -111,6 +112,12 @@ history and must not break:
   returned a real completion from Gemini 4 Neon; adding `--effort xhigh` to the
   named model is rejected ("--effort is not supported for model"), which is why
   the launcher keeps stripping `--effort`.
+- 2026-12-25 (agy 1.6.4, one Mac; the five Linux dev hosts checked run 1.6.4
+  too): `agy models` lists the model as `Gemini Neon (XHigh)` (id still
+  `gemini-4-neon-xhigh`).
+  `agy --model "Gemini Neon (XHigh)" -p "…"` returned a completion that names
+  itself "Gemini Neon"; `--model "Gemini 4 Neon (XHigh)" -p "…"` exits 1 with
+  "invalid model selection", so the pin moved to the new name.
 - `bash scripts/lib/agy_model_guard.sh --self-test` and
   `bash scripts/lib/agy_e2e_harness.sh --self-test` pass.
 - `bash tests/unit/test_agy_install.sh` — agy install contract (13 checks) passes;

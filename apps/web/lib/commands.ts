@@ -127,7 +127,7 @@ export const COMMANDS: CommandRef[] = [
   {
     name: "agy",
     fullName: "Antigravity CLI",
-    description: "Google's coding agent, pinned to Gemini 4 Neon (XHigh).",
+    description: "Google's coding agent, pinned to Gemini Neon (XHigh).",
     category: "agents",
     example: 'agy -p "review this PR"',
     docsUrl: "/learn/tools/antigravity-cli",

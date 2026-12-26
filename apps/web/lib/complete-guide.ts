@@ -20,7 +20,7 @@ export const COMPLETE_GUIDE_MODELS = {
   /** The model the ACFS `cod` alias runs (acfs/zsh/acfs.zshrc), at persistent effort. */
   codexExecutor: "GPT-6.3 Astra",
   /** The model the ACFS `agy` alias is pinned to; also writes a competing plan. */
-  antigravity: "Gemini 4 Neon (XHigh)",
+  antigravity: "Gemini Neon (XHigh)",
   restrictedPreview: "Claude Mythos 5.2",
 } as const;
 
