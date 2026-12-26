@@ -197,7 +197,9 @@ if ledger_data="$(acfs_ledger_stream)" && [[ -n "$ledger_data" ]]; then
             continue
         fi
         [[ "$actual" == "$expected" ]] || drifted="${drifted}  $staged"$'\n'
-    done <<< "$candidate_paths"
+    # Not <<<: Homebrew's bash writes that into a pipe before anything reads it,
+    # and hangs when the list of paths doesn't fit.
+    done < <(printf '%s\n' "$candidate_paths")
 
     if [[ -n "$staged_deletions" ]]; then
         echo "❌ Checksum-covered files are staged for deletion:"
