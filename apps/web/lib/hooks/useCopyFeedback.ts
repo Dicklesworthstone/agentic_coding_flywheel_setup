@@ -13,7 +13,7 @@
  * so a caller can:
  *
  *   - announce "Copied to clipboard" through a `role="status"` live region,
- *   - show a VISIBLE "Copy failed — select the command and copy it manually"
+ *   - show a VISIBLE "Copying failed. Select the command and copy it by hand."
  *     message on failure, and
  *   - select the command text programmatically on failure so a plain
  *     ⌘/Ctrl+C works as the manual fallback.
@@ -33,7 +33,7 @@ export const COPY_FEEDBACK_RESET_MS = 2000;
 export const COPY_FEEDBACK_FAILURE_RESET_MS = 8000;
 
 export const COPY_SUCCESS_MESSAGE = "Copied to clipboard";
-export const COPY_FAILURE_MESSAGE = "Copy failed — select the command and copy it manually";
+export const COPY_FAILURE_MESSAGE = "Copying failed. Select the command and copy it by hand.";
 
 export interface CopyFeedbackOptions {
   /** Reset delay after a successful copy (default 2000ms). */

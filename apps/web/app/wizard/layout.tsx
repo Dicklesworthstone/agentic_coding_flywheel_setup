@@ -185,7 +185,7 @@ function Wizard({ children }: { children: React.ReactNode }) {
           // first step that is still out of reach, not the page they're on.
           const nextReachable = getNextReachableWizardStep([...completedSteps, currentStep]);
           showErrors([
-            `Finish the steps in order — step ${nextReachable.id} (${nextReachable.title}) is next.`,
+            `Finish the steps in order. Step ${nextReachable.id} (${nextReachable.title}) is next.`,
           ]);
           return;
         }
