@@ -154,6 +154,7 @@ export function FlywheelDiagram() {
                 <Slab rgb={spectrumRgb(0.62)}>{option.output}</Slab>
               </div>
             ))}
+            <span>output</span>
           </div>
           {STAGES.map((stage, i) => {
             const Icon = stage.icon;
@@ -190,7 +191,7 @@ export function FlywheelDiagram() {
             ))}
           </Stack>
           <div className="mt-8">
-            <Choices label="How often it has gone round" options={DEPTHS} chosen={depth} onChoose={setDepth} />
+            <Choices label="How many times it has gone around" options={DEPTHS} chosen={depth} onChoose={setDepth} />
             <div className={styles.gains}>
               {GAINS.map((gain, i) => (
                 <div key={gain.name} style={{ ...lit(i / 2), ...vars({ "--full": `${gain.from + gain.by * depth}%` }) }}>

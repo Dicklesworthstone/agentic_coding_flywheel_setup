@@ -705,7 +705,9 @@ def main():
     parser.add_argument("--launch", action="store_true", help="Actually start agents; otherwise preview with live admission checks")
     args = parser.parse_args()
     require(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}", args.session) and "--" not in args.session, "Invalid new session name.")
-    require(1 <= len(args.agent) <= 32, "Request 1 through 32 native agents.")
+    require(1 <= len(args.agent) <= 32,
+        "Request 1 through 32 native agents. For more, spread them over several hosts with "
+        "scripts/swarm-fleet-launch.py from an ACFS checkout.")
     agents = []
     for value in args.agent:
         match = re.fullmatch(r"([A-Za-z][A-Za-z0-9_-]{0,63}):(claude|codex|antigravity|agy)", value)

@@ -3,7 +3,9 @@
 The explicit launcher fills the gap between the read-only swarm planner and
 packet preparation, which needs existing stable agent panes. It supports 1–32
 native Claude, Codex and Antigravity agents. It does not use NTM's automatic work
-assignment.
+assignment. The planner and `acfs swarm simulate` take higher counts, such as
+their 50-agent example, to plan capacity. To start more than 32, spread them over
+several hosts with the [fleet launcher](swarm-fleet-launch.md).
 
 Preview first (the standalone entrypoint is also useful from a checkout):
 

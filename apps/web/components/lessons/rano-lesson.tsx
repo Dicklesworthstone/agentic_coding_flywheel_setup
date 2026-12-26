@@ -1383,11 +1383,11 @@ function InteractiveTrafficMonitor() {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
           {/* Socket Map */}
           <div className="lg:col-span-2 rounded-2xl border border-white/[0.08] bg-black/30 overflow-hidden relative">
-            <div className="px-3 py-2 border-b border-white/[0.06] flex items-center justify-between">
+            <div className="px-3 py-2 border-b border-white/[0.06] flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
               <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                 Process → Endpoint Sockets
               </span>
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 {Object.entries(PACKET_COLORS).map(([type, color]) => (
                   <div key={type} className="flex items-center gap-1">
                     <div className="h-2 w-2 rounded-full" style={{ backgroundColor: color }} />

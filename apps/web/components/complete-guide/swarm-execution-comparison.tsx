@@ -11,7 +11,7 @@ export function SwarmExecutionViz() {
     <TwoRuns
       title="Don’t start them all at once"
       intro="Start four agents together, and they all pile onto the same bead. Start them a few moments apart, and each one claims a bead no one else is reaching for."
-      counts={["beads done", "conflicts", "idle burn"]}
+      counts={["beads done", "conflicts", "units idle"]}
       runs={[
         {
           title: "Thundering herd",

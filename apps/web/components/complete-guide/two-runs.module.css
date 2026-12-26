@@ -83,6 +83,12 @@
   width: 1rem;
   height: 1rem;
   stroke-width: 3.5;
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+
+.bar svg[data-on] {
+  opacity: 1;
 }
 
 .bar[data-kind="ready"] {

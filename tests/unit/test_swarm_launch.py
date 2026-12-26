@@ -869,6 +869,10 @@ class LaunchTests(unittest.TestCase):
                       ("--agent", "$(touch pwned):claude"), ("--session", "name:0")):
             with self.subTest(extra=extra):
                 self.assertEqual(self.invoke(extra=extra)[0], 2)
+        # With the two every request has, 33. The refusal has to say where more of them can go.
+        code, report = self.invoke(extra=[arg for i in range(31) for arg in ("--agent", f"Extra{i}:codex")])
+        self.assertEqual(code, 2)
+        self.assertIn("swarm-fleet-launch.py", json.dumps(report))
         self.assertEqual(self.calls(), [])
         self.assertFalse((self.repo / "pwned").exists())
 

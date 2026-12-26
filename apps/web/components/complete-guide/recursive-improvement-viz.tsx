@@ -14,7 +14,7 @@ const LAYERS = [
       "Agent A uses tool, rates it 0-100 on multiple dimensions, suggests changes. Agent B working on the tool implements the fixes.",
     output: "Immediate, targeted fixes to the tool.",
     quality: 35,
-    finding: "“The --format flag is confusing. 8 out of 10 agents passed json when they meant jsonl.”",
+    finding: "“The --format flag is confusing. I passed json three times before I saw that I needed jsonl.”",
     takeaway: "Layer 1 needs no infrastructure. You can do it today with any tool and two agent sessions.",
   },
   {

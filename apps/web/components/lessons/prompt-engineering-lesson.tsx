@@ -619,9 +619,10 @@ function TemporalConcept({ concept, description }: { concept: string; descriptio
       className="group flex items-center gap-4 p-3 rounded-lg border border-white/[0.08] bg-white/[0.02] transition duration-300 hover:border-white/[0.15]"
     >
       <Clock className="h-4 w-4 text-primary shrink-0" />
-      <span className="font-medium text-white">{concept}</span>
-      <span className="text-muted-foreground">--</span>
-      <span className="text-sm text-muted-foreground">{description}</span>
+      <p className="text-sm text-muted-foreground">
+        <span className="mr-2 text-base font-medium text-white">{concept}:</span>
+        {description}
+      </p>
     </motion.div>
   );
 }

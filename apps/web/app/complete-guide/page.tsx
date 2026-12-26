@@ -497,6 +497,7 @@ export default function CompleteGuidePage() {
               </P>
 
               <RepresentationLadder />
+              <IllustrativeDisclosure />
 
               <DataTable
                 headers={["Space", "Primary artifact", "What you decide there"]}
@@ -1327,7 +1328,7 @@ br list --status open --json                             # List open issues
 br ready --json                                          # Show unblocked tasks
 br show <id>                                             # View issue details
 br update <id> --claim                                   # Atomic claim (assignee + in_progress)
-br close <id> --reason "Completed"                       # Close task
+br close <id> --reason "commit a1b2c3d; test: <name>"    # Close task, with proof
 br dep add <id> <other-id>                               # Add dependency
 br comments add <id> "Found root cause..."               # Add comment
 br sync --flush-only                                     # Export to JSONL (no git ops)`}
@@ -1403,7 +1404,7 @@ Also, make sure that as part of these beads, we include comprehensive unit tests
               <DataTable
                 headers={["Phase", "Rounds", "Character"]}
                 rows={[
-                  ["Major Fixes", "1-3", "Wild swings, fundamental changes"],
+                  ["Major fixes", "1-3", "Wild swings, fundamental changes"],
                   ["Architecture", "4-7", "Interface improvements, boundary refinements"],
                   ["Refinement", "8-12", "Edge cases, nuanced handling"],
                   ["Polishing", "13+", "Converging to steady state"],
@@ -1491,7 +1492,7 @@ Also, make sure that as part of these beads, we include comprehensive unit tests
               />
 
               <P>
-                As a final step, have Codex ({COMPLETE_GUIDE_MODELS.codexExecutor} at xhigh
+                As a final step, have Codex ({COMPLETE_GUIDE_MODELS.codexExecutor} at persistent
                 reasoning effort, the ACFS <code>cod</code> default) do one last round using the same polishing prompt.
                 Different models catch different things.
               </P>
@@ -1555,7 +1556,7 @@ Also, make sure that as part of these beads, we include comprehensive unit tests
           {/* ============================================================= */}
           <GuideSection id="idea-wizard">
             <P>
-              The full planning pipeline (Phases 1-5) is for new projects built from scratch. For
+              The full planning pipeline (Parts 1-5) is for new projects built from scratch. For
               existing projects that need new features, the <strong>Idea-Wizard</strong> is a
               formalized 6-phase pipeline:
             </P>
@@ -1882,7 +1883,7 @@ Also, make sure that as part of these beads, we include comprehensive unit tests
                 and weekly later, and they created roughly 300 of its 521 beads; the first two days
                 had created about 70. Each check audited a named commit and filed its gaps as a new
                 epic with child beads. In the simulation project, the first reality check of a new
-                session found a gap that no backlog row covered and filed it as a bead labelled{" "}
+                session found a gap that no backlog row covered and filed it as a bead labeled{" "}
                 <code>vision-gap</code>.
               </P>
 
@@ -2395,6 +2396,12 @@ bv --robot-triage --robot-triage-by-label    # Group by domain`}
                 ]}
               />
 
+              <P>
+                Stash only where you&apos;re the only one working. In a tree that agents share,{" "}
+                <code>git stash</code> takes everyone else&apos;s uncommitted changes along with
+                yours.
+              </P>
+
               <SkillNote skills={["dcg", "slb"]}>
                 <code>/dcg</code> teaches agents to treat a block as a checkpoint: take the safer
                 alternative instead of asking you for an override, and when there is none, explain
@@ -2405,10 +2412,12 @@ bv --robot-triage --robot-triage-by-label    # Group by domain`}
               </SkillNote>
 
               <P>
-                The recommended git workflow is to pull, reserve files, edit and test, commit
-                immediately, push, and release the reservation. Commit early and often, because
-                small commits shrink the conflict window, and push after every commit, because
-                unpushed commits are invisible to other agents.
+                When agents commit their own work, the git workflow is to pull, reserve files, edit
+                and test, commit immediately, push, and release the reservation. Commit early and
+                often, because small commits shrink the conflict window, and push after every
+                commit, because unpushed commits are invisible to other agents. The other way is one
+                agent that commits for everyone every hour or two. Pick one of them and write it
+                into AGENTS.md.
               </P>
 
               <BlockQuote>
@@ -2452,8 +2461,10 @@ bv --robot-triage --robot-triage-by-label    # Group by domain`}
                 Think of it like <Hl>RaptorQ fountain codes</Hl>: beads are &quot;blobs&quot; in a
                 stream, and any agent can catch any bead in any order. There is no &quot;rarest
                 chunk&quot; bottleneck, so the system tolerates partial agent failures by design.
-                Recovering from a failure is simple: the bead remains marked{" "}
-                <code>in_progress</code>, any other agent can resume it, and a replacement agent is
+                Recovering from a failure is simple. The bead stays <code>in_progress</code> and
+                assigned to the agent that&apos;s gone, so take it back with{" "}
+                <code>br update &lt;id&gt; --status open --assignee &quot;&quot;</code>. Then any other
+                agent can claim it, and a replacement agent is
                 just <code>ntm add PROJECT --cc=1</code> plus the standard marching orders prompt.
               </P>
 
@@ -4011,7 +4022,7 @@ And you can't do this sort of thing using regex or a script, you MUST manually r
                 items={[
                   <Fragment key="single-pass-beads">
                     <strong>Single-pass beads:</strong> First-draft beads are never optimal. Always
-                    do at least 4-5 polishing passes.
+                    do at least 8-10 polishing rounds.
                   </Fragment>,
                   <Fragment key="skipping-validation">
                     <strong>Skipping plan-to-bead validation:</strong> Not cross-referencing beads
@@ -5101,8 +5112,9 @@ Output (required): a revised reusable artifact plus a short note describing the 
 
             <SubSection title="The prompt library">
               <P>
-                All prompts in this guide are preserved verbatim from prompts that worked well in
-                real sessions (quirks and typos included). For a much larger public prompt
+                The prompts in this guide come word for word from real sessions where they worked
+                well, quirks and typos included, apart from a few placeholders and cuts. For a much
+                larger public prompt
                 collection, see{" "}
                 <a
                   href="https://jeffreysprompts.com"
@@ -5237,7 +5249,7 @@ ntm spawn my-first-project --cc=2 --cod=1 --agy=1`}
           sourcePath="complete-guide/page.tsx"
         >
           One command sets up {COMPLETE_GUIDE_STACK_TOOL_COUNT} tools of the stack, three AI coding
-          agents, and everything around them. The wizard walks you through it and checks every step.
+          agents, and everything around them. The wizard walks you through it, one step at a time.
         </GuideFinale>
     </GuidePage>
   );

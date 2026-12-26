@@ -1600,6 +1600,10 @@ function NetworkChart({ monitor }: { monitor: Monitor }) {
 // Process Table
 // ---------------------------------------------------------------------------
 
+/** A phone has no room for the PID and the rule. */
+const PROCESS_COLUMNS =
+  "grid gap-1 grid-cols-[1.4fr_1.3fr_1fr_1fr_0.9fr] sm:grid-cols-[1.3fr_2fr_2fr_1.6fr_1.6fr_1.2fr_2fr]";
+
 const ProcessTable = memo(function ProcessTable({
   monitor,
   sortColumn,
@@ -1645,14 +1649,16 @@ const ProcessTable = memo(function ProcessTable({
       </div>
 
       {/* Table header */}
-      <div className="grid grid-cols-12 gap-1 text-xs font-semibold text-muted-foreground uppercase tracking-wider border-b border-white/[0.06] pb-1.5">
-        <span className="col-span-1">PID</span>
-        <span className="col-span-2">Process</span>
-        <span className="col-span-2">Agent</span>
-        <span className="col-span-2 text-right">CPU%</span>
-        <span className="col-span-2 text-right">MEM%</span>
-        <span className="col-span-1 text-right">Nice</span>
-        <span className="col-span-2 text-right">Rule</span>
+      <div
+        className={`${PROCESS_COLUMNS} text-xs font-semibold text-muted-foreground uppercase sm:tracking-wider border-b border-white/[0.06] px-1 pb-1.5`}
+      >
+        <span className="hidden sm:block">PID</span>
+        <span>Process</span>
+        <span>Agent</span>
+        <span className="text-right">CPU%</span>
+        <span className="text-right">MEM%</span>
+        <span className="text-right">Nice</span>
+        <span className="hidden text-right sm:block">Rule</span>
       </div>
 
       {/* Rows */}
@@ -1709,30 +1715,28 @@ const ProcessRow = memo(function ProcessRow({
 
   return (
     <div
-      className={`grid grid-cols-12 gap-1 text-xs font-mono py-1.5 px-1 rounded-lg ${
+      className={`${PROCESS_COLUMNS} text-xs font-mono py-1.5 px-1 rounded-lg ${
         first ? "bg-white/[0.04] border border-white/[0.06]" : "hover:bg-white/[0.02]"
       }`}
     >
-      <span className="col-span-1 text-muted-foreground">{process.pid}</span>
-      <span className="col-span-2 text-white/70">{process.name}</span>
-      <span className={`col-span-2 ${AGENT_COLORS[agent]}`}>{process.agent}</span>
+      <span className="hidden text-muted-foreground sm:block">{process.pid}</span>
+      <span className="text-white/70">{process.name}</span>
+      <span className={AGENT_COLORS[agent]}>{process.agent}</span>
       <Reading
         monitor={monitor}
         text={(load) => rounded(cpu(load))}
-        className={`col-span-2 text-right ${cpuTone}`}
+        className={`text-right ${cpuTone}`}
       />
       <Reading
         monitor={monitor}
         text={(load) => rounded(mem(load))}
-        className={`col-span-2 text-right ${memTone}`}
+        className={`text-right ${memTone}`}
       />
-      <span
-        className={`col-span-1 text-right ${srpsActive ? "text-emerald-400" : "text-muted-foreground"}`}
-      >
+      <span className={`text-right ${srpsActive ? "text-emerald-400" : "text-muted-foreground"}`}>
         {srpsActive ? 19 : 0}
       </span>
       <span
-        className={`col-span-2 text-right truncate ${srpsActive ? "text-emerald-400/70" : "text-muted-foreground"}`}
+        className={`hidden text-right truncate sm:block ${srpsActive ? "text-emerald-400/70" : "text-muted-foreground"}`}
       >
         {srpsActive ? process.rule : "none"}
       </span>

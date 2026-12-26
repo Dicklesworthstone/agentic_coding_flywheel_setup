@@ -35,6 +35,11 @@ export interface Stage {
 }
 
 export interface StageScene {
+  /**
+   * Gets ready whatever isn't in `scene` but is drawn all the same. It runs once, after the first
+   * `layout`, and nothing is drawn until it's done.
+   */
+  prepare?(): Promise<unknown>;
   layout(): void;
   draw(): void;
   /** Moves the wheel on by `dt` seconds and draws it. False once it has come to rest: no more frames until `wake`. */
@@ -222,16 +227,35 @@ async function warmUp(scene: THREE.Scene, camera: THREE.Camera, renderer: THREE.
 /** Puts a canvas behind `root`'s children and runs a scene in it. Returns its cleanup. */
 export function openStage(
   root: HTMLElement,
-  { fov, depth = false, gpuOnly = false, reducedMotion, onState }: StageOptions,
+  options: StageOptions,
   build: (stage: Stage) => StageScene,
 ): (() => void) | undefined {
   const canvas = document.createElement("canvas");
-  const opened = openContext(canvas, depth);
+  const opened = openContext(canvas, options.depth ?? false);
   if (!opened) return undefined;
-  if (gpuOnly && opened.software) {
-    opened.context.getExtension("WEBGL_lose_context")?.loseContext();
+  const giveBack = () => opened.context.getExtension("WEBGL_lose_context")?.loseContext();
+  if (options.gpuOnly && opened.software) {
+    giveBack();
     return undefined;
   }
+  // The context takes a phone about as long as the scene does, so a scroll or a tap can come in between.
+  let close = giveBack;
+  const timer = window.setTimeout(() => {
+    close = runStage(root, canvas, opened, options, build);
+  });
+  return () => {
+    window.clearTimeout(timer);
+    close();
+  };
+}
+
+function runStage(
+  root: HTMLElement,
+  canvas: HTMLCanvasElement,
+  opened: NonNullable<ReturnType<typeof openContext>>,
+  { fov, reducedMotion, onState }: StageOptions,
+  build: (stage: Stage) => StageScene,
+): () => void {
   const renderer = new THREE.WebGLRenderer({ canvas, context: opened.context });
   const controller = new AbortController();
   const { signal } = controller;
@@ -359,7 +383,7 @@ export function openStage(
   // A graphics card's driver gets the materials ready beside the page's own work. Drawing them
   // before that would have the page wait for it.
   const ready = opened.software ? warmUp(scene, camera, renderer, signal) : renderer.compileAsync(scene, camera);
-  void ready.then(() => {
+  void Promise.all([ready, view.prepare?.()]).then(() => {
     if (signal.aborted) return;
     warm = true;
     for (; owed > 0; owed -= 1) refresh();

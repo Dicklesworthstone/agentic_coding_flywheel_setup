@@ -48,14 +48,15 @@ const reachAt = (value: number) => `${round(48 - value * 37)}cqw`;
 
 export function ConvergenceViz() {
   const [values, setValues] = useState([0.3, 0.2, 0.4]);
-  const score = SIGNALS.reduce((total, signal, i) => total + values[i] * signal.weight, 0);
+  // What's judged is the number on the page, not what's left of it behind the point.
+  const score = round(SIGNALS.reduce((total, signal, i) => total + values[i] * signal.weight, 0) + 1e-9);
   return (
     <Exhibit
-      title="Watch the plan settle"
-      intro="Drag the three signals, or pick a round. Their weighted score tells you when the beads are ready for implementation."
+      title="Watch the beads settle"
+      intro="Drag the three signals, or pick how far along the beads are. The weighted score tells you when they’re ready for implementation."
       controls={
         <Choices
-          label="Rounds of polishing"
+          label="How far along the beads are"
           options={PRESETS}
           chosen={PRESETS.findIndex((preset) => preset.values.every((value, i) => value === values[i]))}
           onChoose={(i) => setValues(PRESETS[i].values)}
@@ -63,7 +64,7 @@ export function ConvergenceViz() {
       }
     >
       <div className="grid items-center gap-x-16 gap-y-8 lg:grid-cols-2">
-        <div aria-hidden="true" className={styles.cloud} style={vars({ "--score": round(score) })}>
+        <div aria-hidden="true" className={styles.cloud} style={vars({ "--score": score })}>
           <div className={styles.specks}>
             {SPECKS.map(({ signal, x, y, size }, i) => (
               <i key={i} style={{ ...lit(SIGNALS[signal].colour), ...vars({ "--x": x, "--y": y, "--size": `${round(size)}px`, "--reach": reachAt(values[signal]) }) }} />

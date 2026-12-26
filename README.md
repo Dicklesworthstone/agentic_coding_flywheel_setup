@@ -4843,7 +4843,7 @@ Before launching a large real swarm, ACFS can run an offline simulation of the c
 acfs swarm simulate
 ```
 
-The default simulation runs 10, 25, and 50 logical-agent scenarios without launching tmux sessions, model CLIs, Beads mutations, Agent Mail writes, or local CPU-heavy builds. It writes artifacts for each scenario: generated launch plan, telemetry JSON, capacity/resource sample, timing, and pass/fail summary. Treat this as a local readiness harness, not a substitute for provider factory tests on real VPS hosts.
+The default simulation runs 10, 25, and 50 logical-agent scenarios without launching tmux sessions, model CLIs, Beads mutations, Agent Mail writes, or local CPU-heavy builds. It writes artifacts for each scenario: generated launch plan, telemetry JSON, capacity/resource sample, timing, and pass/fail summary. Treat this as a local readiness harness, not a substitute for provider factory tests on real VPS hosts. The 50-agent scenario is for planning capacity: one `acfs swarm launch` starts at most 32 agents, and the [fleet launcher](docs/operations/swarm-fleet-launch.md) spreads more over several hosts.
 
 After one or more simulation runs, calibrate the static capacity assumptions
 against those local artifacts:

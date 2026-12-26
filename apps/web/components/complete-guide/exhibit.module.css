@@ -85,7 +85,7 @@
   fill: currentColor;
 }
 
-.toggle:hover {
+.toggle:not([aria-disabled]):hover {
   background: rgb(255 255 255 / 0.12);
 }
 
@@ -94,8 +94,9 @@
   background: rgba(var(--primary-rgb), 0.18);
 }
 
-.toggle:disabled {
+.toggle[aria-disabled] {
   opacity: 0.45;
+  cursor: default;
 }
 
 .choices {
@@ -181,6 +182,18 @@
   opacity: 1;
   visibility: visible;
   transition: opacity 0.4s 0.08s, visibility 0s;
+}
+
+/* Nobody can turn to the others then, so they stand one under another. */
+@media (scripting: none) {
+  .stack {
+    gap: 1.5rem;
+  }
+  .stack > div {
+    grid-area: auto;
+    opacity: 1;
+    visibility: visible;
+  }
 }
 
 .exhibit :is(button, a):focus-visible {

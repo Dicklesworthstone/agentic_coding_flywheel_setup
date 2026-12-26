@@ -331,7 +331,7 @@ detailed messages. Don't edit code. Push when done."`}
           <ComparisonCard
             title="Large Project (cass-memory)"
             items={[
-              "693 beads (14 epics, 350+ tasks)",
+              "693 beads (37 epics, 550+ tasks)",
               "10+ agents needed",
               "Multiple planning sessions",
               "Graph analysis critical",
@@ -1364,9 +1364,9 @@ function InteractiveBuildTimeline() {
         </div>
 
         {/* Control Bar */}
-        <div className="flex items-center justify-between pt-2 border-t border-white/[0.06]">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 pt-3 border-t border-white/[0.06]">
           <div className="flex items-center gap-2 text-xs text-muted-foreground font-mono">
-            <ChevronRight className="h-3 w-3" />
+            <ChevronRight className="h-3 w-3 shrink-0" />
             <span>
               {scenario.title} | {scenario.risk} |{" "}
               {scenario.outcome === "approved" ? "Will approve" : "Will deny"}
@@ -1375,7 +1375,7 @@ function InteractiveBuildTimeline() {
           <div className="flex items-center gap-2">
             <button
               onClick={resetSimulation}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-white/[0.08] bg-white/[0.02] text-xs font-mono text-muted-foreground hover:text-white/80 hover:border-white/[0.15] transition duration-200"
+              className="flex shrink-0 items-center gap-1.5 px-3 py-1.5 rounded-lg border border-white/[0.08] bg-white/[0.02] text-xs font-mono text-muted-foreground hover:text-white/80 hover:border-white/[0.15] transition duration-200"
             >
               <RotateCcw className="h-3 w-3" />
               Reset

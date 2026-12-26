@@ -57,7 +57,7 @@ export function RepresentationLadder() {
               <button
                 key={layer.name}
                 type="button"
-                aria-label={`Catch it in the ${layer.name.toLowerCase()}, for ${layer.price} times the price`}
+                aria-label={`Catch it in the ${layer.name.toLowerCase()}, at ${layer.price === 1 ? "the lowest price" : `${layer.price} times the price`}`}
                 aria-pressed={i === caught}
                 data-state={state}
                 onClick={() => setCaught(i)}

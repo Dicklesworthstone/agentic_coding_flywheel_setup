@@ -139,7 +139,7 @@ const SUMS = [
   {
     ready: 46,
     readyNote: "The titles carry over, but the operational details are lost. Fresh agents have to rediscover requirements during implementation.",
-    open: 6,
+    open: BEADS.reduce((total, bead) => total + bead.parts.length, 0),
     openNote: "Missing context must be rediscovered during implementation.",
   },
   {
