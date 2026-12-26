@@ -61,14 +61,16 @@ export const metadata: Metadata = {
   authors: [{ name: "Jeffrey Emanuel", url: "https://jeffreyemanuel.com/" }],
   creator: "Jeffrey Emanuel",
   publisher: "Agent Flywheel",
+  // "./" is the page's own address. Every page inherits these two, so with "/"
+  // here they would all claim to be the home page.
   alternates: {
-    canonical: "/",
+    canonical: "./",
   },
   openGraph: {
     type: "website",
     siteName: "Agent Flywheel",
     locale: "en_US",
-    url: siteUrl,
+    url: "./",
   },
   twitter: {
     card: "summary_large_image",
@@ -91,7 +93,7 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: "#0a0a12",
-  colorScheme: "dark light",
+  colorScheme: "dark",
   viewportFit: "cover", // Enable safe area insets for notch/home bar
 };
 
@@ -109,14 +111,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className="dark" suppressHydrationWarning>
+    <html lang="en">
       <head>
-        {/* Flash-prevention: apply stored theme before first paint */}
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `(function(){try{var s=localStorage.getItem("acfs-theme")||"dark";var r=s==="system"?matchMedia("(prefers-color-scheme:light)").matches?"light":"dark":s;var d=document.documentElement;d.classList.remove("dark","light");d.classList.add(r==="light"?"light":"dark")}catch(e){}})()`,
-          }}
-        />
         <noscript>
           <style dangerouslySetInnerHTML={{ __html: SHOW_ENTRANCES }} />
         </noscript>

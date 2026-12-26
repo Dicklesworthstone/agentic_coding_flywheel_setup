@@ -304,7 +304,7 @@ function Wizard({ children }: { children: React.ReactNode }) {
   return (
     <WizardForwardNavContext.Provider value={forwardNavRegistry}>
       <div
-        className={cn("dark", home.page, styles.frame, waiting && styles.waiting)}
+        className={cn(home.page, styles.frame, waiting && styles.waiting)}
         style={primaryColour(spectrumRgb((wheelStep - 1) / (WIZARD_STEPS.length - 1)))}
       >
         <div className={styles.air} aria-hidden="true" />

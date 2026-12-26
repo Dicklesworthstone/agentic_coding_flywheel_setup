@@ -2,8 +2,6 @@
 @import "tw-animate-css";
 @import "./fonts/stand-ins.css";
 
-@custom-variant dark (&:is(.dark *));
-
 /* One palette for the whole site: the five colours the home page's wheel is
    drawn in. Tailwind's own accent shades are moved onto it here, so exhibits
    written with text-violet-400 or bg-amber-500/20 match the pages around them.
@@ -81,10 +79,7 @@
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
-  /* Semantic accents exposed as utilities (text-green, bg-amber, …). They
-     resolve through the theme tokens below, so a surface that also renders
-     in the light theme gets the darker light-mode values instead of the
-     arbitrary `text-[oklch(…)]` literals that only ever worked on dark. */
+  /* Semantic accents exposed as utilities (text-green, bg-amber, …) */
   --color-cyan: var(--cyan);
   --color-amber: var(--amber);
   --color-magenta: var(--magenta);
@@ -99,14 +94,8 @@
   --radius-4xl: calc(var(--radius) + 16px);
 }
 
-/* Dark theme is PRIMARY for this developer-focused tool.
-   `.dark` is listed alongside `:root` so a dark-only surface (the Learning
-   Hub, the long-form guides, the TL;DR catalog) can wrap itself in a `dark`
-   element and keep its dark tokens even when the visitor picked the light
-   theme in the wizard; those pages hardcode black and white/NN text, so
-   inheriting the light tokens there makes their headings disappear. */
-:root,
-.dark {
+/* The site is dark only. */
+:root {
   color-scheme: dark;
   --radius: 0.75rem;
 
@@ -189,46 +178,6 @@
   --shadow-lg: 0 8px 24px oklch(0 0 0 / 0.12), 0 4px 8px oklch(0 0 0 / 0.06);
 }
 
-/* Light mode fallback (less common for this tool) */
-.light {
-  color-scheme: light;
-  --background: oklch(0.98 0.005 260);
-  --foreground: oklch(0.15 0.02 260);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.15 0.02 260);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.15 0.02 260);
-  --primary: oklch(0.55 0.2 195);
-  --primary-foreground: oklch(1 0 0);
-  --primary-rgb: 0, 144, 149;
-  --secondary: oklch(0.94 0.01 260);
-  --secondary-foreground: oklch(0.2 0.02 260);
-  --muted: oklch(0.94 0.01 260);
-  /* WCAG AA compliant: 0.4 on 0.94 bg = ~5:1 contrast ratio */
-  --muted-foreground: oklch(0.4 0.02 260);
-  --accent: oklch(0.65 0.18 75);
-  --accent-foreground: oklch(0.15 0.02 260);
-  --destructive: oklch(0.55 0.25 25);
-  --border: oklch(0.9 0.01 260);
-  --input: oklch(0.92 0.01 260);
-  --ring: oklch(0.55 0.2 195);
-  /* Semantic accents re-tuned for a near-white ground: the dark-theme
-     values (L 0.72–0.78) sit at ~2:1 on white; these reach ≥5:1 as text. */
-  --cyan: oklch(0.55 0.2 195);
-  --amber: oklch(0.5 0.15 75);
-  --magenta: oklch(0.5 0.2 330);
-  --green: oklch(0.45 0.17 145);
-  --purple: oklch(0.45 0.18 290);
-}
-
-/* A dark island nested inside the light theme (the `dark` wrappers on the
-   Learning Hub, guide, catalog, and workflow surfaces) redefines the tokens,
-   but `color` was already resolved on <body> from the light token and
-   inherits as a plain color, so the island must re-resolve it. */
-.light .dark {
-  color: var(--foreground);
-}
-
 @layer base {
   * {
     @apply border-border outline-ring/50;
@@ -292,8 +241,7 @@
     }
   }
 
-  /* Custom scrollbar, token-driven so it follows the active theme (the
-     previous literal dark values painted dark scrollbars on light pages). */
+  /* Custom scrollbar */
   ::-webkit-scrollbar {
     width: 8px;
     height: 8px;
@@ -777,9 +725,7 @@
   }
 }
 
-/* Focus visible styles. `--ring` is the theme's focus colour: the dark-pole
-   cyan on dark, and a deeper cyan on the light theme where the bright value
-   only reached ~2:1 against the near-white background (WCAG 2.4.11 needs 3:1). */
+/* Focus visible styles */
 :focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
@@ -796,18 +742,11 @@
 /* ============================================
    Global Selection
    ============================================ */
-/* Selection keeps the theme's foreground: forcing white made selected text
-   unreadable on the light theme (white on a pale cyan wash). The dark theme's
-   --primary and --foreground are written out: Chrome works a selection colour
+/* --primary and --foreground are written out: Chrome works a selection colour
    with a var() in it out again for every element on the page. */
 ::selection {
   background-color: color(srgb 0.098039 0.87451 0.909804 / 0.3);
   color: #f3f6ff;
-}
-.light::selection,
-.light ::selection {
-  background-color: color-mix(in srgb, var(--color-primary) 30%, transparent);
-  color: var(--foreground);
 }
 
 /* ============================================

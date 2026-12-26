@@ -689,9 +689,11 @@ test("the new layout preserves the original Status Check page and mounts the opt
     {
       "react/jsx-runtime": { jsx, jsxs: jsx },
       "@/components/doctor-report-panel": { DoctorReportPanel: "report-panel" },
+      "@/lib/social-image-routes": { getStaticRouteMetadata: (route) => `metadata of ${route}` },
     },
     createContext({}),
   );
+  assert.equal(layout.metadata, "metadata of /wizard/status-check");
   const page = { type: "original-page" };
   const value = layout.default({ children: page });
   assert.equal(value.props.children[0], page);

@@ -335,7 +335,7 @@ function SheetContent({ term, termKey }: { term: JargonTerm; termKey: string }) 
         {/* Why we use it */}
         {term.why && (
           <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-4">
-            <p className="mb-1 text-xs font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+            <p className="mb-1 text-xs font-bold uppercase tracking-wider text-emerald-400">
               Why we use it
             </p>
             <p className="text-sm leading-relaxed text-foreground">{term.why}</p>

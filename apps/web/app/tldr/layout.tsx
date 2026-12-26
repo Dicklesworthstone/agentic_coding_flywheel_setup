@@ -10,6 +10,5 @@ export const metadata: Metadata = {
 };
 
 export default function TldrLayout({ children }: { children: React.ReactNode }) {
-  // Dark-only: keep the dark tokens even when the wizard's light theme is on.
-  return <div className="dark bg-background text-foreground">{children}</div>;
+  return <div className="bg-background text-foreground">{children}</div>;
 }

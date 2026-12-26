@@ -1145,7 +1145,7 @@ export function GuideNav({
         open={sheetOpen}
         onClose={() => setSheetOpen(false)}
         title={`${title}: contents`}
-        className={cn("dark", styles.sheet)}
+        className={styles.sheet}
       >
         <div className={styles.sheetTop}>
           <strong>Contents</strong>

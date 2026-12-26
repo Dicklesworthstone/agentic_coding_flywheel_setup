@@ -68,6 +68,31 @@ async function waitForPageSettled(page: Page): Promise<void> {
   await page.waitForLoadState("networkidle", { timeout: 5000 }).catch(() => {});
 }
 
+// A page that names another one here is left out of search results, and a link
+// to it shared on Facebook or LinkedIn opens the other page's card.
+test("every page in the sitemap has its own address and its own title", async ({ request }) => {
+  const sitemap = await (await request.get("/sitemap.xml")).text();
+  const queue = [...sitemap.matchAll(/<loc>(.*?)<\/loc>/g)].map(([, url]) => url);
+  expect(queue.length).toBeGreaterThan(100);
+  const pages: Array<{ url: string; canonical?: string; shared?: string; title?: string }> = [];
+  await Promise.all(
+    Array.from({ length: 6 }, async () => {
+      for (let url = queue.pop(); url; url = queue.pop()) {
+        const html = await (await request.get(new URL(url).pathname)).text();
+        pages.push({
+          url,
+          canonical: html.match(/rel="canonical" href="([^"]*)"/)?.[1],
+          shared: html.match(/property="og:url" content="([^"]*)"/)?.[1],
+          title: html.match(/<title>([^<]*)<\/title>/)?.[1],
+        });
+      }
+    }),
+  );
+  expect(pages.filter((page) => page.canonical !== page.url || page.shared !== page.url)).toEqual([]);
+  const titles = pages.map((page) => page.title);
+  expect(titles.filter((title, i) => !title || titles.indexOf(title) !== i)).toEqual([]);
+});
+
 test.describe("Flywheel Page (generated data)", () => {
   test("loads without JS errors or failed requests", async ({ page }) => {
     const { jsErrors, failedRequests } = setupErrorMonitoring(page);

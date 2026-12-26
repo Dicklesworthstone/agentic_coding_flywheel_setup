@@ -448,7 +448,8 @@ test.describe
 
       await page.goto(new URL("/learn?token=secret", site).href);
       await expect(page).toHaveURL(/\/learn$/);
-      await expect.poll(isUncounted).toBe(true);
+      // This one does load twice, and reading the page in between throws.
+      await expect(async () => expect(await isUncounted()).toBe(true)).toPass({ timeout: 10_000 });
     });
 
     test("the logo of the page you're on takes you to its top", async ({ page }) => {

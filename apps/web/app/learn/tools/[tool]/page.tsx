@@ -24,12 +24,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
   if (!doc) {
     return {
-      title: "Tool Not Found | ACFS Learning Hub",
+      title: "Tool Not Found",
     };
   }
 
   return {
-    title: `${doc.title} | ACFS Learning Hub`,
+    title: doc.title,
     description: doc.tagline,
   };
 }

@@ -2,11 +2,9 @@
 
 import {
   Archive,
-  Check,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
-  Copy,
   Cpu,
   Eye,
   FileCheck,
@@ -30,7 +28,6 @@ import {
 } from "lucide-react";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useInView } from "@/components/motion";
-import { copyTextToClipboard } from "@/lib/utils";
 import {
   CodeBlock,
   CommandList,
@@ -1242,33 +1239,8 @@ const ChecksumVerification = memo(function ChecksumVerification({
     [targets, checksumPrefix],
   );
 
-  const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
-  const copyResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const inView = useInView(rootRef, { amount: 0.15 });
-
-  useEffect(() => {
-    return () => {
-      if (copyResetTimerRef.current) {
-        clearTimeout(copyResetTimerRef.current);
-      }
-    };
-  }, []);
-
-  const handleCopy = useCallback(async (hash: string, idx: number) => {
-    const copiedOk = await copyTextToClipboard(hash);
-    if (!copiedOk) {
-      return;
-    }
-    setCopiedIdx(idx);
-    if (copyResetTimerRef.current) {
-      clearTimeout(copyResetTimerRef.current);
-    }
-    copyResetTimerRef.current = setTimeout(() => {
-      setCopiedIdx(null);
-      copyResetTimerRef.current = null;
-    }, 1500);
-  }, []);
 
   return (
     <div ref={rootRef} className="rounded-2xl border border-white/[0.08] bg-white/[0.02] p-4">
@@ -1314,7 +1286,6 @@ const ChecksumVerification = memo(function ChecksumVerification({
             initial={{ opacity: 0 }}
             animate={{ opacity: revealed ? 1 : 0.3 }}
             transition={{ duration: 0.3, delay: idx * 0.1 }}
-            className="group"
           >
             <div className="flex items-center gap-2">
               <span className="text-xs font-mono text-muted-foreground w-24 shrink-0 truncate">
@@ -1331,19 +1302,6 @@ const ChecksumVerification = memo(function ChecksumVerification({
               >
                 {revealed ? hashes[idx] : "•".repeat(64)}
               </div>
-              {revealed && (
-                <button
-                  type="button"
-                  onClick={() => handleCopy(hashes[idx], idx)}
-                  className="shrink-0 opacity-0 group-hover:opacity-100 transition-opacity"
-                >
-                  {copiedIdx === idx ? (
-                    <Check className="h-3 w-3 text-emerald-400" />
-                  ) : (
-                    <Copy className="h-3 w-3 text-muted-foreground hover:text-foreground" />
-                  )}
-                </button>
-              )}
             </div>
 
             {/* Verification animation bar */}

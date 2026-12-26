@@ -548,9 +548,11 @@ test("route layout retains the original installer page and mounts the import pan
     {
       "react/jsx-runtime": { jsx, jsxs: jsx },
       "@/components/team-profile-import-panel": { TeamProfileImportPanel: "import-panel" },
+      "@/lib/social-image-routes": { getStaticRouteMetadata: (route) => `metadata of ${route}` },
     },
     scope,
   );
+  assert.equal(layout.metadata, "metadata of /wizard/run-installer");
   const page = { type: "original-installer-page" };
   const result = layout.default({ children: page });
   assert.equal(result.props.children[0], page);

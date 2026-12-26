@@ -304,7 +304,8 @@ test.describe("Instructional text readability (bd-64cg3)", () => {
         expect(await page.locator("main article").innerText()).not.toContain("Lesson content not found");
       }
       await settle(page);
-      expect(await tinyLabels(page)).toEqual([]);
+      // Labels count at their final size: some exhibits scale in on their own.
+      await expect.poll(() => tinyLabels(page)).toEqual([]);
       const widths = await page.evaluate(() => ({
         content: document.documentElement.scrollWidth,
         viewport: document.documentElement.clientWidth,

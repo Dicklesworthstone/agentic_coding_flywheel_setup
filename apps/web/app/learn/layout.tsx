@@ -1,19 +1,12 @@
 import type { Metadata } from "next";
 
-const siteUrl = "https://agent-flywheel.com";
-
 export const metadata: Metadata = {
-  title: "Learning Hub",
+  // A plain string here would take the template away from the pages below.
+  title: { default: "Learning Hub", template: "%s | Agent Flywheel" },
   description:
-    "Master agentic coding with interactive lessons covering Linux basics, tmux, git, AI agents, and the complete Agent Flywheel stack. From zero to autonomous coding workflows.",
-  alternates: {
-    canonical: `${siteUrl}/learn`,
-  },
+    "Short interactive lessons on Linux, SSH, tmux, git, the coding agents and every tool in the Agent Flywheel, from your first login to running many agents at once.",
 };
 
 export default function LearnLayout({ children }: { children: React.ReactNode }) {
-  // The Learning Hub is a dark-only surface (hardcoded black + white/NN
-  // text). The `dark` wrapper re-applies the dark tokens so a visitor who
-  // chose the light theme in the wizard does not get dark headings on black.
-  return <div className="dark bg-background text-foreground">{children}</div>;
+  return <div className="bg-background text-foreground">{children}</div>;
 }

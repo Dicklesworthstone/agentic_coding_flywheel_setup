@@ -1,14 +1,13 @@
 import { NotFoundLinks } from "@/components/not-found-links";
 
 /**
- * Branded 404. Server-rendered, with a script only for its links. The `dark` island
- * keeps the composition on the dark tokens even when the wizard's toggle
- * stored `light`, and the `main#main-content` landmark lets the layout's
- * skip link land here like on every other route.
+ * Branded 404. Server-rendered, with a script only for its links. The
+ * `main#main-content` landmark lets the layout's skip link land here like on
+ * every other route.
  */
 export default function NotFound() {
   return (
-    <div className="dark relative flex min-h-screen flex-col bg-background text-foreground">
+    <div className="relative flex min-h-screen flex-col bg-background text-foreground">
       <div className="pointer-events-none absolute inset-0 bg-gradient-hero" aria-hidden="true" />
       <div
         className="pointer-events-none absolute inset-0 bg-grid-pattern opacity-30"

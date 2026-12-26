@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import {
   CORE_FLYWHEEL_EXHIBIT_COUNT,
   CORE_FLYWHEEL_OUTLINE,
@@ -315,6 +316,12 @@ export function getStaticRouteSocialData(routePath: string): SocialImageData {
     throw new Error(`[social-image] Missing static route data for: ${routePath}`);
   }
   return data;
+}
+
+/** A page's title and description, in the words of its share card. */
+export function getStaticRouteMetadata(routePath: string): Metadata {
+  const { title, accent, description } = getStaticRouteSocialData(routePath);
+  return { title: `${title} ${accent}`, description };
 }
 
 /** Every route with static share-card copy (used by the drift test). */
