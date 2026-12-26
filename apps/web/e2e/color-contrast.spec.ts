@@ -676,6 +676,34 @@ test.describe("Guide exhibit auto-play toggles", () => {
   });
 });
 
+test.describe("Guide covers and exhibits under the hand", () => {
+  for (const route of ["/core-flywheel", "/complete-guide"]) {
+    test(`${route} cover lets the pointer through to its scene`, async ({ page }) => {
+      await page.goto(route);
+      // The text lies in a layer over the scene. Without WebGL the scene's
+      // element is still there, so this needs no graphics card.
+      await expect(page.locator("main .touch-pan-y").first()).toBeAttached();
+      const reachesScene = await page.locator('main svg[viewBox="-100 -100 200 200"]').first().evaluate((still) => {
+        const box = still.getBoundingClientRect();
+        const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+        return hit?.closest(".touch-pan-y") != null;
+      });
+      expect(reachesScene).toBe(true);
+    });
+  }
+
+  test("a button that has nothing left to do keeps the focus", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.goto("/core-flywheel");
+    const start = page.getByRole("button", { name: "Start simulation", exact: true });
+    await start.scrollIntoViewIfNeeded();
+    await start.focus();
+    await page.keyboard.press("Enter");
+    await expect(start).toBeDisabled();
+    await expect(start).toBeFocused();
+  });
+});
+
 test.describe("Complete guide crash recovery", () => {
   test.use({ contextOptions: { reducedMotion: "no-preference" } });
 
