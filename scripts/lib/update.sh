@@ -13177,7 +13177,8 @@ update_configure_ntm_policy() {
     acfs_home="$(update_runtime_acfs_home)" || return 1
     helper="$acfs_home/scripts/lib/ntm_policy.py"
     if [[ ! -f "$helper" ]]; then
-        printf 'NTM launch policy is missing; repair the ACFS runtime and retry: %s\n' "$helper" >&2
+        # Only the self-update step puts it there; --repair-runtime doesn't.
+        printf 'NTM launch policy is missing; run acfs update without --no-self-update to install it: %s\n' "$helper" >&2
         return 1
     fi
     for candidate in /usr/bin/python3 /usr/local/bin/python3 /opt/homebrew/bin/python3; do
