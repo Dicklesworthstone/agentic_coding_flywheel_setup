@@ -518,7 +518,7 @@ acfs_notify_task_complete() {
         body="${body} | ${detail}"
     fi
 
-    acfs_notify_debounced "task-complete-${task}" \
+    acfs_notify_debounced "task-complete-${task}-${agent}" \
         "Task Complete: ${task}" "$body" "default" "white_check_mark,robot,acfs"
 }
 
@@ -557,7 +557,7 @@ acfs_notify_human_needed() {
         body="${body} | ${context}"
     fi
 
-    acfs_notify_debounced "human-needed" \
+    acfs_notify_debounced "human-needed-${reason}-${agent}" \
         "Human Needed: ${reason}" "$body" "urgent" "warning,sos,acfs"
 }
 

@@ -1642,7 +1642,7 @@ print_acfs_help() {
     echo "  dashboard <command> Generate/view a static HTML dashboard (alias: dash)"
     echo "  landing-plane       Read-only end-of-session closeout checklist (alias: land)"
     echo "  provenance          Read-only installed-tool provenance ledger (JSON)"
-    echo "  notifications <cmd> Push notifications: enable|disable|test|status|topic|set-server"
+    echo "  notifications <cmd> Push notifications: enable|disable|test|status|topic|agents|set-server"
     echo "  newproj <name>      Create new project with git, br, claude settings"
     echo "  agents <command>    Manage the flywheel agent guide (ACFS-owned)"
     echo "    update            Regenerate ~/.acfs/docs/flywheel-agent-guide.md"

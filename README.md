@@ -1133,6 +1133,7 @@ acfs update                  # Update all tools
 acfs holds                   # List per-tool version holds (acfs hold/unhold to manage)
 acfs services status         # Check Agent Mail, CM, and CASS daemons
 acfs services-setup          # Configure agent credentials
+acfs notifications agents on # Get a push when an agent finishes or needs you
 acfs continue                # View upgrade progress after reboot
 acfs installer-cache build   # Cache checksum-pinned installer entrypoints
 ```
@@ -1590,6 +1591,28 @@ Guides you through:
 - **Cloud CLIs**: Wrangler, Supabase, Vercel authentication
 
 Also offers to install **DCG (Destructive Command Guard)**, a pre-execution hook for Claude Code and other agent CLIs that blocks destructive commands like `rm -rf /`.
+
+### `acfs notifications` — Messages on Your Phone
+
+Sends push notifications through [ntfy](https://ntfy.sh), or through your own ntfy server. It's off until you turn it on.
+
+```bash
+acfs notifications enable       # Makes a random topic and prints its address
+acfs notifications test         # Send yourself one
+acfs notifications agents on    # A message when Claude Code or Codex finishes or needs you
+acfs notifications agents off   # Takes those hooks out again
+```
+
+Open the address in the ntfy app or in a browser to subscribe. From then on you hear about failed and finished installs and nightly updates, and with `agents on` about your agents:
+
+| Agent | Finished | Needs you |
+|-------|----------|-----------|
+| Claude Code | About a minute after its last reply, if you haven't typed anything | A few seconds after it asks for permission |
+| Codex | After every turn | When it asks for your approval |
+
+`agents on` adds two hooks each to `~/.claude/settings.json` and `~/.codex/hooks.json` and leaves everything else in them alone. Codex skips new hooks until you trust them: open it, type `/hooks` and trust both. Antigravity isn't covered.
+
+A message names the agent, the machine and the project's folder. The hooks throw away what the agent hands them without reading it, so prompts, replies and code can't end up in a message. Anyone who knows the topic can read along on the public server, so treat it like a password.
 
 ### `acfs continue` — Upgrade Progress
 
