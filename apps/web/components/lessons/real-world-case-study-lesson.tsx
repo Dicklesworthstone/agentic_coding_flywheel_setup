@@ -1259,7 +1259,7 @@ const TIMELINE_EVENTS: TimelineEvent[] = [
     kind: "parallel",
     icon: <Zap className="h-4 w-4" />,
     description:
-      "All 11 agents coding simultaneously. File reservations prevent collisions. 47 beads completed in first 30 min.",
+      "All 11 agents coding simultaneously. File reservations prevent collisions.",
     agentIds: ["a1", "a2", "a3", "a4", "a5", "a6", "a7", "a8", "a9"],
     files: ["src/playbook/*.ts", "src/cli/*.ts", "src/storage/*.ts", "src/reflect/*.ts"],
     command: "br close BEAD-042 && br update BEAD-043 --status in_progress",
@@ -1305,7 +1305,7 @@ const TIMELINE_EVENTS: TimelineEvent[] = [
     kind: "integration",
     icon: <Merge className="h-4 w-4" />,
     description:
-      "Commit agent groups 87 pending changes into 34 atomic commits. All modules integrate cleanly. 240 beads done.",
+      "Commit agent groups the pending changes into atomic commits. All modules integrate cleanly. 25 beads done, and the pace is about to pick up.",
     agentIds: ["a5", "a10", "a11"],
     files: ["*"],
     command:
@@ -1561,10 +1561,10 @@ const TERMINAL_COMMANDS: { time: string; cmd: string; agent: string }[] = [
   },
   {
     time: "2:15",
-    cmd: 'mcp.send_message(to=["all"], subject="Halfway checkpoint: 240 beads done")',
+    cmd: 'mcp.send_message(to=["all"], subject="Checkpoint: storage and LLM layers done")',
     agent: "SilverWind",
   },
-  { time: "2:30", cmd: "git log --oneline | wc -l  # => 134 commits", agent: "SilverWind" },
+  { time: "2:30", cmd: "git log --oneline | wc -l  # => 17 commits", agent: "SilverWind" },
   {
     time: "2:45",
     cmd: "br close BEAD-050 BEAD-051  # MCP server operational",
@@ -1578,7 +1578,7 @@ const TERMINAL_COMMANDS: { time: string; cmd: string; agent: string }[] = [
     cmd: "bun test --coverage  # 151 passing, 0 failing, 78% coverage",
     agent: "CodBot-2",
   },
-  { time: "4:00", cmd: "git push origin main  # 142 commits total", agent: "SilverWind" },
+  { time: "4:00", cmd: "git push origin main  # 133 commits total", agent: "SilverWind" },
   {
     time: "4:15",
     cmd: 'mcp.send_message(to=["all"], subject="Test suite fully green, 151 tests")',
@@ -1606,8 +1606,8 @@ interface AgentAccomplishment {
 const AGENT_ACCOMPLISHMENTS: AgentAccomplishment[] = [
   {
     agentId: "a1",
-    beadsClosed: 72,
-    linesWritten: 2140,
+    beadsClosed: 40,
+    linesWritten: 1817,
     filesCreated: 12,
     keyContributions: [
       "Zod schemas for all data models",
@@ -1619,8 +1619,8 @@ const AGENT_ACCOMPLISHMENTS: AgentAccomplishment[] = [
   },
   {
     agentId: "a2",
-    beadsClosed: 64,
-    linesWritten: 1890,
+    beadsClosed: 36,
+    linesWritten: 1605,
     filesCreated: 9,
     keyContributions: [
       "CLI entry point with Commander.js",
@@ -1631,8 +1631,8 @@ const AGENT_ACCOMPLISHMENTS: AgentAccomplishment[] = [
   },
   {
     agentId: "a3",
-    beadsClosed: 58,
-    linesWritten: 1650,
+    beadsClosed: 32,
+    linesWritten: 1401,
     filesCreated: 8,
     keyContributions: [
       "SQLite storage adapter with migrations",
@@ -1643,8 +1643,8 @@ const AGENT_ACCOMPLISHMENTS: AgentAccomplishment[] = [
   },
   {
     agentId: "a4",
-    beadsClosed: 45,
-    linesWritten: 1320,
+    beadsClosed: 25,
+    linesWritten: 1121,
     filesCreated: 7,
     keyContributions: [
       "LLM provider abstraction layer",
@@ -1655,11 +1655,11 @@ const AGENT_ACCOMPLISHMENTS: AgentAccomplishment[] = [
   },
   {
     agentId: "a5",
-    beadsClosed: 15,
-    linesWritten: 280,
+    beadsClosed: 8,
+    linesWritten: 238,
     filesCreated: 0,
     keyContributions: [
-      "282 atomic commits in logical groupings",
+      "205 atomic commits in logical groupings",
       "Detailed multi-line commit messages",
       "Regular push cadence every 15-20 min",
       "Zero merge conflicts in committed code",
@@ -1667,8 +1667,8 @@ const AGENT_ACCOMPLISHMENTS: AgentAccomplishment[] = [
   },
   {
     agentId: "a6",
-    beadsClosed: 52,
-    linesWritten: 1480,
+    beadsClosed: 29,
+    linesWritten: 1256,
     filesCreated: 11,
     keyContributions: [
       "MCP server with tool definitions",
@@ -1679,8 +1679,8 @@ const AGENT_ACCOMPLISHMENTS: AgentAccomplishment[] = [
   },
   {
     agentId: "a7",
-    beadsClosed: 38,
-    linesWritten: 890,
+    beadsClosed: 21,
+    linesWritten: 756,
     filesCreated: 6,
     keyContributions: [
       "CI pipeline with GitHub Actions",
@@ -1691,8 +1691,8 @@ const AGENT_ACCOMPLISHMENTS: AgentAccomplishment[] = [
   },
   {
     agentId: "a8",
-    beadsClosed: 48,
-    linesWritten: 1420,
+    beadsClosed: 27,
+    linesWritten: 1206,
     filesCreated: 14,
     keyContributions: [
       "78 unit tests covering core modules",
@@ -1703,8 +1703,8 @@ const AGENT_ACCOMPLISHMENTS: AgentAccomplishment[] = [
   },
   {
     agentId: "a9",
-    beadsClosed: 42,
-    linesWritten: 1180,
+    beadsClosed: 23,
+    linesWritten: 1002,
     filesCreated: 9,
     keyContributions: [
       "Test harness utilities",
@@ -1715,8 +1715,8 @@ const AGENT_ACCOMPLISHMENTS: AgentAccomplishment[] = [
   },
   {
     agentId: "a10",
-    beadsClosed: 22,
-    linesWritten: 340,
+    beadsClosed: 12,
+    linesWritten: 289,
     filesCreated: 2,
     keyContributions: [
       "Schema review and validation",
@@ -1727,8 +1727,8 @@ const AGENT_ACCOMPLISHMENTS: AgentAccomplishment[] = [
   },
   {
     agentId: "a11",
-    beadsClosed: 34,
-    linesWritten: 657,
+    beadsClosed: 19,
+    linesWritten: 556,
     filesCreated: 5,
     keyContributions: [
       "Security review (secret sanitization)",
@@ -1930,6 +1930,11 @@ function InteractiveSwarmTimeline() {
           </span>
         </div>
       </div>
+
+      <p className="px-5 pt-3 text-sm text-muted-foreground">
+        The totals of beads and commits come from the project&apos;s git history. Which agent did
+        what, and the messages between them, are made up to show how such a session goes.
+      </p>
 
       {/* Progress bar */}
       <div className="px-5 pt-3">
@@ -2142,7 +2147,7 @@ function SwarmTimelineView({
                       {evt.title}
                     </h4>
                     <span
-                      className={`text-xs px-1.5 py-0.5 rounded-full font-medium ${
+                      className={`shrink-0 text-xs px-1.5 py-0.5 rounded-full font-medium ${
                         reached ? "bg-white/10 text-white/60" : "bg-white/[0.03] text-muted-foreground"
                       }`}
                     >
@@ -2716,7 +2721,8 @@ function AgentActivityView({ playheadMin }: { playheadMin: number }) {
             .map((acc, i) => {
               const ag = SWARM_AGENTS.find((a) => a.id === acc.agentId);
               if (!ag) return null;
-              const barWidth = (acc.beadsClosed / 72) * 100;
+              const most = Math.max(...AGENT_ACCOMPLISHMENTS.map((a) => a.beadsClosed));
+              const barWidth = (acc.beadsClosed / most) * 100;
               return (
                 <motion.div
                   key={acc.agentId}
@@ -3002,9 +3008,10 @@ function MetricsDashboardView({ playheadMin }: { playheadMin: number }) {
           Commits Per Hour
         </h4>
         <div className="flex items-end gap-1 h-20">
-          {[18, 34, 52, 68, 62, 48].map((val, i) => {
+          {/* From cass_memory_system's git log, 7 December 2025. The first two hours went into the beads and the README. */}
+          {[6, 7, 48, 72, 72].map((val, i) => {
             const hourReached = i * 60 <= playheadMin;
-            const scaledHeight = hourReached ? (val / 68) * 100 : 5;
+            const scaledHeight = hourReached ? (val / 72) * 100 : 5;
             return (
               <div key={i} className="flex-1 flex flex-col items-center gap-1">
                 <motion.div

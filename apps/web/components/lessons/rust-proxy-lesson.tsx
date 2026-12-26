@@ -1080,7 +1080,7 @@ function HeaderTree({ headers, title }: { headers: RequestHeader[]; title: strin
               {headers.map((h) => (
                 <div
                   key={h.key}
-                  className="flex items-start gap-2 font-mono text-xs leading-relaxed"
+                  className="flex flex-wrap items-start gap-x-2 font-mono text-xs leading-relaxed"
                 >
                   <span className={h.modified ? "text-amber-400/80" : "text-blue-400/80"}>
                     {h.key}:

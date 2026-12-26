@@ -10,7 +10,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
-  Copy,
   Database,
   Eye,
   FileSearch,
@@ -31,7 +30,6 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useInView } from "@/components/motion";
-import { copyTextToClipboard } from "@/lib/utils";
 import {
   CodeBlock,
   CommandList,
@@ -1090,7 +1088,6 @@ function InteractiveSessionSearch() {
   const [expandedHit, setExpandedHit] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<ViewTab>("results");
   const [terminalLines, setTerminalLines] = useState<string[]>([]);
-  const [copiedId, setCopiedId] = useState<string | null>(null);
   const [searchProgress, setSearchProgress] = useState(0);
   const searchTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const pendingTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
@@ -1188,19 +1185,6 @@ function InteractiveSessionSearch() {
     const next = (activeScenarioIdx + 1) % SEARCH_SCENARIOS.length;
     runSearch(next);
   }, [activeScenarioIdx, runSearch]);
-
-  const handleCopy = useCallback(
-    async (hitId: string, text: string) => {
-      if (!(await copyTextToClipboard(text))) return;
-      setCopiedId(hitId);
-      pushTimer(
-        setTimeout(() => {
-          setCopiedId(null);
-        }, 2000),
-      );
-    },
-    [pushTimer],
-  );
 
   const IconForScenario = SCENARIO_ICONS[scenario.icon];
 
@@ -1397,7 +1381,7 @@ function InteractiveSessionSearch() {
               className="space-y-4"
             >
               {/* Stats bar */}
-              <div className="flex items-center justify-between text-xs font-mono">
+              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-xs font-mono">
                 <div className="flex items-center gap-4">
                   <span className="text-primary font-semibold">
                     {scenario.stats.totalHits} hit
@@ -1475,7 +1459,6 @@ function InteractiveSessionSearch() {
                     {scenario.hits.map((hit, i) => {
                       const colors = AGENT_STYLES[hit.agent];
                       const isExpanded = expandedHit === hit.id;
-                      const isCopied = copiedId === hit.id;
 
                       return (
                         <motion.div
@@ -1508,36 +1491,22 @@ function InteractiveSessionSearch() {
                                   </div>
                                 </div>
                               </div>
-                              <div className="flex items-center gap-2">
-                                <button
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    handleCopy(hit.id, hit.snippet);
-                                  }}
-                                  className="flex h-6 w-6 items-center justify-center rounded-md bg-white/[0.04] text-muted-foreground hover:text-foreground hover:bg-white/[0.08] transition-colors"
-                                  title="Copy snippet"
-                                >
-                                  {isCopied ? (
-                                    <CheckCircle className="h-3 w-3 text-emerald-400" />
-                                  ) : (
-                                    <Copy className="h-3 w-3" />
-                                  )}
-                                </button>
-                                <button
-                                  onClick={() => setExpandedHit(isExpanded ? null : hit.id)}
-                                  className="flex h-6 items-center gap-1 px-2 rounded-md bg-white/[0.04] text-muted-foreground hover:text-foreground hover:bg-white/[0.08] transition-colors text-xs font-mono"
-                                >
-                                  {isExpanded ? (
-                                    <>
-                                      <X className="h-3 w-3" /> close
-                                    </>
-                                  ) : (
-                                    <>
-                                      <Eye className="h-3 w-3" /> expand
-                                    </>
-                                  )}
-                                </button>
-                              </div>
+                              <button
+                                type="button"
+                                aria-expanded={isExpanded}
+                                onClick={() => setExpandedHit(isExpanded ? null : hit.id)}
+                                className="-my-2 flex h-11 shrink-0 items-center gap-1 px-3 rounded-md bg-white/[0.04] text-muted-foreground hover:text-foreground hover:bg-white/[0.08] transition-colors text-xs font-mono"
+                              >
+                                {isExpanded ? (
+                                  <>
+                                    <X aria-hidden="true" className="h-3 w-3" /> close
+                                  </>
+                                ) : (
+                                  <>
+                                    <Eye aria-hidden="true" className="h-3 w-3" /> expand
+                                  </>
+                                )}
+                              </button>
                             </div>
 
                             {/* Session path + timestamp */}

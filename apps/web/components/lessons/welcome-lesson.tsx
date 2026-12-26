@@ -890,12 +890,10 @@ function InteractiveArchitecture() {
 
         {/* Data flow visualization (bottom) */}
         <div className="mt-4 pt-4 border-t border-white/[0.06]">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-6">
-              <DataFlowArrow from="Your Laptop" to="SSH Tunnel" color="text-sky-400" />
-              <DataFlowArrow from="SSH Tunnel" to="tmux" color="text-violet-400" />
-              <DataFlowArrow from="tmux" to="Agents" color="text-amber-400" />
-              <DataFlowArrow from="NTM" to="All Agents" color="text-rose-400" />
+          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+              <DataFlow steps={["Your Laptop", "SSH Tunnel", "tmux", "Agents"]} color="text-sky-400" />
+              <DataFlow steps={["NTM", "All Agents"]} color="text-rose-400" />
             </div>
             <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
               <Lock className="h-3 w-3" />
@@ -908,16 +906,16 @@ function InteractiveArchitecture() {
   );
 }
 
-// Small data flow arrow component used in bottom bar
-function DataFlowArrow({ from, to, color }: { from: string; to: string; color: string }) {
+/** What a command passes through, in the bottom bar. */
+function DataFlow({ steps, color }: { steps: string[]; color: string }) {
   return (
-    <div className="flex items-center gap-1.5">
-      <span className="text-xs text-muted-foreground">{from}</span>
-      <div className="flex items-center gap-0.5">
-        <div className={`w-4 h-px ${color} opacity-40`} />
-        <ChevronRight className={`h-2.5 w-2.5 ${color} opacity-40`} />
-      </div>
-      <span className="text-xs text-muted-foreground">{to}</span>
+    <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground">
+      {steps.map((step, i) => (
+        <span key={step} className="flex items-center gap-1.5">
+          {i > 0 && <ChevronRight aria-hidden="true" className={`h-3 w-3 ${color}`} />}
+          {step}
+        </span>
+      ))}
     </div>
   );
 }
