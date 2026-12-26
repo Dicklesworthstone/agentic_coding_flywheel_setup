@@ -190,7 +190,8 @@ export function sanitizeAnalyticsReferrer(value: string): {
     if (urlContainsSensitiveState(parsed)) {
       return { referrer: "", domain: "" };
     }
-    return { referrer: parsed.origin, domain: parsed.hostname };
+    // Not parsed.origin, which is "null" for an Android app.
+    return { referrer: `${parsed.protocol}//${parsed.host}`, domain: parsed.hostname };
   } catch {
     return { referrer: "", domain: "" };
   }

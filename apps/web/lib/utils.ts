@@ -272,7 +272,8 @@ export function urlContainsSensitiveState(value: string | URL, base?: string | U
   try {
     const parsed =
       typeof base === "undefined" ? new URL(value.toString()) : new URL(value.toString(), base);
-    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return true;
+    // Gmail, for one, says android-app://com.google.android.gm/ when it opens a link.
+    if (!["http:", "https:", "android-app:"].includes(parsed.protocol)) return true;
     if (parsed.username || parsed.password) return true;
     return (
       containsIPAddress(parsed.hostname) ||

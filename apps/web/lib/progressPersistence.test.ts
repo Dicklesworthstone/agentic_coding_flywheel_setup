@@ -776,6 +776,23 @@ describe("progress persistence guards", () => {
     ).toBe(true);
   });
 
+  test("a visit from an Android app counts, unless its address holds something sensitive", () => {
+    const gmail = "android-app://com.google.android.gm/";
+    expect(analyticsContextContainsSensitiveState("", gmail)).toBe(false);
+    expect(sanitizeAnalyticsReferrer(gmail)).toEqual({
+      referrer: "android-app://com.google.android.gm",
+      domain: "com.google.android.gm",
+    });
+    for (const referrer of [
+      `${gmail}https/example.test/203.0.113.42`,
+      `${gmail}?token=secret`,
+      "ios-app://123/",
+    ]) {
+      expect(analyticsContextContainsSensitiveState("", referrer), referrer).toBe(true);
+      expect(sanitizeAnalyticsReferrer(referrer), referrer).toEqual({ referrer: "", domain: "" });
+    }
+  });
+
   test("analytics admission honors every supported global privacy signal", () => {
     installMockBrowser({
       globalPrivacyControl: true,
@@ -1009,6 +1026,7 @@ describe("progress persistence guards", () => {
       referrer: "https://docs.example.test",
       domain: "docs.example.test",
     });
+    expect(sanitizeAnalyticsReferrer("http://localhost:3000/learn").referrer).toBe("http://localhost:3000");
     expect(sanitizeAnalyticsReferrer("javascript:alert(1)")).toEqual({ referrer: "", domain: "" });
     expect(sanitizeAnalyticsReferrer("https://203.0.113.7/private?token=secret")).toEqual({
       referrer: "",
