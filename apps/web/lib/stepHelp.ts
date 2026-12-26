@@ -27,14 +27,14 @@ export const STEP_HELP: Partial<Record<number, StepHelp>> = {
   1: {
     commonIssues: [
       {
-        symptom: "I don't know which OS to pick",
+        symptom: "I don't know which one to pick",
         solution:
-          "Choose the operating system on the computer you'll be typing commands on. If you're on a Mac laptop, pick Mac. If you're on a Windows desktop, pick Windows.",
+          "Pick the system of the computer in front of you. That's Mac for a MacBook, and Windows for most other laptops. It isn't about the server, which always runs Ubuntu.",
       },
     ],
     tips: [
-      "This just affects which terminal instructions you see — you can change it later.",
-      "Linux users skip the terminal installation step automatically.",
+      "It only decides which instructions you see, and you can come back and change it.",
+      "On Linux you skip the terminal step, because you have one already.",
     ],
   },
 
@@ -43,17 +43,15 @@ export const STEP_HELP: Partial<Record<number, StepHelp>> = {
       {
         symptom: "I already have a terminal, do I need another one?",
         solution:
-          "If you're on Mac, the built-in Terminal.app works; this step recommends Ghostty or WezTerm because they're faster and handle the installer's output better. On Windows, we recommend Windows Terminal from the Microsoft Store for a better experience.",
+          "No. On a Mac, the built-in Terminal works. I recommend Ghostty or WezTerm because they're faster and show the installer's output better. On Windows, I recommend Windows Terminal.",
       },
       {
         symptom: "Windows Terminal won't install from the Store",
         solution:
-          "Try downloading it directly from GitHub: search 'Windows Terminal GitHub releases' and grab the latest .msixbundle file.",
+          "Get it from GitHub instead: search for \"Windows Terminal GitHub releases\" and download the newest .msixbundle file.",
       },
     ],
-    tips: [
-      "Any terminal that supports SSH will work — the suggested ones just have the best experience.",
-    ],
+    tips: ["Any terminal that can do SSH works."],
   },
 
   3: {
@@ -61,65 +59,63 @@ export const STEP_HELP: Partial<Record<number, StepHelp>> = {
       {
         symptom: "ssh-keygen: command not found",
         solution:
-          "On Windows, make sure you're using PowerShell or Windows Terminal (not Command Prompt). On Mac/Linux, open a new terminal window.",
+          "On Windows, use PowerShell or Windows Terminal, not Command Prompt. On a Mac or on Linux, open a new terminal window and try again.",
       },
       {
         symptom: "option requires an argument -- N (Windows)",
         solution:
-          'Older PowerShell versions drop the empty "" after -N before ssh-keygen sees it (and ssh-keygen may then sit waiting for a passphrase — press Ctrl+C first). Copy the exact command from this page instead of typing it; it selects the right empty-passphrase argument for your PowerShell version automatically.',
+          "That happens when you type the command yourself, because older versions of PowerShell lose the empty passphrase. If it's waiting for something now, press Ctrl+C. Then copy the command from this page, which works in every version.",
       },
       {
-        symptom: "The key file already exists",
+        symptom: "I already have this key",
         solution:
-          "If you already have an SSH key at ~/.ssh/acfs_ed25519, you can skip this step and reuse it. Just make sure you remember the passphrase (if any).",
+          "Then you're nearly done. Run the command anyway: it keeps your key and only writes the public half again. Then save the public key, as in part 3.",
       },
       {
         symptom: "Permission denied when creating the key",
         solution:
-          "Make sure the ~/.ssh directory exists: run 'mkdir -p ~/.ssh && chmod 700 ~/.ssh' then try again.",
+          "The .ssh folder is missing, or it isn't yours. Run part 1 again. If that doesn't help, open \"Permission denied\" at the bottom of this page.",
       },
     ],
     tips: [
-      "Ed25519 keys are shorter and more secure than RSA keys.",
-      "The wizard command intentionally creates the key with an empty passphrase so later steps can reconnect to your VPS without prompting; adding one would break the command's safe-rerun behavior.",
+      "The key has no passphrase on purpose, so that later steps can connect without asking you for one.",
     ],
   },
 
   4: {
     commonIssues: [
       {
-        symptom: "Which VPS plan should I pick?",
+        symptom: "Which plan should I pick?",
         solution:
-          "Use the plan calculator on this step. For most people, start with Contabo's 64GB RAM / 16 vCPU plan; use 48GB only for smaller swarms, and choose a larger host or multiple hosts for 25+ heavy agents.",
+          "For most people, Contabo's plan with 64 GB of RAM and 16 vCPU. Take 48 GB only if you want to run a few agents. For 25 or more busy ones, get a larger server or several of them.",
       },
       {
-        symptom: "The calculator says my target is undersized",
+        symptom: "The calculator says that my plan is undersized",
         solution:
-          "Lower the agent count, choose a lighter workload, rent a larger server, or split agents across multiple VPS hosts. Avoid launching a large heavy swarm on a 48GB or 64GB single host.",
+          "Lower the number of agents, choose lighter work, or rent a larger server. You can also split your agents across several servers.",
       },
     ],
     tips: [
-      "Prices are approximate; RAM, vCPU, storage, and region availability matter more than a specific monthly number.",
-      "The provider cards below link to the Contabo and OVH signup guidance already used by the wizard.",
+      "Prices change all the time. RAM, vCPU, storage and the region matter more than a few dollars a month.",
     ],
   },
 
   5: {
     commonIssues: [
       {
-        symptom: "I entered my IP but can't continue",
+        symptom: "I entered my IP address but can't continue",
         solution:
-          "Make sure you're entering the IPv4 address (looks like 123.45.67.89), not a hostname. Check your VPS provider's dashboard for the IP.",
+          "First tick all four boxes in part 1. Then check the address: it has to be numbers like 123.45.67.89, not a name like vps.example.com.",
       },
       {
-        symptom: "My VPS shows 'initializing' or 'building'",
+        symptom: "My VPS shows \"initializing\" or \"building\"",
         solution:
-          "Wait 1-2 minutes for the VPS to finish provisioning. Refresh your provider's dashboard to check the status.",
+          "It's still being set up. Wait a minute or two, then reload your provider's page.",
       },
     ],
     tips: [
-      "Copy the IP address directly from your provider's dashboard to avoid typos.",
-      `Make sure you selected Ubuntu ${ACFS_RECOMMENDED_UBUNTU} LTS when creating the VPS, not Debian or an end-of-life release such as 25.10.`,
+      "Copy the address from your provider's page instead of typing it.",
+      `Order Ubuntu ${ACFS_RECOMMENDED_UBUNTU} LTS, not Debian and not a release that's out of support, such as 25.10.`,
     ],
   },
 
@@ -128,27 +124,27 @@ export const STEP_HELP: Partial<Record<number, StepHelp>> = {
       {
         symptom: "Connection refused",
         solution:
-          "The VPS might still be starting up. Wait 30 seconds and try again. Also verify the IP address is correct.",
+          "The server may still be starting. Wait 30 seconds and try again. Check the IP address too.",
       },
       {
         symptom: "Connection timed out",
         solution:
-          "Check that your IP address is correct. If using a firewall or VPN, try disabling it temporarily. Your provider may need a few minutes to provision the server.",
+          "Check the IP address first. If you use a VPN or a firewall, turn it off for a moment. A new server can also need a few minutes before it answers.",
       },
       {
         symptom: "Permission denied (publickey)",
         solution:
-          "This first connection step expects password login, so the SSH command should not include -i yet. Try ssh root@YOUR_IP. If the server still says publickey and never asks for a password, use your provider console or recreate the VPS with root password login enabled. If only root login is disabled, try ssh ubuntu@YOUR_IP, run sudo -i, and continue only after the prompt ends with #. A sudo password prompt wants the ubuntu Linux account password, not a provider website password or a different root password.",
+          "You log in with a password this time, so there's no -i in the command yet: ssh root@YOUR_IP. If the server never asks for a password, use the console on your provider's website, or create the server again with password login for root. If only root is locked, use ssh ubuntu@YOUR_IP, then run sudo -i and wait until the prompt ends with #. That sudo password is the one of the ubuntu account, not the one for your provider's website.",
       },
       {
         symptom: "Host key verification failed",
         solution:
-          "If you recreated your VPS, the old key is cached. Run: ssh-keygen -R YOUR_IP  then try connecting again.",
+          "Your computer remembers the old server at this address. That's normal if you created the server again. Run ssh-keygen -R YOUR_IP, then connect once more.",
       },
     ],
     tips: [
-      "The first connection will ask you to verify the host fingerprint — type 'yes' to continue.",
-      "If using Windows, make sure you're in PowerShell, not Command Prompt.",
+      "The first time, SSH asks whether you trust this server. Type yes, the whole word.",
+      "On Windows, use PowerShell or Windows Terminal, not Command Prompt.",
     ],
   },
 
@@ -157,57 +153,52 @@ export const STEP_HELP: Partial<Record<number, StepHelp>> = {
       {
         symptom: "'bash' is not recognized (Windows)",
         solution:
-          "You're running commands on your local machine instead of the VPS. Make sure you SSH into your VPS first, then run the preflight commands.",
+          "The command ran on your own computer. Connect to your VPS with SSH first, then paste it there.",
       },
       {
         symptom: "APT is locked by another process",
         solution:
-          "Another update is running. Wait a few minutes, check the holder with 'sudo fuser -v /var/lib/dpkg/lock-frontend || true', then reboot and retry if it remains stuck.",
+          "Ubuntu is usually updating itself. Wait a few minutes and try again. To see what holds the lock, run sudo fuser -v /var/lib/dpkg/lock-frontend || true. If it stays locked, reboot the VPS.",
       },
       {
         symptom: "Cannot reach github.com",
         solution:
-          "Check your VPS network: try 'ping 8.8.8.8'. If that works but github.com doesn't, inspect DNS with 'resolvectl status' or reboot the VPS before retrying.",
+          "On the VPS, try ping 8.8.8.8. If that works, the network is fine and looking up names isn't: resolvectl status shows you more, and a reboot often fixes it.",
       },
     ],
-    tips: ["Run all preflight commands on the VPS (your SSH session), not your local machine."],
+    tips: ["Everything on this page runs on the VPS, not on your own computer."],
   },
 
   9: {
     commonIssues: [
       {
-        symptom: "Installation appears stuck or frozen",
+        symptom: "It looks stuck",
         solution:
-          "Tool compilation (especially Rust tools) can take 5-15 minutes. The installer shows progress — watch for the spinner. Don't close the terminal.",
+          "Some tools take 5 to 15 minutes to build and print nothing in between. As long as the cursor blinks, let it work, and don't close the terminal.",
       },
       {
-        symptom: "SSH connection dropped during install",
+        symptom: "The SSH connection dropped",
         solution:
-          "Reconnect via SSH and re-run the installer. It's safe to run multiple times — it skips already-installed components.",
+          "If it was upgrading Ubuntu, that's normal: the server reboots after each release and carries on by itself. Connect again and watch it with journalctl -u acfs-upgrade-resume -f. Otherwise connect as root and run the same command again. It skips what's done.",
       },
       {
-        symptom: "Permission denied errors during install",
+        symptom: "Permission denied",
         solution:
-          "Make sure you're running from a root shell (your prompt should show root@ and end with #). If you connected as ubuntu, run: sudo -i. If sudo asks for a password, use the ubuntu Linux account password, not the VPS root password or provider website password. If you only have the VPS root password, use root SSH or the provider console instead. Re-run the installer only after the prompt ends with #.",
+          "The installer needs root, so your prompt should start with root@ and end with #. If you're connected as ubuntu, run sudo -i first. It wants the password of the ubuntu account, not root's and not the one for your provider's website. If you only have root's, connect as root or use your provider's console.",
       },
     ],
-    tips: [
-      "The installer is safe to run multiple times — it won't break anything.",
-      "Keep your SSH session open until you see the completion message.",
-    ],
+    tips: ["Stay connected until it says that the installation is complete."],
   },
 
   10: {
     commonIssues: [
       {
-        symptom: "I can't connect as the SSH user",
+        symptom: "I can't connect as my SSH user",
         solution:
-          "Use the key-based SSH command shown on this step. The default is: ssh -i ~/.ssh/acfs_ed25519 ubuntu@YOUR_IP; replace ubuntu if you chose a different target user. If that fails with 'permission denied', connect as root and check that the installer completed successfully.",
+          "Use the command from this page, with the key: ssh -i ~/.ssh/acfs_ed25519 ubuntu@YOUR_IP. If you chose another user name, put it in place of ubuntu. If it says \"permission denied\", connect as root and look whether the installer finished.",
       },
     ],
-    tips: [
-      "After this step, connect as your configured SSH user (ubuntu by default), not root, for daily work.",
-    ],
+    tips: ["From here on you work as this user, not as root."],
   },
 
   12: {
@@ -215,18 +206,15 @@ export const STEP_HELP: Partial<Record<number, StepHelp>> = {
       {
         symptom: "acfs doctor shows failures",
         solution:
-          "Re-run the installer: it's safe to run multiple times. Make sure you're connected as your configured SSH user (ubuntu by default), then run: source ~/.zshrc && acfs doctor",
+          "Connect as your SSH user (ubuntu, unless you changed it) and run source ~/.zshrc && acfs doctor. If it's still red, run the installer again. It skips what works.",
       },
       {
         symptom: "Command not found: acfs",
         solution:
-          "Run: source ~/.zshrc  — the acfs command is loaded from your shell configuration. If that doesn't work, the installer may not have completed.",
+          "Run source ~/.zshrc, which loads the command into your shell. If that doesn't help, the installer probably didn't finish.",
       },
     ],
-    tips: [
-      "Run 'source ~/.zshrc' if commands aren't found after installation.",
-      "The status check verifies all installed tools — failures here mean the installer needs to be re-run.",
-    ],
+    tips: ["If other commands are missing right after the installation, source ~/.zshrc helps too."],
   },
 };
 

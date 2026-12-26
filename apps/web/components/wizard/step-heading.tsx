@@ -1,11 +1,13 @@
 "use client";
 
-import { type LucideIcon, Terminal } from "lucide-react";
+import { Clock } from "lucide-react";
 import type { ReactNode } from "react";
+import { Spectrum } from "@/components/home/spectrum";
+import styles from "@/components/wizard/wizard.module.css";
+import { cn } from "@/lib/utils";
 import { useShownByFirstScreen } from "@/lib/wizardFirstScreen";
 
 interface StepHeadingProps {
-  icon: LucideIcon;
   title: ReactNode;
   /** How long the step takes. */
   time: string;
@@ -21,30 +23,24 @@ interface StepHeadingProps {
 export function StepPage({ heading, children }: { heading: ReactNode; children: ReactNode }) {
   const headingShown = useShownByFirstScreen(heading);
   return (
-    <div className="space-y-8">
+    <div className={cn(styles.step, "space-y-10")}>
       {!headingShown && heading}
-      <div data-step-rest className="space-y-8">
+      <div data-step-rest className={cn(styles.body, "space-y-10")}>
         {children}
       </div>
     </div>
   );
 }
 
-export function StepHeading({ icon: Icon, title, time, children }: StepHeadingProps) {
+export function StepHeading({ title, time, children }: StepHeadingProps) {
   return (
-    <div className="space-y-2">
-      <div className="flex items-center gap-3">
-        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/20">
-          <Icon className="h-5 w-5 text-primary" />
-        </div>
-        <div>
-          <h1 className="bg-gradient-to-r from-foreground via-foreground to-muted-foreground bg-clip-text text-2xl font-bold tracking-tight text-transparent sm:text-3xl">
-            {title}
-          </h1>
-          <p className="text-sm text-muted-foreground">{time}</p>
-        </div>
-      </div>
-      <p className="text-muted-foreground">{children}</p>
+    <div className={styles.heading}>
+      <h1>{title}</h1>
+      <p className={styles.lede}>{children}</p>
+      <p className={styles.time}>
+        <Clock aria-hidden="true" />
+        <span>{time}</span>
+      </p>
     </div>
   );
 }
@@ -53,12 +49,14 @@ export function StepHeading({ icon: Icon, title, time, children }: StepHeadingPr
 export function WindowsTerminalHeading() {
   return (
     <StepHeading
-      icon={Terminal}
-      title="Windows Terminal: One-Click VPS Access"
-      time="~3 min (optional but very helpful)"
+      title={
+        <>
+          Your VPS, <Spectrum>one click away</Spectrum>
+        </>
+      }
+      time="About 3 minutes. Optional, but you'll be glad you did it."
     >
-      Set up a custom profile in Windows Terminal so you can connect to your VPS with a single
-      click.
+      Give Windows Terminal a profile for your VPS, and you connect with a single click from then on.
     </StepHeading>
   );
 }

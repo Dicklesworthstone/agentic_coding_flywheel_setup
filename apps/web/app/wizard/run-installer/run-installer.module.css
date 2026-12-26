@@ -1,0 +1,193 @@
+/* Step 9: the command that installs everything, and what happens after Enter. */
+
+/* ------------------------------------------------------------- The command */
+
+.hero {
+  position: relative;
+  margin-block: 0.5rem 0.75rem;
+}
+
+/* The light it stands in. */
+.hero::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -7rem -9rem;
+  background:
+    radial-gradient(33% 46% at 33% 46%, rgb(25 223 232 / 0.5), rgb(25 223 232 / 0.2) 50%, transparent),
+    radial-gradient(33% 46% at 67% 54%, rgb(255 87 189 / 0.48), rgb(255 87 189 / 0.18) 50%, transparent);
+  pointer-events: none;
+}
+
+/* A command card (components/command-card.tsx) that shows its whole command. */
+.hero > .card {
+  border: 2px solid transparent;
+  border-radius: 1.75rem;
+  background:
+    linear-gradient(160deg, #0d2a3d, #0a0c20 45%, #190d2a) padding-box,
+    linear-gradient(100deg, #19dfe8, #4d7dff 28%, #a05cff 52%, #ff57bd 76%, #ffb04a) border-box;
+  box-shadow: 0 30px 80px -40px #000;
+}
+
+.hero > .card[data-done] {
+  background:
+    linear-gradient(160deg, #0b3a30, #0a1420 60%) padding-box,
+    linear-gradient(#3ce6a6, #3ce6a6) border-box;
+}
+
+.hero .card > div:has(> [role="region"]) {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.75rem;
+  padding: 0.35rem 1.1rem 1.1rem;
+}
+
+.hero [role="region"] {
+  padding: 0.6rem 0;
+  align-items: flex-start;
+  mask-image: none;
+}
+
+.hero [role="region"]::before {
+  margin-top: 0.12em;
+  font-size: clamp(1.25rem, 3vw, 1.5rem);
+}
+
+.hero .card code {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: clamp(1.0625rem, 2.6vw, 1.1875rem);
+  /* At 56 characters no option of the usual command breaks at one of its dashes. */
+  max-width: 56.5ch;
+  font-weight: 600;
+  line-height: 1.65;
+}
+
+.hero .card button[aria-label] {
+  height: 3.5rem;
+  border-radius: 1.1rem;
+  box-shadow: 0 0 44px -10px rgb(25 223 232 / 0.9);
+  font-size: 1.125rem;
+}
+
+.hero .card button[aria-label] > span {
+  display: inline;
+}
+
+/* ---------------------------------------------------- What happens after it */
+
+/* A line down the spectrum, with a lamp for everything that happens. */
+.timeline {
+  display: grid;
+  gap: 2.75rem;
+  margin-top: 0.75rem;
+}
+
+.timeline > li {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  padding-left: 2.4rem;
+}
+
+.timeline > li::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  top: 0.2rem;
+  width: 1.2rem;
+  height: 1.2rem;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff 28%, var(--c) 75%);
+  box-shadow: 0 0 26px 3px color-mix(in srgb, var(--c) 75%, transparent);
+}
+
+.timeline > li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  left: calc(0.6rem - 1.5px);
+  top: 0.8rem;
+  bottom: -3.4rem;
+  width: 3px;
+  background: linear-gradient(var(--c), var(--next));
+  opacity: 0.6;
+}
+
+.timeline > li:nth-child(1) {
+  --c: #ffb04a;
+  --next: #ff57bd;
+}
+
+.timeline > li:nth-child(2) {
+  --c: #ff57bd;
+  --next: #a05cff;
+}
+
+.timeline > li:nth-child(3) {
+  --c: #a05cff;
+  --next: #3ce6a6;
+}
+
+.timeline > li:nth-child(4) {
+  --c: #3ce6a6;
+}
+
+.timeline > li > h3 {
+  font-size: 1.375rem;
+  letter-spacing: -0.015em;
+}
+
+.timeline > li > p {
+  max-width: 41rem;
+  font-size: 1.0625rem;
+  line-height: 1.65;
+  color: #c6d0ec;
+}
+
+/* When it happens, or how long it takes. */
+.timeline h3 > small {
+  display: block;
+  margin-bottom: 0.15rem;
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: color-mix(in srgb, var(--c) 72%, #fff);
+}
+
+/* What the signs in front of a line mean. */
+.signs {
+  display: grid;
+  gap: 0.7rem;
+  padding-block: 0.25rem;
+}
+
+.signs li {
+  display: grid;
+  grid-template-columns: 1.4rem minmax(0, 1fr);
+  gap: 0.75rem;
+  line-height: 1.55;
+  color: #c6d0ec;
+}
+
+.signs svg {
+  width: 1.4rem;
+  height: 1.4rem;
+  margin-top: 0.05rem;
+}
+
+@media (min-width: 640px) {
+  .hero .card > div:first-child {
+    padding: 1.35rem 1.6rem 0;
+  }
+  .hero .card > div:has(> [role="region"]) {
+    padding: 0.35rem 1.6rem 1.5rem;
+  }
+  .hero .card > label {
+    padding-inline: 1.6rem;
+  }
+  .timeline > li {
+    padding-left: 3.25rem;
+  }
+}

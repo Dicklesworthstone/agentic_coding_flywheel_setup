@@ -1,7 +1,9 @@
 "use client";
 
+import { ChevronDown } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { CommandCard } from "@/components/command-card";
+import home from "@/components/home/home.module.css";
 import { PageLink as Link } from "@/components/page-link";
 import { Button } from "@/components/ui/button";
 import {
@@ -19,6 +21,7 @@ import { useInstallationHealth } from "@/lib/hooks/useInstallationHealth";
 import { useInstallMode } from "@/lib/userPreferences";
 import { withCurrentSearch } from "@/lib/utils";
 import { ACFS_RECOMMENDED_UBUNTU } from "@/lib/vpsProviders";
+import styles from "./doctor-report-panel.module.css";
 
 const STATUS_LABELS: Record<DoctorReportModuleStatus, string> = {
   pass: "Reported checks passed",
@@ -30,7 +33,7 @@ const STATUS_LABELS: Record<DoctorReportModuleStatus, string> = {
 };
 function CountSummary({ value }: { value: Readonly<DoctorReportCounts> }) {
   return (
-    <p className="text-sm">
+    <p>
       {value.pass} passed · {value.fail} failed · {value.warn} warnings · {value.timeout} timed out
       · {value.skip} skipped
     </p>
@@ -113,29 +116,29 @@ function DoctorReportContent({ context, keepUbuntuRelease, onFindingsChange }: {
     : null;
 
   return (
-    <details className="rounded-xl border border-border/50 bg-card/30 p-4">
-      <summary className="min-h-11 cursor-pointer py-2 text-base font-semibold">
-        Diagnose a doctor JSON report locally
+    <details className={styles.panel}>
+      <summary>
+        <span>Diagnose a doctor JSON report locally</span>
+        <ChevronDown aria-hidden="true" />
       </summary>
-      <div className="mt-3 space-y-4">
-        <p className="text-sm text-muted-foreground">
-          Compare an actual report with your selected installation. Run the command on the intended
-          VPS as the configured account. Paste its JSON output from your terminal or choose a saved
-          report. Failed checks can still produce a useful report. Omit terminal prompts and
-          other output.
+      <div className={styles.part}>
+        <p>
+          This compares a report with what you chose to install. Run the command on your VPS as the
+          user you set up. Then paste what it prints, without the prompt or any other output, or
+          choose a saved file. A report with failed checks is fine.
         </p>
         <CommandCard
           command="acfs doctor --json"
-          description="Capture a doctor report on the VPS"
+          description="Get a report from your VPS"
           runLocation="vps"
         />
-        <p className="text-sm text-muted-foreground">
-          Reports can contain private paths or credentials. This reader does not upload or persist
-          the report, display raw details or suggested shell fixes, run commands, or mark the doctor
-          checkbox complete. The report cannot prove which host or installation produced it; confirm
-          its origin yourself.
+        <p>
+          A report can contain private paths or credentials. It stays in this page: nothing is
+          uploaded or saved, and you won&apos;t see its raw details or suggested shell fixes here. This
+          page also doesn&apos;t run anything or check off the doctor for you. A report can&apos;t prove
+          which server or installation it came from, so make sure it&apos;s the right one.
         </p>
-        <label htmlFor={`${id}-paste`} className="block space-y-2 text-sm">
+        <label htmlFor={`${id}-paste`} className={styles.field}>
           <span>Paste doctor JSON from your terminal (maximum 1 MiB)</span>
           <textarea
             id={`${id}-paste`}
@@ -151,10 +154,9 @@ function DoctorReportContent({ context, keepUbuntuRelease, onFindingsChange }: {
               void read(new Blob([source.slice(0, DOCTOR_REPORT_MAX_BYTES + 1)]));
             }}
             onChange={(event) => { event.currentTarget.value = ""; }}
-            className="block w-full rounded-md border bg-background p-2"
           />
         </label>
-        <label htmlFor={`${id}-report`} className="block space-y-2 text-sm">
+        <label htmlFor={`${id}-report`} className={styles.field}>
           <span>Doctor JSON report (maximum 1 MiB)</span>
           <input
             id={`${id}-report`}
@@ -165,132 +167,108 @@ function DoctorReportContent({ context, keepUbuntuRelease, onFindingsChange }: {
               event.currentTarget.value = "";
               void read(file);
             }}
-            className="block min-h-11 w-full text-sm"
           />
         </label>
-        {busy && (
-          <p role="status" className="text-sm">
-            Reading and comparing the local doctor report...
-          </p>
-        )}
+        {busy && <p role="status">Reading and comparing the local doctor report...</p>}
         {error && (
-          <p role="alert" className="text-sm text-destructive">
+          <p role="alert" className={styles.alert}>
             {error}
           </p>
         )}
         {(busy || review || error) && (
-          <Button type="button" variant="outline" onClick={clear}>
+          <Button type="button" variant="outline" className="justify-self-start" onClick={clear}>
             Clear doctor report
           </Button>
         )}
         {current && (
-          <div className="space-y-4 border-t border-border/50 pt-4">
-            <h2 className="text-lg font-semibold">Reported findings for your selection</h2>
-            <p role="status" className="text-sm">
+          <div className={`${styles.part} ${styles.review}`}>
+            <h2>Reported findings for your selection</h2>
+            <p role="status">
               {needsAttention
                 ? "Findings, coverage gaps or context differences need review."
                 : "Mapped checks report passes. This is not a complete or authenticated verification of the installation."}
             </p>
-            <p className="break-all font-mono text-xs">Report SHA-256: {current.sourceSha256}</p>
-            <p className="text-sm text-muted-foreground">
-              Report timestamp: {current.reportedAt}. Reported OS: {current.reportedOS.id}{" "}
-              {current.reportedOS.version}. Host identity and installation provenance are not
-              verified.
-            </p>
             {!current.userMatches && (
-              <p role="alert" className="text-sm text-destructive">
+              <p role="alert" className={styles.alert}>
                 The reported account does not match the configured installation account. Capture a
                 report as the intended user.
               </p>
             )}
             {!current.modeMatches && (
-              <p role="alert" className="text-sm text-destructive">
+              <p role="alert" className={styles.alert}>
                 The reported installation mode differs from your current selection. Check the source
                 report and installer state.
               </p>
             )}
             {current.freshnessAtRead !== "recent" && (
-              <p role="alert" className="text-sm text-destructive">
+              <p role="alert" className={styles.alert}>
                 {current.freshnessAtRead === "stale"
                   ? "This report was over 24 hours old when read. Capture a fresh report before making recovery decisions."
                   : "This report was more than five minutes in the future when read. Check both clocks and capture a fresh report."}
               </p>
             )}
             {destinationDiffers && (
-              <p role="alert" className="text-sm text-destructive">
+              <p role="alert" className={styles.alert}>
                 The reported OS differs from the {keepUbuntuRelease ? "selected" : "recommended"} Ubuntu{" "}
                 {targetRelease} destination. Check which machine produced the report and review its
                 installation state.
               </p>
             )}
-            <div className="space-y-2">
-              <h3 className="text-sm font-semibold">All checks in the report</h3>
+            <div>
+              <h3>All checks in the report</h3>
               <CountSummary value={current.totals} />
             </div>
-            <p className="text-sm text-muted-foreground">
-              Each row aggregates only checks mapped to that module. A pass does not establish that
-              every required check ran. Skipped, timed-out and absent checks remain unverified;
-              unmapped checks may include important system or authentication findings. Inspect the
-              original report privately for details.
-            </p>
             <div
-              className="max-h-96 overflow-auto rounded-lg border border-border/50"
+              className={styles.table}
               tabIndex={0}
               role="region"
               aria-label="Selected module report results"
             >
-              <table className="w-full text-left text-sm">
-                <caption className="px-3 py-2 text-left">
-                  Selected modules, including dependencies
-                </caption>
+              <table>
+                <caption>Selected modules, including dependencies</caption>
                 <thead>
                   <tr>
-                    <th scope="col" className="px-3 py-2">
-                      Module
-                    </th>
-                    <th scope="col" className="px-3 py-2">
-                      Reported result
-                    </th>
-                    <th scope="col" className="px-3 py-2">
-                      Checks
-                    </th>
+                    <th scope="col">Module</th>
+                    <th scope="col">Reported result</th>
+                    <th scope="col">Checks</th>
                   </tr>
                 </thead>
                 <tbody>
                   {current.modules.map((module) => (
-                    <tr key={module.id} className="border-t border-border/30">
-                      <th scope="row" className="break-all px-3 py-2 font-mono text-xs font-normal">
-                        {module.id}
-                      </th>
-                      <td className="px-3 py-2">{STATUS_LABELS[module.status]}</td>
-                      <td className="px-3 py-2">{module.checkCount}</td>
+                    <tr key={module.id}>
+                      <th scope="row">{module.id}</th>
+                      <td data-status={module.status}>{STATUS_LABELS[module.status]}</td>
+                      <td>{module.checkCount}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-            <div className="space-y-3">
-              <div>
-                <h3 className="text-sm font-semibold">Known modules outside your selection</h3>
-                <CountSummary value={current.outsideSelection} />
-              </div>
-              <div>
-                <h3 className="text-sm font-semibold">Unmapped / system checks</h3>
-                <CountSummary value={current.unmapped} />
-              </div>
-              <p className="text-sm text-muted-foreground">
-                Outside-selection findings do not authorize installing excluded modules. Unmapped
-                failures are not ignored or treated as successes. This comparison never executes a
-                report&apos;s fix field.
-              </p>
+            <p>
+              Each row counts only the checks that belong to that module. A pass doesn&apos;t mean that
+              every required check ran, and a check that was skipped, timed out or is missing tells you
+              nothing. For the details, read the report itself.
+            </p>
+            <div>
+              <h3>Known modules outside your selection</h3>
+              <CountSummary value={current.outsideSelection} />
             </div>
+            <div>
+              <h3>Unmapped / system checks</h3>
+              <CountSummary value={current.unmapped} />
+            </div>
+            <p>
+              A finding outside your selection is no reason to install what you left out. Unmapped
+              checks can be important ones, about the system or your sign-ins, so don&apos;t skip their
+              failures.
+            </p>
             {repairModules.length > 0 && (
-              <div className="space-y-2 rounded-lg border border-border/50 p-3">
-                <h3 className="text-sm font-semibold">
-                  Review recovery for {repairModules.length} selected modules
-                </h3>
-                <p className="break-words font-mono text-xs">
-                  {repairModules.map((module) => module.id).join(", ")}
+              <div className={styles.part}>
+                <h3>Review recovery for {repairModules.length} selected modules</h3>
+                <p className={styles.mono}>{repairModules.map((module) => module.id).join(", ")}</p>
+                <p>
+                  Read the report and the installation logs first, and wait until any install or upgrade
+                  that&apos;s still running has finished.
                 </p>
                 {preview && (
                   <>
@@ -299,28 +277,32 @@ function DoctorReportContent({ context, keepUbuntuRelease, onFindingsChange }: {
                       description="Preview repairs for these modules on your VPS"
                       runLocation="vps"
                     />
-                    <p className="text-sm text-muted-foreground">
-                      Run this on the VPS that produced the report. Doctor checks its current state
-                      and previews fixes for failures and warnings in the listed modules.
-                      Review any manual steps it reports. If your Doctor rejects module selectors,
-                      follow the installation recovery instructions below.
+                    <p>
+                      Run this on the VPS that the report came from. The doctor checks these modules again
+                      and shows what it would fix, without changing anything. Do the manual steps it lists
+                      yourself. If your version doesn&apos;t know module selectors, use the instructions
+                      below instead.
                     </p>
                   </>
                 )}
-                <p className="text-sm text-muted-foreground">
-                  Inspect the private report and installation logs first. Wait for any active
-                  install or upgrade to finish. The existing retry on this page preserves your exact
-                  selected installation; a report alone is not permission to replay an installer or
-                  broaden the selection.
+                <p>
+                  To install again, use the command on this page, which keeps exactly what you selected. A
+                  report alone is no reason to run an installer again or to add more to it.
                 </p>
                 <Link
                   href={keepUbuntuRelease ? "#in-place-install" : withCurrentSearch("/wizard/run-installer")}
-                  className="inline-flex min-h-11 items-center underline"
+                  className={`${home.link} inline-flex min-h-11 items-center justify-self-start`}
                 >
                   Review the exact installation and recovery instructions
                 </Link>
               </div>
             )}
+            <p>
+              Report timestamp: {current.reportedAt}. Reported OS: {current.reportedOS.id}{" "}
+              {current.reportedOS.version}. Host identity and installation provenance are not
+              verified.
+            </p>
+            <p className={styles.mono}>Report SHA-256: {current.sourceSha256}</p>
           </div>
         )}
       </div>
@@ -340,7 +322,7 @@ export function DoctorReportPanel({ onFindingsChange, showUnavailableContext = t
   if (!health.ready || !modeLoaded) {
     if (!showUnavailableContext) return null;
     return (
-      <p role="status" className="text-sm text-muted-foreground">
+      <p role="status" className="text-muted-foreground">
         Loading installation context for local report review...
       </p>
     );
@@ -348,7 +330,7 @@ export function DoctorReportPanel({ onFindingsChange, showUnavailableContext = t
   if (!health.vpsIP || !health.reinstallCommand || !health.selectedPlan?.ok) {
     if (!showUnavailableContext) return null;
     return (
-      <p role="status" className="text-sm text-muted-foreground">
+      <p role="status" className="text-muted-foreground">
         Review the target and selected installation before loading a doctor report. No report is
         read while the plan is blocked.
       </p>

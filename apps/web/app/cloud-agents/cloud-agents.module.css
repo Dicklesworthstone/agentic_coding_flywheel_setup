@@ -15,7 +15,7 @@
 }
 
 /* Beside the cloud, a full line would run into it. */
-.short {
+p.short {
   max-width: 31rem;
 }
 
@@ -1241,7 +1241,7 @@
     top: 53%;
     width: 53.6vw;
   }
-  .short {
+  p.short {
     max-width: 26rem;
   }
 }
@@ -1255,7 +1255,7 @@
 }
 
 @media (min-width: 1024px) {
-  .short {
+  p.short {
     max-width: min(31rem, 38vw);
   }
   .headline {

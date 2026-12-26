@@ -1,0 +1,304 @@
+/* Step 7: the accounts to have, as a list to tick off. */
+
+/* What gets installed. */
+.pick {
+  position: relative;
+  max-width: 28rem;
+}
+
+.pick select {
+  width: 100%;
+  min-height: 3.75rem;
+  padding: 0 3.25rem 0 1.15rem;
+  appearance: none;
+  border: 1.5px solid var(--primary);
+  border-radius: 1.2rem;
+  background: rgba(var(--primary-rgb), 0.14);
+  box-shadow: 0 0 60px -16px var(--primary);
+  color-scheme: dark;
+  font-size: 1.125rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  color: #fff;
+  cursor: pointer;
+}
+
+.pick select:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
+
+.pick option {
+  background: #0b0e1f;
+}
+
+.pick svg {
+  position: absolute;
+  right: 1.15rem;
+  top: 50%;
+  width: 1.25rem;
+  height: 1.25rem;
+  translate: 0 -50%;
+  color: var(--primary);
+  pointer-events: none;
+}
+
+/* The ones to start with, in the light. The other groups are rows that open. */
+.first {
+  padding: 1.35rem 1.15rem 0.4rem;
+  border: 1.5px solid rgba(var(--primary-rgb), 0.75);
+  border-radius: 1.6rem;
+  background: radial-gradient(110% 26rem at 12% 0, rgba(var(--primary-rgb), 0.3), rgba(var(--primary-rgb), 0.07) 78%);
+  box-shadow: 0 0 80px -22px var(--primary);
+}
+
+.first > header {
+  padding-bottom: 1.25rem;
+}
+
+.first > header h3 {
+  font-size: 1.375rem;
+  letter-spacing: -0.015em;
+}
+
+.first > header p {
+  color: #c6d0ec;
+}
+
+.count {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  margin-top: 0.9rem;
+  font-family: var(--font-jetbrains), monospace;
+  font-weight: 700;
+  color: #dfe6ff;
+}
+
+.count > span {
+  display: flex;
+  max-width: 16rem;
+  flex: 1;
+  gap: 0.4rem;
+}
+
+.count i {
+  height: 0.4rem;
+  flex: 1;
+  border-radius: 1rem;
+  background: rgb(255 255 255 / 0.2);
+  transition: background 0.35s, box-shadow 0.35s;
+}
+
+.count i[data-on] {
+  background: #3ce6a6;
+  box-shadow: 0 0 18px rgb(60 230 166 / 0.75);
+}
+
+.count[data-done] {
+  color: #3ce6a6;
+}
+
+.more {
+  border-bottom: 1px solid rgb(255 255 255 / 0.14);
+}
+
+.more:first-child {
+  border-top: 1px solid rgb(255 255 255 / 0.14);
+}
+
+.more > h3 > button {
+  display: flex;
+  width: 100%;
+  min-height: 5rem;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.8rem 0;
+  text-align: left;
+}
+
+.more > h3 > button:focus-visible {
+  border-radius: 0.5rem;
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
+
+.more > h3 > button > span:first-child {
+  min-width: 0;
+  flex: 1;
+}
+
+.more > h3 small {
+  display: block;
+  margin-top: 0.1rem;
+  font-size: 1rem;
+  font-weight: 400;
+  line-height: 1.5;
+  color: #b7c2e4;
+}
+
+.more > h3 em {
+  flex: none;
+  font-family: var(--font-jetbrains), monospace;
+  font-style: normal;
+  font-size: 1rem;
+  color: #b7c2e4;
+}
+
+.more > h3 em[data-on] {
+  color: #3ce6a6;
+}
+
+.more > h3 svg {
+  width: 1.25rem;
+  height: 1.25rem;
+  flex: none;
+  color: var(--primary);
+  transition: rotate 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.more > h3 > button[aria-expanded="true"] svg {
+  rotate: 180deg;
+}
+
+/* One account: the row to tick, and what to know about it underneath. */
+.account {
+  padding: 0.6rem 0 1.25rem;
+  border-top: 1px solid rgb(255 255 255 / 0.15);
+}
+
+.tick {
+  display: flex;
+  min-height: 3.5rem;
+  align-items: center;
+  gap: 1rem;
+  cursor: pointer;
+}
+
+.tick:hover > button:not([data-state="checked"]) {
+  border-color: #fff;
+}
+
+.tick > span:not([class]) {
+  min-width: 0;
+  flex: 1;
+}
+
+.tick strong {
+  margin-right: 0.55rem;
+  font-size: 1.1875rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.tick small {
+  font-size: 0.9688rem;
+  white-space: nowrap;
+  color: #b7c2e4;
+}
+
+.tick em {
+  flex: none;
+  font-style: normal;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: #5cf0b8;
+}
+
+.about {
+  max-width: 40rem;
+  padding-left: 2.5rem;
+  line-height: 1.6;
+  color: #c6d0ec;
+}
+
+.price {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.6rem;
+  color: #ffcf8f;
+}
+
+.price svg {
+  width: 1.1rem;
+  height: 1.1rem;
+  flex: none;
+  margin-top: 0.24rem;
+}
+
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin: 1rem 0 0.9rem;
+}
+
+.links a {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0 1.05rem;
+  border: 1.5px solid rgb(255 255 255 / 0.24);
+  border-radius: 1.4rem;
+  font-weight: 600;
+  line-height: 1.3;
+  color: #fff;
+  transition: background 0.2s, border-color 0.2s;
+}
+
+.links a:hover {
+  border-color: rgba(var(--primary-rgb), 0.85);
+  background: rgba(var(--primary-rgb), 0.16);
+}
+
+.links a:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
+
+.links a:first-child {
+  border-color: rgba(var(--primary-rgb), 0.85);
+  background: rgba(var(--primary-rgb), 0.24);
+}
+
+.links a:first-child:hover {
+  background: rgba(var(--primary-rgb), 0.4);
+}
+
+.links a:last-child {
+  padding-inline: 0.6rem;
+  border-color: transparent;
+}
+
+.links svg {
+  width: 1rem;
+  height: 1rem;
+  flex: none;
+  color: var(--primary);
+}
+
+@media (min-width: 640px) {
+  .first {
+    padding: 1.75rem 1.75rem 0.6rem;
+  }
+  .first > header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 13rem;
+    align-items: center;
+    gap: 1.5rem;
+  }
+  .count {
+    margin-top: 0;
+  }
+}
+
+/* The green box says it, and the name needs the room. */
+@media (max-width: 479px) {
+  .tick em {
+    display: none;
+  }
+  .about {
+    padding-left: 0;
+  }
+}

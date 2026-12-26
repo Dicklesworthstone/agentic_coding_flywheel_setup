@@ -110,13 +110,13 @@ function StepContent({ slug, waiting, children }: StepContentProps) {
     <WizardFirstScreenContext.Provider value={context}>
       <div
         data-wizard-arrival={arriving || undefined}
-        className={shown && !complete ? "space-y-8" : undefined}
+        className={shown && !complete ? "space-y-10" : undefined}
       >
         {shown && <FirstPart slug={slug}>{given}</FirstPart>}
         {waiting ? (
           <p
             role="status"
-            className={complete ? "sr-only" : "text-sm text-muted-foreground"}
+            className={complete ? "sr-only" : "text-muted-foreground"}
           >
             {children}
           </p>

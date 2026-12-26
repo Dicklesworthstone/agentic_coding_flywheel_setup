@@ -147,6 +147,7 @@ function fixture() {
     setTimeout,
     clearTimeout,
     window: {
+      scrollTo() {},
       addEventListener(name, fn) {
         if (!listeners.has(name)) listeners.set(name, new Set());
         listeners.get(name).add(fn);
@@ -250,36 +251,36 @@ function fixture() {
     "@/components/page-link": { PageLink: "link" },
     "lucide-react": Object.fromEntries(
       [
-        "AlertCircle",
-        "Stethoscope",
-        "KeyRound",
-        "Shield",
-        "Bot",
-        "Cloud",
-        "Wrench",
-        "BookOpen",
-        "Laptop",
-        "PartyPopper",
-        "ExternalLink",
-        "Sparkles",
         "ArrowRight",
-        "GraduationCap",
-        "Terminal",
+        "ArrowUpRight",
+        "BookOpen",
+        "Bot",
+        "Check",
+        "Clock",
+        "Cloud",
         "RefreshCw",
-        "FolderPlus",
-        "FolderOpen",
+        "Shield",
+        "Stethoscope",
+        "Wrench",
       ].map((id) => [id, `icon-${id}`]),
     ),
+    "@/components/home/home.module.css": { default: {} },
+    "@/components/home/spectrum": { Spectrum: "spectrum" },
+    "@/components/wizard/wizard.module.css": { default: {} },
+    "./finish.module.css": { default: {} },
     "@/components/ui/button": { Button: "button" },
-    "@/components/ui/card": { Card: "card" },
+    "@/components/ui/code-block": { CodeBlock: "code-block" },
     "@/components/command-builder-panel": { CommandBuilderPanel: "command-panel" },
     "@/components/command-card": {
       CommandCard: "command-card",
-      CodeBlock: "code-block",
       commandCompletionKeys: { completion: (key) => ["commandCompletion", key] },
       COMMAND_COMPLETION_CHANGED_EVENT: "acfs:command-completion-changed",
     },
-    "@/components/alert-card": { AlertCard: "alert", OutputPreview: "output-preview" },
+    "@/components/alert-card": {
+      AlertCard: "alert",
+      DetailsSection: "details-section",
+      OutputPreview: "output-preview",
+    },
     "@/components/connection-check": { WhereAmICheck: "where-am-i" },
     "@/components/simpler-guide": Object.fromEntries(
       ["SimplerGuide", "GuideSection", "GuideStep", "GuideExplain", "GuideTip", "GuideCaution"].map(
@@ -287,7 +288,10 @@ function fixture() {
       ),
     ),
     "@/components/jargon": { Jargon: "jargon" },
-    "@/lib/page-terms/wizard": { vps: { key: "vps" } },
+    "@/lib/complete-guide": { COMPLETE_GUIDE_MODELS: { antigravity: "Antigravity model" } },
+    "@/lib/page-terms/wizard": Object.fromEntries(
+      ["aiAgents", "rootUser", "ssh", "vps"].map((key) => [key, { key }]),
+    ),
     "@/lib/page-terms/wizard-launch": Object.fromEntries(
       ["agentic", "git", "lazygit", "ntm", "ripgrep", "tmux"].map((key) => [key, { key }]),
     ),
@@ -326,7 +330,9 @@ function fixture() {
       useModuleSelection: () => [prefs.selection, loaded.selection],
     },
     "@/lib/utils": {
+      cn: (...names) => names.filter(Boolean).join(" "),
       safeGetItem: (key) => storage.get(key) ?? null,
+      spectrumRgb: () => "0, 0, 0",
       withCurrentSearch: (path) => path,
     },
     "@/lib/inputValidation": {
@@ -852,7 +858,7 @@ test("narrow agent selection omits unselected cloud agents and spot checks acros
   }
   assert.doesNotMatch(
     view.text(),
-    /Wrangler: Headless|Codex CLI: Special|SUPABASE_ACCESS_TOKEN|GEMINI_API_KEY/,
+    /wrangler|cloudflare|codex|supabase|vercel|SUPABASE_ACCESS_TOKEN|GEMINI_API_KEY/i,
   );
 });
 

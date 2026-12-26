@@ -72,15 +72,15 @@ describe("manifest agent roster data", () => {
 });
 
 describe("roster surfaces", () => {
-  test.each([
-    ["app/learn/commands/page.tsx", 'variant="glass"'],
-    ["app/wizard/accounts/page.tsx", 'variant="surface"'],
-  ])("%s renders the roster", (relPath, variant) => {
-    const source = readPage(relPath);
+  test.each(["app/learn/commands/page.tsx", "app/wizard/accounts/page.tsx"])(
+    "%s renders the roster",
+    (relPath) => {
+      const source = readPage(relPath);
 
-    expect(source).toContain('from "@/components/agent-roster"');
-    expect(source).toContain(`<AgentRoster ${variant}`);
-  });
+      expect(source).toContain('from "@/components/agent-roster"');
+      expect(source).toContain("<AgentRoster ");
+    },
+  );
 
   test("the /learn commands page no longer hardcodes an agent count", () => {
     const source = readPage("app/learn/commands/page.tsx");

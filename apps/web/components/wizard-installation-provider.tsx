@@ -11,6 +11,7 @@ import {
   useRef,
   useState,
 } from "react";
+import css from "@/components/installation.module.css";
 import { TeamProfileImportPanel } from "@/components/team-profile-import-panel";
 import { Button } from "@/components/ui/button";
 import { buildInstallCommand } from "@/lib/commandBuilder";
@@ -260,60 +261,65 @@ export function WizardInstallationProvider({
   return (
     <WizardInstallationContext.Provider value={session}>
       {blocked ? (
-        <main id="main-content" className="mx-auto max-w-2xl space-y-6 p-8">
-          <section role="alert" className="space-y-3 rounded-lg border border-destructive/40 p-4">
-            <h1 className="text-xl font-semibold">Review the pending team installation</h1>
-            <p>
+        <main id="main-content" className={`dark ${css.blocked}`}>
+          <section role="alert">
+            <h1>Review the pending team installation</h1>
+            <p className={css.text}>
               {status === "unavailable"
-                ? "The browser session guard cannot be read. Default installation commands are withheld."
-                : "This tab has a pending or changed team installation. Reloading never restores approval or silently selects the default installation."}
+                ? "I can't read whether this tab still has a team installation waiting, so I'm not showing you the default commands."
+                : "This tab was using a team profile, and now it's been reloaded or something about it changed. Reloading never restores approval, and I won't quietly give you the default installation instead."}
             </p>
-            <p>
-              Review the file again below, or explicitly discard it to return to your saved wizard
-              settings.
+            <p className={css.text}>
+              Review the file again below, or discard it and go back to your saved wizard settings.
             </p>
-            <Button type="button" variant="outline" onClick={discard}>
+            <Button
+              type="button"
+              variant="outline"
+              className="h-auto min-h-11 py-2 whitespace-normal"
+              onClick={discard}
+            >
               Discard reviewed installation and use saved settings
             </Button>
-            {message && <p>{message}</p>}
+            {message && <p className={css.wrong}>{message}</p>}
           </section>
           <TeamProfileImportPanel />
         </main>
       ) : (
         <>
           {status === "unavailable" && (
-            <aside
-              role="status"
-              className="mx-auto max-w-3xl space-y-1 border-b border-amber/30 p-4 text-sm"
-            >
-              <p className="font-semibold">Installation commands are hidden in this tab</p>
-              <p>
-                This browser blocks site storage, so the wizard cannot confirm that no reviewed
-                team installation is pending here. The setup steps still work. Allow site data for
-                this site and reload to see your installation commands.
-              </p>
+            <aside role="status" className={css.band} data-kind="warning">
+              <div>
+                <p>Installation commands are hidden in this tab</p>
+                <p>
+                  Your browser doesn&apos;t let this site save anything, so I can&apos;t tell if a team
+                  installation is waiting here. The setup steps still work. To see your commands, allow site
+                  data for this site and reload.
+                </p>
+              </div>
             </aside>
           )}
           {installation && (
-            <aside
-              className="mx-auto max-w-3xl space-y-2 border-b border-primary/30 p-4"
-              aria-label="Active reviewed installation"
-            >
-              <p className="font-semibold">
-                Using reviewed team profile: {installation.displayName}
-              </p>
-              <p className="text-sm">
-                The exact reviewed mode, ref, username and module selections apply throughout this
-                wizard tab. Saved preferences are unchanged.
-              </p>
-              <Button type="button" variant="outline" onClick={discard}>
+            <aside className={css.band} aria-label="Active reviewed installation">
+              <div>
+                <p>Using reviewed team profile: {installation.displayName}</p>
+                <p>
+                  This whole tab uses its mode, version, username and modules. Your saved settings
+                  haven&apos;t changed.
+                </p>
+                {message && (
+                  <p role="alert" className={css.wrong}>
+                    {message}
+                  </p>
+                )}
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                className="h-auto min-h-11 py-2 whitespace-normal"
+                onClick={discard}
+              >
                 Discard reviewed installation and use saved settings
               </Button>
-              {message && (
-                <p role="alert" className="text-sm">
-                  {message}
-                </p>
-              )}
             </aside>
           )}
           {openedInWizard ? (

@@ -26,11 +26,6 @@ interface JargonProps {
   children?: ReactNode;
   /** Optional: additional class names */
   className?: string;
-  /**
-   * When true, applies gradient text styling to match h1/h2 gradient headings.
-   * Use this when Jargon is placed inside a heading with `text-transparent bg-clip-text` gradient.
-   */
-  gradientHeading?: boolean;
 }
 
 const isPhone = () => window.matchMedia("(max-width: 768px)").matches;
@@ -42,7 +37,7 @@ const isPhone = () => window.matchMedia("(max-width: 768px)").matches;
  * - Mobile: Shows bottom sheet on tap
  * - Styled with dotted underline to indicate interactivity
  */
-export function Jargon({ term, children, className, gradientHeading }: JargonProps) {
+export function Jargon({ term, children, className }: JargonProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
   const [tooltipLayout, setTooltipLayout] = useState<{
@@ -179,9 +174,6 @@ export function Jargon({ term, children, className, gradientHeading }: JargonPro
           "hover:decoration-primary/60 hover:text-primary/90",
           // Focus state for accessibility
           "focus:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background rounded-sm",
-          // Gradient heading mode: applies gradient text styling to match surrounding h1/h2
-          gradientHeading &&
-            "bg-gradient-to-r from-foreground via-foreground to-muted-foreground bg-clip-text text-transparent",
           className,
         )}
         // The visible term is the accessible name (so an <h1> containing a

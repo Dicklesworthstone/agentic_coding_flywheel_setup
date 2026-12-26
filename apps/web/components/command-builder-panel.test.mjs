@@ -128,21 +128,16 @@ function fixture() {
       useRef: () => ({ current: null }),
     },
     "lucide-react": Object.fromEntries(
-      [
-        "Terminal",
-        "Link2",
-        "Check",
-        "Copy",
-        "Server",
-        "Monitor",
-        "Settings2",
-        "ChevronDown",
-        "Boxes",
-      ].map((name) => [name, `icon-${name}`]),
+      ["Check", "ChevronDown", "Copy", "Link2", "Monitor", "Server", "X"].map((name) => [
+        name,
+        `icon-${name}`,
+      ]),
     ),
+    "@/components/installation.module.css": {
+      default: new Proxy({}, { get: (_object, name) => String(name) }),
+    },
     "@/components/ui/button": { Button: (props) => jsx("button", props) },
     "@/components/ui/code-block": { CopyStatus: () => null },
-    "@/lib/utils": { cn: (...values) => values.filter(Boolean).join(" ") },
     "@/lib/hooks/useCopyFeedback": {
       useCopyFeedback: () => ({
         state: "idle",

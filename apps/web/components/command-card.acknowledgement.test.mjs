@@ -87,17 +87,9 @@ function fixture() {
       },
     },
     "lucide-react": Object.fromEntries(
-      ["Check", "Copy", "Terminal", "CheckCircle2", "Server", "Monitor"].map((name) => [
-        name,
-        name,
-      ]),
+      ["Check", "Copy", "Server", "Monitor"].map((name) => [name, name]),
     ),
-    "@/components/motion": {
-      motion: { div: "motion-div" },
-      AnimatePresence: "presence",
-      springs: { snappy: {} },
-    },
-    "@/components/ui/button": { Button: "button" },
+    "./command-card.module.css": { default: {} },
     "@/components/ui/checkbox": { Checkbox: "checkbox" },
     "@/components/ui/code-block": { CopyStatus: "copy-status" },
     "@/lib/utils": {
@@ -110,7 +102,6 @@ function fixture() {
       },
     },
     "@/lib/userOS": { useCommandOS: () => "linux" },
-    "@/lib/hooks/useReducedMotion": { useReducedMotion: () => false },
     "@/lib/hooks/useCopyFeedback": {
       useCopyFeedback: () => ({
         state: "idle",

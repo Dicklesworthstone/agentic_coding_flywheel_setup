@@ -176,7 +176,7 @@ export default function CommandReferencePage() {
           <p className={home.lede}>
             Every coding agent the installer knows about, and how to turn each one on.
           </p>
-          <AgentRoster variant="glass" className="mt-9" />
+          <AgentRoster className="mt-9" />
         </section>
 
         <section className={story.finale} aria-labelledby="get-started">

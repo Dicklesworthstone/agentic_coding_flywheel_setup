@@ -1,19 +1,8 @@
 "use client";
 
-import {
-  Cloud,
-  HardDrive,
-  Key,
-  KeyRound,
-  Rocket,
-  ShieldCheck,
-  Sparkles,
-  Stethoscope,
-  Terminal,
-  UserCheck,
-  Users,
-} from "lucide-react";
 import type { ReactNode } from "react";
+import home from "@/components/home/home.module.css";
+import { Spectrum } from "@/components/home/spectrum";
 import { Jargon } from "@/components/jargon";
 import { StepHeading } from "@/components/wizard/step-heading";
 import { aiAgents, rootUser, ssh, vps } from "@/lib/page-terms/wizard";
@@ -25,17 +14,30 @@ import { aiAgents, rootUser, ssh, vps } from "@/lib/page-terms/wizard";
 
 export function InstallTerminalHeading() {
   return (
-    <StepHeading icon={Terminal} title={<>Install a terminal you&apos;ll love</>} time="~2 min">
-      A good terminal makes everything easier.
+    <StepHeading
+      title={
+        <>
+          Install a terminal <Spectrum>you&apos;ll love</Spectrum>
+        </>
+      }
+      time="About 2 minutes"
+    >
+      It&apos;s the window you&apos;ll talk to your server through, so get a good one.
     </StepHeading>
   );
 }
 
 export function GenerateSSHKeyHeading() {
   return (
-    <StepHeading icon={Key} title="Create your SSH key" time="~2 min">
-      This is your secure &quot;login key&quot; for connecting to your{" "}
-      <Jargon term={vps}>VPS</Jargon>.
+    <StepHeading
+      title={
+        <>
+          Create your <Spectrum>SSH key</Spectrum>
+        </>
+      }
+      time="About 2 minutes"
+    >
+      It gets you into your <Jargon term={vps}>VPS</Jargon> without a password, and keeps everybody else out.
     </StepHeading>
   );
 }
@@ -43,19 +45,15 @@ export function GenerateSSHKeyHeading() {
 export function RentVPSHeading() {
   return (
     <StepHeading
-      icon={Cloud}
       title={
         <>
-          Rent a{" "}
-          <Jargon term={vps} gradientHeading>
-            VPS
-          </Jargon>
+          Rent a <Spectrum>VPS</Spectrum>
         </>
       }
-      time="~10 min (+ provider account verification, sometimes hours)"
+      time="About 10 minutes. Some providers check new accounts first, which can take hours."
     >
-      Pick a <Jargon term={vps}>VPS</Jargon> provider and rent a server. This is where your{" "}
-      <Jargon term={aiAgents}>coding agents</Jargon> will live.
+      A <Jargon term={vps}>VPS</Jargon> is a computer in a data center that never sleeps. Your{" "}
+      <Jargon term={aiAgents}>coding agents</Jargon> will live there.
     </StepHeading>
   );
 }
@@ -63,25 +61,22 @@ export function RentVPSHeading() {
 export function CreateVPSHeading({ existingServer = false }: { existingServer?: boolean }) {
   return (
     <StepHeading
-      icon={HardDrive}
       title={
         existingServer ? (
-          "Set up your existing VPS"
+          <>
+            Set up your <Spectrum>existing VPS</Spectrum>
+          </>
         ) : (
           <>
-            Create your{" "}
-            <Jargon term={vps} gradientHeading>
-              VPS
-            </Jargon>{" "}
-            instance
+            Create your <Spectrum>VPS instance</Spectrum>
           </>
         )
       }
-      time="~5 min"
+      time="About 5 minutes"
     >
       {existingServer
         ? "Use the IP address and Linux release of the server where you plan to install ACFS."
-        : "Use your provider account to create the server that will run your development environment."}
+        : "Now tell your provider to switch your server on. All you need from it is an IP address."}
     </StepHeading>
   );
 }
@@ -89,89 +84,107 @@ export function CreateVPSHeading({ existingServer = false }: { existingServer?: 
 export function SSHConnectHeading() {
   return (
     <StepHeading
-      icon={Terminal}
       title={
         <>
-          <Jargon term={ssh} gradientHeading>
-            SSH
-          </Jargon>{" "}
-          into your{" "}
-          <Jargon term={vps} gradientHeading>
-            VPS
-          </Jargon>
+          SSH <Spectrum>into your VPS</Spectrum>
         </>
       }
-      time="~1 min"
+      time="About 1 minute"
     >
-      Connect to your new <Jargon term={vps}>VPS</Jargon> for the first time.
+      Connect to your new <Jargon term={vps}>VPS</Jargon> for the first time, over{" "}
+      <Jargon term={ssh}>SSH</Jargon>.
     </StepHeading>
   );
 }
 
 export function AccountsHeading() {
   return (
-    <StepHeading icon={Users} title="Set up your accounts" time="~5-10 min">
-      Set up accounts for the tools selected for your <Jargon term={vps}>VPS</Jargon>. You can wait
-      until installation is complete to sign in.
+    <StepHeading
+      title={
+        <>
+          Set up <Spectrum>your accounts</Spectrum>
+        </>
+      }
+      time="5 to 10 minutes"
+    >
+      These are the services behind the tools you picked for your <Jargon term={vps}>VPS</Jargon>. Signing in on
+      the server can wait until everything is installed.
     </StepHeading>
   );
 }
 
 export function PreflightCheckHeading() {
   return (
-    <StepHeading icon={ShieldCheck} title="Pre-flight check your VPS" time="~1 min">
-      Before installing, let&apos;s confirm your <Jargon term={vps}>VPS</Jargon> is ready.
+    <StepHeading
+      title={
+        <>
+          Pre-flight check <Spectrum>your VPS</Spectrum>
+        </>
+      }
+      time="About 1 minute"
+    >
+      One command tells you whether your <Jargon term={vps}>VPS</Jargon> is ready, before anything gets installed.
     </StepHeading>
   );
 }
 
 export function RunInstallerHeading() {
   return (
-    <div className="space-y-2">
-      <div className="flex items-center gap-3">
-        <div className="relative flex h-12 w-12 items-center justify-center rounded-xl bg-gradient-to-br from-primary/30 to-magenta/30 shadow-lg shadow-primary/20">
-          <Rocket className="h-6 w-6 text-primary" />
-          <Sparkles className="absolute -right-1 -top-1 h-4 w-4 text-amber animate-pulse" />
-        </div>
-        <div>
-          <h1 className="bg-gradient-to-r from-primary via-foreground to-magenta bg-clip-text text-2xl font-bold tracking-tight text-transparent sm:text-3xl">
-            Run the Agent Flywheel installer
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            15–25 min (+30–60 min per Ubuntu upgrade hop)
-          </p>
-        </div>
-      </div>
-      <p className="text-lg text-muted-foreground">
-        One command installs the profile you review below, including its required dependencies.
-      </p>
-    </div>
+    <StepHeading
+      title={
+        <>
+          Run the Agent Flywheel <Spectrum>installer</Spectrum>
+        </>
+      }
+      time="15 to 25 minutes, and another 30 to 60 for each Ubuntu release it has to upgrade"
+    >
+      This is the big one. A single command installs the profile you review below, with everything it needs.
+    </StepHeading>
   );
 }
 
 export function ReconnectUbuntuHeading({ username = "ubuntu" }: { username?: string }) {
   return (
-    <StepHeading icon={UserCheck} title="Reconnect with your SSH user" time="~1 min">
-      If you ran the installer as <Jargon term={rootUser}>root</Jargon>, reconnect as your normal
-      SSH user (
-      <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">{username}</code>) to get
-      the full shell experience.
+    <StepHeading
+      title={
+        <>
+          Reconnect with <Spectrum>your SSH user</Spectrum>
+        </>
+      }
+      time="About 1 minute"
+    >
+      If you ran the installer as <Jargon term={rootUser}>root</Jargon>, come back in as your normal user,{" "}
+      <code className={home.code}>{username}</code>. That&apos;s where your new shell is.
     </StepHeading>
   );
 }
 
 export function VerifyKeyConnectionHeading() {
   return (
-    <StepHeading icon={KeyRound} title="Verify key-based connection" time="~1 min">
-      Make sure your <Jargon term={ssh}>SSH</Jargon> key works so you never need the password again.
+    <StepHeading
+      title={
+        <>
+          Verify <span className="whitespace-nowrap">key-based</span> <Spectrum>connection</Spectrum>
+        </>
+      }
+      time="About 1 minute"
+    >
+      Make sure your <Jargon term={ssh}>SSH</Jargon> key works, and you&apos;ll never need the password again.
     </StepHeading>
   );
 }
 
 export function StatusCheckHeading() {
   return (
-    <StepHeading icon={Stethoscope} title="Agent Flywheel status check" time="~1 min">
-      Let&apos;s verify everything installed correctly on your <Jargon term={vps}>VPS</Jargon>.
+    <StepHeading
+      title={
+        <>
+          Agent Flywheel <Spectrum>status check</Spectrum>
+        </>
+      }
+      time="About 1 minute"
+    >
+      Let&apos;s see whether everything on your <Jargon term={vps}>VPS</Jargon> got installed properly.
     </StepHeading>
   );
 }

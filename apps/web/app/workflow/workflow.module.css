@@ -196,7 +196,7 @@
 
 /* -------------------------------------------------------------- Phases */
 
-.phase {
+section.phase {
   display: grid;
   gap: 2.75rem;
   scroll-margin-top: 1rem;
@@ -342,7 +342,7 @@
 }
 
 @media (min-width: 1024px) {
-  .phase {
+  section.phase {
     grid-template-columns: minmax(0, 27rem) minmax(0, 1fr);
     gap: 5.5rem;
   }
@@ -498,7 +498,7 @@
 
 /* ------------------------------------------------------------- Library */
 
-.libraryTop {
+section.libraryTop {
   padding-bottom: 1.5rem;
 }
 

@@ -171,6 +171,10 @@ function fixture() {
     {
       react,
       "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "fragment" },
+      "lucide-react": { ArrowRight: "icon-ArrowRight", ChevronDown: "icon-ChevronDown" },
+      "@/components/installation.module.css": {
+        default: new Proxy({}, { get: (_object, name) => String(name) }),
+      },
       "@/components/ui/button": { Button: "button" },
       "@/components/command-card": { CommandCard: "command-card" },
       "@/lib/userPreferences": {

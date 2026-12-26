@@ -1,0 +1,329 @@
+/* The finish: the flywheel once more, small and with every light on. Its lights
+   fly out from the hub one after the other, it throws sparks, and then it keeps
+   turning. Everything here moves by transforms and opacity alone. */
+
+.finish {
+  position: relative;
+  text-align: center;
+}
+
+.wheel {
+  --reach: 5.25rem;
+  position: relative;
+  width: calc(2 * var(--reach) + 1.5rem);
+  aspect-ratio: 1;
+  margin: 0.5rem auto 2.25rem;
+}
+
+/* The light behind it. */
+.rays {
+  --size: min(62rem, 210vw);
+  position: absolute;
+  z-index: -1;
+  left: calc(50% - var(--size) / 2);
+  top: calc(50% - var(--size) / 2);
+  width: var(--size);
+  aspect-ratio: 1;
+  background: conic-gradient(var(--cyan), var(--blue), var(--violet), var(--magenta), var(--amber), var(--cyan));
+  mask:
+    radial-gradient(closest-side, rgb(0 0 0 / 0.62) 12%, rgb(0 0 0 / 0.3) 34%, rgb(0 0 0 / 0.1) 62%, transparent 96%),
+    repeating-conic-gradient(#000 0deg, transparent 7deg 9deg, #000 16deg, rgb(0 0 0 / 0.35) 20deg, #000 24deg);
+  mask-composite: intersect;
+  pointer-events: none;
+  animation:
+    bloom 1.6s 0.85s cubic-bezier(0.16, 1, 0.3, 1) backwards,
+    turn 120s linear infinite reverse;
+}
+
+.rim {
+  position: absolute;
+  inset: 0;
+  animation:
+    spin-up 2.6s cubic-bezier(0.12, 0.72, 0.16, 1) backwards,
+    turn 48s 2.6s linear infinite;
+}
+
+.rim::before {
+  content: "";
+  position: absolute;
+  inset: calc(50% - var(--reach));
+  border-radius: 50%;
+  background: conic-gradient(var(--cyan), var(--blue), var(--violet), var(--magenta), var(--amber));
+  mask: radial-gradient(closest-side, transparent calc(100% - 3px), #000 calc(100% - 2px));
+  animation: bloom 0.9s 0.1s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+/* One light for each step, in the step's own color. */
+.rim i {
+  position: absolute;
+  left: calc(50% - 0.55rem);
+  top: calc(50% - 0.55rem);
+  width: 1.1rem;
+  height: 1.1rem;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff 32%, rgb(var(--c)) 78%);
+  box-shadow:
+    0 0 14px 1px rgba(var(--c), 0.95),
+    0 0 44px 7px rgba(var(--c), 0.5);
+  transform: rotate(calc(var(--i) * 360deg / 13)) translateY(calc(-1 * var(--reach)));
+  animation: light-up 0.6s calc(0.12s + var(--i) * 55ms) cubic-bezier(0.34, 1.5, 0.64, 1) backwards;
+}
+
+.hub {
+  position: absolute;
+  left: calc(50% - 2.6rem);
+  top: calc(50% - 2.6rem);
+  display: flex;
+  width: 5.2rem;
+  height: 5.2rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff 46%, #ffd9a0 72%, var(--amber));
+  box-shadow:
+    0 0 0 6px rgb(255 176 74 / 0.26),
+    0 0 44px 8px rgb(255 176 74 / 0.85),
+    0 0 130px 34px rgb(255 87 189 / 0.5);
+  color: #05060f;
+  animation: light-up 0.7s 0.85s cubic-bezier(0.34, 1.7, 0.64, 1) backwards;
+}
+
+.hub svg {
+  width: 2.7rem;
+  height: 2.7rem;
+  stroke-width: 3.4;
+}
+
+.sparks b {
+  position: absolute;
+  left: 50%;
+  top: calc(50% - 1.5px);
+  width: 1.6rem;
+  height: 3px;
+  border-radius: 9px;
+  background: linear-gradient(90deg, transparent, rgb(var(--c)) 40%, #fff);
+  opacity: 0;
+  transform-origin: 0 50%;
+  animation: fly var(--t) 0.95s cubic-bezier(0.12, 0.7, 0.3, 1);
+}
+
+.finish h1 {
+  font-family: var(--font-jetbrains), monospace;
+  font-size: clamp(2rem, 10vw, 3.4rem);
+  font-weight: 800;
+  line-height: 1.04;
+  letter-spacing: -0.06em;
+  text-wrap: balance;
+  color: #fff;
+}
+
+.finish > p {
+  max-width: 35rem;
+  margin: 1.2rem auto 0;
+  font-size: 1.125rem;
+  line-height: 1.6;
+  text-wrap: balance;
+  color: #c6d0ec;
+}
+
+/* ------------------------------------------------------------- Confetti */
+
+.confetti {
+  position: fixed;
+  z-index: 50;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  /* Nothing left to draw once the last piece is down. */
+  animation: gone 0s 6.5s forwards;
+}
+
+.confetti i {
+  position: absolute;
+  left: var(--x);
+  top: 0;
+  width: var(--s);
+  height: calc(var(--s) * 0.62);
+  border-radius: 2px;
+  background: var(--c);
+  animation: fall var(--t) var(--wait) cubic-bezier(0.3, 0.35, 0.6, 1) both;
+}
+
+.confetti i:nth-child(3n) {
+  height: var(--s);
+  border-radius: 50%;
+}
+
+/* --------------------------------------------------------- A normal day */
+
+.day {
+  position: relative;
+  display: grid;
+  gap: 2.75rem;
+  list-style: none;
+}
+
+.day::before {
+  content: "";
+  position: absolute;
+  inset: 0.5rem auto 0.5rem calc(0.95rem - 1px);
+  width: 2px;
+  border-radius: 9px;
+  background: linear-gradient(var(--cyan), var(--blue), var(--violet), var(--magenta), var(--amber));
+}
+
+.day > li {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  padding-left: 2.75rem;
+  line-height: 1.65;
+  color: #c6d0ec;
+}
+
+.day > li > b {
+  position: absolute;
+  left: 0;
+  top: -0.1rem;
+  display: flex;
+  width: 1.9rem;
+  height: 1.9rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff 44%, rgb(var(--c)));
+  box-shadow:
+    0 0 0 5px #070918,
+    0 0 26px 3px rgba(var(--c), 0.85);
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 1rem;
+  font-weight: 800;
+  color: #05060f;
+}
+
+/* The last words of the wizard. */
+.last {
+  font-family: var(--font-jetbrains), monospace;
+  font-size: clamp(1.25rem, 5vw, 1.6rem);
+  font-weight: 800;
+  line-height: 1.3;
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+  color: #fff;
+}
+
+@media (min-width: 640px) {
+  .wheel {
+    --reach: 6.75rem;
+    margin-bottom: 2.75rem;
+  }
+  .rim i {
+    left: calc(50% - 0.7rem);
+    top: calc(50% - 0.7rem);
+    width: 1.4rem;
+    height: 1.4rem;
+  }
+  .hub {
+    left: calc(50% - 3.3rem);
+    top: calc(50% - 3.3rem);
+    width: 6.6rem;
+    height: 6.6rem;
+  }
+  .hub svg {
+    width: 3.4rem;
+    height: 3.4rem;
+  }
+  .finish h1 {
+    font-size: clamp(3.4rem, 5.4vw, 4.35rem);
+  }
+  .finish > p {
+    margin-top: 1.5rem;
+    font-size: 1.3125rem;
+  }
+  .day > li {
+    padding-left: 4rem;
+  }
+  .day > li > b {
+    left: -0.3rem;
+    top: -0.35rem;
+    width: 2.5rem;
+    height: 2.5rem;
+    font-size: 1.1875rem;
+  }
+}
+
+@keyframes turn {
+  to {
+    rotate: 1turn;
+  }
+}
+
+@keyframes spin-up {
+  from {
+    rotate: -1.6turn;
+  }
+}
+
+/* The scale also holds the distance from the hub, so the lights fly out of it. */
+@keyframes light-up {
+  from {
+    opacity: 0;
+    scale: 0;
+  }
+}
+
+@keyframes bloom {
+  from {
+    opacity: 0;
+    scale: 0.25;
+  }
+}
+
+@keyframes fly {
+  from {
+    opacity: 1;
+    transform: rotate(var(--a)) translateX(3rem) scaleX(0.3);
+  }
+  55% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: rotate(var(--a)) translateX(var(--d)) scaleX(1.4);
+  }
+}
+
+@keyframes fall {
+  from {
+    opacity: 1;
+    transform: translate3d(0, -8vh, 0) rotate3d(1, 0.5, 0.35, 0turn);
+  }
+  80% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(var(--w), 108vh, 0) rotate3d(1, 0.5, 0.35, var(--r));
+  }
+}
+
+@keyframes gone {
+  to {
+    visibility: hidden;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rays,
+  .rim,
+  .rim::before,
+  .rim i,
+  .hub {
+    animation: none;
+  }
+  .sparks,
+  .confetti {
+    display: none;
+  }
+}

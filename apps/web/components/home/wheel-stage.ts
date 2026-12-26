@@ -30,13 +30,15 @@ export interface Stage {
   readonly running: boolean;
   /** Lays out and draws again now, for a change the stage can't see. Not during `build`. */
   refresh(): void;
+  /** Draws frames again after a `step` that came to rest. */
+  wake(): void;
 }
 
 export interface StageScene {
   layout(): void;
   draw(): void;
-  /** Moves the wheel on by `dt` seconds and draws it. */
-  step(dt: number, now: number): void;
+  /** Moves the wheel on by `dt` seconds and draws it. False once it has come to rest: no more frames until `wake`. */
+  step(dt: number, now: number): boolean | void;
   /** Back on screen after `away` seconds. */
   resume?(away: number): void;
   /** The wheel will not spin again; put everything in its resting state. */
@@ -91,6 +93,66 @@ export function pointOnWheel(
 /** The short way round from one angle to another. */
 export function turnBetween(from: number, to: number): number {
   return Math.atan2(Math.sin(to - from), Math.cos(to - from));
+}
+
+interface GripOptions {
+  signal: AbortSignal;
+  /** Radians per second. */
+  maxSpeed: number;
+  /** Whether the wheel can be turned at the moment. */
+  ready: () => boolean;
+  /** The angle round the hub of what's under the pointer. */
+  angleAt: (event: PointerEvent) => number | undefined;
+  /** Turns the wheel by an angle, at so many radians per second. */
+  turn: (angle: number, speed: number) => void;
+}
+
+/**
+ * Lets a wheel be turned by hand: what's under the pointer stays under it. Its
+ * element has `data-grabbing` meanwhile.
+ */
+export function gripWheel(root: HTMLElement, { signal, maxSpeed, ready, angleAt, turn }: GripOptions): { readonly held: boolean } {
+  let grip: { id: number; angle: number; at: number } | null = null;
+  const release = () => {
+    grip = null;
+    delete root.dataset.grabbing;
+  };
+  root.addEventListener(
+    "pointerdown",
+    (event) => {
+      if (!ready() || event.button !== 0 || !event.isPrimary) return;
+      const angle = angleAt(event);
+      if (angle === undefined) return;
+      root.setPointerCapture(event.pointerId);
+      grip = { id: event.pointerId, angle, at: event.timeStamp };
+      root.dataset.grabbing = "";
+    },
+    { signal },
+  );
+  root.addEventListener(
+    "pointermove",
+    (event) => {
+      if (event.pointerId !== grip?.id) return;
+      const angle = angleAt(event);
+      if (angle === undefined) return;
+      // Held to the top speed near the hub, where a small move crosses a wide angle.
+      const dt = Math.max(event.timeStamp - grip.at, 8) / 1000;
+      const limit = maxSpeed * 1.6 * dt;
+      const by = Math.min(Math.max(turnBetween(grip.angle, angle), -limit), limit);
+      grip = { id: grip.id, angle, at: event.timeStamp };
+      turn(by, by / dt);
+    },
+    { signal, passive: true },
+  );
+  for (const end of ["pointerup", "pointercancel"] as const) {
+    root.addEventListener(end, (event) => event.pointerId === grip?.id && release(), { signal });
+  }
+  signal.addEventListener("abort", release);
+  return {
+    get held() {
+      return grip !== null;
+    },
+  };
 }
 
 /**
@@ -182,6 +244,7 @@ export function openStage(
   let last = 0;
   let stoppedAt = 0;
   let onScreen = true;
+  let atRest = false;
   let lost = false;
   /** Whether the whole scene can be drawn without holding up the page. */
   let warm = false;
@@ -237,12 +300,16 @@ export function openStage(
       return raf !== 0;
     },
     refresh,
+    wake() {
+      atRest = false;
+      sync();
+    },
   });
 
   const report = () => onState(lost || !warm ? "off" : canSpin ? "spinning" : "still");
 
   const sync = () => {
-    const run = canSpin && warm && !lost && onScreen && document.visibilityState === "visible";
+    const run = canSpin && warm && !lost && !atRest && onScreen && document.visibilityState === "visible";
     if (run && !raf) {
       if (stoppedAt) view.resume?.((performance.now() - stoppedAt) / 1000);
       last = 0;
@@ -281,7 +348,10 @@ export function openStage(
     raf = requestAnimationFrame(loop);
     const elapsed = last ? (now - last) / 1000 : 1 / 60;
     last = now;
-    view.step(Math.min(elapsed, 0.05), now);
+    if (view.step(Math.min(elapsed, 0.05), now) === false) {
+      atRest = true;
+      sync();
+    }
     judgePace(elapsed);
   }
 

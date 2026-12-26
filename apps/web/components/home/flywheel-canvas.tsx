@@ -5,7 +5,7 @@ import * as THREE from "three";
 import { useReducedMotion } from "@/components/motion";
 import { cn } from "@/lib/utils";
 import { buildWheel, LAMP_SIZE, RIM } from "./wheel-scene";
-import { labelMover, openStage, pointOnWheel, turnBetween, type WheelState } from "./wheel-stage";
+import { gripWheel, labelMover, openStage, pointOnWheel, type WheelState } from "./wheel-stage";
 import { WHEEL_TOOLS } from "./wheel-tools";
 
 /**
@@ -133,10 +133,19 @@ export default function FlywheelCanvas({ className, avoid, readout, onState }: F
         renderer.render(scene, camera);
       };
 
-      let grip: { id: number; angle: number; at: number } | null = null;
+      const grip = gripWheel(root, {
+        signal,
+        maxSpeed: MAX_SPEED,
+        ready: () => stage.running,
+        angleAt: (event) => pointOnWheel(event, root.getBoundingClientRect(), camera, wheel)?.angle,
+        turn: (angle, rate) => {
+          uniforms.uSpin.value += angle;
+          speed = THREE.MathUtils.clamp(speed + (rate - speed) * 0.45, -MAX_SPEED, MAX_SPEED);
+        },
+      });
 
       const step = (dt: number, now: number) => {
-        if (grip) {
+        if (grip.held) {
           // The hand turns the wheel directly; holding it still stops it.
           speed *= Math.exp(-9 * dt);
         } else {
@@ -160,48 +169,16 @@ export default function FlywheelCanvas({ className, avoid, readout, onState }: F
       };
 
       // --- Input --------------------------------------------------------------
-      root.addEventListener(
-        "pointerdown",
-        (event) => {
-          if (!stage.running || event.button !== 0 || !event.isPrimary) return;
-          const point = pointOnWheel(event, root.getBoundingClientRect(), camera, wheel);
-          if (!point) return;
-          grip = { id: event.pointerId, angle: point.angle, at: event.timeStamp };
-          root.dataset.grabbing = "";
-        },
-        { signal },
-      );
       window.addEventListener(
         "pointermove",
         (event) => {
-          if (!stage.running) return;
+          if (!stage.running || grip.held) return;
           const box = root.getBoundingClientRect();
-          if (!grip) {
-            pointer.x = THREE.MathUtils.clamp(((event.clientX - box.left) / stage.width) * 2 - 1, -1, 1);
-            pointer.y = THREE.MathUtils.clamp(((event.clientY - box.top) / stage.height) * 2 - 1, -1, 1);
-            return;
-          }
-          if (event.pointerId !== grip.id) return;
-          const point = pointOnWheel(event, box, camera, wheel);
-          if (!point) return;
-          // Held to the top speed near the hub, where a small move crosses a
-          // wide angle.
-          const dt = Math.max(event.timeStamp - grip.at, 8) / 1000;
-          const limit = MAX_SPEED * 1.6 * dt;
-          const turn = THREE.MathUtils.clamp(turnBetween(grip.angle, point.angle), -limit, limit);
-          uniforms.uSpin.value += turn;
-          speed = THREE.MathUtils.clamp(speed + (turn / dt - speed) * 0.45, -MAX_SPEED, MAX_SPEED);
-          grip = { id: grip.id, angle: point.angle, at: event.timeStamp };
+          pointer.x = THREE.MathUtils.clamp(((event.clientX - box.left) / stage.width) * 2 - 1, -1, 1);
+          pointer.y = THREE.MathUtils.clamp(((event.clientY - box.top) / stage.height) * 2 - 1, -1, 1);
         },
         { signal, passive: true },
       );
-      const release = (event: PointerEvent) => {
-        if (event.pointerId !== grip?.id) return;
-        grip = null;
-        delete root.dataset.grabbing;
-      };
-      window.addEventListener("pointerup", release, { signal });
-      window.addEventListener("pointercancel", release, { signal });
 
       let scrollY = window.scrollY;
       window.addEventListener(
@@ -209,7 +186,7 @@ export default function FlywheelCanvas({ className, avoid, readout, onState }: F
         () => {
           const delta = Math.abs(window.scrollY - scrollY);
           scrollY = window.scrollY;
-          if (stage.running && !grip) speed = Math.min(speed + Math.min(delta, 120) * 0.006, MAX_SPEED);
+          if (stage.running && !grip.held) speed = Math.min(speed + Math.min(delta, 120) * 0.006, MAX_SPEED);
         },
         { signal, passive: true },
       );
@@ -231,7 +208,6 @@ export default function FlywheelCanvas({ className, avoid, readout, onState }: F
         },
         dispose: () => {
           resized.disconnect();
-          delete root.dataset.grabbing;
           dispose();
         },
       };

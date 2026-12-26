@@ -3,7 +3,7 @@
 import { type RefObject, useEffect, useRef } from "react";
 import * as THREE from "three";
 import { buildWheel, LAMP_SIZE, RIM } from "@/components/home/wheel-scene";
-import { openStage, pointOnWheel, turnBetween, type WheelState } from "@/components/home/wheel-stage";
+import { gripWheel, openStage, pointOnWheel, type WheelState } from "@/components/home/wheel-stage";
 import { WHEEL_TOOLS } from "@/components/home/wheel-tools";
 import { useReducedMotion } from "@/lib/hooks/useReducedMotion";
 import { cn } from "@/lib/utils";
@@ -58,12 +58,24 @@ export default function Wallpaper({ className, push, onState }: WallpaperProps) 
       };
 
       let speed = 1.6;
-      let grip: { id: number; angle: number; at: number } | null = null;
+      const grip = gripWheel(root, {
+        signal,
+        maxSpeed: MAX_SPEED,
+        ready: () => stage.running,
+        // The desktop is tilted, so where the pointer is on the page doesn't say where it is on the
+        // wallpaper. An event's offset does: the browser takes the tilt out of it.
+        angleAt: (event) =>
+          pointOnWheel({ clientX: event.offsetX, clientY: event.offsetY }, new DOMRect(0, 0, stage.width, stage.height), camera, wheel)?.angle,
+        turn: (angle, rate) => {
+          uniforms.uSpin.value += angle;
+          speed = THREE.MathUtils.clamp(speed + (rate - speed) * 0.45, -MAX_SPEED, MAX_SPEED);
+        },
+      });
 
       const step = (dt: number) => {
         speed = Math.min(speed + push.current, MAX_SPEED);
         push.current = 0;
-        if (grip) {
+        if (grip.held) {
           // The hand turns it directly; holding it still stops it.
           speed *= Math.exp(-9 * dt);
         } else {
@@ -76,46 +88,6 @@ export default function Wallpaper({ className, push, onState }: WallpaperProps) 
         draw();
       };
 
-      // The desktop is tilted, so where the pointer is on the page doesn't say where it is on the
-      // wallpaper. An event's offset does: the browser takes the tilt out of it.
-      const angleAt = (event: PointerEvent) =>
-        pointOnWheel({ clientX: event.offsetX, clientY: event.offsetY }, new DOMRect(0, 0, stage.width, stage.height), camera, wheel)?.angle;
-
-      root.addEventListener(
-        "pointerdown",
-        (event) => {
-          if (!stage.running || event.button !== 0 || !event.isPrimary) return;
-          const angle = angleAt(event);
-          if (angle === undefined) return;
-          root.setPointerCapture(event.pointerId);
-          grip = { id: event.pointerId, angle, at: event.timeStamp };
-          root.dataset.grabbing = "";
-        },
-        { signal },
-      );
-      root.addEventListener(
-        "pointermove",
-        (event) => {
-          if (event.pointerId !== grip?.id) return;
-          const angle = angleAt(event);
-          if (angle === undefined) return;
-          const dt = Math.max(event.timeStamp - grip.at, 8) / 1000;
-          const limit = MAX_SPEED * 1.6 * dt;
-          const turn = THREE.MathUtils.clamp(turnBetween(grip.angle, angle), -limit, limit);
-          uniforms.uSpin.value += turn;
-          speed = THREE.MathUtils.clamp(speed + (turn / dt - speed) * 0.45, -MAX_SPEED, MAX_SPEED);
-          grip = { id: grip.id, angle, at: event.timeStamp };
-        },
-        { signal, passive: true },
-      );
-      const release = (event: PointerEvent) => {
-        if (event.pointerId !== grip?.id) return;
-        grip = null;
-        delete root.dataset.grabbing;
-      };
-      root.addEventListener("pointerup", release, { signal });
-      root.addEventListener("pointercancel", release, { signal });
-
       return {
         layout,
         draw,
@@ -124,10 +96,7 @@ export default function Wallpaper({ className, push, onState }: WallpaperProps) 
         resume: (away) => {
           speed = IDLE + (speed - IDLE) * Math.exp(-FRICTION * away);
         },
-        dispose: () => {
-          delete root.dataset.grabbing;
-          dispose();
-        },
+        dispose,
       };
     });
   }, [onState, push, reducedMotion]);

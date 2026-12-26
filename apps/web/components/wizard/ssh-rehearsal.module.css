@@ -1,0 +1,166 @@
+/* The practice terminal in step 6. Its light says which computer you're on, in
+   the colors of the commands: amber for your own, cyan for the VPS. */
+.terminal {
+  --t: 255, 176, 74;
+  overflow: hidden;
+  border: 1px solid rgba(var(--t), 0.42);
+  border-radius: 1.1rem;
+  background: #04050d;
+  box-shadow: 0 30px 80px -34px rgba(var(--t), 0.75);
+  font-family: var(--font-jetbrains), monospace;
+  line-height: 1.6;
+  color: #dbe3fb;
+  transition: border-color 0.6s, box-shadow 0.6s;
+}
+
+.terminal[data-on="vps"] {
+  --t: 25, 223, 232;
+}
+
+.terminal:focus-within {
+  border-color: rgb(var(--t));
+  box-shadow: 0 0 0 1px rgb(var(--t)), 0 30px 90px -26px rgb(var(--t));
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.7rem 1rem;
+  background: linear-gradient(rgba(var(--t), 0.2), rgba(var(--t), 0.09));
+  transition: background 0.6s;
+}
+
+.bar i {
+  width: 0.8rem;
+  height: 0.8rem;
+  border-radius: 50%;
+  background: #ff5f57;
+}
+
+.bar i:nth-of-type(2) {
+  background: #febc2e;
+}
+
+.bar i:nth-of-type(3) {
+  background: #28c840;
+}
+
+.bar p {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin-left: auto;
+  font-family: var(--font-instrument), sans-serif;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.4;
+  color: rgb(var(--t));
+}
+
+.bar svg {
+  width: 1.05rem;
+  height: 1.05rem;
+}
+
+.log {
+  max-height: 21rem;
+  overflow-y: auto;
+  padding: 1rem 1.1rem 0;
+  font-size: 0.9375rem;
+}
+
+.log:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -3px;
+}
+
+.log p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.log p[data-kind="input"] {
+  color: #fff;
+}
+
+.log p[data-kind="output"] {
+  color: #a9b5da;
+}
+
+.log p[data-kind="warning"] {
+  color: #ffb04a;
+}
+
+.log p[data-kind="error"] {
+  color: #ff8799;
+}
+
+/* What I say in between looks like a comment in a shell. */
+.log p:is([data-kind="note"], [data-kind="success"]) {
+  margin-block: 0.45rem;
+  font-weight: 700;
+  color: #c0a2ff;
+}
+
+.log p[data-kind="success"] {
+  color: #3ce6a6;
+}
+
+.log p:is([data-kind="note"], [data-kind="success"])::before {
+  content: "# " / "";
+}
+
+/* The prompt, and right after it what you type. */
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 0.6rem;
+  padding: 0 1.1rem;
+}
+
+.line label {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: rgb(var(--t));
+}
+
+.line input {
+  min-width: 8rem;
+  min-height: 2.75rem;
+  flex: 1;
+  background: none;
+  font-size: 1rem;
+  color: #fff;
+  caret-color: rgb(var(--t));
+  caret-shape: block;
+}
+
+.line input:focus-visible {
+  outline: 2px solid transparent;
+}
+
+/* A real terminal shows nothing at all for a typed password. */
+.line input[type="password"] {
+  color: transparent;
+  caret-color: transparent;
+}
+
+.hint {
+  padding: 0 1.1rem 0.9rem;
+  font-family: var(--font-instrument), sans-serif;
+  line-height: 1.55;
+  color: #ffd08a;
+}
+
+.keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  padding: 0.7rem 0.8rem 0.8rem;
+  border-top: 1px solid rgb(255 255 255 / 0.1);
+  font-family: var(--font-instrument), sans-serif;
+}

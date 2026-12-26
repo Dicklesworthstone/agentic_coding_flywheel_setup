@@ -1,6 +1,7 @@
 import { errors, expect, test, type Locator, type Page } from "@playwright/test";
 import { COMPLETE_GUIDE_PROMPT_COUNT } from "../lib/complete-guide";
 import { LESSONS } from "../lib/lessons";
+import { WIZARD_STEP_LIST } from "../lib/wizardStepList";
 
 /**
  * Regression guard for the 2026-10-07 contrast sweep (bd-hsncl, bd-152ke):
@@ -27,8 +28,31 @@ const ROUTES = [
   "/complete-guide",
   "/tldr",
   "/cloud-agents",
-  "/wizard/os-selection",
+  ...WIZARD_STEP_LIST.map(({ slug }) => `/wizard/${slug}`),
+  "/wizard/windows-terminal-setup",
 ];
+
+/** Opens a page. For a step of the wizard, the ones before it are done. */
+async function visit(page: Page, route: string): Promise<void> {
+  if (route.startsWith("/wizard/")) {
+    const step = WIZARD_STEP_LIST.find(({ slug }) => route === `/wizard/${slug}`)?.id ?? 12;
+    await page.addInitScript((done) => {
+      localStorage.setItem("agent-flywheel-user-os", "mac");
+      localStorage.setItem("agent-flywheel-vps-ip", "203.0.113.42");
+      localStorage.setItem("agent-flywheel-wizard-completed-steps", JSON.stringify(Array.from({ length: done }, (_, i) => i + 1)));
+    }, step - 1);
+    // The last step only opens for a doctor run that was ticked off.
+    if (step === WIZARD_STEP_LIST.length) {
+      await page.goto("/wizard/status-check");
+      await page.locator("#flywheel-doctor").click();
+      await expect(page.locator("#flywheel-doctor")).toHaveAttribute("data-state", "checked");
+    }
+  }
+  await page.goto(route);
+  await page.waitForLoadState("networkidle", { timeout: 10000 }).catch(() => {});
+  if (route.startsWith("/wizard/")) await expect(page.locator("main h1")).toBeVisible();
+  expect(new URL(page.url()).pathname).toBe(route);
+}
 
 // Scroll-reveal content below the fold is still fading in until it has been in
 // view; measure the settled colors a reader sees, not an animation frame.
@@ -83,9 +107,78 @@ test.describe("Color contrast (WCAG 1.4.3)", () => {
       // The scan walks every element; the complete guide is the longest page
       // on the site and takes ~29s alone in WebKit, so it gets triple time.
       if (route === "/complete-guide") test.slow();
-      await page.goto(route);
-      await page.waitForLoadState("networkidle", { timeout: 10000 }).catch(() => {});
+      await visit(page, route);
       expect(await contrastViolations(page)).toEqual([]);
+    });
+  }
+});
+
+// A visitor who follows links keeps the stylesheets of the pages before, in the
+// order they came. So between two of them, it must never matter which is later.
+test.describe("Stylesheets in another order", () => {
+  test.use({ contextOptions: { reducedMotion: "reduce" } });
+
+  const routes = [
+    ...ROUTES,
+    "/learn/commands",
+    "/learn/tools/ntm",
+    "/glossary",
+    "/troubleshooting",
+    "/workflow",
+    "/local-vm",
+    "/omarchy",
+    "/docs/security",
+  ];
+  for (const route of routes) {
+    test(`${route} looks the same`, async ({ page }) => {
+      if (route === "/complete-guide") test.slow();
+      await visit(page, route);
+      for (const guide of await page.getByRole("button", { name: /Make it simpler/ }).all()) await guide.click();
+      const { sheets, changed } = await page.evaluate(async () => {
+        for (const details of document.querySelectorAll("details")) details.open = true;
+        // The first is globals.css. Copies of the others can be put in any order at once.
+        const [, ...links] = document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]');
+        const sheets = await Promise.all(
+          links.map(async (link) => {
+            const sheet = new CSSStyleSheet();
+            sheet.replaceSync(await (await fetch(link.href)).text());
+            link.disabled = true;
+            return sheet;
+          }),
+        );
+        const still = new CSSStyleSheet();
+        still.replaceSync("*, ::before, ::after { animation: none !important; transition: none !important; }");
+        const names = new Set<string>();
+        const collect = (rules: CSSRuleList) => {
+          for (const rule of rules) {
+            if ("style" in rule) for (const name of rule.style as CSSStyleDeclaration) names.add(name);
+            if ("cssRules" in rule) collect(rule.cssRules as CSSRuleList);
+          }
+        };
+        for (const { cssRules } of sheets) collect(cssRules);
+        const elements = [...document.body.querySelectorAll("*")].filter((element) => !element.parentElement?.closest("svg"));
+        const look = (order: CSSStyleSheet[]) => {
+          document.adoptedStyleSheets = [...order, still];
+          return elements.map((element) =>
+            ["", "::before", "::after"].map((pseudo) => {
+              const style = getComputedStyle(element, pseudo || undefined);
+              if (pseudo && /^(?:none|normal)$/.test(style.content)) return [];
+              return [...names].map((name) => `${name}: ${style.getPropertyValue(name)}`);
+            }),
+          );
+        };
+        const before = look(sheets);
+        const after = look([...sheets].reverse());
+        const changed = elements.flatMap((element, i) =>
+          before[i].flatMap((styles, part) => {
+            const other = styles.filter((style, at) => style !== after[i][part][at]);
+            return other.length ? [`<${element.localName} class="${element.getAttribute("class") ?? ""}"> ${other.slice(0, 6).join("; ")}`] : [];
+          }),
+        );
+        return { sheets: sheets.length, changed: changed.slice(0, 12) };
+      });
+      expect(sheets).toBeGreaterThan(1);
+      expect(changed).toEqual([]);
     });
   }
 });

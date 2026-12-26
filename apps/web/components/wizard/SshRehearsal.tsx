@@ -6,27 +6,18 @@
  * is never kept.
  */
 
-import { ChevronDown, ClipboardPaste, CornerDownLeft, RotateCcw } from "lucide-react";
+import { ChevronDown, ClipboardPaste, CornerDownLeft, Monitor, RotateCcw, Server, SquareTerminal } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import styles from "@/components/wizard/wizard.module.css";
 import {
   isSshRehearsalSecret,
   sshRehearsalCommand,
   sshRehearsalPrompt,
   startSshRehearsal,
   stepSshRehearsal,
-  type SshRehearsalLineKind,
 } from "@/lib/sshRehearsal";
-import { cn } from "@/lib/utils";
-
-const LINE_STYLES: Record<SshRehearsalLineKind, string> = {
-  input: "text-foreground",
-  output: "text-muted-foreground",
-  warning: "text-amber",
-  error: "text-destructive",
-  success: "text-green",
-  note: "text-primary",
-};
+import css from "./ssh-rehearsal.module.css";
 
 export function SshRehearsal({ target, host }: { target: string; host: string }) {
   const [open, setOpen] = useState(false);
@@ -46,6 +37,7 @@ export function SshRehearsal({ target, host }: { target: string; host: string })
 
   const secret = isSshRehearsalSecret(state);
   const prompt = sshRehearsalPrompt(state);
+  const onVps = state.stage === "remote";
 
   const submit = () => {
     setState((current) => stepSshRehearsal(current, input));
@@ -60,27 +52,39 @@ export function SshRehearsal({ target, host }: { target: string; host: string })
   };
 
   return (
-    <div className="space-y-3">
-      <Button
+    <div className="space-y-4">
+      <button
         type="button"
-        variant="outline"
+        className={`${styles.choice} w-full`}
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
         onClick={() => setOpen((value) => !value)}
       >
-        {open ? "Hide the practice terminal" : "Practice this login first"}
-        <ChevronDown
-          aria-hidden="true"
-          className={cn("h-4 w-4 transition-transform", open && "rotate-180")}
-        />
-      </Button>
+        <span className={styles.choiceIcon}>
+          <SquareTerminal aria-hidden="true" />
+        </span>
+        <span>
+          <strong>{open ? "Hide the practice terminal" : "Practice this login first"}</strong>
+          <small>
+            {open
+              ? "It connects to nothing, so you can't break anything."
+              : "If you like. It's a pretend terminal that asks what the real one will ask."}
+          </small>
+        </span>
+        <ChevronDown aria-hidden="true" className={open ? "rotate-180" : undefined} />
+      </button>
 
       {open && (
-        <div id={panelId} className="space-y-3 rounded-xl border border-border/60 bg-card/50 p-4">
-          <p className="text-sm text-muted-foreground">
-            Practice only: this connects nowhere. At the password prompt, type anything except
-            your real password.
-          </p>
+        <div id={panelId} className={css.terminal} data-on={onVps ? "vps" : "local"}>
+          <div className={css.bar}>
+            <i />
+            <i />
+            <i />
+            <p>
+              {onVps ? <Server aria-hidden="true" /> : <Monitor aria-hidden="true" />}
+              {onVps ? "On the VPS" : "On your computer"}
+            </p>
+          </div>
 
           <div
             ref={logRef}
@@ -88,29 +92,23 @@ export function SshRehearsal({ target, host }: { target: string; host: string })
             aria-live="polite"
             aria-label="Practice terminal output"
             tabIndex={0}
-            className="dark max-h-72 overflow-y-auto rounded-lg bg-[oklch(0.08_0.015_260)] p-3 font-mono text-sm focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+            className={css.log}
           >
             {state.lines.map((line, index) => (
-              <p
-                key={index}
-                className={cn("whitespace-pre-wrap break-words", LINE_STYLES[line.kind])}
-              >
+              <p key={index} data-kind={line.kind}>
                 {line.text}
               </p>
             ))}
           </div>
 
           <form
-            className="space-y-2"
             onSubmit={(event) => {
               event.preventDefault();
               submit();
             }}
           >
-            <label htmlFor={inputId} className="block break-words font-mono text-sm">
-              {prompt}
-            </label>
-            <div className="flex gap-2">
+            <div className={css.line}>
+              <label htmlFor={inputId}>{prompt}</label>
               <input
                 ref={inputRef}
                 id={inputId}
@@ -125,45 +123,40 @@ export function SshRehearsal({ target, host }: { target: string; host: string })
                 data-1p-ignore=""
                 data-lpignore="true"
                 aria-describedby={secret ? hintId : undefined}
-                className={cn(
-                  "min-w-0 flex-1 rounded-lg border border-border bg-background px-3 py-2 font-mono text-sm focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
-                  // A real terminal shows nothing at all for a typed password.
-                  secret && "text-transparent caret-transparent",
-                )}
               />
-              <Button type="submit" size="sm" className="h-auto shrink-0">
-                <CornerDownLeft aria-hidden="true" className="h-4 w-4" />
-                Enter
-              </Button>
             </div>
             {secret && (
-              <p id={hintId} className="text-xs text-muted-foreground">
-                Nothing appears as you type a password, not even dots. That&apos;s normal: type it
-                and press Enter.
+              <p id={hintId} className={css.hint}>
+                Type anything here except your real password, and press Enter. Nothing appears as you type, not even
+                dots. That&apos;s normal.
               </p>
             )}
-          </form>
 
-          <div className="flex flex-wrap gap-2">
-            {state.stage === "local" && (
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={() => {
-                  setInput(sshRehearsalCommand(state));
-                  inputRef.current?.focus();
-                }}
-              >
-                <ClipboardPaste aria-hidden="true" className="h-4 w-4" />
-                Paste the ssh command
+            <div className={css.keys}>
+              <Button type="submit">
+                <CornerDownLeft aria-hidden="true" />
+                Enter
               </Button>
-            )}
-            <Button type="button" variant="ghost" size="sm" onClick={restart}>
-              <RotateCcw aria-hidden="true" className="h-4 w-4" />
-              Restart
-            </Button>
-          </div>
+              <Button type="button" variant="ghost" onClick={restart}>
+                <RotateCcw aria-hidden="true" />
+                Restart
+              </Button>
+              {state.stage === "local" && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  className="sm:ml-auto"
+                  onClick={() => {
+                    setInput(sshRehearsalCommand(state));
+                    inputRef.current?.focus();
+                  }}
+                >
+                  <ClipboardPaste aria-hidden="true" />
+                  Paste the ssh command
+                </Button>
+              )}
+            </div>
+          </form>
         </div>
       )}
     </div>

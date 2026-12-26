@@ -1,13 +1,14 @@
 /**
  * Pages only wait for the styles they use, and it makes no difference to what
  * they look like: not on a first visit, and not after following links through
- * other pages, whose stylesheets stay.
+ * other pages, whose stylesheets stay. That's for the utilities. For the CSS
+ * modules, e2e/color-contrast.spec.ts tries both orders in a browser.
  */
 
 import { describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
-import { basename, dirname, join, relative, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const WEB = fileURLToPath(new URL("..", import.meta.url));
@@ -217,17 +218,5 @@ describe("pages", () => {
       expect(using.length).toBeGreaterThan(0);
       expect(using.filter(({ files }) => !files.includes(sheet)).map(({ page }) => `${page} without ${sheet}`)).toEqual([]);
     }
-  });
-
-  test("share at most one CSS module besides the site's own two", () => {
-    // Shared modules are files of their own (next.config.ts), and a visitor may bring
-    // them along in any order. With two on one page, that order could show.
-    const modules = pages.map(({ page, files }) => ({ page, styles: files.filter((file) => file.endsWith(".module.css")) }));
-    const site = ["home.module.css", "story.module.css"];
-    const count = (style: string) => modules.filter(({ styles }) => styles.includes(style)).length;
-    const crowded = modules
-      .map(({ page, styles }) => ({ page, shared: styles.filter((style) => count(style) > 1 && !site.includes(basename(style))) }))
-      .filter(({ shared }) => shared.length > 1);
-    expect(crowded).toEqual([]);
   });
 });

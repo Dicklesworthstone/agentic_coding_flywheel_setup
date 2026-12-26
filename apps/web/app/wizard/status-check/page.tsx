@@ -1,21 +1,20 @@
 "use client";
 
 import {
-  AlertCircle,
-  BookOpen,
+  ArrowRight,
   Bot,
   Cloud,
-  KeyRound,
-  Laptop,
+  type LucideIcon,
   Shield,
   Stethoscope,
   Wrench,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { AlertCard, OutputPreview } from "@/components/alert-card";
-import { CodeBlock, CommandCard } from "@/components/command-card";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { AlertCard, DetailsSection, OutputPreview } from "@/components/alert-card";
+import { CommandCard } from "@/components/command-card";
 import { WhereAmICheck } from "@/components/connection-check";
+import home from "@/components/home/home.module.css";
 import { PageLink as Link } from "@/components/page-link";
 import {
   GuideCaution,
@@ -26,8 +25,10 @@ import {
   SimplerGuide,
 } from "@/components/simpler-guide";
 import { Button } from "@/components/ui/button";
+import { CodeBlock } from "@/components/ui/code-block";
 import { StepPage } from "@/components/wizard/step-heading";
 import { StatusCheckHeading } from "@/components/wizard/step-headings";
+import styles from "@/components/wizard/wizard.module.css";
 import { DOCTOR_COMMAND, useInstallationHealth } from "@/lib/hooks/useInstallationHealth";
 import { useWizardAnalytics } from "@/lib/hooks/useWizardAnalytics";
 import { getMissingWizardPrerequisites } from "@/lib/moduleSelection";
@@ -47,51 +48,50 @@ const QUICK_CHECKS = [
   {
     moduleId: "agents.claude",
     command: "claude --version",
-    description: "Check Claude Code is installed",
+    description: "Claude Code",
   },
   {
     moduleId: "lang.bun",
     command: "bun --version",
-    description: "Check bun is installed",
+    description: "Bun",
   },
   {
     moduleId: "stack.meta_skill",
     command: "ms --version",
-    description: "Check Meta Skill is installed",
+    description: "Meta Skill",
   },
   {
     moduleId: "cli.modern",
     command: "which tmux",
-    description: "Check tmux is installed",
+    description: "tmux",
   },
 ];
 
-// Category icons for auth section
-const AUTH_CATEGORY_ICONS: Record<ServiceCategory, React.ReactNode> = {
-  access: <Shield className="h-5 w-5" />,
-  agent: <Bot className="h-5 w-5" />,
-  cloud: <Cloud className="h-5 w-5" />,
-  devtools: <Wrench className="h-5 w-5" />,
+const AUTH_CATEGORY_ICONS: Record<ServiceCategory, LucideIcon> = {
+  access: Shield,
+  agent: Bot,
+  cloud: Cloud,
+  devtools: Wrench,
 };
+
+const SIGN_IN_ORDER = ["devtools", "agent", "access", "cloud"] as const;
 
 function getAuthCommandDescription(service: Service): string {
   switch (service.id) {
     case "github":
-      return "Authenticate GitHub CLI";
+      return "Sign in to GitHub";
     case "tailscale":
       return "Bring Tailscale up and approve this machine";
     case "codex-cli":
-      return "Authenticate Codex with device auth";
+      return "Sign in to Codex with a device code";
     case "antigravity-cli":
-      return "Open Antigravity and complete Google auth";
-    case "vercel":
-      return "Start Vercel's device login flow";
+      return "Open Antigravity and sign in with Google";
     case "supabase":
-      return "Authenticate Supabase with an access token";
+      return "Sign in to Supabase with your token";
     case "cloudflare":
-      return "Set your Cloudflare API token";
+      return "Open ~/.zshrc to add your token";
     default:
-      return `Log in to ${service.name}`;
+      return `Sign in to ${service.name}`;
   }
 }
 
@@ -111,6 +111,116 @@ function getAuthCompletedLabel(service: Service): string {
   }
   return service.tier === "essential" ? "Recommended login completed" : "Optional login completed";
 }
+
+function OutsideLink({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <a href={href} target="_blank" rel="noopener noreferrer" className={home.link}>
+      {children}
+    </a>
+  );
+}
+
+interface ServiceSignInProps {
+  service: Service;
+  tunnelCommand: string;
+  tunnelWindowsCommand: string;
+  /** The service's own sign-in command. */
+  children: ReactNode;
+}
+
+/** A sign-in command, with what it needs on a server that has no browser. */
+function ServiceSignIn({ service, tunnelCommand, tunnelWindowsCommand, children }: ServiceSignInProps) {
+  const heading = <h4 className="text-[1.0625rem] font-bold text-white">{service.name}</h4>;
+  switch (service.id) {
+    case "codex-cli":
+      return (
+        <>
+          {heading}
+          <p className={styles.text}>
+            First go to{" "}
+            <OutsideLink href="https://chatgpt.com/settings/security">ChatGPT Settings → Security</OutsideLink>{" "}
+            and turn on &quot;Device code login&quot;. It may still be in beta. Then run this:
+          </p>
+          {children}
+          <DetailsSection summary="No device code login? Use an SSH tunnel">
+            <div className="space-y-4">
+              <p>
+                The normal Codex login ends at <code>localhost:1455</code>. In your browser that&apos;s your
+                laptop, but Codex is waiting on your VPS. A tunnel connects the two. Open it on your laptop:
+              </p>
+              <CommandCard
+                command={tunnelCommand}
+                windowsCommand={tunnelWindowsCommand}
+                description="Connect with a tunnel for Codex"
+                runLocation="local"
+              />
+              <p>
+                In that same SSH session, run <code>codex login</code> and finish in your laptop&apos;s
+                browser.
+              </p>
+            </div>
+          </DetailsSection>
+        </>
+      );
+    case "cloudflare":
+      return (
+        <>
+          {heading}
+          <p className={styles.text}>
+            <code>wrangler login</code> needs a browser on the same machine, so use a token instead. Create
+            one under{" "}
+            <OutsideLink href="https://dash.cloudflare.com/profile/api-tokens">
+              Cloudflare → API Tokens
+            </OutsideLink>{" "}
+            with the permissions you need, such as Workers and Pages. Then open your shell&apos;s settings:
+          </p>
+          {children}
+          <p className={styles.text}>
+            Add these two lines, save, and run <code>source ~/.zshrc</code> or open a new shell:
+          </p>
+          <CodeBlock
+            code={`export CLOUDFLARE_API_TOKEN="your-token-here"\nexport CLOUDFLARE_ACCOUNT_ID="your-account-id"`}
+            language="bash"
+          />
+        </>
+      );
+    case "supabase":
+      return (
+        <>
+          {heading}
+          <p className={styles.text}>
+            Create a token under{" "}
+            <OutsideLink href="https://supabase.com/dashboard/account/tokens">
+              Supabase → Access Tokens
+            </OutsideLink>{" "}
+            and put it into this command:
+          </p>
+          {children}
+          <p className={styles.text}>
+            Or add it to <code>~/.zshrc</code>:
+          </p>
+          <CodeBlock code={`export SUPABASE_ACCESS_TOKEN="your-token-here"`} language="bash" />
+        </>
+      );
+    case "vercel":
+      return (
+        <>
+          {heading}
+          {children}
+          <p className={styles.text}>
+            Open the address it shows on your laptop and approve. For automation or CI, export{" "}
+            <code>VERCEL_TOKEN</code> instead.
+          </p>
+        </>
+      );
+    default:
+      return children;
+  }
+}
+
+/** Marks that phones would otherwise draw as emoji. */
+const FAIL = "✖\uFE0E FAIL";
+const WARN = "⚠\uFE0E WARN";
 
 export default function StatusCheckPage() {
   const router = useRouter();
@@ -200,6 +310,7 @@ export default function StatusCheckPage() {
   const selectedServices = Object.values(authServices).flat();
   const additionalAgentSignIns = getSelectedAgentSignIns(selectedModules);
   const hasService = (id: string) => selectedServices.some((service) => service.id === id);
+  const signInStep = quickChecks.length > 0 ? 4 : 3;
 
   if (!ready || vpsIP === null) {
     return (
@@ -213,14 +324,14 @@ export default function StatusCheckPage() {
     return (
       <AlertCard variant="error" title="Status check blocked">
         <p>
-          The current host, installation choices, or reviewed command cannot be validated. No
-          recovery or authentication commands are available.
+          I can&apos;t confirm your server, your installation choices or the command you reviewed, so there
+          are no commands here for now.
         </p>
         <Link
           href={withCurrentSearch("/wizard/run-installer")}
-          className="inline-flex min-h-11 items-center underline"
+          className={`${home.link} inline-flex min-h-11 items-center`}
         >
-          Return to Run Installer and review the selected installation
+          Go back to Run Installer and review your installation
         </Link>
       </AlertCard>
     );
@@ -228,96 +339,53 @@ export default function StatusCheckPage() {
 
   return (
     <StepPage heading={<StatusCheckHeading />}>
-      {/* Reconnection Reminder */}
-      <AlertCard variant="warning" icon={AlertCircle} title="Before running these commands">
-        <div className="space-y-2">
-          <p>
-            Make sure you&apos;re connected to your <strong>VPS</strong>, not running commands on
-            your laptop!
-          </p>
-          <p className="text-sm">
-            If you&apos;re in PowerShell or Terminal on your laptop, first run your SSH command:
-          </p>
-          <CommandCard
-            command={reconnectCommand}
-            windowsCommand={reconnectWindowsCommand}
-            runLocation="local"
-            className="mt-1"
-          />
-          <p className="text-sm text-muted-foreground">
-            Once you see{" "}
-            <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">{promptPrefix}</code>{" "}
-            in your prompt, you&apos;re ready.
-          </p>
-        </div>
-      </AlertCard>
+      <section className={styles.section}>
+        <h2>
+          <b>1</b>Connect to your VPS
+        </h2>
+        <p>
+          Everything here runs on your VPS, not on your laptop. Does your prompt start with{" "}
+          <code>{promptPrefix}</code>? Then you&apos;re on it. If not, connect first:
+        </p>
+        <CommandCard
+          command={reconnectCommand}
+          windowsCommand={reconnectWindowsCommand}
+          description="Connect to your VPS"
+          runLocation="local"
+        />
+        <WhereAmICheck />
+      </section>
 
-      {/* Common Mistake Warning */}
-      {hasService("claude-code") && (
-        <AlertCard
-          variant="error"
-          icon={AlertCircle}
-          title="Common Mistake: Claude Desktop vs Claude Code"
-        >
-          <div className="space-y-2">
-            <p>
-              <strong>Claude Code is NOT the Claude Desktop app</strong> you download to your
-              computer.
-            </p>
-            <p className="text-sm">
-              Claude Code is a command-line tool selected for <strong>your VPS</strong>. After
-              verifying its installation:
-            </p>
-            <ol className="list-decimal list-inside space-y-1 text-sm">
-              <li>SSH into your VPS first (using the command above)</li>
-              <li>
-                Then run{" "}
-                <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">claude</code> or{" "}
-                <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">cc</code> commands
-              </li>
-            </ol>
-            <p className="text-sm text-muted-foreground">
-              If you&apos;re seeing &quot;command not found&quot; in PowerShell or Terminal on your
-              laptop, you&apos;re in the wrong place!
-            </p>
-          </div>
-        </AlertCard>
-      )}
-
-      {/* Where Am I? Check */}
-      <WhereAmICheck />
-
-      {/* Doctor command */}
-      <div className="space-y-4">
-        <h2 className="text-xl font-semibold text-foreground">Run the doctor command</h2>
+      <section className={styles.section}>
+        <h2>
+          <b>2</b>Run the doctor
+        </h2>
         {missingPrerequisites.length > 0 && (
-          <AlertCard variant="warning" title="Missing setup tools on a fresh VPS?">
+          <AlertCard variant="warning" title="Is this a fresh VPS?">
             <p>
-              This selection does not install {missingPrerequisites.join(", ")}. If the SSH
-              account or <code>acfs doctor</code> is unavailable, return to Run Installer and
-              explicitly include the guided setup modules. Review and run that updated command,
-              reconnect, then run Doctor here.
+              This selection does not install {missingPrerequisites.join(", ")}. If you can&apos;t log in
+              with your SSH user, or the doctor isn&apos;t there, go back to Run Installer and include the
+              guided setup modules. Review and run the new command, reconnect, and run the doctor here.
             </p>
-            <p className="mt-2">
-              On an existing ACFS host, you can use the working Doctor already installed. You
-              still need to run it for this exact installation and review its results below.
+            <p className="mt-3">
+              Did this server have ACFS before? Then use the doctor it already has. You still need to run it
+              for this installation and read the report.
             </p>
             <Link
               href={withCurrentSearch("/wizard/run-installer")}
-              className="inline-flex min-h-11 items-center underline"
+              className={`${home.link} mt-1 inline-flex min-h-11 items-center`}
             >
               Review the required setup modules
             </Link>
           </AlertCard>
         )}
-        <p className="text-sm text-muted-foreground">
-          Run the health check on this VPS and inspect the actual results. This page knows your
-          selected plan, not what succeeded remotely. The doctor may report tools outside a narrow
-          selection; compare findings with the selected modules below.
+        <p>
+          It goes through the tools on your VPS and tells you which ones work. This page can&apos;t see your
+          VPS, so read the report yourself.
         </p>
         <CommandCard
           command={DOCTOR_COMMAND}
-          description="Run Agent Flywheel health check"
+          description="Check your installation"
           runLocation="vps"
           showCheckbox={Boolean(activeCheckpoint)}
           checkboxLabel="I ran acfs doctor for this installation and reviewed the results"
@@ -326,610 +394,337 @@ export default function StatusCheckPage() {
           checkboxId="flywheel-doctor"
         />
         {!activeCheckpoint && (
-          <p role={hashFailed ? "alert" : "status"} className="text-sm text-muted-foreground">
+          <p role={hashFailed ? "alert" : "status"}>
             {hashFailed
-              ? "Secure browser hashing failed. The command remains available, but completion is blocked; reload in a browser with Web Crypto support."
-              : "Binding the acknowledgement to this host and exact installation..."}
+              ? "Secure browser hashing failed. You can still run the command, but you can't check it off or continue. Reload this page in a browser with Web Crypto support."
+              : "Tying the checkbox to this server and this exact installation..."}
           </p>
         )}
-        <details className="rounded-lg border border-border/50 p-3">
-          <summary className="min-h-11 cursor-pointer py-2">
-            Selected installation: {selectedPlan?.selectedCount} modules
-          </summary>
-          <p className="break-words font-mono text-xs">
+        <OutputPreview title="How to read the report:">
+          <p>
+            <span className="text-green">✓ PASS</span> it works
+          </p>
+          <p>
+            <span className="text-amber">{WARN}</span> worth a look
+          </p>
+          <p>
+            <span className="text-destructive">{FAIL}</span> missing or broken
+          </p>
+          <p>
+            <span className="text-muted-foreground">○ SKIP</span> not checked
+          </p>
+        </OutputPreview>
+        <p>
+          Most problems come with a line that starts with <code>Fix:</code> and says what to do. The doctor
+          may also name tools you never chose, so compare what it finds with your own list:
+        </p>
+        <DetailsSection summary={`Your installation: ${selectedPlan?.selectedCount} modules`}>
+          <p className="break-words font-mono text-sm">
             {[...selectedModules].join(", ") || "No modules selected."}
           </p>
           {selectedPlan?.warnings.map((warning, index) => (
-            <p key={index} className="text-sm text-muted-foreground">
+            <p key={index} className="mt-3">
               {warning}
             </p>
           ))}
-        </details>
-      </div>
+        </DetailsSection>
+        <AlertCard variant="warning" title="Something not working?">
+          {selectedModules.has("shell.omz") ? (
+            <>
+              Run <code>source ~/.zshrc</code> to reload your shell&apos;s settings, then run the doctor
+              again. Still a lot of red? Don&apos;t go on yet. The guide further down has the fixes.
+            </>
+          ) : (
+            <>
+              Log in again as <code>{effectiveSSHUsername}</code> and check the installation log. If
+              something is missing that you didn&apos;t choose, that&apos;s no reason to install everything.
+            </>
+          )}
+        </AlertCard>
+      </section>
 
-      {/* Expected output */}
-      <OutputPreview title="How to read the actual doctor report">
-        <div className="space-y-1 font-mono text-xs">
-          <p className="text-muted-foreground">Agent Flywheel Doctor - System Health Check</p>
-          <p className="text-muted-foreground">{"=".repeat(32)}</p>
-          <p className="text-green">✔ A passing check reports what worked on the VPS.</p>
-          <p className="text-destructive">
-            ✘ Investigate failures affecting your selected modules.
-          </p>
-          <p className="mt-2 text-foreground">
-            No remote results are collected or verified by this page.
-          </p>
-        </div>
-      </OutputPreview>
-
-      {/* Quick spot checks */}
       {quickChecks.length > 0 && (
-        <div className="space-y-4">
-          <h2 className="text-xl font-semibold">Quick spot checks</h2>
-          <p className="text-sm text-muted-foreground">
-            These commands cover tools in your selected plan, including dependencies:
+        <section className={styles.section}>
+          <h2>
+            <b>3</b>Check a few yourself
+          </h2>
+          <p>
+            Each one answers with a version number or a path. &quot;Command not found&quot; means it
+            isn&apos;t there.
           </p>
-          <div className="space-y-3">
-            {quickChecks.map((check, i) => (
+          <div className="grid gap-4 sm:grid-cols-2">
+            {quickChecks.map((check) => (
               <CommandCard
-                key={i}
+                key={check.moduleId}
                 command={check.command}
                 description={check.description}
                 runLocation="vps"
               />
             ))}
           </div>
-        </div>
+          {hasService("claude-code") && (
+            <AlertCard variant="warning" title="Claude Code isn't the Claude Desktop app">
+              It runs in the terminal on your VPS, and you start it there with <code>claude</code> or{" "}
+              <code>cc</code>. If PowerShell or the terminal on your laptop says &quot;command not
+              found&quot;, you&apos;re in the wrong window.
+            </AlertCard>
+          )}
+        </section>
       )}
 
-      {/* Authenticate your services */}
       {selectedServices.length > 0 || additionalAgentSignIns.length > 0 ? (
-        <div className="space-y-6">
-          <div className="flex items-center gap-3">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
-              <KeyRound className="h-5 w-5" />
-            </div>
-            <div>
-              <h2 className="text-xl font-semibold">Authenticate your services</h2>
-              <p className="text-sm text-muted-foreground">
-                Only services from the selected modules are shown. Verify the CLI exists before
-                signing in.
-              </p>
-            </div>
-          </div>
+        <section className={styles.section}>
+          <h2>
+            <b>{signInStep}</b>Sign in to your tools
+          </h2>
+          <p>
+            Your VPS has no web browser. So a tool shows you an address or a code, and you finish on your
+            laptop. If it says &quot;Opening browser...&quot; and nothing happens, that&apos;s normal: open
+            the address yourself.
+          </p>
+          <p>
+            You don&apos;t have to sign in to everything today. Start with the selected tools you need now:
+          </p>
+          <ul className="flex flex-wrap gap-2.5">
+            {SIGN_IN_ORDER.flatMap((category) => [
+              ...authServices[category].map(({ id, name }) => ({ id, name })),
+              ...(category === "agent" ? additionalAgentSignIns : []).map((agent) => ({
+                id: agent.moduleId,
+                name: agent.displayName,
+              })),
+            ]).map(({ id, name }) => (
+              <li key={id}>
+                <a
+                  href={`#sign-in-${id}`}
+                  className="inline-flex min-h-11 items-center rounded-full border border-white/20 bg-white/5 px-4 font-semibold text-white transition-colors hover:border-primary hover:bg-primary/15 focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-white"
+                >
+                  {name}
+                </a>
+              </li>
+            ))}
+          </ul>
+          <p>
+            Only the doctor checkbox is required to continue. The ones below are optional notes for the
+            tools you sign in to. They don&apos;t check anything, and skipping a tool doesn&apos;t change
+            your installation. Tokens and passwords go into the tool itself, never into a shared team
+            profile.
+          </p>
 
-          {/* Headless auth flow explanation */}
-          <AlertCard variant="info" icon={Laptop} title="Authentication on a Headless Server">
-            <div className="space-y-2">
-              <p>Your VPS doesn&apos;t have a web browser, so authentication works differently:</p>
-              <ol className="list-decimal list-inside space-y-1 text-sm">
-                <li>Run the matching login or auth command below for a tool you intend to use</li>
-                <li>
-                  Agent CLIs usually print a URL or device code; cloud CLIs may instead ask for an
-                  access token
-                </li>
-                <li>
-                  <strong>Complete the browser step on your laptop</strong> or create the token
-                  there if needed
-                </li>
-                <li>
-                  Return to your terminal and finish the prompt or export the token in your shell
-                </li>
-              </ol>
-              <p className="mt-2 text-xs text-muted-foreground">
-                If you see &quot;Opening browser...&quot; but nothing happens, that&apos;s normal.
-                Open the URL manually on your laptop, or use the token-based alternative described
-                below.
-              </p>
-            </div>
-          </AlertCard>
-
-          {/* Codex-specific auth note */}
-          {hasService("codex-cli") && (
-            <AlertCard
-              variant="warning"
-              icon={AlertCircle}
-              title="Codex CLI: Special Headless Setup"
-            >
-              <div className="space-y-2">
-                <p>
-                  <strong>Codex requires extra steps</strong> because its OAuth callback expects{" "}
-                  <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">
-                    localhost:1455
-                  </code>
-                  , which doesn&apos;t work on a remote VPS.
-                </p>
-                <p className="text-sm font-medium">Option 1: Device Auth (Recommended)</p>
-                <ol className="list-decimal list-inside space-y-1 text-sm pl-2">
-                  <li>
-                    Go to{" "}
-                    <a
-                      href="https://chatgpt.com/settings/security"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex min-h-6 items-center text-primary underline"
-                    >
-                      ChatGPT Settings → Security
-                    </a>
-                  </li>
-                  <li>Enable &quot;Device code login&quot; (may be in beta)</li>
-                  <li>
-                    Then run:{" "}
-                    <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">
-                      codex login --device-auth
-                    </code>
-                  </li>
-                </ol>
-                <p className="text-sm font-medium mt-2">Option 2: SSH Tunnel</p>
-                <ol className="list-decimal list-inside space-y-1 text-sm pl-2">
-                  <li>On your laptop, open the SSH tunnel shown below</li>
-                  <li>
-                    In that SSH session (on VPS):{" "}
-                    <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">
-                      codex login
-                    </code>
-                  </li>
-                  <li>The OAuth redirect will reach your VPS through the tunnel</li>
-                </ol>
-                <CommandCard
-                  command={codexTunnelCommand}
-                  windowsCommand={codexTunnelWindowsCommand}
-                  runLocation="local"
-                  className="mt-1"
-                />
-              </div>
-            </AlertCard>
-          )}
-
-          {/* Wrangler (Cloudflare) headless auth note */}
-          {hasService("cloudflare") && (
-            <AlertCard variant="warning" icon={AlertCircle} title="Wrangler: Headless VPS Setup">
-              <div className="space-y-2">
-                <p>
-                  <strong>Wrangler requires a browser</strong> for{" "}
-                  <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">
-                    wrangler login
-                  </code>
-                  , which doesn&apos;t work on a headless VPS.
-                </p>
-                <p className="text-sm font-medium">Solution: Use API Token</p>
-                <ol className="list-decimal list-inside space-y-1 text-sm pl-2">
-                  <li>
-                    Go to{" "}
-                    <a
-                      href="https://dash.cloudflare.com/profile/api-tokens"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex min-h-6 items-center text-primary underline"
-                    >
-                      Cloudflare → API Tokens
-                    </a>
-                  </li>
-                  <li>Create a token with the permissions you need (e.g., Workers, Pages)</li>
-                  <li>
-                    Add to your{" "}
-                    <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">~/.zshrc</code>
-                    :
-                  </li>
-                </ol>
-                <CodeBlock
-                  code={`export CLOUDFLARE_API_TOKEN="your-token-here"\nexport CLOUDFLARE_ACCOUNT_ID="your-account-id"`}
-                  language="bash"
-                  className="mt-1"
-                />
-                <p className="text-xs text-muted-foreground mt-1">
-                  Then run{" "}
-                  <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">
-                    source ~/.zshrc
-                  </code>{" "}
-                  or start a new shell.
-                </p>
-              </div>
-            </AlertCard>
-          )}
-
-          {/* Other cloud tools headless auth */}
-          {(hasService("supabase") || hasService("vercel")) && (
-            <AlertCard
-              variant="warning"
-              icon={AlertCircle}
-              title="Selected cloud tools: Headless VPS Setup"
-            >
-              <div className="space-y-2">
-                <p>
-                  Use the authentication method for the selected CLI. Credentials belong in its
-                  normal login flow, never in a shared team profile.
-                </p>
-                <div className="text-sm space-y-2">
-                  {hasService("supabase") && (
-                    <>
-                      <p className="font-medium">Supabase:</p>
-                      <ol className="list-decimal list-inside space-y-1 pl-2 text-sm">
-                        <li>
-                          Go to{" "}
-                          <a
-                            href="https://supabase.com/dashboard/account/tokens"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex min-h-6 items-center text-primary underline"
-                          >
-                            Supabase → Access Tokens
-                          </a>
-                        </li>
-                        <li>
-                          Create a token, then add to{" "}
-                          <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">
-                            ~/.zshrc
-                          </code>
-                          :
-                        </li>
-                      </ol>
-                      <CodeBlock
-                        code={`export SUPABASE_ACCESS_TOKEN="your-token-here"`}
-                        language="bash"
-                      />
-                    </>
-                  )}
-
-                  {hasService("vercel") && (
-                    <>
-                      <p className="font-medium mt-2">Vercel:</p>
-                      <ol className="list-decimal list-inside space-y-1 pl-2 text-sm">
-                        <li>
-                          Run{" "}
-                          <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">
-                            vercel login
-                          </code>{" "}
-                          on the VPS
-                        </li>
-                        <li>Open the device-login URL on your laptop and approve the prompt</li>
-                        <li>
-                          If you need automation or CI auth, export{" "}
-                          <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">
-                            VERCEL_TOKEN
-                          </code>{" "}
-                          instead of using the interactive flow
-                        </li>
-                      </ol>
-                    </>
-                  )}
-                </div>
-              </div>
-            </AlertCard>
-          )}
-
-          <AlertCard
-            variant="success"
-            icon={Bot}
-            title="You don't need to log into everything right now"
-          >
-            <div className="space-y-2 text-sm">
-              <p className="text-muted-foreground">Start with the selected tools you need now:</p>
-              <ul className="list-disc space-y-1 pl-5">
-                {selectedServices.map((service) => (
-                  <li key={service.id}>{service.name}</li>
-                ))}
-                {additionalAgentSignIns.map((agent) => (
-                  <li key={agent.moduleId}>{agent.displayName}</li>
-                ))}
-              </ul>
-              <p className="text-xs text-muted-foreground">
-                Skipping a login does not change the installation plan. Check the tool&apos;s actual
-                availability on the VPS; these checkboxes are personal notes, not auth verification.
-              </p>
-              <p className="rounded-md border border-border/60 bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
-                Only the doctor checkbox is required to continue. The login checkboxes below are
-                optional notes for the tools you decide to authenticate now.
-              </p>
-            </div>
-          </AlertCard>
-
-          {/* Auth commands grouped by category */}
-          {(["devtools", "agent", "access", "cloud"] as const).map((category) => {
+          {SIGN_IN_ORDER.map((category) => {
             const services = authServices[category];
             const agents = category === "agent" ? additionalAgentSignIns : [];
             if (services.length === 0 && agents.length === 0) return null;
+            const Icon = AUTH_CATEGORY_ICONS[category];
 
             return (
-              <div key={category} className="space-y-3">
-                <div className="flex items-center gap-2">
-                  <div className="flex h-6 w-6 items-center justify-center rounded-md bg-muted text-muted-foreground">
-                    {AUTH_CATEGORY_ICONS[category]}
+              <div key={category} className="mt-7 space-y-9">
+                <h3 className="mb-5 flex items-center gap-2.5">
+                  <Icon className="size-5 text-primary" aria-hidden="true" />
+                  {CATEGORY_NAMES[category]}
+                </h3>
+                {services.map((service) => (
+                  <div key={service.id} id={`sign-in-${service.id}`} className="scroll-mt-24 space-y-4">
+                    <ServiceSignIn
+                      service={service}
+                      tunnelCommand={codexTunnelCommand}
+                      tunnelWindowsCommand={codexTunnelWindowsCommand}
+                    >
+                      <CommandCard
+                        command={service.postInstallCommand!}
+                        description={getAuthCommandDescription(service)}
+                        runLocation="vps"
+                        showCheckbox={Boolean(activeCheckpoint)}
+                        checkboxLabel={getAuthCheckboxLabel(service)}
+                        completedLabel={getAuthCompletedLabel(service)}
+                        persistKey={
+                          activeCheckpoint
+                            ? `auth-${service.id}-${activeCheckpoint.persistKey}`
+                            : undefined
+                        }
+                      />
+                    </ServiceSignIn>
                   </div>
-                  <h3 className="text-sm font-medium text-muted-foreground">
-                    {CATEGORY_NAMES[category]}
-                  </h3>
-                </div>
-                <div className="space-y-2 pl-8">
-                  {services.map((service) => (
-                    <CommandCard
-                      key={service.id}
-                      command={service.postInstallCommand!}
-                      description={getAuthCommandDescription(service)}
-                      runLocation="vps"
-                      showCheckbox={Boolean(activeCheckpoint)}
-                      checkboxLabel={getAuthCheckboxLabel(service)}
-                      completedLabel={getAuthCompletedLabel(service)}
-                      persistKey={
-                        activeCheckpoint
-                          ? `auth-${service.id}-${activeCheckpoint.persistKey}`
-                          : undefined
-                      }
-                    />
-                  ))}
-                  {agents.map((agent) => (
-                    <div key={agent.moduleId} className="space-y-2 rounded-xl border border-border/50 p-4">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <h4 className="font-medium">
-                          {agent.displayName}
-                          {agent.status === "legacy" && (
-                            <span className="ml-2 text-xs text-amber">Legacy</span>
-                          )}
-                        </h4>
-                        <a
-                          href={agent.docsUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex min-h-11 items-center text-sm text-primary underline"
-                        >
-                          {agent.displayName} documentation
-                        </a>
-                      </div>
-                      <p className="text-sm text-muted-foreground">{agent.summary}</p>
-                      {/<[^>]+>/.test(agent.auth) ? (
-                        <div className="space-y-2 text-sm">
-                          <p>
-                            Choose your provider in the agent&apos;s documentation, then replace the
-                            placeholder before running this command on the VPS. The angle brackets
-                            are not part of the command.
-                          </p>
-                          <pre className="overflow-x-auto rounded-lg bg-muted p-3">
-                            <code>{agent.auth}</code>
-                          </pre>
-                        </div>
-                      ) : (
-                        <CommandCard
-                          command={agent.auth}
-                          description={`Sign in to ${agent.displayName}`}
-                          runLocation="vps"
-                          showCheckbox={Boolean(activeCheckpoint)}
-                          checkboxLabel={`I've signed in to ${agent.displayName} (optional)`}
-                          completedLabel={`${agent.displayName} sign-in noted`}
-                          persistKey={
-                            activeCheckpoint
-                              ? `auth-${agent.moduleId}-${activeCheckpoint.persistKey}`
-                              : undefined
-                          }
-                        />
-                      )}
+                ))}
+                {agents.map((agent) => (
+                  <div key={agent.moduleId} id={`sign-in-${agent.moduleId}`} className="scroll-mt-24 space-y-4">
+                    <div>
+                      <h4 className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[1.0625rem] font-bold text-white">
+                        {agent.displayName}
+                        {agent.status === "legacy" && (
+                          <span className="rounded-full bg-amber/15 px-2.5 text-sm font-semibold text-amber">
+                            Legacy
+                          </span>
+                        )}
+                      </h4>
+                      <p className={`${styles.text} mt-3`}>{agent.summary}</p>
+                      <a
+                        href={agent.docsUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={`${home.link} inline-flex min-h-11 items-center`}
+                      >
+                        {agent.displayName} documentation
+                      </a>
                     </div>
-                  ))}
-                </div>
+                    {/<[^>]+>/.test(agent.auth) ? (
+                      <>
+                        <p className={styles.text}>
+                          Choose your provider in the documentation, then replace the placeholder before
+                          running this on your VPS. The angle brackets aren&apos;t part of the command.
+                        </p>
+                        <OutputPreview>
+                          <p>{agent.auth}</p>
+                        </OutputPreview>
+                      </>
+                    ) : (
+                      <CommandCard
+                        command={agent.auth}
+                        description={`Sign in to ${agent.displayName}`}
+                        runLocation="vps"
+                        showCheckbox={Boolean(activeCheckpoint)}
+                        checkboxLabel={`I've signed in to ${agent.displayName} (optional)`}
+                        completedLabel={`${agent.displayName} sign-in noted`}
+                        persistKey={
+                          activeCheckpoint
+                            ? `auth-${agent.moduleId}-${activeCheckpoint.persistKey}`
+                            : undefined
+                        }
+                      />
+                    )}
+                  </div>
+                ))}
               </div>
             );
           })}
-        </div>
+        </section>
       ) : (
-        <p className="text-sm text-muted-foreground">
-          No service sign-ins are mapped to this selected installation.
-        </p>
+        <p className={styles.text}>No service sign-ins are mapped to this selected installation.</p>
       )}
 
-      {/* Troubleshooting */}
-      <AlertCard variant="warning" icon={AlertCircle} title="Something not working?">
-        {selectedModules.has("shell.omz") ? (
-          <>
-            Try running{" "}
-            <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">
-              source ~/.zshrc
-            </code>{" "}
-            to reload your shell config, then try the doctor again.
-          </>
-        ) : (
-          <>
-            Open a fresh login shell as the configured user and check the installation log. A
-            missing tool outside your selection is not permission to install everything.
-          </>
-        )}
-      </AlertCard>
-
-      {/* Beginner Guide */}
       <SimplerGuide>
-        <div className="space-y-6">
-          <GuideExplain term="What is the 'doctor' command?">
-            The &quot;doctor&quot; command is like a health checkup for your VPS. Just like a doctor
-            checks your heart, lungs, and reflexes, this command checks that all the software tools
-            were installed correctly.
-            <br />
-            <br />
-            It goes through a list of tools (programming languages, coding assistants, utilities)
-            and reports which ones are working and which ones might have problems.
-          </GuideExplain>
+        <GuideExplain term="the doctor">
+          <p>
+            A health check for your VPS. A doctor checks your heart, your lungs and your reflexes. This one
+            goes through the programming languages, the coding agents and the other tools, and tells you which
+            ones work and which ones have a problem.
+          </p>
+        </GuideExplain>
 
-          <GuideSection title="Step-by-Step: Running the Doctor">
-            <div className="space-y-4">
-              <GuideStep number={1} title="Make sure you're connected to your VPS">
-                Your terminal should show{" "}
-                <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">
-                  {promptPrefix}
-                </code>
-                at the beginning of your prompt. If it shows your laptop&apos;s name, you need to
-                SSH in first!
+        <GuideSection title="Run it">
+          <div className="space-y-6">
+            <GuideStep number={1} title="Make sure you're on your VPS">
+              Your prompt should start with <code>{promptPrefix}</code>. If it shows your laptop&apos;s name,
+              connect first with the command in part 1.
+            </GuideStep>
+            <GuideStep number={2} title="Copy the doctor command">
+              Click the Copy button on the command in part 2.
+            </GuideStep>
+            <GuideStep number={3} title="Paste it into your terminal">
+              Then press <kbd>Enter</kbd>.
+            </GuideStep>
+            <GuideStep number={4} title="Read the list">
+              A green <code>✓ PASS</code> means it works. A red <code>{FAIL}</code> means something needs your
+              attention.
+            </GuideStep>
+          </div>
+        </GuideSection>
+
+        <GuideSection title="What if something failed?">
+          <p>Don&apos;t panic. It&apos;s usually one of these:</p>
+          <div className="mt-5 space-y-7">
+            {selectedModules.has("shell.omz") && (
+              <div className="space-y-3">
+                <p>
+                  <strong>&quot;Command not found&quot;.</strong> Your shell usually hasn&apos;t loaded its
+                  settings yet. Run this, then try the doctor again:
+                </p>
+                <CommandCard command="source ~/.zshrc" runLocation="vps" />
+              </div>
+            )}
+            <div className="space-y-3">
+              <p>
+                <strong>One tool says FAIL.</strong> Look at the installation log first, and wait until any
+                install or upgrade that&apos;s still running has finished. Then run the same installation
+                again as root on your VPS. If the log says how to resume, do that. This command doesn&apos;t
+                add anything you left out:
+              </p>
+              <CommandCard command={reinstallCommand} runLocation="vps" />
+            </div>
+            <p>
+              <strong>Nothing works at all.</strong> Check that you&apos;re connected as{" "}
+              <code>{effectiveSSHUsername}</code>, not as root. The installer set everything up for that
+              user.
+            </p>
+          </div>
+        </GuideSection>
+
+        {selectedServices.length > 0 && (
+          <GuideSection title="Sign in to a tool">
+            <div className="space-y-6">
+              <GuideStep number={1} title="Run its command">
+                Pick one you need from the list in part {signInStep}. The tool has to be installed first, so
+                look for it in the doctor&apos;s report.
               </GuideStep>
-
-              <GuideStep number={2} title="Copy the doctor command">
-                Click the copy button on the{" "}
-                <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">acfs doctor</code>
-                command box above.
+              <GuideStep number={2} title="Finish on your laptop">
+                Open the address it shows, type in the code, or create a token, whatever that tool asks for.
+                Don&apos;t paste a password or token into this page.
               </GuideStep>
-
-              <GuideStep number={3} title="Paste and run">
-                Paste the command in your terminal and press{" "}
-                <kbd className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">Enter</kbd>.
-              </GuideStep>
-
-              <GuideStep number={4} title="Read the results">
-                You&apos;ll see a list with checkmarks (✔) or X marks (✘):
-                <ul className="mt-2 space-y-1">
-                  <li>
-                    <span className="text-green">✔ Green checkmarks</span> = Working correctly!
-                  </li>
-                  <li>
-                    <span className="text-destructive">✘ Red X marks</span> = Something needs
-                    attention
-                  </li>
-                </ul>
+              <GuideStep number={3} title="Go back to the terminal">
+                It tells you when you&apos;re signed in. Tick the tool&apos;s checkbox if you want to remember
+                that you did it.
               </GuideStep>
             </div>
           </GuideSection>
+        )}
 
-          {quickChecks.length > 0 && (
-            <GuideSection title="Understanding the Quick Spot Checks">
-              <p className="mb-3">
-                We also show some simple commands you can run to double-check specific tools:
-              </p>
-              <ul className="space-y-3">
-                {quickChecks.map((check) => (
-                  <li key={check.moduleId}>
-                    <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">
-                      {check.command}
-                    </code>
-                    <p className="text-sm text-muted-foreground">
-                      {check.description}. Read the actual terminal output.
-                    </p>
-                  </li>
-                ))}
-              </ul>
-            </GuideSection>
-          )}
+        <GuideTip>
+          When the tools you need work, tick the doctor&apos;s checkbox and go on. I can&apos;t see the
+          report from here, so I take your word for it.
+        </GuideTip>
 
-          <GuideSection title="What If Something Failed?">
-            <p className="mb-3">Don&apos;t panic! Here are some common fixes:</p>
-            <div className="space-y-4">
-              {selectedModules.has("shell.omz") && (
-                <div>
-                  <p className="font-medium">&quot;Command not found&quot; error</p>
-                  <p className="text-sm text-muted-foreground">
-                    This usually means your shell config hasn&apos;t loaded yet. Run this command to
-                    reload it:
-                  </p>
-                  <CommandCard command="source ~/.zshrc" runLocation="vps" className="mt-1" />
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    Then try the doctor command again.
-                  </p>
-                </div>
-              )}
+        <GuideCaution>
+          If you see a lot of red, don&apos;t go on yet. Try the fixes above, or run the installer again.
+          Still stuck? Ask in the{" "}
+          <OutsideLink href="https://github.com/Dicklesworthstone/agentic_coding_flywheel_setup/issues">
+            project&apos;s GitHub issues
+          </OutsideLink>
+          .
+        </GuideCaution>
 
-              <div>
-                <p className="font-medium">A specific tool shows ✘</p>
-                <p className="text-sm text-muted-foreground">
-                  Inspect the log first and wait for any active install or upgrade to finish. Then
-                  retry this exact selection in the intended VPS root shell, following any resume
-                  instructions from the log. This command does not add excluded modules:
-                </p>
-                <CommandCard command={reinstallCommand} runLocation="vps" className="mt-1" />
-              </div>
-
-              <div>
-                <p className="font-medium">Nothing works at all</p>
-                <p className="text-sm text-muted-foreground">
-                  Make sure you&apos;re connected as the{" "}
-                  <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">
-                    {effectiveSSHUsername}
-                  </code>{" "}
-                  user (not root). The installer set up tools for that configured account
-                  specifically.
-                </p>
-              </div>
-            </div>
-          </GuideSection>
-
-          {selectedServices.length > 0 && (
-            <GuideSection title="Authenticating Your Services">
-              <p className="mb-3">
-                The services you signed up for need to be connected to your VPS. Some tools open a
-                browser flow on your laptop, while others use device-code auth or access tokens that
-                work cleanly on a headless VPS.
-              </p>
-              <div className="space-y-4">
-                <GuideStep number={1} title="Run the login command">
-                  Use a command from the selected service list above after verifying that CLI is
-                  installed. Excluded services are not prerequisites for continuing.
-                </GuideStep>
-
-                <GuideStep number={2} title="Finish the matching auth flow">
-                  Follow the instructions for that specific tool. You might open a URL in your
-                  laptop&apos;s browser, complete a device-code flow, or supply a provider token
-                  through its documented login method. Do not paste credentials into this page or a
-                  team profile.
-                </GuideStep>
-
-                <GuideStep number={3} title="Return to terminal">
-                  Once you&apos;ve logged in, the terminal will confirm the connection. If you
-                  authenticate optional tools now, use their checkboxes as notes. They do not block
-                  the final step.
-                </GuideStep>
-              </div>
-            </GuideSection>
-          )}
-
-          <GuideTip>
-            Review failures and warnings against the selected installation. Once the tools you need
-            are working, acknowledge this doctor run and continue. The browser does not inspect the
-            remote report or certify its results.
-          </GuideTip>
-
-          <GuideCaution>
-            <strong>If you see many red X marks:</strong> Don&apos;t continue yet. Try the
-            troubleshooting steps above, or re-run the installer. If problems persist, you can ask
-            for help in the project&apos;s GitHub issues.
-          </GuideCaution>
-
-          <div className="rounded-lg border border-primary/20 bg-primary/5 p-4">
-            <Link href="/learn/welcome" className="flex items-center gap-3 text-sm">
-              <BookOpen className="h-5 w-5 text-primary" />
-              <div>
-                <span className="font-medium text-foreground">New to this environment?</span>
-                <p className="text-muted-foreground">
-                  Start with the Welcome lesson to understand what you now have →
-                </p>
-              </div>
-            </Link>
-          </div>
-
-          <div className="rounded-lg border border-primary/20 bg-primary/5 p-4">
-            <Link href="/learn/flywheel-loop" className="flex items-center gap-3 text-sm">
-              <BookOpen className="h-5 w-5 text-primary" />
-              <div>
-                <span className="font-medium text-foreground">Ready for the full workflow?</span>
-                <p className="text-muted-foreground">
-                  See the Flywheel Loop lesson to connect all the tools →
-                </p>
-              </div>
-            </Link>
-          </div>
+        <div className={styles.choices}>
+          <Link href="/learn/welcome" className={styles.choice}>
+            <span>
+              <strong>New to all this?</strong>
+              <small>The Welcome lesson explains what you have now.</small>
+            </span>
+            <ArrowRight aria-hidden="true" />
+          </Link>
+          <Link href="/learn/flywheel-loop" className={styles.choice}>
+            <span>
+              <strong>Want to see how it fits together?</strong>
+              <small>The Flywheel Loop lesson connects all the tools.</small>
+            </span>
+            <ArrowRight aria-hidden="true" />
+          </Link>
         </div>
       </SimplerGuide>
 
-      {/* Continue button */}
-      <div className="space-y-2 pt-4">
+      <div className="space-y-4">
         {!doctorConfirmed && (
-          <p className="text-sm text-muted-foreground">
-            Check off the doctor command above to unlock the final step.
-          </p>
+          <p className={styles.text}>Check off the doctor command above to unlock the final step.</p>
         )}
-        <div className="flex justify-end">
-          <Button
-            ref={forwardCtaRef}
-            data-wizard-primary-cta
-            onClick={handleContinue}
-            disabled={isNavigating || !doctorConfirmed}
-            size="lg"
-            disableMotion
-          >
-            {isNavigating ? "Loading..." : "Everything looks good!"}
-          </Button>
-        </div>
+        <Button
+          ref={forwardCtaRef}
+          data-wizard-primary-cta
+          onClick={handleContinue}
+          disabled={isNavigating || !doctorConfirmed}
+          size="xl"
+          className="max-sm:w-full"
+          disableMotion
+        >
+          {isNavigating ? "Loading..." : "Everything looks good!"}
+          <ArrowRight className="size-5" />
+        </Button>
       </div>
     </StepPage>
   );

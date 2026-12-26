@@ -90,7 +90,7 @@ export const SERVICES: Service[] = [
     sortOrder: 1,
     shortDescription: "Recommended: zero-config VPN for secure remote access",
     whyNeeded:
-      "Recommended once your VPS is running: access it from anywhere without exposing ports. SSH over a private network, no firewall rules needed.",
+      "Reach your VPS from anywhere over a private network, without opening ports to the internet. I recommend it once the VPS is running.",
     signupUrl: "https://login.tailscale.com/start",
     supportsGoogleSso: true,
     googleSsoUrl: "https://login.tailscale.com/start",
@@ -115,8 +115,7 @@ export const SERVICES: Service[] = [
     requiresSubscription: true,
     subscriptionNote:
       "Recommended: Claude Max ($200/mo) for heavy multi-agent use; Pro works for lighter use",
-    whyNeeded:
-      "Claude Code is your main AI pair programmer. Understands context, writes code, explains concepts. Works with Claude Pro or Max; Max is recommended for heavy multi-agent use.",
+    whyNeeded: "Your main coding agent. It reads your code, writes it, and explains it.",
     signupUrl: "https://claude.ai/",
     supportsGoogleSso: true,
     googleSsoUrl: "https://claude.ai/login",
@@ -138,7 +137,7 @@ export const SERVICES: Service[] = [
     requiresSubscription: true,
     subscriptionNote: "Recommended: ChatGPT Pro (plans from $100/mo) for heavy use; Plus also works",
     whyNeeded:
-      "Secondary AI agent. Different model = different perspectives. Signs in with a paid ChatGPT account (Plus or Pro).",
+      "A second agent. A different model sees different things. You sign in with your paid ChatGPT account.",
     signupUrl: "https://chatgpt.com/",
     supportsGoogleSso: true,
     googleSsoUrl: "https://chatgpt.com/auth/login",
@@ -163,7 +162,7 @@ export const SERVICES: Service[] = [
     requiresSubscription: true,
     subscriptionNote: "Requires eligible Google/Gemini access",
     whyNeeded:
-      "Third AI option. Uses Gemini Neon (XHigh) through Antigravity. Good for Google Cloud projects and fresh-perspective reviews.",
+      "A third agent, on Gemini Neon (XHigh). Good for Google Cloud projects and a fresh pair of eyes.",
     signupUrl: "https://accounts.google.com/",
     supportsGoogleSso: true, // It IS Google
     postInstallCommand: "agy",
@@ -183,8 +182,7 @@ export const SERVICES: Service[] = [
     tier: "essential",
     sortOrder: 1,
     shortDescription: "Code hosting and version control",
-    whyNeeded:
-      "Store your code, collaborate, use GitHub Actions for CI/CD. Essential for any developer.",
+    whyNeeded: "Where your code lives, and where your agents push their work.",
     signupUrl: "https://github.com/signup",
     supportsGoogleSso: false, // Email-based, but can link Google email
     alternativeAuth: ["email"],
@@ -205,7 +203,7 @@ export const SERVICES: Service[] = [
     tier: "optional",
     sortOrder: 2,
     shortDescription: "Frontend deployment platform",
-    whyNeeded: "Deploy Next.js, React, and static sites with zero config. Git push = live site.",
+    whyNeeded: "Puts Next.js, React and static sites online. You push to Git, and the site is live.",
     signupUrl: "https://vercel.com/signup",
     supportsGoogleSso: true,
     alternativeAuth: ["github", "email"],
@@ -224,7 +222,7 @@ export const SERVICES: Service[] = [
     tier: "optional",
     sortOrder: 3,
     shortDescription: "Postgres database + auth + realtime",
-    whyNeeded: "Firebase alternative with real Postgres. Great for MVPs and full apps alike.",
+    whyNeeded: "A hosted Postgres database with sign-in for your users built in.",
     signupUrl: "https://supabase.com/dashboard",
     supportsGoogleSso: true,
     alternativeAuth: ["github"],
@@ -244,7 +242,7 @@ export const SERVICES: Service[] = [
     sortOrder: 4,
     shortDescription: "CDN, DNS, Workers, and more",
     whyNeeded:
-      "Free CDN, DNS management, edge computing. Great for performance and DDoS protection.",
+      "Looks after your domain, and makes your site faster and harder to knock over. The basics are free.",
     signupUrl: "https://dash.cloudflare.com/sign-up",
     supportsGoogleSso: false, // Email-based only
     alternativeAuth: ["email"],

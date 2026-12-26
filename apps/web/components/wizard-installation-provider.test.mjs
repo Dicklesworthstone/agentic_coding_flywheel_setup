@@ -346,10 +346,16 @@ function fixture(sessionEntries = new Map(), initialPath = "/wizard/run-installe
     "./commandBuilder": commands,
     "./generated/manifest-modules": catalogue,
   });
+  const stylesheet = { default: new Proxy({}, { get: (_object, name) => String(name) }) };
   const common = {
     react,
     "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "fragment" },
+    "@/components/home/home.module.css": stylesheet,
+    "@/components/home/spectrum": { Spectrum: "spectrum" },
+    "@/components/installation.module.css": stylesheet,
+    "@/components/wizard/wizard.module.css": stylesheet,
     "@/components/ui/button": { Button: "button" },
+    "@/components/ui/code-block": { CodeBlock: "code-block", CopyStatus: "copy-status" },
     "@/components/command-card": {
       CommandCard: "command-card",
       CodeBlock: "code-block",
@@ -388,6 +394,8 @@ function fixture(sessionEntries = new Map(), initialPath = "/wizard/run-installe
         "Wrench",
         "BookOpen",
         "Laptop",
+        "ArrowRight",
+        "X",
       ].map((value) => [value, `icon-${value}`]),
     ),
   };
@@ -436,7 +444,11 @@ function fixture(sessionEntries = new Map(), initialPath = "/wizard/run-installe
       "@tanstack/react-query": { useQuery },
       "@/components/page-link": { PageLink: "link" },
       "next/navigation": { useRouter: () => ({ push() {}, replace() {} }) },
-      "@/components/alert-card": { AlertCard: "alert", OutputPreview: "output-preview" },
+      "@/components/alert-card": {
+        AlertCard: "alert",
+        DetailsSection: "details-section",
+        OutputPreview: "output-preview",
+      },
       "@/components/connection-check": { WhereAmICheck: "connection-check" },
       "@/components/simpler-guide": Object.fromEntries(
         ["SimplerGuide", "GuideSection", "GuideStep", "GuideExplain", "GuideTip", "GuideCaution"].map(
@@ -485,13 +497,13 @@ function fixture(sessionEntries = new Map(), initialPath = "/wizard/run-installe
     });
     const doctor = load(new URL("./doctor-report-panel.tsx", import.meta.url), {
       ...common,
+      "./doctor-report-panel.module.css": stylesheet,
       "@/components/page-link": { PageLink: "link" },
       "@/lib/doctorReport": load(new URL("../lib/doctorReport.ts", import.meta.url), {}),
       "@/lib/generated/manifest-modules": { ...selectionCatalogue, ...catalogue },
       "@/lib/hooks/useInstallationHealth": getHealthHook(),
       "@/lib/vpsProviders": { ACFS_RECOMMENDED_UBUNTU: "26.04" },
     });
-    const stylesheet = { default: new Proxy({}, { get: (_object, name) => String(name) }) };
     learnPage = load(new URL("../app/learn/page.tsx", import.meta.url), {
       ...common,
       "next/link": { default: "link" },
@@ -540,6 +552,7 @@ function fixture(sessionEntries = new Map(), initialPath = "/wizard/run-installe
     "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "fragment" },
     "next/dynamic": { default: () => "wizard-first-screen" },
     "next/navigation": { usePathname: () => path },
+    "@/components/installation.module.css": stylesheet,
     "@/components/ui/button": { Button: "button" },
     "@/components/team-profile-import-panel": panel,
     "@/lib/userPreferences": preferences,

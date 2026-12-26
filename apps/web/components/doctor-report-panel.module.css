@@ -1,0 +1,264 @@
+/* The doctor report reader: a row that opens, on the wizard and the Learning Hub. */
+
+.panel {
+  border-block: 1px solid rgb(255 255 255 / 0.14);
+  line-height: 1.65;
+  color: #c6d0ec;
+}
+
+.panel > summary {
+  display: flex;
+  min-height: 3.5rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.6rem 0;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.4;
+  color: #fff;
+  cursor: pointer;
+  list-style: none;
+}
+
+.panel > summary::-webkit-details-marker {
+  display: none;
+}
+
+.panel > summary svg {
+  width: 1.25rem;
+  height: 1.25rem;
+  flex: none;
+  color: var(--primary);
+  transition: rotate 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.panel[open] > summary svg {
+  rotate: 180deg;
+}
+
+.panel > summary:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+.part {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.1rem;
+}
+
+.panel > .part {
+  padding: 0.25rem 0 1.75rem;
+}
+
+.panel h2 {
+  font-family: var(--font-jetbrains), monospace;
+  font-size: clamp(1.3rem, 5.4vw, 1.6rem);
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: -0.05em;
+  color: #fff;
+}
+
+.panel h3 {
+  font-size: 1.0625rem;
+  font-weight: 700;
+  line-height: 1.4;
+  color: #fff;
+}
+
+/* The two ways to hand over a report. */
+.field {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.field > span {
+  font-weight: 600;
+  color: #fff;
+}
+
+.field > :is(textarea, input) {
+  display: block;
+  width: 100%;
+  font-size: 1rem;
+  color: #fff;
+}
+
+.field > textarea {
+  min-height: 5rem;
+  padding: 0.8rem 1rem;
+  border: 1px solid rgb(255 255 255 / 0.32);
+  border-radius: 1rem;
+  background: #04050d;
+  font-family: var(--font-jetbrains), monospace;
+  resize: vertical;
+}
+
+.field > textarea::placeholder {
+  color: #a9b5da;
+}
+
+.field > input {
+  min-height: 2.75rem;
+  border-radius: 0.8rem;
+  color: #c6d0ec;
+  cursor: pointer;
+}
+
+.field > input::file-selector-button {
+  height: 2.75rem;
+  margin-right: 1rem;
+  padding-inline: 1.25rem;
+  border: 1px solid rgb(255 255 255 / 0.25);
+  border-radius: 0.8rem;
+  background: rgb(255 255 255 / 0.05);
+  font-weight: 600;
+  color: #fff;
+  cursor: pointer;
+}
+
+.field > input:hover::file-selector-button {
+  border-color: rgb(255 255 255 / 0.5);
+  background: rgb(255 255 255 / 0.12);
+}
+
+.field > :is(textarea, input):focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+.alert {
+  padding: 0.95rem 1.1rem;
+  border-radius: 1rem;
+  background: rgb(255 97 119 / 0.13);
+  color: #ffdbe1;
+}
+
+.review {
+  margin-top: 0.75rem;
+  padding-top: 1.75rem;
+  border-top: 1px solid rgb(255 255 255 / 0.14);
+}
+
+.mono {
+  overflow-wrap: anywhere;
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 0.875rem;
+  color: #dbe3fb;
+}
+
+.table {
+  max-height: 26rem;
+  border: 1px solid rgb(255 255 255 / 0.13);
+  border-radius: 1.1rem;
+  background: #04050d;
+  overflow: auto;
+}
+
+.table:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+.table table {
+  width: 100%;
+  text-align: left;
+}
+
+.table caption {
+  padding: 0.85rem 1rem;
+  text-align: left;
+  font-weight: 600;
+  color: #fff;
+}
+
+.table :is(th, td) {
+  padding: 0.65rem 1rem;
+  vertical-align: top;
+  line-height: 1.45;
+}
+
+.table thead th {
+  vertical-align: bottom;
+  font-weight: 600;
+  color: #fff;
+}
+
+.table tbody tr {
+  border-top: 1px solid rgb(255 255 255 / 0.1);
+}
+
+.table tbody th {
+  overflow-wrap: anywhere;
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 0.875rem;
+  font-weight: 400;
+  color: #dbe3fb;
+}
+
+.table td:last-child {
+  font-variant-numeric: tabular-nums;
+}
+
+/* What the report says about a module, at a glance. */
+.table td[data-status] {
+  position: relative;
+  padding-left: 2.2rem;
+}
+
+.table td[data-status]::before {
+  content: "";
+  position: absolute;
+  left: 1rem;
+  top: 1.1rem;
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
+  background: #8b97bf;
+}
+
+@media (max-width: 639px) {
+  .table table {
+    table-layout: fixed;
+  }
+
+  .table thead th:first-child {
+    width: 42%;
+  }
+
+  .table thead th:last-child {
+    width: 4.75rem;
+  }
+
+  .table :is(th, td):not(:first-child) {
+    padding-inline: 0.4rem;
+  }
+
+  .table tbody th {
+    padding-right: 0.4rem;
+    font-size: 0.8125rem;
+    line-height: 1.75;
+  }
+
+  .table td[data-status] {
+    padding-left: 1.4rem;
+  }
+
+  .table td[data-status]::before {
+    left: 0.4rem;
+  }
+}
+
+.table td[data-status="pass"]::before {
+  background: #3ce6a6;
+}
+
+.table td[data-status="fail"]::before {
+  background: #ff6177;
+}
+
+.table td:is([data-status="warn"], [data-status="timeout"])::before {
+  background: #ffb04a;
+}

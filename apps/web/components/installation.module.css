@@ -1,0 +1,584 @@
+/* What you choose for an installation, its commands, and a team's profile of one.
+   Some of it shows outside the wizard's frame (wizard-installation-provider.tsx),
+   so nothing here counts on wizard.module.css. */
+
+/* ================================================================== Forms == */
+
+.field {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: 0.5rem;
+  line-height: 1.55;
+  color: #b7c2e4;
+}
+
+.field > label,
+.field > span:first-child {
+  font-weight: 650;
+  color: #fff;
+}
+
+.select,
+.input {
+  width: 100%;
+  height: 3.25rem;
+  padding: 0 1rem;
+  border: 1.5px solid rgb(255 255 255 / 0.24);
+  border-radius: 0.95rem;
+  background-color: rgb(255 255 255 / 0.06);
+  color-scheme: dark;
+  font-size: 1.0625rem;
+  color: #fff;
+  transition: border-color 0.2s;
+}
+
+.select {
+  padding-right: 2.9rem;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23c6d0ec' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-position: right 1rem center;
+  background-repeat: no-repeat;
+  background-size: 1.25rem;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.select option {
+  background: #0b0e22;
+  color: #fff;
+}
+
+.input {
+  font-family: var(--font-jetbrains), monospace;
+}
+
+.input::placeholder {
+  opacity: 1;
+  color: #8f9bc4;
+}
+
+:is(.select, .input):hover:not(:disabled) {
+  border-color: rgba(var(--primary-rgb), 0.8);
+}
+
+:is(.select, .input):focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+:is(.select, .input):disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.input[aria-invalid="true"] {
+  border-color: #ff6177;
+}
+
+.wrong {
+  overflow-wrap: anywhere;
+  font-weight: 600;
+  line-height: 1.55;
+  color: #ff98a7;
+}
+
+/* A box to tick. The whole row is its label. */
+.tick {
+  display: flex;
+  min-height: 2.75rem;
+  align-items: flex-start;
+  gap: 0.9rem;
+  padding-block: 0.6rem;
+  line-height: 1.55;
+  color: #c6d0ec;
+  cursor: pointer;
+}
+
+.tick strong {
+  display: block;
+  font-weight: 650;
+  color: #fff;
+}
+
+.tick:hover > :is(button, input):not(:disabled, :checked, [data-state="checked"]) {
+  border-color: #fff;
+}
+
+.tick > input {
+  width: 1.5rem;
+  height: 1.5rem;
+  flex: none;
+  appearance: none;
+  border: 2px solid rgb(255 255 255 / 0.45);
+  border-radius: 0.45rem;
+  background: rgb(255 255 255 / 0.05) center / 1.15rem no-repeat;
+  cursor: inherit;
+}
+
+.tick > input:checked {
+  border-color: #3ce6a6;
+  background-color: #3ce6a6;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%2305060f' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 6.5 5 9l4.5-5.5'/%3E%3C/svg%3E");
+  box-shadow: 0 0 22px -2px #3ce6a6;
+}
+
+.tick > input:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+/* ================================================== Parts of the panels ==== */
+
+.panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.25rem;
+}
+
+.panel h2 {
+  font-family: var(--font-jetbrains), monospace;
+  font-size: clamp(1.4rem, 5.8vw, 1.85rem);
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.05em;
+  overflow-wrap: anywhere;
+  color: #fff;
+}
+
+.panel h3 {
+  font-size: 1.1875rem;
+  font-weight: 700;
+  line-height: 1.35;
+  color: #fff;
+}
+
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.25rem;
+}
+
+.text {
+  max-width: 43rem;
+  font-size: 1.0625rem;
+  line-height: 1.65;
+  color: #c6d0ec;
+}
+
+.text strong {
+  font-weight: 650;
+  color: #fff;
+}
+
+/* Something that keeps you from going on, in its own light. */
+.problem {
+  padding: 1.15rem 1.25rem;
+  border-radius: 1.25rem;
+  background: radial-gradient(130% 170% at 0 0, rgb(255 97 119 / 0.24), rgb(255 97 119 / 0.09) 60%, rgb(255 97 119 / 0.05));
+  line-height: 1.6;
+  color: #ffdbe1;
+}
+
+.problem > p:first-child {
+  font-size: 1.0625rem;
+  font-weight: 700;
+  color: #ff98a7;
+}
+
+.problem > p + p {
+  margin-top: 0.35rem;
+}
+
+/* A row that opens. */
+.rows > * {
+  border-top: 1px solid rgb(255 255 255 / 0.14);
+}
+
+.rows > :last-child {
+  border-bottom: 1px solid rgb(255 255 255 / 0.14);
+}
+
+.rows :is(button[aria-expanded], summary) {
+  display: flex;
+  width: 100%;
+  min-height: 3.5rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-block: 0.6rem;
+  border-radius: 0.5rem;
+  text-align: left;
+  font-weight: 600;
+  line-height: 1.4;
+  color: #fff;
+  cursor: pointer;
+  list-style: none;
+}
+
+.rows summary::-webkit-details-marker {
+  display: none;
+}
+
+.rows :is(button[aria-expanded], summary):focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+.rows :is(button[aria-expanded], summary) > svg {
+  width: 1.25rem;
+  height: 1.25rem;
+  flex: none;
+  color: var(--primary);
+  transition: rotate 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.rows :is(button[aria-expanded="true"], [open] > summary) > svg {
+  rotate: 180deg;
+}
+
+.opened {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.25rem;
+  padding: 0.25rem 0 1.6rem;
+}
+
+/* ============================================================ Your commands == */
+
+/* Which computer a command is for, in the colours of command-card.module.css. */
+.commands > li {
+  --t: 255, 176, 74;
+  padding-block: 1.15rem 1.3rem;
+  border-top: 1px solid rgb(255 255 255 / 0.14);
+}
+
+.commands > li:last-child {
+  border-bottom: 1px solid rgb(255 255 255 / 0.14);
+}
+
+.commands > li[data-on="vps"] {
+  --t: 25, 223, 232;
+}
+
+/* The rows of settings end in a line already. */
+.rows + .commands > li:first-child {
+  padding-top: 0.35rem;
+  border-top: 0;
+}
+
+.about {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.1rem 1.25rem;
+  margin-bottom: 0.7rem;
+  line-height: 1.5;
+  color: #b7c2e4;
+}
+
+.about strong {
+  display: block;
+  font-size: 1.125rem;
+  font-weight: 700;
+  color: #fff;
+}
+
+.about > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: rgb(var(--t));
+}
+
+.about svg {
+  width: 1.05rem;
+  height: 1.05rem;
+}
+
+.line {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.35rem;
+  border: 1px solid rgba(var(--t), 0.34);
+  border-radius: 1.1rem;
+  background: linear-gradient(90deg, rgba(var(--t), 0.15), rgba(var(--t), 0.03)), #080a1b;
+}
+
+/* A long command fades out before the button, instead of being cut off there. */
+.line > code {
+  min-width: 0;
+  flex: 1;
+  padding: 0.6rem 1.5rem 0.6rem 0.8rem;
+  white-space: nowrap;
+  scrollbar-width: none;
+  mask-image: linear-gradient(90deg, #000 calc(100% - 1.5rem), transparent);
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 0.9688rem;
+  color: #fff;
+}
+
+.line > code:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -2px;
+  border-radius: 0.7rem;
+  mask-image: none;
+}
+
+/* One of a few short names. */
+.pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.pills button {
+  min-height: 2.75rem;
+  padding-inline: 1.1rem;
+  border: 1.5px solid rgb(255 255 255 / 0.17);
+  border-radius: 0.85rem;
+  background: rgb(255 255 255 / 0.04);
+  font-weight: 600;
+  color: #c6d0ec;
+  transition: background 0.2s, border-color 0.2s, box-shadow 0.3s, color 0.2s;
+}
+
+.pills button:hover {
+  border-color: rgba(var(--primary-rgb), 0.7);
+  color: #fff;
+}
+
+.pills button[aria-pressed="true"] {
+  border-color: var(--primary);
+  background: rgba(var(--primary-rgb), 0.28);
+  box-shadow: 0 0 40px -14px var(--primary);
+  color: #fff;
+}
+
+.pills button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+.modules {
+  max-height: 22rem;
+  margin-top: 0.6rem;
+  padding: 0.4rem 1rem;
+  border: 1px solid rgb(255 255 255 / 0.13);
+  border-radius: 1.1rem;
+  background: #04050d;
+  overflow-y: auto;
+}
+
+.modules:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+.modules li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 1.25rem;
+  padding-block: 0.45rem;
+  overflow-wrap: anywhere;
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: #dbe3fb;
+}
+
+.modules li + li {
+  border-top: 1px solid rgb(255 255 255 / 0.08);
+}
+
+.modules li span:last-child {
+  color: #a9b5da;
+}
+
+/* =========================================================== Team profiles == */
+
+.file {
+  width: 100%;
+  min-height: 4.5rem;
+  padding: 0.75rem;
+  border: 1.5px dashed rgb(255 255 255 / 0.3);
+  border-radius: 1.1rem;
+  background: rgb(255 255 255 / 0.03);
+  font-size: 1rem;
+  line-height: 2.75rem;
+  color: #c6d0ec;
+  cursor: pointer;
+  transition: border-color 0.2s;
+}
+
+.file::file-selector-button {
+  height: 2.75rem;
+  margin: 0 1rem 0 0;
+  padding-inline: 1.1rem;
+  border: 0;
+  border-radius: 0.8rem;
+  background: rgb(255 255 255 / 0.14);
+  font: inherit;
+  font-weight: 600;
+  line-height: 1;
+  color: #fff;
+  cursor: inherit;
+}
+
+.file:hover:not(:disabled) {
+  border-color: var(--primary);
+}
+
+.file:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
+
+.file:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.changes > div {
+  padding: 0.8rem 0;
+  border-top: 1px solid rgb(255 255 255 / 0.14);
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+  color: #c6d0ec;
+}
+
+.changes > div:last-child {
+  border-bottom: 1px solid rgb(255 255 255 / 0.14);
+}
+
+.changes dt {
+  font-weight: 650;
+  color: #fff;
+}
+
+.changes [data-code] {
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 0.9375rem;
+}
+
+.changes dd svg {
+  display: inline;
+  width: 1rem;
+  height: 1rem;
+  margin: -0.15rem 0.5rem 0;
+  color: var(--primary);
+}
+
+/* What you can do with a profile you've read. */
+.way {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: 0.6rem;
+  padding: 1.25rem;
+  border: 1.5px solid rgb(255 255 255 / 0.17);
+  border-radius: 1.4rem;
+  background: rgb(255 255 255 / 0.04);
+  line-height: 1.6;
+  color: #b7c2e4;
+}
+
+/* =========================================== Around the pages of the wizard == */
+
+/* A band above the page, while something about the installation is unusual. */
+.band {
+  --t: 60, 230, 166;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.9rem 2rem;
+  padding: 1.1rem max(1.25rem, env(safe-area-inset-right)) 1.2rem max(1.25rem, env(safe-area-inset-left));
+  border-bottom: 1px solid rgba(var(--t), 0.4);
+  background: linear-gradient(90deg, rgba(var(--t), 0.24), rgba(var(--t), 0.07)), #05060f;
+  line-height: 1.55;
+  color: #d3dbf4;
+}
+
+.band[data-kind="warning"] {
+  --t: 255, 176, 74;
+}
+
+.band > div {
+  max-width: 44rem;
+  flex: 1 1 22rem;
+}
+
+.band > button {
+  flex-shrink: 1;
+}
+
+.band > div > p:first-child {
+  font-size: 1.0625rem;
+  font-weight: 700;
+  color: #fff;
+}
+
+/* Instead of the wizard, until it's clear which installation is meant. */
+.blocked {
+  min-height: 100svh;
+  padding: clamp(3rem, 9vw, 6.5rem) max(1.25rem, env(safe-area-inset-right)) 6rem max(1.25rem, env(safe-area-inset-left));
+  background:
+    radial-gradient(50rem 36rem at 82% -4%, rgb(255 97 119 / 0.2), transparent 70%),
+    radial-gradient(46rem 34rem at 8% 62%, rgb(104 66 255 / 0.15), transparent 72%),
+    #05060f;
+  color: #f3f6ff;
+}
+
+.blocked > * {
+  max-width: 46rem;
+  margin-inline: auto;
+}
+
+.blocked > section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: 1.1rem;
+  margin-bottom: 3.5rem;
+}
+
+.blocked h1 {
+  font-family: var(--font-jetbrains), monospace;
+  font-size: clamp(2.05rem, 9.4vw, 3.4rem);
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.06em;
+  overflow-wrap: break-word;
+  text-wrap: balance;
+  color: #fff;
+}
+
+@media (min-width: 640px) {
+  .changes > div {
+    display: grid;
+    grid-template-columns: 16.5rem minmax(0, 1fr);
+    gap: 1.5rem;
+  }
+}
+
+/* The wizard's wheel stands on the left there (--side in wizard.module.css). */
+@media (min-width: 1024px) {
+  .band {
+    margin-left: 20.5rem;
+    padding-left: 1.5rem;
+  }
+}
+
+@media (min-width: 1200px) {
+  .band {
+    margin-left: 25.5rem;
+  }
+}

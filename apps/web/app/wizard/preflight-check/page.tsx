@@ -1,22 +1,17 @@
 "use client";
 
-import { AlertTriangle, ShieldCheck } from "lucide-react";
+import { ArrowRight, ShieldCheck } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useCallback, useMemo, useState } from "react";
-import { AlertCard, DetailsSection, OutputPreview } from "@/components/alert-card";
+import { type ReactNode, useCallback, useMemo, useState } from "react";
+import { DetailsSection, OutputPreview } from "@/components/alert-card";
 import { CommandCard } from "@/components/command-card";
 import { ConnectionCheck } from "@/components/connection-check";
-import {
-  GuideCaution,
-  GuideExplain,
-  GuideSection,
-  GuideStep,
-  SimplerGuide,
-} from "@/components/simpler-guide";
+import { GuideExplain, GuideSection, GuideStep, SimplerGuide } from "@/components/simpler-guide";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { StepPage } from "@/components/wizard/step-heading";
 import { PreflightCheckHeading } from "@/components/wizard/step-headings";
+import styles from "@/components/wizard/wizard.module.css";
 import { buildPreflightCommand } from "@/lib/commandBuilder";
 import { useWizardAnalytics } from "@/lib/hooks/useWizardAnalytics";
 import { formatSshTarget } from "@/lib/sshCommands";
@@ -26,49 +21,55 @@ import { ACFS_RECOMMENDED_UBUNTU } from "@/lib/vpsProviders";
 import { markStepComplete } from "@/lib/wizardProgress";
 import { useWizardForwardNav } from "@/lib/wizardSteps";
 
-const TROUBLESHOOTING = [
+const TROUBLESHOOTING: { title: string; fix: ReactNode }[] = [
   {
-    title: "'bash' is not recognized / Get-Date error (Windows)",
-    fixes: [
-      "You're running this on your Windows computer, not on the VPS!",
-      "First, connect to your VPS with: ssh root@YOUR_VPS_IP",
-      "If root login is disabled, use: ssh ubuntu@YOUR_VPS_IP and then run: sudo -i",
-      "If sudo asks for a password, use the ubuntu Linux account password, not the VPS root password or provider website password",
-      "If you only have the VPS root password, use the provider console or root SSH path instead",
-      "Wait until you see 'root@vps:~#' or similar",
-      "THEN paste the preflight command",
-      "The preflight command only works on the Linux VPS, not on Windows",
-    ],
+    title: "Windows says 'bash' is not recognized, or Get-Date : Cannot bind parameter",
+    fix: (
+      <p>
+        Then the command ran on your Windows computer, and it only works on the VPS. Connect first, as in part
+        1. Wait until you see <code>root@vps:~#</code> or something like it, and then paste the command again.
+      </p>
+    ),
   },
   {
     title: "APT is locked by another process",
-    fixes: [
-      "Wait 1-2 minutes (auto updates often finish quickly)",
-      "If it keeps failing, reboot the VPS, reconnect, and rerun preflight",
-      "Optional diagnostic: sudo fuser -v /var/lib/dpkg/lock-frontend || true",
-    ],
+    fix: (
+      <>
+        <p>
+          Wait a minute or two and run the check again. It&apos;s usually Ubuntu updating itself, and that
+          often finishes quickly. If it stays locked, reboot the VPS, reconnect, and run the check once more.
+        </p>
+        <p>
+          To see what holds the lock: <code>sudo fuser -v /var/lib/dpkg/lock-frontend || true</code>
+        </p>
+      </>
+    ),
   },
   {
-    title: "Cannot reach github.com (network/firewall)",
-    fixes: [
-      "Check that your VPS has outbound internet access",
-      "Retry in a minute (provider networking sometimes lags)",
-      "If on a corporate network, check firewall rules",
-    ],
+    title: "Cannot reach github.com",
+    fix: (
+      <p>
+        Your VPS needs outbound internet access. Try again in a minute first, because a provider&apos;s network
+        sometimes lags on a new server. On a corporate network, check the firewall rules.
+      </p>
+    ),
   },
   {
-    title: "Insufficient disk space",
-    fixes: [
-      "Upgrade your VPS storage plan (at least 20GB free is required; 40GB+ recommended)",
-      "If you just created the VPS, choose a larger disk size",
-    ],
+    title: "Not enough disk space",
+    fix: (
+      <p>
+        You need at least 20 GB free, and I recommend 40 GB or more. Upgrade the storage of your VPS, or, if
+        you only just created it, make a new one with a larger disk.
+      </p>
+    ),
   },
   {
     title: "Unsupported architecture",
-    fixes: [
-      "Use x86_64 or aarch64 VPS images",
-      "Most providers default to x86_64 if not specified",
-    ],
+    fix: (
+      <p>
+        Use a VPS image for x86_64 or aarch64. Most providers give you x86_64 if you don&apos;t specify one.
+      </p>
+    ),
   },
 ];
 
@@ -89,7 +90,6 @@ export default function PreflightCheckPage() {
   });
 
   const displayIP = vpsIP || "YOUR_VPS_IP";
-  const rootTarget = formatSshTarget("root", displayIP);
   const ubuntuTarget = formatSshTarget("ubuntu", displayIP);
   const preflightCommand = useMemo(
     () => buildPreflightCommand(acfsRef),
@@ -136,63 +136,42 @@ export default function PreflightCheckPage() {
 
   return (
     <StepPage heading={<PreflightCheckHeading />}>
-      {/* CRITICAL: Connection check */}
-      <ConnectionCheck
-        vpsIP={displayIP}
-        sshUser="root"
-        useIdentityFile={false}
-        showExplainer
-        showWhereAmI
-      />
+      <section className={styles.section}>
+        <h2>
+          <b>1</b>Connect to your VPS
+        </h2>
+        <ConnectionCheck
+          vpsIP={displayIP}
+          sshUser="root"
+          useIdentityFile={false}
+          showExplainer
+          showWhereAmI
+        />
+        <p>
+          If your provider disabled root login, use <code>ssh {ubuntuTarget}</code> and then run{" "}
+          <span className="whitespace-nowrap">
+            <code>sudo -i</code>.
+          </span>{" "}
+          When sudo asks for a password, it wants the ubuntu Linux account password, not the VPS root password or
+          the one for your provider&apos;s website. If you only have the VPS root password, use the provider
+          console or root SSH path instead.
+        </p>
+        <p>
+          <strong>
+            Continue only after your prompt ends with <code>#</code>
+          </strong>
+          . That&apos;s how you know that you&apos;re root on the VPS.
+        </p>
+      </section>
 
-      {/* Why this matters */}
-      <AlertCard variant="info" icon={ShieldCheck} title="Fast safety check">
-        This quick scan validates OS, disk space, network access, and APT locks. Warnings are okay —
-        you can still continue.
-      </AlertCard>
-
-      {/* Windows-specific warning - CRITICAL for confused users */}
-      <AlertCard variant="error" icon={AlertTriangle} title="Windows users: Common mistake!">
-        <div className="space-y-2">
-          <p>
-            If you paste this command and see errors like{" "}
-            <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">
-              &apos;bash&apos; is not recognized
-            </code>{" "}
-            or{" "}
-            <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">
-              Get-Date : Cannot bind parameter
-            </code>
-            :
-          </p>
-          <p className="font-semibold">
-            You&apos;re running this on your Windows computer, NOT on the VPS!
-          </p>
-          <p>
-            Go back to your terminal, type{" "}
-            <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">
-              ssh {rootTarget}
-            </code>
-            , enter your VPS password, and THEN paste the preflight command.
-          </p>
-          <p className="text-sm text-muted-foreground">
-            If your provider disabled root login, use{" "}
-            <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">
-              ssh {ubuntuTarget}
-            </code>
-            , then run{" "}
-            <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">sudo -i</code>. If
-            sudo asks for a password, use the ubuntu Linux account password, not the VPS root
-            password or provider website password. If you only have the VPS root password, use the
-            provider console or root SSH path instead. Continue only after your prompt ends with{" "}
-            <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">#</code>.
-          </p>
-        </div>
-      </AlertCard>
-
-      {/* Command */}
-      <div className="space-y-4">
-        <h2 className="text-xl font-semibold">Run this command</h2>
+      <section className={styles.section}>
+        <h2>
+          <b>2</b>Run the check
+        </h2>
+        <p>
+          It looks at the Ubuntu version, the disk space and the network, and whether anything else is using
+          APT, the program that installs packages on Ubuntu.
+        </p>
         <CommandCard
           command={preflightCommand}
           description="ACFS pre-flight validation"
@@ -200,26 +179,60 @@ export default function PreflightCheckPage() {
           showCheckbox
           persistKey="preflight-check"
         />
-      </div>
-
-      {/* Expected output */}
-      <OutputPreview title="Expected output (example)">
-        <div className="space-y-1 font-mono text-xs">
-          <p className="text-muted-foreground">ACFS Pre-Flight Check</p>
-          <p className="text-muted-foreground">---------------------</p>
+        <OutputPreview title="Expected output (example)">
+          <p>ACFS Pre-Flight Check</p>
+          <p className="text-muted-foreground">=====================</p>
           <p className="text-green">[✓] Operating System: Ubuntu {ACFS_RECOMMENDED_UBUNTU}</p>
-          <p className="text-green">[✓] Architecture: x86_64</p>
+          <p className="text-green">[✓] Architecture: x86_64 (AMD64)</p>
           <p className="text-green">[✓] Disk Space: 45GB free</p>
-          <p className="text-amber">[!] Warning: Cannot reach https://claude.ai</p>
-          <p className="text-muted-foreground">Result: 0 errors, 1 warning</p>
-        </div>
-      </OutputPreview>
+          <p className="text-amber">[!] Running as root</p>
+          <p className="text-amber">Result: 1 warning(s)</p>
+        </OutputPreview>
+        <p>
+          <strong>Yellow warnings are fine</strong>, and you&apos;ll get at least the one about running as root.
+          Fix anything <strong>red</strong> before you go on, or the installer will likely fail.
+        </p>
+      </section>
 
-      {/* Proceed acknowledgement */}
-      <div className="rounded-xl border border-border/50 bg-card/50 p-4">
-        <h3 className="mb-3 font-semibold">Before you continue</h3>
-        <div className="space-y-3 text-sm">
-          <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2">
+      <section className={styles.section}>
+        <h2>If something is wrong</h2>
+        <div>
+          {TROUBLESHOOTING.map((item) => (
+            <DetailsSection key={item.title} summary={item.title}>
+              <div className={`${styles.text} space-y-3`}>{item.fix}</div>
+            </DetailsSection>
+          ))}
+        </div>
+      </section>
+
+      <SimplerGuide>
+        <GuideExplain term="a pre-flight check">
+          A quick look at your VPS, to confirm that it has what the installer needs. Finding a problem now is a
+          lot easier than finding it halfway through the install.
+        </GuideExplain>
+
+        <GuideSection title="One thing at a time">
+          <div className="space-y-6">
+            <GuideStep number={1} title="Copy the command">
+              Click the copy button on the command in part 2.
+            </GuideStep>
+            <GuideStep number={2} title="Paste it and press Enter">
+              It goes into the terminal window that&apos;s connected to your VPS.
+            </GuideStep>
+            <GuideStep number={3} title="Read the results">
+              Green lines are good. Yellow ones are not perfect, but not critical either. For a red one, open
+              the row above with the same words and do what it says.
+            </GuideStep>
+          </div>
+        </GuideSection>
+      </SimplerGuide>
+
+      <section className={styles.section}>
+        <h2>
+          <b>3</b>How did it go?
+        </h2>
+        <div className={`${styles.choices} sm:grid-cols-2`}>
+          <label className={styles.choice} data-chosen={ackPassed || undefined}>
             <Checkbox
               checked={ackPassed}
               onCheckedChange={(checked) => {
@@ -228,9 +241,12 @@ export default function PreflightCheckPage() {
                 if (isChecked) setAckFailed(false);
               }}
             />
-            <span className="text-foreground">Pre-flight passed (all green, or only warnings)</span>
+            <span>
+              <strong>Pre-flight passed</strong>
+              <small>All green, or only warnings</small>
+            </span>
           </label>
-          <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2">
+          <label className={styles.choice} data-chosen={ackFailed || undefined}>
             <Checkbox
               checked={ackFailed}
               onCheckedChange={(checked) => {
@@ -239,86 +255,32 @@ export default function PreflightCheckPage() {
                 if (isChecked) setAckPassed(false);
               }}
             />
-            <span className="text-foreground">
-              I understand some checks failed and I&apos;m choosing to continue
+            <span>
+              <strong>Some checks failed</strong>
+              <small>I understand, and I&apos;m choosing to continue</small>
             </span>
           </label>
         </div>
-      </div>
-
-      {/* Troubleshooting */}
-      <div className="space-y-3">
-        <h2 className="text-xl font-semibold">Troubleshooting common failures</h2>
-        <div className="space-y-3">
-          {TROUBLESHOOTING.map((item) => (
-            <DetailsSection key={item.title} summary={item.title}>
-              <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">
-                {item.fixes.map((fix, i) => (
-                  <li key={i}>{fix}</li>
-                ))}
-              </ul>
-            </DetailsSection>
-          ))}
-        </div>
-      </div>
-
-      {/* Help */}
-      <AlertCard variant="warning" icon={AlertTriangle} title="Seeing red errors?">
-        Fix the red errors before installing. The installer will likely fail otherwise.
-      </AlertCard>
-
-      {/* Actions */}
-      <div className="space-y-2">
-        {!canContinue && (
-          <p id="preflight-continue-hint" className="text-sm text-muted-foreground">
-            Tick one of the two boxes above to continue.
-          </p>
-        )}
+        {!canContinue && <p id="preflight-continue-hint">Tick one of the two to continue.</p>}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
           <Button
             ref={forwardCtaRef}
             data-wizard-primary-cta
             onClick={handleContinue}
-            className="bg-primary text-primary-foreground"
             disabled={!canContinue || isNavigating}
             aria-describedby={!canContinue ? "preflight-continue-hint" : undefined}
+            size="xl"
+            className="max-sm:w-full"
+            disableMotion
           >
-            Continue to installer
+            {isNavigating ? "Loading..." : "Continue to installer"}
+            <ArrowRight className="size-5" />
           </Button>
-          <Button variant="outline" onClick={handleSkip} disabled={isNavigating}>
+          <Button variant="ghost" size="xl" onClick={handleSkip} disabled={isNavigating}>
             Skip pre-flight (advanced)
           </Button>
         </div>
-      </div>
-
-      {/* Beginner Guide */}
-      <SimplerGuide>
-        <div className="space-y-6">
-          <GuideExplain term="What is a pre-flight check?">
-            A quick diagnostic that confirms your VPS meets the requirements before the full
-            install.
-          </GuideExplain>
-
-          <GuideSection title="Step-by-Step">
-            <div className="space-y-4">
-              <GuideStep number={1} title="Copy the command">
-                Click the copy button in the command box above.
-              </GuideStep>
-              <GuideStep number={2} title="Paste and run">
-                Paste into your terminal (make sure you&apos;re connected to your VPS).
-              </GuideStep>
-              <GuideStep number={3} title="Read the results">
-                Green lines are good. Yellow warnings are okay. Red errors should be fixed.
-              </GuideStep>
-            </div>
-          </GuideSection>
-
-          <GuideCaution>
-            <strong>Warnings are okay:</strong> Warnings mean something might be imperfect but not
-            critical. If you see errors, fix those first or use a larger VPS plan.
-          </GuideCaution>
-        </div>
-      </SimplerGuide>
+      </section>
     </StepPage>
   );
 }

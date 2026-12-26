@@ -1,7 +1,9 @@
 "use client";
 
+import { ArrowRight, ChevronDown } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { CommandCard } from "@/components/command-card";
+import css from "@/components/installation.module.css";
 import { Button } from "@/components/ui/button";
 import type { TeamProfileImportChange } from "@/lib/commandBuilder";
 import {
@@ -26,17 +28,20 @@ import { useWizardInstallation } from "@/lib/wizardInstallation";
 
 function Changes({ title, changes }: { title: string; changes: TeamProfileImportChange[] }) {
   return (
-    <div className="space-y-2">
-      <h3 className="text-sm font-semibold">{title}</h3>
+    <div className="space-y-3">
+      <h3>{title}</h3>
       {changes.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No changes.</p>
+        <p className={css.text}>No changes.</p>
       ) : (
-        <dl className="space-y-2 text-sm">
+        <dl className={css.changes}>
           {changes.map((change) => (
             <div key={change.field}>
-              <dt className="break-words font-mono text-xs">{change.field}</dt>
-              <dd className="break-words text-muted-foreground">
-                {JSON.stringify(change.current)} → {JSON.stringify(change.next)}
+              <dt data-code>{change.field}</dt>
+              <dd data-code>
+                {JSON.stringify(change.current)}
+                <ArrowRight aria-hidden="true" />
+                <span className="sr-only"> becomes </span>
+                <span className="text-white">{JSON.stringify(change.next)}</span>
               </dd>
             </div>
           ))}
@@ -195,31 +200,32 @@ export function TeamProfileImportPanel() {
   }
 
   return (
-    <details className="rounded-xl border border-border/50 bg-card/30 p-4">
-      <summary className="min-h-11 cursor-pointer py-2 text-base font-semibold">
+    <div className={css.rows}>
+    <details>
+      <summary>
         Have a shared team profile? Review it locally
+        <ChevronDown aria-hidden="true" />
       </summary>
-      <div className="mt-3 space-y-4">
-        <p className="text-sm text-muted-foreground">
-          Load a team-profile JSON file, review its differences from your saved wizard profile, then
-          approve a separate manual command or explicitly use the complete reviewed installation in
-          this wizard tab. Neither choice provisions a server, runs commands, or marks installation
-          complete. Saved wizard preferences are never overwritten. The file stays in browser
-          memory: it is not uploaded or saved to local storage.
+      <div className={`${css.opened} ${css.panel}`}>
+        <p className={css.text}>
+          Load the JSON file and see what it would change. Then either get its command by itself, or use its
+          whole installation in this wizard tab. Neither one rents a server, runs anything or marks the
+          installation as done, and your saved settings stay as they are. The file stays in this
+          browser&apos;s memory. It isn&apos;t uploaded or saved.
         </p>
-        <p className="text-sm text-muted-foreground">
-          Confirm the intended VPS image and architecture below. These are your declarations, not
-          detected host facts. An older LTS image may still be upgraded by the installer.
+        <p className={css.text}>
+          First tell me what your server is. I can&apos;t check that from here, so look it up if you&apos;re not
+          sure. The installer may still upgrade an older Ubuntu.
         </p>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <label className="space-y-1 text-sm" htmlFor={`${id}-image`}>
+        <div className="grid gap-x-6 gap-y-5 sm:grid-cols-2">
+          <label className={css.field} htmlFor={`${id}-image`}>
             <span>VPS Ubuntu image before installation</span>
             <select
               id={`${id}-image`}
               value={imageSupported ? ubuntuVersion : ""}
               disabled={!ready}
               onChange={(event) => setImageOverride(event.target.value)}
-              className="min-h-11 w-full rounded-md border bg-background px-3"
+              className={css.select}
             >
               <option value="">Choose the VPS image</option>
               {VPS_UBUNTU_IMAGE_OPTIONS.map((version) => (
@@ -229,7 +235,7 @@ export function TeamProfileImportPanel() {
               ))}
             </select>
           </label>
-          <label className="space-y-1 text-sm" htmlFor={`${id}-arch`}>
+          <label className={css.field} htmlFor={`${id}-arch`}>
             <span>VPS architecture</span>
             <select
               id={`${id}-arch`}
@@ -240,7 +246,7 @@ export function TeamProfileImportPanel() {
                 if (value === "" || value === "x86_64" || value === "aarch64")
                   setArchitecture(value);
               }}
-              className="min-h-11 w-full rounded-md border bg-background px-3"
+              className={css.select}
             >
               <option value="">Choose the VPS architecture</option>
               <option value="x86_64">x86-64 (Intel / AMD)</option>
@@ -249,15 +255,15 @@ export function TeamProfileImportPanel() {
           </label>
         </div>
         {!context && (
-          <p role="status" className="text-sm text-muted-foreground">
+          <p role="status" className={css.text}>
             {!ready
               ? "Loading your saved wizard settings..."
               : !host
-                ? "Record the target VPS address in the wizard first."
-                : "Confirm the VPS image and architecture before choosing a profile."}
+                ? "The wizard needs your server's address first. You enter it in step 5."
+                : "Once you've picked both, you can choose the file."}
           </p>
         )}
-        <label className="block space-y-2 text-sm" htmlFor={`${id}-file`}>
+        <label className={css.field} htmlFor={`${id}-file`}>
           <span>Team-profile JSON (maximum 256 KiB)</span>
           <input
             id={`${id}-file`}
@@ -269,125 +275,97 @@ export function TeamProfileImportPanel() {
               event.currentTarget.value = "";
               void read(file);
             }}
-            className="block min-h-11 w-full text-sm"
+            className={css.file}
           />
         </label>
         {busy && (
-          <p role="status" className="text-sm">
+          <p role="status" className={css.text}>
             Reading and validating the local profile...
           </p>
         )}
         {error && (
-          <p role="alert" className="break-words text-sm text-destructive">
+          <p role="alert" className={css.wrong}>
             {error}
           </p>
         )}
         {(busy || review || error) && (
-          <Button type="button" variant="outline" onClick={clear}>
+          <Button type="button" variant="outline" className="justify-self-start" onClick={clear}>
             Clear imported profile
           </Button>
         )}
         {activeReview && (
-          <div className="space-y-4 border-t border-border/50 pt-4">
-            <h2 className="text-lg font-semibold">
-              Review {activeReview.diff.profile?.displayName}
-            </h2>
-            <p className="break-all font-mono text-xs">File SHA-256: {activeReview.sourceSha256}</p>
+          <div className="space-y-8 pt-6">
+            <div className="space-y-2">
+              <h2>Review {activeReview.diff.profile?.displayName}</h2>
+              <p className="font-mono text-[0.875rem] leading-relaxed break-all text-muted-foreground">
+                File SHA-256: {activeReview.sourceSha256}
+              </p>
+            </div>
             <Changes
-              title="Provider and access defaults (not applied)"
-              changes={activeReview.diff.safeDefaults.changes}
-            />
-            <Changes
-              title="Installer and module-selection changes"
+              title="What it changes in the installation"
               changes={activeReview.diff.installerCommand.changes}
             />
-            <div className="space-y-2 text-sm">
-              <h3 className="font-semibold">Required dependencies added by the resolver</h3>
-              <p className="break-words font-mono text-xs">
-                {activeReview.diff.dependencyClosure.join(", ") || "None."}
-              </p>
-              <h3 className="font-semibold">Explicitly skipped modules</h3>
-              <p className="break-words font-mono text-xs">
-                {activeReview.diff.skips.requested.join(", ") || "None."}
-              </p>
-              <h3 className="font-semibold">Required sign-ins / secret slots</h3>
-              <p className="break-words font-mono text-xs">
-                {activeReview.diff.secretSlots.required.join(", ") || "None declared."}
-              </p>
-              <h3 className="font-semibold">Optional sign-ins / secret slots</h3>
-              <p className="break-words font-mono text-xs">
-                {activeReview.diff.secretSlots.optional.join(", ") || "None declared."}
-              </p>
-              <p className="text-muted-foreground">
-                Supply credentials only through the normal provider or CLI login. Never paste them
-                into a profile.
+            <Changes
+              title="Provider and access defaults (just for you to know, nothing uses them)"
+              changes={activeReview.diff.safeDefaults.changes}
+            />
+            <div className="space-y-3">
+              <h3>Modules and sign-ins</h3>
+              <dl className={css.changes}>
+                <div>
+                  <dt>Added because something needs them</dt>
+                  <dd data-code>{activeReview.diff.dependencyClosure.join(", ") || "None"}</dd>
+                </div>
+                <div>
+                  <dt>Skipped on purpose</dt>
+                  <dd data-code>{activeReview.diff.skips.requested.join(", ") || "None"}</dd>
+                </div>
+                <div>
+                  <dt>Sign-ins you&apos;ll need</dt>
+                  <dd data-code>{activeReview.diff.secretSlots.required.join(", ") || "None"}</dd>
+                </div>
+                <div>
+                  <dt>Optional sign-ins</dt>
+                  <dd data-code>{activeReview.diff.secretSlots.optional.join(", ") || "None"}</dd>
+                </div>
+              </dl>
+              <p className={css.text}>
+                Only sign in where the provider or its command asks you to. Never paste a password or key into a
+                profile.
               </p>
               {activeReview.diff.skips.warnings.map((warning, index) => (
-                <p key={index} className="text-muted-foreground">
+                <p key={index} className={css.text}>
                   {warning}
                 </p>
               ))}
             </div>
-            <label
-              htmlFor={`${id}-confirm`}
-              className="flex min-h-11 items-start gap-3 py-2 text-sm"
-            >
-              <input
-                id={`${id}-confirm`}
-                type="checkbox"
-                checked={confirmed}
-                className="mt-1"
-                onChange={(event) => {
-                  setReviewGeneration(++request.current);
-                  setConfirmed(event.target.checked);
-                  setApproval(null);
-                }}
-              />
-              <span>
-                I reviewed these changes and trust this profile&apos;s source. Generate its manual
-                command only; leave my wizard settings and completion state unchanged.
-              </span>
-            </label>
-            <Button type="button" disabled={!confirmed || busy} onClick={approve}>
-              Approve profile command
-            </Button>
-            {installationSession && (
-              <div className="space-y-3 rounded-lg border border-primary/30 p-3">
-                <label
-                  htmlFor={`${id}-adopt`}
-                  className="flex min-h-11 items-start gap-3 py-2 text-sm"
-                >
-                  <input
-                    id={`${id}-adopt`}
-                    type="checkbox"
-                    checked={adoptionConfirmed}
-                    className="mt-1"
-                    onChange={(event) => {
-                      setReviewGeneration(++request.current);
-                      setAdoptionConfirmed(event.target.checked);
-                    }}
-                  />
-                  <span>
-                    I reviewed these changes and trust the source. Use its exact mode, ref, username
-                    and module selections throughout this wizard tab, including installer, handoff,
-                    reconnection and retry commands. Do not run anything or mark it complete.
-                  </span>
-                </label>
-                <Button type="button" disabled={!adoptionConfirmed || busy} onClick={adopt}>
-                  Use reviewed installation in this wizard
-                </Button>
-                <p className="text-xs text-muted-foreground">
-                  Reloading requires a new review or explicit discard. Only a constant reload guard
-                  is saved in this tab; the profile, target and approval remain in memory. Clearing
-                  this file review does not discard an already active installation.
-                </p>
-              </div>
-            )}
+            <div className={css.way}>
+              <h3>Get its command by itself</h3>
+              <label htmlFor={`${id}-confirm`} className={css.tick}>
+                <input
+                  id={`${id}-confirm`}
+                  type="checkbox"
+                  checked={confirmed}
+                  onChange={(event) => {
+                    setReviewGeneration(++request.current);
+                    setConfirmed(event.target.checked);
+                    setApproval(null);
+                  }}
+                />
+                <span>
+                  I&apos;ve read these changes and I trust whoever made this profile. Give me the command, and
+                  leave my wizard settings and my progress alone.
+                </span>
+              </label>
+              <Button type="button" disabled={!confirmed || busy} onClick={approve}>
+                Approve profile command
+              </Button>
+            </div>
             {approved && (
-              <div className="space-y-2">
-                <p role="status" className="text-sm">
-                  Separate manual command approved. Run it only in the intended VPS root shell,
-                  instead of the wizard&apos;s default command. No installation has been performed.
+              <div className="space-y-3">
+                <p role="status" className={css.text}>
+                  Here it is. Run it in the root shell of the server you meant,{" "}
+                  <strong>instead of the wizard&apos;s own command</strong>. Nothing has been installed yet.
                 </p>
                 <CommandCard
                   command={approved.command}
@@ -396,9 +374,44 @@ export function TeamProfileImportPanel() {
                 />
               </div>
             )}
+            {installationSession && (
+              <div className={css.way}>
+                <h3>Use it for this whole wizard</h3>
+                <label htmlFor={`${id}-adopt`} className={css.tick}>
+                  <input
+                    id={`${id}-adopt`}
+                    type="checkbox"
+                    checked={adoptionConfirmed}
+                    onChange={(event) => {
+                      setReviewGeneration(++request.current);
+                      setAdoptionConfirmed(event.target.checked);
+                    }}
+                  />
+                  <span>
+                    I&apos;ve read these changes and I trust whoever made this profile. Use its exact mode,
+                    version, username and modules in this tab, for every command that installs, retries,
+                    reconnects or hands over. Don&apos;t run anything or mark it as done.
+                  </span>
+                </label>
+                <Button
+                  type="button"
+                  className="h-auto min-h-11 py-2 whitespace-normal"
+                  disabled={!adoptionConfirmed || busy}
+                  onClick={adopt}
+                >
+                  Use reviewed installation in this wizard
+                </Button>
+                <p>
+                  The profile stays in memory. All this tab saves is a note that there was one, so after a
+                  reload you review it again or discard it. Clearing the file here doesn&apos;t discard an
+                  installation you&apos;re already using.
+                </p>
+              </div>
+            )}
           </div>
         )}
       </div>
     </details>
+    </div>
   );
 }

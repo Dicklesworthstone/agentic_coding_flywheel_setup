@@ -14,7 +14,7 @@ function AnimatedCheck({ className }: { className?: string }) {
   return (
     <m.svg
       viewBox="0 0 12 12"
-      className={cn("size-3.5", className)}
+      className={cn("size-4.5", className)}
       fill="none"
       stroke="currentColor"
       strokeWidth={2}
@@ -43,7 +43,7 @@ function Checkbox({ className, ...props }: React.ComponentProps<typeof CheckboxP
     <CheckboxPrimitive.Root
       data-slot="checkbox"
       className={cn(
-        "peer border-input dark:bg-input/30 data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground dark:data-[state=checked]:bg-primary data-[state=checked]:border-primary focus-visible:border-ring focus-visible:ring-ring/50 aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive size-4 shrink-0 rounded-[4px] border shadow-xs transition duration-150 focus-visible:outline-hidden focus-visible:ring-[3px] disabled:cursor-not-allowed disabled:opacity-50",
+        "peer grid size-6 shrink-0 place-content-center rounded-[0.45rem] border-2 border-white/45 bg-white/5 transition duration-150 hover:border-white data-[state=checked]:border-green data-[state=checked]:bg-green data-[state=checked]:text-[#05060f] data-[state=checked]:shadow-[0_0_22px_-2px_var(--green)] aria-invalid:border-destructive focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:cursor-not-allowed disabled:opacity-50",
         className,
       )}
       {...props}

@@ -1,28 +1,20 @@
 "use client";
 
-import { BookOpen, Check, RefreshCw } from "lucide-react";
+import { ArrowRight, RefreshCw } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { AlertCard, OutputPreview } from "@/components/alert-card";
+import { DetailsSection } from "@/components/alert-card";
 import { CommandCard } from "@/components/command-card";
+import { Spectrum } from "@/components/home/spectrum";
 import { PageLink as Link } from "@/components/page-link";
-import {
-  GuideExplain,
-  GuideSection,
-  GuideStep,
-  GuideTip,
-  SimplerGuide,
-} from "@/components/simpler-guide";
+import { GuideSection, GuideStep, SimplerGuide } from "@/components/simpler-guide";
 import { Button } from "@/components/ui/button";
 import { useWizardAnalytics } from "@/lib/hooks/useWizardAnalytics";
 import { ExistingServerReconnect } from "@/components/wizard/existing-server-reconnect";
-import { StepPage } from "@/components/wizard/step-heading";
+import { StepHeading, StepPage } from "@/components/wizard/step-heading";
 import { ReconnectUbuntuHeading } from "@/components/wizard/step-headings";
-import {
-  buildKeyRepairCommands,
-  buildSshKeyLoginCommands,
-  SSH_KEY_PATH_WINDOWS_POWERSHELL,
-} from "@/lib/sshCommands";
+import styles from "@/components/wizard/wizard.module.css";
+import { buildKeyRepairCommands, buildSshKeyLoginCommands } from "@/lib/sshCommands";
 import { EXISTING_VPS, useCreateVPSChecklist, useSSHUsername, useVPSIP } from "@/lib/userPreferences";
 import { withCurrentSearch } from "@/lib/utils";
 import { markStepComplete } from "@/lib/wizardProgress";
@@ -83,20 +75,40 @@ export default function ReconnectUbuntuPage() {
   }
 
   const effectiveUsername = sshUsername.trim() || "ubuntu";
+  const continueButton = (
+    <Button
+      ref={forwardCtaRef}
+      data-wizard-primary-cta
+      onClick={handleContinue}
+      disabled={isNavigating}
+      size="xl"
+      className="max-sm:w-full"
+      disableMotion
+    >
+      {isNavigating ? "Loading..." : forwardLabel}
+      <ArrowRight className="size-5" />
+    </Button>
+  );
+
   if (checklist.includes(EXISTING_VPS)) {
     return (
-      <div className="space-y-6">
-        <h1 className="text-2xl font-bold">Reconnect to your existing VPS</h1>
+      <StepPage
+        heading={
+          <StepHeading
+            title={
+              <>
+                Reconnect to your <Spectrum>existing VPS</Spectrum>
+              </>
+            }
+            time="About 1 minute"
+          >
+            From now on you log in as your ACFS user, with the key you made in step 3.
+          </StepHeading>
+        }
+      >
         <ExistingServerReconnect username={effectiveUsername} host={vpsIP} />
-        <Button
-          ref={forwardCtaRef}
-          data-wizard-primary-cta
-          disabled={isNavigating}
-          onClick={handleContinue}
-        >
-          {forwardLabel}
-        </Button>
-      </div>
+        {continueButton}
+      </StepPage>
     );
   }
   const userPrompt = `${effectiveUsername}@`;
@@ -111,230 +123,144 @@ export default function ReconnectUbuntuPage() {
 
   return (
     <StepPage heading={<ReconnectUbuntuHeading username={effectiveUsername} />}>
-      {/* Already ubuntu? */}
-      <div className="rounded-xl border border-green/30 bg-green/8 p-4">
-        <div className="flex items-start gap-3">
-          <Check className="mt-0.5 h-5 w-5 text-green" />
-          <div>
-            <p className="font-medium text-foreground">Already connected as {effectiveUsername}?</p>
-            <p className="text-sm text-muted-foreground">
-              If your prompt shows{" "}
-              <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">{userPrompt}</code>
-              , you can skip this step.
-            </p>
-            <Button
-              variant="outline"
-              size="sm"
-              className="mt-2"
-              onClick={handleSkip}
-              disabled={isNavigating}
-            >
-              Skip, I&apos;m already {effectiveUsername}
-            </Button>
-          </div>
-        </div>
-      </div>
+      <button type="button" className={`${styles.choice} w-full`} onClick={handleSkip} disabled={isNavigating}>
+        <span>
+          <strong>Skip, I&apos;m already {effectiveUsername}</strong>
+          <small>
+            If your prompt says <code>{userPrompt}</code>, there&apos;s nothing to do here.
+          </small>
+        </span>
+        <ArrowRight aria-hidden="true" />
+      </button>
 
-      {/* Reconnect steps */}
-      <div className="space-y-4">
-        <h2 className="text-xl font-semibold">If you connected as root:</h2>
-
-        <div className="space-y-3">
-          <p className="text-sm text-muted-foreground">
-            1. Type <code className="rounded bg-muted px-1">exit</code> to close the current session
-          </p>
-          <CommandCard command="exit" description="Close root session" runLocation="vps" />
-        </div>
-
-        <div className="space-y-3">
-          <p className="text-sm text-muted-foreground">2. Reconnect as {effectiveUsername}:</p>
-
-          <div className="space-y-3">
-            <h3 className="font-semibold">Notice something different?</h3>
-            <p className="text-sm text-muted-foreground">
-              This SSH command uses your SSH key (the{" "}
-              <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">
-                -i ~/.ssh/acfs_ed25519
-              </code>{" "}
-              part — or on Windows{" "}
-              <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">
-                -i {SSH_KEY_PATH_WINDOWS_POWERSHELL}
-              </code>
-              ) instead of a password. The installer set this up for you.
-            </p>
-            <AlertCard variant="success" title="No password needed!">
-              When you run this command, you should connect immediately without typing a password.
-              SSH keys are more secure <strong>and</strong> more convenient.
-            </AlertCard>
-          </div>
-
-          <CommandCard
-            command={sshCommand}
-            windowsCommand={sshCommandWindows}
-            description={`Reconnect as ${effectiveUsername}`}
-            runLocation="local"
-            showCheckbox
-            persistKey="reconnect-ubuntu"
-          />
-
-          {/* Common mistake: using wrong credentials */}
-          <AlertCard variant="error" title="Getting 'Permission denied' or asked for password?">
-            <div className="space-y-2 text-sm">
-              <p>This means one of two things:</p>
-              <ol className="list-decimal list-inside space-y-1 mt-2">
-                <li>
-                  <strong className="text-foreground">SSH key wasn&apos;t set up correctly</strong>{" "}
-                  — the installer needs to complete successfully for this to work
-                </li>
-                <li>
-                  <strong className="text-foreground">
-                    You&apos;re using the wrong credentials
-                  </strong>{" "}
-                  — your configured SSH user (
-                  <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">
-                    {effectiveUsername}
-                  </code>
-                  ) uses your <em>SSH key</em>, NOT the root password
-                </li>
-              </ol>
-              <p className="mt-3 font-medium text-foreground">
-                If you can still sign in as {effectiveUsername}, copy your key into that account
-                first:
-              </p>
-              <CommandCard {...keyRepair.user} className="mt-2" />
-              <p className="mt-2 text-xs text-muted-foreground">
-                This uses the {effectiveUsername} account and does not ask for the VPS root
-                password.
-              </p>
-              <p className="mt-3 font-medium text-foreground">
-                If that cannot connect, use the root fallback:
-              </p>
-              <CommandCard {...keyRepair.root} className="mt-2" />
-              <p className="mt-2 text-xs text-muted-foreground">
-                This asks for the VPS root password once. Then retry the SSH command above.
-              </p>
-            </div>
-          </AlertCard>
-        </div>
-      </div>
-
-      {/* Verification */}
-      <OutputPreview title="You'll know it worked when:">
-        <ul className="space-y-1 text-sm">
-          <li className="text-green">
-            • Your prompt shows <code className="text-muted-foreground">{userPrompt}</code> (not{" "}
-            <code className="text-muted-foreground">root@</code>)
-          </li>
-          <li className="text-green">• You see the colorful powerlevel10k prompt</li>
-          <li className="text-green">• The shell feels more responsive</li>
-        </ul>
-      </OutputPreview>
-
-      <AlertCard variant="tip" title="Prompt customization wizard?">
+      <section className={styles.section}>
+        <h2>
+          <b>1</b>Leave the root session
+        </h2>
         <p>
-          The first time you connect, you might see a &quot;Powerlevel10k configuration wizard&quot;
-          asking about fonts and prompt style.
+          If your prompt says <code>root@</code>, type <code>exit</code> to close the connection. You&apos;re
+          back on your own computer then.
         </p>
-        <ul className="mt-2 list-disc space-y-1 pl-5">
-          <li>
-            Press <kbd className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">q</kbd> to quit
-            and use defaults (recommended for now)
-          </li>
-          <li>Or go through it if you want to customize how your prompt looks</li>
-        </ul>
-        <p className="mt-2 text-xs text-muted-foreground">
-          You can always run{" "}
-          <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">p10k configure</code>{" "}
-          later to customize.
+        <CommandCard command="exit" description="Close root session" runLocation="vps" />
+      </section>
+
+      <section className={styles.section}>
+        <h2>
+          <b>2</b>Come back as {effectiveUsername}
+        </h2>
+        <p>
+          The <code>-i</code> in this command points to your SSH key, and the installer has told the server to
+          accept it. So you should be in right away, <strong>without typing a password</strong>.
         </p>
-      </AlertCard>
+        <CommandCard
+          command={sshCommand}
+          windowsCommand={sshCommandWindows}
+          description={`Reconnect as ${effectiveUsername}`}
+          runLocation="local"
+          showCheckbox
+          persistKey="reconnect-ubuntu"
+        />
+        <p>
+          It worked if your prompt says <code>{userPrompt}</code> instead of <code>root@</code>. It also looks a
+          lot more colorful now: that&apos;s powerlevel10k, which the installer set up for you. It shows the
+          name on the right side of the window.
+        </p>
+      </section>
 
-      {/* Beginner Guide */}
-      <SimplerGuide>
-        <div className="space-y-6">
-          <GuideExplain term="Why reconnect with your SSH user?">
-            During installation, you may have connected as &quot;root&quot;, the super-admin
-            account. Now we want you to use your normal SSH user instead because:
-            <br />
-            <br />
-            <strong>1. Safety:</strong> Day-to-day ACFS work should happen from a non-root login
-            whenever possible. That keeps routine commands away from the most dangerous account.
-            <br />
-            <br />
-            <strong>2. Better experience:</strong> The installer set up special features (like the
-            colorful prompt) for your configured SSH user.
-          </GuideExplain>
-
-          <GuideSection title="How do I know which user I am?">
-            <p>Look at your terminal prompt:</p>
-            <ul className="mt-2 space-y-2">
-              <li>
-                <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">root@vps:~#</code>
-                means you&apos;re logged in as root (note the <strong>#</strong> symbol)
-              </li>
-              <li>
-                <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">
-                  {userPrompt}vps:~$
-                </code>
-                means you&apos;re logged in as {effectiveUsername} (note the <strong>$</strong>{" "}
-                symbol)
-              </li>
-            </ul>
-          </GuideSection>
-
-          <GuideSection title="Step-by-step: switching users">
-            <div className="space-y-4">
-              <GuideStep number={1} title="Disconnect from the current session">
-                Type <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">exit</code>
-                and press Enter. This closes your connection to the VPS.
-              </GuideStep>
-
-              <GuideStep number={2} title={`Connect as ${effectiveUsername}`}>
-                Copy and paste the SSH command shown above (the one with{" "}
-                <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">{userPrompt}</code>
-                ) and press Enter.
-              </GuideStep>
-
-              <GuideStep number={3} title="Verify you&apos;re using the right user">
-                Your prompt should now show{" "}
-                <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">{userPrompt}</code>{" "}
-                at the beginning. You might also see a fancy colorful prompt!
-              </GuideStep>
+      <section className={styles.section}>
+        <h2>If it doesn&apos;t work</h2>
+        <div>
+          <DetailsSection summary="It says Permission denied, or asks for a password">
+            <div className={`${styles.text} space-y-4`}>
+              <p>That means one of two things:</p>
+              <ul className="list-disc space-y-2 pl-5">
+                <li>
+                  <strong>The installer didn&apos;t finish.</strong> It has to complete successfully before the
+                  server knows your key.
+                </li>
+                <li>
+                  <strong>You&apos;re using the wrong credentials.</strong> <code>{effectiveUsername}</code> logs
+                  in with your SSH key, not with the root password.
+                </li>
+              </ul>
+              <p>
+                If you can still sign in as {effectiveUsername} some other way, copy your key into that account.
+                This doesn&apos;t ask for the VPS root password:
+              </p>
+              <CommandCard {...keyRepair.user} />
+              <p>If that can&apos;t connect, go through root. This asks for the VPS root password once:</p>
+              <CommandCard {...keyRepair.root} />
+              <p>Then try the command in part 2 again.</p>
             </div>
-          </GuideSection>
-
-          <GuideTip>
-            If you were already connected as {effectiveUsername} (skip button above applies to you),
-            just click &quot;Skip&quot; or &quot;Continue&quot;; you don&apos;t need to do anything!
-          </GuideTip>
-
-          <div className="rounded-lg border border-primary/20 bg-primary/5 p-4">
-            <Link href="/learn/linux-basics" className="flex items-center gap-3 text-sm">
-              <BookOpen className="h-5 w-5 text-primary" />
-              <div>
-                <span className="font-medium text-foreground">New to Linux?</span>
-                <p className="text-muted-foreground">
-                  Learn the basics of navigating the filesystem →
-                </p>
-              </div>
-            </Link>
-          </div>
+          </DetailsSection>
+          <DetailsSection summary="It asks me about fonts and what my prompt should look like">
+            <p className={styles.text}>
+              That&apos;s the Powerlevel10k configuration wizard. Press <kbd>q</kbd> to quit and keep the
+              defaults, which is what I&apos;d do for now. When you want to change how your prompt looks, run{" "}
+              <code>p10k configure</code>.
+            </p>
+          </DetailsSection>
         </div>
+      </section>
+
+      <SimplerGuide>
+        <GuideSection title="Why not stay root?">
+          <p>
+            Root is the super-admin account, and it can break anything. For everyday work I want you in a normal
+            account, so that a routine command can&apos;t do much harm.
+          </p>
+          <p className="mt-3">
+            It&apos;s also nicer. The installer set up the good things, like the colorful prompt, for{" "}
+            {effectiveUsername}.
+          </p>
+        </GuideSection>
+
+        <GuideSection title="Which user am I?">
+          <p className="mb-4">Look at your prompt, the text in front of the cursor:</p>
+          <dl className={styles.facts}>
+            <div>
+              <dt>
+                <code>root@vps:~#</code>
+              </dt>
+              <dd>You&apos;re root. A plain prompt for root ends with #.</dd>
+            </div>
+            <div>
+              <dt>
+                <code>{userPrompt}vps:~$</code>
+              </dt>
+              <dd>You&apos;re {effectiveUsername}. A plain prompt for a normal user ends with $.</dd>
+            </div>
+          </dl>
+          <p className="mt-4">
+            Still not sure? Type <code>whoami</code> and press <kbd>Enter</kbd>. The answer is the user
+            you&apos;re logged in as.
+          </p>
+        </GuideSection>
+
+        <GuideSection title="Switch, one thing at a time">
+          <div className="space-y-6">
+            <GuideStep number={1} title="Disconnect">
+              Type <code>exit</code> and press <kbd>Enter</kbd>. That closes your connection to the VPS.
+            </GuideStep>
+            <GuideStep number={2} title={`Connect as ${effectiveUsername}`}>
+              Copy the command in part 2, paste it into the same window, and press <kbd>Enter</kbd>.
+            </GuideStep>
+            <GuideStep number={3} title="Check who you are">
+              Look for <code>{userPrompt}</code> in the prompt.
+            </GuideStep>
+          </div>
+        </GuideSection>
+
+        <Link href="/learn/linux-basics" className={styles.choice}>
+          <span>
+            <strong>New to Linux?</strong>
+            <small>My lesson on the basics shows you around the filesystem.</small>
+          </span>
+          <ArrowRight aria-hidden="true" />
+        </Link>
       </SimplerGuide>
 
-      {/* Continue button */}
-      <div className="flex justify-end pt-4">
-        <Button
-          ref={forwardCtaRef}
-          data-wizard-primary-cta
-          onClick={handleContinue}
-          disabled={isNavigating}
-          size="lg"
-          disableMotion
-        >
-          {isNavigating ? "Loading..." : forwardLabel}
-        </Button>
-      </div>
+      {continueButton}
     </StepPage>
   );
 }

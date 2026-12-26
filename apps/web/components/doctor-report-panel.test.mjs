@@ -138,6 +138,9 @@ function fixture(panelProps = {}) {
     {
       react,
       "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "fragment" },
+      "lucide-react": { ChevronDown: "icon-ChevronDown" },
+      "./doctor-report-panel.module.css": { default: {} },
+      "@/components/home/home.module.css": { default: {} },
       "@/components/page-link": { PageLink: "link" },
       "@/components/ui/button": { Button: "button" },
       "@/components/command-card": { CommandCard: "command-card" },

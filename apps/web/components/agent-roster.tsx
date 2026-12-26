@@ -16,9 +16,6 @@ import { cn } from "@/lib/utils";
  * only edit needed to make it appear here.
  */
 
-/** `glass` sits straight on the dark page; `surface` matches the themed wizard cards. */
-export type AgentRosterVariant = "glass" | "surface";
-
 const STATUS_LABEL: Record<ManifestAgentStatus, string> = {
   default: "Default",
   optional: "Optional",
@@ -45,39 +42,11 @@ const STATUS_BADGE: Record<ManifestAgentStatus, string> = {
   legacy: "border-amber/40 bg-amber/10 text-amber",
 };
 
-const VARIANT_STYLES: Record<
-  AgentRosterVariant,
-  {
-    container: string;
-    head: string;
-    row: string;
-    cell: string;
-    name: string;
-    small: string;
-    code: string;
-    link: string;
-  }
-> = {
-  glass: {
-    container: "border-y border-white/12",
-    head: "border-white/12 text-[#b3bee0]",
-    row: "border-white/12",
-    cell: "py-5 pr-6",
-    name: "text-lg text-white",
-    small: "text-sm leading-normal text-[#b3bee0]",
-    code: "bg-white/[0.08] text-sm text-white",
-    link: "min-h-11 text-base font-semibold text-white underline-offset-4 hover:underline",
-  },
-  surface: {
-    container: "rounded-xl border border-border/50 bg-card/50",
-    head: "border-border/50 text-muted-foreground",
-    row: "border-border/40",
-    cell: "px-4 py-3",
-    name: "text-foreground",
-    small: "text-xs text-muted-foreground",
-    code: "bg-muted text-xs text-foreground",
-    link: "text-xs font-medium text-primary hover:text-primary/80",
-  },
+const styles = {
+  head: "border-white/12 text-[#b3bee0]",
+  cell: "py-5 pr-6",
+  small: "text-sm leading-normal text-[#b3bee0]",
+  code: "bg-white/[0.08] text-sm text-white",
 };
 
 function Code({ children, className }: { children: string; className: string }) {
@@ -89,25 +58,19 @@ function Code({ children, className }: { children: string; className: string }) 
 }
 
 export interface AgentRosterProps {
-  variant?: AgentRosterVariant;
   /** Override the rows; defaults to every agent module in the manifest. */
   agents?: ManifestAgent[];
   className?: string;
 }
 
-export function AgentRoster({
-  variant = "surface",
-  agents = manifestAgents,
-  className,
-}: AgentRosterProps) {
-  const styles = VARIANT_STYLES[variant];
+export function AgentRoster({ agents = manifestAgents, className }: AgentRosterProps) {
   // Derive the flag examples from the roster so they cannot name a module that
   // the manifest no longer ships.
   const onlyExample = agents.find((agent) => agent.status !== "default") ?? agents[0];
   const skipExample = agents.find((agent) => agent.status === "default") ?? agents[0];
 
   return (
-    <div className={cn("overflow-hidden", styles.container, className)}>
+    <div className={cn("overflow-hidden border-y border-white/12", className)}>
       {/* Wide table: scrolls inside its own box so the page never scrolls
           sideways. A scrollable region needs a name and keyboard focus, or a
           keyboard-only visitor cannot reach the right-hand columns. */}
@@ -133,9 +96,9 @@ export function AgentRoster({
           </thead>
           <tbody>
             {agents.map((agent) => (
-              <tr key={agent.moduleId} className={cn("border-b last:border-b-0", styles.row)}>
+              <tr key={agent.moduleId} className="border-b border-white/12 last:border-b-0">
                 <th scope="row" className={cn("max-w-[18rem] font-normal align-top", styles.cell)}>
-                  <span className={cn("font-semibold", styles.name)}>{agent.displayName}</span>
+                  <span className="text-lg font-semibold text-white">{agent.displayName}</span>
                   {agent.vendor && (
                     <span className={cn("ml-2", styles.small)}>{agent.vendor}</span>
                   )}
@@ -171,7 +134,7 @@ export function AgentRoster({
                     href={agent.docsUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className={cn("inline-flex items-center gap-1", styles.link)}
+                    className="inline-flex min-h-11 items-center gap-1 text-base font-semibold text-white underline-offset-4 hover:underline"
                   >
                     Docs
                     <ExternalLink className="h-3 w-3" aria-hidden="true" />

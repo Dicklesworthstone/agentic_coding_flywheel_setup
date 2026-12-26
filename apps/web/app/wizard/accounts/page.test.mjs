@@ -84,6 +84,8 @@ function fixture(selection = { profile: "full" }) {
     }, usable()],
     useModuleSelection: () => [session.status === "active" ? session.installation.moduleSelection : selected, usable()],
   };
+  // A class is named after itself.
+  const stylesheet = { default: new Proxy({}, { get: (_target, name) => String(name) }) };
   const common = {
     react,
     "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "fragment" },
@@ -92,7 +94,11 @@ function fixture(selection = { profile: "full" }) {
     "lucide-react": new Proxy({}, { get: (_target, name) => `icon-${String(name)}` }),
     "@/components/ui/button": { Button: "button" },
     "@/components/ui/checkbox": { Checkbox: "checkbox" },
-    "@/components/alert-card": { AlertCard: "alert" },
+    "@/components/alert-card": { AlertCard: "alert", DetailsSection: "details" },
+    "@/components/home/home.module.css": stylesheet,
+    "@/components/home/spectrum": { Spectrum: "spectrum" },
+    "@/components/wizard/wizard.module.css": stylesheet,
+    "./accounts.module.css": stylesheet,
     "@/components/jargon": { Jargon: "jargon" },
     "@/lib/page-terms/wizard": { vps: { key: "vps" } },
     "@/components/simpler-guide": Object.fromEntries(

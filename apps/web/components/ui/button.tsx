@@ -13,36 +13,28 @@ import { cn } from "@/lib/utils";
  * Button variants with Apple HIG compliant sizing:
  * - default: 44px (minimum touch target)
  * - sm: 36px (for compact contexts)
- * - lg: 48px (comfortable touch)
+ * - lg: 52px (comfortable touch)
  * - xl: 56px (hero CTAs)
  */
 const buttonVariants = cva(
-  "relative inline-flex items-center justify-center gap-2 overflow-hidden whitespace-nowrap rounded-xl text-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 shrink-0 [&_svg]:shrink-0 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+  "relative inline-flex items-center justify-center gap-2 overflow-hidden whitespace-nowrap rounded-xl text-base font-semibold transition disabled:pointer-events-none disabled:opacity-45 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 shrink-0 [&_svg]:shrink-0 focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-white",
   {
     variants: {
       variant: {
+        // White, with the page's own colour round it, like the buttons on the home page.
         default:
-          "bg-primary text-primary-foreground shadow-md shadow-primary/20 hover:bg-primary/90 active:bg-primary/85",
-        destructive:
-          "bg-destructive text-white shadow-md shadow-destructive/20 hover:bg-destructive/90 active:bg-destructive/85",
-        outline:
-          "border-2 border-border bg-transparent hover:bg-accent/10 hover:border-accent/50 active:bg-accent/20",
-        secondary:
-          "bg-secondary text-secondary-foreground shadow-sm hover:bg-secondary/80 active:bg-secondary/70",
-        ghost: "hover:bg-accent/20 hover:text-accent-foreground active:bg-accent/30",
-        link: "text-primary underline-offset-4 hover:underline",
-        // Premium gradient variant for hero CTAs - Stripe-style
-        gradient:
-          "bg-gradient-to-r from-primary via-[oklch(0.65_0.2_220)] to-[oklch(0.6_0.22_280)] text-white shadow-lg shadow-primary/30 hover:shadow-xl hover:shadow-primary/40 hover:brightness-110 active:brightness-95",
-        // Subtle gradient for secondary emphasis
-        "gradient-subtle":
-          "bg-gradient-to-r from-white/10 to-white/5 border border-white/20 text-white hover:from-white/15 hover:to-white/10 hover:border-white/30 active:from-white/20 active:to-white/15",
+          "bg-linear-to-b from-white to-[#dfe6ff] font-bold text-[#0a0d24] shadow-[0_0_0_2px_var(--primary),0_10px_44px_-8px_rgba(var(--primary-rgb),0.85)] hover:shadow-[0_0_0_3px_var(--primary),0_14px_60px_-4px_var(--primary)]",
+        destructive: "bg-destructive font-bold text-[#0a0d24] shadow-[0_10px_44px_-10px_var(--destructive)] hover:brightness-110",
+        outline: "border border-white/25 bg-white/5 text-white hover:border-white/50 hover:bg-white/12",
+        secondary: "bg-white/12 text-white hover:bg-white/20",
+        ghost: "text-[#c6d0ec] hover:bg-white/10 hover:text-white",
+        link: "text-white underline decoration-primary decoration-2 underline-offset-4",
       },
       size: {
-        default: "h-11 px-5 py-2.5 text-sm",
-        sm: "h-9 px-4 text-sm rounded-lg",
-        lg: "h-12 px-6 text-base rounded-xl",
-        xl: "h-14 px-8 text-lg rounded-xl",
+        default: "h-11 px-5",
+        sm: "h-9 px-4 text-[0.9375rem] rounded-lg",
+        lg: "h-13 px-7 text-[1.0625rem] rounded-2xl",
+        xl: "h-14 px-8 text-lg rounded-2xl",
         icon: "size-11 rounded-xl",
         "icon-sm": "size-9 rounded-lg",
         "icon-lg": "size-12 rounded-xl",
@@ -99,7 +91,7 @@ interface ButtonProps extends Omit<HTMLMotionProps<"button">, "children">, Butto
  * - 44px minimum height (default) for reliable touch targets
  * - Spring-based hover and tap animations
  * - Multiple variants: default, destructive, outline, secondary, ghost, link
- * - Multiple sizes: sm (36px), default (44px), lg (48px), xl (56px)
+ * - Multiple sizes: sm (36px), default (44px), lg (52px), xl (56px)
  * - Icon-only variants with square proportions
  */
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(

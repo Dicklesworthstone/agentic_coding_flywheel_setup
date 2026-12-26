@@ -1,0 +1,680 @@
+/* Step 4: how many agents you want, which plan has room for them, and an order
+   form to check it all. The rest comes from components/wizard/wizard.module.css. */
+
+/* What a plan or an order is like, in one colour. */
+.fit,
+.room,
+.result,
+.checks li {
+  --t: 183, 194, 228;
+}
+
+:is(.fit, .room, .result, .checks li):is([data-status="pass"], [data-status="supported"]) {
+  --t: 60, 230, 166;
+}
+
+:is(.fit, .room, .result, .checks li):is([data-status="warn"], [data-status="borderline"]) {
+  --t: 255, 176, 74;
+}
+
+:is(.fit, .room, .result, .checks li):is([data-status="fail"], [data-status="unsupported"]) {
+  --t: 255, 135, 153;
+}
+
+.already {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.9rem 1.5rem;
+  padding-block: 1.1rem;
+  border-block: 1px solid rgb(255 255 255 / 0.14);
+  font-size: 1.0625rem;
+  line-height: 1.5;
+  color: #c6d0ec;
+}
+
+/* ================================================== What you want to run == */
+
+.controls {
+  display: grid;
+  gap: 2rem;
+}
+
+.count {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.count label,
+.question {
+  font-size: 1.0625rem;
+  font-weight: 650;
+  line-height: 1.4;
+  color: #fff;
+}
+
+.question {
+  margin-bottom: 0.8rem;
+}
+
+/* Side by side, their names on one line. */
+.workloads button {
+  align-items: flex-start;
+}
+
+.count output {
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 3.5rem;
+  font-weight: 800;
+  line-height: 0.85;
+  letter-spacing: -0.08em;
+  color: #fff;
+  text-shadow: 0 0 34px var(--primary);
+}
+
+/* The knob is one of the lamps from the wheel. */
+.slider {
+  --knob: 1.9rem;
+  width: 100%;
+  height: 3.25rem;
+  margin: 0.35rem 0 0.5rem;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+.slider:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+  border-radius: 0.8rem;
+}
+
+.slider::-webkit-slider-runnable-track {
+  height: 0.6rem;
+  border-radius: 9px;
+  background:
+    linear-gradient(90deg, rgba(var(--primary-rgb), 0.55), var(--primary)) 0 0 / calc(var(--share) * (100% - var(--knob)) + var(--knob) / 2) 100% no-repeat,
+    rgb(255 255 255 / 0.15);
+}
+
+.slider::-moz-range-track {
+  height: 0.6rem;
+  border-radius: 9px;
+  background: rgb(255 255 255 / 0.15);
+}
+
+.slider::-moz-range-progress {
+  height: 0.6rem;
+  border-radius: 9px;
+  background: linear-gradient(90deg, rgba(var(--primary-rgb), 0.55), var(--primary));
+}
+
+.slider::-webkit-slider-thumb {
+  width: var(--knob);
+  height: var(--knob);
+  margin-top: calc(0.3rem - var(--knob) / 2);
+  appearance: none;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff 50%, var(--primary));
+  box-shadow: 0 0 0 5px rgba(var(--primary-rgb), 0.28), 0 0 30px 4px var(--primary);
+}
+
+.slider::-moz-range-thumb {
+  width: var(--knob);
+  height: var(--knob);
+  border: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff 50%, var(--primary));
+  box-shadow: 0 0 0 5px rgba(var(--primary-rgb), 0.28), 0 0 30px 4px var(--primary);
+}
+
+.presets {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.presets button {
+  min-height: 2.75rem;
+  border: 1.5px solid rgb(255 255 255 / 0.17);
+  border-radius: 0.85rem;
+  background: rgb(255 255 255 / 0.04);
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 1rem;
+  font-weight: 700;
+  color: #c6d0ec;
+  transition: background 0.2s, border-color 0.2s, color 0.2s;
+}
+
+.presets button:hover {
+  border-color: rgba(var(--primary-rgb), 0.7);
+  color: #fff;
+}
+
+.presets button[aria-pressed="true"] {
+  border-color: var(--primary);
+  background: rgba(var(--primary-rgb), 0.28);
+  color: #fff;
+}
+
+.presets button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+/* ============================================================= The plans == */
+
+.summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.1rem;
+  margin-top: 1rem;
+}
+
+.fit {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0 0.7rem;
+  line-height: 1.55;
+  color: #c6d0ec;
+}
+
+.fit > svg {
+  width: 1.5rem;
+  height: 1.5rem;
+  margin-top: 0.1rem;
+  color: rgb(var(--t));
+}
+
+div.fit strong {
+  display: block;
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+}
+
+.plans {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.plan {
+  display: grid;
+  grid-template: "name price" auto "specs specs" auto "fleet fleet" auto "room room" auto "terms terms" auto / minmax(0, 1fr) auto;
+  gap: 1rem;
+  align-items: start;
+  padding: 1rem 1.1rem 1.15rem;
+  border: 1.5px solid rgb(255 255 255 / 0.15);
+  border-radius: 1.4rem;
+  background: rgb(255 255 255 / 0.03);
+  transition: background 0.35s, border-color 0.35s, box-shadow 0.35s;
+}
+
+.plan[data-best] {
+  border-color: var(--primary);
+  background: radial-gradient(110% 130% at 12% 0, rgba(var(--primary-rgb), 0.32), rgba(var(--primary-rgb), 0.08) 75%);
+  box-shadow:
+    0 0 0 1px var(--primary),
+    0 0 80px -16px var(--primary);
+}
+
+.name {
+  grid-area: name;
+}
+
+/* Room for a finger, without taking it from the lines around it. */
+.name a {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  gap: 0.25rem;
+  margin-block: -0.75rem -0.85rem;
+  border-radius: 0.5rem;
+  font-weight: 600;
+  color: #c6d0ec;
+}
+
+.name a:hover {
+  color: #fff;
+}
+
+.name a:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+.name a svg {
+  width: 1.05rem;
+  height: 1.05rem;
+  color: var(--primary);
+}
+
+div.name h3 {
+  font-size: 1.3125rem;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+}
+
+.name em {
+  display: inline-block;
+  margin-top: 0.4rem;
+  padding: 0.15rem 0.7rem;
+  border-radius: 9rem;
+  background: #fff;
+  font-style: normal;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: #0a0d24;
+}
+
+.price {
+  grid-area: price;
+  text-align: right;
+  line-height: 1.2;
+  color: #b7c2e4;
+}
+
+.price b {
+  display: block;
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 1.875rem;
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.07em;
+  color: #fff;
+}
+
+.specs {
+  grid-area: specs;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.specs dt {
+  font-size: 0.875rem;
+  line-height: 1.3;
+  color: #a9b5da;
+}
+
+.specs dd {
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 1.1875rem;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -0.06em;
+  white-space: nowrap;
+  color: #fff;
+}
+
+/* Every light is one of your agents, in each plan's own three colours. */
+.fleet {
+  grid-area: fleet;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  padding-block: 0.15rem;
+}
+
+.fleet i {
+  width: 0.8rem;
+  height: 0.8rem;
+  border-radius: 50%;
+  background: radial-gradient(circle, #d8fff0, #3ce6a6 60%);
+  box-shadow: 0 0 12px rgb(60 230 166 / 0.75);
+}
+
+.fleet i[data-fit="tight"] {
+  background: radial-gradient(circle, #ffe9c9, #ffb04a 60%);
+  box-shadow: 0 0 12px rgb(255 176 74 / 0.75);
+}
+
+.fleet i[data-fit="over"] {
+  border: 2px solid rgb(255 97 119 / 0.85);
+  background: none;
+  box-shadow: none;
+}
+
+.room {
+  grid-area: room;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.5rem;
+  line-height: 1.45;
+  color: #c6d0ec;
+}
+
+.room svg {
+  width: 1.15rem;
+  height: 1.15rem;
+  margin-top: 0.13rem;
+  stroke-width: 2.6;
+  color: rgb(var(--t));
+}
+
+p.room strong {
+  color: rgb(var(--t));
+}
+
+.terms {
+  grid-area: terms;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  color: #b7c2e4;
+}
+
+.terms p + p {
+  margin-top: 0.15rem;
+}
+
+.terms [data-warning] {
+  color: #ffc77d;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1.4rem;
+  line-height: 1.5;
+  color: #b7c2e4;
+}
+
+.legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.legend .fleet {
+  padding: 0;
+}
+
+/* ============================================================= The order == */
+
+.form {
+  display: grid;
+  gap: 1rem;
+}
+
+.form label > span {
+  display: block;
+  margin-bottom: 0.4rem;
+  font-weight: 600;
+  color: #fff;
+}
+
+.form label > div {
+  position: relative;
+}
+
+.form select {
+  width: 100%;
+  height: 3.25rem;
+  padding: 0 2.9rem 0 1rem;
+  appearance: none;
+  border: 1.5px solid rgb(255 255 255 / 0.22);
+  border-radius: 0.95rem;
+  background: rgb(255 255 255 / 0.06);
+  color-scheme: dark;
+  font-size: 1.0625rem;
+  text-overflow: ellipsis;
+  color: #fff;
+  cursor: pointer;
+  transition: border-color 0.2s, background 0.2s;
+}
+
+.form select:hover {
+  border-color: rgba(var(--primary-rgb), 0.8);
+}
+
+.form select:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+.form option {
+  background: #0b0e22;
+  color: #fff;
+}
+
+.form label svg {
+  position: absolute;
+  right: 1rem;
+  top: 50%;
+  width: 1.25rem;
+  height: 1.25rem;
+  translate: 0 -50%;
+  color: var(--primary);
+  pointer-events: none;
+}
+
+.result {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 1rem;
+  padding: 1.1rem 1.25rem;
+  border-radius: 1.25rem;
+  background: radial-gradient(130% 190% at 0 0, rgba(var(--t), 0.26), rgba(var(--t), 0.08) 65%);
+  line-height: 1.45;
+  color: #d3dbf4;
+  transition: background 0.3s;
+}
+
+.result > span {
+  display: flex;
+  width: 3rem;
+  height: 3rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff 30%, rgb(var(--t)));
+  box-shadow: 0 0 34px -2px rgb(var(--t));
+  color: #05060f;
+}
+
+.result svg {
+  width: 1.5rem;
+  height: 1.5rem;
+  stroke-width: 2.8;
+}
+
+div.result strong {
+  display: block;
+  font-size: 1.1875rem;
+  color: rgb(var(--t));
+}
+
+.checks li {
+  display: grid;
+  grid-template: "icon label" auto "icon text" auto / 1.35rem minmax(0, 1fr);
+  gap: 0 0.7rem;
+  padding: 0.85rem 0;
+  border-top: 1px solid rgb(255 255 255 / 0.14);
+  line-height: 1.55;
+  color: #c6d0ec;
+}
+
+.checks li:last-child {
+  border-bottom: 1px solid rgb(255 255 255 / 0.14);
+}
+
+.checks svg {
+  grid-area: icon;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin-top: 0.15rem;
+  stroke-width: 2.4;
+  color: rgb(var(--t));
+}
+
+.checks b {
+  grid-area: label;
+  font-weight: 650;
+  color: #fff;
+}
+
+.checks b span:not([class]) {
+  margin-left: 0.5rem;
+  font-weight: 600;
+  color: rgb(var(--t));
+}
+
+.checks p {
+  grid-area: text;
+}
+
+/* ========================================================= The providers == */
+
+.provider {
+  display: grid;
+  gap: 0 1rem;
+  padding: 0.5rem 1.1rem 1.1rem;
+  border: 1.5px solid rgb(255 255 255 / 0.15);
+  border-radius: 1.4rem;
+  background: rgb(255 255 255 / 0.03);
+}
+
+.provider[data-pick] {
+  border-color: rgba(var(--primary-rgb), 0.65);
+  background: radial-gradient(110% 130% at 12% 0, rgba(var(--primary-rgb), 0.22), rgba(var(--primary-rgb), 0.05) 75%);
+}
+
+.provider h3 button {
+  display: flex;
+  width: 100%;
+  min-height: 5rem;
+  align-items: center;
+  gap: 1rem;
+  padding-block: 0.65rem 0.85rem;
+  border-radius: 1rem;
+  text-align: left;
+}
+
+.provider h3 button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -2px;
+}
+
+.provider h3 button > span {
+  min-width: 0;
+  flex: 1;
+}
+
+.provider h3 strong {
+  display: block;
+  font-size: 1.375rem;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+}
+
+.provider h3 small {
+  display: block;
+  margin-top: 0.1rem;
+  font-size: 0.9688rem;
+  font-weight: 400;
+  line-height: 1.45;
+  color: #b7c2e4;
+}
+
+.provider h3 svg {
+  width: 1.4rem;
+  height: 1.4rem;
+  flex: none;
+  color: var(--primary);
+  transition: rotate 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.provider h3 button[aria-expanded="true"] svg {
+  rotate: 180deg;
+}
+
+.provider dl {
+  margin-top: 1.25rem;
+}
+
+.provider dl > div:last-child {
+  padding-bottom: 0.15rem;
+  border-bottom: 0;
+}
+
+/* ============================================================ Screenshots == */
+
+.shot {
+  margin-top: 1rem;
+}
+
+.shot a {
+  display: block;
+  border: 1px solid rgb(255 255 255 / 0.2);
+  border-radius: 1rem;
+  overflow: hidden;
+  transition: border-color 0.2s;
+}
+
+.shot a:hover {
+  border-color: #d0b3ff;
+}
+
+.shot a:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
+
+.shot figcaption {
+  margin-top: 0.5rem;
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  color: #b9b3d8;
+}
+
+@media (min-width: 640px) {
+  .form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.1rem 1.25rem;
+  }
+
+  /* The same three columns in every plan, so the numbers line up. */
+  .plan {
+    grid-template: "name specs price" auto "fleet fleet fleet" auto "room terms terms" auto / 13.5rem minmax(0, 1fr) auto;
+    gap: 1.1rem 1.25rem;
+    padding: 1.2rem 1.4rem 1.25rem;
+  }
+
+  .room strong {
+    display: block;
+  }
+
+  .specs dd {
+    font-size: 1.375rem;
+  }
+
+  .price b {
+    font-size: 2.25rem;
+  }
+
+  .checks li {
+    grid-template: "icon label text" auto / 1.35rem 11.25rem minmax(0, 1fr);
+  }
+
+  .checks b span:not([class]) {
+    display: block;
+    margin-left: 0;
+  }
+
+  .provider {
+    grid-template-columns: minmax(0, 1fr) 13rem;
+    align-items: center;
+    padding: 0.5rem 1.4rem;
+  }
+
+  .provider dl {
+    grid-column: 1 / -1;
+    margin: 0.5rem 0 0.75rem;
+  }
+}

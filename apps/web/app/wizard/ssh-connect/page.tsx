@@ -1,15 +1,15 @@
 "use client";
 
-import { BookOpen, ChevronDown, Terminal } from "lucide-react";
+import { ArrowRight, Check, Terminal, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { AlertCard, OutputPreview } from "@/components/alert-card";
+import { AlertCard, DetailsSection, OutputPreview } from "@/components/alert-card";
 import { CommandCard } from "@/components/command-card";
 import { DoctorReportPanel } from "@/components/doctor-report-panel";
 import { TwoComputersExplainer } from "@/components/connection-check";
+import { Spectrum } from "@/components/home/spectrum";
 import { PageLink as Link } from "@/components/page-link";
 import {
-  GuideCaution,
   GuideExplain,
   GuideSection,
   GuideStep,
@@ -20,114 +20,181 @@ import { Button } from "@/components/ui/button";
 import { ExistingServerReconnect } from "@/components/wizard/existing-server-reconnect";
 import { useInstallationHealth } from "@/lib/hooks/useInstallationHealth";
 import { SshRehearsal } from "@/components/wizard/SshRehearsal";
-import { StepPage } from "@/components/wizard/step-heading";
+import { StepHeading, StepPage } from "@/components/wizard/step-heading";
 import { SSHConnectHeading } from "@/components/wizard/step-headings";
+import styles from "@/components/wizard/wizard.module.css";
 import { useWizardAnalytics } from "@/lib/hooks/useWizardAnalytics";
 import { formatSshHost, formatSshTarget } from "@/lib/sshCommands";
-import { useUserOS } from "@/lib/userOS";
+import { type OperatingSystem, useUserOS } from "@/lib/userOS";
 import { EXISTING_VPS, getInPlaceUbuntuRelease, useCreateVPSChecklist, useVPSIP } from "@/lib/userPreferences";
-import { cn, withCurrentSearch } from "@/lib/utils";
+import { withCurrentSearch } from "@/lib/utils";
 import { markStepComplete } from "@/lib/wizardProgress";
 import { useWizardForwardNav } from "@/lib/wizardSteps";
 
-interface TroubleshootingItem {
-  error: string;
-  causes: string[];
-  solutions: string[];
+const BECOME_ROOT = "sudo -i";
+const CURSOR = <span className="animate-pulse">▍</span>;
+
+function Troubleshooting({ host }: { host: string }) {
+  return (
+    <section className={styles.section}>
+      <h2>If you see an error</h2>
+      <div>
+        <DetailsSection summary="Connection refused">
+          <div className={`${styles.text} space-y-3`}>
+            <p>
+              Your VPS is probably still starting. Wait 2 to 5 minutes and run the command again.
+            </p>
+            <p>
+              If it stays like that, SSH isn&apos;t running on the VPS, or a firewall blocks port 22. Look at your
+              provider&apos;s status page, and open the VPS console in its control panel to check.
+            </p>
+          </div>
+        </DetailsSection>
+        <DetailsSection summary="Connection timed out">
+          <div className={`${styles.text} space-y-3`}>
+            <p>
+              Nothing answers at that address. Compare it with the one in your provider&apos;s control panel, and
+              check there that the VPS is running.
+            </p>
+            <p>
+              If both are right, the problem is in the network between you and the VPS. Try{" "}
+              <code>ping {host}</code> to see if you can reach it at all.
+            </p>
+          </div>
+        </DetailsSection>
+        <DetailsSection summary="Permission denied">
+          <div className={`${styles.text} space-y-3`}>
+            <p>
+              Usually it&apos;s the password. Check that you&apos;re using the one for the VPS, and look in your
+              email, because some providers send it there.
+            </p>
+            <p>
+              Your provider may also have turned off passwords, or signing in as root. Then try the ubuntu account,
+              in the part above.
+            </p>
+          </div>
+        </DetailsSection>
+        <DetailsSection summary="Host key verification failed">
+          <div className="space-y-4">
+            <p className={styles.text}>
+              Your computer remembers another server at this address. That happens when the VPS was reinstalled, or
+              when you had a different one with the same address before. Make it forget the old key, and connect
+              again:
+            </p>
+            <CommandCard
+              command={`ssh-keygen -R ${host}`}
+              description="Remove the old key for this address"
+              runLocation="local"
+            />
+          </div>
+        </DetailsSection>
+      </div>
+    </section>
+  );
 }
 
-const TROUBLESHOOTING: TroubleshootingItem[] = [
-  {
-    error: "Connection refused",
-    causes: [
-      "VPS is still starting up",
-      "SSH service not running on the VPS",
-      "Firewall blocking port 22",
-    ],
-    solutions: [
-      "Wait 2-5 minutes for the VPS to fully boot",
-      "Check your VPS provider's status page",
-      "Use the VPS console in your provider's control panel to check",
-    ],
-  },
-  {
-    error: "Connection timed out",
-    causes: ["Wrong IP address", "VPS is offline", "Network issue between you and the VPS"],
-    solutions: [
-      "Double-check the IP address in your provider's control panel",
-      "Try pinging the IP: ping YOUR_IP",
-      "Check if your VPS is running in the control panel",
-    ],
-  },
-  {
-    error: "Permission denied",
-    causes: [
-      "Wrong password",
-      "Password authentication might be disabled",
-      "Trying wrong username",
-    ],
-    solutions: [
-      "Double-check the password from your provider",
-      "Some providers email the password - check your inbox",
-      "Use root first; if your provider disables root login, connect as ubuntu and run sudo -i before continuing",
-    ],
-  },
-  {
-    error: "Host key verification failed",
-    causes: [
-      "You've connected to this IP before with a different VPS",
-      "The server was reinstalled",
-    ],
-    solutions: ["Remove the old key: ssh-keygen -R YOUR_IP", "Then try connecting again"],
-  },
-];
-
-function TroubleshootingSection({
-  item,
-  isExpanded,
-  onToggle,
-}: {
-  item: TroubleshootingItem;
-  isExpanded: boolean;
-  onToggle: () => void;
-}) {
+function HowToPaste({ os }: { os: OperatingSystem }) {
+  if (os === "mac") {
+    return (
+      <>
+        <kbd>⌘</kbd> + <kbd>V</kbd>
+      </>
+    );
+  }
   return (
-    <div className="rounded-lg border">
-      <button
-        type="button"
-        onClick={onToggle}
-        aria-expanded={isExpanded}
-        className="flex w-full items-center justify-between p-3 text-left hover:bg-muted/50"
-      >
-        <span className="font-medium text-destructive">{item.error}</span>
-        <ChevronDown
-          className={cn(
-            "h-4 w-4 text-muted-foreground transition-transform",
-            isExpanded && "rotate-180",
-          )}
-        />
-      </button>
-      {isExpanded && (
-        <div className="space-y-3 border-t px-3 pb-3 pt-2 text-sm">
-          <div>
-            <p className="font-medium">Possible causes:</p>
-            <ul className="mt-1 list-disc space-y-1 pl-5 text-muted-foreground">
-              {item.causes.map((cause, i) => (
-                <li key={i}>{cause}</li>
-              ))}
-            </ul>
-          </div>
-          <div>
-            <p className="font-medium">Solutions:</p>
-            <ul className="mt-1 list-disc space-y-1 pl-5 text-muted-foreground">
-              {item.solutions.map((solution, i) => (
-                <li key={i}>{solution}</li>
-              ))}
-            </ul>
-          </div>
+    <>
+      {os === "windows" && "a right-click, or "}
+      <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>V</kbd>
+    </>
+  );
+}
+
+function ConnectGuide({ os }: { os: OperatingSystem }) {
+  return (
+    <SimplerGuide>
+      <GuideExplain term="SSH">
+        <p>
+          It&apos;s short for Secure Shell. It connects you to another computer over the internet, securely, and then
+          you control that computer by typing.
+        </p>
+      </GuideExplain>
+
+      <GuideSection title="Connect, one thing at a time">
+        <div className="space-y-6">
+          <GuideStep number={1} title="Open your terminal">
+            {os === "linux"
+              ? "The terminal app that you always use is fine."
+              : os === "mac"
+                ? "That's Ghostty, WezTerm, or whichever one you picked in step 2."
+                : "That's Windows Terminal, from step 2."}
+          </GuideStep>
+          <GuideStep number={2} title="Copy the command">
+            Click the <strong>Copy</strong> button on the command in part 1.
+          </GuideStep>
+          <GuideStep number={3} title="Paste it and press Enter">
+            Click inside the terminal window and paste with <HowToPaste os={os} />. Then press <kbd>Enter</kbd>.
+          </GuideStep>
+          <GuideStep number={4} title="Say yes">
+            You get a message with &quot;authenticity of host&quot; and &quot;fingerprint&quot; in it. Type{" "}
+            <code>yes</code> and press <kbd>Enter</kbd>.
+          </GuideStep>
+          <GuideStep number={5} title="Type your password">
+            It&apos;s the root password of the VPS. You won&apos;t see it while you type. Press <kbd>Enter</kbd> when
+            you&apos;ve typed all of it.
+          </GuideStep>
+          <GuideStep number={6} title="Look at the prompt">
+            If it starts with <code>root@</code>, you&apos;re in.
+          </GuideStep>
         </div>
-      )}
-    </div>
+      </GuideSection>
+
+      <GuideSection title="How to read the prompt">
+        <p className="mb-4">
+          Each part of <code>root@vps:~#</code> tells you something:
+        </p>
+        <dl className={styles.facts}>
+          <div>
+            <dt>
+              <code>root</code>
+            </dt>
+            <dd>Your user name on the VPS. Root is the admin.</dd>
+          </div>
+          <div>
+            <dt>
+              <code>vps</code>
+            </dt>
+            <dd>The name of the server. Yours is probably called something else.</dd>
+          </div>
+          <div>
+            <dt>
+              <code>~</code>
+            </dt>
+            <dd>The folder you&apos;re in. This sign means your home folder.</dd>
+          </div>
+          <div>
+            <dt>
+              <code>#</code>
+            </dt>
+            <dd>
+              You&apos;re root. Other users have a <code>$</code> there.
+            </dd>
+          </div>
+        </dl>
+      </GuideSection>
+
+      <GuideTip>
+        To leave the VPS, type <code>exit</code> and press <kbd>Enter</kbd>. You&apos;re back on your own computer
+        then, and the same SSH command takes you in again.
+      </GuideTip>
+
+      <Link href="/learn/ssh-basics" className={styles.choice}>
+        <span>
+          <strong>Want to know more about SSH?</strong>
+          <small>My lesson shows you how to connect securely and stay connected.</small>
+        </span>
+        <ArrowRight aria-hidden="true" />
+      </Link>
+    </SimplerGuide>
   );
 }
 
@@ -135,34 +202,58 @@ function InPlaceInstallation({ release }: { release: string }) {
   const { ready, reinstallCommand, selectedPlan, sshUsername, vpsIP } = useInstallationHealth(release);
   if (!ready) return <p role="status">Loading your installation choices…</p>;
   if (!reinstallCommand || !selectedPlan?.selectedCount || !vpsIP) {
-    return <AlertCard variant="warning" title="Review the installation choices">
-      The current host or selected profile cannot be used for this installation. If a reviewed
-      team profile requests a release upgrade, discard it before using the in-place command.
-    </AlertCard>;
+    return (
+      <AlertCard variant="warning" title="Review the installation choices">
+        The current host or the selected profile can&apos;t be used for this installation. If you reviewed a team
+        profile that requests a release upgrade, discard it before you install in place.
+      </AlertCard>
+    );
   }
   const modules = new Set(selectedPlan.included.map((entry) => entry.id));
   return (
-    <section className="space-y-5">
-      <h2 id="in-place-install" className="text-xl font-semibold">Install ACFS on Ubuntu {release} LTS</h2>
-      <p>
-        This command uses your saved mode, modules, and source revision. The regular installer
-        keeps the current Ubuntu release. Run it from the root shell on your VPS.
-      </p>
-      <CommandCard command={reinstallCommand} description="Install ACFS on the current release" runLocation="vps" />
+    <>
+      <section className={styles.section}>
+        <h2 id="in-place-install">
+          <b>3</b>Install ACFS on Ubuntu {release} LTS
+        </h2>
+        <p>
+          This is the regular installer, with the mode, modules and version you chose. It keeps the Ubuntu release you
+          have. Run it in the root shell on your VPS.
+        </p>
+        <CommandCard
+          command={reinstallCommand}
+          description="Install ACFS on the current release"
+          runLocation="vps"
+        />
+      </section>
       {modules.has("users.ubuntu") && <ExistingServerReconnect username={sshUsername} host={vpsIP} />}
-      {modules.has("acfs.doctor") ? (
-        <>
-          <p>Once installation finishes, check the setup in the target account&apos;s terminal.</p>
-          <CommandCard command="acfs doctor" description="Check your installation" runLocation="vps" />
-          <DoctorReportPanel keepUbuntuRelease={release} />
-        </>
-      ) : (
-        <p>Your selection omits ACFS Doctor. Use the verification commands in the installer&apos;s final summary.</p>
-      )}
-      {modules.has("acfs.onboard") && (
-        <CommandCard command="onboard" description="Start the terminal tutorial after checking the installation" runLocation="vps" />
-      )}
-    </section>
+      <section className={styles.section}>
+        <h2>Check the installation</h2>
+        {modules.has("acfs.doctor") ? (
+          <>
+            <p>
+              When the installer is done, run this as <strong>{sshUsername}</strong>:
+            </p>
+            <CommandCard command="acfs doctor" description="Check your installation" runLocation="vps" />
+            <DoctorReportPanel keepUbuntuRelease={release} />
+          </>
+        ) : (
+          <p>
+            You left out ACFS Doctor, so use the commands in the installer&apos;s final summary to check everything.
+          </p>
+        )}
+        {modules.has("acfs.onboard") && (
+          <>
+            <p>All good? Then start the tutorial:</p>
+            <CommandCard
+              command="onboard"
+              description="Start the terminal tutorial after checking the installation"
+              runLocation="vps"
+            />
+          </>
+        )}
+      </section>
+    </>
   );
 }
 
@@ -170,7 +261,6 @@ export default function SSHConnectPage() {
   const router = useRouter();
   const [vpsIP, , vpsIPLoaded] = useVPSIP();
   const [os, , osLoaded] = useUserOS();
-  const [expandedError, setExpandedError] = useState<string | null>(null);
   const [isNavigating, setIsNavigating] = useState(false);
   const [checklist, , checklistLoaded] = useCreateVPSChecklist();
   const ready = vpsIPLoaded && osLoaded && checklistLoaded;
@@ -218,393 +308,213 @@ export default function SSHConnectPage() {
   }
 
   const continueButton = (
-      <div className="flex justify-end pt-4">
-        <Button
-          ref={forwardCtaRef}
-          data-wizard-primary-cta
-          onClick={handleContinue}
-          disabled={isNavigating}
-          size="lg"
-          disableMotion
-        >
-          {isNavigating ? "Loading..." : "I'm connected, continue"}
-        </Button>
-      </div>
+    <Button
+      ref={forwardCtaRef}
+      data-wizard-primary-cta
+      onClick={handleContinue}
+      disabled={isNavigating}
+      size="xl"
+      className="max-sm:w-full"
+      disableMotion
+    >
+      {isNavigating ? "Loading..." : "I'm connected, continue"}
+      <ArrowRight className="size-5" />
+    </Button>
   );
 
   if (checklist.includes(EXISTING_VPS)) {
     return (
-      <div className="space-y-6">
-        <h1 className="text-2xl font-bold tracking-tight">Connect to your existing VPS</h1>
-        <p>
-          Open a terminal on your laptop and connect to <strong>{vpsIP}</strong> with
-          the SSH command, account, and key you already use for this server.
-          Keep this session open through the preflight check.
-        </p>
-        <CommandCard command="hostname" description="Confirm this is your VPS" runLocation="vps" />
-        <p>
-          Check the hostname against your server. If you signed in with a sudo account,
-          open a root shell for the installation.
-        </p>
-        <CommandCard command="sudo -i" description="Become root if needed" runLocation="vps" />
-        <CommandCard command="whoami" description="Confirm the result is root" runLocation="vps" />
+      <StepPage
+        heading={
+          <StepHeading
+            title={
+              <>
+                Connect to your <Spectrum>existing VPS</Spectrum>
+              </>
+            }
+            time={inPlaceRelease ? "About 1 minute, and 15 to 25 for the installer" : "About 1 minute"}
+          >
+            You know the way in already, so use the login that you always use.
+          </StepHeading>
+        }
+      >
+        <section className={styles.section}>
+          <h2>
+            <b>1</b>Sign in
+          </h2>
+          <p>
+            Open a terminal on your laptop and connect to <strong>{vpsIP}</strong> with the SSH command, account and
+            key you already have for it. Keep that terminal open{" "}
+            {inPlaceRelease ? "until everything is installed" : "through the pre-flight check"}. Then ask the server
+            for its name, to be sure that it&apos;s the right one:
+          </p>
+          <CommandCard command="hostname" description="Confirm this is your VPS" runLocation="vps" />
+        </section>
+
+        <section className={styles.section}>
+          <h2>
+            <b>2</b>Become root
+          </h2>
+          <p>The installation runs as root. If you signed in with a sudo account, open a root shell:</p>
+          <CommandCard command={BECOME_ROOT} description="Become root if needed" runLocation="vps" />
+          <p>
+            This should now answer <code>root</code>:
+          </p>
+          <CommandCard command="whoami" description="Confirm the result is root" runLocation="vps" />
+        </section>
+
         {inPlaceRelease ? <InPlaceInstallation release={inPlaceRelease} /> : continueButton}
-      </div>
+      </StepPage>
     );
   }
 
   // Password-first flow: connect as root with password
   const sshHost = formatSshHost(vpsIP);
   const rootTarget = formatSshTarget("root", vpsIP);
-  const ubuntuTarget = formatSshTarget("ubuntu", vpsIP);
-  const sshCommand = `ssh ${rootTarget}`;
-  const sshCommandWindows = `ssh ${rootTarget}`;
   // Fallback if provider uses ubuntu user
-  const sshCommandUbuntu = `ssh ${ubuntuTarget}`;
-  const sshCommandUbuntuWindows = `ssh ${ubuntuTarget}`;
-  const becomeRootCommand = "sudo -i";
+  const ubuntuTarget = formatSshTarget("ubuntu", vpsIP);
 
   return (
     <StepPage heading={<SSHConnectHeading />}>
-      {/* Two Computers Mental Model - CRITICAL for beginners */}
-      <TwoComputersExplainer />
-
-      {/* IP confirmation */}
-      <AlertCard variant="info" icon={Terminal}>
-        Connecting to:{" "}
-        <code className="ml-1 rounded bg-primary/15 px-2 py-0.5 font-mono font-bold text-primary">
-          {vpsIP}
-        </code>
-      </AlertCard>
-
-      {/* CRITICAL: Password distinction warning */}
-      <AlertCard variant="warning" title="Which password to use">
-        <div className="space-y-2">
-          <p>
-            You&apos;ll need the <strong className="text-foreground">VPS root password</strong> —
-            this is <strong className="text-foreground">NOT</strong> the same as your VPS provider
-            account password!
-          </p>
-          <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">
-            <li>
-              <span className="text-green">✓ Correct:</span> <strong>VPS root password</strong> —
-              the password you set when creating this specific VPS, or the one your provider emailed
-              you
-            </li>
-            <li>
-              <span className="text-destructive">✗ Wrong:</span> Your OVH/Contabo <em>account</em>{" "}
-              login password
-            </li>
-          </ul>
-          <p className="text-xs text-muted-foreground mt-2">
-            If you can&apos;t find it, check your email or your VPS provider&apos;s control panel
-            for the VPS-specific password.
-          </p>
-        </div>
-      </AlertCard>
-
-      {/* Optional rehearsal of the prompts below, before the real login (bd-hjbld) */}
-      <div className="space-y-3">
-        <h2 className="text-xl font-semibold">Optional: rehearse it first</h2>
-        <p className="text-sm text-muted-foreground">
-          Try the security question, the invisible password and the hostname check in a pretend
-          terminal.
-        </p>
+      <section className={styles.section}>
+        <h2>You have two computers now</h2>
+        <TwoComputersExplainer vpsIP={vpsIP} className="mt-3" />
+        {/* Optional rehearsal of the prompts below, before the real login (bd-hjbld) */}
         <SshRehearsal key={rootTarget} target={rootTarget} host={sshHost} />
-      </div>
+      </section>
 
-      {/* Primary command */}
-      <div className="space-y-4">
-        <h2 className="text-xl font-semibold">Run this command</h2>
+      <section className={styles.section}>
+        <h2>
+          <b>1</b>Run this command
+        </h2>
+        <p>
+          Open the terminal on your computer, paste this in, and press <kbd>Enter</kbd>.
+        </p>
         <CommandCard
-          command={sshCommand}
-          windowsCommand={sshCommandWindows}
+          command={`ssh ${rootTarget}`}
           description="Connect as root with password"
           runLocation="local"
           showCheckbox
           persistKey="ssh-connect-root"
         />
-      </div>
+      </section>
 
-      {/* "Type yes" prompt explanation - show users what the scary message looks like */}
-      <div className="space-y-4">
-        <h2 className="text-xl font-semibold">What you&apos;ll see first</h2>
-        <p className="text-sm text-muted-foreground">
-          The first time you connect, you&apos;ll see a scary-looking security message.
-          <strong className="text-foreground"> This is completely normal!</strong> It just means SSH
-          hasn&apos;t seen this server before.
+      <section className={styles.section}>
+        <h2>
+          <b>2</b>Say yes
+        </h2>
+        <p>
+          The first time, you get a scary-looking message. It&apos;s completely normal. SSH hasn&apos;t seen this
+          server before, and wants to know if you trust it:
         </p>
-        <OutputPreview title="You'll see something like:">
-          <div className="space-y-1">
-            <p className="text-amber">
-              The authenticity of host &apos;{sshHost} ({vpsIP})&apos; can&apos;t be established.
-            </p>
-            <p className="text-muted-foreground">
-              ED25519 key fingerprint is SHA256:xYz123abc456def...
-            </p>
-            <p className="text-amber">
-              Are you sure you want to continue connecting (yes/no/[fingerprint])?
-            </p>
+        <OutputPreview>
+          <p className="text-amber">
+            The authenticity of host &apos;{sshHost} ({vpsIP})&apos; can&apos;t be established.
+          </p>
+          <p className="text-muted-foreground">ED25519 key fingerprint is SHA256:xYz123abc456def...</p>
+          <p className="text-amber">
+            Are you sure you want to continue connecting (yes/no/[fingerprint])? <span className="text-white">yes{CURSOR}</span>
+          </p>
+        </OutputPreview>
+        <p>
+          You do, because it&apos;s yours. Type the whole word <code>yes</code>, not just <code>y</code>, and press{" "}
+          <kbd>Enter</kbd>. SSH remembers the server from then on.
+        </p>
+      </section>
+
+      <section className={styles.section}>
+        <h2>
+          <b>3</b>Type your password
+        </h2>
+        <p>Next it asks for the root password of the VPS. Don&apos;t mix up these two:</p>
+        <dl className={styles.facts}>
+          <div>
+            <dt className="flex items-start gap-2">
+              <Check aria-hidden="true" className="mt-0.5 size-5 flex-none text-green" strokeWidth={3} />
+              The right one
+            </dt>
+            <dd>
+              The root password of this VPS. You set it when you created the VPS, or your provider emailed it to you.
+            </dd>
           </div>
-          <p className="mt-3 text-xs text-muted-foreground">
-            This looks alarming, but it&apos;s just SSH confirming you want to trust this new
-            server.
-          </p>
-        </OutputPreview>
-        <AlertCard variant="success" title="Type 'yes' and press Enter">
-          This is safe! You&apos;re telling SSH to remember this server. Type the full word{" "}
-          <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground">
-            yes
-          </code>{" "}
-          (not just &quot;y&quot;), then press Enter.
-        </AlertCard>
-      </div>
-
-      {/* Password prompt */}
-      <div className="space-y-4">
-        <h2 className="text-xl font-semibold">Then enter your password</h2>
-        <p className="text-sm text-muted-foreground">
-          After typing &quot;yes&quot;, you&apos;ll be asked for your password:
-        </p>
-        <OutputPreview title="You'll see:">
-          <p className="text-muted-foreground">
-            {rootTarget}&apos;s password: <span className="animate-pulse">_</span>
-          </p>
-        </OutputPreview>
-        <AlertCard variant="info" title="The password won't appear as you type">
+          <div>
+            <dt className="flex items-start gap-2">
+              <X aria-hidden="true" className="mt-0.5 size-5 flex-none text-destructive" strokeWidth={3} />
+              The wrong one
+            </dt>
+            <dd>The password of your account on the website of OVH or Contabo.</dd>
+          </div>
+        </dl>
+        <p>Can&apos;t find it? Look in your email, or in your provider&apos;s control panel.</p>
+        <OutputPreview>
           <p>
-            When you type your password, <strong>nothing will show on screen</strong> — no dots, no
-            asterisks, nothing. This is a security feature, not a bug! Just type your password and
-            press Enter.
+            {rootTarget}&apos;s password: {CURSOR}
           </p>
+        </OutputPreview>
+        <AlertCard variant="warning" title="You won't see anything while you type">
+          No dots, no stars, nothing. That&apos;s how a terminal keeps a password secret. Just type it and press{" "}
+          <kbd>Enter</kbd>.
         </AlertCard>
-      </div>
+      </section>
 
-      {/* Fallback to ubuntu */}
-      <div className="space-y-3">
-        <h3 className="font-semibold">
-          If &quot;root&quot; is disabled, try ubuntu and become root:
-        </h3>
-        <p className="text-sm text-muted-foreground">
-          Some providers disable root login. If you get &quot;Permission denied&quot; with root, try
-          the ubuntu account, then open a root shell before continuing. If{" "}
-          <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">sudo -i</code> asks for a
-          password, enter the ubuntu Linux account password, not your provider website password or a
-          different root password. If the provider only gave you a root password, use the provider
-          console or root SSH path instead.
+      <section className={styles.section}>
+        <h2>
+          <b>4</b>Check where you are
+        </h2>
+        <p>
+          You&apos;re connected when your prompt looks like this, with <code>root@</code> and the name of your server.
+          The <code>#</code> at the end means that you&apos;re root.
+        </p>
+        <OutputPreview>
+          <p>
+            <span className="text-green">root@vps:~#</span> {CURSOR}
+          </p>
+        </OutputPreview>
+        <p>To be sure, ask for the name of the computer you&apos;re on:</p>
+        <CommandCard command="hostname" description="Show this computer's name" runLocation="vps" />
+        <OutputPreview title="It answers something like:">
+          <p>vps-12345</p>
+        </OutputPreview>
+        <p>
+          If it says &quot;MacBook-Pro&quot; or &quot;DESKTOP-ABC123&quot;, or whatever your laptop is called,
+          you&apos;re still on your own computer.
+        </p>
+        <AlertCard variant="success" icon={Check} title="You're in, and this is your VPS now">
+          What you type here happens there. <code>ls</code> shows the files on the VPS, and what you install goes on
+          the VPS. Your laptop is only the remote control.
+        </AlertCard>
+      </section>
+
+      <section className={styles.section}>
+        <h2>If &quot;root&quot; is disabled, try ubuntu and become root</h2>
+        <p>
+          Some providers don&apos;t let you sign in as root, and you get &quot;Permission denied&quot;. Use the ubuntu
+          account instead, and open a root shell from there:
         </p>
         <CommandCard
-          command={sshCommandUbuntu}
-          windowsCommand={sshCommandUbuntuWindows}
+          command={`ssh ${ubuntuTarget}`}
           description="Connect as ubuntu user (fallback)"
           runLocation="local"
         />
         <CommandCard
-          command={becomeRootCommand}
+          command={BECOME_ROOT}
           description="Switch the ubuntu fallback session into a root shell"
           runLocation="vps"
         />
-      </div>
-
-      {/* Success indicator */}
-      <OutputPreview title="You're connected when you see:">
-        <p className="text-green">
-          root@vps:~# <span className="animate-pulse">_</span>
+        <p>
+          If <code>{BECOME_ROOT}</code> asks for a password, it wants the one of the ubuntu account on the VPS, not the
+          one for your provider&apos;s website or a separate root password. If a root password is all you got, use the
+          console on your provider&apos;s website, or connect as root after all.
         </p>
-        <p className="mt-2 text-muted-foreground">
-          You should see a prompt with your username and &quot;vps&quot; or the server hostname. The
-          &quot;#&quot; means you&apos;re logged in as root. If you used the ubuntu fallback, run{" "}
-          <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">
-            {becomeRootCommand}
-          </code>{" "}
-          first; continue only after your prompt ends with &quot;#&quot;.
+        <p>
+          Either way, <strong>continue only after your prompt ends with</strong> <code>#</code>.
         </p>
-      </OutputPreview>
+      </section>
 
-      {/* Post-connection verification */}
-      <div className="space-y-3">
-        <h3 className="font-semibold">Verify you&apos;re on the VPS</h3>
-        <p className="text-muted-foreground">
-          Try this command to confirm you&apos;re controlling the VPS, not your laptop:
-        </p>
-        <CommandCard command="hostname" description="Show this computer's name" runLocation="vps" />
-        <OutputPreview title="You should see something like:">
-          <p className="text-green">vps-12345</p>
-          <p className="mt-2 text-xs text-muted-foreground">
-            (Your VPS hostname — not your laptop&apos;s name like &quot;MacBook-Pro&quot; or
-            &quot;DESKTOP-ABC123&quot;)
-          </p>
-        </OutputPreview>
-        <AlertCard variant="info">
-          <strong>You&apos;re now remote-controlling the VPS!</strong> Everything you type happens
-          on the VPS. If you type{" "}
-          <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">ls</code>, you see VPS
-          files. If you install something, it installs on the VPS. Your laptop is just the remote
-          control.
-        </AlertCard>
-      </div>
+      <Troubleshooting host={sshHost} />
 
-      {/* Troubleshooting */}
-      <div className="space-y-3">
-        <h2 className="font-semibold">Having trouble?</h2>
-        <div className="space-y-2">
-          {TROUBLESHOOTING.map((item) => (
-            <TroubleshootingSection
-              key={item.error}
-              item={item}
-              isExpanded={expandedError === item.error}
-              onToggle={() => setExpandedError((prev) => (prev === item.error ? null : item.error))}
-            />
-          ))}
-        </div>
-      </div>
+      <ConnectGuide os={os} />
 
-      {/* Beginner Guide */}
-      <SimplerGuide>
-        <div className="space-y-6">
-          <GuideExplain term="SSH (Secure Shell)">
-            SSH is a way to securely connect to another computer over the internet. It&apos;s like
-            making a phone call to your VPS. Once connected, everything you type appears on the VPS,
-            not your local computer.
-            <br />
-            <br />
-            When you &quot;SSH into&quot; a computer, you&apos;re essentially remote-controlling it
-            through text commands.
-          </GuideExplain>
-
-          <GuideSection title="Step-by-Step Connection Guide">
-            <div className="space-y-4">
-              <GuideStep number={1} title="Open your terminal">
-                Open your terminal app (Ghostty, WezTerm, Windows Terminal, or your Linux terminal
-                emulator).
-              </GuideStep>
-
-              <GuideStep number={2} title="Copy the SSH command">
-                Look at the gray command box above. Click the <strong>copy button</strong>
-                on the right side (it looks like two overlapping squares).
-              </GuideStep>
-
-              <GuideStep number={3} title="Paste the command">
-                Click inside your terminal window, then paste:
-                <ul className="mt-2 list-disc space-y-1 pl-5">
-                  <li>
-                    <strong>Mac:</strong>{" "}
-                    <kbd className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">⌘</kbd> +{" "}
-                    <kbd className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">V</kbd>
-                  </li>
-                  <li>
-                    <strong>Linux:</strong>{" "}
-                    <kbd className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">Ctrl</kbd> +{" "}
-                    <kbd className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">Shift</kbd> +{" "}
-                    <kbd className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">V</kbd>
-                  </li>
-                  <li>
-                    <strong>Windows:</strong> Right-click inside the terminal, or{" "}
-                    <kbd className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">Ctrl</kbd> +{" "}
-                    <kbd className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">V</kbd>
-                  </li>
-                </ul>
-              </GuideStep>
-
-              <GuideStep number={4} title="Press Enter">
-                Press the{" "}
-                <kbd className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">Enter</kbd> key to
-                run the command.
-              </GuideStep>
-
-              <GuideStep number={5} title="Say 'yes' to the security question">
-                You&apos;ll see a scary-looking message about &quot;authenticity of host&quot; and a
-                &quot;fingerprint&quot;. This is normal for first-time connections!
-                <br />
-                <br />
-                Type <kbd className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">yes</kbd>{" "}
-                (spelled out, not just &quot;y&quot;) and press{" "}
-                <kbd className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">Enter</kbd>.
-              </GuideStep>
-
-              <GuideStep number={6} title="Enter your password">
-                Now it will ask for your password. Type the password you set during VPS creation (or
-                the one your provider emailed you).
-                <br />
-                <br />
-                <strong>Important:</strong> The password won&apos;t show as you type—no dots or
-                asterisks. Just type it and press Enter. This is normal security behavior!
-              </GuideStep>
-
-              <GuideStep number={7} title="You're connected!">
-                If successful, you&apos;ll see a new prompt like:
-                <code className="mt-2 block overflow-x-auto rounded bg-muted px-3 py-2 font-mono text-sm">
-                  root@vps:~#
-                </code>
-                The &quot;root@vps&quot; part means you&apos;re now controlling the VPS! If you
-                connected as ubuntu instead, run{" "}
-                <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">
-                  {becomeRootCommand}
-                </code>{" "}
-                so your prompt changes to root before you continue. Everything you type from now on
-                runs on the VPS, not your laptop.
-              </GuideStep>
-            </div>
-          </GuideSection>
-
-          <GuideSection title="Understanding What You See">
-            <p className="mb-3">
-              After connecting, your terminal looks different because you&apos;re now
-              &quot;inside&quot; the VPS:
-            </p>
-            <ul className="space-y-2">
-              <li>
-                <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">root@</code>
-                is your username on the VPS (you&apos;re the admin!)
-              </li>
-              <li>
-                <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">vps</code>
-                is the VPS hostname (might be different)
-              </li>
-              <li>
-                <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">~</code>
-                means you&apos;re in your &quot;home&quot; folder
-              </li>
-              <li>
-                <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">#</code>
-                means you&apos;re logged in as root (vs{" "}
-                <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">$</code> for
-                regular users)
-              </li>
-            </ul>
-          </GuideSection>
-
-          <GuideTip>
-            To disconnect from the VPS and return to your local computer, type{" "}
-            <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">exit</code>
-            and press Enter. You can always reconnect using the same SSH command.
-          </GuideTip>
-
-          <GuideCaution>
-            <strong>&quot;Permission denied&quot; error?</strong> Double-check your password. Some
-            providers email the password instead of letting you set it—check your inbox. If root
-            login is disabled, use the ubuntu fallback command above and then run{" "}
-            <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">
-              {becomeRootCommand}
-            </code>
-            .
-          </GuideCaution>
-
-          <div className="rounded-lg border border-primary/20 bg-primary/5 p-4">
-            <Link href="/learn/ssh-basics" className="flex items-center gap-3 text-sm">
-              <BookOpen className="h-5 w-5 text-primary" />
-              <div>
-                <span className="font-medium text-foreground">Want to learn more about SSH?</span>
-                <p className="text-muted-foreground">
-                  Check out the SSH & Persistence lesson in the Learning Hub →
-                </p>
-              </div>
-            </Link>
-          </div>
-        </div>
-      </SimplerGuide>
-
-      {/* Continue button */}
       {continueButton}
     </StepPage>
   );

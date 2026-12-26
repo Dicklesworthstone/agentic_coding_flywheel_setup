@@ -122,7 +122,11 @@ const DISC_FRAGMENT = /* glsl */ `
     // One side of the disc sits in brighter light, which gives it its volume.
     float shade = 0.74 + 0.5 * cos(a - 0.7);
 
+    #ifdef SWEEP
+    vec3 tint = spectrum(clamp(0.4 + 0.4 * a / SWEEP, 0.0, 0.8));
+    #else
     vec3 tint = spectrum(a / ${TAU.toFixed(6)} + 0.42 + r * 0.10);
+    #endif
     vec3 col = tint * light * shade * (1.35 + uEnergy * 1.3);
     col += tint * rim * (0.75 + 0.45 * shade);
     col += mix(tint, vec3(1.0), 0.55) * runners * (1.25 + uEnergy);
@@ -361,6 +365,8 @@ export interface WheelOptions {
   /** How far out each lamp sits, as a fraction of the rim. All on the rim by default. */
   reach?: readonly number[];
   hues?: WheelHues;
+  /** For a wheel of which only a stretch of rim shows: all five hues within this angle either side of its x axis. */
+  sweep?: number;
   sparks: number;
   /** Whether the prompt mark floats over the hub. */
   mark?: boolean;
@@ -368,7 +374,7 @@ export interface WheelOptions {
   random?: () => number;
 }
 
-export function buildWheel({ lamps, reach, hues = SPECTRUM, sparks, mark = true, random = Math.random }: WheelOptions) {
+export function buildWheel({ lamps, reach, hues = SPECTRUM, sweep, sparks, mark = true, random = Math.random }: WheelOptions) {
   const disposables: { dispose: () => void }[] = [];
   const keep = <T extends { dispose: () => void }>(item: T): T => {
     disposables.push(item);
@@ -399,6 +405,7 @@ export function buildWheel({ lamps, reach, hues = SPECTRUM, sparks, mark = true,
         new THREE.ShaderMaterial({
           ...additive,
           side: THREE.DoubleSide,
+          defines: sweep ? { SWEEP: sweep.toFixed(4) } : {},
           uniforms,
           vertexShader: DISC_VERTEX,
           fragmentShader: DISC_FRAGMENT,

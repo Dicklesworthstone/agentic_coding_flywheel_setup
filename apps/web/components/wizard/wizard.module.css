@@ -1,0 +1,1173 @@
+/* The wizard: a flywheel with the steps on its rim, and the parts its pages are
+   written with. The page takes each step's colour as its --primary. The five
+   colours themselves and .spectrum come from home/home.module.css. */
+
+.frame {
+  /* Softer than the site's own, since everything here lies on the wheel's light. */
+  --border: rgb(255 255 255 / 0.13);
+  --input: rgb(255 255 255 / 0.32);
+  --card: rgb(150 170 255 / 0.055);
+  --muted: rgb(160 178 255 / 0.1);
+  --muted-foreground: #b7c2e4;
+  /* These pages are read next to a terminal, at arm's length. */
+  --text-xs: 0.8125rem;
+  --text-sm: 0.9688rem;
+  --text-sm--line-height: 1.6;
+
+  /* How far apart the steps are, and the wheel that goes with it: each step is
+     0.075 of its radius further along, so the rim bends by the same amount
+     everywhere. --cos, on each step, is how far out that puts it. */
+  --row: clamp(2.75rem, calc((100svh - 8.5rem) / 13), 3.75rem);
+  --radius-side: calc(var(--row) / 0.075);
+  --edge: 9.75rem;
+  --side: 25.5rem;
+  min-height: 100svh;
+}
+
+/* Every step is taller than the screen. Until it's there, this keeps room for
+   the scrollbar, which would push the heading sideways. */
+.waiting {
+  min-height: 101svh;
+}
+
+/* Clear of the bars at the top and bottom of a small screen. */
+.frame :is(a, button, input, select, textarea, [tabindex]) {
+  scroll-margin-block: 5.5rem 10rem;
+}
+
+.air {
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 auto;
+  height: 80rem;
+  background:
+    radial-gradient(46rem 38rem at 88% 4%, rgba(var(--primary-rgb), 0.17), rgba(var(--primary-rgb), 0.05) 58%, transparent),
+    radial-gradient(56rem 38rem at 42% 62%, rgb(104 66 255 / 0.13), transparent 72%);
+  pointer-events: none;
+}
+
+/* ============================================================== The rim == */
+
+.side {
+  position: fixed;
+  z-index: 20;
+  inset: 0 auto 0 0;
+  width: var(--side);
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.sideBody {
+  position: relative;
+  display: flex;
+  min-height: 100%;
+  flex-direction: column;
+  padding: 1.25rem 0 1.5rem 1.25rem;
+}
+
+.view {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+/* The wheel's own outline. Everything that has to lie on the rim goes by it. */
+.disc {
+  position: absolute;
+  left: calc(var(--edge) - 2 * var(--radius-side));
+  top: calc(5.25rem + 6.5 * var(--row) - var(--radius-side));
+  width: calc(2 * var(--radius-side));
+  aspect-ratio: 1;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+/* The wheel as a still, until the real one is there and wherever it can't be. */
+.disc i {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: linear-gradient(var(--angle, 180deg), var(--cyan) 27.5%, var(--blue) 38%, var(--violet) 50%, var(--magenta) 62%, var(--amber) 72.5%);
+  mask: radial-gradient(closest-side, transparent 45%, rgb(0 0 0 / 0.1) 72%, rgb(0 0 0 / 0.36) 97%, #000 99.55%, #000 99.8%, transparent);
+  transition: opacity 1.2s ease;
+}
+
+.disc i + i {
+  inset: -14%;
+  mask: radial-gradient(closest-side, transparent 87.6%, rgb(0 0 0 / 0.34) 87.8%, rgb(0 0 0 / 0.1) 92%, transparent);
+}
+
+.live i {
+  opacity: 0;
+}
+
+/* Sparks fly further than the column is wide. */
+.wheel {
+  position: absolute;
+  inset: 0;
+  mask-image: linear-gradient(90deg, #000 68%, transparent);
+  transition: opacity 1s ease;
+}
+
+.arc .wheel {
+  mask-image: none;
+}
+
+.wheelOff {
+  opacity: 0;
+}
+
+.wheelLive {
+  cursor: grab;
+}
+
+.wheelLive[data-grabbing] {
+  cursor: grabbing;
+}
+
+/* The part of the rim that you haven't got to yet. */
+.ahead {
+  position: absolute;
+  inset: 5.25rem 0 -100%;
+  background: linear-gradient(transparent, rgb(5 6 15 / 0.5) 9rem);
+  mask-image: linear-gradient(90deg, #000 45%, transparent);
+  transform: translateY(calc((var(--at) + 0.55) * var(--row)));
+  transition: transform 1s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.steps {
+  position: relative;
+  margin-left: -1.25rem;
+  padding-top: 1.25rem;
+  pointer-events: none;
+}
+
+/* Beside the rim, about where the optional guide comes. */
+.detour {
+  position: relative;
+  margin-top: calc(8 * var(--row));
+  padding-inline: calc(var(--edge) + 0.5rem) 1.5rem;
+  font-weight: 600;
+  line-height: 1.5;
+  color: #fff;
+  pointer-events: none;
+}
+
+.steps li {
+  height: var(--row);
+  padding-left: calc(var(--edge) + var(--radius-side) * (var(--cos) - 1));
+}
+
+.stop {
+  position: relative;
+  display: flex;
+  height: 100%;
+  align-items: center;
+  gap: 1rem;
+  padding-right: 0.75rem;
+  border-radius: 0.8rem;
+  text-align: left;
+  font-size: 1rem;
+  line-height: 1.2;
+  color: #a9b5da;
+  pointer-events: auto;
+  transition: color 0.2s;
+}
+
+.stop:hover {
+  color: #fff;
+}
+
+.stop:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -2px;
+}
+
+.stop small {
+  display: block;
+  margin-top: 0.15rem;
+  font-size: 0.8125rem;
+  color: #a9b5da;
+}
+
+.stop[data-done] {
+  color: #dfe6ff;
+}
+
+.stop[aria-current] {
+  font-size: 1.1875rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: #fff;
+}
+
+.stop[aria-disabled] {
+  cursor: default;
+}
+
+/* A lamp on the rim. `width: 0` puts its middle right on the line. */
+.lamp {
+  display: flex;
+  width: 0;
+  flex: none;
+  justify-content: center;
+}
+
+.lamp > span {
+  position: relative;
+  display: flex;
+  width: 1.75rem;
+  height: 1.75rem;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid rgb(255 255 255 / 0.3);
+  border-radius: 50%;
+  background: #0b0e22;
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  letter-spacing: -0.05em;
+  color: #c6d0ec;
+  transition: scale 0.25s cubic-bezier(0.22, 1, 0.36, 1), background 0.4s, box-shadow 0.4s;
+}
+
+.stop:hover .lamp > span {
+  scale: 1.12;
+}
+
+.lamp + span {
+  margin-left: 0.9rem;
+}
+
+[aria-current] > .lamp + span {
+  margin-left: 1.4rem;
+}
+
+[data-done] > .lamp > span,
+.lamp[data-done] > span {
+  border-color: transparent;
+  background: radial-gradient(circle, #fff, rgb(var(--row-rgb)) 62%);
+  box-shadow:
+    0 0 14px 1px rgba(var(--row-rgb), 0.85),
+    0 0 42px 6px rgba(var(--row-rgb), 0.42);
+  color: #05060f;
+}
+
+.lamp svg {
+  width: 1rem;
+  height: 1rem;
+  stroke-width: 3.2;
+}
+
+[aria-current] > .lamp > span,
+.lamp[data-now] > span {
+  width: 2.75rem;
+  height: 2.75rem;
+  border: 0;
+  background: radial-gradient(circle, #fff 52%, rgb(var(--row-rgb)));
+  box-shadow:
+    0 0 0 5px rgba(var(--row-rgb), 0.28),
+    0 0 26px 5px rgba(var(--row-rgb), 0.95),
+    0 0 90px 22px rgba(var(--row-rgb), 0.5);
+  font-size: 1.1875rem;
+  font-weight: 800;
+  color: #05060f;
+}
+
+/* ====================================================== On a small screen == */
+
+/* The same wheel from above its rim: the steps go over the top of it. */
+.arc {
+  --gap: calc((100vw - 2.5rem) / 13);
+  --radius-arc: calc(var(--gap) / 0.075);
+  --top: 5.5rem;
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 auto;
+  height: calc(var(--top) + 12vw + 15rem);
+  overflow: hidden;
+  /* It fades into the page behind the heading. */
+  mask-image: linear-gradient(#000 calc(100% - 13rem), transparent);
+}
+
+.arc .disc {
+  --angle: 90deg;
+  left: calc(50vw - var(--radius-arc));
+  top: var(--top);
+  width: calc(2 * var(--radius-arc));
+}
+
+.arc .ahead {
+  inset: 0 -100% 0 0;
+  background: linear-gradient(90deg, transparent, rgb(5 6 15 / 0.6) 26vw);
+  mask-image: none;
+  transform: translateX(calc(1.25rem + (var(--at) + 0.65) * var(--gap)));
+}
+
+.arcSteps .lamp {
+  position: absolute;
+  left: calc(1.25rem + (var(--i) + 0.5) * var(--gap));
+  top: calc(var(--top) + var(--radius-arc) * (1 - var(--cos)));
+  height: 0;
+  align-items: center;
+}
+
+.arcSteps .lamp > span {
+  width: 0.625rem;
+  height: 0.625rem;
+}
+
+.arcSteps .lamp[data-now] > span {
+  width: 2.6rem;
+  height: 2.6rem;
+}
+
+/* A light standing on the step you're at. */
+.arcSteps .lamp[data-now]::before {
+  content: "";
+  position: absolute;
+  bottom: 1.2rem;
+  width: 3px;
+  height: 5rem;
+  background: linear-gradient(transparent, rgb(var(--row-rgb)));
+}
+
+.topBar {
+  position: sticky;
+  z-index: 20;
+  top: max(0.6rem, env(safe-area-inset-top));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 3.25rem;
+  margin: 0.6rem 0.6rem 0;
+  padding: 0 0.4rem 0 0.7rem;
+  border: 1px solid rgb(255 255 255 / 0.12);
+  border-radius: 1rem;
+  background: rgb(8 10 26 / 0.78);
+  box-shadow: 0 12px 50px -12px rgb(0 0 0 / 0.8);
+  backdrop-filter: blur(20px);
+}
+
+.dock {
+  position: fixed;
+  z-index: 30;
+  inset: auto 0 0;
+  padding-inline: max(0.6rem, env(safe-area-inset-left), env(safe-area-inset-right));
+  padding-bottom: max(0.6rem, env(safe-area-inset-bottom));
+  background: linear-gradient(transparent, rgb(5 6 15 / 0.85) 45%);
+}
+
+.dockBody {
+  max-width: 36rem;
+  margin-inline: auto;
+  padding: 0.75rem 0.5rem 0.5rem;
+  border: 1px solid rgb(255 255 255 / 0.16);
+  border-radius: 1.3rem;
+  background: rgb(10 13 32 / 0.9);
+  box-shadow: 0 12px 50px -12px rgb(0 0 0 / 0.9);
+  backdrop-filter: blur(16px);
+}
+
+.track {
+  display: flex;
+  gap: 3px;
+  padding-inline: 0.5rem;
+}
+
+.track > div {
+  height: 5px;
+  flex: 1;
+  border-radius: 9px;
+  background: rgb(255 255 255 / 0.15);
+  overflow: hidden;
+}
+
+.track > div[data-done],
+.track > div > div {
+  background: rgb(var(--row-rgb));
+}
+
+.track > div[data-now] {
+  flex: 1.8;
+  box-shadow: 0 0 14px 1px rgba(var(--row-rgb), 0.9);
+}
+
+.track > div > div {
+  height: 100%;
+  background: linear-gradient(90deg, rgb(var(--row-rgb)), #fff);
+}
+
+.dockLabel {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin: 0.55rem 0 0.6rem;
+  padding-inline: 0.5rem;
+  font-size: 0.875rem;
+  line-height: 1.3;
+  color: #b3bee0;
+}
+
+.dockLabel > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  color: #fff;
+}
+
+/* =============================================================== The page == */
+
+.main {
+  position: relative;
+  padding-bottom: calc(11rem + env(safe-area-inset-bottom));
+}
+
+.column {
+  max-width: 46rem;
+  margin-inline: auto;
+  padding: calc(5.4rem + 12vw) max(1.25rem, env(safe-area-inset-right)) 0 max(1.25rem, env(safe-area-inset-left));
+}
+
+.where {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 2.75rem;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  /* It lies on the wheel here. */
+  color: #fff;
+  text-shadow: 0 0 14px rgb(5 6 15 / 0.9);
+}
+
+/* "Need help?" */
+.dialog {
+  width: calc(100% - 1.5rem);
+  max-width: 38rem;
+  margin: auto;
+  padding: 0;
+  border: 1px solid rgb(255 255 255 / 0.16);
+  border-radius: 1.6rem;
+  background:
+    radial-gradient(30rem 16rem at 100% 0, rgba(var(--primary-rgb), 0.26), transparent),
+    #0a0d22;
+  box-shadow: 0 0 90px -20px rgba(var(--primary-rgb), 0.6);
+  line-height: 1.6;
+  color: #c6d0ec;
+}
+
+.dialog::backdrop {
+  background: rgb(3 4 12 / 0.72);
+  backdrop-filter: blur(6px);
+}
+
+.dialog h2 {
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 1.5rem;
+  font-weight: 800;
+  letter-spacing: -0.05em;
+  color: #fff;
+}
+
+.dialog h3 {
+  font-weight: 700;
+  color: #fff;
+}
+
+.banner {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.75rem;
+  margin: 0.5rem 0 1.25rem;
+  padding: 1rem 1.1rem;
+  border-radius: 1rem;
+  background: rgb(255 97 119 / 0.17);
+  box-shadow: 0 0 0 1px rgb(255 97 119 / 0.5), 0 0 44px -10px rgb(255 97 119 / 0.7);
+  line-height: 1.5;
+  color: #ffdbe1;
+}
+
+.banner svg {
+  width: 1.3rem;
+  height: 1.3rem;
+  margin-top: 0.1rem;
+  color: #ff8799;
+}
+
+.back {
+  margin-top: 4rem;
+}
+
+/* A step comes in as one piece. When it came with the HTML its heading is
+   there already, and the rest fades in by itself (globals.css). */
+.step {
+  animation: arrive 0.55s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+:global([data-wizard-arrival]) .step {
+  animation: none;
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(1.25rem);
+  }
+}
+
+.heading h1 {
+  font-family: var(--font-jetbrains), monospace;
+  font-size: clamp(2.05rem, 9.4vw, 3rem);
+  font-weight: 800;
+  line-height: 1.04;
+  letter-spacing: -0.06em;
+  overflow-wrap: break-word;
+  text-wrap: balance;
+  color: #fff;
+}
+
+.lede {
+  margin-top: 1.1rem;
+  max-width: 40rem;
+  font-size: 1.125rem;
+  line-height: 1.6;
+  color: #c6d0ec;
+}
+
+.time {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.9rem;
+  line-height: 1.45;
+  color: #a9b5da;
+}
+
+.time svg {
+  width: 1.1rem;
+  height: 1.1rem;
+  flex: none;
+  margin-top: 0.17rem;
+  color: var(--primary);
+}
+
+.body h2 {
+  font-family: var(--font-jetbrains), monospace;
+  font-size: clamp(1.4rem, 5.8vw, 1.85rem);
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.05em;
+  color: #fff;
+}
+
+/* The number of one of the things to do in a step. */
+.body h2 > b {
+  margin-right: 0.35em;
+  color: var(--primary);
+  text-shadow: 0 0 24px rgba(var(--primary-rgb), 0.95);
+}
+
+.body h3 {
+  font-size: 1.1875rem;
+  font-weight: 700;
+  line-height: 1.35;
+  color: #fff;
+}
+
+/* A part of a step: its h2, a few words, and then what to do. */
+.section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.1rem;
+}
+
+.body > .section:not(:first-child) {
+  margin-top: 4rem;
+}
+
+.section > p {
+  max-width: 43rem;
+}
+
+.section > h2 + p {
+  margin-top: -0.35rem;
+}
+
+.section > p,
+.text {
+  font-size: 1.0625rem;
+  line-height: 1.65;
+  color: #c6d0ec;
+}
+
+.body code:not([class]) {
+  padding: 0.05em 0.4em;
+  border-radius: 0.4em;
+  background: rgb(255 255 255 / 0.1);
+  box-decoration-break: clone;
+  overflow-wrap: anywhere;
+  font-family: var(--font-jetbrains), monospace;
+  font-size: max(0.9em, 0.75rem);
+  color: #dff6ff;
+}
+
+.body kbd {
+  display: inline-block;
+  min-width: 1.75em;
+  padding: 0.05em 0.45em;
+  border: 1px solid rgb(255 255 255 / 0.28);
+  border-bottom-width: 2px;
+  border-radius: 0.4em;
+  background: rgb(255 255 255 / 0.08);
+  text-align: center;
+  font-family: var(--font-jetbrains), monospace;
+  font-size: max(0.875em, 0.75rem);
+  color: #fff;
+}
+
+.body strong {
+  font-weight: 650;
+  color: #fff;
+}
+
+.body li::marker {
+  color: var(--primary);
+}
+
+/* ================================================== Parts of the pages ==== */
+
+/* One of several. The one you pick lights up. */
+.choices {
+  display: grid;
+  gap: 0.75rem;
+  outline: none;
+}
+
+.choice {
+  position: relative;
+  display: flex;
+  min-height: 5rem;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.9rem 1rem;
+  border: 1.5px solid rgb(255 255 255 / 0.17);
+  border-radius: 1.4rem;
+  background: rgb(255 255 255 / 0.04);
+  text-align: left;
+  color: #fff;
+  cursor: pointer;
+  transition: background 0.25s, border-color 0.25s, box-shadow 0.35s;
+}
+
+.choice:hover {
+  border-color: rgba(var(--primary-rgb), 0.7);
+  background: rgba(var(--primary-rgb), 0.09);
+}
+
+.choice:is([aria-checked="true"], [aria-pressed="true"], [data-chosen]) {
+  border-color: var(--primary);
+  background: radial-gradient(120% 130% at 20% 0, rgba(var(--primary-rgb), 0.34), rgba(var(--primary-rgb), 0.09) 75%);
+  box-shadow:
+    0 0 0 1px var(--primary),
+    0 0 70px -14px var(--primary);
+}
+
+.choice:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
+
+.choice > span:not([class]) {
+  min-width: 0;
+  flex: 1;
+}
+
+.choice strong {
+  display: block;
+  font-size: 1.1875rem;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+
+.choice small {
+  display: block;
+  margin-top: 0.15rem;
+  font-size: 0.9688rem;
+  line-height: 1.45;
+  color: #b7c2e4;
+}
+
+.choice em {
+  flex: none;
+  font-style: normal;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--primary);
+}
+
+.choiceIcon {
+  display: flex;
+  width: 3.25rem;
+  height: 3.25rem;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.09);
+  transition: background 0.3s, box-shadow 0.3s, color 0.3s;
+}
+
+.choiceIcon svg {
+  width: 1.6rem;
+  height: 1.6rem;
+}
+
+.choice:is([aria-checked="true"], [aria-pressed="true"], [data-chosen]) .choiceIcon {
+  background: radial-gradient(circle, #fff 45%, var(--primary));
+  box-shadow: 0 0 44px 2px var(--primary);
+  color: #05060f;
+}
+
+.choiceMark {
+  display: flex;
+  width: 1.75rem;
+  height: 1.75rem;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: #fff;
+  color: #05060f;
+}
+
+/* The arrow of one that leads to another site. */
+.choice > svg {
+  width: 1.25rem;
+  height: 1.25rem;
+  flex: none;
+  color: var(--primary);
+  transition: translate 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.choice:hover > svg {
+  translate: 0.15rem -0.15rem;
+}
+
+.choiceMark svg {
+  width: 1.05rem;
+  height: 1.05rem;
+  stroke-width: 3.2;
+}
+
+/* Something to notice, in the light of what kind of thing it is. */
+.note {
+  --t: var(--primary-rgb);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.9rem;
+  padding: 1.2rem 1.25rem;
+  border-radius: 1.25rem;
+  background: radial-gradient(130% 170% at 0 0, rgba(var(--t), 0.2), rgba(var(--t), 0.075) 60%, rgba(var(--t), 0.045));
+  line-height: 1.6;
+  color: #d3dbf4;
+}
+
+.note[data-kind="success"] {
+  --t: 60, 230, 166;
+}
+
+.note[data-kind="warning"] {
+  --t: 255, 176, 74;
+}
+
+.note[data-kind="error"] {
+  --t: 255, 97, 119;
+}
+
+.note[data-kind="tip"] {
+  --t: 185, 138, 255;
+}
+
+.note > svg {
+  width: 1.35rem;
+  height: 1.35rem;
+  margin-top: 0.12rem;
+  color: rgb(var(--t));
+}
+
+.noteTitle {
+  margin-bottom: 0.2rem;
+  font-size: 1.0625rem;
+  font-weight: 700;
+  line-height: 1.45;
+  color: rgb(var(--t));
+}
+
+/* The two halves of an SSH key. */
+.pair {
+  display: grid;
+  gap: 1.75rem 2.5rem;
+}
+
+.pair > div {
+  --t: 25, 223, 232;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 1.1rem;
+  line-height: 1.55;
+  color: #c6d0ec;
+}
+
+.pair > div:last-child {
+  --t: 255, 176, 74;
+}
+
+.pair > div > span {
+  display: flex;
+  width: 4rem;
+  height: 4rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff 30%, rgb(var(--t)));
+  box-shadow: 0 0 54px 2px rgba(var(--t), 0.7);
+  color: #05060f;
+}
+
+.pair svg {
+  width: 1.9rem;
+  height: 1.9rem;
+}
+
+.pair p:first-child {
+  font-size: 1.1875rem;
+  font-weight: 700;
+  color: rgb(var(--t));
+}
+
+.pair code {
+  display: inline-block;
+  margin-top: 0.6rem;
+}
+
+/* Short facts, each with its name in front. */
+.facts > div {
+  padding: 0.95rem 0;
+  border-top: 1px solid rgb(255 255 255 / 0.14);
+  line-height: 1.6;
+}
+
+.facts > div:last-child {
+  border-bottom: 1px solid rgb(255 255 255 / 0.14);
+}
+
+.facts dt {
+  font-weight: 650;
+  color: #fff;
+}
+
+.facts dd {
+  color: #c6d0ec;
+}
+
+/* What a terminal shows. */
+.output {
+  border-radius: 1.1rem;
+  border: 1px solid rgb(255 255 255 / 0.13);
+  background: #04050d;
+  overflow: hidden;
+}
+
+.output > p {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.75rem 1.1rem 0;
+  font-weight: 600;
+  color: #86f5cb;
+}
+
+.output > p svg {
+  width: 1.1rem;
+  height: 1.1rem;
+  flex: none;
+}
+
+.output > div {
+  overflow-x: auto;
+  padding: 0.85rem 1.1rem 1.1rem;
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 0.9375rem;
+  line-height: 1.6;
+  color: #dbe3fb;
+}
+
+/* A long path goes on in the next line, as it does in a terminal. */
+.output > div p {
+  overflow-wrap: anywhere;
+}
+
+.output > div:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -3px;
+  border-radius: 1.1rem;
+}
+
+/* A row that opens. */
+.details {
+  border-block: 1px solid rgb(255 255 255 / 0.14);
+}
+
+.details + .details {
+  border-top: 0;
+}
+
+.details > summary {
+  display: flex;
+  min-height: 3.5rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.6rem 0;
+  font-weight: 600;
+  line-height: 1.4;
+  color: #fff;
+  cursor: pointer;
+  list-style: none;
+}
+
+.details > summary::-webkit-details-marker {
+  display: none;
+}
+
+.details > summary svg {
+  width: 1.25rem;
+  height: 1.25rem;
+  flex: none;
+  color: var(--primary);
+  transition: rotate 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.details[open] > summary svg {
+  rotate: 180deg;
+}
+
+.details > div {
+  padding: 0.25rem 0 1.5rem;
+}
+
+/* ------------------------------------------------ "Make it simpler for me" */
+
+.guide {
+  position: relative;
+  border-radius: 1.5rem;
+  background: linear-gradient(120deg, rgb(160 92 255 / 0.24), rgb(255 87 189 / 0.1) 55%, rgb(255 87 189 / 0.05));
+  transition: background-color 0.3s;
+}
+
+.guide:hover {
+  background-color: rgb(160 92 255 / 0.08);
+}
+
+.guide > button {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 1rem;
+  padding: 1.1rem 1.25rem;
+  border-radius: inherit;
+  text-align: left;
+  color: #fff;
+}
+
+.guide > button:focus-visible,
+.details > summary:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+.guide > button > span:first-child {
+  display: flex;
+  width: 2.75rem;
+  height: 2.75rem;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 28%, #fff, #d0b3ff 24%, #a05cff 62%, #6d2be0);
+  box-shadow: 0 0 34px -2px rgb(160 92 255 / 0.9);
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 1.375rem;
+  font-weight: 800;
+  color: #12052e;
+}
+
+.guide > button strong {
+  display: block;
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.guide > button small {
+  display: block;
+  font-size: 0.9688rem;
+  line-height: 1.45;
+  color: #cfc3ee;
+}
+
+.guide > button svg {
+  width: 1.4rem;
+  height: 1.4rem;
+  flex: none;
+  margin-left: auto;
+  color: #d0b3ff;
+  transition: rotate 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.guide > button[aria-expanded="true"] svg {
+  rotate: 180deg;
+}
+
+.guideBody {
+  padding: 0.75rem 1.25rem 1.75rem;
+}
+
+.guideSection h3 {
+  margin-bottom: 0.75rem;
+  font-size: 1.25rem;
+}
+
+.guideSection,
+.guideStep,
+.explain {
+  line-height: 1.65;
+  color: #ccd5ef;
+}
+
+.guideStep {
+  display: grid;
+  grid-template-columns: 2.4rem minmax(0, 1fr);
+  gap: 0.5rem;
+}
+
+.guideStep > b {
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 1.75rem;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.08em;
+  color: #d0b3ff;
+  text-shadow: 0 0 22px rgb(160 92 255 / 0.95);
+}
+
+.guideStep > div > p:first-child {
+  margin-bottom: 0.3rem;
+  font-size: 1.0625rem;
+  font-weight: 700;
+  line-height: 1.45;
+  color: #fff;
+}
+
+.explain > p:first-child {
+  margin-bottom: 0.5rem;
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.35;
+  color: #fff;
+}
+
+/* =================================================================== Wide == */
+
+@media (min-width: 640px) {
+  .heading h1 {
+    font-size: clamp(3rem, 4.8vw, 3.9rem);
+  }
+  .lede {
+    margin-top: 1.4rem;
+    font-size: 1.3125rem;
+  }
+  .guideBody {
+    padding: 0.75rem 1.75rem 2rem 5rem;
+  }
+  .pair {
+    grid-template-columns: 1fr 1fr;
+  }
+  .facts > div {
+    display: grid;
+    grid-template-columns: 14rem minmax(0, 1fr);
+    gap: 1.5rem;
+  }
+  .choices[data-tall] .choice {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1.25rem;
+    padding: 1.4rem 1.35rem 1.5rem;
+  }
+  .choices[data-tall] .choiceIcon {
+    width: 4.25rem;
+    height: 4.25rem;
+  }
+  .choices[data-tall] .choiceIcon svg {
+    width: 2rem;
+    height: 2rem;
+  }
+  .choices[data-tall] :is(.choiceMark, em) {
+    position: absolute;
+    right: 1.25rem;
+    top: 1.25rem;
+  }
+}
+
+@media (max-width: 1023px) {
+  .side {
+    display: none;
+  }
+}
+
+@media (min-width: 1024px) {
+  .arc,
+  .topBar,
+  .dock {
+    display: none;
+  }
+  .main {
+    margin-left: var(--side);
+    padding-bottom: 6rem;
+  }
+  /* In the middle, but on a very wide screen not far from the wheel. */
+  .column {
+    margin-inline: clamp(1.5rem, calc((100vw - var(--side) - 49rem) / 2), 12rem) auto;
+    max-width: 49rem;
+    padding: 3.75rem 1.5rem 0;
+  }
+  .where {
+    margin-bottom: 0.6rem;
+    color: var(--primary);
+    text-shadow: none;
+  }
+}
+
+@media (min-width: 1024px) and (max-width: 1199px) {
+  .frame {
+    --edge: 6rem;
+    --side: 20.5rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .step {
+    animation: none;
+  }
+  .ahead {
+    transition: none;
+  }
+}

@@ -427,8 +427,9 @@ test.describe("Wizard Flow", () => {
     const readiness = page.getByTestId("provider-readiness-check");
 
     await expect(calculator.getByLabel("Target agent count")).toHaveValue("25");
-    await expect(calculator.getByRole("button", { name: /Heavy/i })).toHaveClass(
-      /border-primary\/50/,
+    await expect(calculator.getByRole("button", { name: /Heavy/i })).toHaveAttribute(
+      "aria-pressed",
+      "true",
     );
     await expect(readiness.getByLabel("Provider")).toHaveValue("ovh");
     await expect(readiness.getByLabel("Plan")).toHaveValue("VPS-3");
@@ -2491,8 +2492,8 @@ test.describe("Mobile Navigation", () => {
     await page.waitForLoadState("domcontentloaded");
 
     // Desktop sidebar should not be visible
-    const sidebar = page.locator("aside.hidden.md\\:block");
-    // Check that it has display: none or is not visible
+    const sidebar = page.locator("aside");
+    await expect(sidebar).toHaveCount(1);
     await expect(sidebar).not.toBeVisible();
   });
 });
@@ -2776,7 +2777,7 @@ test.describe("Command Builder Panel", () => {
     // ssh-user, doctor, onboard). The page renders a spinner until it hydrates
     // and unlocks, so poll instead of taking a one-shot count() snapshot. The
     // selector is page-wide: it also matches the "Copy command" buttons on the
-    // CommandCards below the panel, so assert a floor rather than an exact count.
+    // CommandCards around the panel, so assert a floor rather than an exact count.
     const copyButtons = page.locator('button[aria-label*="Copy"]');
     await expect(copyButtons.first()).toBeVisible({ timeout: TIMEOUTS.LOADING_SPINNER });
     await expect.poll(() => copyButtons.count()).toBeGreaterThanOrEqual(5);
@@ -2786,8 +2787,8 @@ test.describe("Command Builder Panel", () => {
     await page.goto("/wizard/launch-onboarding");
     await page.waitForLoadState("domcontentloaded");
 
-    // Click first copy button
-    const copyBtn = page.locator('button[aria-label*="Copy"]').first();
+    // Click the first copy button of the command panel
+    const copyBtn = page.getByRole("button", { name: "Copy SSH as root command" });
     await copyBtn.click();
 
     // Check icon should appear briefly (indicating copied state)

@@ -1,17 +1,8 @@
 "use client";
 
-import {
-  Boxes,
-  Check,
-  ChevronDown,
-  Copy,
-  Link2,
-  Monitor,
-  Server,
-  Settings2,
-  Terminal,
-} from "lucide-react";
-import { useCallback, useId, useMemo, useRef, useState } from "react";
+import { Check, ChevronDown, Copy, Link2, Monitor, Server, X } from "lucide-react";
+import { type ReactNode, useCallback, useId, useMemo, useRef, useState } from "react";
+import css from "@/components/installation.module.css";
 import { Button } from "@/components/ui/button";
 import { CopyStatus } from "@/components/ui/code-block";
 import { buildCommands, buildShareURL } from "@/lib/commandBuilder";
@@ -31,26 +22,7 @@ import {
   useSSHUsername,
   useVPSIP,
 } from "@/lib/userPreferences";
-import { cn } from "@/lib/utils";
 import { useWizardInstallation } from "@/lib/wizardInstallation";
-
-function LocationBadge({ location }: { location: "local" | "vps" }) {
-  return (
-    <span
-      className={cn(
-        "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium uppercase tracking-wider",
-        location === "vps" ? "bg-green/15 text-green" : "bg-primary/15 text-primary",
-      )}
-    >
-      {location === "vps" ? (
-        <Server className="h-2.5 w-2.5" />
-      ) : (
-        <Monitor className="h-2.5 w-2.5" />
-      )}
-      {location === "vps" ? "VPS" : "Local"}
-    </span>
-  );
-}
 
 function CommandRow({
   label,
@@ -72,15 +44,18 @@ function CommandRow({
   }, [command, copy]);
 
   return (
-    <div className="group rounded-lg border border-border/50 bg-card/50 p-3 transition-colors hover:border-border">
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <span className="text-sm font-medium text-foreground">{label}</span>
-          <LocationBadge location={runLocation} />
+    <li data-on={runLocation}>
+      <div className={css.about}>
+        <div>
+          <strong>{label}</strong>
+          {description}
         </div>
-        <span className="text-xs text-muted-foreground">{description}</span>
+        <span>
+          {runLocation === "vps" ? <Server aria-hidden="true" /> : <Monitor aria-hidden="true" />}
+          {runLocation === "vps" ? "Run on VPS" : "Run on your computer"}
+        </span>
       </div>
-      <div className="flex items-center gap-2">
+      <div className={css.line}>
         {/* Focusable scroll region so keyboard users can pan a long command
             (WCAG 2.1.1); the sibling copy button is the default 44px icon size. */}
         <code
@@ -88,7 +63,7 @@ function CommandRow({
           tabIndex={0}
           role="region"
           aria-label={`${label} command`}
-          className="flex-1 overflow-x-auto rounded-md bg-muted/60 px-3 py-2 font-mono text-sm text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          className="overflow-x-auto"
         >
           {command}
         </code>
@@ -99,15 +74,11 @@ function CommandRow({
           onClick={handleCopy}
           aria-label={`Copy ${label} command`}
         >
-          {copied ? (
-            <Check className="h-4 w-4 text-green" />
-          ) : (
-            <Copy className="h-4 w-4 text-muted-foreground" />
-          )}
+          {copied ? <Check className="size-5 text-green" /> : <Copy className="size-5" />}
         </Button>
       </div>
       <CopyStatus state={copyState} className="mt-2" />
-    </div>
+    </li>
   );
 }
 
@@ -123,30 +94,29 @@ function SettingsToggle({
   onChange: (value: string) => void;
 }) {
   return (
-    <div className="flex items-center gap-2">
-      <span className="text-xs text-muted-foreground">{label}:</span>
-      <div
-        className="flex flex-wrap rounded-lg border border-border/50 bg-muted/30 p-0.5"
-        role="group"
-        aria-label={`${label} selection`}
-      >
+    <div className={css.field}>
+      <span>{label}</span>
+      <div className={css.pills} role="group" aria-label={`${label} selection`}>
         {options.map((opt) => (
           <button
             key={opt.value}
             type="button"
             onClick={() => onChange(opt.value)}
             aria-pressed={value === opt.value}
-            className={cn(
-              "min-h-11 rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
-              value === opt.value
-                ? "bg-primary text-primary-foreground shadow-sm"
-                : "text-muted-foreground hover:text-foreground",
-            )}
           >
             {opt.label}
           </button>
         ))}
       </div>
+    </div>
+  );
+}
+
+/** Long lists of modules scroll by themselves, with the keyboard too. */
+function ModuleList({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div role="region" aria-label={label} tabIndex={0} className={css.modules}>
+      <ul>{children}</ul>
     </div>
   );
 }
@@ -164,10 +134,8 @@ function ExclusionPicker({
 }) {
   const id = useId();
   return (
-    <div className="space-y-2">
-      <label htmlFor={id} className="text-xs font-medium text-foreground">
-        Exclude {kind}
-      </label>
+    <div className={css.field}>
+      <label htmlFor={id}>Exclude {kind}</label>
       <select
         id={id}
         value=""
@@ -177,7 +145,7 @@ function ExclusionPicker({
             onChange([...selected, value]);
           }
         }}
-        className="min-h-11 w-full rounded-md border border-border/50 bg-background px-3 py-2 text-sm text-foreground focus:outline-hidden focus:ring-2 focus:ring-primary/40"
+        className={css.select}
       >
         <option value="">Choose a {kind} to exclude</option>
         {options
@@ -188,21 +156,22 @@ function ExclusionPicker({
             </option>
           ))}
       </select>
-      <div className="flex flex-wrap gap-2">
-        {selected.map((value) => (
-          <Button
-            key={value}
-            type="button"
-            variant="outline"
-            size="sm"
-            className="min-h-11 text-xs"
-            aria-label={`Remove excluded ${kind} ${value}`}
-            onClick={() => onChange(selected.filter((entry) => entry !== value))}
-          >
-            {value} <span aria-hidden="true">×</span>
-          </Button>
-        ))}
-      </div>
+      {selected.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {selected.map((value) => (
+            <Button
+              key={value}
+              type="button"
+              variant="outline"
+              aria-label={`Remove excluded ${kind} ${value}`}
+              onClick={() => onChange(selected.filter((entry) => entry !== value))}
+            >
+              {value}
+              <X aria-hidden="true" />
+            </Button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -214,7 +183,9 @@ export function CommandBuilderPanel() {
   }
   if (session && session.status !== "saved") {
     return (
-      <p role="status">Review or discard the pending installation before generating commands.</p>
+      <p role="status" className={css.text}>
+        Review or discard the pending installation before generating commands.
+      </p>
     );
   }
   return <SavedCommandBuilderPanel />;
@@ -247,27 +218,28 @@ function ReviewedCommandBuilderPanel({
     }
   }, [host, os, hostLoaded, osLoaded, installation]);
   return (
-    <section className="space-y-4 rounded-xl border border-primary/30 bg-card/30 p-5">
-      <h2 className="text-sm font-semibold">Your reviewed installation commands</h2>
-      <p className="text-sm text-muted-foreground">
-        These commands retain the exact reviewed selection. Discard the active installation using
-        the banner before editing saved defaults or creating a different command. Sharing an
-        approval through a URL is not supported.
+    <section className={css.panel}>
+      <h2>Your reviewed installation commands</h2>
+      <p className={css.text}>
+        They install exactly what you reviewed. For anything else, discard the reviewed installation at the
+        top of the page first. You can&apos;t share a reviewed installation as a link.
       </p>
       {commands ? (
-        commands.map((command) => (
-          <CommandRow
-            key={command.id}
-            label={command.label}
-            description={command.description}
-            runLocation={command.runLocation}
-            command={
-              os === "windows" && command.windowsCommand ? command.windowsCommand : command.command
-            }
-          />
-        ))
+        <ol className={css.commands}>
+          {commands.map((command) => (
+            <CommandRow
+              key={command.id}
+              label={command.label}
+              description={command.description}
+              runLocation={command.runLocation}
+              command={
+                os === "windows" && command.windowsCommand ? command.windowsCommand : command.command
+              }
+            />
+          ))}
+        </ol>
       ) : (
-        <p role="alert">
+        <p role="alert" className={css.wrong}>
           Reviewed commands are unavailable or changed. Review the installation again before
           continuing.
         </p>
@@ -502,50 +474,47 @@ function SavedCommandBuilderPanel() {
   }, []);
 
   if (!ready) {
-    return <p role="status">Loading your saved installation settings...</p>;
+    return (
+      <p role="status" className={css.text}>
+        Loading your saved installation settings...
+      </p>
+    );
   }
 
   return (
-    <div className="space-y-4 rounded-xl border border-border/50 bg-card/30 p-5">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <Terminal className="h-4 w-4 text-primary" />
-          {/* h2: the panel is mounted directly under the page's h1 on
-              launch-onboarding, so an h3 here skipped a level. */}
-          <h2 className="text-sm font-semibold text-foreground">Your Commands</h2>
-        </div>
+    <div className={css.panel}>
+      <div className={css.top}>
+        {/* h2: the panel is mounted directly under the page's h1 on
+            launch-onboarding, so an h3 here skipped a level. */}
+        <h2>Your Commands</h2>
         {effectiveIP && (
           <Button
-            variant="ghost"
-            size="sm"
+            variant="outline"
             onClick={handleShare}
             disabled={!plan.ok || hasInvalidDraft || hasUnshareableSelection}
             title={
               hasUnshareableSelection
-                ? "Copy the exact command below; shared links cannot preserve this module selection."
+                ? "A shared link can't hold these modules. Copy the installer command instead."
                 : undefined
             }
-            className="gap-1.5 text-xs text-muted-foreground"
           >
-            {shareCopied ? <Check className="h-3 w-3 text-green" /> : <Link2 className="h-3 w-3" />}
+            {shareCopied ? <Check className="text-green" /> : <Link2 />}
             {shareCopied ? "Copied!" : "Share link"}
           </Button>
         )}
       </div>
       <CopyStatus state={shareCopyState} />
       {savedModuleSelection.onlyModules?.length ? (
-        <p className="text-sm text-muted-foreground" role="status">
-          These commands retain the setup modules you included in the wizard. Shared links cannot
-          preserve this selection; copy the exact installer command below when sharing it.
+        <p className={css.text} role="status">
+          The setup modules you included in the wizard are in these commands. A shared link can&apos;t hold
+          them, so to give this to somebody else, copy the installer command itself.
         </p>
       ) : null}
 
       {/* IP input (only if no IP stored from wizard) */}
       {!vpsIP && (
-        <div>
-          <label className="text-xs text-muted-foreground" htmlFor="cb-ip">
-            VPS IP address
-          </label>
+        <div className={css.field}>
+          <label htmlFor="cb-ip">VPS IP address</label>
           <input
             id="cb-ip"
             type="text"
@@ -561,126 +530,42 @@ function SavedCommandBuilderPanel() {
             placeholder="203.0.113.42"
             aria-invalid={ipError ? "true" : "false"}
             aria-describedby={ipError ? ipErrorId : undefined}
-            className={cn(
-              "mt-1 w-full rounded-lg border bg-muted/40 px-3 py-2 font-mono text-sm text-foreground placeholder:text-muted-foreground/50 focus:outline-hidden focus:ring-2 focus:ring-primary/40",
-              ipError ? "border-destructive" : "border-border/50",
-            )}
+            className={css.input}
           />
           {ipError && (
-            <p id={ipErrorId} role="alert" className="mt-1 text-xs text-destructive">
+            <p id={ipErrorId} role="alert" className={css.wrong}>
               {ipError}
             </p>
           )}
         </div>
       )}
 
-      {/* Controls: Mode & Profile */}
-      <div className="space-y-3">
-        <div className="flex flex-wrap items-center gap-4">
-          <SettingsToggle
-            label="Mode"
-            options={[
-              { value: "vibe", label: "Vibe" },
-              { value: "safe", label: "Safe" },
-            ]}
-            value={mode}
-            onChange={(v) => setMode(v as InstallMode)}
-          />
+      {/* The settings stay above the commands: some of them can take the commands
+          away, and then nothing you're looking at moves. */}
+      <SettingsToggle
+        label="Mode"
+        options={[
+          { value: "vibe", label: "Vibe" },
+          { value: "safe", label: "Safe" },
+        ]}
+        value={mode}
+        onChange={(v) => setMode(v as InstallMode)}
+      />
+      <SettingsToggle
+        label="Profile"
+        options={profileOptions}
+        value={profile}
+        onChange={(v) => setProfile(v as ModuleSelectionProfileId)}
+      />
 
+      <div className={css.rows}>
+        <div>
           <button
             type="button"
-            onClick={() => setShowAdvanced(!showAdvanced)}
-            aria-expanded={showAdvanced}
-            aria-controls={advancedPanelId}
-            className="flex items-center gap-1 rounded-md px-2 py-2 text-xs text-muted-foreground hover:text-foreground transition-colors"
+            onClick={() => setShowPlan(!showPlan)}
+            aria-expanded={showPlan}
+            aria-controls={showPlan ? planPanelId : undefined}
           >
-            <Settings2 className="h-3 w-3" />
-            Advanced
-            <ChevronDown
-              className={cn("h-3 w-3 transition-transform", showAdvanced && "rotate-180")}
-            />
-          </button>
-        </div>
-
-        {/* Profile Selector */}
-        <SettingsToggle
-          label="Profile"
-          options={profileOptions}
-          value={profile}
-          onChange={(v) => setProfile(v as ModuleSelectionProfileId)}
-        />
-      </div>
-
-      <fieldset className="space-y-3 rounded-lg border border-border/40 p-3">
-        <legend className="px-1 text-sm font-medium text-foreground">Customize exclusions</legend>
-        <p className="text-xs text-muted-foreground">
-          Exclude groups from this panel&apos;s commands. Required dependency conflicts block
-          command generation; nothing is installed from this page.
-        </p>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <ExclusionPicker
-            kind="category"
-            options={exclusionOptions.categories}
-            selected={skipCategories}
-            onChange={setSkipCategories}
-          />
-          <ExclusionPicker
-            kind="tag"
-            options={exclusionOptions.tags}
-            selected={skipTags}
-            onChange={setSkipTags}
-          />
-        </div>
-        {hasExclusions && (
-          <div className="space-y-2">
-            <p className="text-xs text-muted-foreground" role="status">
-              These exclusions apply only to this panel and stay selected when switching profiles.
-              They are not saved in shared links, saved profiles, or other wizard commands. Copy the
-              exact installer command below for handoff.
-            </p>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="min-h-11"
-              onClick={() => {
-                setSkipTags([]);
-                setSkipCategories([]);
-              }}
-            >
-              Clear all exclusions
-            </Button>
-          </div>
-        )}
-      </fieldset>
-
-      {!plan.ok && (
-        <div
-          role="alert"
-          className="space-y-1 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive"
-        >
-          <p className="font-semibold">Install plan blocked</p>
-          {plan.errors.map((error, index) => (
-            <p key={index}>{error}</p>
-          ))}
-          <p>
-            Remove the conflicting exclusion or choose another profile. No runnable command is
-            shown.
-          </p>
-        </div>
-      )}
-
-      {/* Plan Summary Toggle & Review */}
-      <div className="rounded-lg border border-border/40 bg-muted/15 p-3">
-        <button
-          type="button"
-          onClick={() => setShowPlan(!showPlan)}
-          className="flex w-full items-center justify-between rounded-md px-2 py-2 text-xs font-medium text-foreground hover:text-primary transition-colors"
-          aria-expanded={showPlan}
-          aria-controls={planPanelId}
-        >
-          <div className="flex items-center gap-1.5">
-            <Boxes className="h-3.5 w-3.5 text-primary" />
             <span>
               {plan.ok
                 ? `Install Plan: ${plan.selectedCount} of ${plan.availableCount} modules`
@@ -689,126 +574,169 @@ function SavedCommandBuilderPanel() {
                 ? ` (${plan.availableCount - plan.selectedCount} skipped)`
                 : ""}
             </span>
-          </div>
-          <ChevronDown
-            className={cn("h-3.5 w-3.5 transition-transform", showPlan && "rotate-180")}
-          />
-        </button>
+            <ChevronDown aria-hidden="true" />
+          </button>
+          {showPlan && (
+            <div id={planPanelId} className={css.opened}>
+              {plan.included.length > 0 && (
+                <div>
+                  <h3>Included Modules ({plan.included.length}):</h3>
+                  <ModuleList label="Included modules">
+                    {plan.included.map((item) => (
+                      <li key={item.id}>
+                        <span>
+                          [P{item.phase}] {item.id}
+                        </span>
+                        <span>
+                          {item.reason === "default" || item.reason === "explicitly requested"
+                            ? "included"
+                            : item.reason}
+                        </span>
+                      </li>
+                    ))}
+                  </ModuleList>
+                </div>
+              )}
+              {plan.excluded.length > 0 && (
+                <div>
+                  <h3>Skipped Modules ({plan.excluded.length}):</h3>
+                  <ModuleList label="Skipped modules">
+                    {plan.excluded.map((item) => (
+                      <li key={item.id}>
+                        <span>{item.id}</span>
+                        <span>{item.reason}</span>
+                      </li>
+                    ))}
+                  </ModuleList>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
 
-        {showPlan && (
-          <div id={planPanelId} className="mt-3 space-y-3 border-t border-border/30 pt-3 text-xs">
-            <div>
-              <span className="font-semibold text-muted-foreground">
-                Included Modules ({plan.included.length}):
-              </span>
-              <div className="mt-1.5 max-h-48 space-y-1 overflow-y-auto rounded-md bg-background/50 p-2 font-mono text-xs">
-                {plan.included.map((item) => (
-                  <div key={item.id} className="flex items-center justify-between gap-2 py-0.5">
-                    <span className="truncate text-foreground">
-                      <span className="text-muted-foreground">[P{item.phase}]</span> {item.id}
-                    </span>
-                    <span className="shrink-0 text-xs text-muted-foreground">
-                      {item.reason === "default" || item.reason === "explicitly requested"
-                        ? "included"
-                        : item.reason}
-                    </span>
-                  </div>
-                ))}
+        <details>
+          <summary>
+            {hasExclusions
+              ? `Customize exclusions (${skipTags.length + skipCategories.length})`
+              : "Customize exclusions"}
+            <ChevronDown aria-hidden="true" />
+          </summary>
+          <fieldset className={css.opened}>
+            <legend className="sr-only">Customize exclusions</legend>
+            <p className={css.text}>
+              Leave out whole groups of modules. If something you keep needs one of them, I can&apos;t give you
+              a command until you change that. Nothing gets installed from this page.
+            </p>
+            <div className="grid gap-x-6 gap-y-5 sm:grid-cols-2">
+              <ExclusionPicker
+                kind="category"
+                options={exclusionOptions.categories}
+                selected={skipCategories}
+                onChange={setSkipCategories}
+              />
+              <ExclusionPicker
+                kind="tag"
+                options={exclusionOptions.tags}
+                selected={skipTags}
+                onChange={setSkipTags}
+              />
+            </div>
+            {hasExclusions && (
+              <>
+                <p className={css.text} role="status">
+                  These only count in this panel, and they stay when you pick another profile. Shared links,
+                  saved profiles and the wizard&apos;s other commands don&apos;t have them, so to hand this over,
+                  copy the installer command below.
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="justify-self-start"
+                  onClick={() => {
+                    setSkipTags([]);
+                    setSkipCategories([]);
+                  }}
+                >
+                  Clear all exclusions
+                </Button>
+              </>
+            )}
+          </fieldset>
+        </details>
+
+        <div>
+          <button
+            type="button"
+            onClick={() => setShowAdvanced(!showAdvanced)}
+            aria-expanded={showAdvanced}
+            aria-controls={showAdvanced ? advancedPanelId : undefined}
+          >
+            Advanced
+            <ChevronDown aria-hidden="true" />
+          </button>
+          {showAdvanced && (
+            <div id={advancedPanelId} className={css.opened}>
+              <div className={css.field}>
+                <label htmlFor="cb-user">SSH username</label>
+                <input
+                  id="cb-user"
+                  type="text"
+                  autoCapitalize="none"
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={usernameDraft}
+                  onChange={handleUsernameChange}
+                  onBlur={commitUsernameDraft}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.currentTarget.blur();
+                    }
+                  }}
+                  placeholder="ubuntu"
+                  aria-invalid={usernameError ? "true" : "false"}
+                  aria-describedby={usernameError ? usernameErrorId : undefined}
+                  className={css.input}
+                />
+                {usernameError && (
+                  <p id={usernameErrorId} role="alert" className={css.wrong}>
+                    {usernameError}
+                  </p>
+                )}
+              </div>
+              <div className={css.field}>
+                <label htmlFor="cb-ref">Pin to git ref (optional)</label>
+                <input
+                  id="cb-ref"
+                  type="text"
+                  autoCapitalize="none"
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={refDraft}
+                  onChange={handleRefChange}
+                  onBlur={commitRefDraft}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.currentTarget.blur();
+                    }
+                  }}
+                  placeholder="main"
+                  aria-invalid={refError ? "true" : "false"}
+                  aria-describedby={refError ? refErrorId : undefined}
+                  className={css.input}
+                />
+                {refError && (
+                  <p id={refErrorId} role="alert" className={css.wrong}>
+                    {refError}
+                  </p>
+                )}
               </div>
             </div>
-
-            {plan.excluded.length > 0 && (
-              <div>
-                <span className="font-semibold text-muted-foreground">
-                  Skipped Modules ({plan.excluded.length}):
-                </span>
-                <div className="mt-1.5 max-h-32 space-y-1 overflow-y-auto rounded-md bg-background/30 p-2 font-mono text-xs">
-                  {plan.excluded.map((item) => (
-                    <div
-                      key={item.id}
-                      className="flex items-center justify-between gap-2 py-0.5 text-muted-foreground"
-                    >
-                      <span className="truncate">✕ {item.id}</span>
-                      <span className="shrink-0 text-xs">{item.reason}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-        )}
+          )}
+        </div>
       </div>
 
-      {/* Advanced settings */}
-      {showAdvanced && (
-        <div
-          id={advancedPanelId}
-          className="space-y-3 rounded-lg border border-border/30 bg-muted/20 p-3"
-        >
-          <div>
-            <label className="text-xs text-muted-foreground" htmlFor="cb-user">
-              SSH username
-            </label>
-            <input
-              id="cb-user"
-              type="text"
-              value={usernameDraft}
-              onChange={handleUsernameChange}
-              onBlur={commitUsernameDraft}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.currentTarget.blur();
-                }
-              }}
-              placeholder="ubuntu"
-              aria-invalid={usernameError ? "true" : "false"}
-              aria-describedby={usernameError ? usernameErrorId : undefined}
-              className={cn(
-                "mt-1 w-full rounded-md border bg-muted/40 px-3 py-1.5 font-mono text-sm text-foreground focus:outline-hidden focus:ring-2 focus:ring-primary/40",
-                usernameError ? "border-destructive" : "border-border/50",
-              )}
-            />
-            {usernameError && (
-              <p id={usernameErrorId} role="alert" className="mt-1 text-xs text-destructive">
-                {usernameError}
-              </p>
-            )}
-          </div>
-          <div>
-            <label className="text-xs text-muted-foreground" htmlFor="cb-ref">
-              Pin to git ref <span className="text-muted-foreground">(optional)</span>
-            </label>
-            <input
-              id="cb-ref"
-              type="text"
-              value={refDraft}
-              onChange={handleRefChange}
-              onBlur={commitRefDraft}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.currentTarget.blur();
-                }
-              }}
-              placeholder="main"
-              aria-invalid={refError ? "true" : "false"}
-              aria-describedby={refError ? refErrorId : undefined}
-              className={cn(
-                "mt-1 w-full rounded-md border bg-muted/40 px-3 py-1.5 font-mono text-sm text-foreground focus:outline-hidden focus:ring-2 focus:ring-primary/40",
-                refError ? "border-destructive" : "border-border/50",
-              )}
-            />
-            {refError && (
-              <p id={refErrorId} role="alert" className="mt-1 text-xs text-destructive">
-                {refError}
-              </p>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Commands list */}
       {commands ? (
-        <div className="space-y-2">
+        <ol className={css.commands}>
           {commands.map((cmd) => (
             <CommandRow
               key={cmd.id}
@@ -820,19 +748,24 @@ function SavedCommandBuilderPanel() {
               runLocation={cmd.runLocation}
             />
           ))}
-        </div>
+        </ol>
       ) : !plan.ok ? (
-        <p className="py-4 text-center text-sm text-muted-foreground">
-          Resolve the install plan conflict above to generate commands.
-        </p>
+        <div role="alert" className={css.problem}>
+          <p>Install plan blocked</p>
+          {plan.errors.map((error, index) => (
+            <p key={index}>{error}</p>
+          ))}
+          <p>
+            Take back the exclusion that causes this, or pick another profile. Until then there&apos;s no
+            command to run.
+          </p>
+        </div>
       ) : hasInvalidDraft ? (
-        <p role="alert" className="py-4 text-center text-sm text-destructive">
-          Correct the SSH username or git ref in Advanced settings to generate commands.
+        <p role="alert" className={css.wrong}>
+          Correct the SSH username or git ref in Advanced settings to get your commands.
         </p>
       ) : (
-        <p className="py-4 text-center text-sm text-muted-foreground">
-          Enter your VPS IP to generate personalized commands.
-        </p>
+        <p className={css.text}>Enter your VPS IP address, and you get your commands.</p>
       )}
     </div>
   );
