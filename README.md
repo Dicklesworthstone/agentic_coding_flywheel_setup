@@ -1875,6 +1875,7 @@ ACFS installs a comprehensive suite of **30+ tools** organized into categories:
 | Tool | Command | Description |
 |------|---------|-------------|
 | **bun** | `bun` | Fast JS/TS runtime + package manager |
+| **nvm** | `nvm`, `node` | Node.js version manager with the latest Node.js |
 | **uv** | `uv` | Fast Python package manager |
 | **Rust** | `cargo` | Rust toolchain |
 | **Go** | `go` | Go toolchain |
@@ -1887,6 +1888,7 @@ ACFS installs a comprehensive suite of **30+ tools** organized into categories:
 | **ripgrep** | `rg` | Fast recursive grep |
 | **ast-grep** | `ast-grep` | Structural code search |
 | **lazygit** | `lg` (aliased) | Git TUI |
+| **lazydocker** | `lzd` (aliased) | Docker TUI |
 | **GitHub CLI** | `gh` | GitHub auth, issues, PRs |
 | **Git LFS** | `git-lfs` | Large file support for Git |
 | **bat** | `cat` (aliased) | Cat with syntax highlighting |
