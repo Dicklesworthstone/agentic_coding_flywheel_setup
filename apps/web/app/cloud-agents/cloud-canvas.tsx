@@ -343,27 +343,27 @@ export default function CloudCanvas({ className, tools, avoid, onState }: CloudC
       scene.add(lay);
       for (const quad of [cloud, lay]) quad.frustumCulled = false;
 
-      /** Fills in how far everything is from the heaps, a slice at a time. A lost context takes it away. */
-      const fillHeaps = () => {
-        const slice = { value: 0 };
-        const material = new THREE.ShaderMaterial({
+      const slice = { value: 0 };
+      const filler = new THREE.Mesh(
+        cover,
+        new THREE.ShaderMaterial({
           uniforms: { uSlice: slice },
           vertexShader: FILL_VERTEX,
           fragmentShader: HEAPS_FRAGMENT,
           blending: THREE.NoBlending,
           depthTest: false,
           depthWrite: false,
-        });
-        const quad = new THREE.Mesh(cover, material);
-        quad.frustumCulled = false;
-        for (; slice.value < CELLS[2]; slice.value++) {
+        }),
+      );
+      filler.frustumCulled = false;
+      /** Fills in how far everything is from the heaps, a slice at a time. A lost context takes it away. */
+      const fillHeaps = () => {
+        for (slice.value = 0; slice.value < CELLS[2]; slice.value++) {
           renderer.setRenderTarget(heaps, slice.value);
-          renderer.render(quad, camera);
+          renderer.render(filler, camera);
         }
         renderer.setRenderTarget(null);
-        material.dispose();
       };
-      fillHeaps();
       renderer.domElement.addEventListener("webglcontextrestored", fillHeaps, { signal });
 
       // --- Layout -------------------------------------------------------------
@@ -483,6 +483,17 @@ export default function CloudCanvas({ className, tools, avoid, onState }: CloudC
       if (avoid.current) resized.observe(avoid.current);
 
       return {
+        // A program is made for what it's drawn into, so each has to be compiled with its own target set.
+        prepare: async () => {
+          const compileFor = (target: THREE.WebGLRenderTarget, part: THREE.Object3D) => {
+            renderer.setRenderTarget(target);
+            return renderer.compileAsync(part, camera);
+          };
+          const compiled = [compileFor(heaps, filler), compileFor(small, cloudScene)];
+          renderer.setRenderTarget(null);
+          await Promise.all(compiled);
+          if (!signal.aborted) fillHeaps();
+        },
         layout,
         draw,
         step: (dt) => {
@@ -522,6 +533,7 @@ export default function CloudCanvas({ className, tools, avoid, onState }: CloudC
           noise.dispose();
           heaps.dispose();
           small.dispose();
+          filler.material.dispose();
           cloud.material.dispose();
           lay.material.dispose();
           dispose();
