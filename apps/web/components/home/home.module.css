@@ -16,9 +16,10 @@
   isolation: isolate;
 }
 
-/* Tabbing backwards would otherwise stop under the fixed header. */
-.page :is(a, button, [tabindex]) {
-  scroll-margin-block: 6rem 2rem;
+/* Tabbing would otherwise stop under the fixed header, or under the bar that
+   some pages have at the bottom of a small screen. */
+.page :is(a, button, input, select, textarea, summary, [tabindex]) {
+  scroll-margin-block: 6rem 10rem;
 }
 
 /* ---------------------------------------------------------------- Hero */

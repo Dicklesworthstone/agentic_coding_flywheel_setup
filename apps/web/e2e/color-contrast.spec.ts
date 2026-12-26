@@ -150,19 +150,8 @@ test.describe("Stylesheets in another order", () => {
             return sheet;
           }),
         );
-        // Nothing may change between the two looks but the order: no fade that's still
-        // going, and no scrollbar that comes and goes with the height of the page.
         const still = new CSSStyleSheet();
-        still.replaceSync(
-          "*, ::before, ::after { animation: none !important; transition: none !important; } html { overflow: hidden !important; }",
-        );
-        for (const animation of document.getAnimations()) {
-          if (animation.effect?.getComputedTiming().endTime === Infinity) animation.cancel();
-          else animation.finish();
-        }
-        // WebKit takes a moment to put its scrollbar away.
-        document.adoptedStyleSheets = [...sheets, still];
-        for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
+        still.replaceSync("*, ::before, ::after { animation: none !important; transition: none !important; }");
         const names = new Set<string>();
         const collect = (rules: CSSRuleList) => {
           for (const rule of rules) {
@@ -177,16 +166,19 @@ test.describe("Stylesheets in another order", () => {
           return elements.map((element) =>
             ["", "::before", "::after"].map((pseudo) => {
               const style = getComputedStyle(element, pseudo || undefined);
-              if (pseudo && /^(?:none|normal)$/.test(style.content)) return [];
+              if (pseudo && /^(?:none|normal)$/.test(style.content)) return [`${pseudo}: none`];
               return [...names].map((name) => `${name}: ${style.getPropertyValue(name)}`);
             }),
           );
         };
+        // What the order changes comes back with it. A script's fade that's still going,
+        // or WebKit's scrollbar on its way out, is different the third time as well.
         const before = look(sheets);
-        const after = look([...sheets].reverse());
+        const reversed = look([...sheets].reverse());
+        const again = look(sheets);
         const changed = elements.flatMap((element, i) =>
           before[i].flatMap((styles, part) => {
-            const other = styles.filter((style, at) => style !== after[i][part][at]);
+            const other = styles.filter((style, at) => style !== reversed[i][part][at] && style === again[i][part][at]);
             return other.length ? [`<${element.localName} class="${element.getAttribute("class") ?? ""}"> ${other.slice(0, 6).join("; ")}`] : [];
           }),
         );
