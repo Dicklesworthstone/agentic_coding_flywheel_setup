@@ -119,6 +119,9 @@ function fixture(sessionEntries = new Map(), initialPath = "/wizard/run-installe
     useCallback(fn, deps) {
       return react.useMemo(() => fn, deps);
     },
+    // Here every render is finished before the next one starts.
+    useDeferredValue: (value) => value,
+    memo: (component) => component,
     useEffect(fn, deps) {
       const [owner, n] = slot();
       const previous = owner.slots[n];

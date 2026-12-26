@@ -2,7 +2,15 @@
 
 import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { TeamProfileImportPanel } from "@/components/team-profile-import-panel";
 import { Button } from "@/components/ui/button";
 import { buildInstallCommand } from "@/lib/commandBuilder";
@@ -140,7 +148,7 @@ export function WizardInstallationProvider({
     setActive(null);
     setReviewRequired(true);
   }
-  const status: WizardInstallationSession["status"] =
+  const current: WizardInstallationSession["status"] =
     pathname === null || !hydrated || !ready
       ? "loading"
       : storedGuard === "unavailable"
@@ -150,6 +158,10 @@ export function WizardInstallationProvider({
           : reviewRequired || active !== null || storedGuard === "review_required"
             ? "review_required"
             : "saved";
+  // A step can take a slow phone most of a second to draw for the first time.
+  // Deferred, React does it in parts, and the page can answer in between.
+  const isArriving = useDeferredValue(current === "loading");
+  const status = isArriving && openedInWizard && current === "saved" ? "loading" : current;
   const installation = status === "active" ? active!.installation : null;
   if (!pendingSeen && (storedGuard === "review_required" || active !== null || reviewRequired)) {
     setPendingSeen(true);

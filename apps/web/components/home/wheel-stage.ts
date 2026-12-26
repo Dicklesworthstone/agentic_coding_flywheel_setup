@@ -184,7 +184,7 @@ export function openStage(
   let onScreen = true;
   let lost = false;
   /** Whether the whole scene can be drawn without holding up the page. */
-  let warm = !opened.software;
+  let warm = false;
   /** Drawings asked for before that. A scene can move on a little with each one, so they're all made up for. */
   let owed = 1;
   /** The trial run that decides the resolution, until it is over. */
@@ -207,7 +207,8 @@ export function openStage(
     view.layout();
   };
   const refresh = () => {
-    if (lost) return;
+    // Taking the page away is a change of size too, and comes before the cleanup.
+    if (lost || !root.isConnected) return;
     if (!warm) {
       owed += 1;
       return;
@@ -241,7 +242,7 @@ export function openStage(
   const report = () => onState(lost || !warm ? "off" : canSpin ? "spinning" : "still");
 
   const sync = () => {
-    const run = canSpin && !lost && onScreen && document.visibilityState === "visible";
+    const run = canSpin && warm && !lost && onScreen && document.visibilityState === "visible";
     if (run && !raf) {
       if (stoppedAt) view.resume?.((performance.now() - stoppedAt) / 1000);
       last = 0;
@@ -284,18 +285,17 @@ export function openStage(
     judgePace(elapsed);
   }
 
-  if (warm) {
-    refresh();
+  layout();
+  // A graphics card's driver gets the materials ready beside the page's own work. Drawing them
+  // before that would have the page wait for it.
+  const ready = opened.software ? warmUp(scene, camera, renderer, signal) : renderer.compileAsync(scene, camera);
+  void ready.then(() => {
+    if (signal.aborted) return;
+    warm = true;
+    for (; owed > 0; owed -= 1) refresh();
+    sync();
     report();
-  } else {
-    layout();
-    void warmUp(scene, camera, renderer, signal).then(() => {
-      if (signal.aborted) return;
-      warm = true;
-      for (; owed > 0; owed -= 1) refresh();
-      report();
-    });
-  }
+  });
 
   document.addEventListener("visibilitychange", sync, { signal });
   const seen = new IntersectionObserver((entries) => {

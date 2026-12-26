@@ -3,7 +3,17 @@
 import { ArrowRight, Check, Lock } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { type CSSProperties, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  memo,
+  type RefObject,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { DoctorReportPanel } from "@/components/doctor-report-panel";
 import { Footer } from "@/components/home/footer";
 import home from "@/components/home/home.module.css";
@@ -24,6 +34,7 @@ import {
   getCompletionPercentage,
   getLessonStatus,
   getNextUncompletedLesson,
+  type LessonStatus,
   LESSONS,
   TOTAL_LESSONS,
   useCompletedLessons,
@@ -311,64 +322,7 @@ export default function LearnDashboard() {
               <kbd>j</kbd> and <kbd>k</kbd> move through the open ones, and <kbd>Enter</kbd> reads one.
             </span>
           </p>
-          {CHAPTERS.map((chapter) => {
-            const done = chapter.lessons.filter((lesson) => completedLessons.includes(lesson.id)).length;
-            return (
-              <section key={chapter.title} className={styles.chapter} aria-label={chapter.title}>
-                <header>
-                  <h3>{chapter.title}</h3>
-                  <p>{chapter.about}</p>
-                  <div className={styles.pips} aria-hidden="true">
-                    {chapter.lessons.map((lesson) => (
-                      <i key={lesson.id} style={colour(lesson)} data-done={completedLessons.includes(lesson.id) || undefined} />
-                    ))}
-                  </div>
-                  <p>
-                    {done} of {chapter.lessons.length} done
-                  </p>
-                </header>
-                <ol className={styles.lessons}>
-                  {chapter.lessons.map((lesson) => {
-                    const status = hasLoaded ? getLessonStatus(lesson.id, completedLessons) : undefined;
-                    const locked = status === "locked";
-                    return (
-                      <li key={lesson.id}>
-                        <PageLink
-                          id={`lesson-${lesson.slug}`}
-                          href={`/learn/${lesson.slug}`}
-                          className={styles.lesson}
-                          style={colour(lesson)}
-                          data-status={status ?? (isReferenceLesson(lesson.id) ? "reference" : undefined)}
-                          data-selected={lesson.slug === selectedSlug || undefined}
-                          // Scrolling past dozens of them fetches nothing: nobody can follow a locked
-                          // one, and few people go back to one they've done.
-                          ahead={!status || locked ? "never" : status === "completed" ? "at-rest" : "in-view"}
-                          // Locked lessons stay in the tab order, so a keyboard or
-                          // screen-reader user can find them and hear why.
-                          aria-disabled={locked || undefined}
-                          aria-describedby={locked ? "unlock-hint" : undefined}
-                          onClick={(event) => {
-                            if (locked) event.preventDefault();
-                          }}
-                        >
-                          <b>{lesson.id + 1}</b>
-                          <span>
-                            <strong>{lesson.title}</strong>
-                            <em>{lesson.description}</em>
-                          </span>
-                          <small>
-                            {status === "current" ? "Up next" : lesson.duration}
-                            {status === "completed" && <Check role="img" aria-label="Done" strokeWidth={3} />}
-                            {locked && <Lock role="img" aria-label="Locked" />}
-                          </small>
-                        </PageLink>
-                      </li>
-                    );
-                  })}
-                </ol>
-              </section>
-            );
-          })}
+          <Chapters completed={hasLoaded ? completedLessons : undefined} selectedSlug={selectedSlug} />
         </section>
 
         <section className={home.section} aria-labelledby="reference">
@@ -414,6 +368,88 @@ export default function LearnDashboard() {
     </div>
   );
 }
+
+/**
+ * The whole list takes a slow phone a third of a second to draw again. When your progress is
+ * read, the top of the page has it first, and React draws these in parts after that.
+ */
+function Chapters({ completed, selectedSlug }: { completed: number[] | undefined; selectedSlug: string | undefined }) {
+  const known = useDeferredValue(completed);
+  return CHAPTERS.map((chapter) => {
+    const isDone = (lesson: Lesson) => known?.includes(lesson.id) ?? false;
+    return (
+      <section key={chapter.title} className={styles.chapter} aria-label={chapter.title}>
+        <header>
+          <h3>{chapter.title}</h3>
+          <p>{chapter.about}</p>
+          <div className={styles.pips} aria-hidden="true">
+            {chapter.lessons.map((lesson) => (
+              <i key={lesson.id} style={colour(lesson)} data-done={isDone(lesson) || undefined} />
+            ))}
+          </div>
+          <p>
+            {chapter.lessons.filter(isDone).length} of {chapter.lessons.length} done
+          </p>
+        </header>
+        <ol className={styles.lessons}>
+          {chapter.lessons.map((lesson) => (
+            <LessonRow
+              key={lesson.id}
+              lesson={lesson}
+              status={known && getLessonStatus(lesson.id, known)}
+              isSelected={lesson.slug === selectedSlug}
+            />
+          ))}
+        </ol>
+      </section>
+    );
+  });
+}
+
+interface LessonRowProps {
+  lesson: Lesson;
+  /** Undefined until your progress is read. */
+  status: LessonStatus | undefined;
+  isSelected: boolean;
+}
+
+/** `memo`, so a press of j or k draws two rows again and not all of them. */
+const LessonRow = memo(function LessonRow({ lesson, status, isSelected }: LessonRowProps) {
+  const locked = status === "locked";
+  return (
+    <li>
+      <PageLink
+        id={`lesson-${lesson.slug}`}
+        href={`/learn/${lesson.slug}`}
+        className={styles.lesson}
+        style={colour(lesson)}
+        data-status={status ?? (isReferenceLesson(lesson.id) ? "reference" : undefined)}
+        data-selected={isSelected || undefined}
+        // Scrolling past dozens of them fetches nothing: nobody can follow a locked
+        // one, and few people go back to one they've done.
+        ahead={!status || locked ? "never" : status === "completed" ? "at-rest" : "in-view"}
+        // Locked lessons stay in the tab order, so a keyboard or
+        // screen-reader user can find them and hear why.
+        aria-disabled={locked || undefined}
+        aria-describedby={locked ? "unlock-hint" : undefined}
+        onClick={(event) => {
+          if (locked) event.preventDefault();
+        }}
+      >
+        <b>{lesson.id + 1}</b>
+        <span>
+          <strong>{lesson.title}</strong>
+          <em>{lesson.description}</em>
+        </span>
+        <small>
+          {status === "current" ? "Up next" : lesson.duration}
+          {status === "completed" && <Check role="img" aria-label="Done" strokeWidth={3} />}
+          {locked && <Lock role="img" aria-label="Locked" />}
+        </small>
+      </PageLink>
+    </li>
+  );
+});
 
 /**
  * On a phone the button follows you down the page once the first one is gone,

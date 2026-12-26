@@ -19,7 +19,9 @@ const jetbrainsMono = localFont({
   style: "normal",
   display: "swap",
   adjustFontFallback: false,
-  fallback: ["Mono stand-in Menlo", "Mono stand-in Consolas", "Mono stand-in", "Mono signs"],
+  // Menlo is what Apple's systems choose for ✔ and ✘ anyway. Without its name here the browser
+  // searches every font first, and the home page's first picture waits for that.
+  fallback: ["Mono stand-in Menlo", "Mono stand-in Consolas", "Mono stand-in", "Mono signs", "Menlo"],
 });
 
 const instrumentSans = localFont({
