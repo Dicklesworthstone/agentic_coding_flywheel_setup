@@ -170,8 +170,9 @@ class RuntimeStatusTests(unittest.TestCase):
         for name in ("swarm-fleet-status.py", "swarm-fleet-launch.py", "swarm-fleet-dispatch.py"):
             (fx.checkout / name).write_bytes((ROOT / "scripts" / name).read_bytes())
         report = fx.install()
-        setup = f'''import importlib.util
+        setup = f'''import importlib.util, sys
 from pathlib import Path
+sys.path.insert(0, {str(Path(__file__).parent)!r})
 spec = importlib.util.spec_from_file_location("fixtures", {str(Path(__file__).with_name('test_swarm_fleet_status.py'))!r})
 fixtures = importlib.util.module_from_spec(spec); spec.loader.exec_module(fixtures)
 root = Path({str(fx.home / 'operation')!r})
@@ -292,7 +293,8 @@ for name, raw in (("known", fixture.known), ("identity", fixture.key)):
         for name in ("swarm-fleet-collect.py", "swarm-fleet-launch.py"):
             (fx.checkout / name).write_bytes((ROOT / "scripts" / name).read_bytes())
         installed = fx.install()
-        setup = f'''import importlib.util, json
+        setup = f'''import importlib.util, json, sys
+sys.path.insert(0, {str(Path(__file__).parent)!r})
 spec = importlib.util.spec_from_file_location("collection_tests", {str(Path(__file__).with_name('test_swarm_fleet_collect.py'))!r})
 tests = importlib.util.module_from_spec(spec); spec.loader.exec_module(tests)
 fixture = tests.CollectionTests(); fixture.setUp()

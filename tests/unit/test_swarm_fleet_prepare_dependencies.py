@@ -10,6 +10,8 @@ import sys
 import tempfile
 import unittest
 
+from test_swarm_fleet_launch import bound_plan
+
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts/swarm-fleet-prepare.py"
 loader = importlib.util.spec_from_file_location("current_fleet_prepare", SCRIPT)
@@ -31,8 +33,9 @@ class Fixture:
                     "profile": "balanced", "workload": "standard", "accept_warnings": False,
                     "agents": [{"agent_name": f"Agent{i}Idle", "agent_type": "claude"},
                                {"agent_name": f"Agent{i}Work", "agent_type": "codex"}]}})
-        self.launch = fleet.build_plan({"schema": fleet.SPEC_SCHEMA, "hosts": hosts},
-                                      b"known hosts", b"private identity", self.launch_dir, 360)
+        self.launch = bound_plan(fleet.build_plan({"schema": fleet.SPEC_SCHEMA, "hosts": hosts},
+                                                  b"known hosts", b"private identity", self.launch_dir, 360))
+        hosts = self.launch["spec"]["hosts"]
         self.launch_dir.mkdir(mode=0o700)
         with fleet.directory_fd(self.launch_dir, private=True) as fd:
             fleet.publish(fd, "intent.json", {"schema": fleet.STATE_SCHEMA, "plan": self.launch})

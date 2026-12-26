@@ -40,13 +40,15 @@ class ParallelStatusTests(unittest.TestCase):
         hosts = []
         for i in range(count):
             host = copy.deepcopy(self.fx.hosts[0])
+            host["request"].pop("launch_policy")
             host.update(id=f"host-{i}", host=f"192.0.2.{i + 10}")
             host["request"].update(session=f"wave-{i}", receipt=f"/home/ubuntu/launch-{i}.json")
             for j, agent in enumerate(host["request"]["agents"]):
                 agent["agent_name"] = f"Host{i}Agent{j}"
             hosts.append(host)
         path = self.root / f"fleet-{count}"
-        plan = fleet.build_plan({"schema": fleet.SPEC_SCHEMA, "hosts": hosts}, self.fx.known, self.fx.key, path, 360)
+        plan = fixtures.bound_plan(fleet.build_plan({"schema": fleet.SPEC_SCHEMA, "hosts": hosts},
+                                                    self.fx.known, self.fx.key, path, 360))
         report, code = fleet.execute(plan, "launch", fleet.digest(fleet.encoded(plan)), self.fx.native)
         self.assertEqual(code, 0, report)
         return path

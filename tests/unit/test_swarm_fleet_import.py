@@ -14,6 +14,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from test_swarm_fleet_launch import bound_plan
+
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts/swarm-fleet-collect.py"
@@ -84,7 +86,7 @@ class ImportFixture:
                                       "agents": [{"agent_name": host_id.title(), "agent_type": "codex"}],
                                       "profile": "balanced", "workload": "standard", "accept_warnings": False}})
         launch_path = self.root / "launch"
-        plan = fleet.build_plan({"schema": fleet.SPEC_SCHEMA, "hosts": hosts}, b"known", b"key", str(launch_path), 90)
+        plan = bound_plan(fleet.build_plan({"schema": fleet.SPEC_SCHEMA, "hosts": hosts}, b"known", b"key", str(launch_path), 90))
         def launch(host, mode):
             req = host["request"]
             value = {"schema": fleet.NATIVE_SCHEMA, "request": req, "review_sha256": fleet.native_hash(req),

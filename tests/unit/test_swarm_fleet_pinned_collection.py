@@ -12,6 +12,8 @@ import sys
 import unittest
 from unittest.mock import patch
 
+from test_swarm_fleet_launch import bound_plan
+
 sys.dont_write_bytecode = True
 _spec = importlib.util.spec_from_file_location("integration_fixture", Path(__file__).with_name("test_swarm_fleet_integrate.py"))
 support = importlib.util.module_from_spec(_spec)
@@ -36,7 +38,8 @@ class Fixture:
                 "request": {"repo": str(repo), "session": name, "receipt": "/home/worker/" + name + ".json",
                             "agents": [{"agent_name": name.title(), "agent_type": "codex"}],
                             "profile": "balanced", "workload": "standard", "accept_warnings": False}})
-        launch = fleet.build_plan({"schema": fleet.SPEC_SCHEMA, "hosts": self.hosts}, self.known, self.key, self.launch, 90)
+        launch = bound_plan(fleet.build_plan({"schema": fleet.SPEC_SCHEMA, "hosts": self.hosts},
+                                             self.known, self.key, self.launch, 90))
         result, code = fleet.execute(launch, "launch", collect.digest(collect.encoded(launch)), self.native)
         if code:
             raise AssertionError(result)

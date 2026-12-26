@@ -577,7 +577,8 @@ class WatchTests(unittest.TestCase):
         # Only replace the protocol peer. Exercise actual CLI parsing, watch
         # scheduling, journal pinning, worker lifetime, output flushing and exit.
         harness = r'''
-import importlib.util, sys
+import importlib.util, os, sys
+sys.path.insert(0, os.path.dirname(sys.argv[1]))
 spec = importlib.util.spec_from_file_location("fixtures", sys.argv[1])
 fixtures = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(fixtures)

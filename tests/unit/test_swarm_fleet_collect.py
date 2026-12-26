@@ -12,6 +12,8 @@ import sys
 import tempfile
 import unittest
 
+from test_swarm_fleet_launch import bound_plan
+
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "scripts/swarm-fleet-collect.py"
 spec = importlib.util.spec_from_file_location("collection", SOURCE)
@@ -47,8 +49,8 @@ class CollectionTests(unittest.TestCase):
                     "agents": [{"agent_name": name.title(), "agent_type": "codex"}],
                     "profile": "balanced", "workload": "standard", "accept_warnings": False}})
         self.launch = self.local / "launch"
-        self.launch_plan = fleet.build_plan({"schema": fleet.SPEC_SCHEMA, "hosts": self.hosts},
-                                             self.known, self.key, self.launch, 90)
+        self.launch_plan = bound_plan(fleet.build_plan({"schema": fleet.SPEC_SCHEMA, "hosts": self.hosts},
+                                                        self.known, self.key, self.launch, 90))
         result, code = fleet.execute(self.launch_plan, "launch", fleet.digest(fleet.encoded(self.launch_plan)), self.native)
         self.assertEqual(code, 0, result)
         self.selection = {"schema": collection.SPEC_SCHEMA,
