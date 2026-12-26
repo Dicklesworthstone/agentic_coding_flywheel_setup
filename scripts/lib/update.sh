@@ -5345,7 +5345,7 @@ update_sync_known_installer_urls_from_checksums() {
 
 update_required_checksum_tools() {
     printf '%s\n' \
-        antigravity apr asb atuin br brenner_bot bun bv caam casr cass claude cm csctf dcg dsr \
+        aadc antigravity apr asb atuin br brenner_bot bun bv caam casr cass claude cm csctf dcg dsr \
         ee fmd fsfs gemini_patch giil grok jfp mcp_agent_mail mdwb ms ntm nvm ohmyzsh omp opencode \
         pcr pfr pi pt rano rch ru rust s2p sbh slb srps tru ubs uv xf zoxide
 }

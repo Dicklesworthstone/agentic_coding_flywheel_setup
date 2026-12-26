@@ -956,6 +956,9 @@ run_prompted_fixture() {
 
 run_updates_health_json() {
     load_doctor_functions
+    # Loading doctor.sh settles on the account's own home. The records are here.
+    TARGET_HOME="$HOME"
+    ACFS_HOME="$HOME/.acfs"
     JSON_MODE=true
     HAS_GUM=false
     JSON_CHECKS=()

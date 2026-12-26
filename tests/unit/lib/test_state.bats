@@ -318,7 +318,8 @@ CURL
     jq -e --arg pin "$pin" --arg digest "$ACFS_TRUSTED_INTERNAL_LEDGER_SHA256" '
         .pinned_ref == $pin and .pinned_ref_ledger_sha256 == $digest and .source_ledger_sha256 == null
     ' "$checkpoint"
-    run bash -c '
+    # The fixture's folder is no custom installation, so doctor.sh wouldn't load with it.
+    run env -u ACFS_HOME -u ACFS_STATE_FILE bash -c '
         source <(sed "\$d" "$1/scripts/lib/doctor.sh") >/dev/null 2>&1 || true
         TARGET_USER="$2" TARGET_HOME="$3" ACFS_HOME="$3/.acfs"
         ACFS_STATE_FILE="$4" project_root="$1"
@@ -391,6 +392,12 @@ CURL
     acfs_bind_checkpoint_source
     state_record_module_selection lang.bun
     jq -e --arg pin "$ACFS_REF" '.pinned_ref == $pin' "$ACFS_STATE_FILE"
+    # Without jq, state_init leaves an existing checkpoint alone.
+    cp "$ACFS_STATE_FILE" "$BATS_TEST_TMPDIR/before"
+    run state_init
+    assert_failure
+    cmp "$BATS_TEST_TMPDIR/before" "$ACFS_STATE_FILE"
+    unset -f command
     ACFS_TRUSTED_INTERNAL_LEDGER_SHA256="$(printf '%064d' 1)"
     acfs_bind_checkpoint_source
     state_init

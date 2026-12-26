@@ -1384,6 +1384,9 @@ run_cmd_claude_update() { run_cmd "Claude Code" update_run_verified_installer cl
 update_run_bounded_in_target_context() { fixture_record "native:$*"; }
 update_run_in_target_context() { fixture_record "target:$*"; }
 update_run_rust_in_target_context() {
+    # Finding a crate's installed copy only reads Cargo's configuration. Run
+    # that lookup; anything else would change the target's Rust installation.
+    if [[ $# -ge 3 && "${*: -3:1}" == registry-destination ]]; then "$@"; return; fi
     fixture_record "rust:$*"
     if [[ "$*" == *"toolchain list" ]]; then printf 'stable-fixture\n'; fi
 }
@@ -2703,6 +2706,9 @@ cleanup_legacy_git_safety_guard
 
     def test_agent_guide_requires_matching_category_and_selected_modules(self):
         self.maintenance_files()
+        # Updating NTM reconciles its launch policy through the deployed helper.
+        self.write(self.acfs, "scripts/lib/ntm_policy.py",
+                   (ROOT / "scripts/lib/ntm_policy.py").read_text())
         for module, flags, expected in (
             ("agents.claude", "--stack-only", False),
             ("stack.ntm", "--agents-only", False),
@@ -3560,8 +3566,11 @@ main "$@"
         return process
 
     def complete_adjacent_scope_libraries(self):
-        for relative in ("scripts/lib/state.sh", "scripts/lib/progress.sh",
-                         "scripts/generated/manifest_index.sh"):
+        self.deploy_from_snapshot("scripts/lib/state.sh", "scripts/lib/progress.sh",
+                                  "scripts/generated/manifest_index.sh")
+
+    def deploy_from_snapshot(self, *paths):
+        for relative in paths:
             destination = self.acfs / relative
             destination.parent.mkdir(parents=True, exist_ok=True)
             destination.write_bytes((self.snapshot / relative).read_bytes())
@@ -4612,6 +4621,9 @@ fi
                     self.assertEqual(recovery.returncode, 0, (stdout + stderr).decode())
                 else:
                     case.complete_adjacent_scope_libraries()
+                # The checkpoint selects NTM, whose update runs this deployed
+                # helper; --no-self-update keeps the installed copy.
+                case.deploy_from_snapshot("scripts/lib/ntm_policy.py")
                 writable = case.umask_0002_runtime()
                 self.assertEqual(writable[case.acfs], 0o775)
                 self.assertEqual(writable[entry], 0o775)

@@ -7,6 +7,9 @@
 # Dashboard only: bash tests/unit/test_changelog_export_status.sh --dashboard-only
 # ============================================================
 set -euo pipefail
+# install.sh creates the runtime with this umask; the wrappers and the doctor
+# refuse a group-writable one, which Ubuntu's usual 0002 would produce here.
+umask 022
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 CHANGELOG_SH="$REPO_ROOT/scripts/lib/changelog.sh"
@@ -149,7 +152,9 @@ setup_installed_layout_env() {
         "$TEST_TARGET_HOME/.atuin/bin" \
         "$TEST_FAKE_BIN"
 
+    # install.sh publishes the doctor as an executable bin/acfs.
     cp "$DOCTOR_SH" "$TEST_INSTALLED_ACFS/bin/acfs"
+    chmod 755 "$TEST_INSTALLED_ACFS/bin/acfs"
     cp "$STATUS_SH" "$TEST_INSTALLED_ACFS/scripts/lib/status.sh"
     cp "$CHANGELOG_SH" "$TEST_INSTALLED_ACFS/scripts/lib/changelog.sh"
     cp "$EXPORT_CONFIG_SH" "$TEST_INSTALLED_ACFS/scripts/lib/export-config.sh"
@@ -247,6 +252,18 @@ EOF
     write_fake_command "$TEST_TARGET_HOME/.bun/bin/bun" "1.2.3"
     write_fake_command "$TEST_TARGET_HOME/.cargo/bin/cargo" "cargo 1.85.0"
     write_fake_command "$TEST_TARGET_HOME/go/bin/go" "go version go1.24.0 linux/amd64"
+}
+
+# The installed fixture is a runtime outside its target home's ~/.acfs. Since
+# 923ee2e3 the doctor runs one only when its checkpoint names a real account and
+# either that account's own home or a home the caller names in HOME or TARGET_HOME.
+# Callers with another HOME therefore pass TARGET_HOME.
+bind_installed_state_to_current_user() {
+    local current_user=""
+    current_user="$(id -un)"
+    jq --arg user "$current_user" '.target_user = $user' \
+        "$TEST_INSTALLED_ACFS/state.json" > "$TEST_INSTALLED_ACFS/state.json.tmp" \
+        && mv "$TEST_INSTALLED_ACFS/state.json.tmp" "$TEST_INSTALLED_ACFS/state.json"
 }
 
 setup_cross_home_bin_dir_env() {
@@ -8678,14 +8695,30 @@ test_doctor_dispatches_installed_layout_under_root_home() {
 
     setup_installed_layout_env
 
+    # No installed code runs for an account that does not exist, or for a home
+    # that is neither the account's nor one the caller named (923ee2e3).
+    local missing_user="acfs-no-such-account"
+    local missing_output="" missing_rc=0 unnamed_output="" unnamed_rc=0
+    local refusal="acfs: cannot use custom runtime checkpoint $TEST_INSTALLED_ACFS/state.json: "
+    jq --arg user "$missing_user" '.target_user = $user' "$TEST_INSTALLED_ACFS/state.json" > "$TEST_HOME/missing-account.json"
+    cp "$TEST_HOME/missing-account.json" "$TEST_INSTALLED_ACFS/state.json"
+    missing_output=$(HOME="$TEST_ROOT_HOME" TARGET_HOME="$TEST_TARGET_HOME" PATH="$TEST_FAKE_BIN:/usr/bin:/bin" \
+        bash "$TEST_INSTALLED_ACFS/bin/acfs" version 2>&1) || missing_rc=$?
+    bind_installed_state_to_current_user
+    unnamed_output=$(HOME="$TEST_ROOT_HOME" PATH="$TEST_FAKE_BIN:/usr/bin:/bin" \
+        bash "$TEST_INSTALLED_ACFS/bin/acfs" version 2>&1) || unnamed_rc=$?
+
     local output
-    output=$(HOME="$TEST_ROOT_HOME" PATH="$TEST_FAKE_BIN:/usr/bin:/bin" \
+    output=$(HOME="$TEST_ROOT_HOME" TARGET_HOME="$TEST_TARGET_HOME" PATH="$TEST_FAKE_BIN:/usr/bin:/bin" \
         bash "$TEST_INSTALLED_ACFS/bin/acfs" version)
 
-    if [[ "$output" == "2.0.0" ]]; then
+    if [[ "$output" == "2.0.0" ]] \
+        && [[ "$missing_rc" -ne 0 && "$missing_output" == "$refusal"*"$missing_user"* && "$missing_output" != *"2.0.0"* ]] \
+        && [[ "$unnamed_rc" -ne 0 && "$unnamed_output" == "${refusal}custom runtime target home does not match the account" ]]; then
         harness_pass "installed acfs dispatcher finds VERSION and helper tree under root home"
     else
-        harness_fail "installed acfs dispatcher finds VERSION and helper tree under root home" "$output"
+        harness_fail "installed acfs dispatcher finds VERSION and helper tree under root home" \
+            "output=$output missing_rc=$missing_rc missing=$missing_output unnamed_rc=$unnamed_rc unnamed=$unnamed_output"
     fi
 
     cleanup_mock_env
@@ -8693,19 +8726,20 @@ test_doctor_dispatches_installed_layout_under_root_home() {
 
 test_doctor_ignores_relative_home_state_trap() {
     setup_installed_layout_env
+    bind_installed_state_to_current_user
     setup_relative_home_trap
 
     mkdir -p "$STALE_HOME/.local/bin"
     cat > "$STALE_HOME/.acfs/state.json" <<EOF
 {
-  "target_user": "tester",
+  "target_user": "$(id -un)",
   "target_home": "$STALE_HOME"
 }
 EOF
     write_fake_command "$STALE_HOME/.local/bin/claude" "claude stale"
 
     local output=""
-    output=$(cd "$TEST_HOME" && HOME="$RELATIVE_HOME" PATH="$TEST_FAKE_BIN:/usr/bin:/bin" \
+    output=$(cd "$TEST_HOME" && HOME="$RELATIVE_HOME" TARGET_HOME="$TEST_TARGET_HOME" PATH="$TEST_FAKE_BIN:/usr/bin:/bin" \
         bash "$TEST_INSTALLED_ACFS/bin/acfs" doctor --json)
 
     if printf '%s\n' "$output" | jq -e --arg live_path "$TEST_TARGET_HOME/.local/bin/claude" --arg stale_path "$STALE_HOME/.local/bin/claude" '
@@ -8727,23 +8761,37 @@ test_doctor_uses_system_state_target_home_when_installed_state_is_stale() {
     cp "$DOCTOR_SH" "$TEST_INSTALLED_ACFS/bin/acfs"
     chmod +x "$TEST_INSTALLED_ACFS/bin/acfs"
 
-    # Conflicting explicit target_home in canonical state.json fails closed (e1325fbe).
+    # A checkpoint whose explicit target_home conflicts fails closed (e1325fbe), and
+    # since 923ee2e3 before any check runs, even though system state names this home.
+    local refusal="acfs: cannot use custom runtime checkpoint $TEST_INSTALLED_ACFS/state.json: "
     local conflict_output="" conflict_rc=0
-    conflict_output=$(HOME="$TEST_ROOT_HOME" PATH="$TEST_FAKE_BIN:/usr/bin:/bin"         ACFS_SYSTEM_STATE_FILE="$TEST_SYSTEM_STATE_FILE"         bash "$TEST_INSTALLED_ACFS/bin/acfs" doctor --json 2>/dev/null) || conflict_rc=$?
+    bind_installed_state_to_current_user
+    conflict_output=$(HOME="$TEST_TARGET_HOME" PATH="$TEST_FAKE_BIN:/usr/bin:/bin" \
+        ACFS_SYSTEM_STATE_FILE="$TEST_SYSTEM_STATE_FILE" \
+        bash "$TEST_INSTALLED_ACFS/bin/acfs" doctor --json 2>&1) || conflict_rc=$?
 
-    # Historical canonical checkpoint without target_home uses system-state target_home.
-    jq 'del(.target_home)' "$TEST_INSTALLED_ACFS/state.json" > "$TEST_INSTALLED_ACFS/state.json.tmp"         && mv "$TEST_INSTALLED_ACFS/state.json.tmp" "$TEST_INSTALLED_ACFS/state.json"
+    # A historical checkpoint without target_home binds no home, so a caller whose
+    # HOME is elsewhere is refused. From the installation's own home it still uses
+    # the system-state target_home when the account database has no entry.
+    jq 'del(.target_home) | .target_user = "tester"' "$TEST_INSTALLED_ACFS/state.json" > "$TEST_INSTALLED_ACFS/state.json.tmp"         && mv "$TEST_INSTALLED_ACFS/state.json.tmp" "$TEST_INSTALLED_ACFS/state.json"
+    local unbound_output="" unbound_rc=0
+    unbound_output=$(HOME="$TEST_ROOT_HOME" PATH="$TEST_FAKE_BIN:/usr/bin:/bin" \
+        ACFS_SYSTEM_STATE_FILE="$TEST_SYSTEM_STATE_FILE" \
+        bash "$TEST_INSTALLED_ACFS/bin/acfs" doctor --json 2>&1) || unbound_rc=$?
 
     local output=""
-    output=$(HOME="$TEST_ROOT_HOME" PATH="$TEST_FAKE_BIN:/usr/bin:/bin"         ACFS_SYSTEM_STATE_FILE="$TEST_SYSTEM_STATE_FILE"         bash "$TEST_INSTALLED_ACFS/bin/acfs" doctor --json)
+    output=$(HOME="$TEST_TARGET_HOME" PATH="$TEST_FAKE_BIN:/usr/bin:/bin"         ACFS_SYSTEM_STATE_FILE="$TEST_SYSTEM_STATE_FILE"         bash "$TEST_INSTALLED_ACFS/bin/acfs" doctor --json)
 
-    if [[ "$conflict_rc" -ne 0 ]]         && printf '%s\n' "$conflict_output" | jq -e '.summary.fail == 1 and .checks[0].id == "config.module_selection"' >/dev/null 2>&1         && printf '%s\n' "$output" | jq -e --arg live_path "$TEST_TARGET_HOME/.local/bin/claude" '
+    if [[ "$conflict_rc" -ne 0 && "$conflict_output" == "${refusal}custom runtime target home does not match the account" ]] \
+        && [[ "$unbound_rc" -ne 0 && "$unbound_output" == "${refusal}custom runtime requires target_user and target_home" ]] \
+        && printf '%s\n' "$output" | jq -e --arg live_path "$TEST_TARGET_HOME/.local/bin/claude" '
         ([.checks[] | select(.id == "agent.path.claude") | .details] | first) == ("native (" + $live_path + ")") and
         ([.checks[] | select(.id == "agent.claude") | .status] | first) == "pass"
     ' >/dev/null 2>&1; then
         harness_pass "doctor prefers system-state target_home over stale installed state"
     else
-        harness_fail "doctor prefers system-state target_home over stale installed state" "conflict_rc=$conflict_rc conflict=$conflict_output output=$output"
+        harness_fail "doctor prefers system-state target_home over stale installed state" \
+            "conflict_rc=$conflict_rc conflict=$conflict_output unbound_rc=$unbound_rc unbound=$unbound_output output=$output"
     fi
 
     cleanup_mock_env
@@ -8751,6 +8799,7 @@ test_doctor_uses_system_state_target_home_when_installed_state_is_stale() {
 
 test_doctor_prefers_target_home_over_poisoned_acfs_home() {
     setup_installed_layout_env
+    bind_installed_state_to_current_user
 
     mkdir -p "$TEST_ROOT_HOME/.acfs"
     cat > "$TEST_ROOT_HOME/.acfs/state.json" <<EOF
@@ -8769,16 +8818,31 @@ return 0 2>/dev/null || exit 0
 EOF
     chmod +x "$TEST_INSTALLED_ACFS/scripts/lib/doctor_fix.sh"
 
-    HOME="$TEST_ROOT_HOME"         ACFS_HOME="$TEST_ROOT_HOME/.acfs"         TARGET_HOME="$TEST_ROOT_HOME"         PATH="$TEST_FAKE_BIN:/usr/bin:/bin"         bash "$TEST_INSTALLED_ACFS/bin/acfs" doctor --json >/dev/null 2>&1 || true
+    # Nothing here names the checkpoint's home, so no helper is sourced (923ee2e3).
+    local refused_rc=0 refused_output=""
+    refused_output=$(HOME="$TEST_ROOT_HOME" ACFS_HOME="$TEST_ROOT_HOME/.acfs" TARGET_HOME="$TEST_ROOT_HOME" \
+        PATH="$TEST_FAKE_BIN:/usr/bin:/bin" bash "$TEST_INSTALLED_ACFS/bin/acfs" doctor --json 2>&1) || refused_rc=$?
+    local refused_sourced=false
+    [[ ! -e "$probe_file" ]] || refused_sourced=true
 
-    local expected="HOME=$TEST_ROOT_HOME TARGET_HOME=$TEST_TARGET_HOME ACFS_HOME=$TEST_INSTALLED_ACFS"
+    # The checkpoint's home wins over a poisoned ACFS_HOME, and over a poisoned
+    # TARGET_HOME or HOME as long as the other one names it.
+    HOME="$TEST_ROOT_HOME"         ACFS_HOME="$TEST_ROOT_HOME/.acfs"         TARGET_HOME="$TEST_TARGET_HOME"         PATH="$TEST_FAKE_BIN:/usr/bin:/bin"         bash "$TEST_INSTALLED_ACFS/bin/acfs" doctor --json >/dev/null 2>&1 || true
     local output=""
     output="$(cat "$probe_file" 2>/dev/null || true)"
+    HOME="$TEST_TARGET_HOME"         ACFS_HOME="$TEST_ROOT_HOME/.acfs"         TARGET_HOME="$TEST_ROOT_HOME"         PATH="$TEST_FAKE_BIN:/usr/bin:/bin"         bash "$TEST_INSTALLED_ACFS/bin/acfs" doctor --json >/dev/null 2>&1 || true
+    output+=$'\n'"$(cat "$probe_file" 2>/dev/null || true)"
 
-    if [[ "$output" == "$expected" ]]; then
+    local expected="HOME=$TEST_ROOT_HOME TARGET_HOME=$TEST_TARGET_HOME ACFS_HOME=$TEST_INSTALLED_ACFS"
+    expected+=$'\n'"HOME=$TEST_TARGET_HOME TARGET_HOME=$TEST_TARGET_HOME ACFS_HOME=$TEST_INSTALLED_ACFS"
+
+    if [[ "$output" == "$expected" ]] \
+        && [[ "$refused_rc" -ne 0 && "$refused_sourced" == false ]] \
+        && [[ "$refused_output" == "acfs: cannot use custom runtime checkpoint $TEST_INSTALLED_ACFS/state.json: custom runtime target home does not match the account" ]]; then
         harness_pass "doctor sources doctor_fix with resolved target install context"
     else
-        harness_fail "doctor sources doctor_fix with resolved target install context" "$output"
+        harness_fail "doctor sources doctor_fix with resolved target install context" \
+            "output=$output refused_rc=$refused_rc refused_sourced=$refused_sourced refused=$refused_output"
     fi
 
     cleanup_mock_env
@@ -9531,7 +9595,7 @@ JSON
     cleanup_mock_env
 }
 
-test_acfs_update_wrapper_ignores_stale_explicit_acfs_home_when_system_state_points_to_live_install() {
+test_acfs_update_wrapper_refuses_stale_explicit_acfs_home_when_system_state_points_to_live_install() {
     setup_mock_env
 
     TEST_ROOT_HOME="$TEST_HOME/root-home"
@@ -9576,16 +9640,23 @@ EOF
     cp "$REPO_ROOT/scripts/acfs-update" "$TEST_HOME/probe/acfs-update"
     chmod +x "$TEST_HOME/probe/acfs-update"
 
-    local output=""
+    # Since cff41e56 an explicit ACFS_HOME bound to another home is refused: the
+    # stale updater never runs, and neither does a different installation's.
+    local output="" rc=0 live_output=""
     output=$(HOME="$TEST_ROOT_HOME" PATH="$TEST_FAKE_BIN:/usr/bin:/bin" \
         ACFS_HOME="$stale_home/.acfs" \
         ACFS_SYSTEM_STATE_FILE="$system_state" \
+        /bin/bash "$TEST_HOME/probe/acfs-update" --help 2>&1) || rc=$?
+    live_output=$(HOME="$TEST_ROOT_HOME" PATH="$TEST_FAKE_BIN:/usr/bin:/bin" \
+        ACFS_SYSTEM_STATE_FILE="$system_state" \
         /bin/bash "$TEST_HOME/probe/acfs-update" --help 2>&1)
 
-    if [[ "$output" == "TARGET_HOME=$live_home SOURCE=live ARG1=--help" ]]; then
-        harness_pass "acfs-update wrapper ignores stale explicit ACFS_HOME when system state points to live install"
+    if [[ "$rc" -ne 0 ]] \
+        && [[ "$output" == "acfs-update: cannot use custom ACFS_HOME checkpoint $stale_home/.acfs/state.json: custom ACFS_HOME target home does not match the account" ]] \
+        && [[ "$live_output" == "TARGET_HOME=$live_home SOURCE=live ARG1=--help" ]]; then
+        harness_pass "acfs-update wrapper refuses a stale explicit ACFS_HOME when system state points to live install"
     else
-        harness_fail "acfs-update wrapper ignores stale explicit ACFS_HOME when system state points to live install" "$output"
+        harness_fail "acfs-update wrapper refuses a stale explicit ACFS_HOME when system state points to live install" "rc=$rc output=$output live=$live_output"
     fi
 
     cleanup_mock_env
@@ -9632,16 +9703,26 @@ EOF
     cp "$REPO_ROOT/scripts/acfs-update" "$TEST_HOME/probe/acfs-update"
     chmod +x "$TEST_HOME/probe/acfs-update"
 
-    local output=""
+    # Since cff41e56 the explicit root must be bound to the account's home or to one
+    # the caller names. Bound to neither, it is refused without falling back to the
+    # current home's installation; bound to the current home, it wins over it.
+    local unbound_output="" unbound_rc=0 output=""
+    unbound_output=$(HOME="$current_home" PATH="$TEST_FAKE_BIN:/usr/bin:/bin" \
+        ACFS_HOME="$explicit_home/.acfs" \
+        ACFS_SYSTEM_STATE_FILE="$TEST_HOME/missing-system-state.json" \
+        /bin/bash "$TEST_HOME/probe/acfs-update" --help 2>&1) || unbound_rc=$?
+    cp "$current_home/.acfs/state.json" "$explicit_home/.acfs/state.json"
     output=$(HOME="$current_home" PATH="$TEST_FAKE_BIN:/usr/bin:/bin" \
         ACFS_HOME="$explicit_home/.acfs" \
         ACFS_SYSTEM_STATE_FILE="$TEST_HOME/missing-system-state.json" \
         /bin/bash "$TEST_HOME/probe/acfs-update" --help 2>&1)
 
-    if [[ "$output" == "TARGET_HOME=$explicit_home SOURCE=explicit ARG1=--help" ]]; then
+    if [[ "$output" == "TARGET_HOME=$current_home SOURCE=explicit ARG1=--help" ]] \
+        && [[ "$unbound_rc" -ne 0 ]] \
+        && [[ "$unbound_output" == "acfs-update: cannot use custom ACFS_HOME checkpoint $explicit_home/.acfs/state.json: custom ACFS_HOME target home does not match the account" ]]; then
         harness_pass "acfs-update wrapper prefers explicit ACFS_HOME over current home when system state is missing"
     else
-        harness_fail "acfs-update wrapper prefers explicit ACFS_HOME over current home when system state is missing" "$output"
+        harness_fail "acfs-update wrapper prefers explicit ACFS_HOME over current home when system state is missing" "output=$output unbound_rc=$unbound_rc unbound=$unbound_output"
     fi
 
     cleanup_mock_env
@@ -10301,7 +10382,7 @@ JSON
     cleanup_mock_env
 }
 
-test_acfs_global_wrapper_ignores_stale_explicit_acfs_home_when_system_state_points_to_live_install() {
+test_acfs_global_wrapper_refuses_stale_explicit_acfs_home_when_system_state_points_to_live_install() {
     setup_mock_env
 
     TEST_ROOT_HOME="$TEST_HOME/root-home"
@@ -10317,19 +10398,20 @@ test_acfs_global_wrapper_ignores_stale_explicit_acfs_home_when_system_state_poin
         "$TEST_ROOT_HOME" \
         "$TEST_FAKE_BIN" \
         "$live_home/.local/bin" \
-        "$stale_home/.local/bin" \
-        "$stale_home/.acfs" \
+        "$stale_home/.acfs/bin" \
+        "$stale_home/.acfs/scripts/lib" \
         "$TEST_HOME/probe"
 
     cat > "$live_home/.local/bin/acfs" <<'EOF'
 #!/usr/bin/env bash
 printf 'TARGET_HOME=%s SOURCE=live ARG1=%s\n' "${TARGET_HOME:-}" "${1:-}"
 EOF
-    cat > "$stale_home/.local/bin/acfs" <<'EOF'
+    # A complete runtime, so only the identity in its checkpoint can refuse it.
+    cat > "$stale_home/.acfs/bin/acfs" <<'EOF'
 #!/usr/bin/env bash
 printf 'TARGET_HOME=%s SOURCE=stale ARG1=%s\n' "${TARGET_HOME:-}" "${1:-}"
 EOF
-    chmod +x "$live_home/.local/bin/acfs" "$stale_home/.local/bin/acfs"
+    chmod +x "$live_home/.local/bin/acfs" "$stale_home/.acfs/bin/acfs"
 
     cat > "$stale_home/.acfs/state.json" <<EOF
 {
@@ -10347,16 +10429,23 @@ EOF
     cp "$REPO_ROOT/scripts/acfs-global" "$TEST_HOME/probe/acfs"
     chmod +x "$TEST_HOME/probe/acfs"
 
-    local output=""
+    # Since 923ee2e3 an explicit ACFS_HOME bound to another home is refused: the
+    # stale acfs never runs, and neither does a different installation's.
+    local output="" rc=0 live_output=""
     output=$(HOME="$TEST_ROOT_HOME" PATH="$TEST_FAKE_BIN:/usr/bin:/bin" \
         ACFS_HOME="$stale_home/.acfs" \
         ACFS_SYSTEM_STATE_FILE="$system_state" \
+        /bin/bash "$TEST_HOME/probe/acfs" version 2>&1) || rc=$?
+    live_output=$(HOME="$TEST_ROOT_HOME" PATH="$TEST_FAKE_BIN:/usr/bin:/bin" \
+        ACFS_SYSTEM_STATE_FILE="$system_state" \
         /bin/bash "$TEST_HOME/probe/acfs" version 2>&1)
 
-    if [[ "$output" == "TARGET_HOME=$live_home SOURCE=live ARG1=version" ]]; then
-        harness_pass "global acfs wrapper ignores stale explicit ACFS_HOME when system state points to live install"
+    if [[ "$rc" -ne 0 ]] \
+        && [[ "$output" == "acfs: cannot use custom ACFS_HOME checkpoint $stale_home/.acfs/state.json: custom runtime target home does not match the account" ]] \
+        && [[ "$live_output" == "TARGET_HOME=$live_home SOURCE=live ARG1=version" ]]; then
+        harness_pass "global acfs wrapper refuses a stale explicit ACFS_HOME when system state points to live install"
     else
-        harness_fail "global acfs wrapper ignores stale explicit ACFS_HOME when system state points to live install" "$output"
+        harness_fail "global acfs wrapper refuses a stale explicit ACFS_HOME when system state points to live install" "rc=$rc output=$output live=$live_output"
     fi
 
     cleanup_mock_env
@@ -10396,25 +10485,38 @@ EOF
 #!/usr/bin/env bash
 printf 'TARGET_HOME=%s SOURCE=current ARG1=%s\n' "${TARGET_HOME:-}" "${1:-}"
 EOF
-    cat > "$explicit_home/.local/bin/acfs" <<'EOF'
+    # The dispatcher runs an explicit root's own bin/acfs, laid out as the
+    # installer does it.
+    mkdir -p "$explicit_home/.acfs/bin" "$explicit_home/.acfs/scripts/lib"
+    cat > "$explicit_home/.acfs/bin/acfs" <<'EOF'
 #!/usr/bin/env bash
 printf 'TARGET_HOME=%s SOURCE=explicit ARG1=%s\n' "${TARGET_HOME:-}" "${1:-}"
 EOF
-    chmod +x "$current_home/.local/bin/acfs" "$explicit_home/.local/bin/acfs"
+    chmod +x "$current_home/.local/bin/acfs" "$explicit_home/.acfs/bin/acfs"
 
     cp "$REPO_ROOT/scripts/acfs-global" "$TEST_HOME/probe/acfs"
     chmod +x "$TEST_HOME/probe/acfs"
 
-    local output=""
+    # Since 923ee2e3 the explicit root must be bound to the account's home or to one
+    # the caller names. Bound to neither, it is refused without falling back to the
+    # current home's installation; bound to the current home, it wins over it.
+    local unbound_output="" unbound_rc=0 output=""
+    unbound_output=$(HOME="$current_home" PATH="$TEST_FAKE_BIN:/usr/bin:/bin" \
+        ACFS_HOME="$explicit_home/.acfs" \
+        ACFS_SYSTEM_STATE_FILE="$TEST_HOME/missing-system-state.json" \
+        /bin/bash "$TEST_HOME/probe/acfs" version 2>&1) || unbound_rc=$?
+    cp "$current_home/.acfs/state.json" "$explicit_home/.acfs/state.json"
     output=$(HOME="$current_home" PATH="$TEST_FAKE_BIN:/usr/bin:/bin" \
         ACFS_HOME="$explicit_home/.acfs" \
         ACFS_SYSTEM_STATE_FILE="$TEST_HOME/missing-system-state.json" \
         /bin/bash "$TEST_HOME/probe/acfs" version 2>&1)
 
-    if [[ "$output" == "TARGET_HOME=$explicit_home SOURCE=explicit ARG1=version" ]]; then
+    if [[ "$output" == "TARGET_HOME=$current_home SOURCE=explicit ARG1=version" ]] \
+        && [[ "$unbound_rc" -ne 0 ]] \
+        && [[ "$unbound_output" == "acfs: cannot use custom ACFS_HOME checkpoint $explicit_home/.acfs/state.json: custom runtime target home does not match the account" ]]; then
         harness_pass "global acfs wrapper prefers explicit ACFS_HOME over current home when system state is missing"
     else
-        harness_fail "global acfs wrapper prefers explicit ACFS_HOME over current home when system state is missing" "$output"
+        harness_fail "global acfs wrapper prefers explicit ACFS_HOME over current home when system state is missing" "output=$output unbound_rc=$unbound_rc unbound=$unbound_output"
     fi
 
     cleanup_mock_env
@@ -10634,6 +10736,7 @@ EOF
 
 test_doctor_manifest_checks_prefer_system_bins_over_current_shell_path() {
     setup_installed_layout_env
+    bind_installed_state_to_current_user
 
     local sourceable_doctor="$TEST_HOME/sourceable-doctor.sh"
     sed '$d' "$DOCTOR_SH" > "$sourceable_doctor"
@@ -10677,18 +10780,29 @@ printf 'sudo-called=%s\n' "$*"
 EOF
     chmod +x "$TEST_FAKE_BIN/getent" "$TEST_FAKE_BIN/sudo"
 
+    # A caller naming an account other than the checkpoint's is refused before any
+    # check (923ee2e3); load a valid context, then lose the target underneath it.
+    bind_installed_state_to_current_user
+    local current_user="" refused_output="" refused_rc=0
+    current_user="$(id -un)"
+    refused_output=$(HOME="$TEST_ROOT_HOME" PATH="$TEST_FAKE_BIN:/usr/bin:/bin" \
+        TARGET_USER="missinguser" TARGET_HOME="$TEST_TARGET_HOME" ACFS_HOME="$TEST_INSTALLED_ACFS" \
+        bash "$TEST_INSTALLED_ACFS/bin/acfs" doctor --json 2>&1) || refused_rc=$?
+
     local output=""
     output=$(HOME="$TEST_ROOT_HOME" PATH="$TEST_FAKE_BIN:/usr/bin:/bin" \
-        TARGET_USER="missinguser" TARGET_HOME="" ACFS_HOME="$TEST_INSTALLED_ACFS" \
+        TARGET_USER="$current_user" TARGET_HOME="$TEST_TARGET_HOME" ACFS_HOME="$TEST_INSTALLED_ACFS" \
         ACFS_STATE_FILE="$TEST_INSTALLED_ACFS/state.json" ACFS_BIN_DIR="$TEST_TARGET_HOME/.local/bin" \
         bash -c 'source "$1" >/dev/null 2>&1 || true; TARGET_USER="missinguser"; TARGET_HOME=""; _doctor_run_manifest_check target_user "printf unreachable\\n"' _ "$sourceable_doctor" 2>&1 || true)
 
     if [[ "$output" == *"Invalid TARGET_HOME for 'missinguser': <empty> (must be an absolute path and cannot be '/')"* ]] \
         && [[ "$output" != *"sudo-called="* ]] \
-        && [[ "$output" != *"unreachable"* ]]; then
+        && [[ "$output" != *"unreachable"* ]] \
+        && [[ "$refused_rc" -ne 0 ]] \
+        && [[ "$refused_output" == "acfs: cannot use custom runtime checkpoint $TEST_INSTALLED_ACFS/state.json: custom runtime belongs to another target account" ]]; then
         harness_pass "doctor manifest checks fail closed when target_home is unresolved"
     else
-        harness_fail "doctor manifest checks fail closed when target_home is unresolved" "$output"
+        harness_fail "doctor manifest checks fail closed when target_home is unresolved" "output=$output refused_rc=$refused_rc refused=$refused_output"
     fi
 
     cleanup_mock_env
@@ -10716,9 +10830,14 @@ printf 'sudo-called=%s\n' "$*"
 EOF
     chmod +x "$TEST_FAKE_BIN/getent" "$TEST_FAKE_BIN/runuser" "$TEST_FAKE_BIN/sudo"
 
+    # Since 923ee2e3 the doctor only loads with the checkpoint's own account.
+    bind_installed_state_to_current_user
+    local current_user=""
+    current_user="$(id -un)"
+
     local output=""
     output=$(HOME="$TEST_ROOT_HOME" PATH="$TEST_FAKE_BIN:/usr/bin:/bin" \
-        TARGET_USER="../bad user" TARGET_HOME="" ACFS_HOME="$TEST_INSTALLED_ACFS" \
+        TARGET_USER="$current_user" TARGET_HOME="$TEST_TARGET_HOME" ACFS_HOME="$TEST_INSTALLED_ACFS" \
         ACFS_STATE_FILE="$TEST_INSTALLED_ACFS/state.json" \
         bash -c 'source "$1" >/dev/null 2>&1 || true; TARGET_USER="../bad user"; TARGET_HOME=""; _doctor_run_manifest_check target_user "printf unreachable\\n"' _ "$sourceable_doctor" 2>&1 || true)
 
@@ -10752,9 +10871,14 @@ printf 'sudo-called=%s\n' "$*"
 EOF
     chmod +x "$TEST_FAKE_BIN/getent" "$TEST_FAKE_BIN/sudo"
 
+    # Since 923ee2e3 the doctor only loads with the checkpoint's own account.
+    bind_installed_state_to_current_user
+    local current_user=""
+    current_user="$(id -un)"
+
     local output=""
     output=$(HOME="$TEST_ROOT_HOME" PATH="$TEST_FAKE_BIN:/usr/bin:/bin" \
-        TARGET_USER="missinguser" TARGET_HOME="" ACFS_HOME="$TEST_INSTALLED_ACFS" \
+        TARGET_USER="$current_user" TARGET_HOME="$TEST_TARGET_HOME" ACFS_HOME="$TEST_INSTALLED_ACFS" \
         ACFS_STATE_FILE="$TEST_INSTALLED_ACFS/state.json" \
         bash -c 'source "$1" >/dev/null 2>&1 || true; TARGET_USER="missinguser"; TARGET_HOME=""; _doctor_run_manifest_check root "printf root-check-ran\\n"' _ "$sourceable_doctor" 2>&1 || true)
 
@@ -10771,6 +10895,7 @@ EOF
 
 test_doctor_deep_optional_probe_ignores_current_shell_only_path_entries() {
     setup_installed_layout_env
+    bind_installed_state_to_current_user
 
     local sourceable_doctor="$TEST_HOME/sourceable-doctor.sh"
     sed '$d' "$DOCTOR_SH" > "$sourceable_doctor"
@@ -10783,7 +10908,7 @@ EOF
     chmod +x "$TEST_FAKE_BIN/current-shell-only-tool"
 
     local output=""
-    output=$(HOME="$TEST_ROOT_HOME" PATH="$TEST_FAKE_BIN:/usr/bin:/bin"         TARGET_USER="tester" TARGET_HOME="$TEST_TARGET_HOME" ACFS_HOME="$TEST_INSTALLED_ACFS"         ACFS_STATE_FILE="$TEST_INSTALLED_ACFS/state.json" ACFS_BIN_DIR="$TEST_TARGET_HOME/.local/bin"         bash -c 'source "$1" >/dev/null 2>&1 || true; JSON_MODE=true; PASS_COUNT=0; WARN_COUNT=0; FAIL_COUNT=0; JSON_CHECKS=(); deep_check_optional_probe "deep.test.current_shell_only_tool" "Current-shell-only tool probe" "current-shell-only-tool" "Install it" "current-shell-only-tool --help"; printf "%s\n" "${JSON_CHECKS[0]}"' _ "$sourceable_doctor")
+    output=$(HOME="$TEST_ROOT_HOME" PATH="$TEST_FAKE_BIN:/usr/bin:/bin"         TARGET_USER="$(id -un)" TARGET_HOME="$TEST_TARGET_HOME" ACFS_HOME="$TEST_INSTALLED_ACFS"         ACFS_STATE_FILE="$TEST_INSTALLED_ACFS/state.json" ACFS_BIN_DIR="$TEST_TARGET_HOME/.local/bin"         bash -c 'source "$1" >/dev/null 2>&1 || true; JSON_MODE=true; PASS_COUNT=0; WARN_COUNT=0; FAIL_COUNT=0; JSON_CHECKS=(); deep_check_optional_probe "deep.test.current_shell_only_tool" "Current-shell-only tool probe" "current-shell-only-tool" "Install it" "current-shell-only-tool --help"; printf "%s\n" "${JSON_CHECKS[0]}"' _ "$sourceable_doctor")
 
     if [[ "$output" == *'"id":"deep.test.current_shell_only_tool"'* ]]         && [[ "$output" == *'"status":"warn"'* ]]         && [[ "$output" == *'"details":"not installed"'* ]]; then
         harness_pass "doctor deep optional probe ignores current-shell-only PATH entries"
@@ -10796,6 +10921,7 @@ EOF
 
 test_doctor_agent_checks_use_target_context_under_root_home() {
     setup_installed_layout_env
+    bind_installed_state_to_current_user
 
     mkdir -p \
         "$TEST_INSTALLED_ACFS/zsh" \
@@ -10832,7 +10958,7 @@ JSON
     write_fake_command "$TEST_TARGET_HOME/.local/bin/rch" "rch 1.2.3"
 
     local output=""
-    output=$(HOME="$TEST_ROOT_HOME" PATH="$TEST_FAKE_BIN:/usr/bin:/bin" \
+    output=$(HOME="$TEST_ROOT_HOME" TARGET_HOME="$TEST_TARGET_HOME" PATH="$TEST_FAKE_BIN:/usr/bin:/bin" \
         bash "$TEST_INSTALLED_ACFS/bin/acfs" doctor --json)
 
     if printf '%s\n' "$output" | jq -e --arg native_path "$TEST_TARGET_HOME/.local/bin/claude" '
@@ -10859,6 +10985,7 @@ JSON
 
 test_doctor_deep_agent_auth_uses_target_context_under_root_home() {
     setup_installed_layout_env
+    bind_installed_state_to_current_user
 
     mkdir -p "$TEST_TARGET_HOME/.claude" "$TEST_TARGET_HOME/.codex" "$TEST_TARGET_HOME/.gemini/antigravity-cli" "$TEST_TARGET_HOME/.gemini"
 
@@ -10926,7 +11053,7 @@ EOF
     chmod +x "$TEST_FAKE_BIN/vault"
 
     local output=""
-    output=$(HOME="$TEST_ROOT_HOME" PATH="$TEST_FAKE_BIN:/usr/bin:/bin" \
+    output=$(HOME="$TEST_ROOT_HOME" TARGET_HOME="$TEST_TARGET_HOME" PATH="$TEST_FAKE_BIN:/usr/bin:/bin" \
         bash "$TEST_INSTALLED_ACFS/bin/acfs" doctor --deep --json || true)
 
     if printf '%s\n' "$output" | jq -e '
@@ -10946,6 +11073,7 @@ EOF
 
 test_doctor_deep_gemini_auth_finds_target_google_cloud_sdk_bin_under_root_home() {
     setup_installed_layout_env
+    bind_installed_state_to_current_user
 
     mkdir -p "$TEST_TARGET_HOME/.gemini" "$TEST_TARGET_HOME/google-cloud-sdk/bin"
     cat > "$TEST_TARGET_HOME/.gemini/.env" <<'EOF'
@@ -10966,7 +11094,7 @@ EOF
     chmod +x "$TEST_TARGET_HOME/google-cloud-sdk/bin/gcloud"
 
     local output=""
-    output=$(HOME="$TEST_ROOT_HOME" PATH="$TEST_FAKE_BIN:/usr/bin:/bin" \
+    output=$(HOME="$TEST_ROOT_HOME" TARGET_HOME="$TEST_TARGET_HOME" PATH="$TEST_FAKE_BIN:/usr/bin:/bin" \
         bash "$TEST_INSTALLED_ACFS/bin/acfs" doctor --deep --json || true)
 
     if printf '%s\n' "$output" | jq -e '
@@ -10985,7 +11113,8 @@ test_doctor_agent_checks_prefer_persisted_bin_dir_over_poisoned_env_bin_dir() {
 
     local custom_bin="$TEST_HOME/custom-bin"
     local stale_state_file="$TEST_HOME/stale-doctor-state.json"
-    mkdir -p "$custom_bin"
+    local stale_home="$TEST_HOME/users/previous"
+    mkdir -p "$custom_bin" "$stale_home"
     mkdir -p "$TEST_INSTALLED_ACFS/zsh"
     mkdir -p "$TEST_TARGET_HOME/.claude"
     mkdir -p "$TEST_TARGET_HOME/.oh-my-zsh/custom/themes/powerlevel10k"
@@ -11007,13 +11136,14 @@ EOF
     cat > "$stale_state_file" <<EOF
 {
   "mode": "safe",
-  "target_user": "tester",
-  "target_home": "$TEST_ROOT_HOME",
+  "target_user": "$(id -un)",
+  "target_home": "$stale_home",
   "bin_dir": "$TEST_FAKE_BIN",
   "started_at": "2026-03-01T00:00:00Z",
   "last_updated": "2026-03-02T00:00:00Z"
 }
 EOF
+    bind_installed_state_to_current_user
     cat > "$TEST_INSTALLED_ACFS/zsh/acfs.zshrc" <<'EOF'
 alias cc='claude'
 alias cod='codex'
@@ -11047,17 +11177,18 @@ JSON
     write_fake_command "$TEST_FAKE_BIN/rch" "rch stale"
 
     local output="" foreign_output="" foreign_rc=0
-    output=$(HOME="$TEST_ROOT_HOME" ACFS_STATE_FILE="" ACFS_BIN_DIR="$TEST_FAKE_BIN" PATH="$TEST_FAKE_BIN:/usr/bin:/bin" bash "$TEST_INSTALLED_ACFS/bin/acfs" doctor --json)
-    foreign_output=$(HOME="$TEST_ROOT_HOME" ACFS_STATE_FILE="$stale_state_file" ACFS_BIN_DIR="$TEST_FAKE_BIN" PATH="$TEST_FAKE_BIN:/usr/bin:/bin" bash "$TEST_INSTALLED_ACFS/bin/acfs" doctor --json 2>/dev/null) || foreign_rc=$?
+    output=$(HOME="$TEST_ROOT_HOME" TARGET_HOME="$TEST_TARGET_HOME" ACFS_STATE_FILE="" ACFS_BIN_DIR="$TEST_FAKE_BIN" PATH="$TEST_FAKE_BIN:/usr/bin:/bin" bash "$TEST_INSTALLED_ACFS/bin/acfs" doctor --json)
+    # An explicit checkpoint for another home fails closed before any check runs
+    # (923ee2e3; until then the module-selection check reported it).
+    foreign_output=$(HOME="$TEST_ROOT_HOME" TARGET_HOME="$TEST_TARGET_HOME" ACFS_STATE_FILE="$stale_state_file" ACFS_BIN_DIR="$TEST_FAKE_BIN" PATH="$TEST_FAKE_BIN:/usr/bin:/bin" bash "$TEST_INSTALLED_ACFS/bin/acfs" doctor --json 2>&1) || foreign_rc=$?
 
     if printf '%s\n' "$output" | jq -e --arg custom_path "$custom_bin/claude" --arg stale_path "$TEST_FAKE_BIN/claude" '
         ([.checks[] | select(.id == "agent.path.claude") | .details] | first) == $custom_path and
         ([.checks[] | select(.id == "agent.path.claude") | .details] | first) != $stale_path and
         ([.checks[] | select(.id == "stack.dcg") | .status] | first) == "pass" and
         ([.checks[] | select(.id == "stack.rch") | .status] | first) == "pass"
-    ' >/dev/null 2>&1 && [[ "$foreign_rc" -ne 0 ]] && printf '%s\n' "$foreign_output" | jq -e '
-        .summary.fail == 1 and (.checks[0].id == "config.module_selection")
-    ' >/dev/null 2>&1; then
+    ' >/dev/null 2>&1 && [[ "$foreign_rc" -ne 0 ]] \
+        && [[ "$foreign_output" == "acfs: cannot use custom runtime checkpoint $stale_state_file: custom runtime target home does not match the account" ]]; then
         harness_pass "doctor agent checks prefer persisted bin_dir over poisoned env bin_dir"
     else
         harness_fail "doctor agent checks prefer persisted bin_dir over poisoned env bin_dir" "output=$output foreign_rc=$foreign_rc foreign=$foreign_output"
@@ -11082,10 +11213,11 @@ test_doctor_agent_checks_ignore_other_user_home_bin_dir_from_state() {
   "current_step": "Installing tools"
 }
 EOF
+    bind_installed_state_to_current_user
     write_fake_command "$STALE_HOME/.local/bin/claude" "claude stale"
 
     local output=""
-    output=$(HOME="$TEST_ROOT_HOME" PATH="$TEST_FAKE_BIN:/usr/bin:/bin" \
+    output=$(HOME="$TEST_ROOT_HOME" TARGET_HOME="$TEST_TARGET_HOME" PATH="$TEST_FAKE_BIN:/usr/bin:/bin" \
         bash "$TEST_INSTALLED_ACFS/bin/acfs" doctor --json)
 
     if printf '%s\n' "$output" | jq -e --arg target_path "$TEST_TARGET_HOME/.local/bin/claude" --arg stale_path "$STALE_HOME/.local/bin/claude" '
@@ -11101,6 +11233,7 @@ EOF
 }
 test_doctor_deep_optional_probes_use_target_home_under_root_home() {
     setup_installed_layout_env
+    bind_installed_state_to_current_user
 
     cat > "$TEST_TARGET_HOME/.local/bin/asb" <<EOF
 #!/usr/bin/env bash
@@ -11122,7 +11255,7 @@ EOF
     chmod +x "$TEST_TARGET_HOME/.local/bin/tailscale"
 
     local output=""
-    output=$(HOME="$TEST_ROOT_HOME" PATH="$TEST_FAKE_BIN:/usr/bin:/bin"         bash "$TEST_INSTALLED_ACFS/bin/acfs" doctor --deep --json || true)
+    output=$(HOME="$TEST_ROOT_HOME" TARGET_HOME="$TEST_TARGET_HOME" PATH="$TEST_FAKE_BIN:/usr/bin:/bin"         bash "$TEST_INSTALLED_ACFS/bin/acfs" doctor --deep --json || true)
 
     if printf '%s\n' "$output" | jq -e '
         .deep_mode == true and
@@ -14566,7 +14699,7 @@ main() {
     test_acfs_update_wrapper_discards_invalid_env_state_file_on_direct_exec || true
     test_acfs_update_wrapper_ignores_relative_home_state_trap || true
     test_acfs_update_wrapper_does_not_guess_current_home_when_target_home_is_unresolved || true
-    test_acfs_update_wrapper_ignores_stale_explicit_acfs_home_when_system_state_points_to_live_install || true
+    test_acfs_update_wrapper_refuses_stale_explicit_acfs_home_when_system_state_points_to_live_install || true
     test_acfs_update_wrapper_prefers_explicit_acfs_home_over_current_home_when_system_state_is_missing || true
     test_acfs_update_wrapper_ignores_poisoned_bin_dir_after_runtime_resolution || true
     test_acfs_update_wrapper_ignores_stale_system_state_bin_dir_after_runtime_resolution || true
@@ -14586,7 +14719,7 @@ main() {
     test_acfs_global_wrapper_ignores_other_user_home_env_bin_dir_after_runtime_resolution || true
     test_acfs_global_wrapper_ignores_relative_home_state_trap || true
     test_acfs_global_wrapper_does_not_guess_current_home_when_target_home_is_unresolved || true
-    test_acfs_global_wrapper_ignores_stale_explicit_acfs_home_when_system_state_points_to_live_install || true
+    test_acfs_global_wrapper_refuses_stale_explicit_acfs_home_when_system_state_points_to_live_install || true
     test_acfs_global_wrapper_prefers_explicit_acfs_home_over_current_home_when_system_state_is_missing || true
     test_acfs_global_wrapper_ignores_poisoned_bin_dir_after_runtime_resolution || true
     test_acfs_global_wrapper_ignores_stale_system_state_bin_dir_after_runtime_resolution || true

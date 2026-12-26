@@ -201,16 +201,16 @@ teardown_mock_terminal() {
 # Temporary Project Helpers
 # ============================================================
 
-# Array to track temp dirs for cleanup
-declare -a TEMP_DIRS=()
+# Temporary files go into the test's own folder, which bats removes after the run.
+# Callers use $(create_temp_dir), a subshell, so a list kept here for a cleanup
+# step would always stay empty.
 
 # Create a temporary project directory with specific tech stack
 # Usage: create_temp_project [tech_stack...]
 # Returns: path to temp directory
 create_temp_project() {
     local tmpdir
-    tmpdir=$(mktemp -d)
-    TEMP_DIRS+=("$tmpdir")
+    tmpdir=$(create_temp_dir)
 
     for tech in "$@"; do
         case "$tech" in
@@ -254,18 +254,7 @@ GOMOD
 
 # Create an empty temporary directory
 create_temp_dir() {
-    local tmpdir
-    tmpdir=$(mktemp -d)
-    TEMP_DIRS+=("$tmpdir")
-    echo "$tmpdir"
-}
-
-# Cleanup all temporary directories
-cleanup_temp_dirs() {
-    for dir in "${TEMP_DIRS[@]}"; do
-        [[ -d "$dir" ]] && rm -rf "$dir"
-    done
-    TEMP_DIRS=()
+    mktemp -d -p "${BATS_TEST_TMPDIR:?}"
 }
 
 # Create a temporary file with optional content
@@ -274,16 +263,8 @@ cleanup_temp_dirs() {
 create_temp_file() {
     local content="${1:-}"
     local tmpfile
-    tmpfile=$(mktemp)
-    # Track the file via a temp dir wrapper or just rely on OS cleanup?
-    # Better to put it in a tracked temp dir.
-    
-    if [[ ${#TEMP_DIRS[@]} -eq 0 ]]; then
-        create_temp_dir >/dev/null
-    fi
-    local dir="${TEMP_DIRS[0]}"
-    tmpfile=$(mktemp -p "$dir")
-    
+    tmpfile=$(mktemp -p "${BATS_TEST_TMPDIR:?}")
+
     if [[ -n "$content" ]]; then
         echo "$content" > "$tmpfile"
     fi
@@ -404,7 +385,6 @@ common_teardown() {
     else
         log_fail "Test failed with exit code $exit_code"
     fi
-    cleanup_temp_dirs
     teardown_mock_terminal
     log_info "Finished test: ${BATS_TEST_NAME:-unknown}"
 }

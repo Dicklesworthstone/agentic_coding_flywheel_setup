@@ -1401,7 +1401,7 @@ EOF
     run grep -F 'uv_bin="$(update_binary_path uv 2>/dev/null || true)"' "$update"
     assert_success
 
-    run grep -F 'if ! update_binary_exists "$binary_name"; then' "$update"
+    run grep -F 'if [[ ! -e "$registry_binary" && ! -L "$registry_binary" ]] && ! update_binary_exists "$binary_name"; then' "$update"
     assert_success
 
     # meta_skill's pinned installer verifies a release archive and never builds
@@ -1498,7 +1498,7 @@ EOF
     run grep -F '"$target_home/.atuin/bin/atuin"' "$update"
     assert_success
 
-    run rg -n '\$HOME/\.bun/bin/bun' "$update"
+    run grep -F '$HOME/.bun/bin/bun' "$update"
     assert_failure
 
     run grep -F 'command -v "$binary_name"' "$update"
@@ -1755,7 +1755,8 @@ setup_jfp_stack_selection() {
     [[ "$passthrough_args" == update_run_in_target_context* ]]
     [[ "$passthrough_args" == *"AM_INSTALL_SKIP_MCP_SETUP=1"* ]]
     [[ "$passthrough_args" == *"AM_INSTALL_SKIP_REMOTE_HTTP_READINESS=1"* ]]
-    [[ "$passthrough_args" == *"/timeout --signal=KILL "* ]]
+    # Ubuntu 26.04 installs GNU timeout as gnutimeout; its plain timeout is uutils.
+    [[ "$passthrough_args" =~ \ /usr/bin/(gnu)?timeout\ --signal=KILL\ [1-9][0-9]*\  ]]
     [[ "$passthrough_args" == *"/bash "* ]]
     [[ "$(cat "$mode_file")" == "755" ]]
 }
@@ -2084,7 +2085,11 @@ _setup_stack_agent_mail_gate_fixture() {
         esac
         return 0
     }
+    # NTM and its launch policy come first; keep them out of the way so the run
+    # reaches the Agent Mail failure under test.
     update_run_verified_installer_or_existing_on_transient() { return 0; }
+    # shellcheck disable=SC2329  # update_stack calls it
+    update_configure_ntm_policy() { return 0; }
     update_run_verified_installer_with_env() { return 0; }
     update_run_slb_verified_install() { return 0; }
     update_run_fsfs_installer() { return 0; }
@@ -2136,9 +2141,10 @@ _setup_stack_agent_mail_gate_fixture() {
         esac
         return 0
     }
-    # NTM runs first through this helper; keep it out of the way so the run
+    # NTM and its launch policy come first; keep them out of the way so the run
     # reaches the Agent Mail installer failure under test.
     update_run_verified_installer_or_existing_on_transient() { return 0; }
+    update_configure_ntm_policy() { return 0; }
     update_run_verified_installer_with_env() { return 0; }
     update_run_slb_verified_install() { return 0; }
     update_run_fsfs_installer() { return 0; }
@@ -3349,7 +3355,6 @@ EOF
 
 @test "update_require_security: does not probe bogus repo path when ACFS_REPO_ROOT is unset" {
     export ACFS_BIN_DIR="$HOME/missing-bin"
-    export ACFS_HOME="$HOME/missing-home"
     unset ACFS_REPO_ROOT
     export CHECKSUMS_LOCAL="$HOME/checksums.yaml"
     UPDATE_SECURITY_READY=false
@@ -3362,7 +3367,15 @@ EOF
     assert_failure
     assert_output --partial "$ACFS_BIN_DIR/security.sh"
     assert_output --partial "$HOME/.acfs/scripts/lib/security.sh"
+    refute_output --partial "    - /scripts/lib/security.sh"
+
+    # An unusable custom ACFS_HOME is neither probed nor replaced by the default.
+    export ACFS_HOME="$HOME/missing-home"
+    run update_require_security
+    assert_failure
+    assert_output --partial "$ACFS_BIN_DIR/security.sh"
     refute_output --partial "$ACFS_HOME/scripts/lib/security.sh"
+    refute_output --partial "$HOME/.acfs/scripts/lib/security.sh"
     refute_output --partial "    - /scripts/lib/security.sh"
 }
 
@@ -4481,29 +4494,69 @@ EOF
     run grep -F "ACFS_BIN_DIR must be an absolute path and cannot be '/' (got: \${ACFS_BIN_DIR:-<empty>})" "$generated"
     assert_success
 
-    run grep -F "Invalid TARGET_HOME for '\$target_user': \${target_home:-<empty>} (must be an absolute path and cannot be '/')" "$doctor_checks"
-    assert_success
+    # Doctor checks resolve the account in the shared verifier, so run one: a
+    # bad identity or bin directory must be refused before the probe runs.
+    local current_user="" passwd_home="" caller_home="" other_home="" bin_dir=""
+    current_user="$(id -un)"
+    passwd_home="$(getent passwd "$current_user" | cut -d: -f6)"
+    caller_home="$(create_temp_dir)"
+    other_home="$(create_temp_dir)"
 
-    run grep -F '[[ "$current_home" != "/" ]]' "$doctor_checks"
-    assert_success
+    run_generated_check() {
+        local home="$1" user="$2" target_home="$3" target_bin="$4" account_lookup="${5:-real}"
+        run env -i PATH="/usr/bin:/bin" HOME="$home" bash --noprofile --norc -c '
+            source "$1"
+            TARGET_USER="$2" TARGET_HOME="$3" ACFS_BIN_DIR="$4" MODE=vibe
+            if [[ "$5" == no-entry ]]; then
+                _acfs_getent_passwd_entry() { return 1; }
+            fi
+            run_manifest_check_command target_user "echo PROBE_RAN HOME=\$HOME" 10
+        ' _ "$doctor_checks" "$user" "$target_home" "$target_bin" "$account_lookup"
+    }
 
-    run grep -F 'explicit_target_home="$target_home"' "$doctor_checks"
+    run_generated_check "$caller_home" "$current_user" "$other_home" ""
     assert_success
+    assert_output "PROBE_RAN HOME=$passwd_home"
 
-    run grep -F 'resolved_target_home="$current_home"' "$doctor_checks"
-    assert_success
-
-    run grep -F 'target_home="${HOME%/}"' "$doctor_checks"
+    run_generated_check "$caller_home" "Bad User" "$other_home" ""
     assert_failure
+    assert_output --partial "Invalid TARGET_USER 'Bad User'"
+    refute_output --partial "PROBE_RAN"
 
-    run grep -F '{ [[ -z "$explicit_target_home" ]] || [[ "$current_home" == "$explicit_target_home" ]]; }' "$doctor_checks"
-    assert_success
+    run_generated_check "$caller_home" acfs-no-such-account / ""
+    assert_failure
+    assert_output --partial "Invalid TARGET_HOME for 'acfs-no-such-account': / (must be an absolute path and cannot be '/')"
+    refute_output --partial "PROBE_RAN"
 
-    run grep -F '_acfs_validate_target_user "$target_user" "TARGET_USER" || return 1' "$doctor_checks"
-    assert_success
+    run_generated_check "$caller_home" acfs-no-such-account "$other_home" ""
+    assert_failure
+    assert_output --partial "Invalid TARGET_HOME for 'acfs-no-such-account'"
+    refute_output --partial "PROBE_RAN"
 
-    run grep -F "ACFS_BIN_DIR must be an absolute path and cannot be '/' (got: \${target_bin:-<empty>})" "$doctor_checks"
-    assert_success
+    for bin_dir in relative/bin /; do
+        run_generated_check "$caller_home" "$current_user" "" "$bin_dir"
+        assert_failure
+        assert_output --partial "ACFS_BIN_DIR must be an absolute path and cannot be '/' (got: $bin_dir)"
+        refute_output --partial "PROBE_RAN"
+    done
+
+    # Without a passwd entry the caller's own HOME counts only if it is a real
+    # home and TARGET_HOME does not name another one. Root always uses /root.
+    if [[ "$current_user" != root ]]; then
+        run_generated_check "$caller_home" "$current_user" "" "" no-entry
+        assert_success
+        assert_output "PROBE_RAN HOME=$caller_home"
+
+        run_generated_check / "$current_user" "" "" no-entry
+        assert_failure
+        assert_output --partial "Invalid TARGET_HOME for '$current_user'"
+        refute_output --partial "PROBE_RAN"
+
+        run_generated_check "$caller_home" "$current_user" "$other_home" "" no-entry
+        assert_failure
+        assert_output --partial "Invalid TARGET_HOME for '$current_user'"
+        refute_output --partial "PROBE_RAN"
+    fi
 }
 
 @test "scripts/preflight.sh: resolves identity and passwd data via trusted helpers" {
@@ -4697,10 +4750,10 @@ EOF
     run grep -F 'user_passwd_home_from_entry "$passwd_entry" 2>/dev/null || true' "$user_lib"
     assert_success
 
-    run rg -n 'cut -d: -f6' "$support" "$status_lib" "$info" "$dashboard" "$export_config" "$cheatsheet" "$continue_lib" "$changelog_lib" "$notifications_lib" "$notify_lib" "$webhook_lib" "$stack_lib" "$doctor_lib" "$doctor_fix_lib" "$user_lib"
+    run grep -nE 'cut -d: -f6' "$support" "$status_lib" "$info" "$dashboard" "$export_config" "$cheatsheet" "$continue_lib" "$changelog_lib" "$notifications_lib" "$notify_lib" "$webhook_lib" "$stack_lib" "$doctor_lib" "$doctor_fix_lib" "$user_lib"
     assert_failure
 
-    run rg -n 'awk -F: -v u=|awk -F: -v user=' "$doctor_lib" "$doctor_fix_lib" "$user_lib"
+    run grep -nE 'awk -F: -v u=|awk -F: -v user=' "$doctor_lib" "$doctor_fix_lib" "$user_lib"
     assert_failure
 }
 
@@ -6193,6 +6246,9 @@ EOF
             TEST_FUNCTION_BODY="$function_body" \
             bash -c '
                 set -euo pipefail
+                # acfs-global sets these in the enclosing main() before the call.
+                requested_command=""
+                _acfs_explicit_state_file=""
                 eval "$TEST_FUNCTION_BODY"
                 sanitize_abs_nonroot_path() {
                     local path_value="${1:-}"
@@ -6281,10 +6337,14 @@ EOF
         target_home="$3"
 
         eval "$(sed -n "/^_acfs_doctor_sanitize_abs_nonroot_path()/,/^}$/p" "$doctor_lib")"
+        eval "$(sed -n "/^_acfs_doctor_assign_abs_nonroot_path()/,/^}$/p" "$doctor_lib")"
         eval "$(sed -n "/^_acfs_doctor_system_binary_path()/,/^}$/p" "$doctor_lib")"
         eval "$(sed -n "/^_acfs_doctor_acfs_home_for_home()/,/^}$/p" "$doctor_lib")"
         eval "$(sed -n "/^_acfs_doctor_acfs_home_matches_home()/,/^}$/p" "$doctor_lib")"
         eval "$(sed -n "/^_acfs_doctor_exec_bash_script()/,/^}$/p" "$doctor_lib")"
+        # Doctor sets these for every run; this is the default runtime.
+        _acfs_doctor_custom_root="" _acfs_doctor_custom_home=""
+        _acfs_doctor_custom_user_was_inferred=false
 
         export HOME="$target_home"
         export TARGET_USER="tester"
@@ -6592,34 +6652,54 @@ smoke|$PROJECT_ROOT/scripts/lib/smoke_test.sh|_smoke_resolve_bootstrap_state_fil
 EOF
 }
 
-@test "doctor ignores stale caller ACFS_HOME when resolving install state" {
+@test "doctor refuses a stale caller ACFS_HOME when resolving install state" {
+    local current_user
     local target_home
     local stale_home
+    local stale_user
+    local reason
+    local resolve_state='
+        eval "$(sed -n "1,/^export ACFS_HOME$/p" "$1")"
+        printf "TARGET_USER=%s\nTARGET_HOME=%s\nACFS_HOME=%s\n" "$TARGET_USER" "$TARGET_HOME" "$ACFS_HOME"
+    '
 
-    target_home="$(create_temp_dir)"
+    current_user="$(id -un)"
+    target_home="$(getent passwd "$current_user" | cut -d: -f6)"
     stale_home="$(create_temp_dir)"
 
-    mkdir -p "$target_home/.acfs" "$stale_home/.acfs"
-    cat > "$target_home/.acfs/state.json" <<EOF
+    # A complete runtime, so only the identity in its checkpoint can refuse it.
+    mkdir -p "$stale_home/.acfs/bin" "$stale_home/.acfs/scripts/lib"
+    cp "$PROJECT_ROOT/scripts/lib/doctor.sh" "$stale_home/.acfs/bin/acfs"
+    chmod 755 "$stale_home/.acfs" "$stale_home/.acfs/bin" "$stale_home/.acfs/bin/acfs" \
+        "$stale_home/.acfs/scripts" "$stale_home/.acfs/scripts/lib"
+
+    # Neither a deleted account nor another installation of the same account.
+    while IFS='|' read -r stale_user reason; do
+        cat > "$stale_home/.acfs/state.json" <<EOF
 {
-  "target_user": "tester",
-  "target_home": "$target_home"
-}
-EOF
-    cat > "$stale_home/.acfs/state.json" <<EOF
-{
-  "target_user": "staleuser",
+  "target_user": "$stale_user",
   "target_home": "$stale_home"
 }
 EOF
+        chmod 644 "$stale_home/.acfs/state.json"
 
-    run env -i PATH="/usr/bin:/bin" HOME="$target_home" TARGET_USER="tester" TARGET_HOME="$target_home" ACFS_HOME="$stale_home/.acfs" bash -c '
-        eval "$(sed -n "1,/^export ACFS_HOME$/p" "$1")"
-        printf "TARGET_USER=%s\nTARGET_HOME=%s\nACFS_HOME=%s\n" "$TARGET_USER" "$TARGET_HOME" "$ACFS_HOME"
-    ' _ "$PROJECT_ROOT/scripts/lib/doctor.sh"
+        run env -i PATH="/usr/bin:/bin" HOME="$target_home" TARGET_USER="$current_user" TARGET_HOME="$target_home" ACFS_HOME="$stale_home/.acfs" \
+            bash -c "$resolve_state" _ "$PROJECT_ROOT/scripts/lib/doctor.sh" </dev/null
+        assert_failure
+        assert_output --partial "acfs: cannot use custom runtime checkpoint $stale_home/.acfs/state.json: "
+        assert_output --partial "$reason"
+        refute_output --partial "TARGET_USER="
+    done <<EOF
+acfs-no-such-account|name not found: 'acfs-no-such-account'
+$current_user|custom runtime target home does not match the account
+EOF
+
+    run env -i PATH="/usr/bin:/bin" HOME="$target_home" TARGET_USER="$current_user" TARGET_HOME="$target_home" ACFS_HOME="$target_home/.acfs" \
+        bash -c "$resolve_state" _ "$PROJECT_ROOT/scripts/lib/doctor.sh"
     assert_success
-    refute_output --partial "staleuser"
-    refute_output --partial "$stale_home"
+    assert_output "TARGET_USER=$current_user
+TARGET_HOME=$target_home
+ACFS_HOME=$target_home/.acfs"
 }
 
 @test "home-to-user helpers ignore PATH-poisoned id/whoami/getent shims" {
@@ -9234,10 +9314,10 @@ EOF
     local doctor_fix_lib="$PROJECT_ROOT/scripts/lib/doctor_fix.sh"
     local installer="$PROJECT_ROOT/install.sh"
 
-    run rg -n 'command -v am' "$stack_lib" "$doctor_lib" "$doctor_fix_lib" "$installer"
+    run grep -nE 'command -v am' "$stack_lib" "$doctor_lib" "$doctor_fix_lib" "$installer"
     assert_failure
 
-    run rg -n '"/(usr/local/bin|usr/bin|bin|snap/bin)/am"' "$stack_lib" "$doctor_lib" "$doctor_fix_lib"
+    run grep -nE '"/(usr/local/bin|usr/bin|bin|snap/bin)/am"' "$stack_lib" "$doctor_lib" "$doctor_fix_lib"
     assert_failure
 
     run grep -F 'resolve_target_am() {' "$installer"
@@ -10185,8 +10265,18 @@ EOF
     [[ "$writer" == *'tmp_path.unlink()'* ]]
 }
 
+# Refreshing the launchers primes Antigravity's settings, and the launcher only
+# does that when the deployed ACFS runtime can read the saved policy.
+deploy_agy_policy_runtime() {
+    mkdir -p "$HOME/.acfs/scripts/lib" "$HOME/.acfs/scripts/generated"
+    cp "$PROJECT_ROOT/scripts/lib/state.sh" "$HOME/.acfs/scripts/lib/"
+    cp "$PROJECT_ROOT/scripts/generated/manifest_index.sh" "$HOME/.acfs/scripts/generated/"
+    export ACFS_SYSTEM_STATE_FILE="$HOME/no-system-state.json"
+}
+
 @test "agy launcher refresh preserves the real binary across wrapper revisions" {
     local target_bin="$HOME/.local/bin"
+    deploy_agy_policy_runtime
     mkdir -p "$target_bin"
     printf '%s\n' "real-antigravity-v1" > "$target_bin/agy-real"
     chmod +x "$target_bin/agy-real"
@@ -10201,23 +10291,19 @@ EOF
     update_target_home() { printf '%s\n' "$HOME"; }
     update_preferred_user_bin_dir() { printf '%s\n' "$target_bin"; }
     log_item() { :; }
-    update_run_in_target_context() {
-        shift
-        if [[ "${1:-}" == "$target_bin/agy-locked" ]]; then
-            return 0
-        fi
-        "$@"
-    }
+    update_run_in_target_context() { shift; "$@"; }
 
     run update_install_agy_locked_launchers
     assert_success
     [[ "$(< "$target_bin/agy-real")" == "real-antigravity-v1" ]]
+    [[ -s "$HOME/.gemini/antigravity-cli/settings.json" ]]
     run cmp -s "$PROJECT_ROOT/scripts/lib/agy_locked.py" "$target_bin/agy"
     assert_success
 }
 
 @test "agy launcher refresh promotes a newly updated real binary" {
     local target_bin="$HOME/.local/bin"
+    deploy_agy_policy_runtime
     mkdir -p "$target_bin"
     printf '%s\n' "real-antigravity-v1" > "$target_bin/agy-real"
     printf '%s\n' "real-antigravity-v2" > "$target_bin/agy"
@@ -10228,13 +10314,7 @@ EOF
     update_target_home() { printf '%s\n' "$HOME"; }
     update_preferred_user_bin_dir() { printf '%s\n' "$target_bin"; }
     log_item() { :; }
-    update_run_in_target_context() {
-        shift
-        if [[ "${1:-}" == "$target_bin/agy-locked" ]]; then
-            return 0
-        fi
-        "$@"
-    }
+    update_run_in_target_context() { shift; "$@"; }
 
     run update_install_agy_locked_launchers
     assert_success
@@ -11043,20 +11123,33 @@ EOF
     assert_output "fresh-config"
 }
 
-@test "finalize keeps legacy runtime deployment after generated acfs phase" {
+@test "finalize deploys the full runtime around the generated acfs phase" {
     local installer="$PROJECT_ROOT/install.sh"
-    local block=""
+    local phase_start=$'\n    if acfs_use_generated_category "acfs"; then\n'
     local finalize_block=""
+    local before_phase=""
+    local phase=""
+    local after_phase=""
 
-    block="$(sed -n '/if acfs_use_generated_category "acfs"/,/^[[:space:]]*# Copy tmux config/p' "$installer")"
     finalize_block="$(sed -n '/^finalize()/,/^}$/p' "$installer")"
+    before_phase="${finalize_block%%"$phase_start"*}"
+    after_phase="${finalize_block#*"$phase_start"}"
+    [[ "$after_phase" != "$finalize_block" ]]
+    phase="${after_phase%%$'\n    fi\n'*}"
+    after_phase="${after_phase#*$'\n    fi\n'}"
 
-    [[ "$block" == *'acfs_run_generated_category_phase "acfs" "10" || return 1'* ]]
-    [[ "$block" == *'continuing legacy finalize for full runtime deployment parity'* ]]
-    [[ "$block" != *$'\n        return 0'* ]]
-    [[ "$finalize_block" == *'install_asset "scripts/completions/_acfs" "$ACFS_HOME/completions/_acfs"'* ]]
-    [[ "$finalize_block" == *'install_asset "scripts/completions/acfs.bash" "$ACFS_HOME/completions/acfs.bash"'* ]]
-    [[ "$finalize_block" == *'install_asset "acfs.manifest.yaml" "$ACFS_HOME/acfs.manifest.yaml"'* ]]
+    # The generated modules check the commands they install, so everything those
+    # commands load is deployed first.
+    [[ "$before_phase" == *'install_asset "scripts/completions/_acfs" "$ACFS_HOME/completions/_acfs"'* ]]
+    [[ "$before_phase" == *'install_asset "scripts/completions/acfs.bash" "$ACFS_HOME/completions/acfs.bash"'* ]]
+    [[ "$before_phase" == *'install_asset "scripts/lib/doctor.sh" "$ACFS_HOME/scripts/lib/doctor.sh"'* ]]
+    [[ "$before_phase" == *'install_asset "acfs.manifest.yaml" "$ACFS_HOME/acfs.manifest.yaml"'* ]]
+
+    # A failed phase stops the install; a good one carries on to the commands.
+    [[ "$phase" == *'acfs_run_generated_category_phase "acfs" "10" || return 1'* ]]
+    [[ "$phase" != *'return 0'* ]]
+    [[ "$after_phase" == *'install_asset "scripts/lib/doctor.sh" "$ACFS_HOME/bin/acfs"'* ]]
+    [[ "$after_phase" == *'acfs_link_primary_bin_command "$ACFS_HOME/bin/acfs-update" "acfs-update"'* ]]
 }
 
 @test "custom bin dir persists in state and nightly service PATH includes runtime bins" {
@@ -11068,7 +11161,7 @@ EOF
 
     run grep -F 'bin_dir: $bin_dir,' "$state_lib"
     assert_success
-    run grep -F '"bin_dir": "${ACFS_BIN_DIR:-$resolved_target_home/.local/bin}",' "$state_lib"
+    run grep -F '"bin_dir": $(_state_bootstrap_json_string "${ACFS_BIN_DIR:-$resolved_target_home/.local/bin}"),' "$state_lib"
     assert_success
 
     run grep -F 'ACFS_BIN_DIR="$(read_bin_dir_from_state_file "$state_candidate" 2>/dev/null || true)"' "$nightly"
@@ -11079,7 +11172,7 @@ EOF
     assert_success
     run grep -F 'ACFS_BIN_DIR="$(sanitize_abs_nonroot_path "${ACFS_BIN_DIR:-}" 2>/dev/null || true)"' "$nightly"
     assert_success
-    run grep -F '"$HOME/.acfs/bin/acfs-update"' "$nightly"
+    run grep -F '"$ACFS_HOME/bin/acfs-update"' "$nightly"
     assert_success
     run grep -F '%h/.acfs/bin:%h/.local/bin:%h/.cargo/bin:%h/.bun/bin:%h/.atuin/bin:%h/go/bin' "$service_template"
     assert_success
@@ -11095,7 +11188,13 @@ EOF
 
     run grep -F 'configure_acfs_nightly_timer() {' "$installer"
     assert_success
-    run grep -F 'cp "$service_src" "$HOME/.config/systemd/user/acfs-nightly-update.service"' "$installer"
+    run grep -F 'unit_dir="$target_home/.config/systemd/user"' "$installer"
+    assert_success
+    run grep -F 'service_dest="$unit_dir/acfs-nightly-update.service"' "$installer"
+    assert_success
+    run grep -F 'cp "$service_src" "$service_stage"' "$installer"
+    assert_success
+    run grep -F 'mv -f -- "$service_stage" "$service_dest"' "$installer"
     assert_success
     run grep -F 'systemctl --user enable --now acfs-nightly-update.timer' "$installer"
     assert_success
@@ -11966,17 +12065,16 @@ EOF
     run grep -F '_ACFS_RESOLVED_TARGET_HOME="$(_acfs_resolve_target_home "${TARGET_USER}" "$_ACFS_EXPLICIT_TARGET_HOME" || true)"' "$PROJECT_ROOT/scripts/generated/install_stack.sh"
     assert_success
 
-    run grep -F 'explicit_target_home="$target_home"' "$generator"
+    # Doctor checks pass the caller's TARGET_HOME on as given, and the shared
+    # verifier decides; "reject invalid TARGET_HOME" runs the generated result.
+    run grep -F 'export TARGET_USER="${TARGET_USER:-ubuntu}" TARGET_HOME="${TARGET_HOME:-}"' "$generator"
     assert_success
 
-    run grep -F 'resolved_target_home="$(_acfs_resolve_target_home "$target_user" "$explicit_target_home" || true)"' "$generator"
+    run grep -F 'acfs_run_verification_shell "$run_as" "$cmd" "$timeout_seconds" </dev/null' "$generator"
     assert_success
 
     run grep -F 'target_home="$explicit_target_home"' "$generator"
     assert_failure
-
-    run grep -F '{ [[ -z "$explicit_target_home" ]] || [[ "$current_home" == "$explicit_target_home" ]]; }' "$generator"
-    assert_success
 }
 
 @test "acfs.manifest inline shell blocks use trusted passwd and identity helpers" {
@@ -13483,10 +13581,10 @@ CURL_EOF
     run grep -F 'stack_service_curl() {' "$stack_lib"
     assert_success
 
-    run rg -n '(^|[[:space:]])curl -fsS --max-time (5|10) http://127\.0\.0\.1:8765/health' "$stack_lib"
+    run grep -nE '(^|[[:space:]])curl -fsS --max-time (5|10) http://127\.0\.0\.1:8765/health' "$stack_lib"
     assert_failure
 
-    run rg -n '(^|[[:space:]])_stack_curl -fsS --max-time (5|10) http://127\.0\.0\.1:8765/health' "$stack_lib"
+    run grep -nE '(^|[[:space:]])_stack_curl -fsS --max-time (5|10) http://127\.0\.0\.1:8765/health' "$stack_lib"
     assert_failure
 }
 
@@ -13504,7 +13602,7 @@ CURL_EOF
     run grep -F 'agent_mail_service_curl() {' "$generated_stack"
     assert_success
 
-    run rg -n '(^|[[:space:]])curl -fsS --max-time (5|10) http://127\.0\.0\.1:8765/health' "$installer" "$manifest" "$generated_stack"
+    run grep -nE '(^|[[:space:]])curl -fsS --max-time (5|10) http://127\.0\.0\.1:8765/health' "$installer" "$manifest" "$generated_stack"
     assert_failure
 }
 
@@ -13517,7 +13615,7 @@ CURL_EOF
     run grep -F '_smoke_system_binary_path curl' "$smoke_lib"
     assert_success
 
-    run rg -n '(^|[[:space:]])curl -fsS --max-time 5 http://127\.0\.0\.1:8765/health' "$smoke_lib"
+    run grep -nE '(^|[[:space:]])curl -fsS --max-time 5 http://127\.0\.0\.1:8765/health' "$smoke_lib"
     assert_failure
 }
 
@@ -13530,7 +13628,7 @@ CURL_EOF
     run grep -F 'doctor_fix_system_binary_path curl' "$doctor_lib"
     assert_success
 
-    run rg -n '(^|[[:space:]])doctor_fix_curl -fsS --max-time 5 http://127\.0\.0\.1:8765/health' "$doctor_lib"
+    run grep -nE '(^|[[:space:]])doctor_fix_curl -fsS --max-time 5 http://127\.0\.0\.1:8765/health' "$doctor_lib"
     assert_failure
 }
 
@@ -13546,10 +13644,10 @@ CURL_EOF
     run grep -F '_status_system_curl -fsSL --connect-timeout 2 --max-time 5' "$status_lib"
     assert_success
 
-    run rg -n '(^|[[:space:]])timeout 5 curl -fsSL' "$status_lib"
+    run grep -nE '(^|[[:space:]])timeout 5 curl -fsSL' "$status_lib"
     assert_failure
 
-    run rg -n '(^|[[:space:]])curl[[:space:]]+-fsSL' "$status_lib"
+    run grep -nE '(^|[[:space:]])curl[[:space:]]+-fsSL' "$status_lib"
     assert_failure
 }
 
@@ -13722,6 +13820,14 @@ SECURITY
     assert_success
 }
 
+# The fixture installer publishes no command, and the updater rejects such an
+# install. test_update_pin_failures.py covers that check; these tests cover how
+# the installer is staged and started.
+_skip_post_install_verification() {
+    # shellcheck disable=SC2329  # the updater calls it
+    update_verify_tool_or_rollback() { return 0; }
+}
+
 # Inspect the real interpreter prefix rather than pretending the target runner
 # receives bare bash. A missing deadline or an untrusted interpreter must fail
 # these mocks before they accept an environment or a staged installer path.
@@ -13736,6 +13842,7 @@ _assert_update_verified_installer_runner() {
 
 @test "update verified installer env assignment values are argv-safe data" {
     source_lib "security"
+    _skip_post_install_verification
     declare -gA KNOWN_INSTALLERS=([test_tool]="https://example.test/install.sh")
     UPDATE_CMD_TIMEOUT=17
 
@@ -13774,6 +13881,7 @@ _assert_update_verified_installer_runner() {
 
 @test "update verified installer accepts multiple env assignments" {
     source_lib "security"
+    _skip_post_install_verification
     declare -gA KNOWN_INSTALLERS=([test_tool]="https://example.test/install.sh")
     UPDATE_CMD_TIMEOUT=17
 
@@ -13823,6 +13931,7 @@ _assert_update_verified_installer_runner() {
 
 @test "update verified installer temp script is target-readable" {
     source_lib "security"
+    _skip_post_install_verification
     local mode_file="$BATS_TEST_TMPDIR/verified-installer-mode"
     local path_file="$BATS_TEST_TMPDIR/verified-installer-path"
     local private_tmp="$BATS_TEST_TMPDIR/private-tmp"
@@ -13871,6 +13980,7 @@ _assert_update_verified_installer_runner() {
 
 @test "update verified installer temp script ignores untrusted temp overrides" {
     source_lib "security"
+    _skip_post_install_verification
     local path_file="$BATS_TEST_TMPDIR/verified-installer-fallback-path"
     local private_tmp="$BATS_TEST_TMPDIR/private-tmp"
     local override_tmp="$BATS_TEST_TMPDIR/override-tmp"
@@ -13890,7 +14000,9 @@ _assert_update_verified_installer_runner() {
         case "${2:-}" in
             test)
                 [[ "${3:-}" == "-r" ]] || return 1
-                [[ "${4:-}" == /tmp/acfs-update-test_tool.* || "${4:-}" == /var/tmp/acfs-update-test_tool.* ]]
+                # Any readable path will do: the updater, not this fixture, has
+                # to keep the installer out of the overrides.
+                [[ -r "${4:-}" ]]
                 return $?
                 ;;
             "$(update_system_binary_path timeout)")
@@ -14993,7 +15105,7 @@ EOF
     test_stale_home="$(create_temp_dir)"
 
     # shellcheck disable=SC1090
-    eval "$(sed -n '/^_acfs_doctor_sanitize_abs_nonroot_path()/,/^}$/p' "$doctor_lib")"
+    eval "$(sed -n '/^_acfs_doctor_assign_abs_nonroot_path()/,/^}$/p' "$doctor_lib")"
     # shellcheck disable=SC1090
     eval "$(sed -n '/^_acfs_doctor_passwd_home_from_entry()/,/^}$/p' "$doctor_lib")"
 
@@ -15013,6 +15125,8 @@ EOF
     TARGET_HOME="$test_stale_home"
     _ACFS_DOCTOR_ENV_TARGET_HOME="$test_stale_home"
     _acfs_doctor_current_home="$test_stale_home"
+    # Doctor sets this for every run; empty means the default runtime.
+    _acfs_doctor_custom_root=""
 
     # shellcheck disable=SC1090
     eval "$(sed -n '/^_acfs_doctor_resolved_target_home=""/,/^unset _acfs_doctor_resolved_target_home$/p' "$doctor_lib")"
@@ -18088,12 +18202,24 @@ _initialize_bins() {
     _SS_BIN=""; _LSOF_BIN=""; _SYSTEMCTL_BIN=""; _JOURNALCTL_BIN=""
     _AM_BIN="$SVCFIX/am"; _CM_BIN="$SVCFIX/cm"; _CASS_BIN="$SVCFIX/cass"
 }
-_agent_mail_is_healthy() { return 0; }
+# The liveness check and the startup wait share this probe.
+acfs_agent_mail_health_probe() { return 0; }
 _native_agent_mail_unit_available() { return 1; }
 _native_agent_mail_is_active() { return 1; }
 _port_is_listening() { return 0; }
 _validate_http_endpoints() { return 0; }
 _report_binary_drift() { return 0; }
+# The pid of a running service. Its pane's pid is the shell around it, which
+# stays the same when the service is restarted.
+_svc_pid() {
+    local shell_pid="" _
+    for _ in {1..20}; do
+        _pane_service_is_running "$1" && break
+        sleep 0.5
+    done
+    shell_pid="$("$_TMUX_BIN" display-message -t "$(_pane_id_for_service "$1")" -p '#{pane_pid}')"
+    pgrep -P "$shell_pid"
+}
 STUBS
 }
 
@@ -18109,7 +18235,7 @@ STUBS
 
         cm_pane=\"\$(_pane_id_for_service cm)\"
         cass_pane=\"\$(_pane_id_for_service cass)\"
-        cm_pid_before=\"\$(\"\$_TMUX_BIN\" display-message -t \"\$cm_pane\" -p '#{pane_pid}')\"
+        cm_pid_before=\"\$(_svc_pid cm)\"
 
         # Kill only the cass process; its pane survives at a shell prompt.
         cass_shell=\"\$(\"\$_TMUX_BIN\" display-message -t \"\$cass_pane\" -p '#{pane_pid}')\"
@@ -18120,10 +18246,10 @@ STUBS
         cmd_start >/dev/null 2>&1
         rc=\$?
         sleep 2
-        cm_pid_after=\"\$(\"\$_TMUX_BIN\" display-message -t \"\$cm_pane\" -p '#{pane_pid}')\"
+        cm_pid_after=\"\$(_svc_pid cm)\"
         _pane_service_is_running cass && echo 'CASS_REPAIRED'
         _pane_service_is_running cm && echo 'CM_STILL_RUNNING'
-        [[ \"\$cm_pid_before\" == \"\$cm_pid_after\" ]] && echo 'CM_PANE_UNTOUCHED'
+        [[ -n \"\$cm_pid_before\" && \"\$cm_pid_before\" == \"\$cm_pid_after\" ]] && echo 'CM_PANE_UNTOUCHED'
         [[ \"\$cm_pane\" == \"\$(_pane_id_for_service cm)\" ]] && echo 'CM_PANE_ID_STABLE'
         echo \"START_RC=\$rc\"
         \"\$_TMUX_BIN\" kill-server >/dev/null 2>&1
@@ -18146,21 +18272,24 @@ STUBS
         set +e
         $(_svc_stub_preamble)
         cmd_start >/dev/null 2>&1 || { echo 'INITIAL_START_FAILED'; exit 1; }
-        cm_pane=\"\$(_pane_id_for_service cm)\"
-        cm_pid_before=\"\$(\"\$_TMUX_BIN\" display-message -t \"\$cm_pane\" -p '#{pane_pid}')\"
+        cm_pid_before=\"\$(_svc_pid cm)\"
+        cass_pid_before=\"\$(_svc_pid cass)\"
 
         cmd_restart cass >/dev/null 2>&1
         echo \"RESTART_RC=\$?\"
         sleep 2
-        cm_pid_after=\"\$(\"\$_TMUX_BIN\" display-message -t \"\$cm_pane\" -p '#{pane_pid}')\"
+        cm_pid_after=\"\$(_svc_pid cm)\"
+        cass_pid_after=\"\$(_svc_pid cass)\"
         _pane_service_is_running cass && echo 'CASS_RUNNING'
+        [[ -n \"\$cass_pid_before\" && -n \"\$cass_pid_after\" && \"\$cass_pid_before\" != \"\$cass_pid_after\" ]] && echo 'CASS_RESTARTED'
         _pane_service_is_running cm && echo 'CM_RUNNING'
-        [[ \"\$cm_pid_before\" == \"\$cm_pid_after\" ]] && echo 'CM_UNTOUCHED'
+        [[ -n \"\$cm_pid_before\" && \"\$cm_pid_before\" == \"\$cm_pid_after\" ]] && echo 'CM_UNTOUCHED'
         \"\$_TMUX_BIN\" kill-server >/dev/null 2>&1
     " _ "$services"
 
     assert_output --partial "RESTART_RC=0"
     assert_output --partial "CASS_RUNNING"
+    assert_output --partial "CASS_RESTARTED"
     assert_output --partial "CM_RUNNING"
     assert_output --partial "CM_UNTOUCHED"
 }
