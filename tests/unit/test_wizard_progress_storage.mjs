@@ -86,6 +86,7 @@ async function browser({ stored, search = '', blockStorage = false, blockHistory
       createContext() { return {}; }, useCallback(fn) { return fn; },
       useContext() {}, useEffect(fn) { fn(); }, useMemo(fn) { return fn(); },
       useState(initial) { return [initial, () => {}]; },
+      useSyncExternalStore(subscribe, getSnapshot) { return getSnapshot(); },
     },
     clsx: { clsx: (...values) => values.join(' ') },
     'tailwind-merge': { twMerge: (value) => value },
