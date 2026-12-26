@@ -1,0 +1,187 @@
+/* One set of pieces that takes the form of whatever the work is at that point. */
+
+.picture {
+  position: relative;
+  width: 100%;
+  max-width: 34rem;
+  margin-inline: auto;
+}
+
+.picture svg {
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.piece {
+  fill: color-mix(in srgb, rgb(var(--c)) var(--light), #0d0f26);
+  transition:
+    transform 1s cubic-bezier(0.5, 0, 0.1, 1) var(--wait),
+    opacity 0.7s var(--wait),
+    fill 0.7s var(--wait);
+}
+
+.edge,
+.sheet,
+.halo,
+.owner,
+.done {
+  opacity: 0;
+  transition: opacity 0.4s;
+}
+
+.edge {
+  stroke: rgb(var(--c));
+  stroke-width: 1.6;
+}
+
+.sheet {
+  fill: rgba(var(--c), 0.07);
+  stroke: rgba(var(--c), 0.5);
+  stroke-width: 1.5;
+}
+
+.halo {
+  fill: url(#ladder-halo);
+}
+
+.owner {
+  fill: none;
+  stroke: rgb(var(--c));
+  stroke-width: 3;
+}
+
+.done {
+  fill: none;
+  stroke: #05060f;
+  stroke-width: 6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.picture :is(.edge, .sheet, .halo, .owner, .done)[data-on] {
+  opacity: var(--full, 1);
+  transition: opacity 0.6s 0.65s;
+}
+
+.cloud {
+  animation: drift 7s ease-in-out infinite alternate;
+  transform-origin: 200px 150px;
+}
+
+@keyframes drift {
+  from {
+    transform: rotate(-3deg) scale(0.97);
+  }
+  to {
+    transform: rotate(4deg) scale(1.05);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cloud {
+    animation: none;
+  }
+  .piece {
+    transition-duration: 0s;
+    transition-delay: 0s;
+  }
+}
+
+.words h4 {
+  font-family: var(--font-jetbrains), monospace;
+  font-size: clamp(2.1rem, 9.4vw, 3rem);
+  font-weight: 800;
+  line-height: 1.02;
+  letter-spacing: -0.065em;
+  color: rgb(var(--c));
+}
+
+.words h4 + p {
+  margin-top: 0.9rem;
+  font-size: 1.25rem;
+  line-height: 1.5;
+  color: #fff;
+}
+
+.words p + p {
+  margin-top: 1.4rem;
+  padding-top: 1.1rem;
+  border-top: 1px solid rgb(255 255 255 / 0.13);
+  font-size: 1.0625rem;
+  line-height: 1.55;
+  color: #c6d0ec;
+}
+
+.words p + p b {
+  display: block;
+  font-size: 0.9375rem;
+  font-weight: 400;
+  color: #a9b5da;
+}
+
+/* The stairs. Each one is lit along its top edge and stands on the same floor. */
+.stairs {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  align-items: end;
+  margin-top: 2.5rem;
+}
+
+.stairs button {
+  position: relative;
+  height: calc(3.4rem + var(--i) * 0.8rem);
+  padding: 0.7rem 0.6rem;
+  border-top: 3px solid rgba(var(--c), 0.65);
+  background: linear-gradient(rgba(var(--c), 0.26), rgba(var(--c), 0.02));
+  text-align: left;
+  color: #c6d0ec;
+  transition: background 0.3s, border-color 0.3s, color 0.3s;
+}
+
+.stairs b {
+  display: block;
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 1.25rem;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.06em;
+  color: rgb(var(--c));
+}
+
+.stairs span {
+  display: none;
+}
+
+.stairs button:hover {
+  background: linear-gradient(rgba(var(--c), 0.42), rgba(var(--c), 0.05));
+  color: #fff;
+}
+
+.stairs button[aria-pressed="true"] {
+  border-color: rgb(var(--c));
+  background: linear-gradient(rgba(var(--c), 0.75), rgba(var(--c), 0.08));
+  color: #fff;
+  box-shadow: 0 -1.2rem 2.6rem -1rem rgba(var(--c), 0.8);
+}
+
+.stairs button[aria-pressed="true"] b {
+  color: #fff;
+}
+
+@media (min-width: 768px) {
+  .stairs {
+    margin-top: 3.5rem;
+  }
+  .stairs button {
+    height: calc(5rem + var(--i) * 1.35rem);
+    padding: 0.9rem 0.9rem;
+  }
+  .stairs span {
+    display: block;
+    margin-top: 0.5rem;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    line-height: 1.25;
+  }
+}

@@ -1,0 +1,321 @@
+/* Six agents as rings that fill while they work, and eight beads that fly
+   between their own places in the row below and the rings. */
+
+.stage {
+  --across: 3;
+  --rows: 2;
+  --ring: 6rem;
+  --words: 5.6rem;
+  --token: min(2.5rem, 9.4cqw);
+  container-type: inline-size;
+}
+
+.agents {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: calc(var(--ring) + var(--words));
+}
+
+.agent {
+  position: relative;
+}
+
+.ring {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: var(--ring);
+  height: var(--ring);
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(var(--c), 0.34), rgba(var(--c), 0.08) 85%);
+  box-shadow: 0 0 2.4rem -0.3rem rgba(var(--c), 0.6);
+  translate: -50% 0;
+  transition: background 0.4s, box-shadow 0.4s;
+}
+
+.ring svg:first-child {
+  width: 100%;
+  height: 100%;
+  rotate: -90deg;
+}
+
+.ring svg:first-child circle {
+  fill: none;
+  stroke: rgb(255 255 255 / 0.16);
+  stroke-width: 6;
+}
+
+.ring svg:first-child circle + circle {
+  stroke: rgb(var(--c));
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.2s linear, stroke 0.3s;
+}
+
+.ring :global(.lucide-skull) {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 40%;
+  height: 40%;
+  stroke-width: 1.6;
+  color: rgb(255 122 156);
+  translate: -50% -50%;
+}
+
+/* It has just finished a bead. */
+.agent[data-flash] .ring {
+  box-shadow: 0 0 0 3px #fff, 0 0 3.5rem 0.4rem rgba(var(--c), 1);
+}
+
+.agent[data-dead] .ring {
+  background: none;
+  box-shadow: none;
+}
+
+.agent[data-dead] svg:first-child circle {
+  stroke-dasharray: 5 5;
+}
+
+.agent[data-dead] svg:first-child circle + circle {
+  display: none;
+}
+
+.agent button {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: start;
+  padding: calc(var(--ring) + 0.55rem) 0.15rem 0;
+  border-radius: 1.4rem;
+  text-align: center;
+  line-height: 1.3;
+}
+
+.agent b {
+  font-size: 0.9375rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: #fff;
+}
+
+.agent span {
+  grid-column: 1;
+  grid-row: 2;
+  font-size: 0.875rem;
+  color: #b3bee0;
+}
+
+.agent span + span {
+  opacity: 0;
+  font-weight: 600;
+  color: rgb(255 122 156);
+}
+
+.agent[data-dead] span {
+  color: rgb(255 122 156);
+}
+
+.agent[data-asked] span:nth-of-type(1) {
+  opacity: 0;
+}
+
+.agent[data-asked] span + span {
+  opacity: 1;
+}
+
+.agent[data-asked] svg:first-child circle + circle {
+  stroke: rgb(255 92 134);
+}
+
+@media (hover: hover) {
+  .agent button:enabled:hover span:nth-of-type(1) {
+    opacity: 0;
+  }
+  .agent button:enabled:hover span + span {
+    opacity: 1;
+  }
+  .agent:has(button:enabled:hover) svg:first-child circle + circle {
+    stroke: rgb(255 92 134);
+  }
+}
+
+.beads {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  justify-items: center;
+  pointer-events: none;
+}
+
+.slot {
+  position: relative;
+  width: var(--token);
+  height: var(--token);
+  border: 1.5px dashed rgb(255 255 255 / 0.22);
+  border-radius: 50%;
+}
+
+.bead {
+  position: absolute;
+  inset: -1.5px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 0.8125rem;
+  font-weight: 800;
+  letter-spacing: -0.05em;
+  transition: transform 0.75s cubic-bezier(0.3, 1.25, 0.5, 1), background-color 0.3s, color 0.3s, box-shadow 0.3s;
+}
+
+.bead[data-is="unclaimed"] {
+  border: 1.5px solid #8b97bd;
+  background: #0d1025;
+  color: #dbe2f7;
+}
+
+.bead[data-is="held"] {
+  /* From the middle of its own place to the middle of the agent's ring. */
+  --x: calc((var(--column) + 0.5) * 100cqw / 3 - (var(--i) + 0.5) * 100cqw / 8);
+  --y: calc((var(--row) - var(--rows)) * (var(--ring) + var(--words)) + (var(--ring) - var(--token)) / 2);
+  background: rgb(var(--c));
+  color: #05060f;
+  transform: translate(var(--x), var(--y)) scale(1.35);
+}
+
+.bead[data-is="orphaned"] {
+  background: repeating-linear-gradient(-55deg, #8e3a5b 0 6px, #5e2742 6px 12px);
+  box-shadow: 0 0 0 2px rgb(255 92 134), 0 0 1.8rem 0.2rem rgb(255 92 134 / 0.75);
+  color: #fff;
+}
+
+.bead[data-is="completed"] {
+  background: #fff;
+  box-shadow: 0 0 1.4rem -0.2rem rgb(255 255 255 / 0.7);
+  color: #05060f;
+}
+
+.bead svg {
+  position: absolute;
+  top: -0.35rem;
+  right: -0.3rem;
+  width: 1.1rem;
+  height: 1.1rem;
+  padding: 0.15rem;
+  border-radius: 50%;
+  background: var(--primary);
+  stroke-width: 4;
+  color: #05060f;
+}
+
+.tally {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1.5rem;
+  margin-top: 1.75rem;
+  color: #b3bee0;
+}
+
+.tally b {
+  color: #fff;
+}
+
+.tally [data-is]::before {
+  content: "";
+  display: inline-block;
+  width: 0.75rem;
+  height: 0.75rem;
+  margin-right: 0.45rem;
+  border-radius: 50%;
+}
+
+.tally [data-is="orphaned"]::before {
+  background: rgb(255 92 134);
+}
+
+.tally [data-is="completed"]::before {
+  background: #fff;
+}
+
+.after {
+  display: grid;
+  gap: 1.75rem;
+  margin-top: 1.75rem;
+  padding-top: 1.75rem;
+  border-top: 1px solid rgb(255 255 255 / 0.13);
+}
+
+.takeaway {
+  font-size: 1.125rem;
+  line-height: 1.6;
+  color: #dbe2f7;
+}
+
+.takeaway code {
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 0.92em;
+  color: #fff;
+}
+
+/* The oldest ones leave at the bottom. */
+.log {
+  height: 8.6rem;
+  overflow: hidden;
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  color: #b3bee0;
+  mask-image: linear-gradient(#000 55%, transparent);
+}
+
+.log p + p {
+  margin-top: 0.4rem;
+}
+
+.log p:first-child {
+  color: #fff;
+}
+
+.log p[data-bad] {
+  color: rgb(255 122 156);
+}
+
+@media (min-width: 900px) {
+  .stage {
+    --rows: 1;
+    --ring: 8.5rem;
+    --words: 5.75rem;
+    --token: 3rem;
+  }
+  .agents {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .agent b {
+    font-size: 1.0625rem;
+  }
+  .agent span {
+    font-size: 0.9375rem;
+  }
+  .bead {
+    font-size: 0.9375rem;
+  }
+  .bead[data-is="held"] {
+    --x: calc((var(--agent) + 0.5) * 100cqw / 6 - (var(--i) + 0.5) * 100cqw / 8);
+    --y: calc((var(--ring) - var(--token)) / 2 - var(--ring) - var(--words));
+    transform: translate(var(--x), var(--y)) scale(1.5);
+  }
+  .tally {
+    margin-top: 2.25rem;
+  }
+  .after {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 4rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bead,
+  .ring svg:first-child circle + circle {
+    transition: none;
+  }
+}

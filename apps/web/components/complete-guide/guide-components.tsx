@@ -2,6 +2,7 @@
 
 import {
   AlertTriangle,
+  ArrowDown,
   ArrowRight,
   ArrowUp,
   ArrowUpRight,
@@ -12,14 +13,15 @@ import {
   Lightbulb,
   Link2,
   ListTree,
-  SquareSlash,
   SquareTerminal,
 } from "lucide-react";
 import { usePathname } from "next/navigation";
 import {
   Activity,
   createContext,
+  type CSSProperties,
   memo,
+  type FocusEvent as ReactFocusEvent,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
   startTransition,
@@ -27,21 +29,25 @@ import {
   useContext,
   useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
 } from "react";
+import home from "@/components/home/home.module.css";
 import { BottomSheet } from "@/components/ui/bottom-sheet";
+import { Slab } from "@/components/ui/slab";
 import {
   COPY_FAILURE_MESSAGE,
   COPY_SUCCESS_MESSAGE,
   useCopyFeedback,
 } from "@/lib/hooks/useCopyFeedback";
-import { type GuidePart, guideSlug } from "@/lib/guide-outlines";
+import { formatMinutes, type GuidePart, guideSlug, readingMinutes } from "@/lib/guide-outlines";
 import { type GuideSkill, skillUrl } from "@/lib/guide-skills";
 import { useCameInHtml } from "@/lib/hooks/useCameInHtml";
 import { useReducedMotion } from "@/lib/hooks/useReducedMotion";
-import { cn } from "@/lib/utils";
+import { cn, primaryColour, safeGetItem, safeSetItem, spectrumRgb } from "@/lib/utils";
+import styles from "./guide.module.css";
 import {
   collectGuidePrompts,
   type LibraryPrompt,
@@ -53,62 +59,24 @@ import "./guides.css";
 // Exhibits aren't re-exported here: both guides import this file, and each
 // would then load the other's.
 
-// Shared type scale for the long-form guides. Body copy is 17px on phones and
-// 18px from `sm`, at a measure of ~68 characters; figures, tables and prompt
-// panels use the full article width.
-const BODY_TEXT = "text-[1.0625rem] leading-[1.75] text-zinc-300 sm:text-[1.125rem]";
-// One text column for prose, headings, tips and skill notes (about 68
-// characters of body text a line); figures, prompts and tables use the full
-// article width. `ch` is not used: Instrument Sans has wide digits, so 68ch
-// came out near 86 characters of running text.
-const MEASURE = "max-w-[40rem]";
-// Boxed blocks (prompts, tips, tables, code) get more room than the gap
-// between paragraphs, so a run of them does not read as one stack.
-const BLOCK_SPACING = "my-9 first:mt-0 last:mb-0 sm:my-11";
+/** A part's own place on the spectrum, for its row in a list of parts. */
+export function partRow(index: number, parts: number): CSSProperties {
+  return { "--row": spectrumRgb(index / (parts - 1)) } as CSSProperties;
+}
 
-const PROMPT_HIGHLIGHT_PATTERN =
-  /(\[[A-Z_]+\]|\b(?:Do we have|Search|Review|Read|Write|Fix|Create|Update|OK|Look|Execute)\b)/g;
-const PROMPT_HIGHLIGHT_KEYWORDS = new Set([
-  "Do we have",
-  "Search",
-  "Review",
-  "Read",
-  "Write",
-  "Fix",
-  "Create",
-  "Update",
-  "OK",
-  "Look",
-  "Execute",
-]);
+/** What a part is called where there's only room for a character or two. */
+const partMark = (part: GuidePart) => part.number || "+";
 
-function renderHighlightedPrompt(text: string): ReactNode[] {
-  return text.split(PROMPT_HIGHLIGHT_PATTERN).map((part, partIndex) => {
-    if (/^\[[A-Z_]+\]$/.test(part)) {
-      return (
-        <span key={partIndex} className="rounded bg-white/10 px-1 font-medium text-zinc-100">
-          {part}
-        </span>
-      );
-    }
-
-    if (PROMPT_HIGHLIGHT_KEYWORDS.has(part)) {
-      return (
-        <span key={partIndex} className="font-medium text-[#FF8A4C]">
-          {part}
-        </span>
-      );
-    }
-
-    return part;
-  });
+/** A prompt, with the places to fill in marked. */
+function markBlanks(text: string): ReactNode[] {
+  return text.split(/(\[[A-Z_]+\])/g).map((words, i) => (i % 2 ? <mark key={i}>{words}</mark> : words));
 }
 
 // =============================================================================
 // ARTICLE + OUTLINE
 // =============================================================================
 // The guide's outline (lib/guide-outlines.ts) is the single source for each
-// part's number and title, and for whether a part has another after it.
+// part's number, title and colour.
 const GuideOutlineContext = createContext<readonly GuidePart[]>([]);
 
 /** How many of the guide's parts are on the page so far. */
@@ -150,9 +118,7 @@ export function GuideBody({ parts, children }: { parts: number; children: ReactN
 
   return (
     <PartsShownContext.Provider value={shown}>
-      <div className="relative mx-auto max-w-[1320px] px-5 sm:px-8 xl:grid xl:grid-cols-[14.5rem_minmax(0,1fr)] xl:gap-14 xl:px-10 2xl:grid-cols-[16rem_minmax(0,1fr)] 2xl:gap-20">
-        {children}
-      </div>
+      <div className={cn(home.gutter, styles.body)}>{children}</div>
     </PartsShownContext.Provider>
   );
 }
@@ -171,7 +137,7 @@ export function GuideArticle({ outline, children }: { outline: readonly GuidePar
 
   return (
     <GuideOutlineContext.Provider value={outline}>
-      <article data-guide-article className="mx-auto min-w-0 max-w-[57rem] pt-14 sm:pt-20 xl:mx-0">
+      <article data-guide-article className={styles.article}>
         {shown > 0 && children}
       </article>
     </GuideOutlineContext.Provider>
@@ -186,7 +152,7 @@ function isPlainLeftClick(e: ReactMouseEvent<HTMLElement>) {
  * Scroll to a part, sub-heading or prompt, record it in history, and move
  * keyboard focus with the reader (without a second scroll).
  */
-function jumpToGuideTarget(id: string, smooth: boolean): boolean {
+export function jumpToGuideTarget(id: string, smooth: boolean): boolean {
   const target = document.getElementById(id);
   if (!target) return false;
   target.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "start" });
@@ -199,7 +165,7 @@ function jumpToGuideTarget(id: string, smooth: boolean): boolean {
     focusTarget.focus({ preventScroll: true });
   }
   if (target.hasAttribute("data-guide-prompt")) {
-    // A brief outline shows which of several similar panels the jump landed on.
+    // It lights up for a moment, to show which of several similar panels the jump landed on.
     target.removeAttribute("data-flash");
     void target.offsetWidth;
     target.setAttribute("data-flash", "");
@@ -209,7 +175,77 @@ function jumpToGuideTarget(id: string, smooth: boolean): boolean {
 }
 
 // =============================================================================
-// GUIDE SECTION - Chapter opener, body, and the link on to the next part
+// THE READER'S PLACE
+// =============================================================================
+// Kept on this device only, so a long guide can be read in more than one go.
+const placeKey = (path: string) => `guide-place:${path}`;
+
+/** The part and the sub-heading the reader last stayed at. */
+interface Place {
+  part: string;
+  at: string;
+}
+
+const noChanges = () => () => {};
+
+function usePlace(items: readonly GuidePart[]): { index: number; at: string } | null {
+  const path = usePathname();
+  const saved = useSyncExternalStore(noChanges, () => safeGetItem(placeKey(path)), () => null);
+  return useMemo(() => {
+    if (!saved) return null;
+    try {
+      const { part, at } = JSON.parse(saved) as Place;
+      const index = items.findIndex((item) => item.id === part);
+      return index < 0 ? null : { index, at: String(at) };
+    } catch {
+      return null;
+    }
+  }, [saved, items]);
+}
+
+/** The cover's button: to the first part, or to where the reader left off. */
+export function StartReading({ items }: { items: readonly GuidePart[] }) {
+  const place = usePlace(items);
+  const part = place ? items[place.index] : null;
+  return (
+    <a href={`#${place ? place.at : items[0].id}`} className={home.cta}>
+      <span>
+        {part ? (part.number ? `Pick up at part ${part.number}` : `Pick up at “${part.label}”`) : "Start reading"}
+        <ArrowDown aria-hidden="true" className="size-5" />
+      </span>
+    </a>
+  );
+}
+
+/** Every part as a bar as tall as it is long. A light stands on the one the reader was in. */
+export function Skyline({ items }: { items: readonly GuidePart[] }) {
+  const place = usePlace(items);
+  const longest = Math.max(...items.map((item) => item.words));
+  return (
+    <ol role="list" className={styles.skyline} style={{ "--parts": items.length } as CSSProperties}>
+      {items.map((item, i) => (
+        <li key={item.id}>
+          <a
+            href={`#${item.id}`}
+            data-here={place?.index === i ? "" : undefined}
+            style={{ ...partRow(i, items.length), "--tall": (item.words / longest).toFixed(3) } as CSSProperties}
+          >
+            <i aria-hidden="true" />
+            <b aria-hidden={item.number ? undefined : true}>{partMark(item)}</b>
+            <strong>{item.label}</strong>
+            <small>
+              {readingMinutes(item.words)} min
+              {place?.index === i && <span className="sr-only">, where you left off</span>}
+            </small>
+          </a>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+// =============================================================================
+// GUIDE SECTION - A part: its opener, in its own colour, and its body
 // =============================================================================
 // Sub-headings read the enclosing section id so their fragment ids stay
 // unique across the page (two sections may both have a "Why It Works").
@@ -222,61 +258,51 @@ export function GuideSection({ id, children }: { id: string; children: ReactNode
   if (index < 0) throw new Error(`[guide] "${id}" is not in this guide's outline`);
   if (index >= shown) return null;
   const part = outline[index];
-  const next = outline[index + 1];
   const totalParts = outline.filter((entry) => entry.number).length;
   const headingId = `${id}-heading`;
-  const numeral = part.number.padStart(2, "0");
+  const rgb = spectrumRgb(index / (outline.length - 1));
+  const [before, after] = part.title.split(part.lit);
 
   return (
-    <section id={id} aria-labelledby={headingId} className="relative scroll-mt-[5.5rem] xl:scroll-mt-8">
-      <header className="mb-10 sm:mb-14">
-        <div className="flex items-end gap-4 sm:gap-6">
-          {part.number && (
-            <span
-              aria-hidden="true"
-              className="guide-numeral -mb-[0.08em] select-none font-serif text-[4.75rem] leading-[0.8] tracking-[-0.04em] sm:text-[6.75rem] lg:text-[7.75rem]"
-            >
-              {numeral}
-            </span>
-          )}
-          <div className="flex min-w-0 flex-1 items-center gap-4 pb-1 font-mono text-xs font-medium uppercase tracking-[0.22em] sm:pb-2">
-            <span className="whitespace-nowrap text-[#FF7A33]">
-              {part.number ? `Part ${part.number}` : "Interlude"}
-              {part.number && <span className="text-zinc-500"> of {totalParts}</span>}
-            </span>
-            <span aria-hidden="true" className="h-px flex-1 bg-gradient-to-r from-white/15 to-transparent" />
+    <section id={id} aria-labelledby={headingId} className={styles.part} style={primaryColour(rgb)}>
+      <div aria-hidden="true" className={styles.air} />
+      <header className={styles.opener}>
+        {part.number && (
+          <div className={styles.numeral}>
+            <Slab rgb={rgb}>{part.number}</Slab>
           </div>
+        )}
+        <div className={styles.openerWords}>
+          <p className={styles.partMeta}>
+            {part.number ? (
+              <>
+                <b>Part {part.number}</b> of {totalParts},{" "}
+              </>
+            ) : (
+              <>
+                <b>In between</b>,{" "}
+              </>
+            )}
+            {formatMinutes(readingMinutes(part.words))}
+          </p>
+          <h2 id={headingId} tabIndex={-1} className={styles.partTitle}>
+            {part.number ? <span className="sr-only">Part {part.number}: </span> : null}
+            {before}
+            <span className={styles.lit}>{part.lit}</span>
+            {after}
+          </h2>
         </div>
-        <h2
-          id={headingId}
-          tabIndex={-1}
-          className="mt-5 max-w-[22ch] font-serif text-[2.625rem] font-normal leading-[1.02] tracking-[-0.012em] text-white outline-hidden sm:mt-7 sm:text-[3.375rem] lg:text-[3.875rem]"
-        >
-          {part.number ? <span className="sr-only">Part {part.number}: </span> : null}
-          {part.title}
-        </h2>
+        <div aria-hidden="true" className={styles.horizon}>
+          <i />
+        </div>
       </header>
       <GuideSectionContext.Provider value={id}>
-        <div className="space-y-6 sm:space-y-7">
+        <div className={styles.flow}>
           {/* Always visible. It lets React take the page over one part at a time, so a
               tap while the page loads waits for its own part, not for all of them. */}
           <Activity>{children}</Activity>
         </div>
       </GuideSectionContext.Provider>
-
-      {/* End of part. The next part's opener follows directly, so a quiet
-          mark is enough; repeating its title here would say it twice. */}
-      {next && (
-        <div aria-hidden="true" className="my-20 flex items-center gap-5 sm:my-28">
-          <span className="h-px flex-1 bg-gradient-to-r from-transparent to-white/[0.12]" />
-          <svg viewBox="0 0 24 24" fill="none" className="h-5 w-5 text-zinc-600">
-            <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="1.5" />
-            <circle cx="12" cy="12" r="3.5" stroke="currentColor" strokeWidth="1.5" />
-            <circle cx="12" cy="3" r="2.4" fill="#FF5500" />
-          </svg>
-          <span className="h-px flex-1 bg-gradient-to-l from-transparent to-white/[0.12]" />
-        </div>
-      )}
     </section>
   );
 }
@@ -290,75 +316,74 @@ export function SubSection({ title, children }: { title: string; children: React
   const id = sectionId ? `${sectionId}-${slug}` : slug;
 
   return (
-    <div className="pt-10 first:pt-0 sm:pt-14 sm:first:pt-0">
-      <div className="group/heading relative">
-        <a
-          href={`#${id}`}
-          aria-label={`Link to this part: ${title}`}
-          className="absolute -left-9 top-1.5 hidden h-8 w-8 items-center justify-center rounded-md text-zinc-500 opacity-0 transition-opacity hover:text-[#FF7A33] focus-visible:opacity-100 group-hover/heading:opacity-100 xl:flex sm:top-2.5"
-        >
-          <Link2 aria-hidden="true" className="h-4 w-4" />
+    <div className={styles.sub}>
+      <div className={styles.subTitle}>
+        <a href={`#${id}`} aria-label={`Link to this part: ${title}`} className={styles.anchor}>
+          <Link2 aria-hidden="true" />
         </a>
-        {/* Serif, one step below the part title (and above exhibit titles,
-            which are figures inside the subsection). */}
-        <h3
-          id={id}
-          data-guide-subsection={title}
-          className={cn(
-            MEASURE,
-            "scroll-mt-24 text-balance font-serif text-[1.875rem] font-normal leading-[1.08] tracking-[-0.01em] text-white outline-hidden sm:text-[2.375rem] xl:scroll-mt-10",
-          )}
-        >
+        <h3 id={id} data-guide-subsection={title}>
           {title}
         </h3>
       </div>
-      <div className="mt-5 space-y-5 sm:mt-6 sm:space-y-6">{children}</div>
+      <div className={styles.flow}>{children}</div>
     </div>
   );
 }
 
 // =============================================================================
-// PARAGRAPH
+// TEXT
 // =============================================================================
 export function P({ children, highlight }: { children: ReactNode; highlight?: boolean }) {
-  if (highlight) {
-    // A lead paragraph: larger and brighter, with no rule, so it never looks
-    // like the left-ruled Tip and Warning callouts.
-    return (
-      <p className={cn(MEASURE, "text-[1.1875rem] leading-[1.6] text-zinc-100 sm:text-[1.375rem] sm:leading-[1.55]")}>
-        {children}
-      </p>
-    );
-  }
-  return <p className={cn(MEASURE, BODY_TEXT)}>{children}</p>;
+  return <p className={cn(styles.prose, highlight ? styles.lead : styles.text)}>{children}</p>;
 }
 
-// =============================================================================
-// BLOCKQUOTE - Serif pull quote
-// =============================================================================
 export function BlockQuote({ children }: { children: ReactNode }) {
   return (
-    <blockquote className={cn("relative max-w-[56ch] py-2 pl-9 sm:pl-12", BLOCK_SPACING)}>
-      <span
-        aria-hidden="true"
-        className="absolute left-0 top-0 select-none font-serif text-[3.25rem] leading-none text-[#FF5500] sm:text-[4rem]"
-      >
+    <blockquote className={cn(styles.prose, styles.quote)}>
+      <span aria-hidden="true" className="select-none">
         &ldquo;
       </span>
-      <div className="font-serif text-[1.5rem] italic leading-[1.32] tracking-[-0.005em] text-zinc-100 sm:text-[1.875rem]">
-        {children}
-      </div>
+      <div>{children}</div>
     </blockquote>
   );
 }
 
-// =============================================================================
-// CODE BLOCK - Commands and code, in the same frame as the prompt panels
-// =============================================================================
-// On phones code and prompt panels run to the screen edges: the page gutter
-// is px-5 below sm, and monospace text needs the width more than the frame.
-const PHONE_BLEED = "max-sm:-mx-5 max-sm:rounded-none max-sm:border-x-0";
+/** An emphasized term. */
+export function Hl({ children }: { children: ReactNode }) {
+  return <span className={styles.hl}>{children}</span>;
+}
 
+export function BulletList({ items }: { items: (string | ReactNode)[] }) {
+  return (
+    <ul role="list" className={cn(styles.prose, styles.text, styles.bullets)}>
+      {items.map((item, i) => (
+        <li key={i}>
+          <span aria-hidden="true" />
+          {item}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function NumberedList({ items }: { items: (string | ReactNode)[] }) {
+  return (
+    <ol role="list" className={cn(styles.prose, styles.text, styles.steps)}>
+      {items.map((item, i) => (
+        <li key={i}>
+          <span aria-hidden="true" className="select-none">
+            {i + 1}
+          </span>
+          <div>{item}</div>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+// =============================================================================
+// CODE BLOCK - Commands and code
+// =============================================================================
 export function CodeBlock({
   code,
   language = "bash",
@@ -373,69 +398,35 @@ export function CodeBlock({
   const { state, copy } = useCopyFeedback();
   const preRef = useRef<HTMLPreElement>(null);
   const text = code.trim();
-  const label = filename ?? language;
+  const label = filename ?? (language === "bash" ? "Terminal" : language);
 
   return (
-    <figure
-      data-guide-code
-      className={cn(
-        "overflow-hidden rounded-xl border border-white/[0.09] bg-[#07090D]",
-        BLOCK_SPACING,
-        PHONE_BLEED,
-        className,
-      )}
-    >
-      <div className="flex items-center justify-between gap-3 border-b border-white/[0.07] py-1 pl-4 pr-1.5 sm:pl-5">
-        <span className="flex min-w-0 items-center gap-2.5 font-mono text-xs font-medium tracking-[0.06em] text-zinc-400">
-          <SquareTerminal aria-hidden="true" className="h-4 w-4 shrink-0 text-[#FF7A33]" />
-          <span className="truncate">{label}</span>
-        </span>
+    <figure data-guide-code className={cn(styles.panel, styles.code, className)}>
+      <div className={styles.codeTop}>
+        <span>{label}</span>
         <button
           type="button"
           onClick={() => void copy(text, { selectOnFailure: preRef.current })}
           aria-label={state === "copied" ? "Copied!" : "Copy to clipboard"}
-          className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-lg px-3 text-sm font-medium text-zinc-300 transition-colors hover:bg-white/[0.07] hover:text-white focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#FF5500]/70"
         >
-          {state === "copied" ? (
-            <Check aria-hidden="true" className="h-4 w-4 text-[#FF7A33]" />
-          ) : (
-            <Copy aria-hidden="true" className="h-4 w-4" />
-          )}
-          <span className="hidden sm:inline">{state === "copied" ? "Copied" : "Copy"}</span>
+          {state === "copied" ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+          <span className="max-sm:hidden">{state === "copied" ? "Copied" : "Copy"}</span>
         </button>
       </div>
-      <p
-        role="status"
-        aria-live="polite"
-        className={
-          state === "failed"
-            ? "border-b border-white/[0.07] px-4 py-2 text-sm font-medium text-red-300 sm:px-5"
-            : "sr-only"
-        }
-      >
-        {state === "copied" ? COPY_SUCCESS_MESSAGE : state === "failed" ? COPY_FAILURE_MESSAGE : ""}
-      </p>
+      <CopyStatus state={state} />
       {/* The focusable wrapper is the one scroll region; globals.css would
           otherwise make the <pre> scroll on its own as well. */}
-      <div
-        tabIndex={0}
-        role="region"
-        aria-label={`Code: ${label}`}
-        className="overflow-x-auto px-4 py-4 outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#FF5500]/60 sm:px-5"
-      >
-        <pre
-          ref={preRef}
-          className="overflow-visible font-mono text-[0.84rem] leading-[1.75] text-zinc-300 sm:text-[0.875rem]"
-        >
+      <div tabIndex={0} role="region" aria-label={`Code: ${label}`} className={styles.codeText}>
+        <pre ref={preRef}>
           {text.split("\n").map((line, i) => (
-            <code key={i} className="block min-h-[1lh] w-max">
+            <code key={i}>
               {line.startsWith("$") ? (
                 <>
-                  <span className="select-none font-semibold text-[#FF7A33]">$</span>
-                  <span className="text-zinc-100">{line.slice(1)}</span>
+                  <b className="select-none">$</b>
+                  {line.slice(1)}
                 </>
               ) : line.startsWith("#") ? (
-                <span className="italic text-zinc-500">{line}</span>
+                <i>{line}</i>
               ) : (
                 line
               )}
@@ -447,15 +438,19 @@ export function CodeBlock({
   );
 }
 
+function CopyStatus({ state }: { state: ReturnType<typeof useCopyFeedback>["state"] }) {
+  return (
+    <p role="status" aria-live="polite" className={state === "failed" ? styles.copyFailed : "sr-only"}>
+      {state === "copied" ? COPY_SUCCESS_MESSAGE : state === "failed" ? COPY_FAILURE_MESSAGE : ""}
+    </p>
+  );
+}
+
+/** Says of the exhibit above it that its numbers are made up. */
 export function IllustrativeDisclosure() {
   return (
-    // A caption for the exhibit above it: globals.css pulls that exhibit's
-    // bottom margin in, and the margin here keeps the next paragraph away.
-    <p
-      data-guide-disclosure
-      className={cn(MEASURE, "mb-10 flex items-start gap-2.5 text-sm leading-relaxed text-zinc-400 sm:mb-12")}
-    >
-      <Info aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-[#FFBD2E]" />
+    <p data-guide-disclosure className={styles.disclosure}>
+      <Info aria-hidden="true" />
       <span>
         Illustrative simulation: scores, percentages, timings, and agent state in this exhibit
         explain the mechanism; they are not measured benchmarks or performance guarantees.
@@ -490,7 +485,6 @@ export function PromptBlock({
   const collapsible =
     prompt.split("\n").length > PROMPT_COLLAPSE_LINES || prompt.length > PROMPT_COLLAPSE_CHARS;
   const [expanded, setExpanded] = useState(false);
-  const collapsed = collapsible && !expanded;
 
   const toggle = () => {
     if (expanded) {
@@ -503,108 +497,55 @@ export function PromptBlock({
   };
 
   return (
-    <figure
-      ref={figureRef}
-      id={`prompt-${guideSlug(title)}`}
-      data-guide-prompt={title}
-      className={cn(
-        "guide-prompt scroll-mt-24 overflow-hidden rounded-xl border border-white/[0.09] bg-[#07090D] xl:scroll-mt-10",
-        BLOCK_SPACING,
-        PHONE_BLEED,
-      )}
-    >
-      {/* Toolbar: the title must stay the first <span> and the copy button
-          its sibling (see e2e "prompt headers keep full titles"). */}
-      <div className="flex items-start justify-between gap-3 border-b border-white/[0.07] py-1.5 pl-4 pr-1.5 sm:pl-5">
-        <SquareTerminal aria-hidden="true" className="mt-[0.8rem] h-4 w-4 shrink-0 text-[#FF7A33]" />
-        <span className="min-w-0 flex-1 break-words py-[0.6rem] text-[0.9375rem] font-semibold leading-snug text-zinc-100">
-          {title}
-        </span>
+    <figure ref={figureRef} id={`prompt-${guideSlug(title)}`} data-guide-prompt={title} className={styles.panel}>
+      {/* The title must stay the first <span> and the copy button its sibling
+          (see e2e "prompt headers keep full titles"). */}
+      <div className={styles.panelTop}>
+        <span>{title}</span>
         <button
           type="button"
           onClick={() => void copy(prompt, { selectOnFailure: bodyRef.current })}
           aria-label={`Copy prompt: ${title}`}
-          className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-lg px-3 text-sm font-medium text-zinc-300 transition-colors hover:bg-white/[0.07] hover:text-white focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#FF5500]/70"
+          className={styles.copyButton}
         >
-          {state === "copied" ? (
-            <Check aria-hidden="true" className="h-4 w-4 text-[#FF7A33]" />
-          ) : (
-            <Copy aria-hidden="true" className="h-4 w-4" />
-          )}
-          <span className="hidden sm:inline">{state === "copied" ? "Copied" : "Copy"}</span>
+          {state === "copied" ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+          <span className="max-sm:hidden">{state === "copied" ? "Copied" : "Copy"}</span>
         </button>
       </div>
+      <CopyStatus state={state} />
 
-      <p
-        role="status"
-        aria-live="polite"
-        className={
-          state === "failed"
-            ? "border-b border-white/[0.07] px-4 py-2 text-sm font-medium text-red-300 sm:px-5"
-            : "sr-only"
-        }
+      <div
+        id={bodyId}
+        ref={bodyRef}
+        data-prompt-text
+        tabIndex={0}
+        aria-label={`Prompt text: ${title}`}
+        role="region"
+        className={cn(styles.promptText, collapsible && !expanded && styles.folded)}
       >
-        {state === "copied" ? COPY_SUCCESS_MESSAGE : state === "failed" ? COPY_FAILURE_MESSAGE : ""}
-      </p>
-
-      <div className="relative">
-        <div
-          id={bodyId}
-          ref={bodyRef}
-          data-prompt-text
-          tabIndex={0}
-          aria-label={`Prompt text: ${title}`}
-          role="region"
-          className={cn(
-            "whitespace-pre-wrap break-words px-4 py-4 font-mono text-[0.875rem] leading-[1.75] text-zinc-300 outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#FF5500]/60 sm:px-5 sm:py-5 sm:text-[0.9rem]",
-            collapsed && "max-h-[19rem] overflow-hidden",
-          )}
-        >
-          {renderHighlightedPrompt(prompt)}
-        </div>
-        {collapsed && (
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#07090D] via-[#07090D]/85 to-transparent"
-          />
-        )}
+        {markBlanks(prompt)}
       </div>
 
       {collapsible && (
-        <button
-          type="button"
-          aria-expanded={expanded}
-          aria-controls={bodyId}
-          onClick={toggle}
-          className="flex min-h-11 w-full items-center justify-center gap-2 border-t border-white/[0.07] text-sm font-medium text-zinc-300 transition-colors hover:bg-white/[0.03] hover:text-white focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#FF5500]/60"
-        >
+        <button type="button" aria-expanded={expanded} aria-controls={bodyId} onClick={toggle} className={styles.unfold}>
           {expanded ? "Show less" : "Show full prompt"}
-          <ChevronDown
-            aria-hidden="true"
-            className={cn("h-4 w-4 transition-transform", expanded && "rotate-180")}
-          />
+          <ChevronDown aria-hidden="true" />
         </button>
       )}
 
       {(where || whyItWorks) && (
-        <dl className="grid gap-x-6 gap-y-4 border-t border-white/[0.07] bg-white/[0.015] px-4 py-4 sm:grid-cols-[7.5rem_minmax(0,1fr)] sm:gap-y-3 sm:px-5 sm:py-5">
+        <dl className={styles.promptNotes}>
           {where && (
-            <>
-              <dt className="font-mono text-xs font-medium uppercase tracking-[0.16em] text-zinc-400 sm:pt-[0.2rem]">
-                Where &amp; when
-              </dt>
-              <dd className="-mt-3 text-[0.9375rem] leading-relaxed text-zinc-300 sm:mt-0">{where}</dd>
-            </>
+            <div>
+              <dt>Where and when</dt>
+              <dd>{where}</dd>
+            </div>
           )}
           {whyItWorks && (
-            <>
-              <dt className="font-mono text-xs font-medium uppercase tracking-[0.16em] text-[#FF7A33] sm:pt-[0.2rem]">
-                Why it works
-              </dt>
-              <dd className="-mt-3 text-[0.9375rem] leading-relaxed text-zinc-300 sm:mt-0">
-                {whyItWorks}
-              </dd>
-            </>
+            <div>
+              <dt>Why it works</dt>
+              <dd>{whyItWorks}</dd>
+            </div>
           )}
         </dl>
       )}
@@ -613,13 +554,13 @@ export function PromptBlock({
 }
 
 // =============================================================================
-// DATA TABLE - Real table on wide screens, labelled cards on phones
+// DATA TABLE - Hairline rows; on phones each row is a short labelled list
 // =============================================================================
 // Explicit ARIA roles keep table semantics when the phone layout switches
 // the rows to display:block (Safari drops them otherwise).
 const SHORT_CELL_CHARS = 26;
 // A small grid of short values (counts, flags) stays a real table on phones:
-// as cards it would turn three rows into a screen and a half.
+// as lists it would turn three rows into a screen and a half.
 const COMPACT_TABLE_COLUMNS = 4;
 const COMPACT_CELL_CHARS = 14;
 
@@ -638,10 +579,9 @@ export function DataTable({
     );
   if (compact) return <CompactTable headers={headers} rows={rows as string[][]} />;
 
-  const wide = headers.length >= 4;
   // On phones a column of short values (commands, counts) sits on its
   // label's line; a column with any longer text goes underneath, so every
-  // card in the table has the same shape.
+  // row of the table has the same shape.
   const inlineColumns = headers.map((_, column) =>
     rows.every((row) => {
       const cell = row[column];
@@ -654,55 +594,31 @@ export function DataTable({
       role="region"
       aria-label={`Table: ${headers.join(", ")}`}
       tabIndex={0}
-      className={cn(
-        "overflow-x-auto rounded-xl outline-hidden focus-visible:ring-2 focus-visible:ring-[#FF5500]/60 md:border md:border-white/[0.08] md:bg-white/[0.015]",
-        BLOCK_SPACING,
-      )}
+      className={cn(styles.table, headers.length < 3 && styles.narrow)}
     >
-      <table role="table" className={cn("w-full border-collapse text-left", wide && "md:min-w-[40rem]")}>
-        <thead role="rowgroup" className="max-md:sr-only">
-          <tr role="row" className="border-b border-white/[0.09] bg-white/[0.025]">
+      <table role="table" className={cn(headers.length >= 4 && "md:min-w-[40rem]")}>
+        <thead role="rowgroup">
+          <tr role="row">
             {headers.map((header) => (
-              <th
-                key={header}
-                role="columnheader"
-                scope="col"
-                className="whitespace-nowrap px-5 py-3.5 font-mono text-xs font-medium uppercase tracking-[0.14em] text-zinc-400"
-              >
+              <th key={header} role="columnheader" scope="col">
                 {header}
               </th>
             ))}
           </tr>
         </thead>
-        <tbody role="rowgroup" className="max-md:block max-md:space-y-3">
+        <tbody role="rowgroup">
           {rows.map((row, rowIndex) => (
-            <tr
-              key={rowIndex}
-              role="row"
-              className="max-md:block max-md:rounded-xl max-md:border max-md:border-white/[0.08] max-md:bg-white/[0.02] max-md:px-4 max-md:py-3.5 md:border-b md:border-white/[0.06] md:last:border-b-0"
-            >
-              {row.map((cell, cellIndex) => {
-                const inline = inlineColumns[cellIndex];
-                return (
-                  <td
-                    key={cellIndex}
-                    role="cell"
-                    data-label={headers[cellIndex]}
-                    className={cn(
-                      "align-top text-[0.975rem] leading-relaxed max-md:block md:px-5 md:py-4",
-                      cellIndex === 0
-                        ? "font-semibold text-white max-md:text-[1.0625rem]"
-                        : "text-zinc-300 max-md:before:font-mono max-md:before:text-xs max-md:before:font-medium max-md:before:uppercase max-md:before:tracking-[0.14em] max-md:before:text-zinc-400 max-md:before:content-[attr(data-label)]",
-                      cellIndex > 0 &&
-                        (inline
-                          ? "max-md:mt-2 max-md:flex max-md:items-baseline max-md:gap-3 max-md:before:w-[6.5rem] max-md:before:shrink-0"
-                          : "max-md:mt-3 max-md:before:mb-1 max-md:before:block"),
-                    )}
-                  >
-                    {cell}
-                  </td>
-                );
-              })}
+            <tr key={rowIndex} role="row">
+              {row.map((cell, cellIndex) => (
+                <td
+                  key={cellIndex}
+                  role="cell"
+                  data-label={headers[cellIndex]}
+                  data-inline={inlineColumns[cellIndex] ? "" : undefined}
+                >
+                  {cell}
+                </td>
+              ))}
             </tr>
           ))}
         </tbody>
@@ -717,20 +633,13 @@ function CompactTable({ headers, rows }: { headers: string[]; rows: string[][] }
       role="region"
       aria-label={`Table: ${headers.join(", ")}`}
       tabIndex={0}
-      className={cn(
-        "overflow-x-auto rounded-xl border border-white/[0.08] bg-white/[0.015] outline-hidden focus-visible:ring-2 focus-visible:ring-[#FF5500]/60",
-        BLOCK_SPACING,
-      )}
+      className={cn(styles.table, styles.compact)}
     >
-      <table className="w-full border-collapse text-left">
+      <table>
         <thead>
-          <tr className="border-b border-white/[0.09] bg-white/[0.025]">
+          <tr>
             {headers.map((header) => (
-              <th
-                key={header}
-                scope="col"
-                className="px-3 py-3 font-mono text-xs font-medium uppercase tracking-[0.12em] text-zinc-400 sm:px-5 sm:py-3.5 sm:tracking-[0.14em]"
-              >
+              <th key={header} scope="col">
                 {header}
               </th>
             ))}
@@ -738,23 +647,14 @@ function CompactTable({ headers, rows }: { headers: string[]; rows: string[][] }
         </thead>
         <tbody>
           {rows.map((row, rowIndex) => (
-            <tr key={rowIndex} className="border-b border-white/[0.06] last:border-b-0">
+            <tr key={rowIndex}>
               {row.map((cell, cellIndex) =>
                 cellIndex === 0 ? (
-                  <th
-                    key={cellIndex}
-                    scope="row"
-                    className="whitespace-nowrap px-3 py-2.5 text-[0.9375rem] font-semibold text-white sm:px-5 sm:py-3.5"
-                  >
+                  <th key={cellIndex} scope="row">
                     {cell}
                   </th>
                 ) : (
-                  <td
-                    key={cellIndex}
-                    className="px-3 py-2.5 text-[0.9375rem] tabular-nums text-zinc-300 sm:px-5 sm:py-3.5"
-                  >
-                    {cell}
-                  </td>
+                  <td key={cellIndex}>{cell}</td>
                 ),
               )}
             </tr>
@@ -766,12 +666,12 @@ function CompactTable({ headers, rows }: { headers: string[]; rows: string[][] }
 }
 
 // =============================================================================
-// TIP BOX - Left-rule callout
+// ASIDES
 // =============================================================================
 const TIP_VARIANTS = {
-  tip: { label: "Tip", color: "#FFBD2E", Icon: Lightbulb },
-  warning: { label: "Warning", color: "#FF6B61", Icon: AlertTriangle },
-  info: { label: "Note", color: "#A1A1AA", Icon: Info },
+  tip: { label: "Tip", Icon: Lightbulb },
+  warning: { label: "Warning", Icon: AlertTriangle },
+  info: { label: "Note", Icon: Info },
 } as const;
 
 export function TipBox({
@@ -781,31 +681,20 @@ export function TipBox({
   children: ReactNode;
   variant?: "tip" | "warning" | "info";
 }) {
-  const { label, color, Icon } = TIP_VARIANTS[variant];
+  const { label, Icon } = TIP_VARIANTS[variant];
 
   return (
-    <div
-      role="note"
-      className={cn(MEASURE, BLOCK_SPACING, "rounded-r-xl border-l-2 bg-white/[0.03] px-5 py-4 sm:px-6 sm:py-5")}
-      style={{ borderColor: color }}
-    >
-      <p
-        className="flex items-center gap-2 font-mono text-xs font-medium uppercase tracking-[0.18em]"
-        style={{ color }}
-      >
-        <Icon aria-hidden="true" className="h-3.5 w-3.5" />
-        {label}
-      </p>
-      <div className="mt-2 text-[1rem] leading-[1.7] text-zinc-300 sm:text-[1.0625rem]">
-        {children}
+    <div role="note" data-variant={variant} className={styles.tip}>
+      <Icon aria-hidden="true" />
+      <div>
+        <p>{label}</p>
+        <div>{children}</div>
       </div>
     </div>
   );
 }
 
-// =============================================================================
-// SKILL NOTE - The jeffreys-skills.md skill that packages the step at hand
-// =============================================================================
+/** The jeffreys-skills.md skill that packages the step at hand. */
 export function SkillNote({
   skills,
   children,
@@ -817,98 +706,29 @@ export function SkillNote({
   const label = skills.length > 1 ? "Skills for this step" : "Skill for this step";
 
   return (
-    // Unboxed: a hairline and a mono label mark it as an aside, so it never
-    // reads as one more panel in a run of prompt blocks.
-    <div
-      role="note"
-      aria-label={label}
-      className={cn(MEASURE, "border-t border-white/[0.09] pt-4 sm:pt-5")}
-    >
-      {/* Label left, source right; on a narrow column the source drops beneath. */}
-      <p className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 font-mono text-xs font-medium">
-        <span className="flex items-center gap-2 uppercase tracking-[0.18em] text-[#FF7A33]">
-          <SquareSlash aria-hidden="true" className="h-3.5 w-3.5" />
-          {label}
-        </span>
-        <span className="tracking-[0.02em] text-zinc-400">jeffreys-skills.md</span>
-      </p>
-      <ul role="list" className="mt-3 flex flex-wrap gap-2">
-        {skills.map((skill) => (
-          <li key={skill} className="min-w-0 max-w-full">
-            <a
-              href={skillUrl(skill)}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="group/skill inline-flex min-h-8 max-w-full items-center gap-1.5 rounded-md border border-white/[0.12] bg-black/30 px-2.5 py-1 font-mono text-[0.875rem] leading-snug text-white transition-colors hover:border-[#FF5500]/60 hover:text-[#FFBD2E] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF5500]"
-            >
-              <span className="min-w-0 [overflow-wrap:anywhere]">/{skill}</span>
-              <ArrowUpRight
-                aria-hidden="true"
-                className="h-3.5 w-3.5 shrink-0 text-zinc-400 transition-colors group-hover/skill:text-[#FFBD2E]"
-              />
-              <span className="sr-only"> (opens in a new tab)</span>
-            </a>
-          </li>
-        ))}
-      </ul>
-      <div className="mt-3 text-[0.96875rem] leading-[1.7] text-zinc-400 sm:text-[1rem]">
-        {children}
+    <div role="note" aria-label={label} className={styles.skill}>
+      <div className={styles.skillTop}>
+        <p>
+          {label} <span>on jeffreys-skills.md</span>
+        </p>
+        <ul role="list">
+          {skills.map((skill) => (
+            <li key={skill}>
+              <a href={skillUrl(skill)} target="_blank" rel="noopener noreferrer">
+                <span>/{skill}</span>
+                <ArrowUpRight aria-hidden="true" />
+                <span className="sr-only"> (opens in a new tab)</span>
+              </a>
+            </li>
+          ))}
+        </ul>
       </div>
+      <div className={styles.skillText}>{children}</div>
     </div>
   );
 }
 
-// =============================================================================
-// HIGHLIGHT - Emphasized term
-// =============================================================================
-export function Hl({ children }: { children: ReactNode }) {
-  return (
-    <span className="font-medium text-white underline decoration-[#FF5500]/55 decoration-[1.5px] underline-offset-[0.22em]">
-      {children}
-    </span>
-  );
-}
-
-// =============================================================================
-// LISTS
-// =============================================================================
-export function BulletList({ items }: { items: (string | ReactNode)[] }) {
-  return (
-    <ul role="list" className={cn(MEASURE, "space-y-3")}>
-      {items.map((item, i) => (
-        <li key={i} className={cn(BODY_TEXT, "relative pl-6")}>
-          <span
-            aria-hidden="true"
-            className="absolute left-[0.2rem] top-[0.72em] h-[5px] w-[5px] rotate-45 bg-[#FF5500]"
-          />
-          {item}
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-export function NumberedList({ items }: { items: (string | ReactNode)[] }) {
-  return (
-    <ol role="list" className={cn(MEASURE, "space-y-4")}>
-      {items.map((item, i) => (
-        <li key={i} className="grid grid-cols-[2.25rem_minmax(0,1fr)] items-baseline">
-          <span
-            aria-hidden="true"
-            className="select-none font-mono text-sm font-medium tabular-nums text-[#FF7A33]"
-          >
-            {String(i + 1).padStart(2, "0")}
-          </span>
-          <div className={BODY_TEXT}>{item}</div>
-        </li>
-      ))}
-    </ol>
-  );
-}
-
-// =============================================================================
-// STAT CARD - For metrics and numbers
-// =============================================================================
+/** One number worth remembering. */
 export function StatCard({
   value,
   label,
@@ -919,12 +739,10 @@ export function StatCard({
   sublabel?: string;
 }) {
   return (
-    <div className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-4 sm:p-5">
-      <div className="font-serif text-[2.5rem] leading-none tracking-[-0.01em] text-white sm:text-[3rem]">
-        {value}
-      </div>
-      <div className="mt-3 text-sm font-semibold text-zinc-100">{label}</div>
-      {sublabel && <div className="mt-1 text-sm leading-snug text-zinc-400">{sublabel}</div>}
+    <div className={styles.stats}>
+      <b>{value}</b>
+      <strong>{label}</strong>
+      {sublabel && <span>{sublabel}</span>}
     </div>
   );
 }
@@ -943,15 +761,6 @@ interface SubHeading {
   title: string;
 }
 
-const WORDS_PER_MINUTE = 230;
-
-function formatMinutes(minutes: number): string {
-  if (minutes < 60) return `${minutes} min`;
-  const hours = Math.floor(minutes / 60);
-  const rest = minutes % 60;
-  return rest ? `${hours} h ${rest} min` : `${hours} h`;
-}
-
 /**
  * How far down the article the reader is. It changes all the time while the page
  * scrolls, so it isn't state of the nav: only the words that show it draw again.
@@ -959,15 +768,15 @@ function formatMinutes(minutes: number): string {
 function createReading() {
   const listeners = new Set<VoidFunction>();
   let progress = 0;
-  let words: number | null = null;
+  let minutes: number | null = null;
   return {
     progress: () => progress,
     percent: () => Math.round(progress * 100),
-    /** Null until the article's words have been counted. */
-    minutesLeft: () => (words === null ? null : Math.max(0, Math.ceil((words * (1 - progress)) / WORDS_PER_MINUTE))),
-    move(to: number, wordsInAll: number) {
+    /** Null until the reader's place is known. */
+    minutesLeft: () => (minutes === null ? null : Math.max(0, Math.ceil(minutes * (1 - progress)))),
+    move(to: number, minutesInAll: number) {
       progress = to;
-      words = wordsInAll;
+      minutes = minutesInAll;
       for (const tell of listeners) tell();
     },
     subscribe(tell: VoidFunction) {
@@ -987,7 +796,7 @@ function Percent({ reading }: { reading: Reading }) {
 function TimeLeft({ reading, before = "" }: { reading: Reading; before?: string }) {
   const minutes = useSyncExternalStore(reading.subscribe, reading.minutesLeft, () => null);
   if (minutes === null) return null;
-  return before + (minutes === 0 ? "Finished" : `≈ ${formatMinutes(minutes)} left`);
+  return before + (minutes === 0 ? "Finished" : `About ${formatMinutes(minutes)} left`);
 }
 
 /**
@@ -1010,74 +819,51 @@ type NavClick = (e: ReactMouseEvent<HTMLAnchorElement>, id: string) => void;
 /** One part in the nav, with its sub-headings while it's being read. Only the parts that change draw again. */
 const NavEntry = memo(function NavEntry({
   item,
+  rgb,
   isActive,
   activeSubId,
   subs,
   onNavClick,
 }: {
   item: GuidePart;
+  rgb: string;
   isActive: boolean;
   activeSubId: string;
   subs: readonly SubHeading[] | undefined;
   onNavClick: NavClick;
 }) {
   return (
-    <li data-nav-id={item.id} className="shrink-0 xl:shrink">
+    <li data-nav-id={item.id} style={{ "--row": rgb } as CSSProperties}>
       <a
         href={`#${item.id}`}
         aria-current={isActive ? "location" : undefined}
         onClick={(e) => onNavClick(e, item.id)}
-        className={cn(
-          "group/link relative inline-flex min-h-11 items-center gap-2 whitespace-nowrap rounded-full px-3 text-[0.8125rem] font-medium transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#FF5500]/70",
-          "xl:flex xl:min-h-0 xl:items-baseline xl:gap-3 xl:whitespace-normal xl:rounded-md xl:py-[0.45rem] xl:pl-3 xl:pr-2 xl:text-[0.875rem] xl:leading-snug",
-          isActive
-            ? "bg-white/[0.08] text-white xl:bg-white/[0.05]"
-            : "text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-100",
-        )}
+        className={styles.link}
       >
-        {isActive && (
-          <span
-            aria-hidden="true"
-            className="absolute inset-y-1.5 left-0 hidden w-[2px] rounded-full bg-[#FF5500] xl:block"
-          />
-        )}
-        <span
-          className={cn(
-            "font-mono text-xs tabular-nums",
-            isActive ? "text-[#FF7A33]" : "text-zinc-500 group-hover/link:text-zinc-400",
-          )}
-        >
-          {item.number ? item.number.padStart(2, "0") : "··"}
-        </span>
+        <b aria-hidden={item.number ? undefined : true}>{partMark(item)}</b>
         {item.label}
       </a>
       {isActive && subs && subs.length > 0 && (
-        <ul role="list" className="mb-2 ml-[1.15rem] mt-1 hidden border-l border-white/10 xl:block">
-          {subs.map((sub) => {
-            const subActive = sub.id === activeSubId;
-            return (
-              <li key={sub.id}>
-                <a
-                  href={`#${sub.id}`}
-                  onClick={(e) => onNavClick(e, sub.id)}
-                  data-active={subActive || undefined}
-                  className={cn(
-                    "-ml-px block border-l py-1.5 pl-4 pr-2 text-[0.8125rem] leading-snug transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#FF5500]/70",
-                    subActive
-                      ? "border-[#FF5500] text-zinc-100"
-                      : "border-transparent text-zinc-500 hover:text-zinc-200",
-                  )}
-                >
-                  {sub.title}
-                </a>
-              </li>
-            );
-          })}
+        <ul role="list" className={styles.subs}>
+          {subs.map((sub) => (
+            <li key={sub.id}>
+              <a
+                href={`#${sub.id}`}
+                onClick={(e) => onNavClick(e, sub.id)}
+                data-active={sub.id === activeSubId || undefined}
+              >
+                {sub.title}
+              </a>
+            </li>
+          ))}
         </ul>
       )}
     </li>
   );
 });
+
+/** Stay this long with a sub-heading and it becomes the place to pick up at. */
+const DWELL_MS = 6000;
 
 export function GuideNav({
   items,
@@ -1098,15 +884,13 @@ export function GuideNav({
   const [libraryPrompts, setLibraryPrompts] = useState<LibraryPrompt[]>([]);
   const isComplete = useContext(PartsShownContext) >= items.length;
   const reducedMotion = useReducedMotion();
+  const path = usePathname();
   const listRef = useRef<HTMLOListElement>(null);
   const bars = useRef(new Set<HTMLElement>());
   const rings = useRef(new Set<SVGCircleElement>());
 
   // Progress bars are painted directly (transform only) so scrolling never
   // re-renders the nav; the callback ref paints a newly mounted bar at once.
-  // Their resting state is an arbitrary `[transform:scaleX(0)]`, not
-  // `scale-x-0`: Tailwind 4 emits that as the separate `scale` property,
-  // which would multiply with the inline transform and pin the bar at 0.
   const registerBar = useCallback((el: HTMLElement | null) => {
     if (!el) return;
     const set = bars.current;
@@ -1159,7 +943,7 @@ export function GuideNav({
         title: heading.dataset.guideSubsection ?? heading.textContent ?? "",
       });
     }
-    const words = (article.textContent ?? "").split(/\s+/).length;
+    const minutes = items.reduce((sum, item) => sum + readingMinutes(item.words), 0);
 
     let frame = 0;
     const update = () => {
@@ -1167,11 +951,7 @@ export function GuideNav({
       const viewport = window.innerHeight;
       const line = Math.min(viewport * 0.3, 220);
 
-      let current = lastAbove(sections, line)?.id ?? "";
-      const atBottom =
-        window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
-      if (atBottom) current = sections[sections.length - 1].id;
-
+      const current = lastAbove(sections, line)?.id ?? "";
       const heading = lastAbove(headings, line);
       const currentSub = heading && headingSection.get(heading) === current ? heading.id : "";
 
@@ -1183,7 +963,7 @@ export function GuideNav({
 
       setActiveId(current);
       setActiveSubId(currentSub);
-      reading.move(progress, words);
+      reading.move(progress, minutes);
     };
     const schedule = () => {
       if (!frame) frame = requestAnimationFrame(update);
@@ -1203,24 +983,46 @@ export function GuideNav({
     };
   }, [items, reading, isComplete, openLibrary]);
 
+  // Passing by doesn't count as reading: a scroll back to the cover would
+  // otherwise leave the reader's place at part 1.
+  useEffect(() => {
+    if (!activeId) return;
+    const timer = window.setTimeout(() => {
+      safeSetItem(placeKey(path), JSON.stringify({ part: activeId, at: activeSubId || activeId } satisfies Place));
+    }, DWELL_MS);
+    return () => window.clearTimeout(timer);
+  }, [activeId, activeSubId, path]);
+
+  /** Brings an entry to the middle of the phone rail. False where the list isn't one. */
+  const centerInRail = useCallback((entry: HTMLElement) => {
+    const list = listRef.current;
+    if (!list || list.scrollWidth <= list.clientWidth + 1) return false;
+    const left = entry.offsetLeft - list.clientWidth / 2 + entry.offsetWidth / 2;
+    list.scrollTo({ left: Math.max(0, left), behavior: reducedMotion ? "auto" : "smooth" });
+    return true;
+  }, [reducedMotion]);
+
   // Keep the current entry visible inside the list itself: sideways on the
   // phone rail, vertically in the desktop sidebar. Never scrolls the page.
   useEffect(() => {
     const list = listRef.current;
     if (!list || !activeId) return;
     const entry = list.querySelector<HTMLElement>(`[data-nav-id="${activeId}"]`);
-    if (!entry) return;
-    const behavior: ScrollBehavior = reducedMotion ? "auto" : "smooth";
-    if (list.scrollWidth > list.clientWidth + 1) {
-      const left = entry.offsetLeft - list.clientWidth / 2 + entry.offsetWidth / 2;
-      list.scrollTo({ left: Math.max(0, left), behavior });
-    } else if (list.scrollHeight > list.clientHeight + 1) {
+    if (!entry || centerInRail(entry)) return;
+    if (list.scrollHeight > list.clientHeight + 1) {
       const top = entry.offsetTop;
       if (top < list.scrollTop + 24 || top + 48 > list.scrollTop + list.clientHeight) {
-        list.scrollTo({ top: Math.max(0, top - 24), behavior });
+        list.scrollTo({ top: Math.max(0, top - 24), behavior: reducedMotion ? "auto" : "smooth" });
       }
     }
-  }, [activeId, activeSubId, reducedMotion]);
+  }, [activeId, activeSubId, centerInRail, reducedMotion]);
+
+  // Browsers leave a focused link where it is when half of it shows. Not for a
+  // finger or a mouse, which would lose the entry it's pressing.
+  const onRailFocus = (e: ReactFocusEvent<HTMLOListElement>) => {
+    const entry = e.target.matches(":focus-visible") && e.target.closest<HTMLElement>("[data-nav-id]");
+    if (entry) centerInRail(entry);
+  };
 
   const jumpTo = useCallback((id: string) => jumpToGuideTarget(id, !reducedMotion), [reducedMotion]);
 
@@ -1252,58 +1054,56 @@ export function GuideNav({
     }));
   };
 
-  const activeIndex = items.findIndex((item) => item.id === activeId);
-  const activeItem = activeIndex >= 0 ? items[activeIndex] : null;
+  const activeItem = items.find((item) => item.id === activeId);
+  const ringId = useId();
 
   return (
     <>
-      <nav
-        aria-label="On this page"
-        className="sticky top-0 z-30 -mx-5 border-b border-white/[0.07] bg-[#020408]/88 backdrop-blur-md backdrop-saturate-150 sm:-mx-8 xl:mx-0 xl:flex xl:h-dvh xl:flex-col xl:border-b-0 xl:bg-transparent xl:py-10 xl:backdrop-filter-none"
-      >
-        {/* Desktop header: a progress dial, the guide title and time left */}
-        <div className="hidden xl:flex xl:items-center xl:gap-3.5 xl:pb-6 xl:pl-3">
-          <div className="relative h-12 w-12 shrink-0">
-            <svg viewBox="0 0 48 48" aria-hidden="true" className="h-full w-full -rotate-90">
-              <circle cx="24" cy="24" r="21" fill="none" stroke="rgb(255 255 255 / 0.1)" strokeWidth="2" />
+      <nav aria-label="On this page" className={styles.nav}>
+        {/* On wide screens: how far you are, the guide's name and the time left */}
+        <div className={styles.navTop}>
+          <div className={styles.ring}>
+            <svg viewBox="0 0 56 56" aria-hidden="true">
+              <defs>
+                <linearGradient id={ringId} x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0" stopColor="#19dfe8" />
+                  <stop offset="0.5" stopColor="#a05cff" />
+                  <stop offset="1" stopColor="#ffb04a" />
+                </linearGradient>
+              </defs>
+              <circle cx="28" cy="28" r="25" fill="none" stroke="rgb(255 255 255 / 0.13)" strokeWidth="4" />
               <circle
                 ref={registerRing}
-                cx="24"
-                cy="24"
-                r="21"
+                cx="28"
+                cy="28"
+                r="25"
                 fill="none"
-                stroke="#FF5500"
-                strokeWidth="2"
+                stroke={`url(#${ringId})`}
+                strokeWidth="4"
                 pathLength={1}
                 strokeDasharray="1"
                 strokeDashoffset="1"
               />
             </svg>
-            <span className="absolute inset-0 flex items-center justify-center font-mono text-xs font-medium tabular-nums tracking-[-0.02em] text-zinc-200">
-              <Percent reading={reading} />
-              <span className="text-zinc-500">%</span>
+            <span>
+              <Percent reading={reading} />%
             </span>
           </div>
-          <div className="min-w-0">
-            <p className="font-mono text-xs font-medium uppercase tracking-[0.12em] text-zinc-300">
-              {title}
-            </p>
-            <p className="mt-1.5 min-h-[1rem] font-mono text-xs tabular-nums text-zinc-400">
+          <div>
+            <p>{title}</p>
+            <p>
               <TimeLeft reading={reading} />
             </p>
           </div>
         </div>
 
-        <div className="flex items-center xl:min-h-0 xl:flex-1 xl:items-stretch">
-          <ol
-            ref={listRef}
-            role="list"
-            className="guide-rail-mask scrollbar-none relative flex min-w-0 flex-1 gap-1 overflow-x-auto px-4 py-2 sm:px-7 xl:block xl:h-full xl:space-y-0.5 xl:overflow-y-auto xl:overflow-x-hidden xl:px-0 xl:pb-10 xl:pt-1"
-          >
-            {items.map((item) => (
+        <div className={styles.navRow}>
+          <ol ref={listRef} role="list" className={styles.rail} onFocus={onRailFocus}>
+            {items.map((item, i) => (
               <NavEntry
                 key={item.id}
                 item={item}
+                rgb={spectrumRgb(i / (items.length - 1))}
                 isActive={item.id === activeId}
                 activeSubId={item.id === activeId ? activeSubId : ""}
                 subs={subheadings[item.id]}
@@ -1317,35 +1117,27 @@ export function GuideNav({
             onClick={() => setSheetOpen(true)}
             aria-label="Open contents"
             aria-haspopup="dialog"
-            className="mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-zinc-300 transition-colors hover:bg-white/[0.06] hover:text-white focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#FF5500]/70 sm:mr-5 xl:hidden"
+            className={styles.sheetButton}
           >
-            <ListTree aria-hidden="true" className="h-5 w-5" />
+            <ListTree aria-hidden="true" />
           </button>
         </div>
 
-        <div className="mt-4 hidden flex-col gap-0.5 border-t border-white/[0.06] pt-3 xl:flex">
-          <button
-            type="button"
-            onClick={openLibrary}
-            aria-haspopup="dialog"
-            className="flex items-center gap-2.5 rounded-md py-2 pl-3 pr-2 text-left text-[0.8125rem] font-medium text-zinc-300 transition-colors hover:bg-white/[0.04] hover:text-white focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#FF5500]/70"
-          >
-            <SquareTerminal aria-hidden="true" className="h-3.5 w-3.5 text-[#FF7A33]" />
+        <div className={styles.navFoot}>
+          <button type="button" onClick={openLibrary} aria-haspopup="dialog">
+            <SquareTerminal aria-hidden="true" />
             Prompt library
-            <span className="ml-auto font-mono text-xs tabular-nums text-zinc-500">{promptCount}</span>
+            <small>{promptCount}</small>
           </button>
-          <a
-            href="#main-content"
-            className="flex items-center gap-2.5 rounded-md py-2 pl-3 text-[0.8125rem] font-medium text-zinc-500 transition-colors hover:text-zinc-200 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#FF5500]/70"
-          >
-            <ArrowUp aria-hidden="true" className="h-3.5 w-3.5" />
+          <a href="#main-content">
+            <ArrowUp aria-hidden="true" />
             Back to top
           </a>
         </div>
 
-        {/* Phone reading progress, along the bottom edge of the bar */}
-        <div aria-hidden="true" className="absolute inset-x-0 -bottom-px h-[2px] xl:hidden">
-          <span ref={registerBar} className="block h-full origin-left bg-[#FF5500] [transform:scaleX(0)]" />
+        {/* On phones: how far you are, along the bottom edge of the bar */}
+        <div aria-hidden="true" className={styles.progress}>
+          <span ref={registerBar} />
         </div>
       </nav>
 
@@ -1353,19 +1145,16 @@ export function GuideNav({
         open={sheetOpen}
         onClose={() => setSheetOpen(false)}
         title={`${title}: contents`}
-        className="dark border-white/10 bg-[#090C12]"
+        className={cn("dark", styles.sheet)}
       >
-        <div className="pb-6 pr-12">
-          <p className="font-mono text-xs font-medium uppercase tracking-[0.2em] text-zinc-400">
-            {title}
-          </p>
-          <p className="mt-1.5 font-serif text-[2rem] font-normal leading-none tracking-[-0.01em] text-white">Contents</p>
-          <div className="relative mt-4 h-[2px] overflow-hidden rounded-full bg-white/10">
-            <span ref={registerBar} className="absolute inset-0 origin-left bg-[#FF5500] [transform:scaleX(0)]" />
+        <div className={styles.sheetTop}>
+          <strong>Contents</strong>
+          <div aria-hidden="true" className={styles.progress}>
+            <span ref={registerBar} />
           </div>
-          <p className="mt-2 font-mono text-xs tabular-nums text-zinc-400">
-            {activeItem ? `Now reading: ${activeItem.label}` : "Not started"}
-            <TimeLeft reading={reading} before=" · " />
+          <p>
+            {activeItem ? `You’re in “${activeItem.label}”. ` : "Not started yet. "}
+            <TimeLeft reading={reading} />
           </p>
         </div>
         <button
@@ -1375,48 +1164,39 @@ export function GuideNav({
             setSheetOpen(false);
             requestAnimationFrame(() => requestAnimationFrame(openLibrary));
           }}
-          className="mb-5 flex min-h-16 w-full items-center gap-3.5 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-left transition-colors active:bg-white/[0.06] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#FF5500]/70"
+          className={cn(styles.library, "mt-0")}
         >
-          <SquareTerminal aria-hidden="true" className="h-5 w-5 shrink-0 text-[#FF7A33]" />
-          <span className="min-w-0 flex-1">
-            <span className="block text-base font-semibold text-white">Prompt library</span>
-            <span className="block text-sm text-zinc-400">{promptCount} copy-ready prompts, searchable</span>
+          <SquareTerminal aria-hidden="true" />
+          <span>
+            <b>Prompt library</b>
+            {promptCount} prompts to search and copy
           </span>
-          <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0 text-zinc-500" />
+          <ArrowRight aria-hidden="true" />
         </button>
-        <ol role="list" className="space-y-0.5 pb-8">
-          {items.map((item) => {
+        <ol role="list" className={styles.sheetList}>
+          {items.map((item, i) => {
             const isActive = item.id === activeId;
             const subs = subheadings[item.id] ?? [];
             return (
-              <li key={item.id}>
+              <li key={item.id} style={partRow(i, items.length)}>
                 <a
                   href={`#${item.id}`}
                   aria-current={isActive ? "location" : undefined}
                   onClick={(e) => onSheetClick(e, item.id)}
-                  className={cn(
-                    "flex min-h-12 items-baseline gap-3 rounded-lg px-3 py-3 text-base font-medium",
-                    isActive ? "bg-white/[0.06] text-white" : "text-zinc-300",
-                  )}
+                  className={styles.link}
                 >
-                  <span className={cn("font-mono text-xs tabular-nums", isActive ? "text-[#FF7A33]" : "text-zinc-500")}>
-                    {item.number ? item.number.padStart(2, "0") : "··"}
-                  </span>
+                  <b aria-hidden={item.number ? undefined : true}>{partMark(item)}</b>
                   {item.label}
+                  <small>{readingMinutes(item.words)} min</small>
                 </a>
                 {isActive && subs.length > 0 && (
-                  <ul role="list" className="mb-2 ml-6 border-l border-white/10">
+                  <ul role="list" className={styles.sheetSubs}>
                     {subs.map((sub) => (
                       <li key={sub.id}>
                         <a
                           href={`#${sub.id}`}
                           onClick={(e) => onSheetClick(e, sub.id)}
-                          className={cn(
-                            "-ml-px flex min-h-11 items-center border-l py-2 pl-4 pr-2 text-[0.9375rem] leading-snug",
-                            sub.id === activeSubId
-                              ? "border-[#FF5500] text-white"
-                              : "border-transparent text-zinc-400",
-                          )}
+                          data-active={sub.id === activeSubId || undefined}
                         >
                           {sub.title}
                         </a>
@@ -1434,7 +1214,6 @@ export function GuideNav({
         open={libraryOpen}
         prompts={libraryPrompts}
         outline={items}
-        guideTitle={title}
         onClose={() => setLibraryOpen(false)}
         onJump={onLibraryJump}
       />

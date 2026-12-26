@@ -1,0 +1,132 @@
+/* A swarm of changes that settles. Each signal has its own specks, and they
+   draw in as it rises. */
+
+.cloud {
+  container-type: inline-size;
+  position: relative;
+  width: 100%;
+  max-width: 28rem;
+  aspect-ratio: 1;
+  margin-inline: auto;
+}
+
+.cloud::before {
+  content: "";
+  position: absolute;
+  inset: 12%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(255, 255, 255, 0.5), rgba(var(--primary-rgb), 0.45) 35%, transparent);
+  opacity: calc(var(--score) * 0.95);
+  scale: calc(0.35 + var(--score) * 0.55);
+  transition: opacity 0.5s, scale 0.5s;
+}
+
+.ring {
+  position: absolute;
+  inset: 26%;
+  border: 2px solid rgb(255 255 255 / 0.3);
+  border-radius: 50%;
+  transition: border-color 0.4s, box-shadow 0.4s;
+}
+
+.ring span {
+  position: absolute;
+  bottom: calc(100% + 0.4rem);
+  left: 50%;
+  font-weight: 600;
+  white-space: nowrap;
+  color: #c6d0ec;
+  translate: -50% 0;
+}
+
+.ring[data-on] {
+  border-color: #fff;
+  box-shadow: 0 0 1.4rem rgba(var(--primary-rgb), 0.9), inset 0 0 1.8rem rgba(var(--primary-rgb), 0.7);
+}
+
+.ring[data-on] span {
+  color: #fff;
+}
+
+.specks {
+  position: absolute;
+  inset: 0;
+  animation: churn 40s linear infinite;
+}
+
+@keyframes churn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.specks i {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--size);
+  height: var(--size);
+  margin: calc(var(--size) / -2);
+  border-radius: 50%;
+  background: rgb(var(--c));
+  box-shadow: 0 0 0.8rem rgba(var(--c), 0.8);
+  transform: translate(calc(var(--x) * var(--reach)), calc(var(--y) * var(--reach)));
+  transition: transform 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .specks {
+    animation: none;
+  }
+}
+
+.score {
+  font-family: var(--font-jetbrains), monospace;
+  font-size: clamp(3.75rem, 17vw, 5.5rem);
+  font-weight: 800;
+  line-height: 0.95;
+  letter-spacing: -0.075em;
+  color: #fff;
+}
+
+.score span {
+  margin-left: 0.1em;
+  color: var(--primary);
+}
+
+.phase {
+  margin-top: 0.9rem;
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: #fff;
+}
+
+.verdict {
+  min-height: 3.1em;
+  margin-top: 0.3rem;
+  font-size: 1.0625rem;
+  line-height: 1.55;
+  color: #c6d0ec;
+}
+
+.signals {
+  display: grid;
+  gap: 0.9rem;
+  margin-top: 1.25rem;
+}
+
+.signals p {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  font-weight: 600;
+  color: #fff;
+}
+
+.signals p span {
+  font-size: 0.9375rem;
+  font-weight: 400;
+  white-space: nowrap;
+  color: #a9b5da;
+}

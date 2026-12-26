@@ -1,0 +1,81 @@
+/* What a fix costs, drawn to scale: each disc's area is its price. */
+
+.discs {
+  container-type: inline-size;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  width: 100%;
+  max-width: 35rem;
+  margin-inline: auto;
+}
+
+.discs button {
+  display: grid;
+  justify-items: center;
+  gap: 1rem;
+  min-width: 2.75rem;
+  border-radius: 1rem;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  white-space: nowrap;
+  color: #c6d0ec;
+}
+
+.discs button:hover {
+  color: #fff;
+}
+
+.disc {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--across);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 27%, rgb(255 255 255 / 0.6), transparent 36%), rgb(var(--c));
+  box-shadow: 0 0 1.4rem rgba(var(--c), 0.6), 0 0 5rem rgba(var(--c), 0.35);
+  font-family: var(--font-jetbrains), monospace;
+  font-size: max(0.9375rem, calc(var(--across) * 0.27));
+  font-weight: 800;
+  letter-spacing: -0.07em;
+  color: #05060f;
+  transition: background 0.4s, box-shadow 0.4s, color 0.4s, opacity 0.4s, scale 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+button:hover > .disc {
+  scale: 1.04;
+}
+
+/* The mistake is in this one, or this one was built on it. */
+button[data-state="wrong"] > .disc {
+  background: repeating-linear-gradient(-55deg, rgba(var(--c), 0.95) 0 9px, rgba(var(--c), 0.62) 9px 18px);
+  box-shadow: 0 0 1.4rem rgba(var(--c), 0.8), 0 0 6rem 0.6rem rgba(var(--c), 0.45);
+}
+
+button[data-state="unbuilt"] > .disc {
+  background: transparent;
+  box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.2);
+  color: #a9b5da;
+}
+
+.words h4 {
+  font-family: var(--font-jetbrains), monospace;
+  font-size: clamp(1.9rem, 8.4vw, 2.625rem);
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.065em;
+  color: #fff;
+}
+
+.words p {
+  margin-top: 0.9rem;
+  font-size: 1.1875rem;
+  line-height: 1.55;
+  color: #fff;
+}
+
+.words p + p {
+  font-size: 1.0625rem;
+  color: #b3bee0;
+}

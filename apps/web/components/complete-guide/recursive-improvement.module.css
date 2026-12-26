@@ -1,0 +1,157 @@
+/* Four plates of light, each lying on the one before it. */
+
+.tower {
+  container-type: inline-size;
+  position: relative;
+  width: 100%;
+  max-width: 25rem;
+  aspect-ratio: 1 / 0.98;
+  margin-inline: auto;
+  perspective: 220cqw;
+}
+
+.plate {
+  position: absolute;
+  top: 20cqw;
+  left: 21%;
+  width: 58cqw;
+  height: 58cqw;
+  border: 2px solid rgb(255 255 255 / 0.2);
+  border-radius: 9cqw;
+  transform: translateY(calc((1.5 - var(--i)) * 17cqw)) rotateX(60deg) rotateZ(-45deg);
+  transition: background 0.5s, border-color 0.5s, box-shadow 0.5s, transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.plate[data-on] {
+  border-color: rgb(var(--c));
+  background: linear-gradient(135deg, rgba(var(--c), 0.62), rgba(var(--c), 0.24));
+  /* The edges that face us: straight down the picture is down and left on the plate. */
+  box-shadow: -1px 1px 0 rgb(var(--c)), -2px 2px 0 rgba(var(--c), 0.9), -3px 3px 0 rgba(var(--c), 0.8), -4px 4px 0 rgba(var(--c), 0.7), -5px 5px 0 rgba(var(--c), 0.6), 0 0 16cqw rgba(var(--c), 0.3);
+}
+
+.plate[data-top] {
+  background: linear-gradient(135deg, rgb(var(--c)), rgba(var(--c), 0.66));
+  box-shadow: -1px 1px 0 rgb(var(--c)), -2px 2px 0 rgba(var(--c), 0.9), -3px 3px 0 rgba(var(--c), 0.8), -4px 4px 0 rgba(var(--c), 0.7), -5px 5px 0 rgba(var(--c), 0.6), 0 0 22cqw rgba(var(--c), 0.75);
+}
+
+.layers {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.layers button {
+  display: grid;
+  grid-template-columns: 2rem minmax(0, 1fr);
+  align-items: baseline;
+  min-height: 3rem;
+  padding-block: 0.7rem;
+  border-top: 1px solid rgb(255 255 255 / 0.13);
+  text-align: left;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.3;
+  color: #b3bee0;
+}
+
+.layers button:first-child {
+  border-top: 0;
+}
+
+.layers b {
+  font-family: var(--font-jetbrains), monospace;
+  color: rgb(var(--c));
+}
+
+.layers button:hover,
+.layers button[aria-pressed="true"] {
+  color: #fff;
+}
+
+.layers button[aria-pressed="true"] > span {
+  color: rgb(var(--c));
+}
+
+.words {
+  margin-top: 2.75rem;
+}
+
+.words h4 {
+  max-width: 22ch;
+  font-family: var(--font-jetbrains), monospace;
+  font-size: clamp(1.75rem, 7.6vw, 2.5rem);
+  font-weight: 800;
+  line-height: 1.08;
+  letter-spacing: -0.06em;
+  color: rgb(var(--c));
+}
+
+.words h4 + p {
+  margin-top: 0.6rem;
+  font-size: 1.1875rem;
+  font-weight: 600;
+  color: #fff;
+}
+
+.words h4 ~ p + p {
+  max-width: 46rem;
+  margin-top: 0.8rem;
+  font-size: 1.0625rem;
+  line-height: 1.6;
+  color: #c6d0ec;
+}
+
+.words dl {
+  display: grid;
+  margin-top: 1.75rem;
+}
+
+.words dl > div {
+  padding-block: 1rem;
+  border-top: 1px solid rgb(255 255 255 / 0.13);
+}
+
+.words dt {
+  font-size: 0.9375rem;
+  color: #a9b5da;
+}
+
+.words dd {
+  margin-top: 0.3rem;
+  line-height: 1.55;
+  color: #fff;
+}
+
+.quality {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-top: 0.75rem;
+  font-weight: 600;
+  color: #fff;
+}
+
+.quality i {
+  position: relative;
+  flex: 1;
+  height: 0.55rem;
+  overflow: hidden;
+  border-radius: 1rem;
+  background: rgb(255 255 255 / 0.12);
+}
+
+.quality i::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(90deg, rgb(var(--c)), #fff 180%);
+  transform: translateX(calc(var(--full) - 100%));
+  transition: transform 0.8s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (min-width: 900px) {
+  .words dl {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 2.5rem;
+  }
+}

@@ -1,0 +1,204 @@
+/* What the guides' interactive figures share. A figure stands in its own light
+   on the page, without a box. --primary is the colour of the part it's in, and
+   --c, "r, g, b", the colour of whatever is lit inside it. */
+
+.exhibit {
+  --c: var(--primary-rgb);
+  --line: rgb(255 255 255 / 0.13);
+  position: relative;
+  isolation: isolate;
+  scroll-margin-top: 6rem;
+}
+
+.exhibit::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -4rem -12%;
+  background: radial-gradient(closest-side, rgba(var(--primary-rgb), 0.17), rgba(var(--primary-rgb), 0.05) 62%, transparent);
+  pointer-events: none;
+}
+
+.head {
+  display: grid;
+  gap: 1.25rem;
+  margin-bottom: 2.25rem;
+}
+
+.head h3 {
+  max-width: 26ch;
+  font-family: var(--font-jetbrains), monospace;
+  font-size: clamp(1.5rem, 6.6vw, 2.125rem);
+  font-weight: 800;
+  line-height: 1.12;
+  letter-spacing: -0.055em;
+  text-wrap: balance;
+  color: #fff;
+}
+
+.head p {
+  margin-top: 0.75rem;
+  max-width: 40rem;
+  font-size: 1.0625rem;
+  line-height: 1.6;
+  color: #b3bee0;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+@media (min-width: 768px) {
+  .head {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    margin-bottom: 3rem;
+  }
+}
+
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 2.75rem;
+  padding-inline: 0.95rem 1.15rem;
+  border: 1px solid rgb(255 255 255 / 0.2);
+  border-radius: 99px;
+  background: rgb(255 255 255 / 0.06);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  white-space: nowrap;
+  color: #fff;
+  transition: background 0.2s, border-color 0.2s;
+}
+
+.toggle svg {
+  width: 1rem;
+  height: 1rem;
+  color: var(--primary);
+}
+
+.toggle svg:is(:global(.lucide-play), :global(.lucide-pause)) {
+  fill: currentColor;
+}
+
+.toggle:hover {
+  background: rgb(255 255 255 / 0.12);
+}
+
+.toggle[aria-pressed="true"] {
+  border-color: rgba(var(--primary-rgb), 0.6);
+  background: rgba(var(--primary-rgb), 0.18);
+}
+
+.toggle:disabled {
+  opacity: 0.45;
+}
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  width: max-content;
+  max-width: 100%;
+  padding: 0.3rem;
+  border-radius: 1.6rem;
+  background: rgb(255 255 255 / 0.08);
+}
+
+.choices button {
+  flex: 1 1 auto;
+  min-height: 2.75rem;
+  padding: 0.4rem 1.1rem;
+  border-radius: 1.35rem;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.25;
+  color: #c6d0ec;
+  transition: background 0.25s, color 0.25s, box-shadow 0.25s;
+}
+
+.choices button:hover {
+  color: #fff;
+}
+
+.choices button[aria-pressed="true"] {
+  background: rgb(var(--c));
+  color: #05060f;
+  box-shadow: 0 0 2rem -0.3rem rgba(var(--c), 0.8);
+}
+
+/* 44px to the finger, a thin line to the eye. */
+.scrubber {
+  --thumb: 1.5rem;
+  display: block;
+  width: 100%;
+  height: 2.75rem;
+  margin: 0;
+  appearance: none;
+  background: linear-gradient(90deg, rgb(var(--c)) var(--at), rgb(255 255 255 / 0.18) var(--at)) center / calc(100% - var(--thumb)) 4px no-repeat;
+  cursor: grab;
+}
+
+.scrubber:active {
+  cursor: grabbing;
+}
+
+.scrubber::-webkit-slider-thumb {
+  width: var(--thumb);
+  height: var(--thumb);
+  border: 0;
+  border-radius: 50%;
+  appearance: none;
+  background: #fff;
+  box-shadow: 0 0 1.6rem 0.2rem rgba(var(--c), 0.9);
+}
+
+.scrubber::-moz-range-thumb {
+  width: var(--thumb);
+  height: var(--thumb);
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 1.6rem 0.2rem rgba(var(--c), 0.9);
+}
+
+.stack {
+  display: grid;
+}
+
+.stack > div {
+  grid-area: 1 / 1;
+  min-width: 0;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.22s, visibility 0s 0.22s;
+}
+
+.stack > div[data-shown] {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.4s 0.08s, visibility 0s;
+}
+
+.exhibit :is(button, a):focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
+
+/* On what is being moved, rather than round the whole line. */
+.scrubber:focus-visible {
+  outline: 2px solid transparent;
+}
+
+.scrubber:focus-visible::-webkit-slider-thumb {
+  outline: 2px solid #fff;
+  outline-offset: 4px;
+}
+
+.scrubber:focus-visible::-moz-range-thumb {
+  outline: 2px solid #fff;
+  outline-offset: 4px;
+}

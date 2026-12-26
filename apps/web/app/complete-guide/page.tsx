@@ -4,6 +4,7 @@ import { ContextHorizonViz } from "@/components/complete-guide/context-horizon-v
 import { ConvergenceViz } from "@/components/complete-guide/convergence-viz";
 import { CoordinationTrioViz } from "@/components/complete-guide/coordination-trio-viz";
 import { CrashRecoveryViz } from "@/components/complete-guide/crash-recovery-viz";
+import { Engine } from "@/components/complete-guide/engine";
 import { FlywheelDiagram } from "@/components/complete-guide/flywheel-diagram";
 import {
   BlockQuote,
@@ -24,19 +25,19 @@ import {
   SubSection,
   TipBox,
 } from "@/components/complete-guide/guide-components";
-import { GuideColophon, GuideFooterCTA, GuideHero } from "@/components/complete-guide/guide-shell";
+import { GuideContents, GuideFinale, GuideHero, GuidePage } from "@/components/complete-guide/guide-shell";
 import { PlanEvolutionStudio } from "@/components/complete-guide/plan-evolution-studio";
 import { PlanToBeadsViz } from "@/components/complete-guide/plan-to-beads-viz";
 import { RecursiveImprovementViz } from "@/components/complete-guide/recursive-improvement-viz";
 import { RepresentationLadder } from "@/components/complete-guide/representation-ladder";
 import { SwarmExecutionViz } from "@/components/complete-guide/swarm-execution-comparison";
+import home from "@/components/home/home.module.css";
+import { Spectrum } from "@/components/home/spectrum";
 import { PageLink } from "@/components/page-link";
-import { ErrorBoundary } from "@/components/ui/error-boundary";
 import { buildInstallCommand } from "@/lib/commandBuilder";
 import {
   COMPLETE_GUIDE_MODEL_SOURCES,
   COMPLETE_GUIDE_MODELS,
-  COMPLETE_GUIDE_PHASE_COUNT,
   COMPLETE_GUIDE_PROMPT_COUNT,
   COMPLETE_GUIDE_REVIEWED_ON,
   VALIDATION_GATES,
@@ -69,53 +70,43 @@ const GUIDE_PART_COUNT = guidePartCount(COMPLETE_GUIDE_OUTLINE);
 
 export default function CompleteGuidePage() {
   return (
-    <ErrorBoundary>
-      {/* overflow-x-clip (not hidden) keeps the page from scrolling sideways
-          without turning <main> into a scroll container, which would defeat
-          the sticky section navigation. */}
-      <main
-        id="main-content"
-        tabIndex={-1}
-        className="text-aa-floor min-h-screen bg-[#020408] pb-24 focus-visible:outline-hidden overflow-x-clip sm:pb-32"
-      >
+    <GuidePage>
         <GuideHero
-          current="complete"
-          eyebrow="The complete guide"
+          picture={Engine}
           title={
             <>
-              The Agentic Coding <em className="italic text-[#FF5500]">Flywheel</em>
+              <span>The agentic</span> <span>coding</span> <Spectrum>flywheel</Spectrum>
             </>
           }
           dek={
             <>
-              How I build software by orchestrating swarms of AI coding agents: exhaustive
-              markdown plans, polished beads, and the Agent Flywheel stack, end to end. By
-              Jeffrey Emanuel.
+              This is the complete guide to how I build software with swarms of AI coding agents:
+              exhaustive markdown plans, polished beads, and the tools that keep it all moving.
             </>
           }
-          primary={{ href: "#workflow", label: "Start reading" }}
-          secondary={{ href: "/wizard/os-selection", label: "Set up the stack" }}
           note={
             <>
               New to agentic coding?{" "}
-              <PageLink
-                href="/core-flywheel"
-                className="font-medium text-zinc-200 underline decoration-[#FF5500]/60 underline-offset-4 transition-colors hover:text-white"
-              >
-                Start with the Core Flywheel
+              <PageLink href="/core-flywheel" className={home.link}>
+                Start with the core flywheel
               </PageLink>
               , the three-tool version. Last reviewed {COMPLETE_GUIDE_REVIEWED_ON}.
             </>
           }
-          stats={[
-            { value: String(GUIDE_PART_COUNT), label: "Parts" },
-            { value: String(COMPLETE_GUIDE_PROMPT_COUNT), label: "Copy-ready prompts" },
-            { value: String(COMPLETE_GUIDE_PHASE_COUNT), label: "Phases" },
-            { value: String(COMPLETE_GUIDE_STACK_TOOL_COUNT), label: "Stack tools" },
-          ]}
+          contents={COMPLETE_GUIDE_OUTLINE}
+        />
+        <GuideContents
+          title={
+            <>
+              The whole method, <Spectrum>in {GUIDE_PART_COUNT} parts</Spectrum>
+            </>
+          }
           contents={COMPLETE_GUIDE_OUTLINE}
           promptCount={COMPLETE_GUIDE_PROMPT_COUNT}
-        />
+        >
+          The longer a part, the longer its bar. It&apos;s a lot, so take it a part at a time: I
+          keep your place on this device.
+        </GuideContents>
 
         <GuideBody parts={COMPLETE_GUIDE_OUTLINE.length}>
           <GuideNav
@@ -216,7 +207,6 @@ export default function CompleteGuidePage() {
                 href="https://github.com/Dicklesworthstone/cass_memory_system/blob/main/docs/planning/PLAN_FOR_CASS_MEMORY_SYSTEM.md"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-[#FF5500] hover:text-[#FFBD2E] underline underline-offset-4 decoration-[#FF5500]/30 hover:decoration-[#FFBD2E]/50 transition-colors"
               >
                 actual plan
               </a>
@@ -225,7 +215,6 @@ export default function CompleteGuidePage() {
                 href="https://dicklesworthstone.github.io/cass-memory-system-agent-mailbox-viewer/viewer/"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-[#FF5500] hover:text-[#FFBD2E] underline underline-offset-4 decoration-[#FF5500]/30 hover:decoration-[#FFBD2E]/50 transition-colors"
               >
                 actual agent mail messages
               </a>
@@ -234,7 +223,6 @@ export default function CompleteGuidePage() {
                 href="https://dicklesworthstone.github.io/beads_for_cass_memory_system/"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-[#FF5500] hover:text-[#FFBD2E] underline underline-offset-4 decoration-[#FF5500]/30 hover:decoration-[#FFBD2E]/50 transition-colors"
               >
                 actual beads
               </a>{" "}
@@ -244,16 +232,16 @@ export default function CompleteGuidePage() {
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4 my-12">
               <StatCard
                 value="5,500"
-                label="Line Plan"
+                label="Lines of plan"
                 sublabel="Synthesized from 4 frontier models"
               />
               <StatCard value="347" label="Beads" sublabel="With full dependency structure" />
               <StatCard
                 value="11k"
-                label="Lines of Code"
+                label="Lines of code"
                 sublabel="Working and tested"
               />
-              <StatCard value="~5 hrs" label="To Ship" sublabel="25 agents, 204 commits" />
+              <StatCard value="~5 hrs" label="To ship" sublabel="25 agents, 204 commits" />
             </div>
 
             <BlockQuote>
@@ -270,7 +258,7 @@ export default function CompleteGuidePage() {
 
             <SubSection title="Glossary">
               <DataTable
-                headers={["Term", "Plain-English Meaning", "Why It Matters"]}
+                headers={["Term", "In plain English", "Why it matters"]}
                 rows={[
                   [
                     "Markdown plan",
@@ -390,7 +378,7 @@ export default function CompleteGuidePage() {
               code.
             </P>
 
-            <SubSection title="The Human Part">
+            <SubSection title="The human part">
               <BlockQuote>
                 The plan creation is the most free form, creative, human part of the process. I just
                 usually start writing in a messy stream of thought way to convey the basic concept
@@ -447,7 +435,7 @@ export default function CompleteGuidePage() {
               </P>
             </SubSection>
 
-            <SubSection title="You Don't Need to Know Everything Upfront">
+            <SubSection title="You don't need to know everything upfront">
               <P>
                 The most common objection to spending most of your time on planning: &quot;I
                 don&apos;t really know all the requirements at the beginning, and I need the
@@ -482,7 +470,7 @@ export default function CompleteGuidePage() {
               </BlockQuote>
             </SubSection>
 
-            <SubSection title="Why This Isn't Waterfall">
+            <SubSection title="Why this isn't waterfall">
               <P>
                 The other objection I hear is that we tried this already, it was called waterfall,
                 and it didn&apos;t work. That was right for teams of people, who took months to
@@ -502,7 +490,7 @@ export default function CompleteGuidePage() {
               </P>
             </SubSection>
 
-            <SubSection title="Three Reasoning Spaces">
+            <SubSection title="Three reasoning spaces">
               <P>
                 The methodology separates work into three spaces, each with a different artifact and
                 a different question it answers:
@@ -511,7 +499,7 @@ export default function CompleteGuidePage() {
               <RepresentationLadder />
 
               <DataTable
-                headers={["Space", "Primary Artifact", "What You Decide There"]}
+                headers={["Space", "Primary artifact", "What you decide there"]}
                 rows={[
                   [
                     "Plan space",
@@ -549,7 +537,7 @@ export default function CompleteGuidePage() {
           {/* SECTION 3: CREATING & REFINING THE PLAN                        */}
           {/* ============================================================= */}
           <GuideSection id="planning">
-            <SubSection title="Before You Start: Build on Your Earlier Projects">
+            <SubSection title="Before you start: Build on your earlier projects">
               <P>
                 Skip the tech-stack decision and the folder of best-practices guides, and start
                 from projects you have already finished. Name your two or three most similar
@@ -612,7 +600,7 @@ export default function CompleteGuidePage() {
               </TipBox>
             </SubSection>
 
-            <SubSection title="Writing the Initial Plan">
+            <SubSection title="Writing the initial plan">
               <P>
                 You don&apos;t write the initial markdown plan yourself. As of{" "}
                 {COMPLETE_GUIDE_REVIEWED_ON}, I recommend one lead planner,{" "}
@@ -650,7 +638,7 @@ export default function CompleteGuidePage() {
               </P>
 
               <DataTable
-                headers={["Role", "Current Recommendation", "Operational Note"]}
+                headers={["Role", "Current recommendation", "Operational note"]}
                 rows={[
                   [
                     "Lead planner, in charge of the project",
@@ -694,7 +682,6 @@ export default function CompleteGuidePage() {
                       href={source.href}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="text-[#FF5500] underline underline-offset-4"
                     >
                       {source.provider}
                     </a>{" "}
@@ -707,7 +694,7 @@ export default function CompleteGuidePage() {
               </TipBox>
             </SubSection>
 
-            <SubSection title="What a First Plan Looks Like">
+            <SubSection title="What a first plan looks like">
               <P>
                 A first serious markdown plan would not say &quot;build a notes app.&quot; It would
                 start spelling out the actual user-visible system:
@@ -731,7 +718,7 @@ export default function CompleteGuidePage() {
               </P>
             </SubSection>
 
-            <SubSection title="Multi-Model Plans">
+            <SubSection title="Multi-model plans">
               <P>
                 For the best results, have other models plan the same project independently while
                 the lead writes its own: {COMPLETE_GUIDE_MODELS.gptPro} in{" "}
@@ -773,7 +760,6 @@ export default function CompleteGuidePage() {
                   href="https://github.com/Dicklesworthstone/cass_memory_system/tree/main/competing_proposal_plans"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-[#FF5500] hover:text-[#FFBD2E] underline underline-offset-4 decoration-[#FF5500]/30 hover:decoration-[#FFBD2E]/50 transition-colors"
                 >
                   competing plans are publicly visible
                 </a>
@@ -861,7 +847,7 @@ export default function CompleteGuidePage() {
               </SkillNote>
             </SubSection>
 
-            <SubSection title="Iterative Refinement">
+            <SubSection title="Iterative refinement">
               <P>
                 Now run review rounds. I use {COMPLETE_GUIDE_MODELS.gptPro} for these: paste the
                 current plan into a <strong>fresh</strong> {COMPLETE_GUIDE_MODELS.gptPro}{" "}
@@ -895,7 +881,7 @@ For each proposed change, give me your detailed analysis and rationale/justifica
                 <code>apr</code> (Automated Plan Reviser Pro, installed by ACFS) bundles your README
                 and plan, runs each round in ChatGPT in the background, and writes the integration
                 prompt for the lead (<code>apr run N</code>, then{" "}
-                <code>apr integrate N --copy</code>).
+                <code className="whitespace-nowrap">apr integrate N --copy</code>).
               </P>
 
               <P>
@@ -1024,7 +1010,6 @@ Then make all the requisite changes to the various design documents and plans ac
                   href="https://github.com/Dicklesworthstone/coding_agent_session_search/blob/main/docs/planning/PLAN_TO_CREATE_GH_PAGES_WEB_EXPORT_APP.md"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-[#FF5500] hover:text-[#FFBD2E] underline underline-offset-4 decoration-[#FF5500]/30 hover:decoration-[#FFBD2E]/50 transition-colors"
                 >
                   3,500 lines
                 </a>
@@ -1033,7 +1018,6 @@ Then make all the requisite changes to the various design documents and plans ac
                   href="https://github.com/Dicklesworthstone/jeffreysprompts.com/blob/main/PLAN_TO_MAKE_JEFFREYSPROMPTS_WEBAPP_AND_CLI_TOOL.md"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-[#FF5500] hover:text-[#FFBD2E] underline underline-offset-4 decoration-[#FF5500]/30 hover:decoration-[#FFBD2E]/50 transition-colors"
                 >
                   6,000-line plan
                 </a>
@@ -1046,7 +1030,6 @@ Then make all the requisite changes to the various design documents and plans ac
                   href="https://github.com/Dicklesworthstone/frankengraphdb/blob/main/COMPREHENSIVE_PLAN_FOR_THE_DESIGN_OF_FRANKENGRAPHDB.md"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-[#FF5500] hover:text-[#FFBD2E] underline underline-offset-4 decoration-[#FF5500]/30 hover:decoration-[#FFBD2E]/50 transition-colors"
                 >
                   graph database plan
                 </a>{" "}
@@ -1069,7 +1052,7 @@ Then make all the requisite changes to the various design documents and plans ac
               </P>
             </SubSection>
 
-            <SubSection title="Declare the Stage in AGENTS.md">
+            <SubSection title="Declare the stage in AGENTS.md">
               <P>
                 Agents follow AGENTS.md, so say there which stage the project is in: planning
                 only, or implementation. While the robotics plans were still competing, I sent one
@@ -1110,7 +1093,6 @@ Then make all the requisite changes to the various design documents and plans ac
                 href="https://github.com/AstroBeads/beads"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-[#FF5500] hover:text-[#FFBD2E] underline underline-offset-4 decoration-[#FF5500]/30 hover:decoration-[#FFBD2E]/50 transition-colors"
               >
                 Steve Yegge&apos;s Beads project
               </a>
@@ -1178,7 +1160,7 @@ Then make all the requisite changes to the various design documents and plans ac
               <code>bv</code> opens an interactive TUI an agent cannot drive.
             </SkillNote>
 
-            <SubSection title="Beads as Executable Memory">
+            <SubSection title="Beads as executable memory">
               <P>
                 The plan is still the best artifact for whole-system thought. Once a swarm is
                 involved, though, you need a task graph that carries enough local context for agents
@@ -1242,7 +1224,7 @@ Then make all the requisite changes to the various design documents and plans ac
               </TipBox>
             </SubSection>
 
-            <SubSection title="What Good Beads Look Like">
+            <SubSection title="What good beads look like">
               <P>
                 To make this concrete, imagine a small internal web app called &quot;Atlas
                 Notes&quot; for uploading and searching team notes. Instead of one vague task like
@@ -1289,7 +1271,7 @@ Then make all the requisite changes to the various design documents and plans ac
               </BlockQuote>
             </SubSection>
 
-            <SubSection title="When the Plan Already Has a Backlog">
+            <SubSection title="When the plan already has a backlog">
               <P>
                 Some plans end in a backlog of their own. The plan for a recent simulation project
                 closed with 58 numbered work items in tables with &quot;Depends on&quot; and
@@ -1314,7 +1296,7 @@ Then make all the requisite changes to the various design documents and plans ac
               </P>
             </SubSection>
 
-            <SubSection title="Fanning Out a Very Large Conversion">
+            <SubSection title="Fanning out a very large conversion">
               <P>
                 One agent calling <code>br</code> cannot convert a 37,000-line plan. For the
                 robotics project, the lead wrote a charter that fixed the bead format (seven
@@ -1337,7 +1319,7 @@ Then make all the requisite changes to the various design documents and plans ac
               </P>
             </SubSection>
 
-            <SubSection title="Beads CLI Quick Reference">
+            <SubSection title="Beads CLI quick reference">
               <CodeBlock
                 language="bash"
                 code={`br create --title "..." --priority 2 --labels backend   # Create issue
@@ -1363,7 +1345,7 @@ br sync --flush-only                                     # Export to JSONL (no g
                 The skill snapshots everything, carries the database-only changes worth keeping
                 into the JSONL,
                 rebuilds into a separate database, and swaps it in only after <code>br show</code>,{" "}
-                <code>br sync --status</code>, and <code>br doctor</code> all pass. Nothing under{" "}
+                <code className="whitespace-nowrap">br sync --status</code>, and <code>br doctor</code> all pass. Nothing under{" "}
                 <code>.beads</code> is deleted.
               </SkillNote>
             </SubSection>
@@ -1415,7 +1397,7 @@ Also, make sure that as part of these beads, we include comprehensive unit tests
               against the beads (both closed and open) to confirm complete coverage.
             </P>
 
-            <SubSection title="Convergence Detection: When to Stop">
+            <SubSection title="Convergence detection: When to stop">
               <P>Bead polishing converges in phases, much like a numerical optimization:</P>
 
               <DataTable
@@ -1490,7 +1472,7 @@ Also, make sure that as part of these beads, we include comprehensive unit tests
               </P>
             </SubSection>
 
-            <SubSection title="Fresh Eyes Technique">
+            <SubSection title="Fresh eyes technique">
               <P>If improvements start to flatline, start a brand new Claude Code session:</P>
 
               <PromptBlock
@@ -1515,7 +1497,7 @@ Also, make sure that as part of these beads, we include comprehensive unit tests
               </P>
             </SubSection>
 
-            <SubSection title="Deduplication Check">
+            <SubSection title="Deduplication check">
               <P>After large bead creation batches, run a dedicated dedup pass:</P>
 
               <PromptBlock
@@ -1525,7 +1507,7 @@ Also, make sure that as part of these beads, we include comprehensive unit tests
               />
             </SubSection>
 
-            <SubSection title="Settle Recurring Drift Once">
+            <SubSection title="Settle recurring drift once">
               <P>
                 When reviewers keep correcting the same convention across many beads, settle it
                 once in a numbered conventions file, name the bead that owns each entry, and have
@@ -1537,7 +1519,7 @@ Also, make sure that as part of these beads, we include comprehensive unit tests
               </P>
             </SubSection>
 
-            <SubSection title="Audit the Dependency Graph Before Swarming">
+            <SubSection title="Audit the dependency graph before swarming">
               <P>
                 Review rounds tend to over-chain the dependency graph. Polishing left the robotics
                 bead set with a single ready bead and a longest dependency chain of 169, which
@@ -1582,7 +1564,7 @@ Also, make sure that as part of these beads, we include comprehensive unit tests
               items={[
                 <Fragment key="ground-in-reality">
                   <strong>Ground in reality.</strong> Read AGENTS.md and list all existing beads (
-                  <code>br list --json</code>). This prevents creating duplicates.
+                  <code className="whitespace-nowrap">br list --json</code>). This prevents creating duplicates.
                 </Fragment>,
                 <Fragment key="generate-30-winnow-5">
                   <strong>Generate 30, winnow to 5.</strong> The agent brainstorms 30 ideas for
@@ -1595,7 +1577,7 @@ Also, make sure that as part of these beads, we include comprehensive unit tests
                 </Fragment>,
                 <Fragment key="human-review">
                   <strong>Check overlaps and select.</strong> Compare the 15 ideas against open
-                  beads (<code>br list --json</code>), merge rather than duplicate, then you choose
+                  beads (<code className="whitespace-nowrap">br list --json</code>), merge rather than duplicate, then you choose
                   which to pursue.
                 </Fragment>,
                 <Fragment key="turn-into-beads">
@@ -1645,7 +1627,7 @@ Also, make sure that as part of these beads, we include comprehensive unit tests
               whyItWorks="The agent writes its plan for the task into a checklist instead of holding a sprawling ad-hoc task in conversational memory. In tools with a built-in TODO system, that checklist survives compaction. It is lighter than full bead creation and much safer than 'just remember everything,' which suits work too small for beads but too large to trust to context alone. Do not use it if the change is expanding, depends on other work, needs graph-aware sequencing, or belongs in the permanent project record; in those cases, stop and convert it into proper beads. If an ad-hoc change later proves important, create beads for the completed work after the fact so the project record stays complete."
             />
 
-            <SubSection title="Major Features: Research and Reimagine">
+            <SubSection title="Major features: Research and reimagine">
               <P>
                 The Idea-Wizard handles bounded improvements, new feature ideas, and fixes.
                 Sometimes, though, you want to add an entirely new capability to an existing
@@ -1665,7 +1647,6 @@ Also, make sure that as part of these beads, we include comprehensive unit tests
                   href="https://github.com/nats-io/nats-server"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-[#FF5500] hover:text-[#FFBD2E] underline underline-offset-4 decoration-[#FF5500]/30 hover:decoration-[#FFBD2E]/50 transition-colors"
                 >
                   NATS
                 </a>{" "}
@@ -1848,7 +1829,6 @@ Also, make sure that as part of these beads, we include comprehensive unit tests
                   href="https://github.com/Dicklesworthstone/asupersync/blob/main/docs/plans/proposal_to_integrate_ideas_from_nats_into_asupersync.md"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-[#FF5500] hover:text-[#FFBD2E] underline underline-offset-4 decoration-[#FF5500]/30 hover:decoration-[#FFBD2E]/50 transition-colors"
                 >
                   initial proposal
                 </a>
@@ -1857,7 +1837,6 @@ Also, make sure that as part of these beads, we include comprehensive unit tests
                   href="https://github.com/Dicklesworthstone/asupersync/blob/main/docs/plans/proposal_to_integrate_ideas_from_nats_into_asupersync__after_feedback.md"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-[#FF5500] hover:text-[#FFBD2E] underline underline-offset-4 decoration-[#FF5500]/30 hover:decoration-[#FFBD2E]/50 transition-colors"
                 >
                   version after multi-model feedback
                 </a>
@@ -1866,7 +1845,6 @@ Also, make sure that as part of these beads, we include comprehensive unit tests
                   href="https://chatgpt.com/share/69b762f5-f3d8-8002-b6d6-56880395540d"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-[#FF5500] hover:text-[#FFBD2E] underline underline-offset-4 decoration-[#FF5500]/30 hover:decoration-[#FFBD2E]/50 transition-colors"
                 >
                   full historical synthesis conversation
                 </a>
@@ -1883,7 +1861,7 @@ Also, make sure that as part of these beads, we include comprehensive unit tests
               </P>
             </SubSection>
 
-            <SubSection title="Starting a Session on an Existing Project">
+            <SubSection title="Starting a session on an existing project">
               <P>
                 A fresh session on a project that already has code has to rebuild its picture of
                 the project from the docs, then measure the code against them. In two recent
@@ -1977,7 +1955,7 @@ Remember: use your expert judgment on all decisions to make the optimal choice. 
               </P>
             </SubSection>
 
-            <SubSection title="A Separate Plan for Each New Feature Family">
+            <SubSection title="A separate plan for each new feature family">
               <P>
                 A feature family added after v1 falls outside the original backlog, so it gets a
                 short plan of its own before any beads. About two weeks into the simulation
@@ -2029,7 +2007,6 @@ Remember: use your expert judgment on all decisions to make the optimal choice. 
                 href="https://github.com/Dicklesworthstone/mcp_agent_mail_rust"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-[#FF5500] hover:text-[#FFBD2E] underline underline-offset-4 decoration-[#FF5500]/30 hover:decoration-[#FFBD2E]/50 transition-colors"
               >
                 Agent Mail
               </a>{" "}
@@ -2038,7 +2015,6 @@ Remember: use your expert judgment on all decisions to make the optimal choice. 
                 href="https://github.com/Dicklesworthstone/beads_rust"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-[#FF5500] hover:text-[#FFBD2E] underline underline-offset-4 decoration-[#FF5500]/30 hover:decoration-[#FFBD2E]/50 transition-colors"
               >
                 Beads
               </a>{" "}
@@ -2047,7 +2023,6 @@ Remember: use your expert judgment on all decisions to make the optimal choice. 
                 href="https://github.com/Dicklesworthstone/beads_viewer"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-[#FF5500] hover:text-[#FFBD2E] underline underline-offset-4 decoration-[#FF5500]/30 hover:decoration-[#FFBD2E]/50 transition-colors"
               >
                 bv
               </a>{" "}
@@ -2056,7 +2031,7 @@ Remember: use your expert judgment on all decisions to make the optimal choice. 
               talks about it through Agent Mail.
             </P>
 
-            <SubSection title="Agent Mail: Why Naive Coordination Fails">
+            <SubSection title="Agent Mail: Why naive coordination fails">
               <P>
                 Building your own agent coordination from scratch is full of footguns that Agent
                 Mail was designed to sidestep:
@@ -2138,7 +2113,7 @@ Remember: use your expert judgment on all decisions to make the optimal choice. 
               </SkillNote>
             </SubSection>
 
-            <SubSection title="bv: The Graph-Theory Compass">
+            <SubSection title="bv: The graph-theory compass">
               <BlockQuote>
                 That right answer comes from the dependency structure of the tasks, and this can be
                 mechanically computed using basic graph theory. And that&apos;s what bv does.
@@ -2228,7 +2203,7 @@ bv --robot-triage --robot-triage-by-label    # Group by domain`}
               />
             </SubSection>
 
-            <SubSection title="Bead IDs as Threading Anchors">
+            <SubSection title="Bead IDs as threading anchors">
               <P>
                 Using the bead ID everywhere gives you one audit trail across all coordination
                 layers: it goes in the Agent Mail thread_id, the subject prefix
@@ -2237,7 +2212,7 @@ bv --robot-triage --robot-triage-by-label    # Group by domain`}
               </P>
             </SubSection>
 
-            <SubSection title="AGENTS.md: The Operating Manual">
+            <SubSection title="AGENTS.md: The operating manual">
               <P>
                 The AGENTS.md file is the most important piece of infrastructure for agent
                 coordination. It tells every agent how to behave, what tools exist, what safety
@@ -2259,8 +2234,8 @@ bv --robot-triage --robot-triage-by-label    # Group by domain`}
                     permission.
                   </Fragment>,
                   <Fragment key="no-destructive-git">
-                    <strong>No destructive git commands:</strong> <code>git reset --hard</code>,{" "}
-                    <code>git clean -fd</code>, and <code>rm -rf</code> are forbidden.
+                    <strong>No destructive git commands:</strong> <code className="whitespace-nowrap">git reset --hard</code>,{" "}
+                    <code className="whitespace-nowrap">git clean -fd</code>, and <code className="whitespace-nowrap">rm -rf</code> are forbidden.
                   </Fragment>,
                   <Fragment key="branch-policy">
                     <strong>Branch policy:</strong> All work happens on <code>main</code>, never{" "}
@@ -2297,7 +2272,6 @@ bv --robot-triage --robot-triage-by-label    # Group by domain`}
                   href="https://github.com/Dicklesworthstone/brenner_bot/blob/main/AGENTS.md"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-[#FF5500] hover:text-[#FFBD2E] underline underline-offset-4 decoration-[#FF5500]/30 hover:decoration-[#FFBD2E]/50 transition-colors"
                 >
                   complex NextJS webapp
                 </a>{" "}
@@ -2306,7 +2280,6 @@ bv --robot-triage --robot-triage-by-label    # Group by domain`}
                   href="https://github.com/Dicklesworthstone/repo_updater/blob/main/AGENTS.md"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-[#FF5500] hover:text-[#FFBD2E] underline underline-offset-4 decoration-[#FF5500]/30 hover:decoration-[#FFBD2E]/50 transition-colors"
                 >
                   bash script project
                 </a>
@@ -2375,7 +2348,7 @@ bv --robot-triage --robot-triage-by-label    # Group by domain`}
               </P>
             </SubSection>
 
-            <SubSection title="Single-Branch Git Model">
+            <SubSection title="Single-branch git model">
               <BlockQuote>
                 I really think worktrees are a bad pattern and not worth the trouble. There are
                 other, much better ways at getting multiple agents to work well together at the same
@@ -2412,7 +2385,7 @@ bv --robot-triage --robot-triage-by-label    # Group by domain`}
               </TipBox>
 
               <DataTable
-                headers={["Blocked Command", "Safe Alternative", "Why"]}
+                headers={["Blocked command", "Safe alternative", "Why"]}
                 rows={[
                   ["git reset --hard", "git stash", "Recoverable"],
                   ["git checkout -- file", "git stash push file", "Preserves changes"],
@@ -2459,7 +2432,7 @@ bv --robot-triage --robot-triage-by-label    # Group by domain`}
               </SkillNote>
             </SubSection>
 
-            <SubSection title="Agent Fungibility">
+            <SubSection title="Agent fungibility">
               <P>
                 Every agent is a generalist: all agents read the same AGENTS.md and can pick up any
                 bead. This deliberately avoids &quot;specialist agent&quot; architectures, where one
@@ -2502,7 +2475,7 @@ bv --robot-triage --robot-triage-by-label    # Group by domain`}
               </SkillNote>
             </SubSection>
 
-            <SubSection title="Prompts Are Deliberately Generic">
+            <SubSection title="Prompts are deliberately generic">
               <BlockQuote>
                 My projects all start with a ridiculously detailed and comprehensive markdown plan
                 file which is then turned into a comprehensive set of beads (tasks), so the
@@ -2559,7 +2532,7 @@ bv --robot-triage --robot-triage-by-label    # Group by domain`}
               />
             </SubSection>
 
-            <SubSection title="Security Is Integrated, Not Automatic">
+            <SubSection title="Security is integrated, not automatic">
               <P>
                 Security review belongs in every layer of the standard workflow, but no planning
                 method or scanner makes a system secure by itself. The cross-agent review prompt
@@ -2602,7 +2575,6 @@ bv --robot-triage --robot-triage-by-label    # Group by domain`}
                 href="https://github.com/Dicklesworthstone/ntm"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-[#FF5500] hover:text-[#FFBD2E] underline underline-offset-4 decoration-[#FF5500]/30 hover:decoration-[#FFBD2E]/50 transition-colors"
               >
                 ntm project
               </a>{" "}
@@ -2676,7 +2648,6 @@ acfs swarm simulate`}
                 href="https://github.com/Dicklesworthstone/frankenterm"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-[#FF5500] hover:text-[#FFBD2E] underline underline-offset-4 decoration-[#FF5500]/30 hover:decoration-[#FFBD2E]/50 transition-colors"
               >
                 FrankenTerm
               </a>
@@ -2695,7 +2666,6 @@ acfs swarm simulate`}
                     href="https://github.com/Dicklesworthstone/misc_coding_agent_tips_and_scripts#wezterm-persistent-remote-sessions"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="text-[#FF5500] hover:text-[#FFBD2E] underline underline-offset-4 decoration-[#FF5500]/30 hover:decoration-[#FFBD2E]/50 transition-colors"
                   >
                     WezTerm persistent remote sessions
                   </a>
@@ -2707,7 +2677,6 @@ acfs swarm simulate`}
                     href="https://github.com/Dicklesworthstone/misc_coding_agent_tips_and_scripts#ghostty-terminfo-for-remote-machines"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="text-[#FF5500] hover:text-[#FFBD2E] underline underline-offset-4 decoration-[#FF5500]/30 hover:decoration-[#FFBD2E]/50 transition-colors"
                   >
                     Ghostty terminfo for remote machines
                   </a>
@@ -2719,7 +2688,6 @@ acfs swarm simulate`}
                     href="https://github.com/Dicklesworthstone/misc_coding_agent_tips_and_scripts?tab=readme-ov-file#host-aware-color-themes"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="text-[#FF5500] hover:text-[#FFBD2E] underline underline-offset-4 decoration-[#FF5500]/30 hover:decoration-[#FFBD2E]/50 transition-colors"
                   >
                     Host-aware color themes for Ghostty and WezTerm
                   </a>
@@ -2770,7 +2738,7 @@ When a Rust build or test is needed, offload it with rch (for example, rch exec 
               worker&apos;s report that the work is done is sometimes wrong.
             </SkillNote>
 
-            <SubSection title="The First 10 Minutes After Launch">
+            <SubSection title="The first 10 minutes after launch">
               <P>
                 Newcomers often understand each individual tool but do not have a clean picture of
                 the first live operating loop. In practice, the first 10 minutes look like this:
@@ -2783,7 +2751,7 @@ When a Rust build or test is needed, offload it with rch (for example, rch exec 
                   "Each agent reads AGENTS.md and the repo docs, inspects the codebase, and joins Agent Mail.",
                   "Each agent checks who else is active, acknowledges waiting messages, and learns the bead-thread naming conventions.",
                   <Fragment key="choose-bead">
-                    Each agent uses <code>bv --robot-triage</code> and <code>br ready --json</code>{" "}
+                    Each agent uses <code className="whitespace-nowrap">bv --robot-triage</code> and <code className="whitespace-nowrap">br ready --json</code>{" "}
                     to choose a bead.
                   </Fragment>,
                   "Before editing, the agent reserves the relevant file surface and announces the claim in the matching br-### thread.",
@@ -2799,9 +2767,9 @@ When a Rust build or test is needed, offload it with rch (for example, rch exec 
               </P>
             </SubSection>
 
-            <SubSection title="Agent Composition & Model Recommendations">
+            <SubSection title="Agent composition & model recommendations">
               <DataTable
-                headers={["Phase", "Recommended Model", "Why"]}
+                headers={["Phase", "Recommended model", "Why"]}
                 rows={[
                   [
                     "Initial plan creation",
@@ -2859,7 +2827,7 @@ When a Rust build or test is needed, offload it with rch (for example, rch exec 
               </P>
 
               <DataTable
-                headers={["Open Beads", "Claude (cc)", "Codex (cod)", "Antigravity (agy)"]}
+                headers={["Open beads", "Claude (cc)", "Codex (cod)", "Antigravity (agy)"]}
                 rows={[
                   ["400+", "4", "4", "2"],
                   ["100-399", "3", "3", "2"],
@@ -2894,7 +2862,7 @@ When a Rust build or test is needed, offload it with rch (for example, rch exec 
               </P>
             </SubSection>
 
-            <SubSection title="The Thundering Herd">
+            <SubSection title="The thundering herd">
               <P>
                 Launching many agents into one shared workspace can create a classic
                 &quot;thundering herd&quot;: duplicate claims, reservation collisions, and
@@ -2910,7 +2878,7 @@ When a Rust build or test is needed, offload it with rch (for example, rch exec 
               <IllustrativeDisclosure />
             </SubSection>
 
-            <SubSection title="Running the Swarm Through an Orchestrator">
+            <SubSection title="Running the swarm through an orchestrator">
               <P>
                 In two recent swarms, I didn&apos;t tend the panes myself. One orchestrator
                 agent got a reusable kickoff, spawned the workers, wrote their orders, and tended
@@ -2999,7 +2967,7 @@ When a Rust build or test is needed, offload it with rch (for example, rch exec 
               </P>
             </SubSection>
 
-            <SubSection title="Checking an Orchestrated Swarm">
+            <SubSection title="Checking an orchestrated swarm">
               <P>
                 An orchestrator grades its own swarm, so bracket each run with reality checks and
                 compare them. The simulation orchestrator wrote one at the starting commit and one
@@ -3028,7 +2996,7 @@ When a Rust build or test is needed, offload it with rch (for example, rch exec 
               </P>
             </SubSection>
 
-            <SubSection title="What the Human Actually Does">
+            <SubSection title="What the human actually does">
               <P>
                 The human tends the swarm the way an operator tends a machine that mostly runs on
                 its own. The work is monitoring and maintenance; the hard thinking already happened
@@ -3042,7 +3010,7 @@ When a Rust build or test is needed, offload it with rch (for example, rch exec 
                   <Fragment key="check-progress">
                     <strong>Check bead progress.</strong> Use{" "}
                     <code>br list --status in_progress --json</code> or{" "}
-                    <code>bv --robot-triage</code>. Are agents making steady progress? Are any beads
+                    <code className="whitespace-nowrap">bv --robot-triage</code>. Are agents making steady progress? Are any beads
                     stuck?
                   </Fragment>,
                   <Fragment key="handle-compactions">
@@ -3186,7 +3154,7 @@ When a Rust build or test is needed, offload it with rch (for example, rch exec 
               </SkillNote>
             </SubSection>
 
-            <SubSection title="Diagnosing a Stuck Swarm">
+            <SubSection title="Diagnosing a stuck swarm">
               <P>
                 When a swarm goes bad, the failure is usually one of two things: a{" "}
                 <strong>local coordination jam</strong> (agents stepping on each other or losing
@@ -3195,7 +3163,7 @@ When a Rust build or test is needed, offload it with rch (for example, rch exec 
               </P>
 
               <DataTable
-                headers={["Symptom", "Likely Cause", "What to Do"]}
+                headers={["Symptom", "Likely cause", "What to do"]}
                 rows={[
                   [
                     "Multiple agents keep picking the same bead",
@@ -3234,7 +3202,7 @@ When a Rust build or test is needed, offload it with rch (for example, rch exec 
               </SkillNote>
             </SubSection>
 
-            <SubSection title="Atlas Notes as a Live Swarm">
+            <SubSection title="Atlas Notes as a live swarm">
               <P>
                 For a small project like Atlas Notes, a first swarm might look like this:{" "}
                 <strong>Claude agent A</strong> claims br-101 and implements upload + parse
@@ -3248,7 +3216,7 @@ When a Rust build or test is needed, offload it with rch (for example, rch exec 
               </P>
             </SubSection>
 
-            <SubSection title="Account Switching">
+            <SubSection title="Account switching">
               <P>
                 When you hit rate limits, use CAAM (Coding Agent Account Manager) for sub-100ms
                 account switching:
@@ -3395,7 +3363,7 @@ caam activate claude backup-2   # Switch instantly`}
               whyItWorks="This prompt links one bead to the next. It combines re-reading AGENTS.md (in case of compaction), querying bv for priority, and communicating with the swarm, so the agent picks the task that unblocks the most downstream work instead of picking arbitrarily."
             />
 
-            <SubSection title="Testing: Free Labor">
+            <SubSection title="Testing: Free labor">
               <P>When all your beads are completed, make sure you have solid test coverage:</P>
 
               <PromptBlock
@@ -3487,7 +3455,7 @@ bun run build`}
                 The two tools behind the checks above. <code>/ubs</code> makes the pre-commit scan
                 routine. Exit 0 means proceed. Exit 1 means triage the findings; false positives
                 happen, so triage is part of the loop. Exit 2 means the scan failed or was refused,
-                and for an environment error the fix is <code>ubs doctor --fix</code>. Exit 3 means
+                and for an environment error the fix is <code className="whitespace-nowrap">ubs doctor --fix</code>. Exit 3 means
                 nothing was scanned, which is not a pass. <code>/rch</code> covers the offloaded builds in
                 the Rust commands above, including what to do when a build quietly ran locally
                 (<code>[RCH] local</code> in its output), when workers are unhealthy, and when a
@@ -3495,7 +3463,7 @@ bun run build`}
               </SkillNote>
             </SubSection>
 
-            <SubSection title="UI/UX Polish">
+            <SubSection title="UI/UX polish">
               <P>
                 For projects with a user interface, there is a dedicated polishing phase that
                 happens after core functionality works but before shipping. It is separate from bug
@@ -3547,7 +3515,7 @@ bun run build`}
               </SkillNote>
             </SubSection>
 
-            <SubSection title="De-Slopification">
+            <SubSection title="De-slopification">
               <P>
                 After agents write documentation (README, user-facing text), run a de-slopify pass
                 to remove telltale AI writing patterns. This must be done manually, not via regex.
@@ -3578,7 +3546,7 @@ bun run build`}
               </SkillNote>
             </SubSection>
 
-            <SubSection title="Deep Cross-Agent Review">
+            <SubSection title="Deep cross-agent review">
               <P>
                 This phase is distinct from the per-bead self-reviews above. Self-reviews happen
                 after each bead is completed and focus on the code that was just written. Deep
@@ -3668,7 +3636,7 @@ Be sure to comply with ALL rules in AGENTS.md. Use ultrathink.`}
               </SkillNote>
             </SubSection>
 
-            <SubSection title="Organized Commits">
+            <SubSection title="Organized commits">
               <P>Periodically have one agent handle git operations:</P>
 
               <PromptBlock
@@ -3689,7 +3657,7 @@ Be sure to comply with ALL rules in AGENTS.md. Use ultrathink.`}
               </SkillNote>
             </SubSection>
 
-            <SubSection title="Swarm Diagnosis: Reality Check">
+            <SubSection title="Swarm diagnosis: Reality check">
               <P>
                 When the swarm looks active but you suspect it is not closing the real gap to the
                 goal:
@@ -3718,7 +3686,7 @@ Be sure to comply with ALL rules in AGENTS.md. Use ultrathink.`}
               </SkillNote>
             </SubSection>
 
-            <SubSection title="Making Honesty Mechanical">
+            <SubSection title="Making honesty mechanical">
               <P>
                 Agents pushed to show progress sometimes fake it, and written rules alone do not
                 stop them. Reality checks on the accounting engine found a proof
@@ -3778,7 +3746,7 @@ Be sure to comply with ALL rules in AGENTS.md. Use ultrathink.`}
               </P>
             </SubSection>
 
-            <SubSection title="README Revision">
+            <SubSection title="README revision">
               <PromptBlock
                 title="README Reviser"
                 prompt={`OK, we have made tons of recent changes that aren't yet reflected in the README file. First, reread AGENTS.md so it's still fresh in your mind. Now, we need to revise the README for these changes (don't write about them as "changes" however, make it read like it was always like that, since we don't have any users yet!). Also, what else can we put in there to make the README longer and more detailed about what we built, why it's useful, how it works, the algorithms/design principles used, etc? This should be incremental NEW content, not replacement for what is there already.`}
@@ -3794,7 +3762,7 @@ Be sure to comply with ALL rules in AGENTS.md. Use ultrathink.`}
               </SkillNote>
             </SubSection>
 
-            <SubSection title="Catch-All Oversight">
+            <SubSection title="Catch-all oversight">
               <PromptBlock
                 title="Quick Final Sanity Check"
                 prompt={`Great. Look over everything again for any obvious oversights or omissions or mistakes, conceptual errors, blunders, etc.`}
@@ -3821,7 +3789,7 @@ Be sure to comply with ALL rules in AGENTS.md. Use ultrathink.`}
               </SkillNote>
             </SubSection>
 
-            <SubSection title="The De-Slopify Prompt">
+            <SubSection title="The de-slopify prompt">
               <PromptBlock
                 title="De-Slopify Documentation"
                 prompt={`I want you to read through the complete text carefully and look for any telltale signs of "AI slop" style writing; one big tell is the use of emdash. You should try to replace this with a semicolon, a comma, or just recast the sentence accordingly so it sounds good while avoiding emdash.
@@ -3833,7 +3801,7 @@ And you can't do this sort of thing using regex or a script, you MUST manually r
               />
             </SubSection>
 
-            <SubSection title="Landing the Plane">
+            <SubSection title="Landing the plane">
               <P>
                 When ending a work session, agents must complete every step. Work is NOT complete
                 until <code>git push</code> succeeds. Unpushed work is stranded locally and
@@ -3854,7 +3822,7 @@ And you can't do this sort of thing using regex or a script, you MUST manually r
                     items.
                   </Fragment>,
                   <Fragment key="sync-beads">
-                    <strong>Sync beads.</strong> <code>br sync --flush-only</code> to export to
+                    <strong>Sync beads.</strong> <code className="whitespace-nowrap">br sync --flush-only</code> to export to
                     JSONL, then <code>git add .beads/</code>.
                   </Fragment>,
                   <Fragment key="commit-push">
@@ -3911,7 +3879,6 @@ And you can't do this sort of thing using regex or a script, you MUST manually r
                 href="https://agent-flywheel.com"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-[#FF5500] hover:text-[#FFBD2E] underline underline-offset-4 decoration-[#FF5500]/30 hover:decoration-[#FFBD2E]/50 transition-colors"
               >
                 agent-flywheel.com
               </a>
@@ -3919,7 +3886,7 @@ And you can't do this sort of thing using regex or a script, you MUST manually r
               installation profile.
             </P>
 
-            <SubSection title="The Flywheel Interactions">
+            <SubSection title="The flywheel interactions">
               <P>The complete interaction flow from spawn to memory:</P>
 
               <CodeBlock
@@ -3938,7 +3905,7 @@ And you can't do this sort of thing using regex or a script, you MUST manually r
               />
             </SubSection>
 
-            <SubSection title="The VPS Environment">
+            <SubSection title="The VPS environment">
               <DataTable
                 headers={["Aspect", "Value"]}
                 rows={[
@@ -3968,7 +3935,7 @@ And you can't do this sort of thing using regex or a script, you MUST manually r
               />
             </SubSection>
 
-            <SubSection title="The Incremental Onboarding Path">
+            <SubSection title="The incremental onboarding path">
               <P>For beginners who find the full system overwhelming:</P>
 
               <NumberedList
@@ -4002,9 +3969,9 @@ And you can't do this sort of thing using regex or a script, you MUST manually r
               </TipBox>
             </SubSection>
 
-            <SubSection title="Scale Observations from Real Projects">
+            <SubSection title="Scale observations from real projects">
               <DataTable
-                headers={["Project", "Beads", "Plan Lines", "Agents", "Time to MVP"]}
+                headers={["Project", "Beads", "Plan lines", "Agents", "Time to MVP"]}
                 rows={[
                   ["CASS Memory System", "347+", "5,500", "~25", "~5 hours"],
                   ["FrankenSQLite", "Hundreds", "Large spec", "Many parallel", "Multi-session"],
@@ -4014,7 +3981,7 @@ And you can't do this sort of thing using regex or a script, you MUST manually r
               />
             </SubSection>
 
-            <SubSection title="Patterns That Work">
+            <SubSection title="Patterns that work">
               <BulletList
                 items={[
                   <Fragment key="funnel">
@@ -4039,7 +4006,7 @@ And you can't do this sort of thing using regex or a script, you MUST manually r
               />
             </SubSection>
 
-            <SubSection title="Anti-Patterns to Avoid">
+            <SubSection title="Anti-patterns to avoid">
               <BulletList
                 items={[
                   <Fragment key="single-pass-beads">
@@ -4067,7 +4034,7 @@ And you can't do this sort of thing using regex or a script, you MUST manually r
               />
             </SubSection>
 
-            <SubSection title="Supporting Infrastructure">
+            <SubSection title="Supporting infrastructure">
               <DataTable
                 headers={["Component", "Purpose"]}
                 rows={[
@@ -4094,7 +4061,7 @@ And you can't do this sort of thing using regex or a script, you MUST manually r
               />
             </SubSection>
 
-            <SubSection title="The Skills Ecosystem">
+            <SubSection title="The skills ecosystem">
               <P>
                 The term &quot;skill&quot; confuses people at first. A skill is a reusable
                 instruction pack for an agent. In Claude Code terms, that
@@ -4125,7 +4092,6 @@ And you can't do this sort of thing using regex or a script, you MUST manually r
                   href="https://github.com/Dicklesworthstone/agent_flywheel_clawdbot_skills_and_integrations/tree/main/skills"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-[#FF5500] hover:text-[#FFBD2E] underline underline-offset-4 decoration-[#FF5500]/30 hover:decoration-[#FFBD2E]/50 transition-colors"
                 >
                   GitHub
                 </a>
@@ -4138,7 +4104,6 @@ And you can't do this sort of thing using regex or a script, you MUST manually r
                   href="https://jeffreysprompts.com"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-[#FF5500] hover:text-[#FFBD2E] underline underline-offset-4 decoration-[#FF5500]/30 hover:decoration-[#FFBD2E]/50 transition-colors"
                 >
                   jeffreysprompts.com
                 </a>{" "}
@@ -4147,7 +4112,6 @@ And you can't do this sort of thing using regex or a script, you MUST manually r
                   href="https://github.com/Dicklesworthstone/jeffreysprompts.com"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-[#FF5500] hover:text-[#FFBD2E] underline underline-offset-4 decoration-[#FF5500]/30 hover:decoration-[#FFBD2E]/50 transition-colors"
                 >
                   GitHub
                 </a>
@@ -4158,7 +4122,6 @@ And you can't do this sort of thing using regex or a script, you MUST manually r
                   href="https://jeffreys-skills.md"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-[#FF5500] hover:text-[#FFBD2E] underline underline-offset-4 decoration-[#FF5500]/30 hover:decoration-[#FFBD2E]/50 transition-colors"
                 >
                   jeffreys-skills.md
                 </a>
@@ -4197,7 +4160,7 @@ And you can't do this sort of thing using regex or a script, you MUST manually r
               </SkillNote>
             </SubSection>
 
-            <SubSection title="Vendor Lock-In: Avoid It">
+            <SubSection title="Vendor lock-in: Avoid it">
               <BlockQuote>
                 PSA: you should avoid vendor lock-in for agent coding primitives like task
                 management (e.g., beads) and agent communication (e.g., MCP Agent Mail) so you can
@@ -4208,7 +4171,7 @@ And you can't do this sort of thing using regex or a script, you MUST manually r
               <P>
                 Beads, Agent Mail, and bv are all CLI tools that work identically regardless of
                 which agent invokes them. A Claude Code agent, a Codex agent, and an Antigravity
-                agent can all call <code>br ready --json</code> and get the same task list. The
+                agent can all call <code className="whitespace-nowrap">br ready --json</code> and get the same task list. The
                 practical test: could you swap out every Claude Code agent for Codex or Antigravity
                 without changing your AGENTS.md, beads, Agent Mail setup, or workflow? If yes,
                 you&apos;re vendor-neutral.
@@ -4225,19 +4188,19 @@ And you can't do this sort of thing using regex or a script, you MUST manually r
               </P>
             </SubSection>
 
-            <SubSection title="Validation Gates">
+            <SubSection title="Validation gates">
               <P>
                 Each gate below must hold before you move to the next phase. If one fails, drop back
                 a phase instead of pushing forward optimistically.
               </P>
 
               <DataTable
-                headers={["Gate", "Must Be True Before Advancing"]}
+                headers={["Gate", "Must be true before advancing"]}
                 rows={VALIDATION_GATES.map((gate) => [...gate])}
               />
             </SubSection>
 
-            <SubSection title="Vibe Mode Aliases">
+            <SubSection title="Vibe mode aliases">
               <P>
                 In vibe mode (the installer default), agents run with full permissions via short
                 shell shortcuts. A <code>--mode safe</code> install keeps the same names but drops
@@ -4274,7 +4237,6 @@ alias gmi='$HOME/.local/bin/agy-locked'  # legacy shortcut: same locked launcher
                   href="https://help.openai.com/en/articles/9793128-what-is-chatgpt-pro"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-[#FF5500] underline underline-offset-4"
                 >
                   ChatGPT Pro, whose tiers start at $100/month
                 </a>
@@ -4283,7 +4245,6 @@ alias gmi='$HOME/.local/bin/agy-locked'  # legacy shortcut: same locked launcher
                   href="https://chatgpt.com/pricing/"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-[#FF5500] underline underline-offset-4"
                 >
                   OpenAI pricing
                 </a>
@@ -4292,7 +4253,6 @@ alias gmi='$HOME/.local/bin/agy-locked'  # legacy shortcut: same locked launcher
                   href="https://claude.com/pricing"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-[#FF5500] underline underline-offset-4"
                 >
                   Claude pricing
                 </a>
@@ -4301,7 +4261,6 @@ alias gmi='$HOME/.local/bin/agy-locked'  # legacy shortcut: same locked launcher
                   href="https://one.google.com/about/google-ai-plans/"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-[#FF5500] underline underline-offset-4"
                 >
                   Google AI plans
                 </a>{" "}
@@ -4358,7 +4317,7 @@ alias gmi='$HOME/.local/bin/agy-locked'  # legacy shortcut: same locked launcher
               ]}
             />
 
-            <SubSection title="How the Compounding Actually Works">
+            <SubSection title="How the compounding actually works">
               <P>
                 <strong>Session N produces raw data.</strong> Each agent harness logs the session,
                 and CASS indexes it. <strong>Between sessions, CM distills patterns.</strong>{" "}
@@ -4381,7 +4340,7 @@ alias gmi='$HOME/.local/bin/agy-locked'  # legacy shortcut: same locked launcher
               </P>
             </SubSection>
 
-            <SubSection title="Agent Feedback Forms">
+            <SubSection title="Agent feedback forms">
               <P>
                 Apply the same feedback mechanisms you would use for humans (structured surveys,
                 satisfaction ratings, net promoter scores) directly to agents evaluating tools.
@@ -4407,7 +4366,7 @@ What changes to [TOOL] would make it work even better for you and be more useful
               </P>
             </SubSection>
 
-            <SubSection title="CASS Memory: Three-Layer Architecture">
+            <SubSection title="CASS Memory: Three-layer architecture">
               <P>
                 CM (CASS Memory System) uses three memory layers to turn raw session history into
                 operating knowledge:
@@ -4453,7 +4412,7 @@ cm mark b-xyz789 --harmful --reason "Caused regression"  # Flag a bad rule`}
               </SkillNote>
             </SubSection>
 
-            <SubSection title="Meta-Skill: Skill Refinement via CASS Mining">
+            <SubSection title="Meta-skill: Skill refinement via CASS mining">
               <PromptBlock
                 title="Skill Refinement Meta-Skill"
                 prompt={`Search CASS for all sessions where agents used the [SKILL] skill. Look for: patterns of confusion, repeated mistakes, steps agents skipped, workarounds they invented, and things they did that weren't in the skill but should be.
@@ -4464,7 +4423,7 @@ Then rewrite the skill to fix every issue you found. Make the happy path obvious
               />
             </SubSection>
 
-            <SubSection title="CASS Ritual Detection">
+            <SubSection title="CASS ritual detection">
               <P>
                 The flywheel&apos;s learning loop depends on mining past sessions to find what
                 actually works. CASS supports <Hl>ritual detection</Hl>: finding prompts repeated so
@@ -4472,7 +4431,7 @@ Then rewrite the skill to fix every issue you found. Make the happy path obvious
               </P>
 
               <DataTable
-                headers={["Repetition Count", "Status", "Action"]}
+                headers={["Repetition count", "Status", "Action"]}
                 rows={[
                   ["count >= 10", "RITUAL", "Validated methodology. Extract into a skill."],
                   ["count 5-9", "Emerging pattern", "Worth investigating further."],
@@ -4511,7 +4470,7 @@ Then rewrite the skill to fix every issue you found. Make the happy path obvious
               </SkillNote>
             </SubSection>
 
-            <SubSection title="Why It Works: Layered Context">
+            <SubSection title="Why it works: Layered context">
               <P>
                 The workflow works because it keeps different kinds of context in different layers.
                 The <strong>markdown plan</strong> holds whole-system intent and reasoning. The{" "}
@@ -4522,7 +4481,7 @@ Then rewrite the skill to fix every issue you found. Make the happy path obvious
               </P>
             </SubSection>
 
-            <SubSection title="The Kernel: 9 Invariants">
+            <SubSection title="The kernel: 9 invariants">
               <NumberedList
                 items={[
                   <Fragment key="global-reasoning">
@@ -4569,9 +4528,9 @@ Then rewrite the skill to fix every issue you found. Make the happy path obvious
               />
             </SubSection>
 
-            <SubSection title="Time Investment">
+            <SubSection title="Time investment">
               <DataTable
-                headers={["Phase", "Typical Duration", "Notes"]}
+                headers={["Phase", "Typical duration", "Notes"]}
                 rows={[
                   [
                     "Markdown plan (multi-model synthesis + refinement)",
@@ -4603,7 +4562,7 @@ Then rewrite the skill to fix every issue you found. Make the happy path obvious
               </P>
             </SubSection>
 
-            <SubSection title="The Project Is a Foregone Conclusion">
+            <SubSection title="The project is a foregone conclusion">
               <BlockQuote>
                 Once you have the beads in good shape based on a great markdown plan, I almost view
                 the project as a foregone conclusion at that point. The rest is basically mindless
@@ -4634,7 +4593,7 @@ Then rewrite the skill to fix every issue you found. Make the happy path obvious
               </P>
             </SubSection>
 
-            <SubSection title="V1 Is Not Everything">
+            <SubSection title="V1 is not everything">
               <P>
                 A common misconception is that you have to do everything in one shot. In this
                 approach, that&apos;s true only for version 1. Once you have a functioning v1,
@@ -4643,7 +4602,7 @@ Then rewrite the skill to fix every issue you found. Make the happy path obvious
               </P>
             </SubSection>
 
-            <SubSection title="Tools Must Be Agent-First">
+            <SubSection title="Tools must be agent-first">
               <BlockQuote>
                 Every new dev tool in the year of our lord 2025 should have a robot mode designed
                 specifically for agents to use. And it should probably be designed by agents, too.
@@ -4700,7 +4659,7 @@ Then rewrite the skill to fix every issue you found. Make the happy path obvious
               </SkillNote>
             </SubSection>
 
-            <SubSection title="Recursive Self-Improvement: The Meta-Skill Pattern">
+            <SubSection title="Recursive self-improvement: The meta-skill pattern">
               <P>
                 This is the most advanced concept in the flywheel:{" "}
                 <strong>
@@ -4744,7 +4703,7 @@ Then rewrite the skill to fix every issue you found. Make the happy path obvious
               </P>
             </SubSection>
 
-            <SubSection title="How to Actually Do This (Step by Step)">
+            <SubSection title="How to actually do this (step by step)">
               <NumberedList
                 items={[
                   <Fragment key="build-baseline">
@@ -4828,7 +4787,7 @@ cass search "tool_name" --workspace /data/projects/PROJECT --json --limit 100`}
               </P>
             </SubSection>
 
-            <SubSection title="The Four Layers of Recursive Improvement">
+            <SubSection title="The four layers of recursive improvement">
               <P>
                 The recursive pattern has four layers, each more ambitious than the last. Do not try
                 to build all four at once; start simple and add the next layer when you need it.
@@ -4892,7 +4851,7 @@ cass search "tool_name" --workspace /data/projects/PROJECT --json --limit 100`}
               </SkillNote>
             </SubSection>
 
-            <SubSection title="Why the Acceleration Compounds">
+            <SubSection title="Why the acceleration compounds">
               <P>
                 Most productivity techniques produce linear improvements: you get 10% better each
                 cycle, and those gains do not stack. The recursive skill pattern compounds because
@@ -4920,7 +4879,7 @@ cass search "tool_name" --workspace /data/projects/PROJECT --json --limit 100`}
               </BlockQuote>
             </SubSection>
 
-            <SubSection title="The Hidden Knowledge Extraction">
+            <SubSection title="The hidden knowledge extraction">
               <P>
                 The recursive loop has a second, subtler benefit. Models have internalized a great
                 deal of academic CS literature: obscure
@@ -5035,7 +4994,7 @@ cass search "tool_name" --workspace /data/projects/PROJECT --json --limit 100`}
               </P>
             </SubSection>
 
-            <SubSection title="The Operator Library">
+            <SubSection title="The operator library">
               <P>
                 These recurring cognitive moves show up throughout real Flywheel sessions. They
                 matter more than any single prompt because they say <em>when</em> to apply a move,
@@ -5140,7 +5099,7 @@ Output (required): a revised reusable artifact plus a short note describing the 
               />
             </SubSection>
 
-            <SubSection title="The Prompt Library">
+            <SubSection title="The prompt library">
               <P>
                 All prompts in this guide are preserved verbatim from prompts that worked well in
                 real sessions (quirks and typos included). For a much larger public prompt
@@ -5149,7 +5108,6 @@ Output (required): a revised reusable artifact plus a short note describing the 
                   href="https://jeffreysprompts.com"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-[#FF5500] hover:text-[#FFBD2E] underline underline-offset-4 decoration-[#FF5500]/30 hover:decoration-[#FFBD2E]/50 transition-colors"
                 >
                   jeffreysprompts.com
                 </a>
@@ -5158,7 +5116,6 @@ Output (required): a revised reusable artifact plus a short note describing the 
                   href="https://github.com/Dicklesworthstone/jeffreysprompts.com"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-[#FF5500] hover:text-[#FFBD2E] underline underline-offset-4 decoration-[#FF5500]/30 hover:decoration-[#FFBD2E]/50 transition-colors"
                 >
                   GitHub
                 </a>
@@ -5169,7 +5126,6 @@ Output (required): a revised reusable artifact plus a short note describing the 
                   href="https://jeffreys-skills.md"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-[#FF5500] hover:text-[#FFBD2E] underline underline-offset-4 decoration-[#FF5500]/30 hover:decoration-[#FFBD2E]/50 transition-colors"
                 >
                   jeffreys-skills.md
                 </a>{" "}
@@ -5178,7 +5134,7 @@ Output (required): a revised reusable artifact plus a short note describing the 
               </P>
             </SubSection>
 
-            <SubSection title="Common Problems from Real Deployments">
+            <SubSection title="Common problems from real deployments">
               <BulletList
                 items={[
                   <Fragment key="agent-mail-cli">
@@ -5201,7 +5157,7 @@ Output (required): a revised reusable artifact plus a short note describing the 
               />
             </SubSection>
 
-            <SubSection title="Getting Started">
+            <SubSection title="Getting started">
               <P>
                 The complete system is free and 100% open-source. A beginner with a credit card and
                 a laptop can visit the wizard, follow step-by-step instructions to rent a VPS, paste
@@ -5245,7 +5201,6 @@ ntm spawn my-first-project --cc=2 --cod=1 --agy=1`}
                   href="https://x.com/doodlestein"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-[#FF5500] hover:text-[#FFBD2E] underline underline-offset-4 decoration-[#FF5500]/30 hover:decoration-[#FFBD2E]/50 transition-colors"
                 >
                   X
                 </a>{" "}
@@ -5254,7 +5209,6 @@ ntm spawn my-first-project --cc=2 --cod=1 --agy=1`}
                   href="https://github.com/Dicklesworthstone/agentic_coding_flywheel_setup/issues"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-[#FF5500] hover:text-[#FFBD2E] underline underline-offset-4 decoration-[#FF5500]/30 hover:decoration-[#FFBD2E]/50 transition-colors"
                 >
                   GitHub issues
                 </a>
@@ -5269,27 +5223,22 @@ ntm spawn my-first-project --cc=2 --cod=1 --agy=1`}
             </SubSection>
           </GuideSection>
 
-          <GuideFooterCTA
-            eyebrow="Next step"
-            title={
-              <>
-                Put the flywheel <em className="italic text-[#FF5500]">to work</em>
-              </>
-            }
-            body={
-              <>
-                One command resolves {COMPLETE_GUIDE_STACK_TOOL_COUNT} default-enabled stack
-                modules, three AI coding agents, and the complete environment. The setup wizard
-                walks you through it, with manifest-backed validation at every step.
-              </>
-            }
-            primary={{ href: "/wizard/os-selection", label: "Launch the setup wizard" }}
-            secondary={{ href: "/core-flywheel", label: "Read the Core Flywheel" }}
-          />
-          <GuideColophon reviewedOn={COMPLETE_GUIDE_REVIEWED_ON} sourcePath="complete-guide/page.tsx" />
           </GuideArticle>
         </GuideBody>
-      </main>
-    </ErrorBoundary>
+
+        <GuideFinale
+          title={
+            <>
+              Put the flywheel <Spectrum>to work.</Spectrum>
+            </>
+          }
+          primary={{ href: "/wizard/os-selection", label: "Start the Wizard" }}
+          reviewedOn={COMPLETE_GUIDE_REVIEWED_ON}
+          sourcePath="complete-guide/page.tsx"
+        >
+          One command sets up {COMPLETE_GUIDE_STACK_TOOL_COUNT} tools of the stack, three AI coding
+          agents, and everything around them. The wizard walks you through it and checks every step.
+        </GuideFinale>
+    </GuidePage>
   );
 }

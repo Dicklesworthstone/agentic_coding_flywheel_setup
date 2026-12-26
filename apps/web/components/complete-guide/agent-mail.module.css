@@ -1,0 +1,129 @@
+/* The agents in a ring, and everything they send each other in one round. */
+
+.ring {
+  container-type: inline-size;
+  position: relative;
+  width: 100%;
+  max-width: 30rem;
+  aspect-ratio: 1;
+  margin-inline: auto;
+}
+
+.ring svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.ring line {
+  stroke: rgb(var(--c));
+  stroke-linecap: round;
+  animation: appear 0.5s backwards;
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+.agent {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  width: 1.4rem;
+  height: 1.4rem;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 28%, rgb(255 255 255 / 0.8), transparent 45%), rgb(var(--c));
+  box-shadow: 0 0 1.4rem 0.2rem rgba(var(--c), 0.7);
+  translate: -50% -50%;
+}
+
+.agent span {
+  position: absolute;
+  top: calc(50% + var(--dy) * 1.75rem);
+  left: calc(50% + var(--dx) * 1.35rem);
+  font-weight: 600;
+  line-height: 1;
+  color: #fff;
+  translate: calc(-50% + var(--dx) * 50%) -50%;
+}
+
+/* A message on its way. */
+.message {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  width: 0.5rem;
+  height: 0.5rem;
+  margin: -0.25rem;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0.7rem 0.15rem rgb(var(--c));
+  animation: send 2.4s cubic-bezier(0.5, 0, 0.5, 1) var(--after) infinite backwards;
+}
+
+@keyframes send {
+  0% {
+    opacity: 0;
+    transform: none;
+  }
+  15%,
+  80% {
+    opacity: 1;
+  }
+  95%,
+  100% {
+    opacity: 0;
+    transform: translate(var(--far), var(--down));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .message {
+    display: none;
+  }
+}
+
+.counts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.5rem;
+}
+
+.counts > div {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+}
+
+.counts dt {
+  line-height: 1.4;
+  color: #b3bee0;
+}
+
+.counts dd {
+  font-family: var(--font-jetbrains), monospace;
+  font-size: clamp(3rem, 14vw, 4.5rem);
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.075em;
+  color: rgb(var(--c));
+}
+
+.words {
+  margin-top: 1.4rem;
+  font-size: 1.125rem;
+  line-height: 1.6;
+  color: #c6d0ec;
+}
+
+.size {
+  margin-top: 1.4rem;
+}
+
+.size p {
+  font-weight: 600;
+  color: #fff;
+}

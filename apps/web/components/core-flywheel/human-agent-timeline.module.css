@@ -1,0 +1,231 @@
+/* Two lanes, yours and the agents', and one line of work that crosses between
+   them. Across the page there are eight columns; on a phone, eight rows. */
+
+.exhibit {
+  display: flex;
+  flex-direction: column;
+}
+
+.lanes {
+  position: relative;
+  /* On a phone the words come first, so they're in sight of every button. */
+  order: 1;
+  display: grid;
+  grid-template-rows: 2.5rem repeat(8, 3.4rem);
+}
+
+.lanes > svg {
+  position: absolute;
+  top: 2.5rem;
+  left: 0;
+  width: 9rem;
+  height: calc(100% - 2.5rem);
+}
+
+.wide {
+  display: none;
+}
+
+.line {
+  fill: none;
+  stroke: rgb(255 255 255 / 0.18);
+  stroke-width: 3;
+  vector-effect: non-scaling-stroke;
+}
+
+.walked {
+  opacity: 0;
+  stroke-width: 5;
+  stroke-linecap: round;
+  transition: opacity 0.4s;
+}
+
+.walked[data-on] {
+  opacity: 1;
+}
+
+.lane {
+  position: absolute;
+  top: 0;
+  left: var(--px);
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 1.0625rem;
+  font-weight: 800;
+  letter-spacing: -0.05em;
+  color: rgb(var(--c));
+  translate: -50% 0;
+}
+
+.lanes button {
+  position: relative;
+  grid-row: calc(var(--i) + 2);
+  display: flex;
+  align-items: center;
+  padding-left: 10rem;
+  text-align: left;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.25;
+  color: #c6d0ec;
+  border-radius: 1rem;
+  transition: color 0.2s;
+}
+
+.lanes button:hover,
+.lanes button[aria-pressed="true"] {
+  color: #fff;
+}
+
+.dot {
+  position: absolute;
+  top: 50%;
+  left: var(--px);
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 2rem;
+  /* A ring of its own colour that both lanes can share. */
+  background:
+    linear-gradient(#0a0c22, #0a0c22) padding-box,
+    var(--ring-of) border-box;
+  border: 2px solid transparent;
+  color: rgb(var(--c));
+  translate: -50% -50%;
+  transition: box-shadow 0.3s, color 0.3s;
+}
+
+.dot svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.dot[data-both] {
+  width: 7.6rem;
+}
+
+button:hover > .dot {
+  box-shadow: 0 0 2.2rem -0.2rem rgba(var(--c), 0.9);
+}
+
+button[aria-pressed="true"] > .dot {
+  background: var(--ring-of) border-box;
+  color: #05060f;
+  box-shadow: 0 0 1.2rem rgba(var(--c), 0.85), 0 0 4rem 0.4rem rgba(var(--c), 0.5);
+}
+
+@media (min-width: 900px) {
+  .lanes {
+    --names: 5.75rem;
+    order: 0;
+    grid-template: 3rem repeat(2, 6.5rem) auto / var(--names) repeat(8, minmax(0, 1fr));
+  }
+  .lanes > svg {
+    top: 0;
+    left: var(--names);
+    width: calc(100% - var(--names));
+    height: 13rem;
+  }
+  .narrow {
+    display: none;
+  }
+  .wide {
+    display: block;
+  }
+  .lane {
+    z-index: -1;
+    left: 0;
+    top: var(--y);
+    display: flex;
+    align-items: center;
+    width: 100%;
+    height: 5.2rem;
+    padding-left: 1.4rem;
+    border-radius: 3rem;
+    background: linear-gradient(90deg, rgba(var(--c), 0.2), rgba(var(--c), 0.04));
+    translate: 0 -50%;
+  }
+  .lanes button {
+    grid-area: 1 / calc(var(--i) + 2) / 5 / auto;
+    align-items: end;
+    justify-content: center;
+    min-height: 16.5rem;
+    padding: 0 0.3rem 0.4rem;
+    text-align: center;
+    font-size: 1rem;
+  }
+  .lanes button span:last-child {
+    min-height: 2.6em;
+  }
+  .dot {
+    top: var(--y);
+    left: 50%;
+    width: 3.9rem;
+    height: 3.9rem;
+  }
+  .dot svg {
+    width: 1.5rem;
+    height: 1.5rem;
+  }
+  .dot[data-both] {
+    width: 3.9rem;
+    height: 10.4rem;
+  }
+}
+
+.words {
+  margin-bottom: 1.75rem;
+}
+
+@media (min-width: 900px) {
+  .words {
+    margin-block: 2rem 0;
+  }
+}
+
+.words h4 {
+  font-family: var(--font-jetbrains), monospace;
+  font-size: clamp(2.1rem, 9.4vw, 3rem);
+  font-weight: 800;
+  line-height: 1.02;
+  letter-spacing: -0.065em;
+  color: rgb(var(--c));
+}
+
+.words h4 + p {
+  margin-top: 0.6rem;
+  font-size: 1.0625rem;
+  color: #b3bee0;
+}
+
+.words [data-what] {
+  font-size: 1.25rem;
+  line-height: 1.5;
+  color: #fff;
+}
+
+.words [data-insight] {
+  margin-top: 0.8rem;
+  font-size: 1.0625rem;
+  line-height: 1.6;
+  color: #b3bee0;
+}
+
+.words dl {
+  display: grid;
+  gap: 0.2rem;
+  margin-top: 1.2rem;
+  padding-top: 1rem;
+  border-top: 1px solid rgb(255 255 255 / 0.13);
+}
+
+.words dt {
+  font-size: 0.9375rem;
+  color: #a9b5da;
+}
+
+.words dd {
+  font-weight: 600;
+  line-height: 1.5;
+  color: #fff;
+}

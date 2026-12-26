@@ -1,0 +1,179 @@
+/* The flywheel as a spiral. Every turn lies around the last one, and is wider
+   and brighter. */
+
+.wheel {
+  container-type: inline-size;
+  position: relative;
+  width: 100%;
+  max-width: 34rem;
+  aspect-ratio: 560 / 540;
+  margin-inline: auto;
+}
+
+.wheel > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.turn {
+  opacity: 0;
+  transition: opacity 0.5s calc(var(--from-last) * 0.09s);
+}
+
+.turn[data-on] {
+  opacity: 1;
+}
+
+.light {
+  transform-origin: 280px 278px;
+  animation: round var(--lap) linear infinite;
+}
+
+@keyframes round {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.output {
+  position: absolute;
+  top: 51.5%;
+  left: 50%;
+  display: grid;
+  justify-items: center;
+  font-size: clamp(2.5rem, 12cqw, 4rem);
+  translate: -50% -50%;
+  pointer-events: none;
+}
+
+.output > div {
+  grid-area: 1 / 1;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.25s, visibility 0s 0.25s;
+}
+
+.output > div[data-shown] {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.4s;
+}
+
+.stage {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  display: grid;
+  place-items: center;
+  width: clamp(2.9rem, 13.5cqw, 4.25rem);
+  aspect-ratio: 1;
+  border: 2px solid rgb(var(--c));
+  border-radius: 50%;
+  background: #0a0c22;
+  color: rgb(var(--c));
+  translate: -50% -50%;
+  transition: background 0.3s, color 0.3s, box-shadow 0.3s, scale 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.stage svg {
+  width: 42%;
+  height: 42%;
+}
+
+.stage:hover {
+  box-shadow: 0 0 2.5rem -0.2rem rgba(var(--c), 0.8);
+}
+
+.stage[aria-pressed="true"] {
+  background: rgb(var(--c));
+  color: #05060f;
+  box-shadow: 0 0 1.2rem rgba(var(--c), 0.9), 0 0 4.5rem 0.6rem rgba(var(--c), 0.55);
+  scale: 1.14;
+}
+
+.name {
+  position: absolute;
+  /* The ones at the sides go outward too, clear of the glow. */
+  left: calc(var(--x) + var(--out) * 6cqw);
+  top: calc(var(--y) + var(--side) * clamp(2.4rem, 11cqw, 3.5rem));
+  font-family: var(--font-jetbrains), monospace;
+  font-size: clamp(0.875rem, 4cqw, 1.0625rem);
+  font-weight: 800;
+  letter-spacing: -0.05em;
+  color: #c6d0ec;
+  translate: -50% -50%;
+  pointer-events: none;
+}
+
+.name[data-on] {
+  color: #fff;
+}
+
+.words h4 {
+  font-family: var(--font-jetbrains), monospace;
+  font-size: clamp(2.5rem, 11vw, 3.5rem);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.065em;
+  color: rgb(var(--c));
+}
+
+.words h4 + p {
+  margin-top: 0.9rem;
+  font-size: 1.25rem;
+  line-height: 1.5;
+  color: #fff;
+}
+
+.words dl {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.5rem;
+  margin-top: 1.4rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid rgb(255 255 255 / 0.13);
+}
+
+.words dt {
+  font-size: 0.9375rem;
+  color: #a9b5da;
+}
+
+.words dd {
+  margin-top: 0.15rem;
+  font-weight: 600;
+  line-height: 1.4;
+  color: #fff;
+}
+
+.gains {
+  display: grid;
+  gap: 0.9rem;
+  margin-top: 1.75rem;
+}
+
+.gains p {
+  font-size: 0.9375rem;
+  color: #c6d0ec;
+}
+
+.bar {
+  height: 0.55rem;
+  margin-top: 0.4rem;
+  overflow: hidden;
+  border-radius: 1rem;
+  background: rgb(255 255 255 / 0.12);
+}
+
+.bar::after {
+  content: "";
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, rgb(var(--c)), #fff 180%);
+  transform: translateX(calc(var(--full) - 100%));
+  transition: transform 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+}

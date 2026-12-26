@@ -1,0 +1,253 @@
+/* One line of the plan at a time, and the places in the beads that carry it,
+   lit in the same colour. */
+
+.sides {
+  display: grid;
+  gap: 2.5rem;
+}
+
+.sides h4 {
+  font-size: 1rem;
+  font-weight: 600;
+  color: #a9b5da;
+}
+
+.lines {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.4rem;
+  margin-top: 0.8rem;
+}
+
+.lines button {
+  position: relative;
+  min-height: 3rem;
+  padding: 0.5rem 0.6rem 0.5rem 1.9rem;
+  border-radius: 0.9rem;
+  text-align: left;
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.25;
+  color: #c6d0ec;
+  transition: background 0.2s, color 0.2s;
+}
+
+.lines button::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 0.65rem;
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 50%;
+  background: rgb(var(--c));
+  translate: 0 -50%;
+}
+
+.lines button:hover {
+  background: rgb(255 255 255 / 0.07);
+  color: #fff;
+}
+
+.lines button[aria-pressed="true"] {
+  background: rgba(var(--c), 0.24);
+  color: #fff;
+}
+
+.lines button[aria-pressed="true"]::before {
+  box-shadow: 0 0 1rem 0.3rem rgba(var(--c), 0.8);
+}
+
+.line {
+  margin-top: 1.25rem;
+}
+
+.line q {
+  display: block;
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 1.0625rem;
+  line-height: 1.6;
+  letter-spacing: -0.03em;
+  color: rgb(var(--c));
+  quotes: none;
+}
+
+.line p {
+  margin-top: 0.6rem;
+  line-height: 1.55;
+  color: #c6d0ec;
+}
+
+.bead + .bead {
+  margin-top: 1.75rem;
+}
+
+.bead h5 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.1rem 0.75rem;
+  font-size: 1.1875rem;
+  font-weight: 700;
+  line-height: 1.35;
+  color: #fff;
+}
+
+.bead h5 span {
+  font-family: var(--font-jetbrains), monospace;
+  font-size: 0.9375rem;
+  letter-spacing: -0.03em;
+  color: #a9b5da;
+}
+
+.bead h5 small {
+  font-size: 0.9375rem;
+  font-weight: 400;
+  color: #a9b5da;
+}
+
+.first {
+  margin-top: 0.8rem;
+}
+
+.part {
+  position: relative;
+  display: grid;
+  gap: 0.05rem;
+  margin-top: 0.4rem;
+  padding: 0.55rem 0.9rem 0.6rem;
+  border-radius: 0.9rem;
+  color: #b3bee0;
+  line-height: 1.5;
+  transition: background 0.35s, color 0.35s, box-shadow 0.35s;
+}
+
+.part b {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: #a9b5da;
+  transition: color 0.35s;
+}
+
+.part[data-lit] {
+  background: rgba(var(--c), 0.2);
+  box-shadow: 0 0 2.6rem -0.8rem rgba(var(--c), 0.75);
+  color: #fff;
+}
+
+.part[data-lit] b {
+  color: rgb(var(--c));
+}
+
+.thin {
+  margin-top: 0.4rem;
+  padding: 0.55rem 0.9rem;
+  line-height: 1.5;
+  color: #c6d0ec;
+}
+
+.thin p + p {
+  margin-top: 0.35rem;
+  color: rgb(255 140 170);
+}
+
+.thin ul {
+  margin-top: 0.7rem;
+}
+
+.thin li {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-inline: -0.9rem;
+  padding: 0.35rem 0.9rem;
+  border-radius: 0.9rem;
+  border: 1.5px dashed transparent;
+  font-size: 0.9375rem;
+  color: #a9b5da;
+  transition: border-color 0.35s, color 0.35s;
+}
+
+.thin li[data-lit] {
+  border-color: rgb(var(--c));
+  color: rgb(var(--c));
+}
+
+.sums {
+  display: grid;
+  gap: 1.5rem;
+  margin-top: 2.75rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid rgb(255 255 255 / 0.13);
+}
+
+.sums b {
+  display: block;
+  font-family: var(--font-jetbrains), monospace;
+  font-size: clamp(2.75rem, 12vw, 3.75rem);
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.075em;
+  color: #fff;
+}
+
+.sums [data-bad] b {
+  color: rgb(255 122 156);
+}
+
+.sums span {
+  font-weight: 600;
+  color: #fff;
+}
+
+.sums p + p {
+  margin-top: 0.3rem;
+  line-height: 1.55;
+  color: #b3bee0;
+}
+
+/* With the beads below the lines, only the parts that carry the chosen line are
+   written out, so one screen shows where it went. */
+@media (max-width: 899px) {
+  .part {
+    margin-top: 0.15rem;
+    padding-block: 0.3rem 0.35rem;
+  }
+  .part:not([data-lit]) span,
+  .thin li:not([data-lit]) {
+    display: none;
+  }
+  /* Room for the line that's carried by the most, so that nothing below moves. */
+  .first {
+    min-height: 50.5rem;
+  }
+}
+
+@media (min-width: 350px) and (max-width: 899px) {
+  .first {
+    min-height: 46.5rem;
+  }
+}
+
+@media (min-width: 385px) and (max-width: 899px) {
+  .first {
+    min-height: 43.5rem;
+  }
+}
+
+@media (min-width: 900px) {
+  .sides {
+    grid-template-columns: minmax(0, 0.85fr) minmax(0, 1fr);
+    gap: 4rem;
+  }
+  /* The lines to pick from stay beside the beads as those go by. */
+  .sides > div:first-child {
+    position: sticky;
+    top: 6rem;
+    align-self: start;
+  }
+  .sums {
+    grid-template-columns: 1fr 1fr;
+    gap: 4rem;
+  }
+}
