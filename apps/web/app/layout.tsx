@@ -111,7 +111,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
+    // Inline scripts mark <html> before the first paint (lib/lessonFirstScreen.ts), so it may differ here.
+    <html lang="en" suppressHydrationWarning>
       <head>
         <noscript>
           <style dangerouslySetInnerHTML={{ __html: SHOW_ENTRANCES }} />
