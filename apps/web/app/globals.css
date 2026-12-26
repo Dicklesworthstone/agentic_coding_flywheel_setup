@@ -822,12 +822,15 @@
    Global Selection
    ============================================ */
 /* Selection keeps the theme's foreground: forcing white made selected text
-   unreadable on the light theme (white on a pale cyan wash). */
+   unreadable on the light theme (white on a pale cyan wash). The dark theme's
+   --primary and --foreground are written out: Chrome works a selection colour
+   with a var() in it out again for every element on the page. */
 ::selection {
-  background-color: color-mix(in srgb, var(--color-primary) 30%, transparent);
-  color: var(--foreground);
+  background-color: color(srgb 0.098039 0.87451 0.909804 / 0.3);
+  color: #f3f6ff;
 }
-::-moz-selection {
+.light::selection,
+.light ::selection {
   background-color: color-mix(in srgb, var(--color-primary) 30%, transparent);
   color: var(--foreground);
 }

@@ -773,15 +773,17 @@ function HexAgentNode({
       animate={{ opacity: 1, scale: 1 }}
       transition={SPRING_CFG}
     >
-      {/* Outer pulse for active agents */}
+      {/* Outer pulse for active agents. The opacity of all of it, which is only a
+          stroke: Chrome animates that without styling anything on every frame. With
+          a single ease the browser would stretch it over both halves of the pulse. */}
       {isActive && (
         <motion.polygon
           points={hexPoints(cx, cy, HEX_R + 5)}
           fill="none"
           stroke={agent.color}
           strokeWidth={1.5}
-          animate={active ? { strokeOpacity: [0.1, 0.5, 0.1] } : { strokeOpacity: 0.1 }}
-          transition={active ? { duration: 2, repeat: Infinity } : { duration: 0.2 }}
+          animate={active ? { opacity: [0.1, 0.5, 0.1] } : { opacity: 0.1 }}
+          transition={active ? { duration: 2, repeat: Infinity, ease: ["easeOut", "easeOut"] } : { duration: 0.2 }}
         />
       )}
 

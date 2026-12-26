@@ -151,8 +151,8 @@ export function RecursiveImprovementViz() {
               type="button"
               role="tab"
               aria-selected={i === activeLayer}
-              // Only the selected layer's panel is ever rendered (and only once
-              // in view), so only that tab may reference it.
+              // Only the selected layer's panel is ever rendered (and only to be
+              // used once in view), so only that tab may reference it.
               aria-controls={i === activeLayer && isInView ? `layer-panel-${l.id}` : undefined}
               onClick={() => setActiveLayer(i)}
               className={`relative min-w-0 rounded-t-lg px-3 py-3 text-left text-xs font-semibold transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#FF5500]/60 ${
@@ -240,139 +240,140 @@ export function RecursiveImprovementViz() {
         </div>
       </div>
 
-      {/* Layer content */}
-      {isInView && (
-        <div
-          className="relative z-10 p-5 sm:p-8"
-          id={`layer-panel-${layer.id}`}
-          role="tabpanel"
-          aria-labelledby={`layer-tab-${layer.id}`}
-        >
-          <AnimatePresence mode="wait">
-            {/* Fixed `initial` values throughout; reduced motion only zeroes
-                the durations (springTransition), so nothing can stay hidden. */}
-            <motion.div
-              key={layer.id}
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -12 }}
-              transition={springTransition}
+      {/* Layer content. It has its place on the page from the start and only
+          comes in once it's in view: added then, it made the page longer.
+          Without scripts it never would, so there it has none. */}
+      <div
+        inert={!isInView}
+        className="relative z-10 p-5 sm:p-8 noscript:hidden"
+        id={`layer-panel-${layer.id}`}
+        role="tabpanel"
+        aria-labelledby={`layer-tab-${layer.id}`}
+      >
+        <AnimatePresence mode="wait">
+          {/* Fixed `initial` values throughout; reduced motion only zeroes
+              the durations (springTransition), so nothing can stay hidden. */}
+          <motion.div
+            key={layer.id}
+            initial={{ opacity: 0, y: 12 }}
+            animate={isInView ? { opacity: 1, y: 0 } : { opacity: 0, y: 12 }}
+            exit={{ opacity: 0, y: -12 }}
+            transition={springTransition}
+          >
+            {/* Title + tagline */}
+            <div className="mb-6">
+              <div className="flex items-center gap-3 mb-2">
+                <div
+                  className="flex h-8 w-8 items-center justify-center rounded-lg text-sm font-black"
+                  style={{
+                    backgroundColor: `${layer.color}15`,
+                    color: layer.color,
+                    border: `1px solid ${layer.color}30`,
+                    boxShadow: `0 0 16px -4px ${layer.color}30`,
+                  }}
+                >
+                  {activeLayer + 1}
+                </div>
+                <h5 className="text-lg sm:text-xl font-bold text-white tracking-tight">
+                  {layer.title}
+                </h5>
+              </div>
+              <p className="text-sm font-medium" style={{ color: layer.color }}>
+                {layer.tagline}
+              </p>
+            </div>
+
+            {/* Description */}
+            <p className="text-sm text-zinc-300 leading-relaxed mb-6">{layer.description}</p>
+
+            {/* Input, Mechanism, Output flow */}
+            <div className="grid gap-3 sm:grid-cols-3 mb-6">
+              {[
+                { label: "Input", text: layer.input, labelColor: "text-zinc-400" },
+                { label: "Mechanism", text: layer.mechanism, labelColor: "" },
+                { label: "Output", text: layer.output, labelColor: "text-emerald-400" },
+              ].map((card, ci) => (
+                <div
+                  key={card.label}
+                  className="rounded-xl border border-white/[0.06] p-4 relative backdrop-blur-sm"
+                  style={{ backgroundColor: "rgba(255,255,255,0.02)" }}
+                >
+                  <div
+                    className={`text-xs font-bold uppercase tracking-[0.15em] mb-2 ${card.labelColor}`}
+                    style={ci === 1 ? { color: layer.color } : undefined}
+                  >
+                    {card.label}
+                  </div>
+                  <p className="text-xs text-zinc-300 leading-relaxed">{card.text}</p>
+                  {/* Desktop arrows between cards */}
+                  {ci === 1 && (
+                    <>
+                      <div className="hidden sm:flex absolute -left-3 top-1/2 -translate-y-1/2 h-5 w-5 items-center justify-center rounded-full bg-[#0A0D14] border border-white/10 text-zinc-400 text-xs">
+                        &rarr;
+                      </div>
+                      <div className="hidden sm:flex absolute -right-3 top-1/2 -translate-y-1/2 h-5 w-5 items-center justify-center rounded-full bg-[#0A0D14] border border-white/10 text-zinc-400 text-xs">
+                        &rarr;
+                      </div>
+                    </>
+                  )}
+                </div>
+              ))}
+            </div>
+
+            {/* Quality meter */}
+            <div className="mb-6">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-xs font-semibold text-zinc-400">
+                  Skill Quality After This Layer
+                </span>
+                <motion.span
+                  className="text-sm font-black tabular-nums"
+                  style={{ color: layer.color }}
+                  key={`quality-${layer.id}`}
+                  initial={{ scale: 1.3, opacity: 0 }}
+                  animate={isInView ? { scale: 1, opacity: 1 } : { scale: 1.3, opacity: 0 }}
+                  transition={springTransition}
+                >
+                  {layer.skillQuality}%
+                </motion.span>
+              </div>
+              <div className="h-2.5 w-full rounded-full bg-white/[0.06] overflow-hidden">
+                <motion.div
+                  className="h-full rounded-full"
+                  style={{
+                    backgroundColor: layer.color,
+                    boxShadow: `0 0 12px ${layer.color}40`,
+                  }}
+                  initial={{ width: 0 }}
+                  animate={{ width: isInView ? `${layer.skillQuality}%` : 0 }}
+                  transition={
+                    rm
+                      ? { duration: 0 }
+                      : { type: "spring", stiffness: 80, damping: 18, delay: 0.15 }
+                  }
+                />
+              </div>
+              <div className="flex justify-between mt-1.5 text-xs text-zinc-500">
+                <span>Unrefined skill</span>
+                <span>Production-grade</span>
+              </div>
+            </div>
+
+            {/* Example insight with glass surface */}
+            <div
+              className="rounded-xl border border-white/[0.06] p-4 backdrop-blur-sm"
+              style={{ backgroundColor: "rgba(0,0,0,0.3)" }}
             >
-              {/* Title + tagline */}
-              <div className="mb-6">
-                <div className="flex items-center gap-3 mb-2">
-                  <div
-                    className="flex h-8 w-8 items-center justify-center rounded-lg text-sm font-black"
-                    style={{
-                      backgroundColor: `${layer.color}15`,
-                      color: layer.color,
-                      border: `1px solid ${layer.color}30`,
-                      boxShadow: `0 0 16px -4px ${layer.color}30`,
-                    }}
-                  >
-                    {activeLayer + 1}
-                  </div>
-                  <h5 className="text-lg sm:text-xl font-bold text-white tracking-tight">
-                    {layer.title}
-                  </h5>
-                </div>
-                <p className="text-sm font-medium" style={{ color: layer.color }}>
-                  {layer.tagline}
-                </p>
+              <div className="text-xs font-bold text-zinc-400 uppercase tracking-[0.15em] mb-2">
+                Example Finding
               </div>
-
-              {/* Description */}
-              <p className="text-sm text-zinc-300 leading-relaxed mb-6">{layer.description}</p>
-
-              {/* Input, Mechanism, Output flow */}
-              <div className="grid gap-3 sm:grid-cols-3 mb-6">
-                {[
-                  { label: "Input", text: layer.input, labelColor: "text-zinc-400" },
-                  { label: "Mechanism", text: layer.mechanism, labelColor: "" },
-                  { label: "Output", text: layer.output, labelColor: "text-emerald-400" },
-                ].map((card, ci) => (
-                  <div
-                    key={card.label}
-                    className="rounded-xl border border-white/[0.06] p-4 relative backdrop-blur-sm"
-                    style={{ backgroundColor: "rgba(255,255,255,0.02)" }}
-                  >
-                    <div
-                      className={`text-xs font-bold uppercase tracking-[0.15em] mb-2 ${card.labelColor}`}
-                      style={ci === 1 ? { color: layer.color } : undefined}
-                    >
-                      {card.label}
-                    </div>
-                    <p className="text-xs text-zinc-300 leading-relaxed">{card.text}</p>
-                    {/* Desktop arrows between cards */}
-                    {ci === 1 && (
-                      <>
-                        <div className="hidden sm:flex absolute -left-3 top-1/2 -translate-y-1/2 h-5 w-5 items-center justify-center rounded-full bg-[#0A0D14] border border-white/10 text-zinc-400 text-xs">
-                          &rarr;
-                        </div>
-                        <div className="hidden sm:flex absolute -right-3 top-1/2 -translate-y-1/2 h-5 w-5 items-center justify-center rounded-full bg-[#0A0D14] border border-white/10 text-zinc-400 text-xs">
-                          &rarr;
-                        </div>
-                      </>
-                    )}
-                  </div>
-                ))}
-              </div>
-
-              {/* Quality meter */}
-              <div className="mb-6">
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs font-semibold text-zinc-400">
-                    Skill Quality After This Layer
-                  </span>
-                  <motion.span
-                    className="text-sm font-black tabular-nums"
-                    style={{ color: layer.color }}
-                    key={`quality-${layer.id}`}
-                    initial={{ scale: 1.3, opacity: 0 }}
-                    animate={{ scale: 1, opacity: 1 }}
-                    transition={springTransition}
-                  >
-                    {layer.skillQuality}%
-                  </motion.span>
-                </div>
-                <div className="h-2.5 w-full rounded-full bg-white/[0.06] overflow-hidden">
-                  <motion.div
-                    className="h-full rounded-full"
-                    style={{
-                      backgroundColor: layer.color,
-                      boxShadow: `0 0 12px ${layer.color}40`,
-                    }}
-                    initial={{ width: 0 }}
-                    animate={{ width: `${layer.skillQuality}%` }}
-                    transition={
-                      rm
-                        ? { duration: 0 }
-                        : { type: "spring", stiffness: 80, damping: 18, delay: 0.15 }
-                    }
-                  />
-                </div>
-                <div className="flex justify-between mt-1.5 text-xs text-zinc-500">
-                  <span>Unrefined skill</span>
-                  <span>Production-grade</span>
-                </div>
-              </div>
-
-              {/* Example insight with glass surface */}
-              <div
-                className="rounded-xl border border-white/[0.06] p-4 backdrop-blur-sm"
-                style={{ backgroundColor: "rgba(0,0,0,0.3)" }}
-              >
-                <div className="text-xs font-bold text-zinc-400 uppercase tracking-[0.15em] mb-2">
-                  Example Finding
-                </div>
-                <p className="text-xs text-zinc-300 italic leading-relaxed">
-                  {layer.exampleInsight}
-                </p>
-              </div>
-            </motion.div>
-          </AnimatePresence>
-        </div>
-      )}
+              <p className="text-xs text-zinc-300 italic leading-relaxed">
+                {layer.exampleInsight}
+              </p>
+            </div>
+          </motion.div>
+        </AnimatePresence>
+      </div>
 
       {/* Footer takeaway */}
       <div className="relative z-10 border-t border-white/[0.04] px-5 py-4 sm:px-8 bg-black/20">

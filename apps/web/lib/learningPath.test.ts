@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { manifestAgents } from "./generated/manifest-agents";
 import { manifestTools } from "./generated/manifest-tools";
 import { LESSONS } from "./lessons";
-import { recommendLearningPath, TOOL_REFERENCES, type LearningPathInput } from "./learningPath";
+import { recommendLearningPath, STEPS_ONCE_BEGUN, TOOL_REFERENCES, type LearningPathInput } from "./learningPath";
 import { resolveModuleSelection } from "./moduleSelection";
 
 describe("local learning recommendations", () => {
@@ -51,6 +51,9 @@ describe("local learning recommendations", () => {
   test("excluded modules never reappear as recommended tool references", () => {
     const path = recommendLearningPath({ completedLessons: [0], selection: { profile: "minimal", skipModules: ["stack.beads_rust", "stack.mcp_agent_mail"], noDeps: true } });
     expect(path.recommendations.some((entry) => ["tool-beads", "tool-agent-mail"].includes(entry.id))).toBe(false);
+  });
+  test("the steps /learn keeps room for are the ones after the first lesson", () => {
+    expect(recommendLearningPath({ completedLessons: [0], selection: { profile: "full" } }).recommendations).toEqual(STEPS_ONCE_BEGUN);
   });
   test("every recommended sequential lesson is the actual first unfinished lesson", () => {
     for (let count = 0; count <= LESSONS.length; count++) {

@@ -61,6 +61,29 @@
   color: #fff;
 }
 
+/* Until your progress is read there's no button yet, only one that can't be seen
+   and the lesson's name with it, as lib/lessonFirstScreen.ts already knows them.
+   So the ring stays put, whether both fit on one line or not. */
+.startToCome {
+  display: none;
+  visibility: hidden;
+}
+
+.startToCome i::before {
+  content: var(--start-button, "Start with lesson 1");
+  font-style: normal;
+}
+
+.startToCome b::before {
+  content: var(--start-lesson, "A lesson with a long name");
+}
+
+@media (scripting: enabled) {
+  .startToCome {
+    display: contents;
+  }
+}
+
 .ring {
   position: relative;
   height: min(27rem, 84vw);
@@ -147,6 +170,29 @@
 .goal select:focus-visible {
   outline: 2px solid #fff;
   outline-offset: 2px;
+}
+
+/* "Loading your progress", as tall as the steps that take its place: a first
+   visitor's two, or three once a lesson is done (lib/lessonFirstScreen.ts).
+   So whoever reloads further down is still where they were. */
+.waiting {
+  display: grid;
+}
+
+.waiting > * {
+  grid-area: 1 / 1;
+}
+
+.waiting .steps {
+  display: none;
+  visibility: hidden;
+}
+
+@media (scripting: enabled) {
+  :global(html:not([data-lessons-begun])) .waiting .first,
+  :global([data-lessons-begun]) .waiting .begun {
+    display: block;
+  }
 }
 
 .steps li + li {
@@ -336,6 +382,17 @@
 .lesson svg {
   width: 1.1rem;
   height: 1.1rem;
+}
+
+/* Nearly every row gets a tick or a padlock once your progress is read. The room
+   for it is there from the start, or the names would wrap again. The reference
+   lessons never lock, so they have their status from the start instead. */
+@media (scripting: enabled) {
+  .lesson:not([data-status]) small::after {
+    content: "";
+    width: 1.1rem;
+    height: 1.1rem;
+  }
 }
 
 .lesson[data-status="completed"] svg {

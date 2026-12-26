@@ -247,17 +247,84 @@
   filter: drop-shadow(0 0 26px var(--from)) drop-shadow(0 0 60px var(--to));
 }
 
+/* An ellipse is two turns in opposite directions, one on the end of the other: 85 + 39
+   is its long radius, 85 - 39 its short one. The angles are those at even distances along
+   it, so a rider keeps its speed. With an offset-path instead, Chrome worked out style and
+   layout again on every frame; this it leaves to the compositor.
+   The second starts a third of the way round and the third two thirds. Both wait at the
+   end for the first. */
 .rider {
-  offset-path: path("M76 130a124 46 0 1 1 248 0a124 46 0 1 1 -248 0");
-  offset-distance: calc(var(--i) * 33%);
+  transform: rotate(var(--at)) translateX(85px) rotate(calc(-2 * var(--at))) translateX(39px) rotate(var(--at));
   animation: ride 9s linear infinite;
   filter: drop-shadow(0 0 10px #fff);
 }
 
+g:nth-of-type(2) > .rider {
+  animation-name: ride-second;
+}
+
+g:nth-of-type(3) > .rider {
+  animation-name: ride-third;
+}
+
 @keyframes ride {
-  to {
-    offset-distance: calc(var(--i) * 33% + 100%);
-  }
+  0% { transform: rotate(180deg) translateX(85px) rotate(-360deg) translateX(39px) rotate(180deg); }
+  2% { transform: rotate(193.31deg) translateX(85px) rotate(-386.62deg) translateX(39px) rotate(193.31deg); }
+  4% { transform: rotate(204.2deg) translateX(85px) rotate(-408.4deg) translateX(39px) rotate(204.2deg); }
+  7% { transform: rotate(217.15deg) translateX(85px) rotate(-434.3deg) translateX(39px) rotate(217.15deg); }
+  11% { transform: rotate(231.12deg) translateX(85px) rotate(-462.24deg) translateX(39px) rotate(231.12deg); }
+  17% { transform: rotate(248.79deg) translateX(85px) rotate(-497.58deg) translateX(39px) rotate(248.79deg); }
+  25% { transform: rotate(270deg) translateX(85px) rotate(-540deg) translateX(39px) rotate(270deg); }
+  33% { transform: rotate(291.21deg) translateX(85px) rotate(-582.42deg) translateX(39px) rotate(291.21deg); }
+  39% { transform: rotate(308.88deg) translateX(85px) rotate(-617.76deg) translateX(39px) rotate(308.88deg); }
+  43% { transform: rotate(322.85deg) translateX(85px) rotate(-645.7deg) translateX(39px) rotate(322.85deg); }
+  46% { transform: rotate(335.8deg) translateX(85px) rotate(-671.6deg) translateX(39px) rotate(335.8deg); }
+  48% { transform: rotate(346.69deg) translateX(85px) rotate(-693.38deg) translateX(39px) rotate(346.69deg); }
+  50% { transform: rotate(360deg) translateX(85px) rotate(-720deg) translateX(39px) rotate(360deg); }
+  52% { transform: rotate(373.31deg) translateX(85px) rotate(-746.62deg) translateX(39px) rotate(373.31deg); }
+  54% { transform: rotate(384.2deg) translateX(85px) rotate(-768.4deg) translateX(39px) rotate(384.2deg); }
+  57% { transform: rotate(397.15deg) translateX(85px) rotate(-794.3deg) translateX(39px) rotate(397.15deg); }
+  61% { transform: rotate(411.12deg) translateX(85px) rotate(-822.24deg) translateX(39px) rotate(411.12deg); }
+  67% { transform: rotate(428.79deg) translateX(85px) rotate(-857.58deg) translateX(39px) rotate(428.79deg); }
+  75% { transform: rotate(450deg) translateX(85px) rotate(-900deg) translateX(39px) rotate(450deg); }
+  83% { transform: rotate(471.21deg) translateX(85px) rotate(-942.42deg) translateX(39px) rotate(471.21deg); }
+  89% { transform: rotate(488.88deg) translateX(85px) rotate(-977.76deg) translateX(39px) rotate(488.88deg); }
+  93% { transform: rotate(502.85deg) translateX(85px) rotate(-1005.7deg) translateX(39px) rotate(502.85deg); }
+  96% { transform: rotate(515.8deg) translateX(85px) rotate(-1031.6deg) translateX(39px) rotate(515.8deg); }
+  98% { transform: rotate(526.69deg) translateX(85px) rotate(-1053.38deg) translateX(39px) rotate(526.69deg); }
+  100% { transform: rotate(540deg) translateX(85px) rotate(-1080deg) translateX(39px) rotate(540deg); }
+}
+
+@keyframes ride-second {
+  0% { transform: rotate(291.21deg) translateX(85px) rotate(-582.42deg) translateX(39px) rotate(291.21deg); }
+  6% { transform: rotate(308.88deg) translateX(85px) rotate(-617.76deg) translateX(39px) rotate(308.88deg); }
+  10% { transform: rotate(322.85deg) translateX(85px) rotate(-645.7deg) translateX(39px) rotate(322.85deg); }
+  13% { transform: rotate(335.8deg) translateX(85px) rotate(-671.6deg) translateX(39px) rotate(335.8deg); }
+  15% { transform: rotate(346.69deg) translateX(85px) rotate(-693.38deg) translateX(39px) rotate(346.69deg); }
+  17% { transform: rotate(360deg) translateX(85px) rotate(-720deg) translateX(39px) rotate(360deg); }
+  19% { transform: rotate(373.31deg) translateX(85px) rotate(-746.62deg) translateX(39px) rotate(373.31deg); }
+  21% { transform: rotate(384.2deg) translateX(85px) rotate(-768.4deg) translateX(39px) rotate(384.2deg); }
+  24% { transform: rotate(397.15deg) translateX(85px) rotate(-794.3deg) translateX(39px) rotate(397.15deg); }
+  28% { transform: rotate(411.12deg) translateX(85px) rotate(-822.24deg) translateX(39px) rotate(411.12deg); }
+  34% { transform: rotate(428.79deg) translateX(85px) rotate(-857.58deg) translateX(39px) rotate(428.79deg); }
+  42% { transform: rotate(450deg) translateX(85px) rotate(-900deg) translateX(39px) rotate(450deg); }
+  50% { transform: rotate(471.21deg) translateX(85px) rotate(-942.42deg) translateX(39px) rotate(471.21deg); }
+  56% { transform: rotate(488.88deg) translateX(85px) rotate(-977.76deg) translateX(39px) rotate(488.88deg); }
+  60% { transform: rotate(502.85deg) translateX(85px) rotate(-1005.7deg) translateX(39px) rotate(502.85deg); }
+  63% { transform: rotate(515.8deg) translateX(85px) rotate(-1031.6deg) translateX(39px) rotate(515.8deg); }
+  65% { transform: rotate(526.69deg) translateX(85px) rotate(-1053.38deg) translateX(39px) rotate(526.69deg); }
+  67%, 100% { transform: rotate(540deg) translateX(85px) rotate(-1080deg) translateX(39px) rotate(540deg); }
+}
+
+@keyframes ride-third {
+  0% { transform: rotate(426.01deg) translateX(85px) rotate(-852.02deg) translateX(39px) rotate(426.01deg); }
+  9% { transform: rotate(450deg) translateX(85px) rotate(-900deg) translateX(39px) rotate(450deg); }
+  17% { transform: rotate(471.21deg) translateX(85px) rotate(-942.42deg) translateX(39px) rotate(471.21deg); }
+  23% { transform: rotate(488.88deg) translateX(85px) rotate(-977.76deg) translateX(39px) rotate(488.88deg); }
+  27% { transform: rotate(502.85deg) translateX(85px) rotate(-1005.7deg) translateX(39px) rotate(502.85deg); }
+  30% { transform: rotate(515.8deg) translateX(85px) rotate(-1031.6deg) translateX(39px) rotate(515.8deg); }
+  32% { transform: rotate(526.69deg) translateX(85px) rotate(-1053.38deg) translateX(39px) rotate(526.69deg); }
+  34%, 100% { transform: rotate(540deg) translateX(85px) rotate(-1080deg) translateX(39px) rotate(540deg); }
 }
 
 .turning {

@@ -22,6 +22,7 @@ import {
   Zap,
 } from "lucide-react";
 import {
+  type CSSProperties,
   type Ref,
   useCallback,
   useEffect,
@@ -32,6 +33,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { AnimatePresence, motion, useInView } from "@/components/motion";
+import styles from "./lesson.module.css";
 import {
   CodeBlock,
   CommandList,
@@ -1045,15 +1047,9 @@ function SocketMapSvg({
               stroke={ringColor}
               strokeWidth="1"
               opacity={pulseOpacity}
-            >
-              <animate attributeName="r" values="14;22;14" dur="2s" repeatCount="indefinite" />
-              <animate
-                attributeName="opacity"
-                values={`${pulseOpacity};0;${pulseOpacity}`}
-                dur="2s"
-                repeatCount="indefinite"
-              />
-            </circle>
+              className={styles.swell}
+              style={{ "--r": "22px", "--fade": 0 } as CSSProperties}
+            />
             {/* Node circle */}
             <circle
               cx={node.x}

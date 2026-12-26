@@ -7,6 +7,7 @@ import { PagesAhead } from "@/components/pages-ahead";
 import { QueryProvider } from "@/components/query-provider";
 import { ThirdPartyScripts } from "@/components/third-party-scripts";
 import { WizardInstallation } from "@/components/wizard-installation";
+import { LEAVE_LOOPS_TO_COMPOSITOR } from "@/lib/endlessAnimations";
 import "./globals.css";
 
 // Until they've loaded, text is set in the stand-ins of fonts/stand-ins.css.
@@ -117,7 +118,7 @@ export default function RootLayout({
         <noscript>
           <style dangerouslySetInnerHTML={{ __html: SHOW_ENTRANCES }} />
         </noscript>
-        <script dangerouslySetInnerHTML={{ __html: SHOW_ENTRANCES_IF_SCRIPTS_FAIL }} />
+        <script dangerouslySetInnerHTML={{ __html: LEAVE_LOOPS_TO_COMPOSITOR + SHOW_ENTRANCES_IF_SCRIPTS_FAIL }} />
       </head>
       <body
         className={`${jetbrainsMono.variable} ${instrumentSans.variable} font-sans antialiased`}

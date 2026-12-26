@@ -31,9 +31,10 @@ import {
   Users,
   Zap,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { AnimatePresence, motion, useInView } from "@/components/motion";
+import styles from "./lesson.module.css";
 import {
   CodeBlock,
   DiagramScroller,
@@ -44,6 +45,9 @@ import {
   Section,
   TipBox,
 } from "./lesson-components";
+
+/** Styles that also set custom properties. */
+const vars = (values: CSSProperties & Record<`--${string}`, string | number>) => values as CSSProperties;
 
 export function FlywheelLoopLesson() {
   return (
@@ -620,18 +624,11 @@ function AnimatedFlywheel() {
             cy={CY}
             r={38}
             fill="none"
-            style={{ stroke: "var(--primary)" }}
-            strokeOpacity="0.18"
+            opacity="0.18"
             strokeWidth="2"
-          >
-            <animate attributeName="r" values="38;48;38" dur="3s" repeatCount="indefinite" />
-            <animate
-              attributeName="stroke-opacity"
-              values="0.18;0.28;0.18"
-              dur="3s"
-              repeatCount="indefinite"
-            />
-          </circle>
+            className={styles.swell}
+            style={vars({ stroke: "var(--primary)", "--r": "48px", "--fade": 0.28, animationDuration: "3s" })}
+          />
           <circle
             cx={CX}
             cy={CY}
@@ -1181,44 +1178,38 @@ function getCirclePoint(cx: number, cy: number, radius: number, angleDeg: number
 }
 
 // ---- Particle sub-component (no random in render) ----
+/**
+ * The bend between two stages, as part of a circle around a point far below its
+ * middle: how high the middle is above the hub, how far below it that point is,
+ * and half the angle from one stage to the next, seen from there.
+ */
+function bendBetweenStages(radius: number) {
+  const side = radius * Math.sin(Math.PI / STAGE_COUNT);
+  const ends = radius * Math.cos(Math.PI / STAGE_COUNT);
+  const top = (ends + radius) / 2;
+  const far = (side ** 2 + (top - ends) ** 2) / (2 * (top - ends));
+  return { top, far, half: (Math.asin(side / far) * 180) / Math.PI };
+}
+
 function EnergyParticle({
-  pathId,
   duration,
   delay,
   color,
   size,
 }: {
-  pathId: string;
   duration: number;
   delay: number;
   color: string;
   size: number;
 }) {
   return (
-    <circle r={size} fill={color} opacity={0.8}>
-      <animateMotion
-        dur={`${duration}ms`}
-        begin={`${delay}ms`}
-        repeatCount="indefinite"
-        rotate="auto"
-      >
-        <mpath href={`#${pathId}`} />
-      </animateMotion>
-      <animate
-        attributeName="opacity"
-        values="0;0.9;0.9;0"
-        dur={`${duration}ms`}
-        begin={`${delay}ms`}
-        repeatCount="indefinite"
-      />
-      <animate
-        attributeName="r"
-        values={`${size * 0.5};${size};${size * 0.5}`}
-        dur={`${duration}ms`}
-        begin={`${delay}ms`}
-        repeatCount="indefinite"
-      />
-    </circle>
+    <circle
+      r={size}
+      fill={color}
+      opacity={0.8}
+      className={styles.travel}
+      style={{ animationDuration: `${duration}ms`, animationDelay: `${delay - duration}ms` }}
+    />
   );
 }
 
@@ -1397,20 +1388,14 @@ function StageNode({
         <circle
           cx={cx}
           cy={cy}
-          r={nodeRadius + 6}
+          r={nodeRadius + 4}
           fill="none"
           stroke={stageColor}
           strokeWidth="1"
           opacity="0.3"
-        >
-          <animate
-            attributeName="r"
-            values={`${nodeRadius + 4};${nodeRadius + 8};${nodeRadius + 4}`}
-            dur="2s"
-            repeatCount="indefinite"
-          />
-          <animate attributeName="opacity" values="0.3;0.1;0.3" dur="2s" repeatCount="indefinite" />
-        </circle>
+          className={styles.swell}
+          style={vars({ "--r": `${nodeRadius + 8}px`, "--fade": 0.1 })}
+        />
       )}
 
       {/* Background circle */}
@@ -1520,23 +1505,62 @@ function EnergyRings({
             stroke={ringColor}
             strokeWidth={isReached ? 1 : 0.5}
             strokeDasharray={isReached ? "none" : "3 6"}
-            opacity={isReached ? 0.2 + i * 0.05 : 0.05}
-            style={{ transition: "all 0.8s ease" }}
-          >
-            {isReached && (
-              <animate
-                attributeName="opacity"
-                values={`${0.15 + i * 0.05};${0.25 + i * 0.05};${0.15 + i * 0.05}`}
-                dur={`${3 - i * 0.3}s`}
-                repeatCount="indefinite"
-              />
-            )}
-          </circle>
+            opacity={isReached ? 0.15 + i * 0.05 : 0.05}
+            className={isReached ? styles.swell : undefined}
+            style={vars({
+              transition: "all 0.8s ease",
+              "--r": `${ringRadius}px`,
+              "--fade": 0.25 + i * 0.05,
+              animationDuration: `${3 - i * 0.3}s`,
+            })}
+          />
         );
       })}
     </>
   );
 }
+
+// ---- What a stage is about ----
+function StageText({ stage }: { stage: FlywheelStageData }) {
+  return (
+    <>
+      <p className="text-sm text-muted-foreground mb-4 leading-relaxed">{stage.description}</p>
+      <div className="flex flex-wrap gap-2">
+        {stage.tools.map((tool) => (
+          <code
+            key={tool}
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-black/30 border border-white/[0.08] text-xs font-mono text-primary"
+          >
+            <ChevronRight className="h-3 w-3 opacity-50" />
+            {tool}
+          </code>
+        ))}
+      </div>
+    </>
+  );
+}
+
+/**
+ * Lies behind the panel and is as tall as the longest stage would be in it, so
+ * the lesson below doesn't move up and down as the wheel turns.
+ */
+const StageRoom = memo(function StageRoom() {
+  return (
+    <div aria-hidden="true" className="invisible col-start-1 row-start-1 border p-5">
+      <div className="mb-3">
+        <div className="text-sm">&nbsp;</div>
+        <span className="text-xs">&nbsp;</span>
+      </div>
+      <div className="grid grid-cols-1">
+        {FLYWHEEL_STAGES_V2.map((stage) => (
+          <div key={stage.id} className="col-start-1 row-start-1">
+            <StageText stage={stage} />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+});
 
 // ---- Main component ----
 function InteractiveFlywheelCycle() {
@@ -1647,16 +1671,8 @@ function InteractiveFlywheelCycle() {
     [arcAngle, ringCx, ringCy, ringR],
   );
 
-  // Build arc paths for energy particles
-  const arcPaths = useMemo(() => {
-    return FLYWHEEL_STAGES_V2.map((_, i) => {
-      const from = stagePositions[i];
-      const to = stagePositions[(i + 1) % STAGE_COUNT];
-      const midAngle = (i * arcAngle + (i + 1) * arcAngle) / 2;
-      const mid = getCirclePoint(ringCx, ringCy, ringR, midAngle);
-      return `M ${from.x} ${from.y} Q ${mid.x} ${mid.y} ${to.x} ${to.y}`;
-    });
-  }, [stagePositions, arcAngle, ringCx, ringCy, ringR]);
+  // The way the energy particles go
+  const bend = bendBetweenStages(ringR);
 
   // Build ring arc segments for background
   const ringSegments = useMemo(() => {
@@ -1833,10 +1849,6 @@ function InteractiveFlywheelCycle() {
                   />
                 </filter>
               ))}
-              {/* Define arc paths for particle motion */}
-              {arcPaths.map((d, i) => (
-                <path key={`particle-path-${i}`} id={`pp-${i}`} d={d} />
-              ))}
               {/* Radial gradient for center hub */}
               <radialGradient id="ifc-hub-grad" cx="50%" cy="50%" r="50%">
                 <stop
@@ -1903,14 +1915,9 @@ function InteractiveFlywheelCycle() {
               stroke={lerpHexColor("#6f9bff", "#ffb04a", warmth)}
               strokeWidth="1"
               strokeOpacity={0.2}
-            >
-              <animate
-                attributeName="r"
-                values="55;62;55"
-                dur={`${getCycleDuration(cycle)}ms`}
-                repeatCount="indefinite"
-              />
-            </circle>
+              className={styles.swell}
+              style={vars({ "--r": "62px", "--fade": 1, animationDuration: `${getCycleDuration(cycle)}ms` })}
+            />
             <circle
               cx={ringCx}
               cy={ringCy}
@@ -1963,38 +1970,47 @@ function InteractiveFlywheelCycle() {
               ref={markerRef}
               style={{ transform: "rotate(0deg)", transformOrigin: `${ringCx}px ${ringCy}px` }}
             >
-              <circle cx={ringCx} cy={ringCy - ringR} r={4} fill="white" opacity={0.95}>
-                <animate attributeName="r" values="3;5;3" dur="1.2s" repeatCount="indefinite" />
-              </circle>
+              <circle
+                cx={ringCx}
+                cy={ringCy - ringR}
+                r={3}
+                fill="white"
+                opacity={0.95}
+                className={styles.throb}
+                style={vars({ "--to": 5 / 3, "--fade": 0.95, animationDuration: "1.2s" })}
+              />
               {/* Trailing glow */}
-              <circle cx={ringCx} cy={ringCy - ringR} r={10} fill="white" opacity={0.15}>
-                <animate attributeName="r" values="8;14;8" dur="1.2s" repeatCount="indefinite" />
-                <animate
-                  attributeName="opacity"
-                  values="0.15;0.05;0.15"
-                  dur="1.2s"
-                  repeatCount="indefinite"
-                />
-              </circle>
+              <circle
+                cx={ringCx}
+                cy={ringCy - ringR}
+                r={8}
+                fill="white"
+                opacity={0.15}
+                className={styles.throb}
+                style={vars({ "--to": 14 / 8, "--fade": 0.05, animationDuration: "1.2s" })}
+              />
             </g>
 
-            {/* Energy particles flowing between stages */}
-            {arcPaths.map((_, i) =>
-              Array.from({ length: 2 + Math.min(cycle - 1, 3) }, (__, pi) => {
-                const offsetIdx = i * 3 + (pi % 3);
-                const delayOffset = PARTICLE_OFFSETS[offsetIdx] ?? 0;
-                return (
+            {/* Energy particles flowing between stages. The fourth and fifth on a
+                bend lie on the first and second, so with every cycle, which
+                brings another, they all set off again together. */}
+            {stageColors.map((color, i) => (
+              <g
+                key={`ep-${i}-${cycle}`}
+                transform={`rotate(${(i + 0.5) * arcAngle} ${ringCx} ${ringCy}) translate(${ringCx} ${roundPoint(ringCy - bend.top)})`}
+                style={vars({ "--far": `${roundPoint(bend.far)}px`, "--half": `${roundPoint(bend.half)}deg` })}
+              >
+                {Array.from({ length: 2 + Math.min(cycle - 1, 3) }, (_, pi) => (
                   <EnergyParticle
-                    key={`ep-${i}-${pi}`}
-                    pathId={`pp-${i}`}
+                    key={pi}
                     duration={particleDuration}
-                    delay={delayOffset * particleDuration}
-                    color={stageColors[i]}
+                    delay={(PARTICLE_OFFSETS[i * 3 + (pi % 3)] ?? 0) * particleDuration}
+                    color={color}
                     size={1.5 + Math.min(cycle * 0.3, 1.5)}
                   />
-                );
-              }),
-            )}
+                ))}
+              </g>
+            ))}
 
             {/* Direction arrows between nodes */}
             {stagePositions.map((pos, i) => {
@@ -2074,6 +2090,8 @@ function InteractiveFlywheelCycle() {
 
         {/* Autoplay refreshes these reading panels on every stage. Keep text
             opaque while translating the panel so it stays readable mid-change. */}
+        <div className="grid grid-cols-1">
+        {activeTab === "details" && <StageRoom />}
         <AnimatePresence mode="wait">
           {activeTab === "details" && (
             <motion.div
@@ -2084,7 +2102,7 @@ function InteractiveFlywheelCycle() {
                 exit: stageExit,
                 transition: { type: "spring", stiffness: 200, damping: 25 },
                 className:
-                  "rounded-2xl border border-white/[0.08] bg-black/30 backdrop-blur-xl p-5",
+                  "col-start-1 row-start-1 rounded-2xl border border-white/[0.08] bg-black/30 backdrop-blur-xl p-5",
               }}
             >
               <div className="flex items-center gap-3 mb-3">
@@ -2115,20 +2133,7 @@ function InteractiveFlywheelCycle() {
                   <span className="ml-auto text-xs text-muted-foreground">click again to deselect</span>
                 )}
               </div>
-              <p className="text-sm text-muted-foreground mb-4 leading-relaxed">
-                {displayStage.description}
-              </p>
-              <div className="flex flex-wrap gap-2">
-                {displayStage.tools.map((tool) => (
-                  <code
-                    key={tool}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-black/30 border border-white/[0.08] text-xs font-mono text-primary"
-                  >
-                    <ChevronRight className="h-3 w-3 opacity-50" />
-                    {tool}
-                  </code>
-                ))}
-              </div>
+              <StageText stage={displayStage} />
             </motion.div>
           )}
 
@@ -2265,6 +2270,7 @@ function InteractiveFlywheelCycle() {
             </motion.div>
           )}
         </AnimatePresence>
+        </div>
       </div>
     </motion.div>
   );

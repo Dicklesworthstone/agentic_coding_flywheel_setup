@@ -353,7 +353,7 @@ function DesktopTimeline({
   const dur = reducedMotion ? 0 : 0.3;
 
   return (
-    <div className="hidden lg:block">
+    <div className="hidden lg:block noscript:hidden">
       <div className="flex items-start relative">
         {STAGES.map((stage, index) => {
           const isActive = index === activeIndex;
@@ -494,7 +494,7 @@ function MobileTimeline({
   reducedMotion: boolean;
 }) {
   return (
-    <div className="lg:hidden relative flex flex-col gap-2">
+    <div className="lg:hidden noscript:hidden relative flex flex-col gap-2">
       {/* Vertical connecting line, on the icon column (px-5 + half the
           40px icon); the icon tiles are opaque, so it reads as a rail. */}
       <div
@@ -703,13 +703,10 @@ export function HumanAgentTimelineViz() {
 
       {/* Body */}
       <div className="relative z-10 mt-10 flex flex-col gap-10">
-        {/* Timeline */}
-        {isInView && (
-          <>
-            <DesktopTimeline activeIndex={activeIndex} onSelect={handleSelect} reducedMotion={rm} />
-            <MobileTimeline activeIndex={activeIndex} onSelect={handleSelect} reducedMotion={rm} />
-          </>
-        )}
+        {/* Timeline. There from the start: added once in view, it pushed the text below it down
+            the page. Not without scripts, when its buttons would do nothing. */}
+        <DesktopTimeline activeIndex={activeIndex} onSelect={handleSelect} reducedMotion={rm} />
+        <MobileTimeline activeIndex={activeIndex} onSelect={handleSelect} reducedMotion={rm} />
 
         {/* Detail card */}
         <div className="min-h-[280px]">

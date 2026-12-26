@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { Activity, type ComponentType, type ReactNode, Suspense } from "react";
+import { Activity, type ComponentType, type ReactNode, Suspense, useMemo } from "react";
 import { Skeleton, SkeletonText } from "@/components/ui/skeleton";
 import { useCameInHtml } from "@/lib/hooks/useCameInHtml";
 import "./lessons.css";
@@ -32,11 +32,14 @@ function LessonLoading() {
  * boundary over 500 bytes at the end of the page and puts the skeleton where
  * the lesson belongs until a script swaps them, so the first paint would show
  * no lesson, and a visitor without scripts never would. Activity keeps it where
- * it is, and lets React take over the page around it first.
+ * it is, and lets React take over the page around it first. It has to stay the
+ * same element: useCameInHtml always renders twice, and a new one would be an
+ * update, for which React throws the lesson's HTML away and builds it again.
  */
 function LessonBoundary({ children }: { children: ReactNode }) {
   const cameInHtml = useCameInHtml();
-  if (cameInHtml) return <Activity>{children}</Activity>;
+  const inHtml = useMemo(() => <Activity>{children}</Activity>, [children]);
+  if (cameInHtml) return inHtml;
   return <Suspense fallback={<LessonLoading />}>{children}</Suspense>;
 }
 

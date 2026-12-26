@@ -42,6 +42,17 @@ export const TOOL_REFERENCES: Readonly<Record<string, { slug: string; name: stri
 };
 const TOOL_ORDER = Object.keys(TOOL_REFERENCES);
 
+function toolStep({ slug, name }: { slug: string; name: string }): LearningRecommendation {
+  return { id: `tool-${slug}`, href: `/learn/tools/${slug}`, title: `${name} reference`,
+    reason: "It's in your selected stack. This page is open whatever lesson you're on.", kind: "reference" };
+}
+
+/** About the steps of anybody with a lesson done, without working out a selection for them. */
+export const STEPS_ONCE_BEGUN = [
+  recommendLearningPath({ completedLessons: [0] }).recommendations[0],
+  ...Object.values(TOOL_REFERENCES).slice(0, 2).map(toolStep),
+];
+
 /** Deterministic, local-only recommendations. A selection never proves installation. */
 export function recommendLearningPath(input: LearningPathInput): LearningPath {
   const completed = new Set(input.completedLessons.filter((id) => Number.isInteger(id) && LESSONS.some((lesson) => lesson.id === id)));
@@ -82,11 +93,10 @@ export function recommendLearningPath(input: LearningPathInput): LearningPath {
     for (const moduleId of order) {
       if (!selected.has(moduleId) || added.has(moduleId)) continue;
       added.add(moduleId);
-      const { slug, name } = TOOL_REFERENCES[moduleId];
-      if (completed.has(LESSONS.find((lesson) => lesson.slug === slug)?.id ?? -1)) continue;
+      const tool = TOOL_REFERENCES[moduleId];
+      if (completed.has(LESSONS.find((lesson) => lesson.slug === tool.slug)?.id ?? -1)) continue;
       mappedTools++;
-      recommendations.push({ id: `tool-${slug}`, href: `/learn/tools/${slug}`, title: `${name} reference`,
-        reason: "It's in your selected stack. This page is open whatever lesson you're on.", kind: "reference" });
+      recommendations.push(toolStep(tool));
       if (recommendations.length >= 3) break;
     }
     if (!mappedTools) fallbackReason = "no-mapped-tools";

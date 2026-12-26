@@ -1213,7 +1213,9 @@ function InteractiveRepoSync() {
             </div>
             <div
               ref={terminalRef}
-              className="flex-1 p-3 overflow-y-auto max-h-64 lg:max-h-80 scrollbar-thin scrollbar-track-transparent scrollbar-thumb-white/10 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary/60"
+              // On its own row it's as tall from the start as every run makes it, so nothing below it
+              // moves. Where no run starts by itself, it would only be an empty box.
+              className="flex-1 p-3 overflow-y-auto max-lg:motion-safe:min-h-64 noscript:min-h-0 max-h-64 lg:max-h-80 scrollbar-thin scrollbar-track-transparent scrollbar-thumb-white/10 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary/60"
               tabIndex={0}
               role="region"
               aria-label="Command output (scrollable)"
@@ -1328,7 +1330,8 @@ function InteractiveRepoSync() {
                 </motion.span>
               )}
             </div>
-            <div className="h-1.5 rounded-full bg-white/[0.06] overflow-hidden">
+            {/* Strict here and on the tiles: a bar that grows in its track lays out nothing else. */}
+            <div className="contain-strict h-1.5 rounded-full bg-white/[0.06] overflow-hidden">
               <motion.div
                 className={`h-full rounded-full ${
                   errorCount > 0
@@ -1499,7 +1502,7 @@ function SyncRepoTile({
       )}
 
       {/* Progress bar */}
-      <div className="h-0.5 rounded-full bg-white/[0.06] overflow-hidden">
+      <div className="contain-strict h-0.5 rounded-full bg-white/[0.06] overflow-hidden">
         <motion.div
           className={`h-full rounded-full ${
             repo.status === "conflict" || repo.status === "error"

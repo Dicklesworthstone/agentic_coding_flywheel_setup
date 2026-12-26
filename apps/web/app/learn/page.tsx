@@ -16,7 +16,9 @@ import { PageLink } from "@/components/page-link";
 // components/wizard-installation.tsx renders it around this page.
 import "@/components/wizard-installation-provider";
 import { getLessonFunnelData, initLessonFunnel, sendEvent } from "@/lib/analytics";
-import { type LearningGoal, recommendLearningPath } from "@/lib/learningPath";
+import { useCameInHtml } from "@/lib/hooks/useCameInHtml";
+import { type LearningGoal, recommendLearningPath, STEPS_ONCE_BEGUN } from "@/lib/learningPath";
+import { ALL_DONE, LEARN_FIRST_SCREEN_SCRIPT, START_LABELS, useLearnTakesOver } from "@/lib/lessonFirstScreen";
 import {
   getCompletedLessons,
   getCompletionPercentage,
@@ -26,7 +28,7 @@ import {
   TOTAL_LESSONS,
   useCompletedLessons,
 } from "@/lib/lessonProgress";
-import { getLessonBySlug, getLessonRgb, LESSON_CHAPTERS, LESSON_MINUTES, type Lesson } from "@/lib/lessons";
+import { getLessonBySlug, getLessonRgb, isReferenceLesson, LESSON_CHAPTERS, LESSON_MINUTES, type Lesson } from "@/lib/lessons";
 import { useModuleSelection } from "@/lib/userPreferences";
 import { isInteractiveKeyboardTarget, withCurrentSearch } from "@/lib/utils";
 import { useWizardInstallation } from "@/lib/wizardInstallation";
@@ -53,6 +55,47 @@ const REFERENCE = [
   { href: "/troubleshooting", title: "Troubleshooting", about: "Fixes for SSH, the installer, a full disk and stuck agents.", hex: "#ffb04a" },
 ];
 
+const STEPS_TO_COME = {
+  first: recommendLearningPath({ completedLessons: [] }).recommendations,
+  begun: STEPS_ONCE_BEGUN,
+};
+
+/** Can't be seen or read out: only the room for your next steps until your progress is read, so nothing below them moves. */
+function StepsToCome({ begun }: { begun?: boolean }) {
+  return (
+    <ol className={`${styles.steps} ${begun ? styles.begun : styles.first}`} aria-hidden="true">
+      {STEPS_TO_COME[begun ? "begun" : "first"].map(({ id, title, reason }) => (
+        <li key={id}>
+          <a>
+            <b>0</b>
+            <span>
+              <strong>{title}</strong>
+              {reason}
+            </span>
+            <ArrowRight className="size-6" />
+          </a>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** The same for the button that takes you to your next lesson. LEARN_FIRST_SCREEN_SCRIPT knows what it will say. */
+function StartToCome() {
+  return (
+    <div className={styles.startToCome} aria-hidden="true">
+      <span className={home.cta}>
+        <span>
+          <i /> <ArrowRight className="size-5" />
+        </span>
+      </span>
+      <p>
+        <b />0 min
+      </p>
+    </div>
+  );
+}
+
 export default function LearnDashboard() {
   const { completedLessons, hasLoaded } = useCompletedLessons();
   const nextLesson = hasLoaded ? getNextUncompletedLesson(completedLessons) : undefined;
@@ -69,6 +112,8 @@ export default function LearnDashboard() {
     selection.profile !== "full" || completedLessons.length > 0;
   const learningPath = hasLoaded && selectionLoaded ? recommendLearningPath({ completedLessons,
     selection: hasSelection ? selection : undefined, goal: learningGoal, doctorNeedsAttention: doctorNeedsAttention === true }) : null;
+  const isFirstScreen = useCameInHtml() && !learningPath;
+  useLearnTakesOver(!isFirstScreen);
 
   useEffect(() => {
     if (hasTrackedPageView.current) return;
@@ -135,10 +180,11 @@ export default function LearnDashboard() {
   const endRef = useRef<HTMLElement>(null);
 
   const finished = hasLoaded && !nextLesson;
-  const begin = nextLesson && (completedLessons.length ? `Go on to lesson ${nextLesson.id + 1}` : `Start with lesson ${nextLesson.id + 1}`);
+  const begin = nextLesson && `${completedLessons.length ? START_LABELS.next : START_LABELS.first} ${nextLesson.id + 1}`;
 
   return (
     <div className={home.page}>
+      {isFirstScreen && <script dangerouslySetInnerHTML={{ __html: LEARN_FIRST_SCREEN_SCRIPT }} />}
       <HomeHeader />
       <main id="main-content" tabIndex={-1}>
         <section className={styles.hero}>
@@ -153,6 +199,7 @@ export default function LearnDashboard() {
                 nothing to sign up for.
               </p>
               <div ref={startRef} className={styles.start}>
+                {!hasLoaded && <StartToCome />}
                 {nextLesson && (
                   <>
                     <Link href={`/learn/${nextLesson.slug}`} className={home.cta}>
@@ -170,12 +217,12 @@ export default function LearnDashboard() {
                   <>
                     <PageLink href="/complete-guide" className={home.cta}>
                       <span>
-                        Read the complete guide <ArrowRight className="size-5" aria-hidden="true" />
+                        {START_LABELS.guide} <ArrowRight className="size-5" aria-hidden="true" />
                       </span>
                     </PageLink>
                     <p>
                       <b>You&apos;ve done all {TOTAL_LESSONS}.</b>
-                      Now see how I run a whole project.
+                      {ALL_DONE}
                     </p>
                   </>
                 )}
@@ -221,7 +268,13 @@ export default function LearnDashboard() {
                   Review installation choices in the setup wizard
                 </PageLink>
               </div>
-            ) : !learningPath ? <p role="status" className="text-[#c6d0ec]">Loading your progress...</p> : (
+            ) : !learningPath ? (
+              <div className={styles.waiting}>
+                <p role="status" className="text-[#c6d0ec]">Loading your progress...</p>
+                <StepsToCome />
+                <StepsToCome begun />
+              </div>
+            ) : (
               <ol className={styles.steps} data-testid="learning-recommendations" data-persona={learningPath.persona}
                 data-signals={learningPath.signalIds.join(",")} data-fallback={learningPath.fallbackReason ?? "none"}>
                 {learningPath.recommendations.map((recommendation, i) => (
@@ -285,7 +338,7 @@ export default function LearnDashboard() {
                           href={`/learn/${lesson.slug}`}
                           className={styles.lesson}
                           style={colour(lesson)}
-                          data-status={status}
+                          data-status={status ?? (isReferenceLesson(lesson.id) ? "reference" : undefined)}
                           data-selected={lesson.slug === selectedSlug || undefined}
                           // Scrolling past dozens of them fetches nothing: nobody can follow a locked
                           // one, and few people go back to one they've done.

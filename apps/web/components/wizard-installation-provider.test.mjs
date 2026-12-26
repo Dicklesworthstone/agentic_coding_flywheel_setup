@@ -504,6 +504,8 @@ function fixture(sessionEntries = new Map(), initialPath = "/wizard/run-installe
       "@/components/learn/lesson-ring": { LessonRing: "lesson-ring" },
       "@/components/wizard-installation-provider": component,
       "@/lib/analytics": { getLessonFunnelData: () => ({}), initLessonFunnel() {}, sendEvent() {} },
+      "@/lib/hooks/useCameInHtml": { useCameInHtml: () => false },
+      "@/lib/lessonFirstScreen": { ALL_DONE: "", LEARN_FIRST_SCREEN_SCRIPT: "", START_LABELS: {}, useLearnTakesOver() {} },
       "@/lib/lessons": lessons,
       "@/lib/lessonProgress": {
         ...progress,
@@ -565,6 +567,7 @@ function fixture(sessionEntries = new Map(), initialPath = "/wizard/run-installe
       "@/components/pages-ahead": { PagesAhead: "pages-ahead" },
       "@/components/third-party-scripts": { ThirdPartyScripts: "third-party-scripts" },
       "@/components/wizard-installation": mount,
+      "@/lib/endlessAnimations": load(new URL("../lib/endlessAnimations.ts", import.meta.url), {}),
     }));
   }
   function invoke(name, fn, effects = true) {

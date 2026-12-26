@@ -1846,54 +1846,62 @@ function MiniTerminal({ visibleLines, active }: { visibleLines: number; active: 
         <Play className="h-3 w-3 text-muted-foreground ml-auto" />
       </div>
 
-      <div className="font-mono text-xs leading-relaxed space-y-0.5 min-h-[120px]">
-        <AnimatePresence>
-          {TERMINAL_LINES.slice(0, visibleLines).map((line, i) => (
-            <motion.div
-              key={`${line.cmd}-${i}`}
-              initial={{ opacity: 0, x: -8 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ type: "spring", stiffness: 200, damping: 25 }}
-              className={
-                line.cmd.startsWith("$")
-                  ? "text-emerald-400"
-                  : line.cmd.startsWith("  Active:")
-                    ? "text-sky-400/70"
-                    : line.cmd.startsWith("  Currently Throttled")
-                      ? "text-amber-400/70"
-                      : "text-muted-foreground"
-              }
-            >
-              {line.cmd}
-              {i === visibleLines - 1 && line.cmd.startsWith("$") && (
-                <motion.span
-                  animate={active ? { opacity: [1, 0] } : { opacity: 1 }}
-                  transition={
-                    active
-                      ? { duration: 0.6, repeat: Infinity, repeatType: "reverse" }
-                      : { duration: 0.2 }
-                  }
-                  className="inline-block w-2 h-3.5 bg-emerald-400/70 ml-0.5 align-middle"
-                />
-              )}
-            </motion.div>
+      <div className="grid grid-cols-1 noscript:min-h-[120px] font-mono text-xs leading-relaxed">
+        {/* The room for all lines: growing with each and emptied again, it moved the page below it up and down. */}
+        <div aria-hidden="true" className="invisible noscript:hidden col-start-1 row-start-1 space-y-0.5">
+          {TERMINAL_LINES.map(({ cmd }) => (
+            <div key={cmd}>{cmd}</div>
           ))}
-        </AnimatePresence>
+        </div>
+        <div className="col-start-1 row-start-1 space-y-0.5">
+          <AnimatePresence>
+            {TERMINAL_LINES.slice(0, visibleLines).map((line, i) => (
+              <motion.div
+                key={`${line.cmd}-${i}`}
+                initial={{ opacity: 0, x: -8 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ type: "spring", stiffness: 200, damping: 25 }}
+                className={
+                  line.cmd.startsWith("$")
+                    ? "text-emerald-400"
+                    : line.cmd.startsWith("  Active:")
+                      ? "text-sky-400/70"
+                      : line.cmd.startsWith("  Currently Throttled")
+                        ? "text-amber-400/70"
+                        : "text-muted-foreground"
+                }
+              >
+                {line.cmd}
+                {i === visibleLines - 1 && line.cmd.startsWith("$") && (
+                  <motion.span
+                    animate={active ? { opacity: [1, 0] } : { opacity: 1 }}
+                    transition={
+                      active
+                        ? { duration: 0.6, repeat: Infinity, repeatType: "reverse" }
+                        : { duration: 0.2 }
+                    }
+                    className="inline-block w-2 h-3.5 bg-emerald-400/70 ml-0.5 align-middle"
+                  />
+                )}
+              </motion.div>
+            ))}
+          </AnimatePresence>
 
-        {visibleLines === 0 && (
-          <div className="text-emerald-400">
-            <span>$ </span>
-            <motion.span
-              animate={active ? { opacity: [1, 0] } : { opacity: 1 }}
-              transition={
-                active
-                  ? { duration: 0.6, repeat: Infinity, repeatType: "reverse" }
-                  : { duration: 0.2 }
-              }
-              className="inline-block w-2 h-3.5 bg-emerald-400/70 align-middle"
-            />
-          </div>
-        )}
+          {visibleLines === 0 && (
+            <div className="text-emerald-400">
+              <span>$ </span>
+              <motion.span
+                animate={active ? { opacity: [1, 0] } : { opacity: 1 }}
+                transition={
+                  active
+                    ? { duration: 0.6, repeat: Infinity, repeatType: "reverse" }
+                    : { duration: 0.2 }
+                }
+                className="inline-block w-2 h-3.5 bg-emerald-400/70 align-middle"
+              />
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

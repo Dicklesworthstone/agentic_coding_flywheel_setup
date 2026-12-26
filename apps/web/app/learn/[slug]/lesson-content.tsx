@@ -27,7 +27,9 @@ import styles from "@/components/lessons/lesson.module.css";
 import { PageLink } from "@/components/page-link";
 import { ErrorBoundary } from "@/components/ui/error-boundary";
 import { Slab } from "@/components/ui/slab";
+import { useCameInHtml } from "@/lib/hooks/useCameInHtml";
 import { useLessonAnalytics } from "@/lib/hooks/useLessonAnalytics";
+import { lessonFirstScreenScript, useLessonTakesOver } from "@/lib/lessonFirstScreen";
 import {
   getLessonStatus,
   getNextLesson,
@@ -304,6 +306,9 @@ export function LessonContent({ lesson }: Props) {
     ? (firstUnfinishedLesson ?? LESSONS[LESSONS.length - 1])
     : undefined;
   const isWizardComplete = completedSteps.length === TOTAL_WIZARD_STEPS;
+  // In the HTML, until your progress is read.
+  const isFirstScreen = useCameInHtml() && !hasLoaded;
+  useLessonTakesOver(isWizardComplete, hasLoaded);
   const [showToast, setShowToast] = useState(false);
   const [toastMessage, setToastMessage] = useState("");
   const [showFinalCelebration, setShowFinalCelebration] = useState(false);
@@ -476,6 +481,9 @@ export function LessonContent({ lesson }: Props) {
 
   return (
     <LessonPage lesson={lesson}>
+      {isFirstScreen && (
+        <script dangerouslySetInnerHTML={{ __html: lessonFirstScreenScript(lesson.id) }} />
+      )}
       <ReadingBar />
       <CompletionToast message={toastMessage} isVisible={showToast} />
       <FinalCelebrationModal
@@ -511,8 +519,8 @@ export function LessonContent({ lesson }: Props) {
                   <b>Lesson {lesson.id + 1}</b>
                   {chapter && <span>{chapter.title}</span>}
                   <span>{lesson.duration}</span>
-                  {isCompleted && (
-                    <span>
+                  {(isCompleted || isFirstScreen) && (
+                    <span className={isFirstScreen ? styles.doneAtFirst : undefined}>
                       <Check strokeWidth={3} aria-hidden="true" /> Done
                     </span>
                   )}

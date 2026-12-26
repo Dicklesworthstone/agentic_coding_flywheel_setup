@@ -387,6 +387,12 @@
   margin-top: 2.5rem;
 }
 
+/* What the HTML has for everybody, before React knows who's reading (lib/lessonFirstScreen.ts). */
+:global([data-server-ready]) .prompt,
+:global(html:not([data-lesson-done])) .meta .doneAtFirst {
+  display: none;
+}
+
 .article {
   margin-top: 3.25rem;
 }
@@ -757,6 +763,90 @@
   border-radius: 3px;
   background: var(--primary);
   box-shadow: 0 0 10px rgba(var(--primary-rgb), 0.8);
+}
+
+/* ============================================= Loops in the diagrams ====
+   For <animate>, Chrome works out style and layout again for every attribute
+   of every shape in every frame. A frame of `swell` takes one pass for all of
+   them. `throb` and `travel` only move, scale and fade, so alone they take none. */
+
+/* From its own `r` and opacity to --r and --fade, and back. */
+.swell {
+  animation: swell 2s linear infinite;
+}
+
+@keyframes swell {
+  50% {
+    r: var(--r);
+    opacity: var(--fade);
+  }
+}
+
+/* The same for a shape without an outline, which looks the same scaled. */
+.throb {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: throb 2s linear infinite;
+}
+
+@keyframes throb {
+  50% {
+    transform: scale(var(--to));
+    opacity: var(--fade);
+  }
+}
+
+/* A stroke that glows up from --low to --high and back. */
+.glimmer {
+  animation: glimmer 2s linear infinite;
+}
+
+@keyframes glimmer {
+  0%,
+  100% {
+    stroke-opacity: var(--low);
+  }
+  50% {
+    stroke-opacity: var(--high);
+  }
+}
+
+/* A dashed stroke that keeps moving along by --by. */
+.dashes {
+  animation: dashes 1s linear infinite;
+}
+
+@keyframes dashes {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: var(--by);
+  }
+}
+
+/* A dot on its way along a bend: a turn by twice --half about a point --far
+   below the middle of it, where the dot is without the animation. */
+.travel {
+  animation: travel 2s linear infinite;
+}
+
+@keyframes travel {
+  0% {
+    opacity: 0;
+    transform: translateY(var(--far)) rotate(calc(-1 * var(--half))) translateY(calc(-1 * var(--far))) scale(0.5);
+  }
+  33.33%,
+  66.67% {
+    opacity: 0.9;
+  }
+  50% {
+    transform: translateY(var(--far)) rotate(0deg) translateY(calc(-1 * var(--far))) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(var(--far)) rotate(var(--half)) translateY(calc(-1 * var(--far))) scale(0.5);
+  }
 }
 
 @media (min-width: 640px) {

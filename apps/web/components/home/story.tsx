@@ -66,9 +66,9 @@ function OrbitArt() {
         </linearGradient>
       </defs>
       {[-60, 0, 60].map((turn, i) => (
-        <g key={turn} transform={`rotate(${turn} 200 130)`}>
-          <ellipse cx="200" cy="130" rx="124" ry="46" fill="none" stroke="url(#orbit)" strokeWidth="2.5" opacity="0.85" />
-          <circle r="11" fill={["#a78bfa", "#ffb04a", "#34d399"][i]} className={styles.rider} style={vars({ "--i": i })} />
+        <g key={turn} transform={`translate(200 130) rotate(${turn})`}>
+          <ellipse rx="124" ry="46" fill="none" stroke="url(#orbit)" strokeWidth="2.5" opacity="0.85" />
+          <circle r="11" fill={["#a78bfa", "#ffb04a", "#34d399"][i]} className={styles.rider} style={vars({ "--at": ["180deg", "291.21deg", "426.01deg"][i] })} />
         </g>
       ))}
       <circle cx="200" cy="130" r="22" fill="#fff" className={styles.sun} />

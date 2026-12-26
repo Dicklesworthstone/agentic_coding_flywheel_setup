@@ -425,7 +425,7 @@ export function CodeBlock({
       >
         <pre
           ref={preRef}
-          className="overflow-visible font-mono text-[0.84rem] leading-[1.75] text-zinc-300 selection:bg-[#FF5500]/25 selection:text-white sm:text-[0.875rem]"
+          className="overflow-visible font-mono text-[0.84rem] leading-[1.75] text-zinc-300 sm:text-[0.875rem]"
         >
           {text.split("\n").map((line, i) => (
             <code key={i} className="block min-h-[1lh] w-max">
@@ -556,7 +556,7 @@ export function PromptBlock({
           aria-label={`Prompt text: ${title}`}
           role="region"
           className={cn(
-            "whitespace-pre-wrap break-words px-4 py-4 font-mono text-[0.875rem] leading-[1.75] text-zinc-300 outline-hidden selection:bg-[#FF5500]/25 selection:text-white focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#FF5500]/60 sm:px-5 sm:py-5 sm:text-[0.9rem]",
+            "whitespace-pre-wrap break-words px-4 py-4 font-mono text-[0.875rem] leading-[1.75] text-zinc-300 outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#FF5500]/60 sm:px-5 sm:py-5 sm:text-[0.9rem]",
             collapsed && "max-h-[19rem] overflow-hidden",
           )}
         >

@@ -19,8 +19,9 @@ import {
   Workflow,
   Zap,
 } from "lucide-react";
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "@/components/motion";
+import styles from "./lesson.module.css";
 import {
   CodeBlock,
   CommandList,
@@ -33,6 +34,27 @@ import {
   Section,
   TipBox,
 } from "./lesson-components";
+
+/** Styles that also set custom properties. */
+const vars = (values: CSSProperties & Record<`--${string}`, string | number>) => values as CSSProperties;
+
+/** Loops that only just began go in step with those of their kind that are already running. */
+function putInStep(drawing: SVGSVGElement | null) {
+  const running = new Map<string, Animation["startTime"]>();
+  const begun: [string, CSSAnimation][] = [];
+  for (const loop of drawing?.getAnimations({ subtree: true }) ?? []) {
+    if (!(loop instanceof CSSAnimation) || loop.playState !== "running") continue;
+    const kind = `${loop.animationName} ${loop.effect?.getTiming().duration}`;
+    // Until its first frame a loop has no start time.
+    if (loop.startTime === null) begun.push([kind, loop]);
+    else running.set(kind, loop.startTime);
+  }
+  for (const [kind, loop] of begun) {
+    // Never null: that would stop it.
+    const since = running.get(kind);
+    if (since) loop.startTime = since;
+  }
+}
 
 export function BeadsLesson() {
   return (
@@ -782,6 +804,9 @@ function InteractiveDependencyGraph() {
   const [activeStep, setActiveStep] = useState(0);
   const [terminalLines, setTerminalLines] = useState<string[]>(INITIAL_TERMINAL_LINES);
   const [isAutoPlaying, setIsAutoPlaying] = useState(false);
+  const graphRef = useRef<SVGSVGElement>(null);
+
+  useLayoutEffect(() => putInStep(graphRef.current), [beads, showCriticalPath]);
 
   const beadMap = useMemo(() => new Map(beads.map((b) => [b.id, b])), [beads]);
 
@@ -1176,6 +1201,7 @@ function InteractiveDependencyGraph() {
           </div>
 
           <svg
+            ref={graphRef}
             viewBox={`0 0 ${SVG_W} ${SVG_H}`}
             className="w-full h-auto min-w-[820px]"
             style={{ minHeight: 250 }}
@@ -1391,14 +1417,9 @@ function InteractiveDependencyGraph() {
                       stroke="var(--primary)"
                       strokeOpacity={0.3}
                       filter="url(#bead-glow-ready)"
-                    >
-                      <animate
-                        attributeName="stroke-opacity"
-                        values="0.15;0.5;0.15"
-                        dur="2s"
-                        repeatCount="indefinite"
-                      />
-                    </rect>
+                      className={styles.glimmer}
+                      style={vars({ "--low": 0.15, "--high": 0.5 })}
+                    />
                   )}
 
                   {/* In-progress glow */}
@@ -1413,14 +1434,9 @@ function InteractiveDependencyGraph() {
                       stroke="#f59e0b"
                       strokeOpacity={0.3}
                       filter="url(#bead-glow-progress)"
-                    >
-                      <animate
-                        attributeName="stroke-opacity"
-                        values="0.2;0.6;0.2"
-                        dur="1.5s"
-                        repeatCount="indefinite"
-                      />
-                    </rect>
+                      className={styles.glimmer}
+                      style={vars({ "--low": 0.2, "--high": 0.6, animationDuration: "1.5s" })}
+                    />
                   )}
 
                   {/* Critical path ring */}
@@ -1436,14 +1452,9 @@ function InteractiveDependencyGraph() {
                       strokeWidth={2}
                       strokeOpacity={0.6}
                       strokeDasharray="8 4"
-                    >
-                      <animate
-                        attributeName="stroke-dashoffset"
-                        values="0;24"
-                        dur="1.5s"
-                        repeatCount="indefinite"
-                      />
-                    </rect>
+                      className={styles.dashes}
+                      style={vars({ "--by": 24, animationDuration: "1.5s" })}
+                    />
                   )}
 
                   {/* Node body */}
@@ -1459,16 +1470,9 @@ function InteractiveDependencyGraph() {
                     strokeWidth={isActive ? 2 : 1.2}
                     strokeOpacity={nodeStrokeOpacity}
                     strokeDasharray={dashArray}
-                  >
-                    {ready && bead.status === "open" && (
-                      <animate
-                        attributeName="stroke-dashoffset"
-                        values="0;18"
-                        dur="1s"
-                        repeatCount="indefinite"
-                      />
-                    )}
-                  </rect>
+                    className={ready && bead.status === "open" ? styles.dashes : undefined}
+                    style={vars({ "--by": 18 })}
+                  />
 
                   {/* Status indicator icon */}
                   <g transform={`translate(${bead.x + 10}, ${bead.y + NODE_H / 2})`}>
@@ -1504,16 +1508,8 @@ function InteractiveDependencyGraph() {
                           stroke="#f59e0b"
                           strokeWidth="1.5"
                           strokeDasharray="6 6"
-                        >
-                          <animateTransform
-                            attributeName="transform"
-                            type="rotate"
-                            from="0 5 5"
-                            to="360 5 5"
-                            dur="1s"
-                            repeatCount="indefinite"
-                          />
-                        </circle>
+                          className="origin-[5px_5px] animate-spin"
+                        />
                       </g>
                     )}
                     {bead.status === "open" && !ready && (
