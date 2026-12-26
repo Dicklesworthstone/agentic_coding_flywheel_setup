@@ -27,6 +27,7 @@ GIT = shutil.which("git")
 TIMEOUT = shutil.which("timeout") or shutil.which("gtimeout")
 SLEEP = shutil.which("sleep")
 CAT = shutil.which("cat")
+DIRNAME = shutil.which("dirname")
 
 PROVIDERS = (
     ("claude", "agents.claude", "cc"),
@@ -246,6 +247,8 @@ class LaunchTests(unittest.TestCase):
         self.bin.joinpath("timeout").symlink_to(TIMEOUT)
         self.bin.joinpath("sleep").symlink_to(SLEEP)
         self.bin.joinpath("cat").symlink_to(CAT)
+        # state.sh finds its folder with it, and Bash 5.3 refuses the cd "" that follows without it.
+        self.bin.joinpath("dirname").symlink_to(DIRNAME)
         for agent in ("claude", "codex", "agy", "agy-locked"):
             self.executable(agent, "#!" + BASH + "\nprintf 'UNEXPECTED PROVIDER EXECUTION' >&2\nexit 91\n")
         self.env = {
@@ -2388,8 +2391,9 @@ with open(os.environ["EVENTS"], "a") as output:
         ordinary.pop("swarm")
         result = self.execute_binding(ordinary)
         self.assertEqual(result.returncode, 0, result.stderr)
+        # The saved name is the one from before agy 1.6.4, which agy_locked.py translates.
         self.assertEqual(json.loads(self.events.read_text().splitlines()[-1])["argv"],
-                         ["--model", preferences["model"], "--sandbox"])
+                         ["--model", "Gemini Neon (Low)", "--sandbox"])
 
     def test_swarm_rendered_command_rejects_reviewed_code_drift_at_exec_boundary(self):
         self.prepare_swarm_policy_fixture()

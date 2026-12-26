@@ -209,7 +209,7 @@ agy_dry_run_output=$(
 if echo "$agy_dry_run_output" | grep -q 'should not run during dry-run'; then
     fail "Antigravity dry-run executed a mutating target command: $agy_dry_run_output"
 elif echo "$agy_dry_run_output" | grep -q '^skip|Antigravity CLI|dry-run:' \
-    && echo "$agy_dry_run_output" | grep -q '^skip|agy locked launchers|dry-run$'; then
+    && echo "$agy_dry_run_output" | grep -q '^skip|Antigravity locked launchers|dry-run: update_install_agy_locked_launchers'; then
     pass "Antigravity dry-run previews the CLI and locked launchers without mutation"
 else
     fail "Antigravity dry-run preview output missing or changed unexpectedly: $agy_dry_run_output"
@@ -292,6 +292,9 @@ dry_run_cleanup_output=$(
         temp_home="${TMPDIR:-/tmp}/acfs-update-dry-run-cleanup.$$"
         mkdir -p "$temp_home/.claude/hooks"
         printf "legacy\n" > "$temp_home/.claude/hooks/git_safety_guard.sh"
+        settings="$temp_home/.claude/settings.json"
+        printf "%s\n" "{\"hooks\":{\"PreToolUse\":[{\"matcher\":\"Bash\",\"hooks\":[{\"type\":\"command\",\"command\":\"$temp_home/.claude/hooks/git_safety_guard.sh\"}]}]}}" > "$settings"
+        cp "$settings" "$temp_home/settings.before"
 
         HOME="$temp_home"
         TARGET_HOME="$temp_home"
@@ -299,25 +302,31 @@ dry_run_cleanup_output=$(
 
         DRY_RUN=true
         QUIET=true
+        UPDATE_STACK=true
         UPDATE_LOG_FILE="/dev/null"
         NO_COLOR=1
         RED="" GREEN="" YELLOW="" CYAN="" BOLD="" DIM="" NC=""
 
         log_item() { printf "%s|%s|%s\n" "$1" "$2" "${3:-}"; }
+        # Only the cleanup is under test, not which installation it belongs to.
+        update_load_module_selection() { return 0; }
+        update_module_is_selected() { return 0; }
+        update_tool_hold_details() { return 1; }
+        update_runtime_shell_home() { printf "%s\n" "$HOME"; }
 
         cleanup_legacy_git_safety_guard
 
-        if [[ -f "$HOME/.claude/hooks/git_safety_guard.sh" ]]; then
-            echo "FILE_STILL_EXISTS=yes"
+        if [[ -f "$HOME/.claude/hooks/git_safety_guard.sh" ]] && cmp -s "$settings" "$HOME/settings.before"; then
+            echo "UNCHANGED=yes"
         else
-            echo "FILE_STILL_EXISTS=no"
+            echo "UNCHANGED=no"
         fi
     ' 2>&1
 ) || true
 
-if echo "$dry_run_cleanup_output" | grep -q '^skip|legacy cleanup|dry-run: would remove git_safety_guard artifacts$' \
-    && echo "$dry_run_cleanup_output" | grep -q '^FILE_STILL_EXISTS=yes$'; then
-    pass "Dry-run legacy cleanup reports intent without deleting files"
+if echo "$dry_run_cleanup_output" | grep -q '^skip|legacy cleanup|dry-run: would verify DCG before migrating git_safety_guard registrations$' \
+    && echo "$dry_run_cleanup_output" | grep -q '^UNCHANGED=yes$'; then
+    pass "Dry-run legacy cleanup reports intent without changing the settings or the script"
 else
     fail "Dry-run legacy cleanup still mutated files or lost its preview message: $dry_run_cleanup_output"
 fi
@@ -679,7 +688,7 @@ else
 fi
 
 # ============================================================
-section "Test 3i: cargo git source installs ignore inherited CARGO_TARGET_DIR"
+section "Test 3i: cargo git source installs build in the caller's CARGO_TARGET_DIR (#531)"
 # ============================================================
 cargo_target_dir_output=$(
     bash -c '
@@ -688,8 +697,9 @@ cargo_target_dir_output=$(
 
         temp_root="${TMPDIR:-/tmp}/acfs-cargo-target-dir.$$"
         source_repo="$temp_root/source"
-        fake_bin="$temp_root/bin"
         temp_home="$temp_root/home"
+        # The updater takes Cargo from the account it updates, never from PATH.
+        fake_bin="$temp_home/.cargo/bin"
         inherited_target="$temp_root/inherited-target"
 
         mkdir -p "$source_repo" "$fake_bin" "$temp_home" "$inherited_target"
@@ -719,7 +729,6 @@ fi
 mkdir -p "$target_dir/release"
 printf "%s\n" "#!/usr/bin/env bash" "printf \"%s\\n\" demo-tool" > "$target_dir/release/demo_tool"
 chmod +x "$target_dir/release/demo_tool"
-printf "CARGO_TARGET_DIR_ENV=%s\n" "${CARGO_TARGET_DIR:-}"
 printf "CARGO_ARGS=%s\n" "$*"
 printf "BUILD_OUTPUT=%s\n" "$target_dir"
 EOF
@@ -727,25 +736,23 @@ EOF
 
         HOME="$temp_home"
         TARGET_HOME="$temp_home"
-        CARGO_TARGET_DIR="$inherited_target"
-        PATH="$fake_bin:$PATH"
+        export CARGO_HOME="$temp_home/.cargo" CARGO_TARGET_DIR="$inherited_target"
         UPDATE_LOG_FILE="/dev/null"
+        echo "EXPECTED_BUILD_OUTPUT=$inherited_target"
 
         update_run_cargo_git_source_install "$source_repo" demo_tool
         "$temp_home/.cargo/bin/demo_tool"
     ' 2>&1
 ) || true
 
-# Whether the inherited CARGO_TARGET_DIR is visible to cargo depends on the
-# platform (Linux target-context runs scrub it to an allowlist; macOS passes
-# it through), so assert the invariant: the helper's own --target-dir is the
-# build location and nothing is built in the inherited directory.
-if echo "$cargo_target_dir_output" | grep -q '^CARGO_ARGS=build --release --target-dir .*/target$' \
-    && echo "$cargo_target_dir_output" | grep -q '^demo-tool$' \
-    && ! echo "$cargo_target_dir_output" | grep -q '^BUILD_OUTPUT=.*/inherited-target'; then
-    pass "cargo git source helper installs from its own target dir despite inherited CARGO_TARGET_DIR"
+cargo_expected_output="$(echo "$cargo_target_dir_output" | sed -n 's/^EXPECTED_BUILD_OUTPUT=//p')"
+if [[ -n "$cargo_expected_output" ]] \
+    && echo "$cargo_target_dir_output" | grep -Fxq "CARGO_ARGS=build --release --target-dir $cargo_expected_output" \
+    && echo "$cargo_target_dir_output" | grep -Fxq "BUILD_OUTPUT=$cargo_expected_output" \
+    && echo "$cargo_target_dir_output" | grep -q '^demo-tool$'; then
+    pass "cargo git source helper builds in the caller's target dir and installs from it"
 else
-    fail "cargo git source helper still depends on inherited or default target dir: $cargo_target_dir_output"
+    fail "cargo git source helper did not build in the caller's target dir, or did not install from it: $cargo_target_dir_output"
 fi
 
 # ============================================================
