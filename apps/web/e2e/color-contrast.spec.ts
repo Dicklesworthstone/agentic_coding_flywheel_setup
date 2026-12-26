@@ -863,6 +863,23 @@ test.describe("Complete guide reduced motion", () => {
     });
   }
 
+  test("on a phone, tabbing through the contents strip keeps the focused link in view", async ({ page, browserName }) => {
+    // Without reduced motion: Safari dropped the smooth scroll, not the instant one.
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/complete-guide");
+    const strip = page.getByRole("navigation", { name: "On this page", exact: true }).getByRole("list").first();
+    await strip.getByRole("link").first().focus();
+    for (let step = 0; step < 5; step++) {
+      await page.keyboard.press(browserName === "webkit" ? "Alt+Tab" : "Tab");
+      await expect.poll(() => strip.evaluate((list) => {
+        const link = document.activeElement!.getBoundingClientRect();
+        const box = list.getBoundingClientRect();
+        return list.contains(document.activeElement) && link.left >= box.left && link.right <= box.right;
+      }), `link ${step + 2}`).toBe(true);
+    }
+  });
+
   test("section navigation preserves modified clicks in a new tab", async ({ page, context }) => {
     await page.goto("/complete-guide");
     const originalURL = page.url();

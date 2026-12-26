@@ -1018,10 +1018,11 @@ export function GuideNav({
   }, [activeId, activeSubId, centerInRail, reducedMotion]);
 
   // Browsers leave a focused link where it is when half of it shows. Not for a
-  // finger or a mouse, which would lose the entry it's pressing.
+  // finger or a mouse, which would lose the entry it's pressing. Safari drops a
+  // smooth scroll that starts during the focus event, hence the next frame.
   const onRailFocus = (e: ReactFocusEvent<HTMLOListElement>) => {
     const entry = e.target.matches(":focus-visible") && e.target.closest<HTMLElement>("[data-nav-id]");
-    if (entry) centerInRail(entry);
+    if (entry) requestAnimationFrame(() => centerInRail(entry));
   };
 
   const jumpTo = useCallback((id: string) => jumpToGuideTarget(id, !reducedMotion), [reducedMotion]);
