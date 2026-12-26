@@ -413,6 +413,53 @@ test.describe
         .toBeNull();
     });
 
+    test("a blocked copy says so and selects the command", async ({ page }) => {
+      await page.addInitScript(() => {
+        Object.defineProperty(navigator, "clipboard", {
+          configurable: true,
+          value: { writeText: () => Promise.reject(new DOMException("denied", "NotAllowedError")) },
+        });
+        document.execCommand = () => false;
+      });
+      await page.goto("/learn/project-bootstrap");
+      const command = page
+        .getByTestId("project-bootstrap-walkthrough")
+        .getByRole("button", { name: /Copy command:.*acfs newproj --guided/ });
+      await command.click();
+      await expect(page.getByText("Copying failed. Select the command and copy it by hand.")).toBeVisible();
+      await expect(command).toHaveAccessibleName(/^Copy command:/);
+      expect(await page.evaluate(() => String(getSelection()))).toBe("acfs newproj --guided");
+    });
+
+    test("a visit from an ad keeps its page and drops the click ID", async ({ page, baseURL }) => {
+      // With an IP address for a host, no visit counts.
+      const site = new URL(baseURL!);
+      if (site.hostname === "127.0.0.1") site.hostname = "localhost";
+      const isUncounted = () => page.evaluate(() => "__acfsAnalyticsDocumentTainted" in window);
+      await page.addInitScript(() => {
+        sessionStorage.setItem("loads", String(Number(sessionStorage.getItem("loads")) + 1));
+      });
+
+      await page.goto(new URL("/learn?fbclid=IwAR0123456789abcdefABCDEF0123456789&utm_source=fb", site).href);
+      await expect(page).toHaveURL(/\/learn\?utm_source=fb$/);
+      await page.waitForLoadState("networkidle");
+      expect(await page.evaluate(() => sessionStorage.getItem("loads"))).toBe("1");
+      expect(await isUncounted()).toBe(false);
+
+      await page.goto(new URL("/learn?token=secret", site).href);
+      await expect(page).toHaveURL(/\/learn$/);
+      await expect.poll(isUncounted).toBe(true);
+    });
+
+    test("the logo of the page you're on takes you to its top", async ({ page }) => {
+      await page.goto("/");
+      const logo = page.getByRole("link", { name: "Agent Flywheel home" }).first();
+      await page.evaluate(() => scrollTo(0, 1500));
+      await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(1000);
+      await logo.evaluate((link: HTMLElement) => link.click());
+      await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
+    });
+
     for (const slug of ["project-bootstrap", "agent-commands", "ntm-palette"]) {
       test(`completing the ${slug} reference resumes unfinished learning without inventing progress`, async ({ page }) => {
         const lesson = getLessonBySlug(slug)!;

@@ -34,6 +34,7 @@ import {
   inspectSensitiveNavigationUrl,
   isPrivateWizardPath,
   queryContainsSensitiveState,
+  removeClickIds,
   safeGetItem,
   stripSensitiveQueryState,
 } from "@/lib/utils";
@@ -60,8 +61,9 @@ function AnalyticsTracker() {
     (typeof window !== "undefined" ? window.location.search.slice(1) : "");
   const liveSearchQuery =
     typeof window !== "undefined" ? window.location.search.slice(1) : parameterSearchQuery;
+  // Next still has the click IDs that were taken out of the address.
   const sensitiveQuery =
-    queryContainsSensitiveState(parameterSearchQuery) ||
+    queryContainsSensitiveState(removeClickIds(parameterSearchQuery)) ||
     queryContainsSensitiveState(liveSearchQuery);
   const searchQuery = stripSensitiveQueryState(liveSearchQuery);
   const gaId = GA_MEASUREMENT_ID?.trim();
@@ -276,6 +278,11 @@ function PrivacyControlledScripts() {
     const originalPushState = browserHistory.pushState;
     const originalReplaceState = browserHistory.replaceState;
     const documentIsPrivate = isPrivateWizardPath(window.location.pathname);
+    const arrival = inspectSensitiveNavigationUrl(window.location.href, window.location.href);
+    if (!arrival.sensitiveStateDetected && typeof arrival.value === "string" && arrival.value !== window.location.href) {
+      // Only click IDs were left out, so the page can stay as it is.
+      originalReplaceState.call(browserHistory, browserHistory.state, "", arrival.value);
+    }
     if (documentTainted.current === null) {
       documentTainted.current =
         !isAnalyticsPrivacyAllowed() ||

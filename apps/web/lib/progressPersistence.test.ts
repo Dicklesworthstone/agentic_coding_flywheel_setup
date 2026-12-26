@@ -27,6 +27,7 @@ import {
   COMPLETED_LESSONS_KEY,
   TOTAL_LESSONS,
 } from "./lessonProgress";
+import { getDebugInfo } from "./stepHelp";
 import { detectOS } from "./userOS";
 import {
   ACFS_REF_KEY,
@@ -58,7 +59,9 @@ import {
 } from "./userPreferences";
 import {
   isPrivateWizardPath,
+  inspectSensitiveNavigationUrl,
   queryContainsSensitiveState,
+  removeClickIds,
   sanitizeSensitiveNavigationUrl,
   stripSensitiveQueryState,
   urlContainsSensitiveState,
@@ -914,6 +917,39 @@ describe("progress persistence guards", () => {
     ).toBeUndefined();
     expect(isPrivateWizardPath("/wizard/run-installer")).toBe(true);
     expect(isPrivateWizardPath("/learn/commands")).toBe(false);
+  });
+
+  test("click IDs leave the address without marking the visit as sensitive", () => {
+    const href =
+      "https://example.test/omarchy?fbclid=IwAR0123456789abcdefABCDEF0123456789&utm_source=fb&gclid=Cj0KCQiA&gad_source=1#install";
+    expect(inspectSensitiveNavigationUrl(href, href)).toEqual({
+      value: "https://example.test/omarchy?utm_source=fb#install",
+      sensitiveStateDetected: false,
+      sensitiveStateRemoved: false,
+    });
+    const onlyIds = "https://example.test/?gclid=a&fbclid=b";
+    expect(sanitizeSensitiveNavigationUrl(onlyIds, onlyIds)).toBe("https://example.test/");
+
+    // Whatever comes along with one is judged as before.
+    const withToken = "https://example.test/?fbclid=a&token=secret";
+    expect(inspectSensitiveNavigationUrl(withToken, withToken)).toEqual({
+      value: "https://example.test/",
+      sensitiveStateDetected: true,
+      sensitiveStateRemoved: true,
+    });
+    expect(queryContainsSensitiveState("?notfbclid=a")).toBe(true);
+
+    expect(removeClickIds("?mode=safe&utm_term=a+b%20c")).toBe("?mode=safe&utm_term=a+b%20c");
+    expect(removeClickIds("fbclid=a&os=mac")).toBe("os=mac");
+    expect(removeClickIds("?fbclid")).toBe("");
+  });
+
+  test("the debug info to share says there is an address, not which", () => {
+    installMockBrowser({ url: "https://example.test/wizard/ssh-connect" });
+    expect(getDebugInfo(6)).toContain("VPS IP: not entered");
+    expect(setVPSIP("203.0.113.42")).toBe(true);
+    expect(getDebugInfo(6)).toContain("VPS IP: entered");
+    expect(getDebugInfo(6)).not.toContain("203.0.113.42");
   });
 
   test("vendor events require both queued and live URLs to be public and safe", () => {

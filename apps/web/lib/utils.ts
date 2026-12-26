@@ -105,6 +105,30 @@ const CAMPAIGN_QUERY_KEYS = new Set([
   "utm_source",
   "utm_term",
 ]);
+// What ad networks and social sites add to a link to tell who clicked it. They're
+// dropped from the address without counting as sensitive: they name no host and
+// no account, and treating them so reloaded the page and left the visit uncounted.
+const CLICK_ID_QUERY_KEYS = new Set([
+  "_gl",
+  "dclid",
+  "fbclid",
+  "gad_campaignid",
+  "gad_source",
+  "gbraid",
+  "gclid",
+  "gclsrc",
+  "igsh",
+  "igshid",
+  "li_fat_id",
+  "mc_cid",
+  "mc_eid",
+  "msclkid",
+  "srsltid",
+  "ttclid",
+  "twclid",
+  "wbraid",
+  "yclid",
+]);
 // The manifest's profiles without a mode of their own, written out because every
 // page loads this file and the manifest is large. A test compares the two.
 const SAFE_PROFILE_QUERY_VALUES: ReadonlySet<string> = new Set<ManifestSelectionProfileId>([
@@ -216,6 +240,15 @@ function isSafeQueryEntry(key: string, value: string): boolean {
   }
 }
 
+/** The query string without click IDs, and otherwise exactly as it was. */
+export function removeClickIds(search: string): string {
+  const prefix = search.startsWith("?") ? "?" : "";
+  const entries = search.slice(prefix.length).split("&");
+  const kept = entries.filter((entry) => !CLICK_ID_QUERY_KEYS.has(entry.split("=", 1)[0]));
+  if (kept.length === entries.length) return search;
+  return kept.length > 0 ? prefix + kept.join("&") : "";
+}
+
 /** Return true when a query string carries host or credential material. */
 export function queryContainsSensitiveState(search: string): boolean {
   const params = new URLSearchParams(search);
@@ -254,7 +287,8 @@ export function urlContainsSensitiveState(value: string | URL, base?: string | U
 
 /**
  * Sanitize a same-origin History API destination before it reaches the address
- * bar. Cross-origin and already-safe destinations are returned unchanged.
+ * bar. Cross-origin and already-safe destinations are returned unchanged, but
+ * for click IDs, which are left out without being reported.
  */
 export interface SanitizedNavigation {
   value: string | null | undefined;
@@ -299,6 +333,9 @@ export function inspectSensitiveNavigationUrl(
       };
     }
 
+    const withoutClickIds = removeClickIds(candidate.search);
+    const hadClickIds = withoutClickIds !== candidate.search;
+    if (hadClickIds) candidate.search = withoutClickIds;
     const sensitiveQuery = queryContainsSensitiveState(candidate.search);
     const sensitivePath = urlPayloadContainsSensitiveState(candidate.pathname);
     const sensitiveHash = urlPayloadContainsSensitiveState(candidate.hash);
@@ -315,7 +352,7 @@ export function inspectSensitiveNavigationUrl(
     const sensitiveStateRemoved =
       sensitiveQuery || sensitivePath || sensitiveHash || sensitiveCredentials;
     return {
-      value: sensitiveStateRemoved ? candidate.toString() : serialized,
+      value: sensitiveStateRemoved || hadClickIds ? candidate.toString() : serialized,
       sensitiveStateDetected: sensitiveHost || sensitiveStateRemoved,
       sensitiveStateRemoved,
     };

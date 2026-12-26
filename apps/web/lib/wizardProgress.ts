@@ -192,7 +192,8 @@ export function useCompletedSteps(): [number[], (stepId: number) => void] {
     };
 
     const handleStorage = (event: StorageEvent) => {
-      if (event.key !== COMPLETED_STEPS_KEY) return;
+      // The key is null when another tab cleared all of the site's storage.
+      if (event.key !== null && event.key !== COMPLETED_STEPS_KEY) return;
       queryClient.setQueryData(wizardStepsKeys.completedSteps, getCompletedSteps());
     };
 

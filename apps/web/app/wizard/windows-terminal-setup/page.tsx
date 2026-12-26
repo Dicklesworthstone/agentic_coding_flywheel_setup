@@ -2,7 +2,7 @@
 
 import { ArrowLeft, Check, Copy, Plus, RefreshCw, Save } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef } from "react";
 import { DetailsSection, OutputPreview } from "@/components/alert-card";
 import home from "@/components/home/home.module.css";
 import { GuideExplain, GuideTip, SimplerGuide } from "@/components/simpler-guide";
@@ -10,10 +10,11 @@ import { Button } from "@/components/ui/button";
 import { CodeBlock } from "@/components/ui/code-block";
 import { StepPage, WindowsTerminalHeading } from "@/components/wizard/step-heading";
 import styles from "@/components/wizard/wizard.module.css";
+import { COPY_FAILURE_MESSAGE, useCopyFeedback } from "@/lib/hooks/useCopyFeedback";
 import { useWizardAnalytics } from "@/lib/hooks/useWizardAnalytics";
 import { buildWindowsTerminalProfileSshCommand } from "@/lib/sshCommands";
 import { useSSHUsername, useVPSIP } from "@/lib/userPreferences";
-import { copyTextToClipboard, withCurrentSearch } from "@/lib/utils";
+import { withCurrentSearch } from "@/lib/utils";
 import { ACFS_RECOMMENDED_UBUNTU } from "@/lib/vpsProviders";
 
 function WindowsTerminalSetupContent() {
@@ -21,8 +22,8 @@ function WindowsTerminalSetupContent() {
   const searchParams = useSearchParams();
   const [vpsIP, , vpsIPLoaded] = useVPSIP();
   const [sshUsername, , sshUsernameLoaded] = useSSHUsername();
-  const [copied, setCopied] = useState(false);
-  const copyResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const { copied, failed, copy } = useCopyFeedback();
+  const commandRef = useRef<HTMLElement>(null);
   const ready = vpsIPLoaded && sshUsernameLoaded;
 
   // Analytics tracking for this wizard step
@@ -40,14 +41,6 @@ function WindowsTerminalSetupContent() {
       router.replace(withCurrentSearch("/wizard/create-vps"));
     }
   }, [ready, vpsIP, router]);
-
-  useEffect(() => {
-    return () => {
-      if (copyResetTimerRef.current) {
-        clearTimeout(copyResetTimerRef.current);
-      }
-    };
-  }, []);
 
   const buildFallbackHref = useCallback((path: string) => {
     if (typeof window === "undefined") return path;
@@ -92,21 +85,6 @@ function WindowsTerminalSetupContent() {
   // path would be passed literally and OpenSSH would fall back to password auth
   // (#302). %USERPROFILE% is expanded by Windows in this context.
   const sshCommandLine = buildWindowsTerminalProfileSshCommand(effectiveUsername, displayIP);
-
-  const handleCopy = async () => {
-    const copiedOk = await copyTextToClipboard(sshCommandLine);
-    if (!copiedOk) {
-      return;
-    }
-    setCopied(true);
-    if (copyResetTimerRef.current) {
-      clearTimeout(copyResetTimerRef.current);
-    }
-    copyResetTimerRef.current = setTimeout(() => {
-      setCopied(false);
-      copyResetTimerRef.current = null;
-    }, 2000);
-  };
 
   if (!ready || !vpsIP) {
     return (
@@ -157,20 +135,27 @@ function WindowsTerminalSetupContent() {
             <dt>Command line</dt>
             <dd>
               <div className="flex items-start rounded-lg bg-muted">
-                <code className="min-w-0 flex-1 px-3 py-2.5 font-mono text-sm wrap-anywhere">
+                <code
+                  ref={commandRef}
+                  className="min-w-0 flex-1 px-3 py-2.5 font-mono text-sm wrap-anywhere"
+                >
                   {sshCommandLine}
                 </code>
                 <Button
                   variant="ghost"
                   size="icon"
                   className="shrink-0"
-                  onClick={handleCopy}
+                  onClick={() => void copy(sshCommandLine, { selectOnFailure: commandRef.current })}
                   aria-label={copied ? "Copied" : "Copy command line"}
                 >
                   {copied ? <Check className="size-5 text-green" /> : <Copy className="size-5" />}
                 </Button>
               </div>
-              <p className="mt-2">This is your own SSH command, with the address of your VPS in it.</p>
+              <p className="mt-2" aria-live="polite">
+                {failed
+                  ? COPY_FAILURE_MESSAGE
+                  : "This is your own SSH command, with the address of your VPS in it."}
+              </p>
             </dd>
           </div>
           <div>

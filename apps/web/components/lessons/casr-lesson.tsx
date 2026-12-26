@@ -615,7 +615,8 @@ function InteractiveSessionHandoffImpl() {
                   fill="url(#flow-gradient)"
                   initial={{ width: 0 }}
                   animate={{ width: (pipelineProgress / 100) * 440 }}
-                  transition={springTransition}
+                  // Damped enough not to swing past 0, which is an invalid width.
+                  transition={{ ...springTransition, damping: 30 }}
                   opacity={0.5}
                 />
 

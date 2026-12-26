@@ -23,7 +23,7 @@ interface PageLinkProps extends Omit<ComponentProps<typeof Link>, "href" | "pref
 }
 
 /** Next's link, but it doesn't fetch what the click won't use. */
-export function PageLink({ href, ref, ahead, onPointerEnter, onFocus, ...props }: PageLinkProps) {
+export function PageLink({ href, ref, ahead, onClick, onPointerEnter, onFocus, ...props }: PageLinkProps) {
   const path = href.split(/[?#]/, 1)[0];
   const here = usePathname();
   // Into and out of the wizard is always a page load (analytics-provider.tsx).
@@ -56,6 +56,12 @@ export function PageLink({ href, ref, ahead, onPointerEnter, onFocus, ...props }
       // `true`, because a click while the page is still on its way then waits
       // for it. With `null`, Next would fetch it all a second time.
       prefetch={when === "in-view" ? null : when === "at-rest" && isWanted}
+      onClick={(event) => {
+        onClick?.(event);
+        // Next leaves you where you are when a link leads to the page you're on.
+        const opensElsewhere = event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
+        if (href === here && !opensElsewhere) window.scrollTo(0, 0);
+      }}
       onPointerEnter={(event) => {
         onPointerEnter?.(event);
         // A finger enters when it lands, a little before the click.

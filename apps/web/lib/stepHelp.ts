@@ -220,11 +220,11 @@ export const STEP_HELP: Partial<Record<number, StepHelp>> = {
 
 /**
  * Build a debug info string for the current wizard state.
- * Useful for users to share when seeking support.
+ * Useful for users to share when seeking support, often in a public issue, so
+ * it says whether there's a VPS address and never which one.
  */
 export function getDebugInfo(currentStep: number): string {
   const os = getUserOS();
-  const ip = getVPSIP();
   const completed = getCompletedSteps();
   const ua = typeof navigator !== "undefined" ? navigator.userAgent : "unknown";
 
@@ -232,7 +232,7 @@ export function getDebugInfo(currentStep: number): string {
     "# ACFS Wizard Debug Info",
     `Step: ${currentStep} of ${TOTAL_STEPS}`,
     `OS: ${os ?? "not selected"}`,
-    `VPS IP: ${ip ?? "not entered"}`,
+    `VPS IP: ${getVPSIP() ? "entered" : "not entered"}`,
     `Completed steps: ${completed.length > 0 ? completed.join(", ") : "none"}`,
     `Browser: ${ua}`,
     `Time: ${new Date().toISOString()}`,

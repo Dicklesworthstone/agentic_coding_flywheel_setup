@@ -1,13 +1,14 @@
 "use client";
 
 import { AlertTriangle, Check, ChevronRight, Copy, Lightbulb, Sparkles } from "lucide-react";
-import { Activity, type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
+import { Activity, type CSSProperties, type ReactNode, useRef, useState } from "react";
 import home from "@/components/home/home.module.css";
 import {
   CodeBlock as SharedCodeBlock,
   type CodeBlockProps as SharedCodeBlockProps,
 } from "@/components/ui/code-block";
-import { copyTextToClipboard, handleHorizontalScrollKeyDown } from "@/lib/utils";
+import { COPY_FAILURE_MESSAGE, useCopyFeedback } from "@/lib/hooks/useCopyFeedback";
+import { handleHorizontalScrollKeyDown } from "@/lib/utils";
 import styles from "./lesson.module.css";
 
 interface SectionProps {
@@ -121,49 +122,40 @@ interface CommandListProps {
 }
 
 export function CommandList({ commands }: CommandListProps) {
-  const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
-  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (copyTimerRef.current) {
-        clearTimeout(copyTimerRef.current);
-      }
-    };
-  }, []);
-
-  const handleCopy = async (command: string, index: number) => {
-    const copiedOk = await copyTextToClipboard(command);
-    if (!copiedOk) {
-      return;
-    }
-    if (copyTimerRef.current) {
-      clearTimeout(copyTimerRef.current);
-    }
-    setCopiedIndex(index);
-    copyTimerRef.current = setTimeout(() => {
-      setCopiedIndex(null);
-      copyTimerRef.current = null;
-    }, 2000);
-  };
+  const { copied, failed, copy, reset } = useCopyFeedback();
+  const [pressed, setPressed] = useState<number | null>(null);
+  const texts = useRef<(HTMLSpanElement | null)[]>([]);
 
   return (
     <ul className={styles.commands}>
       {commands.map((cmd, i) => (
         <li key={i}>
-          <button type="button" onClick={() => handleCopy(cmd.command, i)}>
+          <button
+            type="button"
+            onClick={() => {
+              reset();
+              setPressed(i);
+              void copy(cmd.command, { selectOnFailure: texts.current[i] });
+            }}
+          >
             {/* Named "Copy command: $ <command>": a bare aria-label hid which
                 command each button copies and dropped the visible text. */}
-            <span className="sr-only">{copiedIndex === i ? "Copied: " : "Copy command: "}</span>
+            <span className="sr-only">{copied && pressed === i ? "Copied: " : "Copy command: "}</span>
             <b>$</b>
-            <span>{cmd.command}</span>
-            {copiedIndex === i ? (
+            <span
+              ref={(text) => {
+                texts.current[i] = text;
+              }}
+            >
+              {cmd.command}
+            </span>
+            {copied && pressed === i ? (
               <Check data-copied="" strokeWidth={3} aria-hidden="true" />
             ) : (
               <Copy aria-hidden="true" />
             )}
           </button>
-          <p>{cmd.description}</p>
+          <p aria-live="polite">{failed && pressed === i ? COPY_FAILURE_MESSAGE : cmd.description}</p>
         </li>
       ))}
     </ul>

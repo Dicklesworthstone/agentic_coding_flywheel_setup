@@ -365,6 +365,20 @@ test('cross-tab storage events clear only the affected private fallback, includi
   assert.deepEqual(Array.from(b.prefs.getCreateVPSChecklist()), []);
 });
 
+test('progress follows another tab, including one that cleared all storage', async () => {
+  const b = await browser({ stored: [1, 2, 3] });
+  b.api.useCompletedSteps();
+  const shown = () => Array.from(b.queryClient.getQueryData(b.api.wizardStepsKeys.completedSteps));
+  b.storage.set(key, '[1]');
+  b.storageEvent('something-else');
+  assert.deepEqual(shown(), [1, 2, 3]);
+  b.storageEvent(key);
+  assert.deepEqual(shown(), [1]);
+  b.storage.clear();
+  b.storageEvent(null);
+  assert.deepEqual(shown(), []);
+});
+
 test('private fallback is document-scoped, and recovered durable writes survive new documents', async () => {
   const b = await browser({ blockStorage: true });
   b.prefs.setCreateVPSChecklist(requiredChecklist);

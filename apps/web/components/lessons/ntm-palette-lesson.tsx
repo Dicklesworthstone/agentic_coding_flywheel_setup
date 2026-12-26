@@ -941,7 +941,10 @@ function InteractivePaletteBrowser() {
   async function handleCopy() {
     if (!activeCommand) return;
     const ok = await copyTextToClipboard(activeCommand.fullText);
-    if (!ok) return;
+    if (!ok) {
+      setTerminalLines((prev) => [...prev.slice(-4), "!  Your browser blocked the copy", ""]);
+      return;
+    }
     setCopied(true);
     if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
     copiedTimerRef.current = setTimeout(() => {

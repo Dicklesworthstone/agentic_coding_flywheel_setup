@@ -1191,7 +1191,7 @@ function InteractiveSessionSearch() {
 
   const handleCopy = useCallback(
     async (hitId: string, text: string) => {
-      await copyTextToClipboard(text);
+      if (!(await copyTextToClipboard(text))) return;
       setCopiedId(hitId);
       pushTimer(
         setTimeout(() => {
