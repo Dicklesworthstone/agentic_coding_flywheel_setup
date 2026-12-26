@@ -289,6 +289,33 @@ test_shipped_guidance_passes() {
     pass "shipped_guidance_passes"
 }
 
+test_default_root_is_the_project_you_are_in() {
+    local project="$ARTIFACT_DIR/project"
+    local empty="$ARTIFACT_DIR/empty"
+    local output="$ARTIFACT_DIR/default-root.json"
+    local errors="$ARTIFACT_DIR/default-root.err"
+    local status=0
+
+    write_fixture "$project/README.md" '# Project
+
+Run `npm install`.
+'
+    git -C "$project" init -q || return 1
+    mkdir -p "$project/src/deep" "$empty"
+
+    # From a subfolder, with no --root: this project's README, not ACFS's own.
+    (cd "$project/src/deep" && bash "$POLICY_LINT_SH" --json) > "$output" && return 1
+    jq -e '.scanned_files == ["README.md"] and .summary.violations == 1' "$output" >/dev/null || return 1
+
+    # Nothing to check is an error, not a pass.
+    GIT_CEILING_DIRECTORIES="$ARTIFACT_DIR" bash -c 'cd "$1" && bash "$2" --json' _ "$empty" "$POLICY_LINT_SH" \
+        > "$output" 2> "$errors" || status=$?
+    [[ $status -eq 2 && ! -s "$output" ]] || return 1
+    grep -Fq "no AGENTS.md, README.md or docs to check" "$errors" || return 1
+
+    pass "default_root_is_the_project_you_are_in"
+}
+
 run_test() {
     local name="$1"
 
@@ -310,6 +337,7 @@ main() {
     run_test test_allow_directive_covers_only_the_policy_it_names
     run_test test_policy_matrix_reports_expected_policy_ids
     run_test test_shipped_guidance_passes
+    run_test test_default_root_is_the_project_you_are_in
 
     echo ""
     echo "Tests passed: $TESTS_PASSED"

@@ -367,21 +367,10 @@ def agent_mix($count; $profile):
      else ($providers | max_by(($count * $weights[.]) % $total)) end) as $last
   | $mix | .[$last] += ($count - ($mix | add));
 
-def example_plan($count; $safe; $recommended; $has_warnings; $has_failures; $must_wait):
-  if $has_failures then
-    {requested_agents: $count, status: "fail", recommendation: "block"}
-  elif $safe < 1 or $count > $safe then
-    {requested_agents: $count, status: "fail", recommendation: "block"}
-  elif $must_wait or $recommended < 1 or $count > $recommended then
-    {requested_agents: $count, status: "warn", recommendation: "defer_or_reduce"}
-  elif $has_warnings then
-    {requested_agents: $count, status: "warn", recommendation: "launch_with_review"}
-  else
-    {requested_agents: $count, status: "pass", recommendation: "launch"}
-  end;
-
+# The full plan for one agent count, so the examples below are what the planner
+# answers for those counts rather than a second copy of its rules.
+def plan_for($requested_agents; $c):
 $status as $s
-| $capacity as $c
 | ($s.probes.agent_mail // {}) as $am
 | ($s.probes.beads // {}) as $beads
 | ($s.probes.bv // {}) as $bv
@@ -660,9 +649,14 @@ $status as $s
       runs_builds: false
     },
     warnings: $warnings,
-    next_commands: ([$checks[] | select(.status != "pass") | .commands[]] | unique),
-    examples: [10, 25, 50] | map(example_plan(.; $safe_agents; $recommended_agents; ($plan_status == "warn"); ($plan_status == "fail"); ($quiesce_recommendation == "wait")))
-  }
+    next_commands: ([$checks[] | select(.status != "pass") | .commands[]] | unique)
+  };
+
+plan_for($requested_agents; $capacity)
+# profile_check judges only the requested count; the limits judge the others.
+| .examples = ([10, 25, 50] | map(
+    plan_for(.; if . == $requested_agents then $capacity else $capacity + {profile_check: null} end)
+    | {requested_agents, status, recommendation}))
 JQ
 }
 

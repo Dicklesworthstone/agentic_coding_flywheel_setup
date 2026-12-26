@@ -612,6 +612,26 @@ tskey-short AIza-short'
     pass "public_service_urls_and_short_labels_pass"
 }
 
+test_report_larger_than_one_command_argument() {
+    local output="$ARTIFACT_DIR/large.json"
+
+    # Linux allows 128 KiB per argument and macOS 1 MiB for all of them.
+    bash -c '
+        source "$1"
+        finding="$(jq -nc --arg file "$(printf "f%.0s" {1..400})" "{file: \$file, line: 1, category: \"api_key\"}")"
+        for (( i = 0; i < 3000; i++ )); do CRED_PREFLIGHT_FINDINGS+=("$finding"); done
+        CRED_PREFLIGHT_SKIPPED=("{\"file\":\"a.bin\",\"source\":\"file\",\"reason\":\"binary\"}")
+        credential_preflight_render_json
+    ' _ "$CREDENTIAL_PREFLIGHT_SH" > "$output" || return 1
+    jq -e '
+        .status == "warn" and .summary.findings == 3000 and (.findings | length) == 3000 and
+        .summary.categories == [{category: "api_key", count: 3000}] and
+        .summary.skipped == 1 and .skipped_files[0].reason == "binary"
+    ' "$output" >/dev/null || return 1
+
+    pass "report_larger_than_one_command_argument"
+}
+
 run_test() {
     local name="$1"
 
@@ -648,6 +668,7 @@ main() {
     run_test test_public_pwd_and_api_key_counters_are_not_credentials
     run_test test_bare_service_patterns_are_detected_without_values_or_mutation
     run_test test_public_service_urls_and_short_labels_pass
+    run_test test_report_larger_than_one_command_argument
 
     echo ""
     echo "Tests passed: $TESTS_PASSED"

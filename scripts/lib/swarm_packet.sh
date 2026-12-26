@@ -1539,7 +1539,8 @@ def scoped_assignments(data, allow_empty=False):
         for left in paths:
             for right in previous_paths:
                 if not any(c in left + right for c in "*?"):
-                    overlap = left == right
+                    # As in swarm_assign.sh: a literal may name a directory.
+                    overlap = left == right or left.startswith(right + "/") or right.startswith(left + "/")
                 else:
                     a, b = re.split(r"[*?]", left, maxsplit=1)[0], re.split(r"[*?]", right, maxsplit=1)[0]
                     overlap = a.startswith(b) or b.startswith(a)

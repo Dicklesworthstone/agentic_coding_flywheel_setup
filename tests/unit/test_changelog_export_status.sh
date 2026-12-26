@@ -615,9 +615,11 @@ test_services_setup_prefers_target_home_libs_under_root_home() {
     mkdir -p \
         "$root_home/.acfs/scripts/lib" \
         "$target_home/.acfs/scripts/lib" \
-        "$target_home/.acfs/scripts"
+        "$target_home/.acfs/scripts/generated"
 
     cp "$SERVICES_SETUP_SH" "$target_home/.acfs/scripts/services-setup.sh"
+    cp "$REPO_ROOT/scripts/lib/state.sh" "$target_home/.acfs/scripts/lib/"
+    cp "$REPO_ROOT/scripts/generated/manifest_index.sh" "$target_home/.acfs/scripts/generated/"
 
     cat > "$root_home/.acfs/scripts/lib/logging.sh" <<'EOF'
 #!/usr/bin/env bash
@@ -694,11 +696,13 @@ test_services_setup_runs_target_user_commands_with_target_home() {
     mkdir -p \
         "$root_home/.acfs/scripts/lib" \
         "$target_home/.acfs/scripts/lib" \
-        "$target_home/.acfs/scripts" \
+        "$target_home/.acfs/scripts/generated" \
         "$target_home/.local/bin" \
         "$target_home/.claude"
 
     cp "$SERVICES_SETUP_SH" "$target_home/.acfs/scripts/services-setup.sh"
+    cp "$REPO_ROOT/scripts/lib/state.sh" "$target_home/.acfs/scripts/lib/"
+    cp "$REPO_ROOT/scripts/generated/manifest_index.sh" "$target_home/.acfs/scripts/generated/"
 
     cat > "$target_home/.acfs/scripts/lib/logging.sh" <<'EOF'
 #!/usr/bin/env bash
@@ -1980,6 +1984,30 @@ EOF
         harness_pass "notifications CLI reports config write failure when sourced"
     else
         harness_fail "notifications CLI reports config write failure when sourced" "$output"
+    fi
+
+    cleanup_mock_env
+}
+
+test_notifications_cli_keeps_a_last_line_without_a_newline() {
+    setup_mock_env
+
+    local target_home="$TEST_HOME/notifications-target"
+    local config="$target_home/.config/acfs/config.yaml"
+    local output=""
+
+    mkdir -p "$target_home/.config/acfs"
+    printf 'ntfy_topic: cli-topic' > "$config"
+    output=$(cd "$TEST_HOME" && HOME="$target_home" TARGET_HOME="$target_home" bash -c '
+        source "$1"
+        _notif_config_write ntfy_priority high
+        _notif_config_write ntfy_server https://ntfy.example
+    ' _ "$NOTIFICATIONS_SH" 2>&1)
+
+    if [[ "$(cat "$config")" == $'ntfy_topic: cli-topic\nntfy_priority: high\nntfy_server: https://ntfy.example' ]]; then
+        harness_pass "notifications CLI keeps a last line that has no newline"
+    else
+        harness_fail "notifications CLI keeps a last line that has no newline" "$output config=$(cat "$config")"
     fi
 
     cleanup_mock_env
@@ -4584,6 +4612,36 @@ test_changelog_defaults_to_last_updated() {
         harness_pass "changelog defaults to the current state last_updated timestamp"
     else
         harness_fail "changelog defaults to the current state last_updated timestamp"
+    fi
+
+    cleanup_mock_env
+}
+
+test_changelog_shows_what_the_last_update_brought() {
+    # state.json keeps the day of the last installer run (2026-03-10 here).
+    setup_mock_env
+
+    local updates="$TEST_ACFS/logs/updates"
+    local once="" nightly="" output=""
+    mkdir -p "$updates"
+    printf 'Updated: 3\nFailed:  0\n\nCompleted: 2026-09-20T04:12:32-04:00\n===\n' > "$updates/2026-09-20-040000.log"
+    once=$(ACFS_HOME="$TEST_ACFS" ACFS_REPO="$TEST_REPO" bash "$CHANGELOG_SH" 2>&1)
+
+    # Two runs on the last day count as one. A run that stopped early and one
+    # that only failed updated nothing.
+    printf 'Updated: 1\nFailed:  2\n\nCompleted: 2026-09-28T04:12:32-04:00\n===\n' > "$updates/2026-09-28-040000.log"
+    printf '[04:00:01] Updating apt...\n' > "$updates/2026-09-29-040000.log"
+    printf 'Updated: 0\nFailed:  3\n\nCompleted: 2026-09-30T04:09:00-04:00\n===\n' > "$updates/2026-09-30-040000.log"
+    printf 'Updated: 3\nFailed:  0\n\nCompleted: 2026-10-01T04:12:32-04:00\n===\n' > "$updates/2026-10-01-040000.log"
+    printf 'Updated: 0\nFailed:  0\n\nCompleted: 2026-10-01T09:12:32-04:00\n===\n' > "$updates/2026-10-01-090000.log"
+    nightly=$(ACFS_HOME="$TEST_ACFS" ACFS_REPO="$TEST_REPO" bash "$CHANGELOG_SH" 2>&1)
+
+    output="once=$once nightly=$nightly"
+    if [[ "$once" == *"Changes since: 2026-03-10"* && "$once" == *"1.2.3"* ]] \
+        && [[ "$nightly" == *"Changes since: 2026-09-28"* && "$nightly" == *"No changes in this period"* ]]; then
+        harness_pass "changelog shows what the last update brought"
+    else
+        harness_fail "changelog shows what the last update brought" "$output"
     fi
 
     cleanup_mock_env
@@ -13815,7 +13873,7 @@ test_credential_oauth_lifecycle_agrees_across_consumers() {
             jq -e --slurpfile canonical "$CREDENTIAL_REPORT_OUTPUT" '.services == $canonical[0].services and .capture.status == "pass"' \
                 "$CREDENTIAL_SUPPORT_BUNDLE/credential_status.json" >/dev/null &&
             jq -e --slurpfile canonical "$CREDENTIAL_REPORT_OUTPUT" '.services == $canonical[0].services' "$CREDENTIAL_ONBOARD_OUTPUT" >/dev/null &&
-            jq -e --arg state "$state" '.summary == {pass:0,skip:4,warn:2,fail:0} and
+            jq -e --arg state "$state" '.summary == {pass:0,skip:5,warn:2,fail:0} and
                 all(.checks[] | select(.id == "credential.source.claude" or .id == "credential.source.gemini");
                     .status == "warn" and (.details | contains("state="+$state)) and (.details | contains("remediation=refresh_or_reauthenticate")))' \
                 "$DOCTOR_CREDENTIAL_OUTPUT" >/dev/null &&
@@ -14210,6 +14268,7 @@ main() {
     test_changelog_json_is_valid || true
     test_changelog_reads_dates_from_linked_headers || true
     test_changelog_defaults_to_last_updated || true
+    test_changelog_shows_what_the_last_update_brought || true
     test_changelog_rejects_invalid_duration || true
     test_changelog_accepts_documented_since_forms || true
 
@@ -14262,6 +14321,7 @@ main() {
     test_notifications_cli_source_preserves_shell_options || true
     test_notifications_cli_sanitizes_headers_before_curl || true
     test_notifications_cli_reports_config_write_failure_when_sourced || true
+    test_notifications_cli_keeps_a_last_line_without_a_newline || true
     test_notifications_cli_rejects_unsafe_topic_and_server_values || true
     test_notifications_cli_help_never_sends_or_writes || true
     test_notifications_cli_rejects_stray_options_before_sending || true

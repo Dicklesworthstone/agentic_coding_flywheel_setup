@@ -11,8 +11,6 @@ set -euo pipefail
 POLICY_LINT_JSON=false
 POLICY_LINT_ROOT=""
 POLICY_LINT_GENERATED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date)"
-POLICY_LINT_SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-POLICY_LINT_REPO_ROOT="$(cd "$POLICY_LINT_SCRIPT_DIR/../.." 2>/dev/null && pwd || true)"
 POLICY_LINT_FILES=()
 POLICY_LINT_SCANNED_FILES=()
 POLICY_LINT_VIOLATIONS=()
@@ -28,7 +26,8 @@ policy drift but never edits files.
 Options:
   --json          Emit machine-readable JSON
   --human         Emit human-readable output (default)
-  --root DIR      Repository/root directory to scan
+  --root DIR      Directory to scan (default: the Git repository you're in, or
+                  the current directory outside one)
   --file FILE     Scan one file; repeat to scan several files
   --help, -h      Show this help
 
@@ -111,10 +110,9 @@ policy_lint_abs_path() {
 policy_lint_root() {
     if [[ -n "$POLICY_LINT_ROOT" ]]; then
         policy_lint_abs_path "$POLICY_LINT_ROOT"
-    elif [[ -n "$POLICY_LINT_REPO_ROOT" && -d "$POLICY_LINT_REPO_ROOT" ]]; then
-        printf '%s\n' "$POLICY_LINT_REPO_ROOT"
     else
-        pwd -P
+        # Not where this script is installed: that is ACFS's own copy.
+        git rev-parse --show-toplevel 2>/dev/null || pwd -P
     fi
 }
 
@@ -567,23 +565,21 @@ policy_lint_json_array_from_objects() {
 
 policy_lint_render_json() {
     local status="pass"
-    local violations_json="[]"
-    local files_json="[]"
 
-    if [[ ${#POLICY_LINT_VIOLATIONS[@]} -gt 0 ]]; then
-        status="fail"
-        violations_json="$(policy_lint_json_array_from_objects "${POLICY_LINT_VIOLATIONS[@]}")"
-    fi
-    files_json="$(policy_lint_json_array_from_lines "${POLICY_LINT_SCANNED_FILES[@]}")"
+    [[ ${#POLICY_LINT_VIOLATIONS[@]} -eq 0 ]] || status="fail"
 
-    jq -n \
+    # The lists go through stdin: a big project can have more of them than
+    # Linux allows in one command argument (128 KiB).
+    {
+        policy_lint_json_array_from_lines "${POLICY_LINT_SCANNED_FILES[@]}"
+        policy_lint_json_array_from_objects "${POLICY_LINT_VIOLATIONS[@]}"
+    } | jq -s \
         --arg generated_at "$POLICY_LINT_GENERATED_AT" \
         --arg status "$status" \
         --argjson files_scanned "$POLICY_LINT_FILES_SCANNED" \
         --argjson violations_count "${#POLICY_LINT_VIOLATIONS[@]}" \
-        --argjson scanned_files "$files_json" \
-        --argjson violations "$violations_json" \
-        '{
+        '. as [$scanned_files, $violations]
+        | {
           schema_version: 1,
           generated_at: $generated_at,
           status: $status,
@@ -629,6 +625,10 @@ policy_lint_main() {
 
     if [[ ${#POLICY_LINT_FILES[@]} -eq 0 ]]; then
         policy_lint_collect_default_files "$root"
+        if [[ ${#POLICY_LINT_FILES[@]} -eq 0 ]]; then
+            echo "Error: no AGENTS.md, README.md or docs to check in $root; use --root or --file" >&2
+            return 2
+        fi
     fi
 
     for path in "${POLICY_LINT_FILES[@]}"; do

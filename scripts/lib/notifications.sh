@@ -296,15 +296,20 @@ _notif_config_write() {
             fi
         done < "$ACFS_CONFIG_FILE" > "$temp_file"; then
             echo "Error: Unable to update notification config file: $ACFS_CONFIG_FILE" >&2
+            rm -f -- "$temp_file"
             return 1
         fi
         if ! mv "$temp_file" "$ACFS_CONFIG_FILE"; then
             echo "Error: Unable to replace notification config file: $ACFS_CONFIG_FILE" >&2
+            rm -f -- "$temp_file"
             return 1
         fi
     else
-        # Append new key
-        if ! printf '%s: %s\n' "$key" "$value" >> "$ACFS_CONFIG_FILE"; then
+        # Append new key. Command substitution drops a newline, so $separator
+        # is only set when the last line of a hand-edited file isn't finished.
+        local separator=""
+        [[ -z "$(tail -c 1 "$ACFS_CONFIG_FILE")" ]] || separator=$'\n'
+        if ! printf '%s%s: %s\n' "$separator" "$key" "$value" >> "$ACFS_CONFIG_FILE"; then
             echo "Error: Unable to append notification config file: $ACFS_CONFIG_FILE" >&2
             return 1
         fi
@@ -715,11 +720,11 @@ show_help() {
     echo "  2. Subscribe to the topic URL on your phone (ntfy app) or browser"
     echo "  3. ACFS sends notifications for:"
     echo "     - Install success/failure"
-    echo "     - Agent task completion/failure"
-    echo "     - Human attention needed (urgent)"
     echo "     - Nightly update results"
     echo ""
-    echo "Scripting (source scripts/lib/notify.sh):"
+    echo "Agents don't send any on their own. Have one run 'acfs notifications send'"
+    echo "when it finishes or needs you, or use these functions in your scripts"
+    echo "(source scripts/lib/notify.sh):"
     echo "  acfs_notify <title> [body] [priority] [tags]"
     echo "  acfs_notify_task_complete <task> [agent] [detail]"
     echo "  acfs_notify_task_failed <task> [error] [agent]"

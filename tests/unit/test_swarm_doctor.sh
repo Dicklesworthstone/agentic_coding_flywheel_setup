@@ -294,7 +294,7 @@ JSON
       .stale_work.reservations[0].id == "101" and
       .stale_work.reservations[0].holder == "RedStone" and
       .stale_work.reservations[0].expired == true and
-      (.stale_work.reservations[0].if_abandoned_command | contains("release_file_reservations")) and
+      .stale_work.reservations[0].if_abandoned_command == "release_file_reservations(project_key=<project>, agent_name=RedStone, file_reservation_ids=[101])" and
       (.checks[] | select(.id == "stale_work" and .status == "warn"))
     ' <<<"$output" >/dev/null || return 1
 
@@ -417,6 +417,26 @@ JSON
     pass "human_output_lists_next_commands"
 }
 
+test_stale_hours_reads_leading_zeros_as_decimal() {
+    local fixture="" value="" output="" status=0
+    fixture="$(write_fixture stale-hours <<'JSON'
+{"schema_version": 1, "status": "ok", "probes": {}}
+JSON
+)"
+    # 08 and 09 aren't octal numbers, and bash would read 010 as 8.
+    for value in 08 09 12; do
+        output="$(bash "$SWARM_DOCTOR_SH" --json --stale-hours "$value" --status-file "$fixture" 2>&1)" || true
+        jq -e '.checks | length > 0' >/dev/null 2>&1 <<<"$output" || return 1
+    done
+    for value in 0 000 -1 1.5 9999999; do
+        status=0
+        output="$(bash "$SWARM_DOCTOR_SH" --json --stale-hours "$value" --status-file "$fixture" 2>&1)" || status=$?
+        [[ $status -eq 2 && "$output" == *"--stale-hours requires a positive integer"* ]] || return 1
+    done
+
+    pass "stale_hours_reads_leading_zeros_as_decimal"
+}
+
 run_test() {
     local name="$1"
     if "$name"; then
@@ -441,6 +461,7 @@ main() {
     run_test test_malformed_reservation_timestamp_warns
     run_test test_human_output_marks_stale_candidates_advisory
     run_test test_human_output_lists_next_commands
+    run_test test_stale_hours_reads_leading_zeros_as_decimal
 
     echo "Results: $TESTS_PASSED passed, $TESTS_FAILED failed"
     echo "Artifacts: $ARTIFACT_DIR"

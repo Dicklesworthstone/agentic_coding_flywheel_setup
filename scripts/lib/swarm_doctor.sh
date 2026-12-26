@@ -67,10 +67,12 @@ swarm_doctor_parse_args() {
         esac
     done
 
-    if [[ ! "$SWARM_DOCTOR_STALE_HOURS" =~ ^[0-9]+$ ]] || (( SWARM_DOCTOR_STALE_HOURS < 1 )); then
-        echo "Error: --stale-hours requires a positive integer" >&2
+    # 10# because bash reads a leading zero as octal, where 08 is an error.
+    if [[ ! "$SWARM_DOCTOR_STALE_HOURS" =~ ^[0-9]{1,6}$ ]] || (( 10#$SWARM_DOCTOR_STALE_HOURS < 1 )); then
+        echo "Error: --stale-hours requires a positive integer of at most 6 digits" >&2
         exit 2
     fi
+    SWARM_DOCTOR_STALE_HOURS=$((10#$SWARM_DOCTOR_STALE_HOURS))
 }
 
 swarm_doctor_binary_path() {
@@ -198,7 +200,8 @@ def check($id; $status; $summary; $details; $commands):
     | (($expires_epoch != null) and ($expires_epoch < now)) as $expired
     | (($activity_epoch != null) and ((now - $activity_epoch) >= $stale_seconds)) as $inactive
     | select($expired or $inactive)
-    | (s(.id // .file_reservation_id // "unknown")) as $reservation_id
+    # The am JSON names a reservation by holder and path; it has no id.
+    | ((.id // .file_reservation_id) | if . == null then null else tostring end) as $reservation_id
     | (s(.agent_name // .holder // .owner // "unknown")) as $holder
     | {
         id: $reservation_id,
@@ -216,7 +219,9 @@ def check($id; $status; $summary; $details; $commands):
           ]
         ),
         verify_command: ("fetch_inbox(project_key=<project>, agent_name=" + $holder + ", include_bodies=true)"),
-        if_abandoned_command: ("release_file_reservations(file_reservation_ids=[" + $reservation_id + "])")
+        if_abandoned_command: ("release_file_reservations(project_key=<project>, agent_name=" + $holder + ", "
+          + (if $reservation_id != null then "file_reservation_ids=[" + $reservation_id + "]"
+             else "paths=" + ([.path_pattern // .path] | tojson) end) + ")")
       }
   ] as $stale_reservations
 | [
@@ -348,7 +353,7 @@ def check($id; $status; $summary; $details; $commands):
        elif ([$am.file_reservations, $am.reservations, $am.active_reservations] | any(type == "array")) then "No stale in-progress Beads or reservations detected from available evidence"
        else "No stale in-progress Beads detected; this snapshot has no Agent Mail reservations to check" end);
       ($stale_detail_warnings + ($malformed_stale_inputs | map(.reason)));
-      ["br list --status in_progress --json", "am reservations --json", "acfs swarm status --json"]
+      ["br list --status in_progress --json", "am robot reservations --all --json", "acfs swarm status --json"]
     )
   ] as $checks
 | {
@@ -419,7 +424,7 @@ swarm_doctor_emit_human() {
         echo "Stale candidates (advisory only; verify before changing anything):"
         "${jq_bin}" -r '
           (.stale_work.beads[]? | "  - Bead \(.id): \(.evidence | join("; ")) | verify: \(.verify_command) | if abandoned: \(.if_abandoned_command)"),
-          (.stale_work.reservations[]? | "  - Reservation \(.id): \(.evidence | join("; ")) | verify: \(.verify_command) | if abandoned: \(.if_abandoned_command)")
+          (.stale_work.reservations[]? | "  - Reservation \(.id // .path_pattern): \(.evidence | join("; ")) | verify: \(.verify_command) | if abandoned: \(.if_abandoned_command)")
         ' <<<"$report"
     fi
 

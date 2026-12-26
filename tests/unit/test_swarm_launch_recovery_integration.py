@@ -302,8 +302,10 @@ class RecoveryIntegrationTests(unittest.TestCase):
 
     def test_installed_doctor_cli_routes_to_recovery_and_reconciliation(self):
         home = self.install_launcher()
-        doctor = home / "scripts/lib/doctor.sh"
+        doctor = home / "bin/acfs"  # where the installer puts it
+        doctor.parent.mkdir()
         shutil.copyfile(ROOT / "scripts/lib/doctor.sh", doctor)
+        doctor.chmod(0o755)
         env = dict(self.case.env, ACFS_HOME=str(home), TARGET_USER=pwd.getpwuid(os.geteuid()).pw_name)
         for flag, expected in (("--recover", "--adopt"), ("--reconcile", "--receipt")):
             process = subprocess.run(["bash", str(doctor), "swarm", "launch", flag, "--help"],

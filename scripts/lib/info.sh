@@ -1376,13 +1376,33 @@ info_get_onboard_progress_file() {
     fi
 }
 
-# Print the lesson files in the order onboard offers them.
+# Print the lesson files in the order onboard offers them. Onboard leaves out the
+# lessons for tools you didn't install, so ask it which ones it offers. If it
+# can't say, list every file.
 info_list_lesson_files() {
     local lessons_dir
+    local data_home=""
+    local onboard_script=""
+    local bash_bin=""
+    local lesson_names=""
+    local lesson_name=""
     local find_bin=""
     local sort_bin=""
+
     lessons_dir=$(info_get_onboard_lessons_dir)
     [[ -d "$lessons_dir" ]] || return 1
+
+    data_home=$(info_get_data_home)
+    onboard_script="${data_home:+$data_home/onboard/onboard.sh}"
+    bash_bin="$(info_system_binary_path bash 2>/dev/null || true)"
+    if [[ -n "$onboard_script" && -f "$onboard_script" && -n "$bash_bin" ]] &&
+        lesson_names="$(ACFS_HOME="$data_home" ACFS_LESSONS_DIR="$lessons_dir" \
+            "$bash_bin" "$onboard_script" --lesson-files 2>/dev/null)"; then
+        while IFS= read -r lesson_name; do
+            [[ -z "$lesson_name" ]] || printf '%s/%s\n' "$lessons_dir" "$lesson_name"
+        done <<< "$lesson_names"
+        return 0
+    fi
 
     find_bin="$(info_system_binary_path find 2>/dev/null || true)"
     sort_bin="$(info_system_binary_path sort 2>/dev/null || true)"
@@ -1392,99 +1412,24 @@ info_list_lesson_files() {
         | LC_ALL=C "$sort_bin"
 }
 
-info_get_onboard_progress() {
-    local progress_file
-    progress_file=$(info_get_onboard_progress_file)
-    local total
-    total=$(info_get_lessons_total)
-    if [[ -f "$progress_file" ]]; then
-        local cat_bin=""
-        cat_bin="$(info_system_binary_path cat 2>/dev/null || true)"
-        if [[ -n "$cat_bin" ]]; then
-            "$cat_bin" "$progress_file"
-        else
-            printf '{"completed": [], "total": %s}\n' "$total"
-        fi
-    else
-        printf '{"completed": [], "total": %s}\n' "$total"
-    fi
-}
-
-info_get_onboard_progress_compact() {
-    local progress_file
-    local tr_bin=""
-    progress_file=$(info_get_onboard_progress_file)
-
-    [[ -f "$progress_file" ]] || return 1
-    tr_bin="$(info_system_binary_path tr 2>/dev/null || true)"
-    [[ -n "$tr_bin" ]] || return 1
-    "$tr_bin" -d '[:space:]' < "$progress_file" 2>/dev/null
-}
-
+# Print the numbers of the completed lessons as "0,1,33", with or without jq.
 info_get_onboard_completed_csv() {
-    local compact
-    local sed_bin=""
-    local head_bin=""
-    compact="$(info_get_onboard_progress_compact || true)"
-    sed_bin="$(info_system_binary_path sed 2>/dev/null || true)"
-    head_bin="$(info_system_binary_path head 2>/dev/null || true)"
-    [[ -n "$sed_bin" && -n "$head_bin" ]] || { echo ""; return 0; }
-    printf '%s\n' "$compact" | "$sed_bin" -n 's/.*"completed":\[\([^]]*\)\].*/\1/p' | "$head_bin" -n 1
-}
-
-# Get onboard lessons completed count
-info_get_lessons_completed() {
-    local progress
+    local progress_file
     local jq_bin=""
-    progress=$(info_get_onboard_progress)
+    local compact=""
+    progress_file=$(info_get_onboard_progress_file)
+
+    [[ -f "$progress_file" && -r "$progress_file" ]] || return 0
     jq_bin="$(info_system_binary_path jq 2>/dev/null || true)"
     if [[ -n "$jq_bin" ]]; then
-        "$jq_bin" -r '(.completed // []) | length' <<< "$progress"
-    else
-        local completed_raw
-        local -a completed_items=()
-        local completed_item=""
-        local completed_count=0
-        completed_raw="$(info_get_onboard_completed_csv || true)"
-        if [[ -z "$completed_raw" ]]; then
-            echo "0"
-        else
-            IFS=',' read -r -a completed_items <<< "$completed_raw"
-            for completed_item in "${completed_items[@]}"; do
-                completed_item="${completed_item//[[:space:]]/}"
-                [[ -n "$completed_item" ]] || continue
-            completed_count=$((completed_count + 1))
-            done
-            echo "$completed_count"
-        fi
-    fi
-}
-
-# Get total lessons
-info_get_lessons_total() {
-    local lessons_dir
-    local find_bin=""
-    local lesson_count=0
-    local lesson_path=""
-    lessons_dir=$(info_get_onboard_lessons_dir)
-
-    if [[ ! -d "$lessons_dir" ]]; then
-        echo "0"
+        "$jq_bin" -r '(.completed // []) | map(tostring) | join(",")' "$progress_file" 2>/dev/null || true
         return 0
     fi
-
-    find_bin="$(info_system_binary_path find 2>/dev/null || true)"
-    if [[ -z "$find_bin" ]]; then
-        echo "0"
-        return 0
+    compact="$(< "$progress_file")"
+    compact="${compact//[[:space:]]/}"
+    if [[ "$compact" =~ \"completed\":\[([0-9,]*)\] ]]; then
+        printf '%s\n' "${BASH_REMATCH[1]}"
     fi
-
-    while IFS= read -r lesson_path; do
-        [[ -n "$lesson_path" ]] || continue
-        lesson_count=$((lesson_count + 1))
-    done < <("$find_bin" "$lessons_dir" -maxdepth 1 -type f -name '*.md' -print 2>/dev/null)
-
-    echo "$lesson_count"
 }
 
 # Print the title of an onboard lesson file.
@@ -1510,24 +1455,20 @@ info_get_lesson_title() {
     fi
 }
 
-# Get next lesson
+# Print "completed total next lesson", with tabs between them, for the lessons
+# that onboard offers here.
 # Progress records the number in the lesson's file name (33_fsfs.md is 33), not
 # its position in the list, and the numbers have gaps.
-info_get_next_lesson() {
-    local jq_bin=""
+info_get_lesson_summary() {
     local completed_csv=""
     local lesson_path=""
     local lesson_name=""
     local lesson_number=0
     local position=0
+    local completed=0
+    local next_lesson=""
 
-    jq_bin="$(info_system_binary_path jq 2>/dev/null || true)"
-    if [[ -n "$jq_bin" ]]; then
-        completed_csv="$("$jq_bin" -r '(.completed // []) | map(tostring) | join(",")' <<< "$(info_get_onboard_progress)" 2>/dev/null || true)"
-    else
-        completed_csv="$(info_get_onboard_completed_csv || true)"
-        completed_csv="${completed_csv//[[:space:]]/}"
-    fi
+    completed_csv="$(info_get_onboard_completed_csv || true)"
 
     while IFS= read -r lesson_path; do
         [[ -n "$lesson_path" ]] || continue
@@ -1538,17 +1479,19 @@ info_get_next_lesson() {
         fi
         position=$((position + 1))
 
-        if [[ ",${completed_csv}," != *",${lesson_number},"* ]]; then
-            echo "Lesson ${lesson_number} - $(info_get_lesson_title "$lesson_path")"
-            return 0
+        if [[ ",${completed_csv}," == *",${lesson_number},"* ]]; then
+            completed=$((completed + 1))
+        elif [[ -z "$next_lesson" ]]; then
+            next_lesson="Lesson ${lesson_number} - $(info_get_lesson_title "$lesson_path")"
         fi
     done < <(info_list_lesson_files || true)
 
     if (( position == 0 )); then
-        echo "No lessons available"
-    else
-        echo "All complete!"
+        next_lesson="No lessons available"
+    elif [[ -z "$next_lesson" ]]; then
+        next_lesson="All complete!"
     fi
+    printf '%s\t%s\t%s\n' "$completed" "$position" "$next_lesson"
 }
 
 # ============================================================
@@ -1777,9 +1720,7 @@ info_render_terminal() {
     skipped_tools=$(info_get_skipped_tools)
 
     local lessons_completed lessons_total next_lesson
-    lessons_completed=$(info_get_lessons_completed)
-    lessons_total=$(info_get_lessons_total)
-    next_lesson=$(info_get_next_lesson)
+    IFS=$'\t' read -r lessons_completed lessons_total next_lesson <<< "$(info_get_lesson_summary)"
 
     local tools_summary
     tools_summary=$(info_get_installed_tools_summary)
@@ -1852,23 +1793,16 @@ info_render_terminal() {
 
     # Onboard Progress section
     echo -e "${C_BOLD}Onboard Progress${C_RESET}"
-    if [[ "$lessons_total" =~ ^[0-9]+$ ]] && (( lessons_total == 0 )); then
+    if (( lessons_total == 0 )); then
         echo -e "  No lessons available"
         echo -e "  ${C_DIM}Re-run the installer or set ACFS_LESSONS_DIR to a directory with onboarding lessons.${C_RESET}"
     else
-        local percent=0
-        local display_completed="$lessons_completed"
-        if [[ "$lessons_completed" =~ ^[0-9]+$ ]] && [[ "$lessons_total" =~ ^[0-9]+$ ]] && (( lessons_total > 0 )); then
-            if (( lessons_completed > lessons_total )); then
-                display_completed="$lessons_total"
-            fi
-            percent=$((display_completed * 100 / lessons_total))
-        fi
+        local percent=$((lessons_completed * 100 / lessons_total))
         local bar=""
-        bar=$(info_render_onboard_bar "$display_completed" "$lessons_total" 24)
+        bar=$(info_render_onboard_bar "$lessons_completed" "$lessons_total" 24)
 
-        echo -e "  ${C_GREEN}$bar${C_RESET} ${display_completed}/${lessons_total} lessons (${percent}%)"
-        if [[ "$lessons_completed" -lt "$lessons_total" ]]; then
+        echo -e "  ${C_GREEN}$bar${C_RESET} ${lessons_completed}/${lessons_total} lessons (${percent}%)"
+        if (( lessons_completed < lessons_total )); then
             echo -e "  ${C_DIM}Next:${C_RESET} $next_lesson"
         fi
     fi
@@ -1876,7 +1810,7 @@ info_render_terminal() {
 
     # Footer
     echo -e "${C_DIM}Run 'acfs doctor' for health verification${C_RESET}"
-    if [[ "$lessons_total" =~ ^[0-9]+$ ]] && (( lessons_total > 0 )); then
+    if (( lessons_total > 0 )); then
         echo -e "${C_DIM}Run 'onboard' to continue learning${C_RESET}"
     fi
 }
@@ -1914,12 +1848,7 @@ info_render_json() {
     skipped_tools_json="$(info_get_skipped_tools_json)"
 
     local lessons_completed lessons_total next_lesson
-    lessons_completed=$(info_get_lessons_completed)
-    lessons_total=$(info_get_lessons_total)
-    next_lesson=$(info_get_next_lesson)
-
-    [[ "$lessons_completed" =~ ^[0-9]+$ ]] || lessons_completed=0
-    [[ "$lessons_total" =~ ^[0-9]+$ ]] || lessons_total=0
+    IFS=$'\t' read -r lessons_completed lessons_total next_lesson <<< "$(info_get_lesson_summary)"
 
     local hostname_json ip_json uptime_json os_version_json os_codename_json
     hostname_json="$(info_json_escape "$hostname")"
@@ -2059,19 +1988,12 @@ info_render_html() {
     swarm_resource_html="$(_info_html_escape "$swarm_resource")"
 
     local lessons_completed lessons_total
-    lessons_completed=$(info_get_lessons_completed)
-    lessons_total=$(info_get_lessons_total)
+    IFS=$'\t' read -r lessons_completed lessons_total _ <<< "$(info_get_lesson_summary)"
     local percent=0
-    local display_completed="$lessons_completed"
-    if [[ "$lessons_completed" =~ ^[0-9]+$ ]] && [[ "$lessons_total" =~ ^[0-9]+$ ]] && (( lessons_total > 0 )); then
-        if (( lessons_completed > lessons_total )); then
-            display_completed="$lessons_total"
-        fi
-        percent=$((display_completed * 100 / lessons_total))
-    fi
+    (( lessons_total == 0 )) || percent=$((lessons_completed * 100 / lessons_total))
 
     local onboard_card
-    if [[ "$lessons_total" =~ ^[0-9]+$ ]] && (( lessons_total == 0 )); then
+    if (( lessons_total == 0 )); then
         onboard_card=$(cat <<'EOF'
         <div class="card">
             <h2>Onboard Progress</h2>
@@ -2085,7 +2007,7 @@ EOF
         <div class="card">
             <h2>Onboard Progress</h2>
             <div class="progress-bar">
-                <div class="progress-fill">${display_completed}/${lessons_total}</div>
+                <div class="progress-fill">${lessons_completed}/${lessons_total}</div>
             </div>
         </div>
 EOF

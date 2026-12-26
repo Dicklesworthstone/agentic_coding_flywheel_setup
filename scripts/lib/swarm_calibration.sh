@@ -248,8 +248,18 @@ swarm_calibration_scenario_json() {
           else null end;
         def status_text($v):
           ($v // "unknown" | tostring | ascii_downcase);
+        # Calibration judges the capacity model, so it uses only the capacity
+        # result and, when one ran, the rehearsal. summary.status also covers
+        # Beads, Agent Mail and rch policy, which say nothing about capacity.
+        def severity:
+          if IN("fail", "failed", "error") then 3
+          elif IN("warn", "warning", "degraded") then 2
+          elif IN("pass", "passed", "ok", "success") then 0
+          else 1 end;
         def observed_status:
-          status_text($summary.status // $resource.pressure.status // $rehearsal.status // $capacity.profile_check.status // "unknown");
+          [($resource.pressure.status // $capacity.profile_check.status // empty),
+           (if ($rehearsal.enabled // $summary.mock_rehearsal) == true then ($rehearsal.status // "unknown") else empty end)]
+          | map(status_text(.)) | (max_by(severity) // "unknown");
         (n($summary.scenario.agent_count) // n($resource.agent_count) // n($capacity.profile_check.requested_agents) // $dir_count) as $agent_count
         | (observed_status) as $observed
         | (status_text($capacity.profile_check.status // $resource.capacity.profile_status // "unknown")) as $profile_status
@@ -261,6 +271,7 @@ swarm_calibration_scenario_json() {
             agent_count: $agent_count,
             workload: ($summary.scenario.workload // $capacity.assumptions.workload // "unknown"),
             observed_status: $observed,
+            simulation_status: status_text($summary.status),
             capacity_profile_status: $profile_status,
             capacity_reason: ($capacity.profile_check.reason // $resource.pressure.reason // null),
             recommended_agent_count: $recommended,
@@ -408,7 +419,7 @@ swarm_calibration_build_report() {
           elif warn_status($s.observed_status) then "watch"
           else "unknown" end;
         def posture($valid):
-          if ($valid | length) == 0 then "insufficient_data"
+          if all($valid[]; .observed_status == "unknown") then "insufficient_data"
           elif any($valid[]; classify(.) == "model_too_aggressive") then "too_aggressive"
           elif any($valid[]; classify(.) == "recommended_tier_warned" or classify(.) == "safe_tier_failed") then "aggressive_near_limit"
           elif any($valid[]; classify(.) == "model_conservative") then "conservative"
@@ -459,7 +470,7 @@ swarm_calibration_build_report() {
         | ($inputs.input_warnings + $scenario_warnings + (if ($rch.status == "warn") then $rch.warnings else [] end)) as $warnings
         | (posture($valid)) as $posture
         | (if ($valid | length) == 0 then "fail"
-           elif (($warnings | length) > 0 or ($posture | IN("too_aggressive", "aggressive_near_limit"))) then "warn"
+           elif (($warnings | length) > 0 or ($posture | IN("too_aggressive", "aggressive_near_limit", "insufficient_data"))) then "warn"
            else "pass" end) as $status
         | {
             schema_version: 1,
@@ -510,7 +521,7 @@ swarm_calibration_build_report() {
             ],
             warnings: $warnings,
             next_commands: (
-              if ($valid | length) == 0 then
+              if $posture == "insufficient_data" then
                 ["acfs swarm simulate --mock-rehearsal --artifact-dir <dir>", "acfs swarm calibration --artifact-dir <dir>"]
               elif $posture == "too_aggressive" or $posture == "aggressive_near_limit" then
                 ["acfs swarm simulate --mock-rehearsal --counts 10 --artifact-dir <dir>", "acfs capacity --json --recommend-ntm"]

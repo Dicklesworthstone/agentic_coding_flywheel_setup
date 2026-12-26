@@ -69,15 +69,11 @@ swarm_sim_binary_path() {
     printf '%s\n' "$path_value"
 }
 
+# Not date +%s%3N: Ubuntu 26.04's date (uutils 0.10.0) drops the leading zeros of
+# %3N, so .016 comes out as .160 and time seems to run backwards.
 swarm_sim_now_ms() {
-    local now=""
-    now="$(date +%s%3N 2>/dev/null || true)"
-    if [[ "$now" =~ ^[0-9]+$ ]]; then
-        printf '%s\n' "$now"
-        return 0
-    fi
-    now="$(date +%s 2>/dev/null || echo 0)"
-    printf '%s000\n' "$now"
+    local now="${EPOCHREALTIME/[.,]/}"
+    printf '%s\n' "${now%???}"
 }
 
 swarm_sim_parse_counts() {
@@ -520,21 +516,33 @@ swarm_sim_launch_plan_json() {
     local jq_bin="$1"
     local count="$2"
 
+    # launch.argv is the dry-run call `acfs swarm launch` makes (spawn_argv in
+    # swarm_launch.sh) for the planner's balanced mix, which always includes at
+    # least one agy. A real launch may also add --config with this host's
+    # reviewed agent settings.
     "$jq_bin" -n \
         --arg workload "$SWARM_SIM_WORKLOAD" \
+        --arg spawn_dir "$PWD" \
         --argjson count "$count" \
-        '{
+        '($count * 2 / 5 | floor) as $pair
+        | {cc: $pair, cod: $pair, agy: ($count - 2 * $pair)} as $mix
+        | ["ntm", "--robot-spawn=acfs-sim-swarm-\($count)", "--spawn-dir=\($spawn_dir)",
+           "--spawn-cc=\($mix.cc)", "--spawn-cod=\($mix.cod)", "--spawn-agy=\($mix.agy)",
+           "--spawn-no-user", "--spawn-safety", "--spawn-wait", "--timeout=60s", "--robot-format=json", "--dry-run"] as $argv
+        | {
             schema_version: 1,
             simulation_only: true,
             not_a_provider_factory_test: true,
             profile: {
                 agent_count: $count,
                 workload: $workload,
-                label: ("swarm-" + ($count | tostring))
+                label: ("swarm-" + ($count | tostring)),
+                mix: $mix
             },
             launch: {
                 dry_run: true,
-                command: ("ntm spawn acfs-sim --count " + ($count | tostring) + " --label swarm-" + ($count | tostring) + " --dry-run"),
+                argv: $argv,
+                command: ($argv | map(if test("[^A-Za-z0-9_./=-]") then @sh else . end) | join(" ")),
                 not_executed: true
             },
             coordination: {

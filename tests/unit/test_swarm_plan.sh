@@ -346,6 +346,38 @@ test_stale_work_quiesce_waits() {
     pass "stale_work_quiesce_waits"
 }
 
+# The examples must be what the planner answers when asked for those counts,
+# whatever count this run asked for. Uses the real capacity model.
+test_examples_match_the_plan_for_each_count() {
+    local name fixture requested
+    local -x ACFS_CAPACITY_CPU_COUNT=32 ACFS_CAPACITY_MEM_TOTAL_KB=268435456
+    local -x ACFS_CAPACITY_DISK_AVAILABLE_KB=419430400 ACFS_CAPACITY_RCH_AVAILABLE=true ACFS_CAPACITY_NTM_AVAILABLE=true
+    ACFS_TEST_CAPACITY_SCRIPT="$REPO_ROOT/scripts/lib/capacity.sh"
+    export ACFS_TEST_CAPACITY_SCRIPT
+
+    for name in healthy_status busy_rch_status high_load_status; do
+        fixture="$("${name}_fixture")"
+        for requested in 5 10 25 50; do
+            run_plan_json "examples_${name}_$requested" "$fixture" --agents "$requested" >/dev/null
+        done
+        jq -es '
+          (.[1:] | map({requested_agents, status, recommendation})) as $plans
+          | ($plans | map(.requested_agents)) == [10, 25, 50] and all(.[]; .examples == $plans)
+        ' "$ARTIFACT_DIR/examples_${name}"_{5,10,25,50}.output.json >/dev/null || {
+            jq -c '{asked: .requested_agents, status, recommendation, examples}' "$ARTIFACT_DIR/examples_${name}"_{5,10,25,50}.output.json
+            return 1
+        }
+    done
+
+    # A clear host launches 10. Host-wide pressure still holds back every count.
+    jq -e '.examples[0] == {requested_agents: 10, status: "pass", recommendation: "launch"}' \
+        "$ARTIFACT_DIR/examples_healthy_status_50.output.json" >/dev/null || return 1
+    jq -e 'all(.examples[]; .recommendation == "defer_or_reduce" or .recommendation == "block")' \
+        "$ARTIFACT_DIR/examples_high_load_status_5.output.json" >/dev/null || return 1
+
+    pass "examples_match_the_plan_for_each_count"
+}
+
 test_status_file_replay_ignores_live_status_script() {
     local fixture output status bad_status_script
     fixture="$(healthy_status_fixture)"
@@ -388,6 +420,7 @@ main() {
     run_test test_high_load_quiesce_waits
     run_test test_low_memory_quiesce_waits
     run_test test_stale_work_quiesce_waits
+    run_test test_examples_match_the_plan_for_each_count
     run_test test_status_file_replay_ignores_live_status_script
 
     echo "Results: $TESTS_PASSED passed, $TESTS_FAILED failed"

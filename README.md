@@ -4727,22 +4727,18 @@ Agent B: reserve_paths(["src/api/*"]) → GRANTED
 Named Tmux Manager (NTM) enables the **one-command swarm spawn**:
 
 ```bash
-# Spawn 10 agents, each in a named tmux window
-ntm spawn \
-  --count 10 \
-  --prefix "agent-" \
-  --command "claude --dangerously-skip-permissions"
+# Spawn 10 agents, each in a named pane of one tmux session.
+# The session name is also the project directory name.
+ntm spawn myproject --cc=4 --cod=4 --agy=2
 ```
 
 Result:
 ```
-tmux session: acfs-swarm
-├── agent-1: Claude working on auth
-├── agent-2: Claude working on api
-├── agent-3: Claude working on tests
-├── agent-4: Codex reviewing PRs
-├── agent-5: Antigravity writing docs
-└── ...
+tmux session: myproject
+├── (first pane, kept for you)
+├── myproject__cc_1 to myproject__cc_4: Claude
+├── myproject__cod_1 to myproject__cod_4: Codex
+└── myproject__agy_1 to myproject__agy_2: Antigravity
 ```
 
 ### Capacity and Resource Profiles
@@ -4858,9 +4854,10 @@ acfs swarm calibration --json --artifact-dir ./swarm-artifacts --rch-file ./rch-
 ```
 
 The calibration report is read-only. It classifies the local evidence as
-conservative, aligned, or too aggressive, handles missing or partial artifacts
-with warnings, and never changes capacity defaults, RCH state, NTM sessions,
-Beads, or Agent Mail.
+conservative, aligned, or too aggressive, using only the capacity check and the
+mock rehearsal, so a simulation warning about Beads or Agent Mail does not
+change the result. It handles missing or partial artifacts with warnings, and
+never changes capacity defaults, RCH state, NTM sessions, Beads, or Agent Mail.
 
 ---
 

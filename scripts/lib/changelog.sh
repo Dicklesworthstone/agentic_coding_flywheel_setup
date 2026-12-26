@@ -6,7 +6,7 @@
 # Parses CHANGELOG.md in Keep a Changelog format.
 #
 # Usage:
-#   acfs changelog              # Since last update
+#   acfs changelog              # What the last update brought
 #   acfs changelog --all        # Full history
 #   acfs changelog --since 7d   # Last 7 days
 #   acfs changelog --since 2w   # Last 2 weeks
@@ -668,17 +668,44 @@ read_state_timestamp() {
     printf '%s\n' "$ts"
 }
 
-# Get last update timestamp from state.json
-get_last_update_date() {
-    local state_file=""
-    state_file="$(resolve_changelog_state_file)"
+# Print the days of the last installer run and of the recent updates, newest first.
+# state.json only has the installer's. update.sh writes a log per run, named
+# YYYY-MM-DD-HHMMSS.log, and ends it with counts and a "Completed:" line. A run
+# that stopped early or only failed didn't update anything.
+changelog_update_days() {
     local ts=""
+    local -a logs=()
 
-    if ts=$(read_state_timestamp "$state_file" 2>/dev/null || true); then
-        if [[ -n "$ts" ]]; then
-            date -d "$ts" '+%Y-%m-%d' 2>/dev/null || echo ""
-            return 0
-        fi
+    if [[ -n "$_CHANGELOG_ACFS_HOME" ]]; then
+        logs=("$_CHANGELOG_ACFS_HOME"/logs/updates/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-[0-9][0-9][0-9][0-9][0-9][0-9].log)
+        [[ -f "${logs[0]}" ]] || logs=()
+        (( ${#logs[@]} <= 60 )) || logs=("${logs[@]: -60}")
+    fi
+    {
+        ts="$(read_state_timestamp "$(resolve_changelog_state_file)" 2>/dev/null || true)"
+        [[ -z "$ts" ]] || date -d "$ts" '+%Y-%m-%d' 2>/dev/null || true
+        [[ ${#logs[@]} -eq 0 ]] || awk '
+            FNR == 1 { updated = ""; failed = "" }
+            /^Updated: / { updated = $2 }
+            /^Failed: / { failed = $2 }
+            /^Completed: / && !(updated == "0" && failed > 0) {
+                name = FILENAME
+                sub(/.*\//, "", name)
+                print substr(name, 1, 10)
+            }
+        ' "${logs[@]}" 2>/dev/null || true
+    } | sort -ru
+}
+
+# The default window shows what the last update brought, so it starts on the day
+# of the one before it. After a first install there is only that one day.
+get_last_update_date() {
+    local -a days=()
+    mapfile -t days < <(changelog_update_days)
+
+    if [[ ${#days[@]} -gt 0 ]]; then
+        printf '%s\n' "${days[1]:-${days[0]}}"
+        return 0
     fi
 
     # Fallback: 30 days ago
@@ -888,7 +915,7 @@ format_terminal() {
     done
 
     if [[ "$count" -eq 0 ]]; then
-        printf "%b\n" "${_CHANGELOG_C_GREEN}You're up to date! No new changes since your last update.${_CHANGELOG_C_RESET}"
+        printf "%b\n" "${_CHANGELOG_C_GREEN}No changes in this period. For the full history: acfs changelog --all${_CHANGELOG_C_RESET}"
     else
         echo ""
         printf "%b\n" "${_CHANGELOG_C_DIM}${count} change(s) shown${_CHANGELOG_C_RESET}"
@@ -942,7 +969,7 @@ Options:
   --help, -h         Show this help message
 
 Examples:
-  acfs changelog              # Since last update
+  acfs changelog              # What your last update brought
   acfs changelog --all        # Full history
   acfs changelog --since 7d   # Last 7 days
   acfs changelog --since 2w   # Last 2 weeks

@@ -703,7 +703,8 @@ class DiagnosticCaptureTests(unittest.TestCase):
                                         text=True, input="remaining installer input\n", timeout=5)
                 self.assertEqual(result.returncode, 41, result.stderr)
                 expected = first_line if kind == "version" else first_line + "stdin=\n"
-                if kind in ("deep", "swarm"):
+                # Swarm status parses stdout as JSON, so it drops stderr.
+                if kind == "deep":
                     expected += "diagnostic stderr\n"
                 self.assertEqual(result.stdout, expected)
                 self.assertEqual(result.stderr, "")

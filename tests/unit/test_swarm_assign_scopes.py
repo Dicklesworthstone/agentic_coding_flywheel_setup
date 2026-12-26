@@ -114,6 +114,20 @@ class ScopeAssignmentTests(unittest.TestCase):
                 self.save("scopes", {"schema_version": 1, "scopes": {"bd-a": [a], "bd-b": [b]}})
                 self.assertEqual(len(self.ids(self.run_cli())), 1 if conflict else 2)
 
+    def test_a_directory_scope_covers_the_files_inside_it(self):
+        self.save("ready", [issue("bd-a"), issue("bd-b")])
+        for a, b, conflict in (("src", "src/foo.ts", True), ("src/foo.ts", "src", True),
+                               ("src", "src/api/v1/foo.ts", True), ("src/api", "src", True),
+                               ("src/foo", "src/foobar.ts", False), ("src/foobar.ts", "src/foo", False),
+                               ("src", "src2/foo.ts", False), ("foo.ts", "src/foo.ts", False)):
+            with self.subTest(a=a, b=b):
+                self.save("scopes", {"schema_version": 1, "scopes": {
+                    "bd-a": ["docs/a.md", a], "bd-b": ["docs/b.md", b]}})
+                report = self.run_cli("--agents", "2")
+                self.assertEqual(self.ids(report), ["bd-a"] if conflict else ["bd-a", "bd-b"])
+                self.assertEqual([x["admission"] for x in report["unassigned_ready_beads"]],
+                                 [{"reason": "scope-conflict", "blocking_beads": ["bd-a"]}] if conflict else [])
+
     def test_ready_order_does_not_change_allocation(self):
         first = self.run_cli()
         self.save("ready", [issue("bd-c"), issue("bd-b"), issue("bd-a")])

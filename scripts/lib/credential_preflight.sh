@@ -589,32 +589,25 @@ credential_preflight_scan_file() {
 
 credential_preflight_render_json() {
     local status="pass"
-    local findings_json="[]"
-    local skipped_json="[]"
-    local categories_json="[]"
-
-    findings_json="$(credential_preflight_json_array_from_objects "${CRED_PREFLIGHT_FINDINGS[@]}")"
-    skipped_json="$(credential_preflight_json_array_from_objects "${CRED_PREFLIGHT_SKIPPED[@]}")"
-    categories_json="$(credential_preflight_jq -n --argjson findings "$findings_json" '
-      $findings
-      | group_by(.category)
-      | map({category: .[0].category, count: length})
-    ')"
 
     if [[ ${#CRED_PREFLIGHT_FINDINGS[@]} -gt 0 ]]; then
         status="warn"
     fi
 
-    credential_preflight_jq -n \
+    # Findings go through stdin: a large scan can hold more of them than Linux
+    # allows in one command argument (128 KiB).
+    {
+        credential_preflight_json_array_from_objects "${CRED_PREFLIGHT_FINDINGS[@]}"
+        credential_preflight_json_array_from_objects "${CRED_PREFLIGHT_SKIPPED[@]}"
+    } | credential_preflight_jq -s \
         --arg generated_at "$CRED_PREFLIGHT_GENERATED_AT" \
         --arg status "$status" \
         --argjson files_scanned "$CRED_PREFLIGHT_FILES_SCANNED" \
         --argjson findings_count "${#CRED_PREFLIGHT_FINDINGS[@]}" \
         --argjson skipped_count "${#CRED_PREFLIGHT_SKIPPED[@]}" \
-        --argjson categories "$categories_json" \
-        --argjson findings "$findings_json" \
-        --argjson skipped "$skipped_json" \
-        '{
+        '. as [$findings, $skipped]
+        | ($findings | group_by(.category) | map({category: .[0].category, count: length})) as $categories
+        | {
           schema_version: 1,
           generated_at: $generated_at,
           status: $status,

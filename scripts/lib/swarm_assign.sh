@@ -496,12 +496,15 @@ def reservation_surfaces($i):
     | unique
     | .[:8] end;
 
+# A literal scope can name a directory, so it also covers every path below it:
+# src holds src/foo.ts, but src/foo does not hold src/foobar.ts.
 # Conservative glob intersection: every matching path begins with the literal
 # prefix before the first wildcard. Different prefixes prove disjointness;
 # compatible prefixes are treated as conflicts, even if suffixes could differ.
 # This deliberately prefers an idle slot over a false claim of independence.
 def paths_overlap($a; $b):
-  if (($a | test("[*?]") | not) and ($b | test("[*?]") | not)) then $a == $b
+  if (($a | test("[*?]") | not) and ($b | test("[*?]") | not)) then
+    $a == $b or ($a | startswith($b + "/")) or ($b | startswith($a + "/"))
   else
     ($a | sub("[*?].*$"; "")) as $ap
     | ($b | sub("[*?].*$"; "")) as $bp

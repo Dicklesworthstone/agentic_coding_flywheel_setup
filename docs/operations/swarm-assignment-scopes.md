@@ -31,8 +31,9 @@ A scope file has exactly this versioned shape:
 
 Paths are relative to the same project root. List every intended write surface,
 including generated outputs or shared metadata when the task will change them.
-A literal denotes an exact file; use `directory/**` for a subtree. Do not use an
-absolute path, `..`, empty path component, backslash, bracket/brace expansion,
+A literal names a file, or a directory with everything below it: `src/api`
+conflicts with `src/api/routes.ts`, but not with `src/api2`. Do not use an
+absolute path, trailing slash, `..`, empty path component, backslash, bracket/brace expansion,
 or shell expression. The supported glob characters are `*`, `**`, and `?`.
 Every listed scope is treated as exclusive, including review/testing roles:
 those roles may edit code, and the planner does not assume they are read-only.

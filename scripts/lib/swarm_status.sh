@@ -44,6 +44,7 @@ AGENT_MAIL_WARNINGS=()
 AGENT_MAIL_DURATION_MS=0
 AGENT_MAIL_AVAILABLE=false
 AGENT_MAIL_HEALTHY="null"
+AGENT_MAIL_RESERVATIONS_JSON="null"
 
 BEADS_STATUS="warn"
 BEADS_WARNINGS=()
@@ -140,15 +141,11 @@ swarm_status_binary_path() {
     printf '%s\n' "$path_value"
 }
 
+# Not date +%s%3N: Ubuntu 26.04's date (uutils 0.10.0) drops the leading zeros of
+# %3N, so .016 comes out as .160 and time seems to run backwards.
 swarm_status_now_ms() {
-    local now=""
-    now="$(date +%s%3N 2>/dev/null || true)"
-    if [[ "$now" =~ ^[0-9]+$ ]]; then
-        printf '%s\n' "$now"
-        return 0
-    fi
-    now="$(date +%s 2>/dev/null || echo 0)"
-    printf '%s000\n' "$now"
+    local now="${EPOCHREALTIME/[.,]/}"
+    printf '%s\n' "${now%???}"
 }
 
 swarm_status_duration_ms() {
@@ -535,6 +532,59 @@ swarm_status_collect_ntm() {
     NTM_DURATION_MS="$(swarm_status_duration_ms "$start_ms")"
 }
 
+# Print this project's active file reservations on one line, in the fields that
+# swarm doctor reads. Returns 1 when they are unknown, and 3 when they are known
+# but not how recently their holders were active.
+swarm_status_agent_mail_reservations() {
+    local am_bin="$1"
+    local jq_bin="$2"
+    local output=""
+    local reservations=""
+    local project=""
+    local agents=""
+
+    # am says on stderr that a project is not registered. Nobody can hold files
+    # there, so that is an empty list. Print stderr only when am fails, so its
+    # notices never mix with the JSON.
+    if ! output="$(swarm_status_run_with_timeout "$SWARM_STATUS_TIMEOUT" "$BASH" --noprofile --norc -p -c '
+        { errors="$("$@" 2>&1 >&3 3>&-)"; } 3>&1 || {
+            status=$?
+            printf "%s\n" "$errors"
+            exit "$status"
+        }
+    ' _ "$am_bin" robot reservations --json --all)"; then
+        [[ "${output,,}" == *"project not found"* ]] || return 1
+        printf '[]\n'
+        return 0
+    fi
+
+    # stale_risk means am read a different mailbox than the running server uses.
+    reservations="$(printf '%s' "$output" | "$jq_bin" -c '
+        select(.reservation_read_attestation.state != "stale_risk")
+        | .all_active | arrays
+        | map({path_pattern: .path, agent_name: .agent, exclusive, granted_ts, expires_ts, last_activity_ts: null})
+    ' 2>/dev/null)" || return 1
+    [[ -n "$reservations" ]] || return 1
+    if [[ "$reservations" == "[]" ]]; then
+        printf '[]\n'
+        return 0
+    fi
+
+    # A renewed lease keeps its first granted_ts, so an old grant can belong to
+    # a busy agent. Only the holder's own last_active_ts shows activity.
+    project="$(printf '%s' "$output" | "$jq_bin" -r '._meta.project // empty' 2>/dev/null || true)"
+    if agents="$(swarm_status_run_with_timeout "$SWARM_STATUS_TIMEOUT" "$am_bin" agents list --json ${project:+--project "$project"})" &&
+        agents="$(printf '%s\n%s\n' "$reservations" "$agents" | "$jq_bin" -cs '
+            (.[1] | map({(.name): .last_active_ts}) | add // {}) as $last_active
+            | .[0] | map(.last_activity_ts = $last_active[.agent_name // ""])
+        ' 2>/dev/null)"; then
+        printf '%s\n' "$agents"
+        return 0
+    fi
+    printf '%s\n' "$reservations"
+    return 3
+}
+
 swarm_status_collect_agent_mail() {
     local start_ms=""
     start_ms="$(swarm_status_now_ms)"
@@ -544,6 +594,9 @@ swarm_status_collect_agent_mail() {
     local output=""
     local exit_status=0
     local jq_bin=""
+    local reservations_fd=""
+    local reservations_pid=""
+    local reservations_status=0
 
     for candidate in am mcp-agent-mail agent-mail mcp_agent_mail; do
         am_bin="$(swarm_status_binary_path "$candidate" 2>/dev/null || true)"
@@ -557,9 +610,15 @@ swarm_status_collect_agent_mail() {
     fi
 
     AGENT_MAIL_AVAILABLE=true
+    jq_bin="$(swarm_status_binary_path jq 2>/dev/null || true)"
+    if [[ -n "$jq_bin" ]]; then
+        # Read reservations beside the doctor check instead of after it, so
+        # they add little or no wait.
+        exec {reservations_fd}< <(swarm_status_agent_mail_reservations "$am_bin" "$jq_bin")
+        reservations_pid=$!
+    fi
     output="$(swarm_status_run_with_timeout "$SWARM_STATUS_TIMEOUT" "$am_bin" doctor check --json)" || exit_status=$?
     if [[ $exit_status -eq 0 && -n "$output" ]]; then
-        jq_bin="$(swarm_status_binary_path jq 2>/dev/null || true)"
         if [[ -n "$jq_bin" ]]; then
             # Not `.healthy // .ok`: jq's // skips false, which hid a failing report.
             AGENT_MAIL_HEALTHY="$(printf '%s' "$output" | "$jq_bin" -r '[.healthy, .ok] | map(select(type == "boolean")) | first' 2>/dev/null || true)"
@@ -572,6 +631,20 @@ swarm_status_collect_agent_mail() {
         fi
     else
         AGENT_MAIL_WARNINGS+=("Agent Mail doctor check failed or timed out")
+    fi
+
+    if [[ -n "$reservations_pid" ]]; then
+        IFS= read -r AGENT_MAIL_RESERVATIONS_JSON <&"$reservations_fd" || true
+        exec {reservations_fd}<&-
+        wait "$reservations_pid" || reservations_status=$?
+        case "$reservations_status" in
+            0) ;;
+            3) AGENT_MAIL_WARNINGS+=("Agent Mail holder activity could not be read; inactive reservations may be missed") ;;
+            *)
+                AGENT_MAIL_RESERVATIONS_JSON="null"
+                AGENT_MAIL_WARNINGS+=("Agent Mail reservations could not be read; run: am robot reservations --all")
+                ;;
+        esac
     fi
 
     AGENT_MAIL_DURATION_MS="$(swarm_status_duration_ms "$start_ms")"
@@ -765,7 +838,9 @@ swarm_status_emit_json() {
     bv_warnings_json="$(swarm_status_json_array "$jq_bin" "${BV_WARNINGS[@]}")"
     rch_warnings_json="$(swarm_status_json_array "$jq_bin" "${RCH_WARNINGS[@]}")"
 
-    "$jq_bin" -n \
+    # Reservations arrive on stdin: a busy project can hold more of them than
+    # Linux allows in one command argument.
+    printf '%s\n' "$AGENT_MAIL_RESERVATIONS_JSON" | "$jq_bin" \
         --arg generated_at "$SWARM_STATUS_GENERATED_AT" \
         --arg status "$SWARM_STATUS_OVERALL" \
         --argjson warnings "$warnings_json" \
@@ -825,7 +900,8 @@ swarm_status_emit_json() {
         --argjson rch_slots_available "$(swarm_status_json_number "$RCH_SLOTS_AVAILABLE")" \
         --argjson rch_pressure_warning_count "$(swarm_status_json_number "$RCH_PRESSURE_WARNING_COUNT")" \
         --argjson rch_stale_worker_count "$(swarm_status_json_number "$RCH_STALE_WORKER_COUNT")" \
-        '{
+        '. as $file_reservations
+        | {
             schema_version: 1,
             generated_at: $generated_at,
             status: $status,
@@ -860,6 +936,7 @@ swarm_status_emit_json() {
                     status: $agent_mail_status,
                     available: $agent_mail_available,
                     healthy: $agent_mail_healthy,
+                    file_reservations: $file_reservations,
                     duration_ms: $agent_mail_duration_ms,
                     warnings: $agent_mail_warnings
                 },
@@ -914,12 +991,16 @@ swarm_status_emit_human() {
     fi
     [[ "$HOST_MEMORY_PSI_SOME_AVG60" == "null" ]] || psi_some_reading="${HOST_MEMORY_PSI_SOME_AVG60}%"
     [[ "$HOST_MEMORY_PSI_FULL_AVG60" == "null" ]] || psi_full_reading="${HOST_MEMORY_PSI_FULL_AVG60}%"
+    # jq already produced this list, so it is either a readable array or null.
+    local reservation_count="null"
+    [[ "$AGENT_MAIL_RESERVATIONS_JSON" == "null" ]] ||
+        reservation_count="$(swarm_status_count_json_items "$AGENT_MAIL_RESERVATIONS_JSON" "$(swarm_status_binary_path jq)")"
     echo "ACFS Swarm Status"
     echo "Status: $SWARM_STATUS_OVERALL"
     echo "Host: ${HOST_CPU_COUNT} CPU, ${HOST_MEM_AVAILABLE_KB}/${HOST_MEM_TOTAL_KB} KiB memory available"
     echo "Swap: $swap_reading; memory PSI avg60: some=$psi_some_reading, full=$psi_full_reading"
     echo "NTM/tmux: $NTM_STATUS (${NTM_TMUX_SESSION_COUNT} sessions, ${NTM_TMUX_WINDOW_COUNT} windows)"
-    echo "Agent Mail: $AGENT_MAIL_STATUS"
+    echo "Agent Mail: $AGENT_MAIL_STATUS (reservations=${reservation_count})"
     echo "Beads: $BEADS_STATUS (ready=${BEADS_READY_COUNT}, in_progress=${BEADS_IN_PROGRESS_COUNT}, open=${BEADS_OPEN_COUNT})"
     echo "bv: $BV_STATUS"
     echo "RCH: $RCH_STATUS (queue=${RCH_QUEUE_DEPTH}, active=${RCH_ACTIVE_BUILD_COUNT}, workers=${RCH_WORKERS_HEALTHY}/${RCH_WORKERS_TOTAL}, busy=${RCH_WORKERS_BUSY}, slots=${RCH_SLOTS_AVAILABLE}/${RCH_SLOTS_TOTAL})"

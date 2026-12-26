@@ -35,14 +35,8 @@ write_artifact() {
 }
 
 now_ms() {
-    local now=""
-    now="$(date +%s%3N 2>/dev/null || true)"
-    if [[ "$now" =~ ^[0-9]+$ ]]; then
-        printf '%s\n' "$now"
-        return 0
-    fi
-    now="$(date +%s 2>/dev/null || echo 0)"
-    printf '%s000\n' "$now"
+    local now="${EPOCHREALTIME/[.,]/}"
+    printf '%s\n' "${now%???}"
 }
 
 run_and_capture() {
@@ -102,6 +96,8 @@ test_no_tool_environment_warns() {
     jq -e '
       .schema_version == 1 and
       .status == "warn" and
+      .probes.agent_mail.available == false and
+      (.probes.agent_mail | has("file_reservations") and .file_reservations == null) and
       .probes.beads.available == false and
       .probes.bv.available == false and
       .probes.rch.available == false and
@@ -124,9 +120,7 @@ echo "{\"sessions\":[{\"name\":\"main\"}]}"'
 [[ "$1" == "list-sessions" ]] || exit 2
 printf "main\t3\nworkers\t2\n"'
 
-    write_executable "$stub_dir/am" '#!/usr/bin/env bash
-[[ "$1 $2 $3" == "doctor check --json" ]] || exit 2
-echo "{\"healthy\":true}"'
+    write_am_stub "$stub_dir" 'echo "{\"_meta\":{\"project\":\"demo-app\"},\"all_active\":[]}"'
 
     write_executable "$stub_dir/br" '#!/usr/bin/env bash
 case "$*" in
@@ -319,6 +313,141 @@ esac"
     pass "probe_output_is_reported_as_the_tools_gave_it"
 }
 
+# A healthy am whose reservation and agent reads run the given shell code. The
+# JSON the tests below print has the fields of am 0.3.41's real output.
+write_am_stub() {
+    write_executable "$1/am" "#!/usr/bin/env bash
+here=\"\$(dirname \"\$0\")\"
+case \"\$*\" in
+  'doctor check --json') echo '{\"healthy\":true}' ;;
+  'robot reservations --json --all') $2 ;;
+  'agents list --json --project demo-app') ${3:-exit 97} ;;
+  *) exit 2 ;;
+esac"
+}
+
+run_am_status() {
+    local name="$1" stub_dir="$2" seconds="${3:-15}"
+    run_and_capture "$name" env PATH="$stub_dir:/usr/bin:/bin" ACFS_SWARM_STATUS_TIMEOUT="$seconds" "$BASH" "$SWARM_STATUS_SH" --json
+}
+
+test_agent_mail_reservations_reach_swarm_doctor() {
+    local stub_dir output report
+    stub_dir="$(make_stub_dir)"
+
+    # QuietOwl went idle 14 hours ago. BusyFox was granted its lease longer ago
+    # than that, but has renewed it and was active a minute ago. GoneElk is no
+    # longer in the agent list, so its activity is unknown.
+    jq -n 'def ago($h): now - $h * 3600 | floor | todate | sub("Z$"; ".676212Z");
+      def lease($agent; $path; $granted): {agent: $agent, path: $path, exclusive: true, remaining_seconds: 7200, remaining: "2h",
+        granted_at: "\($granted)h ago", granted_ts: ago($granted), expires_ts: ago(-2), granted_age_seconds: ($granted * 3600)};
+      {_meta: {command: "robot reservations", timestamp: ago(0), format: "json", version: "1.0", project: "demo-app"},
+       all_active: [lease("QuietOwl"; "src/api/**"; 15), lease("BusyFox"; "src/lib.rs"; 30), lease("GoneElk"; "docs/a.md"; 30)],
+       reservation_read_attestation: {state: "current", source: "mcp_server", database_matches_server: true,
+         storage_root_matches_server: true, detail: "fixture"}}' > "$stub_dir/reservations.json"
+    jq -n 'def ago($h): now - $h * 3600 | floor | todate | sub("Z$"; ".145347Z");
+      def agent($name; $seen): {name: $name, program: "codex-cli", model: "gpt-5", task_description: "", inception_ts: ago(40),
+        last_active_ts: $seen, contact_policy: "auto"};
+      [agent("QuietOwl"; ago(14)), agent("BusyFox"; ago(1 / 60))]' > "$stub_dir/agents.json"
+    write_am_stub "$stub_dir" 'echo "notice on stderr" >&2; cat "$here/reservations.json"' 'cat "$here/agents.json"'
+
+    output="$(run_am_status reservations "$stub_dir")"
+    jq -e --slurpfile sent "$stub_dir/reservations.json" --slurpfile agents "$stub_dir/agents.json" '
+      .probes.agent_mail |
+      .status == "pass" and .warnings == [] and (.file_reservations | length) == 3 and
+      .file_reservations[0] == {path_pattern: "src/api/**", agent_name: "QuietOwl", exclusive: true,
+        granted_ts: $sent[0].all_active[0].granted_ts, expires_ts: $sent[0].all_active[0].expires_ts,
+        last_activity_ts: $agents[0][0].last_active_ts} and
+      (.file_reservations | map(.last_activity_ts == null)) == [false, false, true]
+    ' <<<"$output" >/dev/null || return 1
+
+    # The real doctor, reading that snapshot, reports only the idle holder.
+    report="$(run_and_capture reservations_doctor "$BASH" "$REPO_ROOT/scripts/lib/swarm_doctor.sh" --json \
+        --stale-hours 12 --status-file "$ARTIFACT_DIR/reservations.stdout")"
+    jq -e '
+      .stale_work.malformed_inputs == [] and (.stale_work.reservations | length) == 1 and
+      (.stale_work.reservations[0] | .holder == "QuietOwl" and .path_pattern == "src/api/**" and .id == null and
+        .age_hours == 14 and .expired == false and
+        .if_abandoned_command == "release_file_reservations(project_key=<project>, agent_name=QuietOwl, paths=[\"src/api/**\"])")
+    ' <<<"$report" >/dev/null || return 1
+
+    output="$(run_and_capture reservations_human env PATH="$stub_dir:/usr/bin:/bin" ACFS_SWARM_STATUS_TIMEOUT=15 "$BASH" "$SWARM_STATUS_SH")"
+    grep -Fxq "Agent Mail: pass (reservations=3)" <<<"$output" || return 1
+
+    # A busy project: more reservations than Linux allows in one argument.
+    jq -c '.all_active = [range(1500) as $i | .all_active[0] | .path = "src/generated/module_\($i).rs"]' \
+        "$stub_dir/reservations.json" > "$stub_dir/many.json"
+    write_am_stub "$stub_dir" 'cat "$here/many.json"' 'cat "$here/agents.json"'
+    output="$(run_am_status reservations_many "$stub_dir")"
+    jq -e '.probes.agent_mail | .warnings == [] and (.file_reservations | length) == 1500 and
+        .file_reservations[1499].path_pattern == "src/generated/module_1499.rs"' <<<"$output" >/dev/null || return 1
+
+    pass "agent_mail_reservations_reach_swarm_doctor"
+}
+
+test_unknown_reservations_are_not_an_empty_list() {
+    local stub_dir output name
+    local -A reads=(
+        [older_am]='echo "error: unrecognized subcommand '"'robot'"'" >&2; exit 2'
+        [unreadable]='echo "not json"'
+        [no_list]='echo "{\"_meta\":{\"project\":\"demo-app\"}}"'
+        [other_mailbox]='echo "{\"all_active\":[],\"reservation_read_attestation\":{\"state\":\"stale_risk\"}}"'
+    )
+    stub_dir="$(make_stub_dir)"
+
+    for name in "${!reads[@]}"; do
+        write_am_stub "$stub_dir" "${reads[$name]}"
+        output="$(run_am_status "reservations_$name" "$stub_dir")"
+        jq -e '.probes.agent_mail | .healthy == true and .status == "pass" and has("file_reservations") and
+            .file_reservations == null and (.warnings | length) == 1 and
+            (.warnings[0] | contains("reservations could not be read"))' <<<"$output" >/dev/null || {
+            echo "  $name"
+            return 1
+        }
+    done
+
+    # The list was read, but not how recently the holders were active.
+    write_am_stub "$stub_dir" 'echo "{\"_meta\":{\"project\":\"demo-app\"},\"all_active\":[{\"agent\":\"BusyFox\",\"path\":\"a.rs\",\"exclusive\":true}]}"'
+    output="$(run_am_status reservations_no_activity "$stub_dir")"
+    jq -e '.probes.agent_mail | .file_reservations[0].path_pattern == "a.rs" and
+        .file_reservations[0].last_activity_ts == null and (.warnings | length) == 1 and
+        (.warnings[0] | contains("holder activity could not be read"))' <<<"$output" >/dev/null || return 1
+
+    pass "unknown_reservations_are_not_an_empty_list"
+}
+
+test_projects_without_reservations_do_not_warn() {
+    local stub_dir output read
+    stub_dir="$(make_stub_dir)"
+
+    # A first launch: Agent Mail does not know this project yet. am exits 1 and
+    # says so on stderr, in one wording from its server and one without it.
+    for read in \
+        'echo "error: server rejected resource read (JSON-RPC error -32602): Project not found" >&2; exit 1' \
+        'echo "error: project not found for current directory or its ancestors: /work/demo-app" >&2; exit 1' \
+        'echo "{\"_meta\":{\"project\":\"demo-app\"},\"all_active\":[],\"reservation_read_attestation\":{\"state\":\"current\"}}"'; do
+        write_am_stub "$stub_dir" "$read"
+        output="$(run_am_status reservations_none "$stub_dir")"
+        jq -e '.probes.agent_mail | .status == "pass" and .file_reservations == [] and .warnings == []' \
+            <<<"$output" >/dev/null || return 1
+    done
+
+    pass "projects_without_reservations_do_not_warn"
+}
+
+test_slow_agent_mail_stays_bounded() {
+    local stub_dir output
+    stub_dir="$(make_stub_dir)"
+    write_executable "$stub_dir/am" '#!/usr/bin/env bash
+sleep 60'
+
+    output="$(run_am_status slow_agent_mail "$stub_dir" 1)"
+    jq -e '.probes.agent_mail | .available == true and .status == "warn" and .file_reservations == null and
+        .duration_ms < 30000 and (.warnings | length) == 2' <<<"$output" >/dev/null || return 1
+
+    pass "slow_agent_mail_stays_bounded"
+}
+
 test_resource_pressure_snapshot_records_host_data() {
     local stub_dir
     stub_dir="$(make_stub_dir)"
@@ -340,9 +469,7 @@ echo "{\"sessions\":[]}"'
 [[ "$1" == "list-sessions" ]] || exit 2
 printf "main\t1\n"'
 
-    write_executable "$stub_dir/am" '#!/usr/bin/env bash
-[[ "$1 $2 $3" == "doctor check --json" ]] || exit 2
-echo "{\"healthy\":true}"'
+    write_am_stub "$stub_dir" 'echo "{\"_meta\":{\"project\":\"demo-app\"},\"all_active\":[]}"'
 
     write_executable "$stub_dir/br" '#!/usr/bin/env bash
 case "$*" in
@@ -656,6 +783,10 @@ main() {
     run_test test_rch_queue_pressure_metrics
     run_test test_partial_swarm_records_down_subsystems
     run_test test_probe_output_is_reported_as_the_tools_gave_it
+    run_test test_agent_mail_reservations_reach_swarm_doctor
+    run_test test_unknown_reservations_are_not_an_empty_list
+    run_test test_projects_without_reservations_do_not_warn
+    run_test test_slow_agent_mail_stays_bounded
     run_test test_resource_pressure_snapshot_records_host_data
     run_test test_memory_pressure_values_and_no_swap
     run_test test_invalid_swap_is_unknown

@@ -3141,16 +3141,19 @@ show_menu_gum() {
     items+=("👋 [q] Quit")
 
     # Show menu with gum using Catppuccin colors
-    local choice=""
+    local choice="" gum_status=0
     choice=$(printf '%s\n' "${items[@]}" | gum choose \
         --cursor.foreground "$ACFS_ACCENT" \
         --selected.foreground "$ACFS_SUCCESS" \
         --header.foreground "$ACFS_PRIMARY" \
-        --header "Select a lesson:") || true
+        --header "Select a lesson:") || gum_status=$?
 
     # Parse choice (handles single and double digit lesson numbers)
+    # gum reads Ctrl+C as a key and exits 130, so no signal reaches this script.
     # Empty choice (Esc or gum failure) is treated as "invalid" to redraw menu
-    if [[ -z "$choice" ]]; then
+    if (( gum_status == 130 )); then
+        echo "q"
+    elif [[ -z "$choice" ]]; then
         echo "invalid"
     elif [[ "$choice" =~ \[([0-9]+)\] ]]; then
         echo "${BASH_REMATCH[1]}"
@@ -4254,6 +4257,11 @@ onboard_main() {
             fi
             onboard_check_runtime
             return $?
+            ;;
+        --lesson-files)
+            # Read-only, for acfs info: the lessons this installation offers.
+            (( NUM_LESSONS == 0 )) || printf '%s\n' "${LESSON_FILES[@]}"
+            return 0
             ;;
         credential-status|--credential-status)
             if [[ $# -ne 1 ]]; then

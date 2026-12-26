@@ -270,6 +270,18 @@ class PreparationTests(unittest.TestCase):
         self.assertEqual(self.invoke()[0], 2)
         self.assertEqual(self.calls(), [])
 
+    def test_a_directory_scope_covers_the_files_inside_it(self):
+        for first, second, overlap in (("src/api", "src/api/routes.py", True),
+                                       ("src/api/routes.py", "src/api", True),
+                                       ("src/api", "src/api.py", False)):
+            with self.subTest(first=first, second=second):
+                self.assignments["assignments"][0]["reservation_surfaces"] = [first]
+                self.assignments["assignments"][1]["reservation_surfaces"] = [second]
+                self.write_inputs()
+                code, report = self.invoke()
+                self.assertEqual((code == 2, "overlap" in report.get("error", "")), (overlap, overlap), report)
+                self.assertEqual(self.output.exists(), not overlap)
+
     def test_unusable_targets_do_not_create_bundle(self):
         cases = [["1:RedFox:claude:%42"], ["1:RedFox:claude:%42", "3:BlueLake:codex:%42"],
                  ["1:RedFox:claude:%42", "3:RedFox:codex:%43"],

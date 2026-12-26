@@ -268,6 +268,82 @@ test_malformed_artifact_files_emit_warnings() {
     pass "malformed_artifact_files_emit_warnings"
 }
 
+# A real simulation run for 10 agents on a fixed large host: status_filter
+# changes the telemetry snapshot it reads.
+simulate_ten_agents() {
+    local name="$1"
+    local status_filter="$2"
+    local run_dir="$ARTIFACT_DIR/$name"
+    local status_file="$ARTIFACT_DIR/$name.status.json"
+
+    jq -n '{
+      schema_version: 1, status: "pass",
+      host: {status: "pass", cpu_count: 32, load_1m: 2, mem_total_kb: 268435456, mem_available_kb: 251658240, disk_available_kb: 419430400},
+      probes: {
+        ntm: {status: "pass", available: true}, agent_mail: {status: "pass", available: true},
+        beads: {status: "pass", available: true, ready_count: 9, in_progress_count: 0},
+        bv: {status: "pass", available: true}, rch: {status: "pass", available: true}
+      }
+    } | '"$status_filter" > "$status_file" || return 1
+    env ACFS_CAPACITY_CPU_COUNT=32 ACFS_CAPACITY_MEM_TOTAL_KB=268435456 ACFS_CAPACITY_DISK_AVAILABLE_KB=419430400 \
+        ACFS_CAPACITY_RCH_AVAILABLE=true ACFS_CAPACITY_NTM_AVAILABLE=true \
+        bash "$REPO_ROOT/scripts/lib/swarm_simulation.sh" --json --counts 10 --mock-rehearsal \
+        --status-file "$status_file" --artifact-dir "$run_dir" > "$ARTIFACT_DIR/$name.simulation.json" || true
+    [[ -f "$run_dir/scenario_10/summary.json" ]]
+}
+
+test_unrelated_simulation_warnings_leave_the_posture_alone() {
+    local name output
+
+    # One bead already in progress, or no Agent Mail, says nothing about
+    # whether this host has room for ten agents.
+    simulate_ten_agents one_bead '.probes.beads.in_progress_count = 1' || return 1
+    simulate_ten_agents no_agent_mail '.probes.agent_mail = {status: "warn", available: false}' || return 1
+    for name in one_bead no_agent_mail; do
+        output="$(run_cal_json "$name" --artifact-dir "$ARTIFACT_DIR/$name")"
+        jq -e '
+          .status == "pass" and .calibration.posture == "aligned" and .summary.max_passing_agents == 10 and
+          (.scenarios[0] | .agent_count < .recommended_agent_count and .classification == "aligned" and
+            .observed_status == "pass" and .simulation_status != "pass")
+        ' <<< "$output" >/dev/null || {
+            jq -c '{status, calibration, scenarios}' <<< "$output"
+            return 1
+        }
+    done
+
+    pass "unrelated_simulation_warnings_leave_the_posture_alone"
+}
+
+test_capacity_evidence_still_moves_the_posture() {
+    local run_dir="$ARTIFACT_DIR/failed-rehearsal" file output
+
+    # Same host and same artifacts, but one of the ten workers failed.
+    simulate_ten_agents failed-rehearsal '.' || return 1
+    file="$run_dir/scenario_10/mock_rehearsal.json"
+    output="$(jq '.status = "fail" | .completed_workers = 9 | .failed_workers = 1' "$file")" || return 1
+    printf '%s\n' "$output" > "$file"
+    output="$(run_cal_json failed_rehearsal --artifact-dir "$run_dir")"
+    jq -e '.status == "warn" and .calibration.posture == "too_aggressive" and
+        .scenarios[0].resource_pressure.status == "pass"' <<< "$output" >/dev/null || return 1
+
+    # Pressure within the recommended count still counts, with no rehearsal.
+    run_dir="$ARTIFACT_DIR/pressure-warning"
+    write_scenario "$run_dir" 10 warn pass 22 32 10 false
+    output="$(run_cal_json pressure_warning --artifact-dir "$run_dir")"
+    jq -e '.calibration.posture == "aggressive_near_limit"' <<< "$output" >/dev/null || return 1
+
+    # A summary with no capacity evidence behind it is not proof of a fit.
+    run_dir="$ARTIFACT_DIR/no-evidence"
+    write_scenario "$run_dir" 10 pass pass 22 32 10 false
+    printf '{"schema_version": 1}\n' > "$run_dir/scenario_10/resource_sample.json"
+    printf '{"schema_version": 1}\n' > "$run_dir/scenario_10/capacity.json"
+    output="$(run_cal_json no_evidence --artifact-dir "$run_dir")"
+    jq -e '.status == "warn" and .calibration.posture == "insufficient_data" and .summary.max_passing_agents == null and
+        (.next_commands[0] | startswith("acfs swarm simulate --mock-rehearsal"))' <<< "$output" >/dev/null || return 1
+
+    pass "capacity_evidence_still_moves_the_posture"
+}
+
 run_test() {
     local name="$1"
     if "$name"; then
@@ -286,6 +362,8 @@ main() {
     run_test test_constrained_host_warns_when_recommended_tier_fails
     run_test test_missing_rch_data_is_optional
     run_test test_malformed_artifact_files_emit_warnings
+    run_test test_unrelated_simulation_warnings_leave_the_posture_alone
+    run_test test_capacity_evidence_still_moves_the_posture
 
     echo "Results: $TESTS_PASSED passed, $TESTS_FAILED failed"
     echo "Artifacts: $ARTIFACT_DIR"

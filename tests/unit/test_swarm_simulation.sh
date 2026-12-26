@@ -241,6 +241,60 @@ test_mock_rehearsal_high_counts_require_flag() {
     pass "mock_rehearsal_high_counts_require_flag"
 }
 
+# The recorded launch must be the one `acfs swarm launch` would preview, so the
+# expected argv comes from its own spawn_argv function, not from a copy here.
+test_launch_plan_records_the_real_launch_command() {
+    local fixture run_dir work_dir count help flag
+    fixture="$(high_capacity_status_fixture)"
+    work_dir="$ARTIFACT_DIR/my project"
+    mkdir -p "$work_dir"
+    work_dir="$(cd "$work_dir" && pwd)"
+    run_dir="$ARTIFACT_DIR/launch_command-artifacts"
+    (cd "$work_dir" && run_sim_json launch_command "$fixture" --counts 1,5,10,25) >/dev/null
+
+    for count in 1 5 10 25; do
+        python3 - "$REPO_ROOT/scripts/lib/swarm_launch.sh" "$run_dir/scenario_$count/launch_plan.json" "$count" "$work_dir" <<'PY' || return 1
+import ast, collections, json, pathlib, shlex, sys
+
+source = pathlib.Path(sys.argv[1]).read_text()
+start = source.index("def spawn_argv(")
+scope = {"Counter": collections.Counter}
+exec(source[start:source.index("\ndef ", start)], scope)
+
+plan = json.loads(pathlib.Path(sys.argv[2]).read_text())
+count, launch = int(sys.argv[3]), plan["launch"]
+argv = shlex.split(launch["command"])
+session = "acfs-sim-swarm-%d" % count
+assert argv[:2] == ["ntm", "--robot-spawn=" + session], "not how ACFS launches agents: " + launch["command"]
+mix = {key: int(next(arg for arg in argv if arg.startswith("--spawn-%s=" % key)).split("=")[1])
+       for key in ("cc", "cod", "agy")}
+agents = [{"agent_type": kind} for key, kind in (("cc", "claude"), ("cod", "codex"), ("agy", "antigravity"))
+          for _ in range(mix[key])]
+assert len(agents) == count and plan["profile"]["mix"] == mix, mix
+assert argv == [*scope["spawn_argv"]({"agents": agents, "session": session, "repo": sys.argv[4]}), "--dry-run"], argv
+assert launch["argv"] == argv, launch["argv"]
+assert launch["dry_run"] is True and launch["not_executed"] is True
+PY
+    done
+    jq -e '.profile.mix == {cc: 4, cod: 4, agy: 2}' "$run_dir/scenario_10/launch_plan.json" >/dev/null || return 1
+
+    # Where ntm is installed, its own help must know every recorded flag.
+    if command -v ntm >/dev/null 2>&1; then
+        help="$(ntm --help)" || return 1
+        while IFS= read -r flag; do
+            grep -Eq -- "^ +${flag}( |\[=)" <<<"$help" || {
+                echo "  ntm --help does not list $flag"
+                return 1
+            }
+        done < <(jq -r '.launch.argv[] | select(startswith("--")) | split("=")[0]' "$run_dir/scenario_10/launch_plan.json")
+        echo "  checked every flag against the installed ntm"
+    else
+        echo "  ntm is not installed here; flags checked against swarm_launch.sh only"
+    fi
+
+    pass "launch_plan_records_the_real_launch_command"
+}
+
 run_test() {
     local name="$1"
     if "$name"; then
@@ -262,6 +316,7 @@ main() {
     run_test test_human_output_declares_simulation_only
     run_test test_mock_rehearsal_small_counts_produces_artifacts
     run_test test_mock_rehearsal_high_counts_require_flag
+    run_test test_launch_plan_records_the_real_launch_command
 
     echo "Results: $TESTS_PASSED passed, $TESTS_FAILED failed"
     echo "Artifacts: $ARTIFACT_DIR"

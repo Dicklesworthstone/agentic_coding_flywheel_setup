@@ -307,6 +307,32 @@ class OnboardRuntimeTests(unittest.TestCase):
         self.assert_ready(fixture)
         self.assertFalse(fixture.state.exists())
 
+    def test_info_counts_the_lessons_onboard_offers(self):
+        def info(fixture):
+            result = subprocess.run(
+                ["bash", str(fixture.runtime / "scripts/lib/info.sh"), "--json"], cwd=fixture.root,
+                env=fixture.environment, stdin=subprocess.DEVNULL,
+                text=True, capture_output=True, timeout=30,
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            onboard = json.loads(result.stdout)["onboard"]
+            return onboard["lessons_completed"], onboard["total_lessons"], onboard["next_lesson"]
+
+        fixture = InstalledOnboard()
+        shutil.copy2(ROOT / "scripts/lib/info.sh", fixture.runtime / "scripts/lib/info.sh")
+        (fixture.lessons / "09_ru.md").write_text("# Repo Updater\n")
+        (fixture.lessons / "10_dcg.md").write_text("# Command Guard\n")
+        # Lesson 9 was completed before ru was left out of this installation.
+        (fixture.runtime / "onboard_progress.json").write_text(
+            json.dumps({"completed": [0, 7, 9], "current": 7}))
+        self.assertEqual(info(fixture), (2, 2, "All complete!"))
+        fixture.policy["module_selection"]["selected_modules"] = ["acfs.onboard", "stack.dcg"]
+        fixture.state.write_text(json.dumps(fixture.policy))
+        self.assertEqual(info(fixture), (2, 3, "Lesson 10 - Command Guard"))
+        # Without a saved selection, everything is offered.
+        fixture.state.unlink()
+        self.assertEqual(info(fixture), (3, 4, "Lesson 10 - Command Guard"))
+
     def test_runtime_check_rejects_extra_arguments_without_changing_files(self):
         fixture = InstalledOnboard()
         result = self.run_readonly(fixture, "--check-runtime", "reset")
@@ -555,6 +581,18 @@ gum() {
                 self.assertIn("GUM_CONFIRM:confirm --affirmative Back to status", result.stderr)
                 self.assertIn(f"GUM_MENU:🔎 Review {name} setup", result.stderr)
                 self.assertNotIn("I've authenticated", result.stdout + result.stderr)
+
+    def test_ctrl_c_in_the_gum_menu_quits_and_escape_redraws(self):
+        # gum reads Ctrl+C as a key and exits 130. Esc exits 1.
+        for gum_status, answer in ((130, "q"), (1, "invalid")):
+            with self.subTest(gum_status=gum_status):
+                fixture = InstalledOnboard()
+                result = self.run_screen(fixture, command="show_menu_gum", setup=f'''
+has_gum() {{ return 0; }}
+gum() {{ [[ "$1" == choose ]] || return 0; cat >/dev/null; return {gum_status}; }}
+''')
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual(result.stdout.splitlines()[-1], answer, result.stdout + result.stderr)
 
     def test_installed_command_reaches_pi_setup_and_returns_to_main_menu_in_a_terminal(self):
         fixture = InstalledOnboard(custom_bin=True)
