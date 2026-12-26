@@ -51,7 +51,7 @@ fi
 # ---------------------------------------------------------------------------
 # Internal checksum ledger guard
 #
-# scripts/generated/internal_checksums.sh pins the SHA256 of 113 runtime files.
+# scripts/generated/internal_checksums.sh pins the SHA256 of the runtime files.
 # install.sh verifies every one of them before it will run, so a commit that
 # changes a covered file without regenerating the ledger breaks `curl | bash`
 # for every new user until someone happens to regenerate.
@@ -69,14 +69,6 @@ fi
 
 LEDGER_PATH="scripts/generated/internal_checksums.sh"
 
-acfs_sha256() {
-    if command -v sha256sum >/dev/null 2>&1; then
-        sha256sum | cut -d' ' -f1
-    else
-        shasum -a 256 | cut -d' ' -f1
-    fi
-}
-
 ledger_is_staged=false
 if ! git diff --cached --quiet -- "$LEDGER_PATH"; then
     ledger_is_staged=true
@@ -90,24 +82,6 @@ acfs_ledger_stream() {
     else
         git show "HEAD:$LEDGER_PATH" 2>/dev/null
     fi
-}
-
-acfs_ledger_expected_hash() {
-    local target_path="$1"
-    printf '%s\n' "$ledger_data" | awk -v target="$target_path" '
-        {
-            line = $0
-            sub(/^[[:space:]]*/, "", line)
-            prefix = "[" target "]=\""
-            if (index(line, prefix) == 1) {
-                hash = substr(line, length(prefix) + 1)
-                sub(/"$/, "", hash)
-                if (length(hash) == 64 && hash ~ /^[0-9a-f]+$/) {
-                    print hash
-                }
-            }
-        }
-    '
 }
 
 if ledger_data="$(acfs_ledger_stream)" && [[ -n "$ledger_data" ]]; then
@@ -166,15 +140,18 @@ if ledger_data="$(acfs_ledger_stream)" && [[ -n "$ledger_data" ]]; then
         exit 1
     fi
 
+    # The ledger the way sha256sum prints it: "<hash>  <path>".
+    ledger_lines="$(printf '%s\n' "$ledger_data" \
+        | sed -nE 's/^[[:space:]]*\[([^]]+)\]="([0-9a-f]{64})"$/\2  \1/p')"
+
     # Track unstaged covered changes. If the staged commit also changes the
     # ledger or needs a regeneration, generating from the working tree would
     # mix two snapshots and create a self-inconsistent commit.
     unstaged_covered=""
     while IFS= read -r unstaged; do
-        [[ -n "$unstaged" ]] || continue
-        expected="$(acfs_ledger_expected_hash "$unstaged" || true)"
-        [[ -n "$expected" ]] || continue
-        unstaged_covered="${unstaged_covered}  $unstaged"$'\n'
+        if [[ -n "$unstaged" && "$ledger_lines"$'\n' == *"  $unstaged"$'\n'* ]]; then
+            unstaged_covered="${unstaged_covered}  $unstaged"$'\n'
+        fi
     done < <(git diff --name-only --diff-filter=ACMRD)
 
     # Drift: when the ledger is staged, validate every entry against the
@@ -184,22 +161,34 @@ if ledger_data="$(acfs_ledger_stream)" && [[ -n "$ledger_data" ]]; then
     drifted=""
     staged_deletions=""
     if [[ "$ledger_is_staged" == "true" ]]; then
-        candidate_paths="$(printf '%s\n' "$ledger_data" | grep -oE '^[[:space:]]*\[[^]]+\]=' | sed 's/^[[:space:]]*\[//; s/\]=$//')"
+        covered="$ledger_lines"
     else
-        candidate_paths="$(git diff --cached --name-only --diff-filter=ACMRD)"
+        covered="$(awk 'NR == FNR { staged[$0]; next } substr($0, 67) in staged' \
+            <(git diff --cached --name-only --diff-filter=ACMRD) \
+            <(printf '%s\n' "$ledger_lines"))"
     fi
-    while IFS= read -r staged; do
-        [[ -n "$staged" ]] || continue
-        expected="$(acfs_ledger_expected_hash "$staged" || true)"
-        [[ -n "$expected" ]] || continue          # not a covered file
-        if ! actual="$(git show ":$staged" 2>/dev/null | acfs_sha256)"; then
-            staged_deletions="${staged_deletions}  $staged"$'\n'
-            continue
-        fi
-        [[ "$actual" == "$expected" ]] || drifted="${drifted}  $staged"$'\n'
-    # Not <<<: Homebrew's bash writes that into a pipe before anything reads it,
-    # and hangs when the list of paths doesn't fit.
-    done < <(printf '%s\n' "$candidate_paths")
+    if [[ -n "$covered" ]]; then
+        # Take these files out of the index and hash them in one go. Starting a
+        # few processes for each of them took minutes on a busy machine.
+        index_copy="$(mktemp -d)"
+        trap 'rm -rf -- "$index_copy"' EXIT
+        printf '%s\n' "$covered" | cut -c67- \
+            | git -c core.autocrlf=false checkout-index --quiet --stdin --prefix="$index_copy/" || true
+        hash_command=(sha256sum)
+        command -v sha256sum >/dev/null 2>&1 || hash_command=(shasum -a 256)
+        actual="$(printf '%s\n' "$covered" | cut -c67- | tr '\n' '\0' \
+            | (cd -- "$index_copy" && xargs -0 "${hash_command[@]}" 2>/dev/null) || true)"
+        while IFS= read -r line; do
+            path="${line:66}"
+            if [[ ! -f "$index_copy/$path" ]]; then
+                staged_deletions="${staged_deletions}  $path"$'\n'
+            elif [[ $'\n'"$actual"$'\n' != *$'\n'"$line"$'\n'* ]]; then
+                drifted="${drifted}  $path"$'\n'
+            fi
+        # Not <<<: Homebrew's bash writes that into a pipe before anything reads
+        # it, and hangs when the list doesn't fit.
+        done < <(printf '%s\n' "$covered")
+    fi
 
     if [[ -n "$staged_deletions" ]]; then
         echo "❌ Checksum-covered files are staged for deletion:"

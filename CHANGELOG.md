@@ -29,6 +29,7 @@ Each version links to its GitHub Release (where one exists) or to the tag compar
 - `acfs session` exports conversations straight from the CASS archive. (`35d6bccd`)
 - `acfs update` maintains LazyGit and LazyDocker. With `--force` it also reinstalls missing or broken Tailscale, Vault, PostgreSQL 18, Oh My Zsh, Bun, uv and command-line tools you selected. (`608f1316`, `3a4b2eaa`, `37705933`, `dd624277`, `369cb8c7`)
 - `acfs continue` lists the post-install checks that still have to pass, and how to retry them. (`051f3fff`)
+- `acfs notifications agents on` sends a message to your phone when Claude Code or Codex finishes or needs you. (`1417e232`)
 - Plugins: reviewed archives and pinned release files can be installed, and an interrupted install recovers. (`92e88a5e`, `45b07085`, `2715e95b`)
 
 ### Fixed

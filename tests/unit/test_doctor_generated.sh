@@ -942,39 +942,99 @@ test_manifest_supplemental_coverage_is_precise() {
     fi
 }
 
+# Write the ledger of a small repo: <repo> <hash> <path> [<hash> <path>]...
+ledger_guard_write_ledger() {
+    local ledger="$1/scripts/generated/internal_checksums.sh"
+    shift
+    {
+        printf 'ACFS_INTERNAL_CHECKSUMS_COUNT=%s\n' "$(($# / 2))"
+        printf 'declare -gA ACFS_INTERNAL_CHECKSUMS=(\n'
+        while (($#)); do
+            printf '  [%s]="%s"\n' "$2" "$1"
+            shift 2
+        done
+        printf ')\n'
+    } > "$ledger"
+}
+
+# Run the hook in a small repo: <name> <exit code> <text in its output> <repo>.
+# It must leave the index and the files as they are.
+ledger_guard_expect() {
+    local name="$1" wanted_code="$2" wanted_text="$3" repo="$4"
+    local before="" output="" code=0
+    before="$(git -C "$repo" ls-files -s; git -C "$repo" status --porcelain)"
+    output="$(cd "$repo" && "$ACFS_TEST_BASH_BIN" "$REPO_ROOT/scripts/hooks/pre-commit" 2>&1)" || code=$?
+    if [[ "$code" -eq "$wanted_code" && "$output" == *"$wanted_text"* ]] \
+        && [[ "$before" == "$(git -C "$repo" ls-files -s; git -C "$repo" status --porcelain)" ]]; then
+        harness_pass "Checksum ledger guard: $name"
+    else
+        harness_fail "Checksum ledger guard: $name (exit $code, wanted $wanted_code)"
+        harness_capture_output "ledger_guard_output" "$output"
+    fi
+}
+
+test_ledger_guard_checks_what_is_committed() {
+    harness_section "Test: The pre-commit ledger guard checks what is committed"
+
+    local repo="" one="" two="" two_changed=""
+    repo="$(mktemp -d)"
+    mkdir -p "$repo/scripts/generated" "$repo/acfs"
+    one="$(printf 'one\n' | sha256sum | cut -d' ' -f1)"
+    # Git would turn these line ends into others in a working tree with autocrlf.
+    two="$(printf 'two\r\n' | sha256sum | cut -d' ' -f1)"
+    two_changed="$(printf 'changed\n' | sha256sum | cut -d' ' -f1)"
+    printf 'one\n' > "$repo/scripts/one.sh"
+    printf 'two\r\n' > "$repo/acfs/two words"
+    printf 'free\n' > "$repo/README.md"
+    ledger_guard_write_ledger "$repo" "$one" scripts/one.sh "$two" "acfs/two words"
+    git -C "$repo" init -q
+    git -C "$repo" config user.name fixture
+    git -C "$repo" config user.email fixture@example.com
+    git -C "$repo" config core.hooksPath /dev/null
+    git -C "$repo" config core.autocrlf false
+    git -C "$repo" add -A
+    git -C "$repo" commit -qm base
+
+    printf 'more\n' >> "$repo/README.md"
+    git -C "$repo" add README.md
+    ledger_guard_expect "a file it doesn't cover passes" 0 "" "$repo"
+
+    printf 'changed\n' > "$repo/acfs/two words"
+    ledger_guard_expect "an unstaged change passes when nothing covered is staged" 0 "" "$repo"
+    git -C "$repo" add acfs
+    ledger_guard_expect "a covered change without its ledger is refused" 1 "  acfs/two words" "$repo"
+
+    ledger_guard_write_ledger "$repo" "$one" scripts/one.sh "$two_changed" "acfs/two words"
+    git -C "$repo" add scripts/generated
+    ledger_guard_expect "a covered change with its ledger passes" 0 "" "$repo"
+
+    printf 'later\n' > "$repo/scripts/one.sh"
+    ledger_guard_expect "a ledger next to an unstaged covered change is refused" 1 "unstaged covered changes" "$repo"
+    printf 'one\n' > "$repo/scripts/one.sh"
+
+    ledger_guard_write_ledger "$repo" "$two" scripts/one.sh "$two_changed" "acfs/two words"
+    git -C "$repo" add scripts/generated
+    ledger_guard_expect "a wrong hash for a file that didn't change is refused" 1 "  scripts/one.sh" "$repo"
+
+    ledger_guard_write_ledger "$repo" "$one" scripts/one.sh "$two_changed" "acfs/two words"
+    git -C "$repo" add scripts/generated
+    git -C "$repo" rm -q --cached scripts/one.sh
+    ledger_guard_expect "deleting a covered file is refused" 1 "staged for deletion" "$repo"
+
+    rm -rf "$repo"
+}
+
 test_manifest_guard_scripts_cover_all_generated_outputs() {
     harness_section "Test: Manifest guard scripts cover all generated outputs"
 
     local hook_file="$REPO_ROOT/scripts/hooks/pre-commit"
     local drift_file="$REPO_ROOT/scripts/check-manifest-drift.sh"
-    local ledger_guard=""
 
     if grep -Fq 'git add -u apps/web/lib/generated/' "$hook_file" \
         && grep -Fq 'git ls-files --others --exclude-standard -- apps/web/lib/generated' "$hook_file"; then
         harness_pass "Pre-commit hook stages apps/web/lib/generated/"
     else
         harness_fail "Pre-commit hook does not stage apps/web/lib/generated/"
-    fi
-
-    ledger_guard="$(sed -n '/^# Internal checksum ledger guard/,$p' "$hook_file")"
-    if [[ "$ledger_guard" == *'ledger_is_staged=false'* ]] \
-        && [[ "$ledger_guard" == *'ledger_is_staged=true'* ]] \
-        && [[ "$ledger_guard" == *'git show "HEAD:$LEDGER_PATH"'* ]] \
-        && [[ "$ledger_guard" == *'git diff --name-only --diff-filter=ACMRD'* ]] \
-        && [[ "$ledger_guard" == *'ledger_parsed_count'* ]] \
-        && [[ "$ledger_guard" == *'candidate_paths="$(printf'* ]] \
-        && [[ "$ledger_guard" == *'Cannot verify the checksum ledger with unstaged covered changes'* ]] \
-        && [[ "$ledger_guard" == *'Checksum-covered files are staged for deletion'* ]]; then
-        harness_pass "Checksum ledger guard keeps staged and working-tree snapshots separate"
-    else
-        harness_fail "Checksum ledger guard can mix staged and working-tree snapshots"
-    fi
-
-    if [[ "$ledger_guard" != *'(cd packages/manifest && bun run generate)'* ]] \
-        && [[ "$ledger_guard" != *'git add -- "$LEDGER_PATH"'* ]]; then
-        harness_pass "Checksum ledger guard verifies without mutating the index or working tree"
-    else
-        harness_fail "Checksum ledger guard mutates repository state during verification"
     fi
 
     if grep -q 'bun run generate:diff' "$drift_file"; then
@@ -1067,6 +1127,7 @@ main() {
     test_generated_target_home_fallbacks_are_dynamic
     test_meta_skill_arm64_linux_guidance
     test_manifest_supplemental_coverage_is_precise
+    test_ledger_guard_checks_what_is_committed
     test_manifest_guard_scripts_cover_all_generated_outputs
 
     # Summary
