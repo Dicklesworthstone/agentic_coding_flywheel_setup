@@ -206,18 +206,20 @@ test.describe
     });
 
     test.describe("DCG Navigation", () => {
-      test("can navigate from learn to DCG tool page", async ({ page }) => {
+      test("can navigate from learn to the DCG lesson", async ({ page }) => {
+        // Unlock lesson 21 (DCG): a locked lesson's link goes nowhere, by design.
+        await page.addInitScript(() => {
+          localStorage.setItem(
+            "acfs-learning-hub-completed-lessons",
+            JSON.stringify(Array.from({ length: 21 }, (_, i) => i)),
+          );
+        });
         await page.goto("/learn");
         await page.waitForLoadState("networkidle");
 
-        // Find and click link to DCG
-        // Locked lesson cards are aria-disabled links by design; navigate through an enabled one.
-        const dcgLink = page.locator('a[href*="dcg"]:not([aria-disabled="true"])').first();
-        if (await dcgLink.isVisible()) {
-          await dcgLink.click();
-          await page.waitForLoadState("networkidle");
-          await expect(page).toHaveURL(/dcg/i);
-        }
+        await page.locator("#lesson-dcg").click();
+        await expect(page).toHaveURL(/\/learn\/dcg$/);
+        await expect(page.locator("h1").filter({ visible: true }).first()).toContainText("DCG");
       });
     });
   });

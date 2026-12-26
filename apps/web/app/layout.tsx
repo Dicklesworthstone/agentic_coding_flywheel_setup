@@ -111,7 +111,9 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
+    // Suppressed because /learn puts its start button's words in a style here
+    // before React starts (lib/lessonFirstScreen.ts), so the two never match.
+    <html lang="en" suppressHydrationWarning>
       <head>
         <noscript>
           <style dangerouslySetInnerHTML={{ __html: SHOW_ENTRANCES }} />
