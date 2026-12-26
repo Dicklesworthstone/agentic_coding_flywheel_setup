@@ -36,3 +36,15 @@ export function withGnuCoreutils(path: string): string {
   ].find((dir) => existsSync(dir));
   return gnubin ? `${gnubin}:${path}` : path;
 }
+
+/**
+ * A clean environment for productionBash. Since 5.1, Bash writes a here-string into a pipe before
+ * anything reads it. macOS gives new pipes only 512 bytes once many are open, and then a longer one
+ * hangs for good. BASH_COMPAT 5.0 brings back the temporary file.
+ */
+export const productionEnv = {
+  PATH: withGnuCoreutils("/usr/bin:/bin"),
+  LANG: "C.UTF-8",
+  TZ: "UTC",
+  ...(process.platform === "darwin" && { BASH_COMPAT: "5.0" }),
+};

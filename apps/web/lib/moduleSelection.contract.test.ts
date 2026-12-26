@@ -16,7 +16,7 @@ import {
   resolveModuleSelection,
   WIZARD_PREREQUISITE_MODULES,
 } from "./moduleSelection";
-import { productionBash, withGnuCoreutils } from "./test-support/production-shell";
+import { productionBash, productionEnv } from "./test-support/production-shell";
 
 function refuse(input: unknown): void {
   const plan = resolveModuleSelection(input as ModuleSelectionInput);
@@ -287,8 +287,8 @@ ${probe}`,
     {
       cwd: fileURLToPath(new URL("../../../", import.meta.url)),
       encoding: "utf8",
-      env: { PATH: withGnuCoreutils("/usr/bin:/bin"), LANG: "C.UTF-8" },
-      timeout: 5000,
+      env: productionEnv,
+      timeout: 30000,
     },
   );
 }

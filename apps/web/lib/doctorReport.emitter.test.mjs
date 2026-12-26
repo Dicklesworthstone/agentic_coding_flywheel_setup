@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { test } from "node:test";
 import { runInNewContext } from "node:vm";
-import { productionBash, withGnuCoreutils } from "./test-support/production-shell";
+import { productionBash, productionEnv } from "./test-support/production-shell";
 
 const require = createRequire(import.meta.url);
 const ts = require("typescript");
@@ -71,8 +71,8 @@ test("maps actual Doctor check IDs to the same modules as the Bash producer", as
       '  printf "%s\\t%s\\n" "$id" "$module"',
       "done",
     ].join("\n"),
-    env: { PATH: withGnuCoreutils("/usr/bin:/bin"), LANG: "C.UTF-8", TZ: "UTC" },
-    timeout: 10000,
+    env: productionEnv,
+    timeout: 120000, // it starts a process per ID, which takes a busy Mac over 30 seconds
   }).toString().trim().split("\n").map((row) => row.split("\t"));
   assert.ok(rows.length > known.length, "exercise both generated checks and legacy aliases");
   assert.ok(rows.some(([id, module]) =>
@@ -158,8 +158,8 @@ for (const deep of [false, true]) {
     ].join("\n");
     const bytes = execFileSync(productionBash, ["-p", "-s", "--", process.execPath], {
       input: script,
-      env: { PATH: withGnuCoreutils("/usr/bin:/bin"), LANG: "C.UTF-8", TZ: "UTC" },
-      timeout: 10000,
+      env: productionEnv,
+      timeout: 30000,
     });
     const raw = JSON.parse(bytes.toString());
     assert.equal(raw.deep_mode, deep);
@@ -253,8 +253,8 @@ test("accepts actual Agent Mail drift output and maps it to the selected module"
 
   const bytes = execFileSync(productionBash, ["-p", "-s", "--", process.execPath], {
     input: script,
-    env: { PATH: withGnuCoreutils("/usr/bin:/bin"), LANG: "C.UTF-8", TZ: "UTC" },
-    timeout: 10000,
+    env: productionEnv,
+    timeout: 30000,
   });
 
   const raw = JSON.parse(bytes.toString());
