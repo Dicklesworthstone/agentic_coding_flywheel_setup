@@ -2043,6 +2043,17 @@ section.finale {
   min-height: 52rem;
 }
 
+/* On a phone the links wrap onto three lines, so the arc rises below them. */
+@media (max-width: 639px) {
+  section.finale {
+    min-height: 58rem;
+  }
+
+  section.finale > [aria-hidden] {
+    top: 37rem;
+  }
+}
+
 .colophon {
   max-width: 44rem;
   display: flex;
