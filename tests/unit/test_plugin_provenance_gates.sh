@@ -7,6 +7,7 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 MANIFEST_GEN="$REPO_ROOT/packages/manifest/src/generate.ts"
+REFUSAL="Raw plugin activation is disabled"
 ARTIFACT_DIR="${ACFS_PLUGIN_GATES_TEST_ARTIFACTS_DIR:-${TMPDIR:-/tmp}/acfs-plugin-gates-$(date +%Y%m%d-%H%M%S)-$$}"
 
 mkdir -p "$ARTIFACT_DIR"
@@ -115,7 +116,7 @@ JSON
         return 0
     fi
 
-    if [[ "$output" != *"Plugin package activation is not implemented"* ]]; then
+    if [[ "$output" != *"$REFUSAL"* ]]; then
         fail "valid_plugin_activation_is_refused" "Output missing fail-closed activation reason: $output"
         return 0
     fi
@@ -202,7 +203,7 @@ JSON
         return 0
     fi
 
-    if [[ "$output" != *"Plugin package activation is not implemented"* ]]; then
+    if [[ "$output" != *"$REFUSAL"* ]]; then
         fail "invalid_plugin_activation_is_refused_before_validation" "Output missing fail-closed activation reason: $output"
         return 0
     fi
@@ -218,7 +219,7 @@ test_plugin_diff_activation_is_refused() {
         return 0
     fi
 
-    if [[ "$output" != *"Plugin package activation is not implemented"* ]]; then
+    if [[ "$output" != *"$REFUSAL"* ]]; then
         fail "plugin_diff_activation_is_refused" "Output missing fail-closed activation reason: $output"
         return 0
     fi
@@ -247,7 +248,7 @@ test_missing_plugin_inputs_are_refused_before_path_errors() {
             fail "missing_plugin_inputs_are_refused_before_path_errors" "$input_kind unexpectedly succeeded: $output"
             return 0
         fi
-        if [[ "$output" != *"Plugin package activation is not implemented"* ]] \
+        if [[ "$output" != *"$REFUSAL"* ]] \
             || [[ "$output" == *"not a readable plugin package directory"* ]]; then
             fail "missing_plugin_inputs_are_refused_before_path_errors" "$input_kind: $output"
             return 0
@@ -258,7 +259,7 @@ test_missing_plugin_inputs_are_refused_before_path_errors() {
         fail "missing_plugin_inputs_are_refused_before_path_errors" "ambient path unexpectedly succeeded: $output"
         return 0
     fi
-    if [[ "$output" != *"Plugin package activation is not implemented"* ]]; then
+    if [[ "$output" != *"$REFUSAL"* ]]; then
         fail "missing_plugin_inputs_are_refused_before_path_errors" "ambient path: $output"
         return 0
     fi
@@ -266,7 +267,7 @@ test_missing_plugin_inputs_are_refused_before_path_errors() {
         fail "missing_plugin_inputs_are_refused_before_path_errors" "ambient directory unexpectedly succeeded: $output"
         return 0
     fi
-    if [[ "$output" != *"Plugin package activation is not implemented"* ]] \
+    if [[ "$output" != *"$REFUSAL"* ]] \
         || [[ "$output" == *"not a readable plugin package directory"* ]]; then
         fail "missing_plugin_inputs_are_refused_before_path_errors" "ambient directory: $output"
         return 0

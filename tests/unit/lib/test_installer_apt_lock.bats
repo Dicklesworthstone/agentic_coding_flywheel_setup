@@ -33,8 +33,12 @@ EOF
     run env PATH="$fake_bin:$PATH" DRY_RUN="false" FAKE_SUDO="$fake_bin/sudo" bash -c '
         acfs_early_system_binary_path() { echo "$1"; }
         acfs_early_sudo_binary_path() { echo "$FAKE_SUDO"; }
+        set_phase() { :; }
+        log_step() { :; }
         log_detail() { :; }
         try_step() { shift; "$@"; }
+        acfs_use_generated_category() { return 1; }
+        acfs_ensure_system_toml_parser() { :; }
         eval "$(sed -n "/^acfs_legacy_module_selected() {/,/^}/p" install.sh)"
         eval "$(sed -n "/^ensure_base_deps() {/,/^}/p" install.sh)"
         ensure_base_deps

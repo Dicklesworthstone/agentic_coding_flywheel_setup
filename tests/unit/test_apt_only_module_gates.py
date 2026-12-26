@@ -48,8 +48,10 @@ acfs_generated_ensure_selection() { return 0; }
 should_run_module() { return 0; }
 acfs_module_explicitly_selected() { [[ "${FIXTURE_EXPLICIT:-0}" == 1 ]]; }
 record_skipped_tool() { printf 'SKIPPED %s\n' "$1" >> "$FIXTURE_CALLS"; }
-run_as_root_shell() { printf 'ROOT\n' >> "$FIXTURE_CALLS"; cat >> "$FIXTURE_CALLS"; }
-run_as_target_shell() { printf 'TARGET\n' >> "$FIXTURE_CALLS"; cat >> "$FIXTURE_CALLS"; }
+# What to run comes on stdin, or as arguments when it's a verification with a time limit.
+fixture_record() { { printf '%s\n' "$1"; shift; if (($#)); then printf '%s\n' "$*"; else cat; fi; } >> "$FIXTURE_CALLS"; }
+run_as_root_shell() { fixture_record ROOT "$@"; }
+run_as_target_shell() { fixture_record TARGET "$@"; }
 '''
 
 
@@ -59,7 +61,8 @@ def function_name(module_id):
 
 def generated_function(script, module_id):
     text = (GENERATED / script).read_text()
-    match = re.search(r"^%s\(\) \{\n.*?^\}$" % re.escape(function_name(module_id)), text, re.M | re.S)
+    # Its here-documents have closing braces of their own. After the function's comes a blank line and a comment.
+    match = re.search(r"^%s\(\) \{\n.*?^\}$(?=\n\n# )" % re.escape(function_name(module_id)), text, re.M | re.S)
     if not match:
         raise AssertionError(f"{function_name(module_id)} not found in {script}; regenerate")
     return match[0]
@@ -167,10 +170,9 @@ class AptOnlyModuleGateTests(unittest.TestCase):
             self.skipTest("as root the gate looks for apt-get in the system directories only")
         result = self.run_module("shell.zsh", "install_shell.sh", path=self.apt_bin, family="ubuntu")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.calls_made().splitlines(), [
-            "ROOT", "apt-get -o DPkg::Lock::Timeout=120 install -y zsh",
-            "ROOT", "zsh --version",
-        ])
+        install, verification = self.calls_made().removeprefix("ROOT\n").split("ROOT\n")
+        self.assertEqual(install, "apt-get -o DPkg::Lock::Timeout=120 install -y zsh\n")
+        self.assertIn("zsh --version", verification)
         self.assertIn("OK shell.zsh installed", result.stderr)
 
     def test_stack_srps_skips_outside_its_declared_family(self):

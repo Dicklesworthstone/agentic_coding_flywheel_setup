@@ -125,10 +125,9 @@ teardown() {
 @test "lessons/index.tsx maps the srps slug to the SRPS lesson" {
     log_info "Checking lesson index maps srps..."
 
-    run grep -A1 '^    "srps",$' "$WEB_DIR/components/lessons/index.tsx"
-
+    run grep -F '["srps", dynamic(() => import("./srps-lesson").then((m) => ({ default: m.SrpsLesson })))]' \
+        "$WEB_DIR/components/lessons/index.tsx"
     assert_success
-    assert_output --partial 'import("./srps-lesson").then((m) => ({ default: m.SrpsLesson }))'
     log_pass "srps slug mapped"
 }
 

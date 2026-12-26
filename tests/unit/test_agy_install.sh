@@ -1329,8 +1329,7 @@ docs_use_print_flag_for_agy_prompts() {
     acfs/onboard/lessons/04_agents_login.md
     apps/web/components/lessons/agents-login-lesson.tsx
     apps/web/components/lessons/welcome-lesson.tsx
-    apps/web/app/learn/commands/page.tsx
-    apps/web/lib/commands.ts
+    apps/web/lib/commands.ts # the commands page shows these
   )
   for f in "${docs[@]}"; do
     [[ -f "$f" ]] || { echo "  missing $f"; return 1; }

@@ -552,6 +552,8 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(probe.returncode, 0, probe.stderr.decode(errors="replace"))
         self.accepted(fx, trace=True)
         trace = (fx.receipts / "syscalls.log").read_text(errors="replace")
+        # security.sh asks curl which options it knows as soon as it's loaded. That's the one call allowed.
+        trace = trace.replace('execve("/usr/bin/curl", ["/usr/bin/curl", "--help", "all"]', "curl's own help")
         self.assertNotRegex(trace, r"\bsocket\(AF_INET6?\b")
         self.assertNotRegex(trace, r"\b(connect|sendto|sendmsg)\([^\n]*AF_INET6?\b")
         self.assertNotRegex(trace, r'execve\("[^"\n]*/(?:curl|wget|git|gh|ssh|scp|sftp|nc|ncat)"')

@@ -3112,7 +3112,8 @@ result
 ''')
         self.assertIn("install:atuin", self.events())
         self.assertFalse(any(event == "install:zoxide" for event in self.events()))
-        self.assertIn("COUNTS=1,4,0,0", output)
+        # Skipped: OMZ, its theme, its plugins, zoxide, LazyGit and LazyDocker.
+        self.assertIn("COUNTS=1,6,0,0", output)
 
     def test_disabled_shell_category_never_repairs_missing_tools(self):
         self.selection("tools.atuin", "tools.zoxide")
@@ -3246,7 +3247,8 @@ fi
         output = self.shell("update_shell\nresult")
         # The full dispatcher also repairs profile/loader files; their success
         # count is independent of the four missing framework components.
-        self.assertRegex(output, r"COUNTS=\d+,2,0,0")
+        # Skipped: Atuin, zoxide, LazyGit and LazyDocker.
+        self.assertRegex(output, r"COUNTS=\d+,4,0,0")
         self.assertTrue((self.omz / "oh-my-zsh.sh").is_file())
         self.assertTrue((self.custom / "themes/powerlevel10k/powerlevel10k.zsh-theme").is_file())
         for plugin in ("zsh-autosuggestions", "zsh-syntax-highlighting"):
