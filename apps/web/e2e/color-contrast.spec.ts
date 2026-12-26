@@ -146,8 +146,16 @@ test.describe("Stylesheets in another order", () => {
             return sheet;
           }),
         );
+        // Nothing may change between the two looks but the order: no fade that's still
+        // going, and no scrollbar that comes and goes with the height of the page.
         const still = new CSSStyleSheet();
-        still.replaceSync("*, ::before, ::after { animation: none !important; transition: none !important; }");
+        still.replaceSync(
+          "*, ::before, ::after { animation: none !important; transition: none !important; } html { overflow: hidden !important; }",
+        );
+        for (const animation of document.getAnimations()) {
+          if (animation.effect?.getComputedTiming().endTime === Infinity) animation.cancel();
+          else animation.finish();
+        }
         const names = new Set<string>();
         const collect = (rules: CSSRuleList) => {
           for (const rule of rules) {

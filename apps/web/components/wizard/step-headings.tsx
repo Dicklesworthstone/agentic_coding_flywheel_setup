@@ -182,7 +182,7 @@ export function StatusCheckHeading() {
           Agent Flywheel <Spectrum>status check</Spectrum>
         </>
       }
-      time="About 1 minute"
+      time="1 minute, and about 2 for each tool you sign in to"
     >
       Let&apos;s see whether everything on your <Jargon term={vps}>VPS</Jargon> got installed properly.
     </StepHeading>

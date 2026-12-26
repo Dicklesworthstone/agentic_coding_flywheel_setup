@@ -240,7 +240,7 @@ export default function GenerateSSHKeyPage() {
           persistKey="copy-ssh-pubkey"
         />
         <OutputPreview title="It looks like this:">
-          <p className="whitespace-nowrap">ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGx... acfs</p>
+          <p>ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGx... acfs</p>
         </OutputPreview>
         <AlertCard variant="warning" title="You may need it once more">
           If you create your VPS with only a password, you&apos;ll paste the public key after the installation.

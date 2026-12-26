@@ -30,8 +30,9 @@
   min-height: 101svh;
 }
 
-/* Clear of the bars at the top and bottom of a small screen. */
-.frame :is(a, button, input, select, textarea, [tabindex]) {
+/* Clear of the bars at the top and bottom of a small screen. The frame is also
+   a .page of the home page, whose own rule for this is made for one bar. */
+div.frame :is(a, button, input, select, textarea, [tabindex]) {
   scroll-margin-block: 5.5rem 10rem;
 }
 
@@ -238,7 +239,7 @@
   scale: 1.12;
 }
 
-.lamp + span {
+.stop .lamp + span {
   margin-left: 0.9rem;
 }
 

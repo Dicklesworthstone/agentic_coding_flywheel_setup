@@ -4,7 +4,6 @@
 
 .checks {
   --c: var(--primary-rgb);
-  scroll-margin-top: 7rem;
   padding: 1.35rem 1.15rem 0.35rem;
   border-radius: 1.6rem;
   background: radial-gradient(110% 130% at 0 0, rgba(var(--c), 0.24), rgba(var(--c), 0.08) 55%, rgba(var(--c), 0.05));

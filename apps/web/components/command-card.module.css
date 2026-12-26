@@ -31,7 +31,8 @@
   line-height: 1.45;
 }
 
-.top > p {
+/* A card can stand in a list whose own rules color its paragraphs. */
+div.top > p {
   font-weight: 600;
   color: #fff;
 }
