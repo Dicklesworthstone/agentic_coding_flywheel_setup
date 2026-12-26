@@ -8,10 +8,12 @@
 # Bypass: git commit --no-verify
 # CI enforces: bun run generate --diff (blocks merge on drift)
 
+# With pipefail, no reader in a pipe below may stop early (grep -q, awk's exit):
+# the writer would fail on a busy machine, and the check with it.
 set -euo pipefail
 
 # Check if manifest-related files are staged
-if git diff --cached --name-only | grep -qE '^(acfs\.manifest\.yaml|packages/manifest/)'; then
+if ! git diff --cached --quiet -- acfs.manifest.yaml packages/manifest; then
     echo "📦 Manifest changes detected, regenerating manifest-derived outputs..."
 
     # Check if bun is available
@@ -76,7 +78,7 @@ acfs_sha256() {
 }
 
 ledger_is_staged=false
-if git diff --cached --name-only | grep -qxF "$LEDGER_PATH"; then
+if ! git diff --cached --quiet -- "$LEDGER_PATH"; then
     ledger_is_staged=true
 fi
 
@@ -99,10 +101,9 @@ acfs_ledger_expected_hash() {
             prefix = "[" target "]=\""
             if (index(line, prefix) == 1) {
                 hash = substr(line, length(prefix) + 1)
-                sub(/\"$/, "", hash)
+                sub(/"$/, "", hash)
                 if (length(hash) == 64 && hash ~ /^[0-9a-f]+$/) {
                     print hash
-                    exit
                 }
             }
         }
@@ -111,7 +112,8 @@ acfs_ledger_expected_hash() {
 
 if ledger_data="$(acfs_ledger_stream)" && [[ -n "$ledger_data" ]]; then
     ledger_declared_count="$(printf '%s\n' "$ledger_data" | awk -F= '
-        $1 == "ACFS_INTERNAL_CHECKSUMS_COUNT" && $2 ~ /^[0-9]+$/ { print $2; exit }
+        $1 == "ACFS_INTERNAL_CHECKSUMS_COUNT" && $2 ~ /^[0-9]+$/ { count = $2 }
+        END { print count }
     ')"
     ledger_parsed_count="$(printf '%s\n' "$ledger_data" | awk '
         /^[[:space:]]*\[[^]]+\]="[0-9a-f]{64}"$/ { count += 1 }
