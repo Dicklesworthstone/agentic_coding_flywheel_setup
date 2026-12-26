@@ -1,6 +1,6 @@
 """Real entrypoint tests with controlled downloads, not live-cloud evidence.
 
-Each case retains its scratch directory; there is no automatic deletion.
+A failed case keeps its scratch directory for inspection.
 """
 import fcntl
 import hashlib
@@ -29,6 +29,8 @@ from email.message import Message
 from email.policy import HTTP
 from urllib.response import addinfourl
 
+from test_update_deployment import RemovesPassedCases
+
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts/claude-code-web-setup.sh"
 MANIFEST_URL = "https://raw.githubusercontent.com/Dicklesworthstone/agentic_coding_flywheel_setup/main/cloud-mirror.json"
@@ -50,9 +52,9 @@ def validate_header_value(value):
     return value
 
 
-class MirrorPublisher(unittest.TestCase):
+class MirrorPublisher(RemovesPassedCases):
     def setUp(self):
-        self.stage = Path(tempfile.mkdtemp(prefix="acfs-publisher-test-"))
+        self.stage = self.case_folder("acfs-publisher-test-")
         self.redirect_responses = []
 
     def redirect_response(self, request, responses, calls):
@@ -672,9 +674,9 @@ class MirrorPublisher(unittest.TestCase):
                 publisher.ubs_helpers(invalid)
 
 
-class CodexProjectGuidance(unittest.TestCase):
+class CodexProjectGuidance(RemovesPassedCases):
     def setUp(self):
-        self.root = Path(tempfile.mkdtemp(prefix='acfs-project-guide-'))
+        self.root = self.case_folder('acfs-project-guide-')
         self.checkout = self.root / 'project with spaces'
         self.nested = self.checkout / 'src'
         self.nested.mkdir(parents=True)
@@ -775,9 +777,9 @@ class CodexProjectGuidance(unittest.TestCase):
         self.assertFalse((self.root / 'AGENTS.md').exists())
 
 
-class CloudSetup(unittest.TestCase):
+class CloudSetup(RemovesPassedCases):
     def setUp(self):
-        self.root = Path(tempfile.mkdtemp(prefix="acfs-cloud-test-")).resolve()
+        self.root = self.case_folder("acfs-cloud-test-").resolve()
         self.home = self.root / "home"
         self.bin = self.root / "bin"
         for path in (self.home, self.bin, self.root / "tmp"):
@@ -2447,6 +2449,7 @@ sys.exit(0 if sys.argv[2] == 'add' else 1)
         runtime.mkdir()
         (runtime / 'AGENTS.md').write_text('Runtime instructions.\n')
         runtime.chmod(0o555)
+        self.addCleanup(runtime.chmod, 0o755)
         self.home.chmod(0o555)
         writable = self.root / 'workspace tools'
         output = self.run_setup(ACFS_CLOUD_AGENT='codex', ACFS_CLOUD_ROOT=str(writable), CODEX_HOME=str(runtime))
@@ -2625,6 +2628,7 @@ fi
         runtime.mkdir()
         (runtime / 'config.toml').write_text('Keep provider config.\n')
         runtime.chmod(0o555)
+        self.addCleanup(runtime.chmod, 0o755)
         self.run_setup(ACFS_CLOUD_AGENT='codex', ACFS_CLOUD_ROOT=str(writable), CODEX_HOME=str(runtime))
         guide = (writable / '.codex/AGENTS.md').read_text()
         blocks = re.findall(r'```bash\n(.*?)\n```', guide, re.S)

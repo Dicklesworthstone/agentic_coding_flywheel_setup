@@ -73,6 +73,41 @@ sync_acfs_global_wrapper() {
 GLOBAL_SYNC = 'sync_acfs_global_wrapper "${TEST_SOURCE_REF:-}" "$TEST_ROOT/global-acfs"'
 
 
+class RemovesPassedCases(unittest.TestCase):
+    """Remove a case's folders once it passes; keep a failed one's for inspection.
+
+    The failure count is compared around the whole run because unittest reports
+    success inside a cleanup function even when the test itself failed.
+    """
+
+    artifacts = None
+    folders = ()
+
+    def case_folder(self, prefix, parent=None):
+        # Some cases call setUp again for each variant, so remember every folder.
+        folder = Path(tempfile.mkdtemp(prefix=prefix, dir=parent))
+        self.folders += (folder,)
+        return folder
+
+    def run(self, result=None):
+        result = self.defaultTestResult() if result is None else result
+        problems = len(result.failures) + len(result.errors)
+        super().run(result)
+        if len(result.failures) + len(result.errors) == problems:
+            for folder in self.folders:
+                shutil.rmtree(folder, ignore_errors=True)
+        return result
+
+    @classmethod
+    def tearDownClass(cls):
+        if cls.artifacts is None:
+            return
+        if any(cls.artifacts.glob("case-*")):
+            print("Cases kept for inspection:", cls.artifacts, flush=True)
+        else:
+            shutil.rmtree(cls.artifacts, ignore_errors=True)
+
+
 class AtomicDeploymentTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(prefix="acfs-deploy-test-")
@@ -1411,7 +1446,7 @@ update_report_service_binary_drift() { :; }
 '''
 
 
-class ModuleSelectionUpdateTests(unittest.TestCase):
+class ModuleSelectionUpdateTests(RemovesPassedCases):
     """Saved module scope survives actual updater dispatch and publication."""
 
     @classmethod
@@ -1420,7 +1455,7 @@ class ModuleSelectionUpdateTests(unittest.TestCase):
         print("Updater selection artifacts:", cls.artifacts, flush=True)
 
     def setUp(self):
-        self.base = Path(tempfile.mkdtemp(prefix="case-", dir=self.artifacts))
+        self.base = self.case_folder("case-", self.artifacts)
         self.home = self.base / "target home"
         self.acfs = self.home / ".acfs"
         self.repo = self.base / "source"
@@ -3288,13 +3323,13 @@ sync_acfs_deployed main
         self.assertFalse((self.acfs / "scripts/lib/update.sh").exists())
 
 
-class BootstrapHandoffTests(unittest.TestCase):
+class BootstrapHandoffTests(RemovesPassedCases):
     """Complete immutable runtime preparation and stranded-install recovery.
 
     Candidates are real local Git commits containing the production runtime
     and its complete checksum inventory. Fixture ledgers bind those exact test
     inputs; corruption cases change bytes after constructing their ledger.
-    No public network endpoint or real tool installer is used. Keep artifacts.
+    No public network endpoint or real tool installer is used.
     """
 
     origin = "https://github.com/Dicklesworthstone/agentic_coding_flywheel_setup.git"
@@ -3361,7 +3396,7 @@ class BootstrapHandoffTests(unittest.TestCase):
         (directory / cls.ledger_path).write_text(ledger)
 
     def setUp(self):
-        self.base = Path(tempfile.mkdtemp(prefix="case-", dir=self.artifacts))
+        self.base = self.case_folder("case-", self.artifacts)
         self.home = self.base / "target home"
         self.home.mkdir(mode=0o700)
         self.acfs = self.home / ".acfs"
@@ -3393,6 +3428,8 @@ class BootstrapHandoffTests(unittest.TestCase):
 
     def nested_case(self):
         case = BootstrapHandoffTests("runTest")
+        # Only the outer case runs, so its folder has to hold the nested one.
+        case.artifacts = self.base
         case.setUp()
         self.addCleanup(case.stop_processes)
         return case
@@ -4661,11 +4698,11 @@ fi
         self.assert_no_installer()
 
 
-class UvShimRepairTests(unittest.TestCase):
+class UvShimRepairTests(RemovesPassedCases):
     """Exercise native UV/UVX repair without installers or account changes."""
 
     def setUp(self):
-        self.base = Path(tempfile.mkdtemp(prefix="acfs-uv-repair-"))
+        self.base = self.case_folder("acfs-uv-repair-")
         self.local_bin = self.base / ".local/bin"
         self.custom_bin = self.base / "custom-bin"
         self.local_bin.mkdir(parents=True)

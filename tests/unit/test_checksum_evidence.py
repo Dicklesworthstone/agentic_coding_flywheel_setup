@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Adversarial tests of the actual offline evidence CLI; run through DSR.
 
-Synthetic installer bodies are never executed. All fixtures and CLI receipts
-are retained under TMPDIR so a failed check cannot erase its own evidence.
+Synthetic installer bodies are never executed. A failed case keeps its fixtures
+and CLI receipts under TMPDIR so it cannot erase its own evidence.
 """
 
 import copy
@@ -22,6 +22,7 @@ import sys
 import tempfile
 import unittest
 
+from test_update_deployment import RemovesPassedCases
 
 REPO = Path(__file__).resolve().parents[2]
 SECURITY = REPO / "scripts/lib/security.sh"
@@ -206,23 +207,27 @@ class Bundle:
         self.reanchor_report()
 
 
-class EvidenceTests(unittest.TestCase):
+class EvidenceTests(RemovesPassedCases):
     @classmethod
     def setUpClass(cls):
-        cls.root = Path(tempfile.mkdtemp(prefix="acfs-checksum-evidence-tests-"))
-        cls.root.chmod(0o700)
+        cls.artifacts = Path(tempfile.mkdtemp(prefix="acfs-checksum-evidence-tests-"))
+        cls.artifacts.chmod(0o700)
         cls.names = sorted(re.findall(r"^  ([a-z][a-z0-9_]*):$", (REPO / "checksums.yaml").read_text(), re.M))
         if len(cls.names) != len(set(cls.names)) or not {"atuin", "grok"}.issubset(cls.names):
             raise AssertionError("fixture requires the complete current installer-name policy")
         cls.cli_cases = 0
-        print(f"Retaining checksum evidence fixtures: {cls.root}", file=sys.stderr)
+        print(f"Checksum evidence fixtures: {cls.artifacts}", file=sys.stderr)
 
     @classmethod
     def tearDownClass(cls):
-        print(f"Actual evidence CLI invocations: {cls.cli_cases}; retained at {cls.root}", file=sys.stderr)
+        print(f"Actual evidence CLI invocations: {cls.cli_cases}", file=sys.stderr)
+        super().tearDownClass()
+
+    def setUp(self):
+        self.base = self.case_folder("case-", self.artifacts)
 
     def fixture(self, **kwargs):
-        return Bundle(self.root, self.names, **kwargs)
+        return Bundle(self.base, self.names, **kwargs)
 
     def invoke(self, fx, args=None, *, trace=False, cwd=None, operation="--verify-checksum-evidence"):
         before = tree_state(fx.inputs)
