@@ -633,7 +633,9 @@ div.frame :is(a, button, input, select, textarea, [tabindex]) {
   color: #fff;
 }
 
-.body strong {
+/* Bold words in the text. With :where, a part of the page with its own idea
+   of what's bold wins, whichever stylesheet came first. */
+:where(.body) strong {
   font-weight: 650;
   color: #fff;
 }

@@ -85,6 +85,10 @@ async function scanContrast(page: Page): Promise<string[]> {
     type AxeNode = { target: string[]; failureSummary?: string };
     type AxeResult = { violations: { nodes: AxeNode[] }[] };
     const axe = (window as unknown as { axe: { run: (context: unknown, options: unknown) => Promise<AxeResult> } }).axe;
+    // Text counts as it ends up. An exhibit that plays by itself can start a fade at any time.
+    for (const animation of document.getAnimations()) {
+      if (animation.timeline === document.timeline && animation.effect?.getComputedTiming().endTime !== Infinity) animation.finish();
+    }
     const result = await axe.run(
       { include: [["body"]], exclude: [[decorative]] },
       {
@@ -156,6 +160,9 @@ test.describe("Stylesheets in another order", () => {
           if (animation.effect?.getComputedTiming().endTime === Infinity) animation.cancel();
           else animation.finish();
         }
+        // WebKit takes a moment to put its scrollbar away.
+        document.adoptedStyleSheets = [...sheets, still];
+        for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
         const names = new Set<string>();
         const collect = (rules: CSSRuleList) => {
           for (const rule of rules) {
