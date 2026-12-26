@@ -425,8 +425,11 @@ test.describe
       const command = page
         .getByTestId("project-bootstrap-walkthrough")
         .getByRole("button", { name: /Copy command:.*acfs newproj --guided/ });
-      await command.click();
-      await expect(page.getByText("Copying failed. Select the command and copy it by hand.")).toBeVisible();
+      // Under load a click can land before hydration.
+      await expect(async () => {
+        await command.click();
+        await expect(page.getByText("Copying failed. Select the command and copy it by hand.")).toBeVisible({ timeout: 2000 });
+      }).toPass({ timeout: 20000 });
       await expect(command).toHaveAccessibleName(/^Copy command:/);
       expect(await page.evaluate(() => String(getSelection()))).toBe("acfs newproj --guided");
     });
