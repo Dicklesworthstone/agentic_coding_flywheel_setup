@@ -32,6 +32,9 @@ Dry-run-only simulation harness for 10/25/50 logical ACFS agents.
 No tmux sessions, model CLIs, Agent Mail mutations, Beads updates, or
 CPU-heavy build commands are executed.
 
+Counts above 32 are for planning capacity: one 'acfs swarm launch' starts at
+most 32 agents.
+
 Options:
   --json                Emit machine-readable aggregate summary
   --counts LIST         Comma-separated agent counts (default: 10,25,50)
