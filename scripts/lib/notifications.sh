@@ -2,8 +2,8 @@
 # ============================================================
 # ACFS CLI - Notification Management Subcommand
 #
-# Manages ntfy.sh push notifications for ACFS events.
-# Usage: acfs notifications <enable|disable|test|status|topic|set-server>
+# Manages ntfy.sh push notifications for ACFS events and coding agents.
+# Usage: acfs notifications <enable|disable|test|status|topic|agents|send|set-...>
 #
 # Config stored at: ~/.config/acfs/config.yaml
 # Related bead: bd-2igt6
@@ -421,6 +421,7 @@ cmd_enable() {
     echo "Or open the URL above in any browser."
     echo ""
     echo "Test it with: acfs notifications test"
+    echo "Get a message when an agent finishes or needs you: acfs notifications agents on"
 }
 
 cmd_disable() {
@@ -688,6 +689,211 @@ cmd_send() {
 }
 
 # ============================================================
+# Agents: a message when one finishes or needs you
+# ============================================================
+# Claude Code and Codex keep their hooks in the same JSON layout. Ours only say
+# which agent it is and what happened, and they always succeed without output,
+# so they can't stop an agent or answer for you.
+
+# Codex trusts a hook by its place in the file, so ours go at the end and
+# nobody else's move.
+# shellcheck disable=SC2016 # $agent and $script are jq's
+_NOTIF_AGENT_JQ='
+def ours: type == "object"
+    and ((.command? // "") | tostring | contains("notifications.sh agent-event "));
+def group($event):
+    {hooks: [{type: "command", timeout: 15,
+        command: "bash \($script) agent-event \($agent) \($event) >/dev/null 2>&1 || true"}]};
+def wanted:
+    if $agent == "claude" then {Notification: [
+        {matcher: "permission_prompt|elicitation_dialog"} + group("needs-you"),
+        {matcher: "idle_prompt"} + group("done")]}
+    else {PermissionRequest: [group("needs-you")], Stop: [group("done")]} end;
+def is_on: (.hooks // {}) as $hooks
+    | all(wanted | to_entries[] | .key as $event | .value[] | [$event, .];
+        . as [$event, $group] | ($hooks[$event] // []) | any(.[]; . == $group));
+def has_ours: any(.hooks[]?; ours);
+def off:
+    if any(.hooks[]?[]?; has_ours) then
+        .hooks |= with_entries(if any(.value[]?; has_ours) then
+            .value |= map(if has_ours
+                then .hooks |= map(select(ours | not)) | select(.hooks != []) else . end)
+            | select(.value != []) else . end)
+        | if .hooks == {} then del(.hooks) else . end
+    else . end;
+def on:
+    if is_on then . else
+        off | reduce (wanted | to_entries[]) as $entry (.;
+            .hooks[$entry.key] = (.hooks[$entry.key] // []) + $entry.value)
+    end;
+def changed(f): f as $new | if $new == . then "unchanged" else $new end;
+if type != "object" or ((.hooks // {}) | type) != "object" then error("unexpected layout") else . end
+| '
+
+_notif_agent_name() {
+    case "${1:-}" in
+        claude) echo "Claude Code" ;;
+        codex)  echo "Codex" ;;
+        *)      return 1 ;;
+    esac
+}
+
+_notif_agent_settings_file() {
+    [[ -n "$_ACFS_NOTIFICATIONS_RUNTIME_HOME" ]] || return 1
+    case "${1:-}" in
+        claude) printf '%s\n' "${CLAUDE_CONFIG_DIR:-${_ACFS_NOTIFICATIONS_RUNTIME_HOME}/.claude}/settings.json" ;;
+        codex)  printf '%s\n' "${CODEX_HOME:-${_ACFS_NOTIFICATIONS_RUNTIME_HOME}/.codex}/hooks.json" ;;
+        *)      return 1 ;;
+    esac
+}
+
+# Run one of the filters above over an agent's settings.
+_notif_agent_jq() {
+    local agent="$1" filter="$2" file="$3"
+    local jq_bin="" script=""
+
+    jq_bin="$(notifications_system_binary_path jq 2>/dev/null || true)"
+    [[ -n "$jq_bin" ]] || return 1
+    script="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/notifications.sh" || return 1
+    script="$(printf '%q' "$script")"
+
+    # An empty file is what an agent without settings can have, too.
+    if [[ -s "$file" ]]; then
+        "$jq_bin" --arg agent "$agent" --arg script "$script" "${_NOTIF_AGENT_JQ}${filter}" "$file" 2>/dev/null
+    else
+        "$jq_bin" -n --arg agent "$agent" --arg script "$script" "{} | ${_NOTIF_AGENT_JQ}${filter}" 2>/dev/null
+    fi
+}
+
+# Prints on, off, absent (the agent isn't set up here) or unreadable.
+_notif_agent_state() {
+    local file="" state=""
+    if ! file="$(_notif_agent_settings_file "$1")"; then
+        state="unreadable"
+    elif [[ ! -d "${file%/*}" ]]; then
+        state="absent"
+    elif ! state="$(_notif_agent_jq "$1" 'if is_on then "on" else "off" end' "$file")"; then
+        state="unreadable"
+    fi
+    printf '%s\n' "${state//\"/}"
+}
+
+# Replace an agent's settings in one step. A linked file stays linked and keeps
+# its permissions.
+_notif_agent_write() {
+    local file="$1" content="$2"
+    local temp_file=""
+
+    if [[ -e "$file" ]]; then
+        file="$(readlink -f -- "$file")" || return 1
+    fi
+    temp_file="$(mktemp "${file}.tmp.XXXXXX" 2>/dev/null)" || return 1
+    if { [[ ! -e "$file" ]] || cp -p -- "$file" "$temp_file"; } \
+        && printf '%s\n' "$content" > "$temp_file" \
+        && mv -f -- "$temp_file" "$file"; then
+        return 0
+    fi
+    rm -f -- "$temp_file"
+    return 1
+}
+
+# Turn one agent's messages on or off, or with "status" only say what they are.
+_notif_agent_set() {
+    local agent="$1" wanted="$2"
+    local name="" file="" state="" content=""
+
+    name="$(_notif_agent_name "$agent")" || return 1
+    file="$(_notif_agent_settings_file "$agent")" || file="its settings"
+    state="$(_notif_agent_state "$agent")"
+    case "$state" in
+        absent)
+            echo "${name}: not set up on this machine."
+            return 0
+            ;;
+        unreadable)
+            echo "${name}: left alone, because ${file} can't be read as JSON." >&2
+            return 1
+            ;;
+    esac
+
+    if [[ "$wanted" == "status" ]]; then
+        wanted="$state"
+    else
+        content="$(_notif_agent_jq "$agent" "changed(${wanted})" "$file")" || content=""
+        if [[ -z "$content" ]] \
+            || { [[ "$content" != '"unchanged"' ]] && ! _notif_agent_write "$file" "$content"; }; then
+            echo "${name}: couldn't change ${file}." >&2
+            return 1
+        fi
+    fi
+
+    if [[ "$wanted" == "off" ]]; then
+        echo "${name}: off."
+    elif [[ "$agent" == "codex" ]]; then
+        echo "${name}: on, after every turn and when it asks for your approval."
+        echo "  Codex skips new hooks until you trust them: open it, type /hooks and trust both."
+    else
+        echo "${name}: on, a minute after it finishes and when it waits for your answer."
+        echo "  Nothing is sent while you're typing."
+    fi
+}
+
+cmd_agents() {
+    local action="${1:-status}"
+    local agent="" status=0
+
+    case "$action" in
+        on)
+            if [[ "$(_notif_config_read "ntfy_enabled")" != "true" ]]; then
+                echo "Notifications are not enabled. Run 'acfs notifications enable' first."
+                return 1
+            fi
+            ;;
+        off|status) ;;
+        *)
+            notifications_subcommand_usage agents >&2
+            return 1
+            ;;
+    esac
+
+    if [[ -z "$(notifications_system_binary_path jq 2>/dev/null || true)" ]]; then
+        echo "Error: jq is needed to read the agents' settings. Install jq first." >&2
+        return 1
+    fi
+    for agent in claude codex; do
+        _notif_agent_set "$agent" "$action" || status=1
+    done
+    if [[ "$action" == "on" ]]; then
+        echo ""
+        echo "A message names the agent, this machine and the project's folder. It never has"
+        echo "your prompts, replies or code in it. Anyone who knows your topic can read it."
+    fi
+    return "$status"
+}
+
+# What the hooks run. Their input has prompts and replies in it, so it's
+# thrown away unread.
+cmd_agent_event() {
+    local agent="${1:-}" event="${2:-}"
+    local name="" folder="$PWD"
+
+    name="$(_notif_agent_name "$agent")" || return 1
+    [[ -t 0 ]] || cat > /dev/null || true
+    if [[ "$agent" == "claude" ]]; then
+        folder="${CLAUDE_PROJECT_DIR:-$PWD}"
+    fi
+    folder="${folder##*/}"
+
+    # shellcheck source=scripts/lib/notify.sh
+    source "$(dirname "${BASH_SOURCE[0]}")/notify.sh" || return 1
+    case "$event" in
+        done)      acfs_notify_task_complete "${folder:-/}" "$name" ;;
+        needs-you) acfs_notify_human_needed "${folder:-/}" "Waiting for your answer" "$name" ;;
+        *)         return 1 ;;
+    esac
+}
+
+# ============================================================
 # Usage / Help
 # ============================================================
 
@@ -700,6 +906,7 @@ show_help() {
     echo "  enable              Enable notifications (generates random topic)"
     echo "  disable             Disable notifications"
     echo "  status              Show current notification config"
+    echo "  agents on|off       Get a message when Claude Code or Codex finishes or needs you"
     echo ""
     echo "Configuration:"
     echo "  set-server URL      Use a custom ntfy server"
@@ -721,10 +928,10 @@ show_help() {
     echo "  3. ACFS sends notifications for:"
     echo "     - Install success/failure"
     echo "     - Nightly update results"
+    echo "     - An agent that finishes or needs you, after 'acfs notifications agents on'"
     echo ""
-    echo "Agents don't send any on their own. Have one run 'acfs notifications send'"
-    echo "when it finishes or needs you, or use these functions in your scripts"
-    echo "(source scripts/lib/notify.sh):"
+    echo "Your own scripts can send some too, with 'acfs notifications send' or with"
+    echo "these functions (source scripts/lib/notify.sh):"
     echo "  acfs_notify <title> [body] [priority] [tags]"
     echo "  acfs_notify_task_complete <task> [agent] [detail]"
     echo "  acfs_notify_task_failed <task> [error] [agent]"
@@ -767,6 +974,19 @@ notifications_subcommand_usage() {
             echo "Usage: acfs notifications topic"
             echo ""
             echo "Print the subscribe URL."
+            ;;
+        agents)
+            echo "Usage: acfs notifications agents [on|off|status]"
+            echo ""
+            echo "Get a message when Claude Code or Codex finishes or needs you. 'on' adds two"
+            echo "hooks to each agent's own settings, 'off' takes them out again, and your"
+            echo "other hooks stay as they are. You get at most one message of a kind per agent"
+            echo "and project every 30 seconds. Antigravity isn't covered."
+            ;;
+        agent-event)
+            echo "Usage: acfs notifications agent-event <claude|codex> <done|needs-you>"
+            echo ""
+            echo "What the hooks of 'acfs notifications agents on' run."
             ;;
         set-server)
             echo "Usage: acfs notifications set-server <url>"
@@ -868,6 +1088,8 @@ main() {
         test)         handler=cmd_test ;;
         status)       handler=cmd_status ;;
         topic)        handler=cmd_topic ;;
+        agents)       handler=cmd_agents; max_positionals=1 ;;
+        agent-event)  handler=cmd_agent_event; max_positionals=2 ;;
         set-server)   handler=cmd_set_server; max_positionals=1 ;;
         set-priority) handler=cmd_set_priority; max_positionals=1 ;;
         set-topic)    handler=cmd_set_topic; max_positionals=1 ;;

@@ -509,7 +509,7 @@ _acfs_commands() {
         'land:Closeout checklist (alias for landing-plane)'
         'provenance:Read-only installed-tool provenance ledger'
         'prov:Provenance ledger (alias for provenance)'
-        'notifications:Push notifications (enable/disable/test/status)'
+        'notifications:Push notifications (enable/disable/test/status/agents)'
         'notify:Notifications (alias for notifications)'
         'version:Show ACFS version'
         'help:Show help message'
