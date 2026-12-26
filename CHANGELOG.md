@@ -10,6 +10,48 @@ Each version links to its GitHub Release (where one exists) or to the tag compar
 
 ## [Unreleased](https://github.com/Dicklesworthstone/agentic_coding_flywheel_setup/compare/v0.11.6...HEAD)
 
+> On `main` now: the README's install command and `acfs update` already use it.
+
+### Changed
+
+- `cc` starts Claude Opus 5.6. `cod` starts `gpt-6.3-astra` at persistent reasoning effort. (`a724b474`, `647bd6c0`)
+- Third-party installers are pinned to URLs that don't change, uv's included, so an upstream edit no longer stops fresh installs. (`d3a0adbc`, `7aefe965`)
+- AADC is still opt-in, and now installs from a verified release binary instead of building with Cargo. (`714493f4`)
+- `cc`, `cod`, `agy`, guided projects and swarm panes all start with the mode and modules you chose at install time. (`f9104210`, `69662eaf`, `be2b57ee`)
+- agent-flywheel.com has a new design, loads much faster, and has the slide deck at `/presentation` and a guide for a local Ubuntu VM at `/local-vm`. (`5f1b4d8d`, `6e97fbbc`, `823434f5`)
+
+### Added
+
+- Antigravity works in swarms: `acfs swarm` can launch, recover and hand work to it. `acfs newproj` can connect it to Agent Mail, and its model choice survives updates. (`6a028179`, `513f2c5e`, `9d9dfe78`, `fcf737ac`)
+- `acfs newproj` sets up Rust and Go projects as well as Python and TypeScript. (`a53a6205`)
+- `acfs onboard` shows the lessons for the tools you installed, and helps you sign in to every agent you selected. (`7ff655ae`, `8904be65`)
+- `acfs doctor --fix --prompt` asks before each repair, and `--only module:<id>` repairs one module. (`a79174d7`, `efd0b05a`)
+- `acfs session` exports conversations straight from the CASS archive. (`35d6bccd`)
+- `acfs update` maintains LazyGit and LazyDocker. With `--force` it also reinstalls missing or broken Tailscale, Vault, PostgreSQL 18, Oh My Zsh, Bun, uv and command-line tools you selected. (`608f1316`, `3a4b2eaa`, `37705933`, `dd624277`, `369cb8c7`)
+- `acfs continue` lists the post-install checks that still have to pass, and how to retry them. (`051f3fff`)
+- Plugins: reviewed archives and pinned release files can be installed, and an interrupted install recovers. (`92e88a5e`, `45b07085`, `2715e95b`)
+
+### Fixed
+
+- Ubuntu 26.04: timeouts stop the whole process tree, and swarm durations no longer run backwards. (`94f07a6f`, `a75619da`, `6bb3fef4`)
+- An install that's cut off by a reboot, a closed connection or a crash continues with the same plan and modules. (`18585937`, `8d58ba52`, `6e685efd`)
+- An install and an update of the same account can't run at the same time. (`e03182f0`)
+- Minimal images: the installer brings its own sudo, Python and jq. (`2c92afb7`, `e8365884`, `0bc04108`)
+- `acfs update` checks that every tool it replaced still runs, and keeps the old one if the new one fails. (`6268e981`, `f67c5ae0`, `5a428d9b`)
+- `acfs update` no longer picks an alpha of Node, refuses Grok's self-updated files, rebuilds unchanged Cargo tools, or restarts a busy `rch` for nothing. (`eb5f2365`, `477605b8`, `ffe83820`, `fa7165a0`)
+- `acfs update` repairs a Rust nightly that a failed `rustup update` left without Cargo. (`a951dce8`)
+- Custom installation folders keep their settings through login, updates and `acfs doctor`. (`8c58f0d7`, `923ee2e3`, `cff41e56`)
+- `agy` starts with the model name that agy 1.6.4 expects, so `agy --print` works again. (`c50fc6c5`)
+- `acfs swarm status` reads Agent Mail's file reservations, so `acfs swarm doctor` can name the stale ones and print a command that releases them. (`6bb3fef4`)
+- `acfs changelog` shows what your last update brought. (`6bb3fef4`)
+- Ctrl+C quits the `acfs onboard` menu, and its menus show up again in plain terminals. (`6bb3fef4`, `83bb367f`)
+
+### Security
+
+- Support bundles hide session cookies, passwords in command lines and credentials behind JSON escapes. (`6188b23c`, `ce668178`)
+- Swarm packets and sanitized session exports hide more kinds of credentials, OAuth tokens and HTTP headers among them. (`74580c3f`, `3afbd02a`)
+- If a tool's checksum doesn't match, hold that tool. Editing `checksums.yaml` on an installed system does nothing, and the docs now say so. (`7a362144`)
+
 ## [v0.11.6](https://github.com/Dicklesworthstone/agentic_coding_flywheel_setup/compare/v0.11.5...v0.11.6) -- 2026-11-24
 
 > Source-only installer release, matching the existing ACFS publication venue (no uploaded binary assets).
