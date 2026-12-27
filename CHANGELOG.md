@@ -10,6 +10,10 @@ Each version links to its GitHub Release (where one exists) or to the tag compar
 
 ## [Unreleased](https://github.com/Dicklesworthstone/agentic_coding_flywheel_setup/compare/v0.12.1...HEAD)
 
+### Fixed
+
+- `acfs doctor` stops a check that hangs as root. Its time limit couldn't reach processes started through `sudo`, so the check went on in the background.
+
 ## [v0.12.1](https://github.com/Dicklesworthstone/agentic_coding_flywheel_setup/compare/v0.12.0...v0.12.1) -- 2026-12-27
 
 > Source only: there are no binaries to download. Use this version instead of v0.12.0. That one mostly fails to upgrade Ubuntu 22.04 and 24.04 servers to 26.04 ("Cannot reach archive.ubuntu.com"), and installs that stay on 22.04 stop after a few seconds.

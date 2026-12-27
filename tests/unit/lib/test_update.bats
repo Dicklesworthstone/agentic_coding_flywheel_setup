@@ -5377,7 +5377,9 @@ EOF
     assert_success
     run grep -F 'target_home="/home/$target_user"' "$doctor"
     assert_failure
-    run grep -F '"$sudo_bin" -n "$env_bin" MODE="$check_mode" TARGET_USER="$target_user" PATH="$system_path_prefix" "$bash_bin" -e -o pipefail -c "$cmd"' "$doctor"
+    run grep -F 'local -a _acfs_doctor_bounded_via=("$sudo_bin" -n)' "$doctor"
+    assert_success
+    run grep -F '"${bounded_probe[@]}" "$env_bin" MODE="$check_mode" TARGET_USER="$target_user" PATH="$system_path_prefix" "$bash_bin" -e -o pipefail -c "$cmd"' "$doctor"
     assert_success
     run grep -F 'export PATH="$prefix${current_path:+:$current_path}"' "$doctor"
     assert_success

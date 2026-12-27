@@ -2537,14 +2537,15 @@ EOF
     # Leave time for shell/transport startup while keeping the deadline plus
     # its five-second kill grace below the finite seven-second stalled probe.
     DEEP_CHECK_TIMEOUT=1
-    local context=""
+    local context="" started=""
     for context in current target_user root; do
-        export DOCTOR_TEST_STARTED="$BATS_TEST_TMPDIR/started-$context"
+        started="$BATS_TEST_TMPDIR/started-$context"
+        # The probe names its files itself: sudo drops the caller's variables.
         run _doctor_run_manifest_check "$context" \
-            'printf started > "$DOCTOR_TEST_STARTED"; trap "" TERM; (trap "" TERM; sleep 7; printf escaped >> "$DOCTOR_TEST_PROBES") & wait'
+            "printf started > '$started'; trap '' TERM; (trap '' TERM; sleep 7; printf escaped >> '$DOCTOR_TEST_PROBES') & wait"
         [[ "$status" -eq 124 || "$status" -eq 137 ]] \
             || fail "$context did not enforce the probe deadline (status $status): $output"
-        [[ -s "$DOCTOR_TEST_STARTED" ]] || fail "$context never reached the probe"
+        [[ -s "$started" ]] || fail "$context never reached the probe"
         [[ ! -e "$DOCTOR_TEST_PROBES" ]] || fail "$context left a probe running past its deadline"
     done
 }

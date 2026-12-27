@@ -1875,7 +1875,7 @@ _acfs_doctor_run_bounded() {
 
     # -p prevents BASH_ENV and imported shell functions from changing the
     # guardian. The command's argv remains data, and it keeps its environment.
-    "$timeout_bin" -k 5 -- "$timeout_secs" "$bash_bin" --noprofile --norc -p -c '
+    local -a bounded=("$timeout_bin" -k 5 -- "$timeout_secs" "$bash_bin" --noprofile --norc -p -c '
         set +e
         set +m
         guardian_sleep=$1
@@ -1886,7 +1886,16 @@ _acfs_doctor_run_bounded() {
         probe_status=0
         wait "$probe_pid" || probe_status=$?
         exit "$probe_status"
-    ' _ "$sleep_bin" "$@" </dev/null
+    ' _ "$sleep_bin")
+    # A caller that needs sudo names the sudo command in this array. An ordinary
+    # user's timeout cannot signal another account's processes, so the limit
+    # runs inside sudo; a longer one outside still covers sudo itself.
+    if [[ -n "${_acfs_doctor_bounded_via[*]:-}" ]]; then
+        local -a outside=("${bounded[@]}")
+        outside[4]=$((10#${timeout_secs%%.*} + 10))
+        bounded=("${outside[@]}" "${_acfs_doctor_bounded_via[@]}" "${bounded[@]}")
+    fi
+    "${bounded[@]}" "$@" </dev/null
 }
 
 # Run a command with timeout, returning special status for timeout
@@ -5389,7 +5398,8 @@ _doctor_run_manifest_check() {
             fi
             sudo_bin="$(_acfs_doctor_system_binary_path sudo 2>/dev/null || true)"
             if [[ -n "$sudo_bin" ]]; then
-                "${bounded_probe[@]}" "$sudo_bin" -n -u "$target_user" "$env_bin" MODE="$check_mode" TARGET_USER="$target_user" TARGET_HOME="$target_home" HOME="$target_home" PATH="$target_path" "${target_check_argv[@]}"
+                local -a _acfs_doctor_bounded_via=("$sudo_bin" -n -u "$target_user")
+                "${bounded_probe[@]}" "$env_bin" MODE="$check_mode" TARGET_USER="$target_user" TARGET_HOME="$target_home" HOME="$target_home" PATH="$target_path" "${target_check_argv[@]}"
                 return $?
             fi
             su_bin="$(_acfs_doctor_system_binary_path su 2>/dev/null || true)"
@@ -5420,10 +5430,11 @@ _doctor_run_manifest_check() {
                 fi
             fi
             if [[ "$sudo_status" -eq 0 ]]; then
+                local -a _acfs_doctor_bounded_via=("$sudo_bin" -n)
                 if [[ -n "$target_home" ]] && [[ "$target_home" == /* ]] && [[ "$target_home" != "/" ]]; then
-                    "${bounded_probe[@]}" "$sudo_bin" -n "$env_bin" MODE="$check_mode" TARGET_USER="$target_user" TARGET_HOME="$target_home" PATH="$system_path_prefix" "$bash_bin" -e -o pipefail -c "$cmd"
+                    "${bounded_probe[@]}" "$env_bin" MODE="$check_mode" TARGET_USER="$target_user" TARGET_HOME="$target_home" PATH="$system_path_prefix" "$bash_bin" -e -o pipefail -c "$cmd"
                 else
-                    "${bounded_probe[@]}" "$sudo_bin" -n "$env_bin" MODE="$check_mode" TARGET_USER="$target_user" PATH="$system_path_prefix" "$bash_bin" -e -o pipefail -c "$cmd"
+                    "${bounded_probe[@]}" "$env_bin" MODE="$check_mode" TARGET_USER="$target_user" PATH="$system_path_prefix" "$bash_bin" -e -o pipefail -c "$cmd"
                 fi
                 return $?
             fi
