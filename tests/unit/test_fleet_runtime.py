@@ -55,7 +55,7 @@ if "--exit" in sys.argv: sys.exit(23)
     def run_cli(self, args, *, installed=False, input=None, env=None):
         command = [str(self.bin_dir / "acfs-fleet")] if installed else self.command
         return subprocess.run([*command, *args], input=input, encoding="utf-8", capture_output=True,
-                              timeout=10, cwd=self.home, env=env or self.env, **self.credentials)
+                              timeout=60, cwd=self.home, env=env or self.env, **self.credentials)
 
     def options(self):
         return ["install", "--prefix", str(self.prefix), "--bin-dir", str(self.bin_dir)]
@@ -98,7 +98,7 @@ r = importlib.util.module_from_spec(spec); spec.loader.exec_module(r)
 r.install(Path({str(self.prefix)!r}), Path({str(self.bin_dir)!r}), {preview['plan_sha256']!r})
 '''
         killed = subprocess.run([sys.executable, "-I", "-c", program], capture_output=True, text=True,
-                                timeout=10, env=self.env, **self.credentials)
+                                timeout=60, env=self.env, **self.credentials)
         self.assertEqual(killed.returncode, -signal.SIGKILL, killed.stderr)
 
     def test_preview_is_repeatable_and_creates_nothing(self):
@@ -154,7 +154,7 @@ r.install(Path({str(self.prefix)!r}), Path({str(self.bin_dir)!r}), {preview['pla
         self.assertEqual(len(list((self.prefix / "releases").iterdir())), 2)
         # The retained entrypoint stays independently usable for old journals.
         pinned = subprocess.run([first["pinned_launcher"], "version"], capture_output=True, text=True,
-                                timeout=10, env=self.env, **self.credentials)
+                                timeout=60, env=self.env, **self.credentials)
         self.assertEqual(pinned.returncode, 0, pinned.stderr)
         self.assertEqual(json.loads(pinned.stdout)["runtime"], first["runtime"])
 

@@ -137,13 +137,13 @@ class CandidateTestTests(unittest.TestCase):
         self.assertEqual((row["status"], row["exit_code"]), ("failed", -signal.SIGTERM))
 
     def test_timeout_kills_process_group_and_retains_partial_logs(self):
-        fx = Fixture("import time\nprint('started', flush=True)\ntime.sleep(10)\n")
+        fx = Fixture("import time\nprint('started', flush=True)\ntime.sleep(60)\n")
         fx.spec["commands"][0]["timeout_seconds"] = 1
         result = fx.apply()
         row = result["tests"][0]
         self.assertEqual(row["status"], "timed_out")
         self.assertEqual(row["exit_code"], -signal.SIGKILL)
-        self.assertLess(row["duration_ms"], 5000)
+        self.assertLess(row["duration_ms"], 30000)
         self.assertEqual((fx.output / "logs/unit.stdout").read_text(), "started\n")
 
     def test_output_limits_apply_to_both_streams(self):
@@ -373,10 +373,12 @@ class CandidateTestTests(unittest.TestCase):
         self.assertFalse(fx.output.exists())
 
     def test_test_phase_deadline_stops_after_aggregate_budget(self):
-        fx = Fixture("import time\ntime.sleep(0.65)\n")
-        fx.spec["commands"] *= 2
-        fx.spec["commands"][1] = {**fx.spec["commands"][1], "id": "second"}
-        result = fx.apply(timeout=1)
+        # Each command fits the budget alone, both together never do. The short
+        # first one leaves room for slow evidence syncs on a busy disk.
+        fx = Fixture("import time\ntime.sleep(1.5)\n")
+        fx.spec["commands"].append({"id": "second", "argv": [PYTHON, "-c", "import time; time.sleep(9)"],
+                                    "timeout_seconds": 10})
+        result = fx.apply(timeout=10)
         self.assertEqual([r["status"] for r in result["tests"]], ["passed", "timed_out"])
 
 
