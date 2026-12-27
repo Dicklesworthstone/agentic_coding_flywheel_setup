@@ -112,6 +112,20 @@ class ProvisionTests(unittest.TestCase):
         self.addCleanup(os.umask, os.umask(0o022))
         self.assertNotEqual(os.geteuid(), 0)
 
+    def test_open_directory_is_listed_from_its_start(self):
+        # btrfs hides entries added since an open directory was last rewound.
+        # Moving the position shows a missing rewind on most other filesystems too.
+        for module in (p, fleet):
+            with self.subTest(module=module.__name__):
+                root = tempfile.mkdtemp(prefix="acfs-provision-listing-test-")
+                fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
+                self.addCleanup(os.close, fd)
+                self.assertEqual(module.names_in(fd), set())
+                Path(root, "added").touch()
+                self.assertEqual(module.names_in(fd), {"added"})
+                os.lseek(fd, 2**31 - 2, os.SEEK_SET)
+                self.assertEqual(module.names_in(fd), {"added"})
+
     def test_preview_is_repeatable_and_never_creates_state_or_projects(self):
         fx = Fixture()
         before = fx.files(fx.root)

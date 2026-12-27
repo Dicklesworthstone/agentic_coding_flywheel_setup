@@ -75,7 +75,7 @@ def bundle_snapshot(entry):
         expected_names.update((name + ".json", name + ".md"))
         receipt_names.add(name + ".receipt.json")
     with fleet.directory_fd(root, private=True) as fd:
-        members = set(os.listdir(fd))
+        members = fleet.names_in(fd)
         fleet.require(expected_names <= members <= expected_names | receipt_names, "unexpected_bundle_members")
         files = {name: fleet.read_at(fd, name) for name in sorted(expected_names)}
     fleet.require(sum(len(raw) for raw in files.values()) <= 16 * fleet.LIMIT, "bundle_size_limit")
@@ -131,7 +131,7 @@ def inspect_preparation(entry):
     with fleet.directory_fd(path, private=True) as fd:
         fcntl.flock(fd, fcntl.LOCK_SH | fcntl.LOCK_NB)
         names = {"request.json", "assignments.json", "beads.json", "complete.json"}
-        fleet.require(set(os.listdir(fd)) == names | {"bundle"}, "remote_preparation_incomplete")
+        fleet.require(fleet.names_in(fd) == names | {"bundle"}, "remote_preparation_incomplete")
         records = {name: fleet.read_at(fd, name) for name in names}
         fleet.require(records["request.json"] == fleet.encoded(entry)
             and records["assignments.json"] == fleet.encoded(entry["assignments"])
@@ -140,7 +140,7 @@ def inspect_preparation(entry):
         fleet.require(records["complete.json"] == fleet.encoded(result), "prepared_bundle_changed")
         with fleet.directory_fd(path, private=True) as current:
             fleet.require(os.path.samestat(os.fstat(fd), os.fstat(current)), "remote_output_changed")
-        fleet.require(set(os.listdir(fd)) == names | {"bundle"}
+        fleet.require(fleet.names_in(fd) == names | {"bundle"}
             and all(fleet.read_at(fd, name) == raw for name, raw in records.items()), "remote_output_changed")
         return result
 
@@ -177,7 +177,7 @@ def peer_main(message):
         fleet.publish(fd, "request.json", entry)
         fleet.publish(fd, "assignments.json", entry["assignments"])
         fleet.publish(fd, "beads.json", entry["beads"])
-        records = {name: fleet.read_at(fd, name) for name in os.listdir(fd)}
+        records = {name: fleet.read_at(fd, name) for name in fleet.names_in(fd)}
         fleet.state_unchanged(fd, {"state_directory": str(path)}, records)
         args = ["--prepare-batch", str(path / "bundle"), "--receipt", entry["host"]["request"]["receipt"],
             "--assignments", str(path / "assignments.json"), "--beads-file", str(path / "beads.json"), "--no-live-context"]
@@ -202,7 +202,7 @@ def peer_main(message):
         peer_live(entry, remaining())
         with fleet.directory_fd(path, private=True) as current:
             fleet.require(os.path.samestat(os.fstat(fd), os.fstat(current)), "remote_output_changed")
-        fleet.require(set(os.listdir(fd)) == set(records) | {"bundle"}, "remote_output_changed")
+        fleet.require(fleet.names_in(fd) == set(records) | {"bundle"}, "remote_output_changed")
         for name, data in records.items():
             fleet.require(fleet.read_at(fd, name) == data, "remote_input_changed")
         summary = bundle_snapshot(entry)
@@ -592,7 +592,7 @@ def read_preparation_history(fd, plan):
     if mapping is not None:
         require(all(attempted and result is not None for attempted, result in history), "premature_preparation_mapping")
         require(encoded(decode(mapping)) == encoded(preparation_mapping(plan)), "preparation_mapping_mismatch")
-    require(set(os.listdir(fd)) == {k for k, v in records.items() if v is not None}, "unexpected_preparation_state_member")
+    require(fleet.names_in(fd) == {k for k, v in records.items() if v is not None}, "unexpected_preparation_state_member")
     return history, records
 
 
