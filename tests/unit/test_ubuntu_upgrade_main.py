@@ -164,10 +164,11 @@ confirm_resume() { trace normal_install_ready; exit 0; }
         path = root / 'test-script.sh'
         path.write_text(script)
         # Linux refuses a single argument over 128 KiB, and main plus a long
-        # fixture gets there, so Bash reads the same script from the file.
+        # fixture gets there, so Bash reads the same script from the file. The limit
+        # only ends a hang: main starts jq often, and jq 1.6 takes 50 ms each time.
         result = subprocess.run(['/bin/bash', '-p', '-c', f'eval "$(<{shlex.quote(str(path))})"'],
                                 text=True, capture_output=True,
-                                timeout=10, user=uid, group=uid, start_new_session=True,
+                                timeout=60, user=uid, group=uid, start_new_session=True,
                                 env={'PATH': '/usr/bin:/bin', 'HOME': str(home)})
         events = [line[6:] for line in result.stdout.splitlines() if line.startswith('EVENT:')]
         return result, events, root
