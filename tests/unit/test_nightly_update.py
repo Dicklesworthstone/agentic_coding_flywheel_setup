@@ -1093,7 +1093,8 @@ update_shell() { printf 'fixture-ready\n'; IFS= read -r _fixture_release; }
                             self.assertTrue(chunk, output)
                             output += chunk
                         os.kill(process.pid, sig)
-                        process.wait(timeout=60)
+                        # A signal that lands just before Bash blocks in read
+                        # waits there until the input ends, which this does.
                         stdout, stderr = process.communicate(timeout=60)
                         self.assertEqual(process.returncode, 128 + sig, output + stdout + stderr)
                     finally:
