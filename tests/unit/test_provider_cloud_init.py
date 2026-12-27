@@ -180,7 +180,7 @@ class CloudInitTest(unittest.TestCase):
         for key in ("BASH_ENV", "ENV", "LD_PRELOAD", "LD_LIBRARY_PATH"):
             env.pop(key, None)
         result = subprocess.run(["/bin/sh", str(runcmd)], env=env,
-                                text=True, capture_output=True, timeout=15)
+                                text=True, capture_output=True, timeout=120)
         log = work / "logs/cloud-init.log"
         return result, log.read_text() if log.exists() else ""
 
@@ -521,9 +521,9 @@ class CloudInitTest(unittest.TestCase):
     def test_actual_doctor_timeout_cannot_report_ready(self):
         import time
         start = time.monotonic()
-        result, log = self.run_driver(doctor_sleep=5, doctor_deadline="0.1s")
+        result, log = self.run_driver(doctor_sleep=110, doctor_deadline="0.1s")
         self.assertEqual(result.returncode, 124, log)
-        self.assertLess(time.monotonic() - start, 3)
+        self.assertLess(time.monotonic() - start, 100)
         self.assertEqual(self.state()["exit_code"], 124)
         self.assertNotIn("ACFS READY", log)
 

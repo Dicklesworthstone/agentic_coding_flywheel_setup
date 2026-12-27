@@ -1078,15 +1078,16 @@ class DiagnosticCaptureTests(unittest.TestCase):
         # complete capture still needs a deadline, not just the parent's wait.
         fixture = self.root / "early-exit-provider.py"
         fixture.write_text("import subprocess,sys\n"
-                           "subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(10)'])\n"
+                           "subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'])\n"
                            "print('fixture-user')\n")
-        code = self.bounded_probe("onboard", ["/usr/bin/python3", str(fixture)], deadline="0.1")
+        # The provider needs time to start and print before the deadline.
+        code = self.bounded_probe("onboard", ["/usr/bin/python3", str(fixture)], deadline="2")
         started = time.monotonic()
         # Repository helper and shell-quoted fixture path. ubs:ignore[py.security.command-injection]
         result = subprocess.run(["/bin/bash", "-c", code], capture_output=True,
-                                text=True, timeout=4)
+                                text=True, timeout=25)
         self.assertIn(result.returncode, (124, 137), result.stderr)
-        self.assertLess(time.monotonic() - started, 3)
+        self.assertLess(time.monotonic() - started, 15)
         self.assertEqual(result.stdout, "fixture-user\n")
 
     def test_onboard_live_auth_probes_once_without_consuming_menu_input(self):

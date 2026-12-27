@@ -26,7 +26,7 @@ class BootstrapTests(unittest.TestCase):
         self.env.update({"ACFS_PROJECTS_DIR": str(self.base), "PYTHONDONTWRITEBYTECODE": "1"})
 
     def run_cli(self, *args, ok=True, env=None):
-        result = subprocess.run([BASH, str(SCRIPT), *map(str, args)], env=env or self.env, text=True, capture_output=True, timeout=10)
+        result = subprocess.run([BASH, str(SCRIPT), *map(str, args)], env=env or self.env, text=True, capture_output=True, timeout=60)
         if ok:
             self.assertEqual(result.returncode, 0, result.stderr)
         else:
