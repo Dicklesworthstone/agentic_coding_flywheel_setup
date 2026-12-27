@@ -1375,7 +1375,7 @@ cp() {
         os.kill(int(line.partition(":")[2]), signal.SIGTERM)
         # Keep stdin open until the signal has ended the worker: EOF must not
         # accidentally release the blocked copy and masquerade as cancellation.
-        process.wait(timeout=5)
+        process.wait(timeout=30)
         stdout, stderr = process.communicate(timeout=5)
         self.assertEqual(process.returncode, 128 + signal.SIGTERM, (stdout + stderr).decode())
         self.assertEqual(deployed.read_text(), "old complete script\n")

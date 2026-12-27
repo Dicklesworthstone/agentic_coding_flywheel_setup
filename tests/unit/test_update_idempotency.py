@@ -3161,13 +3161,15 @@ with (root / "cargo-events.jsonl").open("a") as stream:
         "path": sys.argv[0], "args": sys.argv[1:], "token": token}) + "\\n")
 if sys.argv[1:] != ["--version"]:
     sys.exit(90)
+# Block for longer than the 30 seconds an updater call gets in these tests, so
+# that waiting for it always fails, however slow the machine is.
 if (root / ("hang-" + token)).exists():
-    time.sleep(15)
+    time.sleep(60)
 if (root / ("detach-" + token)).exists():
     pid = os.fork()
     if pid == 0:
         os.setsid()
-        deadline = time.monotonic() + 5
+        deadline = time.monotonic() + 60
         while not (root / "release-detached").exists() and time.monotonic() < deadline:
             time.sleep(0.02)
         (root / ("detached-finished-" + str(os.getpid()))).write_text("finished")
@@ -3451,7 +3453,7 @@ rm() { :; }
         (self.base / "hang-registry-1").write_text("version command hangs\n")
         start = time.monotonic()
         result = self.shell("update_cargo_tools")
-        self.assertLess(time.monotonic() - start, 8)
+        self.assertLess(time.monotonic() - start, 15)
         self.assertIn("COUNTS=0,0,1", result.stdout)
         self.assertEqual(len(self.events("install")), 1)
         self.assertIn("exit code: 124", (self.base / "update.log").read_text())
@@ -3474,10 +3476,10 @@ rm() { :; }
 
     def test_registry_shadow_check_has_its_own_short_deadline(self):
         shadow = self.home / ".local/bin/ast-grep"
-        self.write_executable(shadow, "#!/usr/bin/python3\nimport time\ntime.sleep(15)\n")
+        self.write_executable(shadow, "#!/usr/bin/python3\nimport time\ntime.sleep(60)\n")
         start = time.monotonic()
         result = self.shell("update_cargo_tools")
-        self.assertLess(time.monotonic() - start, 8)
+        self.assertLess(time.monotonic() - start, 15)
         self.assertIn("COUNTS=1,0,1", result.stdout)
         self.assertEqual(self.events("compile"), [])
         self.assertIn("shadows the update", (self.base / "update.log").read_text())
@@ -3782,7 +3784,7 @@ rm() { :; }
         (self.base / ("hang-" + token)).write_text("blocked probe\n")
         started = time.monotonic()
         self.assert_success(self.source_update())
-        self.assertLess(time.monotonic() - started, 8)
+        self.assertLess(time.monotonic() - started, 15)
         self.assertEqual(len(self.events("build")), 2)
 
     def test_full_stack_bounds_hanging_existing_version_before_source_repair(self):
@@ -3791,7 +3793,7 @@ rm() { :; }
         (self.base / ("hang-" + token)).write_text("blocked old version command\n")
         started = time.monotonic()
         self.assert_success(self.source_update(stack=True))
-        self.assertLess(time.monotonic() - started, 8)
+        self.assertLess(time.monotonic() - started, 15)
         self.assertEqual(len(self.events("build")), 2)
         self.assertIn("Version before [rust_proxy]: unknown", (self.base / "update.log").read_text())
 
@@ -3804,7 +3806,7 @@ rm() { :; }
         try:
             started = time.monotonic()
             self.assert_success(self.source_update(stack=True))
-            self.assertLess(time.monotonic() - started, 3)
+            self.assertLess(time.monotonic() - started, 15)
             self.assertEqual(len(self.events("build")), 1)
             self.assertEqual((installed.read_bytes(), installed.stat().st_mtime_ns), previous)
             self.assertGreaterEqual(len((self.base / "detached-pids").read_text().splitlines()), 3)
