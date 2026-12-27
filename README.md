@@ -4220,44 +4220,11 @@ All sync scripts use the security library for HTTPS enforcement and content hash
 
 ### Website Design System
 
-The website uses a comprehensive design system (`apps/web/lib/design-tokens.ts`):
+The site is dark only: blue-black ink with one spectrum of light, from cyan through violet to amber.
 
-**Color Tokens (OKLCH Color Space):**
-```typescript
-// Perceptually uniform colors
-colors: {
-  cyan:    "oklch(0.75 0.18 195)",   // Primary accent
-  pink:    "oklch(0.7 0.2 330)",     // Secondary accent
-  purple:  "oklch(0.65 0.18 290)",   // Tertiary
-  success: "oklch(0.72 0.19 145)",   // Green
-  warning: "oklch(0.78 0.16 75)",    // Yellow
-  error:   "oklch(0.65 0.22 25)",    // Red
-}
-```
-
-**Shadow Tokens:**
-```typescript
-shadows: {
-  cardHover: "0 20px 40px -12px oklch(0.75 0.18 195 / 0.15)",
-  cardLifted: "0 25px 50px -12px oklch(0.75 0.18 195 / 0.2)",
-  primaryGlow: "0 0 40px -8px oklch(0.75 0.18 195 / 0.3)",
-}
-```
-
-**Animation Presets:**
-```typescript
-animations: {
-  hover: { scale: 1.02, transition: { duration: 0.2 } },
-  tap: { scale: 0.98 },
-  fadeIn: { opacity: [0, 1], transition: { duration: 0.3 } },
-}
-```
-
-**Accessibility:**
-- Reduced motion support via `useReducedMotion` hook
-- Semantic HTML structure
-- ARIA labels on interactive elements
-- Keyboard navigation support
+- **Colors** are CSS variables at the top of `apps/web/app/globals.css`. Page styles live in CSS modules next to their components.
+- **Fonts** are served from `apps/web/app/fonts` and set up in `apps/web/app/layout.tsx`: JetBrains Mono for headings and code, Instrument Sans for text. `stand-ins.css` keeps lines from moving while they load.
+- **Motion** comes from `apps/web/components/motion`. Endless animations rest while they're off screen and don't run for visitors who ask for reduced motion.
 
 ### Requirements
 

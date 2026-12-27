@@ -4,9 +4,9 @@
    descent-override are the web font's own, divided by size-adjust.
 
    The order they're tried in is the `fallback` list of each font, in
-   layout.tsx and instrument-serif.ts. unicode-range keeps them to characters
-   the web font has, so they never show on a finished page; signs it lacks go
-   on to the "signs" faces at the end. */
+   layout.tsx. unicode-range keeps them to characters the web font has, so they
+   never show on a finished page; signs it lacks go on to the "signs" faces at
+   the end. */
 
 /* JetBrains Mono: every character is 0.6 em wide, like the first of these. */
 @font-face {
@@ -98,66 +98,6 @@
   unicode-range: U+20-7E, U+A0, U+A7, U+B0, U+B7, U+D7, U+2013-2014, U+2018-2019, U+201C-201D, U+2022, U+2026;
 }
 
-/* Instrument Serif, on the guides. Not named "Serif …": the minifier drops the
-   quotes, and without them a name can't begin with a generic one. */
-@font-face {
-  font-family: "Guide stand-in Georgia";
-  src: local("Georgia");
-  size-adjust: 75.01%;
-  ascent-override: 131.98%;
-  descent-override: 41.33%;
-  line-gap-override: 0%;
-  unicode-range: U+20-7E, U+A0, U+A7, U+B0, U+B7, U+D7, U+2013-2014, U+2018-2019, U+201C-201D, U+2022, U+2026;
-}
-@font-face {
-  font-family: "Guide stand-in Georgia";
-  font-style: italic;
-  src: local("Georgia Italic"), local("Georgia-Italic");
-  size-adjust: 79.05%;
-  ascent-override: 125.24%;
-  descent-override: 39.22%;
-  line-gap-override: 0%;
-  unicode-range: U+20-7E, U+A0, U+A7, U+B0, U+B7, U+D7, U+2013-2014, U+2018-2019, U+201C-201D, U+2022, U+2026;
-}
-@font-face {
-  font-family: "Guide stand-in Liberation";
-  src: local("Liberation Serif"), local("LiberationSerif");
-  size-adjust: 81.61%;
-  ascent-override: 121.31%;
-  descent-override: 37.99%;
-  line-gap-override: 0%;
-  unicode-range: U+20-7E, U+A0, U+A7, U+B0, U+B7, U+D7, U+2013-2014, U+2018-2019, U+201C-201D, U+2022, U+2026;
-}
-@font-face {
-  font-family: "Guide stand-in Liberation";
-  font-style: italic;
-  src: local("Liberation Serif Italic"), local("LiberationSerif-Italic");
-  size-adjust: 88.53%;
-  ascent-override: 111.83%;
-  descent-override: 35.02%;
-  line-gap-override: 0%;
-  unicode-range: U+20-7E, U+A0, U+A7, U+B0, U+B7, U+D7, U+2013-2014, U+2018-2019, U+201C-201D, U+2022, U+2026;
-}
-@font-face {
-  font-family: "Guide stand-in Noto";
-  src: local("Noto Serif"), local("Noto Serif Regular"), local("NotoSerif-Regular"), local("NotoSerif");
-  size-adjust: 70.25%;
-  ascent-override: 140.93%;
-  descent-override: 44.13%;
-  line-gap-override: 0%;
-  unicode-range: U+20-7E, U+A0, U+A7, U+B0, U+B7, U+D7, U+2013-2014, U+2018-2019, U+201C-201D, U+2022, U+2026;
-}
-@font-face {
-  font-family: "Guide stand-in Noto";
-  font-style: italic;
-  src: local("Noto Serif Italic"), local("NotoSerif-Italic");
-  size-adjust: 76.72%;
-  ascent-override: 129.04%;
-  descent-override: 40.41%;
-  line-gap-override: 0%;
-  unicode-range: U+20-7E, U+A0, U+A7, U+B0, U+B7, U+D7, U+2013-2014, U+2018-2019, U+201C-201D, U+2022, U+2026;
-}
-
 /* Signs the web fonts lack (≥ or → in some of them) come from Arial at these
    sizes on the finished page too. They're what next/font adds by itself, but it
    would put them ahead of the stand-ins. */
@@ -175,13 +115,5 @@
   size-adjust: 103.22%;
   ascent-override: 93.97%;
   descent-override: 24.22%;
-  line-gap-override: 0%;
-}
-@font-face {
-  font-family: "Guide signs";
-  src: local("Arial");
-  size-adjust: 76.79%;
-  ascent-override: 128.92%;
-  descent-override: 40.37%;
   line-gap-override: 0%;
 }

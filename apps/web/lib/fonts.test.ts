@@ -58,7 +58,7 @@ describe("stand-ins", () => {
     .map(([, list]) => [...list.matchAll(/(["'`])(.*?)\1/g)].map(([, , name]) => name));
 
   test("every one that is listed exists, and every one that exists is listed", () => {
-    expect(lists).toHaveLength(3);
+    expect(lists).toHaveLength(2);
     // The signs come last, so that one the web font lacks looks the same before
     // and after. Only the system's own fonts may follow.
     const own = lists.map((list) => list.slice(0, list.findIndex((name) => name.endsWith("signs")) + 1));
@@ -84,7 +84,6 @@ describe("stand-ins", () => {
     const files: Record<string, string[]> = {
       Mono: ["JetBrainsMono"],
       Sans: ["InstrumentSans"],
-      Guide: ["InstrumentSerif-Regular", "InstrumentSerif-Italic"],
     };
     for (const { family, ranges } of faces) {
       if (family.endsWith("signs")) continue;

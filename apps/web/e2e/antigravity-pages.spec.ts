@@ -13,11 +13,6 @@ import { COMPLETE_GUIDE_REVIEWED_ON } from "../lib/complete-guide";
  *   - the agents-login lesson + complete-guide teach agy with --agy= spawn usage
  *   - the explicitly-legacy gmi display IS still present (regression guard against
  *     over-migration), but no operational gmi-as-primary command remains
- *
- * The "meet your agents" hero-card carousel + QuickAccessBar components are not
- * mounted on any route in the current app, so their Antigravity card is asserted
- * structurally in the unit suite (components/agent-commands/*.test.tsx) rather
- * than here.
  */
 
 // Unlock every lesson (agent-commands is lesson index 6) before visiting gated routes.
