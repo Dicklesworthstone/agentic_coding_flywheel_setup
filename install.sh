@@ -13005,6 +13005,10 @@ acfs_summary_module_available() {
 }
 
 print_summary() {
+    # gum sees the tee of acfs_log_init, not the terminal behind it.
+    local -x CLICOLOR_FORCE=0
+    [[ -z "$NC" ]] || CLICOLOR_FORCE=1
+
     if [[ "$DRY_RUN" == "true" ]]; then
         {
             if [[ "$HAS_GUM" == "true" ]]; then

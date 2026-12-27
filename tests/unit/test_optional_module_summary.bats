@@ -43,6 +43,19 @@ setup() {
     state_tool_skip() { STATE_SKIPS+=("$1"); }
 }
 
+@test "print_summary tells gum to keep the colors that were chosen for the terminal" {
+    HAS_GUM=true
+    gum() { env | grep '^CLICOLOR_FORCE='; }
+
+    run print_summary
+    [[ "$status" -eq 0 && "$output" == *"CLICOLOR_FORCE=0"* && "$output" != *"CLICOLOR_FORCE=1"* ]]
+    NC='\033[0m'
+    run print_summary
+    [[ "$status" -eq 0 && "$output" == *"CLICOLOR_FORCE=1"* ]]
+    # Only gum gets it, not the programs that run afterwards.
+    [[ -z "${CLICOLOR_FORCE+set}" ]]
+}
+
 @test "record_skipped_tool prefers the module's categorized reason over the generic call-site text" {
     ACFS_LAST_MODULE_FAILURE_REASON="checksum"
     record_skipped_tool "stack.pfr" "verified installer failed"

@@ -10,7 +10,7 @@
 ACFS_INTERNAL_CHECKSUMS_SCHEMA=1
 
 declare -gA ACFS_INTERNAL_CHECKSUMS=(
-  [install.sh]="aa689782c56fab210470bbd4b50433af5ddaff67099aded7c1fb67fc5e94ac57"
+  [install.sh]="3f7d3711044a0a2373663a85e0ce56dc2b23f9759e9d68b87d8c4a9ffa61733d"
   [checksums.yaml]="a27526ec51ebc3fd35fbd6e05f296dfe7aaafcc0beafe8755136f317481a290c"
   [scripts/preflight.sh]="75b0334e3e525c98685d8c7c36f6f19d1270062f3b963d5c9d2fb016dd7bb84d"
   [scripts/lib/security.sh]="3958f8b5425a0b5f1c8120c9fcf7d777983c4906f9e36873ce8b56f5c9280d44"
