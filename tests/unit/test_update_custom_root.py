@@ -2,7 +2,8 @@
 
 The wrapper, updater, checkpoint reader, hold reader, and bootstrap publisher
 are production code. Fixtures contain no network installer or package-manager
-payload. Artifacts are retained, including the competing default installation.
+payload. A failed case keeps its folder, including the competing default
+installation; a passed one is removed.
 """
 import hashlib
 import json
@@ -21,7 +22,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SOURCE = Path(os.environ.get("ACFS_UPDATE_TEST_LIBRARY", ROOT / "scripts/lib/update.sh"))
 
 
-class CustomRootMaintenanceTests(unittest.TestCase):
+class CustomRootMaintenanceTests(deployment.RemovesPassedCases):
     @classmethod
     def setUpClass(cls):
         if os.name != "posix" or not Path("/proc/self/fd").is_dir():
@@ -31,7 +32,7 @@ class CustomRootMaintenanceTests(unittest.TestCase):
         print("Custom root artifacts:", cls.artifacts, flush=True)
 
     def setUp(self):
-        self.base = Path(tempfile.mkdtemp(prefix="case-", dir=self.artifacts))
+        self.base = self.case_folder("case-", self.artifacts)
         self.home = self.base / "target home"
         self.custom = self.home / "custom runtime"
         self.default = self.home / ".acfs"
@@ -557,14 +558,16 @@ update_bootstrap_admit
         self.assert_default_preserved()
 
 
-class CustomRootBootstrapTests(unittest.TestCase):
+class CustomRootBootstrapTests(deployment.RemovesPassedCases):
     @classmethod
     def setUpClass(cls):
         deployment.BootstrapHandoffTests.setUpClass()
+        cls.artifacts = deployment.BootstrapHandoffTests.artifacts
 
     def setUp(self):
         self.fixture = deployment.BootstrapHandoffTests("runTest")
         self.fixture.setUp()
+        self.folders += self.fixture.folders
         self.addCleanup(self.fixture.stop_processes)
         fixture = self.fixture
         self.default = fixture.acfs
