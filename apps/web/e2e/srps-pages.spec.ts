@@ -261,23 +261,16 @@ test.describe
         await page.goto("/learn");
         await page.waitForLoadState("networkidle");
 
-        // Find and click link to SRPS - the link should exist
-        const srpsLink = page.getByRole("link", { name: /\bSRPS\b/i }).first();
-        await expect(srpsLink).toBeVisible({ timeout: 5000 });
-        await srpsLink.click();
+        await page.locator("#lesson-srps").click();
+        await expect(page).toHaveURL(/\/learn\/srps$/);
       });
 
       test("can navigate from flywheel to SRPS tool page", async ({ page }) => {
         await page.goto("/flywheel");
         await page.waitForLoadState("networkidle");
 
-        // Find and click link to SRPS
-        const srpsLink = page.getByRole("link", { name: /SRPS/i }).first();
-        if (await srpsLink.isVisible()) {
-          await srpsLink.click();
-          await page.waitForLoadState("networkidle");
-          await expect(page).toHaveURL(/srps/i);
-        }
+        await page.getByRole("link", { name: /SRPS/i }).first().click();
+        await expect(page).toHaveURL(/\/learn\/tools\/srps$/);
       });
     });
 

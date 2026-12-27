@@ -5,6 +5,8 @@
  * stored, and the practice password never enters the state or transcript.
  */
 
+import { ACFS_RECOMMENDED_UBUNTU } from "./vpsProviders";
+
 export type SshRehearsalStage = "local" | "hostkey" | "password" | "remote" | "done";
 
 export type SshRehearsalLineKind = "input" | "output" | "warning" | "error" | "success" | "note";
@@ -197,7 +199,7 @@ function stepPassword(state: SshRehearsalState, password: string): SshRehearsalS
     state,
     [
       input,
-      { kind: "output", text: "Welcome to Ubuntu 24.04 LTS (GNU/Linux x86_64)" },
+      { kind: "output", text: `Welcome to Ubuntu ${ACFS_RECOMMENDED_UBUNTU} LTS (GNU/Linux x86_64)` },
       {
         kind: "note",
         text: "You're in. The prompt now ends in #, so you're root on the VPS. Check where you are with hostname.",

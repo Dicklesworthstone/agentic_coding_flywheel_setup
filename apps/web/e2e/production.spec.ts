@@ -567,16 +567,21 @@ test.describe("Cloud mobile step menu", () => {
     const errors = setupErrorMonitoring(page);
     await page.goto("/cloud-agents#claude");
     await waitForPageSettled(page);
-    await page.getByRole("button", { name: "Steps", exact: true }).click();
     const link = page.locator('#guide-step-menu a[href="#claude-step-network"]');
-    await link.focus();
-    await link.press("Enter");
     const heading = page.locator("#claude-step-network h3");
-    await expect(page.locator("#guide-step-menu")).toHaveCount(0);
-    await expect(heading).toBeInViewport();
-    await expect(heading).toBeFocused();
-    await expect(page).toHaveURL(/#claude-step-network$/);
-    await page.screenshot({ path: testInfo.outputPath("cloud-mobile-step-selection.png") });
+    // The second time, the address already names the step.
+    for (const time of ["first", "second"]) {
+      await page.getByRole("button", { name: "Steps", exact: true }).click();
+      await link.focus();
+      await link.press("Enter");
+      await expect(page.locator("#guide-step-menu")).toHaveCount(0);
+      await expect(heading).toBeInViewport();
+      await expect(heading).toBeFocused();
+      await expect(page).toHaveURL(/#claude-step-network$/);
+      await page.screenshot({ path: testInfo.outputPath(`cloud-mobile-step-selection-${time}.png`) });
+      await page.evaluate(() => window.scrollBy(0, 1500));
+      await expect(heading).not.toBeInViewport();
+    }
     expect(errors.jsErrors).toEqual([]);
     expect(errors.failedRequests).toEqual([]);
   });

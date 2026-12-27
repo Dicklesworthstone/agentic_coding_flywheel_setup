@@ -7,6 +7,7 @@ import { AlertCard, DetailsSection, OutputPreview } from "@/components/alert-car
 import { CommandCard } from "@/components/command-card";
 import { DoctorReportPanel } from "@/components/doctor-report-panel";
 import { TwoComputersExplainer } from "@/components/connection-check";
+import home from "@/components/home/home.module.css";
 import { Spectrum } from "@/components/home/spectrum";
 import { PageLink as Link } from "@/components/page-link";
 import {
@@ -388,7 +389,12 @@ export default function SSHConnectPage() {
           <b>1</b>Run this command
         </h2>
         <p>
-          Open the terminal on your computer, paste this in, and press <kbd>Enter</kbd>.
+          Open the terminal on your computer, paste this in, and press <kbd>Enter</kbd>. OVH doesn&apos;t let you in
+          as root, so if your server is from there,{" "}
+          <a href="#sign-in-as-ubuntu" className={home.link}>
+            sign in as ubuntu
+          </a>{" "}
+          instead.
         </p>
         <CommandCard
           command={`ssh ${rootTarget}`}
@@ -485,17 +491,23 @@ export default function SSHConnectPage() {
         </AlertCard>
       </section>
 
-      <section className={styles.section}>
+      <section id="sign-in-as-ubuntu" className={`${styles.section} scroll-mt-24`}>
         <h2>If &quot;root&quot; is disabled, try ubuntu and become root</h2>
         <p>
-          Some providers don&apos;t let you sign in as root, and you get &quot;Permission denied&quot;. Use the ubuntu
-          account instead, and open a root shell from there:
+          Some providers don&apos;t let you sign in as root, and you get &quot;Permission denied&quot;. OVH is one of
+          them. Use the ubuntu account instead:
         </p>
         <CommandCard
           command={`ssh ${ubuntuTarget}`}
           description="Connect as ubuntu user (fallback)"
           runLocation="local"
         />
+        <p>
+          OVH&apos;s email about your new server links to a temporary password for ubuntu. The first time you sign in,
+          you have to replace it, and then the connection closes. That&apos;s normal. Run the command again and use your
+          new password.
+        </p>
+        <p>Once you&apos;re in, open a root shell from there:</p>
         <CommandCard
           command={BECOME_ROOT}
           description="Switch the ubuntu fallback session into a root shell"

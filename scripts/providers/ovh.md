@@ -69,12 +69,12 @@ term; month-to-month costs more. These figures mirror `apps/web/lib/vpsProviders
 
 For the ACFS beginner flow, use password authentication for the first login and let the installer handle SSH keys.
 
-1. In the order form, find the authentication or login method section
-2. Choose **Password** authentication
-3. Skip the SSH key section for now
-4. Save the VPS root password or temporary provider password somewhere safe
+1. If the order form asks how you want to sign in, choose **Password**
+2. Skip the SSH key section for now
 
-ACFS creates the `ubuntu` user after the first password login, then either sets up SSH key access automatically or prints the exact follow-up command to run.
+You don't set a root password at OVH. The email about your new server names the user, `ubuntu`, and links to a temporary password. Keep both for Step 9.
+
+ACFS keeps using that `ubuntu` user. After the installation it either sets up SSH key access automatically or prints the exact follow-up command to run.
 
 ---
 
@@ -110,25 +110,28 @@ After provisioning:
 
 ## Step 9: Connect via SSH
 
-Start with the root password login:
-
-```bash
-ssh root@YOUR_IP_ADDRESS
-```
-
-If OVH disables direct root login for your selected image and gives you an `ubuntu` admin account, connect as `ubuntu` and become root before installing. If `sudo -i` asks for a password, enter the `ubuntu` Linux account password. Do not enter your OVH account password or a different root password at the sudo prompt. If OVH only gave you a root password, use the provider console or root SSH path instead.
+OVH turns off signing in as root, so connect as `ubuntu`:
 
 ```bash
 ssh ubuntu@YOUR_IP_ADDRESS
+```
+
+Use the temporary password from the email. The first time, you have to replace it, and then the connection closes. That's normal: run the same command again and sign in with your new password.
+
+Then become root before installing:
+
+```bash
 sudo -i
 ```
+
+If `sudo -i` asks for a password, enter the one of the `ubuntu` Linux account, not the one of your OVH account. If your email names another user, use that name instead of `ubuntu`.
 
 ---
 
 ## OVH-Specific Notes
 
 ### Default User
-Some OVH Ubuntu images default to `ubuntu` or disable direct root login. ACFS should still be run from a root shell, so use `sudo -i` before starting the installer when the first login lands on `ubuntu`. A sudo password prompt belongs to the `ubuntu` Linux account, not to your OVH website account.
+OVH names the first user after the operating system, so on Ubuntu it's `ubuntu`, and root is disabled ([OVH's guide](https://docs.ovhcloud.com/en/guides/bare-metal-cloud/virtual-private-servers/starting-with-a-vps)). ACFS still has to be installed from a root shell, so run `sudo -i` before starting the installer.
 
 ### Firewall
 OVH has a basic firewall in the control panel. For most setups, the default configuration works fine.

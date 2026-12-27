@@ -101,7 +101,7 @@ const CHECKLIST_ITEMS = [
   {
     id: "password",
     label: "Set a root password (or received one via email)",
-    hint: "Save it, because you need it in the next step. If you're asked for SSH keys, skip that part.",
+    hint: "Save it, because you need it in the next step. OVH emails you one for the user ubuntu instead. If you're asked for SSH keys, skip that part.",
   },
   {
     id: "created",
@@ -188,10 +188,13 @@ const PROVIDER_GUIDES: { name: string; steps: ReactNode[]; screenshot?: Screensh
       </>,
       <>Under &quot;Image&quot;, pick Ubuntu {ACFS_RECOMMENDED_UBUNTU} LTS.</>,
       <>Pick the data center closest to you: US-East, US-West or EU.</>,
-      <>Choose &quot;Password&quot; to sign in, and skip the SSH key for now.</>,
-      <>Set a strong root password and save it somewhere safe.</>,
+      <>If you&apos;re asked how you want to sign in, choose &quot;Password&quot;, and skip the SSH key for now.</>,
       <>Complete the order. OVH usually starts the server right away.</>,
-      <>Copy the IP address from your control panel.</>,
+      <>
+        Wait for the email about your new server. OVH doesn&apos;t let you in as root, so the email names the user{" "}
+        <code>ubuntu</code> and links to a temporary password. Keep both for the next step.
+      </>,
+      <>Copy the IP address from that email or from your control panel.</>,
     ],
   },
 ];
@@ -288,7 +291,7 @@ function CreateGuide() {
             </p>
             <p className="mt-3">
               Make it a strong one and save it. Some providers email you a password instead, and that&apos;s fine
-              too.
+              too. OVH does, for the user <code>ubuntu</code>.
             </p>
           </GuideStep>
           <GuideStep number={6} title="Pick the size">

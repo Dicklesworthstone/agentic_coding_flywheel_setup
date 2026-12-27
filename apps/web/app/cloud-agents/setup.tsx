@@ -604,7 +604,6 @@ function GuideSection({ agent, choose, onOpenShot }: { agent: CloudAgent; choose
   const stepRefs = useRef<(HTMLLIElement | null)[]>([]);
   const dock = useRef<HTMLDivElement>(null);
   const dockToggle = useRef<HTMLButtonElement>(null);
-  const stepFocusFrame = useRef(0);
   const activeIndex = Math.min(active, steps.length - 1);
 
   useEffect(() => {
@@ -628,7 +627,6 @@ function GuideSection({ agent, choose, onOpenShot }: { agent: CloudAgent; choose
     window.addEventListener("resize", schedule);
     return () => {
       cancelAnimationFrame(frame);
-      cancelAnimationFrame(stepFocusFrame.current);
       window.removeEventListener("scroll", schedule);
       window.removeEventListener("resize", schedule);
     };
@@ -677,12 +675,18 @@ function GuideSection({ agent, choose, onOpenShot }: { agent: CloudAgent; choose
               onClick={(event) => {
                 if (!inMenu || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
                 setStepsOpen(false);
-                cancelAnimationFrame(stepFocusFrame.current);
-                // Keep the native anchor's URL/scroll update, then move focus
-                // out of the disappearing menu to the chosen instruction.
-                stepFocusFrame.current = requestAnimationFrame(() => {
-                  stepRefs.current[index]?.querySelector<HTMLHeadingElement>("h3")?.focus({ preventScroll: true });
-                });
+                // Move focus out of the disappearing menu to the chosen
+                // instruction, but only once the browser has followed the
+                // link: Firefox lets go of the focus when it does.
+                const focusStep = () => stepRefs.current[index]?.querySelector<HTMLHeadingElement>("h3")?.focus({ preventScroll: true });
+                if (window.location.hash !== event.currentTarget.hash) {
+                  window.addEventListener("hashchange", focusStep, { once: true });
+                  return;
+                }
+                // The address already names this step, so nothing would tell us.
+                event.preventDefault();
+                stepRefs.current[index]?.scrollIntoView({ block: "start" });
+                focusStep();
               }}
               aria-current={index === activeIndex ? "step" : undefined}
             >

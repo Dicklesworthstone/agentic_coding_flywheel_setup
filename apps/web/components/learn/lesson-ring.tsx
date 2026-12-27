@@ -261,9 +261,11 @@ export function LessonRing({ completed, next }: { completed: number[]; next: num
       const middle = order.findIndex((i) => facings[i] > 0);
       for (let i = 0; i < middle; i++) drawBar(order[i]);
 
-      // The count stands inside the ring, so the nearest bars pass in front of it.
+      // The count stands inside the ring, high enough that only the longest
+      // lessons pass in front of it. A little lower, and the common ones would
+      // cover its last line for more than half of every turn.
       const size = Math.min(width * 0.17, height * 0.3);
-      const [x, y] = project(0, 0.02, 0.02);
+      const [x, y] = project(0, 0.12, 0.02);
       context.setTransform(ratio, 0, 0, ratio, 0, 0);
       context.textAlign = "center";
       context.fillStyle = "#fff";
