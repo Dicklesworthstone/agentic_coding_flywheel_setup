@@ -72,7 +72,7 @@ If you want a fully safe preview on any machine:
 acfs-update --dry-run --no-self-update
 ```
 
-If you intentionally want to convert a non-git install into a git checkout for future ACFS self-updates:
+An install from the one-line command is such a deployed tree. To let ACFS keep itself current too, convert it into a git checkout once. From then on, a plain `acfs-update` is enough. This replaces the files in `~/.acfs`, so copy any edits you made there first:
 
 ```bash
 acfs-update --bootstrap-self-update

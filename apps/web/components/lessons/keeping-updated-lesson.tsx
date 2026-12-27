@@ -156,7 +156,10 @@ export function KeepingUpdatedLesson() {
             under ~/.acfs (acfs, acfs-update, the update libraries). Refresh the control plane
             separately every so often: run acfs-update without --no-self-update, or git pull the
             checkout and then run acfs-update --shell-only to redeploy the runtime copies. acfs
-            doctor warns when the checkout and the deployed runtime disagree.
+            doctor warns when the checkout and the deployed runtime disagree. If you installed ACFS
+            with the command from this site, run acfs-update --bootstrap-self-update once first:
+            until then, acfs-update skips ACFS itself. It replaces the files in ~/.acfs, so copy any
+            edits you made there.
           </TipBox>
         </div>
 

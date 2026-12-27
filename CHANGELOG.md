@@ -10,7 +10,7 @@ Each version links to its GitHub Release (where one exists) or to the tag compar
 
 ## [Unreleased](https://github.com/Dicklesworthstone/agentic_coding_flywheel_setup/compare/v0.11.6...HEAD)
 
-> On `main` now: the README's install command and `acfs update` already use it.
+> On `main` now, and in every new install. If you installed with the one-line command, run `acfs-update --bootstrap-self-update` once: until then, `acfs update` updates your tools but skips ACFS itself.
 
 ### Changed
 
@@ -36,7 +36,7 @@ Each version links to its GitHub Release (where one exists) or to the tag compar
 
 - Ubuntu 26.04: timeouts stop the whole process tree, and swarm durations no longer run backwards. (`94f07a6f`, `a75619da`, `6bb3fef4`)
 - An install that's cut off by a reboot, a closed connection or a crash continues with the same plan and modules. (`18585937`, `8d58ba52`, `6e685efd`)
-- Resuming an install no longer breaks the `acfs` command. If yours answers "cannot use custom runtime checkpoint", run `acfs-update` once, with the hyphen. (`d92e204a`)
+- Resuming an install no longer breaks the `acfs` command. If yours answers "cannot use custom runtime checkpoint", run `acfs-update --bootstrap-self-update` once. It replaces ACFS's own files in `~/.acfs`, so copy any edits you made there first. (`d92e204a`)
 - The resume command that an install prints picks up installers approved in the meantime. If an older install printed yours, use the install command from the website instead. (`d92e204a`)
 - When a phase of the install fails, you see which tools failed and why, that the installer goes on, and how to log in. (`d92e204a`)
 - An install and an update of the same account can't run at the same time. (`e03182f0`)
