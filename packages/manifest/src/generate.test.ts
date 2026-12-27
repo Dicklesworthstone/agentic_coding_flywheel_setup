@@ -2313,7 +2313,7 @@ function /usr/sbin/visudo {
 
   test("the generated base installer invokes parser repair after installing Python", () => {
     const generated = generateCategoryScript(parsed.data!, "base");
-    const packageAt = generated.indexOf("\napt-get -o DPkg::Lock::Timeout=120 install -y ");
+    const packageAt = generated.indexOf("\napt-get -o DPkg::Lock::Timeout=600 install -y ");
     const repairAt = generated.indexOf("\nacfs_ensure_system_toml_parser\n");
     expect(packageAt).toBeGreaterThan(0);
     expect(repairAt).toBeGreaterThan(packageAt);

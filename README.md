@@ -812,7 +812,7 @@ candidate="/tmp/acfs-checksums.$$.candidate.yaml"
 | "timeout contacting github.com" | Network, proxy, or provider route is slow | Retry with `--network=check`; if it persists after install bootstrap, run `acfs support-bundle` |
 | "APT mirror slow or unreachable" | Regional mirror down | Edit `/etc/apt/sources.list` to use `archive.ubuntu.com` |
 | "checksum candidate differs" | Upstream verified installer content changed | Review the diff; do not install from unverified fallback sources |
-| "APT is locked by another process" | Another apt process running (usually unattended-upgrades on a fresh VPS) | Wait for it to finish; reboot and resume if it remains stuck |
+| "Ubuntu is installing updates right now" | Normal on a fresh VPS | Nothing: the installer waits until they are done |
 | "Need at least 20GB free" | Less than 20GB free disk (a hard failure; low RAM only warns) | Clean up with `sudo apt autoremove` or expand disk |
 
 ### Console Output
@@ -5072,7 +5072,7 @@ This ensures the state file is never partially written, even if the process is k
 | Failure Type | Detection | Recovery |
 |--------------|-----------|----------|
 | Network timeout | curl exit code 28 | Retried on a fixed 0s/5s/15s schedule |
-| APT lock held | `apt-get` waits via `DPkg::Lock::Timeout=120` | Waits up to 120s for unattended-upgrades; on timeout the step fails and a re-run resumes the install |
+| Ubuntu is installing its own updates | Held apt/dpkg lock in `/proc/locks` | Waits until they are done, up to 20 minutes; a re-run resumes the install |
 | Disk full | df check before write | Abort with clear error |
 | Out of memory | OOM killer | Resume picks up from last phase |
 | SSH disconnect | N/A (session dies) | Resume on reconnect |
@@ -5110,7 +5110,7 @@ Downloads retry on a fixed schedule rather than exponential backoff: `retry_with
 
 ### APT Lock Handling
 
-The most common installation failure on a fresh VPS is APT lock contention: `unattended-upgrades` runs for a few minutes after first boot. To prevent transient lock errors, the installer passes `-o DPkg::Lock::Timeout=120` to `apt-get` calls so it waits up to 120 seconds for unattended-upgrades to finish. `acfs update` similarly waits (up to 120 seconds) before its apt operations, and `acfs doctor --fix` can disable stuck unattended-upgrades runs.
+A fresh VPS often installs its own updates in the first minutes after it boots. The installer waits for that before its first package step and before each phase, for up to 20 minutes, and tells you so. It has to look for held locks itself (`ubuntu_wait_for_packages`), because `apt-get` can wait only for dpkg's lock: it fails at once while the package lists or the download folder are locked. For dpkg's lock, every `apt-get` call waits up to 10 minutes (`DPkg::Lock::Timeout`). `acfs update` also waits up to 10 minutes before its apt operations. ACFS never stops Ubuntu's updates or removes their locks.
 
 ### Graceful Degradation
 
@@ -5251,7 +5251,7 @@ To debug:
 | Scenario | Typical Cause | Recovery |
 |----------|---------------|----------|
 | Network timeout | Transient connectivity | Wait, then resume |
-| APT lock held | Unattended-upgrades | Wait 2-3 min, resume |
+| APT lock held for over 20 minutes | Another package manager is stuck | See below, then resume |
 | Disk full | Insufficient space | Free space, resume |
 | SSH disconnect | Session timeout | Reconnect, resume |
 | Tool install failed | Upstream unavailable | Check status, resume |
@@ -5262,14 +5262,11 @@ To debug:
 
 **Solutions**:
 
-1. **Wait for unattended-upgrades** (most common on fresh VPS):
+1. **Wait for the other package manager.** The installer does that for up to 20 minutes. To see what holds the lock:
    ```bash
-   # Check what's holding the lock
-   sudo lsof /var/lib/dpkg/lock-frontend
-
-   # Wait for it to finish (usually 2-3 minutes on fresh VPS)
-   # Then re-run installer
+   sudo lsof /var/lib/dpkg/lock-frontend /var/lib/apt/lists/lock
    ```
+   When it is done, re-run the installer.
 
 2. **Inspect and recover if waiting doesn't help**:
    ```bash

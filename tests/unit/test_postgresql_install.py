@@ -145,8 +145,8 @@ dpkg-query() {
     def test_resolute_uses_native_exact_server_and_client_without_pgdg(self):
         self.shell()
         self.assertEqual(self.calls(), [
-            'apt -o DPkg::Lock::Timeout=120 -o APT::Update::Error-Mode=any update',
-            'apt -o DPkg::Lock::Timeout=120 --no-remove install -y postgresql-18 postgresql-client-18'])
+            'apt -o DPkg::Lock::Timeout=600 -o APT::Update::Error-Mode=any update',
+            'apt -o DPkg::Lock::Timeout=600 --no-remove install -y postgresql-18 postgresql-client-18'])
         self.assertEqual(list(self.apt.iterdir()), [])
 
     def test_native_install_preserves_existing_operator_repository_files(self):

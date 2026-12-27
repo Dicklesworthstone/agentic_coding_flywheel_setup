@@ -16,6 +16,8 @@ Each version links to its GitHub Release (where one exists) or to the tag compar
 
 ### Fixed
 
+- The installer waits while a new server installs its own updates, for up to 20 minutes, and says so. Until now it gave up after a few seconds, with "Critical issues must be resolved before installation" or "A working system jq is required". An Ubuntu upgrade waits the same way, also after a reboot. `acfs update` waits up to 10 minutes instead of 2.
+- The installer no longer warns about "apt/dpkg activity" on every server that has no `jq` yet, and the pre-flight check no longer suggests stopping `unattended-upgrades`, Ubuntu's security updates.
 - Tools whose own installer uses apt, such as SRPS, wait while Ubuntu's daily upgrade holds the package lock. Until now they failed at once. ACFS sets this in `/etc/apt/apt.conf.d/50-acfs-lock-timeout`, so any `apt-get` on the machine that sets no limit itself waits up to 10 minutes. (`927555b9`)
 - `acfs update` names the file when the saved state of your installation can't be read. Until now it said only "Expecting value: line 1 column 30". (`927555b9`)
 

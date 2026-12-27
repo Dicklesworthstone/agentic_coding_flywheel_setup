@@ -6996,7 +6996,7 @@ update_minisign_install_hint() {
     if ! command -v apt-get &>/dev/null && command -v pacman &>/dev/null; then
         printf '%s' "sudo pacman -S --needed minisign"
     else
-        printf '%s' "sudo apt-get -o DPkg::Lock::Timeout=120 install -y minisign"
+        printf '%s' "sudo apt-get -o DPkg::Lock::Timeout=600 install -y minisign"
     fi
 }
 
@@ -7047,7 +7047,7 @@ update_ensure_minisign() {
     if command -v apt-get &>/dev/null; then
         run_cmd_sudo_with_retry_status "Installing minisign (release signature verification)" \
             env DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a NEEDRESTART_SUSPEND=1 \
-            apt-get -o DPkg::Lock::Timeout=120 install -y minisign || true
+            apt-get -o DPkg::Lock::Timeout=600 install -y minisign || true
     elif command -v pacman &>/dev/null; then
         run_cmd_sudo_with_retry_status "Installing minisign (release signature verification)" \
             pacman -S --needed --noconfirm minisign || true
@@ -9884,7 +9884,7 @@ update_apt() {
         # --reinstall restores files even when dpkg still marks the package
         # installed. Refuse to remove other packages to satisfy a repair.
         if ! run_cmd_sudo_with_retry_status "Repair missing system packages" env DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a NEEDRESTART_SUSPEND=1 \
-            apt-get -o DPkg::Lock::Timeout=120 install -y --reinstall --no-remove "${repair_packages[@]}" || \
+            apt-get -o DPkg::Lock::Timeout=600 install -y --reinstall --no-remove "${repair_packages[@]}" || \
             ! update_verify_package_repairs "${repair_commands[@]}"; then
             check_reboot_required
             return 0
@@ -10074,7 +10074,7 @@ apt_lock_holder_details() {
 }
 
 wait_for_apt_lock() {
-    local max_wait=${1:-120}  # Default 120 seconds (2 minutes)
+    local max_wait="$1"
     local interval=5
     local waited=0
     local fuser_bin=""
@@ -10234,13 +10234,13 @@ check_apt_lock() {
     fi
 
     # Lock IS held — wait for release
-    if wait_for_apt_lock 120; then
+    if wait_for_apt_lock 600; then
         log_item "ok" "apt lock" "lock released, proceeding"
         return 0
     fi
 
     # Still locked after waiting — show diagnostic
-    log_item "skip" "apt" "dpkg lock held after 2m wait"
+    log_item "skip" "apt" "another program is still changing packages after 10 minutes"
     log_to_file "APT lock still held after waiting"
 
     local lock_holder=""
@@ -12407,12 +12407,12 @@ update_go_package_install() {
     if [[ "$UPDATE_APT_INDEX_READY" != true ]]; then
         update_run_command_capture_with_retry "Go package metadata" \
             "${sudo_cmd[@]}" "$env_bin" DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a NEEDRESTART_SUSPEND=1 \
-            "$apt_bin" -o DPkg::Lock::Timeout=120 -o APT::Update::Error-Mode=any update || return $?
+            "$apt_bin" -o DPkg::Lock::Timeout=600 -o APT::Update::Error-Mode=any update || return $?
         UPDATE_APT_INDEX_READY=true
     fi
     update_run_command_capture_with_retry "Go package installation" \
         "${sudo_cmd[@]}" "$env_bin" DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a NEEDRESTART_SUSPEND=1 \
-        "$apt_bin" -o DPkg::Lock::Timeout=120 install -y "${install_options[@]}" "${packages[@]}" || return $?
+        "$apt_bin" -o DPkg::Lock::Timeout=600 install -y "${install_options[@]}" "${packages[@]}" || return $?
     update_verify_go
 }
 
@@ -14257,12 +14257,12 @@ update_lazytui_package_install() {
     if [[ "$UPDATE_APT_INDEX_READY" != true ]]; then
         update_run_command_capture_with_retry "$tool package metadata" \
             "${sudo_cmd[@]}" "$env_bin" DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a NEEDRESTART_SUSPEND=1 \
-            "$apt_bin" -o DPkg::Lock::Timeout=120 -o APT::Update::Error-Mode=any update || return $?
+            "$apt_bin" -o DPkg::Lock::Timeout=600 -o APT::Update::Error-Mode=any update || return $?
         UPDATE_APT_INDEX_READY=true
     fi
     update_run_command_capture_with_retry "$tool package installation" \
         "${sudo_cmd[@]}" "$env_bin" DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a NEEDRESTART_SUSPEND=1 \
-        "$apt_bin" -o DPkg::Lock::Timeout=120 install -y "${install_options[@]}" "$package" || return $?
+        "$apt_bin" -o DPkg::Lock::Timeout=600 install -y "${install_options[@]}" "$package" || return $?
     binary="$(update_binary_path "$tool" 2>/dev/null)" || return 1
     update_lazytui_version "$binary"
 }

@@ -1098,56 +1098,21 @@ check_apt_lock() {
         return
     fi
 
-    # Check for dpkg lock
-    if [[ -f /var/lib/dpkg/lock-frontend ]]; then
-        local lock_held=false
-        local sudo_bin=""
-        local fuser_bin=""
-        local lsof_bin=""
-        sudo_bin="$(preflight_system_binary_path sudo 2>/dev/null || true)"
-        fuser_bin="$(preflight_system_binary_path fuser 2>/dev/null || true)"
-        lsof_bin="$(preflight_system_binary_path lsof 2>/dev/null || true)"
-
-        if [[ -n "$fuser_bin" ]]; then
-            if "$fuser_bin" /var/lib/dpkg/lock-frontend &>/dev/null; then
-                lock_held=true
-            elif [[ -n "$sudo_bin" ]] && "$sudo_bin" -n "$fuser_bin" /var/lib/dpkg/lock-frontend &>/dev/null; then
-                lock_held=true
-            fi
-        fi
-
-        if [[ "$lock_held" != "true" && -n "$lsof_bin" ]]; then
-            if "$lsof_bin" /var/lib/dpkg/lock-frontend &>/dev/null; then
-                lock_held=true
-            elif [[ -n "$sudo_bin" ]] && "$sudo_bin" -n "$lsof_bin" /var/lib/dpkg/lock-frontend &>/dev/null; then
-                lock_held=true
-            fi
-        fi
-
-        if [[ "$lock_held" == "true" ]]; then
-            fail "APT is locked by another process" "Wait for other apt operations to finish, then rerun preflight. If it stays locked, reboot and retry."
-            return
-        fi
-    fi
-
-    # Check for active package manager processes
-    # Use exact process names to avoid false positives from unrelated commands.
-    local pgrep_bin=""
-    pgrep_bin="$(preflight_system_binary_path pgrep 2>/dev/null || true)"
-    if [[ -n "$pgrep_bin" ]]; then
-        if "$pgrep_bin" -x apt >/dev/null 2>&1 || \
-           "$pgrep_bin" -x apt-get >/dev/null 2>&1 || \
-           "$pgrep_bin" -x dpkg >/dev/null 2>&1 || \
-           "$pgrep_bin" -x apt.systemd.daily >/dev/null 2>&1; then
-            warn "APT process running" "Another package operation in progress"
-            return
-        fi
-
-        # Check for unattended-upgrades
-        if "$pgrep_bin" -f "unattended-upgr" >/dev/null 2>&1; then
-            warn "unattended-upgrades running" "May cause apt conflicts; consider: sudo systemctl stop unattended-upgrades"
-            return
-        fi
+    # No reason to stop: the installer waits (ubuntu_wait_for_packages). Look for
+    # held locks, not for processes: unattended-upgrades always has one running.
+    # /proc/locks needs neither root nor fuser.
+    local file="" inode="" place=""
+    if [[ -r /proc/locks ]]; then
+        for file in /var/lib/apt/lists/lock /var/cache/apt/archives/lock \
+                /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock; do
+            inode=$(stat -c %i "$file" 2>/dev/null) || continue
+            while read -r _ _ _ _ _ place _; do
+                if [[ "$place" == *":$inode" ]]; then
+                    warn "Ubuntu is installing updates right now" "This is normal on a new server. The installer waits until they are done."
+                    return
+                fi
+            done < /proc/locks
+        done
     fi
 
     pass "APT: No locks detected"

@@ -171,7 +171,7 @@ class AptOnlyModuleGateTests(unittest.TestCase):
         result = self.run_module("shell.zsh", "install_shell.sh", path=self.apt_bin, family="ubuntu")
         self.assertEqual(result.returncode, 0, result.stderr)
         install, verification = self.calls_made().removeprefix("ROOT\n").split("ROOT\n")
-        self.assertEqual(install, "apt-get -o DPkg::Lock::Timeout=120 install -y zsh\n")
+        self.assertEqual(install, "apt-get -o DPkg::Lock::Timeout=600 install -y zsh\n")
         self.assertIn("zsh --version", verification)
         self.assertIn("OK shell.zsh installed", result.stderr)
 

@@ -1425,7 +1425,7 @@ update_prepare_apt_for_installers() { :; }
         installs = [call for call in calls if "install" in call]
         self.assertEqual(len(installs), 2)
         for call in installs:
-            self.assertIn("DPkg::Lock::Timeout=120", call)
+            self.assertIn("DPkg::Lock::Timeout=600", call)
             self.assertEqual(call[-4:], ["install", "-y", "--only-upgrade", "golang-1.23-go:amd64"])
         events = self.go_package_events()
         self.assertIn(["dpkg-query", "-S", str(self.go_resolved)], events)

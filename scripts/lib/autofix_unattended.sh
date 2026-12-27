@@ -413,7 +413,7 @@ _autofix_update_apt() {
         return 1
     fi
 
-    if output=$(_autofix_unattended_run_privileged "$apt_get_bin" -o DPkg::Lock::Timeout=120 update 2>&1); then
+    if output=$(_autofix_unattended_run_privileged "$apt_get_bin" -o DPkg::Lock::Timeout=600 update 2>&1); then
         if [[ -n "$output" ]]; then
             while IFS= read -r line; do
                 log_debug "[apt:update] $line"

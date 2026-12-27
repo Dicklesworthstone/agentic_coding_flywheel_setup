@@ -2553,7 +2553,7 @@ esac
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(events, [
             "probe:-I -c",
-            "apt:-o DPkg::Lock::Timeout=120 install -y python3-tomli",
+            "apt:-o DPkg::Lock::Timeout=600 install -y python3-tomli",
             "probe:-I -c",
         ])
 

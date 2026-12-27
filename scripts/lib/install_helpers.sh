@@ -1531,7 +1531,7 @@ acfs_ensure_system_toml_parser() {
         return 1
     }
     log_detail "Installing the system Python TOML parser (python3-tomli)"
-    if ! _acfs_run_root_bin_command "$apt_get_bin" -o DPkg::Lock::Timeout=120 install -y python3-tomli; then
+    if ! _acfs_run_root_bin_command "$apt_get_bin" -o DPkg::Lock::Timeout=600 install -y python3-tomli; then
         log_error "Unable to install python3-tomli. On Ubuntu 22.04, enable the official universe repository, refresh the apt index, and re-run ACFS."
         return 1
     fi

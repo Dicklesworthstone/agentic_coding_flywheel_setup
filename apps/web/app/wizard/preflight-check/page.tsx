@@ -32,17 +32,12 @@ const TROUBLESHOOTING: { title: string; fix: ReactNode }[] = [
     ),
   },
   {
-    title: "APT is locked by another process",
+    title: "Ubuntu is installing updates right now",
     fix: (
-      <>
-        <p>
-          Wait a minute or two and run the check again. It&apos;s usually Ubuntu updating itself, and that
-          often finishes quickly. If it stays locked, reboot the VPS, reconnect, and run the check once more.
-        </p>
-        <p>
-          To see what holds the lock: <code>sudo fuser -v /var/lib/dpkg/lock-frontend || true</code>
-        </p>
-      </>
+      <p>
+        That&apos;s normal on a new server, and you can go on. The installer waits until Ubuntu is done, which
+        usually takes a few minutes.
+      </p>
     ),
   },
   {

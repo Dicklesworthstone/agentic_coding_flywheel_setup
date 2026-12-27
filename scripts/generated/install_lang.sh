@@ -735,13 +735,13 @@ INSTALL_LANG_GO_PRE_INSTALL_CHECK
         fi
     fi
     if [[ "${DRY_RUN:-false}" = "true" ]]; then
-        log_info "dry-run: install: apt-get -o DPkg::Lock::Timeout=120 install -y golang-go (root)"
+        log_info "dry-run: install: apt-get -o DPkg::Lock::Timeout=600 install -y golang-go (root)"
     else
         if ! run_as_root_shell <<'INSTALL_LANG_GO'
-apt-get -o DPkg::Lock::Timeout=120 install -y golang-go
+apt-get -o DPkg::Lock::Timeout=600 install -y golang-go
 INSTALL_LANG_GO
         then
-            log_error "lang.go: install command failed: apt-get -o DPkg::Lock::Timeout=120 install -y golang-go"
+            log_error "lang.go: install command failed: apt-get -o DPkg::Lock::Timeout=600 install -y golang-go"
             return 1
         fi
     fi

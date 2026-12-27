@@ -156,9 +156,9 @@ export const STEP_HELP: Partial<Record<number, StepHelp>> = {
           "The command ran on your own computer. Connect to your VPS with SSH first, then paste it there.",
       },
       {
-        symptom: "APT is locked by another process",
+        symptom: "Ubuntu is installing updates right now",
         solution:
-          "Ubuntu is usually updating itself. Wait a few minutes and try again. To see what holds the lock, run sudo fuser -v /var/lib/dpkg/lock-frontend || true. If it stays locked, reboot the VPS.",
+          "That's normal on a new server, and you can go on. The installer waits until Ubuntu is done, which usually takes a few minutes.",
       },
       {
         symptom: "Cannot reach github.com",

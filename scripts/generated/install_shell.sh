@@ -388,13 +388,13 @@ INSTALL_SHELL_ZSH_PRE_INSTALL_CHECK
         fi
     fi
     if [[ "${DRY_RUN:-false}" = "true" ]]; then
-        log_info "dry-run: install: apt-get -o DPkg::Lock::Timeout=120 install -y zsh (root)"
+        log_info "dry-run: install: apt-get -o DPkg::Lock::Timeout=600 install -y zsh (root)"
     else
         if ! run_as_root_shell <<'INSTALL_SHELL_ZSH'
-apt-get -o DPkg::Lock::Timeout=120 install -y zsh
+apt-get -o DPkg::Lock::Timeout=600 install -y zsh
 INSTALL_SHELL_ZSH
         then
-            log_error "shell.zsh: install command failed: apt-get -o DPkg::Lock::Timeout=120 install -y zsh"
+            log_error "shell.zsh: install command failed: apt-get -o DPkg::Lock::Timeout=600 install -y zsh"
             return 1
         fi
     fi

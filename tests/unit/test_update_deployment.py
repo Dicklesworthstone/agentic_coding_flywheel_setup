@@ -1842,7 +1842,7 @@ printf 'COUNTS:%s:%s\n' "$FAIL_COUNT" "$HELD_COUNT"
         result = self.cli_package_update(missing="git,gpg,rg", TEST_USER_LOCAL="git,gpg")
         self.assertIn("COUNTS:0:0", result.stdout)
         self.assertEqual([e for e in self.events() if "--reinstall" in e], [
-            "apt-get -o DPkg::Lock::Timeout=120 install -y --reinstall --no-remove git gpg"])
+            "apt-get -o DPkg::Lock::Timeout=600 install -y --reinstall --no-remove git gpg"])
         self.cli_package_update(missing="git,gpg,rg")
         self.assertFalse(any("--reinstall" in e for e in self.events()))
 
@@ -1999,7 +1999,7 @@ main --yes --apt-only --force --no-self-update
         result = self.cli_package_update(ACFS_HOLDS_FILE=str(holds), ACFS_DISTRO_FAMILY="ubuntu")
         self.assertIn("COUNTS:0:1", result.stdout)
         self.assertEqual([e for e in self.events() if "--reinstall" in e], [
-            "apt-get -o DPkg::Lock::Timeout=120 install -y --reinstall --no-remove bind9-dnsutils netcat-openbsd"])
+            "apt-get -o DPkg::Lock::Timeout=600 install -y --reinstall --no-remove bind9-dnsutils netcat-openbsd"])
         self.assertEqual(self.events()[-1], "apt-get autoremove -y")
         # A repeat sees the restored target commands and performs no reinstall.
         self.cli_package_update(ACFS_HOLDS_FILE=str(holds))

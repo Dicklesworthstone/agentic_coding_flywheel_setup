@@ -1103,6 +1103,10 @@ if [[ "$current_stage" == completed ]] && ! ubuntu_is_at_or_beyond_target_versio
     exit 1
 fi
 
+# Ubuntu catches up on its missed daily updates right after a boot. The package
+# checks below would take that for a broken system.
+ubuntu_wait_for_packages || true
+
 # If we're already at target, we're DONE - clean up and exit
 if ubuntu_is_at_or_beyond_target_version "$CURRENT_UBUNTU_VERSION"; then
     # os-release can change before package configuration finishes. Do not

@@ -3383,10 +3383,6 @@ detect_environment() {
         source "$ACFS_LIB_DIR/autofix.sh"
         export ACFS_AUTOFIX_LOADED=1
     fi
-    if [[ -f "$ACFS_LIB_DIR/autofix_unattended.sh" ]]; then
-        # shellcheck source=scripts/lib/autofix_unattended.sh
-        source "$ACFS_LIB_DIR/autofix_unattended.sh"
-    fi
     if [[ -f "$ACFS_LIB_DIR/autofix_existing.sh" ]]; then
         # shellcheck source=scripts/lib/autofix_existing.sh
         source "$ACFS_LIB_DIR/autofix_existing.sh"
@@ -3689,18 +3685,9 @@ run_autofix_checks() {
         log_debug "Skipping existing-installation check (--only/--only-phase mode)"
     fi
 
-    # Check for unattended-upgrades issues
-    if type autofix_unattended_upgrades_needs_fix &>/dev/null; then
-        if autofix_unattended_upgrades_needs_fix 2>/dev/null; then
-            # A running package manager is a live owner, not damage to repair.
-            # The installer's apt calls use DPkg::Lock::Timeout and will wait
-            # cooperatively without stopping services, killing processes, or
-            # unlinking lock files behind the owner's back.
-            log_warn "[PRE-FLIGHT] apt/dpkg activity detected; installer package steps will wait up to 120 seconds for the lock"
-        fi
-    fi
-
     # Add more auto-fix checks here as they are implemented.
+    # Another package manager at work is not among them: the installer waits for
+    # it (ubuntu_wait_for_packages) and never stops it or removes its locks.
     # Do NOT wire scripts/lib/autofix_version_managers.sh (bd-19y9.3.2) in here
     # as-is: it treats any nvm installation as a conflict, but ACFS installs
     # nvm itself (manifest module lang.nvm), so every idempotent re-run would
@@ -7766,10 +7753,11 @@ run_ubuntu_upgrade_phase() {
     done
     if [[ ${#upgrade_bootstrap_packages[@]} -gt 0 ]]; then
         local apt_get_bin bootstrap_verified=true
+        ubuntu_wait_for_packages || true
         if ! ubuntu_prepare_eol_repositories \
             || ! apt_get_bin=$(acfs_early_system_binary_path apt-get) \
-            || ! "$apt_get_bin" -o DPkg::Lock::Timeout=120 -o APT::Update::Error-Mode=any update -qq \
-            || ! "$apt_get_bin" -o DPkg::Lock::Timeout=120 install -y "${upgrade_bootstrap_packages[@]}"; then
+            || ! "$apt_get_bin" -o DPkg::Lock::Timeout=600 -o APT::Update::Error-Mode=any update -qq \
+            || ! "$apt_get_bin" -o DPkg::Lock::Timeout=600 install -y "${upgrade_bootstrap_packages[@]}"; then
             bootstrap_verified=false
         fi
         for upgrade_bootstrap_tool in jq curl; do
@@ -8141,7 +8129,7 @@ ensure_base_deps() {
             sudo_prefix="$SUDO "
         fi
 
-        log_detail "dry-run: would run: ${sudo_prefix}apt-get -o DPkg::Lock::Timeout=120 update -y"
+        log_detail "dry-run: would run: ${sudo_prefix}apt-get -o DPkg::Lock::Timeout=600 update -y"
         log_detail "dry-run: would install: curl git ca-certificates unzip tar xz-utils jq python3 build-essential sudo gnupg libssl-dev pkg-config"
         log_detail "dry-run: would install python3-tomli only if isolated system Python cannot parse TOML"
         return 0
@@ -8163,10 +8151,10 @@ ensure_base_deps() {
     fi
 
     log_detail "Updating apt package index"
-    try_step "Updating apt package index" "${sudo_cmd[@]}" "$apt_get_bin" -o DPkg::Lock::Timeout=120 update -y || return 1
+    try_step "Updating apt package index" "${sudo_cmd[@]}" "$apt_get_bin" -o DPkg::Lock::Timeout=600 update -y || return 1
 
     log_detail "Installing base packages"
-    try_step "Installing base packages" "${sudo_cmd[@]}" "$apt_get_bin" -o DPkg::Lock::Timeout=120 install -y curl git ca-certificates unzip tar xz-utils jq python3 build-essential sudo gnupg libssl-dev pkg-config || return 1
+    try_step "Installing base packages" "${sudo_cmd[@]}" "$apt_get_bin" -o DPkg::Lock::Timeout=600 install -y curl git ca-certificates unzip tar xz-utils jq python3 build-essential sudo gnupg libssl-dev pkg-config || return 1
     try_step "Installing the system Python TOML parser" acfs_ensure_system_toml_parser || return 1
 }
 
@@ -8820,7 +8808,7 @@ setup_shell() {
         if [[ "$ACFS_DISTRO_FAMILY" == "arch" ]]; then
             try_step "Installing zsh (pacman)" acfs_arch_pkg_install zsh git || return 1
         else
-            try_step "Installing zsh" $SUDO apt-get -o DPkg::Lock::Timeout=120 install -y zsh || return 1
+            try_step "Installing zsh" $SUDO apt-get -o DPkg::Lock::Timeout=600 install -y zsh || return 1
         fi
     fi
 
@@ -9020,7 +9008,7 @@ install_github_cli() {
     log_detail "Installing GitHub CLI (gh)"
 
     # First try default apt repos (often available on Ubuntu 24.04+/25.x).
-    if $SUDO apt-get -o DPkg::Lock::Timeout=120 install -y gh >/dev/null 2>&1; then
+    if $SUDO apt-get -o DPkg::Lock::Timeout=600 install -y gh >/dev/null 2>&1; then
         return 0
     fi
 
@@ -9043,8 +9031,8 @@ install_github_cli() {
         return 1
     fi
 
-    $SUDO apt-get -o DPkg::Lock::Timeout=120 update -y >/dev/null 2>&1 || true
-    if ! $SUDO apt-get -o DPkg::Lock::Timeout=120 install -y gh >/dev/null 2>&1; then
+    $SUDO apt-get -o DPkg::Lock::Timeout=600 update -y >/dev/null 2>&1 || true
+    if ! $SUDO apt-get -o DPkg::Lock::Timeout=600 install -y gh >/dev/null 2>&1; then
         return 1
     fi
     return 0
@@ -9125,11 +9113,11 @@ install_optional_apt_packages() {
     done
     [[ ${#available[@]} -gt 0 ]] || return 0
 
-    if ! $SUDO apt-get -o DPkg::Lock::Timeout=120 install -y "${available[@]}" >/dev/null 2>&1; then
+    if ! $SUDO apt-get -o DPkg::Lock::Timeout=600 install -y "${available[@]}" >/dev/null 2>&1; then
         # Fallback: some packages failed, install individually to get what we can
         log_detail "Batch install failed, trying packages individually"
         for pkg in "${available[@]}"; do
-            $SUDO apt-get -o DPkg::Lock::Timeout=120 install -y "$pkg" >/dev/null 2>&1 || log_detail "$pkg could not be installed (optional)"
+            $SUDO apt-get -o DPkg::Lock::Timeout=600 install -y "$pkg" >/dev/null 2>&1 || log_detail "$pkg could not be installed (optional)"
         done
     fi
 }
@@ -9153,8 +9141,8 @@ install_cli_tools_legacy_modern() {
         try_step_optional "Creating apt keyrings directory" $SUDO mkdir -p /etc/apt/keyrings || true
         try_step_optional "Adding Charm apt key" try_step_eval "Adding Charm apt key" "set -o pipefail; if curl --help all 2>/dev/null | grep -q -- '--proto'; then curl --proto '=https' --proto-redir '=https' -fsSL https://repo.charm.sh/apt/gpg.key; else curl -fsSL https://repo.charm.sh/apt/gpg.key; fi | $SUDO gpg --batch --yes --dearmor -o /etc/apt/keyrings/charm.gpg 2>/dev/null" || true
         try_step_optional "Adding Charm apt repo" try_step_eval "Adding Charm apt repo" "printf 'Types: deb\nURIs: https://repo.charm.sh/apt/\nSuites: *\nComponents: *\nSigned-By: /etc/apt/keyrings/charm.gpg\n' | $SUDO tee /etc/apt/sources.list.d/charm.sources > /dev/null" || true
-        try_step_optional "Updating apt cache" $SUDO apt-get -o DPkg::Lock::Timeout=120 update -y || true
-        if try_step_optional "Installing gum" $SUDO apt-get -o DPkg::Lock::Timeout=120 install -y gum 2>/dev/null; then
+        try_step_optional "Updating apt cache" $SUDO apt-get -o DPkg::Lock::Timeout=600 update -y || true
+        if try_step_optional "Installing gum" $SUDO apt-get -o DPkg::Lock::Timeout=600 install -y gum 2>/dev/null; then
             HAS_GUM=true
             log_success "gum installed - enhanced UI now available"
         else
@@ -9198,7 +9186,7 @@ install_cli_tools_legacy_modern() {
         # libsqlite3-dev: utils.caut links the system libsqlite3 (rusqlite
         # without the bundled feature), so the dev package must exist before
         # its cargo build (#372).
-        try_step "Installing required apt packages" $SUDO apt-get -o DPkg::Lock::Timeout=120 install -y ripgrep tmux fzf direnv jq git-lfs lsof dnsutils netcat-openbsd strace rsync zstd minisign libsqlite3-dev || return 1
+        try_step "Installing required apt packages" $SUDO apt-get -o DPkg::Lock::Timeout=600 install -y ripgrep tmux fzf direnv jq git-lfs lsof dnsutils netcat-openbsd strace rsync zstd minisign libsqlite3-dev || return 1
     fi
 
     # GitHub CLI (gh)
@@ -9266,7 +9254,7 @@ install_cli_tools_legacy_lazygit() {
         if [[ "$ACFS_DISTRO_FAMILY" == "arch" ]]; then
             # pacman first; pinned-tarball fallback below if it fails.
             try_step_optional "Installing lazygit package" acfs_arch_pkg_install lazygit >/dev/null 2>&1 && pm_installed=true
-        elif $SUDO apt-get -o DPkg::Lock::Timeout=120 install -y lazygit >/dev/null 2>&1; then
+        elif $SUDO apt-get -o DPkg::Lock::Timeout=600 install -y lazygit >/dev/null 2>&1; then
             pm_installed=true
         fi
         if [[ "$pm_installed" != "true" ]]; then
@@ -9484,7 +9472,7 @@ install_languages_legacy_lang() {
         if [[ "$ACFS_DISTRO_FAMILY" == "arch" ]]; then
             try_step "Installing Go (pacman)" acfs_arch_pkg_install go || go_rc=1
         else
-            try_step "Installing Go" $SUDO apt-get -o DPkg::Lock::Timeout=120 install -y golang-go || go_rc=1
+            try_step "Installing Go" $SUDO apt-get -o DPkg::Lock::Timeout=600 install -y golang-go || go_rc=1
         fi
         if [[ "$go_rc" -ne 0 ]]; then
             ACFS_MODULE_FAILURES+=("lang.go (package installation failed)")
@@ -9742,7 +9730,7 @@ ATUIN_ACFS_WRAPPER_TAIL
                 log_detail "pacman install failed, falling back to upstream script"
             fi
         elif apt-cache show zoxide &>/dev/null; then
-            if try_step_optional "Installing Zoxide (apt)" $SUDO apt-get -o DPkg::Lock::Timeout=120 install -y zoxide; then
+            if try_step_optional "Installing Zoxide (apt)" $SUDO apt-get -o DPkg::Lock::Timeout=600 install -y zoxide; then
                 zoxide_installed=true
             else
                 log_detail "apt install failed, falling back to upstream script"
@@ -10429,9 +10417,9 @@ install_cloud_db_legacy_db() {
         else
             try_step_eval "Adding PostgreSQL apt repo" "echo 'deb [signed-by=/etc/apt/keyrings/postgresql.gpg] https://apt.postgresql.org/pub/repos/apt ${pgdg_codename}-pgdg main' | $SUDO tee /etc/apt/sources.list.d/pgdg.list > /dev/null" || true
 
-            try_step "Updating apt cache for PostgreSQL" $SUDO apt-get -o DPkg::Lock::Timeout=120 update -y || log_warn "PostgreSQL: apt-get update failed (continuing)"
+            try_step "Updating apt cache for PostgreSQL" $SUDO apt-get -o DPkg::Lock::Timeout=600 update -y || log_warn "PostgreSQL: apt-get update failed (continuing)"
 
-            if try_step "Installing PostgreSQL 18" $SUDO apt-get -o DPkg::Lock::Timeout=120 install -y postgresql-18 postgresql-client-18; then
+            if try_step "Installing PostgreSQL 18" $SUDO apt-get -o DPkg::Lock::Timeout=600 install -y postgresql-18 postgresql-client-18; then
                 log_success "PostgreSQL 18 installed"
 
                 # Best-effort service start (GitHub Actions containers may not have systemd)
@@ -10456,8 +10444,8 @@ install_cloud_db_legacy_db() {
                 # working psql, and 25.10 fleet hosts already run native 17.
                 log_warn "PostgreSQL 18 via PGDG failed; falling back to Ubuntu-native postgresql"
                 try_step "Removing unusable PGDG apt source" $SUDO rm -f /etc/apt/sources.list.d/pgdg.list || true
-                try_step "Updating apt cache (native PostgreSQL)" $SUDO apt-get -o DPkg::Lock::Timeout=120 update -y || true
-                if try_step "Installing native PostgreSQL" $SUDO apt-get -o DPkg::Lock::Timeout=120 install -y postgresql postgresql-client; then
+                try_step "Updating apt cache (native PostgreSQL)" $SUDO apt-get -o DPkg::Lock::Timeout=600 update -y || true
+                if try_step "Installing native PostgreSQL" $SUDO apt-get -o DPkg::Lock::Timeout=600 install -y postgresql postgresql-client; then
                     log_success "PostgreSQL (Ubuntu native) installed"
                     if command_exists systemctl && [[ -d /run/systemd/system ]]; then
                         try_step "Enabling PostgreSQL service" $SUDO systemctl enable postgresql || true
@@ -10511,8 +10499,8 @@ install_cloud_db_legacy_tools() {
         else
             try_step_eval "Adding HashiCorp apt repo" "echo 'deb [signed-by=/etc/apt/keyrings/hashicorp.gpg] https://apt.releases.hashicorp.com ${vault_codename} main' | $SUDO tee /etc/apt/sources.list.d/hashicorp.list > /dev/null" || true
 
-            try_step "Updating apt cache for Vault" $SUDO apt-get -o DPkg::Lock::Timeout=120 update -y || log_warn "Vault: apt-get update failed (continuing)"
-            if try_step "Installing Vault" $SUDO apt-get -o DPkg::Lock::Timeout=120 install -y vault; then
+            try_step "Updating apt cache for Vault" $SUDO apt-get -o DPkg::Lock::Timeout=600 update -y || log_warn "Vault: apt-get update failed (continuing)"
+            if try_step "Installing Vault" $SUDO apt-get -o DPkg::Lock::Timeout=600 install -y vault; then
                 log_success "Vault installed"
             else
                 log_warn "Vault: installation failed (optional)"
@@ -13432,7 +13420,8 @@ acfs_install_checkpoint_jq() {
             "${runner[@]}" "$manager" -S --noconfirm jq || return 1
     else
         manager="$(acfs_early_system_binary_path apt-get)" || return 1
-        local -a apt=("${runner[@]}" "$manager" -o DPkg::Lock::Timeout=120)
+        ubuntu_wait_for_packages || true
+        local -a apt=("${runner[@]}" "$manager" -o DPkg::Lock::Timeout=600)
         # Try authenticated local archives before refreshing. Ubuntu container
         # images can purge cached debs in an update hook even if the mirror fails.
         local cached_output=""
@@ -13945,6 +13934,7 @@ main() {
     # Both helpers can change machine-wide APT policy. Keep even optional
     # presentation setup behind preflight, consent and checkpoint persistence.
     prepare_apt_for_installers  # No interactive apt hooks on Ubuntu (#70), wait for the package lock
+    ubuntu_wait_for_packages || true
     if acfs_legacy_module_selected "cli.modern"; then
         install_gum_early
     fi
@@ -14016,6 +14006,7 @@ main() {
             if type -t show_progress_header &>/dev/null; then
                 show_progress_header "$phase_num" 9 "$phase_name" "$installation_start_time" "$phase_id"
             fi
+            ubuntu_wait_for_packages || true
 
             # Record-and-continue: a failing phase must not abort the run, or
             # later phases (critically "stack", which installs skills) and the

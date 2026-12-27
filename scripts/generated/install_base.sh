@@ -388,24 +388,24 @@ INSTALL_BASE_SYSTEM_PRE_INSTALL_CHECK
         fi
     fi
     if [[ "${DRY_RUN:-false}" = "true" ]]; then
-        log_info "dry-run: install: apt-get -o DPkg::Lock::Timeout=120 update -y (root)"
+        log_info "dry-run: install: apt-get -o DPkg::Lock::Timeout=600 update -y (root)"
     else
         if ! run_as_root_shell <<'INSTALL_BASE_SYSTEM'
-apt-get -o DPkg::Lock::Timeout=120 update -y
+apt-get -o DPkg::Lock::Timeout=600 update -y
 INSTALL_BASE_SYSTEM
         then
-            log_error "base.system: install command failed: apt-get -o DPkg::Lock::Timeout=120 update -y"
+            log_error "base.system: install command failed: apt-get -o DPkg::Lock::Timeout=600 update -y"
             return 1
         fi
     fi
     if [[ "${DRY_RUN:-false}" = "true" ]]; then
-        log_info "dry-run: install: apt-get -o DPkg::Lock::Timeout=120 install -y curl git ca-certificates unzip tar xz-utils jq python3 build-essential sudo gnupg lsb-release libssl-dev pkg-config (root)"
+        log_info "dry-run: install: apt-get -o DPkg::Lock::Timeout=600 install -y curl git ca-certificates unzip tar xz-utils jq python3 build-essential sudo gnupg lsb-release libssl-dev pkg-config (root)"
     else
         if ! run_as_root_shell <<'INSTALL_BASE_SYSTEM'
-apt-get -o DPkg::Lock::Timeout=120 install -y curl git ca-certificates unzip tar xz-utils jq python3 build-essential sudo gnupg lsb-release libssl-dev pkg-config
+apt-get -o DPkg::Lock::Timeout=600 install -y curl git ca-certificates unzip tar xz-utils jq python3 build-essential sudo gnupg lsb-release libssl-dev pkg-config
 INSTALL_BASE_SYSTEM
         then
-            log_error "base.system: install command failed: apt-get -o DPkg::Lock::Timeout=120 install -y curl git ca-certificates unzip tar xz-utils jq python3 build-essential sudo gnupg lsb-release libssl-dev pkg-config"
+            log_error "base.system: install command failed: apt-get -o DPkg::Lock::Timeout=600 install -y curl git ca-certificates unzip tar xz-utils jq python3 build-essential sudo gnupg lsb-release libssl-dev pkg-config"
             return 1
         fi
     fi

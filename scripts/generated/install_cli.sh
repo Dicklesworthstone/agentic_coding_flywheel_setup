@@ -388,90 +388,90 @@ INSTALL_CLI_MODERN_PRE_INSTALL_CHECK
         fi
     fi
     if [[ "${DRY_RUN:-false}" = "true" ]]; then
-        log_info "dry-run: install: apt-get -o DPkg::Lock::Timeout=120 install -y ripgrep tmux fzf direnv jq gh git-lfs lsof dnsutils netcat-openbsd strace rsync zstd minisign (root)"
+        log_info "dry-run: install: apt-get -o DPkg::Lock::Timeout=600 install -y ripgrep tmux fzf direnv jq gh git-lfs lsof dnsutils netcat-openbsd strace rsync zstd minisign (root)"
     else
         if ! run_as_root_shell <<'INSTALL_CLI_MODERN'
-apt-get -o DPkg::Lock::Timeout=120 install -y ripgrep tmux fzf direnv jq gh git-lfs lsof dnsutils netcat-openbsd strace rsync zstd minisign
+apt-get -o DPkg::Lock::Timeout=600 install -y ripgrep tmux fzf direnv jq gh git-lfs lsof dnsutils netcat-openbsd strace rsync zstd minisign
 INSTALL_CLI_MODERN
         then
-            log_error "cli.modern: install command failed: apt-get -o DPkg::Lock::Timeout=120 install -y ripgrep tmux fzf direnv jq gh git-lfs lsof dnsutils netcat-openbsd strace rsync zstd minisign"
+            log_error "cli.modern: install command failed: apt-get -o DPkg::Lock::Timeout=600 install -y ripgrep tmux fzf direnv jq gh git-lfs lsof dnsutils netcat-openbsd strace rsync zstd minisign"
             return 1
         fi
     fi
     if [[ "${DRY_RUN:-false}" = "true" ]]; then
-        log_info "dry-run: install: apt-get -o DPkg::Lock::Timeout=120 install -y lsd || true (root)"
+        log_info "dry-run: install: apt-get -o DPkg::Lock::Timeout=600 install -y lsd || true (root)"
     else
         if ! run_as_root_shell <<'INSTALL_CLI_MODERN'
-apt-get -o DPkg::Lock::Timeout=120 install -y lsd || true
+apt-get -o DPkg::Lock::Timeout=600 install -y lsd || true
 INSTALL_CLI_MODERN
         then
-            log_error "cli.modern: install command failed: apt-get -o DPkg::Lock::Timeout=120 install -y lsd || true"
+            log_error "cli.modern: install command failed: apt-get -o DPkg::Lock::Timeout=600 install -y lsd || true"
             return 1
         fi
     fi
     if [[ "${DRY_RUN:-false}" = "true" ]]; then
-        log_info "dry-run: install: apt-get -o DPkg::Lock::Timeout=120 install -y eza || true (root)"
+        log_info "dry-run: install: apt-get -o DPkg::Lock::Timeout=600 install -y eza || true (root)"
     else
         if ! run_as_root_shell <<'INSTALL_CLI_MODERN'
-apt-get -o DPkg::Lock::Timeout=120 install -y eza || true
+apt-get -o DPkg::Lock::Timeout=600 install -y eza || true
 INSTALL_CLI_MODERN
         then
-            log_error "cli.modern: install command failed: apt-get -o DPkg::Lock::Timeout=120 install -y eza || true"
+            log_error "cli.modern: install command failed: apt-get -o DPkg::Lock::Timeout=600 install -y eza || true"
             return 1
         fi
     fi
     if [[ "${DRY_RUN:-false}" = "true" ]]; then
-        log_info "dry-run: install: apt-get -o DPkg::Lock::Timeout=120 install -y bat || apt-get -o DPkg::Lock::Timeout=120 install -y batcat || true (root)"
+        log_info "dry-run: install: apt-get -o DPkg::Lock::Timeout=600 install -y bat || apt-get -o DPkg::Lock::Timeout=600 install -y batcat || true (root)"
     else
         if ! run_as_root_shell <<'INSTALL_CLI_MODERN'
-apt-get -o DPkg::Lock::Timeout=120 install -y bat || apt-get -o DPkg::Lock::Timeout=120 install -y batcat || true
+apt-get -o DPkg::Lock::Timeout=600 install -y bat || apt-get -o DPkg::Lock::Timeout=600 install -y batcat || true
 INSTALL_CLI_MODERN
         then
-            log_error "cli.modern: install command failed: apt-get -o DPkg::Lock::Timeout=120 install -y bat || apt-get -o DPkg::Lock::Timeout=120 install -y batcat || true"
+            log_error "cli.modern: install command failed: apt-get -o DPkg::Lock::Timeout=600 install -y bat || apt-get -o DPkg::Lock::Timeout=600 install -y batcat || true"
             return 1
         fi
     fi
     if [[ "${DRY_RUN:-false}" = "true" ]]; then
-        log_info "dry-run: install: apt-get -o DPkg::Lock::Timeout=120 install -y fd-find || true (root)"
+        log_info "dry-run: install: apt-get -o DPkg::Lock::Timeout=600 install -y fd-find || true (root)"
     else
         if ! run_as_root_shell <<'INSTALL_CLI_MODERN'
-apt-get -o DPkg::Lock::Timeout=120 install -y fd-find || true
+apt-get -o DPkg::Lock::Timeout=600 install -y fd-find || true
 INSTALL_CLI_MODERN
         then
-            log_error "cli.modern: install command failed: apt-get -o DPkg::Lock::Timeout=120 install -y fd-find || true"
+            log_error "cli.modern: install command failed: apt-get -o DPkg::Lock::Timeout=600 install -y fd-find || true"
             return 1
         fi
     fi
     if [[ "${DRY_RUN:-false}" = "true" ]]; then
-        log_info "dry-run: install: apt-get -o DPkg::Lock::Timeout=120 install -y btop || true (root)"
+        log_info "dry-run: install: apt-get -o DPkg::Lock::Timeout=600 install -y btop || true (root)"
     else
         if ! run_as_root_shell <<'INSTALL_CLI_MODERN'
-apt-get -o DPkg::Lock::Timeout=120 install -y btop || true
+apt-get -o DPkg::Lock::Timeout=600 install -y btop || true
 INSTALL_CLI_MODERN
         then
-            log_error "cli.modern: install command failed: apt-get -o DPkg::Lock::Timeout=120 install -y btop || true"
+            log_error "cli.modern: install command failed: apt-get -o DPkg::Lock::Timeout=600 install -y btop || true"
             return 1
         fi
     fi
     if [[ "${DRY_RUN:-false}" = "true" ]]; then
-        log_info "dry-run: install: apt-get -o DPkg::Lock::Timeout=120 install -y du-dust || true (root)"
+        log_info "dry-run: install: apt-get -o DPkg::Lock::Timeout=600 install -y du-dust || true (root)"
     else
         if ! run_as_root_shell <<'INSTALL_CLI_MODERN'
-apt-get -o DPkg::Lock::Timeout=120 install -y du-dust || true
+apt-get -o DPkg::Lock::Timeout=600 install -y du-dust || true
 INSTALL_CLI_MODERN
         then
-            log_error "cli.modern: install command failed: apt-get -o DPkg::Lock::Timeout=120 install -y du-dust || true"
+            log_error "cli.modern: install command failed: apt-get -o DPkg::Lock::Timeout=600 install -y du-dust || true"
             return 1
         fi
     fi
     if [[ "${DRY_RUN:-false}" = "true" ]]; then
-        log_info "dry-run: install: apt-get -o DPkg::Lock::Timeout=120 install -y neovim || true (root)"
+        log_info "dry-run: install: apt-get -o DPkg::Lock::Timeout=600 install -y neovim || true (root)"
     else
         if ! run_as_root_shell <<'INSTALL_CLI_MODERN'
-apt-get -o DPkg::Lock::Timeout=120 install -y neovim || true
+apt-get -o DPkg::Lock::Timeout=600 install -y neovim || true
 INSTALL_CLI_MODERN
         then
-            log_error "cli.modern: install command failed: apt-get -o DPkg::Lock::Timeout=120 install -y neovim || true"
+            log_error "cli.modern: install command failed: apt-get -o DPkg::Lock::Timeout=600 install -y neovim || true"
             return 1
         fi
     fi
@@ -480,8 +480,8 @@ INSTALL_CLI_MODERN
     else
         if ! run_as_root_shell <<'INSTALL_CLI_MODERN'
 if ! command -v docker >/dev/null 2>&1 || [[ "$(dpkg-query -W -f='${db:Status-Status}' docker.io 2>/dev/null)" == "installed" ]]; then
-  apt-get -o DPkg::Lock::Timeout=120 install -y docker.io || true
-  apt-get -o DPkg::Lock::Timeout=120 install -y docker-compose-v2 || true
+  apt-get -o DPkg::Lock::Timeout=600 install -y docker.io || true
+  apt-get -o DPkg::Lock::Timeout=600 install -y docker-compose-v2 || true
 fi
 INSTALL_CLI_MODERN
         then

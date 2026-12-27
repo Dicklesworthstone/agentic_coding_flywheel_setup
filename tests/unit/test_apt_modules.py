@@ -147,7 +147,7 @@ _acfs_apt_system_binary() {
         self.assertEqual(self.run_helper("probe", "db.postgres18").returncode, 1)
         self.assert_ok(self.run_helper("install", "db.postgres18", "repair"))
         self.assert_ok(self.run_helper("probe", "db.postgres18"))
-        self.assertIn("apt-get -o DPkg::Lock::Timeout=120 --no-remove install -y --reinstall postgresql-18 postgresql-client-18", self.calls())
+        self.assertIn("apt-get -o DPkg::Lock::Timeout=600 --no-remove install -y --reinstall postgresql-18 postgresql-client-18", self.calls())
         self.assertFalse(any(c.startswith(("curl ", "gpg ", "systemctl ")) for c in self.calls()))
 
     def test_postgres_refuses_a_different_major_and_incomplete_package(self):

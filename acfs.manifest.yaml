@@ -34,8 +34,8 @@ modules:
       command: 'command -v apt-get >/dev/null 2>&1 && [[ "${ACFS_DISTRO_FAMILY:-ubuntu}" != arch ]]'
       skip_message: "installs with apt-get on Debian/Ubuntu only. Install the base packages with your package manager instead (Arch: sudo pacman -S --needed curl git ca-certificates unzip tar xz jq python base-devel sudo gnupg openssl pkgconf), then re-run"
     install:
-      - apt-get -o DPkg::Lock::Timeout=120 update -y
-      - apt-get -o DPkg::Lock::Timeout=120 install -y curl git ca-certificates unzip tar xz-utils jq python3 build-essential sudo gnupg lsb-release libssl-dev pkg-config
+      - apt-get -o DPkg::Lock::Timeout=600 update -y
+      - apt-get -o DPkg::Lock::Timeout=600 install -y curl git ca-certificates unzip tar xz-utils jq python3 build-essential sudo gnupg lsb-release libssl-dev pkg-config
       - |
           # Python 3.10 on Ubuntu 22.04 needs the distribution TOML parser.
           # Newer Python versions already provide tomllib.
@@ -238,7 +238,7 @@ modules:
       command: 'command -v apt-get >/dev/null 2>&1 && [[ "${ACFS_DISTRO_FAMILY:-ubuntu}" != arch ]]'
       skip_message: "installs with apt-get on Debian/Ubuntu only. Install zsh with your package manager instead (Arch: sudo pacman -S --needed zsh), then re-run"
     install:
-      - apt-get -o DPkg::Lock::Timeout=120 install -y zsh
+      - apt-get -o DPkg::Lock::Timeout=600 install -y zsh
     verify:
       - zsh --version
 
@@ -471,19 +471,19 @@ modules:
       command: 'command -v apt-get >/dev/null 2>&1 && [[ "${ACFS_DISTRO_FAMILY:-ubuntu}" != arch ]]'
       skip_message: "installs with apt-get on Debian/Ubuntu only. Install the CLI tools with your package manager instead (Arch: sudo pacman -S --needed ripgrep tmux fzf direnv jq github-cli git-lfs lsof bind openbsd-netcat strace rsync zstd minisign), then re-run"
     install:
-      - apt-get -o DPkg::Lock::Timeout=120 install -y ripgrep tmux fzf direnv jq gh git-lfs lsof dnsutils netcat-openbsd strace rsync zstd minisign
-      - apt-get -o DPkg::Lock::Timeout=120 install -y lsd || true
-      - apt-get -o DPkg::Lock::Timeout=120 install -y eza || true
-      - apt-get -o DPkg::Lock::Timeout=120 install -y bat || apt-get -o DPkg::Lock::Timeout=120 install -y batcat || true
-      - apt-get -o DPkg::Lock::Timeout=120 install -y fd-find || true
-      - apt-get -o DPkg::Lock::Timeout=120 install -y btop || true
-      - apt-get -o DPkg::Lock::Timeout=120 install -y du-dust || true
-      - apt-get -o DPkg::Lock::Timeout=120 install -y neovim || true
+      - apt-get -o DPkg::Lock::Timeout=600 install -y ripgrep tmux fzf direnv jq gh git-lfs lsof dnsutils netcat-openbsd strace rsync zstd minisign
+      - apt-get -o DPkg::Lock::Timeout=600 install -y lsd || true
+      - apt-get -o DPkg::Lock::Timeout=600 install -y eza || true
+      - apt-get -o DPkg::Lock::Timeout=600 install -y bat || apt-get -o DPkg::Lock::Timeout=600 install -y batcat || true
+      - apt-get -o DPkg::Lock::Timeout=600 install -y fd-find || true
+      - apt-get -o DPkg::Lock::Timeout=600 install -y btop || true
+      - apt-get -o DPkg::Lock::Timeout=600 install -y du-dust || true
+      - apt-get -o DPkg::Lock::Timeout=600 install -y neovim || true
       # docker.io would replace a Docker from Docker's repository; keep that one.
       - |
         if ! command -v docker >/dev/null 2>&1 || [[ "$(dpkg-query -W -f='${db:Status-Status}' docker.io 2>/dev/null)" == "installed" ]]; then
-          apt-get -o DPkg::Lock::Timeout=120 install -y docker.io || true
-          apt-get -o DPkg::Lock::Timeout=120 install -y docker-compose-v2 || true
+          apt-get -o DPkg::Lock::Timeout=600 install -y docker.io || true
+          apt-get -o DPkg::Lock::Timeout=600 install -y docker-compose-v2 || true
         fi
     verify:
       - rg --version
@@ -520,7 +520,7 @@ modules:
       command: "command -v lazygit"
     install:
       - |
-        if apt-get -o DPkg::Lock::Timeout=120 install -y lazygit; then
+        if apt-get -o DPkg::Lock::Timeout=600 install -y lazygit; then
           exit 0
         fi
         # Fallback to the same reviewed release used by acfs update.
@@ -738,7 +738,7 @@ modules:
       command: 'command -v apt-get >/dev/null 2>&1 && [[ "${ACFS_DISTRO_FAMILY:-ubuntu}" != arch ]]'
       skip_message: "installs with apt-get on Debian/Ubuntu only. Install Go with your package manager instead (Arch: sudo pacman -S --needed go), then re-run"
     install:
-      - apt-get -o DPkg::Lock::Timeout=120 install -y golang-go
+      - apt-get -o DPkg::Lock::Timeout=600 install -y golang-go
     verify:
       - go version
 

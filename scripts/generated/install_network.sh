@@ -571,8 +571,8 @@ acfs_apt_module_install() (
             url="https://pkgs.tailscale.com/stable/ubuntu/${codename}.noarmor.gpg"
             _acfs_apt_prepare_repository "$key" "$source" \
                 "deb [signed-by=$key] https://pkgs.tailscale.com/stable/ubuntu $codename main" "$url" binary "$mode" || return $?
-            _acfs_apt_command apt-get -o DPkg::Lock::Timeout=120 -o APT::Update::Error-Mode=any update || return $?
-            _acfs_apt_command apt-get -o DPkg::Lock::Timeout=120 "${no_remove[@]}" install -y "${reinstall[@]}" tailscale || return $?
+            _acfs_apt_command apt-get -o DPkg::Lock::Timeout=600 -o APT::Update::Error-Mode=any update || return $?
+            _acfs_apt_command apt-get -o DPkg::Lock::Timeout=600 "${no_remove[@]}" install -y "${reinstall[@]}" tailscale || return $?
             _acfs_apt_command systemctl enable tailscaled
             ;;
         tools.vault)
@@ -590,8 +590,8 @@ acfs_apt_module_install() (
             _acfs_apt_prepare_repository "$key" "$source" \
                 "deb [signed-by=$key] https://apt.releases.hashicorp.com $codename main" \
                 https://apt.releases.hashicorp.com/gpg armored "$mode" || return $?
-            _acfs_apt_command apt-get -o DPkg::Lock::Timeout=120 -o APT::Update::Error-Mode=any update || return $?
-            _acfs_apt_command apt-get -o DPkg::Lock::Timeout=120 "${no_remove[@]}" install -y "${reinstall[@]}" vault
+            _acfs_apt_command apt-get -o DPkg::Lock::Timeout=600 -o APT::Update::Error-Mode=any update || return $?
+            _acfs_apt_command apt-get -o DPkg::Lock::Timeout=600 "${no_remove[@]}" install -y "${reinstall[@]}" vault
             ;;
         db.postgres18)
             local ID="" VERSION_ID="" VERSION_CODENAME=""
@@ -609,8 +609,8 @@ acfs_apt_module_install() (
                     "deb [signed-by=$key] https://apt.postgresql.org/pub/repos/apt ${VERSION_CODENAME}-pgdg main" \
                     https://www.postgresql.org/media/keys/ACCC4CF8.asc armored "$mode" || return $?
             fi
-            _acfs_apt_command apt-get -o DPkg::Lock::Timeout=120 -o APT::Update::Error-Mode=any update || return $?
-            _acfs_apt_command apt-get -o DPkg::Lock::Timeout=120 --no-remove install -y \
+            _acfs_apt_command apt-get -o DPkg::Lock::Timeout=600 -o APT::Update::Error-Mode=any update || return $?
+            _acfs_apt_command apt-get -o DPkg::Lock::Timeout=600 --no-remove install -y \
                 "${reinstall[@]}" postgresql-18 postgresql-client-18
             ;;
     esac

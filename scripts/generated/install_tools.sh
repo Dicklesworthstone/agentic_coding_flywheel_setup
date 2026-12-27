@@ -377,10 +377,10 @@ acfs_generated_install_tools_lazygit() {
     log_step "Installing tools.lazygit"
 
     if [[ "${DRY_RUN:-false}" = "true" ]]; then
-        log_info "dry-run: install: if apt-get -o DPkg::Lock::Timeout=120 install -y lazygit; then (root)"
+        log_info "dry-run: install: if apt-get -o DPkg::Lock::Timeout=600 install -y lazygit; then (root)"
     else
         if ! run_as_root_shell <<'INSTALL_TOOLS_LAZYGIT'
-if apt-get -o DPkg::Lock::Timeout=120 install -y lazygit; then
+if apt-get -o DPkg::Lock::Timeout=600 install -y lazygit; then
   exit 0
 fi
 # Fallback to the same reviewed release used by acfs update.
@@ -398,7 +398,7 @@ chmod +x /usr/local/bin/lazygit
 rm "$TMP_FILE"
 INSTALL_TOOLS_LAZYGIT
         then
-            log_error "tools.lazygit: install command failed: if apt-get -o DPkg::Lock::Timeout=120 install -y lazygit; then"
+            log_error "tools.lazygit: install command failed: if apt-get -o DPkg::Lock::Timeout=600 install -y lazygit; then"
             return 1
         fi
     fi
@@ -1044,8 +1044,8 @@ acfs_apt_module_install() (
             url="https://pkgs.tailscale.com/stable/ubuntu/${codename}.noarmor.gpg"
             _acfs_apt_prepare_repository "$key" "$source" \
                 "deb [signed-by=$key] https://pkgs.tailscale.com/stable/ubuntu $codename main" "$url" binary "$mode" || return $?
-            _acfs_apt_command apt-get -o DPkg::Lock::Timeout=120 -o APT::Update::Error-Mode=any update || return $?
-            _acfs_apt_command apt-get -o DPkg::Lock::Timeout=120 "${no_remove[@]}" install -y "${reinstall[@]}" tailscale || return $?
+            _acfs_apt_command apt-get -o DPkg::Lock::Timeout=600 -o APT::Update::Error-Mode=any update || return $?
+            _acfs_apt_command apt-get -o DPkg::Lock::Timeout=600 "${no_remove[@]}" install -y "${reinstall[@]}" tailscale || return $?
             _acfs_apt_command systemctl enable tailscaled
             ;;
         tools.vault)
@@ -1063,8 +1063,8 @@ acfs_apt_module_install() (
             _acfs_apt_prepare_repository "$key" "$source" \
                 "deb [signed-by=$key] https://apt.releases.hashicorp.com $codename main" \
                 https://apt.releases.hashicorp.com/gpg armored "$mode" || return $?
-            _acfs_apt_command apt-get -o DPkg::Lock::Timeout=120 -o APT::Update::Error-Mode=any update || return $?
-            _acfs_apt_command apt-get -o DPkg::Lock::Timeout=120 "${no_remove[@]}" install -y "${reinstall[@]}" vault
+            _acfs_apt_command apt-get -o DPkg::Lock::Timeout=600 -o APT::Update::Error-Mode=any update || return $?
+            _acfs_apt_command apt-get -o DPkg::Lock::Timeout=600 "${no_remove[@]}" install -y "${reinstall[@]}" vault
             ;;
         db.postgres18)
             local ID="" VERSION_ID="" VERSION_CODENAME=""
@@ -1082,8 +1082,8 @@ acfs_apt_module_install() (
                     "deb [signed-by=$key] https://apt.postgresql.org/pub/repos/apt ${VERSION_CODENAME}-pgdg main" \
                     https://www.postgresql.org/media/keys/ACCC4CF8.asc armored "$mode" || return $?
             fi
-            _acfs_apt_command apt-get -o DPkg::Lock::Timeout=120 -o APT::Update::Error-Mode=any update || return $?
-            _acfs_apt_command apt-get -o DPkg::Lock::Timeout=120 --no-remove install -y \
+            _acfs_apt_command apt-get -o DPkg::Lock::Timeout=600 -o APT::Update::Error-Mode=any update || return $?
+            _acfs_apt_command apt-get -o DPkg::Lock::Timeout=600 --no-remove install -y \
                 "${reinstall[@]}" postgresql-18 postgresql-client-18
             ;;
     esac

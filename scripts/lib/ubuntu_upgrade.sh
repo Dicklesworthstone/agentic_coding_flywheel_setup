@@ -721,7 +721,7 @@ def validate_with_apt(candidates):
             result = subprocess.run([
                 # indextargets takes no dpkg lock; the timeout keeps every
                 # apt-get call in this file under the same lock contract.
-                "/usr/bin/apt-get", "-o", "DPkg::Lock::Timeout=120",
+                "/usr/bin/apt-get", "-o", "DPkg::Lock::Timeout=600",
                 "-o", "Dir::Etc::sourcelist=-",
                 "-o", "Dir::Etc::sourceparts=" + parts,
                 "-o", "Dir::State::lists=" + lists,
@@ -844,8 +844,8 @@ ubuntu_get_next_upgrade() {
     ubuntu_prepare_eol_repositories || return 1
     if ! command -v do-release-upgrade &>/dev/null; then
         log_error "do-release-upgrade not found. Installing ubuntu-release-upgrader-core..."
-        apt-get -o DPkg::Lock::Timeout=120 -o APT::Update::Error-Mode=any update || return 1
-        apt-get -o DPkg::Lock::Timeout=120 install -y ubuntu-release-upgrader-core &>/dev/null || return 1
+        apt-get -o DPkg::Lock::Timeout=600 -o APT::Update::Error-Mode=any update || return 1
+        apt-get -o DPkg::Lock::Timeout=600 install -y ubuntu-release-upgrader-core &>/dev/null || return 1
     fi
     ubuntu_configure_release_prompt || return 1
 
@@ -1063,6 +1063,9 @@ ubuntu_check_network() {
 
 # Check apt state - no broken packages
 ubuntu_check_apt_state() {
+    # In the middle of another program's installation the packages look broken.
+    ubuntu_wait_for_packages || true
+
     # dpkg --audit can report unpacked/unconfigured packages while exiting 0.
     # Both successful execution AND an empty diagnostic are required.
     local audit
@@ -1213,7 +1216,7 @@ LEGACY_SOURCES
     mv "$sources_file" "$disabled_file"
 
     # Update apt to use the new sources
-    apt-get -o DPkg::Lock::Timeout=120 update -qq 2>/dev/null || true
+    apt-get -o DPkg::Lock::Timeout=600 update -qq 2>/dev/null || true
 
     log_success "DEB822 workaround applied - using legacy sources format"
     return 0
@@ -1246,7 +1249,7 @@ ubuntu_cleanup_deb822_workaround() {
 
     if [[ -f "$disabled_file" ]]; then
         if mv "$disabled_file" "$sources_file" 2>/dev/null; then
-            apt-get -o DPkg::Lock::Timeout=120 update -qq 2>/dev/null || true
+            apt-get -o DPkg::Lock::Timeout=600 update -qq 2>/dev/null || true
             log_warn "Restored ubuntu.sources from backup (upgrade may have failed before writing new sources)"
         else
             log_warn "Failed to restore ubuntu.sources from backup at $disabled_file"
@@ -1266,7 +1269,7 @@ ubuntu_prepare_upgrade() {
 
     # Update package lists
     log_detail "Updating package lists..."
-    if ! apt-get -o DPkg::Lock::Timeout=120 -o APT::Update::Error-Mode=any update -y; then
+    if ! apt-get -o DPkg::Lock::Timeout=600 -o APT::Update::Error-Mode=any update -y; then
         log_error "apt-get update failed"
         return 1
     fi
@@ -1274,7 +1277,7 @@ ubuntu_prepare_upgrade() {
     # Upgrade existing packages
     log_detail "Upgrading installed packages..."
     export DEBIAN_FRONTEND=noninteractive
-    if ! apt-get -o DPkg::Lock::Timeout=120 dist-upgrade -y \
+    if ! apt-get -o DPkg::Lock::Timeout=600 dist-upgrade -y \
         -o Dpkg::Options::="--force-confdef" \
         -o Dpkg::Options::="--force-confold"; then
         log_error "apt-get dist-upgrade failed"
@@ -1282,8 +1285,8 @@ ubuntu_prepare_upgrade() {
     fi
 
     # Clean up
-    apt-get -o DPkg::Lock::Timeout=120 autoremove -y &>/dev/null || true
-    apt-get -o DPkg::Lock::Timeout=120 autoclean -y &>/dev/null || true
+    apt-get -o DPkg::Lock::Timeout=600 autoremove -y &>/dev/null || true
+    apt-get -o DPkg::Lock::Timeout=600 autoclean -y &>/dev/null || true
 
     log_success "System prepared for upgrade"
     return 0
@@ -2376,10 +2379,10 @@ ubuntu_emergency_cleanup() {
     log_warn "Attempting emergency disk cleanup..."
 
     # Clear apt cache
-    apt-get -o DPkg::Lock::Timeout=120 clean 2>/dev/null || true
+    apt-get -o DPkg::Lock::Timeout=600 clean 2>/dev/null || true
 
     # Remove old kernels (keep current)
-    apt-get -o DPkg::Lock::Timeout=120 autoremove -y 2>/dev/null || true
+    apt-get -o DPkg::Lock::Timeout=600 autoremove -y 2>/dev/null || true
 
     # Clear old journal logs
     journalctl --vacuum-size=100M 2>/dev/null || true
@@ -2390,64 +2393,60 @@ ubuntu_emergency_cleanup() {
     log_detail "Available space after cleanup: $available"
 }
 
-# Internal helper: Check if dpkg is locked
-# Uses fuser if available, falls back to lsof, then simple file check
-_dpkg_is_locked() {
-    local lock_file="/var/lib/dpkg/lock-frontend"
+# Whether a process holds one of the files (default: apt's and dpkg's locks).
+# /proc/locks needs neither root nor fuser, which a small image may lack.
+ubuntu_packages_locked() {
+    local file="" inode="" place=""
+    [[ $# -gt 0 ]] || set -- /var/lib/apt/lists/lock /var/cache/apt/archives/lock \
+        /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock
+    [[ -r /proc/locks ]] || return 1
+    for file in "$@"; do
+        inode=$(stat -c %i "$file" 2>/dev/null) || continue
+        # 1: POSIX  ADVISORY  WRITE 1751 fc:01:262212 0 EOF
+        while read -r _ _ _ _ _ place _; do
+            [[ "$place" != *":$inode" ]] || return 0
+        done < /proc/locks
+    done
+    return 1
+}
 
-    # Try fuser first (most reliable)
-    if command -v fuser &>/dev/null; then
-        fuser "$lock_file" >/dev/null 2>&1
-        return $?
-    fi
-
-    # Fallback to lsof
-    if command -v lsof &>/dev/null; then
-        lsof "$lock_file" >/dev/null 2>&1
-        return $?
-    fi
-
-    # Last resort: check if lock file exists and any apt/dpkg process is running
-    # This is less reliable but better than nothing
-    if [[ -f "$lock_file" ]]; then
-        # Check for common package manager process names
-        # Use pgrep -x for exact process name matching to avoid false positives
-        # (e.g., matching "cat /var/log/apt/history.log")
-        pgrep -x "apt" >/dev/null 2>&1 && return 0
-        pgrep -x "apt-get" >/dev/null 2>&1 && return 0
-        pgrep -x "dpkg" >/dev/null 2>&1 && return 0
-        pgrep -x "aptitude" >/dev/null 2>&1 && return 0
-        pgrep -x "unattended-upgr" >/dev/null 2>&1 && return 0
-        # No matching process found
-        return 1
-    fi
-
-    return 1  # Not locked
+# Wait while another program changes packages, as a new server does by itself in
+# its first minutes. DPkg::Lock::Timeout covers only dpkg's lock: apt-get fails
+# at once while the package lists or the download folder are locked.
+# Returns 1 if they still are after 20 minutes.
+ubuntu_wait_for_packages() {
+    local start=$SECONDS minutes=0 waited=false
+    while ubuntu_packages_locked; do
+        if [[ "$waited" == false ]]; then
+            waited=true
+            log_info "Ubuntu is installing its own updates. ACFS continues when they are done, usually within a few minutes."
+        elif (( (SECONDS - start) / 60 > minutes )); then
+            minutes=$(( (SECONDS - start) / 60 ))
+            if (( minutes >= 20 )); then
+                log_warn "Another program has been changing packages for $minutes minutes."
+                return 1
+            fi
+            log_detail "Still waiting for Ubuntu's updates ($minutes min)"
+        fi
+        sleep 2
+    done
+    [[ "$waited" == false ]] || log_detail "Ubuntu's updates are done"
 }
 
 # Fix interrupted dpkg operations
 ubuntu_fix_dpkg() {
     log_warn "Fixing interrupted dpkg operations..."
 
-    # Wait for any running apt/dpkg
-    local max_wait=300  # 5 minutes
-    local waited=0
-
-    # Check for dpkg lock - use fuser if available, fallback to lsof or file check
-    while _dpkg_is_locked; do
-        if [[ $waited -ge $max_wait ]]; then
-            log_error "Timeout waiting for dpkg lock"
-            return 1
-        fi
-        sleep 5
-        waited=$((waited + 5))
-    done
+    if ! ubuntu_wait_for_packages; then
+        log_error "Timeout waiting for the package lock"
+        return 1
+    fi
 
     # Configure any unpacked packages
     dpkg --configure -a 2>/dev/null || true
 
     # Fix broken dependencies
-    apt-get -o DPkg::Lock::Timeout=120 -f install -y 2>/dev/null || true
+    apt-get -o DPkg::Lock::Timeout=600 -f install -y 2>/dev/null || true
 
     log_success "dpkg state fixed"
     return 0
@@ -2469,7 +2468,7 @@ ubuntu_recover_failed_upgrade() {
         fi
         # Remove the temp legacy file if it exists
         rm -f "/etc/apt/sources.list.d/ubuntu-acfs-temp.list"
-        apt-get -o DPkg::Lock::Timeout=120 update -qq 2>/dev/null || true
+        apt-get -o DPkg::Lock::Timeout=600 update -qq 2>/dev/null || true
     fi
 
     # Try fixing dpkg first
@@ -2484,7 +2483,7 @@ ubuntu_recover_failed_upgrade() {
 
     # Try dist-upgrade to complete any partial upgrade
     export DEBIAN_FRONTEND=noninteractive
-    if apt-get -o DPkg::Lock::Timeout=120 dist-upgrade -y \
+    if apt-get -o DPkg::Lock::Timeout=600 dist-upgrade -y \
         -o Dpkg::Options::="--force-confdef" \
         -o Dpkg::Options::="--force-confold" 2>/dev/null; then
         log_success "Recovery dist-upgrade succeeded"

@@ -469,7 +469,7 @@ fixture_apt() {
         update = next(e for e in events if e.startswith('apt:') and 'update -qq' in e)
         install = next(e for e in events if e.startswith('apt:') and 'install -y jq' in e)
         self.assertIn('APT::Update::Error-Mode=any', update)
-        self.assertIn('DPkg::Lock::Timeout=120', update)
+        self.assertIn('DPkg::Lock::Timeout=600', update)
         self.assertLess(events.index('lock'), events.index('eol_prepare'))
         self.assertLess(events.index('eol_prepare'), events.index(update))
         self.assertLess(events.index(update), events.index(install))
@@ -524,7 +524,7 @@ ubuntu_preflight_checks() {
                     rc, events, errors = self.invoke(version=version, overrides=self.minimal_bootstrap(
                         jq_available=jq_available, curl_available=curl_available))
                     self.assertEqual(rc, 0, errors)
-                    install = 'apt:-o DPkg::Lock::Timeout=120 install -y ' + packages
+                    install = 'apt:-o DPkg::Lock::Timeout=600 install -y ' + packages
                     self.assertIn(install, events)
                     self.assertLess(events.index('lock'), events.index('eol_prepare'))
                     self.assertLess(events.index('eol_prepare'), events.index(install))

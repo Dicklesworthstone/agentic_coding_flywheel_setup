@@ -13,7 +13,79 @@ teardown() {
     common_teardown
 }
 
-@test "installer: ensure_base_deps passes DPkg::Lock::Timeout=120 to apt-get" {
+# Locks the file the way apt and dpkg do, for so many seconds.
+hold_lock() {
+    python3 -c '
+import fcntl, sys, time
+lock = open(sys.argv[1], "w")
+fcntl.lockf(lock, fcntl.LOCK_EX)
+open(sys.argv[1] + ".held", "w").close()
+time.sleep(float(sys.argv[2]))
+' "$1" "$2" 3>&- &
+    until [[ -e "$1.held" ]]; do sleep 0.05; done
+}
+
+@test "installer: waits until another program has released the package locks" {
+    [[ -r /proc/locks ]] || skip "needs /proc/locks"
+    local lock="$BATS_TEST_TMPDIR/lock"
+    hold_lock "$lock" 3
+    # stat stands in for apt's lock files, which only root can hold.
+    run env LOCK="$lock" bash -c '
+        set -euo pipefail
+        log_info() { printf "%s\n" "$*"; }; log_detail() { log_info "$@"; }; log_warn() { log_info "$@"; }
+        stat() { command stat -c %i "$LOCK"; }
+        eval "$(sed -n "/^ubuntu_packages_locked() {/,/^}/p; /^ubuntu_wait_for_packages() {/,/^}/p" scripts/lib/ubuntu_upgrade.sh)"
+        ubuntu_packages_locked || { echo "the held lock went unnoticed"; exit 1; }
+        ubuntu_wait_for_packages
+        ! ubuntu_packages_locked || { echo "went on too early"; exit 1; }
+        ubuntu_wait_for_packages
+    '
+    assert_success
+    assert_line --index 0 --partial "Ubuntu is installing its own updates"
+    assert_line --index 1 "Ubuntu's updates are done"
+    [ "${#lines[@]}" -eq 2 ]
+}
+
+@test "preflight: Ubuntu's own updates are no reason to stop" {
+    [[ -r /proc/locks ]] || skip "needs /proc/locks"
+    local lock="$BATS_TEST_TMPDIR/lock" check='
+        set -euo pipefail
+        preflight_system_binary_path() { echo "/usr/bin/$1"; }
+        pass() { echo "pass: $1"; }; warn() { echo "warn: $1"; }; fail() { echo "fail: $1"; }
+        stat() { command stat -c %i "$LOCK"; }
+        eval "$(sed -n "/^check_apt_lock() {/,/^}/p" scripts/preflight.sh)"
+        check_apt_lock
+    '
+    hold_lock "$lock" 2
+    run env LOCK="$lock" bash -c "$check"
+    assert_success
+    assert_output "warn: Ubuntu is installing updates right now"
+
+    wait
+    run env LOCK="$lock" bash -c "$check"
+    assert_success
+    assert_output "pass: APT: No locks detected"
+}
+
+@test "installer: waits for the package locks before it installs jq" {
+    run bash -c '
+        set -euo pipefail
+        ACFS_DISTRO_FAMILY=ubuntu
+        log_info() { :; }; log_error() { :; }
+        acfs_early_sudo_binary_path() { echo env; }
+        acfs_early_system_binary_path() { echo fake_apt; }
+        acfs_checkpoint_jq_ready() { :; }
+        ubuntu_wait_for_packages() { echo wait >&2; }
+        env() { "$@"; }
+        fake_apt() { echo apt >&2; }
+        eval "$(sed -n "/^acfs_install_checkpoint_jq() {/,/^}/p" install.sh)"
+        acfs_install_checkpoint_jq
+    '
+    assert_success
+    assert_line --index 0 "wait"
+}
+
+@test "installer: ensure_base_deps passes DPkg::Lock::Timeout=600 to apt-get" {
     local fake_bin="$BATS_TEST_TMPDIR/fake_bin"
     mkdir -p "$fake_bin"
     local log_file="$BATS_TEST_TMPDIR/apt_calls.log"
@@ -45,10 +117,10 @@ EOF
     '
     assert_success
 
-    # Verify both update and install calls used -o DPkg::Lock::Timeout=120
-    run grep -F "DPkg::Lock::Timeout=120" "$log_file"
+    # Verify both update and install calls used -o DPkg::Lock::Timeout=600
+    run grep -F "DPkg::Lock::Timeout=600" "$log_file"
     assert_success
-    [ "$(grep -c "DPkg::Lock::Timeout=120" "$log_file")" -ge 2 ]
+    [ "$(grep -c "DPkg::Lock::Timeout=600" "$log_file")" -ge 2 ]
 }
 
 @test "installer: canonical manifest apt-get commands wait for the dpkg lock" {
@@ -64,7 +136,7 @@ EOF
             echo "Expected at least 10 apt-get invocations, found $count"
             exit 2
         fi
-        printf "%s\n" "$invocations" | grep -v "DPkg::Lock::Timeout=120" || true
+        printf "%s\n" "$invocations" | grep -v "DPkg::Lock::Timeout=600" || true
     ' _ "$PROJECT_ROOT/acfs.manifest.yaml"
     assert_success
     assert_output ""
@@ -157,7 +229,7 @@ EOF
     assert_success
 }
 
-@test "installer: install_github_cli passes DPkg::Lock::Timeout=120 to apt-get" {
+@test "installer: install_github_cli passes DPkg::Lock::Timeout=600 to apt-get" {
     local fake_bin="$BATS_TEST_TMPDIR/fake_bin"
     mkdir -p "$fake_bin"
     local log_file="$BATS_TEST_TMPDIR/apt_calls.log"
@@ -176,11 +248,11 @@ EOF
     '
     assert_success
 
-    run grep -F "DPkg::Lock::Timeout=120" "$log_file"
+    run grep -F "DPkg::Lock::Timeout=600" "$log_file"
     assert_success
 }
 
-@test "installer: all apt-get invocations in install.sh pass DPkg::Lock::Timeout=120" {
+@test "installer: all apt-get invocations in install.sh pass DPkg::Lock::Timeout=600" {
     # Scan install.sh for any apt-get command lines (excluding comments, echo/printf logs, dry-run echoes, and command existence checks)
     run bash -c '
         grep -w "apt-get" install.sh | \
@@ -193,13 +265,13 @@ EOF
             grep -v "dry-run:" | \
             grep -v "log_warn" | \
             grep -v "log_error" | \
-            grep -v "DPkg::Lock::Timeout=120" || true
+            grep -v "DPkg::Lock::Timeout=600" || true
     '
     assert_success
     assert_output ""
 }
 
-@test "installer: sourced apt libraries pass DPkg::Lock::Timeout=120" {
+@test "installer: sourced apt libraries pass DPkg::Lock::Timeout=600" {
     run bash -c '
         grep "apt-get" \
             scripts/lib/autofix_unattended.sh \
@@ -213,7 +285,7 @@ EOF
             grep -v "pgrep" | \
             grep -v "command -v" | \
             grep -v "binary_path" | \
-            grep -v "DPkg::Lock::Timeout=120" || true
+            grep -v "DPkg::Lock::Timeout=600" || true
     '
     assert_success
     assert_output ""

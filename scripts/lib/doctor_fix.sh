@@ -90,7 +90,7 @@ doctor_fix_ssh_server_install_display() {
     if doctor_fix_is_arch_family; then
         printf '%spacman -S --needed --noconfirm openssh' "$root_display"
     else
-        printf '%sapt-get -o DPkg::Lock::Timeout=120 install -y openssh-server' "$root_display"
+        printf '%sapt-get -o DPkg::Lock::Timeout=600 install -y openssh-server' "$root_display"
     fi
 }
 
@@ -2513,7 +2513,7 @@ fix_ssh_server() {
     else
         apt_get_bin="$(doctor_fix_system_binary_path apt-get 2>/dev/null || true)"
         package_manager_bin="$apt_get_bin"
-        install_argv=("$apt_get_bin" -o DPkg::Lock::Timeout=120 install -y "$ssh_package")
+        install_argv=("$apt_get_bin" -o DPkg::Lock::Timeout=600 install -y "$ssh_package")
     fi
     if [[ -z "$package_manager_bin" ]]; then
         doctor_fix_log ERROR "No supported package manager (apt-get/pacman) found; cannot install the SSH server"
