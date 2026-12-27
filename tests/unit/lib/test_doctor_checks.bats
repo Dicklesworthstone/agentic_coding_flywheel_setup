@@ -2931,7 +2931,6 @@ EOF
     check_utilities() { :; }
     check_updates_health() { :; }
     check_manifest_supplemental() { :; }
-    show_skipped_tools() { :; }
 
     local folder="$BATS_TEST_TMPDIR/start"
     local kind=""

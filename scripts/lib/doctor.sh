@@ -1570,9 +1570,6 @@ FAIL_COUNT=0
 SKIP_COUNT=0
 QUIET_MODE=false
 
-# Skipped tools data (bead qup)
-declare -ga SKIPPED_TOOLS_DATA=()
-
 # Output modes
 JSON_MODE=false
 JSON_CHECKS=()
@@ -5548,67 +5545,26 @@ check_manifest_supplemental() {
 }
 
 # ============================================================
-# Skipped Tools Display (bead qup)
+# Skipped Checks
 # ============================================================
-# Shows tools the user intentionally skipped during installation.
-# These are not failures - they are deliberate choices.
 
-# Load skipped tools from state.json
-# Populates SKIPPED_TOOLS_DATA array with "tool:reason" entries
-load_skipped_tools() {
-    SKIPPED_TOOLS_DATA=()
-    local state_file=""
-    state_file="$(_acfs_doctor_find_project_path "state.json" 2>/dev/null || true)"
-
-    [[ -f "$state_file" ]] || return 0
-
-    # Use jq if available for reliable parsing
-    if command -v jq &>/dev/null; then
-        local skipped_json
-        skipped_json=$(jq -r '.skipped_tools // empty' "$state_file" 2>/dev/null) || return 0
-
-        # Handle both array format ["tool1","tool2"] and object format {"tool1":"reason"}
-        if [[ "$skipped_json" == "["* ]]; then
-            # Array format - no reasons stored
-            while IFS= read -r tool; do
-                [[ -n "$tool" && "$tool" != "null" ]] && SKIPPED_TOOLS_DATA+=("$tool:user choice")
-            done < <(jq -r '.skipped_tools[]? // empty' "$state_file" 2>/dev/null)
-        elif [[ "$skipped_json" == "{"* ]]; then
-            # Object format with reasons
-            while IFS= read -r line; do
-                [[ -n "$line" ]] && SKIPPED_TOOLS_DATA+=("$line")
-            done < <(jq -r '.skipped_tools | to_entries[]? | "\(.key):\(.value)"' "$state_file" 2>/dev/null)
-        fi
-    else
-        # Fallback: basic sed for array format (POSIX-compatible, works on macOS/BSD)
-        local skipped
-        skipped=$(sed -n 's/.*"skipped_tools"[[:space:]]*:[[:space:]]*\[\([^]]*\)\].*/\1/p' "$state_file" 2>/dev/null | tr -d '", ')
-        for tool in $skipped; do
-            [[ -n "$tool" ]] && SKIPPED_TOOLS_DATA+=("$tool:user choice")
-        done
-    fi
-}
-
-# True when state.json records <module_id> among the skipped tools.
+# True when state.json records <module_id> among the skipped tools. That is a
+# choice only for acfs.nightly (--skip); any other entry is a failed optional
+# install, which the tool's own check reports.
 # Usage: _doctor_module_skipped_at_install <module_id>
 _doctor_module_skipped_at_install() {
-    local module_id="${1:-}"
-    local entry=""
-
-    [[ -n "$module_id" ]] || return 1
-    load_skipped_tools
-    for entry in "${SKIPPED_TOOLS_DATA[@]}"; do
-        [[ "${entry%%:*}" == "$module_id" ]] && return 0
-    done
-    return 1
+    local module_id="$1" state_file=""
+    state_file="$(_acfs_doctor_find_project_path "state.json" 2>/dev/null)" || return 1
+    jq -e --arg module "$module_id" '(.skipped_tools // []) | index($module) != null' \
+        "$state_file" >/dev/null 2>&1
 }
 
-# Display a skipped tool with [○] indicator
-# Usage: check_skipped <id> <label> [reason]
+# Display a skipped check with [○] indicator
+# Usage: check_skipped <id> <label> <reason>
 check_skipped() {
     local id="$1"
     local label="$2"
-    local reason="${3:-user choice}"
+    local reason="$3"
 
     ((SKIP_COUNT += 1))
     if [[ "$FIX_MODE" == "true" && "$DOCTOR_FIX_SCOPED" == "true" ]]; then
@@ -5627,33 +5583,6 @@ check_skipped() {
         echo -e "  ${CYAN}○ SKIP${NC} $label"
         echo -e "        Reason: $reason"
     fi
-}
-
-# Show intentionally skipped tools section
-show_skipped_tools() {
-    load_skipped_tools
-
-    # Skip section if nothing was skipped
-    [[ ${#SKIPPED_TOOLS_DATA[@]} -eq 0 ]] && return 0
-
-    section "Intentionally Skipped"
-
-    if [[ "$JSON_MODE" != "true" ]]; then
-        if [[ "$HAS_GUM" == "true" ]]; then
-            gum style --foreground "$ACFS_MUTED" "  These tools were skipped during installation (not errors)"
-        else
-            echo -e "  ${CYAN}These tools were skipped during installation (not errors)${NC}"
-        fi
-        echo ""
-    fi
-
-    for entry in "${SKIPPED_TOOLS_DATA[@]}"; do
-        local tool="${entry%%:*}"
-        local reason="${entry#*:}"
-        check_skipped "skipped.$tool" "$tool" "$reason"
-    done
-
-    blank_line
 }
 
 # ============================================================
@@ -8304,7 +8233,6 @@ $(gum style --foreground "$ACFS_MUTED" "OS:") $(gum style --foreground "$ACFS_TE
     check_utilities
     check_updates_health
     check_manifest_supplemental
-    show_skipped_tools
 
     # Run deep checks if --deep flag was provided
     if [[ "$DEEP_MODE" == "true" ]]; then

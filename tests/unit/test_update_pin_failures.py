@@ -2289,7 +2289,7 @@ update_system_binary_path() {
                 printf '%s\n' "$TEST_MINISIGN"
             fi
             ;;
-        uname) printf '%s\n' "$TEST_ROOT/uname" ;;
+        uname|getconf) printf '%s\n' "$TEST_ROOT/$1" ;;
         *) _update_early_system_binary_path "$@" ;;
     esac
 }
@@ -2343,6 +2343,10 @@ if (( ${#release[@]} )); then printf '%s\n' "${release[@]}"; fi
                          '-m) printf "%s\\n" "$TEST_ARCH" ;;\n'
                          '*) exit 1 ;;\nesac\n')
         uname.chmod(0o755)
+        getconf = self.base / "getconf"
+        getconf.write_text('#!/bin/bash\n[[ "$1" == GNU_LIBC_VERSION && -n "$TEST_GLIBC" ]] || exit 1\n'
+                           'printf "glibc %s\\n" "$TEST_GLIBC"\n')
+        getconf.chmod(0o755)
         syntax_verifier = self.base / "syntax-verifier"
         syntax_verifier.write_text("#!/bin/bash\n# Syntax test boundary only.\nexit 0\n")
         syntax_verifier.chmod(0o755)
@@ -2355,7 +2359,7 @@ if (( ${#release[@]} )); then printf '%s\n' "${release[@]}"; fi
             "TEST_MANIFEST": str(self.base / "SHA256SUMS"),
             "TEST_SIGNATURE": str(self.base / "SHA256SUMS.minisig"),
             "TEST_VERSION": "v0.3.40", "TEST_LATEST": "v0.3.40",
-            "TEST_PLATFORM": "Linux", "TEST_ARCH": "x86_64",
+            "TEST_PLATFORM": "Linux", "TEST_ARCH": "x86_64", "TEST_GLIBC": "2.39",
             "TEST_NETWORK_FAIL": "", "TEST_MINISIGN": self.minisign,
             "TEST_MINISIGN_AVAILABLE": "true", "TEST_MANIFEST_SYNTAX_ONLY": "false",
         }
@@ -2395,12 +2399,15 @@ if (( ${#release[@]} )); then printf '%s\n' "${release[@]}"; fi
                          "c9ee4661ed6618273d5e3eadb5e5c3f59bf206c0d4cdda7c3c7949452d6c738e")
         self.assertEqual(hashlib.sha256(self.SIGNATURE).hexdigest(),
                          "1b8b99469499d056caacaa4c9345e269041cc4089de4b8608f045d8c91ad68e3")
-        for arch, target, digest in (
-            ("x86_64", "x86_64-unknown-linux-musl", "cd7784066ced9e53f52d20cd5785f5c785c05cd5a2d214a3165348eb67703c56"),
-            ("aarch64", "aarch64-unknown-linux-gnu", "f8381f01927805427b8f9f40b9033c7e4a2a68853b22bc258035a2b6392b9780"),
+        musl = ("x86_64-unknown-linux-musl", "cd7784066ced9e53f52d20cd5785f5c785c05cd5a2d214a3165348eb67703c56")
+        glibc = ("x86_64-unknown-linux-gnu", "f07fec3c5cbf1664f8ee0bef0a4913c48e6ff1bd9a970c468ebd3653228ec6ee")
+        for arch, libc, (target, digest) in (
+            ("x86_64", "2.35", glibc), ("x86_64", "2.28", glibc), ("x86_64", "2.27", musl), ("x86_64", "", musl),
+            ("aarch64", "2.39", ("aarch64-unknown-linux-gnu",
+                                 "f8381f01927805427b8f9f40b9033c7e4a2a68853b22bc258035a2b6392b9780")),
         ):
-            with self.subTest(arch=arch):
-                status, values, events = self.contract(TEST_ARCH=arch)
+            with self.subTest(arch=arch, libc=libc):
+                status, values, events = self.contract(TEST_ARCH=arch, TEST_GLIBC=libc)
                 self.assertEqual(status, 0)
                 url = f"{self.RELEASE_BASE}/v0.3.40/mcp-agent-mail-{target}.tar.xz"
                 self.assertEqual(values[1:], ["v0.3.40", url, digest])
@@ -2449,8 +2456,8 @@ printf '%s\n%s\n' "${KNOWN_INSTALLERS[mcp_agent_mail]}" "$(get_checksum mcp_agen
         self.assertEqual(status, 0, "Shipped Agent Mail installer pin has no reviewed release adapter")
         self.assertEqual(values[1:], [
             "v0.3.40",
-            f"{self.RELEASE_BASE}/v0.3.40/mcp-agent-mail-x86_64-unknown-linux-musl.tar.xz",
-            "cd7784066ced9e53f52d20cd5785f5c785c05cd5a2d214a3165348eb67703c56",
+            f"{self.RELEASE_BASE}/v0.3.40/mcp-agent-mail-x86_64-unknown-linux-gnu.tar.xz",
+            "f07fec3c5cbf1664f8ee0bef0a4913c48e6ff1bd9a970c468ebd3653228ec6ee",
         ])
         record = json.loads(values[0])
         self.assertEqual(record["installer"], {"url": installer_url, "sha256": installer_sha})
@@ -2469,7 +2476,7 @@ printf '%s\n%s\n' "${KNOWN_INSTALLERS[mcp_agent_mail]}" "$(get_checksum mcp_agen
 
     def test_real_verifier_rejects_changed_manifest_signature_and_trusted_comment(self):
         variants = (
-            ("manifest", self.MANIFEST.replace(b"cd7784", b"ad7784", 1), "TEST_MANIFEST"),
+            ("manifest", self.MANIFEST.replace(b"f07fec", b"a07fec", 1), "TEST_MANIFEST"),
             ("signature", self.SIGNATURE.replace(b"2o2SmH", b"3o2SmH", 1), "TEST_SIGNATURE"),
             ("truncated", b"\n".join(self.SIGNATURE.splitlines()[:3]) + b"\n", "TEST_SIGNATURE"),
             ("other-product", self.SIGNATURE.replace(b"mcp_agent_mail_rust", b"other_product"), "TEST_SIGNATURE"),
@@ -2534,6 +2541,7 @@ printf '%s\n%s\n' "${KNOWN_INSTALLERS[mcp_agent_mail]}" "$(get_checksum mcp_agen
             "ACFS_VERIFIED_INSTALLER_CACHE": "/custom/cache", "AM_INSTALL_LOCK_FILE": "/custom/lock",
             "AM_LINK_DIR": "/custom/bin", "PYTHON_MIGRATION_MARKER": "/custom/migrated",
             "PYTHON_MIGRATION_SKIP_MARKER": "/custom/skipped", "AM_OFFLINE": "1",
+            "AM_INSTALL_LINUX_LIBC": "musl",
         }
         for variable, value in overrides.items():
             with self.subTest(variable=variable):
@@ -2558,7 +2566,7 @@ printf '%s\n%s\n' "${KNOWN_INSTALLERS[mcp_agent_mail]}" "$(get_checksum mcp_agen
 
     def test_manifest_syntax_rejects_ambiguous_assets_with_explicit_verifier_stub(self):
         """Parser coverage only; mutated manifests are not claimed authentic."""
-        asset = b"mcp-agent-mail-x86_64-unknown-linux-musl.tar.xz"
+        asset = b"mcp-agent-mail-x86_64-unknown-linux-gnu.tar.xz"
         line = next(line for line in self.MANIFEST.splitlines() if line.endswith(asset))
         malformed = (
             self.MANIFEST + line + b"\n",

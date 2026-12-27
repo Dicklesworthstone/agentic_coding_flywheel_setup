@@ -496,7 +496,6 @@ run_isolated_doctor_repair() {
     check_utilities() { :; }
     check_updates_health() { :; }
     check_manifest_supplemental() { :; }
-    show_skipped_tools() { :; }
     run_deep_checks() { :; }
     case "$scenario" in
         init-failure)
