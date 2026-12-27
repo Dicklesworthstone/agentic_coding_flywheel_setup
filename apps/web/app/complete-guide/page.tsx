@@ -5185,8 +5185,7 @@ Output (required): a revised reusable artifact plus a short note describing the 
 #    reboot per hop); omit it to keep your current Ubuntu LTS release
 ${CURRENT_INSTALL_COMMAND}
 
-# Production/reproducible alternative: pin the current ACFS release.
-#    Rent the server with Ubuntu 26.04 for this one, so there's nothing to upgrade
+# Production/reproducible alternative: pin the current ACFS release
 ${PINNED_INSTALL_COMMAND}
 
 # 3. Reconnect, then learn the workflow
