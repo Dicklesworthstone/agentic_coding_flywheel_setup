@@ -18,6 +18,7 @@ Each version links to its GitHub Release (where one exists) or to the tag compar
 
 ### Fixed
 
+- Installs on Ubuntu 22.04 and 24.04 start again when you use the wizard's command, which upgrades Ubuntu first. Most of Ubuntu's archive servers now refuse the address that ACFS used to test your connection, so the install stopped with "Cannot reach archive.ubuntu.com". It now asks for a file that apt itself downloads, and tries more than once. The pre-flight check and `acfs doctor --deep` had the same problem.
 - The installer waits while a new server installs its own updates, for up to 20 minutes, and says so. Until now it gave up after a few seconds, with "Critical issues must be resolved before installation" or "A working system jq is required". An Ubuntu upgrade waits the same way, also after a reboot. `acfs update` waits up to 10 minutes instead of 2.
 - The installer no longer warns about "apt/dpkg activity" on every server that has no `jq` yet, and the pre-flight check no longer suggests stopping `unattended-upgrades`, Ubuntu's security updates.
 - When an optional tool fails to install, the installer shows the last lines of what its installer said. Until now it said only "failed (non-critical)". For required steps it now shows the end of long output, where the error is, instead of the beginning.

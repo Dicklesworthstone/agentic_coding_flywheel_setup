@@ -240,6 +240,36 @@ test_preflight_apt_mirror_check_present() {
     fi
 }
 
+test_preflight_apt_mirror_without_folder_listings() {
+    harness_section "Test: A mirror that refuses folder listings still counts as reachable"
+
+    if ! command -v apt-get &>/dev/null; then
+        harness_skip "Mirror without folder listings" "Not an apt-based system"
+        return 0
+    fi
+
+    # Like most servers of archive.ubuntu.com: files load, listings get a 403.
+    # Local DNS fails too, so the DNS check has to ask over HTTP as well.
+    local mock_dir="" output="" apt_status="" dns_status=""
+    mock_dir="$(create_mock_command host 1 "")"
+    cat > "$mock_dir/curl" <<'EOF'
+#!/bin/bash
+for url in "$@"; do :; done
+case "$url" in */dists/) printf 403 ;; *) printf 200 ;; esac
+EOF
+    chmod +x "$mock_dir/curl"
+    output=$(run_preflight_with_mocks "$mock_dir" "--json") || true
+    cleanup_mocks
+
+    apt_status=$(get_check_status "$output" "APT mirror")
+    dns_status=$(get_check_status "$output" "archive.ubuntu.com")
+    if [[ "$apt_status" == "pass" && "$dns_status" == "pass" ]]; then
+        harness_pass "A mirror that refuses folder listings is reachable"
+    else
+        harness_fail "A mirror that refuses folder listings is reachable" "apt=$apt_status dns=$dns_status output=$output"
+    fi
+}
+
 test_preflight_text_output_format() {
     harness_section "Test: Preflight text output format"
 
@@ -793,6 +823,7 @@ main() {
     test_preflight_cpu_check_present
     test_preflight_dns_check_present
     test_preflight_apt_mirror_check_present
+    test_preflight_apt_mirror_without_folder_listings
     test_preflight_text_output_format
     test_preflight_quiet_mode
     test_preflight_root_resolves_target_home_for_disk_and_conflicts

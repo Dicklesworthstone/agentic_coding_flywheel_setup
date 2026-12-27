@@ -923,7 +923,8 @@ check_dns() {
         local url="" http_status="" curl_exit=0
         for host in "${failed_hosts[@]}"; do
             url="https://$host/"
-            [[ "$host" != archive.ubuntu.com ]] || url="http://archive.ubuntu.com/ubuntu/dists/"
+            # Most of the archive's servers answer 403 for folder listings.
+            [[ "$host" != archive.ubuntu.com ]] || url="http://archive.ubuntu.com/ubuntu/dists/resolute/InRelease"
             http_status=""
             curl_exit=0
             if command -v curl >/dev/null 2>&1; then
@@ -1068,33 +1069,44 @@ check_apt_mirrors() {
         return
     fi
 
-    # Get the primary Ubuntu mirror from sources.list or DEB822 format
-    local mirror_url=""
+    # Get the primary Ubuntu mirror and its suite ("http://host/ubuntu noble")
+    # from sources.list or DEB822 format
+    local mirror="" mirror_url="" suite=""
+    local one_line_entry='$1 == "deb" && $2 ~ /^http/ && $3 !~ /\/$/ { print $2, $3; exit }'
 
     # Traditional sources.list format
     if [[ -f /etc/apt/sources.list ]]; then
-        mirror_url=$(grep -E '^deb\s+http' /etc/apt/sources.list 2>/dev/null | head -1 | awk '{print $2}' | sed 's|/$||' || true)
+        mirror=$(awk "$one_line_entry" /etc/apt/sources.list 2>/dev/null || true)
     fi
 
     # If no mirror found, check sources.list.d for traditional format
-    if [[ -z "$mirror_url" ]] && [[ -d /etc/apt/sources.list.d ]]; then
-        mirror_url=$(grep -rhE '^deb\s+http' /etc/apt/sources.list.d/*.list 2>/dev/null | head -1 | awk '{print $2}' | sed 's|/$||' || true)
+    if [[ -z "$mirror" ]] && [[ -d /etc/apt/sources.list.d ]]; then
+        mirror=$(awk "$one_line_entry" /etc/apt/sources.list.d/*.list 2>/dev/null || true)
     fi
 
     # DEB822 format (Ubuntu 24.04+): check *.sources files
-    if [[ -z "$mirror_url" ]] && [[ -d /etc/apt/sources.list.d ]]; then
-        # DEB822 format has "URIs:" line
-        mirror_url=$(grep -rhE '^URIs:\s*http' /etc/apt/sources.list.d/*.sources 2>/dev/null | head -1 | sed 's/^URIs:\s*//' | awk '{print $1}' | sed 's|/$||' || true)
+    if [[ -z "$mirror" ]] && [[ -d /etc/apt/sources.list.d ]]; then
+        # DEB822 format has a "URIs:" and a "Suites:" line in each stanza
+        mirror=$(awk '
+            FNR == 1 || /^[ \t]*$/ { uri = ""; suite = "" }
+            /^URIs:[ \t]*http/ { sub(/^URIs:[ \t]*/, ""); uri = $1 }
+            /^Suites:/ { sub(/^Suites:[ \t]*/, ""); suite = $1 }
+            uri != "" && suite != "" && suite !~ /\/$/ { print uri, suite; exit }
+        ' /etc/apt/sources.list.d/*.sources 2>/dev/null || true)
     fi
 
     # Default to archive.ubuntu.com if nothing found
-    if [[ -z "$mirror_url" ]]; then
-        mirror_url="http://archive.ubuntu.com/ubuntu"
+    if [[ -z "$mirror" ]]; then
+        mirror="http://archive.ubuntu.com/ubuntu resolute"
     fi
+    mirror_url="${mirror%% *}"
+    mirror_url="${mirror_url%/}"
+    suite="${mirror#* }"
 
-    # Test mirror reachability
+    # Test mirror reachability with the file APT itself downloads. Most of
+    # Ubuntu's servers answer 403 for folder listings, although packages load.
     local http_status
-    http_status=$(curl -q -sL --max-time 10 --connect-timeout 5 -o /dev/null -w "%{http_code}" "$mirror_url/dists/" 2>/dev/null) || http_status="000"
+    http_status=$(curl -q -sL --max-time 10 --connect-timeout 5 -o /dev/null -w "%{http_code}" "$mirror_url/dists/$suite/InRelease" 2>/dev/null) || http_status="000"
 
     if [[ "$http_status" -ge 200 && "$http_status" -lt 400 ]]; then
         pass "APT mirror reachable" "${mirror_url##http*://}"

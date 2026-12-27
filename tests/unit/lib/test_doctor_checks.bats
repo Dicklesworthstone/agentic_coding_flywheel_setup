@@ -244,22 +244,24 @@ EOF
     [ "$output" = "http://mirror.example.org/pub/ubuntu" ] || fail "unexpected: $output"
 }
 
-@test "apt mirror: the probe requests <base>/dists/ and passes on 200 (#462)" {
+@test "apt mirror: the probe requests the release file below <base>/dists/ and passes on 200 (#462)" {
     load_doctor_functions
     local apt="$BATS_TEST_TMPDIR/apt" curl_log="$BATS_TEST_TMPDIR/curl.log"
     mkdir -p "$apt/sources.list.d" "$BATS_TEST_TMPDIR/bin"
     printf 'Types: deb\nURIs: http://archive.ubuntu.com/ubuntu/\nSuites: noble\nComponents: main\n' > "$apt/sources.list.d/ubuntu.sources"
+    printf 'ID=ubuntu\nVERSION_CODENAME=noble\nUBUNTU_CODENAME=noble\n' > "$BATS_TEST_TMPDIR/os-release"
+    # Like most servers of archive.ubuntu.com: files load, folder listings are refused.
     cat > "$BATS_TEST_TMPDIR/bin/curl" <<EOF
 #!/usr/bin/env bash
 printf '%s\n' "\${@: -1}" >> '$curl_log'
-printf '200'
+case "\${@: -1}" in */) printf '403' ;; *) printf '200' ;; esac
 EOF
     chmod +x "$BATS_TEST_TMPDIR/bin/curl"
     _acfs_doctor_system_binary_path() { [[ "$1" == curl ]] && printf '%s\n' "$BATS_TEST_TMPDIR/bin/curl"; }
 
-    run check_network_apt_mirror "$apt"
+    run check_network_apt_mirror "$apt" "$BATS_TEST_TMPDIR/os-release"
     [[ "$output" == "deep.network.apt_mirror|pass|archive.ubuntu.com reachable|" ]] || fail "unexpected: $output"
-    [ "$(cat "$curl_log")" = "http://archive.ubuntu.com/ubuntu/dists/" ]
+    [ "$(cat "$curl_log")" = "http://archive.ubuntu.com/ubuntu/dists/noble/InRelease" ]
 }
 
 @test "apt mirror: no APT directory is a skip, not a warning (#462)" {

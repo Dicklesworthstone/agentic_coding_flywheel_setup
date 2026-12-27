@@ -6614,7 +6614,7 @@ _acfs_doctor_apt_source_uris() {
 # the restricted, universe or multiverse components that only Ubuntu's archive
 # uses. A regional archive is preferred over a security host (security.* or a
 # path ending in /security). Vendor repositories are never chosen. The
-# repository base path is kept, so the probe asks for <base>/dists/ (#462).
+# repository base path is kept, so the probe asks below <base>/dists/ (#462).
 _acfs_doctor_apt_mirror_url() {
     local uri="" components="" path="" host="" archive="" security=""
     while IFS=$'\t' read -r uri components; do
@@ -6647,8 +6647,8 @@ _acfs_doctor_apt_mirror_url() {
 # Related: bead bd-31ps.7.2
 # Tests connectivity to the configured APT mirror
 check_network_apt_mirror() {
-    local apt_dir="${1:-/etc/apt}"
-    local curl_bin=""
+    local apt_dir="${1:-/etc/apt}" os_release="${2:-/etc/os-release}"
+    local curl_bin="" codename=""
     curl_bin="$(_acfs_doctor_system_binary_path curl 2>/dev/null || true)"
     if [[ -z "$curl_bin" ]]; then
         return  # Already warned in github check
@@ -6669,9 +6669,13 @@ check_network_apt_mirror() {
         return
     fi
 
-    # Test mirror reachability
+    # Test mirror reachability with the file APT itself downloads for this
+    # release. Most of Ubuntu's servers answer 403 for folder listings,
+    # although every package loads.
+    # shellcheck source=/dev/null
+    codename="$(. "$os_release" 2>/dev/null && printf '%s' "${UBUNTU_CODENAME:-${VERSION_CODENAME:-}}")" || codename=""
     local http_status
-    http_status=$("$curl_bin" -sL --max-time 10 --connect-timeout 5 -o /dev/null -w "%{http_code}" "${mirror_url}/dists/" 2>/dev/null) || http_status="000"
+    http_status=$("$curl_bin" -sL --max-time 10 --connect-timeout 5 -o /dev/null -w "%{http_code}" "${mirror_url}/dists/${codename:-stable}/InRelease" 2>/dev/null) || http_status="000"
 
     local mirror_host="${mirror_url#http*://}"
     mirror_host="${mirror_host%%/*}"

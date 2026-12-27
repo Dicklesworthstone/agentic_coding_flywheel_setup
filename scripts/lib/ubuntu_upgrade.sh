@@ -1051,9 +1051,15 @@ ubuntu_check_disk_space() {
 
 # Check network connectivity to Ubuntu repositories
 ubuntu_check_network() {
-    # Test connectivity to archive.ubuntu.com
-    if ! timeout 10 curl -sfI https://archive.ubuntu.com &>/dev/null; then
+    # Ask for a file APT itself downloads. Most of the archive's servers answer
+    # 403 for "/" and for folder listings, although every package loads.
+    # One failed request must not end an install or an upgrade, so try again.
+    local url="http://archive.ubuntu.com/ubuntu/dists/resolute/InRelease" problem=""
+    if ! problem=$(timeout 60 curl -q -sSfI --connect-timeout 10 --max-time 20 --retry 3 --retry-all-errors \
+        -A 'agentic_coding_flywheel_setup-agent (+https://github.com/Dicklesworthstone/agentic_coding_flywheel_setup)' \
+        -o /dev/null "$url" 2>&1); then
         log_error "Cannot reach archive.ubuntu.com - check network connectivity"
+        log_error "  $url: ${problem##*$'\n'}"
         return 1
     fi
 

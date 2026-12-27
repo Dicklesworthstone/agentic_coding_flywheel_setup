@@ -47,6 +47,34 @@ teardown() {
     [[ "$output" != *"--continue-install"* ]]
 }
 
+@test "network check: refused folder listings are not a dead network" {
+    # Like most servers of archive.ubuntu.com: files load, "/" and listings get a 403.
+    cat > "$BATS_TEST_TMPDIR/stub_bin/curl" <<'EOF'
+#!/usr/bin/env bash
+case "${!#}" in
+    http*/ubuntu/dists/*/InRelease) exit 0 ;;
+    *) echo "curl: (22) The requested URL returned error: 403" >&2; exit 22 ;;
+esac
+EOF
+    chmod +x "$BATS_TEST_TMPDIR/stub_bin/curl"
+
+    run ubuntu_check_network
+    assert_success
+}
+
+@test "network check: a dead network stops the upgrade and says why" {
+    cat > "$BATS_TEST_TMPDIR/stub_bin/curl" <<'EOF'
+#!/usr/bin/env bash
+echo "curl: (6) Could not resolve host: archive.ubuntu.com" >&2
+exit 6
+EOF
+    chmod +x "$BATS_TEST_TMPDIR/stub_bin/curl"
+
+    run ubuntu_check_network
+    assert_failure
+    [[ "$output" == *"Cannot reach archive.ubuntu.com"*"Could not resolve host"* ]]
+}
+
 @test "continue_install: template does not contain streaming curl pipe" {
     # Code only: a comment may mention the original curl|bash run.
     run grep -nE '^[^#]*curl[^#]*\|\s*bash' "$PROJECT_ROOT/scripts/lib/ubuntu_upgrade.sh"
