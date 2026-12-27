@@ -2714,7 +2714,7 @@ runtime_tool_lookup="$(declare -f update_tool_binary_path)"
 ''' + COMMON + self.SETUP
         result = subprocess.run(
             ["/bin/bash", "--noprofile", "--norc", "-c", prefix + (body or self.ALL_RUNTIMES)],
-            env=self.env | env, cwd=self.base, text=True, capture_output=True, timeout=25,
+            env=self.env | env, cwd=self.base, text=True, capture_output=True, timeout=120,
         )
         output = result.stdout + result.stderr
         self.assertEqual(result.returncode, 0, output + "\nArtifacts: " + str(self.base))

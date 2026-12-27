@@ -2234,7 +2234,7 @@ _setup_stack_agent_mail_gate_fixture() {
     [[ ! -e "$HOME/unexpected-wrapper" ]]
 }
 
-@test "self-update tells a website install how to get fixes to ACFS itself" {
+@test "self-update leaves a copy of ACFS outside its own folder alone and names the option" {
     ACFS_REPO_ROOT="$(create_temp_dir)"
     printf "local-bytes\n" > "$ACFS_REPO_ROOT/VERSION"
     UPDATE_LOG_FILE="/dev/null"
@@ -2248,7 +2248,8 @@ _setup_stack_agent_mail_gate_fixture() {
     run update_acfs_self
     assert_success
     assert_output --partial "skip|ACFS self-update|"
-    assert_output --partial "run once: acfs-update --bootstrap-self-update (replaces the ACFS files in $ACFS_REPO_ROOT)"
+    assert_output --partial "$ACFS_REPO_ROOT is not a complete Git checkout"
+    assert_output --partial "run once: acfs update --bootstrap-self-update"
     [[ ! -e "$ACFS_REPO_ROOT/.git" ]]
     [[ "$(cat "$ACFS_REPO_ROOT/VERSION")" == "local-bytes" ]]
 }
@@ -2291,7 +2292,8 @@ _setup_stack_agent_mail_gate_fixture() {
 
     run update_acfs_self
     assert_success
-    assert_output --partial "skip|ACFS self-update|incomplete git bootstrap; use --bootstrap-self-update to opt in"
+    assert_output --partial "skip|ACFS self-update|$work_repo is not a complete Git checkout"
+    assert_output --partial "run once: acfs update --bootstrap-self-update"
     [[ "$(cat "$work_repo/colliding-file")" == "local-bytes" ]]
 
     run git -C "$work_repo" rev-parse HEAD

@@ -8886,7 +8886,7 @@ setup_shell_legacy_omz() {
     # Copy ACFS zshrc
     log_detail "Installing ACFS zshrc"
     try_step "Installing ACFS zshrc" install_asset "acfs/zsh/acfs.zshrc" "$ACFS_HOME/zsh/acfs.zshrc" || return 1
-    try_step "Setting zshrc ownership" $SUDO chown "$TARGET_USER:$TARGET_USER" "$ACFS_HOME/zsh/acfs.zshrc" || return 1
+    try_step "Setting zshrc ownership" $SUDO chown -h "$TARGET_USER:$TARGET_USER" "$ACFS_HOME/zsh" "$ACFS_HOME/zsh/acfs.zshrc" || return 1
 
     # Install pre-configured Powerlevel10k theme settings (Ubuntu path only).
     # This prevents the p10k configuration wizard from launching on first login
@@ -12111,7 +12111,7 @@ finalize() {
         # Copy tmux config
         log_detail "Installing tmux config"
         try_step "Installing tmux config" install_asset "acfs/tmux/tmux.conf" "$ACFS_HOME/tmux/tmux.conf" || return 1
-        try_step "Setting tmux config ownership" $SUDO chown "$TARGET_USER:$TARGET_USER" "$ACFS_HOME/tmux/tmux.conf" || return 1
+        try_step "Setting tmux config ownership" $SUDO chown -h "$TARGET_USER:$TARGET_USER" "$ACFS_HOME/tmux" "$ACFS_HOME/tmux/tmux.conf" || return 1
 
         # Link to target user's tmux.conf if it doesn't exist
         if [[ ! -f "$TARGET_HOME/.tmux.conf" ]]; then

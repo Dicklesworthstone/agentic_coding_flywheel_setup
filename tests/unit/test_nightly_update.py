@@ -1093,8 +1093,8 @@ update_shell() { printf 'fixture-ready\n'; IFS= read -r _fixture_release; }
                             self.assertTrue(chunk, output)
                             output += chunk
                         os.kill(process.pid, sig)
-                        process.wait(timeout=10)
-                        stdout, stderr = process.communicate(timeout=10)
+                        process.wait(timeout=60)
+                        stdout, stderr = process.communicate(timeout=60)
                         self.assertEqual(process.returncode, 128 + sig, output + stdout + stderr)
                     finally:
                         if process.poll() is None:

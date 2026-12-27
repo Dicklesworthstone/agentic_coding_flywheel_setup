@@ -10,7 +10,7 @@
 ACFS_INTERNAL_CHECKSUMS_SCHEMA=1
 
 declare -gA ACFS_INTERNAL_CHECKSUMS=(
-  [install.sh]="a8f3166717204c7944efa1df0768a1fdeb983d884b5f7350a65b19c61b6e9c33"
+  [install.sh]="faef906d149fa653c435bc3ed7867d937e725f7a1e39953ef091da8753d48648"
   [checksums.yaml]="a27526ec51ebc3fd35fbd6e05f296dfe7aaafcc0beafe8755136f317481a290c"
   [scripts/preflight.sh]="111163ef9f20eedcd8802e6d0f40f8faed96c8bf502ba8ed08063ea1bc32f122"
   [scripts/lib/security.sh]="3958f8b5425a0b5f1c8120c9fcf7d777983c4906f9e36873ce8b56f5c9280d44"
@@ -18,8 +18,8 @@ declare -gA ACFS_INTERNAL_CHECKSUMS=(
   [scripts/lib/holds.sh]="8f303cd51b5bfd75059ab1d01448e1c01bd31d3005dd6bb4352fc96dc3c29377"
   [scripts/lib/github_api.sh]="28e27710463a4c2183803aa2a3504763ad555a898ebca4691414c18fc3fe6ce3"
   [scripts/lib/contract.sh]="22c148f44ddbaccd559196196ef903f26f65fc77e3b1b6b4efc62b77d3b97aa3"
-  [scripts/lib/update.sh]="681c637d528a1687afa374630fbb6b54f2388cd3656caffd03d5ee554b74e0df"
-  [scripts/lib/doctor.sh]="40d8369b47dfef821f6156a109cd4d9ae9e0a6ffb26bc2f38779ea47ab6e257b"
+  [scripts/lib/update.sh]="84447cb086ebacedad4ce3fa99aed40bebbce243c56e41ff05d1962d5c23f4c5"
+  [scripts/lib/doctor.sh]="ae19504b08e1eeb222edd604c7988b6670d0e23bbf3bb799d6aafb2f86a03efa"
   [scripts/lib/acfs-services.sh]="27fb308f183cb753e2fa8fc5bab566da8d73ef4b7877fde3ad3a3cc4caa94cb3"
   [scripts/lib/doctor_fix.sh]="adfef8c9576cccfd13228a7b855b0bb8ed13f3d7c73a61f122b6afcfe6edbfa0"
   [scripts/lib/offline_artifact_pack.sh]="123d0bffad48fdc501f456e2cf06907d4ad66821492b8d112327c66269efd38d"

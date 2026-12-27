@@ -175,10 +175,10 @@ crontab -e
         </div>
 
         <Paragraph>
-          ACFS itself needs one extra step. If you installed with the command from this site, a
-          plain acfs-update skips the ACFS files until you&apos;ve run the command below once. It
-          replaces the ones in ~/.acfs with the current versions, so copy any you&apos;ve edited
-          somewhere else first.
+          A plain acfs-update updates ACFS itself too, and keeps the files it replaces in
+          ~/.acfs/backups. If you installed before December 27, 2026, your updater doesn&apos;t do
+          that yet: run the command below once. That older version keeps no copies, so if
+          you&apos;ve edited any ACFS files in ~/.acfs, copy them somewhere else first.
         </Paragraph>
 
         <div className="mt-6">
@@ -414,8 +414,8 @@ function QuickReferenceTable() {
       description: "Automated mode (leaves ACFS itself alone)",
     },
     {
-      command: "acfs-update --bootstrap-self-update",
-      description: "Once, so ACFS itself gets updates too",
+      command: "acfs-update --no-self-update",
+      description: "Update your tools, leave ACFS itself alone",
     },
     { command: "acfs-update --help", description: "Full help" },
   ];

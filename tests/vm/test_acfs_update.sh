@@ -167,16 +167,16 @@ test_dry_run() {
     fi
 }
 
-# Test 3: Non-git installs do not bootstrap self-update implicitly
+# Test 3: A preview on a website install names the self-update and changes nothing
 test_self_update_guard() {
-    info "Testing non-git self-update guard"
+    info "Testing the self-update preview on an install without Git"
     local output
     output=$(acfs-update --dry-run --yes 2>&1) || true
 
-    if echo "$output" | grep -q "run once: acfs-update --bootstrap-self-update"; then
-        pass "Non-git installs skip ACFS self-update by default"
+    if echo "$output" | grep -q "would download the current ACFS and replace its files"; then
+        pass "--dry-run announces the ACFS self-update"
     else
-        fail "Non-git self-update guard message missing"
+        fail "--dry-run does not mention the ACFS self-update"
     fi
 
     if [[ ! -d "$HOME/.acfs/.git" ]]; then

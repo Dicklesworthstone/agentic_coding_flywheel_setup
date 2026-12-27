@@ -64,21 +64,27 @@ acfs-update --dry-run
 
 ### ACFS Self-Update Safety
 
-If your machine is running from a deployed `~/.acfs` tree instead of a git checkout, ACFS now skips self-update by default to avoid overwriting local files. Routine tool updates still run normally.
+`acfs-update` updates ACFS itself too. The first time, it turns `~/.acfs` into a git checkout. ACFS files that differ from the new version are replaced, and the old ones go to a dated folder in `~/.acfs/backups`.
 
-If you want a fully safe preview on any machine:
+To see what an update would do without changing anything:
 
 ```bash
-acfs-update --dry-run --no-self-update
+acfs-update --dry-run
 ```
 
-An install from the website's one-line command is such a tree. Until you've run this once, `acfs-update` updates your tools but not ACFS itself, so fixes to ACFS don't reach you:
+To update your tools and leave ACFS as it is:
+
+```bash
+acfs-update --no-self-update
+```
+
+If you installed before December 27, 2026, your updater skips ACFS itself, so fixes to ACFS don't reach you until you've run this once:
 
 ```bash
 acfs-update --bootstrap-self-update
 ```
 
-It replaces the ACFS files in `~/.acfs` with the current ones, so copy any you've edited somewhere else first.
+That older updater keeps no copies. If you've edited any ACFS files in `~/.acfs`, copy them somewhere else first.
 
 ---
 
@@ -176,7 +182,7 @@ git -C ~/.oh-my-zsh remote -v
 | `acfs-update --no-apt` | Skip apt (faster) |
 | `acfs-update --dry-run` | Preview changes |
 | `acfs-update --yes --quiet --no-self-update` | Automated mode |
-| `acfs-update --bootstrap-self-update` | Opt into git bootstrap for ACFS self-update |
+| `acfs-update --no-self-update` | Update your tools, leave ACFS itself alone |
 | `acfs-update --help` | Full help |
 
 ---

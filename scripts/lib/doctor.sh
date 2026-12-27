@@ -849,7 +849,7 @@ _acfs_doctor_exec_readiness() {
     if [[ -n "$readiness_script" ]]; then
         _acfs_doctor_exec_bash_script "$readiness_script" "$@"
     fi
-    echo "Error: agent-readiness-audit.sh not found; re-run the ACFS installer (or: acfs update --bootstrap-self-update)" >&2
+    echo "Error: agent-readiness-audit.sh not found; update ACFS with: acfs update --bootstrap-self-update (or run the ACFS installer again)" >&2
     return 1
 }
 

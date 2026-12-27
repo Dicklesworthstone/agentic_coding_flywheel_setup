@@ -56,6 +56,8 @@ The installer is **idempotent**—if interrupted, simply re-run it. Resume revis
 > curl -fsSL "https://raw.githubusercontent.com/Dicklesworthstone/agentic_coding_flywheel_setup/abc1234/install.sh" | bash -s -- --yes --mode vibe --ref abc1234
 > ```
 > Tagged releases are tested and stable. Passing `--ref` ensures all fetched scripts use the same version.
+>
+> `acfs-update` moves ACFS itself to the current `main`. To stay on the pinned version, update with `acfs-update --no-self-update`.
 
 ### Skills for these tools
 
@@ -897,10 +899,12 @@ acfs-update --dry-run        # Preview changes without making them
 acfs-update --yes --quiet --no-self-update
                              # Automated mode that avoids changing the ACFS tree itself
 acfs-update --bootstrap-self-update
-                             # Explicitly convert a non-git or incomplete install into a git checkout
+                             # Once, on installs from before December 27, 2026 (see below)
 ```
 
-`--bootstrap-self-update` replaces ACFS repository files with `origin/main`. Copy local files elsewhere or commit local edits before opting in. Routine updates leave non-git and incomplete Git installs untouched. An install from the website's one-line command is such a non-git install: until it has been opted in once, `acfs-update` updates the tools and skips ACFS itself, fixes to ACFS included.
+`acfs-update` also updates ACFS itself. An install from the website's one-line command has no Git checkout at first, so the first update turns `~/.acfs` into one. It replaces the ACFS files that differ from the new version and keeps the old ones in `~/.acfs/backups/acfs-files-<date>-<time>`. If GitHub can't be reached, that run still updates your tools, and the next one tries again.
+
+Installs made before December 27, 2026 have an older updater that skips ACFS itself. Run `acfs-update --bootstrap-self-update` once to bring it up to date. The older updater keeps no copies, so first copy any ACFS files you've edited to another folder. The same option turns a copy of ACFS outside `~/.acfs` into a git checkout; routine updates leave such a copy alone.
 
 **The control-plane boundary:** with `--no-self-update` (the shipped nightly
 timer's default), automated runs update your stack tools but never ACFS itself --

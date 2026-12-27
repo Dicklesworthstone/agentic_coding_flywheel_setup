@@ -399,7 +399,7 @@ log_warn() { trace "warning:$*"; }
 log_error() { trace "error:$*"; }
 acfs_use_generated_category() { return 1; }
 try_step() {
-    trace "step:$1"
+    trace "step:$*"
     [[ "$1" != "${FAIL_FINALIZE_STEP:-}" ]]
 }
 try_step_optional() { try_step "$@"; }
@@ -463,6 +463,9 @@ FINALIZE_TEST
     _run_finalize_selection subset vibe cli.modern agents.antigravity acfs.doctor
     [[ "$status" -eq 0 ]]
     [[ "$output" == *"step:Installing tmux config"* ]]
+    # Nothing else creates this folder in a partial install, so it is made as
+    # root and must be handed over with the file.
+    [[ "$output" == *"step:Setting tmux config ownership fixture_privileged chown -h fixture:fixture "*"/.acfs/tmux "*"/.acfs/tmux/tmux.conf"* ]]
     [[ "$output" == *"target:tmux source-file "* ]]
     [[ "$output" == *"--acfs-prime-settings"* ]]
     [[ "$output" != *"Configuring workspace trust"* ]]

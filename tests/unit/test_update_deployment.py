@@ -178,7 +178,8 @@ class AtomicDeploymentTests(unittest.TestCase):
         return process
 
     def line(self, process):
-        ready, _, _ = select.select([process.stdout], [], [], 5)
+        # Only there to stop a hang: getting here takes 9 s on a busy server.
+        ready, _, _ = select.select([process.stdout], [], [], 60)
         self.assertTrue(ready, "fixture did not reach its synchronization point")
         return process.stdout.readline().decode().strip()
 
@@ -3553,7 +3554,7 @@ class BootstrapHandoffTests(RemovesPassedCases):
         self.assertEqual(self.file_identity(self.state), checkpoint)
         self.assert_no_installer()
 
-    def stranded_entry(self, library="missing", *, self_managed=False):
+    def stranded_entry(self, library="missing", *, self_managed=False, extra_hooks=""):
         """New entrypoint published by an old deployer with stale dependencies."""
         entry = self.old_runtime(library, self_managed=self_managed)
         updater = self.source.read_text()
@@ -3576,7 +3577,7 @@ print_summary() {
         "${ACFS_UPDATE_ARGS[@]}" > "$TEST_ROOT/handoff-receipt"
 }
 '''
-        candidate = updater.replace(boundary, "\n" + hooks + boundary)
+        candidate = updater.replace(boundary, "\n" + hooks + extra_hooks + boundary)
         source_entry = self.repo / "scripts/lib/update.sh"
         source_entry.write_text(candidate)
         source_entry.chmod(0o755)
@@ -3623,6 +3624,11 @@ main "$@"
     def complete_adjacent_scope_libraries(self):
         self.deploy_from_snapshot("scripts/lib/state.sh", "scripts/lib/progress.sh",
                                   "scripts/generated/manifest_index.sh")
+
+    def write_runtime(self, relative, content):
+        destination = self.acfs / relative
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_text(content)
 
     def deploy_from_snapshot(self, *paths):
         for relative in paths:
@@ -4090,7 +4096,7 @@ fi
             stderr=subprocess.PIPE, start_new_session=True,
         )
         self.processes.append(process)
-        ready, _, _ = select.select([process.stdout], [], [], 5)
+        ready, _, _ = select.select([process.stdout], [], [], 60)
         self.assertTrue(ready, "fixture did not acquire the installation lock")
         self.assertEqual(process.stdout.readline(), b"home-locked\n")
         retained = self.base / "retained-locked-home"
@@ -4628,6 +4634,104 @@ fi
                 self.assertEqual(later.returncode, 0, later.stdout + later.stderr)
                 self.assertEqual(case.file_identity(pointer), pointer_before)
                 self.assertEqual(sorted(pointer.parent.glob("generation-*")), generations)
+
+    def website_install(self):
+        """~/.acfs as the one-line command leaves it: deployed files, no Git."""
+        # Later runs start from the prepared runtime, so the fixture origin has
+        # to be accepted there too. Only this test's candidate carries that.
+        entry, revision = self.stranded_entry(extra_hooks=(
+            'is_expected_acfs_origin_url() { [[ "$1" == "${TEST_ORIGIN:-}" ]]; }\n'
+            'ACFS_REPO_ROOT="${TEST_WEBSITE_ROOT:-$ACFS_REPO_ROOT}"\n'))
+        self.deploy_from_snapshot(*(path for path in self.inventory if path.startswith("scripts/")
+                                    and path != "scripts/lib/update.sh"))
+        upstream = self.repo
+        self.env.update(TEST_ORIGIN=str(upstream), TEST_WEBSITE_ROOT=str(self.acfs))
+        # The updater adds the public address itself; Git maps it to the fixture.
+        self.origin_map = self.home / ".gitconfig"
+        self.origin_map.write_text(f'[url "{upstream}"]\n\tinsteadOf = {self.origin}\n')
+        return entry, revision, upstream
+
+    def update_website_install(self, entry, *arguments):
+        result = subprocess.run(["/bin/bash", str(entry), "--yes", "--stack-only", "--force", *arguments],
+                                env=self.env, capture_output=True, text=True, timeout=45)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        return result.stdout + result.stderr
+
+    def saved_files(self):
+        saved = {}
+        for folder in sorted((self.acfs / "backups").glob("acfs-files-*")):
+            for path in sorted(folder.rglob("*")):
+                if path.is_file():
+                    saved.setdefault(folder.name, {})[str(path.relative_to(folder))] = path.read_text()
+        return list(saved.values())
+
+    @unittest.skipIf(os.geteuid() == 0, "actual entrypoint uses root's fixed /root home")
+    def test_website_install_updates_itself_and_keeps_every_file_it_replaces(self):
+        entry, revision, upstream = self.website_install()
+        old = {"scripts/lib/info.sh": "# an older info.sh\n", "tmux/tmux.conf": "# my own tmux settings\n",
+               "VERSION": "0.0.1\n"}
+        for relative, content in old.items():
+            self.write_runtime(relative, content)
+        self.deploy_from_snapshot("scripts/lib/status.sh")
+        self.write_runtime("notes.txt", "not an ACFS file\n")
+        checkpoint = self.file_identity(self.state)
+
+        output = self.update_website_install(entry)
+
+        self.assertEqual(self.git(self.acfs, "rev-parse", "HEAD"), revision)
+        self.assertEqual(self.git(self.acfs, "status", "--porcelain", "--untracked-files=no"), "")
+        self.assertEqual(self.git(self.acfs, "rev-list", "--count", "HEAD"), "1")
+        self.assertEqual(self.saved_files(), [old])
+        self.assertIn("3 differed from the new version", output)
+        self.assertEqual((self.acfs / "scripts/lib/info.sh").read_bytes(),
+                         (upstream / "scripts/lib/info.sh").read_bytes())
+        self.assertEqual((self.acfs / "notes.txt").read_text(), "not an ACFS file\n")
+        self.assertEqual(self.file_identity(self.state), checkpoint)
+        self.assertIn("installer:ntm", self.events.read_text())
+
+        # Running the installer again rewrites tracked files and can bring one
+        # that this checkout does not have yet. Neither may stop later updates.
+        (upstream / "scripts/lib/info.sh").write_text("# the next info.sh\n")
+        self.render_fixture_ledger(upstream)
+        (upstream / "docs").mkdir(exist_ok=True)
+        (upstream / "docs/new-page.md").write_text("published\n")
+        self.commit(upstream, "The next ACFS")
+        self.write_runtime("scripts/lib/status.sh", "# written by the installer\n")
+        self.write_runtime("docs/new-page.md", "a different draft\n")
+        self.update_website_install(entry)
+        self.assertEqual(self.git(self.acfs, "rev-parse", "HEAD"), self.git(upstream, "rev-parse", "HEAD"))
+        self.assertEqual(self.git(self.acfs, "status", "--porcelain", "--untracked-files=no"), "")
+        self.assertEqual((self.acfs / "scripts/lib/info.sh").read_text(), "# the next info.sh\n")
+        self.assertEqual(self.saved_files()[1:], [{
+            "scripts/lib/status.sh": "# written by the installer\n", "docs/new-page.md": "a different draft\n"}])
+
+    @unittest.skipIf(os.geteuid() == 0, "actual entrypoint uses root's fixed /root home")
+    def test_website_install_updates_its_tools_when_the_download_fails_and_catches_up_later(self):
+        entry, revision, upstream = self.website_install()
+        self.write_runtime("scripts/lib/info.sh", "# an older info.sh\n")
+        gone = upstream.rename(upstream.with_name("unreachable"))
+        output = self.update_website_install(entry)
+        self.assertIn("could not download ACFS from GitHub", output)
+        self.assertIn("installer:ntm", self.events.read_text())
+        self.assertEqual((self.acfs / "scripts/lib/info.sh").read_text(), "# an older info.sh\n")
+        self.assertFalse((self.acfs / "backups").exists())
+
+        gone.rename(upstream)
+        self.update_website_install(entry)
+        self.assertEqual(self.git(self.acfs, "rev-parse", "HEAD"), revision)
+        self.assertEqual(self.saved_files(), [{"scripts/lib/info.sh": "# an older info.sh\n"}])
+
+    @unittest.skipIf(os.geteuid() == 0, "actual entrypoint uses root's fixed /root home")
+    def test_website_install_stays_as_it_is_for_previews_and_without_self_update(self):
+        entry, _, _ = self.website_install()
+        self.write_runtime("scripts/lib/info.sh", "# an older info.sh\n")
+        for option, expected in (("--dry-run", "would download the current ACFS"),
+                                 ("--no-self-update", "disabled via --no-self-update")):
+            with self.subTest(option=option):
+                self.assertIn(expected, self.update_website_install(entry, option))
+                self.assertEqual((self.acfs / "scripts/lib/info.sh").read_text(), "# an older info.sh\n")
+                for name in (".git", ".update-runtime", "backups"):
+                    self.assertFalse((self.acfs / name).exists(), name)
 
     @unittest.skipIf(os.geteuid() == 0, "actual entrypoint uses root's fixed /root home")
     def test_repair_dry_run_preserves_runtime_checkout_and_checkpoint(self):

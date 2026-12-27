@@ -339,7 +339,8 @@ _acfs_discover_repo_root() {
     done
 
     # Fallback: use script-relative root. If this is not a git checkout,
-    # self-update is skipped unless the caller explicitly opts into bootstrap.
+    # self-update turns it into one only when it is the runtime folder itself
+    # or the caller asks for it with --bootstrap-self-update.
     printf '%s\n' "$script_root"
 }
 ACFS_REPO_ROOT="$(_acfs_discover_repo_root)"
@@ -8489,9 +8490,14 @@ _acfs_self_update_preview() {
         preview="would fetch, then fast-forward main $range if possible (commit count unknown until fetched)"
     fi
 
-    # The real run refuses to pull over tracked local modifications.
+    # The real run pulls over tracked local modifications only in our own
+    # checkout, where it keeps copies of them.
     if [[ -n "$(update_bootstrap_git status --porcelain --untracked-files=no 2>/dev/null)" ]]; then
-        preview+="; tracked local modifications would block the pull"
+        if update_bootstrap_is_own_checkout; then
+            preview+="; changed ACFS files would be replaced, with copies in backups/"
+        else
+            preview+="; tracked local modifications would block the pull"
+        fi
     fi
     printf '%s; nothing fetched or pulled\n' "$preview"
 }
@@ -9118,8 +9124,91 @@ update_bootstrap_git() {
     update_git_at "$ACFS_REPO_ROOT" "$@"
 }
 
+# A website install has no Git checkout: ACFS_REPO_ROOT is then the runtime
+# folder itself (~/.acfs), and the ACFS files in it are ours to update. A
+# folder without Git anywhere else may be somebody's own copy of the
+# repository, so that one changes only with --bootstrap-self-update.
+update_bootstrap_is_runtime_root() {
+    local acfs_home=""
+    acfs_home="$(update_runtime_acfs_home 2>/dev/null)" || return 1
+    [[ -n "$acfs_home" && "$ACFS_REPO_ROOT" -ef "$acfs_home" ]]
+}
+
+update_bootstrap_may_take_over() {
+    [[ "$BOOTSTRAP_SELF_UPDATE" == "true" ]] || update_bootstrap_is_runtime_root
+}
+
+# The updater turns the runtime folder into a checkout without an upstream
+# branch. A clone made by hand has one, and its local edits stay in place.
+update_bootstrap_is_own_checkout() {
+    update_bootstrap_is_runtime_root &&
+        ! update_bootstrap_git config --local --get branch.main.remote >/dev/null
+}
+
+# Put the checkout at REVISION, after copying every file whose content would
+# be lost to backups/. HEAD is empty while the folder has no commit yet.
+update_bootstrap_replace_files() {
+    local revision="$1" head="${2:-}" listed="" added="" entry="" path="" stored="" file="" backup="" index=0
+    local -a paths=() files=() hashes=() changed=()
+    local -A blobs=()
+    listed="$(update_bootstrap_git -c core.quotePath=false ls-tree -r "$revision")" || return 1
+    while IFS= read -r entry; do
+        path="${entry#*$'\t'}"
+        entry="${entry%%$'\t'*}"
+        [[ -n "$path" ]] || continue
+        blobs["$path"]="${entry##* }"
+        paths+=("$path")
+    done <<< "$listed"
+    if [[ -n "$head" ]]; then
+        # Changed since the commit, or in the way of a file the update adds.
+        listed="$(update_bootstrap_git -c core.quotePath=false diff --no-renames --name-only "$head")" || return 1
+        added="$(update_bootstrap_git -c core.quotePath=false diff --no-renames --name-only \
+            --diff-filter=A "$head" "$revision")" || return 1
+        mapfile -t paths <<< "$listed"$'\n'"$added"
+    else
+        # Deployed from acfs/ in the repository, and the files people edit.
+        paths+=(zsh/acfs.zshrc zsh/p10k.zsh tmux/tmux.conf)
+    fi
+    for path in "${paths[@]}"; do
+        file="$ACFS_REPO_ROOT/$path"
+        if [[ -z "$path" ]]; then
+            continue
+        elif [[ -f "$file" && ! -L "$file" ]]; then
+            files+=("$path")
+        elif [[ -e "$file" || -L "$file" ]]; then
+            changed+=("$path")
+        fi
+    done
+    if [[ "${#files[@]}" -gt 0 ]]; then
+        listed="$(printf '%s\n' "${files[@]}" | update_bootstrap_git hash-object --no-filters --stdin-paths)" || return 1
+        mapfile -t hashes <<< "$listed"
+        for index in "${!files[@]}"; do
+            stored="${files[index]}"
+            case "$stored" in zsh/*|tmux/*) stored="acfs/$stored" ;; esac
+            [[ "${hashes[index]:-}" == "${blobs["$stored"]:-missing}" ]] || changed+=("${files[index]}")
+        done
+    fi
+    for path in "${changed[@]}"; do
+        file="$ACFS_REPO_ROOT/$path"
+        if [[ -z "$backup" ]]; then
+            backup="$ACFS_REPO_ROOT/backups/acfs-files-$(date +%Y%m%d-%H%M%S)"
+            (umask 077 && mkdir -p -- "${backup%/*}" && mkdir -- "$backup") || return 1
+        fi
+        if ! mkdir -p -- "$(dirname -- "$backup/$path")" || ! cp -a -- "$file" "$backup/$path"; then
+            echo "Cannot save $file before replacing it; ACFS files left as they were" >&2
+            return 1
+        fi
+    done
+    if ! update_bootstrap_git checkout --quiet -f -B main "$revision"; then
+        [[ -z "$backup" ]] || echo "The ACFS files from before this update are in $backup" >&2
+        return 1
+    fi
+    [[ -z "$backup" ]] || log_item "info" "ACFS files" "${#changed[@]} differed from the new version; the old ones are in $backup"
+}
+
 update_bootstrap_fetch_revision() {
     local origin="" revision=""
+    local -a depth=()
     if [[ ! -d "$ACFS_REPO_ROOT/.git" ]]; then
         echo "Recovery requires a current ACFS Git checkout; run its scripts/lib/update.sh --repair-runtime --yes as the installed account" >&2
         return 1
@@ -9131,7 +9220,10 @@ update_bootstrap_fetch_revision() {
         echo "Refusing ACFS bootstrap from unexpected origin: $(acfs_strip_url_userinfo "$origin")" >&2
         return 1
     fi
-    update_bootstrap_git -c fetch.fsckObjects=true fetch --quiet origin main || return 1
+    # One commit is about 12 MB and the whole history over 180. Later fetches
+    # start from this commit, so a fast-forward still works.
+    update_bootstrap_git rev-parse --verify --quiet HEAD >/dev/null || depth=(--depth 1)
+    update_bootstrap_git -c fetch.fsckObjects=true fetch --quiet "${depth[@]}" origin main || return 1
     revision="$(update_bootstrap_git rev-parse --verify 'FETCH_HEAD^{commit}')" || return 1
     [[ "$revision" =~ ^[0-9a-f]{40}$|^[0-9a-f]{64}$ ]] || return 1
     printf '%s\n' "$revision"
@@ -9179,13 +9271,19 @@ update_bootstrap_advance_checkout() {
     local revision="$1" head="" branch="" dirty=""
     head="$(update_bootstrap_git rev-parse --verify HEAD 2>/dev/null || true)"
     if [[ -z "$head" ]]; then
-        [[ "$BOOTSTRAP_SELF_UPDATE" == "true" ]] || return 0
-        # Explicit tarball/bootstrap opt-in retains its existing semantics,
-        # but this operation is reached only AFTER complete preparation.
-        update_bootstrap_git checkout -f -B main "$revision" || return 1
-        return 0
+        update_bootstrap_may_take_over || return 0
+        # Reached only after the complete new runtime has been prepared.
+        update_bootstrap_replace_files "$revision"
+        return $?
     fi
     branch="$(update_bootstrap_git branch --show-current)" || return 1
+    # Running the installer again rewrites files in our own checkout. Treating
+    # that as somebody's edits would leave them behind on every later update.
+    if [[ "$branch" == main ]] && update_bootstrap_is_own_checkout &&
+        update_bootstrap_git merge-base --is-ancestor "$head" "$revision"; then
+        update_bootstrap_replace_files "$revision" "$head"
+        return $?
+    fi
     dirty="$(update_bootstrap_git status --porcelain --untracked-files=no)" || return 1
     if [[ "$branch" == main && -z "$dirty" ]]; then
         if ! update_bootstrap_git merge --ff-only "$revision" >&2; then
@@ -9250,7 +9348,10 @@ update_bootstrap_handoff() {
         sync_acfs_global_command_links
         return 0
     fi
-    update_bootstrap_prepare_handoff "$revision" "$target_home" "$target_user" || return 1
+    if ! update_bootstrap_prepare_handoff "$revision" "$target_home" "$target_user"; then
+        echo "ACFS itself could not be updated. To update only your tools: acfs update --no-self-update" >&2
+        return 1
+    fi
     update_bootstrap_exec "$_ACFS_PREPARED_GENERATION" "$target_home" "$target_user" "$@"
 }
 
@@ -9365,30 +9466,40 @@ update_acfs_self() {
         return 0
     fi
 
-    if [[ ! -d "$ACFS_REPO_ROOT/.git" ]]; then
-        if [[ "$BOOTSTRAP_SELF_UPDATE" != "true" ]]; then
-            log_item "skip" "ACFS self-update" \
-                "this install misses fixes to ACFS itself. To include them, run once: acfs-update --bootstrap-self-update (replaces the ACFS files in $ACFS_REPO_ROOT)"
-            return 0
-        fi
-        if [[ "$DRY_RUN" == "true" ]]; then
-            log_item "skip" "ACFS self-update" "dry-run: would prepare a complete Git bootstrap"
-            return 0
-        fi
-        update_bootstrap_git init -b main || return 1
-        update_bootstrap_git remote add origin "https://github.com/${ACFS_REPO_OWNER}/${ACFS_REPO_NAME}.git" || return 1
-    fi
-
     local origin_url="" local_head="" remote_head=""
-    origin_url="$(update_bootstrap_git remote get-url origin 2>/dev/null || true)"
-    if ! is_expected_acfs_origin_url "$origin_url"; then
+    if [[ -d "$ACFS_REPO_ROOT/.git" ]]; then
+        local_head="$(update_bootstrap_git rev-parse --verify HEAD 2>/dev/null || true)"
+        origin_url="$(update_bootstrap_git remote get-url origin 2>/dev/null || true)"
+    fi
+    if [[ -n "$local_head$origin_url" ]] && ! is_expected_acfs_origin_url "$origin_url"; then
         log_item "warn" "ACFS self-update" "unexpected origin remote: $(acfs_strip_url_userinfo "$origin_url")"
         return 1
     fi
-    local_head="$(update_bootstrap_git rev-parse --verify HEAD 2>/dev/null || true)"
+    if [[ -z "$local_head" ]]; then
+        # Never downloaded, a first download that did not finish, or a
+        # checkout that Git will not read for another account.
+        if [[ ! -O "$ACFS_REPO_ROOT" ]]; then
+            log_item "skip" "ACFS self-update" "only the account that owns $ACFS_REPO_ROOT can update ACFS itself; run acfs update from that account"
+            return 0
+        fi
+        if [[ -e "$ACFS_REPO_ROOT/.git" && ! -d "$ACFS_REPO_ROOT/.git" ]] || ! update_bootstrap_may_take_over; then
+            log_item "skip" "ACFS self-update" \
+                "$ACFS_REPO_ROOT is not a complete Git checkout. To make it one, run once: acfs update --bootstrap-self-update (replaces the ACFS files there; copies of the old ones go to backups/)"
+            return 0
+        fi
+        if update_is_read_only_mode; then
+            log_item "skip" "ACFS self-update" "dry-run: would download the current ACFS and replace its files in $ACFS_REPO_ROOT, keeping copies of the old ones"
+            return 0
+        fi
+        log_item "run" "Downloading ACFS itself from GitHub"
+        [[ -d "$ACFS_REPO_ROOT/.git" ]] || update_bootstrap_git init --quiet -b main || return 1
+        [[ -n "$origin_url" ]] ||
+            update_bootstrap_git remote add origin "https://github.com/${ACFS_REPO_OWNER}/${ACFS_REPO_NAME}.git" || return 1
+    fi
+
     if update_is_read_only_mode; then
         remote_head="$(exec 9<&-; _acfs_remote_main_head)"
-        if [[ -z "$local_head" ]] || [[ -z "$remote_head" ]]; then
+        if [[ -z "$remote_head" ]]; then
             log_item "skip" "ACFS self-update" "dry-run: would prepare and validate the fetched runtime before changing the checkout"
             return 0
         fi
@@ -9400,11 +9511,12 @@ update_acfs_self() {
         fi
         return 0
     fi
-    if [[ -z "$local_head" && "$BOOTSTRAP_SELF_UPDATE" != "true" ]]; then
-        log_item "skip" "ACFS self-update" "incomplete git bootstrap; use --bootstrap-self-update to opt in"
+    if ! remote_head="$(exec 9<&-; update_bootstrap_fetch_revision)"; then
+        # Without a checkout yet, a failed download must not block the tools.
+        [[ -z "$local_head" && "$BOOTSTRAP_SELF_UPDATE" != "true" ]] || return 1
+        log_item "warn" "ACFS self-update" "could not download ACFS from GitHub; updating your tools with the installed version. The next acfs update tries again"
         return 0
     fi
-    remote_head="$(exec 9<&-; update_bootstrap_fetch_revision)" || return 1
     update_bootstrap_handoff "$remote_head" "$@"
 }
 
@@ -14624,8 +14736,9 @@ BEHAVIOR OPTIONS:
   --repair-runtime   Validate and activate a complete runtime, then stop without
                      updating tools or changing the installation checkpoint
   --bootstrap-self-update
-                     Convert a non-git or incomplete ACFS install into a git checkout,
-                     replacing repository files; copy or commit local edits first
+                     Turn a copy of ACFS outside ~/.acfs into a git checkout,
+                     replacing its files; copies of the old ones go to backups/.
+                     ~/.acfs itself needs no option
   --force            Force reinstallation even if already up to date
   --dry-run          Preview changes without making them
   --yes, -y          Non-interactive mode, skip all prompts
@@ -14684,8 +14797,8 @@ EXAMPLES:
   # Automated CI/cron mode
   acfs-update --yes --quiet
 
-  # Explicitly convert a non-git or incomplete install into a git checkout
-  acfs-update --bootstrap-self-update
+  # Update your tools and leave ACFS itself alone
+  acfs-update --no-self-update
 
   # Recover missing/outdated updater libraries from a current ACFS checkout
   bash scripts/lib/update.sh --repair-runtime --yes
@@ -14696,8 +14809,8 @@ EXAMPLES:
 WHAT EACH CATEGORY UPDATES:
   self:     ACFS itself - validates the complete runtime at one fetched revision,
             then fast-forwards a clean main checkout and re-executes that runtime
-            Non-git/incomplete installs skip this unless --bootstrap-self-update is used;
-            that opt-in replaces repository files, so preserve local edits first
+            An install from the website becomes a git checkout the first time;
+            ACFS files that differ are replaced, with copies in ~/.acfs/backups
   apt:      System packages via apt update && apt upgrade && apt autoremove
             --force also restores missing base prerequisites and selected zsh
             and CLI packages on installations with a saved module selection
