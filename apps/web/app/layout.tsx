@@ -111,8 +111,9 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    // Suppressed because /learn puts its start button's words in a style here
-    // before React starts (lib/lessonFirstScreen.ts), so the two never match.
+    // Suppressed because scripts mark this element before React starts: /learn
+    // puts its start button's words here, and a lesson that it's done
+    // (lib/lessonFirstScreen.ts). React would report that as a mistake.
     <html lang="en" suppressHydrationWarning>
       <head>
         <noscript>
