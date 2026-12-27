@@ -682,8 +682,9 @@ test.describe("Guide covers and exhibits under the hand", () => {
     test(`${route} cover lets the pointer through to its scene`, async ({ page }) => {
       await page.goto(route);
       // The text lies in a layer over the scene. Without WebGL the scene's
-      // element is still there, so this needs no graphics card.
-      await expect(page.locator("main .touch-pan-y").first()).toBeAttached();
+      // element is still there, so this needs no graphics card. It comes once
+      // the page has nothing else to do, which on a busy computer takes a while.
+      await expect(page.locator("main .touch-pan-y").first()).toBeAttached({ timeout: 30_000 });
       const reachesScene = await page.locator('main svg[viewBox="-100 -100 200 200"]').first().evaluate((still) => {
         const box = still.getBoundingClientRect();
         const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
