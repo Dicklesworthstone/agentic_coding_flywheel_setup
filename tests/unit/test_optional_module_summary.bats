@@ -54,16 +54,33 @@ setup() {
     [[ "$output" == *$'     \e[0;34monboard\e[0m\n'* && "$output" != *'\033'* && "$output" != *"Time:"* ]]
 }
 
-@test "print_summary keeps the SSH key commands whole" {
+@test "the SSH key commands print_summary shows add the key once and refuse a symlinked .ssh" {
+    local client="$BATS_TEST_TMPDIR/client" login command
+    mkdir -p "$client/.ssh"
+    echo "ssh-ed25519 AAAAnew me@laptop" > "$client/.ssh/acfs_ed25519.pub"
+    # Stands in for the server: sshd runs the command in the user's home.
+    ssh() { HOME="$server" bash -c "$2"; }
+    export -f ssh
+    export server
     ACFS_SSH_KEY_WARNING=true
-    run print_summary
-    [[ "$status" -eq 0 ]]
-    local command
-    for command in ssh\ tester@ ssh\ root@; do
-        command="$(grep -F "cat ~/.ssh/acfs_ed25519.pub | $command" <<< "$output")"
-        # echo -e would turn the \n of these printf calls into a line break.
-        [[ "$command" == *'\n'*'%s\n'*'acfs_pubkey'* ]]
-        bash -n <<< "$command"
+    TARGET_USER="$(id -un)"
+    for login in "$TARGET_USER" root; do
+        server="$BATS_TEST_TMPDIR/$login's server"
+        TARGET_HOME="$server"
+        mkdir -p "$server/.ssh"
+        printf 'ssh-ed25519 AAAAold' > "$server/.ssh/authorized_keys"
+        run print_summary
+        [[ "$status" -eq 0 ]]
+        command="$(grep -F "cat ~/.ssh/acfs_ed25519.pub | ssh $login@" <<< "$output")"
+        HOME="$client" bash -c "$command"
+        HOME="$client" bash -c "$command"
+        [[ "$(< "$server/.ssh/authorized_keys")" == $'ssh-ed25519 AAAAold\nssh-ed25519 AAAAnew me@laptop' ]]
+        [[ "$(stat -c %a "$server/.ssh/authorized_keys")" == 600 ]]
+
+        mv "$server/.ssh" "$server/elsewhere"
+        ln -s elsewhere "$server/.ssh"
+        run env HOME="$client" bash -c "$command"
+        [[ "$status" -ne 0 ]]
     done
 }
 
