@@ -130,7 +130,7 @@ If your organization uses a shared ACFS team profile (`acfs-team-profile.json`):
 
 1. **Shared Defaults, Not Credentials:** Team profiles define default module lists, shell preferences, and required service accounts—they **never** store secret values or tokens.
 2. **Secret Slots:** Each team member supplies their own required credentials using the selected provider's supported login or credential configuration. Keep secret values out of the shared profile and project files.
-3. **Safe Support Bundles:** When generating diagnostics with `acfs support-bundle`, only validated install choices and service-account slot requirements are included. Secret values, provider details, machine addresses, and the raw profile are not collected.
+3. **Safe Support Bundles:** `acfs support-bundle` takes only validated install choices and service-account slot requirements from the profile. Its secret values, provider details, machine addresses, and the raw profile are not collected.
 
 ---
 
