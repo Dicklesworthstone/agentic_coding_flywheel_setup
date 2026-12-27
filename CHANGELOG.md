@@ -10,6 +10,11 @@ Each version links to its GitHub Release (where one exists) or to the tag compar
 
 ## [Unreleased](https://github.com/Dicklesworthstone/agentic_coding_flywheel_setup/compare/v0.12.0...HEAD)
 
+### Fixed
+
+- An install or update that runs into Ubuntu's daily upgrade waits for it. Until now, tools whose own installer uses apt, such as SRPS, failed at once. ACFS sets this in `/etc/apt/apt.conf.d/50-acfs-lock-timeout`, so every `apt-get` on the machine waits up to 10 minutes for the package lock.
+- `acfs update` names the file when the saved state of your installation can't be read. Until now it said only "Expecting value: line 1 column 30".
+
 ## [v0.12.0](https://github.com/Dicklesworthstone/agentic_coding_flywheel_setup/compare/v0.11.6...v0.12.0) -- 2026-12-27
 
 > Source only, like every ACFS release: there are no binaries to download. If you installed with the one-line command before December 27, 2026, run `acfs-update --bootstrap-self-update` once: until then, `acfs-update` updates your tools but skips ACFS itself.

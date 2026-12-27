@@ -18,7 +18,7 @@ fi
 # NEEDRESTART_* suppress the post-upgrade "which services to restart?" TUI on
 # Ubuntu 22.04+. Exporting alone is insufficient because `sudo` strips env by
 # default — the apt calls below pass these vars inline via `env`, and
-# update_disable_needrestart_apt_hook() also chmod-x's the apt hook itself.
+# update_prepare_apt_for_installers() also chmod-x's the apt hook itself.
 export DEBIAN_FRONTEND=noninteractive
 export NEEDRESTART_MODE=a
 export NEEDRESTART_SUSPEND=1
@@ -8718,17 +8718,20 @@ def check_store_binding():
     finally:
         os.close(fd)
 
-def object_json(data):
+def object_json(data, path):
     def pairs(items):
         result = {}
         for key, value in items:
             if key in result:
-                fail("duplicate JSON field: " + key)
+                fail("duplicate field " + key)
             result[key] = value
         return result
-    value = json.loads(data, object_pairs_hook=pairs)
-    if not isinstance(value, dict):
-        fail("expected one JSON object")
+    try:
+        value = json.loads(data, object_pairs_hook=pairs)
+        if not isinstance(value, dict):
+            fail("expected one JSON object")
+    except ValueError as error:
+        fail(path + " is not valid JSON: " + str(error))
     return value
 
 def ledger_entries(data):
@@ -8785,7 +8788,7 @@ def checkpoint(path):
             return {"path": path, "sha256": None}
     finally:
         os.close(fd)
-    state = object_json(data)
+    state = object_json(data, path)
     if "schema_version" in state and (type(state["schema_version"]) is not int
                                       or state["schema_version"] not in (1, 2, 3)):
         fail("unsupported installation checkpoint schema")
@@ -8810,7 +8813,7 @@ def custom_runtime(root, home, user, state_file=None):
         state_file = absolute(state_file or os.environ.get("ACFS_STATE_FILE") or root + "/state.json")
         parent = directory(os.path.dirname(state_file), allow_root=True)
         try:
-            state = object_json(read(parent, os.path.basename(state_file), 1024 * 1024, literal_name=True))
+            state = object_json(read(parent, os.path.basename(state_file), 1024 * 1024, literal_name=True), state_file)
         finally:
             os.close(parent)
         if state.get("target_home") != home or state.get("target_user") != user:
@@ -8847,7 +8850,8 @@ def inspect_generation(path):
     fd = child_dir(store_fd, name)
     check(os.fstat(fd), path, directory=True, private=True)
     try:
-        receipt = object_json(read(fd, ".bootstrap.json", 131072, private=True, required_mode=0o600))
+        receipt = object_json(read(fd, ".bootstrap.json", 131072, private=True, required_mode=0o600),
+                              path + "/.bootstrap.json")
         if (type(receipt.get("schema")) is not int or receipt["schema"] != 1
                 or receipt.get("target_home") != home or receipt.get("target_user") != user
                 or receipt.get("acfs_home", home + "/.acfs") != runtime_root
@@ -8984,7 +8988,7 @@ try:
     check(os.fstat(store_fd), store_path, directory=True, private=True)
     if action == "current":
         try:
-            pointer = object_json(read(store_fd, "current", 4096, private=True))
+            pointer = object_json(read(store_fd, "current", 4096, private=True), store_path + "/current")
         except FileNotFoundError:
             sys.exit(3)
         if (set(pointer) != {"schema", "generation"} or type(pointer["schema"]) is not int
@@ -9085,7 +9089,7 @@ update_load_module_selection
         elif action in ("entry-check", "entry"):
             parent = entry_parent(create=action == "entry")
             if action == "entry":
-                pointer = object_json(read(store_fd, "current", 4096, private=True))
+                pointer = object_json(read(store_fd, "current", 4096, private=True), store_path + "/current")
                 if pointer != {"schema": 1, "generation": os.path.basename(generation)}:
                     fail("activate the verified generation before publishing its entrypoint")
                 saved = receipt.get("checkpoint", {})
@@ -9549,18 +9553,21 @@ update_acfs_self() {
 # /usr/lib/needrestart/apt-pinvoke prompts interactively even when
 # NEEDRESTART_SUSPEND=1 is exported, because sudo strips the env var before
 # reaching the hook. Disabling the hook executable is the bulletproof fix —
-# matches the pattern already used in install.sh::disable_needrestart_apt_hook.
-update_disable_needrestart_apt_hook() {
+# matches install.sh::prepare_apt_for_installers, as does the lock timeout: the
+# tools' own installers call apt-get without our options, and it gives up at once
+# while Ubuntu's daily unattended upgrade holds the package lock.
+update_prepare_apt_for_installers() {
     local apt_hook="/usr/lib/needrestart/apt-pinvoke"
     local nr_conf_dir="/etc/needrestart/conf.d"
     local nr_conf_file="$nr_conf_dir/50-acfs-noninteractive.conf"
+    local lock_conf="/etc/apt/apt.conf.d/50-acfs-lock-timeout"
 
     [[ "${DRY_RUN:-false}" == "true" ]] && return 0
     command -v apt-get &>/dev/null || return 0
 
     local -a sudo_cmd=()
     if ! update_sudo_prefix sudo_cmd; then
-        log_to_file "Skipped needrestart noninteractive guard (sudo unavailable)"
+        log_to_file "Skipped apt preparation (sudo unavailable)"
         return 0
     fi
 
@@ -9577,6 +9584,13 @@ update_disable_needrestart_apt_hook() {
     if [[ -d "$nr_conf_dir" ]] || "${sudo_cmd[@]}" mkdir -p "$nr_conf_dir" 2>/dev/null; then
         printf '$nrconf{restart} = %s;\n' "'a'" \
             | "${sudo_cmd[@]}" tee "$nr_conf_file" >/dev/null 2>&1 || true
+    fi
+
+    # An existing file stays: the value may have been changed on purpose.
+    if [[ ! -e "$lock_conf" && -d "${lock_conf%/*}" ]]; then
+        printf '%s\n' '// Written by ACFS: wait for the package lock (seconds) instead of failing at once.' \
+            'DPkg::Lock::Timeout "600";' \
+            | "${sudo_cmd[@]}" tee "$lock_conf" >/dev/null 2>&1 || true
     fi
 }
 
@@ -9808,7 +9822,7 @@ update_apt() {
 
     # Neutralise needrestart before any apt-get call — must happen first so
     # even `apt update` (which can trigger the hook on some configs) is safe.
-    update_disable_needrestart_apt_hook
+    update_prepare_apt_for_installers
 
     # Check if apt/dpkg is available (Linux only)
     if ! command -v apt-get &>/dev/null; then
@@ -12389,7 +12403,7 @@ update_go_package_install() {
         install_options+=(--only-upgrade)
     fi
 
-    update_disable_needrestart_apt_hook
+    update_prepare_apt_for_installers
     if [[ "$UPDATE_APT_INDEX_READY" != true ]]; then
         update_run_command_capture_with_retry "Go package metadata" \
             "${sudo_cmd[@]}" "$env_bin" DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a NEEDRESTART_SUSPEND=1 \
@@ -14239,7 +14253,7 @@ update_lazytui_package_install() {
     env_bin="$(update_system_binary_path env)" || return 1
     update_sudo_prefix sudo_cmd || return 1
     [[ "$FORCE_MODE" != true ]] || install_options=(--reinstall)
-    update_disable_needrestart_apt_hook
+    update_prepare_apt_for_installers
     if [[ "$UPDATE_APT_INDEX_READY" != true ]]; then
         update_run_command_capture_with_retry "$tool package metadata" \
             "${sudo_cmd[@]}" "$env_bin" DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a NEEDRESTART_SUSPEND=1 \

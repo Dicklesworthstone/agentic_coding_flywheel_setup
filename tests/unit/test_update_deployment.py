@@ -1786,7 +1786,7 @@ esac
 export PATH="$TEST_BIN:$PATH"
 UPDATE_APT="${TEST_APT:-true}"
 ACFS_UPDATE_RETRY_MAX_ATTEMPTS=1
-update_disable_needrestart_apt_hook() { :; }
+update_prepare_apt_for_installers() { :; }
 check_apt_lock() { return 0; }
 fix_apt_issues() { return 0; }
 check_reboot_required() { :; }
@@ -3901,6 +3901,8 @@ state_module_is_selected lang.bun
                 before = self.file_identity(self.state)
                 result = self.external_admission()
                 self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                if name in ("malformed", "not-object", "duplicate-field"):
+                    self.assertIn(f"{self.state} is not valid JSON", result.stdout + result.stderr)
                 checked = self.public_external_update("--check-runtime", code=None)
                 self.assertNotEqual(checked.returncode, 0, checked.stdout + checked.stderr)
                 self.assertEqual(self.file_identity(self.state), before)

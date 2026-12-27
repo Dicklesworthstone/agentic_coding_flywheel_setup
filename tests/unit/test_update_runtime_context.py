@@ -1055,7 +1055,7 @@ update_system_binary_path() {
     done
     return 1
 }
-update_disable_needrestart_apt_hook() { :; }
+update_prepare_apt_for_installers() { :; }
 ''' + setup + "\n" + (action or "update_lazytui " + self.lazy_tool) + "\n"
 
     def lazytui_operations(self):
@@ -1372,7 +1372,7 @@ update_system_binary_path() {
     return 1
 }
 # Host needrestart configuration is outside this isolated package fixture.
-update_disable_needrestart_apt_hook() { :; }
+update_prepare_apt_for_installers() { :; }
 ''' + setup + "\n" + action + "\n"
 
     def go_package_events(self):

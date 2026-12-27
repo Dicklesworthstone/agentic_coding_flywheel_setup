@@ -2608,6 +2608,30 @@ EOF
     assert_success
 }
 
+@test "update_prepare_apt_for_installers: a tool's own apt-get waits for the package lock" {
+    [[ -d /etc/apt/apt.conf.d ]] || skip "needs apt"
+    [[ ! -e /etc/apt/apt.conf.d/50-acfs-lock-timeout ]] || skip "ACFS already set up apt here"
+    DRY_RUN=false
+    UPDATE_LOG_FILE="$HOME/update.log"
+    # Stands in for sudo: keeps the lock setting, and leaves this machine alone.
+    fixture_root() {
+        if [[ "$*" == "tee /etc/apt/apt.conf.d/50-acfs-lock-timeout" ]]; then
+            cat > "$HOME/lock-timeout.conf"
+        fi
+    }
+    update_sudo_prefix() {
+        local -n prefix="$1"
+        prefix=(fixture_root)
+    }
+
+    update_prepare_apt_for_installers
+
+    # apt itself reads the file, so a typo in the option name fails here.
+    run env APT_CONFIG="$HOME/lock-timeout.conf" apt-config dump DPkg::Lock::Timeout
+    assert_success
+    assert_output 'DPkg::Lock::Timeout "600";'
+}
+
 @test "update_apt: skips apt update and upgrade when repair fails" {
     init_stub_dir
     export PATH="$STUB_DIR:$PATH"
@@ -2627,7 +2651,7 @@ exit 0
 EOF
     chmod +x "$STUB_DIR/apt-get"
 
-    update_disable_needrestart_apt_hook() { :; }
+    update_prepare_apt_for_installers() { :; }
     check_apt_lock() { return 0; }
     fix_apt_issues() {
         update_finish_cmd_fail "apt repair" "synthetic repair failure"
@@ -2654,7 +2678,7 @@ setup_apt_transaction_fixture() {
     DRY_RUN=false
     QUIET=true
     UPDATE_LOG_FILE="$HOME/update.log"
-    update_disable_needrestart_apt_hook() { :; }
+    update_prepare_apt_for_installers() { :; }
     check_apt_lock() { return 0; }
     fix_apt_issues() { return 0; }
     check_reboot_required() { :; }

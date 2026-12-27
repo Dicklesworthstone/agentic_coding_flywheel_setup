@@ -6796,13 +6796,17 @@ ensure_root() {
     fi
 }
 
-# Disable needrestart's apt hook to prevent installation hangs.
-# On Ubuntu 22.04+, needrestart hooks into apt via /usr/lib/needrestart/apt-pinvoke
-# and can wait for interactive input even with NEEDRESTART_SUSPEND=1, because sudo
-# drops the environment variable. This function disables the hook proactively.
-disable_needrestart_apt_hook() {
+# Two apt defaults stop the tools' own installers, which call apt-get without
+# our options:
+# - On Ubuntu 22.04+, needrestart hooks into apt via /usr/lib/needrestart/apt-pinvoke
+#   and can wait for interactive input even with NEEDRESTART_SUSPEND=1, because
+#   sudo drops the environment variable.
+# - apt-get gives up at once while another process holds the package lock, such as
+#   Ubuntu's daily unattended upgrade. That can take several minutes.
+prepare_apt_for_installers() {
     local apt_hook="/usr/lib/needrestart/apt-pinvoke"
     local nr_conf_dir="/etc/needrestart/conf.d"
+    local lock_conf="/etc/apt/apt.conf.d/50-acfs-lock-timeout"
     local chmod_bin=""
     local mkdir_bin=""
     local tee_bin=""
@@ -6818,6 +6822,7 @@ disable_needrestart_apt_hook() {
         if [[ -f "$apt_hook" ]]; then
             log_detail "dry-run: would disable needrestart apt hook at $apt_hook"
         fi
+        [[ -e "$lock_conf" ]] || log_detail "dry-run: would let apt wait up to 10 minutes for the package lock ($lock_conf)"
         return 0
     fi
 
@@ -6825,7 +6830,7 @@ disable_needrestart_apt_hook() {
     mkdir_bin="$(acfs_early_system_binary_path mkdir 2>/dev/null || true)"
     tee_bin="$(acfs_early_system_binary_path tee 2>/dev/null || true)"
     if [[ -z "$chmod_bin" || -z "$mkdir_bin" || -z "$tee_bin" ]]; then
-        log_warn "Skipping needrestart apt hook hardening: required coreutils unavailable"
+        log_warn "Skipping apt preparation: required coreutils unavailable"
         return 0
     fi
     if [[ $EUID -ne 0 ]]; then
@@ -6844,6 +6849,13 @@ disable_needrestart_apt_hook() {
     # Method 2: Configure needrestart to auto-restart services without prompting
     if [[ -d "$nr_conf_dir" ]] || "${sudo_cmd[@]}" "$mkdir_bin" -p "$nr_conf_dir" 2>/dev/null; then
         echo '$nrconf{restart} = '\''a'\'';' | "${sudo_cmd[@]}" "$tee_bin" "$nr_conf_dir/50-acfs-noninteractive.conf" >/dev/null 2>&1 || true
+    fi
+
+    # An existing file stays: the value may have been changed on purpose.
+    if [[ ! -e "$lock_conf" && -d "${lock_conf%/*}" ]]; then
+        printf '%s\n' '// Written by ACFS: wait for the package lock (seconds) instead of failing at once.' \
+            'DPkg::Lock::Timeout "600";' \
+            | "${sudo_cmd[@]}" "$tee_bin" "$lock_conf" >/dev/null 2>&1 || true
     fi
 }
 
@@ -13932,7 +13944,7 @@ main() {
     # interactive user has answered the confirmation prompt.
     # Both helpers can change machine-wide APT policy. Keep even optional
     # presentation setup behind preflight, consent and checkpoint persistence.
-    disable_needrestart_apt_hook  # Prevent interactive apt hooks on Ubuntu (#70)
+    prepare_apt_for_installers  # No interactive apt hooks on Ubuntu (#70), wait for the package lock
     if acfs_legacy_module_selected "cli.modern"; then
         install_gum_early
     fi

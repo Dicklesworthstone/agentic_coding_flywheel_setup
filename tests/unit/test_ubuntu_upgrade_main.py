@@ -127,7 +127,7 @@ acfs_early_system_binary_path() {
 }
 fixture_apt() { trace "mut:apt:$*"; }
 fixture_pacman() { trace "mut:pacman:$*"; }
-disable_needrestart_apt_hook() { trace mut:needrestart; }
+prepare_apt_for_installers() { trace mut:apt-settings; }
 acfs_log_init() { trace logs; }
 ensure_base_deps() { trace mut:base; }
 # These fixtures exercise main ordering, not system/user policy deployment.
@@ -394,7 +394,7 @@ acfs_record_continue_outcome() { trace "outcome:$1"; }
                           'confirm_or_exit() { trace confirm_declined; exit 0; }')
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertIn('confirm_declined', events)
-                for event in ('mut:needrestart', 'mut:gum', 'mut:base'):
+                for event in ('mut:apt-settings', 'mut:gum', 'mut:base'):
                     self.assertNotIn(event, events)
 
     def test_package_setup_requires_approved_checkpoint(self):
@@ -409,7 +409,7 @@ acfs_record_continue_outcome() { trace "outcome:$1"; }
                 result, events, _ = self.run_main(extra=failure)
                 self.assertEqual(result.returncode, 0 if scenario == 'aborted resume' else 1,
                                  result.stderr)
-                for event in ('mut:needrestart', 'mut:gum', 'mut:base'):
+                for event in ('mut:apt-settings', 'mut:gum', 'mut:base'):
                     self.assertNotIn(event, events)
 
     def test_early_gum_install_respects_resolved_cli_selection(self):
@@ -457,8 +457,8 @@ acfs_record_continue_outcome() { trace "outcome:$1"; }
                           'ensure_base_deps() { trace mut:base; exit 0; }')
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertIn('mut:base', events)
-                self.assertLess(events.index(gate), events.index('mut:needrestart'), events)
-                self.assertLess(events.index('mut:needrestart'), events.index('mut:gum'), events)
+                self.assertLess(events.index(gate), events.index('mut:apt-settings'), events)
+                self.assertLess(events.index('mut:apt-settings'), events.index('mut:gum'), events)
                 self.assertLess(events.index('mut:gum'), events.index('mut:base'), events)
 
     def test_failed_upgrade_never_reaches_package_helpers(self):
