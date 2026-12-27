@@ -290,6 +290,10 @@ acfs_report_success_if_clean() { :; }
 acfs_update_saved_resume_command() { :; }
 acfs_install_terminal_exit_status() { return "$TEST_TERMINAL"; }
 acfs_record_continue_outcome() { trace "outcome:$1"; }
+rm() {
+    if [[ "$*" == "-f /etc/update-motd.d/00-acfs-upgrade" ]]; then trace login-message-cleared
+    else command rm "$@"; fi
+}
 '''
         for resume, terminal, preview, status, outcomes in (
                 ('0', '0', 'false', 0, ['outcome:completed']),
@@ -303,6 +307,8 @@ acfs_record_continue_outcome() { trace "outcome:$1"; }
                     'TEST_MISSING_TOOLS': 'false'}, extra=extra)
                 self.assertEqual(result.returncode, status, result.stderr)
                 self.assertEqual([e for e in events if e.startswith('outcome:')], outcomes)
+                # Only a clean install ends the login message about it.
+                self.assertEqual('login-message-cleared' in events, outcomes == ['outcome:completed'], events)
 
     def test_targeted_workspace_smoke_gates_completion_on_target_access(self):
         installer = MAIN.read_text()

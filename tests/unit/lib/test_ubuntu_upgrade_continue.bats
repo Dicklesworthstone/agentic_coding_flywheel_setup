@@ -191,8 +191,6 @@ EOF
         source "$resume_dir/continue_context.env"
         [[ "$CONTINUE_ACFS_STATE_FILE" == "$install_state" ]]
         [[ "$CONTINUE_REQUIRES_TTY" == false ]]
-        # Reached only after a successful installation (set -e).
-        [[ "$(tail -n 1 "$resume_dir/continue_install.sh")" == "rm -f /etc/update-motd.d/00-acfs-upgrade" ]]
         run bash "$resume_dir/continue_install.sh"
         assert_success
         assert_output --partial "Using local installer"

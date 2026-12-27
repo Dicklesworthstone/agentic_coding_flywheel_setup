@@ -7616,7 +7616,7 @@ run_ubuntu_upgrade_phase() {
             log_error "Refusing to continue normal installation during an active upgrade."
             log_info "Monitoring:"
             log_info "  - /var/lib/acfs/check_status.sh"
-            log_info "  - journalctl -u acfs-upgrade-resume -f"
+            log_info "  - sudo journalctl -t acfs -o cat -f"
             log_info "  - tail -f /var/log/acfs/upgrade_resume.log"
             restore_previous_acfs_state_file "$had_state_file" "$previous_state_file"
             return 1
@@ -7869,7 +7869,7 @@ run_ubuntu_upgrade_phase() {
             echo ""
             log_info "After reconnecting via SSH, the upgrade continues automatically in the background."
             log_info "To monitor progress:"
-            log_info "  journalctl -u acfs-upgrade-resume -f"
+            log_info "  sudo journalctl -t acfs -o cat -f"
             log_info "  tail -f /var/log/acfs/upgrade_resume.log"
             echo ""
             if ! sleep 10 \
@@ -14112,6 +14112,9 @@ main() {
         exit "$terminal_exit_status"
     fi
     acfs_record_continue_outcome completed
+    # After an Ubuntu upgrade, each login shows how this installation is going
+    # (scripts/lib/upgrade_resume.sh). That's over, whoever started this run.
+    $SUDO rm -f /etc/update-motd.d/00-acfs-upgrade || true
 }
 
 main "$@"

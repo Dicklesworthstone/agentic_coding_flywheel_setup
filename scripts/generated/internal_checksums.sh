@@ -10,7 +10,7 @@
 ACFS_INTERNAL_CHECKSUMS_SCHEMA=1
 
 declare -gA ACFS_INTERNAL_CHECKSUMS=(
-  [install.sh]="cfb54213dcd1b467bb70bdf831701814e60fcfcd7ea6fcc4a324249a574e0496"
+  [install.sh]="a22d1588afa8a140a6a5dff90c2ad8140043f9881d03131dda9e9a7c746539cf"
   [checksums.yaml]="058cf50858a96bb1365fb439c6c05409b0c57302b7bf1a5475f4f3501287ea78"
   [scripts/preflight.sh]="049126a75fe51515446b5ba1aa972f7e09c0fbb2863e8ac16aba41554fafea9a"
   [scripts/lib/security.sh]="ae5559d4d5e440ec54785cfd56a3234c1842a6944c287b2ed446ae70ef3afa0d"
@@ -28,7 +28,7 @@ declare -gA ACFS_INTERNAL_CHECKSUMS=(
   [scripts/lib/autofix_existing.sh]="fc3e90634e8b6cb7b1020ab454ee68cb1199e8cd99b8cf43f8375cba3b7cb961"
   [scripts/lib/autofix_unattended.sh]="5b0a3bd349204e7df335dc193e7b22331b5e2c41b944d82d3b932e7e7d343ebc"
   [scripts/lib/autofix_version_managers.sh]="e235b7bfb95115f00bf7a4e3398be504c576d1fbe97a64c64a988294d62d621e"
-  [scripts/lib/ubuntu_upgrade.sh]="97df97be5cfdec3b482f28d9ad0cccd35d36dece6e0ea22b41260edfabfd3712"
+  [scripts/lib/ubuntu_upgrade.sh]="55e9468a57b7d55619b70072d612fc9842e2a235532174c54fddff292a831c35"
   [scripts/lib/upgrade_resume.sh]="c1341cc5674597a039f417cb1509e79fd0ab5fe8f47db1e021327fb8e551ad3a"
   [scripts/lib/install_helpers.sh]="db1be7f150316262af129be226b748d4a9480066c6f826de1cb7411498f23467"
   [scripts/lib/logging.sh]="fb9f3d2597149095c7c30cedc9725355cf31ad613773b27a7b466df50a58ea8e"
