@@ -1638,13 +1638,15 @@ upgrade_update_motd() {
 
     # Box is 64 chars wide. Content area = 62 chars.
     # Status line format: "║  Status: " (11) + message + " ║" (2) = 64
-    # So message max = 64 - 11 - 2 = 51 chars
+    # So message max = 64 - 11 - 2 = 51 chars. The boot service runs in the C
+    # locale, where Bash counts bytes: "→" would count as three.
+    local LC_ALL=C.UTF-8
     local max_len=51
     if [[ ${#message} -gt $max_len ]]; then
         message="${message:0:$((max_len - 3))}..."
     fi
     local padded_msg
-    padded_msg=$(printf "%-${max_len}s" "$message")
+    padded_msg=$(printf '%s%*s' "$message" "$((max_len - ${#message}))" '')
     local padded_msg_q
     padded_msg_q=$(printf '%q' "$padded_msg")
 
@@ -1676,6 +1678,7 @@ MOTD_STATUS
 echo -e "${C}║${N}                                                              ${C}║${N}"
 echo -e "${C}║${N}  The upgrade runs ${G}automatically${N} in the background.           ${C}║${N}"
 echo -e "${C}║${N}  System will reboot after each step. ${Y}Do NOT interrupt.${N}       ${C}║${N}"
+echo -e "${C}║${N}  Follow it: ${B}sudo journalctl -u acfs-upgrade-resume -f${N}        ${C}║${N}"
 echo -e "${C}║${N}                                                              ${C}║${N}"
 echo -e "${C}╚══════════════════════════════════════════════════════════════╝${N}"
 echo ""

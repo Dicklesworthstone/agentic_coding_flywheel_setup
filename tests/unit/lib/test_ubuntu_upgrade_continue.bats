@@ -75,6 +75,24 @@ EOF
     [[ "$output" == *"Cannot reach archive.ubuntu.com"*"Could not resolve host"* ]]
 }
 
+@test "login message: the frame stays straight in the boot service's C locale" {
+    eval "$(declare -f upgrade_update_motd | sed "s|/etc/update-motd.d/00-acfs-upgrade|$BATS_TEST_TMPDIR/motd|")"
+    local message=""
+    for message in "Upgrading: 22.04 → 24.04" \
+        "Rebooting to apply kernel updates → then the upgrade from 22.04 to 24.04 goes on"; do
+        LC_ALL=C upgrade_update_motd "$message"
+        run python3 - "$BATS_TEST_TMPDIR/motd" <<'EOF'
+import re, subprocess, sys
+shown = subprocess.run(["bash", sys.argv[1]], capture_output=True, check=True, env={"LC_ALL": "C", "PATH": "/usr/bin:/bin"})
+lines = [line for line in re.sub(r"\x1b\[[0-9;]*m", "", shown.stdout.decode()).splitlines() if line]
+print("\n".join(lines))
+sys.exit({len(line) for line in lines} != {64})
+EOF
+        assert_success
+        [[ "$output" == *"→"*"sudo journalctl -u acfs-upgrade-resume -f"* ]]
+    done
+}
+
 @test "continue_install: template does not contain streaming curl pipe" {
     # Code only: a comment may mention the original curl|bash run.
     run grep -nE '^[^#]*curl[^#]*\|\s*bash' "$PROJECT_ROOT/scripts/lib/ubuntu_upgrade.sh"
