@@ -12231,8 +12231,10 @@ update_rust() {
 # ~/.local/bin/ast-grep 0.40.1 preceded the updated ~/.cargo/bin/ast-grep 0.51.3:
 # the update logged success, the reported version never changed, and UBS ran
 # its Rust rules on the stale engine. Report that instead of claiming currency.
+# Until 2026-12-26 the UBS installer put that copy there on every ACFS server,
+# so an older ast-grep in ~/.local/bin is set aside instead of reported.
 update_check_cargo_binary_shadow() {
-    local name="$1" cargo_bin="$2" installed="" effective="" target_home=""
+    local name="$1" cargo_bin="$2" installed="" effective="" target_home="" mv_bin=""
     local installed_version="" effective_version=""
     installed="$(update_cargo_registry_destination "$name" "$cargo_bin")" || return 0
     [[ -x "$installed" && ! -d "$installed" ]] || return 0
@@ -12247,6 +12249,17 @@ update_check_cargo_binary_shadow() {
     effective_version="$(update_run_smoke_probe "$effective" --version 2>/dev/null | awk 'NR == 1 { print; exit }')" \
         || effective_version=""
     [[ -n "$installed_version" && "$installed_version" != "$effective_version" ]] || return 0
+    if [[ "$name" == ast-grep && "$DRY_RUN" != true && -n "$effective_version" \
+        && "$effective" == "${target_home%/}/.local/bin/ast-grep" && -f "$effective" && ! -L "$effective" \
+        && ! -e "$effective.prev" && ! -L "$effective.prev" \
+        && "$(printf '%s\n' "$installed_version" "$effective_version" | sort -V | head -n 1)" == "$effective_version" ]] \
+        && mv_bin="$(update_system_binary_path mv)" \
+        && update_run_in_target_context "" "$mv_bin" -nT -- "$effective" "$effective.prev" 2>/dev/null \
+        && [[ "$(update_binary_path ast-grep 2>/dev/null)" == "$installed" ]]; then
+        log_item "ok" "ast-grep: set an older copy aside" \
+            "$effective ($effective_version) is now $effective.prev, so $installed ($installed_version) is used"
+        return 0
+    fi
     log_item "fail" "$name: an older copy shadows the update" \
         "$effective (${effective_version:-unknown version}) precedes the updated $installed ($installed_version); remove or update the earlier copy"
 }

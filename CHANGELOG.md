@@ -32,6 +32,7 @@ Each version links to its GitHub Release (where one exists) or to the tag compar
 - The pre-flight check no longer warns "Cannot determine disk space" and "Conflict checks skipped" on a server that has only root. (`0fc4ed0f`)
 - Installs that stay on Ubuntu 22.04 work again. They stopped after a few seconds, because 22.04's older `jq` rejected one of our queries, and before that because 22.04 has no `minisign` package. ACFS now installs Ubuntu 24.04's signed package there; everything else still comes from 22.04.
 - New servers get the newest finished Node.js release. Since October 29, nodejs.org also lists test versions of Node 27, and the installer picked one of those. If yours did, the next `acfs-update` switches new shells to the finished release and leaves the test version installed.
+- `acfs-update` no longer ends with "ast-grep: an older copy shadows the update" on servers set up before December 26. UBS's installer had put an older `ast-grep` into `~/.local/bin`; the update now renames that one to `ast-grep.prev`.
 - `--only acfs.doctor` works on a new server. Until now, a small selection like that failed with "install: Permission denied". (`38e1abad`)
 - After you rerun the installer for only some of your saved modules, `acfs continue` shows a command that finishes the rest. Until now it could keep showing the command of an earlier failed run, which never cleared "Installation incomplete". (`61500243`)
 

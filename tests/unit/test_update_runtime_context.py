@@ -393,18 +393,41 @@ update_rollback_state_clear fixture
         path.chmod(0o755)
         self.own(path)
 
-    def test_older_copy_earlier_than_the_cargo_install_is_reported(self):
+    def test_older_ast_grep_from_the_ubs_installer_is_set_aside(self):
         # A successful cargo install does not make a stale earlier copy current.
         installed = self.cargo_home / "bin" / "ast-grep"
         stale = self.home / ".local" / "bin" / "ast-grep"
         self.write_versioned_tool(installed, "0.51.3")
-        self.write_versioned_tool(stale, "0.40.1")
-        output = self.run_update(
-            command='update_check_cargo_binary_shadow ast-grep "$TEST_HOME/.cargo/bin/cargo"')
+        self.write_versioned_tool(stale, "0.45.3")
+        previous = stale.read_bytes()
+        check = 'update_check_cargo_binary_shadow ast-grep "$TEST_HOME/.cargo/bin/cargo"'
+        output = self.run_update(command="DRY_RUN=true\n" + check)
         self.assertIn("COUNTS=0,0,1", output)
-        self.assertIn("ast-grep: an older copy shadows the update", output)
-        self.assertIn(f"{stale} (ast-grep 0.40.1) precedes the updated {installed} (ast-grep 0.51.3)",
-                      (self.base / "update.log").read_text())
+        self.assertEqual(stale.read_bytes(), previous)
+        output = self.run_update(command=check)
+        self.assertIn("COUNTS=1,0,0", output)
+        self.assertIn("ast-grep: set an older copy aside", (self.base / "update.log").read_text())
+        self.assertFalse(stale.exists())
+        self.assertEqual((stale.parent / "ast-grep.prev").read_bytes(), previous)
+        self.assertIn("COUNTS=0,0,0", self.run_update(command=check))
+
+    def test_earlier_copy_that_cannot_be_set_aside_is_reported(self):
+        # A newer copy is the user's own; a retained .prev is never replaced.
+        installed = self.cargo_home / "bin" / "ast-grep"
+        stale = self.home / ".local" / "bin" / "ast-grep"
+        self.write_versioned_tool(installed, "0.51.3")
+        for version, retained in (("0.52.0", False), ("0.45.3", True)):
+            with self.subTest(version=version):
+                self.write_versioned_tool(stale, version)
+                if retained:
+                    self.write_input(stale.parent / "ast-grep.prev", "kept\n")
+                output = self.run_update(
+                    command='update_check_cargo_binary_shadow ast-grep "$TEST_HOME/.cargo/bin/cargo"')
+                self.assertIn("COUNTS=0,0,1", output)
+                self.assertIn(f"{stale} (ast-grep {version}) precedes the updated {installed} (ast-grep 0.51.3)",
+                              (self.base / "update.log").read_text())
+                self.assertTrue(stale.exists())
+        self.assertEqual((stale.parent / "ast-grep.prev").read_text(), "kept\n")
 
     def test_earlier_copy_of_the_installed_version_is_accepted(self):
         self.write_versioned_tool(self.cargo_home / "bin" / "ast-grep", "0.51.3")
