@@ -4028,7 +4028,7 @@ check_core_tools() {
     check_command "tool.minisign" "minisign (Agent Mail/CAAM release verification)" "minisign" "$minisign_hint"
     check_command "tool.dig" "dig (dnsutils)" "dig" "$(doctor_pkg_install_hint dnsutils bind)"
     check_command "tool.nc" "nc (netcat-openbsd)" "nc" "$(doctor_pkg_install_hint netcat-openbsd openbsd-netcat)"
-    check_command "tool.sg" "ast-grep" "ast-grep" "cargo install ast-grep --locked"
+    check_command "tool.sg" "ast-grep" "ast-grep" "$(fix_for_module "tools.ast_grep")"
 
     blank_line
 }

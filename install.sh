@@ -3116,7 +3116,7 @@ confirm() {
 # ============================================================
 #
 # Usage: handle_autofix <fix_name> <description> <fix_function>
-#   fix_name     - Short identifier (e.g., "unattended_upgrades")
+#   fix_name     - Short identifier (e.g., "existing")
 #   description  - Human-readable description of the issue
 #   fix_function - Function to call for fixing (receives "fix" or "dry-run" as $1)
 #
@@ -4227,7 +4227,6 @@ acfs_load_internal_checksums_data() {
         scripts/lib/provisioning_packet.sh
         scripts/lib/autofix.sh
         scripts/lib/autofix_existing.sh
-        scripts/lib/autofix_unattended.sh
         scripts/lib/autofix_version_managers.sh
         scripts/lib/ubuntu_upgrade.sh
         scripts/lib/upgrade_resume.sh
@@ -9562,9 +9561,17 @@ install_languages_legacy_tools() {
 
     # ast-grep (sg) - required by UBS for syntax-aware scanning
     if acfs_legacy_module_selected "tools.ast_grep" && ! acfs_should_skip_module "tools.ast_grep"; then
-        if [[ -x "$cargo_bin" ]]; then
-            log_detail "Installing ast-grep (sg) via cargo"
-            if try_step "Installing ast-grep via cargo" run_as_target "$cargo_bin" install ast-grep --locked; then
+        # The reviewed ready-made release takes seconds. Cargo compiles for many
+        # minutes, so it only steps in when that release cannot be used.
+        local -a ast_grep_release=()
+        if acfs_ast_grep_release ast_grep_release \
+            && try_step_optional "Installing ast-grep ${ast_grep_release[0]}" \
+                run_as_target bash -c "$(acfs_ast_grep_install_program)" acfs-ast-grep \
+                "$TARGET_HOME/.cargo/bin" "${ast_grep_release[@]}"; then
+            log_success "ast-grep installed"
+        elif [[ -x "$cargo_bin" ]]; then
+            log_detail "Compiling ast-grep (sg) with Cargo; this can take many minutes"
+            if try_step "Installing ast-grep via cargo" run_as_target "$cargo_bin" install ast-grep --locked --force; then
                 log_success "ast-grep installed"
             else
                 # A from-source Rust build on a small VPS can OOM; that must

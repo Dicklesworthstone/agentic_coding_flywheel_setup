@@ -1073,6 +1073,72 @@ acfs_lazytui_release() {
         "$_acfs_lazytui_sha")
 }
 
+# The reviewed official ast-grep build, kept together like the TUI releases
+# above. Compiling it instead takes many minutes and can run a small server
+# out of memory. The glibc 2.34 it needs is older than Ubuntu 22.04's.
+# Usage: local -a release=(); acfs_ast_grep_release release
+# The output array contains version, archive URL, and SHA256, in that order.
+# It fails where no build has been reviewed; Cargo compiles ast-grep there.
+acfs_ast_grep_release() {
+    [[ "${1:-}" =~ ^[a-zA-Z_][a-zA-Z0-9_]*$ && "$1" != _acfs_ast_grep_* ]] || return 1
+    local -n _acfs_ast_grep_result="$1"
+    _acfs_ast_grep_result=()
+    local _acfs_ast_grep_version=0.51.4 _acfs_ast_grep_arch="" _acfs_ast_grep_sha=""
+    local _acfs_ast_grep_uname="" _acfs_ast_grep_platform=""
+    _acfs_ast_grep_uname="$(acfs_security_system_binary_path uname)" || return 1
+    _acfs_ast_grep_platform="$("$_acfs_ast_grep_uname" -s)/$("$_acfs_ast_grep_uname" -m)" || return 1
+    case "$_acfs_ast_grep_platform" in
+        Linux/x86_64)
+            _acfs_ast_grep_arch=x86_64
+            _acfs_ast_grep_sha=d45e3e09868fe7feda84a8d3ea507529c651b5a251e4a39b628a4030180b02e1
+            ;;
+        Linux/aarch64|Linux/arm64)
+            _acfs_ast_grep_arch=aarch64
+            _acfs_ast_grep_sha=f69f77886e2facaf1ef953566f2dc50cbdc8a6ee0f491d77bbb213443fc7113b
+            ;;
+        *) return 1 ;;
+    esac
+    _acfs_ast_grep_result=("$_acfs_ast_grep_version"
+        "https://github.com/ast-grep/ast-grep/releases/download/$_acfs_ast_grep_version/app-$_acfs_ast_grep_arch-unknown-linux-gnu.zip"
+        "$_acfs_ast_grep_sha")
+}
+
+# Print the program that puts that release in place, for
+# bash -c "$program" acfs-ast-grep <folder> <version> <URL> <SHA256>
+# It is text because the installer and the updater run it as the target user,
+# where no ACFS function exists. Everything is checked in a private folder
+# beside the destination, so a failure leaves the installed copy alone and the
+# final renames cannot leave half a file. sg is a small starter for ast-grep.
+acfs_ast_grep_install_program() {
+    cat <<'PROGRAM'
+set -euo pipefail
+export PATH="/usr/bin:/bin:$PATH"
+bin_dir="$1" version="$2" url="$3" sha256="$4"
+mkdir -p -- "$bin_dir"
+stage="$(mktemp -d -- "$bin_dir/.ast-grep.XXXXXX")"
+trap 'rm -rf -- "$stage"' EXIT
+curl -q -fsSL --proto "=https" --proto-redir "=https" --connect-timeout 10 --max-time 300 --retry 3 \
+    -A "agentic_coding_flywheel_setup-agent (+https://github.com/Dicklesworthstone/agentic_coding_flywheel_setup)" \
+    --output "$stage/release.zip" "$url"
+if ! printf "%s  %s\n" "$sha256" "$stage/release.zip" | sha256sum --check --status; then
+    printf "ast-grep %s: the download does not match its reviewed checksum.\n" "$version" >&2
+    exit 1
+fi
+for name in ast-grep sg; do
+    unzip -p "$stage/release.zip" "$name" > "$stage/$name"
+    chmod 0755 "$stage/$name"
+done
+reported="$(timeout 20 "$stage/ast-grep" --version)"
+if [[ "$reported" != "ast-grep $version" ]]; then
+    printf "ast-grep %s: the downloaded program reports \"%s\".\n" "$version" "$reported" >&2
+    exit 1
+fi
+for name in ast-grep sg; do
+    mv -fT -- "$stage/$name" "$bin_dir/$name"
+done
+PROGRAM
+}
+
 # ============================================================
 # Checksum Verification Policy
 # ============================================================

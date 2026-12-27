@@ -275,7 +275,6 @@ EOF
 @test "installer: sourced apt libraries pass DPkg::Lock::Timeout=600" {
     run bash -c '
         grep "apt-get" \
-            scripts/lib/autofix_unattended.sh \
             scripts/lib/doctor_fix.sh \
             scripts/lib/gum_ui.sh \
             scripts/lib/tailscale.sh \

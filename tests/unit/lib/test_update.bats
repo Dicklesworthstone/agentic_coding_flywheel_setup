@@ -1399,11 +1399,14 @@ echo "0.1.0"
 EOF
     chmod +x "$HOME/.cargo/bin/ast-grep"
     
+    # Cargo compiles ast-grep where no ready-made release has been reviewed.
+    update_ast_grep_release() { return 1; }
+
     # Run update
     UPDATE_RUNTIME=true
     run update_cargo_tools
     assert_success
-    
+
     # Healthy installed tools retain Cargo's unchanged-package check and a
     # persistent target directory rather than rebuilding with every update.
     run cat "$log_file"

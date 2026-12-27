@@ -20,9 +20,10 @@ import tarfile
 import tempfile
 import time
 import unittest
+import zipfile
 
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT =Path(__file__).resolve().parents[2]
 SOURCE = Path(os.environ.get("ACFS_UPDATE_TEST_LIBRARY", ROOT / "scripts/lib/update.sh"))
 
 
@@ -85,6 +86,9 @@ update_getent_passwd_entry() {
 }
 # Keep run_cmd's captures; never remove a fixture or source artifact.
 rm() { :; }
+# Without a reviewed ready-made release, Cargo compiles ast-grep. The release
+# tests supply one; no test downloads the real archive.
+update_ast_grep_release() { [[ -f "$TEST_ROOT/ast-grep-release" ]] && cat "$TEST_ROOT/ast-grep-release"; }
 if [[ "$TEST_TRANSPORT" == runuser || "$TEST_TRANSPORT" == none || "$TEST_TRANSPORT" == usage ]]; then
     # Select the real runuser fallback, or model unavailable account transport.
     # env, timeout and every remaining executable still use trusted paths.
@@ -437,7 +441,90 @@ update_rollback_state_clear fixture
         self.assertIn("COUNTS=0,0,0", output)
         self.assertNotIn("shadows", output)
 
-    NIGHTLY = "nightly-x86_64-unknown-linux-gnu"
+    def write_ast_grep_release(self, version="0.51.4", *, reports=None, sha256=None, members=("ast-grep", "sg")):
+        """Offer a release: real archive and install program, only the download replaced."""
+        archive = self.base / "ast-grep.zip"
+        with zipfile.ZipFile(archive, "w") as release:
+            for name in members:
+                release.writestr(name, f"#!/bin/sh\nprintf 'ast-grep {reports or version}\\n'\n")
+        self.own(archive)
+        program = subprocess.run(
+            ["/bin/bash", "-c", 'source "$1" && acfs_ast_grep_install_program', "_", str(self.library.parent / "security.sh")],
+            env={"PATH": "/usr/bin:/bin", "HOME": str(self.home)}, text=True, capture_output=True, check=True).stdout
+        (self.base / "ast-grep-release").write_text("\n".join((
+            version, "https://fixture.invalid/ast-grep.zip",
+            sha256 or hashlib.sha256(archive.read_bytes()).hexdigest(),
+            'curl() { [[ "${*: -1}" == https://fixture.invalid/ast-grep.zip ]] || return 6; '
+            f'printf "downloaded\\n" >> "$HOME/downloads"; cp -- {shlex.quote(str(archive))} "${{@: -2:1}}"; }}',
+            program)))
+
+    def ast_grep_state(self):
+        bin_dir = self.cargo_home / "bin"
+        downloads = self.home / "downloads"
+        return (sorted(p.name for p in bin_dir.iterdir() if "grep" in p.name or p.name == "sg"),
+                len(downloads.read_text().splitlines()) if downloads.exists() else 0)
+
+    def test_ast_grep_is_replaced_by_the_reviewed_release_once(self):
+        for cross in (False, True):
+            if cross and os.geteuid() != 0:
+                continue
+            with self.subTest(cross=cross):
+                self.setUp()
+                installed = self.cargo_home / "bin/ast-grep"
+                self.write_versioned_tool(installed, "0.51.3")
+                self.write_ast_grep_release()
+                output = self.run_update(cross=cross, dry_run=True, command="update_cargo_tools")
+                self.assertIn("COUNTS=0,1,0", output)
+                self.assertNotIn("mktemp", output + (self.base / "update.log").read_text(),
+                                 "A preview names the release, not the program that installs it")
+                self.assertEqual(self.ast_grep_state(), (["ast-grep"], 0))
+                self.assertIn("COUNTS=1,0,0", self.run_update(cross=cross, command="update_cargo_tools"))
+                self.assertEqual(self.ast_grep_state(), (["ast-grep", "sg"], 1))
+                self.assertIn("0.51.4", installed.read_text())
+                for name in ("ast-grep", "sg"):
+                    status = (installed.parent / name).stat()
+                    self.assertEqual((status.st_uid, status.st_mode & 0o7777), (self.account.pw_uid, 0o755))
+                self.assertIn("COUNTS=0,1,0", self.run_update(cross=cross, command="update_cargo_tools"))
+                self.assertEqual(self.ast_grep_state()[1], 1)
+                self.assertIn("already at reviewed release 0.51.4", (self.base / "update.log").read_text())
+                self.assertEqual([e for e in self.events() if e[0] == "cargo"], [])
+                self.assertEqual(list(self.caller.iterdir()), [])
+
+    def test_rejected_ast_grep_release_leaves_the_installed_copy_alone(self):
+        for problem in ({"sha256": "0" * 64}, {"reports": "0.51.2"}, {"members": ("ast-grep",)}):
+            with self.subTest(problem=problem):
+                self.setUp()
+                installed = self.cargo_home / "bin/ast-grep"
+                self.write_versioned_tool(installed, "0.51.3")
+                previous = installed.read_bytes()
+                self.write_ast_grep_release(**problem)
+                self.assertIn("COUNTS=0,0,1", self.run_update(command="update_cargo_tools"))
+                self.assertEqual(installed.read_bytes(), previous)
+                self.assertEqual(self.ast_grep_state()[0], ["ast-grep"])
+                self.assertEqual([e for e in self.events() if e[0] == "cargo"], [])
+
+    def test_ast_grep_release_repairs_a_broken_copy_but_keeps_a_newer_one(self):
+        installed = self.cargo_home / "bin/ast-grep"
+        self.write_versioned_tool(installed, "0.52.0")
+        newer = installed.read_bytes()
+        self.write_ast_grep_release()
+        output = self.run_update(command="FORCE_MODE=true\nupdate_cargo_tools")
+        self.assertIn("COUNTS=0,1,0", output)
+        self.assertEqual(installed.read_bytes(), newer)
+        installed.write_text("#!/bin/sh\nexit 1\n")
+        self.assertIn("COUNTS=1,0,0", self.run_update(command="update_cargo_tools"))
+        self.assertIn("0.51.4", installed.read_text())
+
+    def test_missing_ast_grep_is_installed_only_by_force_and_without_cargo(self):
+        self.write_ast_grep_release()
+        no_cargo = 'update_rust_binary_path() { [[ "$1" != cargo ]] && [[ -x "$TEST_HOME/.cargo/bin/$1" ]] && printf "%s\\n" "$TEST_HOME/.cargo/bin/$1"; }\n'
+        self.run_update(command=no_cargo + "update_cargo_tools")
+        self.assertEqual(self.ast_grep_state(), ([], 0))
+        output = self.run_update(command=no_cargo + "FORCE_MODE=true\nupdate_cargo_tools")
+        self.assertIn("COUNTS=1,1,0", output)
+        self.assertEqual(self.ast_grep_state(), (["ast-grep", "sg"], 1))
+
+    NIGHTLY ="nightly-x86_64-unknown-linux-gnu"
 
     def stranded_nightly(self, *, runnable=False):
         """A channel toolchain as a failed rollback leaves it: only rustc registered, no cargo."""

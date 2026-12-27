@@ -123,11 +123,11 @@ if ! declare -f acfs_log_close >/dev/null 2>&1; then
     }
 fi
 
-# Prevent multiple sourcing of basic log functions
-if [[ -n "${_ACFS_LOGGING_SH_LOADED:-}" ]]; then
+# Prevent multiple sourcing of basic log functions. The installer exports this
+# marker, and a child shell inherits it without the functions, so check both.
+if [[ -n "${_ACFS_LOGGING_SH_LOADED:-}" ]] && declare -f log_detail >/dev/null; then
     return 0
 fi
-_ACFS_LOGGING_SH_LOADED=1
 
 # ============================================================
 # Color Support with NO_COLOR Standard (https://no-color.org/)
@@ -163,8 +163,12 @@ _acfs_init_colors() {
     fi
 }
 
-# Initialize colors on first load
-_acfs_init_colors
+# Initialize colors on first load. Together with the marker, a child shell also
+# inherits the installer's choice, which its own stderr (a pipe) can't tell.
+if [[ -z "${_ACFS_LOGGING_SH_LOADED:-}" || -z "${ACFS_GRAY+x}" ]]; then
+    _acfs_init_colors
+fi
+_ACFS_LOGGING_SH_LOADED=1
 
 # Check if colors are enabled
 # Usage: if acfs_colors_enabled; then echo "colors!"; fi

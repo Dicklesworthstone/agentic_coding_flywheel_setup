@@ -918,7 +918,17 @@ modules:
       # Ubuntu also ships an unrelated group-switching command named sg.
       command: "command -v ast-grep"
     install:
-      - ~/.cargo/bin/cargo install ast-grep --locked
+      # The reviewed ready-made release takes seconds. Cargo compiles for many
+      # minutes, so it only steps in when that release cannot be used.
+      - |
+        # acfs-summary: install the reviewed ast-grep release, or compile it with Cargo
+        source "${ACFS_LIB_DIR:-$HOME/.acfs/scripts/lib}/security.sh"
+        AG_RELEASE=()
+        if acfs_ast_grep_release AG_RELEASE \
+          && bash -c "$(acfs_ast_grep_install_program)" acfs-ast-grep "$HOME/.cargo/bin" "${AG_RELEASE[@]}"; then
+          exit 0
+        fi
+        ~/.cargo/bin/cargo install ast-grep --locked --force
     verify:
       - ast-grep --version
 

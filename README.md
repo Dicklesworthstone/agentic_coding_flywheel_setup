@@ -6440,7 +6440,7 @@ ACFS is actively developed. Here's what's coming:
 
 ### Mid-Term (Q2 2025)
 
-- [x] **ARM64 (aarch64) Linux VPS**: of the 29 stack tools, 20 publish native aarch64 Linux builds and 5 ship scripts; `rch` compiles from source; `pcr`, `pfr` and `jfp` have no release the provenance report can inspect. A full install on native ARM hardware (Ubuntu 24.04 in a container, December 27, 2026) took 11 minutes, and `acfs doctor` reports no failures. One optional tool, `mdwb`, does not install there: it pins a Chrome for Testing build from before Google published ARM Linux builds ✓
+- [x] **ARM64 (aarch64) Linux VPS**: of the 29 stack tools, 21 publish native aarch64 Linux builds and 5 ship scripts; `pcr`, `pfr` and `jfp` have no release the provenance report can inspect. A full install on native ARM hardware (Ubuntu 24.04 in a container, December 27, 2026) took 11 minutes, and `acfs doctor` reports no failures. One optional tool, `mdwb`, does not install there: it pins a Chrome for Testing build from before Google published ARM Linux builds ✓
 - [ ] **Apple Silicon (macOS) hosts**
 - [ ] **Offline mode**: Pre-downloaded package bundles
 - [ ] **Team mode**: Shared configurations across team members
@@ -6467,12 +6467,12 @@ Installation times vary by VPS provider and network conditions. These were measu
 | Filesystem | 25s | Creating directories |
 | Shell Setup | 17s | Oh My Zsh, Powerlevel10k and plugins |
 | CLI Tools | 3 min | Many apt packages |
-| Languages | 5-6 min | ast-grep is compiled from source |
+| Languages | 2.5 min | Bun, uv, Rust, Go and ast-grep. Measured again on a busier machine, after ast-grep stopped being compiled there |
 | Agents | 40s | Three agents |
 | Cloud | none | Nothing here is selected by default |
 | Stack | 12 min | Markdown Web Browser, UBS and SRPS take the longest |
 | Finalize | 1.5 min | Config deployment, then a smoke test |
-| **Total** | **25-35 min** | **Two measured installs: 26 and 30 minutes, downloads and preparation included** |
+| **Total** | **25-35 min** | **Two installs measured while ast-grep was still compiled: 26 and 30 minutes, downloads and preparation included** |
 
 ### Factors Affecting Speed
 

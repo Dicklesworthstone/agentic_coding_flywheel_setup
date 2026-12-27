@@ -1449,6 +1449,8 @@ update_run_cargo_git_source_install() { fixture_record "cargo-install:$*"; }
 update_run_cargo_registry_install() {
     fixture_record "cargo-registry:$1:$2:$3:force=$FORCE_MODE"
 }
+# The download itself runs in test_update_runtime_context.
+update_install_ast_grep_release() { fixture_record "ast-grep-release:$1"; }
 run_cmd_claude_update() { run_cmd "Claude Code" update_run_verified_installer claude; }
 update_run_bounded_in_target_context() { fixture_record "native:$*"; }
 update_run_in_target_context() { fixture_record "target:$*"; }
@@ -2365,6 +2367,9 @@ printf 'COUNTS:%s:%s\n' "$SUCCESS_COUNT" "$FAIL_COUNT"
             f"maintenance:cloud {self.bin}/gcloud components update --quiet",
         ])
 
+    # A machine for which no ready-made ast-grep has been reviewed.
+    NO_AST_GREP_RELEASE = "update_ast_grep_release() { return 1; }\n"
+
     def test_force_repairs_missing_selected_cargo_tools_without_expanding_scope(self):
         for modules, packages in (
             (("tools.ast_grep",), ("ast-grep",)),
@@ -2375,11 +2380,27 @@ printf 'COUNTS:%s:%s\n' "$SUCCESS_COUNT" "$FAIL_COUNT"
             with self.subTest(modules=modules):
                 self.selection(*modules)
                 self.events_file.write_text("")
-                self.shell("update_cargo_tools\n", TEST_FORCE="true", TEST_PRESENT="cargo")
+                self.shell(self.NO_AST_GREP_RELEASE + "update_cargo_tools\n",
+                           TEST_FORCE="true", TEST_PRESENT="cargo")
                 self.assertEqual(self.events(), [
                     f"cargo-registry:{package}:{package}:{self.bin}/cargo:force=true"
                     for package in packages
                 ])
+
+    def test_force_installs_selected_ast_grep_release_without_cargo(self):
+        for modules, present in (
+            (("tools.ast_grep",), "cargo"),
+            (("tools.ast_grep",), ""),
+            (("cli.modern",), "cargo"),
+        ):
+            with self.subTest(modules=modules, present=present):
+                self.selection(*modules)
+                self.events_file.write_text("")
+                result = self.shell('update_cargo_tools\nprintf "FAILURES:%s\\n" "$FAIL_COUNT"\n',
+                                    TEST_FORCE="true", TEST_PRESENT=present)
+                self.assertIn("FAILURES:0", result.stdout)
+                self.assertEqual(self.events(), [
+                    f"ast-grep-release:{self.home}/.cargo/bin"] if "tools.ast_grep" in modules else [])
 
     def test_scoped_cli_packages_do_not_gain_cargo_installs(self):
         self.selection("cli.modern")
@@ -2409,7 +2430,7 @@ printf 'COUNTS:%s:%s\n' "$SUCCESS_COUNT" "$FAIL_COUNT"
     def test_force_cargo_repair_reports_missing_prerequisite_as_failure(self):
         self.selection("tools.ast_grep")
         result = self.shell(
-            'update_cargo_tools\nprintf "FAILURES:%s\\n" "$FAIL_COUNT"\n',
+            self.NO_AST_GREP_RELEASE + 'update_cargo_tools\nprintf "FAILURES:%s\\n" "$FAIL_COUNT"\n',
             TEST_FORCE="true",
         )
         self.assertIn("FAILURES:1", result.stdout)
@@ -2418,6 +2439,7 @@ printf 'COUNTS:%s:%s\n' "$SUCCESS_COUNT" "$FAIL_COUNT"
     def test_force_dry_run_previews_missing_rust_and_ast_grep_without_false_failure(self):
         self.selection("lang.rust", "tools.ast_grep")
         result = self.shell(
+            self.NO_AST_GREP_RELEASE +
             'QUIET=false\nupdate_rust\nupdate_cargo_tools\nprintf "FAILURES:%s\\n" "$FAIL_COUNT"\n',
             TEST_FORCE="true", TEST_DRY_RUN="true",
         )

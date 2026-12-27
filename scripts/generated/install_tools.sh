@@ -798,13 +798,20 @@ acfs_generated_install_tools_ast_grep() {
     log_step "Installing tools.ast_grep"
 
     if [[ "${DRY_RUN:-false}" = "true" ]]; then
-        log_info "dry-run: install: ~/.cargo/bin/cargo install ast-grep --locked (target_user)"
+        log_info "dry-run: install: install the reviewed ast-grep release, or compile it with Cargo (target_user)"
     else
         if ! run_as_target_shell <<'INSTALL_TOOLS_AST_GREP'
-~/.cargo/bin/cargo install ast-grep --locked
+# acfs-summary: install the reviewed ast-grep release, or compile it with Cargo
+source "${ACFS_LIB_DIR:-$HOME/.acfs/scripts/lib}/security.sh"
+AG_RELEASE=()
+if acfs_ast_grep_release AG_RELEASE \
+  && bash -c "$(acfs_ast_grep_install_program)" acfs-ast-grep "$HOME/.cargo/bin" "${AG_RELEASE[@]}"; then
+  exit 0
+fi
+~/.cargo/bin/cargo install ast-grep --locked --force
 INSTALL_TOOLS_AST_GREP
         then
-            log_error "tools.ast_grep: install command failed: ~/.cargo/bin/cargo install ast-grep --locked"
+            log_error "tools.ast_grep: install command failed: install the reviewed ast-grep release, or compile it with Cargo"
             return 1
         fi
     fi

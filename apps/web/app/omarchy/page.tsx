@@ -375,9 +375,9 @@ export default function OmarchyPage() {
               <Code>~/.acfs/state.json</Code>, and it goes on from there.
             </li>
             <li>
-              <b>It compiles a little</b>
-              Most of the tools come as finished programs. <Code>ast-grep</Code> gets built on your
-              machine, along with a few others written in Rust, so your fans may spin up for a while.
+              <b>It compiles almost nothing</b>
+              The tools come as finished programs. Only when there&apos;s none for your machine does one
+              get built there, and then your fans may spin up for a while.
             </li>
           </ul>
         </section>

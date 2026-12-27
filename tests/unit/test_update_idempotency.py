@@ -3367,6 +3367,9 @@ FORCE_MODE="${TEST_FORCE:-false}" DRY_RUN="${TEST_DRY_RUN:-false}"
 UPDATE_CMD_TIMEOUT="${TEST_TIMEOUT:-12}" UPDATE_SMOKE_TIMEOUT=1
 ACFS_HOLDS_FILE="$TEST_HOME/.acfs/holds.yaml"
 update_require_security() { return 0; }
+# These tests cover Cargo, which compiles ast-grep only on a machine for which
+# no ready-made release has been reviewed.
+update_ast_grep_release() { return 1; }
 # Captured logs and temporary source trees are retained for diagnosis.
 rm() { :; }
 '''

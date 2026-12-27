@@ -68,6 +68,21 @@ use_spy_sudo() {
     }
 }
 
+@test "a module shell that inherits the installer's logging markers still has log functions" {
+    local color
+    for color in '' '\033[0;90m'; do
+        run env _ACFS_LOGGING_SH_LOADED=1 ACFS_BLUE="$color" ACFS_GRAY="$color" ACFS_NC="$color" bash -c '
+            set -euo pipefail
+            source "$1"
+            log_detail "Installing the parser"
+            [[ "$ACFS_GRAY" == "$2" ]] || printf "The color choice changed\n"
+        ' _ "$PROJECT_ROOT/scripts/lib/install_helpers.sh" "$color"
+        assert_success
+        assert_output --partial "Installing the parser"
+        refute_output --partial "The color choice changed"
+    done
+}
+
 @test "system binary resolver excludes locally managed prefixes" {
     local resolver_body
     resolver_body="$(declare -f _acfs_system_binary_path)"
@@ -1687,9 +1702,11 @@ assert_verification_fixture_stopped() {
 @test "generated installers bound post-install verification and preserve module failure policy" {
     setup_verification_deadline_fixture
     local home="$ACFS_VERIFY_FIXTURE_ROOT/target-home"
-    mkdir -p "$home/.cargo/bin" "$home/.bun/bin" "$home/.local/bin"
+    mkdir -p "$home/.cargo/bin" "$home/.bun/bin" "$home/.local/bin" "$home/.acfs/scripts/lib"
     # Only the package managers and the installed executables are fixtures.
     # Module selection, the generated functions and their verify shells are real.
+    # Without a ready-made ast-grep, its module turns to Cargo.
+    printf 'acfs_ast_grep_release() { return 1; }\n' > "$home/.acfs/scripts/lib/security.sh"
     ln -s /bin/true "$home/.cargo/bin/cargo"
     ln -s /bin/true "$home/.bun/bin/bun"
     ln -s "$ACFS_VERIFY_FIXTURE_ROOT/hanging-tool" "$home/.local/bin/ast-grep"

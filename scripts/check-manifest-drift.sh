@@ -126,7 +126,6 @@ INTERNAL_CHECKSUM_REQUIRED_PATHS=(
     scripts/lib/provisioning_packet.sh
     scripts/lib/autofix.sh
     scripts/lib/autofix_existing.sh
-    scripts/lib/autofix_unattended.sh
     scripts/lib/autofix_version_managers.sh
     scripts/lib/ubuntu_upgrade.sh
     scripts/lib/upgrade_resume.sh

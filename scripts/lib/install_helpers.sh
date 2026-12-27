@@ -10,11 +10,10 @@
 
 INSTALL_HELPERS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-# Ensure logging functions are available (best effort)
-if [[ -z "${ACFS_BLUE:-}" ]]; then
-    # shellcheck source=logging.sh
-    source "$INSTALL_HELPERS_DIR/logging.sh" 2>/dev/null || true
-fi
+# Ensure logging functions are available (best effort). logging.sh itself skips
+# what this shell already has; an inherited ACFS_BLUE says nothing about that.
+# shellcheck source=logging.sh
+source "$INSTALL_HELPERS_DIR/logging.sh" 2>/dev/null || true
 
 # Source progress bar library (bd-21kh)
 if [[ -z "${ACFS_PROGRESS_TOTAL:-}" ]]; then

@@ -284,6 +284,19 @@ setup_language_phase_fixture() {
         printf '/usr/bin/%s\n' "$1"
     }
     acfs_link_primary_bin_command() { printf 'link:%s\n' "$*" >> "$LANGUAGE_ATTEMPTS"; }
+    # Exit status of the ready-made ast-grep's install program; empty means
+    # that no release has been reviewed for this machine.
+    LANGUAGE_AST_GREP_RELEASE=""
+    acfs_ast_grep_release() {
+        local -n _language_release="$1"
+        [[ -n "$LANGUAGE_AST_GREP_RELEASE" ]] || return 1
+        _language_release=(9.9.9 https://fixture.invalid/ast-grep.zip fixture-sha256)
+    }
+    acfs_ast_grep_install_program() {
+        printf '%s\n' 'printf "release:%s\n" "$*" >> "$LANGUAGE_ATTEMPTS"' \
+            "[[ $LANGUAGE_AST_GREP_RELEASE == 0 ]] || exit $LANGUAGE_AST_GREP_RELEASE" \
+            'touch "$HOME/ready/tools.ast_grep"'
+    }
     run_language_phase_fixture() {
         local phase_status=0
         run_phase languages '5/9 Languages' install_languages || phase_status=$?
@@ -351,7 +364,30 @@ setup_language_atuin_wrapper() {
 
     run run_language_phase_fixture
     assert_success
-    assert_equal "$(cat "$LANGUAGE_ATTEMPTS")" $'rust\ncargo:ast-grep --locked'
+    assert_equal "$(cat "$LANGUAGE_ATTEMPTS")" $'rust\ncargo:ast-grep --locked --force'
+}
+
+@test "language phase: Cargo compiles ast-grep when the ready-made one fails" {
+    setup_missing_language_modules
+    ONLY_MODULES=(tools.ast_grep)
+    acfs_resolve_selection
+    LANGUAGE_AST_GREP_RELEASE=1
+
+    run run_language_phase_fixture
+    assert_success
+    assert_equal "$(cat "$LANGUAGE_ATTEMPTS")" "rust
+release:$TARGET_HOME/.cargo/bin 9.9.9 https://fixture.invalid/ast-grep.zip fixture-sha256
+cargo:ast-grep --locked --force"
+}
+
+@test "language phase: the ready-made ast-grep needs no Cargo" {
+    setup_language_phase_fixture 'tools.ast_grep'
+    LANGUAGE_AST_GREP_RELEASE=0
+
+    run run_language_phase_fixture
+    assert_success
+    assert_equal "$(cat "$LANGUAGE_ATTEMPTS")" \
+        "release:$TARGET_HOME/.cargo/bin 9.9.9 https://fixture.invalid/ast-grep.zip fixture-sha256"
 }
 
 @test "legacy language selection: --only-phase 6 excludes the phase 5 CLI Cargo batch" {
@@ -361,7 +397,7 @@ setup_language_atuin_wrapper() {
 
     run run_language_phase_fixture
     assert_success
-    assert_equal "$(cat "$LANGUAGE_ATTEMPTS")" $'bun\nrust\napt:go\nuv\nnvm\ncargo:ast-grep --locked\natuin\napt:zoxide'
+    assert_equal "$(cat "$LANGUAGE_ATTEMPTS")" $'bun\nrust\napt:go\nuv\nnvm\ncargo:ast-grep --locked --force\natuin\napt:zoxide'
 }
 
 @test "legacy language selection: Cargo builds the CLI tools that have no system package" {
@@ -418,7 +454,7 @@ setup_language_atuin_wrapper() {
 
     run run_language_phase_fixture
     assert_success
-    assert_equal "$(cat "$LANGUAGE_ATTEMPTS")" $'bun\nrust\napt:go\nuv\nnvm\ncargo:ast-grep --locked\ncargo:du-dust lsd bat fd-find ripgrep --locked\natuin\napt:zoxide'
+    assert_equal "$(cat "$LANGUAGE_ATTEMPTS")" $'bun\nrust\napt:go\nuv\nnvm\ncargo:ast-grep --locked --force\ncargo:du-dust lsd bat fd-find ripgrep --locked\natuin\napt:zoxide'
     [[ "$(cat "$ACFS_BIN_DIR/atuin")" == *"agent hook integration disabled by ACFS"* ]]
 }
 

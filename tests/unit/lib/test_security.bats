@@ -859,6 +859,28 @@ use_head_refusing_first_write() {
     [[ ! -w "$staged" || "$(id -u)" == 0 ]] || fail "staged installer is writable"
 }
 
+@test "acfs_ast_grep_release: one pinned archive per processor and none for other machines" {
+    local machine="" expected=""
+    local -a release=() hashes=()
+    fixture_uname() { [[ "$1" == -s ]] && printf '%s\n' "${machine%/*}" || printf '%s\n' "${machine#*/}"; }
+    acfs_security_system_binary_path() { [[ "$1" == uname ]] && printf 'fixture_uname\n'; }
+
+    for expected in Linux/x86_64:x86_64 Linux/aarch64:aarch64 Linux/arm64:aarch64; do
+        machine="${expected%:*}"
+        acfs_ast_grep_release release || fail "no release for $machine"
+        [[ "${release[0]}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "${release[2]}" =~ ^[0-9a-f]{64}$ ]] || fail "${release[*]}"
+        assert_equal "${release[1]}" \
+            "https://github.com/ast-grep/ast-grep/releases/download/${release[0]}/app-${expected#*:}-unknown-linux-gnu.zip"
+        hashes+=("${release[2]}")
+    done
+    [[ "${hashes[0]}" != "${hashes[1]}" && "${hashes[1]}" == "${hashes[2]}" ]] || fail "${hashes[*]}"
+
+    for machine in Linux/riscv64 Darwin/arm64; do
+        if acfs_ast_grep_release release; then fail "unexpected release for $machine"; fi
+        assert_equal "${#release[@]}" 0
+    done
+}
+
 @test "third-party installers are pinned to URLs whose bytes never change" {
     # A vendor's moving URL (bun.sh/install, .../releases/latest/...) serves new
     # bytes whenever upstream edits the script. That fails the pin closed and

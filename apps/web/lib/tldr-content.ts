@@ -1960,8 +1960,7 @@ function manifestIconToComponentName(icon: string): string {
 }
 
 // Manifest colours are single hex accents; the TL;DR cards paint Tailwind
-// gradient classes (see lib/colors.ts). Map each accent to the closest
-// gradient already defined there.
+// gradient classes. Map each accent to the closest gradient.
 const MANIFEST_ACCENT_TO_GRADIENT: Record<string, string> = {
   "#0EA5E9": "from-sky-500 to-blue-600",
   "#06B6D4": "from-cyan-500 to-blue-600",

@@ -12264,6 +12264,71 @@ update_check_cargo_binary_shadow() {
         "$effective (${effective_version:-unknown version}) precedes the updated $installed ($installed_version); remove or update the earlier copy"
 }
 
+# Print the reviewed ast-grep release (version, URL, SHA256; one per line) and
+# then the program that installs it. As in update_lazytui_release, a subshell
+# keeps security.sh's globals out of the updater.
+update_ast_grep_release() (
+    local security_library="${_UPDATE_STATE_LIBRARY%/*}/security.sh"
+    local -a release=()
+    [[ -f "$security_library" ]] || return 1
+    # shellcheck source=security.sh
+    source "$security_library" || return 1
+    acfs_ast_grep_release release || return 1
+    printf '%s\n' "${release[@]}"
+    acfs_ast_grep_install_program
+)
+
+# shellcheck disable=SC2317,SC2329  # invoked indirectly via run_cmd()
+update_install_ast_grep_release() {
+    local bin_dir="$1" version="$2" url="$3" sha256="$4" program="" bash_bin=""
+    # run_cmd shows its arguments, so the program isn't one of them.
+    program="$(update_ast_grep_release)" || return 1
+    program="$(tail -n +4 <<< "$program")"
+    bash_bin="$(update_system_binary_path bash)" || return 1
+    update_run_rust_in_target_context "$bash_bin" --noprofile --norc -c "$program" \
+        acfs-ast-grep "$bin_dir" "$version" "$url" "$sha256"
+}
+
+# Keep ast-grep at the reviewed ready-made release, in the folder where Cargo
+# installed it before. Returns 1 where no release has been reviewed for this
+# machine; the caller compiles it with Cargo there.
+update_ast_grep() {
+    local cargo_bin="$1" contract="" installed="" current="" version="" url="" sha256=""
+    update_skip_held_tool ast-grep "ast-grep" && return 0
+    contract="$(update_ast_grep_release)" || return 1
+    { read -r version; read -r url; read -r sha256; } <<< "$contract"
+
+    if ! installed="$(update_cargo_registry_destination ast-grep "$cargo_bin")"; then
+        log_item "fail" "ast-grep" "cannot resolve the configured Cargo installation destination"
+        return 0
+    fi
+    if [[ -e "$installed" || -L "$installed" ]]; then
+        current="$(update_run_smoke_probe "$installed" --version 2>/dev/null | awk 'NR == 1 { print; exit }')" || current=""
+    elif [[ "$FORCE_MODE" != true ]] && ! update_binary_exists ast-grep; then
+        return 0
+    fi
+
+    if [[ "$current" =~ ^ast-grep\ ([0-9]+[.][0-9]+[.][0-9]+)$ ]]; then
+        current="${BASH_REMATCH[1]}"
+    else
+        current=""
+    fi
+    if [[ -n "$current" && "$current" != "$version" \
+        && "$(printf '%s\n' "$current" "$version" | sort -V | tail -n 1)" == "$current" ]]; then
+        log_item "skip" "ast-grep" "installed $current is newer than reviewed $version; keeping it"
+    elif [[ "$current" == "$version" && "$FORCE_MODE" != true ]]; then
+        log_item "skip" "ast-grep" "already at reviewed release $version"
+    else
+        capture_version_before ast-grep
+        run_cmd "Update ast-grep" update_install_ast_grep_release \
+            "${installed%/*}" "$version" "$url" "$sha256"
+        if capture_version_after ast-grep; then
+            update_say "       ${DIM}%s → %s${NC}\n" "${VERSION_BEFORE[ast-grep]}" "${VERSION_AFTER[ast-grep]}"
+        fi
+    fi
+    update_check_cargo_binary_shadow ast-grep "$cargo_bin"
+}
+
 update_cargo_tools() {
     if [[ "$UPDATE_RUNTIME" != "true" ]]; then
         return 0
@@ -12272,11 +12337,13 @@ update_cargo_tools() {
 
     log_section "Cargo Tools"
 
-    local cargo_bin=""
+    local cargo_bin="" compile_ast_grep=false
     cargo_bin="$(update_rust_binary_path cargo 2>/dev/null || true)"
+    if update_module_is_selected tools.ast_grep && ! update_ast_grep "$cargo_bin"; then
+        compile_ast_grep=true
+    fi
     if [[ -z "$cargo_bin" ]]; then
-        if [[ "$FORCE_MODE" == "true" ]] && update_module_is_selected tools.ast_grep; then
-            update_skip_held_tool ast-grep "ast-grep" && return 0
+        if [[ "$FORCE_MODE" == "true" && "$compile_ast_grep" == true ]]; then
             if update_missing_runtime_install_is_previewed lang.rust rust; then
                 # update_rust previews the prerequisite without creating Cargo.
                 run_cmd "Update ast-grep (after Rust installation)" \
@@ -12284,7 +12351,8 @@ update_cargo_tools() {
             else
                 log_item "fail" "Cargo tools" "cargo not found (required to repair ast-grep)"
             fi
-        else
+        elif [[ "$compile_ast_grep" == true || "${ACFS_STATE_SELECTION_MODE:-invalid}" == legacy ]]; then
+            # Nothing below needs Cargo otherwise, so its absence is no news.
             log_item "skip" "Cargo tools" "cargo not found"
         fi
         return 0
@@ -12299,7 +12367,7 @@ update_cargo_tools() {
         local binary_name="${entry#*|}"
 
         case "$tool" in
-            ast-grep) update_module_is_selected tools.ast_grep || continue ;;
+            ast-grep) [[ "$compile_ast_grep" == true ]] || continue ;;
             # cli.modern owns apt packages, not these separate Cargo installs.
             # Keep maintenance of existing extras only for legacy installations.
             *) [[ "${ACFS_STATE_SELECTION_MODE:-invalid}" == legacy ]] || continue ;;
@@ -15020,8 +15088,8 @@ EOF
 # overlapping `acfs update` runs and went into fork exhaustion. It had to be
 # rebooted, which destroyed every trace of what was spawning them: no parent
 # chain, no argv, no fork rate. ACFS itself never fans `ast-grep` out (it only
-# runs `cargo install ast-grep` and a single timeout-bounded `--version`
-# probe), so the mechanism remains unknown — and unknowable without evidence
+# installs it and runs timeout-bounded `--version` probes, one at a
+# time), so the mechanism remains unknown — and unknowable without evidence
 # captured while the storm is live.
 #
 # This watchdog samples the process table during an update and, the first time

@@ -96,7 +96,8 @@ describe("Pinned TUI release installers", () => {
     const installDir = resolve(root, "bin");
     mkdirSync(payloadDir);
     mkdirSync(installDir);
-    const payload = `#!/bin/sh\nprintf '%s\\n' '${tool} fixture-version'\n`;
+    // A successful check prints nothing, so the tool leaves its own evidence.
+    const payload = `#!/bin/sh\nprintf '%s\\n' '${tool} fixture-version' | /usr/bin/tee "$TEST_ROOT/version-called"\n`;
     writeFileSync(resolve(payloadDir, tool), payload);
     const archive = resolve(root, "release.tar.gz");
     const packed = spawnSync("/usr/bin/tar", ["-czf", archive, "-C", payloadDir, tool], { encoding: "utf8" });
@@ -221,7 +222,7 @@ run_as_target() {
           expect(run.called("verify")).toBe(true);
           expect(readFileSync(run.installed, "utf8")).toBe(run.payload);
           expect(lstatSync(run.installed).mode & 0o111).not.toBe(0);
-          expect(run.result.stdout).toContain(`${tool} fixture-version`);
+          expect(run.call("version")).toBe(`${tool} fixture-version\n`);
         });
       }
       for (const scenario of ["download", "corrupt"]) {
@@ -252,7 +253,7 @@ run_as_target() {
       expect(run.called("curl")).toBe(false);
       expect(run.called("tar")).toBe(false);
       expect(run.called("verify")).toBe(true);
-      expect(run.result.stdout).toContain("lazygit fixture-version");
+      expect(run.call("version")).toBe("lazygit fixture-version\n");
     });
   }
 });
@@ -2826,7 +2827,10 @@ describe("verify_run_as execution context (#461)", () => {
           "printf '%s\\n' 'literal $HOME' \"$CHECK_CONTEXT\"",
         ].join("\n"),
       ];
-      const category = resolve(mkdtempSync(resolve(tmpdir(), "acfs-fresh-verify-")), "tools.sh");
+      const directory = mkdtempSync(resolve(tmpdir(), "acfs-fresh-verify-"));
+      const category = resolve(directory, "tools.sh");
+      // The installer hides what a successful check says; keep a copy.
+      const checked = resolve(directory, "checked");
       writeFileSync(category, generateCategoryScript(data, "tools"));
       const result = spawnSync("/bin/bash", ["-euo", "pipefail", "-c", `
 source "$1"
@@ -2834,19 +2838,20 @@ source "$2"
 acfs_require_contract() { :; }
 acfs_generated_ensure_selection() { :; }
 should_run_module() { return 0; }
-run_as_root_shell() { CHECK_CONTEXT=root /bin/bash -c "$1"; }
-run_as_target_shell() { CHECK_CONTEXT=target_user /bin/bash -c "$1"; }
-run_as_current_shell() { CHECK_CONTEXT=current /bin/bash -c "$1"; }
+run_as_root_shell() { CHECK_CONTEXT=root /bin/bash -c "$1" | tee -a "$CHECKED"; }
+run_as_target_shell() { CHECK_CONTEXT=target_user /bin/bash -c "$1" | tee -a "$CHECKED"; }
+run_as_current_shell() { CHECK_CONTEXT=current /bin/bash -c "$1" | tee -a "$CHECKED"; }
 acfs_generated_install_tools_fixture_tui
 IFS= read -r line
 printf 'installer input: %s\\n' "$line"
 `, "_", category, resolve(PROJECT_ROOT, "scripts/lib/install_helpers.sh")], {
         encoding: "utf8", timeout: 5000, input: "still available\n",
-        env: { PATH: "/usr/bin:/bin", HOME: tmpdir() },
+        env: { PATH: "/usr/bin:/bin", HOME: tmpdir(), CHECKED: checked },
       });
       expect(result.status, result.stderr).toBe(0);
       expect(result.stderr).toContain("Optional verify failed: tools.fixture_tui");
-      expect(result.stdout).toBe(`literal $HOME\n${context}\ninstaller input: still available\n`);
+      expect(readFileSync(checked, "utf8")).toBe(`literal $HOME\n${context}\n`);
+      expect(result.stdout).toBe("installer input: still available\n");
     });
   }
 
@@ -2939,7 +2944,8 @@ acfs_require_contract() { :; }
 acfs_generated_ensure_selection() { :; }
 should_run_module() { return 0; }
 run_as_current_shell() {
-    if (( $# )); then /bin/bash --noprofile --norc -c "$1";
+    # The installer hides what a successful check says; keep a copy.
+    if (( $# )); then /bin/bash --noprofile --norc -c "$1" | tee "$HOME/checked";
     else /bin/bash --noprofile --norc; fi
 }
 acfs_generated_install_stack_readiness_fixture
@@ -2948,7 +2954,8 @@ acfs_generated_install_stack_readiness_fixture
       env: { PATH: "/usr/bin:/bin", HOME: directory },
     });
     expect(result.status, result.stderr).toBe(0);
-    expect(result.stdout.match(/^deadline helper available$/gm)).toHaveLength(2);
+    expect(result.stdout.match(/^deadline helper available$/gm)).toHaveLength(1);
+    expect(readFileSync(resolve(directory, "checked"), "utf8")).toBe("deadline helper available\n");
   });
 
   for (const surface of ["resume", "doctor"] as const) {
@@ -3007,7 +3014,7 @@ acfs_require_contract() { :; }
 acfs_generated_ensure_selection() { :; }
 should_run_module() { return 0; }
 run_as_root_shell() {
-    if (( $# )); then /bin/bash --noprofile --norc -p -c "$1";
+    if (( $# )); then /bin/bash --noprofile --norc -p -c "$1" | tee "$HOME/checked";
     else /bin/bash --noprofile --norc -p; fi
 }
 acfs_generated_install_tools_apt_fixture
@@ -3016,7 +3023,8 @@ acfs_generated_install_tools_apt_fixture
       env: { PATH: "/usr/bin:/bin", HOME: directory },
     });
     expect(result.status, result.stderr).toBe(0);
-    expect(result.stdout.match(/^APT helpers available in fresh child$/gm)).toHaveLength(2);
+    expect(result.stdout.match(/^APT helpers available in fresh child$/gm)).toHaveLength(1);
+    expect(readFileSync(resolve(directory, "checked"), "utf8")).toBe("APT helpers available in fresh child\n");
     expect(existsSync(resolve(directory, ".acfs"))).toBe(false);
   });
 });
@@ -3293,7 +3301,7 @@ describe("Generated script headers", () => {
     expect(countMatch).not.toBeNull();
     expect(rawEntries.length).toBe(checksums.size);
     expect(Number(countMatch?.[1])).toBe(checksums.size);
-    expect(checksums.size).toBe(123);
+    expect(checksums.size).toBe(122);
 
     const mandatoryPaths = [
       "install.sh",
@@ -3312,7 +3320,6 @@ describe("Generated script headers", () => {
       "scripts/lib/provisioning_packet.sh",
       "scripts/lib/autofix.sh",
       "scripts/lib/autofix_existing.sh",
-      "scripts/lib/autofix_unattended.sh",
       "scripts/lib/autofix_version_managers.sh",
       "scripts/lib/ubuntu_upgrade.sh",
       "scripts/lib/upgrade_resume.sh",

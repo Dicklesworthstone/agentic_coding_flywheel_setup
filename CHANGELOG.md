@@ -15,6 +15,7 @@ Each version links to its GitHub Release (where one exists) or to the tag compar
 - Installs finish sooner: saving the progress of each of the roughly 300 steps takes about a quarter of the time, and printing a progress line no longer starts `gum`. The lines are in color again. (`b2d79f65`, `4bd0cb13`)
 - An install ends with one closing message instead of two, also when something failed. It fits a window of 80 columns, shows the total time, and its commands can be copied without a frame around them. (`a5799132`, `df2d8b05`)
 - When tools fail to update because GitHub's hourly limit for your IP address is used up, `acfs-update` says so and names the time to run it again. (`76c2fc20`)
+- `ast-grep` comes ready-made from its makers' release, checked against a checksum in ACFS, instead of being compiled for many minutes. `acfs-update` does the same: it no longer compiles every new version, and keeps yours if it's newer than the one ACFS has checked. Cargo compiles `ast-grep` only on a processor without such a build, or during an install when the download fails.
 
 ### Fixed
 
@@ -37,6 +38,7 @@ Each version links to its GitHub Release (where one exists) or to the tag compar
 - New servers get the newest finished Node.js release. Since October 29, nodejs.org also lists test versions of Node 27, and the installer picked one of those. If yours did, the next `acfs-update` switches new shells to the finished release and leaves the test version installed.
 - `acfs-update` no longer ends with "ast-grep: an older copy shadows the update" on servers set up before December 26. UBS's installer had put an older `ast-grep` into `~/.local/bin`; the update now renames that one to `ast-grep.prev`.
 - `--only acfs.doctor` works on a new server. Until now, a small selection like that failed with "install: Permission denied". (`38e1abad`)
+- `--only` also works on a new Ubuntu 22.04 server. It stopped in the first step with "log_detail: command not found".
 - After you rerun the installer for only some of your saved modules, `acfs continue` shows a command that finishes the rest. Until now it could keep showing the command of an earlier failed run, which never cleared "Installation incomplete". (`61500243`)
 
 ## [v0.12.0](https://github.com/Dicklesworthstone/agentic_coding_flywheel_setup/compare/v0.11.6...v0.12.0) -- 2026-12-27
