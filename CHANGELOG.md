@@ -8,9 +8,11 @@ Each version links to its GitHub Release (where one exists) or to the tag compar
 
 ---
 
-## [Unreleased](https://github.com/Dicklesworthstone/agentic_coding_flywheel_setup/compare/v0.11.6...HEAD)
+## [Unreleased](https://github.com/Dicklesworthstone/agentic_coding_flywheel_setup/compare/v0.12.0...HEAD)
 
-> On `main` now, and in every new install. If you installed with the one-line command before December 27, 2026, run `acfs-update --bootstrap-self-update` once: until then, `acfs-update` updates your tools but skips ACFS itself.
+## [v0.12.0](https://github.com/Dicklesworthstone/agentic_coding_flywheel_setup/compare/v0.11.6...v0.12.0) -- 2026-12-27
+
+> Source only, like every ACFS release: there are no binaries to download. If you installed with the one-line command before December 27, 2026, run `acfs-update --bootstrap-self-update` once: until then, `acfs-update` updates your tools but skips ACFS itself.
 
 ### Changed
 
@@ -61,7 +63,7 @@ Each version links to its GitHub Release (where one exists) or to the tag compar
 - `acfs swarm status` reads Agent Mail's file reservations, so `acfs swarm doctor` can name the stale ones and print a command that releases them. (`6bb3fef4`)
 - The `scripts/swarm-fleet-*.py` commands work on btrfs. Most of them refused their own new files there, with "unexpected_state_member" or "state_changed_during_operation". (`fe1a5f47`)
 - `acfs swarm inventory` no longer flushes every disk on Ubuntu 26.04 each time it saves. On a busy server an import took seconds longer. (`cdd0b4c0`)
-- `acfs doctor` no longer warns about `mdwb` when it works. (`41a34d08`)
+- `acfs doctor` no longer warns about `mdwb` when it works, or calls Go broken when you start it in a folder your account can't enter. (`41a34d08`, `2080ee54`)
 - `acfs changelog` shows what your last update brought. (`6bb3fef4`)
 - Ctrl+C quits the `acfs onboard` menu, and its menus show up again in plain terminals. (`6bb3fef4`, `83bb367f`)
 

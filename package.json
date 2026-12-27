@@ -1,6 +1,6 @@
 {
   "name": "agentic-coding-flywheel-setup",
-  "version": "0.11.6",
+  "version": "0.12.0",
   "private": true,
   "workspaces": [
     "apps/*",
