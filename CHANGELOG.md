@@ -30,6 +30,7 @@ Each version links to its GitHub Release (where one exists) or to the tag compar
 - `agents` opens its tmux session itself, in your own shell. Until now the installer started it: an install piped into another command never ended, and every later tmux session kept the installer's environment. The quick reference shows the keys ACFS really uses, such as `Ctrl-a d`. (`d2b0ed45`)
 - The pre-flight check no longer warns "Cannot determine disk space" and "Conflict checks skipped" on a server that has only root. (`0fc4ed0f`)
 - `--only acfs.doctor` works on a new server. Until now, a small selection like that failed with "install: Permission denied". (`38e1abad`)
+- After you rerun the installer for only some of your saved modules, `acfs continue` shows a command that finishes the rest. Until now it could keep showing the command of an earlier failed run, which never cleared "Installation incomplete".
 
 ## [v0.12.0](https://github.com/Dicklesworthstone/agentic_coding_flywheel_setup/compare/v0.11.6...v0.12.0) -- 2026-12-27
 

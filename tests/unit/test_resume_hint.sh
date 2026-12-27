@@ -305,6 +305,43 @@ test_local_resume_replays_full_profile_over_saved_subset() (
     [[ "$plan" == *" agents.codex ->"* && "$plan" == *"Mode: vibe"* ]]
 )
 
+# A clean run replaces the command an earlier failure saved: with one that
+# resumes every saved module while some are unverified, otherwise with none.
+test_clean_run_replaces_the_saved_resume_command() (
+    setup_test_env
+    # shellcheck source=scripts/lib/state.sh
+    source "$REPO_ROOT/scripts/lib/state.sh"
+    eval "$(sed -n '/^acfs_update_saved_resume_command()/,/^}$/p' "$REPO_ROOT/install.sh")"
+    SCRIPT_DIR="$REPO_ROOT"
+    TARGET_USER="$(id -un)" || return 1
+    TARGET_HOME="$(getent passwd "$TARGET_USER" | cut -d: -f6)" || return 1
+    ACFS_STATE_FILE="$(mktemp -d)/state.json" || return 1
+    jq -n --arg user "$TARGET_USER" --arg home "$TARGET_HOME" \
+        '{schema_version: 3, version: "0.12.0", mode: "safe", completed_phases: ["finalize"],
+          target_user: $user, target_home: $home, scoped_install_verified: false,
+          resume_hint: "the command of the failed run", module_selection:
+            {schema_version: 1, selected_modules: ["base.system", "lang.uv"], requested_modules: ["lang.uv"]}}' \
+        > "$ACFS_STATE_FILE" || return 1
+    MODE=safe
+    ONLY_MODULES=(base.system)
+    SKIP_MODULES=(lang.uv)
+    SKIP_POSTGRES=true
+    local saved="" plan=""
+    acfs_update_saved_resume_command || return 1
+    saved="$(jq -r '.resume_hint' "$ACFS_STATE_FILE")" || return 1
+    if [[ "$saved" != *" --resume "* || "$saved" == *" --only "* || "$saved" == *" --skip"* ]]; then
+        log "  Expected a command for the whole saved selection, got: $saved"
+        return 1
+    fi
+    plan="$(bash --noprofile --norc -c "$saved --print-plan")" || return 1
+    [[ "$plan" == *"Selected modules: 2 of "* && "$plan" == *"Mode: safe"* ]] || return 1
+    [[ "${ONLY_MODULES[*]} ${SKIP_MODULES[*]} $SKIP_POSTGRES" == "base.system lang.uv true" ]] || return 1
+
+    state_update_with_args '.scoped_install_verified = true' || return 1
+    acfs_update_saved_resume_command || return 1
+    jq -e '.resume_hint == null and .completed_phases == ["finalize"]' "$ACFS_STATE_FILE" >/dev/null
+)
+
 test_streamed_replay_preserves_context_policy_and_artifact_sources() {
     setup_test_env
     setup_replay_fixture || return 1
@@ -1122,6 +1159,7 @@ main() {
     run_test test_empty_ref_shorthand
     run_test test_local_replay_preserves_installation_context
     run_test test_local_resume_replays_full_profile_over_saved_subset
+    run_test test_clean_run_replaces_the_saved_resume_command
     run_test test_streamed_replay_preserves_context_policy_and_artifact_sources
     run_test test_smoke_repair_replays_the_same_installation_and_policy
     run_test test_resume_replay_preserves_explicit_ubuntu_upgrade

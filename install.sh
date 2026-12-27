@@ -2057,6 +2057,24 @@ print_resume_hint() {
     fi
 }
 
+# After a clean run, replace the command an earlier failed run may have saved.
+# A run that covered only part of the saved modules leaves the rest unverified;
+# the command it was started with would never change that, so save the one
+# without its selectors, which resumes everything that is saved.
+acfs_update_saved_resume_command() {
+    type -t state_set_resume_hint &>/dev/null || return 0
+    local command_line=""
+    if [[ -n "$(state_get '(.scoped_install_verified == false)' 2>/dev/null)" ]]; then
+        command_line=$(
+            ONLY_MODULES=() ONLY_PHASES=() SKIP_MODULES=()
+            SKIP_POSTGRES=false SKIP_VAULT=false SKIP_CLOUD=false
+            ACFS_SELECTED_PROFILE=""
+            generate_resume_hint
+        ) || return 1
+    fi
+    state_set_resume_hint "$command_line"
+}
+
 # ============================================================
 # Error handling
 # ============================================================
@@ -14057,6 +14075,9 @@ main() {
                 log_error "Could not save the verified installation result. Resume to verify it again."
                 ACFS_PHASE_FAILURES+=("could not save the verified installation result")
             fi
+        fi
+        if ! acfs_install_run_has_failures && ! acfs_update_saved_resume_command; then
+            log_warn "Could not update the saved resume command; 'acfs continue' may show an old one."
         fi
         acfs_report_success_if_clean "$total_seconds"
     fi
