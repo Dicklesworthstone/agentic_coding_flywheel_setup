@@ -173,6 +173,17 @@ crontab -e
 0 3 * * 0 $HOME/.local/bin/acfs-update --yes --quiet --no-self-update >> $HOME/.acfs/logs/cron-update.log 2>&1`}
           />
         </div>
+
+        <Paragraph>
+          ACFS itself needs one extra step. If you installed with the command from this site, a
+          plain acfs-update skips the ACFS files until you&apos;ve run the command below once. It
+          replaces the ones in ~/.acfs with the current versions, so copy any you&apos;ve edited
+          somewhere else first.
+        </Paragraph>
+
+        <div className="mt-6">
+          <CodeBlock code="acfs-update --bootstrap-self-update" />
+        </div>
       </Section>
 
       <Divider />
@@ -401,6 +412,10 @@ function QuickReferenceTable() {
     {
       command: "acfs-update --yes --quiet --no-self-update",
       description: "Automated mode (leaves ACFS itself alone)",
+    },
+    {
+      command: "acfs-update --bootstrap-self-update",
+      description: "Once, so ACFS itself gets updates too",
     },
     { command: "acfs-update --help", description: "Full help" },
   ];
