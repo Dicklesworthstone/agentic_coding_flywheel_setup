@@ -132,11 +132,11 @@ EOF
     fi
 
     local shadow_output=""
-    shadow_output="$(bash -c "$probe_def"$'\n''head() { printf "%s\n" "shadowed-head"; }'$'\n''doctor_version_probe /usr/bin/timeout 2 merge /usr/bin/printf "%s\n%s\n" "real" "ignored"' 2>&1 || true)"
+    shadow_output="$(bash -c "$probe_def"$'\n''cat() { printf "%s\n" "shadowed-cat"; }'$'\n''doctor_version_probe /usr/bin/timeout 2 merge /usr/bin/printf "%s\n%s\n" "real" "ignored"' 2>&1 || true)"
     if [[ "$shadow_output" == "real" ]]; then
-        harness_pass "doctor_version_probe ignores shadowed head functions"
+        harness_pass "doctor_version_probe ignores shadowed cat functions"
     else
-        harness_fail "doctor_version_probe used a shadowed head function" "$shadow_output"
+        harness_fail "doctor_version_probe used a shadowed cat function" "$shadow_output"
         return 1
     fi
 
