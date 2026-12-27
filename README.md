@@ -885,7 +885,7 @@ tail -f /var/log/acfs/upgrade_resume.log
 - The system will reboot multiple times automatically
 - Ubuntu 25.10 is supported only as a recovery source when explicitly upgrading to 26.04 LTS; it is not an upgrade destination
 - Reconnect via SSH after each reboot to monitor progress
-- In the middle of an upgrade SSH can refuse connections for ten minutes or longer: OpenSSH's files are already replaced, and the service restarts only once all packages are configured. Wait, and don't reset the server
+- In the middle of an upgrade SSH can refuse connections for ten minutes or longer: OpenSSH's files are already replaced, and the service restarts only when its turn comes to be configured. Wait, and don't reset the server
 
 ---
 
