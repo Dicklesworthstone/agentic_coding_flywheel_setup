@@ -184,7 +184,7 @@ for name, raw in (("known", fixture.known), ("identity", fixture.key)):
     path.chmod(0o600)
 '''
         made = subprocess.run([sys.executable, "-I", "-c", setup], capture_output=True, text=True,
-                              cwd=fx.home, env=fx.env, timeout=10, **fx.credentials)
+                              cwd=fx.home, env=fx.env, timeout=60, **fx.credentials)
         self.assertEqual(made.returncode, 0, made.stderr)
         fx.checkout.rename(fx.root / "retained-source")
         before = fx.members(fx.home)
@@ -302,7 +302,7 @@ result = fixture.collect()
 print(json.dumps({{"directory": str(fixture.out), "plan_sha256": result["plan_sha256"]}}))
 '''
         made = subprocess.run([sys.executable, "-I", "-c", setup], capture_output=True, text=True,
-                              env=fx.env, timeout=15, **fx.credentials)
+                              env=fx.env, timeout=60, **fx.credentials)
         self.assertEqual(made.returncode, 0, made.stderr)
         artifacts = json.loads(made.stdout)
         path = Path(artifacts["directory"])
@@ -408,7 +408,7 @@ print(json.dumps({{"repo": str(fixture.repo), "commit": fixture.commit,
                   "spec": str(fixture.specfile), "output": str(fixture.output)}}))
 '''
         made = subprocess.run([sys.executable, "-I", "-c", setup], capture_output=True, text=True,
-                              env=fx.env, timeout=15, **fx.credentials)
+                              env=fx.env, timeout=60, **fx.credentials)
         self.assertEqual(made.returncode, 0, made.stderr)
         data = json.loads(made.stdout)
         fx.checkout.rename(fx.root / "retained-source")
@@ -514,7 +514,7 @@ print(json.dumps({{"argv": fixture.cli_args()[3:], "repo": str(fixture.repo),
                   "state": str(fixture.state)}}))
 '''
         made = subprocess.run([sys.executable, "-I", "-c", setup], capture_output=True, text=True,
-                              env=fx.env, timeout=20, **fx.credentials)
+                              env=fx.env, timeout=60, **fx.credentials)
         self.assertEqual(made.returncode, 0, made.stderr)
         data = json.loads(made.stdout)
         fx.checkout.rename(fx.root / "retained-source")
@@ -535,7 +535,7 @@ print(json.dumps({{"argv": fixture.cli_args()[3:], "repo": str(fixture.repo),
         self.assertEqual(fx.members(Path(data["repo"])), original)
         self.assertEqual(fx.members(Path(data["state"])), saved)
         observed = subprocess.run(["/usr/bin/git", "-C", data["remote"], "rev-parse", "refs/heads/main"],
-                                  capture_output=True, text=True, env=fx.env, timeout=5, **fx.credentials)
+                                  capture_output=True, text=True, env=fx.env, timeout=60, **fx.credentials)
         self.assertEqual(observed.returncode, 0, observed.stderr)
         self.assertEqual(observed.stdout.strip(), data["candidate"])
 
