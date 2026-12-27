@@ -9202,7 +9202,15 @@ install_cli_tools_legacy_modern() {
         # libsqlite3-dev: utils.caut links the system libsqlite3 (rusqlite
         # without the bundled feature), so the dev package must exist before
         # its cargo build (#372).
-        try_step "Installing required apt packages" $SUDO apt-get -o DPkg::Lock::Timeout=600 install -y ripgrep tmux fzf direnv jq git-lfs lsof dnsutils netcat-openbsd strace rsync zstd minisign libsqlite3-dev || return 1
+        try_step "Installing required apt packages" $SUDO apt-get -o DPkg::Lock::Timeout=600 install -y ripgrep tmux fzf direnv jq git-lfs lsof dnsutils netcat-openbsd strace rsync zstd libsqlite3-dev || return 1
+        # Not in the batch: Ubuntu 22.04 has no minisign package, and one
+        # unknown name stops the whole batch. Only the Agent Mail and CAAM
+        # installers need it, so without it the rest still gets installed.
+        # shellcheck disable=SC2016  # $1 belongs to the child shell.
+        if ! binary_installed minisign && ! try_step "Installing minisign" $SUDO env DEBIAN_FRONTEND=noninteractive \
+            bash -p -c 'source "$1" && acfs_apt_module_install cli.modern.minisign' acfs-minisign "$ACFS_LIB_DIR/apt_modules.sh"; then
+            ACFS_MODULE_FAILURES+=("cli.modern (minisign could not be installed; Agent Mail and CAAM need it)")
+        fi
     fi
 
     # GitHub CLI (gh)
@@ -9388,13 +9396,16 @@ _target_latest_nvm_node_bin() {
             printf '%s\n' "${node_path%/node}"
             return 0
         fi
-    done < <(compgen -G "$TARGET_HOME/.nvm/versions/node/*/bin/node" | sort -Vr)
+    # Newest final release first, prereleases (v27.0.0-alpha.1) last.
+    done < <(compgen -G "$TARGET_HOME/.nvm/versions/node/*/bin/node" | sort -Vr \
+        | awk '/\/v[0-9.]+\/bin\/node$/ {print; next} {rest = rest $0 "\n"} END {printf "%s", rest}')
     while IFS= read -r node_path; do
         if [[ -x "$node_path" ]]; then
             printf '%s\n' "${node_path%/node}"
             return 0
         fi
-    done < <(compgen -G "$TARGET_HOME/.config/nvm/versions/node/*/bin/node" | sort -Vr)
+    done < <(compgen -G "$TARGET_HOME/.config/nvm/versions/node/*/bin/node" | sort -Vr \
+        | awk '/\/v[0-9.]+\/bin\/node$/ {print; next} {rest = rest $0 "\n"} END {printf "%s", rest}')
 
     return 1
 }
@@ -9430,7 +9441,14 @@ _ensure_target_nvm_node() {
             exit 1
         fi
         . "$NVM_DIR/nvm.sh"
-        nvm install node
+        # "nvm install node" takes the newest entry nodejs.org lists, and that
+        # can be a prerelease (v27.0.0-alpha.*). Take the newest final release.
+        node_version="$(set +u; nvm ls-remote --no-colors | sed -nE "s/^(->)? *(v[0-9]+[.][0-9]+[.][0-9]+)( .*)?$/\2/p" | tail -n 1)"
+        if [[ -z "$node_version" ]]; then
+            echo "nvm lists no final Node.js release" >&2
+            exit 1
+        fi
+        nvm install "$node_version"
         nvm alias default node
     ' || nvm_rc=$?
 

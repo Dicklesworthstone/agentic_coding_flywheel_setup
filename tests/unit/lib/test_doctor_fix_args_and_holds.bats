@@ -307,7 +307,7 @@ EOF
 printf '%s\\n' "\$*" >> "$MAIL_FIXTURE/deadlines"
 [[ "\${1:-}" != --kill-after=5s ]] || shift
 case "\${1:-}" in 15s|60s) shift ;; *) exit 74 ;; esac
-exec /usr/bin/timeout --kill-after=1s 0.2s "\$@"
+exec /usr/bin/timeout --kill-after=1s 1s "\$@"
 EOF
     cat > "$TARGET_HOME/mcp_agent_mail/am" <<EOF
 #!/bin/bash

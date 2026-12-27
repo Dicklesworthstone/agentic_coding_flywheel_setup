@@ -863,7 +863,10 @@ acfs_generated_install_lang_nvm() {
         if ! run_as_target_shell <<'INSTALL_LANG_NVM'
 export NVM_DIR="$HOME/.nvm"
 [ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh"
-nvm install node
+# "nvm install node" can pick a prerelease; take the newest final release.
+node_version="$(set +u; nvm ls-remote --no-colors | sed -nE 's/^(->)? *(v[0-9]+[.][0-9]+[.][0-9]+)( .*)?$/\2/p' | tail -n 1)"
+[ -n "$node_version" ] || { echo "nvm lists no final Node.js release" >&2; exit 1; }
+nvm install "$node_version"
 nvm alias default node
 INSTALL_LANG_NVM
         then

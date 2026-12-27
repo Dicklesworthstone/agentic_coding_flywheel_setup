@@ -1191,7 +1191,9 @@ find_nvm_node() {
       printf '%s\n' "$node_path"
       return 0
     fi
-  done < <(compgen -G "$HOME/.nvm/versions/node/*/bin/node" | sort -Vr)
+  # Newest final release first, prereleases (v27.0.0-alpha.1) last.
+  done < <(compgen -G "$HOME/.nvm/versions/node/*/bin/node" | sort -Vr \
+    | awk '/\/v[0-9.]+\/bin\/node$/ {print; next} {rest = rest $0 "\n"} END {printf "%s", rest}')
   return 1
 }
 if ! nvm_node="$(find_nvm_node)"; then
@@ -1211,7 +1213,9 @@ if ! nvm_node="$(find_nvm_node)"; then
     exit 0
   fi
   . "$NVM_DIR/nvm.sh"
-  if ! nvm install node || ! nvm alias default node; then
+  # "nvm install node" can pick a prerelease; take the newest final release.
+  node_version="$(set +u; nvm ls-remote --no-colors | sed -nE 's/^(->)? *(v[0-9]+[.][0-9]+[.][0-9]+)( .*)?$/\2/p' | tail -n 1)" || node_version=""
+  if [[ -z "$node_version" ]] || ! nvm install "$node_version" || ! nvm alias default node; then
     echo "agents.gemini: failed to install Node.js via nvm; skipping Gemini patch" >&2
     exit 0
   fi

@@ -16,6 +16,23 @@ teardown() {
     common_teardown
 }
 
+# Ubuntu 22.04 ships jq 1.6, which refuses a variable named after a keyword. One
+# such name in the checkpoint reader stopped every 22.04 install; newer jq, which
+# runs these tests elsewhere, accepts it.
+@test "jq programs avoid what jq 1.6 on Ubuntu 22.04 gets wrong" {
+    # It rejects variables named after a jq keyword, and for it every string
+    # contains("\u0000"); index("\u0000") is right in all versions.
+    local words='module|import|include|def|if|then|else|elif|end|as|and|or|reduce|foreach|try|catch|label'
+    run grep -rnE --include='*.sh' \
+        -e 'contains\("\\u0000"\)' \
+        -e "[[:space:]]as \\\$($words)([^A-Za-z0-9_]|\$)" \
+        -e "--(arg|argjson|slurpfile|rawfile) ($words) " \
+        -e "def [A-Za-z0-9_]+\\([^)]*\\\$($words)[^A-Za-z0-9_]" \
+        "$PROJECT_ROOT/install.sh" "$PROJECT_ROOT/scripts" "$PROJECT_ROOT/packages/onboard"
+    assert_equal "$output" ""
+    assert_equal "$status" 1
+}
+
 @test "state: catalogue validation reads module IDs without executing generated code" {
     ACFS_STATE_SELECTION_MODE=scoped
     ACFS_STATE_SELECTED_MODULES=(agents.codex acfs.onboard)

@@ -1777,11 +1777,11 @@ acfs_offline_pack_validate_manifest() {
                     .verifiedInstallerKey == $artifact.verifiedInstallerKey
                 )
             ) and
-            all($root.modules[]; . as $module |
+            all($root.modules[]; . as $pack_module |
                 ([$root.artifacts[] |
                     select(
-                        .moduleId == $module.id and
-                        .verifiedInstallerKey == $module.verifiedInstallerKey
+                        .moduleId == $pack_module.id and
+                        .verifiedInstallerKey == $pack_module.verifiedInstallerKey
                     )
                 ] | length) == 1
             ) and

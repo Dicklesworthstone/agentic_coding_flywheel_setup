@@ -458,6 +458,7 @@ acfs_apt_module_probe() (
             esac
             ;;
         tools.vault) _acfs_apt_probe_command vault --version ;;
+        cli.modern.minisign) _acfs_apt_probe_command minisign -v ;;
         db.postgres18)
             for package in postgresql-18 postgresql-client-18; do
                 status="$(_acfs_apt_probe_command dpkg-query -W '-f=${db:Status-Status}' "$package")" || return $?
@@ -541,6 +542,46 @@ _acfs_apt_prepare_repository() {
         _acfs_apt_command mv -T "$temporary" "$source" || return $?
     fi
 }
+# Ubuntu 22.04 has no minisign package. 24.04's needs only libraries 22.04 has,
+# and Ubuntu signs both archives with the same key. Its package list goes to a
+# temporary folder, so everything else keeps coming from 22.04.
+_acfs_apt_install_noble_minisign() (
+    local ID="" VERSION_ID="" architecture="" mirror="" work="" package=""
+    local key=/usr/share/keyrings/ubuntu-archive-keyring.gpg
+    local -a noble=()
+    # shellcheck source=/dev/null
+    . /etc/os-release || return $?
+    if [[ "$ID:$VERSION_ID" != ubuntu:22.04 ]]; then
+        printf 'The package lists of this system have no minisign package.\n' >&2
+        return 1
+    fi
+    architecture="$(_acfs_apt_command dpkg --print-architecture)" || return $?
+    case "$architecture" in
+        amd64) mirror=http://archive.ubuntu.com/ubuntu ;;
+        arm64) mirror=http://ports.ubuntu.com/ubuntu-ports ;;
+        *) printf 'No minisign package for %s.\n' "$architecture" >&2; return 1 ;;
+    esac
+    umask 022
+    work="$(_acfs_apt_command mktemp -d)" || return $?
+    trap '_acfs_apt_command rm -rf -- "$work"' EXIT
+    # apt downloads as its own user, who must be able to reach the folder.
+    _acfs_apt_command chmod 0755 "$work" || return $?
+    _acfs_apt_command mkdir -p "$work/lists/partial" "$work/cache/archives/partial" || return $?
+    printf 'deb [signed-by=%s] %s noble universe\n' "$key" "$mirror" > "$work/sources.list" || return $?
+    noble=(-o "Dir::Etc::SourceList=$work/sources.list" -o Dir::Etc::SourceParts=-
+        -o "Dir::State::Lists=$work/lists" -o "Dir::Cache=$work/cache" -o Acquire::Languages=none
+        -o Acquire::Retries=3)
+    _acfs_apt_command apt-get "${noble[@]}" -o APT::Update::Error-Mode=any update || return $?
+    cd -- "$work" || return $?
+    _acfs_apt_command apt-get "${noble[@]}" download minisign || return $?
+    for package in "$work"/minisign_*.deb; do
+        [[ -f "$package" ]] || break
+        _acfs_apt_command apt-get -o DPkg::Lock::Timeout=600 --no-remove install -y "$package"
+        return
+    done
+    printf 'Ubuntu 24.04 minisign package was not downloaded.\n' >&2
+    return 1
+)
 acfs_apt_module_install() (
     # if/! callers suppress errexit: explicitly check every step.
     set -o pipefail
@@ -556,7 +597,7 @@ acfs_apt_module_install() (
         repair) reinstall=(--reinstall); no_remove=(--no-remove) ;;
         *) printf 'Unknown APT module operation: %s\n' "$mode" >&2; return 2 ;;
     esac
-    case "$module" in network.tailscale|tools.vault|db.postgres18) ;; *) return 2 ;; esac
+    case "$module" in network.tailscale|tools.vault|db.postgres18|cli.modern.minisign) ;; *) return 2 ;; esac
     if [[ "${ACFS_DISTRO_FAMILY:-ubuntu}" == arch ]] || ! _acfs_apt_system_binary apt-get >/dev/null; then
         printf 'This module requires the Ubuntu/Debian APT installation path: %s\n' "$module" >&2
         return 2
@@ -592,6 +633,13 @@ acfs_apt_module_install() (
                 https://apt.releases.hashicorp.com/gpg armored "$mode" || return $?
             _acfs_apt_command apt-get -o DPkg::Lock::Timeout=600 -o APT::Update::Error-Mode=any update || return $?
             _acfs_apt_command apt-get -o DPkg::Lock::Timeout=600 "${no_remove[@]}" install -y "${reinstall[@]}" vault
+            ;;
+        cli.modern.minisign)
+            if _acfs_apt_command apt-cache show minisign >/dev/null 2>&1; then
+                _acfs_apt_command apt-get -o DPkg::Lock::Timeout=600 "${no_remove[@]}" install -y "${reinstall[@]}" minisign
+            else
+                _acfs_apt_install_noble_minisign
+            fi
             ;;
         db.postgres18)
             local ID="" VERSION_ID="" VERSION_CODENAME=""

@@ -24,12 +24,19 @@ printf '%s %s\n' "$name" "$*" >> "$TEST_ROOT/calls"
 case "$name" in
   apt-get)
     case " $* " in
-      *' update '*) exit "${APT_UPDATE_EXIT:-0}" ;;
+      *' update '*)
+        for arg in "$@"; do
+          [[ "$arg" != Dir::Etc::SourceList=* ]] || cat "${arg#*=}" >> "$TEST_ROOT/private-sources"
+        done
+        exit "${APT_UPDATE_EXIT:-0}" ;;
+      *' download minisign '*)
+        [[ -n "${NO_DOWNLOAD:-}" ]] || printf 'package\n' > minisign_0.11-1_amd64.deb ;;
       *' install '*)
         [[ "${APT_INSTALL_EXIT:-0}" == 0 ]] || exit "$APT_INSTALL_EXIT"
         for arg in "$@"; do
           case "$arg" in tailscale|vault|postgresql-18|postgresql-client-18)
             printf 'installed\n' > "$TEST_ROOT/$arg.installed" ;;
+            /*/minisign_*.deb) [[ -f "$arg" ]] || exit 100 ;;
           esac
         done ;;
       *) exit 91 ;;
@@ -50,7 +57,8 @@ case "$name" in
       exit "${GPG_EXIT:-0}"
     fi ;;
   lsb_release) printf '%s\n' "${CODENAME:-noble}" ;;
-  dpkg) printf 'amd64\n' ;;
+  dpkg) printf '%s\n' "${ARCHITECTURE:-amd64}" ;;
+  apt-cache) [[ "$*" == 'show minisign' && -n "${MINISIGN_PACKAGE:-}" ]] || exit 100 ;;
   dpkg-query)
     [[ "${PACKAGE_PROBE_EXIT:-0}" == 0 ]] || exit "$PACKAGE_PROBE_EXIT"
     [[ -f "$TEST_ROOT/${*: -1}.installed" ]] || exit 1
@@ -87,7 +95,7 @@ class AptModuleTests(unittest.TestCase):
         self.pg.mkdir()
         self.release = self.root / "os-release"
         self.release.write_text('ID=ubuntu\nVERSION_ID="26.04"\nVERSION_CODENAME=resolute\n')
-        for name in ("apt-get", "curl", "gpg", "lsb_release", "dpkg", "dpkg-query",
+        for name in ("apt-get", "apt-cache", "curl", "gpg", "lsb_release", "dpkg", "dpkg-query",
                      "tailscale", "vault", "systemctl", "postgres", "psql"):
             path = (self.pg if name in ("postgres", "psql") else self.bin) / name
             path.write_text(FIXTURE)
@@ -105,7 +113,7 @@ class AptModuleTests(unittest.TestCase):
 _acfs_apt_system_binary() {
     local name="$1" candidate="" version=""
     case "$name" in
-      apt-get|curl|gpg|lsb_release|dpkg|dpkg-query|tailscale|vault|systemctl)
+      apt-get|apt-cache|curl|gpg|lsb_release|dpkg|dpkg-query|tailscale|vault|systemctl)
         printf '%s/%s\n' "$TEST_BIN" "$name"; return 0 ;;
       timeout)
         for candidate in /usr/bin/gnutimeout /usr/bin/timeout /bin/timeout; do
@@ -258,6 +266,47 @@ _acfs_apt_system_binary() {
         self.assertEqual(result.returncode, 124)
         self.assertEqual(key.read_text(), "fixture public key\n")
         self.assertFalse(any(c.startswith(("curl ", "apt-get ")) for c in self.calls()))
+
+    def minisign(self, version, **env):
+        self.release.write_text(f'ID=ubuntu\nVERSION_ID="{version}"\n')
+        temporary = self.root / "temporary"
+        temporary.mkdir(exist_ok=True)
+        (self.root / "calls").unlink(missing_ok=True)
+        result = self.run_helper("install", "cli.modern.minisign", TMPDIR=str(temporary), **env)
+        self.assertEqual(list(temporary.iterdir()), [], "the private package lists stayed behind")
+        return result, [c for c in self.calls() if c.startswith("apt-get ")]
+
+    def test_minisign_comes_from_the_release_that_has_it(self):
+        result, calls = self.minisign("24.04", MINISIGN_PACKAGE="yes")
+        self.assert_ok(result)
+        self.assertEqual(calls, ["apt-get -o DPkg::Lock::Timeout=600 install -y minisign"])
+
+    def test_ubuntu_22_04_gets_the_24_04_minisign_without_a_system_source(self):
+        for architecture, mirror in (("amd64", "http://archive.ubuntu.com/ubuntu"),
+                                     ("arm64", "http://ports.ubuntu.com/ubuntu-ports")):
+            with self.subTest(architecture=architecture):
+                (self.root / "private-sources").unlink(missing_ok=True)
+                result, calls = self.minisign("22.04", ARCHITECTURE=architecture)
+                self.assert_ok(result)
+                self.assertEqual((self.root / "private-sources").read_text(),
+                                 f"deb [signed-by={self.keys}/ubuntu-archive-keyring.gpg] {mirror} noble universe\n")
+                self.assertEqual(len(calls), 3)
+                for call in calls[:2]:
+                    self.assertIn("Dir::Etc::SourceParts=- -o Dir::State::Lists=", call)
+                self.assertRegex(calls[2], r"^apt-get -o DPkg::Lock::Timeout=600 --no-remove install -y /.*/minisign_0\.11-1_amd64\.deb$")
+                self.assertEqual(list(self.apt.iterdir()), [])
+
+    def test_failed_minisign_download_installs_nothing(self):
+        for failure in ({"APT_UPDATE_EXIT": "100"}, {"NO_DOWNLOAD": "yes"}):
+            with self.subTest(failure=failure):
+                result, calls = self.minisign("22.04", **failure)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertFalse(any(" install " in c for c in calls))
+
+    def test_other_releases_never_borrow_the_24_04_minisign(self):
+        result, calls = self.minisign("26.04")
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(calls, [])
 
     def test_unknown_module_and_non_apt_platform_do_not_mutate(self):
         self.assertEqual(self.run_helper("install", "agents.codex", "repair").returncode, 2)

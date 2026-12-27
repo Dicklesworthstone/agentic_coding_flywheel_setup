@@ -6440,7 +6440,7 @@ ACFS is actively developed. Here's what's coming:
 
 ### Mid-Term (Q2 2025)
 
-- [x] **ARM64 (aarch64) Linux VPS**: of the 29 stack tools, 20 publish native aarch64 Linux builds and 5 ship scripts; `rch` compiles from source; `pcr`, `pfr` and `jfp` have no release the provenance report can inspect. An emulated full arm64 install completes, its only smoke failures caused by the emulator's missing setuid support (not yet run on native ARM hardware) ✓
+- [x] **ARM64 (aarch64) Linux VPS**: of the 29 stack tools, 20 publish native aarch64 Linux builds and 5 ship scripts; `rch` compiles from source; `pcr`, `pfr` and `jfp` have no release the provenance report can inspect. A full install on native ARM hardware (Ubuntu 24.04 in a container, December 27, 2026) took 11 minutes, and `acfs doctor` reports no failures. One optional tool, `mdwb`, does not install there: it pins a Chrome for Testing build from before Google published ARM Linux builds ✓
 - [ ] **Apple Silicon (macOS) hosts**
 - [ ] **Offline mode**: Pre-downloaded package bundles
 - [ ] **Team mode**: Shared configurations across team members

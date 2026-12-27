@@ -159,7 +159,7 @@ _acfs_doctor_assign_state_string() {
                 if length == 1 and (.[0] | type) == "object" then
                     .[0] | [.target_user, .target_home, .bin_dir, .mode]
                     | map(if type == "string" then . else "" end)
-                    | if all(.[]; contains("\u0000") | not)
+                    | if all(.[]; index("\u0000") | not)
                       then .[] | ., "\u0000" else empty end
                 else empty end
             ' "$_acfs_state_file" 2>/dev/null)
@@ -4019,7 +4019,13 @@ check_core_tools() {
     check_cosign_version
     # minisign (#375): the MCP Agent Mail (>= 0.3.31) and CAAM (>= 0.1.18)
     # installers verify release signatures with it and fail closed without it.
-    check_command "tool.minisign" "minisign (Agent Mail/CAAM release verification)" "minisign" "$(doctor_pkg_install_hint minisign)"
+    # Ubuntu 22.04 has no package for it; acfs-update fetches 24.04's.
+    local minisign_hint=""
+    minisign_hint="$(doctor_pkg_install_hint minisign)"
+    if grep -qs '^VERSION_ID="22\.04"$' /etc/os-release; then
+        minisign_hint="acfs-update"
+    fi
+    check_command "tool.minisign" "minisign (Agent Mail/CAAM release verification)" "minisign" "$minisign_hint"
     check_command "tool.dig" "dig (dnsutils)" "dig" "$(doctor_pkg_install_hint dnsutils bind)"
     check_command "tool.nc" "nc (netcat-openbsd)" "nc" "$(doctor_pkg_install_hint netcat-openbsd openbsd-netcat)"
     check_command "tool.sg" "ast-grep" "ast-grep" "cargo install ast-grep --locked"
@@ -5555,7 +5561,7 @@ check_manifest_supplemental() {
 _doctor_module_skipped_at_install() {
     local module_id="$1" state_file=""
     state_file="$(_acfs_doctor_find_project_path "state.json" 2>/dev/null)" || return 1
-    jq -e --arg module "$module_id" '(.skipped_tools // []) | index($module) != null' \
+    jq -e --arg module_id "$module_id" '(.skipped_tools // []) | index($module_id) != null' \
         "$state_file" >/dev/null 2>&1
 }
 

@@ -1620,8 +1620,13 @@ nvm() {
             cat "$NVM_DIR/fixture-version"
             ;;
         version)
-            [[ "$2" == default && -x "$NVM_DIR/versions/node/v20.19.0/bin/node" ]] || return 3
-            printf 'v20.19.0\n'
+            # Like nvm: follow alias files, then node/stable is the newest installed version, prerelease or not.
+            [[ "$2" == default ]] || return 64
+            local resolved=default
+            while [[ -f "$NVM_DIR/alias/$resolved" ]]; do read -r resolved < "$NVM_DIR/alias/$resolved"; done
+            [[ "$resolved" != node && "$resolved" != stable ]] \
+                || resolved="$(ls "$NVM_DIR/versions/node" | sort -V | tail -n 1)"
+            printf '%s\n' "$resolved"
             ;;
         version-remote)
             if [[ "$2" == v[0-9]* ]]; then printf '%s\n' "$2"
@@ -1676,9 +1681,9 @@ nvm() {
             printf '%s\n' "$NVM_FIXTURE_CURRENT" > "$NVM_DIR/default-installed-version"
             ;;
         alias)
-            [[ "$2" == default && $# == 3 ]] || return 64
+            [[ ( "$2" == default || "$2" == node || "$2" == stable ) && $# == 3 ]] || return 64
             mkdir -p "$NVM_DIR/alias"
-            printf '%s\n' "$3" > "$NVM_DIR/alias/default"
+            printf '%s\n' "$3" > "$NVM_DIR/alias/$2"
             ;;
         *) return 64 ;;
     esac
@@ -1935,6 +1940,26 @@ update_remove_target_installer_tmpdir() { :; }
         self.assert_nvm_success(output, directory, "node")
         self.assertIn("ls-remote --no-colors", [event[-1] for event in self.events() if event[0] == "nvm"])
         self.assertEqual((directory / "alias/default").read_text(), "node\n")
+
+    def test_nvm_default_leaves_an_installed_prerelease_for_the_final_release(self):
+        # Servers set up from 2026-10-29 on got the alpha, and nvm's `node` keeps meaning it after the final is installed.
+        for selector in ("node", "stable"):
+            with self.subTest(selector=selector):
+                directory = self.write_nvm_fixture(self.home / f"nvm {selector}", default=selector, npm=True)
+                self.write_input(directory / "remote-prerelease", "fixture\n")
+                prerelease = directory / "versions/node/v27.0.0-alpha.0.1.1/bin"
+                self.owned_dir(prerelease)
+                self.write_input(prerelease / "node", "#!/bin/sh\n")
+                self.write_input(directory / "alias" / selector, "v22.19.1\n")
+                self.run_update(command=self.nvm_command(), overrides={"NVM_DIR": str(directory)})
+                self.assertEqual((directory / "alias/default").read_text(), selector + "\n")
+                self.assertEqual((directory / "alias" / selector).read_text(), "v22.20.0\n")
+                self.assertTrue((prerelease / "node").exists())
+
+    def test_nvm_without_an_installed_prerelease_keeps_its_own_node_alias(self):
+        directory = self.write_nvm_fixture(default="node", npm=True)
+        self.run_update(command=self.nvm_command())
+        self.assertFalse((directory / "alias/node").exists())
 
     def test_nvm_node_channel_with_only_prereleases_is_refused(self):
         directory = self.write_nvm_fixture(default="node", npm=True)

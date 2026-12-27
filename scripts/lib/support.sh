@@ -885,7 +885,6 @@ support_manifest_diagnostic_json() {
     if [[ ! -f "$file_path" ]]; then
         "$jq_bin" -n \
             --arg source_file "$relative_path" \
-            --arg label "$label" \
             --argjson categories "$categories_json" \
             '{
                 proof_schema_version: 1,
@@ -926,7 +925,6 @@ support_manifest_diagnostic_json() {
     if ! "$jq_bin" . "$file_path" >/dev/null 2>&1; then
         "$jq_bin" -n \
             --arg source_file "$relative_path" \
-            --arg label "$label" \
             --argjson categories "$categories_json" \
             '{
                 proof_schema_version: 1,
@@ -966,7 +964,7 @@ support_manifest_diagnostic_json() {
 
     "$jq_bin" \
         --arg source_file "$relative_path" \
-        --arg label "$label" \
+        --arg source_label "$label" \
         --argjson categories "$categories_json" \
         '
         def bool_or_false($v): if $v == true then true else false end;
@@ -1011,17 +1009,17 @@ support_manifest_diagnostic_json() {
             if has_raw_host_field then true
             elif (.redaction.raw_hosts_collected | type) == "boolean" then .redaction.raw_hosts_collected
             elif (.inventory.raw_hosts_collected | type) == "boolean" then .inventory.raw_hosts_collected
-            elif $label == "swarm_inventory" then true
+            elif $source_label == "swarm_inventory" then true
             else false
             end;
         def raw_paths_collected_value:
             if has_raw_path_field then true
             elif (.redaction.raw_paths_collected | type) == "boolean" then .redaction.raw_paths_collected
-            elif $label == "versions" then false
+            elif $source_label == "versions" then false
             else true
             end;
         def source_included($status):
-            if $label == "swarm_inventory" and (.inventory.present == false) then false
+            if $source_label == "swarm_inventory" and (.inventory.present == false) then false
             elif $status == "skipped" then false
             else true
             end;
@@ -1069,7 +1067,6 @@ support_manifest_diagnostic_json() {
         ' "$file_path" 2>/dev/null || {
         "$jq_bin" -n \
             --arg source_file "$relative_path" \
-            --arg label "$label" \
             --argjson categories "$categories_json" \
             '{
                 proof_schema_version: 1,

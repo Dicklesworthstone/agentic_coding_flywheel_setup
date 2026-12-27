@@ -13365,8 +13365,8 @@ test_credential_doctor_limits_probes_to_saved_scope() {
     local module="" expected_probes=""
     for module in agents.codex agents.antigravity acfs.update; do
         credential_doctor_setup "credential-doctor-scope-$module"
-        jq -n --arg module "$module" \
-            '{module_selection:{schema_version:1,selected_modules:[$module]}}' \
+        jq -n --arg id "$module" \
+            '{module_selection:{schema_version:1,selected_modules:[$id]}}' \
             > "$PROTOCOL_HOME/.acfs/state.json"
         # Observe actual file probes in the child collector. Filtering only
         # its JSON output would still open the omitted providers' stores.
@@ -13382,9 +13382,9 @@ EOF
         [[ "$module" != agents.antigravity ]] || expected_probes="$PROTOCOL_HOME/.gemini/antigravity-cli/antigravity-oauth-token"
         if credential_doctor_run FIXTURE_CONTROL=scoped CODEX_HOME="$PROTOCOL_HOME/.codex" &&
             [[ "$(cat "$PROTOCOL_HOME/credential-probes")" == "$expected_probes" ]] &&
-            jq -e --arg module "$module" '
+            jq -e --arg id "$module" '
                 (.checks | length) == 7 and
-                all(.checks[]; if (.id == ("credential.source." + ($module | sub("^agents\\."; ""))))
+                all(.checks[]; if (.id == ("credential.source." + ($id | sub("^agents\\."; ""))))
                     then .status == "warn" and (.details | contains("state=unknown"))
                     else .status == "skip" and (.details | contains("not selected")) end)
             ' "$DOCTOR_CREDENTIAL_OUTPUT" >/dev/null; then

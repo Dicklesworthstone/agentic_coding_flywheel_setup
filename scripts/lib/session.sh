@@ -743,8 +743,8 @@ list_sessions() {
     if ! window=$(acfs_session_jq -ecn --arg now "$now_iso" --arg days "$days" --arg limit "$limit" '
         ($limit | tonumber) as $limit |
         if $limit > 10000 then error("--limit must not exceed 10000 sessions") else . end |
-        ($now | fromdateiso8601) as $end |
-        {since: (($end - ($days | tonumber) * 86400) | todateiso8601),
+        ($now | fromdateiso8601) as $now_epoch |
+        {since: (($now_epoch - ($days | tonumber) * 86400) | todateiso8601),
          until: $now, page_limit: ([1000, ([100, $limit] | max)] | min)}
     '); then
         log_error "Unable to construct session search window or limit"
@@ -1260,10 +1260,10 @@ get_workspace_sessions() {
         (.sessions | type == "array") and
         all(.sessions[];
             type == "object" and
-            (.path | type == "string" and test("\\S") and (contains("\u0000") | not)) and
-            (.agent | type == "string" and test("\\S") and (contains("\u0000") | not)) and
+            (.path | type == "string" and test("\\S") and (index("\u0000") | not)) and
+            (.agent | type == "string" and test("\\S") and (index("\u0000") | not)) and
             (.workspace == null or (.workspace | type == "string")) and
-            (.source_id == null or (.source_id | type == "string" and test("\\S") and (contains("\u0000") | not))) and
+            (.source_id == null or (.source_id | type == "string" and test("\\S") and (index("\u0000") | not))) and
             (.conversation_id == null or
                 ((.conversation_id | type == "number" and . > 0 and . <= 9007199254740991 and . == floor) and
                  (.source_id | type == "string" and test("\\S")))))

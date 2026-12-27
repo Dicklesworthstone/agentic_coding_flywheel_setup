@@ -85,8 +85,8 @@ cass() {
         --arg days "$days" --arg since "$since" --arg until "$until" --arg agent "$agent" '
         ("2026-10-15T12:00:00Z" | fromdateiso8601) as $clock |
         ((if $since == "" then $clock - ($days|tonumber)*86400 else ($since|fromdateiso8601) end)*1000) as $start |
-        ((if $until == "" then $clock else ($until|fromdateiso8601) end)*1000) as $end |
-        map(select(.created_at >= $start and .created_at <= $end and ($agent == "" or .agent == $agent))) as $all |
+        ((if $until == "" then $clock else ($until|fromdateiso8601) end)*1000) as $stop |
+        map(select(.created_at >= $start and .created_at <= $stop and ($agent == "" or .agent == $agent))) as $all |
         ($all[$offset:($offset + ([3, $limit] | min))]) as $hits |
         ($offset + ($hits|length)) as $next |
         {hits:$hits, count:($hits|length), total_matches:($all|length),

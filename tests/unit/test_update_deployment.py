@@ -1636,6 +1636,8 @@ cmd_exists() {
     if [[ "$1" == jq ]]; then [[ "$FIXTURE_JQ_PRESENT" == true ]]; else command -v "$1" >/dev/null; fi
 }
 update_minisign_present() { [[ "$FIXTURE_MINISIGN_PRESENT" == true ]]; }
+update_minisign_lacks_ubuntu_package() { [[ "${TEST_UBUNTU_22_04:-false}" == true ]]; }
+update_apt_module_call() { fixture_package_manager recipe "$1" install "$2 minisign "; }
 update_sudo_prefix() { local -n prefix="$1"; prefix=(fixture_package_manager); }
 fixture_package_manager() {
     printf 'package:%s\n' "$*" >> "$TEST_EVENTS"
@@ -1741,6 +1743,15 @@ printf 'MINISIGN:%s\n' "$UPDATE_MINISIGN_STATUS"
         self.assertIn("MINISIGN:installed", result.stdout)
         self.assertEqual(len(self.events()), 1)
         self.assertTrue(self.events()[0].endswith("install -y minisign"))
+
+    def test_ubuntu_22_04_gets_minisign_from_the_shared_recipe(self):
+        self.selection("base.system", "stack.caam")
+        result = self.prerequisite(r'''
+update_ensure_minisign
+printf 'MINISIGN:%s\n' "$UPDATE_MINISIGN_STATUS"
+''', TEST_APT="true", TEST_UBUNTU_22_04="true")
+        self.assertIn("MINISIGN:installed", result.stdout)
+        self.assertEqual(self.events(), ["package:recipe repair install cli.modern.minisign minisign "])
 
     def cli_package_update(self, *, missing="rg,nc,dig", **env):
         # Exercise the actual trusted resolver and post-install probes without

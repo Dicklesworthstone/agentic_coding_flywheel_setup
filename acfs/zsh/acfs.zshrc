@@ -327,12 +327,13 @@ if [[ -s "$NVM_DIR/nvm.sh" ]]; then
             _acfs_nvm_bin="$NVM_DIR/versions/node/$_acfs_nvm_default/bin"
         else
             # Newest installed version: numeric glob sort, descending (= sort -V | tail -n 1).
+            # A prerelease (v27.0.0-alpha.1) counts only when no final release is installed.
             # The zsh glob qualifiers sit inside eval so the file stays bash-parseable.
             _acfs_nvm_newest_bin() {
                 emulate -L zsh
                 local -a bins
                 # shellcheck disable=SC2016
-                eval 'bins=("$NVM_DIR"/versions/node/v*/bin(N-/nOn))'
+                eval 'bins=("$NVM_DIR"/versions/node/v<->.<->.<->/bin(N-/nOn) "$NVM_DIR"/versions/node/v*/bin(N-/nOn))'
                 _acfs_nvm_bin="${bins[1]:-}"
             }
             _acfs_nvm_newest_bin

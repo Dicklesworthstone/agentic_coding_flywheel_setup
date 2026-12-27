@@ -894,7 +894,7 @@ services_setup_jwt_expiry() {
           else ($parts[1] | gsub("-";"+") | gsub("_";"/") | @base64d) as $payload
           | ($payload | @base64 | gsub("=+$";"") | gsub("\\+";"-") | gsub("/";"_")) as $encoded
           | if $encoded != $parts[1] then "invalid" else ($payload | fromjson) as $claims
-          | if ($claims | type) != "object" or any($claims | .. | strings; contains("\u0000")) then "invalid"
+          | if ($claims | type) != "object" or any($claims | .. | strings; index("\u0000")) then "invalid"
             elif $claims.exp == null then "unknown"
             elif ($claims.exp | type) != "number" then "invalid"
             elif $claims.exp < 0 or $claims.exp > 253402300799 or ($claims.exp | floor) != $claims.exp then "invalid"
@@ -924,7 +924,7 @@ services_setup_credential_file_state() {
     encoded_contents="$(
         set -o pipefail
         "$head_bin" -c 1048577 -- "$path" 2>/dev/null | "$jq_bin" -Rs '
-            if contains("\u0000") then error("invalid credential bytes") else . end
+            if index("\u0000") then error("invalid credential bytes") else . end
         ' 2>/dev/null
     )" || { printf 'unknown\n'; return; }
     contents="$(printf '%s' "$encoded_contents" | "$jq_bin" -rj '.' && printf '.')" || { printf 'unknown\n'; return; }
@@ -944,7 +944,7 @@ services_setup_credential_file_state() {
         return
     fi
     printf '%s' "$contents" | "$jq_bin" -es 'length == 1 and (.[0] | type == "object") and
-        all(.[0] | .. | strings; contains("\u0000") | not)' >/dev/null 2>&1 || { printf 'unknown\n'; return; }
+        all(.[0] | .. | strings; index("\u0000") | not)' >/dev/null 2>&1 || { printf 'unknown\n'; return; }
     if [[ "$oauth_format" == claude || "$oauth_format" == gemini || "$oauth_format" == vercel || "$oauth_format" == wrangler ]]; then
         # Read fields from the same captured JSON snapshot. Millisecond expiry
         # metadata is passive evidence only; refresh token presence proves no

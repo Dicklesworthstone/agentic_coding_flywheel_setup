@@ -508,6 +508,38 @@ EOF
     assert_output "$newer_bin"
 }
 
+@test "Node pickers of the updater and installer prefer a final release to a newer prerelease" {
+    local final_bin="$HOME/.nvm/versions/node/v26.15.1/bin"
+    local alpha_bin="$HOME/.nvm/versions/node/v27.0.0-alpha.0.5.0/bin"
+    TARGET_HOME="$HOME"
+    eval "$(sed -n '/^_target_latest_nvm_node_bin() {$/,/^}/p' "$PROJECT_ROOT/install.sh")"
+    mkdir -p "$alpha_bin"
+    printf '#!/bin/sh\n' > "$alpha_bin/node"
+    chmod +x "$alpha_bin/node"
+
+    local picker
+    for picker in update_nvm_node_bin_dir _target_latest_nvm_node_bin; do
+        run "$picker"
+        assert_success
+        assert_output "$alpha_bin"
+    done
+
+    mkdir -p "$final_bin"
+    cp "$alpha_bin/node" "$final_bin/node"
+    for picker in update_nvm_node_bin_dir _target_latest_nvm_node_bin; do
+        run "$picker"
+        assert_success
+        assert_output "$final_bin"
+    done
+}
+
+@test "no script installs Node through nvm's node alias, which can be a prerelease" {
+    run grep -rnE 'nvm install (node|stable)\b' "$PROJECT_ROOT/install.sh" "$PROJECT_ROOT/acfs.manifest.yaml" \
+        "$PROJECT_ROOT/scripts/lib" "$PROJECT_ROOT/scripts/generated"
+    # Comments may name the command they warn about.
+    refute_output --regexp '^[^:]+:[0-9]+:[[:space:]]*(if ! )?nvm install'
+}
+
 @test "update_preferred_user_bin_dir: falls back to target home when HOME differs" {
     local current_home
     local target_home
@@ -1524,8 +1556,8 @@ setup_jfp_stack_selection() {
     local module="${1:-stack.jeffreysprompts}"
     source_lib "state"
     mkdir -p "$HOME/.acfs" "$HOME/.local/bin"
-    jq -n --arg module "$module" '
-        {mode:"safe",module_selection:{schema_version:1,selected_modules:[$module]}}
+    jq -n --arg id "$module" '
+        {mode:"safe",module_selection:{schema_version:1,selected_modules:[$id]}}
     ' > "$HOME/.acfs/state.json"
     state_load_module_selection "$HOME/.acfs/state.json"
     state_validate_module_selection_catalog_file "$PROJECT_ROOT/scripts/generated/manifest_index.sh"
@@ -1858,6 +1890,7 @@ _setup_stack_agent_mail_gate_fixture() {
         _update_early_system_binary_path "$@"
     }
     update_sudo_prefix() { return 1; }
+    update_minisign_lacks_ubuntu_package() { return 1; }
 
     run update_stack
     assert_success
@@ -1891,6 +1924,7 @@ _setup_stack_agent_mail_gate_fixture() {
         return 1
     }
     update_sudo_prefix() { local -n _ref="$1"; _ref=(); return 0; }
+    update_minisign_lacks_ubuntu_package() { return 1; }
     stub_command "apt-get" ""
     run_cmd_sudo_with_retry_status() {
         printf '%s\n' "$*" > "$HOME/minisign-install.args"

@@ -468,10 +468,10 @@ swarm_convergence_collect_commits_json() {
                       and (if $after == "" then . + 1 == $last
                            else ($after | test("[A-Za-z0-9._-]") | not) end));
             [inputs
-             | index(" ") as $end
-             | if (($end == 40 or $end == 64) and
-                   (.[:$end] | test("^[0-9a-f]+$"))) then
-                 {hash: .[:$end], subject: .[$end + 1:]}
+             | index(" ") as $hash_end
+             | if (($hash_end == 40 or $hash_end == 64) and
+                   (.[:$hash_end] | test("^[0-9a-f]+$"))) then
+                 {hash: .[:$hash_end], subject: .[$hash_end + 1:]}
                else error("commits input: malformed git log record") end
              | select(.subject as $subject |
                  any($child_ids[0][]; . as $id | bead_id_in_subject($id; $subject)))]

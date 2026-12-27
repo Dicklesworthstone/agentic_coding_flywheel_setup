@@ -1270,7 +1270,9 @@ update_nvm_node_bin_dir() {
                 printf '%s\n' "${node_path%/node}"
                 return 0
             fi
-        done < <(compgen -G "$nvm_dir/versions/node/*/bin/node" | sort -Vr)
+        # Newest final release first, prereleases (v27.0.0-alpha.1) last.
+        done < <(compgen -G "$nvm_dir/versions/node/*/bin/node" | sort -Vr \
+            | awk '/\/v[0-9.]+\/bin\/node$/ {print; next} {rest = rest $0 "\n"} END {printf "%s", rest}')
     done < <(update_nvm_dirs)
 
     return 1
@@ -1296,7 +1298,14 @@ update_ensure_gemini_patch_node() {
 
     # shellcheck disable=SC1090
     . "$NVM_DIR/nvm.sh"
-    nvm install node
+    # "node" can be a prerelease; see update_nvm_and_node.
+    local node_version=""
+    node_version="$(set +u; nvm ls-remote --no-colors | sed -nE 's/^(->)? *(v[0-9]+[.][0-9]+[.][0-9]+)( .*)?$/\2/p' | tail -n 1)"
+    if [[ -z "$node_version" ]]; then
+        echo "nvm lists no final Node.js release" >&2
+        return 1
+    fi
+    nvm install "$node_version" || return 1
     nvm alias default node
 
     update_has_nvm_node
@@ -7014,8 +7023,20 @@ update_minisign_install_hint() {
 
 # Failure text for a tool whose installer cannot verify releases without minisign.
 update_minisign_missing_details() {
+    if update_minisign_lacks_ubuntu_package; then
+        printf '%s' "minisign is required to verify release signatures but is not installed, and Ubuntu 22.04 has no package for it; re-run acfs update, which installs Ubuntu 24.04's"
+        return 0
+    fi
     printf '%s' "minisign is required to verify release signatures but is not installed; run '$(update_minisign_install_hint)' and re-run acfs update"
 }
+
+# True on Ubuntu 22.04, the one supported release without a minisign package.
+update_minisign_lacks_ubuntu_package() (
+    ID="" VERSION_ID=""
+    # shellcheck source=/dev/null
+    . /etc/os-release 2>/dev/null || return 1
+    [[ "$ID:$VERSION_ID" == ubuntu:22.04 ]]
+)
 
 # minisign is a system package (/usr/bin), but honor a user-local copy too.
 update_minisign_present() {
@@ -7056,7 +7077,10 @@ update_ensure_minisign() {
         return 1
     fi
 
-    if command -v apt-get &>/dev/null; then
+    if update_minisign_lacks_ubuntu_package; then
+        run_cmd "Installing minisign (release signature verification)" \
+            update_apt_module_call repair cli.modern.minisign || true
+    elif command -v apt-get &>/dev/null; then
         run_cmd_sudo_with_retry_status "Installing minisign (release signature verification)" \
             env DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a NEEDRESTART_SUSPEND=1 \
             apt-get -o DPkg::Lock::Timeout=600 install -y minisign || true
@@ -9749,6 +9773,11 @@ update_collect_package_repairs() {
             update_collect_apt_python_repair "$2" "$3" || return 1
             continue
         fi
+        # One unknown name would fail the whole repair; update_ensure_minisign
+        # gets this one separately.
+        if [[ "$cmd:$manager" == minisign:apt ]] && update_minisign_lacks_ubuntu_package; then
+            continue
+        fi
         package="$cmd"
         case "$cmd:$manager" in
             gpg:pacman) package=gnupg ;;
@@ -9914,7 +9943,7 @@ update_apt_module_call() {
     local bash_bin="" env_bin="" command_timeout="${UPDATE_CMD_TIMEOUT:-1800}"
     local -a prefix=()
     case "$action:$module" in
-        probe:network.tailscale|probe:tools.vault|probe:db.postgres18|repair:network.tailscale|repair:tools.vault|repair:db.postgres18) ;;
+        probe:network.tailscale|probe:tools.vault|probe:db.postgres18|repair:network.tailscale|repair:tools.vault|repair:db.postgres18|repair:cli.modern.minisign) ;;
         *) return 2 ;;
     esac
     [[ -f "$helper" ]] || { printf 'Missing package repair helper: %s\n' "$helper" >&2; return 2; }
@@ -10575,6 +10604,12 @@ update_nvm_and_node() {
         printf "Node.js %s\n" "$node_version"
         if [[ "$had_default" == false ]]; then
             nvm alias default node || exit $?
+        fi
+        # An installed prerelease outranks the final release for nvm, so new shells would keep starting it.
+        # Name the final release instead; the next update moves the alias on.
+        if [[ "$selector" == node || "$selector" == stable ]] \
+            && [[ "$(nvm version default)" != "$desired_version" ]]; then
+            nvm alias "$selector" "$desired_version" || exit $?
         fi
     ' acfs-nvm "$approved_version" || node_rc=$?
     # Only the checksum wrapper may classify a refusal as result 95.

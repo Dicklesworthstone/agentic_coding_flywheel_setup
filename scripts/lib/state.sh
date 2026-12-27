@@ -801,8 +801,10 @@ _state_decode_module_selection() {
                     error("invalid module ID in requested_modules")
                 elif ((.requested_modules // []) | length) != ((.requested_modules // []) | unique | length) then
                     error("duplicate module ID in requested_modules")
+                # Not "module": jq 1.6 (Ubuntu 22.04) rejects a variable named
+                # after a jq keyword and compiles none of this program.
                 elif any((.requested_modules // [])[];
-                    . as $module | $selection.selected_modules | index($module) == null) then
+                    . as $module_id | $selection.selected_modules | index($module_id) == null) then
                     error("requested_modules must be a subset of selected_modules")
                 else "scoped", $install_mode, $binding, $repair_ref, .selected_modules[], "--requested--", (.requested_modules // [])[] end
             end

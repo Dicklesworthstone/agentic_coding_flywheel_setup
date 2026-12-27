@@ -99,6 +99,17 @@ D8="$WORK/nvm8"; make_nvm_dir "$D8" "${VERSIONS[@]}"
 got="$(env -i HOME="$WORK" PATH="/usr/bin:/bin" NVM_DIR="$D8" zsh -f -c "nvm() { print -r -- already-loaded; }; source '$BLOCK'; nvm x" 2>&1)"
 check "re-sourcing keeps an already-loaded nvm" "already-loaded" "$got"
 
+D9="$WORK/nvm9"; make_nvm_dir "$D9" "${VERSIONS[@]}" v27.0.0-alpha.0.5.0; mkdir -p "$D9/alias"; printf 'node\n' > "$D9/alias/default"
+check "an installed prerelease doesn't outrank the newest final release" \
+    "versions/node/v22.10.1/bin|0|versions/node/v22.10.1/bin" "$(run_block "$D9")"
+printf 'v27.0.0-alpha.0.5.0\n' > "$D9/alias/default"
+check "a pinned prerelease is kept" \
+    "versions/node/v27.0.0-alpha.0.5.0/bin|0|versions/node/v27.0.0-alpha.0.5.0/bin" "$(run_block "$D9")"
+
+D10="$WORK/nvm10"; make_nvm_dir "$D10" v27.0.0-alpha.0.5.0
+check "a prerelease is used when nothing else is installed" \
+    "versions/node/v27.0.0-alpha.0.5.0/bin|0|versions/node/v27.0.0-alpha.0.5.0/bin" "$(run_block "$D10")"
+
 if command -v sort >/dev/null && printf 'a\n' | sort -V >/dev/null 2>&1; then
     want="$(printf '%s\n' "${VERSIONS[@]}" | sort -V | tail -n 1)"
     check "matches sort -V" "versions/node/$want/bin" "$(run_block "$D1" | cut -d'|' -f1)"

@@ -194,8 +194,12 @@ SYSTEMCTL
     [ "$status" -eq 0 ]
     # Check the supported unit syntax with systemds own offline parser when
     # available. verify neither contacts a live manager nor starts the unit.
+    # A copy, because systemd 249 (Ubuntu 22.04) finds no unit in a folder
+    # with these characters in its own name.
     if command -v systemd-analyze >/dev/null 2>&1; then
-        run systemd-analyze verify --man=no "$SERVICE_UNIT"
+        mkdir -p "$BATS_TEST_TMPDIR/verify"
+        cp "$SERVICE_UNIT" "$BATS_TEST_TMPDIR/verify/"
+        run systemd-analyze verify --man=no "$BATS_TEST_TMPDIR/verify/${SERVICE_UNIT##*/}"
         [ "$status" -eq 0 ]
     fi
 
