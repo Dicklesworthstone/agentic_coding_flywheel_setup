@@ -334,7 +334,7 @@ test_preflight_root_resolves_target_home_for_disk_and_conflicts() {
     local root_home="$temp_root/root-home"
     local target_home="$temp_root/custom-home"
     local capture_file="$temp_root/df_args.txt"
-    mkdir -p "$mock_dir" "$root_home" "$target_home/.acfs"
+    mkdir -p "$mock_dir" "$root_home" "$target_home/.acfs" "$target_home/.nvm"
     cat > "$target_home/.acfs/state.json" <<'EOF'
 {"target_user":"customuser"}
 EOF
@@ -374,10 +374,19 @@ EOF
 
     local acfs_status=""
     acfs_status=$(get_check_status "$output" "Existing ACFS installation")
-    if [[ "$acfs_status" == "warn" ]]; then
+    if [[ "$acfs_status" == "pass" ]]; then
         harness_pass "Conflict checks inspect the explicit target home under root"
     else
         harness_fail "Conflict checks inspect the explicit target home under root" "status: $acfs_status output: $output"
+    fi
+
+    # What ACFS set up itself is no reason to warn when the installer runs again.
+    local nvm_status=""
+    nvm_status=$(get_check_status "$output" "nvm detected")
+    if [[ "$nvm_status" == "pass" ]]; then
+        harness_pass "An nvm in the target home is not a conflict"
+    else
+        harness_fail "An nvm in the target home is not a conflict" "status: $nvm_status output: $output"
     fi
 
     if [[ "$exit_code" =~ ^[01]$ ]]; then

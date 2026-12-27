@@ -2021,9 +2021,19 @@ acfs_run_verification_shell() {
 # Generated post-install checks supply a quoted heredoc, including any child
 # helper definitions. Only the source comes from stdin; the probe itself gets EOF.
 acfs_run_verification_heredoc() {
-    local check_cmd=""
+    local check_cmd="" check_output="" check_status=0
     IFS= read -r -d '' check_cmd || :
-    acfs_run_verification_shell "$1" "$check_cmd"
+    # Many checks print a whole help page. Show what a check says only when it
+    # fails. As in try_step, a file can't wait for a process that it left behind.
+    check_output="$(mktemp "${TMPDIR:-/tmp}/acfs_verify.XXXXXX" 2>/dev/null)" || check_output=""
+    if [[ -z "$check_output" ]]; then
+        acfs_run_verification_shell "$1" "$check_cmd"
+        return
+    fi
+    acfs_run_verification_shell "$1" "$check_cmd" > "$check_output" 2>&1 || check_status=$?
+    [[ "$check_status" -eq 0 ]] || cat -- "$check_output" >&2
+    rm -f -- "$check_output"
+    return "$check_status"
 }
 
 # Native-command counterpart for authored alternate-layout checks and recovery

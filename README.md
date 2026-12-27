@@ -785,7 +785,7 @@ This checks:
 - Network connectivity to required URLs
 - Cached `checksums.yaml` availability for verified upstream installers
 - APT lock status
-- Potential conflicts (nvm, pyenv, existing ACFS)
+- Potential conflicts (pyenv), and what's already installed (nvm, ACFS and its tools)
 
 **Network checks performed:**
 | Check | What it verifies | Fix if failing |

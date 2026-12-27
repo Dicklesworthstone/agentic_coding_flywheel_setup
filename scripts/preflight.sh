@@ -1237,10 +1237,9 @@ check_conflicts() {
         return
     fi
 
-    # Check for nvm (may conflict with bun/mise)
+    # Not a conflict: ACFS installs Node.js through nvm, also on its own earlier runs.
     if [[ -d "${NVM_DIR:-$user_home/.nvm}" ]] || [[ -f "$user_home/.nvm/nvm.sh" ]]; then
-        warn "nvm detected" "May conflict with bun; consider removing or deactivating"
-        conflicts_found=true
+        pass "nvm detected" "ACFS uses it for Node.js"
     fi
 
     # Check for pyenv (may conflict with uv)
@@ -1258,8 +1257,7 @@ check_conflicts() {
     # Check for existing ACFS installation. The directory alone means nothing:
     # the installer has already put its lock and log there when it runs this.
     if [[ -f "$user_home/.acfs/state.json" ]]; then
-        warn "Existing ACFS installation" "Previous install found; consider --resume or fresh start"
-        conflicts_found=true
+        pass "Existing ACFS installation" "The installer continues it, and skips what's already done"
     fi
 
     # Check for existing tools that ACFS will install

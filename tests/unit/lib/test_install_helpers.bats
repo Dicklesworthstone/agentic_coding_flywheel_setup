@@ -1721,6 +1721,28 @@ assert_verification_fixture_stopped() {
     [[ "$(wc -l < "$ACFS_VERIFY_FIXTURE_ROOT/timeouts")" -eq 3 ]]
 }
 
+@test "acfs_run_verification_heredoc: shows what a check says only when it fails" {
+    run_as_target_shell() { /usr/bin/env -i PATH=/usr/bin:/bin /bin/bash --noprofile --norc -p -c "$1"; }
+    export TMPDIR="$BATS_TEST_TMPDIR/tmp"
+    mkdir "$TMPDIR"
+
+    run acfs_run_verification_heredoc target_user <<'CHECK'
+echo "a whole help page"
+echo "and a note" >&2
+CHECK
+    assert_success
+    assert_output ''
+
+    run acfs_run_verification_heredoc target_user <<'CHECK'
+echo "a whole help page"
+echo "the reason" >&2
+exit 3
+CHECK
+    assert_equal "$status" 3
+    assert_output $'a whole help page\nthe reason'
+    [[ -z "$(ls -A "$TMPDIR")" ]]
+}
+
 @test "acfs_run_verification_shell: interruption kills a resistant check and its child" {
     setup_verification_deadline_fixture
 
