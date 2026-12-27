@@ -700,17 +700,20 @@ if [[ -x . ]]; then printf 'FOLDER=%s\n' "$PWD"; fi
 
     def test_missing_account_transport_never_falls_back_to_caller_for_cargo(self):
         output = self.run_update(cross=True, transport="none",
-                                 command='update_binary_exists() { [[ "$1" == ast-grep ]]; }; update_cargo_tools')
-        self.assertIn("COUNTS=0,0,1", output)
+                                 command="update_cargo_tools")
+        # ast-grep, lsd, dust and tldr: where each of them belongs is unknown.
+        self.assertIn("COUNTS=0,0,4", output)
         self.assertEqual(self.events(), [])
         self.assertEqual(list(self.caller.iterdir()), [])
         self.assertFalse((self.cargo_home / "cargo-install").exists())
 
-    def test_unresolvable_target_home_is_unknown_and_skipped_without_execution(self):
+    def test_unresolvable_target_home_is_unknown_and_refused_without_execution(self):
+        # Without a home there's no saved module selection, so the update stops there.
         output = self.run_update(cross=True, overrides={"TEST_HOME": str(self.base / "absent-home")},
-                                 command="get_version rust; update_rust; update_cargo_tools")
+                                 command="get_version rust; update_rust; update_cargo_tools", expected=1)
         self.assertTrue(output.startswith("unknown\n"), output)
-        self.assertIn("COUNTS=0,2,0", output)
+        self.assertIn("Unable to resolve the target installation's module selection", output)
+        self.assertNotIn("COUNTS=", output)
         self.assertEqual(self.events(), [])
         self.assertEqual(list(self.caller.iterdir()), [])
         self.assertFalse((self.base / "absent-home").exists())
@@ -848,13 +851,15 @@ esac
         if os.geteuid() != 0:
             self.skipTest("cross-account execution requires root")
         generic_tools = (
-            "claude", "codex", "agy", "gemini", "opencode", "omp", "grok", "wrangler", "supabase", "vercel",
+            "claude", "codex", "agy", "gemini", "opencode", "omp", "wrangler", "supabase", "vercel",
             "ubs", "bv", "cass", "cm", "caam", "slb", "ru", "dcg", "apr", "pt", "xf", "jfp", "ms", "br",
             "rch", "giil", "csctf", "srps", "tru", "rano", "mdwb", "s2p", "brenner", "fsfs", "sbh", "casr",
             "dsr", "asb", "aadc", "rust_proxy", "ee", "fmd", "pi", "ast-grep", "lsd", "dust", "tldr",
         )
         special = {"bun": "bun", "uv": "uv", "atuin": "atuin", "zoxide": "zoxide",
-                   "ntm": "ntm", "pcr": "claude-post-compact-reminder", "pfr": "pfr"}
+                   "ntm": "ntm", "pcr": "claude-post-compact-reminder", "pfr": "pfr",
+                   # This command isn't Grok's own payload. It may be Cursor's, so it must not run.
+                   "grok": "grok"}
         for tool in (*generic_tools, *special.values()):
             self.write_native_tool(tool)
         self.write_input(self.base / "version-tail-claude", "version metadata\n" * 8192)
@@ -877,8 +882,9 @@ esac
         self.assert_target_events(self.events())
         expected = [(name, "--version") for name in generic_tools]
         expected += [(binary, "version" if name == "ntm" else "--version")
-                     for name, binary in special.items() if name != "pfr"]
+                     for name, binary in special.items() if name not in ("pfr", "grok")]
         self.assertEqual([(e[0], e[-1]) for e in self.events()], expected)
+        self.assertIn("VERSION grok=[unknown]", output)
         for tool in generic_tools:
             self.assertIn(f"VERSION {tool}=[{tool} 1.2.3-fixture]", output)
         self.assertIn("VERSION bun=[1.2.3-fixture\nbun metadata]", output)
@@ -1772,7 +1778,9 @@ update_remove_target_installer_tmpdir() { :; }
 
     def test_nvm_same_account_preserves_absolute_override_and_pinned_alias(self):
         directory = self.write_nvm_fixture(self.home / "custom nvm", default="v20.19.0")
-        output = self.run_update(command=self.nvm_command(), overrides={"NVM_DIR": str(directory)})
+        # nvm's installer would follow these two, so it must not see them.
+        output = self.run_update(command=self.nvm_command(), overrides={
+            "NVM_DIR": str(directory), "NODE_VERSION": "v0.0.1", "METHOD": "script"})
         self.assert_nvm_success(output, directory, "v20.19.0")
         self.assertEqual((directory / "alias/default").read_text(), "v20.19.0\n")
         self.assertFalse((self.home / ".nvm").exists())
@@ -1983,7 +1991,7 @@ update_uv
         self.assertEqual([e[-1] for e in self.events()].count("self update"), 1)
 
     def test_atuin_dedicated_updater_is_targeted_and_retains_native_success(self):
-        self.write_native_tool("atuin")
+        self.write_native_tool("atuin", directory=self.home / ".atuin/bin")
         self.write_native_tool("atuin-update", directory=self.home / ".atuin/bin")
         output = self.run_update(cross=True, command="update_atuin")
         self.assert_target_events(self.events())
@@ -1994,7 +2002,7 @@ update_uv
         self.assertEqual(list(self.caller.iterdir()), [])
 
     def test_atuin_compatibility_probe_and_self_update_retry_as_target(self):
-        self.write_native_tool("atuin")
+        self.write_native_tool("atuin", directory=self.home / ".atuin/bin")
         self.write_input(self.base / "mode-atuin", "transient\n")
         output = self.run_update(cross=True, command="update_atuin")
         self.assert_target_events(self.events())
@@ -2005,7 +2013,7 @@ update_uv
         self.assertEqual(list(self.caller.iterdir()), [])
 
     def test_atuin_compatibility_match_drains_trailing_help_output(self):
-        self.write_native_tool("atuin")
+        self.write_native_tool("atuin", directory=self.home / ".atuin/bin")
         self.write_input(self.base / "help-tail-atuin", "additional help text\n" * 8192)
         output = self.run_update(cross=True, command="update_atuin")
         self.assert_target_events(self.events())
@@ -2063,17 +2071,37 @@ update_atuin
         for tool in ("bun", "uv", "atuin-update"):
             self.assertFalse((self.home / f"{tool}-native-installed").exists())
 
+    def test_failed_atuin_cleanup_is_counted_and_the_update_goes_on(self):
+        self.write_native_tool("atuin", directory=self.home / ".atuin/bin")
+        self.write_native_tool("atuin-update", directory=self.home / ".atuin/bin")
+        settings = self.home / ".claude/settings.json"
+        self.owned_dir(settings.parent)
+        self.write_input(settings, '{"model": "opus",}\n')  # The extra comma makes it invalid JSON.
+        output = self.run_update(command="update_run_selected_module tools.atuin update_atuin; printf 'NEXT PART\\n'")
+        self.assertIn("agent-integration cleanup failed", output)
+        self.assertIn("NEXT PART\nCOUNTS=1,0,1", output)
+        self.assertEqual(settings.read_text(), '{"model": "opus",}\n')
+
     def test_native_dry_run_probes_target_but_never_self_updates(self):
         self.write_native_tool("bun")
         self.write_native_tool("uv")
-        self.write_native_tool("atuin")
+        self.write_native_tool("atuin", directory=self.home / ".atuin/bin")
         self.write_native_tool("atuin-update", directory=self.home / ".atuin/bin")
-        output = self.run_update(cross=True, dry_run=True, command="update_bun; update_uv; update_atuin")
+        hooks = self.home / ".codex/hooks.json"
+        self.owned_dir(hooks.parent)
+        self.write_input(hooks, json.dumps({"hooks": {"PreToolUse": [
+            {"hooks": [{"type": "command", "command": "atuin hook codex"}]}]}}))
+        before = hooks.read_bytes()
+        output = self.run_update(cross=os.geteuid() == 0, dry_run=True,
+                                 command="update_bun; update_uv; update_atuin")
         self.assert_target_events(self.events())
         self.assertEqual(set(e[-1] for e in self.events()), {"--version"})
         self.assertIn("COUNTS=0,3,0", output)
         for tool in ("bun", "uv", "atuin-update"):
             self.assertFalse((self.home / f"{tool}-native-attempts").exists())
+        # After a real update ACFS writes its own launcher and removes Atuin's agent hooks.
+        self.assertFalse((self.home / ".local/bin/atuin").exists())
+        self.assertEqual(hooks.read_bytes(), before)
 
     def test_native_versions_and_updates_refuse_missing_account_transport(self):
         self.write_native_tool("bun")
@@ -2121,7 +2149,8 @@ update_atuin
             self.assertNotEqual(event[8], "foreign-package", event)
 
     def test_all_repair_version_probes_execute_as_target(self):
-        for tool in ("atuin", "zoxide", "uv"):
+        self.write_native_tool("atuin", directory=self.home / ".atuin/bin")
+        for tool in ("zoxide", "uv"):
             self.write_native_tool(tool)
         self.run_update(cross=True, command="update_repair_atuin_install; update_repair_zoxide_install; update_repair_uv_install")
         self.assert_target_events(self.events())
@@ -2626,21 +2655,25 @@ update_report_service_binary_drift
     def test_unresolvable_home_refuses_selected_cloud_and_guide_payloads(self):
         self.write_maintenance_tool("gh")
         self.write_maintenance_tool("flywheel-update-agents-md")
-        # Keep discovery positive while passwd/explicit home validation fails.
-        # The execution boundary must refuse even an already-selected payload.
+        # The home disappears after the module selection was read, while discovery
+        # still finds the tools. The execution boundary must refuse even an
+        # already-selected payload.
         command = r'''
+update_load_module_selection
+TEST_HOME="$TEST_ROOT/absent-home"
+export TARGET_HOME="$TEST_HOME"
 update_binary_path() {
     case "$1" in
         gh|flywheel-update-agents-md) printf '%s\n' "$TEST_ROOT/target-home/.local/bin/$1" ;;
         *) return 1 ;;
     esac
 }
-''' + self.cloud_command() + '; update_root_agents_md; update_omz'
-        output = self.run_update(cross=True, command=command,
-                                 overrides={"TEST_HOME": str(self.base / "absent-home"),
-                                            "TARGET_HOME": str(self.base / "absent-home")})
+''' + self.cloud_command() + '; update_root_agents_md; update_omz; update_p10k; update_zsh_plugins'
+        output = self.run_update(cross=True, command=command)
         self.assertEqual(self.events(), [])
-        self.assertIn("COUNTS=0,5,2", output)
+        # Skipped: four cloud tools that aren't installed. Failed: gh's extensions,
+        # the guide and three shell parts. None of them ends the update.
+        self.assertIn("COUNTS=0,4,5", output)
         self.assertEqual(list(self.caller.iterdir()), [])
 
     def test_shell_upgrade_uses_target_installation_not_callers_zsh(self):

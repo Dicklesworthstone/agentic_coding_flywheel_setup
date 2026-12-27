@@ -6231,9 +6231,9 @@ EOF
         chmod +x "$fake_sudo"
 
         if [[ "$wrapper" == "$update_wrapper" ]]; then
-            function_body="$(sed -n '/^exec_as_target_user()/,/^}/p' "$wrapper")"
+            function_body="$(sed -n '/^leave_private_folder()/,/^}/p; /^exec_as_target_user()/,/^}/p' "$wrapper")"
         else
-            function_body="$(sed -n '/^    exec_as_target_user()/,/^    }/p' "$wrapper")"
+            function_body="$(sed -n '/^    leave_private_folder()/,/^    }/p; /^    exec_as_target_user()/,/^    }/p' "$wrapper")"
         fi
 
         run env -i \

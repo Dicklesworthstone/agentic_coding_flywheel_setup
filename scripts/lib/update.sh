@@ -3346,6 +3346,10 @@ update_binary_path() {
     return 1
 }
 
+# Names of exported variables that update_run_in_target_context removes, on top
+# of its own list. A function sets it with local for the commands it runs.
+UPDATE_TARGET_ENV_UNSET=()
+
 update_run_in_target_context() {
     local bash_env_assignment="${1:-}"
     shift
@@ -3391,6 +3395,10 @@ update_run_in_target_context() {
             -u PREFIX -u NODE_OPTIONS -u NODE_PATH -u BASH_ENV -u ENV
         )
     fi
+    local env_name=""
+    for env_name in "${UPDATE_TARGET_ENV_UNSET[@]}"; do
+        env_args+=(-u "$env_name")
+    done
     # BUN_INSTALL keeps `bun install -g` upgrades on the ~/.bun/bin ACFS puts on
     # PATH instead of bun's XDG_CACHE_HOME fallback (#388).
     env_args+=("UV_NO_CONFIG=1" "HOME=$target_home" "PATH=$target_path" "BUN_INSTALL=$target_home/.bun")
@@ -10249,21 +10257,21 @@ update_nvm_and_node() {
 
     # The verified installer chooses its own pinned source. Ambient installer
     # selectors, shell startup hooks and Git worktree overrides must not change
-    # that source or redirect its checkout. Local bindings restore the caller's
-    # environment when this function returns.
-    for name in BASH_ENV ENV NVM_SOURCE NVM_INSTALL_VERSION NVM_INSTALL_GITHUB_REPO \
-        METHOD NODE_VERSION NVM_INSTALL_THIRD_PARTY_HOOK \
-        GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE GIT_OBJECT_DIRECTORY \
-        GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_CONFIG GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT; do
-        local "$name"
-        unset "$name"
-    done
+    # that source or redirect its checkout. Every command below that could read
+    # them goes through update_run_in_target_context, which removes this list.
+    # (Unset local variables would hide them only from this shell: child
+    # processes still get the exported value.)
+    local -a UPDATE_TARGET_ENV_UNSET=(
+        BASH_ENV ENV NVM_SOURCE NVM_INSTALL_VERSION NVM_INSTALL_GITHUB_REPO
+        METHOD NODE_VERSION NVM_INSTALL_THIRD_PARTY_HOOK
+        GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE GIT_OBJECT_DIRECTORY
+        GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_CONFIG GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT
+    )
     if [[ "$target_user" != "$current_user" ]]; then
         while IFS= read -r name; do
             case "${name^^}" in
                 NVM_*|NPM_CONFIG_*|NODE_OPTIONS|NODE_PATH|PREFIX|XDG_CONFIG_HOME|XDG_CACHE_HOME|XDG_DATA_HOME|XDG_STATE_HOME)
-                    local "$name"
-                    unset "$name"
+                    UPDATE_TARGET_ENV_UNSET+=("$name")
                     ;;
             esac
         done < <(compgen -e)
@@ -13563,7 +13571,7 @@ update_root_agents_md() {
         bash_bin="$(update_system_binary_path bash 2>/dev/null || true)"
         if [[ -z "$bash_bin" ]]; then
             log_item "fail" "Agent guide" "system bash unavailable"
-            return 1
+            return 0
         fi
         generator_argv=("$bash_bin" "$root_agents_generator")
     fi
@@ -13653,6 +13661,10 @@ update_can_repair_shell_component() {
         '[[ -r "$1/oh-my-zsh.sh" && -s "$1/oh-my-zsh.sh" && -d "$1/lib" ]]' bash "$omz_dir"
 }
 
+# log_item "fail" counts a failure and handles --abort-on-failure. The parts below
+# must still return 0: main runs under set -e, so a 1 would end the whole update
+# there, before the stack tools and the summary.
+
 # Update Oh-My-Zsh via its built-in upgrade script
 update_omz() {
     update_skip_held_tool omz "Oh-My-Zsh" && return 0
@@ -13662,7 +13674,7 @@ update_omz() {
 
     if [[ -z "$omz_dir" ]]; then
         log_item "fail" "Oh-My-Zsh" "unable to resolve target shell directory"
-        return 1
+        return 0
     fi
     if [[ ! -d "$omz_dir" ]]; then
         if [[ "$FORCE_MODE" == true ]]; then
@@ -13681,13 +13693,13 @@ update_omz() {
     if [[ -x "$upgrade_script" ]]; then
         local env_bin=""
         env_bin="$(update_system_binary_path env 2>/dev/null || true)"
-        [[ -n "$env_bin" ]] || { log_item "fail" "Oh-My-Zsh" "system env unavailable"; return 1; }
+        [[ -n "$env_bin" ]] || { log_item "fail" "Oh-My-Zsh" "system env unavailable"; return 0; }
         run_cmd "Oh-My-Zsh upgrade" update_run_shell_command 120 "$env_bin" DISABLE_UPDATE_PROMPT=true "$upgrade_script"
     elif [[ -f "$upgrade_script" ]]; then
         local env_bin="" bash_bin=""
         env_bin="$(update_system_binary_path env 2>/dev/null || true)"
         bash_bin="$(update_system_binary_path bash 2>/dev/null || true)"
-        [[ -n "$env_bin" && -n "$bash_bin" ]] || { log_item "fail" "Oh-My-Zsh" "system env/bash unavailable"; return 1; }
+        [[ -n "$env_bin" && -n "$bash_bin" ]] || { log_item "fail" "Oh-My-Zsh" "system env/bash unavailable"; return 0; }
         run_cmd "Oh-My-Zsh upgrade" update_run_shell_command 120 "$env_bin" DISABLE_UPDATE_PROMPT=true "$bash_bin" "$upgrade_script"
     else
         # Fallback to git pull
@@ -13714,7 +13726,7 @@ update_p10k() {
 
     if [[ -z "$p10k_dir" ]]; then
         log_item "fail" "Powerlevel10k" "unable to resolve target shell directory"
-        return 1
+        return 0
     fi
     if [[ ! -d "$p10k_dir" ]]; then
         if [[ "$FORCE_MODE" != true ]]; then
@@ -13774,7 +13786,7 @@ update_zsh_plugins() {
     zsh_custom="$(update_shell_install_dir custom 2>/dev/null || true)"
     if [[ -z "$zsh_custom" ]]; then
         log_item "fail" "zsh plugins" "unable to resolve target shell directory"
-        return 1
+        return 0
     fi
     local plugins_dir="$zsh_custom/plugins"
 
@@ -13879,9 +13891,11 @@ update_atuin() {
 
     if [[ -n "$atuin_bin" && -x "$atuin_update_bin" ]]; then
         if run_cmd_attempt_with_retry "Atuin updater" update_run_bounded_in_target_context "$atuin_update_bin"; then
+            # The repair writes the wrapper and edits agent settings.
+            [[ "$DRY_RUN" != "true" ]] || return 0
             if ! update_repair_atuin_install >/dev/null 2>&1; then
                 log_item "fail" "Atuin" "updated, but agent-integration cleanup failed"
-                return 1
+                return 0
             fi
             ver_after="$(get_version "atuin")"
             if [[ -n "$ver_after" && "$ver_after" != "unknown" ]]; then
@@ -13896,9 +13910,10 @@ update_atuin() {
     # Compatibility path for releases that exposed self-update on the main CLI.
     elif [[ -n "$atuin_bin" ]] && update_run_bounded_in_target_context "$atuin_bin" --help 2>&1 | grep "self-update" >/dev/null; then
         if run_cmd_attempt_with_retry "Atuin self-update" update_run_bounded_in_target_context "$atuin_bin" self-update; then
+            [[ "$DRY_RUN" != "true" ]] || return 0
             if ! update_repair_atuin_install >/dev/null 2>&1; then
                 log_item "fail" "Atuin" "updated, but agent-integration cleanup failed"
-                return 1
+                return 0
             fi
             # If self-update succeeded, check whether version is now current;
             # skip the heavier reinstall path to avoid a stalling curl download.
