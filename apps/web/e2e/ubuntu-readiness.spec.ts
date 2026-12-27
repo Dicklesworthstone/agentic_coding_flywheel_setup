@@ -8,6 +8,8 @@ test("local VM setup uses the guest console without advancing the VPS wizard", a
   const original = await saved();
   await page.getByRole("link", { name: "Set up a local Ubuntu virtual machine" }).click();
   await expect(page).toHaveURL(/\/local-vm$/);
+  // Leaving the wizard loads a new page, which ignores input until it has started.
+  await page.locator("html[data-started]").waitFor({ state: "attached" });
   const install = page.getByRole("heading", { name: "Run my installer" });
   await expect(install).toHaveCount(0);
   const output = page.getByLabel("Paste the line it prints");
@@ -179,6 +181,11 @@ test.describe("Ubuntu lifecycle readiness", () => {
 
 test.describe("analytics document privacy boundary", () => {
   test.skip(process.env.ACFS_E2E_EXPECT_ANALYTICS !== "1", "Requires isolated build with a test GA measurement ID and intercepted vendor requests");
+
+  // An IP address anywhere in the URL turns analytics off, 127.0.0.1 included.
+  test.use({
+    baseURL: async ({ baseURL }, provide) => provide(baseURL?.replace("127.0.0.1", "localhost")),
+  });
 
   test("public documents load GA after installing the navigation boundary", async ({ page }) => {
     const attempts: string[] = [];

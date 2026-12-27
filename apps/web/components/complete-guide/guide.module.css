@@ -1537,11 +1537,6 @@
 .sheet {
   --cyan: #19dfe8;
   --spectrum: linear-gradient(90deg, #19dfe8, #4d7dff 26%, #a05cff 48%, #ff57bd 72%, #ffb04a);
-  border-color: rgb(255 255 255 / 0.15);
-  background:
-    radial-gradient(30rem 18rem at 0 0, rgb(25 223 232 / 0.16), transparent 70%),
-    radial-gradient(30rem 18rem at 100% 0, rgb(160 92 255 / 0.2), transparent 70%),
-    #090b1d;
 }
 
 .sheetTop {

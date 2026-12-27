@@ -1,6 +1,5 @@
 "use client";
 
-import { Lightbulb } from "lucide-react";
 import Link from "next/link";
 import {
   type CSSProperties,
@@ -15,6 +14,7 @@ import {
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion, springs } from "@/components/motion";
 import { BottomSheet } from "@/components/ui/bottom-sheet";
+import { Rich } from "@/components/ui/rich-text";
 import { useReducedMotion } from "@/lib/hooks/useReducedMotion";
 import type { JargonTerm, PageTerm } from "@/lib/jargon";
 import { cn } from "@/lib/utils";
@@ -70,32 +70,56 @@ export function Jargon({ term, children, className }: JargonProps) {
   useEffect(() => {
     if (!isOpen) return;
     const checkMobile = () => setIsMobile(isPhone());
+    const closeOnEscape = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setIsOpen(false);
+    };
     window.addEventListener("resize", checkMobile);
-    return () => window.removeEventListener("resize", checkMobile);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      window.removeEventListener("resize", checkMobile);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
   }, [isOpen]);
 
-  // Calculate tooltip position and style to avoid viewport edges
+  // Keep the whole tooltip on screen: above the term when it fits there,
+  // otherwise on the side with more room.
   // useLayoutEffect is correct here as we're measuring DOM elements
   useLayoutEffect(() => {
-    if (!isOpen || !triggerRef.current || isMobile) return;
+    if (!isOpen || isMobile) return;
 
-    const rect = triggerRef.current.getBoundingClientRect();
-    const offsetWidth = triggerRef.current.offsetWidth;
+    const place = () => {
+      const term = triggerRef.current?.getBoundingClientRect();
+      const tooltip = tooltipRef.current;
+      if (!term || !tooltip) return;
 
-    // If near top of viewport, show below
-    const position: "top" | "bottom" = rect.top < 200 ? "bottom" : "top";
+      const gap = 8;
+      const edge = 16;
+      // The offset sizes leave out the opening animation's scale.
+      const { offsetWidth: width, offsetHeight: height } = tooltip;
+      const roomBelow = window.innerHeight - term.bottom;
+      const position = term.top >= height + gap + edge || term.top >= roomBelow ? "top" : "bottom";
+      const left = Math.max(
+        edge,
+        Math.min(term.left + (term.width - width) / 2, window.innerWidth - width - edge),
+      );
 
-    // Calculate left position (centered on trigger, clamped to viewport)
-    const left = Math.min(
-      Math.max(16, rect.left - 140 + offsetWidth / 2),
-      Math.max(16, window.innerWidth - 336),
-    );
+      setTooltipLayout({
+        position,
+        style:
+          position === "top"
+            ? { left, bottom: window.innerHeight - term.top + gap }
+            : { left, top: term.bottom + gap },
+      });
+    };
 
-    // Calculate vertical position
-    const verticalStyle =
-      position === "top" ? { bottom: window.innerHeight - rect.top + 8 } : { top: rect.bottom + 8 };
-
-    setTooltipLayout({ position, style: { left, ...verticalStyle } });
+    place();
+    // Tabbing to a term can scroll the page just after its tooltip opens.
+    window.addEventListener("scroll", place, { capture: true, passive: true });
+    window.addEventListener("resize", place);
+    return () => {
+      window.removeEventListener("scroll", place, { capture: true });
+      window.removeEventListener("resize", place);
+    };
   }, [isOpen, isMobile]);
 
   const handleMouseEnter = useCallback(() => {
@@ -210,15 +234,8 @@ export function Jargon({ term, children, className }: JargonProps) {
                     : { opacity: 0, y: tooltipLayout.position === "top" ? 8 : -8, scale: 0.95 }
                 }
                 transition={prefersReducedMotion ? { duration: 0.12 } : springs.snappy}
-                className={cn(
-                  "fixed z-50 w-80 max-w-[calc(100vw-2rem)]",
-                  "rounded-xl border border-border/50 bg-card/95 p-4 shadow-2xl backdrop-blur-xl",
-                  // Gradient accent line at top
-                  "before:absolute before:inset-x-0 before:h-1 before:rounded-t-xl before:bg-gradient-to-r before:from-primary/50 before:via-[oklch(0.7_0.2_330/0.5)] before:to-primary/50",
-                  tooltipLayout.position === "top"
-                    ? "before:top-0"
-                    : "before:bottom-0 before:rounded-t-none before:rounded-b-xl",
-                )}
+                data-testid="jargon-definition"
+                className="fixed z-50 w-80 max-w-[calc(100vw-2rem)] rounded-2xl bg-[#0f1228]/95 p-5 shadow-[inset_0_1px_0_rgb(255_255_255/0.16),0_1.25rem_3rem_rgb(2_3_10/0.7)] backdrop-blur-xl"
                 style={tooltipLayout.style}
                 onMouseEnter={handleMouseEnter}
                 onMouseLeave={handleMouseLeave}
@@ -267,38 +284,21 @@ function TooltipContent({ term, termKey }: { term: JargonTerm; termKey: string }
   const glossaryHref = `/glossary#${encodeURIComponent(termKey)}`;
 
   return (
-    <div className="space-y-2">
-      {/* Term header */}
-      <div className="flex items-center gap-2">
-        <div className="flex h-6 w-6 items-center justify-center rounded-lg bg-primary/20 text-primary">
-          <Lightbulb className="h-3.5 w-3.5" />
-        </div>
-        <span className="font-semibold text-foreground">{term.term}</span>
-      </div>
-
-      {/* Short definition */}
-      <p className="text-sm leading-relaxed text-muted-foreground">{term.short}</p>
-
-      {/* Analogy if available */}
-      {term.analogy && (
-        <div className="rounded-lg bg-primary/5 px-3 py-2 text-xs text-muted-foreground">
-          <span className="font-medium text-primary">Think of it like:</span> {term.analogy}
-        </div>
-      )}
-
-      {/* Tap for more hint */}
-      <p className="text-xs text-muted-foreground/60">Hover or focus to learn more</p>
-
+    <>
+      <p className="font-mono text-lg font-extrabold leading-tight tracking-[-0.05em] text-white">
+        {term.term}
+      </p>
+      <p className="mt-1.5 text-[0.9375rem] leading-relaxed text-[#c6d0ec]">{term.short}</p>
       <Link
         href={glossaryHref}
         className={cn(
-          "inline-block text-xs font-medium text-primary underline-offset-4 hover:underline",
+          "mt-3 inline-block text-sm font-semibold text-primary underline-offset-4 hover:underline",
           "focus:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background rounded-sm",
         )}
       >
-        Open in glossary →
+        More in the glossary →
       </Link>
-    </div>
+    </>
   );
 }
 
@@ -309,80 +309,45 @@ function SheetContent({ term, termKey }: { term: JargonTerm; termKey: string }) 
   const glossaryHref = `/glossary#${encodeURIComponent(termKey)}`;
 
   return (
-    <div className="space-y-5">
-      {/* Header */}
-      <div className="flex items-center gap-3">
-        <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-gradient-to-br from-primary/20 to-[oklch(0.7_0.2_330/0.2)] shadow-lg">
-          <Lightbulb className="h-6 w-6 text-primary" />
-        </div>
-        <div>
-          <h3 id={`jargon-sheet-title-${termKey}`} className="text-xl font-bold text-foreground">
-            {term.term}
-          </h3>
-          <p className="text-sm text-muted-foreground line-clamp-2">{term.short}</p>
-        </div>
+    <div className="space-y-6 pb-6 text-base leading-[1.65] text-[#c6d0ec]">
+      <div>
+        <h3 className="font-mono text-[1.75rem] font-extrabold leading-tight tracking-[-0.06em] text-white">
+          {term.term}
+        </h3>
+        <p className="mt-2 text-lg leading-snug text-white">{term.short}</p>
       </div>
 
-      {/* Full explanation */}
-      <div className="space-y-4">
+      <p>
+        <Rich>{term.long}</Rich>
+      </p>
+
+      {term.analogy && (
+        <div className="border-l-[3px] border-primary pl-4">
+          <h4 className="mb-1 font-semibold text-white">Think of it like this</h4>
+          <p>
+            <Rich>{term.analogy}</Rich>
+          </p>
+        </div>
+      )}
+
+      {term.why && (
         <div>
-          <h4 className="mb-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">
-            What is it?
-          </h4>
-          <p className="text-sm leading-relaxed text-foreground">{term.long}</p>
+          <h4 className="mb-1 font-semibold text-white">Why it matters</h4>
+          <p>
+            <Rich>{term.why}</Rich>
+          </p>
         </div>
+      )}
 
-        {/* Why we use it */}
-        {term.why && (
-          <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-4">
-            <p className="mb-1 text-xs font-bold uppercase tracking-wider text-emerald-400">
-              Why we use it
-            </p>
-            <p className="text-sm leading-relaxed text-foreground">{term.why}</p>
-          </div>
+      <Link
+        href={glossaryHref}
+        className={cn(
+          "inline-flex min-h-11 items-center rounded-[0.9rem] bg-white/10 px-4 text-[0.9375rem] font-semibold text-white hover:bg-white/20",
+          "focus:outline-hidden focus-visible:ring-2 focus-visible:ring-white",
         )}
-
-        {/* Analogy */}
-        {term.analogy && (
-          <div className="rounded-xl border border-primary/20 bg-primary/5 p-4">
-            <p className="mb-1 text-xs font-bold uppercase tracking-wider text-primary">
-              Think of it like...
-            </p>
-            <p className="text-sm leading-relaxed text-foreground">{term.analogy}</p>
-          </div>
-        )}
-
-        {/* Related terms */}
-        {term.related && term.related.length > 0 && (
-          <div>
-            <h4 className="mb-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">
-              Related Terms
-            </h4>
-            <div className="flex flex-wrap gap-2">
-              {term.related.map((relatedTerm) => (
-                <span
-                  key={relatedTerm}
-                  className="rounded-full border border-border/50 bg-muted/50 px-3 py-1 text-xs font-medium text-muted-foreground"
-                >
-                  {relatedTerm}
-                </span>
-              ))}
-            </div>
-          </div>
-        )}
-
-        <div className="pt-2">
-          <Link
-            href={glossaryHref}
-            className={cn(
-              "inline-block text-sm font-medium text-primary underline-offset-4 hover:underline",
-              "focus:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background rounded-sm",
-            )}
-          >
-            View in glossary →
-          </Link>
-        </div>
-      </div>
+      >
+        Open it in the glossary →
+      </Link>
     </div>
   );
 }

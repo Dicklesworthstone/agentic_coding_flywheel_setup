@@ -1,6 +1,5 @@
 "use client";
 
-import { type PanInfo, useDragControls } from "framer-motion";
 import { X } from "lucide-react";
 import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
@@ -46,7 +45,7 @@ interface BottomSheetProps {
   showHandle?: boolean;
   /** Whether to close on backdrop click (default: true) */
   closeOnBackdrop?: boolean;
-  /** Whether to enable swipe-to-close (default: true) */
+  /** Whether swiping the handle down closes the sheet (default: true) */
   swipeable?: boolean;
   /** Additional className for the sheet container */
   className?: string;
@@ -56,7 +55,7 @@ interface BottomSheetProps {
  * Mobile-optimized bottom sheet component.
  *
  * Features:
- * - Swipe-to-close gesture (drag down > 200px or velocity > 500)
+ * - Swipe the handle down to close (a flick, or a third of the sheet up to 200px)
  * - Escape key dismissal
  * - Backdrop click dismissal (configurable)
  * - Body scroll lock when open
@@ -78,7 +77,6 @@ export function BottomSheet({
   className,
 }: BottomSheetProps) {
   const prefersReducedMotion = useReducedMotion();
-  const dragControls = useDragControls();
   const sheetRef = useRef<HTMLDivElement>(null);
   const previousActiveElement = useRef<HTMLElement | null>(null);
 
@@ -132,16 +130,54 @@ export function BottomSheet({
     }
   }, [open]);
 
-  // Swipe to close handler
-  const handleDragEnd = useCallback(
-    (_event: MouseEvent | TouchEvent | PointerEvent, info: PanInfo) => {
-      // Close if velocity is high enough or offset is large enough
-      if (info.velocity.y > 500 || info.offset.y > 200) {
-        onClose();
-      }
-    },
-    [onClose],
-  );
+  // Swiping the handle down closes the sheet. MotionProvider leaves out
+  // framer-motion's drag support, which every page would have to download, so
+  // the sheet follows the finger itself. It moves with `translate`, because
+  // framer animates `transform`.
+  const canSwipe = swipeable && !prefersReducedMotion;
+  const swipe = useRef<{ startY: number; y: number; time: number; speed: number } | null>(null);
+
+  useEffect(() => {
+    // Opened again before a swipe had carried it off screen.
+    if (open && sheetRef.current) sheetRef.current.style.translate = "";
+  }, [open]);
+
+  const startSwipe = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!canSwipe || !e.isPrimary || e.button !== 0 || !sheetRef.current) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    sheetRef.current.style.transition = "none";
+    swipe.current = { startY: e.clientY, y: e.clientY, time: e.timeStamp, speed: 0 };
+  };
+
+  const moveSwipe = (e: React.PointerEvent<HTMLDivElement>) => {
+    const current = swipe.current;
+    if (!current || !sheetRef.current) return;
+    const elapsed = e.timeStamp - current.time;
+    if (elapsed > 0) {
+      current.speed = (e.clientY - current.y) / elapsed;
+      current.y = e.clientY;
+      current.time = e.timeStamp;
+    }
+    sheetRef.current.style.translate = `0 ${Math.max(0, e.clientY - current.startY)}px`;
+  };
+
+  const endSwipe = (e: React.PointerEvent<HTMLDivElement>) => {
+    const current = swipe.current;
+    const sheet = sheetRef.current;
+    swipe.current = null;
+    if (!current || !sheet) return;
+
+    const distance = e.clientY - current.startY;
+    // Pixels per millisecond. A finger that stopped before letting go isn't flicking.
+    const flicked = distance > 20 && current.speed > 0.5 && e.timeStamp - current.time < 100;
+    const farEnough = distance > Math.min(200, sheet.offsetHeight / 3);
+    if (e.type === "pointerup" && (flicked || farEnough)) {
+      onClose();
+      return;
+    }
+    sheet.style.transition = "translate 0.25s cubic-bezier(0.22, 1, 0.36, 1)";
+    sheet.style.translate = "0 0";
+  };
 
   // Contain Tab focus inside the dialog while it is open. The backdrop is
   // not `inert`, so without this a keyboard user tabs straight out of the
@@ -202,15 +238,6 @@ export function BottomSheet({
             aria-modal="true"
             aria-label={title}
             tabIndex={-1}
-            drag={swipeable && !prefersReducedMotion ? "y" : false}
-            dragControls={dragControls}
-            dragListener={!showHandle}
-            // `bottom: 0` matters: framer only springs back to constraints
-            // that exist, so without it a sub-threshold swipe released into
-            // free downward inertia and left the sheet displaced.
-            dragConstraints={{ top: 0, bottom: 0 }}
-            dragElastic={{ top: 0, bottom: 0.5 }}
-            onDragEnd={handleDragEnd}
             onKeyDown={handleKeyDown}
             initial={prefersReducedMotion ? { opacity: 0 } : { y: "100%" }}
             animate={prefersReducedMotion ? { opacity: 1 } : { y: 0 }}
@@ -218,8 +245,8 @@ export function BottomSheet({
             transition={prefersReducedMotion ? { duration: 0.1 } : smoothSpring}
             className={cn(
               "fixed inset-x-0 bottom-0 z-50 flex flex-col",
-              "rounded-t-3xl border-t border-border/50",
-              "bg-card/98 shadow-2xl backdrop-blur-xl",
+              "rounded-t-3xl border-t border-white/15 bg-[#090b1d] shadow-2xl",
+              "bg-[image:radial-gradient(30rem_18rem_at_0_0,rgb(25_223_232/0.16),transparent_70%),radial-gradient(30rem_18rem_at_100%_0,rgb(160_92_255/0.2),transparent_70%)]",
               // Legacy + dynamic viewport pair: 80vh everywhere, upgraded to
               // 80dvh where the unit is supported. An explicit `maxHeight`
               // prop (inline style) overrides both.
@@ -235,15 +262,14 @@ export function BottomSheet({
               <div
                 className={cn(
                   "flex min-h-14 shrink-0 justify-center pt-3",
-                  swipeable && !prefersReducedMotion
-                    ? "cursor-grab touch-none active:cursor-grabbing"
+                  canSwipe
+                    ? "cursor-grab touch-none select-none active:cursor-grabbing"
                     : "cursor-default",
                 )}
-                onPointerDown={(e) => {
-                  if (swipeable && !prefersReducedMotion) {
-                    dragControls.start(e);
-                  }
-                }}
+                onPointerDown={startSwipe}
+                onPointerMove={moveSwipe}
+                onPointerUp={endSwipe}
+                onPointerCancel={endSwipe}
               >
                 <div className="h-1 w-10 rounded-full bg-muted-foreground/30" />
               </div>
