@@ -28,6 +28,7 @@ Each version links to its GitHub Release (where one exists) or to the tag compar
 - A first install sets up SSH keepalive, which keeps idle connections from dropping, and the `agents` workspace. Until now only a second install did. (`d2b0ed45`)
 - `agents` opens its tmux session itself, in your own shell. Until now the installer started it: an install piped into another command never ended, and every later tmux session kept the installer's environment. The quick reference shows the keys ACFS really uses, such as `Ctrl-a d`. (`d2b0ed45`)
 - The pre-flight check no longer warns "Cannot determine disk space" and "Conflict checks skipped" on a server that has only root. (`0fc4ed0f`)
+- `--only acfs.doctor` works on a new server. Until now, a small selection like that failed with "install: Permission denied". (`38e1abad`)
 
 ## [v0.12.0](https://github.com/Dicklesworthstone/agentic_coding_flywheel_setup/compare/v0.11.6...v0.12.0) -- 2026-12-27
 
