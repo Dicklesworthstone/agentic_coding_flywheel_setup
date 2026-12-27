@@ -3278,7 +3278,7 @@ elif command == "cargo" and args and args[0] == "build":
     event("build", target=str(target), warm=marker.exists(), token=token, **metadata)
     marker.write_text(metadata["revision"])
     if (root / "hang-build").exists():
-        time.sleep(5)
+        time.sleep(30)
     if (root / "fail-build").exists():
         sys.exit(23)
     # Cargo uplifts a Linux executable from release/deps with a hard link.
@@ -3849,7 +3849,8 @@ rm() { :; }
         previous = (self.bin / "rust_proxy").read_bytes()
         failure = self.base / "hang-build"
         failure.write_text("blocked build\n")
-        result = self.source_update(stack=True, TEST_TIMEOUT="0.4")
+        # The build needs time to start and leave its artifact in the cache.
+        result = self.source_update(stack=True, TEST_TIMEOUT="5")
         self.assertRegex(result.stdout, r"COUNTS=\d+,\d+,1")
         self.assertEqual((self.bin / "rust_proxy").read_bytes(), previous)
         log = (self.base / "update.log").read_text()
