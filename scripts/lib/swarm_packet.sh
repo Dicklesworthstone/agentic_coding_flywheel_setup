@@ -646,7 +646,8 @@ swarm_packet_json_array_from_args() {
     fi
 
     # Preserve each argument, including embedded newlines, as one JSON string.
-    printf '%s\0' "$@" | "$jq_bin" -Rs 'split("\u0000")[:-1]'
+    # Not through a NUL-separated pipe: jq 1.6 (Ubuntu 22.04) stops at the first NUL.
+    "$jq_bin" -n '$ARGS.positional' --args -- "$@"
 }
 
 swarm_packet_build_markdown() {

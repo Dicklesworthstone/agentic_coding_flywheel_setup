@@ -21,10 +21,11 @@ teardown() {
 # runs these tests elsewhere, accepts it.
 @test "jq programs avoid what jq 1.6 on Ubuntu 22.04 gets wrong" {
     # It rejects variables named after a jq keyword, and for it every string
-    # contains("\u0000"); index("\u0000") is right in all versions.
+    # contains("\u0000"); index("\u0000") is right in all versions. It also stops
+    # reading raw input at a NUL, so use --args for lists, not split("\u0000").
     local words='module|import|include|def|if|then|else|elif|end|as|and|or|reduce|foreach|try|catch|label'
     run grep -rnE --include='*.sh' \
-        -e 'contains\("\\u0000"\)' \
+        -e '(contains|splits?)\("\\u0000"\)' \
         -e "[[:space:]]as \\\$($words)([^A-Za-z0-9_]|\$)" \
         -e "--(arg|argjson|slurpfile|rawfile) ($words) " \
         -e "def [A-Za-z0-9_]+\\([^)]*\\\$($words)[^A-Za-z0-9_]" \

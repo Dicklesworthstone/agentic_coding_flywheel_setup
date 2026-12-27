@@ -1053,12 +1053,12 @@ get_failed_tools_json() {
         items+=("$tool" "${ACFS_FAILED_TOOL_ERRORS[$tool]:-Unknown error}")
     done
 
-    # We use NUL delimiter to safely pass arbitrary strings (including newlines)
-    # into jq, which splits on NUL and constructs the JSON objects pairwise.
-    printf '%s\0' "${items[@]}" | jq -Rs '
-        split("\u0000")[:-1] | 
+    # Arguments carry arbitrary strings, including newlines, and jq pairs them
+    # up. A NUL-separated pipe would not do: jq 1.6 stops at the first NUL.
+    jq -n '
+        $ARGS.positional |
         [ range(0; length; 2) as $i | { "tool": .[$i], "error": .[$i+1] } ]
-    '
+    ' --args -- "${items[@]}"
 }
 
 # Clear all installation tracking state
