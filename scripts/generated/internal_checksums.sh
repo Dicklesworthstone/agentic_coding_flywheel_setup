@@ -11,7 +11,7 @@ ACFS_INTERNAL_CHECKSUMS_SCHEMA=1
 
 declare -gA ACFS_INTERNAL_CHECKSUMS=(
   [install.sh]="a22d1588afa8a140a6a5dff90c2ad8140043f9881d03131dda9e9a7c746539cf"
-  [checksums.yaml]="058cf50858a96bb1365fb439c6c05409b0c57302b7bf1a5475f4f3501287ea78"
+  [checksums.yaml]="cf850745e8f052b87ca313146abba45f57a6b6a92ed1dc44c0d4b731dfa27ed8"
   [scripts/preflight.sh]="a25a77e58bc15fd1774a4818c3e7632bb0dfc2dbd007c3bf72bfdb97d0f03c54"
   [scripts/lib/security.sh]="ae5559d4d5e440ec54785cfd56a3234c1842a6944c287b2ed446ae70ef3afa0d"
   [scripts/lib/apt_modules.sh]="31e0b9620173bfbbc807521114eacc80f04c8a1071beeb42d8f0458842ab8792"
