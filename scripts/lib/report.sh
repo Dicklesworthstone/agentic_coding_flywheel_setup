@@ -217,7 +217,10 @@ report_build_resume_command() {
         resume_args+=(--ref "$resume_ref")
     fi
 
-    if [[ "${ACFS_CHECKSUMS_REF_EXPLICIT:-false}" == "true" && -n "${ACFS_CHECKSUMS_REF:-}" ]]; then
+    if [[ -n "${ACFS_BOOTSTRAP_ORIGINAL_CHECKSUMS_REF:-}" ]]; then
+        # Not the commit this run was pinned to: a resume has to see newer approvals.
+        resume_args+=(--checksums-ref "$ACFS_BOOTSTRAP_ORIGINAL_CHECKSUMS_REF")
+    elif [[ "${ACFS_CHECKSUMS_REF_EXPLICIT:-false}" == "true" && -n "${ACFS_CHECKSUMS_REF:-}" ]]; then
         resume_args+=(--checksums-ref "$ACFS_CHECKSUMS_REF")
     elif [[ "$resume_ref_pinned_from_commit" == "true" && -n "${ACFS_CHECKSUMS_REF:-}" && "$ACFS_CHECKSUMS_REF" != "main" ]]; then
         resume_args+=(--checksums-ref "$ACFS_CHECKSUMS_REF")
@@ -281,7 +284,11 @@ report_build_resume_command() {
     printf '%s\n' "$resume_cmd"
 }
 
-# Report installation failure with full context
+# A failed phase does not stop the installer, so the box must not read as if
+# the whole run were over.
+REPORT_CONTINUES="Don't stop here: the installer is moving on to the next phase, and the summary at the end lists everything that didn't install."
+
+# Report a failed phase with full context
 # Usage: report_failure [phase_num] [total_phases]
 # Uses global variables: CURRENT_PHASE, CURRENT_PHASE_NAME, CURRENT_STEP,
 #                        LAST_ERROR, LAST_ERROR_OUTPUT
@@ -377,8 +384,10 @@ report_failure_plain() {
 
     echo -e "${REPORT_RED}${REPORT_BOLD}"
     echo "================================================================"
-    echo "  INSTALLATION FAILED"
-    echo "================================================================${REPORT_NC}"
+    echo "  PHASE ${phase_num} OF ${total_phases} FAILED"
+    echo -e "================================================================${REPORT_NC}"
+    echo ""
+    echo "$REPORT_CONTINUES"
     echo ""
     echo -e "${REPORT_BOLD}Phase ${phase_num}/${total_phases}: ${phase_name}${REPORT_NC}"
     echo -e "Failed at: ${REPORT_YELLOW}${step}${REPORT_NC}"
@@ -430,9 +439,11 @@ report_failure_gum() {
         --border-foreground 196 \
         --padding "0 2" \
         --margin "1 0" \
-        "  INSTALLATION FAILED"
+        "  PHASE ${phase_num} OF ${total_phases} FAILED"
 
     # Phase info
+    echo ""
+    echo "$REPORT_CONTINUES"
     echo ""
     gum style --bold "Phase ${phase_num}/${total_phases}: ${phase_name}"
     gum style --foreground 208 "Failed at: ${step}"

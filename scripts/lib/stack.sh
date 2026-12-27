@@ -1874,7 +1874,13 @@ launch_agent_mail_fallback() {
         return 1
     fi
 
-    nohup env \
+    # The installer reports an error while anything it started still runs in its
+    # own process group, so give the service a session of its own.
+    local -a detach=()
+    if command -v setsid >/dev/null 2>&1; then
+        detach=(setsid)
+    fi
+    "${detach[@]}" nohup env \
         RUST_LOG=info \
         STORAGE_ROOT="$storage_root" \
         DATABASE_URL="$db_url" \
@@ -2221,14 +2227,9 @@ install_ubs() {
 
     log_detail "Installing ${STACK_NAMES[$tool]}..."
 
-    # UBS uses --easy-mode for simplified setup
-    # Also add --yes for non-interactive installs if needed by UBS installer
-    local -a args=(--easy-mode)
-    if ! _stack_is_interactive; then
-        args+=(--yes)
-    fi
-
-    if _stack_run_installer "$tool" "${args[@]}"; then
+    # The manifest's arguments: ACFS owns the agent hooks and ast-grep.
+    # --easy-mode already answers every prompt.
+    if _stack_run_installer ubs --easy-mode --skip-hooks --skip-ast-grep; then
         if _stack_is_installed "$tool"; then
             log_success "${STACK_NAMES[$tool]} installed"
             return 0

@@ -579,7 +579,7 @@ update_rust
         self.assertFalse((self.home / "relative rust").exists())
         self.assertFalse((self.home / "relative cargo").exists())
 
-    def run_wrapper_rust_update(self, *, cross=False, overrides=None):
+    def run_wrapper_rust_update(self, *, cross=False, overrides=None, folder=None):
         if cross:
             if os.geteuid() != 0 or not shutil.which("runuser"):
                 self.skipTest("public wrapper cross-account regression requires root and runuser")
@@ -608,6 +608,7 @@ update_rust
         self.write_input(entrypoint, prefix + COMMON + r'''
 update_rust
 printf 'COUNTS=%s,%s,%s\n' "$SUCCESS_COUNT" "$SKIP_COUNT" "$FAIL_COUNT"
+if [[ -x . ]]; then printf 'FOLDER=%s\n' "$PWD"; fi
 ''')
         entrypoint.chmod(0o755)
         wrapper = acfs_home / "bin/acfs-update"
@@ -626,7 +627,7 @@ printf 'COUNTS=%s,%s,%s\n' "$SUCCESS_COUNT" "$SKIP_COUNT" "$FAIL_COUNT"
             kwargs.update(user=self.account.pw_uid, group=self.account.pw_gid, extra_groups=[])
         result = subprocess.run(
             ["/bin/bash", "--noprofile", "--norc", str(wrapper)],
-            env=env, cwd=self.work, text=True, capture_output=True, timeout=25, **kwargs,
+            env=env, cwd=folder or self.work, text=True, capture_output=True, timeout=25, **kwargs,
         )
         (self.base / "wrapper-stdout").write_text(result.stdout)
         (self.base / "wrapper-stderr").write_text(result.stderr)
@@ -651,6 +652,14 @@ printf 'COUNTS=%s,%s,%s\n' "$SUCCESS_COUNT" "$SKIP_COUNT" "$FAIL_COUNT"
         self.assertEqual(sorted(p.name for p in foreign_rust.iterdir()), ["toolchains.txt"])
         self.assertEqual(sorted(p.name for p in foreign_cargo.iterdir()), ["bin"])
         self.assertTrue((self.rust_home / "updated-nightly").is_file())
+
+    def test_public_wrapper_leaves_a_folder_the_target_account_cannot_enter(self):
+        # Root types the command in /root, where go and find refuse to run for
+        # anybody else. A folder both accounts can enter stays the folder.
+        private = self.base / "root only"
+        private.mkdir(mode=0o700)
+        self.assertIn(f"FOLDER={self.home}\n", self.run_wrapper_rust_update(cross=True, folder=private))
+        self.assertIn(f"FOLDER={self.work}\n", self.run_wrapper_rust_update(cross=True))
 
     def test_public_wrapper_preserves_same_account_rust_overrides(self):
         rust_home, cargo_home = self.work / "owner rust", self.work / "owner cargo"
@@ -2206,6 +2215,7 @@ printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\tmaintenance\t%s\n' \
 } >> "$fixture/maintenance-env.tsv"
 if [[ "$tool:$*" == 'gh:extension list' ]]; then
     if [[ -f "$fixture/inventory-failure" ]]; then printf 'fixture inventory denied\n' >&2; exit 19; fi
+    if [[ -f "$fixture/inventory-signed-out" ]]; then printf 'please run:  gh auth login\n' >&2; exit 4; fi
     if [[ -f "$fixture/inventory-empty" ]]; then printf 'fixture transport warning\n' >&2; exit 0; fi
     printf 'gh fixture-extension org/fixture-extension\n'
     exit 0
@@ -2339,6 +2349,14 @@ update_stack
         self.assertIn("fixture inventory denied", output)
         self.assertIn("extension inventory failed (exit 19)", (self.base / "update.log").read_text())
         self.assertNotIn("no extensions to update", (self.base / "update.log").read_text())
+
+    def test_signed_out_github_is_skipped_not_failed(self):
+        self.write_maintenance_tool("gh")
+        (self.base / "inventory-signed-out").write_text("fixture\n")
+        output = self.run_update(cross=True, command=self.cloud_command())
+        self.assertEqual([e[-1] for e in self.events()], ["extension list"])
+        self.assertIn("COUNTS=0,5,0", output)
+        self.assertIn("not signed in to GitHub (gh auth login)", (self.base / "update.log").read_text())
 
     def test_github_inventory_stderr_does_not_create_an_extension(self):
         self.write_maintenance_tool("gh")

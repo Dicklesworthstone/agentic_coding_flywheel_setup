@@ -1969,6 +1969,11 @@ upgrade_setup_infrastructure() {
     if [[ "$append_skip_upgrade" == "true" ]]; then
         continue_args+=("--skip-ubuntu-upgrade")
     fi
+    # The arguments carry the checksum commit this run was pinned to. Hours can
+    # pass before the last reboot, so continue with the ref the user started with.
+    if [[ -n "${ACFS_BOOTSTRAP_ORIGINAL_CHECKSUMS_REF:-}" ]]; then
+        continue_args+=(--checksums-ref "$ACFS_BOOTSTRAP_ORIGINAL_CHECKSUMS_REF")
+    fi
     local rendered_args="" requires_tty=true
     local arg=""
     for arg in "${continue_args[@]}"; do

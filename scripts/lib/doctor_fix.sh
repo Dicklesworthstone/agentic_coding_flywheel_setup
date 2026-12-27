@@ -1947,7 +1947,8 @@ dispatch_fix() {
             ;;
         stack.ubs|stack.ultimate_bug_scanner|stack.ultimate_bug_scanner.*)
             action="Install ubs"
-            repair=(fix_verified_install "$check_id" "ubs" "ubs" --easy-mode)
+            # The manifest's arguments: ACFS owns the agent hooks and ast-grep.
+            repair=(fix_verified_install "$check_id" "ubs" "ubs" --easy-mode --skip-hooks --skip-ast-grep)
             ;;
         stack.beads_viewer|stack.bv)
             action="Install bv"

@@ -185,7 +185,8 @@ EOF_CURL
     ACFS_REPO_OWNER="Dicklesworthstone" \
     ACFS_REPO_NAME="agentic_coding_flywheel_setup" \
     ACFS_REF="main" \
-    upgrade_setup_infrastructure "$source_dir" "--yes" "--mode" "vibe"
+    ACFS_BOOTSTRAP_ORIGINAL_CHECKSUMS_REF="main" \
+    upgrade_setup_infrastructure "$source_dir" "--yes" "--mode" "vibe" "--checksums-ref" "abc1234"
 
     rm -f "$source_dir/install.sh"
 
@@ -197,7 +198,9 @@ EOF_CURL
 
     [[ -f "$marker" ]]
     run cat "$marker"
-    assert_output --partial "remote-executed:--yes --mode vibe --skip-ubuntu-upgrade"
+    # The last --checksums-ref wins: after the reboots the installer uses the
+    # checksums the user asked for, not the commit the first run was pinned to.
+    assert_output --partial "remote-executed:--yes --mode vibe --checksums-ref abc1234 --skip-ubuntu-upgrade --checksums-ref main source:"
     # install.sh enters curl|bash bootstrap mode only without a script path; a
     # path makes it look for scripts/lib beside the staged file (2026-10-09
     # 24.04->26.04 QEMU run died with "Library directory not found: /tmp/scripts/lib").

@@ -126,6 +126,15 @@ class TranscriptTests(unittest.TestCase):
         self.assertEqual(report["findings"][-1]["pattern_id"], "tool_failure")
         self.assertIsNone(report["retry"]["command"])
 
+    def test_failed_phase_heading_is_recognized_with_and_without_box(self):
+        for heading in ("  PHASE 6 OF 9 FAILED", "║    PHASE 6 OF 9 FAILED  ║",
+                        "INSTALLATION FAILED", "║    INSTALLATION FAILED  ║"):
+            with self.subTest(heading=heading):
+                code, report = self.invoke(heading + "\nPhase 6/9: Coding Agents\n")
+                self.assertEqual(code, 1, report)
+                self.assertEqual(report["primary_cause"], "tool_failure")
+                self.assertEqual(report["phase"], "agents")
+
     def test_killed_is_not_proof_of_oom(self):
         _, report = self.invoke("Killed")
         finding = report["findings"][0]

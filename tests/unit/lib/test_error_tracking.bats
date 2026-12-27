@@ -719,6 +719,23 @@ EOF
     assert_output --partial "--no-deps"
 }
 
+@test "report_failure fallback resumes with the checksum ref the user started with" {
+    local pinned_ref="2463b6a6e4338d74502c7bb34cb02ab8ca8e2ad4"
+
+    # As in the verified child: pinned to one commit, started from main.
+    run env -i PATH="/usr/bin:/bin" \
+        ACFS_LOG_FILE="$BATS_TEST_TMPDIR/report.log" \
+        ACFS_COMMIT_SHA_FULL="$pinned_ref" \
+        ACFS_CHECKSUMS_REF_EXPLICIT=true \
+        ACFS_CHECKSUMS_REF="$pinned_ref" \
+        ACFS_BOOTSTRAP_ORIGINAL_CHECKSUMS_REF=main \
+        /usr/bin/bash -c 'source "$1"; report_failure 8 9' _ "$PROJECT_ROOT/scripts/lib/report.sh"
+
+    assert_success
+    assert_output --partial "--ref $pinned_ref"
+    assert_output --partial "--checksums-ref main"
+}
+
 @test "report_failure fills missing context from state file" {
     local state_dir
     local state_file
@@ -917,6 +934,44 @@ EOF
     assert_equal "$(cat "$ACFS_BIN_DIR/codex")" "$original_codex"
     refute_output --partial 'agents.codex ('
     run state_is_phase_completed agents
+    assert_success
+}
+
+@test "legacy agents: the failure box names an unapproved Antigravity script and the other agents install" {
+    setup_agents_phase_fixture
+    install_agents_fixture_bun
+    source_lib errors
+    source_lib report
+    eval "$(sed -n '/^        _run_phase_with_report() {$/,/^        }$/p' "$PROJECT_ROOT/install.sh")"
+    print_resume_hint() { :; }
+    installation_start_time=0
+    ACFS_PHASE_FAILURES=()
+    ACFS_LOG_FILE="$BATS_TEST_TMPDIR/install.log"
+    eval "native_$(declare -f acfs_run_verified_upstream_script_as_target)"
+    acfs_run_verified_upstream_script_as_target() {
+        ACFS_LAST_MODULE_FAILURE_REASON=""
+        native_acfs_run_verified_upstream_script_as_target "$@" && return 0
+        ACFS_LAST_MODULE_FAILURE_REASON=checksum
+        return 1
+    }
+    # A step that succeeds after the failure wipes LAST_ERROR.
+    install_agents_legacy_optional() { try_step "Installing Grok CLI" true; }
+    AGENT_NATIVE_FAILURES=antigravity
+
+    _run_phase_with_report agents '6/9 Coding Agents' install_agents_phase > "$BATS_TEST_TMPDIR/box" 2>&1 || true
+    run cat "$BATS_TEST_TMPDIR/box"
+    assert_output --partial 'PHASE 6 OF 9 FAILED'
+    assert_output --partial 'moving on to the next phase'
+    assert_output --partial 'Google changed its Antigravity installer script'
+    assert_output --partial 'agents.antigravity (checksum mismatch)'
+    assert_output --partial 'Upstream installer script has changed'
+    refute_output --partial 'Unknown error'
+    refute_output --partial 'INSTALLATION FAILED'
+    assert_equal "${ACFS_MODULE_FAILURES[*]}" 'agents.antigravity (checksum)'
+    assert_equal "${ACFS_PHASE_FAILURES[*]}" '6/9 Coding Agents'
+    run acfs_verify_module agents.claude
+    assert_success
+    run acfs_verify_module agents.codex
     assert_success
 }
 

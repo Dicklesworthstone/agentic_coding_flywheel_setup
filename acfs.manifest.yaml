@@ -481,7 +481,7 @@ modules:
       - apt-get -o DPkg::Lock::Timeout=120 install -y neovim || true
       # docker.io would replace a Docker from Docker's repository; keep that one.
       - |
-        if ! command -v docker >/dev/null 2>&1 || dpkg -s docker.io >/dev/null 2>&1; then
+        if ! command -v docker >/dev/null 2>&1 || [[ "$(dpkg-query -W -f='${db:Status-Status}' docker.io 2>/dev/null)" == "installed" ]]; then
           apt-get -o DPkg::Lock::Timeout=120 install -y docker.io || true
           apt-get -o DPkg::Lock::Timeout=120 install -y docker-compose-v2 || true
         fi
@@ -2436,7 +2436,10 @@ modules:
       # --skip-hooks: ACFS wires agent hooks itself (DCG); the UBS installer's
       # auto-accepted hook prompts wrote user-level Claude settings when run
       # outside a repo (#400).
-      args: ["--easy-mode", "--skip-hooks"]
+      # --skip-ast-grep: tools.ast_grep provides it. Verified installers run
+      # without ~/.cargo/bin on PATH, so UBS would add its own older copy in
+      # ~/.local/bin, which then shadows the Cargo one for every caller.
+      args: ["--easy-mode", "--skip-hooks", "--skip-ast-grep"]
     install: []
     verify:
       - ubs --help
@@ -4311,7 +4314,7 @@ modules:
     enabled_by_default: true
     tags: [orchestration]
     notes:
-      - "Install acfs script to the configured ACFS bin dir"
+      - "Install the acfs script in the runtime and link it from the configured ACFS bin dir"
     install:
       - |
         doctor_tmp="$(mktemp "${TMPDIR:-/tmp}/acfs-doctor.XXXXXX")"
@@ -4329,6 +4332,15 @@ modules:
           fi
           curl "${CURL_ARGS[@]}" "${ACFS_RAW}/scripts/lib/doctor.sh" -o "$doctor_tmp"
         fi
-        acfs_install_executable_into_primary_bin "$doctor_tmp" "acfs"
+        # acfs finds its runtime from the folder it really lives in, so the bin
+        # dir gets a link: a copy there takes ~/.local for the installation.
+        # /usr/local/bin/acfs is the launcher that install.sh publishes.
+        acfs_runtime="${ACFS_HOME:-$HOME/.acfs}"
+        primary_bin="$(acfs_child_primary_bin_dir)"
+        install -D -m 0755 "$doctor_tmp" "$acfs_runtime/bin/acfs"
+        case "${primary_bin%/}" in
+          "${acfs_runtime%/}/bin"|/usr/local/bin) ;;
+          *) acfs_link_primary_bin_command "$acfs_runtime/bin/acfs" "acfs" ;;
+        esac
     verify:
       - acfs doctor --help

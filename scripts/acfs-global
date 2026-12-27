@@ -1370,6 +1370,18 @@ main() {
         export ACFS_BIN_DIR
     fi
 
+    # Root usually starts in /root and other accounts in private homes. The target
+    # account cannot enter those, and go, find and others refuse to run from there.
+    # Usage: leave_private_folder <target home> <command prefix that runs as target>
+    leave_private_folder() {
+        local home="${1:-/}"
+        local test_bin=""
+        shift
+        test_bin="$(system_binary_path test 2>/dev/null || true)"
+        [[ -n "$test_bin" ]] || return 0
+        "$@" "$test_bin" -x . 2>/dev/null || cd "$home" 2>/dev/null || cd /
+    }
+
     exec_as_target_user() {
         local user="$1"
         shift
@@ -1467,11 +1479,13 @@ main() {
         if [[ "$EUID" -eq 0 ]]; then
             runuser_bin="$(system_binary_path runuser 2>/dev/null || true)"
             if [[ -n "$runuser_bin" ]]; then
+                leave_private_folder "$sanitized_target_home" "$runuser_bin" -u "$user" --
                 exec "$runuser_bin" -u "$user" -- "${cmd_with_env[@]}"
             fi
 
             sudo_bin="$(system_binary_path sudo 2>/dev/null || true)"
             if [[ -n "$sudo_bin" ]]; then
+                leave_private_folder "$sanitized_target_home" "$sudo_bin" -n -u "$user" -H
                 exec "$sudo_bin" -n -u "$user" -H "${cmd_with_env[@]}"
             fi
 
@@ -1494,6 +1508,7 @@ main() {
         fi
 
         echo "Note: Running acfs as '$user' (ACFS owner)" >&2
+        leave_private_folder "$sanitized_target_home" "$sudo_bin" -n -u "$user" -H
         exec "$sudo_bin" -n -u "$user" -H "${cmd_with_env[@]}"
     }
 

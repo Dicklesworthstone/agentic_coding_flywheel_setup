@@ -122,6 +122,7 @@ setup_test_env() {
     ACFS_SELECTED_PROFILE=""
     ACFS_VERIFIED_BOOTSTRAP_SOURCE=""
     ACFS_BOOTSTRAP_ORIGINAL_ARCHIVE_PATH=""
+    ACFS_BOOTSTRAP_ORIGINAL_CHECKSUMS_REF=""
     TARGET_USER=""
     TARGET_HOME=""
     ACFS_HOME=""
@@ -556,6 +557,53 @@ test_pinned_commit_sha_preserves_symbolic_checksum_ref() {
 
     return 0
 }
+
+# The website's command names no ref, so both refs are main. The verified handoff
+# pins its child to one commit. The commands that child prints must name main
+# again: with the commit, a resume never sees a checksum approved in the meantime.
+test_verified_handoff_keeps_the_original_checksum_ref_for_later_commands() (
+    setup_test_env
+    local sha="abc123def456abc123def456abc123def456abc1" name="" hint="" command=""
+    for name in acfs_run_verified_bootstrap_installer acfs_early_system_binary_path acfs_signal_capable_env \
+        acfs_calculate_file_sha256 _acfs_bootstrap_proc_identity _acfs_bootstrap_mark_quiescent; do
+        # shellcheck disable=SC1090
+        eval "$(sed -n "/^$name()/,/^}\$/p" "$REPO_ROOT/install.sh")"
+    done
+    acfs_bootstrap_dir_is_owned_temp() { :; }
+    acfs_bootstrap_sudo_preflight() { :; }
+    _acfs_wait_for_bootstrap_group_quiescence() { :; }
+
+    ACFS_BOOTSTRAP_DIR="$(mktemp -d)" || return 1
+    export HANDOFF_TRACE="$ACFS_BOOTSTRAP_DIR/trace"
+    cat > "$ACFS_BOOTSTRAP_DIR/install.sh" <<'HANDOFF_CHILD'
+printf '%s\n' "$ACFS_BOOTSTRAP_ORIGINAL_CHECKSUMS_REF" "$*" > "$HANDOFF_TRACE"
+HANDOFF_CHILD
+    local -A ACFS_INTERNAL_CHECKSUMS=()
+    ACFS_INTERNAL_CHECKSUMS[install.sh]="$(acfs_calculate_file_sha256 "$ACFS_BOOTSTRAP_DIR/install.sh")" || return 1
+
+    # YES_MODE=false keeps the child on the terminal, true supervises it.
+    for YES_MODE in false true; do
+        ACFS_COMMIT_SHA_FULL="$sha"
+        ACFS_REF_INPUT=main
+        ACFS_CHECKSUMS_REF=main
+        ACFS_BOOTSTRAP_ORIGINAL_CHECKSUMS_REF=""
+        acfs_run_verified_bootstrap_installer --mode vibe < /dev/null || return 1
+        { read -r ACFS_BOOTSTRAP_ORIGINAL_CHECKSUMS_REF; read -r command; } < "$HANDOFF_TRACE" || return 1
+        if [[ "$command" != "--mode vibe --ref $sha --checksums-ref $sha" ]]; then
+            log "  Expected this run to stay on one commit, got: $command"
+            return 1
+        fi
+
+        ACFS_REF_INPUT="$sha"
+        ACFS_CHECKSUMS_REF="$sha"
+        for hint in "$(generate_resume_hint)" "$(acfs_smoke_install_fix_command agents.codex)"; do
+            if [[ "$hint" != *"--ref $sha"*"--checksums-ref main"* ]]; then
+                log "  Expected the printed command to use the checksums on main, got: $hint"
+                return 1
+            fi
+        done
+    done
+)
 
 # Test: Custom ACFS_REF (branch/tag)
 test_custom_ref() {
@@ -1053,6 +1101,7 @@ main() {
     run_test test_pinned_commit_sha
     run_test test_pinned_commit_sha_takes_precedence_over_symbolic_ref
     run_test test_pinned_commit_sha_preserves_symbolic_checksum_ref
+    run_test test_verified_handoff_keeps_the_original_checksum_ref_for_later_commands
     run_test test_custom_ref
     run_test test_custom_ref_shell_escaped
     run_test test_checksums_ref_survives_ref_parse_order
