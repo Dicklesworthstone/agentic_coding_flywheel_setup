@@ -12,7 +12,8 @@ Each version links to its GitHub Release (where one exists) or to the tag compar
 
 ### Changed
 
-- Installs finish sooner: saving the progress of each of the roughly 300 steps takes about a quarter of the time, and printing a progress line no longer starts `gum`. Progress and the closing summary are in color again. (`b2d79f65`, `4bd0cb13`, `ed488f3c`)
+- Installs finish sooner: saving the progress of each of the roughly 300 steps takes about a quarter of the time, and printing a progress line no longer starts `gum`. The lines are in color again. (`b2d79f65`, `4bd0cb13`)
+- An install ends with one closing message instead of two. It fits a window of 80 columns, shows the total time, and its commands can be copied without a frame around them. (`a5799132`)
 - When tools fail to update because GitHub's hourly limit for your IP address is used up, `acfs-update` says so and names the time to run it again. (`76c2fc20`)
 
 ### Fixed

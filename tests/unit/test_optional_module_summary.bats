@@ -43,7 +43,8 @@ setup() {
     run print_summary 3745
     [[ "$status" -eq 0 && "$output" == *$'\nTime:    62m 25s\n'* ]]
     [[ "$output" != *"║"* ]]
-    local line
+    # Count characters, not bytes.
+    local line LC_ALL=C.UTF-8
     while IFS= read -r line; do
         (( ${#line} <= 80 )) || { echo "${#line} columns: $line"; return 1; }
     done <<< "$output"
