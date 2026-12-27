@@ -13021,9 +13021,13 @@ update_agent_mail_release_contract() {
     # only adds a macOS Rosetta arch override, moves the launchd bearer token to
     # a private file, and passes project-only targets to MCP client setup: no
     # Linux target, artifact name, SHA256SUMS/minisign key, DEST, lock or
-    # override variable changes. Keep approval explicit: a checksum refresh
-    # alone must never authorize a new receipt adapter.
+    # override variable changes. e3363219 (with d825e90a, afee5cc7, 0cfc24df)
+    # picks the glibc build on Linux x86_64 where the host can run it, as the
+    # targets below do, and adds AM_INSTALL_LINUX_LIBC to choose; the rest is
+    # macOS and help text. Keep approval explicit: a checksum refresh alone must
+    # never authorize a new receipt adapter.
     case "$installer_sha" in
+        6fd6ed2b83271021cf84845aa7f895da8967d130aa3949abc778eddd88b1aaa7|\
         3de2d65db5405432e56e28eddfd5046226fc8d2bedf53b7fb56a003aa9e88454|\
         16c12f599faa11e633dd6bcf9a4f9fb4c0436a7a7514b249eff295bf0ef00af8|\
         3ad113dd53c55102b48f472f36672576e068f6f8d8999dad69ac0536043af300|\
@@ -13039,7 +13043,7 @@ update_agent_mail_release_contract() {
     update_system_binary_path python3 >/dev/null || return 1
     local override=""
     for override in OWNER REPO ARTIFACT_URL CHECKSUM CHECKSUM_URL SIGSTORE_BUNDLE_URL DEST \
-        ACFS_VERIFIED_INSTALLER_CACHE AM_INSTALL_LOCK_FILE AM_LINK_DIR \
+        ACFS_VERIFIED_INSTALLER_CACHE AM_INSTALL_LOCK_FILE AM_LINK_DIR AM_INSTALL_LINUX_LIBC \
         PYTHON_MIGRATION_MARKER PYTHON_MIGRATION_SKIP_MARKER; do
         [[ -z "${!override:-}" ]] || return 1
     done
@@ -13064,7 +13068,17 @@ update_agent_mail_release_contract() {
     arch="$("$uname_bin" -m)" || return 1
     local -a targets=() candidates=()
     case "$platform/$arch" in
-        Linux/x86_64|Linux/amd64) targets=(x86_64-unknown-linux-musl x86_64-unknown-linux-gnu) ;;
+        Linux/x86_64|Linux/amd64)
+            # The faster glibc build needs glibc 2.28, like the upstream choice.
+            local getconf_bin="" glibc=""
+            targets=(x86_64-unknown-linux-musl x86_64-unknown-linux-gnu)
+            if getconf_bin="$(update_system_binary_path getconf)" \
+                && glibc="$("$getconf_bin" GNU_LIBC_VERSION 2>/dev/null)" \
+                && [[ "$glibc" =~ ^glibc\ ([0-9]+)\.([0-9]+) ]] \
+                && ((BASH_REMATCH[1] > 2 || (BASH_REMATCH[1] == 2 && BASH_REMATCH[2] >= 28))); then
+                targets=(x86_64-unknown-linux-gnu x86_64-unknown-linux-musl)
+            fi
+            ;;
         Linux/aarch64|Linux/arm64) targets=(aarch64-unknown-linux-gnu) ;;
         *) return 1 ;;
     esac
