@@ -470,6 +470,23 @@ test_preflight_exit_code_on_warnings() {
     fi
 }
 
+test_preflight_accepts_an_account_that_does_not_exist_yet() {
+    harness_section "Test: Preflight on a server without the target account"
+
+    local output=""
+    output=$(TARGET_USER="acfs-not-yet" TARGET_HOME="/home/acfs-not-yet" ACFS_PREFLIGHT_NETWORK=skip \
+        bash "$REPO_ROOT/scripts/preflight.sh" --json 2>&1) || true
+
+    local messages=""
+    messages=$(jq -r '.checks[].message' <<< "$output" 2>/dev/null)
+    if [[ "$messages" == *"Disk Space: "* && "$messages" == *"No conflicts detected"* ]] \
+        && [[ "$messages" != *"Cannot determine disk space"* && "$messages" != *"Conflict checks skipped"* ]]; then
+        harness_pass "A missing target account causes no warnings"
+    else
+        harness_fail "A missing target account causes no warnings" "output: $output"
+    fi
+}
+
 test_preflight_nonroot_ignores_slash_home_override_for_disk_check() {
     harness_section "Test: Non-root preflight repairs slash HOME/TARGET_HOME"
 
@@ -780,6 +797,7 @@ main() {
     test_preflight_quiet_mode
     test_preflight_root_resolves_target_home_for_disk_and_conflicts
     test_preflight_root_existing_tool_detection_uses_target_home
+    test_preflight_accepts_an_account_that_does_not_exist_yet
     test_preflight_nonroot_ignores_slash_home_override_for_disk_check
     test_dns_check_hosts
     test_installer_urls_checked

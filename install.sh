@@ -545,6 +545,8 @@ if [[ -z "${NO_COLOR:-}" && -t 2 ]]; then
     GRAY='\033[0;90m'
     NC='\033[0m'
 fi
+# The libraries read these and would otherwise turn colors on by themselves.
+export ACFS_RED="$RED" ACFS_GREEN="$GREEN" ACFS_YELLOW="$YELLOW" ACFS_BLUE="$BLUE" ACFS_GRAY="$GRAY" ACFS_NC="$NC"
 
 # Check if gum is available for enhanced UI
 HAS_GUM=false

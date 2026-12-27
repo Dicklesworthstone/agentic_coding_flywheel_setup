@@ -302,10 +302,13 @@ class InstallerTerminalTests(unittest.TestCase):
             fcntl.flock(contender, fcntl.LOCK_EX | fcntl.LOCK_NB)
 
     def test_log_lines_keep_their_color_through_tee_without_starting_gum(self):
-        colors = re.search(r"^RED='' .*?^fi$", SOURCE.read_text(), re.M | re.S)
+        colors = re.search(r"^RED='' .*?^export ACFS_RED=[^\n]*$", SOURCE.read_text(), re.M | re.S)
         self.assertIsNotNone(colors, "The installer's color block was not found")
         body = "\n".join([
             colors[0],
+            # A library that sets the same variables must keep the decision.
+            "export _ACFS_LOGGING_SH_LOADED=1",
+            f"source {shlex.quote(str(ROOT / 'scripts/lib/security.sh'))}",
             *(definition(name) for name in ("log_step", "log_detail", "log_success",
                                             "log_warn", "log_error", "log_section")),
             "HAS_GUM=true",

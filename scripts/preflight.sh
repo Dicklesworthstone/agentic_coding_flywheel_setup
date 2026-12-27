@@ -322,6 +322,16 @@ resolve_install_target_home() {
 
     return 1
 }
+
+# Many providers hand out a server with only root; the installer then creates
+# the account, so it has no home to look at yet.
+target_account_is_new() {
+    local target_user="${TARGET_USER:-ubuntu}"
+
+    preflight_is_valid_username "$target_user" || return 1
+    ! preflight_getent_passwd_entry "$target_user" > /dev/null 2>&1
+}
+
 preflight_binary_path() {
     local name="${1:-}"
     local base_home=""
@@ -710,6 +720,9 @@ check_memory() {
 check_disk() {
     local target_dir
     target_dir="$(resolve_install_target_home 2>/dev/null || true)"
+    if [[ -z "$target_dir" ]] && target_account_is_new; then
+        target_dir="/home"
+    fi
     if [[ -z "$target_dir" ]]; then
         warn "Cannot determine disk space" "Unable to resolve installation target home"
         return
@@ -1205,6 +1218,10 @@ check_conflicts() {
     local user_home=""
 
     user_home="$(resolve_install_target_home 2>/dev/null || true)"
+    if [[ -z "$user_home" ]] && target_account_is_new; then
+        pass "No conflicts detected" "The '${TARGET_USER:-ubuntu}' account does not exist yet; the installer creates it"
+        return
+    fi
     if [[ -z "$user_home" ]]; then
         warn "Conflict checks skipped" "Unable to resolve installation target home"
         return
