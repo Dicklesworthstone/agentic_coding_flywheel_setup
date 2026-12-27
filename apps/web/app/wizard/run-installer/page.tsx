@@ -976,6 +976,11 @@ export default function RunInstallerPage() {
               runLocation="vps"
             />
             <p>
+              In the middle of an upgrade the server can refuse SSH for ten minutes or longer. That&apos;s normal,
+              so try again later. Don&apos;t restart it from your provider&apos;s website, because that can break
+              Ubuntu.
+            </p>
+            <p>
               After the last reboot the installation starts by itself. SSH in once more and watch it with this:
             </p>
             <CommandCard

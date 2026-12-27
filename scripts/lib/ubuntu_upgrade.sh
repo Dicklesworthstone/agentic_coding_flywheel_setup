@@ -1322,7 +1322,7 @@ ubuntu_do_upgrade() {
     fi
 
     log_section "Upgrading Ubuntu to $next_version"
-    log_warn "This will take 15-30 minutes. System will reboot when complete."
+    log_warn "This will take 30-60 minutes. System will reboot when complete."
 
     # Prepare the system first
     if ! ubuntu_prepare_upgrade; then
