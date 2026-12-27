@@ -128,6 +128,7 @@ acfs_early_system_binary_path() {
 fixture_apt() { trace "mut:apt:$*"; }
 fixture_pacman() { trace "mut:pacman:$*"; }
 prepare_apt_for_installers() { trace mut:apt-settings; }
+ubuntu_wait_for_packages() { :; }
 acfs_log_init() { trace logs; }
 ensure_base_deps() { trace mut:base; }
 # These fixtures exercise main ordering, not system/user policy deployment.

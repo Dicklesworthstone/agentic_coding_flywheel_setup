@@ -1114,17 +1114,15 @@ check_apt_lock() {
     # No reason to stop: the installer waits (ubuntu_wait_for_packages). Look for
     # held locks, not for processes: unattended-upgrades always has one running.
     # /proc/locks needs neither root nor fuser.
-    local file="" inode="" place=""
+    local file="" inode=""
     if [[ -r /proc/locks ]]; then
         for file in /var/lib/apt/lists/lock /var/cache/apt/archives/lock \
                 /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock; do
             inode=$(stat -c %i "$file" 2>/dev/null) || continue
-            while read -r _ _ _ _ _ place _; do
-                if [[ "$place" == *":$inode" ]]; then
-                    warn "Ubuntu is installing updates right now" "This is normal on a new server. The installer waits until they are done."
-                    return
-                fi
-            done < /proc/locks
+            if [[ "$(< /proc/locks)" == *":$inode "* ]]; then
+                warn "Ubuntu is installing updates right now" "This is normal on a new server. The installer waits until they are done."
+                return
+            fi
         done
     fi
 

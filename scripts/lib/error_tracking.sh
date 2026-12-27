@@ -252,11 +252,12 @@ try_step() {
             max_len=2000
         fi
         local captured
-        captured="$(head -c "$((max_len + 1))" "$output_file" 2>/dev/null || printf '')"
+        # The end of the output says why the command failed.
+        captured="$(tail -c "$((max_len + 1))" "$output_file" 2>/dev/null || printf '')"
 
         if [[ ${#captured} -gt $max_len ]]; then
-            captured="${captured:0:$max_len}"
-            LAST_ERROR_OUTPUT="${captured}... [truncated]"
+            captured="${captured: -$max_len}"
+            LAST_ERROR_OUTPUT="[truncated] ...${captured}"
         else
             LAST_ERROR_OUTPUT="$captured"
         fi
@@ -281,7 +282,7 @@ try_step() {
         # Print captured output to help debug failures
         if [[ -n "$LAST_ERROR_OUTPUT" ]]; then
             echo "  Error output:" >&2
-            echo "$LAST_ERROR_OUTPUT" | head -50 | sed 's/^/    /' >&2
+            echo "$LAST_ERROR_OUTPUT" | tail -n 50 | sed 's/^/    /' >&2
         fi
     fi
 
@@ -345,8 +346,9 @@ try_step_optional() {
         log_detail "$description (optional)..."
     fi
 
-    local exit_code=0
-    "$@" >/dev/null 2>&1 || exit_code=$?
+    local exit_code=0 output_file=""
+    output_file=$(mktemp "${TMPDIR:-/tmp}/acfs_step.XXXXXX" 2>/dev/null) || output_file=""
+    "$@" >"${output_file:-/dev/null}" 2>&1 || exit_code=$?
 
     if [[ $exit_code -ne 0 ]]; then
         if type -t state_step_result &>/dev/null; then
@@ -354,10 +356,14 @@ try_step_optional() {
         fi
         if type -t log_warn &>/dev/null; then
             log_warn "$description failed (non-critical)"
+            if [[ -s "$output_file" ]]; then
+                tail -n 10 "$output_file" | sed 's/^/    /' >&2 || true
+            fi
         fi
     elif type -t state_step_result &>/dev/null; then
         state_step_result "$CURRENT_PHASE" "$description" success false || true
     fi
+    [[ -z "$output_file" ]] || rm -f "$output_file" 2>/dev/null || true
 
     LAST_ERROR="$saved_error"
     LAST_ERROR_CODE="$saved_code"

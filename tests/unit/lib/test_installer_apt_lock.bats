@@ -41,8 +41,8 @@ time.sleep(float(sys.argv[2]))
         ubuntu_wait_for_packages
     '
     assert_success
-    assert_line --index 0 --partial "Ubuntu is installing its own updates"
-    assert_line --index 1 "Ubuntu's updates are done"
+    [[ "${lines[0]}" == "Ubuntu is installing its own updates"* ]]
+    [[ "${lines[1]}" == "Ubuntu's updates are done" ]]
     [ "${#lines[@]}" -eq 2 ]
 }
 
@@ -68,21 +68,22 @@ time.sleep(float(sys.argv[2]))
 }
 
 @test "installer: waits for the package locks before it installs jq" {
-    run bash -c '
+    local calls="$BATS_TEST_TMPDIR/calls"
+    run env CALLS="$calls" bash -c '
         set -euo pipefail
         ACFS_DISTRO_FAMILY=ubuntu
         log_info() { :; }; log_error() { :; }
         acfs_early_sudo_binary_path() { echo env; }
         acfs_early_system_binary_path() { echo fake_apt; }
         acfs_checkpoint_jq_ready() { :; }
-        ubuntu_wait_for_packages() { echo wait >&2; }
+        ubuntu_wait_for_packages() { echo wait >> "$CALLS"; }
         env() { "$@"; }
-        fake_apt() { echo apt >&2; }
+        fake_apt() { echo apt >> "$CALLS"; }
         eval "$(sed -n "/^acfs_install_checkpoint_jq() {/,/^}/p" install.sh)"
         acfs_install_checkpoint_jq
     '
     assert_success
-    assert_line --index 0 "wait"
+    [[ "$(< "$calls")" == $'wait\napt' ]]
 }
 
 @test "installer: ensure_base_deps passes DPkg::Lock::Timeout=600 to apt-get" {
