@@ -872,6 +872,9 @@ curl -fsSL "https://raw.githubusercontent.com/Dicklesworthstone/agentic_coding_f
 # View upgrade logs
 journalctl -u acfs-upgrade-resume -f
 
+# After the last reboot: follow the installation, which starts by itself
+journalctl -u acfs-continue-install -f
+
 # View detailed logs
 tail -f /var/log/acfs/upgrade_resume.log
 ```
@@ -6456,22 +6459,22 @@ ACFS is actively developed. Here's what's coming:
 
 ## Performance Benchmarks
 
-Installation times vary by VPS provider and network conditions. Here are typical benchmarks:
+Installation times vary by VPS provider and network conditions. These were measured on December 27, 2026: the default selection on a clean Ubuntu 26.04 machine with 8 CPUs and 16 GB of memory.
 
 ### Installation Time by Phase
 
-| Phase | Typical Duration | Notes |
+| Phase | Measured | Notes |
 |-------|-----------------|-------|
-| User Setup | 10-15s | Fast, mostly checks |
-| Filesystem | 5-10s | Creating directories |
-| Shell Setup | 2-4 min | Oh-My-Zsh clone is slow |
-| CLI Tools | 3-5 min | Many apt packages |
-| Languages | 3-5 min | Rust compile takes longest |
-| Agents | 1-2 min | Fast bun installs |
-| Cloud | 1-2 min | Fast bun installs |
-| Stack | 4-6 min | Cargo installs |
-| Finalize | 30-60s | Config deployment |
-| **Total** | **15-25 min** | **Typical full install** |
+| User Setup | 4s | Mostly checks |
+| Filesystem | 25s | Creating directories |
+| Shell Setup | 17s | Oh My Zsh, Powerlevel10k and plugins |
+| CLI Tools | 3 min | Many apt packages |
+| Languages | 5-6 min | ast-grep is compiled from source |
+| Agents | 40s | Three agents |
+| Cloud | none | Nothing here is selected by default |
+| Stack | 12 min | Markdown Web Browser, UBS and SRPS take the longest |
+| Finalize | 1.5 min | Config deployment, then a smoke test |
+| **Total** | **25-35 min** | **Two measured installs: 26 and 30 minutes, downloads and preparation included** |
 
 ### Factors Affecting Speed
 
@@ -6485,13 +6488,7 @@ Installation times vary by VPS provider and network conditions. Here are typical
 
 ### Resume Performance
 
-Resuming from checkpoint is fast because completed phases are skipped:
-
-```
-Full install:     20 minutes
-Resume from 50%:  10 minutes
-Resume from 90%:  2 minutes
-```
+A resumed install skips the phases that are complete, so it takes about as long as the remaining phases in the table above.
 
 ---
 

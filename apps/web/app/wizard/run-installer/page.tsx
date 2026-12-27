@@ -976,9 +976,14 @@ export default function RunInstallerPage() {
               runLocation="vps"
             />
             <p>
-              When it&apos;s through, SSH in once more. If the server greets you with a command to continue, run
-              that one.
+              After the last reboot the installation starts by itself. SSH in once more and watch it with this:
             </p>
+            <CommandCard
+              command="journalctl -u acfs-continue-install -f"
+              description="Follow the installation"
+              runLocation="vps"
+            />
+            <p>If the server greets you with a command instead, run that one.</p>
           </li>
           <li>
             <h3>
@@ -998,7 +1003,7 @@ export default function RunInstallerPage() {
           </li>
           <li>
             <h3>
-              <small>15 to 25 minutes</small>
+              <small>25 to 35 minutes</small>
               It goes through nine phases
             </h3>
             <OutputPreview>

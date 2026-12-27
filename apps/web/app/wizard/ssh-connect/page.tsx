@@ -333,7 +333,7 @@ export default function SSHConnectPage() {
                 Connect to your <Spectrum>existing VPS</Spectrum>
               </>
             }
-            time={inPlaceRelease ? "About 1 minute, and 15 to 25 for the installer" : "About 1 minute"}
+            time={inPlaceRelease ? "About 1 minute, and 25 to 35 for the installer" : "About 1 minute"}
           >
             You know the way in already, so use the login that you always use.
           </StepHeading>

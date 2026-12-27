@@ -136,7 +136,7 @@ export function RunInstallerHeading() {
           Run the Agent Flywheel <Spectrum>installer</Spectrum>
         </>
       }
-      time="15 to 25 minutes, and another 30 to 60 for each Ubuntu release it has to upgrade"
+      time="25 to 35 minutes, and another 30 to 60 for each Ubuntu release it has to upgrade"
     >
       This is the big one. A single command installs the profile you review below, with everything it needs.
     </StepHeading>

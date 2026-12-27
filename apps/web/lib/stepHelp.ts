@@ -179,7 +179,7 @@ export const STEP_HELP: Partial<Record<number, StepHelp>> = {
       {
         symptom: "The SSH connection dropped",
         solution:
-          "If it was upgrading Ubuntu, that's normal: the server reboots after each release and carries on by itself. Connect again and watch it with journalctl -u acfs-upgrade-resume -f. Otherwise connect as root and run the same command again. It skips what's done.",
+          "If it was upgrading Ubuntu, that's normal: the server reboots after each release and carries on by itself. Connect again, and its greeting names the command to watch it with. Otherwise connect as root and run the same command again. It skips what's done.",
       },
       {
         symptom: "Permission denied",

@@ -11,6 +11,7 @@ import fcntl
 import json
 import os
 from pathlib import Path
+import re
 import shlex
 import subprocess
 import tempfile
@@ -233,6 +234,28 @@ class CheckpointAuthorityTests(unittest.TestCase):
                 result = fixture.run()
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 self.assertIn("CONTINUE:", fixture.events())
+
+    def test_login_message_follows_the_unattended_installation(self):
+        fixture = ResumeFixture(checkpoint("awaiting_reboot"))
+        result = fixture.run()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("CONTINUE:", fixture.events())
+        tools = fixture.root / "login-tools"
+        tools.mkdir()
+        for running in (True, False):
+            with self.subTest(running=running):
+                systemctl = tools / "systemctl"
+                systemctl.write_text(f"#!/bin/sh\nexit {0 if running else 3}\n")
+                systemctl.chmod(0o755)
+                # Run it like pam_motd: as a program, in the C locale.
+                shown = subprocess.run([str(fixture.motd)], capture_output=True, timeout=10, check=True,
+                                       env={"PATH": f"{tools}:/usr/bin:/bin", "LC_ALL": "C"}).stdout.decode()
+                self.assertEqual("Do NOT start it again" in shown, running, shown)
+                self.assertEqual("no longer running" in shown, not running, shown)
+                self.assertIn("sudo journalctl -u acfs-continue-install " + ("-f" if running else "-e"), shown)
+                if running:
+                    lines = [line for line in re.sub(r"\x1b\[[0-9;]*m", "", shown).splitlines() if line]
+                    self.assertEqual({len(line) for line in lines}, {64}, shown)
 
     def test_completed_checkpoint_cannot_replay_upgrade_below_target(self):
         fixture = ResumeFixture(checkpoint("completed"), release="24.04")

@@ -142,6 +142,10 @@ EOF
 
     run grep -F "chmod 0444" "$continue_script"
     assert_success
+
+    # Confirmed in a terminal, so the wrapper decides about the login message.
+    run grep -F "update-motd.d" "$continue_script"
+    assert_failure
 }
 
 @test "continue_install: replays the installation checkpoint and arguments from before the upgrade" {
@@ -187,6 +191,8 @@ EOF
         source "$resume_dir/continue_context.env"
         [[ "$CONTINUE_ACFS_STATE_FILE" == "$install_state" ]]
         [[ "$CONTINUE_REQUIRES_TTY" == false ]]
+        # Reached only after a successful installation (set -e).
+        [[ "$(tail -n 1 "$resume_dir/continue_install.sh")" == "rm -f /etc/update-motd.d/00-acfs-upgrade" ]]
         run bash "$resume_dir/continue_install.sh"
         assert_success
         assert_output --partial "Using local installer"

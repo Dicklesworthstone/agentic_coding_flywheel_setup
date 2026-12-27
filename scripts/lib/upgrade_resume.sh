@@ -612,6 +612,47 @@ remove_motd() {
     rm -f /etc/update-motd.d/00-acfs-upgrade 2>/dev/null || true
 }
 
+# Replace the login message with the script on stdin, in one step. It survives
+# a disconnected login.
+publish_motd() {
+    local motd=/etc/update-motd.d/00-acfs-upgrade candidate
+    resume_recovery_directory_safe "${motd%/*}" || return 1
+    candidate=$(mktemp "${motd%/*}/.acfs-handoff.XXXXXXXX") || return 1
+    cat > "$candidate" || return 1
+    chmod 0755 "$candidate" && mv -T -- "$candidate" "$motd" && resume_sync_file_and_parent "$motd"
+}
+
+# After the last reboot the installation runs by itself for about half an hour.
+# Tell whoever logs in meanwhile, or they start a second one. The message asks
+# systemd each time; continue_install.sh removes it after a success.
+show_install_progress() {
+    publish_motd << 'MOTD_INSTALL'
+#!/bin/bash
+# ACFS login message while the installation runs after an Ubuntu upgrade
+if ! systemctl is-active --quiet acfs-continue-install.service; then
+    printf '\nThe ACFS installation is no longer running. See how it ended:\n'
+    printf '  sudo journalctl -u acfs-continue-install -e\n\n'
+    exit 0
+fi
+C=$'\033[0;36m'    # Cyan (borders)
+Y=$'\033[1;33m'    # Yellow (title)
+N=$'\033[0m'       # Reset
+line() { printf '%s║%s  %s%-60s%s%s║%s\n' "$C" "$N" "${2:-}" "$1" "$N" "$C" "$N"; }
+
+echo ""
+echo "${C}╔══════════════════════════════════════════════════════════════╗${N}"
+line "             >>> ACFS IS BEING INSTALLED <<<" "$Y"
+echo "${C}╠══════════════════════════════════════════════════════════════╣${N}"
+line ""
+line "The Ubuntu upgrade is done. The installation started by"
+line "itself and takes about 30 minutes. Do NOT start it again."
+line "Follow it: sudo journalctl -u acfs-continue-install -f"
+line ""
+echo "${C}╚══════════════════════════════════════════════════════════════╝${N}"
+echo ""
+MOTD_INSTALL
+}
+
 # Update state to mark upgrade as complete
 mark_state_complete() {
     if [[ -f "$ACFS_STATE_FILE" ]] && command -v jq &>/dev/null; then
@@ -707,20 +748,14 @@ resume_handoff_outcome() {
 }
 
 show_install_handoff() {
-    local motd=/etc/update-motd.d/00-acfs-upgrade
-    resume_recovery_directory_safe "${motd%/*}" || return 1
     local message="${1:-Ubuntu upgrade complete. ACFS installation is waiting for confirmation.}"
     log "$message"
     log "Review the saved handoff: sudo /bin/bash -p /var/lib/acfs/upgrade_resume.sh --continue-install"
-    # Publish the instruction atomically; it survives a disconnected login.
-    local candidate
-    candidate=$(mktemp "${motd%/*}/.acfs-handoff.XXXXXXXX") || return 1
     # Only the two fixed messages from this dispatcher reach the MOTD.
-    {
+    publish_motd < <(
         printf '%s\n' '#!/bin/bash'
         printf 'printf "%%s\\n" %q\n' "$message" 'To review or continue, run: sudo /bin/bash -p /var/lib/acfs/upgrade_resume.sh --continue-install'
-    } > "$candidate" || return 1
-    chmod 0755 "$candidate" && mv -T -- "$candidate" "$motd" && resume_sync_file_and_parent "$motd"
+    )
 }
 
 resume_manual_install() {
@@ -849,7 +884,7 @@ launch_continue_script() {
     # race if another caller starts it after this check.
     if systemctl is-active --quiet "$unit"; then
         log "Installer continuation is already running under $unit; not starting another copy"
-        if [[ "${1:-}" == boot ]]; then remove_motd; fi
+        if [[ "${1:-}" == boot ]]; then show_install_progress || remove_motd; fi
         [[ "${RESUME_CONTINUE_INSTALL:-false}" != true ]]
         return
     fi
@@ -914,7 +949,7 @@ launch_continue_script() {
         # the enabled boot unit following an immediate reboot.
         cleanup_service
         boot_cleanup_pending=false
-        remove_motd
+        show_install_progress || remove_motd
     fi
     log "Launching continue_install.sh to resume ACFS installation"
     local continue_home="${CONTINUE_HOME:-/root}"

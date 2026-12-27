@@ -2067,6 +2067,11 @@ else
     bash -s -- "\${INSTALL_ARGS[@]}" < "\${STAGED_INSTALLER}"
 fi
 CONTINUE_SCRIPT
+    if [[ "$requires_tty" == false ]]; then
+        # upgrade_resume.sh announced this installation at every login.
+        printf '%s\n' '' '# Installed: the login message about it has done its job.' \
+            'rm -f /etc/update-motd.d/00-acfs-upgrade' >> "${ACFS_RESUME_DIR}/continue_install.sh"
+    fi
     chmod +x "${ACFS_RESUME_DIR}/continue_install.sh"
 
     # Install systemd service
