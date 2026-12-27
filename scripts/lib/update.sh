@@ -9492,6 +9492,12 @@ update_acfs_self() {
     fi
     if [[ -n "$local_head$origin_url" ]] && ! is_expected_acfs_origin_url "$origin_url"; then
         log_item "warn" "ACFS self-update" "unexpected origin remote: $(acfs_strip_url_userinfo "$origin_url")"
+        # Git can send GitHub's address to a mirror (url.<base>.insteadOf).
+        # ACFS never updates itself from one, but a website install that has
+        # not downloaded ACFS yet still gets its tools.
+        if [[ -z "$local_head" && "$BOOTSTRAP_SELF_UPDATE" != "true" ]] && update_bootstrap_is_runtime_root; then
+            return 0
+        fi
         return 1
     fi
     if [[ -z "$local_head" ]]; then

@@ -4743,7 +4743,17 @@ fi
         self.assertEqual((self.acfs / "scripts/lib/info.sh").read_text(), "# an older info.sh\n")
         self.assertFalse((self.acfs / "backups").exists())
 
+        # Nor does Git sending GitHub's address to a mirror stop the tools.
         gone.rename(upstream)
+        origin_map = self.origin_map.read_text()
+        self.origin_map.write_text(f'[url "https://mirror.invalid/acfs"]\n\tinsteadOf = {self.origin}\n')
+        self.events.write_text("")
+        output = self.update_website_install(entry)
+        self.assertIn("unexpected origin remote: https://mirror.invalid/acfs", output)
+        self.assertIn("installer:ntm", self.events.read_text())
+        self.assertFalse((self.acfs / "backups").exists())
+
+        self.origin_map.write_text(origin_map)
         self.update_website_install(entry)
         self.assertEqual(self.git(self.acfs, "rev-parse", "HEAD"), revision)
         self.assertEqual(self.saved_files(), [{"scripts/lib/info.sh": "# an older info.sh\n"}])
