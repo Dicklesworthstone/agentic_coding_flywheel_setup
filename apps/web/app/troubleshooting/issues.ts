@@ -286,6 +286,32 @@ export const STOPS: Stop[] = [
         next: "Let the dashboard say it's running before you connect for the first time.",
       },
       {
+        id: "ssh-reset-during-upgrade",
+        title: "The server drops you before you can log in",
+        says: [
+          "kex_exchange_identification: read: Connection reset by peer",
+          "kex_exchange_identification: read: Connection reset",
+        ],
+        why: [
+          "My installer is upgrading Ubuntu. Halfway through, the SSH service is still the old one but its files are new, so it drops everyone who connects until it's restarted. That can take 20 minutes or longer.",
+        ],
+        fixes: [
+          {
+            title: "Wait, then try again",
+            text: "The upgrade carries on without you. Try again every ten minutes or so. Once you're in, the server's greeting tells you what it's doing and how to watch it.",
+          },
+          {
+            title: "Don't restart the server",
+            text: "Restarting it from your provider's website in the middle of an upgrade can leave you with half an Ubuntu.",
+          },
+          {
+            title: "If two hours go by",
+            text: "Open the console on your provider's website, the one that works without SSH, and see what's on the screen.",
+          },
+        ],
+        next: "Rent your server with Ubuntu 26.04 and there's nothing to upgrade.",
+      },
+      {
         id: "install-disk-full",
         title: "The disk is full",
         says: ["No space left on device", "Disk quota exceeded"],
