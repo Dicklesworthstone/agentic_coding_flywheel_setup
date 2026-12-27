@@ -9367,7 +9367,8 @@ update_acfs_self() {
 
     if [[ ! -d "$ACFS_REPO_ROOT/.git" ]]; then
         if [[ "$BOOTSTRAP_SELF_UPDATE" != "true" ]]; then
-            log_item "skip" "ACFS self-update" "installed tree is not a git checkout (use --bootstrap-self-update to opt in)"
+            log_item "skip" "ACFS self-update" \
+                "this install misses fixes to ACFS itself. To include them, run once: acfs-update --bootstrap-self-update (replaces the ACFS files in $ACFS_REPO_ROOT)"
             return 0
         fi
         if [[ "$DRY_RUN" == "true" ]]; then

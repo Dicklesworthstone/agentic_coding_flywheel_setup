@@ -173,7 +173,7 @@ test_self_update_guard() {
     local output
     output=$(acfs-update --dry-run --yes 2>&1) || true
 
-    if echo "$output" | grep -q "not a git checkout"; then
+    if echo "$output" | grep -q "run once: acfs-update --bootstrap-self-update"; then
         pass "Non-git installs skip ACFS self-update by default"
     else
         fail "Non-git self-update guard message missing"

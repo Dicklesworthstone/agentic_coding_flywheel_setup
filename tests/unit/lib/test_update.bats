@@ -2234,6 +2234,25 @@ _setup_stack_agent_mail_gate_fixture() {
     [[ ! -e "$HOME/unexpected-wrapper" ]]
 }
 
+@test "self-update tells a website install how to get fixes to ACFS itself" {
+    ACFS_REPO_ROOT="$(create_temp_dir)"
+    printf "local-bytes\n" > "$ACFS_REPO_ROOT/VERSION"
+    UPDATE_LOG_FILE="/dev/null"
+    UPDATE_SELF=true
+    ACFS_SELF_UPDATE_DONE=false
+    BOOTSTRAP_SELF_UPDATE=false
+    DRY_RUN=false
+
+    log_item() { printf "%s|%s|%s\n" "$1" "$2" "${3:-}"; }
+
+    run update_acfs_self
+    assert_success
+    assert_output --partial "skip|ACFS self-update|"
+    assert_output --partial "run once: acfs-update --bootstrap-self-update (replaces the ACFS files in $ACFS_REPO_ROOT)"
+    [[ ! -e "$ACFS_REPO_ROOT/.git" ]]
+    [[ "$(cat "$ACFS_REPO_ROOT/VERSION")" == "local-bytes" ]]
+}
+
 @test "self-update preserves incomplete-bootstrap files without explicit opt-in" {
     local temp_root
     local seed_repo
