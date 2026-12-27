@@ -765,6 +765,11 @@ test.describe("SSH Connect Page - Critical Bug Prevention", () => {
     expect(bodyText).toContain("Switch the ubuntu fallback session into a root shell");
     expect(bodyText).toContain("continue only after your prompt ends with");
     await expect(page.locator("code").filter({ hasText: "sudo -i" }).first()).toBeVisible();
+
+    // OVH never lets anyone in as root, so step 1 sends its customers here right away.
+    await page.getByRole("link", { name: "sign in as ubuntu" }).click();
+    await expect(page).toHaveURL(/#sign-in-as-ubuntu$/);
+    await expect(page.getByRole("heading", { name: 'If "root" is disabled' })).toBeInViewport();
   });
 
   test("should use bare IPv6 hosts in SSH commands", async ({ page }) => {

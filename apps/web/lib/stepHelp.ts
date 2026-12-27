@@ -134,7 +134,7 @@ export const STEP_HELP: Partial<Record<number, StepHelp>> = {
       {
         symptom: "Permission denied (publickey)",
         solution:
-          "You log in with a password this time, so there's no -i in the command yet: ssh root@YOUR_IP. If the server never asks for a password, use the console on your provider's website, or create the server again with password login for root. If only root is locked, use ssh ubuntu@YOUR_IP, then run sudo -i and wait until the prompt ends with #. That sudo password is the one of the ubuntu account, not the one for your provider's website.",
+          "You log in with a password this time, so there's no -i in the command yet: ssh root@YOUR_IP. If the server never asks for a password, use the console on your provider's website, or create the server again with password login for root. If you're at OVH, or only root is locked, use ssh ubuntu@YOUR_IP, then run sudo -i and wait until the prompt ends with #. That sudo password is the one of the ubuntu account, not the one for your provider's website.",
       },
       {
         symptom: "Host key verification failed",

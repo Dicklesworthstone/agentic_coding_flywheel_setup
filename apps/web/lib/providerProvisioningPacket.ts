@@ -387,7 +387,7 @@ export const PROVIDER_PACKET_MANUAL_STEPS_BY_PROVIDER: Record<string, string[]> 
   ovh: [
     "Log in to the provider console and choose the ACFS-recommended VPS product.",
     "Select the desired region and Ubuntu image from the provider UI.",
-    "Choose password authentication, skip the provider SSH key section for now, and save the temporary VPS root password.",
+    "Choose password authentication if asked, skip the provider SSH key section for now, and save the temporary password for the ubuntu user from the delivery email.",
     "Complete checkout and payment manually.",
     "Copy the assigned host address into the wizard; do not store it in a support-safe packet projection.",
   ],

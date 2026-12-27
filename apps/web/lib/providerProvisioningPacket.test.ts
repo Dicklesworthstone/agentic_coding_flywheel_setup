@@ -117,11 +117,14 @@ describe("provider provisioning packet contract", () => {
 
     for (const steps of [contaboSteps, ovhSteps]) {
       expect(steps).toContain("password");
-      expect(steps).toContain("root");
       for (const phrase of forbiddenProviderKeyActions) {
         expect(steps).not.toContain(phrase);
       }
     }
+    // Contabo has you set a root password. OVH disables root and emails one for ubuntu.
+    expect(contaboSteps).toContain("root password");
+    expect(ovhSteps).not.toContain("root");
+    expect(ovhSteps).toContain("ubuntu user");
     expect(ovhSteps).toContain("password authentication");
     expect(ovhSteps).toContain("skip the provider ssh key section");
   });
