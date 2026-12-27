@@ -128,6 +128,18 @@ _acfs_update_acquire_lock() {
     export _ACFS_UPDATE_LOCK_PID="$BASHPID"
 }
 
+# Unlock explicitly before exiting, like the installer. A program the update
+# started and left running, such as a tool's background server, inherited fd 9
+# and would make every later update report that another one is active.
+_acfs_update_release_lock() {
+    [[ "${_ACFS_UPDATE_LOCK_PID:-}" == "$BASHPID" ]] || return 0
+    local flock_bin=""
+    if flock_bin="$(_update_early_system_binary_path flock)"; then
+        "$flock_bin" -u 9 2>/dev/null || true
+    fi
+    { exec 9<&-; } 2>/dev/null || true
+}
+
 ACFS_VERSION="${ACFS_VERSION:-0.1.0}"
 ACFS_REPO_OWNER="${ACFS_REPO_OWNER:-Dicklesworthstone}"
 ACFS_REPO_NAME="${ACFS_REPO_NAME:-agentic_coding_flywheel_setup}"
@@ -15437,6 +15449,7 @@ update_finalize() {
     trap - EXIT HUP INT TERM
     update_procwatch_stop || true
     update_record_nightly_outcome "$update_rc" || true
+    _acfs_update_release_lock
     exit "$update_rc"
 }
 
