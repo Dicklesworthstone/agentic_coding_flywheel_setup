@@ -534,13 +534,17 @@ export TARGET_USER
 TARGET_HOME="${TARGET_HOME:-}"
 export TARGET_HOME
 
-# Colors
-RED='\033[0;31m'
-GREEN='\033[0;32m'
-YELLOW='\033[0;33m'
-BLUE='\033[0;34m'
-GRAY='\033[0;90m'
-NC='\033[0m' # No Color
+# Colors, by the same rule as scripts/lib/logging.sh: only for a terminal, and
+# not with NO_COLOR. Decided here, before acfs_log_init puts tee on stderr.
+RED='' GREEN='' YELLOW='' BLUE='' GRAY='' NC=''
+if [[ -z "${NO_COLOR:-}" && -t 2 ]]; then
+    RED='\033[0;31m'
+    GREEN='\033[0;32m'
+    YELLOW='\033[0;33m'
+    BLUE='\033[0;34m'
+    GRAY='\033[0;90m'
+    NC='\033[0m'
+fi
 
 # Check if gum is available for enhanced UI
 HAS_GUM=false
@@ -549,7 +553,7 @@ if acfs_early_system_binary_path gum &>/dev/null; then
 fi
 
 # ============================================================
-# Prevent logging.sh from overwriting our inline gum-enhanced functions
+# Prevent logging.sh from overwriting our inline logging functions
 # ============================================================
 export _ACFS_LOGGING_SH_LOADED=1
 
@@ -600,12 +604,9 @@ _source_ubuntu_upgrade_lib() {
     return 1
 }
 
-# ACFS Color scheme (Catppuccin Mocha inspired)
-ACFS_PRIMARY="#89b4fa"
+# gum's colors for the closing summary boxes (Catppuccin Mocha inspired)
 ACFS_SUCCESS="#a6e3a1"
 ACFS_WARNING="#f9e2af"
-ACFS_ERROR="#f38ba8"
-ACFS_MUTED="#6c7086"
 
 # ============================================================
 # Fetch commit SHA and date from GitHub API
@@ -1253,11 +1254,7 @@ ${commit_line}
 ╚═══════════════════════════════════════════════════════════════╝
 "
 
-    if [[ "$HAS_GUM" == "true" ]]; then
-        echo "$banner" | gum style --foreground "$ACFS_PRIMARY" --bold >&2
-    else
-        echo -e "${BLUE}$banner${NC}" >&2
-    fi
+    printf '%b%s%b\n' "$BLUE" "$banner" "$NC" >&2
 }
 
 # Doctor can fetch only from the canonical repository. Confirm that the
@@ -1343,7 +1340,10 @@ print_pinned_ref() {
 }
 
 # ============================================================
-# Logging functions (with gum enhancement)
+# Logging functions
+# An install prints hundreds of these lines, so they don't start gum: it takes
+# up to a third of a second each time, and it prints no color here because
+# acfs_log_init sends stderr through tee.
 # ============================================================
 log_step() {
     local step="${1:-}"
@@ -1355,21 +1355,11 @@ log_step() {
         step="*"
     fi
 
-    if [[ "$HAS_GUM" == "true" ]]; then
-        gum style --foreground "$ACFS_PRIMARY" --bold "[$step]" | tr -d '\n' >&2
-        echo -n " " >&2
-        gum style "$message" >&2
-    else
-        echo -e "${BLUE}[$step]${NC} $message" >&2
-    fi
+    printf '%b[%s]%b %s\n' "$BLUE" "$step" "$NC" "$message" >&2
 }
 
 log_detail() {
-    if [[ "$HAS_GUM" == "true" ]]; then
-        gum style --foreground "$ACFS_MUTED" --margin "0 0 0 4" "→ $1" >&2
-    else
-        echo -e "${GRAY}    → $1${NC}" >&2
-    fi
+    printf '%b    → %s%b\n' "$GRAY" "$1" "$NC" >&2
 }
 
 log_info() {
@@ -1377,27 +1367,15 @@ log_info() {
 }
 
 log_success() {
-    if [[ "$HAS_GUM" == "true" ]]; then
-        gum style --foreground "$ACFS_SUCCESS" --bold "✓ $1" >&2
-    else
-        echo -e "${GREEN}✓ $1${NC}" >&2
-    fi
+    printf '%b✓ %s%b\n' "$GREEN" "$1" "$NC" >&2
 }
 
 log_warn() {
-    if [[ "$HAS_GUM" == "true" ]]; then
-        gum style --foreground "$ACFS_WARNING" "⚠ $1" >&2
-    else
-        echo -e "${YELLOW}⚠ $1${NC}" >&2
-    fi
+    printf '%b⚠ %s%b\n' "$YELLOW" "$1" "$NC" >&2
 }
 
 log_error() {
-    if [[ "$HAS_GUM" == "true" ]]; then
-        gum style --foreground "$ACFS_ERROR" --bold "✖ $1" >&2
-    else
-        echo -e "${RED}✖ $1${NC}" >&2
-    fi
+    printf '%b✖ %s%b\n' "$RED" "$1" "$NC" >&2
 }
 
 log_fatal() {
@@ -1428,13 +1406,7 @@ append_comma_or_space_separated() {
 }
 
 log_section() {
-    if [[ "$HAS_GUM" == "true" ]]; then
-        echo "" >&2
-        gum style --foreground "$ACFS_PRIMARY" --bold "═══ $1 ═══" >&2
-    else
-        echo "" >&2
-        echo -e "${BLUE}═══ $1 ═══${NC}" >&2
-    fi
+    printf '\n%b═══ %s ═══%b\n' "$BLUE" "$1" "$NC" >&2
 }
 
 # ============================================================

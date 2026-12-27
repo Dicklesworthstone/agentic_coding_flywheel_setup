@@ -301,6 +301,47 @@ class InstallerTerminalTests(unittest.TestCase):
         with lock_path.open("r+") as contender:
             fcntl.flock(contender, fcntl.LOCK_EX | fcntl.LOCK_NB)
 
+    def test_log_lines_keep_their_color_through_tee_without_starting_gum(self):
+        colors = re.search(r"^RED='' .*?^fi$", SOURCE.read_text(), re.M | re.S)
+        self.assertIsNotNone(colors, "The installer's color block was not found")
+        body = "\n".join([
+            colors[0],
+            *(definition(name) for name in ("log_step", "log_detail", "log_success",
+                                            "log_warn", "log_error", "log_section")),
+            "HAS_GUM=true",
+            "gum() { printf 'GUM STARTED\\n' >&2; }",
+            # The plumbing of acfs_log_init.
+            f"exec 2> >(tee {shlex.quote(str(self.root / 'log'))} >&2)",
+            "log_step 4/9 'Installing CLI tools...'",
+            r"log_detail 'C:\new %s'",
+            "log_success Done",
+            "log_warn Careful",
+            "log_error Broken",
+            "log_section Summary",
+            "sleep 0.3",
+        ])
+        plain = ("[4/9] Installing CLI tools...\n    → C:\\new %s\n✓ Done\n"
+                 "⚠ Careful\n✖ Broken\n\n═══ Summary ═══\n")
+
+        self.start("unset NO_COLOR\n" + body)
+        status, output = self.finish()
+        output = output.replace("\r\n", "\n")
+        self.assertEqual(status, 0, output)
+        self.assertEqual(re.sub(r"\x1b\[[0-9;]*m", "", output), plain)
+        for line in ("\x1b[0;34m[4/9]\x1b[0m Installing", "\x1b[0;90m    → C:",
+                     "\x1b[0;32m✓ Done\x1b[0m", "\x1b[0;33m⚠ Careful\x1b[0m",
+                     "\x1b[0;31m✖ Broken\x1b[0m"):
+            self.assertIn(line, output)
+
+        # Neither a file nor NO_COLOR gets escape codes.
+        for environment in ({}, {"NO_COLOR": "1"}):
+            result = subprocess.run(
+                ["/bin/bash", "--noprofile", "--norc", "-c", "set -euo pipefail\n" + body],
+                env={"PATH": os.environ["PATH"], **environment},
+                capture_output=True, text=True, timeout=10,
+            )
+            self.assertEqual((result.returncode, result.stderr), (0, plain))
+
     def test_attach_noninteractive_prints_recovery_command_without_following(self):
         import subprocess
 
