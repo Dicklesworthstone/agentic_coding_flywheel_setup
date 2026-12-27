@@ -1,4 +1,4 @@
-# checksums.yaml - Auto-generated 2026-12-27T12:01:25+00:00
+# checksums.yaml - Auto-generated 2026-12-27T14:16:24+00:00
 # Run: ./scripts/lib/security.sh --update-checksums
 
 installers:
@@ -48,7 +48,7 @@ installers:
 
   cass:
     url: "https://raw.githubusercontent.com/Dicklesworthstone/coding_agent_session_search/main/install.sh"
-    sha256: "f8db1fd8ca06cf50c2913ebe926b71d2f060610c65cee3541ece6c98954f97e3"
+    sha256: "a5b430660766f8c470ec411ce4756f87567f76bb861a26efe7de8058bd4b75a3"
 
   claude:
     url: "https://claude.ai/install.sh"
