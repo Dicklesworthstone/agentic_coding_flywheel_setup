@@ -89,15 +89,17 @@ if ledger_data="$(acfs_ledger_stream)" && [[ -n "$ledger_data" ]]; then
         $1 == "ACFS_INTERNAL_CHECKSUMS_COUNT" && $2 ~ /^[0-9]+$/ { count = $2 }
         END { print count }
     ')"
+    # No {64} in awk: mawk on Ubuntu 22.04 doesn't know repeat counts. A quoted
+    # hash is 66 characters long.
     ledger_parsed_count="$(printf '%s\n' "$ledger_data" | awk '
-        /^[[:space:]]*\[[^]]+\]="[0-9a-f]{64}"$/ { count += 1 }
+        /^[[:space:]]*\[[^]]+\]="[0-9a-f]+"$/ && match($0, /"[0-9a-f]+"$/) && RLENGTH == 66 { count += 1 }
         END { print count + 0 }
     ')"
     ledger_unique_count="$(printf '%s\n' "$ledger_data" | awk '
-        /^[[:space:]]*\[[^]]+\]="[0-9a-f]{64}"$/ {
+        /^[[:space:]]*\[[^]]+\]="[0-9a-f]+"$/ && match($0, /"[0-9a-f]+"$/) && RLENGTH == 66 {
             line = $0
             sub(/^[[:space:]]*\[/, "", line)
-            sub(/\]="[0-9a-f]{64}"$/, "", line)
+            sub(/\]="[0-9a-f]+"$/, "", line)
             seen[line] = 1
         }
         END {

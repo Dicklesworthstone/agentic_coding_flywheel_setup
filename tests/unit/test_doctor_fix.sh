@@ -3650,6 +3650,15 @@ EOF
         return 1
     fi
 
+    printf '#!/usr/bin/env bash\n' > "$fake_am"
+    drain_rc=0
+    agent_mail_fix_safe_to_mutate "$fake_am" || drain_rc=$?
+    if [[ "$drain_rc" -ne 2 ]]; then
+        echo "  A drain command without any answer was accepted"
+        cleanup_test_env
+        return 1
+    fi
+
     cat > "$fake_am" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' '{"safe_to_mutate":true}'
@@ -4263,13 +4272,14 @@ EOF
         return 1
     fi
 
-    if ! jq -e 'select(.description == "Ran MCP Agent Mail database repair")' "$ACFS_CHANGES_FILE" >/dev/null 2>&1; then
+    # With -s: jq 1.6 (Ubuntu 22.04) takes its exit status from the last entry only.
+    if ! jq -es 'any(.[]; .description == "Ran MCP Agent Mail database repair")' "$ACFS_CHANGES_FILE" >/dev/null 2>&1; then
         echo "  MCP Agent Mail repair was not recorded in the autofix journal"
         cleanup_test_env
         return 1
     fi
 
-    if ! jq -e 'select(.description == "Applied MCP Agent Mail doctor fixes")' "$ACFS_CHANGES_FILE" >/dev/null 2>&1; then
+    if ! jq -es 'any(.[]; .description == "Applied MCP Agent Mail doctor fixes")' "$ACFS_CHANGES_FILE" >/dev/null 2>&1; then
         echo "  MCP Agent Mail doctor fix was not recorded in the autofix journal"
         cleanup_test_env
         return 1

@@ -1726,7 +1726,7 @@ compact_progress_json() {
 }
 
 progress_file_is_valid() {
-    [[ -f "$PROGRESS_FILE" ]] || return 1
+    [[ -f "$PROGRESS_FILE" && -s "$PROGRESS_FILE" ]] || return 1
 
     if command -v jq &>/dev/null; then
         jq -e '

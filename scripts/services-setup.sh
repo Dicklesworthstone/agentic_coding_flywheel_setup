@@ -1137,7 +1137,7 @@ claude_settings_has_command_hook() {
     local jq_bin=""
 
     [[ -n "$settings_file" && -n "$command_pattern" ]] || return 1
-    [[ -f "$settings_file" ]] || return 1
+    [[ -f "$settings_file" && -s "$settings_file" ]] || return 1
     jq_bin="$(services_setup_system_binary_path jq 2>/dev/null || true)"
     [[ -n "$jq_bin" ]] || return 1
 

@@ -2743,7 +2743,7 @@ write_native_from_canonical() {
 
 infer_native_agent_from_file() {
     local file="$1"
-    if [[ ! -f "$file" ]]; then
+    if [[ ! -f "$file" || ! -s "$file" ]]; then
         return 1
     fi
 

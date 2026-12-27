@@ -3365,7 +3365,8 @@ agent_mail_fix_safe_to_mutate() {
 
     drain_json="$(doctor_fix_run_agent_mail_command "$am_bin" 15s doctor drain --json 2>/dev/null)" || return 2
     jq_bin="$(doctor_fix_system_binary_path jq 2>/dev/null || true)"
-    [[ -n "$jq_bin" ]] || return 2
+    # No answer is not a yes: for jq 1.6 (Ubuntu 22.04), -e succeeds on empty input.
+    [[ -n "$jq_bin" && -n "$drain_json" ]] || return 2
     if ! printf '%s\n' "$drain_json" | "$jq_bin" -e \
         'type == "object" and (.safe_to_mutate | type == "boolean")' >/dev/null 2>&1; then
         return 2

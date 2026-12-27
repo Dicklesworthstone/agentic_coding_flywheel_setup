@@ -1842,6 +1842,9 @@ state_load() {
         ' "$state_file" 2>/dev/null); then
             return 1
         fi
+        # An empty checkpoint says nothing. Callers ask it questions with jq -e,
+        # and for jq 1.6 (Ubuntu 22.04) the answer to each would be yes.
+        [[ -n "$content" ]] || return 1
     else
         if ! content=$(cat "$state_file" 2>/dev/null); then
             return 1

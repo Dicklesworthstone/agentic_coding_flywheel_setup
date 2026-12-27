@@ -883,7 +883,7 @@ _acfs_doctor_claude_settings_has_command_hook() {
     local command_pattern="${2:-}"
 
     [[ -n "$settings_file" && -n "$command_pattern" ]] || return 1
-    [[ -f "$settings_file" ]] || return 1
+    [[ -f "$settings_file" && -s "$settings_file" ]] || return 1
     command -v jq >/dev/null 2>&1 || return 1
 
     jq -e --arg pattern "$command_pattern" '
@@ -4471,7 +4471,7 @@ check_ntm_launch_policy() {
             return 0
             ;;
     esac
-    if ! "$jq_bin" -e --argjson exit_status "$probe_status" '
+    if [[ -z "$output" ]] || ! "$jq_bin" -e --argjson exit_status "$probe_status" '
         def providers:
             type == "array" and length == (unique | length)
             and all(.[]; IN("claude", "codex", "agy", "gemini", "grok", "omp", "opencode", "pi"));

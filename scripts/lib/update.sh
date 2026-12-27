@@ -3769,7 +3769,7 @@ update_run_shell_git() {
 update_claude_settings_has_legacy_git_safety_guard_hook() {
     local settings_file="${1:-}"
 
-    [[ -f "$settings_file" ]] || return 1
+    [[ -f "$settings_file" && -s "$settings_file" ]] || return 1
     command -v jq >/dev/null 2>&1 || return 1
 
     jq -e '

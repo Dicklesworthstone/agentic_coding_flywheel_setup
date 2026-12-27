@@ -34,6 +34,18 @@ teardown() {
     assert_equal "$status" 1
 }
 
+@test "state: an empty checkpoint does not count as finished or skipped work" {
+    : > "$ACFS_STATE_FILE"
+    run state_load
+    assert_failure
+    run state_should_skip_phase languages
+    assert_failure
+    run state_phase_is_clean languages
+    assert_failure
+    run state_has_required_failures
+    assert_success
+}
+
 @test "state: catalogue validation reads module IDs without executing generated code" {
     ACFS_STATE_SELECTION_MODE=scoped
     ACFS_STATE_SELECTED_MODULES=(agents.codex acfs.onboard)

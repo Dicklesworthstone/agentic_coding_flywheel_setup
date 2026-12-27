@@ -2705,7 +2705,7 @@ claude_settings_has_command_hook() {
   local jq_bin=""
 
   [[ -n "$settings_file" && -n "$command_pattern" ]] || return 1
-  [[ -f "$settings_file" ]] || return 1
+  [[ -f "$settings_file" && -s "$settings_file" ]] || return 1
   for jq_bin in /usr/bin/jq /bin/jq /usr/local/bin/jq /usr/local/sbin/jq /usr/sbin/jq /sbin/jq; do
     [[ -x "$jq_bin" ]] && break
   done
@@ -4349,7 +4349,7 @@ claude_settings_has_command_hook() {
   local jq_bin=""
 
   [[ -n "$settings_file" && -n "$command_pattern" ]] || return 1
-  [[ -f "$settings_file" ]] || return 1
+  [[ -f "$settings_file" && -s "$settings_file" ]] || return 1
   for jq_bin in /usr/bin/jq /bin/jq /usr/local/bin/jq /usr/local/sbin/jq /usr/sbin/jq /sbin/jq; do
     [[ -x "$jq_bin" ]] && break
   done
