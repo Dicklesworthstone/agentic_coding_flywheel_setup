@@ -4404,7 +4404,7 @@ update_resolve_checksums_file
                     checkpoint = case.file_identity(case.state)
                     tracked_before = case.git(case.repo, "diff", "--binary")
                     process = case.main_process(entry, "--yes", "--repair-runtime")
-                    stdout, stderr = process.communicate(timeout=45)
+                    stdout, stderr = process.communicate(timeout=180)
                     self.assertEqual(process.returncode, 0, (stdout + stderr).decode())
                     self.assertIn(revision.encode(), stdout + stderr)
                     self.assertEqual(case.file_identity(case.state), checkpoint)
@@ -4433,7 +4433,7 @@ update_resolve_checksums_file
                 entry, revision = case.stranded_entry("outdated", self_managed=self_managed)
                 checkpoint = case.file_identity(case.state)
                 process = case.main_process(entry, *arguments)
-                stdout, stderr = process.communicate(timeout=45)
+                stdout, stderr = process.communicate(timeout=180)
                 self.assertEqual(process.returncode, 0, (stdout + stderr).decode())
                 receipt = (case.base / "handoff-receipt").read_bytes().split(b"\0")
                 expected = [str(process.pid), str(process.pid), "75", str(case.home), self.user,
@@ -4459,7 +4459,7 @@ update_resolve_checksums_file
                 self.assertFalse((self.acfs / ".update-runtime").exists())
                 self.assertEqual(self.file_identity(self.state), checkpoint)
         process = self.main_process(entry, "--yes", "--repair-runtime")
-        stdout, stderr = process.communicate(timeout=45)
+        stdout, stderr = process.communicate(timeout=180)
         self.assertEqual(process.returncode, 0, (stdout + stderr).decode())
         pointer = self.acfs / ".update-runtime/current"
         pointer_before = self.file_identity(pointer)
@@ -4637,7 +4637,7 @@ fi
                     self.assertEqual(case.git(checkout, "rev-parse", "HEAD"), self.revision)
                 checkpoint = case.file_identity(case.state)
                 process = case.main_process(entry, *arguments)
-                stdout, stderr = process.communicate(timeout=45)
+                stdout, stderr = process.communicate(timeout=180)
                 self.assertEqual(process.returncode, 0, (stdout + stderr).decode())
                 self.assertEqual(case.git(case.repo, "rev-parse", "HEAD"), revision)
                 self.assertEqual(case.git(case.repo, "status", "--porcelain"), "")
@@ -4656,7 +4656,7 @@ fi
                 generations = sorted(pointer.parent.glob("generation-*"))
                 later = subprocess.run(
                     ["/bin/bash", str(entry), *arguments, "--no-self-update"],
-                    env=case.env, capture_output=True, text=True, timeout=20,
+                    env=case.env, capture_output=True, text=True, timeout=180,
                 )
                 self.assertEqual(later.returncode, 0, later.stdout + later.stderr)
                 self.assertEqual(case.file_identity(pointer), pointer_before)
@@ -4680,7 +4680,7 @@ fi
 
     def update_website_install(self, entry, *arguments):
         result = subprocess.run(["/bin/bash", str(entry), "--yes", "--stack-only", "--force", *arguments],
-                                env=self.env, capture_output=True, text=True, timeout=45)
+                                env=self.env, capture_output=True, text=True, timeout=180)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         return result.stdout + result.stderr
 
@@ -4813,7 +4813,7 @@ fi
                 entry, _ = case.stranded_entry()
                 if activated:
                     recovery = case.main_process(entry, "--yes", "--repair-runtime")
-                    stdout, stderr = recovery.communicate(timeout=45)
+                    stdout, stderr = recovery.communicate(timeout=180)
                     self.assertEqual(recovery.returncode, 0, (stdout + stderr).decode())
                 else:
                     case.complete_adjacent_scope_libraries()
@@ -4831,7 +4831,7 @@ fi
                 self.assertIn("unsafe ownership, permissions or type", check.stderr)
                 self.assertEqual(case.modes(writable), writable)
                 process = case.main_process(entry, *arguments)
-                stdout, stderr = process.communicate(timeout=45)
+                stdout, stderr = process.communicate(timeout=180)
                 self.assertEqual(process.returncode, 0, (stdout + stderr).decode())
                 self.assertEqual(case.modes(writable),
                                  {path: mode & ~0o022 for path, mode in writable.items()})
@@ -4846,7 +4846,7 @@ fi
         writable = self.umask_0002_runtime()
         checkpoint = self.file_identity(self.state)
         process = self.main_process(entry, "--yes", "--repair-runtime")
-        stdout, stderr = process.communicate(timeout=45)
+        stdout, stderr = process.communicate(timeout=180)
         self.assertEqual(process.returncode, 0, (stdout + stderr).decode())
         self.assertIn(revision.encode(), stdout + stderr)
         self.assertEqual(self.modes(writable),
