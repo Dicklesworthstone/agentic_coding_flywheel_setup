@@ -179,6 +179,24 @@ class PinFailureTests(unittest.TestCase):
         self.assertIn("COUNTS=0,0,1,0", output)
         self.assertNotIn("CHECKSUM BLOCKED", output)
 
+    def test_failed_update_names_githubs_exhausted_hourly_limit(self):
+        limit = '{"resources":{"core":{"limit":60,"remaining":%d,"reset":1798360083}}}'
+        explain = ('TZ=UTC; export TZ; update_curl() { printf "asked\\n" >> "$TEST_ROOT/events"; '
+                   'printf "%s\\n" "$TEST_LIMIT"; return "${TEST_CURL_EXIT:-0}"; }; '
+                   'FAIL_COUNT="$TEST_FAILED"; update_explain_github_limit; echo END')
+        output = self.shell(explain, TEST_FAILED="5", TEST_LIMIT=limit % 0)
+        self.assertIn("GitHub's hourly limit", output)
+        self.assertIn("Run acfs-update again after 08:28 UTC.", output)
+        for case in ({"TEST_FAILED": "5", "TEST_LIMIT": limit % 12},
+                     {"TEST_FAILED": "5", "TEST_LIMIT": "<html>busy</html>"},
+                     {"TEST_FAILED": "5", "TEST_LIMIT": "", "TEST_CURL_EXIT": "28"}):
+            with self.subTest(case=case):
+                self.assertEqual(self.shell(explain, **case), "END\n")
+        self.assertEqual(self.events(), ["asked"] * 4)
+        # A run without failures doesn't ask at all.
+        self.assertEqual(self.shell(explain, TEST_FAILED="0", TEST_LIMIT=limit % 0), "END\n")
+        self.assertEqual(self.events(), ["asked"] * 4)
+
     def test_capture_retry_does_not_treat_pin_url_as_transient(self):
         self.shell('update_run_command_capture_with_retry "fixture" update_run_verified_installer claude latest', code=95)
         self.assertEqual(self.events(), ["download", "refresh"])

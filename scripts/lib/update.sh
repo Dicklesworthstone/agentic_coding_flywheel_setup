@@ -14733,6 +14733,25 @@ print_summary() {
     fi
 }
 
+# Many installers ask GitHub's API for their latest release. Without a login
+# GitHub answers 60 requests an hour per IP address, and one full update uses
+# more than 20. Asking for the limit itself does not count.
+update_explain_github_limit() {
+    local jq_bin="" date_bin="" reset=""
+
+    [[ $FAIL_COUNT -gt 0 && "$DRY_RUN" != "true" ]] || return 0
+    jq_bin="$(update_system_binary_path jq 2>/dev/null)" || return 0
+    date_bin="$(update_system_binary_path date 2>/dev/null)" || return 0
+    reset="$(update_curl --max-time 10 https://api.github.com/rate_limit 2>/dev/null \
+        | "$jq_bin" -r '.resources.core | select(.remaining == 0) | .reset' 2>/dev/null)" || return 0
+    [[ "$reset" =~ ^[0-9]+$ ]] || return 0
+    reset="$("$date_bin" -d "@$reset" '+%H:%M %Z' 2>/dev/null)" || return 0
+
+    log_to_file "GitHub API limit used up until $reset"
+    printf "\n${YELLOW}GitHub's hourly limit for this server's IP address is used up, which can make tools fail to update.${NC}\n"
+    printf "Run acfs-update again after %s.\n" "$reset"
+}
+
 # ============================================================
 # CLI
 # ============================================================
@@ -15660,6 +15679,7 @@ main() {
 
     # Summary
     print_summary
+    update_explain_github_limit
 
     # Exit code (issue #357): distinguish a partial failure (some tools
     # updated, some failed or remain in verification backoff) from a total
