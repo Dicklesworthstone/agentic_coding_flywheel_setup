@@ -265,6 +265,66 @@ _acfs_apt_system_binary() {
         self.assertEqual(self.calls(), [])
 
 
+class OptionalAptPackagesTests(unittest.TestCase):
+    """The installer's optional package batch, run from install.sh itself.
+
+    The apt-get fixture refuses a whole call that names an unknown package,
+    as the real one does.
+    """
+
+    UBUNTU_24_04 = "lsd eza bat fd-find btop neovim htop tree ncdu httpie entr mtr pv docker.io docker-compose-v2"
+
+    def install(self, available=UBUNTU_24_04, broken="", docker="none"):
+        text = (ROOT / "install.sh").read_text()
+        name = "install_optional_apt_packages() {\n"
+        self.assertEqual(text.count("\n" + name), 1)
+        function = name + text.split("\n" + name)[1].split("\n}\n")[0] + "\n}\n"
+        with tempfile.TemporaryDirectory(prefix="acfs-optional-apt-") as folder:
+            commands = Path(folder)
+            for command, body in {
+                "apt-cache": '[[ " $AVAILABLE " == *" $2 "* ]]',
+                "apt-get": 'packages=("${@:5}")\nprintf "%s\\n" "${packages[*]}" >> "$CALLS"\n'
+                           'for package in "${packages[@]}"; do\n'
+                           '  [[ " $AVAILABLE " == *" $package "* && " $BROKEN " != *" $package "* ]] || exit 100\ndone',
+                "dpkg": '[[ "$DOCKER" == ubuntu && "$*" == "-s docker.io" ]]',
+            }.items():
+                (commands / command).write_text(f"#!/bin/bash\n{body}\n")
+                (commands / command).chmod(0o755)
+            script = ('set -euo pipefail\nSUDO=""\nlog_detail() { printf "%s\\n" "$*"; }\n'
+                      'command_exists() { [[ "$1" == docker && "$DOCKER" != none ]]; }\n'
+                      f"{function}install_optional_apt_packages\n")
+            result = subprocess.run(
+                ["/bin/bash", "-c", script], text=True, capture_output=True, timeout=30,
+                env={"PATH": f"{folder}:/usr/bin:/bin", "CALLS": f"{folder}/calls",
+                     "AVAILABLE": available, "BROKEN": broken, "DOCKER": docker})
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            calls = commands / "calls"
+            return (calls.read_text().splitlines() if calls.exists() else []), result.stdout
+
+    def test_names_missing_from_a_release_do_not_break_the_batch(self):
+        calls, output = self.install()
+        self.assertEqual(calls, [self.UBUNTU_24_04])
+        self.assertIn("du-dust not available", output)
+        self.assertIn("cosign not available", output)
+
+    def test_docker_from_another_repository_is_left_alone(self):
+        calls, _ = self.install(docker="foreign")
+        self.assertEqual(len(calls), 1)
+        self.assertNotIn("docker", calls[0])
+
+    def test_ubuntu_docker_without_compose_gets_compose(self):
+        calls, _ = self.install(docker="ubuntu")
+        self.assertIn("docker-compose-v2", calls[0].split())
+
+    def test_one_broken_package_does_not_cost_the_others(self):
+        calls, output = self.install(broken="btop")
+        self.assertEqual(calls[1:], self.UBUNTU_24_04.split())
+        self.assertIn("btop could not be installed", output)
+
+    def test_nothing_available_installs_nothing(self):
+        self.assertEqual(self.install(available="")[0], [])
+
+
 class UpdaterAptModuleTests(unittest.TestCase):
     """Actual updater dispatch/runner with private state and inert root helpers."""
 

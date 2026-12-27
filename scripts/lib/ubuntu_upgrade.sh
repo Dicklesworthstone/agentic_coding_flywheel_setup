@@ -2279,6 +2279,9 @@ ACFS will upgrade Ubuntu $current to $target.
 Upgrade path: $current -> $(echo "$path" | tr '\n' ' ' | sed 's/ / -> /g; s/ -> $//')
 Estimated time: about ${estimated_time} minutes for $hops release hop(s).
 
+An upgrade can't be undone. If this server holds anything you need, press
+Ctrl+C now and take a snapshot at your provider first.
+
 SSH disconnects during reboots. Reconnect as usual to check progress.
 The boot service resumes each pending upgrade. To follow its log, run:
   sudo journalctl -u acfs-upgrade-resume -f
@@ -2298,40 +2301,6 @@ Continue the saved installation from your SSH terminal with:
 EOF
     fi
     printf '\nIf recovery stops, inspect /var/log/acfs/upgrade_resume.log before retrying.\n'
-}
-
-# Confirm upgrade with user (for interactive mode)
-ubuntu_confirm_upgrade() {
-    # In --yes mode, show warning but proceed
-    if [[ "${YES_MODE:-false}" == "true" ]]; then
-        ubuntu_show_upgrade_warning
-        log_warn "Proceeding automatically (--yes mode)"
-        log_warn "Press Ctrl+C within 10 seconds to abort..."
-        sleep 10
-        return 0
-    fi
-
-    ubuntu_show_upgrade_warning
-
-    echo ""
-    echo "Have you taken a snapshot? (Recommended but not required)"
-    echo ""
-
-    local response=""
-    if [[ -t 0 ]]; then
-        read -r -p "Proceed with Ubuntu upgrade? [y/N] " response < /dev/tty
-    elif [[ -r /dev/tty ]]; then
-        read -r -p "Proceed with Ubuntu upgrade? [y/N] " response < /dev/tty
-    else
-        log_error "--yes is required when no TTY is available"
-        return 1
-    fi
-    if [[ ! "$response" =~ ^[Yy] ]]; then
-        log_warn "Upgrade cancelled by user"
-        return 1
-    fi
-
-    return 0
 }
 
 # ============================================================

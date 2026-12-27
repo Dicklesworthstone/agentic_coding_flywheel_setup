@@ -1263,13 +1263,10 @@ check_conflicts() {
         pass "rbenv detected" "Will coexist with ACFS tools"
     fi
 
-    # Check for existing ACFS installation
-    if [[ -d "$user_home/.acfs" ]]; then
-        if [[ -f "$user_home/.acfs/state.json" ]]; then
-            warn "Existing ACFS installation" "Previous install found; consider --resume or fresh start"
-        else
-            pass "ACFS directory exists" "Partial installation detected"
-        fi
+    # Check for existing ACFS installation. The directory alone means nothing:
+    # the installer has already put its lock and log there when it runs this.
+    if [[ -f "$user_home/.acfs/state.json" ]]; then
+        warn "Existing ACFS installation" "Previous install found; consider --resume or fresh start"
         conflicts_found=true
     fi
 

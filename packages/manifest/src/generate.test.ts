@@ -2176,7 +2176,7 @@ describe("Generated verified installer args", () => {
       "install command failed: # Wait for the managed Agent Mail service to become healthy.",
     );
     expect(stackContent).toContain(
-      "install command failed: until agent_mail_service_curl -fsS --max-time 10 http://127.0.0.1:8765/health/liveness >/dev/null 2>&1 && \\\\",
+      "stack.mcp_agent_mail: install command failed: for candidate in /usr/bin/curl /bin/curl ",
     );
   });
 
@@ -2193,11 +2193,14 @@ describe("Generated verified installer args", () => {
     expect(shellContent).toContain("install command failed: if [[ ! -f ~/.zprofile ]]; then");
     expect(shellContent).not.toContain("dry-run: install: exit 1 (target_user)");
     expect(shellContent).not.toContain("shell.omz: install command failed: exit 1");
+    // The ~/.zshrc block sources state.sh before it defines its helper.
+    expect(shellContent).not.toContain("dry-run: install: acfs_zshrc_is_managed_loader() {");
+    expect(shellContent).not.toContain("install command failed: acfs_zshrc_is_managed_loader() {");
     expect(shellContent).toContain(
-      "dry-run: install: if [[ -f ~/.zshrc ]] && ! acfs_zshrc_is_managed_loader ~/.zshrc; then",
+      'dry-run: install: source \\"\\${ACFS_LIB_DIR:-\\$acfs_root/scripts/lib}/state.sh\\" --selection-only',
     );
     expect(shellContent).toContain(
-      "shell.omz: install command failed: if [[ -f ~/.zshrc ]] && ! acfs_zshrc_is_managed_loader ~/.zshrc; then",
+      'shell.omz: install command failed: source \\"\\${ACFS_LIB_DIR:-\\$acfs_root/scripts/lib}/state.sh\\" --selection-only',
     );
   });
 
@@ -3290,13 +3293,14 @@ describe("Generated script headers", () => {
     expect(countMatch).not.toBeNull();
     expect(rawEntries.length).toBe(checksums.size);
     expect(Number(countMatch?.[1])).toBe(checksums.size);
-    expect(checksums.size).toBe(122);
+    expect(checksums.size).toBe(123);
 
     const mandatoryPaths = [
       "install.sh",
       "checksums.yaml",
       "scripts/preflight.sh",
       "scripts/lib/security.sh",
+      "scripts/lib/apt_modules.sh",
       "scripts/lib/holds.sh",
       "scripts/lib/github_api.sh",
       "scripts/lib/contract.sh",

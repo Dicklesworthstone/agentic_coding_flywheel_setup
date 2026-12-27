@@ -1050,9 +1050,11 @@ prompt_ssh_key() {
     # 2. Check if we can prompt the user (handle curl | bash pipe safely).
     # /dev/tty can exist but still be unattached in batch SSH sessions, so
     # probe it by opening a file descriptor instead of checking readability.
+    # The braces matter: "exec 3<>/dev/tty 2>/dev/null" would also send this
+    # shell's own stderr, and so every later message, to /dev/null.
     local prompt_fd="stdin"
     if [[ ! -t 0 ]]; then
-        if exec 3<>/dev/tty 2>/dev/null; then
+        if { exec 3<>/dev/tty; } 2>/dev/null; then
             prompt_fd="tty"
         else
             prompt_fd=""

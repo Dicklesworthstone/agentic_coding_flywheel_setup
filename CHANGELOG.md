@@ -15,7 +15,7 @@ Each version links to its GitHub Release (where one exists) or to the tag compar
 ### Changed
 
 - `cc` starts Claude Opus 5.6. `cod` starts `gpt-6.3-astra` at persistent reasoning effort. (`a724b474`, `647bd6c0`)
-- Third-party installers are pinned to URLs that don't change, uv's included, so an upstream edit no longer stops fresh installs. (`d3a0adbc`, `7aefe965`)
+- Most third-party installers, uv's included, are pinned to URLs that don't change, so an upstream edit no longer stops them. Antigravity, Claude Code and Grok still come from their makers' own addresses: when one of those scripts changes, ACFS skips that tool until the new version is approved. (`d3a0adbc`, `7aefe965`)
 - AADC is still opt-in, and now installs from a verified release binary instead of building with Cargo. (`714493f4`)
 - `cc`, `cod`, `agy`, guided projects and swarm panes all start with the mode and modules you chose at install time. (`f9104210`, `69662eaf`, `be2b57ee`)
 - agent-flywheel.com has a new design, loads much faster, and has the slide deck at `/presentation` and a guide for a local Ubuntu VM at `/local-vm`. (`5f1b4d8d`, `6e97fbbc`, `823434f5`)
@@ -38,6 +38,8 @@ Each version links to its GitHub Release (where one exists) or to the tag compar
 - An install that's cut off by a reboot, a closed connection or a crash continues with the same plan and modules. (`18585937`, `8d58ba52`, `6e685efd`)
 - An install and an update of the same account can't run at the same time. (`e03182f0`)
 - Minimal images: the installer brings its own sudo, Python and jq. (`2c92afb7`, `e8365884`, `0bc04108`)
+- The installer installs Docker Compose. Until now it asked Ubuntu for a package that isn't there, and moved on. (`9836fe75`)
+- Without `--yes`, `curl … | bash` went silent after the question about your SSH key. You see its progress and errors again. (`9836fe75`)
 - `acfs update` checks that every tool it replaced still runs, and keeps the old one if the new one fails. (`6268e981`, `f67c5ae0`, `5a428d9b`)
 - `acfs update` no longer picks an alpha of Node, refuses Grok's self-updated files, rebuilds unchanged Cargo tools, or restarts a busy `rch` for nothing. (`eb5f2365`, `477605b8`, `ffe83820`, `fa7165a0`)
 - `acfs update` repairs a Rust nightly that a failed `rustup update` left without Cargo. (`a951dce8`)

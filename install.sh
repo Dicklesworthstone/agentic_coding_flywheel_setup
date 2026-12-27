@@ -8825,6 +8825,10 @@ setup_shell_legacy_omz() {
     # Check multiple possible locations for existing installation
     local omz_dir="$TARGET_HOME/.oh-my-zsh"
     local omz_installed=false
+    # Oh My Zsh writes its template when there is no ~/.zshrc. Only a file that
+    # was here before is the user's and worth a backup below.
+    local had_zshrc=false
+    [[ ! -f "$TARGET_HOME/.zshrc" ]] || had_zshrc=true
 
     if [[ "$ACFS_DISTRO_FAMILY" == "arch" ]]; then
         log_detail "Arch-family detected; skipping Oh My Zsh/Powerlevel10k entirely"
@@ -8914,7 +8918,7 @@ EOF
         try_step "Setting .zshrc ownership" $SUDO chown "$TARGET_USER:$TARGET_USER" "$user_zshrc" || return 1
     else
         # Ubuntu: create the minimal managed loader (backup existing if needed)
-        if [[ -f "$user_zshrc" ]] && ! acfs_zshrc_is_managed_loader "$user_zshrc" "$loader"; then
+        if [[ "$had_zshrc" == "true" && -f "$user_zshrc" ]] && ! acfs_zshrc_is_managed_loader "$user_zshrc" "$loader"; then
             local backup
             backup="$user_zshrc.pre-acfs.$(date +%Y%m%d%H%M%S)"
             if [[ "${ACFS_CI:-false}" == "true" ]]; then
@@ -9079,6 +9083,37 @@ install_cli_tools() {
     log_success "CLI tools installed"
 }
 
+install_optional_apt_packages() {
+    # Ubuntu's package names: dust is du-dust, and Docker Compose is
+    # docker-compose-v2 (docker-compose-plugin exists only in Docker's repository).
+    local -a wanted=(lsd eza bat fd-find btop du-dust neovim htop tree ncdu httpie entr mtr pv cosign)
+    # docker.io would replace a Docker from Docker's repository; keep that one.
+    if ! command_exists docker || dpkg -s docker.io >/dev/null 2>&1; then
+        wanted+=(docker.io docker-compose-v2)
+    fi
+
+    # One name this release doesn't have fails the whole batch, so leave those
+    # out first (24.04 has no du-dust or cosign, for example).
+    local pkg=""
+    local -a available=()
+    for pkg in "${wanted[@]}"; do
+        if apt-cache show "$pkg" >/dev/null 2>&1; then
+            available+=("$pkg")
+        else
+            log_detail "$pkg not available (optional)"
+        fi
+    done
+    [[ ${#available[@]} -gt 0 ]] || return 0
+
+    if ! $SUDO apt-get -o DPkg::Lock::Timeout=120 install -y "${available[@]}" >/dev/null 2>&1; then
+        # Fallback: some packages failed, install individually to get what we can
+        log_detail "Batch install failed, trying packages individually"
+        for pkg in "${available[@]}"; do
+            $SUDO apt-get -o DPkg::Lock::Timeout=120 install -y "$pkg" >/dev/null 2>&1 || log_detail "$pkg could not be installed (optional)"
+        done
+    fi
+}
+
 install_cli_tools_legacy_modern() {
     # Install gum if not already installed (install_gum_early may have skipped
     # if curl/gpg weren't available at that point)
@@ -9191,15 +9226,7 @@ install_cli_tools_legacy_modern() {
         fi
     else
         log_detail "Installing optional apt packages"
-        local optional_pkgs=(lsd eza bat fd-find btop dust neovim htop tree ncdu httpie entr mtr pv docker.io docker-compose-plugin cosign)
-        # First attempt: batch install all at once (fastest path)
-        if ! $SUDO apt-get -o DPkg::Lock::Timeout=120 install -y "${optional_pkgs[@]}" >/dev/null 2>&1; then
-            # Fallback: some packages failed, install individually to get what we can
-            log_detail "Batch install failed, trying packages individually"
-            for pkg in "${optional_pkgs[@]}"; do
-                $SUDO apt-get -o DPkg::Lock::Timeout=120 install -y "$pkg" >/dev/null 2>&1 || log_detail "$pkg not available (optional)"
-            done
-        fi
+        install_optional_apt_packages
     fi
 
     # Docker belongs to cli.modern; selecting another phase-5 tool must not

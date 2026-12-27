@@ -454,13 +454,13 @@ INSTALL_CLI_MODERN
         fi
     fi
     if [[ "${DRY_RUN:-false}" = "true" ]]; then
-        log_info "dry-run: install: apt-get -o DPkg::Lock::Timeout=120 install -y dust || true (root)"
+        log_info "dry-run: install: apt-get -o DPkg::Lock::Timeout=120 install -y du-dust || true (root)"
     else
         if ! run_as_root_shell <<'INSTALL_CLI_MODERN'
-apt-get -o DPkg::Lock::Timeout=120 install -y dust || true
+apt-get -o DPkg::Lock::Timeout=120 install -y du-dust || true
 INSTALL_CLI_MODERN
         then
-            log_error "cli.modern: install command failed: apt-get -o DPkg::Lock::Timeout=120 install -y dust || true"
+            log_error "cli.modern: install command failed: apt-get -o DPkg::Lock::Timeout=120 install -y du-dust || true"
             return 1
         fi
     fi
@@ -476,13 +476,16 @@ INSTALL_CLI_MODERN
         fi
     fi
     if [[ "${DRY_RUN:-false}" = "true" ]]; then
-        log_info "dry-run: install: apt-get -o DPkg::Lock::Timeout=120 install -y docker.io docker-compose-plugin || true (root)"
+        log_info "dry-run: install: if ! command -v docker >/dev/null 2>&1 || dpkg -s docker.io >/dev/null 2>&1; then (root)"
     else
         if ! run_as_root_shell <<'INSTALL_CLI_MODERN'
-apt-get -o DPkg::Lock::Timeout=120 install -y docker.io docker-compose-plugin || true
+if ! command -v docker >/dev/null 2>&1 || dpkg -s docker.io >/dev/null 2>&1; then
+  apt-get -o DPkg::Lock::Timeout=120 install -y docker.io || true
+  apt-get -o DPkg::Lock::Timeout=120 install -y docker-compose-v2 || true
+fi
 INSTALL_CLI_MODERN
         then
-            log_error "cli.modern: install command failed: apt-get -o DPkg::Lock::Timeout=120 install -y docker.io docker-compose-plugin || true"
+            log_error "cli.modern: install command failed: if ! command -v docker >/dev/null 2>&1 || dpkg -s docker.io >/dev/null 2>&1; then"
             return 1
         fi
     fi

@@ -575,6 +575,33 @@ EOF
     assert_output --partial "stored=$pubkey"
 }
 
+@test "prompt_ssh_key: curl | bash shows the prompt and every message after it" {
+    script -qec true /dev/null </dev/null >/dev/null 2>&1 || skip "util-linux script is required to allocate a tty"
+
+    local root_keys="$BATS_TEST_TMPDIR/root_authorized_keys"
+    local runner="$BATS_TEST_TMPDIR/piped_prompt_runner.sh"
+    local pubkey="ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAITestKey acfs"
+
+    cat > "$runner" <<'EOF'
+set -euo pipefail
+export ACFS_TEST_MODE=1 ACFS_TEST_ROOT_AUTHORIZED_KEYS="$ROOT_KEYS" TARGET_USER=testuser YES_MODE=true
+source "$PROJECT_ROOT/scripts/lib/logging.sh"
+source "$PROJECT_ROOT/scripts/lib/user.sh"
+prompt_ssh_key
+printf 'stored=%s\n' "$(cat "$ROOT_KEYS")"
+log_error "a later message on stderr"
+EOF
+
+    # The script arrives on stdin and the key on the terminal, as in curl | bash.
+    run env PROJECT_ROOT="$PROJECT_ROOT" ROOT_KEYS="$root_keys" RUNNER="$runner" PUBKEY="$pubkey" bash -c \
+        'printf "%s\n" "$PUBKEY" | script -qfec "cat \"\$RUNNER\" | bash" /dev/null'
+
+    assert_success
+    assert_output --partial "Paste your public key:"
+    assert_output --partial "stored=$pubkey"
+    assert_output --partial "a later message on stderr"
+}
+
 @test "prompt_ssh_key: --yes missing root keys sets final SSH warning" {
     command -v setsid >/dev/null || skip "setsid is required to detach /dev/tty"
 

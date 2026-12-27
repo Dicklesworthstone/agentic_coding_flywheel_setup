@@ -170,7 +170,11 @@ make_proc_basics() {
     local dumpdir="$HOME/dumps"
     mkdir -p "$dumpdir"
 
-    run update_procwatch_loop "$FAKE_PROC" "$dumpdir" 1 10 100000 5 "" 1
+    # With the FIFO that update_procwatch_start passes: opening it must not
+    # silence the warning.
+    mkfifo "$dumpdir/.tick"
+
+    run update_procwatch_loop "$FAKE_PROC" "$dumpdir" 1 10 100000 5 "$dumpdir/.tick" 1
     assert_success
     [[ "$output" == *"process-storm watchdog tripped"* ]]
     [[ "$output" == *"'ast-grep' reached 20"* ]]
