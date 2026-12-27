@@ -12,7 +12,8 @@ Each version links to its GitHub Release (where one exists) or to the tag compar
 
 ### Changed
 
-- Installs finish sooner: saving the progress of each of the roughly 300 steps takes about a quarter of the time.
+- Installs finish sooner: saving the progress of each of the roughly 300 steps takes about a quarter of the time, and printing a progress line no longer starts `gum`. The lines are colored again. (`b2d79f65`, `4bd0cb13`)
+- When tools fail to update because GitHub's hourly limit for your IP address is used up, `acfs-update` says so and names the time to run it again. (`76c2fc20`)
 
 ### Fixed
 
@@ -20,6 +21,9 @@ Each version links to its GitHub Release (where one exists) or to the tag compar
 - The installer no longer warns about "apt/dpkg activity" on every server that has no `jq` yet, and the pre-flight check no longer suggests stopping `unattended-upgrades`, Ubuntu's security updates.
 - Tools whose own installer uses apt, such as SRPS, wait while Ubuntu's daily upgrade holds the package lock. Until now they failed at once. ACFS sets this in `/etc/apt/apt.conf.d/50-acfs-lock-timeout`, so any `apt-get` on the machine that sets no limit itself waits up to 10 minutes. (`927555b9`)
 - `acfs update` names the file when the saved state of your installation can't be read. Until now it said only "Expecting value: line 1 column 30". (`927555b9`)
+- A first install sets up SSH keepalive, which keeps idle connections from dropping, and the `agents` workspace. Until now only a second install did. (`d2b0ed45`)
+- `agents` opens its tmux session itself, in your own shell. Until now the installer started it: an install piped into another command never ended, and every later tmux session kept the installer's environment. The quick reference shows the keys ACFS really uses, such as `Ctrl-a d`. (`d2b0ed45`)
+- The pre-flight check no longer warns "Cannot determine disk space" and "Conflict checks skipped" on a server that has only root. (`0fc4ed0f`)
 
 ## [v0.12.0](https://github.com/Dicklesworthstone/agentic_coding_flywheel_setup/compare/v0.11.6...v0.12.0) -- 2026-12-27
 
