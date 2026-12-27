@@ -344,6 +344,20 @@ git -C "$TEST_PULL" pull --quiet --ff-only
         self.assertEqual(self.quick()[0], 0)
         self.assertFalse((self.base / "legacy-lock").exists())
 
+    def test_program_left_running_does_not_block_the_next_update(self):
+        finalize = re.search(r"^update_finalize\(\) \{\n.*?^\}\n", SOURCE.read_text(), re.M | re.S)
+        runner = self.base / "update-with-server.sh"
+        runner.write_text(self.startup + "update_procwatch_stop() { :; }\nupdate_record_nightly_outcome() { :; }\n"
+                          + finalize.group() + "trap 'update_finalize \"$?\"' EXIT\n"
+                          + 'sleep 60 </dev/null >/dev/null 2>&1 &\nprintf "%s\\n" "$!"\nexit 7\n')
+        updater = self.start(runner=runner)
+        out, _ = updater.communicate(timeout=5)
+        server = int(out)
+        self.addCleanup(os.kill, server, signal.SIGKILL)
+        self.assertEqual(updater.returncode, 7)
+        self.assertTrue(os.path.samefile(f"/proc/{server}/fd/9", self.home), "the server must inherit the lock")
+        self.assertEqual(self.quick()[0], 0)
+
     def test_help_does_not_acquire_or_require_a_lock(self):
         self.holder()
         helper = self.start("--help", env={**self.env, "TARGET_USER": "acfs_nonexistent_user_9381"})
