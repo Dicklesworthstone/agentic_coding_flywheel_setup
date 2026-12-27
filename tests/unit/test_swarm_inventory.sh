@@ -383,10 +383,10 @@ test_import_replaces_destination_atomically() {
 # `sync FILE` flushes every filesystem on Ubuntu 26.04, so a durable write must
 # flush its own file and directory and never call sync.
 test_durable_write_flushes_only_its_own_paths() {
-    local dir="$ARTIFACT_DIR/durable" log="$ARTIFACT_DIR/durable.log" real_python functions
+    local dir="$ARTIFACT_DIR/durable" log="$ARTIFACT_DIR/durable.log" real_python
     real_python="$(command -v python3)" || return 1
-    functions="$(sed -nE '/^swarm_inventory_(binary_path|parent_dir|sync_path|atomic_write)\(\)/,/^}/p' "$SWARM_INV_SH")"
     mkdir -p "$dir/bin" "$dir/out"
+    sed -nE '/^swarm_inventory_(binary_path|parent_dir|sync_path|atomic_write)\(\)/,/^}/p' "$SWARM_INV_SH" > "$dir/functions.sh"
     cat > "$dir/bin/python3" <<SHIM
 #!/bin/bash
 printf 'flush %s\n' "\${*: -1}" >> "$log"
@@ -398,7 +398,7 @@ SHIM
 
     durable_write() {
         : > "$log"
-        (eval "$functions"; PATH="$dir/bin:$PATH" swarm_inventory_atomic_write "$dir/out/hosts.json" "$1")
+        (source "$dir/functions.sh"; PATH="$dir/bin:$PATH" swarm_inventory_atomic_write "$dir/out/hosts.json" "$1")
     }
 
     durable_write first || return 1
@@ -415,7 +415,7 @@ SHIM
     ! FAIL_FLUSH=2 durable_write third || return 1
     [[ "$(cat "$dir/out/hosts.json")" == third ]] || return 1
 
-    ! (eval "$functions"; swarm_inventory_sync_path "$dir/missing") 2>/dev/null || return 1
+    ! (source "$dir/functions.sh"; swarm_inventory_sync_path "$dir/missing") 2>/dev/null || return 1
 
     pass "durable_write_flushes_only_its_own_paths"
 }
