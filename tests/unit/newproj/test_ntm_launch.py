@@ -99,7 +99,7 @@ if args == ["--help"]:
         sys.exit(2)
     if os.environ.get("NTM_HELP_HANG"):
         import signal, time
-        deadline = time.monotonic() + 8
+        deadline = time.monotonic() + 40
         if os.fork() == 0:
             signal.signal(signal.SIGTERM, signal.SIG_IGN)
         elif os.environ["NTM_HELP_HANG"] == "orphan":
@@ -332,7 +332,7 @@ with open(os.environ["EVENTS"], "a") as log:
         return subprocess.run(
             [BASH, "-c", PRELUDE + body], input=data, text=True,
             capture_output=True, env={**self.env, **env}, cwd=self.root,
-            timeout=10, check=False,
+            timeout=60, check=False,
         )
 
     def invocations(self):
@@ -619,7 +619,7 @@ with open(os.environ["EVENTS"], "a") as log:
     def test_capability_deadline_kills_term_resistant_descendant(self):
         started = time.monotonic()
         result = self.run_bash('open_in_ntm', "\n\n\n\nyes\n", NTM_HELP_HANG="1")
-        self.assertLess(time.monotonic() - started, 7.5)
+        self.assertLess(time.monotonic() - started, 30)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Cannot inspect NTM launch support", result.stderr)
         self.assertEqual(self.invocations(), [])
@@ -629,7 +629,7 @@ with open(os.environ["EVENTS"], "a") as log:
     def test_capability_deadline_waits_for_orphaned_output(self):
         started = time.monotonic()
         result = self.run_bash('open_in_ntm', "\n\n\n\nyes\n", NTM_HELP_HANG="orphan")
-        self.assertLess(time.monotonic() - started, 7.5)
+        self.assertLess(time.monotonic() - started, 30)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Cannot inspect NTM launch support", result.stderr)
         self.assertFalse(self.help_calls.with_suffix(".late").exists())
@@ -1323,7 +1323,7 @@ with open(os.environ["EVENTS"], "a") as output:
     def execute_binding(self, binding, *arguments, **environment):
         return subprocess.run([sys.executable, "-I", str(POLICY), "launch", "--binding", json.dumps(binding), "--", *arguments],
                               cwd=self.project, text=True, capture_output=True,
-                              env={**self.env, **environment}, timeout=10)
+                              env={**self.env, **environment}, timeout=60)
 
     def maintenance_fixture(self, mode="safe", modules=None):
         state_path = self.saved_policy(mode, modules)

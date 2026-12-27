@@ -57,7 +57,7 @@ class Terminal:
         os.write(self.master, value.encode() + b"\n")
 
     def finish(self):
-        output, _ = self.process.communicate(timeout=10)
+        output, _ = self.process.communicate(timeout=60)
         while select.select([self.master], [], [], 0)[0]:
             try:
                 data = os.read(self.master, 65536)

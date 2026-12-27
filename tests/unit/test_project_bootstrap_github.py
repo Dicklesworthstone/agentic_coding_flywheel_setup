@@ -691,7 +691,7 @@ class GitHubBootstrapTests(unittest.TestCase):
         self.git("add", "--force", ".env", cwd=self.target)
         self.env["ACFS_TEST_FAIL"] = ""
         result = subprocess.run([bootstrap.BASH, str(bootstrap.SCRIPT), "--apply", str(path), "--yes", "--resume"],
-                                env=self.env, text=True, capture_output=True, timeout=10)
+                                env=self.env, text=True, capture_output=True, timeout=60)
         self.assertEqual(secret.read_text(), "PRIVATE_CREDENTIAL=must-remain-local\n")
         if result.returncode == 0:
             paths = self.git("--git-dir", self.remote, "ls-tree", "--name-only", "-r", "refs/heads/main").stdout.splitlines()

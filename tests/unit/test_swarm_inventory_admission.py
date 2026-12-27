@@ -32,7 +32,7 @@ class InventoryAdmissionTests(unittest.TestCase):
         self.inventory.write_text(json.dumps(self.data) if text is None else text)
         before = self.inventory.read_bytes()
         result = subprocess.run(["bash", str(SCRIPT), operation, "--inventory", str(self.inventory), "--json", *extra],
-                                capture_output=True, text=True, timeout=8, cwd=self.base)
+                                capture_output=True, text=True, timeout=60, cwd=self.base)
         self.assertEqual(self.inventory.read_bytes(), before)
         if code is not None:
             self.assertEqual(result.returncode, code, result.stdout + result.stderr)

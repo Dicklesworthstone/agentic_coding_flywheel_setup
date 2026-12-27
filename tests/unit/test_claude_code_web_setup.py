@@ -1667,9 +1667,14 @@ with pathlib.Path({str(self.root / 'requests')!r}).open('a') as output:
 time.sleep(60)
 ''')
         started = time.monotonic()
-        output = self.run_setup('br bv am', ACFS_CLOUD_TIMEOUT='1', ACFS_CLOUD_AGENT='generic')
-        self.assertLess(time.monotonic() - started, 5)
-        self.assertEqual(output.count('timed out'), 3)
+        # The fake curl needs time to start and record its request.
+        output = self.run_setup('br bv am', ACFS_CLOUD_TIMEOUT='5', ACFS_CLOUD_AGENT='generic')
+        self.assertLess(time.monotonic() - started, 30)
+        # A job that started a moment later can still get the lock of the stopped
+        # one; it reports the interrupted download and does not repeat it.
+        timed_out, interrupted = output.count('timed out'), output.count('download was interrupted')
+        self.assertGreaterEqual(timed_out, 1, output)
+        self.assertEqual(timed_out + interrupted, 3, output)
         self.assertEqual((self.root / 'requests').read_text().splitlines(), [MANIFEST_URL])
         self.assertNotIn('(verified prebuilt)', output)
 
