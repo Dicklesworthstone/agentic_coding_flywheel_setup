@@ -14,8 +14,8 @@ Each version links to its GitHub Release (where one exists) or to the tag compar
 
 ### Changed
 
-- `acfs-update` now updates ACFS itself on installs from the website too, with no extra option. The first time, it turns `~/.acfs` into a git checkout and keeps every ACFS file it replaces in `~/.acfs/backups`. The nightly timer still leaves ACFS alone, and so does `--no-self-update`.
-- Installs finish sooner: ripgrep, bat, fd, lsd and dust come from Ubuntu's packages and are only compiled when Ubuntu has no package for one. `bat` and `fd` work under those names in scripts and for agents too.
+- `acfs-update` now updates ACFS itself on installs from the website too, with no extra option. The first time, it turns `~/.acfs` into a git checkout and keeps every ACFS file it replaces in `~/.acfs/backups`. The nightly timer still leaves ACFS alone, and so does `--no-self-update`. (`ed96dae5`)
+- Installs finish sooner: ripgrep, bat, fd, lsd and dust come from Ubuntu's packages and are only compiled when Ubuntu has no package for one. `bat` and `fd` work under those names in scripts and for agents too. (`4f813b2b`)
 - `cc` starts Claude Opus 5.6. `cod` starts `gpt-6.3-astra` at persistent reasoning effort. (`a724b474`, `647bd6c0`)
 - Most third-party installers, uv's included, are pinned to URLs that don't change, so an upstream edit no longer stops them. Antigravity, Claude Code and Grok still come from their makers' own addresses: when one of those scripts changes, ACFS skips that tool until the new version is approved. (`d3a0adbc`, `7aefe965`)
 - AADC is still opt-in, and now installs from a verified release binary instead of building with Cargo. (`714493f4`)
@@ -36,7 +36,7 @@ Each version links to its GitHub Release (where one exists) or to the tag compar
 
 ### Fixed
 
-- An install of selected modules no longer leaves `~/.acfs/tmux` and `~/.acfs/zsh` owned by root. On such an install every update of ACFS stopped with "Permission denied"; `acfs-update` now repairs the folders.
+- An install of selected modules no longer leaves `~/.acfs/tmux` and `~/.acfs/zsh` owned by root. On such an install every update of ACFS stopped with "Permission denied"; `acfs-update` now repairs the folders. (`ed96dae5`, `4f813b2b`)
 - Ubuntu 26.04: timeouts stop the whole process tree, and swarm durations no longer run backwards. (`94f07a6f`, `a75619da`, `6bb3fef4`)
 - An install that's cut off by a reboot, a closed connection or a crash continues with the same plan and modules. (`18585937`, `8d58ba52`, `6e685efd`)
 - Resuming an install no longer breaks the `acfs` command. If yours answers "cannot use custom runtime checkpoint", run `acfs-update --bootstrap-self-update` once. It replaces ACFS's own files in `~/.acfs`, so copy any edits you made there first. (`d92e204a`)
@@ -60,6 +60,7 @@ Each version links to its GitHub Release (where one exists) or to the tag compar
 - `agy` starts with the model name that agy 1.6.4 expects, so `agy --print` works again. (`c50fc6c5`)
 - `acfs swarm status` reads Agent Mail's file reservations, so `acfs swarm doctor` can name the stale ones and print a command that releases them. (`6bb3fef4`)
 - The `scripts/swarm-fleet-*.py` commands work on btrfs. Most of them refused their own new files there, with "unexpected_state_member" or "state_changed_during_operation". (`fe1a5f47`)
+- `acfs swarm inventory` no longer flushes every disk on Ubuntu 26.04 each time it saves. On a busy server an import took seconds longer. (`cdd0b4c0`)
 - `acfs doctor` no longer warns about `mdwb` when it works. (`41a34d08`)
 - `acfs changelog` shows what your last update brought. (`6bb3fef4`)
 - Ctrl+C quits the `acfs onboard` menu, and its menus show up again in plain terminals. (`6bb3fef4`, `83bb367f`)
