@@ -869,11 +869,8 @@ curl -fsSL "https://raw.githubusercontent.com/Dicklesworthstone/agentic_coding_f
 # Check current status
 /var/lib/acfs/check_status.sh
 
-# View upgrade logs
-journalctl -u acfs-upgrade-resume -f
-
-# After the last reboot: follow the installation, which starts by itself
-journalctl -u acfs-continue-install -f
+# Follow the upgrade, and the installation that starts by itself after the last reboot
+journalctl -t acfs -o cat -f
 
 # View detailed logs
 tail -f /var/log/acfs/upgrade_resume.log

@@ -26,7 +26,9 @@ TimeoutStartSec=7200
 Restart=no
 RemainAfterExit=no
 
-# Logging to journal
+# Logging to journal. The installation after the last reboot logs under the
+# same name, so one command follows both: journalctl -t acfs -o cat -f
+SyslogIdentifier=acfs
 StandardOutput=journal+console
 StandardError=journal+console
 

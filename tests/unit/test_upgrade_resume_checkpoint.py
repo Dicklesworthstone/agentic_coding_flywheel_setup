@@ -252,7 +252,7 @@ class CheckpointAuthorityTests(unittest.TestCase):
                                        env={"PATH": f"{tools}:/usr/bin:/bin", "LC_ALL": "C"}).stdout.decode()
                 self.assertEqual("Do NOT start it again" in shown, running, shown)
                 self.assertEqual("no longer running" in shown, not running, shown)
-                self.assertIn("sudo journalctl -u acfs-continue-install " + ("-f" if running else "-e"), shown)
+                self.assertIn("sudo journalctl -t acfs -o cat " + ("-f" if running else "-e"), shown)
                 if running:
                     lines = [line for line in re.sub(r"\x1b\[[0-9;]*m", "", shown).splitlines() if line]
                     self.assertEqual({len(line) for line in lines}, {64}, shown)

@@ -100,7 +100,7 @@ export const INSTALLER_OUTPUT_DRILL: readonly DrillScenario[] = [
     ],
     answer: "act",
     explanation:
-      "The VPS is rebooting for the Ubuntu upgrade, which carries on by itself. Wait a minute, SSH back in and watch it with journalctl -u acfs-upgrade-resume -f. Don't start another install meanwhile.",
+      "The VPS is rebooting for the Ubuntu upgrade, which carries on by itself. Wait a minute, SSH back in and watch it with journalctl -t acfs -o cat -f. Don't start another install meanwhile.",
   },
 ];
 

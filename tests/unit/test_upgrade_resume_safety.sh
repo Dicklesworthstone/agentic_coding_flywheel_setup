@@ -387,25 +387,28 @@ CONTEXT
             assert_eq "$status" 0
             local -a args=()
             mapfile -d '' -t args < "$WORK/argv"
-            assert_eq "${#args[@]}" 18
+            assert_eq "${#args[@]}" 19
             assert_eq "${args[0]}" --collect
             assert_eq "${args[1]}" --no-ask-password
             assert_eq "${args[2]}" --unit=acfs-continue-install
             assert_eq "${args[4]}" --property=Type=exec
             assert_eq "${args[5]}" --property=TimeoutStartSec=120
             assert_eq "${args[6]}" --property=RuntimeMaxSec=7200
-            assert_eq "${args[7]}" --property=StandardOutput=journal
-            assert_eq "${args[8]}" --property=StandardError=journal
-            assert_eq "${args[9]}" --setenv=HOME=/root
-            assert_eq "${args[10]}" --setenv=TARGET_USER=dev-user
-            assert_eq "${args[11]}" '--setenv=TARGET_HOME=/data/dev user'
-            assert_eq "${args[12]}" '--setenv=ACFS_HOME=/data/dev user/.acfs'
-            assert_eq "${args[13]}" '--setenv=ACFS_STATE_FILE=/data/dev user/.acfs/state.json'
-            assert_eq "${args[14]}" '--setenv=ACFS_REF=release/test-$literal;not-a-command'
-            assert_eq "${args[15]}" /bin/bash
+            # The name that `journalctl -t acfs` follows, as in the upgrade's own unit.
+            assert_eq "${args[7]}" --property=SyslogIdentifier=acfs
+            grep -qx SyslogIdentifier=acfs "$ROOT/scripts/templates/acfs-upgrade-resume.service"
+            assert_eq "${args[8]}" --property=StandardOutput=journal
+            assert_eq "${args[9]}" --property=StandardError=journal
+            assert_eq "${args[10]}" --setenv=HOME=/root
+            assert_eq "${args[11]}" --setenv=TARGET_USER=dev-user
+            assert_eq "${args[12]}" '--setenv=TARGET_HOME=/data/dev user'
+            assert_eq "${args[13]}" '--setenv=ACFS_HOME=/data/dev user/.acfs'
+            assert_eq "${args[14]}" '--setenv=ACFS_STATE_FILE=/data/dev user/.acfs/state.json'
+            assert_eq "${args[15]}" '--setenv=ACFS_REF=release/test-$literal;not-a-command'
+            assert_eq "${args[16]}" /bin/bash
             # Privileged mode ignores inherited BASH_ENV/functions (d28c3be8).
-            assert_eq "${args[16]}" -p
-            assert_eq "${args[17]}" "$ACFS_RESUME_DIR/continue_install.sh"
+            assert_eq "${args[17]}" -p
+            assert_eq "${args[18]}" "$ACFS_RESUME_DIR/continue_install.sh"
             ;;
         already-active)
             assert_eq "$status" 0

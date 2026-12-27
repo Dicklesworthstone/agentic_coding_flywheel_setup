@@ -966,29 +966,24 @@ export default function RunInstallerPage() {
             <p>
               Going to {installerTargetUbuntuVersion ?? ACFS_RECOMMENDED_UBUNTU} takes 30 to 60 minutes for each
               release on the way. The server reboots after each one, which cuts your connection, and the upgrade
-              carries on by itself.{" "}
+              carries on by itself. After the last reboot, so does the installation.{" "}
               <strong>Don&apos;t start the installer again while that&apos;s going on.</strong> Wait a minute,{" "}
               <Jargon term={ssh}>SSH</Jargon> back in, and watch it with this:
             </p>
             <CommandCard
-              command="journalctl -u acfs-upgrade-resume -f"
-              description="Follow the Ubuntu upgrade"
+              command="journalctl -t acfs -o cat -f"
+              description="Follow the upgrade and the installation"
               runLocation="vps"
             />
+            <p>
+              <kbd>Ctrl</kbd> + <kbd>C</kbd> stops watching. It doesn&apos;t stop the upgrade.
+            </p>
             <p>
               In the middle of an upgrade the server can refuse SSH for ten minutes or longer. That&apos;s normal,
               so try again later. Don&apos;t restart it from your provider&apos;s website, because that can break
               Ubuntu.
             </p>
-            <p>
-              After the last reboot the installation starts by itself. SSH in once more and watch it with this:
-            </p>
-            <CommandCard
-              command="journalctl -u acfs-continue-install -f"
-              description="Follow the installation"
-              runLocation="vps"
-            />
-            <p>If the server greets you with a command instead, run that one.</p>
+            <p>If the server greets you with a command to continue, run that one.</p>
           </li>
           <li>
             <h3>

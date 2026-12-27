@@ -1549,7 +1549,7 @@ ubuntu_trigger_reboot() {
     echo ""
     log_info "After reconnecting via SSH, the upgrade continues automatically in the background."
     log_info "To monitor progress:"
-    log_info "  journalctl -u acfs-upgrade-resume -f"
+    log_info "  sudo journalctl -t acfs -o cat -f"
     log_info "  tail -f /var/log/acfs/upgrade_resume.log"
     echo ""
 
@@ -1678,7 +1678,7 @@ MOTD_STATUS
 echo -e "${C}║${N}                                                              ${C}║${N}"
 echo -e "${C}║${N}  The upgrade runs ${G}automatically${N} in the background.           ${C}║${N}"
 echo -e "${C}║${N}  System will reboot after each step. ${Y}Do NOT interrupt.${N}       ${C}║${N}"
-echo -e "${C}║${N}  Follow it: ${B}sudo journalctl -u acfs-upgrade-resume -f${N}        ${C}║${N}"
+echo -e "${C}║${N}  Follow it: ${B}sudo journalctl -t acfs -o cat -f${N}                ${C}║${N}"
 echo -e "${C}║${N}                                                              ${C}║${N}"
 echo -e "${C}╚══════════════════════════════════════════════════════════════╝${N}"
 echo ""
@@ -2093,6 +2093,7 @@ ExecStart=/bin/bash /var/lib/acfs/upgrade_resume.sh
 TimeoutStartSec=7200
 Restart=no
 RemainAfterExit=no
+SyslogIdentifier=acfs
 StandardOutput=journal+console
 StandardError=journal+console
 User=root
@@ -2306,14 +2307,13 @@ Ctrl+C now and take a snapshot at your provider first.
 
 SSH disconnects during reboots. Reconnect as usual to check progress.
 The boot service resumes each pending upgrade. To follow its log, run:
-  sudo journalctl -u acfs-upgrade-resume -f
+  sudo journalctl -t acfs -o cat -f
 
 EOF
     if [[ "${YES_MODE:-false}" == true ]]; then
         cat << 'EOF'
 After the final reboot, ACFS starts the approved installation automatically.
-Follow it with:
-  sudo journalctl -u acfs-continue-install -f
+The same command follows it.
 EOF
     else
         cat << 'EOF'

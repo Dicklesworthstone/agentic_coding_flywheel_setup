@@ -36,14 +36,14 @@ teardown() {
     run ubuntu_show_upgrade_warning
     assert_success
     [[ "$output" == *"sudo /bin/bash -p /var/lib/acfs/upgrade_resume.sh --continue-install"* ]]
-    [[ "$output" != *"acfs-continue-install -f"* ]]
+    [[ "$output" != *"The same command follows it."* ]]
     [[ "$output" == *"can't be undone"*"snapshot"* ]]
 
     YES_MODE=true
     run ubuntu_show_upgrade_warning
     assert_success
     [[ "$output" == *"can't be undone"*"snapshot"* ]]
-    [[ "$output" == *"journalctl -u acfs-continue-install -f"* ]]
+    [[ "$output" == *"sudo journalctl -t acfs -o cat -f"*"The same command follows it."* ]]
     [[ "$output" != *"--continue-install"* ]]
 }
 
@@ -89,7 +89,7 @@ print("\n".join(lines))
 sys.exit({len(line) for line in lines} != {64})
 EOF
         assert_success
-        [[ "$output" == *"→"*"sudo journalctl -u acfs-upgrade-resume -f"* ]]
+        [[ "$output" == *"→"*"sudo journalctl -t acfs -o cat -f"* ]]
     done
 }
 

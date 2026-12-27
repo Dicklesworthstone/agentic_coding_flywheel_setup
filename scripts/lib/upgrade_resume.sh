@@ -597,7 +597,7 @@ echo -e "${C}║${N}  ${B}TO CHECK STATUS:${N}                                  
 echo -e "${C}║${N}    /var/lib/acfs/check_status.sh                             ${C}║${N}"
 echo -e "${C}║${N}                                                              ${C}║${N}"
 echo -e "${C}║${N}  ${B}TO VIEW LOGS:${N}                                              ${C}║${N}"
-echo -e "${C}║${N}    journalctl -u acfs-upgrade-resume -f                      ${C}║${N}"
+echo -e "${C}║${N}    sudo journalctl -t acfs -o cat -e                         ${C}║${N}"
 echo -e "${C}║${N}    cat /var/log/acfs/upgrade_resume.log                      ${C}║${N}"
 echo -e "${C}║${N}                                                              ${C}║${N}"
 echo -e "${C}╚══════════════════════════════════════════════════════════════╝${N}"
@@ -631,7 +631,7 @@ show_install_progress() {
 # ACFS login message while the installation runs after an Ubuntu upgrade
 if ! systemctl is-active --quiet acfs-continue-install.service; then
     printf '\nThe ACFS installation is no longer running. See how it ended:\n'
-    printf '  sudo journalctl -u acfs-continue-install -e\n\n'
+    printf '  sudo journalctl -t acfs -o cat -e\n\n'
     exit 0
 fi
 C=$'\033[0;36m'    # Cyan (borders)
@@ -646,7 +646,7 @@ echo "${C}╠══════════════════════�
 line ""
 line "The Ubuntu upgrade is done. The installation started by"
 line "itself and takes about 30 minutes. Do NOT start it again."
-line "Follow it: sudo journalctl -u acfs-continue-install -f"
+line "Follow it: sudo journalctl -t acfs -o cat -f"
 line ""
 echo "${C}╚══════════════════════════════════════════════════════════════╝${N}"
 echo ""
@@ -984,6 +984,7 @@ launch_continue_script() {
         --property=Type=exec \
         --property=TimeoutStartSec=120 \
         --property=RuntimeMaxSec=7200 \
+        --property=SyslogIdentifier=acfs \
         --property=StandardOutput=journal \
         --property=StandardError=journal \
         "${continue_env_args[@]}" \
@@ -996,7 +997,7 @@ launch_continue_script() {
     fi
 
     log "ACFS continuation started under systemd; installation is still in progress"
-    log "Monitor with: journalctl -u acfs-continue-install -f"
+    log "Follow it with: sudo journalctl -t acfs -o cat -f"
     return 0
 }
 
