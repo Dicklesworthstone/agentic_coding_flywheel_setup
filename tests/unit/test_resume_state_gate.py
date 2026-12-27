@@ -3018,7 +3018,6 @@ ensure_base_deps() {
     [[ "$TEST_FAILURE" != interrupt ]] || kill -KILL "$BASHPID"
 }
 show_progress_header() { :; }
-show_completion() { trace completion; }
 acfs_summary_emit() { trace "summary_emit:$1"; }
 report_success() { trace success_report; }
 print_summary() { trace summary; }

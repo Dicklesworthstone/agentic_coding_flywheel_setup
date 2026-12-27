@@ -22,8 +22,6 @@ setup() {
 
     # Globals print_summary reads; colors empty so assertions match plain text.
     RED="" GREEN="" YELLOW="" BLUE="" GRAY="" NC=""
-    ACFS_SUCCESS="2" ACFS_WARNING="3"
-    HAS_GUM=false
     DRY_RUN=false
     MODE="vibe"
     ACFS_VERSION="test"
@@ -36,24 +34,36 @@ setup() {
     ACFS_OPTIONAL_MODULE_SKIPS=()
     ACFS_LAST_MODULE_FAILURE_REASON=""
     check_tailscale_auth() { return 1; }
-    # Capture exactly the rendered body passed to Gum; no terminal is required.
-    gum() { printf '%s\n' "${!#}"; }
 
     STATE_SKIPS=()
     state_tool_skip() { STATE_SKIPS+=("$1"); }
 }
 
-@test "print_summary tells gum to keep the colors that were chosen for the terminal" {
-    HAS_GUM=true
-    gum() { env | grep '^CLICOLOR_FORCE='; }
+@test "print_summary fits a terminal of 80 columns and frames no command" {
+    run print_summary 3745
+    [[ "$status" -eq 0 && "$output" == *$'\nTime:    62m 25s\n'* ]]
+    [[ "$output" != *"║"* ]]
+    local line
+    while IFS= read -r line; do
+        (( ${#line} <= 80 )) || { echo "${#line} columns: $line"; return 1; }
+    done <<< "$output"
 
+    BLUE='\033[0;34m' NC='\033[0m'
     run print_summary
-    [[ "$status" -eq 0 && "$output" == *"CLICOLOR_FORCE=0"* && "$output" != *"CLICOLOR_FORCE=1"* ]]
-    NC='\033[0m'
+    [[ "$output" == *$'     \e[0;34monboard\e[0m\n'* && "$output" != *'\033'* && "$output" != *"Time:"* ]]
+}
+
+@test "print_summary keeps the SSH key commands whole" {
+    ACFS_SSH_KEY_WARNING=true
     run print_summary
-    [[ "$status" -eq 0 && "$output" == *"CLICOLOR_FORCE=1"* ]]
-    # Only gum gets it, not the programs that run afterwards.
-    [[ -z "${CLICOLOR_FORCE+set}" ]]
+    [[ "$status" -eq 0 ]]
+    local command
+    for command in ssh\ tester@ ssh\ root@; do
+        command="$(grep -F "cat ~/.ssh/acfs_ed25519.pub | $command" <<< "$output")"
+        # echo -e would turn the \n of these printf calls into a line break.
+        [[ "$command" == *'\n'*'%s\n'*'acfs_pubkey'* ]]
+        bash -n <<< "$command"
+    done
 }
 
 @test "record_skipped_tool prefers the module's categorized reason over the generic call-site text" {
@@ -126,37 +136,33 @@ setup() {
     [[ "$output" != *"Optional modules skipped"* ]]
 }
 
-@test "both renderers hand off the full install without closing the working connection" {
+@test "print_summary hands off the full install without closing the working connection" {
     ACFS_SSH_KEY_WARNING=true
-    for HAS_GUM in false true; do
-        run print_summary
-        [[ "$status" -eq 0 ]]
-        [[ "$output" == *"ssh-copy-id -i ~/.ssh/acfs_ed25519.pub tester@YOUR_SERVER_IP"* ]]
-        [[ "$output" == *"another local terminal:"$'\n'"     ssh -i ~/.ssh/acfs_ed25519 tester@YOUR_SERVER_IP"* ]]
-        [[ "$output" != *$'\n     exit\n'* ]]
-        [[ "$output" == *$'3. Run the onboarding tutorial:\n     onboard'* ]]
-        [[ "$output" == *$'4. Check the selected installation:\n     acfs doctor'* ]]
-        [[ "$output" == *$'5. Start your agent cockpit:\n     ntm'* ]]
-    done
+    run print_summary
+    [[ "$status" -eq 0 ]]
+    [[ "$output" == *"ssh-copy-id -i ~/.ssh/acfs_ed25519.pub tester@YOUR_SERVER_IP"* ]]
+    [[ "$output" == *"another local terminal:"$'\n'"     ssh -i ~/.ssh/acfs_ed25519 tester@YOUR_SERVER_IP"* ]]
+    [[ "$output" != *$'\n     exit\n'* ]]
+    [[ "$output" == *$'3. Run the onboarding tutorial:\n     onboard'* ]]
+    [[ "$output" == *$'4. Check the selected installation:\n     acfs doctor'* ]]
+    [[ "$output" == *$'5. Start your agent cockpit:\n     ntm'* ]]
 }
 
-@test "both renderers omit unselected login, agents, network auth and maintenance" {
+@test "print_summary omits unselected login, agents, network auth and maintenance" {
     ACFS_GENERATED_SELECTION_READY=true
     declare -gA ACFS_EFFECTIVE_RUN=([acfs.doctor]=1)
     ACFS_SSH_KEY_WARNING=true
     record_skipped_tool stack.pfr checksum
     tailscale() { printf 'tailnet probe ran\n' >> "$BATS_TEST_TMPDIR/probes"; }
     check_tailscale_auth() { tailscale; return 1; }
-    for HAS_GUM in false true; do
-        run print_summary
-        [[ "$status" -eq 0 ]]
-        [[ "$output" == *$'1. Check the selected installation:\n     acfs doctor'* ]]
-        [[ "$output" != *YOUR_SERVER_IP* && "$output" != *'sudo tailscale up'* ]]
-        [[ "$output" != *'onboarding tutorial'* && "$output" != *'agent cockpit'* ]]
-        [[ "$output" != *'acfs update --stack'* ]]
-        [[ "$output" != *'--force-reinstall'* ]]
-        [[ ! -e "$BATS_TEST_TMPDIR/probes" ]]
-    done
+    run print_summary
+    [[ "$status" -eq 0 ]]
+    [[ "$output" == *$'1. Check the selected installation:\n     acfs doctor'* ]]
+    [[ "$output" != *YOUR_SERVER_IP* && "$output" != *'sudo tailscale up'* ]]
+    [[ "$output" != *'onboarding tutorial'* && "$output" != *'agent cockpit'* ]]
+    [[ "$output" != *'acfs update --stack'* ]]
+    [[ "$output" != *'--force-reinstall'* ]]
+    [[ ! -e "$BATS_TEST_TMPDIR/probes" ]]
 }
 
 @test "an optionally skipped module is not advertised as a working next step" {
@@ -165,14 +171,12 @@ setup() {
     record_skipped_tool stack.ntm checksum
     record_skipped_tool network.tailscale checksum
     tailscale() { printf 'unexpected probe\n'; }
-    for HAS_GUM in false true; do
-        run print_summary
-        [[ "$status" -eq 0 && "$output" == *"Installation Complete"* ]]
-        [[ "$output" == *"stack.ntm (checksum)"* && "$output" == *"network.tailscale (checksum)"* ]]
-        [[ "$output" != *'agent cockpit'* && "$output" != *'sudo tailscale up'* ]]
-        [[ "$output" == *'--only stack.ntm --only network.tailscale'* ]]
-        [[ "$output" != *'acfs update --stack'* ]]
-    done
+    run print_summary
+    [[ "$status" -eq 0 && "$output" == *"Installation Complete"* ]]
+    [[ "$output" == *"stack.ntm (checksum)"* && "$output" == *"network.tailscale (checksum)"* ]]
+    [[ "$output" != *'agent cockpit'* && "$output" != *'sudo tailscale up'* ]]
+    [[ "$output" == *'--only stack.ntm --only network.tailscale'* ]]
+    [[ "$output" != *'acfs update --stack'* ]]
 }
 
 @test "failed installs hand off to the exact scoped resume before login or tool startup" {
@@ -181,12 +185,10 @@ setup() {
     ONLY_MODULES=(users.ubuntu stack.ntm acfs.onboard)
     ACFS_PHASE_FAILURES=("1/9 User Setup")
     ACFS_SSH_KEY_WARNING=true
-    for HAS_GUM in false true; do
-        run print_summary
-        [[ "$status" -eq 0 && "$output" == *"Finished With Failures"* ]]
-        [[ "$output" == *"--resume"*'--only users.ubuntu --only stack.ntm --only acfs.onboard'* ]]
-        [[ "$output" != *"YOUR_SERVER_IP"* && "$output" != *"agent cockpit"* && "$output" != *"onboarding tutorial"* ]]
-    done
+    run print_summary
+    [[ "$status" -eq 0 && "$output" == *"Finished With Failures"* ]]
+    [[ "$output" == *"--resume"*'--only users.ubuntu --only stack.ntm --only acfs.onboard'* ]]
+    [[ "$output" != *"YOUR_SERVER_IP"* && "$output" != *"agent cockpit"* && "$output" != *"onboarding tutorial"* ]]
 }
 
 @test "a tool whose changed installer isn't approved yet leaves the login steps in place" {
@@ -197,15 +199,13 @@ setup() {
     ACFS_SSH_KEY_WARNING=true
     state_has_required_failures() { return 0; }
     local cause_first=$'✗ agents.antigravity (checksum)\n  ✗ 6/9 Coding Agents'
-    for HAS_GUM in false true; do
-        run print_summary
-        [[ "$status" -eq 0 && "$output" == *"Finished With Failures"* ]]
-        [[ "$output" == *"$cause_first"* ]]
-        [[ "$output" == *"nothing for you to fix here: agents.antigravity"* && "$output" == *"--resume"* ]]
-        [[ "$output" != *"resolve the reported failures"* && "$output" != *"unresolved required steps"* ]]
-        [[ "$output" == *"ssh-copy-id -i ~/.ssh/acfs_ed25519.pub tester@YOUR_SERVER_IP"* ]]
-        [[ "$output" == *"another local terminal:"$'\n'"     ssh -i ~/.ssh/acfs_ed25519 tester@YOUR_SERVER_IP"* ]]
-    done
+    run print_summary
+    [[ "$status" -eq 0 && "$output" == *"Finished With Failures"* ]]
+    [[ "$output" == *"$cause_first"* ]]
+    [[ "$output" == *"nothing for you to fix here: agents.antigravity"* && "$output" == *"--resume"* ]]
+    [[ "$output" != *"resolve the reported failures"* && "$output" != *"unresolved required steps"* ]]
+    [[ "$output" == *"ssh-copy-id -i ~/.ssh/acfs_ed25519.pub tester@YOUR_SERVER_IP"* ]]
+    [[ "$output" == *"another local terminal:"$'\n'"     ssh -i ~/.ssh/acfs_ed25519 tester@YOUR_SERVER_IP"* ]]
 
     # Another cause is still the user's to look at, and a run that stopped
     # early may not have an account to log in to.
@@ -230,14 +230,12 @@ setup() {
     NO_DEPS=true
     record_skipped_tool agents.grok checksum
     record_skipped_tool stack.agent_settings_backup 'network unavailable'
-    for HAS_GUM in false true; do
-        run print_summary
-        [[ "$status" -eq 0 ]]
-        [[ "$output" == *'ACFS_STATE_FILE=/tmp/operator\ checkpoint.json'* ]]
-        [[ "$output" == *'--force-reinstall --only agents.grok --only stack.agent_settings_backup --ref v1.2.3'* ]]
-        [[ "$output" == *'--no-deps'* ]]
-        [[ "$output" != *'--only base.system'* && "$output" != *'acfs update'* && "$output" != *'acfs doctor'* ]]
-    done
+    run print_summary
+    [[ "$status" -eq 0 ]]
+    [[ "$output" == *'ACFS_STATE_FILE=/tmp/operator\ checkpoint.json'* ]]
+    [[ "$output" == *'--force-reinstall --only agents.grok --only stack.agent_settings_backup --ref v1.2.3'* ]]
+    [[ "$output" == *'--no-deps'* ]]
+    [[ "$output" != *'--only base.system'* && "$output" != *'acfs update'* && "$output" != *'acfs doctor'* ]]
 }
 
 @test "a skipped module repair preserves a saved scope with or without its prerequisites" {

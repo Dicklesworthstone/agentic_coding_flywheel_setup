@@ -368,52 +368,6 @@ if ! declare -f show_progress_header >/dev/null; then
     }
 fi
 
-# Show installation completion message
-# Usage: show_completion $total_phases $total_seconds
-if ! declare -f show_completion >/dev/null; then
-    show_completion() {
-        local total="$1"
-        local total_seconds="${2:-0}"
-        local min=$((total_seconds / 60))
-        local sec=$((total_seconds % 60))
-
-        echo "" >&2
-        echo "╔═══════════════════════════════════════════════════════════════╗" >&2
-        echo "║              ✓ Installation Complete!                         ║" >&2
-        echo "╠═══════════════════════════════════════════════════════════════╣" >&2
-        printf "║  Total time: %3dm %02ds                                         ║\n" "$min" "$sec" >&2
-        
-        # Dynamic padding for "Phases completed: X/Y"
-        # Label "  Phases completed: " is 20 chars.
-        # Box width 63 chars. Remaining: 43 chars.
-        local counts
-        counts="$total/$total"
-        local counts_len=${#counts}
-        local pad_len=$((43 - counts_len))
-        local padding=""
-        if [[ $pad_len -gt 0 ]]; then
-            padding=$(printf "%${pad_len}s" "")
-        fi
-        
-        echo -e "║  Phases completed: ${counts}${padding}║" >&2
-        echo "║                                                               ║" >&2
-        echo "║  NEXT STEPS:                                                  ║" >&2
-        echo "║  1. Type 'exit' to disconnect                                 ║" >&2
-        local ssh_user="${TARGET_USER:-ubuntu}"
-        local ssh_target="${ssh_user}@YOUR_IP"
-        local reconnect_line="  2. Reconnect: ssh -i ~/.ssh/acfs_ed25519 ${ssh_target}"
-        local reconnect_pad_len=$((63 - ${#reconnect_line}))
-        local reconnect_padding=""
-        if [[ $reconnect_pad_len -gt 0 ]]; then
-            reconnect_padding=$(printf "%${reconnect_pad_len}s" "")
-        fi
-        echo -e "║${reconnect_line}${reconnect_padding}║" >&2
-        echo "║  3. Start coding: type 'cc' for Claude Code                   ║" >&2
-        echo "╚═══════════════════════════════════════════════════════════════╝" >&2
-        echo "" >&2
-    }
-fi
-
 # Start a timed operation (for performance tracking)
 # Usage: timer_start "operation_name"
 if ! declare -f timer_start >/dev/null; then

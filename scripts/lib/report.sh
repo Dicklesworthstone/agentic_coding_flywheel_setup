@@ -603,77 +603,13 @@ EOF
 # Success Report
 # ============================================================
 
-# Report successful installation completion
+# Record a successful installation in the log. The installer's print_summary
+# tells the user, because it knows what was selected and what was skipped.
 # Usage: report_success [phase_count] [total_time_seconds]
 report_success() {
     local phase_count="${1:-9}"
     local total_time="${2:-0}"
-    local total_phases=""
 
-    # Format time
-    local time_str
-    if [[ $total_time -gt 0 ]]; then
-        local mins=$((total_time / 60))
-        local secs=$((total_time % 60))
-        if [[ $mins -gt 0 ]]; then
-            time_str="${mins}m ${secs}s"
-        else
-            time_str="${secs}s"
-        fi
-    else
-        time_str="unknown"
-    fi
-
-    if declare -p ACFS_PHASE_IDS >/dev/null 2>&1; then
-        total_phases="${#ACFS_PHASE_IDS[@]}"
-    fi
-    if [[ -z "$total_phases" ]]; then
-        total_phases="$phase_count"
-    fi
-
-    # Terminal output (stderr to keep stdout clean for piping)
-    {
-        echo ""
-        if command -v gum &>/dev/null; then
-            gum style \
-                --foreground 46 \
-                --bold \
-                --border double \
-                --border-foreground 46 \
-                --padding "1 2" \
-                --margin "1 0" \
-                "  INSTALLATION COMPLETE!" \
-                "" \
-                "  Total time: ${time_str}" \
-                "  Phases installed: ${phase_count}/${total_phases}" \
-                "" \
-                "  Next steps:" \
-                "    1. Log out and back in (or run: source ~/.zshrc)" \
-                "    2. Run: onboard" \
-                "    3. Start coding with: cc, cod, or agy" \
-                "" \
-                "  Logs: ${ACFS_LOG_FILE}"
-        else
-            echo -e "${REPORT_GREEN}${REPORT_BOLD}"
-            echo "================================================================"
-            echo "  INSTALLATION COMPLETE!"
-            echo "================================================================${REPORT_NC}"
-            echo ""
-            echo "  Total time: ${time_str}"
-            echo "  Phases installed: ${phase_count}/${total_phases}"
-            echo ""
-            echo "  Next steps:"
-            echo "    1. Log out and back in (or run: source ~/.zshrc)"
-            echo "    2. Run: onboard"
-            echo "    3. Start coding with: cc, cod, or agy"
-            echo ""
-            echo "  Logs: ${ACFS_LOG_FILE}"
-            echo ""
-            echo -e "${REPORT_GREEN}================================================================${REPORT_NC}"
-        fi
-    } >&2
-
-    # Log success
     local json_entry
     if command -v jq &>/dev/null; then
         json_entry=$(jq -n \

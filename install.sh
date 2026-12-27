@@ -606,10 +606,6 @@ _source_ubuntu_upgrade_lib() {
     return 1
 }
 
-# gum's colors for the closing summary boxes (Catppuccin Mocha inspired)
-ACFS_SUCCESS="#a6e3a1"
-ACFS_WARNING="#f9e2af"
-
 # ============================================================
 # Fetch commit SHA and date from GitHub API
 # This ensures we always know exactly which version is running
@@ -1996,9 +1992,6 @@ acfs_report_success_if_clean() {
         return 0
     fi
 
-    if type -t show_completion &>/dev/null; then
-        show_completion 9 "$total_seconds"
-    fi
     if type -t report_success &>/dev/null; then
         report_success 9 "$total_seconds"
     fi
@@ -13004,43 +12997,25 @@ acfs_summary_module_available() {
     return 0
 }
 
+# Only the title gets lines around it. A frame around the text would break in a
+# terminal of 80 columns and end up in every command that is copied from it.
 print_summary() {
-    # gum sees the tee of acfs_log_init, not the terminal behind it.
-    local -x CLICOLOR_FORCE=0
-    [[ -z "$NC" ]] || CLICOLOR_FORCE=1
+    local total_seconds="${1:-}"
+    local rule="════════════════════════════════════════════════════════════"
 
     if [[ "$DRY_RUN" == "true" ]]; then
         {
-            if [[ "$HAS_GUM" == "true" ]]; then
-                echo ""
-                gum style \
-                    --border double \
-                    --border-foreground "$ACFS_WARNING" \
-                    --padding "1 3" \
-                    --margin "1 0" \
-                    --align left \
-                    "$(gum style --foreground "$ACFS_WARNING" --bold '🧪 ACFS Dry Run Complete (no changes made)')
-
-Version: $ACFS_VERSION
-Mode:    $MODE
-
-No commands were executed. To actually install, re-run without --dry-run.
-Tip: use --print to see upstream install scripts that will be fetched."
-            else
-                echo ""
-                echo -e "${YELLOW}╔════════════════════════════════════════════════════════════╗${NC}"
-                echo -e "${YELLOW}║          🧪 ACFS Dry Run Complete (no changes made)        ║${NC}"
-                echo -e "${YELLOW}╠════════════════════════════════════════════════════════════╣${NC}"
-                echo ""
-                echo -e "Version: ${BLUE}$ACFS_VERSION${NC}"
-                echo -e "Mode:    ${BLUE}$MODE${NC}"
-                echo ""
-                echo -e "${GRAY}No commands were executed. Re-run without --dry-run to install.${NC}"
-                echo -e "${GRAY}Tip: use --print to see upstream install scripts.${NC}"
-                echo ""
-                echo -e "${YELLOW}╚════════════════════════════════════════════════════════════╝${NC}"
-                echo ""
-            fi
+            echo ""
+            echo -e "${YELLOW}${rule}${NC}"
+            echo -e "${YELLOW}  🧪 ACFS Dry Run Complete (no changes made)${NC}"
+            echo -e "${YELLOW}${rule}${NC}"
+            echo ""
+            echo -e "Version: ${BLUE}$ACFS_VERSION${NC}"
+            echo -e "Mode:    ${BLUE}$MODE${NC}"
+            echo ""
+            echo "No commands were executed. To actually install, re-run without --dry-run."
+            echo "Tip: use --print to see upstream install scripts that will be fetched."
+            echo ""
         } >&2
         return 0
     fi
@@ -13069,48 +13044,20 @@ Tip: use --print to see upstream install scripts that will be fetched."
         summary_all_failures+=("unresolved required steps or interrupted phases (see installation state; retry with --resume)")
     fi
     local summary_has_failures=false
-    local failures_section_plain=""
-    local failures_section_gum=""
     if [[ ${#summary_all_failures[@]} -gt 0 ]]; then
         summary_has_failures=true
-        local _failure_item
-        local failures_list_plain=""
-        local failures_list_gum=""
-        for _failure_item in "${summary_all_failures[@]}"; do
-            failures_list_plain+="  ✗ ${_failure_item}\n"
-            failures_list_gum+="  ✗ ${_failure_item}
-"
-        done
-        failures_section_plain="${RED}════════════════════════════════════════════════════════════${NC}\n${RED}  ⚠  COMPLETED WITH FAILURES — the following did not install:${NC}\n${RED}════════════════════════════════════════════════════════════${NC}\n${failures_list_plain}${GRAY}Re-run the installer (it resumes) or check the log to retry these.${NC}\n${RED}════════════════════════════════════════════════════════════${NC}\n"
-        failures_section_gum="⚠ COMPLETED WITH FAILURES — the following did not install:
-
-${failures_list_gum}
-Re-run the installer (it resumes) or check the log to retry these."
     fi
     # Optional modules that were skipped are not failures of the run, but they
     # are things that did not install: name them beside the failures instead of
     # leaving a single WARN line in the log as the only trace (#387).
-    local optional_section_plain=""
-    local optional_section_gum=""
+    local _optional_item skipped_id
     local -a optional_retry_ids=()
-    if [[ ${#ACFS_OPTIONAL_MODULE_SKIPS[@]} -gt 0 ]]; then
-        local _optional_item skipped_id
-        local optional_list_plain=""
-        local optional_list_gum=""
-        for _optional_item in "${ACFS_OPTIONAL_MODULE_SKIPS[@]}"; do
-            skipped_id="${_optional_item%% *}"
-            if [[ "$skipped_id" =~ ^[a-z][a-z0-9_-]*(\.[a-z][a-z0-9_-]*)+$ ]] && acfs_legacy_module_selected "$skipped_id"; then
-                optional_retry_ids+=("$skipped_id")
-            fi
-            optional_list_plain+="  ○ ${_optional_item}\n"
-            optional_list_gum+="  ○ ${_optional_item}
-"
-        done
-        optional_section_plain="${YELLOW}  ○  Optional modules skipped (not installed; see WARN lines above):${NC}\n${optional_list_plain}"
-        optional_section_gum="○ Optional modules skipped (not installed; see WARN lines above):
-
-${optional_list_gum}"
-    fi
+    for _optional_item in "${ACFS_OPTIONAL_MODULE_SKIPS[@]}"; do
+        skipped_id="${_optional_item%% *}"
+        if [[ "$skipped_id" =~ ^[a-z][a-z0-9_-]*(\.[a-z][a-z0-9_-]*)+$ ]] && acfs_legacy_module_selected "$skipped_id"; then
+            optional_retry_ids+=("$skipped_id")
+        fi
+    done
 
     # Build dynamic Tailscale status
     local tailscale_section=""
@@ -13160,35 +13107,23 @@ ${optional_list_gum}"
         done
     fi
 
-    local ssh_key_warning_section=""
+    local ssh_key_missing=false
     if [[ "$account_ready" == true && "${ACFS_SSH_KEY_WARNING:-false}" == true ]]; then
-        ssh_key_warning_section="SSH key setup required for $TARGET_USER:
-
-  You connected with a password, so no SSH key was copied to $TARGET_USER.
-  Passwordless sudo for $TARGET_USER is not a login password.
-
-  From your local machine, first try this only if you can already sign in as $TARGET_USER:
-     $target_user_ssh_repair_command
-
-  This uses the $TARGET_USER account and does not ask for the VPS root password.
-
-  If you only have the VPS root password or that cannot connect, use the root fallback:
-     $target_ssh_repair_command
-
-  This asks for the VPS root password once, then installs your local key for $TARGET_USER.
-
-  ssh-copy-id is optional and only works if you know the $TARGET_USER Linux account password:
-     $target_ssh_copy_command
-
-"
+        ssh_key_missing=true
     fi
+
+    # Commands stand out in blue.
+    local command_on="" command_off=""
+    printf -v command_on '%b' "$BLUE"
+    printf -v command_off '%b' "$NC"
+    local command_line=$'\n'"     $command_on"
 
     local -a login_steps=()
     if [[ "$account_ready" == true ]]; then
-        if [[ -n "$ssh_key_warning_section" ]]; then
+        if [[ "$ssh_key_missing" == true ]]; then
             login_steps+=("Set up SSH key access for $TARGET_USER using the instructions above.")
         fi
-        login_steps+=("If you logged in as root, keep this connection open and test the $TARGET_USER login from another local terminal:"$'\n'"     $target_ssh_command")
+        login_steps+=("If you logged in as root, keep this connection open and test the"$'\n'"     $TARGET_USER login from another local terminal:$command_line$target_ssh_command$command_off")
     fi
 
     local -a next_steps=()
@@ -13202,22 +13137,22 @@ ${optional_list_gum}"
         else
             next_steps+=("Keep this session open and resolve the reported failures before proceeding.")
         fi
-        next_steps+=("Resume the same installation:"$'\n'"     $(generate_resume_hint)")
+        next_steps+=("Resume the same installation:$command_line$(generate_resume_hint)$command_off")
         next_steps+=("${login_steps[@]}")
-        next_steps+=("Open the onboarding lessons in your browser while you recover the VPS:"$'\n'"     https://agent-flywheel.com/learn")
+        next_steps+=("Open the onboarding lessons in your browser while you recover the VPS:${command_line}https://agent-flywheel.com/learn$command_off")
     else
         next_steps+=("${login_steps[@]}")
         if acfs_summary_module_available acfs.onboard; then
-            next_steps+=($'Run the onboarding tutorial:\n     onboard')
+            next_steps+=("Run the onboarding tutorial:${command_line}onboard$command_off")
         fi
         if acfs_summary_module_available acfs.doctor; then
-            next_steps+=($'Check the selected installation:\n     acfs doctor')
+            next_steps+=("Check the selected installation:${command_line}acfs doctor$command_off")
         fi
         if acfs_summary_module_available stack.ntm; then
-            next_steps+=($'Start your agent cockpit:\n     ntm')
+            next_steps+=("Start your agent cockpit:${command_line}ntm$command_off")
         fi
         if (( ${#optional_retry_ids[@]} > 0 )); then
-            next_steps+=("After resolving the warnings, retry the skipped modules using this installation's options. For a checksum mismatch, verify that the chosen revision contains the corrected pin:"$'\n'"     $(acfs_smoke_install_fix_command "${optional_retry_ids[@]}")")
+            next_steps+=("After resolving the warnings, retry the skipped modules using this installation's options. For a checksum mismatch, verify that the chosen revision contains the corrected pin:$command_line$(acfs_smoke_install_fix_command "${optional_retry_ids[@]}")$command_off")
         fi
         if (( ${#next_steps[@]} == 0 )); then
             next_steps+=("Continue with the modules selected for this installation.")
@@ -13233,106 +13168,67 @@ ${optional_list_gum}"
         next_steps_content+=$'\n\n'"Installation log: $ACFS_LOG_FILE"
     fi
 
-    local summary_content="Version: $ACFS_VERSION
-Mode:    $MODE
-
-${tailscale_section:+Service Authentication:
-
-$tailscale_section
-
-}$ssh_key_warning_section$next_steps_content"
-    if [[ -n "$optional_section_gum" ]]; then
-        summary_content="${optional_section_gum}
-
-${summary_content}"
-    fi
+    local summary_color="$GREEN"
+    local summary_title="🎉 ACFS Installation Complete!"
     if [[ "$summary_has_failures" == "true" ]]; then
-        summary_content="${failures_section_gum}
-
-${summary_content}"
-    fi
-
-    local summary_border_color="$ACFS_SUCCESS"
-    local summary_title='🎉 ACFS Installation Complete!'
-    local summary_border_color_plain="$GREEN"
-    local summary_title_plain="🎉 ACFS Installation Complete!"
-    if [[ "$summary_has_failures" == "true" ]]; then
-        summary_border_color="$ACFS_WARNING"
-        summary_title='⚠️  ACFS Installation Finished With Failures'
-        summary_border_color_plain="$RED"
-        summary_title_plain="⚠️  ACFS Installation Finished With Failures"
+        summary_color="$RED"
+        summary_title="⚠️  ACFS Installation Finished With Failures"
     fi
 
     {
-        if [[ "$HAS_GUM" == "true" ]]; then
-            echo ""
-            gum style \
-                --border double \
-                --border-foreground "$summary_border_color" \
-                --padding "1 3" \
-                --margin "1 0" \
-                --align left \
-                "$(gum style --foreground "$summary_border_color" --bold "$summary_title")
-
-$summary_content"
-        else
-            echo ""
-            echo -e "${summary_border_color_plain}╔════════════════════════════════════════════════════════════╗${NC}"
-            echo -e "${summary_border_color_plain}║ ${summary_title_plain}${NC}"
-            echo -e "${summary_border_color_plain}╠════════════════════════════════════════════════════════════╣${NC}"
-            echo ""
-            if [[ "$summary_has_failures" == "true" ]]; then
-                echo -e "$failures_section_plain"
-            fi
-            if [[ -n "$optional_section_plain" ]]; then
-                echo -e "$optional_section_plain"
-            fi
-            echo -e "Version: ${BLUE}$ACFS_VERSION${NC}"
-            echo -e "Mode:    ${BLUE}$MODE${NC}"
-            echo ""
-            # Show Tailscale auth section if applicable
-            if [[ -n "$tailscale_section" ]]; then
-                echo -e "${YELLOW}Service Authentication:${NC}"
-                echo ""
-                printf '%s\n' "$tailscale_section"
-                echo ""
-            fi
-            # Show SSH key warning if password-only connection was detected
-            if [[ -n "$ssh_key_warning_section" ]]; then
-                echo -e "${RED}════════════════════════════════════════════════════════════${NC}"
-                echo -e "${RED}  ⚠  SSH KEY SETUP REQUIRED FOR TARGET USER${NC}"
-                echo -e "${RED}════════════════════════════════════════════════════════════${NC}"
-                echo ""
-                echo -e "  You connected with a password, so no SSH key was copied"
-                echo -e "  to the $TARGET_USER user. You won't be able to SSH as $TARGET_USER"
-                echo -e "  until you set up SSH key access."
-                echo ""
-                echo -e "  ${GRAY}Passwordless sudo for $TARGET_USER is not a login password.${NC}"
-                echo ""
-                echo -e "  ${YELLOW}FROM YOUR LOCAL MACHINE, first try this only if you can already sign in as $TARGET_USER:${NC}"
-                echo ""
-                echo -e "    ${BLUE}$target_user_ssh_repair_command${NC}"
-                echo ""
-                echo -e "  ${GRAY}This uses the $TARGET_USER account and does not ask for the VPS root password.${NC}"
-                echo ""
-                echo -e "  ${YELLOW}If you only have the VPS root password or that cannot connect, use the root fallback:${NC}"
-                echo ""
-                echo -e "    ${BLUE}$target_ssh_repair_command${NC}"
-                echo ""
-                echo -e "  This asks for the VPS root password once, then installs your local"
-                echo -e "  ACFS public key for $TARGET_USER."
-                echo ""
-                echo -e "  ${YELLOW}ssh-copy-id is optional and only works if you know the $TARGET_USER Linux account password:${NC}"
-                echo ""
-                echo -e "    ${BLUE}$target_ssh_copy_command${NC}"
-                echo -e "${RED}════════════════════════════════════════════════════════════${NC}"
-                echo ""
-            fi
-            printf '%s\n' "$next_steps_content"
-            echo ""
-            echo -e "${GREEN}╚════════════════════════════════════════════════════════════╝${NC}"
+        echo ""
+        echo -e "${summary_color}${rule}${NC}"
+        echo -e "${summary_color}  ${summary_title}${NC}"
+        echo -e "${summary_color}${rule}${NC}"
+        echo ""
+        if [[ "$summary_has_failures" == "true" ]]; then
+            echo -e "${RED}COMPLETED WITH FAILURES — the following did not install:${NC}"
+            printf '  ✗ %s\n' "${summary_all_failures[@]}"
+            echo -e "${GRAY}Re-run the installer (it resumes) or check the log to retry these.${NC}"
             echo ""
         fi
+        if [[ ${#ACFS_OPTIONAL_MODULE_SKIPS[@]} -gt 0 ]]; then
+            echo -e "${YELLOW}Optional modules skipped (not installed; see WARN lines above):${NC}"
+            printf '  ○ %s\n' "${ACFS_OPTIONAL_MODULE_SKIPS[@]}"
+            echo ""
+        fi
+        echo -e "Version: ${BLUE}$ACFS_VERSION${NC}"
+        echo -e "Mode:    ${BLUE}$MODE${NC}"
+        if [[ "$total_seconds" =~ ^[0-9]+$ ]]; then
+            echo -e "Time:    ${BLUE}$((total_seconds / 60))m $((total_seconds % 60))s${NC}"
+        fi
+        echo ""
+        # Show Tailscale auth section if applicable
+        if [[ -n "$tailscale_section" ]]; then
+            echo -e "${YELLOW}Service Authentication:${NC}"
+            echo ""
+            printf '%s\n' "$tailscale_section"
+            echo ""
+        fi
+        # The commands contain backslashes: print them with %s, not echo -e.
+        if [[ "$ssh_key_missing" == true ]]; then
+            echo -e "${RED}SSH key setup required for $TARGET_USER:${NC}"
+            echo ""
+            echo "  You connected with a password, so no SSH key was copied to $TARGET_USER."
+            echo "  You can't log in as $TARGET_USER until you set up SSH key access."
+            echo "  Passwordless sudo for $TARGET_USER is not a login password."
+            echo ""
+            echo "  From your local machine, first try this only if you can already sign in as $TARGET_USER:"
+            printf '     %s\n' "${command_on}${target_user_ssh_repair_command}${command_off}"
+            echo ""
+            echo "  This uses the $TARGET_USER account and does not ask for the VPS root password."
+            echo ""
+            echo "  If you only have the VPS root password or that cannot connect, use the root fallback:"
+            printf '     %s\n' "${command_on}${target_ssh_repair_command}${command_off}"
+            echo ""
+            echo "  This asks for the VPS root password once, then installs your local key for $TARGET_USER."
+            echo ""
+            echo "  ssh-copy-id is optional and only works if you know the $TARGET_USER Linux account password:"
+            printf '     %s\n' "${command_on}${target_ssh_copy_command}${command_off}"
+            echo ""
+        fi
+        printf '%s\n' "$next_steps_content"
+        echo ""
     } >&2
 }
 
@@ -14155,7 +14051,7 @@ main() {
     # "stack" phase (which installs skills via its manifest-mapped installer) its
     # chance to run, so the EXIT-trap fallback in cleanup() must not repeat it.
     ACFS_SKILLS_AND_SUMMARY_DONE=1
-    print_summary
+    print_summary "${total_seconds:-}"
 
     local terminal_exit_status=0
     acfs_install_terminal_exit_status || terminal_exit_status=$?

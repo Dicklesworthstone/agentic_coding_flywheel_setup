@@ -325,13 +325,11 @@ EOF
 # Test 3: success side effects and resume selection are truthful
 # ============================================================
 run_test_3() {
-    local completion_calls=0
     local report_calls=0
     local summary_calls=0
     local webhook_calls=0
     local notification_calls=0
 
-    show_completion() { completion_calls=$((completion_calls + 1)); }
     report_success() { report_calls=$((report_calls + 1)); }
     acfs_summary_emit() { summary_calls=$((summary_calls + 1)); }
     webhook_notify() { webhook_calls=$((webhook_calls + 1)); }
@@ -342,25 +340,24 @@ run_test_3() {
     SMOKE_TEST_FAILED=false
     acfs_report_success_if_clean 42
 
-    assert "D1. phase/module failure suppresses completion UI" "$([[ $completion_calls -eq 0 ]] && echo true || echo false)"
     assert "D2. phase/module failure suppresses all success integrations" "$([[ $report_calls -eq 0 && $summary_calls -eq 0 && $webhook_calls -eq 0 && $notification_calls -eq 0 ]] && echo true || echo false)"
 
     ACFS_PHASE_FAILURES=()
     ACFS_MODULE_FAILURES=()
     SMOKE_TEST_FAILED=true
     acfs_report_success_if_clean 42
-    assert "D3. smoke-test failure suppresses all success side effects" "$([[ $completion_calls -eq 0 && $report_calls -eq 0 && $summary_calls -eq 0 && $webhook_calls -eq 0 && $notification_calls -eq 0 ]] && echo true || echo false)"
+    assert "D3. smoke-test failure suppresses all success side effects" "$([[ $report_calls -eq 0 && $summary_calls -eq 0 && $webhook_calls -eq 0 && $notification_calls -eq 0 ]] && echo true || echo false)"
 
     SMOKE_TEST_FAILED=false
     acfs_report_success_if_clean 42
-    assert "D3b. persisted required failure suppresses success after in-memory errors clear" "$([[ $completion_calls -eq 0 && $report_calls -eq 0 && $summary_calls -eq 0 && $webhook_calls -eq 0 && $notification_calls -eq 0 ]] && echo true || echo false)"
+    assert "D3b. persisted required failure suppresses success after in-memory errors clear" "$([[ $report_calls -eq 0 && $summary_calls -eq 0 && $webhook_calls -eq 0 && $notification_calls -eq 0 ]] && echo true || echo false)"
 
     # The first scenario deliberately left a failed stack phase on disk. A
     # clean-success scenario needs its own clean state, not only empty arrays.
     ACFS_STATE_FILE="$TMPROOT/clean-success-state.json"
     state_init
     acfs_report_success_if_clean 42
-    assert "D4. clean run emits each success side effect exactly once" "$([[ $completion_calls -eq 1 && $report_calls -eq 1 && $summary_calls -eq 1 && $webhook_calls -eq 1 && $notification_calls -eq 1 ]] && echo true || echo false)"
+    assert "D4. clean run emits each success side effect exactly once" "$([[ $report_calls -eq 1 && $summary_calls -eq 1 && $webhook_calls -eq 1 && $notification_calls -eq 1 ]] && echo true || echo false)"
 
     ONLY_MODULES=("stack.ntm" "stack.mcp_agent_mail")
     ONLY_PHASES=("9")
