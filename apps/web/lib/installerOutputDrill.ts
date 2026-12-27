@@ -16,6 +16,8 @@ export type DrillLineKind =
   | "error"
   /** `log_info` text, printed as-is */
   | "info"
+  /** Title of the closing message after a failed run, printed as-is */
+  | "failure"
   /** Printed by the laptop's ssh client, not the installer */
   | "ssh"
   /** Narration of what the screen is doing, not printed text */
@@ -69,8 +71,8 @@ export const INSTALLER_OUTPUT_DRILL: readonly DrillScenario[] = [
   {
     id: "failed",
     lines: [
-      { kind: "error", text: "✖ ACFS installation failed!" },
-      { kind: "info", text: "To resume installation from this point:" },
+      { kind: "failure", text: "⚠️  ACFS Installation Finished With Failures" },
+      { kind: "info", text: "Resume the same installation:" },
     ],
     answer: "act",
     explanation:

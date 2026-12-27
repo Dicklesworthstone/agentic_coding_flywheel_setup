@@ -158,6 +158,9 @@ declare -ag ACFS_OPTIONAL_MODULE_SKIPS=()
 ACFS_INSTALL_PARTIAL_FAILURE=0
 # Idempotency guard for the EXIT-trap skills/summary fallback (see cleanup()).
 ACFS_SKILLS_AND_SUMMARY_DONE=0
+# Set by print_summary() once it has told the user what failed, so that
+# cleanup() doesn't say it again.
+ACFS_FAILURE_SUMMARY_SHOWN=0
 # Set once the user has confirmed a real install is proceeding (past
 # --help/--print/dry-run/decline-to-install exits). Scopes the EXIT-trap
 # fallback so it never fires for those benign early exits.
@@ -2504,25 +2507,6 @@ cleanup() {
     fi
 
     if [[ "$report_install" == true && $exit_code -ne 0 && "${ACFS_BOOTSTRAP_SUPERVISOR:-false}" != "true" ]]; then
-        log_error ""
-        if [[ "${SMOKE_TEST_FAILED:-false}" == "true" ]]; then
-            log_error "ACFS installation completed, but the post-install smoke test failed."
-        else
-            log_error "ACFS installation failed!"
-        fi
-        log_error ""
-        log_error "To debug:"
-        if [[ -n "${ACFS_LOG_FILE:-}" ]] && [[ -f "${ACFS_LOG_FILE:-}" ]]; then
-            log_error "  1. Check the log: cat ${ACFS_LOG_FILE:-}"
-        elif [[ -n "${ACFS_LOG_DIR:-}" ]] && [[ -d "${ACFS_LOG_DIR:-}" ]]; then
-            log_error "  1. Check the log: cat ${ACFS_LOG_DIR:-}/install.log"
-        else
-            log_error "  1. Re-run with ACFS_DEBUG=true for detailed output"
-        fi
-        log_error "  2. If installed, run: acfs doctor (try as ${TARGET_USER:-ubuntu})"
-        log_error "     (If you ran the installer as root: sudo -u ${TARGET_USER:-ubuntu} -i bash -lc 'acfs doctor')"
-        log_error ""
-        # Print precise resume hint if available (bd-31ps.9.1)
         # Get failed phase from state if available
         local failed_phase=""
         local failed_step=""
@@ -2530,8 +2514,28 @@ cleanup() {
             failed_phase=$(jq -r '.failed_phase // empty' "${ACFS_STATE_FILE:-}" 2>/dev/null) || true
             failed_step=$(jq -r '.failed_step // empty' "${ACFS_STATE_FILE:-}" 2>/dev/null) || true
         fi
-        print_resume_hint "${failed_phase:-}" "${failed_step:-}"
-        log_error ""
+        if [[ "${ACFS_FAILURE_SUMMARY_SHOWN:-0}" == "1" ]]; then
+            # The closing message has just named the failures, the log and the
+            # resume command. Only save that command for `acfs continue`.
+            print_resume_hint "${failed_phase:-}" "${failed_step:-}" >/dev/null 2>&1
+        else
+            log_error ""
+            log_error "ACFS installation failed!"
+            log_error ""
+            log_error "To debug:"
+            if [[ -n "${ACFS_LOG_FILE:-}" ]] && [[ -f "${ACFS_LOG_FILE:-}" ]]; then
+                log_error "  1. Check the log: cat ${ACFS_LOG_FILE:-}"
+            elif [[ -n "${ACFS_LOG_DIR:-}" ]] && [[ -d "${ACFS_LOG_DIR:-}" ]]; then
+                log_error "  1. Check the log: cat ${ACFS_LOG_DIR:-}/install.log"
+            else
+                log_error "  1. Re-run with ACFS_DEBUG=true for detailed output"
+            fi
+            log_error "  2. If installed, run: acfs doctor (try as ${TARGET_USER:-ubuntu})"
+            log_error "     (If you ran the installer as root: sudo -u ${TARGET_USER:-ubuntu} -i bash -lc 'acfs doctor')"
+            log_error ""
+            print_resume_hint "${failed_phase:-}" "${failed_step:-}"
+            log_error ""
+        fi
         # Emit failure summary (best-effort)
         acfs_summary_emit "failure" 0 2>/dev/null || true
         # Send webhook notification for failure (bd-2zqr)
@@ -13142,6 +13146,9 @@ print_summary() {
             next_steps+=("Keep this session open and resolve the reported failures before proceeding.")
         fi
         next_steps+=("Resume the same installation:$command_line$(generate_resume_hint)$command_off")
+        if acfs_summary_module_available acfs.doctor; then
+            next_steps+=("See what works and what is missing:${command_line}acfs doctor$command_off")
+        fi
         next_steps+=("${login_steps[@]}")
         next_steps+=("Open the onboarding lessons in your browser while you recover the VPS:${command_line}https://agent-flywheel.com/learn$command_off")
     else
@@ -13234,6 +13241,9 @@ print_summary() {
         printf '%s\n' "$next_steps_content"
         echo ""
     } >&2
+    if [[ "$summary_has_failures" == true ]]; then
+        ACFS_FAILURE_SUMMARY_SHOWN=1
+    fi
 }
 
 # ============================================================

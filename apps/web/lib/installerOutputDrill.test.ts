@@ -19,6 +19,8 @@ function installerSourceFor(line: DrillLine): string | null {
       return `log_warn "${line.text.replace(/^⚠ /, "")}"`;
     case "error":
       return `log_error "${line.text.replace(/^✖ /, "")}"`;
+    case "failure":
+      return `summary_title="${line.text}"`;
     case "info":
       return line.text;
     default:

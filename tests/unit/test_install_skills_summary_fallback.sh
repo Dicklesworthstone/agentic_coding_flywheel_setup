@@ -261,6 +261,32 @@ ACFS_SKILLS_AND_SUMMARY_DONE=0
 exit 0
 EOF
 
+    # The closing message has named the failures: cleanup() only saves the
+    # resume command. After a closing message that says "Complete!", a failing
+    # exit still has to be explained.
+    local scen_d="$workdir/scenario_d.sh"
+    write_scenario_common "$scen_d" "scenario_d"
+    cat >> "$scen_d" <<'EOF'
+DRY_RUN=false
+ACFS_INSTALL_OWNS_CHECKPOINT=true
+ACFS_INSTALL_RUN_CONFIRMED=1
+ACFS_SKILLS_AND_SUMMARY_DONE=1
+ACFS_PHASE_FAILURES=("6/9 Coding Agents")
+print_summary
+exit 1
+EOF
+
+    local scen_e="$workdir/scenario_e.sh"
+    write_scenario_common "$scen_e" "scenario_e"
+    cat >> "$scen_e" <<'EOF'
+DRY_RUN=false
+ACFS_INSTALL_OWNS_CHECKPOINT=true
+ACFS_INSTALL_RUN_CONFIRMED=1
+ACFS_SKILLS_AND_SUMMARY_DONE=1
+print_summary
+exit 1
+EOF
+
     # install.sh's own `set -euo pipefail` leaks into this shell once sourced
     # in run_test_1() (same-process source), so every intentionally-nonzero
     # exit below is explicitly guarded with `|| true`.
@@ -279,9 +305,13 @@ EOF
     timeout 60 env -u ACFS_GENERATED_SOURCED -u ACFS_MANIFEST_INDEX_LOADED -u ACFS_GENERATED_SELECTION_READY \
         bash "$scen_a" >/dev/null 2>&1 || true
     timeout 60 env -u ACFS_GENERATED_SOURCED -u ACFS_MANIFEST_INDEX_LOADED -u ACFS_GENERATED_SELECTION_READY \
-        bash "$scen_b" >/dev/null 2>&1 || true
+        bash "$scen_b" > "$workdir/scenario_b.out" 2>&1 || true
     timeout 60 env -u ACFS_GENERATED_SOURCED -u ACFS_MANIFEST_INDEX_LOADED -u ACFS_GENERATED_SELECTION_READY \
         bash "$scen_c" >/dev/null 2>&1 || true
+    timeout 60 env -u ACFS_GENERATED_SOURCED -u ACFS_MANIFEST_INDEX_LOADED -u ACFS_GENERATED_SELECTION_READY \
+        bash "$scen_d" > "$workdir/scenario_d.out" 2>&1 || true
+    timeout 60 env -u ACFS_GENERATED_SOURCED -u ACFS_MANIFEST_INDEX_LOADED -u ACFS_GENERATED_SELECTION_READY \
+        bash "$scen_e" > "$workdir/scenario_e.out" 2>&1 || true
 
     count_of() { local f="$1"; [[ -f "$f" ]] && wc -c < "$f" || echo 0; }
 
@@ -319,6 +349,18 @@ EOF
     assert "B3. a successful skills fallback still reports the original interruption and how to resume" "$recovered"
     assert "C1. benign pre-confirmation exit: fallback did NOT install skills (proves the guard isn't unconditional)" "$([[ "$c_skills" -eq 0 ]] && echo true || echo false)"
     assert "C2. benign pre-confirmation exit: fallback did NOT print a bogus summary" "$([[ "$c_summary" -eq 0 ]] && echo true || echo false)"
+
+    local explains='ACFS installation failed!|To resume installation from this point'
+    assert "B4. a crash before the closing message is explained on exit" \
+        "$(grep -Eq "$explains" "$workdir/scenario_b.out" && echo true || echo false)"
+    assert "D5. the failures are named once, by the closing message" \
+        "$(grep -Fq 'Finished With Failures' "$workdir/scenario_d.summary.log" \
+            && ! grep -Eq "$explains" "$workdir/scenario_d.out" && echo true || echo false)"
+    assert "D6. the resume command is still saved for acfs continue" \
+        "$(jq -e '.resume_hint | test("--resume")' "$workdir/scenario_d.state.json" >/dev/null 2>&1 && echo true || echo false)"
+    assert "E1. a failing exit after a successful closing message is explained" \
+        "$(grep -Fq 'Installation Complete' "$workdir/scenario_e.summary.log" \
+            && grep -Eq "$explains" "$workdir/scenario_e.out" && echo true || echo false)"
 }
 
 # ============================================================

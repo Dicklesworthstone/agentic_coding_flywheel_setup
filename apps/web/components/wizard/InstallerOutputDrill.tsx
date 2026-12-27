@@ -22,6 +22,7 @@ const LINE_STYLES: Record<DrillLineKind, string> = {
   success: "text-green",
   warning: "text-amber",
   error: "text-destructive",
+  failure: "text-destructive",
   info: "text-white",
   ssh: "text-muted-foreground",
   narration: "italic text-muted-foreground",

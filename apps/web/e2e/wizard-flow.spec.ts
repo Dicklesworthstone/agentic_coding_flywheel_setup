@@ -3094,7 +3094,7 @@ test.describe("Installer Output Drill", () => {
 
     for (const [snippet, choice] of [
       ["[5/9] Installing language runtimes...", wait],
-      ["✖ ACFS installation failed!", act],
+      ["ACFS Installation Finished With Failures", act],
       ["client_loop: send disconnect: Broken pipe", act],
       ["Connection to 203.0.113.42 closed by remote host.", wait],
     ] as const) {

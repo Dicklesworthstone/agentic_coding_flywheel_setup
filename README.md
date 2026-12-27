@@ -5185,20 +5185,25 @@ When the installer fails mid-way through, it provides an **auto-resume hint** wi
 **What you'll see on failure:**
 
 ```
-[ERROR] ACFS installation failed!
+════════════════════════════════════════════════════════════
+  ⚠️  ACFS Installation Finished With Failures
+════════════════════════════════════════════════════════════
 
-To debug:
-  1. Check the log: cat /var/log/acfs/install.log
-  2. If installed, run: acfs doctor (try as ubuntu)
+COMPLETED WITH FAILURES — the following did not install:
+  ✗ stack.ntm (network)
+  ✗ 8/9 Stack
 
-╔══════════════════════════════════════════════════════════════╗
-║  To resume installation from this point:                     ║
-╚══════════════════════════════════════════════════════════════╝
+Next steps:
 
-  curl -fsSL https://raw.githubusercontent.com/Dicklesworthstone/.../install.sh | bash -s -- --resume --yes
+  1. Keep this session open and resolve the reported failures before proceeding.
 
-  Failed phase: phase_9
-  Failed step: install_stack
+  2. Resume the same installation:
+     curl -fsSL https://raw.githubusercontent.com/Dicklesworthstone/.../install.sh | bash -s -- --resume --yes
+
+  3. See what works and what is missing:
+     acfs doctor
+
+Installation log: /home/ubuntu/.acfs/logs/install-20261227_134844.log
 ```
 
 **Key features of the resume hint:**
