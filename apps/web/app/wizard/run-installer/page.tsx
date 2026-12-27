@@ -886,7 +886,9 @@ export default function RunInstallerPage() {
           <DetailsSection summary="Slow or flaky connection? Use a pre-cached installer">
             <p className={styles.text}>
               If your VPS has trouble reaching the sites that the install scripts come from, download those
-              scripts on another machine first and copy them over.
+              scripts on another machine first and copy them over. That has to be one with ACFS on it already,
+              because <code>acfs</code> does the downloading. If you don&apos;t have one, run the normal command
+              again: it picks up where it stopped.
             </p>
             {cachedInstallCommand ? (
               <div className="mt-6 space-y-8">

@@ -369,7 +369,7 @@ function CapacityPlanner() {
             {VPS_UBUNTU_IMAGE_OPTIONS.map((version) => (
               <option key={version} value={version}>
                 {version} LTS{" "}
-                {version === ACFS_RECOMMENDED_UBUNTU ? "(recommended)" : "(upgrade review required)"}
+                {version === ACFS_RECOMMENDED_UBUNTU ? "(recommended)" : "(can be upgraded)"}
               </option>
             ))}
             <option value="unknown">Image unknown (check before installing)</option>
