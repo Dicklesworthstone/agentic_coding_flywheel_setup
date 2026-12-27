@@ -839,7 +839,9 @@ fi
                         # Deliver exactly the foreground-group signal a terminal
                         # would send, without signalling detached apt ourselves.
                         os.killpg(worker, watched_signal)
-                deadline = time.monotonic() + 2
+                # A signal must end the install well before its own time limit
+                # would. Without one, that limit has to pass first.
+                deadline = time.monotonic() + (2 if watched_signal is not None else 5)
                 while time.monotonic() < deadline:
                     while True:
                         try:
@@ -885,7 +887,7 @@ fi
                         break
                 os._exit(result)
         self.child, self.terminal = pid, terminal
-        status, output = self.finish(timeout=8)
+        status, output = self.finish(timeout=15)
         self.assertEqual(status, 0, output)
         expected_status = 128 + watched_signal if watched_signal is not None else 0
         self.assertIn(f"INSTALLER_SIGNAL_STATUS={expected_status}", output)
