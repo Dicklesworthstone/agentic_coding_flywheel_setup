@@ -29,7 +29,7 @@ done
 awk '/^ubuntu_validate_upgrade_versions\(\) \{/ { p=1 } p { print } p && /^}/ { exit }' "$LIBRARY" > "$SUITE/policy.sh"
 [[ -s "$SUITE/policy.sh" ]]
 source "$SUITE/policy.sh"
-for function_name in _state_update_with_jq state_update_with_args; do
+for function_name in _state_find_file _state_update_with_jq state_update_with_args; do
     awk -v name="$function_name" '$0 == name "() {" { p=1 } p { print } p && /^}/ { exit }' "$STATE_LIBRARY" >> "$SUITE/state-write.sh"
 done
 [[ -s "$SUITE/state-write.sh" ]]
