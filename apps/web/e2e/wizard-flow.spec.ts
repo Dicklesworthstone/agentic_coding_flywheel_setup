@@ -792,6 +792,7 @@ test.describe("State Persistence", () => {
       .getByRole("main")
       .getByRole("button", { name: /continue/i })
       .click();
+    await expect(page).toHaveURL(urlPathWithOptionalQuery("/wizard/install-terminal"));
 
     // Reload the page
     await page.reload();

@@ -141,6 +141,26 @@ teardown() {
     assert_output 'Required packages'
 }
 
+@test "a failed step says why, also when it is optional or printed a lot first" {
+    installer() { seq 1 2000; echo "Could not resolve the latest release" >&2; return 1; }
+
+    run try_step_optional 'Installing CSCTF' installer
+    assert_failure
+    assert_output --partial 'Installing CSCTF failed (non-critical)'
+    assert_output --partial 'Could not resolve the latest release'
+    refute_output --partial '1500'
+
+    run try_step 'Installing CSCTF' installer
+    assert_failure
+    assert_output --partial 'Could not resolve the latest release'
+    refute_output --partial '1500'
+
+    quiet_installer() { echo 'all good'; }
+    run try_step_optional 'Installing GIIL' quiet_installer
+    assert_success
+    refute_output --partial 'all good'
+}
+
 @test "retry wrapper resolves only the successful step result" {
     source_lib state
     export ACFS_HOME="$(create_temp_dir)"

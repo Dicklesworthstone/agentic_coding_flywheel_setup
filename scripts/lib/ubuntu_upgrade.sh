@@ -2396,16 +2396,18 @@ ubuntu_emergency_cleanup() {
 # Whether a process holds one of the files (default: apt's and dpkg's locks).
 # /proc/locks needs neither root nor fuser, which a small image may lack.
 ubuntu_packages_locked() {
-    local file="" inode="" place=""
+    local file="" inode="" look=""
     [[ $# -gt 0 ]] || set -- /var/lib/apt/lists/lock /var/cache/apt/archives/lock \
         /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock
     [[ -r /proc/locks ]] || return 1
-    for file in "$@"; do
-        inode=$(stat -c %i "$file" 2>/dev/null) || continue
-        # 1: POSIX  ADVISORY  WRITE 1751 fc:01:262212 0 EOF
-        while read -r _ _ _ _ _ place _; do
-            [[ "$place" != *":$inode" ]] || return 0
-        done < /proc/locks
+    # The list shifts when any program takes or releases a lock, so a reader can
+    # skip an entry. Read it whole, not by line, and look three times.
+    for look in 1 2 3; do
+        for file in "$@"; do
+            inode=$(stat -c %i "$file" 2>/dev/null) || continue
+            # 1: POSIX  ADVISORY  WRITE 1751 fc:01:262212 0 EOF
+            [[ "$(< /proc/locks)" != *":$inode "* ]] || return 0
+        done
     done
     return 1
 }
@@ -2416,7 +2418,9 @@ ubuntu_packages_locked() {
 # Returns 1 if they still are after 20 minutes.
 ubuntu_wait_for_packages() {
     local start=$SECONDS minutes=0 waited=false
-    while ubuntu_packages_locked; do
+    # Ubuntu releases the locks for a moment between two steps: look again.
+    while ubuntu_packages_locked ||
+        { [[ "$waited" == true ]] && sleep 2 && ubuntu_packages_locked; }; do
         if [[ "$waited" == false ]]; then
             waited=true
             log_info "Ubuntu is installing its own updates. ACFS continues when they are done, usually within a few minutes."

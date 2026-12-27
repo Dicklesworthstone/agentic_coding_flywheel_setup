@@ -214,7 +214,7 @@ tail -f ~/.acfs/logs/updates/$(ls -1t ~/.acfs/logs/updates | head -1)`}
         <div className="space-y-6">
           <TroubleshootingCard
             title="apt is locked"
-            description='If you see "apt is locked by another process":'
+            description="acfs-update waits up to 10 minutes while Ubuntu installs its own updates. If it still skips apt after that:"
             solution={`# See which process is holding the lock
 sudo fuser -v /var/lib/dpkg/lock-frontend || true
 
