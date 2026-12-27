@@ -2390,6 +2390,20 @@ test_autofix_existing_reads_target_home_version_under_root_home() {
         harness_fail "autofix_existing reads target_home version under root home" "$output"
     fi
 
+    # The installer writes VERSION; it outranks an older upgrade's version.
+    printf '10.0.0\n' > "$target_home/.acfs/VERSION"
+    output=$(HOME="$root_home" TARGET_HOME="$target_home" PATH="/usr/bin:/bin" \
+        bash -c '
+            unset _ACFS_AUTOFIX_SOURCED _ACFS_AUTOFIX_EXISTING_SOURCED
+            source "$1"
+            get_installed_version
+        ' _ "$AUTOFIX_EXISTING_SH" 2>&1)
+    if [[ "$output" == "10.0.0" ]]; then
+        harness_pass "autofix_existing reads the VERSION file every install has"
+    else
+        harness_fail "autofix_existing reads the VERSION file every install has" "$output"
+    fi
+
     cleanup_mock_env
 }
 

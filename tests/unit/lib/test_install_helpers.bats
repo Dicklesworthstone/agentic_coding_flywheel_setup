@@ -2011,6 +2011,134 @@ EOF
     assert_success
 }
 
+@test "install.sh: an ordinary install handles every module that is on by default" {
+    # Its phases are written out by hand, so a module they never name is saved
+    # as selected and never set up.
+    source "$PROJECT_ROOT/scripts/generated/manifest_index.sh"
+    local code=""
+    code="$(grep -vE '^[[:space:]]*#' "$PROJECT_ROOT/install.sh")"
+    local module="" count=0
+    local -a missing=()
+    for module in "${ACFS_MODULES_IN_ORDER[@]}"; do
+        [[ "${ACFS_MODULE_DEFAULT[$module]}" == "1" ]] || continue
+        count=$((count + 1))
+        grep -qE "(^|[^A-Za-z0-9_.])${module//./\\.}([^A-Za-z0-9_.]|\$)" <<< "$code" || missing+=("$module")
+    done
+    [[ "$count" -gt 50 ]] || fail "Only $count default modules found"
+    [[ ${#missing[@]} -eq 0 ]] || fail "Never handled: ${missing[*]}"
+}
+
+@test "install_cli_tools: an ordinary install sets up SSH keepalive with the manifest's installer" {
+    source "$PROJECT_ROOT/scripts/generated/manifest_index.sh"
+    local function_name=""
+    for function_name in acfs_legacy_module_selected acfs_legacy_module_is_required \
+        acfs_try_module_step acfs_run_manifest_module install_cli_tools; do
+        eval "$(sed -n "/^${function_name}() {\$/,/^}\$/p" "$PROJECT_ROOT/install.sh")"
+    done
+    set_phase() { :; }
+    log_step() { :; }
+    log_detail() { :; }
+    log_success() { :; }
+    log_warn() { printf 'WARN %s\n' "$*"; }
+    try_step() { fail "SSH keepalive is optional"; }
+    try_step_optional() { printf 'step: %s\n' "$1"; shift; "$@"; }
+    acfs_should_skip_module() { [[ -f "$BATS_TEST_TMPDIR/ready" ]]; }
+    acfs_generated_install_network_ssh_keepalive() {
+        printf 'keepalive installer ran\n'
+        return "${KEEPALIVE_STATUS:-0}"
+    }
+    should_run_module() { [[ "$1" == "$SELECTED" ]]; }
+    ACFS_GENERATED_SELECTION_READY=true
+
+    SELECTED=network.ssh_keepalive
+    run install_cli_tools
+    assert_success
+    assert_output "step: Configuring SSH keepalive
+keepalive installer ran"
+
+    # Its failure doesn't stop the phase.
+    KEEPALIVE_STATUS=1 run install_cli_tools
+    assert_success
+    assert_output --partial "keepalive installer ran"
+
+    touch "$BATS_TEST_TMPDIR/ready"
+    run install_cli_tools
+    assert_success
+    assert_output ""
+    rm "$BATS_TEST_TMPDIR/ready"
+
+    SELECTED=none
+    run install_cli_tools
+    assert_success
+    assert_output ""
+
+    # The generated phases run it themselves.
+    SELECTED=network.ssh_keepalive
+    acfs_use_generated_category() { [[ "$1" == network ]]; }
+    acfs_run_generated_category_phase() { printf 'generated phase: %s\n' "$1"; }
+    run install_cli_tools
+    assert_success
+    assert_output "generated phase: network"
+}
+
+@test "acfs.workspace: the installer starts no tmux server, the agents command opens the windows" {
+    export WORKSPACE="$BATS_TEST_TMPDIR/workspace"
+    mkdir -p "$WORKSPACE/bin" "$WORKSPACE/home"
+    cat > "$WORKSPACE/bin/tmux" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "$WORKSPACE/tmux-calls"
+[[ "$1" != attach || -f "$WORKSPACE/session" ]]
+EOF
+    chmod +x "$WORKSPACE/bin/tmux"
+
+    # Up to the next installer: a here-document inside has its own closing brace.
+    eval "$(awk '/^acfs_generated_install_/ { inside = /_acfs_workspace\(/ } inside' \
+        "$PROJECT_ROOT/scripts/generated/install_acfs.sh")"
+    acfs_require_contract() { :; }
+    acfs_generated_ensure_selection() { :; }
+    should_run_module() { :; }
+    log_step() { :; }
+    log_success() { :; }
+    in_workspace() {
+        sed "s#/data/projects#$WORKSPACE/projects#g" \
+            | HOME="$WORKSPACE/home" PATH="$WORKSPACE/bin:$PATH" bash -euo pipefail -s
+    }
+    run_as_target_shell() { in_workspace; }
+    acfs_run_verification_heredoc() { in_workspace; }
+
+    run acfs_generated_install_acfs_workspace
+    assert_success
+    [[ -d "$WORKSPACE/projects/my_first_project/.git" ]] || fail "No project folder"
+    [[ ! -e "$WORKSPACE/tmux-calls" ]] || fail "The installer used tmux: $(cat "$WORKSPACE/tmux-calls")"
+
+    # A second run keeps the one alias.
+    run acfs_generated_install_acfs_workspace
+    assert_success
+    [[ "$(grep -c '^alias agents=' "$WORKSPACE/home/.zshrc.local")" == 1 ]] || fail "Alias missing or repeated"
+
+    printf 'shopt -s expand_aliases\nsource "$HOME/.zshrc.local"\nagents\n' > "$WORKSPACE/use"
+    HOME="$WORKSPACE/home" PATH="$WORKSPACE/bin:$PATH" bash "$WORKSPACE/use"
+    local folder="$WORKSPACE/projects/my_first_project"
+    run cat "$WORKSPACE/tmux-calls"
+    assert_output "attach -t agents
+new-session -s agents -n welcome -c $folder ; send-keys cat ~/.acfs/workspace-instructions.txt Enter ; new-window -d -n claude -c $folder ; new-window -d -n codex -c $folder ; new-window -d -n agy -c $folder"
+
+    # With the session open, it only reattaches.
+    touch "$WORKSPACE/session"
+    rm "$WORKSPACE/tmux-calls"
+    HOME="$WORKSPACE/home" PATH="$WORKSPACE/bin:$PATH" bash "$WORKSPACE/use"
+    run cat "$WORKSPACE/tmux-calls"
+    assert_output "attach -t agents"
+
+    # The quick reference matches the keys and numbers ACFS gives tmux.
+    grep -qx 'set -g prefix C-a' "$PROJECT_ROOT/acfs/tmux/tmux.conf"
+    grep -qx 'set -g base-index 1' "$PROJECT_ROOT/acfs/tmux/tmux.conf"
+    run cat "$WORKSPACE/home/.acfs/workspace-instructions.txt"
+    assert_output --partial "1:welcome"
+    assert_output --partial "4:agy"
+    refute_output --partial "Ctrl-b"
+}
+
 @test "install_tailscale: repairs an existing client's service without reinstalling" {
     source_lib tailscale
     export ACFS_TAILSCALE_FIXTURE="$BATS_TEST_TMPDIR/tailscale"

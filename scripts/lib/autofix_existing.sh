@@ -624,11 +624,17 @@ get_installed_version() {
         fi
     fi
 
-    # Method 2: Check version file
+    # Method 2: Check the version file: VERSION from the installer, version from
+    # an upgrade by this library
     acfs_home="$(autofix_existing_acfs_home 2>/dev/null || true)"
-    if [[ -n "$acfs_home" ]] && [[ -f "$acfs_home/version" ]]; then
-        cat "$acfs_home/version"
-        return 0
+    if [[ -n "$acfs_home" ]]; then
+        local version_file=""
+        for version_file in "$acfs_home/VERSION" "$acfs_home/version"; do
+            if [[ -s "$version_file" ]]; then
+                cat "$version_file"
+                return 0
+            fi
+        done
     fi
 
     # Method 3: Check installed marker file for version info

@@ -4071,20 +4071,20 @@ modules:
           "  ACFS AGENT WORKSPACE - QUICK REFERENCE" \
           "  --------------------------------------" \
           "" \
-          "  RECONNECT AFTER SSH:" \
-          "    tmux attach -t agents    OR just type:  agents" \
+          "  OPEN IT, OR RECONNECT AFTER SSH:" \
+          "    agents" \
           "" \
-          "  WINDOWS (Ctrl-b + number):" \
-          "    0:welcome  - This instructions window" \
-          "    1:claude   - Claude Code (Anthropic)" \
-          "    2:codex    - Codex CLI (OpenAI)" \
-          "    3:agy      - Antigravity CLI (Google)" \
+          "  WINDOWS (Ctrl-a, then the number):" \
+          "    1:welcome  - This instructions window" \
+          "    2:claude   - Claude Code (Anthropic)" \
+          "    3:codex    - Codex CLI (OpenAI)" \
+          "    4:agy      - Antigravity CLI (Google)" \
           "" \
           "  TMUX BASICS:" \
-          "    Ctrl-b d        - Detach (keep session running)" \
-          "    Ctrl-b c        - Create new window" \
-          "    Ctrl-b n/p      - Next/previous window" \
-          "    Ctrl-b [0-9]    - Switch to window number" \
+          "    Ctrl-a d        - Detach (keep session running)" \
+          "    Ctrl-a c        - Create new window" \
+          "    Ctrl-a n/p      - Next/previous window" \
+          "    Ctrl-a [1-9]    - Switch to window number" \
           "" \
           "  START AN AGENT:" \
           "    claude          - Start Claude Code" \
@@ -4095,25 +4095,10 @@ modules:
           "  (Rename with: mv /data/projects/my_first_project /data/projects/NEW_NAME)" \
           "" > ~/.acfs/workspace-instructions.txt
       - |
-        # Create tmux session with agent panes (if not already running)
-        SESSION_NAME="agents"
-        if ! tmux has-session -t "$SESSION_NAME" 2>/dev/null; then
-          # Create session with first window for instructions
-          tmux new-session -d -s "$SESSION_NAME" -n "welcome" -c /data/projects/my_first_project
-
-          # Add agent windows
-          tmux new-window -t "$SESSION_NAME" -n "claude" -c /data/projects/my_first_project
-          tmux new-window -t "$SESSION_NAME" -n "codex" -c /data/projects/my_first_project
-          tmux new-window -t "$SESSION_NAME" -n "agy" -c /data/projects/my_first_project
-
-          # Send instructions to welcome window
-          tmux send-keys -t "$SESSION_NAME:welcome" "cat ~/.acfs/workspace-instructions.txt" Enter
-
-          # Select the welcome window
-          tmux select-window -t "$SESSION_NAME:welcome"
-        fi
-      - |
-        # Add agents alias to zshrc.local if not already present
+        # Add agents alias to zshrc.local if not already present.
+        # The alias opens the tmux session, not this installer: a tmux server
+        # started here would keep the installer's output open and pass its
+        # environment on to every later tmux session.
         acfs_has_active_agents_alias() {
           local file="${1:-}"
           [[ -f "$file" ]] || return 1
@@ -4129,7 +4114,7 @@ modules:
           touch ~/.zshrc.local 2>/dev/null || true
           echo '' >> ~/.zshrc.local
           echo '# ACFS agents workspace alias' >> ~/.zshrc.local
-          echo 'alias agents="tmux attach -t agents 2>/dev/null || tmux new-session -s agents -c /data/projects"' >> ~/.zshrc.local
+          echo 'alias agents="tmux attach -t agents 2>/dev/null || tmux new-session -s agents -n welcome -c /data/projects/my_first_project \; send-keys \"cat ~/.acfs/workspace-instructions.txt\" Enter \; new-window -d -n claude -c /data/projects/my_first_project \; new-window -d -n codex -c /data/projects/my_first_project \; new-window -d -n agy -c /data/projects/my_first_project"' >> ~/.zshrc.local
         fi
     verify:
       - test -d /data/projects/my_first_project
@@ -4148,8 +4133,7 @@ modules:
         acfs_has_active_agents_alias ~/.zshrc.local || acfs_has_active_agents_alias ~/.zshrc
     notes:
       - "Creates /data/projects/my_first_project as starter project"
-      - "Sets up 'agents' tmux session with windows for each coding agent"
-      - "Adds 'agents' alias for quick reconnection"
+      - "Adds the 'agents' alias, which opens or reattaches a tmux session with a window for each coding agent"
 
   - id: acfs.onboard
     description: Onboarding TUI tutorial

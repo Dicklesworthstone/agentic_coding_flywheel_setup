@@ -5794,6 +5794,30 @@ acfs_try_module_step() {
     fi
 }
 
+# Some modules have no steps written out in this file, and an ordinary install
+# doesn't go through the generated phases. Run the manifest's installer for one
+# of them, or a first install records the module as selected and never sets it up.
+acfs_run_manifest_module() {
+    local module_id="$1"
+    local description="$2"
+    local installer=""
+
+    acfs_legacy_module_selected "$module_id" || return 0
+    acfs_module_supports_family "$module_id" || return 0
+    if acfs_should_skip_module "$module_id"; then
+        log_detail "$module_id already set up"
+        return 0
+    fi
+    if [[ "${ACFS_MANIFEST_INDEX_LOADED:-false}" == "true" ]]; then
+        installer="${ACFS_MODULE_FUNC[$module_id]:-}"
+    fi
+    if [[ -z "$installer" ]] || ! declare -F "$installer" >/dev/null; then
+        log_warn "$module_id was not set up: its installer is not loaded"
+        return 1
+    fi
+    acfs_try_module_step "$module_id" "$description" "$installer"
+}
+
 # These authored paths intentionally support installations outside the
 # generated Ubuntu layout. Run binary probes as the target user; do not add
 # user-controlled directories to the privileged runner's PATH.
@@ -9069,6 +9093,9 @@ install_cli_tools() {
                 fi
             fi
         fi
+    fi
+    if ! acfs_use_generated_category "network"; then
+        acfs_run_manifest_module "network.ssh_keepalive" "Configuring SSH keepalive" || true
     fi
 
     if acfs_use_generated_category "tools"; then
@@ -12389,6 +12416,10 @@ finalize() {
         # This wrapper finds the target user from state and runs acfs as that user
         try_step "Installing global acfs wrapper" install_asset "scripts/acfs-global" "/usr/local/bin/acfs" || return 1
         try_step "Setting global acfs permissions" $SUDO chmod 755 "/usr/local/bin/acfs" || return 1
+    fi
+
+    if ! acfs_use_generated_category "acfs"; then
+        acfs_run_manifest_module "acfs.workspace" "Setting up the agents workspace" || true
     fi
 
     # Install DCG (Destructive Command Guard) hook automatically.
