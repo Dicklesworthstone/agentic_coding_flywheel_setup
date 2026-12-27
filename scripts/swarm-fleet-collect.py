@@ -426,7 +426,7 @@ def verify_at(fd):
         if expected:
             names.add(expected)
             validate_bundle(raw, entry["snapshot"])
-    require(set(os.listdir(fd)) == names, "unexpected_collection_member")
+    require(fleet.names_in(fd) == names, "unexpected_collection_member")
     return {"schema": SCHEMA, "status": "verified", "plan_sha256": manifest["plan_sha256"],
             "hosts": plan["hosts"], "artifacts": manifest["artifacts"], "task_completion_verified": False}
 
@@ -528,7 +528,7 @@ def collection_recovery_inventory(fd, plan, intent_raw):
     advertised head and pack checksum, not original transport provenance or
     complete Git object semantics. Fresh resume approval binds these exact bytes.
     """
-    names = set(os.listdir(fd))
+    names = fleet.names_in(fd)
     expected = {e["id"] + ".bundle" for e in plan["hosts"] if e["snapshot"]["commit_count"]}
     require(names <= expected | {"intent.json", "manifest.json"}, "unexpected_collection_member")
     recorded, artifacts, pending = {"intent.json": intent_raw}, {}, []
@@ -616,7 +616,7 @@ def resume_collection(launch_path, selection, known, identity, output_dir, timeo
                     require([info.st_dev, info.st_ino] == plan["output_parent_identity"], "output_parent_changed")
                 with fleet.directory_fd(output_dir, private=True) as current:
                     require(os.path.samestat(os.fstat(dest), os.fstat(current)), "collection_directory_changed")
-                require(set(os.listdir(dest)) == set(recorded), "collection_changed_during_recovery")
+                require(fleet.names_in(dest) == set(recorded), "collection_changed_during_recovery")
                 for name, raw in recorded.items():
                     actual = read_bundle(dest, name) if name.endswith(".bundle") else fleet.read_at(dest, name)
                     require(actual == raw, "collection_changed_during_recovery")
@@ -757,7 +757,7 @@ def import_source(path):
         def guard():
             with fleet.directory_fd(path, private=True) as current:
                 require(os.path.samestat(os.fstat(fd), os.fstat(current)), "collection_directory_changed")
-            require(set(os.listdir(fd)) == set(metadata) | set(bundles), "collection_changed_during_import")
+            require(fleet.names_in(fd) == set(metadata) | set(bundles), "collection_changed_during_import")
             for name, raw in metadata.items():
                 require(fleet.read_at(fd, name) == raw, "collection_changed_during_import")
             for name, raw in bundles.items():

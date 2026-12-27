@@ -321,7 +321,7 @@ def git_snapshot_matches(workspace, layout, entries, fmt):
             members[parent].add(child)
         for directory, expected in members.items():
             with fleet.directory_fd(root / directory, private=True) as fd:
-                require(set(os.listdir(fd)) == expected, "git_snapshot_members_changed")
+                require(fleet.names_in(fd) == expected, "git_snapshot_members_changed")
                 for child in expected:
                     name = directory + "/" + child if directory else child
                     if name in directories:
@@ -679,13 +679,13 @@ def test_evidence(path, repository, expected, timeout=90):
                     require(fleet.read_at(fd, filename, optional=True) == raw, "test_evidence_changed")
                 require(collect.destination_state(git) == destination, "test_evidence_repository_changed")
                 if result is not None:
-                    require(set(os.listdir(fd)) == directories | {k for k, v in metadata.items() if v is not None},
+                    require(fleet.names_in(fd) == directories | {k for k, v in metadata.items() if v is not None},
                             "unexpected_test_evidence_member")
                     for name in directories:
                         with fleet.directory_fd(path / name, private=True):
                             pass
                     with fleet.directory_fd(path / "logs", private=True) as log_fd:
-                        require(set(os.listdir(log_fd)) == set(logs), "unexpected_test_evidence_log")
+                        require(fleet.names_in(log_fd) == set(logs), "unexpected_test_evidence_log")
                         for name, expected_log in logs.items():
                             require(log_fingerprint(log_fd, name) == expected_log, "test_evidence_changed")
                     require(sources_match() == unchanged, "test_evidence_workspace_changed")

@@ -754,10 +754,11 @@ doctor_checkpoint_startup_fixture() {
     jq -n --arg home "$DOCTOR_CONTEXT_HOME" --arg user "$DOCTOR_CONTEXT_USER" \
         '{target_home:$home,target_user:$user,bin_dir:($home+"/selected-bin"),mode:"safe",
           module_selection:{schema_version:1,selected_modules:["lang.bun"]}}' > "$DOCTOR_CONTEXT_CHECKPOINT"
+    # uv lives in the bin dir. A selected Bun is only looked up in ~/.bun/bin.
     local bin=""
     for bin in canonical-bin selected-bin .local/bin; do
-        printf '#!/bin/bash\nprintf "%%s\\n" %q\n' "$bin" > "$DOCTOR_CONTEXT_HOME/$bin/bun"
-        chmod +x "$DOCTOR_CONTEXT_HOME/$bin/bun"
+        printf '#!/bin/bash\nprintf "%%s\\n" %q\n' "$bin" > "$DOCTOR_CONTEXT_HOME/$bin/uv"
+        chmod +x "$DOCTOR_CONTEXT_HOME/$bin/uv"
     done
     # Exercise the unmodified production startup block with an isolated NSS
     # account. This is the path that chooses the bin directory before the
@@ -793,7 +794,7 @@ doctor_checkpoint_startup() {
     [[ "$ACFS_MODE" == safe ]]
     state_module_is_selected lang.bun
     if state_module_is_selected agents.claude; then fail "canonical scope replaced custom scope"; fi
-    run get_version_line bun
+    run get_version_line uv
     assert_success
     [[ "$output" == selected-bin ]] || fail "custom scope probed the wrong installation: $output"
 }
@@ -804,7 +805,7 @@ doctor_checkpoint_startup() {
         '{target_home:$home,target_user:$user,mode:"safe",
           module_selection:{schema_version:1,selected_modules:["lang.bun"]}}' > "$DOCTOR_CONTEXT_CHECKPOINT"
     doctor_checkpoint_startup
-    run get_version_line bun
+    run get_version_line uv
     assert_success
     [[ "$output" == .local/bin ]] || fail "custom checkpoint inherited unrelated bin metadata: $output"
 }
@@ -815,7 +816,7 @@ doctor_checkpoint_startup() {
     doctor_checkpoint_startup
     [[ "$ACFS_MODE" == vibe ]]
     state_module_is_selected agents.claude
-    run get_version_line bun
+    run get_version_line uv
     assert_success
     [[ "$output" == canonical-bin ]] || fail "$output"
 }
@@ -828,7 +829,7 @@ doctor_checkpoint_startup() {
         '{target_home:$home,target_user:$user,bin_dir:($home+"/selected-bin"),mode:"safe"}' > "$DOCTOR_TEST_STATE"
     doctor_checkpoint_startup
     [[ "$ACFS_MODE" == vibe ]]
-    run get_version_line bun
+    run get_version_line uv
     assert_success
     [[ "$output" == canonical-bin ]] || fail "runtime metadata replaced the resolved target bin: $output"
 }
@@ -1386,9 +1387,16 @@ run_doctor_wrapper_checkpoint() {
                 jq -n --arg user "$DOCTOR_WRAPPER_USER" '{target_home:"/other/account",target_user:$user,module_selection:{schema_version:1,selected_modules:["lang.bun"]}}' > "$DOCTOR_WRAPPER_CHECKPOINT"
                 ;;
         esac
+        : > "$DOCTOR_WRAPPER_DISPATCH"
         run_doctor_wrapper_checkpoint
         [[ "$status" -eq 1 ]] || fail "$state_kind returned $status: $output"
-        [[ "$(cat "$DOCTOR_WRAPPER_DISPATCH")" == "$DOCTOR_WRAPPER_CHECKPOINT" ]] || fail "$state_kind checkpoint was replaced"
+        if [[ "$state_kind" == foreign ]]; then
+            # The wrapper itself refuses another account's checkpoint and starts nothing.
+            [[ ! -s "$DOCTOR_WRAPPER_DISPATCH" ]] || fail "foreign checkpoint was dispatched"
+            [[ "$output" == *"target home does not match the account"* ]] || fail "$output"
+        else
+            [[ "$(cat "$DOCTOR_WRAPPER_DISPATCH")" == "$DOCTOR_WRAPPER_CHECKPOINT" ]] || fail "$state_kind checkpoint was replaced"
+        fi
         [[ "$output" != *SELECTED=* ]] || fail "$state_kind bypassed validation"
     done
 }

@@ -195,7 +195,7 @@ class DiagnosticCaptureTests(unittest.TestCase):
     def test_command_check_preserves_tool_specific_version_conventions(self):
         cases = (("lsof", "-v"), ("minisign", "-v"), ("dig", "-v"),
                  ("tmux", "-V"), ("go", "version"), ("nc", "-h"),
-                 ("codex", "--help"), ("bun", "--version"),
+                 ("mdwb", "--help"), ("codex", "--help"), ("bun", "--version"),
                  ("legacy", "-V"), ("subcommand", "version"))
         for name, argument in cases:
             with self.subTest(name=name, argument=argument):
@@ -207,6 +207,19 @@ class DiagnosticCaptureTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(result.stdout.strip(),
                                  f"agent.codex|Codex ({name} fixture 1.0)|pass|installed|")
+
+    def test_command_check_accepts_help_that_starts_with_a_blank_line(self):
+        # Typer tools such as mdwb print a line of spaces before "Usage:".
+        for tail in ("\\n Options\\n", ""):
+            with self.subTest(tail=tail):
+                body = '[[ "$1" == --help ]] || exit 2\n' + \
+                    "printf '   \\n\\r\\n Usage: fixture [OPTIONS]  " + tail + "'"
+                code = self.version_check_code(body)
+                result = subprocess.run(["/bin/bash", "-c", code], capture_output=True,
+                                        text=True, timeout=5)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout,
+                                 "agent.codex|Codex (Usage: fixture [OPTIONS])|pass|installed|\n")
 
     def test_command_check_drains_large_help_without_sigpipe(self):
         producer = "import sys; print('Usage: fixture'); sys.stdout.write('detail\\n' * 300000)"
@@ -290,7 +303,7 @@ class DiagnosticCaptureTests(unittest.TestCase):
                 self.assertFalse(marker.exists())
 
     def test_command_check_missing_probe_dependency_is_not_a_broken_launcher(self):
-        for dependency in ("bash", "head", "cat", "sleep"):
+        for dependency in ("bash", "cat", "sleep"):
             with self.subTest(dependency=dependency):
                 marker = self.root / f"missing-{dependency}-launcher-ran"
                 body = "touch " + shlex.quote(str(marker)) + "; printf 'version 1.0\\n'"

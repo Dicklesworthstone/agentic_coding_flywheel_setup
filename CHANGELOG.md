@@ -56,13 +56,15 @@ Each version links to its GitHub Release (where one exists) or to the tag compar
 - Custom installation folders keep their settings through login, updates and `acfs doctor`. (`8c58f0d7`, `923ee2e3`, `cff41e56`)
 - `agy` starts with the model name that agy 1.6.4 expects, so `agy --print` works again. (`c50fc6c5`)
 - `acfs swarm status` reads Agent Mail's file reservations, so `acfs swarm doctor` can name the stale ones and print a command that releases them. (`6bb3fef4`)
+- The `scripts/swarm-fleet-*.py` commands work on btrfs. Most of them refused their own new files there, with "unexpected_state_member" or "state_changed_during_operation". (`fe1a5f47`)
+- `acfs doctor` no longer warns about `mdwb` when it works. (`41a34d08`)
 - `acfs changelog` shows what your last update brought. (`6bb3fef4`)
 - Ctrl+C quits the `acfs onboard` menu, and its menus show up again in plain terminals. (`6bb3fef4`, `83bb367f`)
 
 ### Security
 
 - Support bundles hide session cookies, passwords in command lines and credentials behind JSON escapes. (`6188b23c`, `ce668178`)
-- Support bundles no longer contain the titles of your open tasks or the names of the agents working on them. If you've attached one to a public issue, look at its `swarm_status.json`.
+- Support bundles no longer contain the titles of your open tasks or the names of the agents working on them. If you've attached one to a public issue, look at its `swarm_status.json`. (`33296ea9`)
 - Swarm packets and sanitized session exports hide more kinds of credentials, OAuth tokens and HTTP headers among them. (`74580c3f`, `3afbd02a`)
 - If a tool's checksum doesn't match, hold that tool. Editing `checksums.yaml` on an installed system does nothing, and the docs now say so. (`7a362144`)
 

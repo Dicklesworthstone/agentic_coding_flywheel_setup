@@ -127,6 +127,16 @@ def identity(fd):
     return [info.st_dev, info.st_ino]
 
 
+def names_in(fd):
+    """The names in an open directory right now.
+
+    On btrfs an open directory hides entries added since it was last rewound,
+    and os.listdir() only rewinds after it has read.
+    """
+    os.lseek(fd, 0, os.SEEK_SET)
+    return set(os.listdir(fd))
+
+
 def read_at(fd, name):
     handle = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd)
     with os.fdopen(handle, "rb") as stream:
@@ -466,7 +476,7 @@ def recover(fleet, state, known, key, approval, invoke, *, resume=False):
         saved_plan(fleet, plan, state, known, key, approval)
         records, history = {"intent.json": intent_raw}, []
         pending_seen, uncertain_seen = False, False
-        names = set(os.listdir(dest))
+        names = names_in(dest)
         for host in plan["spec"]["hosts"]:
             attempt, result = (host["id"] + suffix for suffix in (".attempt.json", ".result.json"))
             request = request_for(plan, host, "create", plan["contexts"][host["id"]])
@@ -489,7 +499,7 @@ def recover(fleet, state, known, key, approval, invoke, *, resume=False):
         def guard():
             with directory(state) as current, directory(state.parent) as parent:
                 require(identity(current) == identity(dest) and identity(parent) == plan["state_parent_identity"], "state_directory_changed")
-            require(set(os.listdir(dest)) == set(records), "unexpected_or_changed_state")
+            require(names_in(dest) == set(records), "unexpected_or_changed_state")
             for name, raw in records.items():
                 require(read_at(dest, name) == raw, "state_changed")
 
@@ -634,7 +644,7 @@ def execute(fleet, spec, repository, commit, known, key, state, timeout, approva
         def guard():
             with directory(state) as current, directory(state.parent) as parent:
                 require(identity(current) == identity(dest) and identity(parent) == parent_id, "state_directory_changed")
-            require(set(os.listdir(dest)) == set(records), "state_changed")
+            require(names_in(dest) == set(records), "state_changed")
             for filename, raw in records.items():
                 require(read_at(dest, filename) == raw, "state_changed")
         rows = [{"id": h["id"], "status": "not_attempted"} for h in spec["hosts"]]

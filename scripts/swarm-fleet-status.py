@@ -266,7 +266,7 @@ def journal_identity(path):
         return None
     with fleet.directory_fd(path, private=True) as fd:
         info = os.fstat(fd)
-        names = os.listdir(fd)
+        names = fleet.names_in(fd)
         require(1 <= len(names) <= 33 and "intent.json" in names, "invalid_watch_journal")
         records = {name: digest(fleet.read_at(fd, name)) for name in sorted(names)}
         return {"device": info.st_dev, "inode": info.st_ino,

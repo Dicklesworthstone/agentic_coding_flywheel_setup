@@ -270,7 +270,7 @@ def execute_publication(plan, report, git, guard, approval, check, invoke):
                 with fleet.directory_fd(state / "transport.git", private=True):
                     pass
                 members.add("transport.git")
-            require(set(os.listdir(fd)) == members, "unexpected_publication_state_member")
+            require(fleet.names_in(fd) == members, "unexpected_publication_state_member")
             # Saved success is not authority: query the remote again, never push.
             current = remote_ref(invoke, reference, len(candidate))
             guard()
@@ -280,7 +280,7 @@ def execute_publication(plan, report, git, guard, approval, check, invoke):
                 status = "unconfirmed"
             with fleet.directory_fd(state, private=True) as fresh:
                 require(os.path.samestat(os.fstat(fd), os.fstat(fresh)), "publication_state_changed")
-            require(set(os.listdir(fd)) == members, "publication_state_changed")
+            require(fleet.names_in(fd) == members, "publication_state_changed")
             for name, raw in original.items():
                 require(fleet.read_at(fd, name, optional=True) == raw, "publication_state_changed")
             return {**report, "status": "matched" if status == "matched" else "attention",

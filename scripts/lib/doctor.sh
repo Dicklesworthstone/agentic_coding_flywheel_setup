@@ -2925,7 +2925,7 @@ doctor_version_probe() {
         return 1
     fi
 
-    local head_bin="" cat_bin="" bash_bin=""
+    local cat_bin="" bash_bin=""
     local timeout_bin="$1"
     local timeout_secs="$2"
     local stderr_mode="${3:-discard}"
@@ -2933,33 +2933,40 @@ doctor_version_probe() {
 
     [[ -n "$timeout_bin" && -x "$timeout_bin" ]] || return 125
     [[ "$timeout_secs" =~ ^[0-9]+([.][0-9]+)?$ && "$timeout_secs" =~ [1-9] ]] || return 125
-    head_bin="$(_acfs_doctor_system_binary_path head 2>/dev/null)" || return 125
     cat_bin="$(_acfs_doctor_system_binary_path cat 2>/dev/null)" || return 125
     bash_bin="$(_acfs_doctor_system_binary_path bash 2>/dev/null)" || return 125
     _acfs_doctor_system_binary_path sleep >/dev/null 2>&1 || return 125
 
     # Preserve the producer's status independently of the caller's pipefail
-    # setting. Drain the rest of its output so successful multiline help does
-    # not fail with SIGPIPE after head has its first line. Keep the entire
-    # pipeline inside the deadline: a wrapper may exit while its descendants
-    # still hold the output pipe open.
+    # setting. Print the first line with text on it: some tools (mdwb) start
+    # their help with a blank line. Drain the rest of the output so successful
+    # multiline help does not fail with SIGPIPE. Keep the entire pipeline inside
+    # the deadline: a wrapper may exit while its descendants still hold the
+    # output pipe open.
     _acfs_doctor_run_bounded "$timeout_bin" "$timeout_secs" \
         "$bash_bin" --noprofile --norc -p -c '
             set +e
-            head_bin=$1
-            cat_bin=$2
-            stderr_mode=$3
-            shift 3
+            cat_bin=$1
+            stderr_mode=$2
+            shift 2
+            first_text_line() {
+                local line=""
+                while read -r line || [[ -n "$line" ]]; do
+                    [[ "$line" == *[![:space:]]* ]] || continue
+                    printf "%s\n" "$line"
+                    return
+                done
+            }
             if [[ "$stderr_mode" == merge ]]; then
-                "$@" 2>&1 | { "$head_bin" -n 1 || exit $?; "$cat_bin" >/dev/null; }
+                "$@" 2>&1 | { first_text_line || exit $?; "$cat_bin" >/dev/null; }
                 probe_status=("${PIPESTATUS[@]}")
             else
-                "$@" 2>/dev/null | { "$head_bin" -n 1 || exit $?; "$cat_bin" >/dev/null; }
+                "$@" 2>/dev/null | { first_text_line || exit $?; "$cat_bin" >/dev/null; }
                 probe_status=("${PIPESTATUS[@]}")
             fi
             (( probe_status[0] == 0 )) || exit "${probe_status[0]}"
             exit "${probe_status[1]}"
-        ' _ "$head_bin" "$cat_bin" "$stderr_mode" "$@" 2>/dev/null
+        ' _ "$cat_bin" "$stderr_mode" "$@" 2>/dev/null
 }
 
 # A launcher declaring a read-only flag can still be an older or locally
@@ -3014,6 +3021,7 @@ get_version_line() {
         nc) version_args=(-h) ;;
         tmux) version_args=(-V) ;;
         go) version_args=(version) ;;
+        mdwb) version_args=(--help) ;;
         agy|agy-locked)
             local agy_kind=""
             agy_kind="$(doctor_agy_probe_kind "$exec_path")" || return 1
@@ -3060,7 +3068,7 @@ doctor_report_version_failure() {
             ;;
         125)
             check "$id" "$label" warn \
-                "version/help verification unavailable (a positive timeout and system bash/head/cat/sleep are required)" "" false
+                "version/help verification unavailable (a positive timeout and system bash/cat/sleep are required)" "" false
             ;;
         *)
             if [[ "${FIX_MODE:-false}" == true ]] && declare -F doctor_fix_mark_failed_command >/dev/null; then

@@ -224,6 +224,16 @@ def directory_fd(path, private=False):
         os.close(fd)
 
 
+def names_in(fd):
+    """The names in an open directory right now.
+
+    On btrfs an open directory hides entries added since it was last rewound,
+    and os.listdir() only rewinds after it has read.
+    """
+    os.lseek(fd, 0, os.SEEK_SET)
+    return set(os.listdir(fd))
+
+
 def read_at(fd, name, private=True, optional=False):
     try:
         handle = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd)
@@ -564,7 +574,7 @@ def read_history(fd, plan):
         else:
             incomplete_seen = True
         history.append((True, targets))
-    require(set(os.listdir(fd)) == {name for name, data in records.items() if data is not None},
+    require(names_in(fd) == {name for name, data in records.items() if data is not None},
             "unexpected_state_member")
     return history, records
 
@@ -574,7 +584,7 @@ def state_unchanged(fd, plan, records):
     # directory descriptor cannot silently mask a replaced state-directory path.
     with directory_fd(plan["state_directory"], private=True) as current:
         require(os.path.samestat(os.fstat(fd), os.fstat(current)), "state_directory_changed")
-    require(set(os.listdir(fd)) == {name for name, raw in records.items() if raw is not None},
+    require(names_in(fd) == {name for name, raw in records.items() if raw is not None},
             "state_changed_during_operation")
     for name, expected in records.items():
         require(read_at(fd, name, optional=True) == expected, "state_changed_during_operation")
