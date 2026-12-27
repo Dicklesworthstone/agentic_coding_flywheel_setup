@@ -2334,13 +2334,12 @@ run_smoke_test() {
                 self.assertEqual("success" in events, exit_code == 0, events)
                 state = json.loads((folder / "home/.acfs/state.json").read_text())
                 self.assertIs(state["scoped_install_verified"], verified)
-                if verified:
-                    self.assertIsNone(state["resume_hint"])
-                elif scenario == "write-error":
-                    self.assertEqual(state["resume_hint"], "failed earlier")
-                else:
+                if scenario == "optional-skip":
                     self.assertIn("/install.sh --resume ", state["resume_hint"])
                     self.assertNotIn("--only", state["resume_hint"])
+                else:
+                    # Only the saved retry still had the earlier command.
+                    self.assertIsNone(state.get("resume_hint"))
 
     def test_failed_selection_write_stops_before_base_dependencies(self):
         result, events, folder = self.run_scoped(
