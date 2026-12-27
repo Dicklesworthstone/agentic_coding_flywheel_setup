@@ -37,10 +37,12 @@ teardown() {
     assert_success
     [[ "$output" == *"sudo /bin/bash -p /var/lib/acfs/upgrade_resume.sh --continue-install"* ]]
     [[ "$output" != *"acfs-continue-install -f"* ]]
+    [[ "$output" == *"can't be undone"*"snapshot"* ]]
 
     YES_MODE=true
     run ubuntu_show_upgrade_warning
     assert_success
+    [[ "$output" == *"can't be undone"*"snapshot"* ]]
     [[ "$output" == *"journalctl -u acfs-continue-install -f"* ]]
     [[ "$output" != *"--continue-install"* ]]
 }

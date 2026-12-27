@@ -477,9 +477,14 @@ modules:
       - apt-get -o DPkg::Lock::Timeout=120 install -y bat || apt-get -o DPkg::Lock::Timeout=120 install -y batcat || true
       - apt-get -o DPkg::Lock::Timeout=120 install -y fd-find || true
       - apt-get -o DPkg::Lock::Timeout=120 install -y btop || true
-      - apt-get -o DPkg::Lock::Timeout=120 install -y dust || true
+      - apt-get -o DPkg::Lock::Timeout=120 install -y du-dust || true
       - apt-get -o DPkg::Lock::Timeout=120 install -y neovim || true
-      - apt-get -o DPkg::Lock::Timeout=120 install -y docker.io docker-compose-plugin || true
+      # docker.io would replace a Docker from Docker's repository; keep that one.
+      - |
+        if ! command -v docker >/dev/null 2>&1 || dpkg -s docker.io >/dev/null 2>&1; then
+          apt-get -o DPkg::Lock::Timeout=120 install -y docker.io || true
+          apt-get -o DPkg::Lock::Timeout=120 install -y docker-compose-v2 || true
+        fi
     verify:
       - rg --version
       - tmux -V

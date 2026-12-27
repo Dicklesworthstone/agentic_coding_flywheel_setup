@@ -14981,7 +14981,8 @@ update_procwatch_loop() {
     # Fork-free sleep: block on a FIFO nobody writes to until `read` times out.
     # `sleep` costs a fork per tick, and the whole point is to keep sampling
     # once forking stops. Opened read-write so the open itself cannot block.
-    if [[ -n "$tick_fifo" ]] && exec 8<>"$tick_fifo" 2>/dev/null; then
+    # In braces, so that only this open is quiet and not the warnings below.
+    if [[ -n "$tick_fifo" ]] && { exec 8<>"$tick_fifo"; } 2>/dev/null; then
         have_fifo=1
     fi
 
