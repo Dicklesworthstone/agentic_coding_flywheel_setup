@@ -570,7 +570,7 @@ if os.environ["TEST_APT_FAILURE"] == "timeout":
     time.sleep(10)
 if os.environ["TEST_APT_FAILURE"] == "ignore-term" and operation == "install":
     signal.signal(signal.SIGTERM, signal.SIG_IGN)
-    time.sleep(2)
+    time.sleep(6)
     with events.open("a") as stream:
         stream.write("install:survived-timeout\n")
 if os.environ["TEST_APT_FAILURE"] in (
@@ -592,7 +592,7 @@ Path(os.environ["TEST_APT_CHILD_PID"]).write_text(str(os.getpid()))
 events.write_text('started\\n')
 lock_path = os.environ.get("TEST_INSTALL_LOCK")
 lock_reported = False
-deadline = time.monotonic() + (6 if resistant or os.environ["TEST_APT_FAILURE"] == "interrupt" else 2)
+deadline = time.monotonic() + 6
 while time.monotonic() < deadline:
     if lock_path:
         # Probe from the live helper itself: zombie-only process groups must
@@ -673,9 +673,8 @@ exec "$@"
             fixture.chmod(0o755)
         # A setup update must not hit the shortened deadline intended for a
         # later install fault, especially when the test host is under load.
-        install_duration = "0.4" if failure in ("descendant", "resistant-descendant", "ignore-term") else "2"
-        if interrupt_signal is not None:
-            install_duration = "4"
+        # The fixture's helpers block for 6 s, so they always outlast it.
+        install_duration = "2" if interrupt_signal is None else "4"
         body = "\n".join([
             *helpers,
             function_source,
@@ -786,7 +785,7 @@ fi
             status, output = result.returncode, result.stdout + result.stderr
         else:
             self.start(body)
-            status, output = self.finish()
+            status, output = self.finish(timeout=15)
         self.assertEqual(status, 0, output)
         return output, events.read_text() if events.exists() else "", timeouts
 
