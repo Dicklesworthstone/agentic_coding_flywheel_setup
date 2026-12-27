@@ -1724,6 +1724,32 @@ EOF
     assert_output "value"
 }
 
+@test "state: root hands saved state to the account, also when it is created later" {
+    [[ $EUID -eq 0 ]] || skip "needs root"
+    local log="$BATS_TEST_TMPDIR/log" group=""
+    export TARGET_USER=newaccount TARGET_HOME="$ACFS_HOME"
+    state_resolve_target_home() { printf 'lookup\n' >> "$log"; printf '%s\n' "$ACFS_HOME"; }
+    id() { [[ -n "$group" ]] && printf '%s\n' "$group"; }
+    chown() { printf 'chown %s\n' "$1" >> "$log"; }
+
+    state_write_atomic "$ACFS_STATE_FILE" '{"step": 1}'
+    group=staff
+    state_write_atomic "$ACFS_STATE_FILE" '{"step": 2}'
+    state_write_atomic "$ACFS_STATE_FILE" '{"step": 3}'
+    TARGET_USER=otheraccount
+    state_write_atomic "$ACFS_STATE_FILE" '{"step": 4}'
+    state_write_atomic "$BATS_TEST_TMPDIR/system-state.json" '{"step": 5}'
+
+    run cat "$log"
+    assert_output 'lookup
+chown newaccount
+lookup
+chown newaccount:staff
+chown newaccount:staff
+lookup
+chown otheraccount:staff'
+}
+
 # Keep these process tests independent of Bats' own subshell and inherited
 # descriptors. The optional source override also permits checking that the
 # regression fixtures fail against a saved pre-fix library.

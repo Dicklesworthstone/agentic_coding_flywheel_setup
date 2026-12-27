@@ -145,11 +145,8 @@ try_step() {
     # Update step context
     CURRENT_STEP="$description"
 
-    # Update state file if available
-    if type -t state_step_update &>/dev/null; then
-        # Best-effort: state writes can fail early (no state file yet) or if jq is missing.
-        state_step_update "$description" || true
-    fi
+    # Update state file if available. Best-effort: state writes can fail early
+    # (no state file yet) or if jq is missing. This also records the current step.
     if type -t state_step_result &>/dev/null; then
         state_step_result "$CURRENT_PHASE" "$description" running "$required" || true
     fi
@@ -844,9 +841,6 @@ try_step_with_backoff() {
     # Update step context
     CURRENT_STEP="$description"
 
-    if type -t state_step_update &>/dev/null; then
-        state_step_update "$description" || true
-    fi
     if type -t state_step_result &>/dev/null; then
         state_step_result "$CURRENT_PHASE" "$description" running "$required" || true
     fi

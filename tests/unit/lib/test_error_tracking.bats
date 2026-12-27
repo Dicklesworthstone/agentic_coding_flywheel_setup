@@ -85,6 +85,28 @@ teardown() {
     assert_output 'Installing required packages'
 }
 
+# An install has about 300 steps, and every save starts a dozen programs.
+@test "try_step saves the state once before the command and once after it" {
+    source_lib state
+    export ACFS_HOME="$(create_temp_dir)"
+    export ACFS_STATE_FILE="$ACFS_HOME/state.json"
+    state_init
+    set_phase cli_tools
+
+    local saves="$BATS_TEST_TMPDIR/saves" during="$BATS_TEST_TMPDIR/during"
+    eval "saved_$(declare -f state_write_atomic)"
+    state_write_atomic() { printf 'save\n' >> "$saves"; saved_state_write_atomic "$@"; }
+    copy_state() { cp "$ACFS_STATE_FILE" "$during"; }
+
+    try_step 'Installing required packages' copy_state
+    run wc -l < "$saves"
+    assert_output 2
+    run jq -r '[.current_phase, .current_step, .phase_steps.cli_tools["Installing required packages"].status] | join("|")' "$during"
+    assert_output 'cli_tools|Installing required packages|running'
+    run state_get '[.current_step, .phase_steps.cli_tools["Installing required packages"].status] | join("|")'
+    assert_output '|success'
+}
+
 @test "optional wrapper keeps nested package failures optional" {
     source_lib state
     export ACFS_HOME="$(create_temp_dir)"

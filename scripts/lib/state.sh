@@ -77,6 +77,9 @@ _ACFS_STATE_LOCKED=false
 _ACFS_STATE_LOCK_DEPTH=0
 _ACFS_STATE_LOCK_FILE=""
 _ACFS_STATE_LOCK_OWNER_PID=""
+_ACFS_STATE_OWNER_KEY=""
+_ACFS_STATE_OWNER_HOME=""
+_ACFS_STATE_OWNER_GROUP=""
 # Installer identity is bound only after the orchestrator verifies its source
 # ledger. An exported digest or a remote branch name is not evidence about the
 # actual scripts being installed (particularly for local/offline archives).
@@ -97,7 +100,8 @@ ACFS_STATE_REPAIR_REF=""
 declare -ga ACFS_STATE_SELECTED_MODULES=()
 declare -ga ACFS_STATE_REQUESTED_MODULES=()
 export -n _ACFS_STATE_SH_LOADED _ACFS_STATE_LOCKED _ACFS_STATE_LOCK_DEPTH \
-    _ACFS_STATE_LOCK_FILE _ACFS_STATE_LOCK_OWNER_PID _ACFS_STATE_SOURCE_LEDGER_SHA256 _ACFS_STATE_REPAIR_PIN \
+    _ACFS_STATE_LOCK_FILE _ACFS_STATE_LOCK_OWNER_PID _ACFS_STATE_OWNER_KEY _ACFS_STATE_OWNER_HOME _ACFS_STATE_OWNER_GROUP \
+    _ACFS_STATE_SOURCE_LEDGER_SHA256 _ACFS_STATE_REPAIR_PIN \
     _ACFS_STATE_SCOPED_ATTEMPT _ACFS_STATE_REPAIR_CANDIDATE _ACFS_STATE_SAVED_REPAIR_BINDING _ACFS_STATE_REINSTALL_REPAIR_BINDING \
     _ACFS_STATE_REINSTALL_SELECTION_MODE _ACFS_STATE_REINSTALL_SELECTION_FILE _ACFS_PENDING_REINSTALL_FILE \
     ACFS_STATE_SELECTION_MODE ACFS_STATE_INSTALL_MODE ACFS_STATE_REPAIR_REF
@@ -530,20 +534,35 @@ state_get_launch_file() {
 }
 
 state_get_file() {
+    local REPLY=""
+    _state_find_file || return 1
+    printf '%s\n' "$REPLY"
+}
+
+# These two answer in REPLY instead of on stdout. Every installer step saves the
+# state twice, and each command substitution forks the installer's large shell.
+_state_find_file() {
+    REPLY=""
     if [[ -n "${ACFS_STATE_FILE:-}" ]]; then
-        printf '%s\n' "$ACFS_STATE_FILE"
+        REPLY="$ACFS_STATE_FILE"
         return 0
     fi
 
     if [[ -n "${ACFS_HOME:-}" ]]; then
-        printf '%s\n' "${ACFS_HOME}/state.json"
+        REPLY="${ACFS_HOME}/state.json"
         return 0
     fi
 
     local state_home
     state_home="$(state_resolve_target_home 2>/dev/null || true)"
     [[ -n "$state_home" ]] || return 1
-    printf '%s\n' "${state_home}/.acfs/state.json"
+    REPLY="${state_home}/.acfs/state.json"
+}
+
+_state_parent_dir() {
+    REPLY="${1%/*}"
+    [[ "$1" == */* ]] || REPLY="."
+    REPLY="${REPLY:-/}"
 }
 
 # ============================================================
@@ -1475,7 +1494,9 @@ state_write_atomic() {
         return 3
     fi
 
-    target_dir="$(dirname "$file_path")"
+    local REPLY=""
+    _state_parent_dir "$file_path"
+    target_dir="$REPLY"
 
     # Ensure target directory exists
     if [[ ! -d "$target_dir" ]]; then
@@ -1483,34 +1504,15 @@ state_write_atomic() {
             declare -f log_error &>/dev/null && log_error "state_write_atomic: cannot create directory $target_dir"
             return 2
         fi
-
-        # If running as root but targeting a non-root user, ensure the directory
-        # is owned by the target user so they can access the state file later.
-        if [[ $EUID -eq 0 ]] && [[ -n "${TARGET_USER:-}" ]] && [[ "$TARGET_USER" != "root" ]]; then
-            local target_home=""
-            target_home="$(state_resolve_target_home 2>/dev/null || true)"
-            if [[ -n "$target_home" ]] && [[ "$target_home" != "/" ]] && [[ "$target_home" == /* ]] && [[ "$target_dir" == "$target_home/"* ]]; then
-                local dir_target_group=""
-                if command -v id &>/dev/null; then
-                    dir_target_group="$(id -gn "$TARGET_USER" 2>/dev/null || true)"
-                fi
-                if [[ -n "$dir_target_group" ]]; then
-                    chown "$TARGET_USER:$dir_target_group" "$target_dir" 2>/dev/null \
-                        || chown "$TARGET_USER:$TARGET_USER" "$target_dir" 2>/dev/null \
-                        || true
-                else
-                    chown "$TARGET_USER" "$target_dir" 2>/dev/null || true
-                fi
-            fi
-        fi
+        _state_give_to_target_user "$target_dir"
     fi
 
     # Check disk space before attempting write (require at least 1MB free)
-    local available_kb
+    local available_kb=""
     # Use -P for POSIX portability (prevents line wrapping on long device names)
     # Use -k for 1K blocks
-    available_kb=$(df -kP "$target_dir" 2>/dev/null | awk 'NR==2 {print $4}')
-    if [[ -n "$available_kb" ]] && [[ "$available_kb" -lt 1024 ]]; then
+    { read -r && read -r _ _ _ available_kb _; } < <(df -kP "$target_dir" 2>/dev/null) || true
+    if [[ "$available_kb" =~ ^[0-9]+$ ]] && [[ "$available_kb" -lt 1024 ]]; then
         declare -f log_error &>/dev/null && log_error "state_write_atomic: insufficient disk space (${available_kb}KB available, 1024KB minimum)"
         return 1
     fi
@@ -1547,30 +1549,9 @@ state_write_atomic() {
     # Set appropriate permissions before moving (state may include failure context; keep it owner-only).
     chmod 600 "$temp_file" 2>/dev/null || true
 
-    # If the installer is running as root but targeting a non-root user,
-    # ensure the file is owned by that user BEFORE the atomic move.
-    # This prevents a race window where the file is owned by root/600 and unreadable.
-    #
-    # Only do this for state files under TARGET_HOME (per-user state) and
-    # never for system state under /var/lib/acfs.
-    if [[ $EUID -eq 0 ]] && [[ -n "${TARGET_USER:-}" ]] && [[ "$TARGET_USER" != "root" ]]; then
-        local target_home=""
-        target_home="$(state_resolve_target_home 2>/dev/null || true)"
-        if [[ -n "$target_home" ]] && [[ "$target_home" != "/" ]] && [[ "$target_home" == /* ]] && [[ "$temp_file" == "$target_home/"* ]]; then
-            local target_group=""
-            if command -v id &>/dev/null; then
-                target_group="$(id -gn "$TARGET_USER" 2>/dev/null || true)"
-            fi
-
-            if [[ -n "$target_group" ]]; then
-                chown "$TARGET_USER:$target_group" "$temp_file" 2>/dev/null \
-                    || chown "$TARGET_USER:$TARGET_USER" "$temp_file" 2>/dev/null \
-                    || true
-            else
-                chown "$TARGET_USER" "$temp_file" 2>/dev/null || true
-            fi
-        fi
-    fi
+    # Hand the file over BEFORE the atomic move. This prevents a race window
+    # where the file is owned by root/600 and unreadable.
+    _state_give_to_target_user "$temp_file"
 
     # Atomic rename: on POSIX filesystems, rename() is guaranteed atomic
     # when source and target are on the same filesystem
@@ -1592,6 +1573,35 @@ state_write_atomic() {
     state_sync_path_if_enabled "$target_dir"
 
     return 0
+}
+
+# When root installs for another account, state under that account's home belongs
+# to the account. System state under /var/lib/acfs stays with root.
+#
+# The account is looked up once, because every installer step saves the state. An
+# incomplete answer is not kept: the account may be created a few steps later.
+_state_give_to_target_user() {
+    local path="$1"
+    [[ $EUID -eq 0 && -n "${TARGET_USER:-}" && "$TARGET_USER" != "root" ]] || return 0
+
+    local key="$TARGET_USER:${TARGET_HOME:-}"
+    if [[ "${_ACFS_STATE_OWNER_KEY:-}" != "$key" ]]; then
+        _ACFS_STATE_OWNER_KEY=""
+        _ACFS_STATE_OWNER_HOME="$(state_resolve_target_home 2>/dev/null || true)"
+        _ACFS_STATE_OWNER_GROUP="$(id -gn "$TARGET_USER" 2>/dev/null || true)"
+        if [[ -n "$_ACFS_STATE_OWNER_HOME" && -n "$_ACFS_STATE_OWNER_GROUP" ]]; then
+            _ACFS_STATE_OWNER_KEY="$key"
+        fi
+    fi
+
+    [[ "$_ACFS_STATE_OWNER_HOME" == /?* && "$path" == "$_ACFS_STATE_OWNER_HOME/"* ]] || return 0
+    if [[ -n "$_ACFS_STATE_OWNER_GROUP" ]]; then
+        chown "$TARGET_USER:$_ACFS_STATE_OWNER_GROUP" "$path" 2>/dev/null \
+            || chown "$TARGET_USER:$TARGET_USER" "$path" 2>/dev/null \
+            || true
+    else
+        chown "$TARGET_USER" "$path" 2>/dev/null || true
+    fi
 }
 
 state_durable_sync_enabled() {
@@ -1651,9 +1661,9 @@ _state_acquire_lock() {
         _state_close_lock_fd
     fi
 
-    local state_file
-    state_file="$(state_get_file)" || return 1
-    local lock_file="${state_file}.lock"
+    local REPLY=""
+    _state_find_file || return 1
+    local lock_file="${REPLY}.lock"
 
     # If already locked by this process, track nested callers so an inner
     # state_save cannot release the outer caller's lock early.
@@ -1664,7 +1674,8 @@ _state_acquire_lock() {
     fi
 
     # Ensure parent directory exists
-    if ! mkdir -p "$(dirname "$state_file")" 2>/dev/null; then
+    _state_parent_dir "$REPLY"
+    if [[ ! -d "$REPLY" ]] && ! mkdir -p "$REPLY" 2>/dev/null; then
         # If we can't create the directory, warn but don't fail
         # State operations will fail later with clearer errors
         return 1
@@ -1795,8 +1806,9 @@ state_mark_interrupted() {
 # Outputs: JSON content to stdout
 # Returns: 0 on success, 1 if file doesn't exist or is invalid
 state_load() {
-    local state_file
-    state_file="$(state_get_file)"
+    local REPLY=""
+    _state_find_file || true
+    local state_file="$REPLY"
 
     if [[ ! -f "$state_file" ]]; then
         return 1
@@ -1804,16 +1816,11 @@ state_load() {
 
     # Read and validate JSON
     local content
-    if ! content=$(cat "$state_file" 2>/dev/null); then
-        return 1
-    fi
-
-    # Basic JSON validation
     if command -v jq &>/dev/null; then
         # Early #474 releases stored partial_phases as an object with failure
         # arrays. Import those records before any query or mutation; merely
         # retrying must not discard their required failures.
-        if ! content=$(printf '%s' "$content" | jq '
+        if ! content=$(jq '
             if (.partial_phases | type) == "object" then
                 .partial_phases as $legacy |
                 reduce ($legacy | to_entries[]) as $phase (.;
@@ -1830,10 +1837,14 @@ state_load() {
                 ) |
                 .partial_phases = ($legacy | keys)
             else . end
-        ' 2>/dev/null); then
+        ' "$state_file" 2>/dev/null); then
             return 1
         fi
     else
+        if ! content=$(cat "$state_file" 2>/dev/null); then
+            return 1
+        fi
+
         # Trim leading/trailing whitespace and ensure it looks like JSON object
         local trimmed
         trimmed="$(printf '%s' "$content" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
@@ -2767,11 +2778,12 @@ _state_update_with_jq() {
         return 1
     fi
 
-    local state_file
-    state_file="$(state_get_file)" || {
+    local REPLY=""
+    _state_find_file || {
         _state_release_lock
         return 1
     }
+    local state_file="$REPLY"
 
     local state
     if ! state=$(state_load); then
