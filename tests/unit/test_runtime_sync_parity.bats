@@ -439,6 +439,13 @@ FINALIZE_TEST
     [[ "$output" != *"Configuring Claude Code session retention"* ]]
     [[ "$output" != *"--acfs-prime-settings"* ]]
     [[ "$output" == *"success:Finalization complete"* ]]
+
+    # The acfs.doctor module writes to ~/.acfs/bin as the target user, so the
+    # folder must belong to them before root puts the first file there.
+    local owned placed
+    owned="$(grep -n -m1 'chown -h fixture:fixture [^ ]*/\.acfs/bin$' <<< "$output" | cut -d: -f1)"
+    placed="$(grep -n -m1 'install_asset .*/\.acfs/bin/' <<< "$output" | cut -d: -f1)"
+    [[ -n "$owned" && -n "$placed" ]] && (( owned < placed ))
 }
 
 @test "onboard and update selections install their own public commands" {

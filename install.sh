@@ -12176,6 +12176,10 @@ finalize() {
     try_step "Creating ACFS scripts directory" $SUDO mkdir -p "$ACFS_HOME/scripts/lib" || return 1
     try_step "Creating ACFS generated scripts directory" $SUDO mkdir -p "$ACFS_HOME/scripts/generated" || return 1
     try_step "Creating ACFS templates directory" $SUDO mkdir -p "$ACFS_HOME/scripts/templates" || return 1
+    # The acfs.doctor module writes here as the target user. Without the
+    # filesystem phase (--only), install_asset would create it for root.
+    try_step "Creating ACFS bin directory" $SUDO mkdir -p "$ACFS_HOME/bin" || return 1
+    try_step "Setting ACFS bin directory ownership" $SUDO chown -h "$TARGET_USER:$TARGET_USER" "$ACFS_HOME/bin" || return 1
     
     # Install script libraries
     try_step "Installing logging.sh" install_asset "scripts/lib/logging.sh" "$ACFS_HOME/scripts/lib/logging.sh" || return 1

@@ -1372,10 +1372,16 @@ cp() {
         process = self.start(["/bin/bash", "--noprofile", "--norc", "-c", COMMON + setup + SYNC])
         line = self.line(process)
         self.assertTrue(line.startswith("copy-ready:"), line)
-        os.kill(int(line.partition(":")[2]), signal.SIGTERM)
         # Keep stdin open until the signal has ended the worker: EOF must not
         # accidentally release the blocked copy and masquerade as cancellation.
-        process.wait(timeout=30)
+        # Bash acts on a signal that lands just before `read` blocks only when
+        # `read` returns, so send it again until the run ends.
+        for _ in range(6):
+            with contextlib.suppress(ProcessLookupError):
+                os.kill(int(line.partition(":")[2]), signal.SIGTERM)
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                process.wait(timeout=5)
+                break
         stdout, stderr = process.communicate(timeout=5)
         self.assertEqual(process.returncode, 128 + signal.SIGTERM, (stdout + stderr).decode())
         self.assertEqual(deployed.read_text(), "old complete script\n")
