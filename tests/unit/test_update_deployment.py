@@ -1296,6 +1296,33 @@ update_bootstrap_git() {
         self.assertNotIn("Synced ", self.log.read_text())
         self.assert_runtime_files("tmux/tmux.conf")
 
+    @unittest.skipIf(os.geteuid() == 0, "root can write to every folder")
+    def test_folder_left_by_another_account_is_taken_over_or_named(self):
+        self.write(self.repo, "acfs/tmux/tmux.conf", "new config\n")
+        deployed = self.write(self.acfs, "tmux/tmux.conf", "old config\n", 0o644)
+        folder = deployed.parent
+        folder.chmod(0o555)
+        self.addCleanup(folder.chmod, 0o755)
+        calls = self.base / "sudo-calls"
+        owner = f"{os.geteuid()}:{os.getgid()}"
+        # A chown cannot help here, as the folder is the test's own; stand in
+        # for what taking it over from root would do.
+        fake_sudo = r'''
+fixture_sudo() {
+    printf '%s\n' "$*" >> "$TEST_ROOT/sudo-calls"
+    [[ "$TEST_SUDO" == works ]] || return 1
+    chmod 755 "${!#}"
+}
+update_sudo_prefix() { local -n prefix_ref="$1"; prefix_ref=(fixture_sudo); }
+'''
+        output = self.sync(fake_sudo, success=False, TEST_SUDO="refused")
+        self.assertIn(f"sudo chown {owner} {folder}", output)
+        self.assertEqual(deployed.read_text(), "old config\n")
+
+        self.sync(fake_sudo, TEST_SUDO="works")
+        self.assertEqual(deployed.read_text(), "new config\n")
+        self.assertEqual(calls.read_text().splitlines(), [f"chown -h -- {owner} {folder}"] * 2)
+
     def test_directory_target_is_rejected_without_moving_staging_file_inside(self):
         self.write(self.repo, "scripts/lib/stack.sh", "new complete script\n")
         marker = self.write(self.acfs, "scripts/lib/stack.sh/existing", "keep directory contents\n")

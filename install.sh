@@ -9548,11 +9548,15 @@ install_languages_legacy_tools() {
         fi
     fi
 
-    # These optional Cargo upgrades belong to cli.modern. A selection limited
-    # to language runtimes or another tool must not build unrelated CLI tools.
+    # These tools belong to cli.modern. A selection limited to language
+    # runtimes or another tool must not build unrelated CLI tools.
     if acfs_legacy_module_selected "cli.modern"; then
+        # Cargo only fills in what the system packages didn't provide, such as
+        # dust on Ubuntu 24.04. Compiling a packaged tool as well takes many
+        # minutes, and updates maintain the packages, not these builds.
         # Batch downloads the index once and allows parallel compilation.
         local cargo_tools_needed=()
+        local tool="" bin_name="" renamed="" packaged_path=""
         local -A cargo_bin_map=(
             ["du-dust"]="dust"
             ["lsd"]="lsd"
@@ -9561,12 +9565,26 @@ install_languages_legacy_tools() {
             ["ripgrep"]="rg"
         )
 
-        # Collect tools that need to be installed
         for tool in du-dust lsd bat fd-find ripgrep; do
-            local bin_name="${cargo_bin_map[$tool]}"
-            if [[ ! -x "$TARGET_HOME/.cargo/bin/$bin_name" ]]; then
-                cargo_tools_needed+=("$tool")
+            bin_name="${cargo_bin_map[$tool]}"
+            if [[ -x "$TARGET_HOME/.cargo/bin/$bin_name" ]] || acfs_early_system_binary_path "$bin_name" >/dev/null 2>&1; then
+                continue
             fi
+            # Debian and Ubuntu rename these two. Scripts and agents, which
+            # don't see the aliases in acfs.zshrc, expect the usual names.
+            case "$bin_name" in
+                bat) renamed="batcat" ;;
+                fd) renamed="fdfind" ;;
+                *) renamed="" ;;
+            esac
+            if [[ -n "$renamed" ]] && packaged_path="$(acfs_early_system_binary_path "$renamed" 2>/dev/null)"; then
+                if [[ ! -e "$ACFS_BIN_DIR/$bin_name" && ! -L "$ACFS_BIN_DIR/$bin_name" ]]; then
+                    try_step_optional "Linking $bin_name to $packaged_path" acfs_link_primary_bin_command "$packaged_path" "$bin_name" \
+                        || log_warn "Could not link $bin_name; use $renamed"
+                fi
+                continue
+            fi
+            cargo_tools_needed+=("$tool")
         done
 
         # Batch install if there are tools to install
@@ -9578,11 +9596,9 @@ install_languages_legacy_tools() {
             else
                 # Fallback: install individually if batch fails
                 log_warn "Batch install failed, falling back to individual installs"
-                _cargo_install "du-dust" "dust"
-                _cargo_install "lsd"
-                _cargo_install "bat" "bat"
-                _cargo_install "fd-find" "fd"
-                _cargo_install "ripgrep" "rg"
+                for tool in "${cargo_tools_needed[@]}"; do
+                    _cargo_install "$tool" "${cargo_bin_map[$tool]}"
+                done
             fi
         fi
     fi

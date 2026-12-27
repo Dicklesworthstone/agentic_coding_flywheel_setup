@@ -4109,6 +4109,23 @@ update_atomic_deploy_file() (
     deployed_tmp=""
 )
 
+# Installs of selected modules from before December 27, 2026 left ~/.acfs/tmux
+# and ~/.acfs/zsh owned by root. No file in such a folder can be replaced, and
+# that stopped every update.
+update_own_runtime_folder() {
+    local folder="$1"
+    local owner="$EUID:${GROUPS[0]}"
+    local -a sudo_cmd=()
+
+    [[ -d "$folder" && ! -L "$folder" && ! -w "$folder" ]] || return 0
+    if update_sudo_prefix sudo_cmd && "${sudo_cmd[@]}" chown -h -- "$owner" "$folder" 2>/dev/null && [[ -w "$folder" ]]; then
+        log_to_file "Took over $folder, which this account could not write to"
+        return 0
+    fi
+    printf 'ACFS cannot write to %s. Make the folder yours, then update again: sudo chown %s %q\n' "$folder" "$owner" "$folder" >&2
+    return 1
+}
+
 # Publish to the same validated runtime as sync_acfs_deployed.
 sync_acfs_zshrc() {
     update_load_module_selection || return 1
@@ -4131,6 +4148,7 @@ sync_acfs_zshrc() {
     local had_deployed=false
     [[ -f "$deployed_zshrc" ]] && had_deployed=true
 
+    update_own_runtime_folder "${deployed_zshrc%/*}" || return $?
     update_atomic_deploy_file "$repo_zshrc" "$deployed_zshrc" || return $?
     if [[ "$had_deployed" == "true" ]]; then
         # acfs.zshrc is a managed file: any hand edits to the deployed copy are
@@ -4543,6 +4561,7 @@ sync_acfs_deployed() (
                         ;;
                 esac
             fi
+            update_own_runtime_folder "${deployed_file%/*}" || exit $?
             update_atomic_deploy_file "$source_file" "$deployed_file" \
                 "$target_mode_override" "$mode_reference" "$source_label" || exit $?
             log_to_file "Synced $source_label -> $deployed_file"

@@ -235,6 +235,13 @@ setup_language_phase_fixture() {
         language_attempt "pacman:$1" "$category.$1"
     }
     run_as_target() { env HOME="$TARGET_HOME" "$@"; }
+    # Commands that the system packages provide, whatever this machine has.
+    LANGUAGE_PACKAGED=""
+    acfs_early_system_binary_path() {
+        [[ " $LANGUAGE_PACKAGED " == *" $1 "* ]] || return 1
+        printf '/usr/bin/%s\n' "$1"
+    }
+    acfs_link_primary_bin_command() { printf 'link:%s\n' "$*" >> "$LANGUAGE_ATTEMPTS"; }
     run_language_phase_fixture() {
         local phase_status=0
         run_phase languages '5/9 Languages' install_languages || phase_status=$?
@@ -315,7 +322,7 @@ setup_language_atuin_wrapper() {
     assert_equal "$(cat "$LANGUAGE_ATTEMPTS")" $'bun\nrust\napt:go\nuv\nnvm\ncargo:ast-grep --locked\natuin\napt:zoxide'
 }
 
-@test "legacy language selection: an explicit CLI selection retains its Cargo upgrades" {
+@test "legacy language selection: Cargo builds the CLI tools that have no system package" {
     setup_missing_language_modules
     ONLY_MODULES=(cli.modern lang.rust)
     acfs_resolve_selection
@@ -323,6 +330,30 @@ setup_language_atuin_wrapper() {
     run run_language_phase_fixture
     assert_success
     assert_equal "$(cat "$LANGUAGE_ATTEMPTS")" $'rust\ncargo:du-dust lsd bat fd-find ripgrep --locked'
+}
+
+@test "legacy language selection: Cargo leaves packaged CLI tools alone and bat and fd keep their names" {
+    setup_missing_language_modules
+    ONLY_MODULES=(cli.modern lang.rust)
+    acfs_resolve_selection
+    LANGUAGE_PACKAGED="lsd batcat fdfind rg"
+
+    run run_language_phase_fixture
+    assert_success
+    assert_equal "$(cat "$LANGUAGE_ATTEMPTS")" $'rust\nlink:/usr/bin/batcat bat\nlink:/usr/bin/fdfind fd\ncargo:du-dust --locked'
+}
+
+@test "legacy language selection: Cargo builds no CLI tool when all are packaged and an existing bat stays" {
+    setup_missing_language_modules
+    ONLY_MODULES=(cli.modern lang.rust)
+    acfs_resolve_selection
+    LANGUAGE_PACKAGED="dust lsd batcat fdfind rg"
+    mkdir -p "$ACFS_BIN_DIR"
+    touch "$ACFS_BIN_DIR/bat"
+
+    run run_language_phase_fixture
+    assert_success
+    assert_equal "$(cat "$LANGUAGE_ATTEMPTS")" $'rust\nlink:/usr/bin/fdfind fd'
 }
 
 @test "legacy language selection: --skip tools.atuin preserves an existing wrapper" {
