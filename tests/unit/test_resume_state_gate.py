@@ -2301,6 +2301,7 @@ _ACFS_SIGNAL_RECEIVED=TERM
         terminal = _main_fixture.definitions(installer, [
             "acfs_install_run_has_failures", "acfs_install_terminal_exit_status",
             "acfs_report_success_if_clean", "acfs_legacy_module_selected",
+            "acfs_update_saved_resume_command",
             # These post-phase calls run even when finalize is omitted. Use
             # their actual saved-scope gates, not unconditional success stubs.
             "acfs_install_agy_policy_runtime", "acfs_configure_ntm_policy",
@@ -2319,20 +2320,22 @@ run_smoke_test() {
     esac
 }
 '''
-        for scenario, exit_code, verified in (
-                ("success", 0, True), ("saved-retry", 0, True), ("optional-skip", 0, False), ("write-error", 1, False)):
+        for scenario, exit_code, verified, saved_command in (
+                ("success", 0, True, None), ("saved-retry", 0, True, None),
+                ("optional-skip", 0, False, "fixture resume"), ("write-error", 1, False, "failed earlier")):
             with self.subTest(scenario=scenario):
                 arguments = ("--resume",) if scenario == "saved-retry" else ("--only", "base.system", "--no-deps")
                 result, events, folder = self.run_scoped(
                     arguments, modules=("base.system",),
                     requested=("base.system",), completed=False,
-                    alter=f"state_bind_installer_source {SOURCE_B}",
+                    alter=f"state_bind_installer_source {SOURCE_B}\nstate_set_resume_hint 'failed earlier'",
                     options={"TEST_RESULT": scenario}, execution=terminal)
                 self.assertEqual(result.returncode, exit_code, result.stdout + result.stderr)
                 self.assertIn("smoke", events)
                 self.assertEqual("success" in events, exit_code == 0, events)
                 state = json.loads((folder / "home/.acfs/state.json").read_text())
                 self.assertIs(state["scoped_install_verified"], verified)
+                self.assertEqual(state["resume_hint"], saved_command)
 
     def test_failed_selection_write_stops_before_base_dependencies(self):
         result, events, folder = self.run_scoped(
@@ -2921,7 +2924,7 @@ class SudoRepairScopeTests(unittest.TestCase):
         cls.production = _main_fixture.definitions(installer, [
             "acfs_verify_phase", "acfs_verify_installation", "run_smoke_test",
             "acfs_install_run_has_failures", "acfs_install_terminal_exit_status",
-            "acfs_report_success_if_clean", "acfs_install_agy_policy_runtime",
+            "acfs_report_success_if_clean", "acfs_update_saved_resume_command", "acfs_install_agy_policy_runtime",
             "acfs_configure_ntm_policy", "acfs_configure_sudo_policy",
             "acfs_install_sudoers_dropin"], ["acfs_reconcile_saved_sudo_policy"])
         cls.retry_main = _main_fixture.definition(installer, "main").replace(
