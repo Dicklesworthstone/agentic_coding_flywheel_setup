@@ -5504,7 +5504,9 @@ test_doctor_entrypoint_dispatches_zsh_only_commands() {
         output="$(bash "$DOCTOR_SH" "${cmd%%:*}" --help 2>&1 | head -n 3)"
         [[ "$output" == *"${cmd#*:}"* ]] || failures+=" ${cmd%%:*}"
     done
-    if [[ -z "$failures" ]] && bash "$DOCTOR_SH" help 2>&1 | grep -q 'landing-plane'; then
+    # Read all of it: grep -q stops early, and pipefail then reports doctor's SIGPIPE.
+    output="$(bash "$DOCTOR_SH" help 2>&1)"
+    if [[ -z "$failures" && "$output" == *landing-plane* ]]; then
         harness_pass "doctor entrypoint dispatches landing-plane, provenance, notifications and dash"
     else
         harness_fail "doctor entrypoint dispatches landing-plane, provenance, notifications and dash" "failed:$failures"
