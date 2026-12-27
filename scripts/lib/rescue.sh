@@ -205,7 +205,8 @@ def explain(args):
             cause = "package_state"
         if any(p in lowered for p in ("upgrade interrupted", "reboot required", "system restart required")):
             cause = "interrupted_upgrade"
-        if cause is None and ("generated module failed:" in lowered or stripped == "INSTALLATION FAILED" or "ACFS Installation Finished With Failures" in line):
+        # The heading may stand inside a drawn box; logs from before the wording changed say INSTALLATION FAILED.
+        if cause is None and ("generated module failed:" in lowered or re.fullmatch(r"(?:INSTALLATION|PHASE [0-9]+ OF [0-9]+) FAILED", stripped.strip("║ ")) or "ACFS Installation Finished With Failures" in line):
             cause = "tool_failure"
         completion_seen |= "ACFS Installation Complete!" in line
         if cause:

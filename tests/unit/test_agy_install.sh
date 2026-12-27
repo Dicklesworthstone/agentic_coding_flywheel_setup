@@ -361,7 +361,7 @@ legacy_agy_source_contract() {
   [[ "$(grep -c 'install_agy_locked_launchers' install.sh)" -eq 2 ]] || return 1
   failure_branch="$(sed -n '/^    if acfs_legacy_module_selected "agents.antigravity" \&\& ! install_agy_locked_launchers; then$/,/^    fi$/p' install.sh)"
   [[ -n "$failure_branch" ]] || return 1
-  grep -Fq 'ACFS_MODULE_FAILURES+=("agents.antigravity (locked launcher or dcg priming failed)")' <<<"$failure_branch" || return 1
+  grep -Fq 'ACFS_MODULE_FAILURES+=("agents.antigravity ($antigravity_failure)")' <<<"$failure_branch" || return 1
   grep -Fq 'agents_phase_rc=1' <<<"$failure_branch" || return 1
   grep -Fq 'Priming agy locked settings and dcg hook' <<<"$body" || return 1
 }

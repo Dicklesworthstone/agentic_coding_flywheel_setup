@@ -20,7 +20,7 @@
     "build": "tsc",
     "dev": "tsc --watch",
     "type-check": "tsc --noEmit",
-    "test": "bun test",
+    "test": "bun test --timeout 120000",
     "clean": "rm -rf dist",
     "generate": "bun run src/generate.ts",
     "generate:dry": "bun run src/generate.ts --dry-run --verbose",

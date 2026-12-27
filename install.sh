@@ -259,6 +259,7 @@ ACFS_CLEANUP_ACTIVE=false
 ACFS_EARLY_APT_ACTIVE=false
 ACFS_VERIFIED_BOOTSTRAP_SOURCE="${ACFS_VERIFIED_BOOTSTRAP_SOURCE:-}"
 ACFS_BOOTSTRAP_ORIGINAL_ARCHIVE_PATH="${ACFS_BOOTSTRAP_ORIGINAL_ARCHIVE_PATH:-}"
+ACFS_BOOTSTRAP_ORIGINAL_CHECKSUMS_REF="${ACFS_BOOTSTRAP_ORIGINAL_CHECKSUMS_REF:-}"
 
 acfs_early_system_binary_path() {
     local name="${1:-}"
@@ -1863,9 +1864,12 @@ generate_resume_hint() {
     resume_args+=(--ref "$resume_ref")
 
     # Preserve known checksum metadata, including main: a receiving shell's
-    # ACFS_CHECKSUMS_REF is treated as explicit before --ref is parsed.
-    if [[ -n "${ACFS_CHECKSUMS_REF:-}" ]]; then
-        resume_args+=(--checksums-ref "$ACFS_CHECKSUMS_REF")
+    # ACFS_CHECKSUMS_REF is treated as explicit before --ref is parsed. The
+    # verified handoff pinned that ref to one commit for this run; a resume has
+    # to see what was approved since, so it gets the ref the user started with.
+    local resume_checksums_ref="${ACFS_BOOTSTRAP_ORIGINAL_CHECKSUMS_REF:-${ACFS_CHECKSUMS_REF:-}}"
+    if [[ -n "$resume_checksums_ref" ]]; then
+        resume_args+=(--checksums-ref "$resume_checksums_ref")
     fi
     if [[ -n "${ACFS_VERIFIED_INSTALLER_CACHE:-}" ]]; then
         resume_args+=(--verified-installer-cache "$ACFS_VERIFIED_INSTALLER_CACHE")
@@ -4886,7 +4890,8 @@ acfs_run_verified_bootstrap_installer() {
     # Preserve the relationship between the requested source and checksum refs.
     # When both named the same branch, both must become the same immutable SHA;
     # a deliberately separate checksum ref (for example tag -> main) remains so.
-    local child_checksums_ref="${ACFS_CHECKSUMS_REF:-$original_ref}"
+    local original_checksums_ref="${ACFS_CHECKSUMS_REF:-$original_ref}"
+    local child_checksums_ref="$original_checksums_ref"
     if [[ "$child_checksums_ref" == "$original_ref" ]]; then
         child_checksums_ref="$child_ref"
     fi
@@ -4956,6 +4961,7 @@ acfs_run_verified_bootstrap_installer() {
             ACFS_LOCAL_ARCHIVE_SOURCE="$source_is_local_archive" \
             ACFS_VERIFIED_BOOTSTRAP_SOURCE="$source_kind" \
             ACFS_BOOTSTRAP_ORIGINAL_ARCHIVE_PATH="$original_archive_path" \
+            ACFS_BOOTSTRAP_ORIGINAL_CHECKSUMS_REF="$original_checksums_ref" \
             "$bash_bin" --noprofile --norc -p "$verified_installer" "${child_args[@]}" \
             <&0 >&1 2>&2; then
             interactive_child_status=0
@@ -5022,6 +5028,7 @@ acfs_run_verified_bootstrap_installer() {
         ACFS_LOCAL_ARCHIVE_SOURCE="$source_is_local_archive" \
         ACFS_VERIFIED_BOOTSTRAP_SOURCE="$source_kind" \
         ACFS_BOOTSTRAP_ORIGINAL_ARCHIVE_PATH="$original_archive_path" \
+        ACFS_BOOTSTRAP_ORIGINAL_CHECKSUMS_REF="$original_checksums_ref" \
         "$setsid_bin" --wait \
         "$bash_bin" --noprofile --norc -p "$verified_installer" "${child_args[@]}" \
         <&0 >&1 2>&2 &
@@ -9088,7 +9095,8 @@ install_optional_apt_packages() {
     # docker-compose-v2 (docker-compose-plugin exists only in Docker's repository).
     local -a wanted=(lsd eza bat fd-find btop du-dust neovim htop tree ncdu httpie entr mtr pv cosign)
     # docker.io would replace a Docker from Docker's repository; keep that one.
-    if ! command_exists docker || dpkg -s docker.io >/dev/null 2>&1; then
+    # (dpkg -s also succeeds for a docker.io that was removed but not purged.)
+    if ! command_exists docker || [[ "$(dpkg-query -W -f='${db:Status-Status}' docker.io 2>/dev/null)" == "installed" ]]; then
         wanted+=(docker.io docker-compose-v2)
     fi
 
@@ -10069,6 +10077,7 @@ install_agents_phase() {
 
     # Antigravity CLI (agy): standalone native binary. The locked wrapper keeps
     # the model/settings/DCG hook pinned while leaving the real agy binary intact.
+    local antigravity_failure="locked launcher or dcg priming failed"
     if ! acfs_legacy_module_selected "agents.antigravity"; then
         log_detail "Skipping Antigravity CLI (agents.antigravity is not selected)"
     elif acfs_should_skip_module "agents.antigravity"; then
@@ -10076,11 +10085,17 @@ install_agents_phase() {
     else
         log_detail "Installing Antigravity CLI for $TARGET_USER"
         if ! try_step_optional "Installing Antigravity CLI" acfs_run_verified_upstream_script_as_target "antigravity" "bash" --dir "${ACFS_BIN_DIR:-$TARGET_HOME/.local/bin}"; then
-            log_warn "Antigravity installer returned nonzero; verifying the required launcher postcondition"
+            antigravity_failure="${ACFS_LAST_MODULE_FAILURE_REASON:-$antigravity_failure}"
+            ACFS_LAST_MODULE_FAILURE_REASON=""
+            if [[ "$antigravity_failure" == "checksum" ]]; then
+                log_warn "Google changed its Antigravity installer script and ACFS has not approved the new version yet, so ACFS did not run it"
+            else
+                log_warn "Antigravity installer returned nonzero; verifying the required launcher postcondition"
+            fi
         fi
     fi
     if acfs_legacy_module_selected "agents.antigravity" && ! install_agy_locked_launchers; then
-        ACFS_MODULE_FAILURES+=("agents.antigravity (locked launcher or dcg priming failed)")
+        ACFS_MODULE_FAILURES+=("agents.antigravity ($antigravity_failure)")
         agents_phase_rc=1
     fi
 
@@ -11508,7 +11523,10 @@ UNIT_EOF
         log_detail "Installing Ultimate Bug Scanner"
         # --skip-hooks as in the manifest entry: ACFS wires agent hooks itself,
         # so the UBS installer must not edit ~/.claude/settings.json (#400).
-        acfs_try_module_step "stack.ultimate_bug_scanner" "Installing UBS" acfs_run_verified_upstream_script_as_target "ubs" "bash" --easy-mode --skip-hooks || acfs_optional_module_install_failed "ubs" "UBS"
+        # --skip-ast-grep: ACFS already built ast-grep with Cargo. The clean
+        # PATH hides ~/.cargo/bin from the UBS installer, so it would put its
+        # own older copy into ~/.local/bin, in front of that one.
+        acfs_try_module_step "stack.ultimate_bug_scanner" "Installing UBS" acfs_run_verified_upstream_script_as_target "ubs" "bash" --easy-mode --skip-hooks --skip-ast-grep || acfs_optional_module_install_failed "ubs" "UBS"
     fi
 
     # Beads Rust
@@ -12558,8 +12576,9 @@ acfs_smoke_install_fix_command() {
     # the repair to the named modules. Replaying the whole original profile
     # here would turn a targeted repair into a full-profile reinstall.
     [[ -z "${MODE:-}" ]] || fix_args+=(--mode "$MODE")
-    if [[ -n "${ACFS_CHECKSUMS_REF:-}" ]]; then
-        fix_args+=(--checksums-ref "$ACFS_CHECKSUMS_REF")
+    local fix_checksums_ref="${ACFS_BOOTSTRAP_ORIGINAL_CHECKSUMS_REF:-${ACFS_CHECKSUMS_REF:-}}"
+    if [[ -n "$fix_checksums_ref" ]]; then
+        fix_args+=(--checksums-ref "$fix_checksums_ref")
     fi
     [[ -z "${ACFS_VERIFIED_INSTALLER_CACHE:-}" ]] || fix_args+=(--verified-installer-cache "$ACFS_VERIFIED_INSTALLER_CACHE")
     if [[ "${ACFS_VERIFIED_BOOTSTRAP_SOURCE:-}" == local_archive && -n "${ACFS_BOOTSTRAP_ORIGINAL_ARCHIVE_PATH:-}" ]]; then
@@ -13005,12 +13024,13 @@ Tip: use --print to see upstream install scripts that will be fetched."
     # (record-and-continue abort paths in _run_phase_with_report and
     # acfs_run_generated_category_phase accumulate into these arrays instead
     # of aborting, so this may be the first place a failure is surfaced).
+    # Modules come first: they are the cause, the phases follow from them.
     local -a summary_all_failures=()
-    if [[ ${#ACFS_PHASE_FAILURES[@]} -gt 0 ]]; then
-        summary_all_failures+=("${ACFS_PHASE_FAILURES[@]}")
-    fi
     if [[ ${#ACFS_MODULE_FAILURES[@]} -gt 0 ]]; then
         summary_all_failures+=("${ACFS_MODULE_FAILURES[@]}")
+    fi
+    if [[ ${#ACFS_PHASE_FAILURES[@]} -gt 0 ]]; then
+        summary_all_failures+=("${ACFS_PHASE_FAILURES[@]}")
     fi
     # A failed post-install smoke test is a failure of the run too; without
     # this the green "Installation Complete!" box printed right before the
@@ -13018,7 +13038,9 @@ Tip: use --print to see upstream install scripts that will be fetched."
     if [[ "${SMOKE_TEST_FAILED:-false}" == "true" ]]; then
         summary_all_failures+=("post-install smoke test (critical checks failed; see [Smoke Test] above)")
     fi
-    if type -t state_has_required_failures &>/dev/null && state_has_required_failures; then
+    # True after every failure above too, so it only says something on its own.
+    if [[ ${#summary_all_failures[@]} -eq 0 ]] \
+        && type -t state_has_required_failures &>/dev/null && state_has_required_failures; then
         summary_all_failures+=("unresolved required steps or interrupted phases (see installation state; retry with --resume)")
     fi
     local summary_has_failures=false
@@ -13101,8 +13123,20 @@ ${optional_list_gum}"
     printf -v target_ssh_remote_command_q "'%s'" "$target_ssh_remote_command_q"
     local target_ssh_repair_command="cat ~/.ssh/acfs_ed25519.pub | ssh root@YOUR_SERVER_IP $target_ssh_remote_command_q"
 
+    # A tool that failed doesn't lock anyone out. Leave the login steps out only
+    # when the account itself may not be set up.
+    local account_ready=false failure=""
+    if acfs_summary_module_available users.ubuntu; then
+        account_ready=true
+        for failure in "${ACFS_PHASE_FAILURES[@]}"; do
+            case "$failure" in
+                "1/9 "* | "user_setup "* | "installer exited "*) account_ready=false ;;
+            esac
+        done
+    fi
+
     local ssh_key_warning_section=""
-    if [[ "$summary_has_failures" == false && "${ACFS_SSH_KEY_WARNING:-false}" == true ]] && acfs_summary_module_available users.ubuntu; then
+    if [[ "$account_ready" == true && "${ACFS_SSH_KEY_WARNING:-false}" == true ]]; then
         ssh_key_warning_section="SSH key setup required for $TARGET_USER:
 
   You connected with a password, so no SSH key was copied to $TARGET_USER.
@@ -13124,18 +13158,30 @@ ${optional_list_gum}"
 "
     fi
 
+    local -a login_steps=()
+    if [[ "$account_ready" == true ]]; then
+        if [[ -n "$ssh_key_warning_section" ]]; then
+            login_steps+=("Set up SSH key access for $TARGET_USER using the instructions above.")
+        fi
+        login_steps+=("If you logged in as root, keep this connection open and test the $TARGET_USER login from another local terminal:"$'\n'"     $target_ssh_command")
+    fi
+
     local -a next_steps=()
     if [[ "$summary_has_failures" == true ]]; then
-        next_steps+=("Keep this session open and resolve the reported failures before proceeding.")
+        local unapproved=""
+        for failure in "${ACFS_MODULE_FAILURES[@]}"; do
+            [[ "$failure" != *" (checksum)" ]] || unapproved+="${unapproved:+, }${failure%% *}"
+        done
+        if [[ -n "$unapproved" ]]; then
+            next_steps+=("There's nothing for you to fix here: $unapproved"$'\n'"     The maker changed the installer script, and ACFS doesn't run a version it hasn't approved yet. Resume tomorrow with the command below. If the list above names a tool that isn't mentioned here, check the log for that one.")
+        else
+            next_steps+=("Keep this session open and resolve the reported failures before proceeding.")
+        fi
         next_steps+=("Resume the same installation:"$'\n'"     $(generate_resume_hint)")
+        next_steps+=("${login_steps[@]}")
         next_steps+=("Open the onboarding lessons in your browser while you recover the VPS:"$'\n'"     https://agent-flywheel.com/learn")
     else
-        if acfs_summary_module_available users.ubuntu; then
-            if [[ -n "$ssh_key_warning_section" ]]; then
-                next_steps+=("Set up SSH key access for $TARGET_USER using the instructions above.")
-            fi
-            next_steps+=("If you logged in as root, keep this connection open and test the $TARGET_USER login from another local terminal:"$'\n'"     $target_ssh_command")
-        fi
+        next_steps+=("${login_steps[@]}")
         if acfs_summary_module_available acfs.onboard; then
             next_steps+=($'Run the onboarding tutorial:\n     onboard')
         fi
@@ -13948,8 +13994,19 @@ main() {
             # final print_summary would never be reached. Failures are
             # accumulated in ACFS_PHASE_FAILURES and named in the summary
             # instead of silently swallowed.
+            local module_failures_before=${#ACFS_MODULE_FAILURES[@]}
             if type -t run_phase &>/dev/null; then
                 if ! run_phase "$phase_id" "$phase_display" "$phase_func"; then
+                    # Every later step overwrites CURRENT_STEP and LAST_ERROR, so
+                    # name the modules that failed in this phase instead.
+                    local -a phase_module_failures=("${ACFS_MODULE_FAILURES[@]:$module_failures_before}")
+                    if (( ${#phase_module_failures[@]} > 0 )); then
+                        local CURRENT_STEP="" LAST_ERROR="" LAST_ERROR_OUTPUT="" module_failure=""
+                        for module_failure in "${phase_module_failures[@]}"; do
+                            CURRENT_STEP+="${CURRENT_STEP:+, }${module_failure%% *}"
+                            LAST_ERROR+="${LAST_ERROR:+; }${module_failure/%(checksum)/(checksum mismatch)}"
+                        done
+                    fi
                     # Use structured error reporting
                     if type -t report_failure &>/dev/null; then
                         report_failure "$phase_num" 9

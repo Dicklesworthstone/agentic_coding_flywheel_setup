@@ -19017,20 +19017,27 @@ _run_drift_report() {
     refute_output --partial "SHOULD_NOT_BE_CALLED"
 }
 
-@test "update.sh: nightly UBS install never wires agent hooks (#400)" {
+@test "update.sh: UBS installs never wire agent hooks (#400) or add a second ast-grep" {
     # --easy-mode auto-accepts the UBS installer's hook prompts. Run from $HOME
     # by the nightly, that reinstalled the legacy git_safety_guard the update
     # had just removed and rewrote ~/.claude/settings.json with
     # $CLAUDE_PROJECT_DIR-relative paths every night. ACFS owns agent hooks.
     local update="$PROJECT_ROOT/scripts/lib/update.sh"
 
-    run grep -F 'run_cmd "Ultimate Bug Scanner" update_run_verified_installer ubs --easy-mode --skip-hooks' "$update"
+    # ACFS builds ast-grep with Cargo. The UBS installer runs without
+    # ~/.cargo/bin on PATH, so on fresh machines it put its own older copy in
+    # ~/.local/bin, and `acfs update` then failed on the shadowed one.
+    # Every route that runs the UBS installer has to opt out of both.
+    local route calls
+    for route in install.sh scripts/lib/{update,doctor_fix,stack}.sh; do
+        calls="$(grep -E 'ubs"? .*--easy-mode' "$PROJECT_ROOT/$route")"
+        [[ -n "$calls" ]]
+        run grep -vF -e '--easy-mode --skip-hooks --skip-ast-grep' <<< "$calls"
+        assert_failure
+    done
+    run grep -F "'--easy-mode' '--skip-hooks' '--skip-ast-grep'" \
+        "$PROJECT_ROOT/scripts/generated/install_stack.sh"
     assert_success
-
-    run grep -F 'update_run_verified_installer ubs --easy-mode"' "$update"
-    assert_failure
-    run grep -E 'update_run_verified_installer ubs --easy-mode[[:space:]]*$' "$update"
-    assert_failure
 }
 
 @test "acfs origin check: insteadOf-injected credentials are accepted but never logged" {

@@ -58,6 +58,8 @@ class MainUpgradeOrderTests(unittest.TestCase):
         prelude = r'''
 set -euo pipefail
 exec 3>&1
+# install.sh declares these before anything else.
+declare -ag ACFS_PHASE_FAILURES=() ACFS_MODULE_FAILURES=()
 trace() { printf 'EVENT:%s\n' "$*" >&3; }
 log_error() { printf 'ERROR:%s\n' "$*" >&2; }
 log_fatal() { log_error "$@"; exit 1; }
@@ -158,8 +160,12 @@ confirm_resume() { trace normal_install_ready; exit 0; }
         assignments = '\n'.join(f'{key}={shlex.quote(value)}' for key, value in settings.items())
         invocation = 'main ' + ' '.join(map(shlex.quote, arguments))
         script = '\n'.join([prelude, assignments, self.source, extra, invocation])
-        (root / 'test-script.sh').write_text(script)
-        result = subprocess.run(['/bin/bash', '-p', '-c', script], text=True, capture_output=True,
+        path = root / 'test-script.sh'
+        path.write_text(script)
+        # Linux refuses a single argument over 128 KiB, and main plus a long
+        # fixture gets there, so Bash reads the same script from the file.
+        result = subprocess.run(['/bin/bash', '-p', '-c', f'eval "$(<{shlex.quote(str(path))})"'],
+                                text=True, capture_output=True,
                                 timeout=10, user=uid, group=uid, start_new_session=True,
                                 env={'PATH': '/usr/bin:/bin', 'HOME': str(home)})
         events = [line[6:] for line in result.stdout.splitlines() if line.startswith('EVENT:')]

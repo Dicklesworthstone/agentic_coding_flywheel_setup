@@ -59,7 +59,7 @@ declare -gA ERROR_PATTERNS=(
     ['NO_PUBKEY']="Missing GPG key for repository. Modern fix:\n  sudo gpg --no-default-keyring --keyring /etc/apt/keyrings/repo-name.gpg --keyserver keyserver.ubuntu.com --recv-keys <KEY_ID>"
 
     # Verification/checksum
-    ['checksum mismatch']="Upstream installer script has changed. This could mean:\n  1. Legitimate update - check the tool's GitHub for release notes\n  2. Potential tampering - verify manually before proceeding\nSee: https://github.com/Dicklesworthstone/agentic_coding_flywheel_setup/issues"
+    ['checksum mismatch']="Upstream installer script has changed since ACFS last approved it, so ACFS did not run it. That is usually a normal update, but it can also be tampering, so don't run the script by hand.\n  1. Let the rest of the installation finish\n  2. Resume tomorrow with the command shown here; it picks up newly approved versions\n  3. Still blocked? Check https://github.com/Dicklesworthstone/agentic_coding_flywheel_setup/issues"
 
     ['signature verification failed']="GPG signature verification failed. The file may be:\n  1. Corrupted during download - retry\n  2. Tampered with - do not proceed\n  3. Using outdated signing key"
 

@@ -176,6 +176,38 @@ setup() {
     done
 }
 
+@test "a tool whose changed installer isn't approved yet leaves the login steps in place" {
+    ACFS_GENERATED_SELECTION_READY=true
+    declare -gA ACFS_EFFECTIVE_RUN=([users.ubuntu]=1 [agents.antigravity]=1 [stack.ntm]=1)
+    ACFS_MODULE_FAILURES=("agents.antigravity (checksum)")
+    ACFS_PHASE_FAILURES=("6/9 Coding Agents" "agents (installed-state verification failed)")
+    ACFS_SSH_KEY_WARNING=true
+    state_has_required_failures() { return 0; }
+    local cause_first=$'✗ agents.antigravity (checksum)\n  ✗ 6/9 Coding Agents'
+    for HAS_GUM in false true; do
+        run print_summary
+        [[ "$status" -eq 0 && "$output" == *"Finished With Failures"* ]]
+        [[ "$output" == *"$cause_first"* ]]
+        [[ "$output" == *"nothing for you to fix here: agents.antigravity"* && "$output" == *"--resume"* ]]
+        [[ "$output" != *"resolve the reported failures"* && "$output" != *"unresolved required steps"* ]]
+        [[ "$output" == *"ssh-copy-id -i ~/.ssh/acfs_ed25519.pub tester@YOUR_SERVER_IP"* ]]
+        [[ "$output" == *"another local terminal:"$'\n'"     ssh -i ~/.ssh/acfs_ed25519 tester@YOUR_SERVER_IP"* ]]
+    done
+
+    # Another cause is still the user's to look at, and a run that stopped
+    # early may not have an account to log in to.
+    ACFS_MODULE_FAILURES=("stack.ntm (network)")
+    ACFS_PHASE_FAILURES+=("installer exited before normal completion (status 1)")
+    run print_summary
+    [[ "$output" == *"resolve the reported failures"* && "$output" != *"nothing for you to fix"* ]]
+    [[ "$output" != *"YOUR_SERVER_IP"* ]]
+
+    # With nothing else to name, the saved state alone still fails the run.
+    ACFS_MODULE_FAILURES=() ACFS_PHASE_FAILURES=()
+    run print_summary
+    [[ "$output" == *"Finished With Failures"* && "$output" == *"unresolved required steps"* ]]
+}
+
 @test "mixed optional skips can be repaired without installing an omitted updater or unrelated modules" {
     ACFS_GENERATED_SELECTION_READY=true
     declare -gA ACFS_EFFECTIVE_RUN=([agents.grok]=1 [stack.agent_settings_backup]=1 [base.system]=1)

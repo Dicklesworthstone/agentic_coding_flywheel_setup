@@ -995,6 +995,17 @@ info_binary_exists() {
     [[ -n "$resolved" ]]
 }
 
+# Print tool names as a list that says which ones are missing.
+# Each argument is a command, or label:command when the two differ.
+info_tool_list() {
+    local item="" list=""
+    for item in "$@"; do
+        list+="${list:+, }${item%%:*}"
+        info_binary_exists "${item#*:}" || list+=" (not installed)"
+    done
+    printf '%s' "$list"
+}
+
 info_prepare_context() {
     local data_home=""
     local state_file=""
@@ -1762,9 +1773,9 @@ info_render_terminal() {
     [[ "$stack_icon" == "✓" ]] && stack_icon="${C_GREEN}✓${C_RESET}" || stack_icon="${C_GRAY}○${C_RESET}"
 
     echo -e "  $shell_icon ${C_DIM}Shell:${C_RESET}     zsh + oh-my-zsh + powerlevel10k"
-    echo -e "  $lang_icon ${C_DIM}Languages:${C_RESET} bun, uv, rust, go"
-    echo -e "  $agents_icon ${C_DIM}Agents:${C_RESET}    claude, codex, agy"
-    echo -e "  $stack_icon ${C_DIM}Stack:${C_RESET}     ntm, bv, lazygit"
+    echo -e "  $lang_icon ${C_DIM}Languages:${C_RESET} $(info_tool_list bun uv rust:rustc go)"
+    echo -e "  $agents_icon ${C_DIM}Agents:${C_RESET}    $(info_tool_list claude codex agy)"
+    echo -e "  $stack_icon ${C_DIM}Stack:${C_RESET}     $(info_tool_list ntm bv lazygit)"
 
     if [[ -n "$skipped_tools" ]]; then
         echo -e "  ${C_GRAY}○ Skipped:   $skipped_tools${C_RESET}"

@@ -1492,7 +1492,16 @@ else
   fi
   curl "${CURL_ARGS[@]}" "${ACFS_RAW}/scripts/lib/doctor.sh" -o "$doctor_tmp"
 fi
-acfs_install_executable_into_primary_bin "$doctor_tmp" "acfs"
+# acfs finds its runtime from the folder it really lives in, so the bin
+# dir gets a link: a copy there takes ~/.local for the installation.
+# /usr/local/bin/acfs is the launcher that install.sh publishes.
+acfs_runtime="${ACFS_HOME:-$HOME/.acfs}"
+primary_bin="$(acfs_child_primary_bin_dir)"
+install -D -m 0755 "$doctor_tmp" "$acfs_runtime/bin/acfs"
+case "${primary_bin%/}" in
+  "${acfs_runtime%/}/bin"|/usr/local/bin) ;;
+  *) acfs_link_primary_bin_command "$acfs_runtime/bin/acfs" "acfs" ;;
+esac
 INSTALL_ACFS_DOCTOR
         then
             log_error "acfs.doctor: install command failed: trap 'rm -f \"\$doctor_tmp\"' EXIT"

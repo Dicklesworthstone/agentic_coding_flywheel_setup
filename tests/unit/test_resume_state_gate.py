@@ -16,6 +16,7 @@ import json
 import os
 from pathlib import Path
 import pty
+import pwd
 import select
 import shlex
 import shutil
@@ -1285,6 +1286,31 @@ class CoreCommandResumeTests(unittest.TestCase):
         self.assertGreaterEqual(events.count("probe"), 2, events)
         self.assertEqual(statuses, [0, 0])
         self.assertEqual(state["phase_attempts"]["finalize"], 1)
+
+    def test_doctor_module_leaves_a_working_command_on_a_resumed_install(self):
+        # acfs finds its installation from the folder it lives in. The module
+        # copied it into ~/.local/bin, where it took ~/.local for that folder
+        # and refused its own check, so no resumed install could finish.
+        home = Path(tempfile.mkdtemp(prefix="acfs-doctor-module-")) / "home with spaces"
+        runtime = home / ".acfs"
+        command = home / ".local/bin/acfs"
+        command.parent.mkdir(parents=True)
+        (runtime / "scripts/lib").mkdir(parents=True)
+        (runtime / "state.json").write_text(json.dumps({
+            "target_user": pwd.getpwuid(os.geteuid()).pw_name, "target_home": str(home)}))
+        shutil.copy2(ROOT / "scripts/lib/doctor.sh", command)
+        generated = (ROOT / "scripts/generated/install_acfs.sh").read_text()
+        install, verify = (part.split("\nINSTALL_ACFS_DOCTOR\n")[0] for part in
+                           generated.split("<<'INSTALL_ACFS_DOCTOR'\n")[1:])
+        environment = clean_environment(home) | {
+            "ACFS_BOOTSTRAP_DIR": str(ROOT), "ACFS_HOME": str(runtime), "TARGET_HOME": str(home),
+            "PATH": f"{command.parent}:/usr/bin:/bin"}
+        for step in (install, verify, install, verify):
+            result = subprocess.run(["/bin/bash", "-euo", "pipefail", "-c", step], cwd=home,
+                                    env=environment, stdin=subprocess.DEVNULL,
+                                    text=True, capture_output=True, timeout=60)
+            self.assertEqual(result.returncode, 0, step + result.stdout + result.stderr)
+        self.assertEqual(os.readlink(command), str(runtime / "bin/acfs"))
 
 
 class FinalizationRuntimeOrderTests(unittest.TestCase):

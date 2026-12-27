@@ -942,7 +942,7 @@ update_load_module_selection() {
     # Apply the bootstrap's strict, read-only JSON/path checks on ordinary
     # runs too, including --no-self-update and already activated generations.
     # The shared reader below remains authoritative for identity and scope.
-    update_bootstrap_files checkpoint "${explicit_state_file:-$state_file}" || return 1
+    update_bootstrap_files checkpoint "${explicit_state_file:-$state_file}" "$target_user" || return 1
     if [[ -n "$explicit_state_file" ]]; then
         if [[ "$explicit_state_file" != /* || "$explicit_state_file" == / ]]; then
             echo "ACFS_STATE_FILE must name an absolute checkpoint file" >&2
@@ -5175,6 +5175,25 @@ sync_acfs_global_command_links() {
 
         log_to_file "Skipped linking $dest_path -> $source_path (needs root)"
     done
+
+    # Resumed installs used to leave a copy of doctor.sh in the primary bin
+    # dir. It takes ~/.local for the installation and refuses every command,
+    # also when /usr/local/bin/acfs hands over to it. Replace only that copy.
+    update_module_is_selected acfs.doctor || return 0
+    local -a header=()
+    source_path="$acfs_home/bin/acfs"
+    dest_path="$(update_runtime_primary_bin_dir 2>/dev/null || true)/acfs"
+    [[ -x "$source_path" && -f "$dest_path" && ! -L "$dest_path" ]] || return 0
+    [[ ! "$dest_path" -ef "$source_path" && -r "$dest_path" ]] || return 0
+    mapfile -t -n 4 header < "$dest_path"
+    [[ "${header[3]:-}" == "# ACFS Doctor - System Health Check" ]] || return 0
+    if [[ "${DRY_RUN:-false}" == "true" ]]; then
+        log_to_file "Would link $dest_path -> $source_path"
+    elif update_run_in_target_context "" ln -sfn "$source_path" "$dest_path" 2>/dev/null; then
+        log_to_file "Linked $dest_path -> $source_path"
+    else
+        log_item "fail" "acfs command" "could not replace $dest_path; run: ln -sf $source_path $dest_path"
+    fi
 }
 
 # ============================================================
@@ -8861,7 +8880,13 @@ try:
         print(root)
         sys.exit(0)
     if action == "checkpoint":
-        path, = args
+        path, user = args
+        # Root maintaining another account reads that account's checkpoint
+        # below a home the account itself owns. Unknown accounts own nothing.
+        try:
+            owners.add(pwd.getpwnam(user).pw_uid)
+        except KeyError:
+            pass
         checkpoint(path)
         sys.exit(0)
     if action == "local":
@@ -11773,7 +11798,10 @@ update_cloud() {
         # Keep stderr separate: a transport warning is not an extension row.
         # An unreadable inventory must not masquerade as a successful empty list.
         gh_inventory=$(update_run_maintenance_in_target_context cloud "$gh_bin" extension list) || gh_inventory_status=$?
-        if [[ $gh_inventory_status -ne 0 ]]; then
+        if [[ $gh_inventory_status -eq 4 ]]; then
+            # gh's exit code for "not signed in", which every new machine is.
+            log_item "skip" "GitHub CLI extensions" "not signed in to GitHub (gh auth login)"
+        elif [[ $gh_inventory_status -ne 0 ]]; then
             log_item "fail" "GitHub CLI extensions" "extension inventory failed (exit $gh_inventory_status)"
             log_to_file "GitHub CLI extension inventory failed (exit $gh_inventory_status)"
         else
@@ -13285,7 +13313,9 @@ update_stack() {
     # $CLAUDE_PROJECT_DIR-relative hook paths into the user-level
     # ~/.claude/settings.json every night (#400). ACFS wires agent hooks (DCG)
     # itself; per-project UBS hooks are a choice made inside a repo.
-    update_run_selected_module stack.ultimate_bug_scanner run_cmd "Ultimate Bug Scanner" update_run_verified_installer ubs --easy-mode --skip-hooks
+    # --skip-ast-grep: update_cargo_tools maintains ast-grep. UBS cannot see
+    # that copy from here and would put an older one in front of it.
+    update_run_selected_module stack.ultimate_bug_scanner run_cmd "Ultimate Bug Scanner" update_run_verified_installer ubs --easy-mode --skip-hooks --skip-ast-grep
 
     # Beads Viewer - always install/update
     update_run_selected_module stack.beads_viewer run_cmd "Beads Viewer" update_run_verified_installer bv

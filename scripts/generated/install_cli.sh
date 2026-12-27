@@ -476,16 +476,16 @@ INSTALL_CLI_MODERN
         fi
     fi
     if [[ "${DRY_RUN:-false}" = "true" ]]; then
-        log_info "dry-run: install: if ! command -v docker >/dev/null 2>&1 || dpkg -s docker.io >/dev/null 2>&1; then (root)"
+        log_info "dry-run: install: if ! command -v docker >/dev/null 2>&1 || [[ \"\$(dpkg-query -W -f='\${db:Status-Status}' docker.io 2>/dev/null)\" == \"installed\" ]]; then (root)"
     else
         if ! run_as_root_shell <<'INSTALL_CLI_MODERN'
-if ! command -v docker >/dev/null 2>&1 || dpkg -s docker.io >/dev/null 2>&1; then
+if ! command -v docker >/dev/null 2>&1 || [[ "$(dpkg-query -W -f='${db:Status-Status}' docker.io 2>/dev/null)" == "installed" ]]; then
   apt-get -o DPkg::Lock::Timeout=120 install -y docker.io || true
   apt-get -o DPkg::Lock::Timeout=120 install -y docker-compose-v2 || true
 fi
 INSTALL_CLI_MODERN
         then
-            log_error "cli.modern: install command failed: if ! command -v docker >/dev/null 2>&1 || dpkg -s docker.io >/dev/null 2>&1; then"
+            log_error "cli.modern: install command failed: if ! command -v docker >/dev/null 2>&1 || [[ \"\$(dpkg-query -W -f='\${db:Status-Status}' docker.io 2>/dev/null)\" == \"installed\" ]]; then"
             return 1
         fi
     fi

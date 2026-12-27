@@ -442,6 +442,19 @@ test_dashboard_generate_writes_swarm_panel() {
     pass "dashboard_generate_writes_swarm_panel"
 }
 
+test_tool_lists_name_what_is_missing() {
+    local fixture_home="$ARTIFACT_DIR/tool-list-home" output tool
+    mkdir -p "$fixture_home/.local/bin"
+    for tool in claude codex rustc; do
+        printf '#!/bin/sh\nexit 0\n' > "$fixture_home/.local/bin/$tool"
+        chmod +x "$fixture_home/.local/bin/$tool"
+    done
+    output="$(env HOME="$fixture_home" TARGET_HOME="$fixture_home" ACFS_HOME="$fixture_home/.acfs" NO_COLOR=1 bash "$INFO_SH")"
+    grep -Eq 'Agents:.* claude, codex, agy \(not installed\)$' <<<"$output" || return 1
+    grep -Eq 'Languages:.* rust(,|$)' <<<"$output" || return 1
+    pass "tool_lists_name_what_is_missing"
+}
+
 test_missing_collector_is_labeled() {
     local output
     output="$(run_info "$ARTIFACT_DIR/missing-swarm-status.sh" --json --live)"
@@ -478,6 +491,7 @@ main() {
     run_test test_pressure_json_keeps_dashboard_decision_visible
     run_test test_dashboard_generate_writes_swarm_panel
     run_test test_missing_collector_is_labeled
+    run_test test_tool_lists_name_what_is_missing
     run_test test_default_info_does_not_invoke_live_collector
     run_test test_ip_discovery_does_not_create_cache
     run_test test_valid_ip_caches_preserve_addresses_and_files

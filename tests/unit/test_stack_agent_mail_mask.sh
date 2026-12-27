@@ -928,6 +928,14 @@ nohup() {
     printf '%s\n' "$*" >> "$launch_log"
     exec -a "$am_bin serve-http --port 8765" "$am_bin" 120
 }
+# The real setsid, with the same argument translation as nohup above.
+# shellcheck disable=SC2329
+setsid() {
+    [[ "$1" == nohup ]] || return 99
+    printf '%s\n' "$*" >> "$launch_log"
+    # shellcheck disable=SC2016
+    exec /usr/bin/setsid bash -c 'exec -a "$1 serve-http --port 8765" "$1" 120' _ "$am_bin"
+}
 current_pid=""
 await_running_image() {
     current_pid="$(cat "$fallback_pid_file")"
@@ -945,6 +953,12 @@ assert_launch_count() { [[ "$(wc -l < "$launch_log")" -eq "$1" ]]; }
 launch_agent_mail_fallback
 await_running_image
 first_pid="$current_pid"
+# install.sh exits 1 while its process group still has a live member.
+if [[ "$(ps -o pgid= -p "$first_pid" | tr -d ' ')" != "$first_pid" ]]; then
+    echo 'The native fallback stayed in the process group that started it' >&2
+    exit 1
+fi
+echo 'FALLBACK PASS: the service leaves the process group of its installer'
 write_unit=false
 launch_agent_mail_fallback
 [[ "$(cat "$fallback_pid_file")" == "$first_pid" ]]

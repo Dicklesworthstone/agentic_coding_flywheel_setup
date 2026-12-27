@@ -286,7 +286,9 @@ class OptionalAptPackagesTests(unittest.TestCase):
                 "apt-get": 'packages=("${@:5}")\nprintf "%s\\n" "${packages[*]}" >> "$CALLS"\n'
                            'for package in "${packages[@]}"; do\n'
                            '  [[ " $AVAILABLE " == *" $package "* && " $BROKEN " != *" $package "* ]] || exit 100\ndone',
-                "dpkg": '[[ "$DOCKER" == ubuntu && "$*" == "-s docker.io" ]]',
+                "dpkg-query": '[[ "$*" == "-W -f=\\${db:Status-Status} docker.io" ]] || exit 2\n'
+                              'case "$DOCKER" in\n  ubuntu) printf installed ;;\n'
+                              '  foreign-after-ubuntu) printf config-files ;;\n  *) exit 1 ;;\nesac',
             }.items():
                 (commands / command).write_text(f"#!/bin/bash\n{body}\n")
                 (commands / command).chmod(0o755)
@@ -308,9 +310,13 @@ class OptionalAptPackagesTests(unittest.TestCase):
         self.assertIn("cosign not available", output)
 
     def test_docker_from_another_repository_is_left_alone(self):
-        calls, _ = self.install(docker="foreign")
-        self.assertEqual(len(calls), 1)
-        self.assertNotIn("docker", calls[0])
+        # Docker's instructions remove docker.io without purging it, so dpkg
+        # still knows the package on such a machine.
+        for docker in ("foreign", "foreign-after-ubuntu"):
+            with self.subTest(docker=docker):
+                calls, _ = self.install(docker=docker)
+                self.assertEqual(len(calls), 1)
+                self.assertNotIn("docker", calls[0])
 
     def test_ubuntu_docker_without_compose_gets_compose(self):
         calls, _ = self.install(docker="ubuntu")

@@ -3301,6 +3301,24 @@ sync_acfs_deployed main
         self.shell(body, dispatch=False)
         self.assertEqual({path: (self.acfs / path).stat().st_ino for path in expected}, inodes)
 
+    def test_doctor_copy_in_the_bin_dir_becomes_a_link_and_other_files_stay(self):
+        # Resumed installs left this copy, which refuses every command.
+        self.selection("acfs.doctor")
+        self.source_assets()
+        body = 'sync_acfs_deployed\nsync_acfs_global_command_links\n'
+        doctor = (ROOT / "scripts/lib/doctor.sh").read_text()
+        command = self.write(self.bin, "acfs", doctor, 0o755)
+        self.shell(body, dispatch=False, TEST_DRY_RUN="true")
+        self.assertFalse(command.is_symlink())
+        self.shell(body, dispatch=False)
+        self.assertEqual(os.readlink(command), str(self.acfs / "bin/acfs"))
+        self.shell(body, dispatch=False)
+        self.assertEqual(os.readlink(command), str(self.acfs / "bin/acfs"))
+        command.rename(self.bin / "repaired")
+        self.write(self.bin, "acfs", "#!/bin/bash\n# somebody else's program\n", 0o755)
+        self.shell(body, dispatch=False)
+        self.assertFalse(command.is_symlink())
+
     def test_dry_run_publishes_no_runtime_or_public_files(self):
         self.selection("acfs.doctor", "acfs.update", "acfs.onboard")
         self.source_assets()
