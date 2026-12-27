@@ -8201,6 +8201,13 @@ main() {
         exec 1>/dev/null
     fi
 
+    # `su <account>` and `sudo -u <account>` keep the caller's folder. Go, find
+    # and others refuse to run from one this account can't enter, such as /root,
+    # or from a deleted one, and a working tool would be reported as broken.
+    if [[ ! -x "${PWD:-}" ]]; then
+        cd "$TARGET_HOME" 2>/dev/null || cd /
+    fi
+
     if ! doctor_load_module_selection; then
         # A corrupt scope must not become an apparently healthy empty install,
         # nor authorize --fix to install the default toolset. Report it before

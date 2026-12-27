@@ -2906,6 +2906,52 @@ EOF
         (.checks[0].details | contains("absent from the deployed manifest"))' >/dev/null
 }
 
+@test "doctor started in a locked or deleted folder does not report a working Go as broken" {
+    doctor_selection_fixture '{"module_selection":{"schema_version":1,"selected_modules":["lang.go"]}}'
+    # Go refuses to run from a folder it cannot enter and from one that is gone.
+    cat > "$DOCTOR_TEST_BIN/go" <<'EOF'
+#!/usr/bin/env bash
+if [[ ! -x . ]] || ! /bin/pwd >/dev/null 2>&1; then
+    echo "go: cannot determine current directory" >&2
+    exit 1
+fi
+echo "go version go1.26.8 linux/amd64"
+EOF
+    chmod +x "$DOCTOR_TEST_BIN/go"
+    check_identity() { check_command tool.go Go go; }
+    check_ubuntu_archive_suites() { :; }
+    check_workspace() { :; }
+    check_shell() { :; }
+    check_core_tools() { :; }
+    check_agents() { :; }
+    check_credential_sources() { :; }
+    check_cloud() { :; }
+    check_stack() { :; }
+    check_service_binary_drift() { :; }
+    check_utilities() { :; }
+    check_updates_health() { :; }
+    check_manifest_supplemental() { :; }
+    show_skipped_tools() { :; }
+
+    local folder="$BATS_TEST_TMPDIR/start"
+    local kind=""
+    doctor_from_unusable_folder() {
+        cd "$folder" || return 90
+        if [[ "$1" == locked ]]; then chmod 000 "$folder"; else rmdir "$folder"; fi
+        main --json 2>/dev/null
+    }
+    for kind in locked deleted; do
+        # Root can enter any folder.
+        [[ "$kind" != locked || "$EUID" -ne 0 ]] || continue
+        mkdir -p "$folder"
+        run doctor_from_unusable_folder "$kind"
+        [[ "$kind" != locked ]] || chmod 700 "$folder"
+        [ "$status" -eq 0 ]
+        printf '%s\n' "$output" | jq -e '
+            [.checks[] | select(.id == "tool.go") | .status] == ["pass"]' >/dev/null
+    done
+}
+
 @test "doctor selection: a missing generated catalog cannot authorize repairs" {
     doctor_selection_fixture '{"module_selection":{"schema_version":1,"selected_modules":["base.system"]}}'
     MANIFEST_CHECKS=()
