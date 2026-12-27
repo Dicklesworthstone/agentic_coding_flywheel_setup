@@ -380,19 +380,44 @@ test_import_replaces_destination_atomically() {
     pass "import_replaces_destination_atomically"
 }
 
-test_durable_write_uses_narrow_gnu_sync_with_portable_fallback() {
-    local helper_body atomic_body
-    helper_body="$(sed -n '/^swarm_inventory_sync_path()/,/^}/p' "$SWARM_INV_SH")"
-    atomic_body="$(sed -n '/^swarm_inventory_atomic_write()/,/^}/p' "$SWARM_INV_SH")"
+# `sync FILE` flushes every filesystem on Ubuntu 26.04, so a durable write must
+# flush its own file and directory and never call sync.
+test_durable_write_flushes_only_its_own_paths() {
+    local dir="$ARTIFACT_DIR/durable" log="$ARTIFACT_DIR/durable.log" real_python functions
+    real_python="$(command -v python3)" || return 1
+    functions="$(sed -nE '/^swarm_inventory_(binary_path|parent_dir|sync_path|atomic_write)\(\)/,/^}/p' "$SWARM_INV_SH")"
+    mkdir -p "$dir/bin" "$dir/out"
+    cat > "$dir/bin/python3" <<SHIM
+#!/bin/bash
+printf 'flush %s\n' "\${*: -1}" >> "$log"
+[[ "\$(wc -l < "$log")" -ne "\${FAIL_FLUSH:-0}" ]] || exit 1
+exec "$real_python" "\$@"
+SHIM
+    printf '#!/bin/bash\necho "sync $*" >> "%s"\n' "$log" > "$dir/bin/sync"
+    chmod +x "$dir/bin/python3" "$dir/bin/sync"
 
-    [[ "$helper_body" == *'"$sync_bin" --version'* ]] || return 1
-    [[ "$helper_body" == *'"$sync_bin" "$path"'* ]] || return 1
-    grep -Fxq '        "$sync_bin"' <<< "$helper_body" || return 1
-    [[ "$atomic_body" == *'swarm_inventory_sync_path "$sync_bin" "$temp_file"'* ]] || return 1
-    [[ "$atomic_body" == *'swarm_inventory_sync_path "$sync_bin" "$parent_dir"'* ]] || return 1
-    ! grep -Eq '^[[:space:]]*"\$sync_bin"[[:space:]]*$' <<< "$atomic_body" || return 1
+    durable_write() {
+        : > "$log"
+        (eval "$functions"; PATH="$dir/bin:$PATH" swarm_inventory_atomic_write "$dir/out/hosts.json" "$1")
+    }
 
-    pass "durable_write_uses_narrow_gnu_sync_with_portable_fallback"
+    durable_write first || return 1
+    [[ "$(cat "$dir/out/hosts.json")" == first ]] || return 1
+    [[ "$(sed -n 1p "$log")" == "flush $dir/out/.swarm_inventory."* ]] || return 1
+    [[ "$(sed -n '2,$p' "$log")" == "flush $dir/out" ]] || return 1
+
+    # A failed file flush publishes nothing and leaves no temporary file.
+    ! FAIL_FLUSH=1 durable_write second || return 1
+    [[ "$(cat "$dir/out/hosts.json")" == first ]] || return 1
+    [[ "$(ls -A "$dir/out")" == hosts.json ]] || return 1
+
+    # A failed directory flush keeps the new file but is not a success.
+    ! FAIL_FLUSH=2 durable_write third || return 1
+    [[ "$(cat "$dir/out/hosts.json")" == third ]] || return 1
+
+    ! (eval "$functions"; swarm_inventory_sync_path "$dir/missing") 2>/dev/null || return 1
+
+    pass "durable_write_flushes_only_its_own_paths"
 }
 
 test_privileged_execution_uses_fixed_interpreter_and_path() {
@@ -534,7 +559,7 @@ main() {
     run_test test_role_boundaries_exclude_rch_worker_and_disabled_hosts
     run_test test_import_export_preserve_unknown_fields
     run_test test_import_replaces_destination_atomically
-    run_test test_durable_write_uses_narrow_gnu_sync_with_portable_fallback
+    run_test test_durable_write_flushes_only_its_own_paths
     run_test test_privileged_execution_uses_fixed_interpreter_and_path
     run_test test_validate_rejects_invalid_stale_after_hours
     run_test test_validate_reports_nonobject_host_without_crashing

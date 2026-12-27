@@ -296,16 +296,19 @@ swarm_inventory_parent_dir() {
 }
 
 swarm_inventory_sync_path() {
-    local sync_bin="$1"
-    local path="$2"
+    local path="$1"
+    local python_bin=""
 
-    # GNU coreutils accepts a file operand and fsyncs only that file. BSD sync
-    # accepts no operands, so retain a portable (but broader) fallback there.
-    if "$sync_bin" --version >/dev/null 2>&1; then
-        "$sync_bin" "$path"
-    else
-        "$sync_bin"
-    fi
+    # Not `sync FILE`: on Ubuntu 26.04 that flushes every filesystem, which can
+    # take many seconds on a busy server.
+    python_bin="$(swarm_inventory_binary_path python3)" || return 1
+    "$python_bin" -I -c '
+import os, sys
+try:
+    os.fsync(os.open(sys.argv[1], os.O_RDONLY))
+except OSError as error:
+    sys.exit(f"Could not flush {sys.argv[1]}: {error.strerror}")
+' "$path"
 }
 
 swarm_inventory_atomic_write() {
@@ -313,7 +316,6 @@ swarm_inventory_atomic_write() {
     local contents="$2"
     local parent_dir=""
     local temp_file=""
-    local sync_bin=""
 
     parent_dir="$(dirname -- "$output_file")"
     [[ -n "$parent_dir" ]] || return 1
@@ -331,10 +333,8 @@ swarm_inventory_atomic_write() {
         return 1
     fi
 
-    # Flush the complete temporary file before publishing it. On the supported
-    # GNU target this is a file-scoped fsync, avoiding a system-wide writeback.
-    sync_bin="$(swarm_inventory_binary_path sync 2>/dev/null || true)"
-    if [[ -z "$sync_bin" ]] || ! swarm_inventory_sync_path "$sync_bin" "$temp_file"; then
+    # Flush the complete temporary file before publishing it.
+    if ! swarm_inventory_sync_path "$temp_file"; then
         rm -f -- "$temp_file" 2>/dev/null || true
         return 1
     fi
@@ -346,7 +346,7 @@ swarm_inventory_atomic_write() {
 
     # Persist the rename itself before reporting success. If this barrier fails,
     # preserve the already-published valid file and report durability uncertainty.
-    swarm_inventory_sync_path "$sync_bin" "$parent_dir"
+    swarm_inventory_sync_path "$parent_dir"
 }
 
 swarm_inventory_error_json() {
