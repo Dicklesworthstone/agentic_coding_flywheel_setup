@@ -900,7 +900,7 @@ acfs-update --bootstrap-self-update
                              # Explicitly convert a non-git or incomplete install into a git checkout
 ```
 
-`--bootstrap-self-update` replaces ACFS repository files with `origin/main`. Copy local files elsewhere or commit local edits before opting in. Routine updates leave non-git and incomplete Git installs untouched. An install from the one-line command is non-git: opt in once, and from then on a plain `acfs-update` keeps ACFS itself current too.
+`--bootstrap-self-update` replaces ACFS repository files with `origin/main`. Copy local files elsewhere or commit local edits before opting in. Routine updates leave non-git and incomplete Git installs untouched. An install from the website's one-line command is such a non-git install: until it has been opted in once, `acfs-update` updates the tools and skips ACFS itself, fixes to ACFS included.
 
 **The control-plane boundary:** with `--no-self-update` (the shipped nightly
 timer's default), automated runs update your stack tools but never ACFS itself --

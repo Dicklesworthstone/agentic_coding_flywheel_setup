@@ -156,10 +156,7 @@ export function KeepingUpdatedLesson() {
             under ~/.acfs (acfs, acfs-update, the update libraries). Refresh the control plane
             separately every so often: run acfs-update without --no-self-update, or git pull the
             checkout and then run acfs-update --shell-only to redeploy the runtime copies. acfs
-            doctor warns when the checkout and the deployed runtime disagree. If you installed ACFS
-            with the command from this site, run acfs-update --bootstrap-self-update once first:
-            until then, acfs-update skips ACFS itself. It replaces the files in ~/.acfs, so copy any
-            edits you made there.
+            doctor warns when the checkout and the deployed runtime disagree.
           </TipBox>
         </div>
 
@@ -175,6 +172,17 @@ crontab -e
 # Add this line for weekly Sunday 3am updates
 0 3 * * 0 $HOME/.local/bin/acfs-update --yes --quiet --no-self-update >> $HOME/.acfs/logs/cron-update.log 2>&1`}
           />
+        </div>
+
+        <Paragraph>
+          ACFS itself needs one extra step. If you installed with the command from this site, a
+          plain acfs-update skips the ACFS files until you&apos;ve run the command below once. It
+          replaces the ones in ~/.acfs with the current versions, so copy any you&apos;ve edited
+          somewhere else first.
+        </Paragraph>
+
+        <div className="mt-6">
+          <CodeBlock code="acfs-update --bootstrap-self-update" />
         </div>
       </Section>
 
@@ -404,6 +412,10 @@ function QuickReferenceTable() {
     {
       command: "acfs-update --yes --quiet --no-self-update",
       description: "Automated mode (leaves ACFS itself alone)",
+    },
+    {
+      command: "acfs-update --bootstrap-self-update",
+      description: "Once, so ACFS itself gets updates too",
     },
     { command: "acfs-update --help", description: "Full help" },
   ];

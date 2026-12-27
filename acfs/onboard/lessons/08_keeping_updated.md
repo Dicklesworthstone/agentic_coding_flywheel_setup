@@ -72,11 +72,13 @@ If you want a fully safe preview on any machine:
 acfs-update --dry-run --no-self-update
 ```
 
-An install from the one-line command is such a deployed tree. To let ACFS keep itself current too, convert it into a git checkout once. From then on, a plain `acfs-update` is enough. This replaces the files in `~/.acfs`, so copy any edits you made there first:
+An install from the website's one-line command is such a tree. Until you've run this once, `acfs-update` updates your tools but not ACFS itself, so fixes to ACFS don't reach you:
 
 ```bash
 acfs-update --bootstrap-self-update
 ```
+
+It replaces the ACFS files in `~/.acfs` with the current ones, so copy any you've edited somewhere else first.
 
 ---
 

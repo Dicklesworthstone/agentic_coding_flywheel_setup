@@ -425,6 +425,23 @@ export const STOPS: Stop[] = [
         ],
       },
       {
+        id: "acfs-command-broken",
+        title: "The acfs command stopped working",
+        says: ["acfs: cannot use custom runtime checkpoint", "No such file or directory: 'scripts'"],
+        why: [
+          "Until December 26, 2026, picking up an interrupted install put the wrong file where `acfs` belongs. That was a bug in my installer, not something you did.",
+        ],
+        fixes: [
+          {
+            title: "Fetch my current files",
+            text: "Log in as `ubuntu` and run this, with the hyphen in `acfs-update`. It puts the right `acfs` back first, then updates your tools. It also replaces my files in `~/.acfs`, so if you've changed any of them, copy yours somewhere else before you start.",
+            command: "acfs-update --bootstrap-self-update",
+            on: "vps",
+          },
+        ],
+        next: "You only need that option once. From then on, a plain `acfs-update` keeps `acfs` itself up to date too.",
+      },
+      {
         id: "p10k-wizard-stuck",
         title: "A colorful wizard asks about fonts",
         says: ["Does this look like a diamond?", "Powerlevel10k configuration wizard", "p10k configure"],
