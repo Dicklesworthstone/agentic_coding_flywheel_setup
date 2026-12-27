@@ -5435,6 +5435,15 @@ diagnostic directory instead. Review the bundle before sharing it.
 | `os-release` | Linux distribution info |
 | `journal-acfs.log` | Systemd journal for ACFS services |
 | `config/.zshrc` | Shell configuration |
+| `config/acfs.manifest.yaml` | The manifest ACFS was installed from |
+| `logs/performance_budget_*.json` | Recent install timings (up to 5) |
+| `checkpoint_summary.json`, `local_progress.json` | How far the install and the onboarding got |
+| `agent-readiness.json` | Which agent CLIs are installed and look signed in |
+| `provenance.json` | Where each installed tool came from |
+| `resource_profile.json` | Resource limits, without paths |
+| `team_profile.json`, `swarm_inventory.json` | Summaries of your team profile and hosts, without the raw records |
+| `swarm_status.json`, `swarm_timeline.json` | Load, plus how many sessions, tasks, file reservations and builds there are and how old they are |
+| `manifest.json`, `support-report.md` | What's in the bundle, and where to start reading |
 
 **Security & Redaction:**
 
@@ -5455,6 +5464,10 @@ By default, sensitive data is automatically redacted:
 Quoted credentials are masked as complete values, including escaped quotes and
 JSON-encoded diagnostic strings. Public numeric identifiers retain their original
 bytes. If redaction fails, bundle creation stops.
+
+The machine's hostname and home paths are replaced too, and `swarm_status.json`
+leaves out reserved file paths, agent names and task titles. `--no-redact` turns
+all of this off.
 
 ### Credential lifecycle guide
 

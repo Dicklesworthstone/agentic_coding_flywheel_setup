@@ -13697,29 +13697,41 @@ CURL_EOF
     assert_output --partial "FIRST_ENV=one SECOND_ENV=two\\ words fetch_and_run_with_runner bash"
 }
 
-@test "stack verified installer command fails when checksum verifier fails" {
+@test "stack verified installer runs only with the recorded checksum" {
     local stack_lib="$PROJECT_ROOT/scripts/lib/stack.sh"
     local security_dir="$BATS_TEST_TMPDIR/stack-security"
+    local installer="$BATS_TEST_TMPDIR/installer.sh"
+    local recorded="" ran="$BATS_TEST_TMPDIR/installer-ran"
 
     # shellcheck disable=SC1090
     eval "$(sed -n '/^_stack_run_verified_installer_with_env()/,/^}$/p' "$stack_lib")"
 
+    # The real verifier; only its two network calls are replaced.
     mkdir -p "$security_dir"
-    cat > "$security_dir/security.sh" <<'SECURITY'
-verify_checksum() {
-    return 1
-}
+    printf 'printf "%%s" "$*" > %q\n' "$ran" > "$installer"
+    cat > "$security_dir/security.sh" <<SECURITY
+source "$PROJECT_ROOT/scripts/lib/security.sh"
+acfs_download_to_file() { command cp "$installer" "\$2"; }
+acfs_refresh_loaded_checksums_from_remote() { return 1; }
 SECURITY
 
     declare -gA KNOWN_INSTALLERS=([test_tool]="https://example.test/install.sh")
     _stack_require_security() { return 0; }
-    get_checksum() { printf '%s\n' "abc123"; }
+    get_checksum() { printf '%s\n' "$recorded"; }
     log_warn() { printf '%s\n' "$*" >&2; }
     _stack_run_as_user() { bash -c "$1"; }
     STACK_SCRIPT_DIR="$security_dir"
 
+    recorded="0000000000000000000000000000000000000000000000000000000000000000"
     run _stack_run_verified_installer_with_env "test_tool" "" "--flag"
     assert_failure
+    assert_output --partial "Checksum mismatch"
+    [[ ! -e "$ran" ]]
+
+    recorded="$(sha256sum "$installer" | cut -d' ' -f1)"
+    run _stack_run_verified_installer_with_env "test_tool" "" "--flag"
+    assert_success
+    [[ "$(cat "$ran")" == "--flag" ]]
 }
 
 @test "stack Agent Mail unit escapes dynamic systemd values" {

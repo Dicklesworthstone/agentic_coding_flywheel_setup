@@ -62,6 +62,7 @@ Each version links to its GitHub Release (where one exists) or to the tag compar
 ### Security
 
 - Support bundles hide session cookies, passwords in command lines and credentials behind JSON escapes. (`6188b23c`, `ce668178`)
+- Support bundles no longer contain the titles of your open tasks or the names of the agents working on them. If you've attached one to a public issue, look at its `swarm_status.json`.
 - Swarm packets and sanitized session exports hide more kinds of credentials, OAuth tokens and HTTP headers among them. (`74580c3f`, `3afbd02a`)
 - If a tool's checksum doesn't match, hold that tool. Editing `checksums.yaml` on an installed system does nothing, and the docs now say so. (`7a362144`)
 

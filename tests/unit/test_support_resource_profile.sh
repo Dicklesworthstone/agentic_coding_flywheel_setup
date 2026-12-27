@@ -608,6 +608,55 @@ EOF
     pass "support_capture_swarm_and_provenance_require_complete_reports"
 }
 
+test_support_capture_swarm_status_leaves_out_project_details() {
+    local home_dir acfs_home bundle_dir report redact
+    home_dir="$ARTIFACT_DIR/swarm-details-home"
+    acfs_home="$home_dir/.acfs"
+    mkdir -p "$acfs_home/scripts/lib"
+    printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$CAPTURE_REPORT"\n' > "$acfs_home/scripts/lib/swarm_status.sh"
+    report='{"schema_version":1,"status":"pass","host":{},"probes":{
+      "agent_mail":{"status":"pass","file_reservations":[{"path_pattern":"src/secret-launch/**",
+        "agent_name":"QuietOwl","exclusive":true,"granted_ts":"2026-12-01T00:00:00Z",
+        "expires_ts":"2026-12-01T01:00:00Z","last_activity_ts":null}]},
+      "beads":{"status":"pass","in_progress_count":1,"in_progress_items":[{"id":"launch-1",
+        "title":"Buy Example Corp","assignee":"QuietOwl","created_at":"2026-12-01T00:00:00Z",
+        "updated_at":"2026-12-02T00:00:00Z"}]},
+      "ntm":{"status":"pass","tmux_session_count":2}}}'
+
+    for redact in true false; do
+        bundle_dir="$ARTIFACT_DIR/swarm-details-$redact"
+        mkdir -p "$bundle_dir"
+        env HOME="$home_dir" ACFS_HOME="$acfs_home" SUPPORT_SH="$SUPPORT_SH" REPO_ROOT="$REPO_ROOT" \
+            BUNDLE_DIR="$bundle_dir" CAPTURE_REPORT="$report" TEST_REDACT="$redact" bash -lc '
+                set -euo pipefail
+                # shellcheck source=../../scripts/lib/support.sh
+                source "$SUPPORT_SH"
+                _SUPPORT_ACFS_HOME="$ACFS_HOME"
+                _SUPPORT_SCRIPT_DIR="$REPO_ROOT/scripts/lib"
+                BUNDLE_FILES=()
+                REDACT="$TEST_REDACT"
+                capture_swarm_status_json "$BUNDLE_DIR"
+                [[ "${BUNDLE_FILES[*]}" == swarm_status.json ]]
+            ' || return 1
+    done
+
+    if grep -E 'secret-launch|QuietOwl|Example Corp|launch-1' "$ARTIFACT_DIR/swarm-details-true/swarm_status.json"; then
+        echo "a shareable bundle names files, agents or tasks of the project"
+        return 1
+    fi
+    jq -e '.status == "pass" and .probes.ntm.tmux_session_count == 2 and
+        .probes.agent_mail.file_reservations == [{exclusive: true, granted_ts: "2026-12-01T00:00:00Z",
+            expires_ts: "2026-12-01T01:00:00Z", last_activity_ts: null}] and
+        .probes.beads == {status: "pass", in_progress_count: 1, in_progress_items: [
+            {created_at: "2026-12-01T00:00:00Z", updated_at: "2026-12-02T00:00:00Z"}]}' \
+        "$ARTIFACT_DIR/swarm-details-true/swarm_status.json" >/dev/null || return 1
+    # --no-redact keeps the report as it is.
+    jq -e --argjson report "$report" '. == $report' \
+        "$ARTIFACT_DIR/swarm-details-false/swarm_status.json" >/dev/null || return 1
+
+    pass "support_capture_swarm_status_leaves_out_project_details"
+}
+
 run_test() {
     local name="$1"
     if "$name"; then
@@ -629,6 +678,7 @@ main() {
     run_test test_support_capture_swarm_inventory_malformed_is_sanitized
     run_test test_support_capture_agent_readiness_keeps_valid_reports_only
     run_test test_support_capture_swarm_and_provenance_require_complete_reports
+    run_test test_support_capture_swarm_status_leaves_out_project_details
 
     echo "Results: $TESTS_PASSED passed, $TESTS_FAILED failed"
     echo "Artifacts: $ARTIFACT_DIR"

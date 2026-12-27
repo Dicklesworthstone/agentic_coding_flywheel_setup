@@ -1825,8 +1825,23 @@ capture_swarm_status_json() {
             .schema_version == 1 and (.status | IN("pass", "warn", "fail")) and
             (.host | type == "object") and (.probes | type == "object"))' \
             "$bundle_dir/swarm_status.json" >/dev/null 2>&1; then
-        record_bundle_file "swarm_status.json"
-        return 0
+        # Bundles get attached to public issues. How many reservations and
+        # tasks there are, and how old, is enough to diagnose a swarm; their
+        # paths, agent names and task titles describe the user's own project.
+        local shareable=""
+        if [[ "$REDACT" != "true" ]]; then
+            record_bundle_file "swarm_status.json"
+            return 0
+        elif shareable="$("$jq_bin" '
+                (.probes.agent_mail.file_reservations? | arrays) |=
+                    map({exclusive, granted_ts, expires_ts, last_activity_ts})
+                | (.probes.beads.in_progress_items? | arrays) |=
+                    map({created_at, updated_at})' "$bundle_dir/swarm_status.json")" &&
+            printf '%s\n' "$shareable" > "$bundle_dir/swarm_status.json"; then
+            record_bundle_file "swarm_status.json"
+            return 0
+        fi
+        swarm_rc=1
     fi
 
     log_warn "Swarm status output was incomplete, invalid, or timed out (exit $swarm_rc)"
