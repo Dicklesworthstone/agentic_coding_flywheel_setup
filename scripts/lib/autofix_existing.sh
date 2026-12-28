@@ -1124,7 +1124,11 @@ upgrade_existing_installation() {
     local upgrade_files_json='[]'
     local rollback_start_index=0
 
-    log_info "[UPGRADE] Starting upgrade from $current_version to $new_version"
+    if [[ "$current_version" == "$new_version" ]]; then
+        log_info "[UPGRADE] ACFS $new_version is already here; checking its settings"
+    else
+        log_info "[UPGRADE] Starting upgrade from $current_version to $new_version"
+    fi
 
     runtime_home="$(autofix_existing_runtime_home 2>/dev/null || true)"
     acfs_home="$(autofix_existing_acfs_home 2>/dev/null || true)"
