@@ -7,10 +7,11 @@ interface Props {
   params: Promise<{ tool: string }>;
 }
 
-/**
- * Generate static paths for all tool pages at build time.
- * This enables ISR and better performance.
- */
+// Any other address gets the finished "not found" page. Rendering it here would
+// send an empty page that waits for its scripts.
+export const dynamicParams = false;
+
+/** Generate static paths for all tool pages at build time. */
 export function generateStaticParams(): { tool: string }[] {
   return TOOL_IDS.map((tool) => ({ tool }));
 }

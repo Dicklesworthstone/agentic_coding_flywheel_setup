@@ -328,6 +328,14 @@ test.describe
       expect(html).not.toContain("Loading Progress");
     });
 
+    for (const path of ["/learn/no-such-lesson", "/learn/tools/no-such-tool"]) {
+      test(`${path} says that the page is missing without waiting for scripts`, async ({ request }) => {
+        const response = await request.get(path);
+        expect(response.status()).toBe(404);
+        expect(await response.text()).toContain("Page not found</h1>");
+      });
+    }
+
     test("current lesson does not expose locked next-lesson links before completion", async ({
       page,
     }) => {

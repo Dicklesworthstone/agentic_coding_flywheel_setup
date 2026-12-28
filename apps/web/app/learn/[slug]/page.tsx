@@ -7,6 +7,10 @@ interface Props {
   params: Promise<{ slug: string }>;
 }
 
+// Any other address gets the finished "not found" page. Rendering it here would
+// send an empty page that waits for its scripts.
+export const dynamicParams = false;
+
 // Generate static paths for all lessons
 export async function generateStaticParams() {
   return LESSONS.map((lesson) => ({

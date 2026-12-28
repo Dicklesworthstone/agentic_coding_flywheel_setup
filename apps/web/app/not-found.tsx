@@ -19,15 +19,17 @@ export default function NotFound() {
         tabIndex={-1}
         className="relative z-10 mx-auto flex w-full max-w-2xl flex-1 flex-col items-center justify-center px-6 py-24 text-center"
       >
-        <p className="mb-4 font-mono text-sm font-bold uppercase tracking-[0.25em] text-primary">
-          Error 404
+        <p
+          aria-hidden="true"
+          className="bg-[linear-gradient(100deg,#19dfe8,#4d7dff_30%,#a05cff_55%,#ff57bd_80%,#ffb04a)] bg-clip-text pr-[0.08em] font-mono text-[clamp(8rem,34vw,15rem)] font-extrabold leading-none tracking-[-0.08em] text-transparent"
+        >
+          404
         </p>
-        <h1 className="mb-4 font-mono text-4xl font-bold tracking-tight sm:text-5xl">
+        <h1 className="mt-2 mb-4 font-mono text-3xl font-extrabold tracking-[-0.05em] text-white sm:text-5xl">
           Page not found
         </h1>
-        <p className="mb-10 max-w-md text-lg leading-relaxed text-muted-foreground">
-          That address does not exist on Agent Flywheel. It may have moved, or the link you followed
-          has a typo.
+        <p className="mb-10 max-w-md text-balance text-lg leading-relaxed text-[#c6d0ec]">
+          There&apos;s nothing at this address. The page may have moved, or the link has a typo.
         </p>
 
         <NotFoundLinks />
