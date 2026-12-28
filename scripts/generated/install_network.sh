@@ -496,6 +496,11 @@ _acfs_apt_check_repository() {
         fi
     fi
 }
+# A new server has no /root/.gnupg, and without these options gpg stops there
+# instead of reading the key.
+_acfs_apt_check_key() {
+    _acfs_apt_probe_command gpg --batch --no-options --no-keyring --trust-model always --show-keys "$1" >/dev/null
+}
 # Stage complete metadata; retain failed staging for diagnosis.
 _acfs_apt_prepare_repository() {
     local key="$1" source="$2" expected="$3" key_url="$4" format="$5" mode="${6:-install}"
@@ -505,7 +510,7 @@ _acfs_apt_prepare_repository() {
     if [[ ! -s "$key" ]]; then
         need_key=true
     elif [[ "$mode" == repair ]]; then
-        _acfs_apt_probe_command gpg --batch --no-options --show-keys "$key" >/dev/null 2>&1 || key_status=$?
+        _acfs_apt_check_key "$key" 2>/dev/null || key_status=$?
         case "$key_status" in
             0) ;;
             2) need_key=true ;;
@@ -523,7 +528,7 @@ _acfs_apt_prepare_repository() {
                 --connect-timeout 15 --max-time 60 "$key_url" > "$temporary" || return $?
         fi
         [[ -s "$temporary" ]] || { printf 'Repository key download was empty.\n' >&2; return 1; }
-        _acfs_apt_probe_command gpg --batch --no-options --show-keys "$temporary" >/dev/null || return $?
+        _acfs_apt_check_key "$temporary" || return $?
         _acfs_apt_command chmod 0644 "$temporary" || return $?
         # Repair a truncated managed key only after validating its replacement.
         # Retain the previous bytes; valid existing keys are never replaced.

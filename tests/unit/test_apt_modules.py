@@ -16,6 +16,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 HELPER = ROOT / "scripts/lib/apt_modules.sh"
+UBUNTU_KEYS = Path("/usr/share/keyrings/ubuntu-archive-keyring.gpg")
 
 FIXTURE = r'''#!/bin/bash
 set -eu
@@ -222,6 +223,21 @@ _acfs_apt_system_binary() {
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(key.read_text(), "truncated old key")
         self.assertFalse(any(c.startswith("apt-get ") for c in self.calls()))
+
+    @unittest.skipUnless(UBUNTU_KEYS.exists() and Path("/usr/bin/gpg").exists(), "needs Ubuntu's keys and gpg")
+    def test_real_gpg_checks_a_key_for_an_account_without_a_gnupg_folder(self):
+        home = self.root / "new-account"
+        home.mkdir()
+        keys = UBUNTU_KEYS.read_bytes()
+        for content, code in ((keys, 0), (keys[:700], 2), (b"<html>no key</html>\n", 2), (b"", 2)):
+            with self.subTest(size=len(content)):
+                key = self.root / "downloaded.gpg"
+                key.write_bytes(content)
+                result = subprocess.run(
+                    ["/bin/bash", "-c", 'source "$1"; _acfs_apt_check_key "$2"', "fixture", str(HELPER), str(key)],
+                    env={"PATH": "/usr/bin:/bin", "HOME": str(home)}, text=True, capture_output=True, timeout=20)
+                self.assertEqual(result.returncode, code, result.stderr)
+                self.assertEqual(list(home.iterdir()), [])
 
     def test_operator_repository_is_preserved_without_key_or_package_changes(self):
         source = self.apt / "sources.list.d/hashicorp.list"
