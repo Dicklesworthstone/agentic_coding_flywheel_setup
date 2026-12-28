@@ -23,7 +23,7 @@ import unittest
 import zipfile
 
 
-ROOT =Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[2]
 SOURCE = Path(os.environ.get("ACFS_UPDATE_TEST_LIBRARY", ROOT / "scripts/lib/update.sh"))
 
 
@@ -524,7 +524,7 @@ update_rollback_state_clear fixture
         self.assertIn("COUNTS=1,1,0", output)
         self.assertEqual(self.ast_grep_state(), (["ast-grep", "sg"], 1))
 
-    NIGHTLY ="nightly-x86_64-unknown-linux-gnu"
+    NIGHTLY = "nightly-x86_64-unknown-linux-gnu"
 
     def stranded_nightly(self, *, runnable=False):
         """A channel toolchain as a failed rollback leaves it: only rustc registered, no cargo."""

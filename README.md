@@ -2739,31 +2739,30 @@ Falls back to basic echo if Gum is not installed.
 Sophisticated error collection and reporting:
 
 ```bash
-track_error "phase" "step" "error_message"
-track_warning "phase" "step" "warning_message"
-get_error_report                    # Generate structured error report
-get_error_count                     # Count of tracked errors
-has_errors                          # Boolean check for any errors
+set_phase "cli_tools" "CLI Tools"   # Name the phase that errors belong to
+try_step "Installing zsh" command   # Run a command and record it if it fails
+retry_with_backoff "Fetching" command  # Retry network failures with growing delays
+get_error_context                   # Phase, step and output of the last error
+clear_error                         # Forget the last error
 ```
 
 Features:
-- Collects errors without aborting execution
-- Associates errors with phase and step context
-- Generates end-of-run summary reports
-- Distinguishes warnings from errors
+- Records a failed step without ending the script
+- Ties each error to its phase and step, in memory and in `state.json`
+- Retries only errors that look like network trouble
 
 ### `state.sh`
 
 State machine management for installation progress (v3 schema):
 
 ```bash
-state_init                          # Initialize state file
-state_get_phase                     # Current phase
-state_set_phase "phase_name"        # Set current phase
-state_mark_complete "phase_name"    # Mark phase complete
-state_has_completed "phase_name"    # Check if phase done
-state_save                          # Persist to disk (atomic)
-state_load                          # Load from disk
+state_init                          # Create the state file
+state_load                          # Print its JSON
+state_get ".current_phase"          # Read one value (jq path)
+state_save "$json"                  # Write it (atomic)
+state_phase_start "cli_tools"       # Mark a phase as running
+state_phase_complete "cli_tools"    # Mark a phase as complete
+state_is_phase_completed "cli_tools"  # Check whether a phase is done
 ```
 
 The state file (`~/.acfs/state.json`) uses atomic writes to prevent corruption.
@@ -2774,18 +2773,17 @@ Runtime contract validation for generated scripts:
 
 ```bash
 acfs_require_contract "module:${module_id}"  # Assert module environment is ready
-acfs_check_contract                 # Non-fatal contract check
 ```
 
 Validates that required environment variables and functions exist before execution:
 - `TARGET_USER`, `TARGET_HOME`, `MODE`
-- `ACFS_BOOTSTRAP_DIR`, `ACFS_LIB_DIR`
-- Logging functions: `log_detail`, `log_success`, etc.
+- With `curl | bash`, the bootstrap folders: `ACFS_BOOTSTRAP_DIR`, `ACFS_LIB_DIR` and the rest
+- `log_detail` and the `run_as_*` functions
 
 ### `smoke_test.sh`
 
 Standalone post-install verification. The installer itself runs its own inline
-`run_smoke_test` (8 critical checks, defined in `install.sh`) at the end of an
+`run_smoke_test` (14 critical checks, defined in `install.sh`) at the end of an
 install; `scripts/lib/smoke_test.sh` is the larger, separately tested version
 of the same checks and is not invoked by the installer:
 
@@ -2894,7 +2892,7 @@ Zero-config VPN setup for secure remote access:
 ```bash
 install_tailscale                   # Install via official APT repo
 verify_tailscale                    # Check installation
-tailscale_status                    # Get connection status
+check_tailscale_auth                # Check whether it is connected
 ```
 
 Tailscale provides:
@@ -2910,9 +2908,9 @@ After installation, run `tailscale up` to authenticate and join your tailnet.
 Multi-reboot Ubuntu version upgrade automation, invoked only when an upgrade is explicitly requested:
 
 ```bash
-start_ubuntu_upgrade                # Begin upgrade chain
-check_upgrade_status                # Current upgrade state
-resume_upgrade_after_reboot         # Continue after reboot
+ubuntu_calculate_upgrade_path 2604  # Releases to upgrade through, one per line
+ubuntu_preflight_checks             # Disk, network, packages, pending reboot
+ubuntu_start_upgrade_sequence "$dir"  # Begin the upgrade; upgrade_resume.sh continues after each reboot
 ```
 
 Handles the complex multi-step Ubuntu upgrade process:
