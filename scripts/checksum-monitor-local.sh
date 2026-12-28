@@ -19,8 +19,10 @@
 # before health is recorded.
 # Every observation retains its decoded body, original content-coded response
 # entity, headers and digest bindings under an owner-only downloads-* state
-# directory. Evidence is never automatically expired: the monitor owner must
-# provision and archive its state directory as part of host maintenance.
+# directory. An accepted run ends by packing that directory into a
+# downloads-*.tar.xz file with the same contents, about 0.5 MB per run. Evidence
+# is never automatically expired: the monitor owner must provision and archive
+# its state directory as part of host maintenance.
 #
 # Deployment (maintainer host):
 #   git clone https://github.com/Dicklesworthstone/agentic_coding_flywheel_setup ~/acfs-monitor
@@ -626,6 +628,11 @@ def inspect(state_path, run_id, private):
                 # Locators only: installer bodies, headers, stderr, authorization
                 # records and repository files are never read by diagnostics.
                 downloads[key] = [name + "/" + item for item in names]
+        else:
+            # An accepted run ends by packing its folder.
+            downloads["candidates"] = reader.select(state_dir, re.compile("downloads-" + re.escape(run_id) + r"\." + suffix + r"\.tar\.xz"))
+            if downloads["candidates"]:
+                downloads["status"] = "packed" if len(downloads["candidates"]) == 1 else "ambiguous"
         reader.fence()
         return output
     finally:
@@ -1462,6 +1469,30 @@ validate_download_evidence() {
 require_download_evidence_current() {
     validate_download_evidence "$verify_json" "$DOWNLOAD_EVIDENCE_RUN_DIR" "$DOWNLOAD_EVIDENCE_INDEX_SHA256" \
         || fail_closed "first-observation download evidence is missing, unsafe, or changed"
+}
+
+# As a folder, the evidence of one run takes 6 MB, and a run every 15 minutes
+# fills the host's disk with half a gigabyte a day (ts1, 2026-12-27). Pack the
+# folder of an accepted run into one file a tenth of that size, and remove the
+# folder only after tar has compared every packed file with it. When anything
+# fails the folder stays, and so does the outcome of the run.
+pack_download_evidence() {
+    local folder="$DOWNLOAD_EVIDENCE_RUN_DIR" name="" partial=""
+    name="${folder##*/}"
+    [[ "$folder" == "$STATE_DIR/$name" && "$name" =~ ^downloads-[0-9]{8}T[0-9]{6}Z\.[A-Za-z0-9]{6}$ ]] || return 1
+    private_download_evidence_path "$folder" directory || return 1
+    [[ ! -e "$folder.tar.xz" && ! -L "$folder.tar.xz" ]] || return 1
+    command -v tar >/dev/null 2>&1 && command -v xz >/dev/null 2>&1 || return 1
+    partial="$(mktemp "$folder.tar.xz.XXXXXX")" || return 1
+    if run_bounded 60 tar --create --xz --file "$partial" --directory "$STATE_DIR" -- "$name" \
+        && run_bounded 60 tar --compare --xz --file "$partial" --directory "$STATE_DIR" \
+        && run_bounded 30 sync -- "$partial" \
+        && command mv -- "$partial" "$folder.tar.xz"; then
+        command rm -rf -- "$folder"
+        return
+    fi
+    command rm -f -- "$partial"
+    return 1
 }
 
 is_trusted_installer_url() {
@@ -2783,6 +2814,10 @@ local -a monitor_dependencies=(bash env git gh jq curl flock sha256sum stat sort
 if command -v gnutimeout >/dev/null 2>&1; then
     monitor_dependencies+=(gnutimeout)
 fi
+# So are the tools that pack finished downloads. Without them the folders stay.
+if command -v tar >/dev/null 2>&1 && command -v xz >/dev/null 2>&1; then
+    monitor_dependencies+=(tar xz sync rm)
+fi
 for dep in "${monitor_dependencies[@]}"; do
     dep_path="$(command -v "$dep" 2>/dev/null || true)"
     [[ "$dep_path" == /* ]] || fail_closed "missing dependency: $dep"
@@ -3166,6 +3201,11 @@ record_accepted_monitor_outcome "$result" \
     || fail_closed "could not record the accepted monitor outcome"
 
 log "summary: result=$result state=$STATE base=$BASE_HEAD published=$PUBLISH_HEAD push=$push_result mismatches=$mismatches errors=$errors skipped=$skipped trusted=${trusted_changed:-none} external=${external_changed:-none} deferred=${deferred_changed:-none} selected=${applicable_changed:-none} committed=$committed"
+if pack_download_evidence >&"$MONITOR_LOG_FD" 2>&1; then
+    log "download evidence packed: $DOWNLOAD_EVIDENCE_RUN_DIR.tar.xz"
+else
+    log "WARNING: could not pack the download evidence; it stays in $DOWNLOAD_EVIDENCE_RUN_DIR"
+fi
 }
 
 # Source the real helpers and state machine without taking the lock in tests.

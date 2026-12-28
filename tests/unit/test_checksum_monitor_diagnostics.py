@@ -553,6 +553,14 @@ class DiagnosticsTests(unittest.TestCase):
         self.assertNotIn("failure_reason", data["log"])
         self.assertFalse(list(fx.downloads.glob("evidence-index.*")), "fixture accidentally supplied a completed index")
 
+    def test_packed_downloads_are_named(self):
+        fx = self.fixture(downloads=False)
+        archive = fx.state / (fx.downloads.name + ".tar.xz")
+        private_file(archive, "never opened by diagnostics")
+        data, _ = self.inspected(fx)
+        self.assertEqual(data["downloads"], {"status": "packed", "candidates": [archive.name],
+                                             "observation_roots": [], "policy_snapshots": []})
+
     def test_private_details_opt_in_returns_exact_report_errors_only(self):
         fx = self.fixture()
         fx.document["errors"][0]["error"] += "\n\t\"quoted\" \u001b[31m $(not-a-command)"

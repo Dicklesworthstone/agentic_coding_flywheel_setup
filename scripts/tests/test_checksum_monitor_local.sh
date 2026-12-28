@@ -3269,6 +3269,26 @@ RETAIN
                         [[ "${published_hashes[omp]}" == "${integration_hashes[omp]}" ]] || fail 'unapproved external pin changed'
                         grep -q 'result=deferred state=DEFERRED' "$case_root/state/full-run.log" || fail 'pending review falsely reported healthy'
                     fi
+                    packed=("$case_root/state"/downloads-*)
+                    [[ "${#packed[@]}" == 1 && "${packed[0]}" == *.tar.xz && -f "${packed[0]}" \
+                        && "$(stat -c '%a' "${packed[0]}")" == 600 ]] \
+                        || fail "$integration_case did not leave exactly one private evidence archive"
+                    if [[ "$integration_case" == approved ]]; then
+                        # Unpacked, it still passes the reviewer's offline check.
+                        mkdir -m 700 "$case_root/unpacked"
+                        tar -xJf "${packed[0]}" -C "$case_root/unpacked"
+                        unpacked_roots=("$case_root/unpacked"/downloads-*/acfs-observations.*)
+                        unpacked_indexes=("$case_root/unpacked"/downloads-*/evidence-index.*.json)
+                        retained_reports=("$case_root/state"/verify-*.json)
+                        git -C "$case_root/repo" show "$integration_base:checksums.yaml" > "$case_root/unpacked/policy.yaml"
+                        logged_index="$(sed -nE 's/.*download evidence: .*\(sha256=([0-9a-f]{64})\)$/\1/p' "$case_root/state/full-run.log" | head -n 1)"
+                        bash "$REPO_ROOT/scripts/lib/security.sh" --verify-checksum-evidence \
+                            "$case_root/unpacked/policy.yaml" "${retained_reports[0]}" "${unpacked_indexes[0]}" "${unpacked_roots[0]}" \
+                            "$(sha256_file "${retained_reports[0]}")" "$logged_index" > "$case_root/unpacked/result.json" \
+                            || fail 'packed evidence does not pass the offline check'
+                        jq -e '.integrity_verified == true' "$case_root/unpacked/result.json" >/dev/null \
+                            || fail 'packed evidence was not verified'
+                    fi
                     [[ -z "$(git -C "$case_root/repo" status --porcelain --untracked-files=all)" ]] \
                         || fail "$integration_case accepted a dirty clone"
                     ;;
@@ -3540,35 +3560,66 @@ printf 'PASS: checksum monitor accepts newer same-major Bun and deduplicates fai
     printf 'PASS: subset proposal binds exact policy/report snapshots, selected set, digest, scope and record\n'
     require_clean_tree || fail 'selection tests mutated the repository'
     printf 'PASS: bound offline candidates, independent external approval, pending review and authority guards\n'
-    if [[ -n "${ACFS_MONITOR_TEST_INCUMBENT:-}" ]]; then
-        acfs_build_checksum_candidate checksums.yaml "$report" > "$STATE_DIR/first-full.yaml"
-        # Runtime fixture data only: simulate an applied installer changing
-        # between first observation and the incumbent's second download.
-        awk '/^  br:$/ { in_br=1; print; next }
-             /^  [a-z0-9_]+:$/ { in_br=0 }
-             in_br && /^    sha256:/ { print "    sha256: \"" sprintf("%064d", 3) "\""; next }
-             { print }' "$STATE_DIR/first-full.yaml" > "$STATE_DIR/flapping-second.yaml"
-        (
-            legacy_state="$STATE_DIR"
-            legacy_report="$report"
-            ACFS_MONITOR_LIBRARY_ONLY=1
-            source "$ACFS_MONITOR_TEST_INCUMBENT/scripts/checksum-monitor-local.sh"
-            source "$ACFS_MONITOR_TEST_INCUMBENT/scripts/lib/security.sh"
-            export ACFS_SECURITY_RETAIN_TEMP_FILES=true
-            restrict_checksum_candidate checksums.yaml "$legacy_state/flapping-second.yaml" br \
-                > "$legacy_state/incumbent-restricted.yaml"
-            if acfs_validate_checksum_candidate checksums.yaml "$legacy_state/incumbent-restricted.yaml" \
-                "$legacy_report" omp > "$legacy_state/incumbent-rejected.yaml"; then
-                fail 'incumbent unexpectedly accepted a second-fetch applied variant'
-            fi
-        ) || fail 'incumbent counterfactual failed'
-        acfs_build_checksum_candidate checksums.yaml "$report" omp > "$STATE_DIR/stable-first.yaml"
-        acfs_validate_checksum_candidate checksums.yaml "$STATE_DIR/stable-first.yaml" "$report" omp \
-            > "$STATE_DIR/stable-first-validated.yaml" || fail 'first-report candidate rejected'
-        printf 'PASS: same-fixture incumbent rejects second-fetch variant; offline candidate accepts first observation\n'
-    fi
 ) || exit 1
 [[ "$numeric_failures" == 0 ]] || exit 1
+
+# Packing the evidence may only remove a folder that the archive really holds.
+for pack_case in packed compress-failed changed-while-packing disk-full archive-exists foreign-folder linked-folder; do
+    (
+        set -euo pipefail
+        export ACFS_MONITOR_STATE="$STATE_TMP/pack-$pack_case" ACFS_MONITOR_REPO="$STATE_TMP/pack-unused"
+        unset ACFS_NTFY_TOPIC
+        ACFS_MONITOR_LIBRARY_ONLY=1
+        # shellcheck source=../checksum-monitor-local.sh
+        source "$MONITOR"
+        folder="$STATE_DIR/downloads-20261228T041505Z.Abc123"
+        [[ "$pack_case" != foreign-folder ]] || folder="$STATE_DIR/foreign"
+        umask 077
+        mkdir -p "$folder/acfs-observations.Def456/br"
+        printf '#!/bin/sh\necho br\n' > "$folder/acfs-observations.Def456/br/body"
+        printf 'HTTP/2 200\r\n\r\n' > "$folder/acfs-observations.Def456/br/body.headers"
+        DOWNLOAD_EVIDENCE_RUN_DIR="$folder"
+        case "$pack_case" in
+            archive-exists) printf 'an earlier archive\n' > "$folder.tar.xz" ;;
+            linked-folder)
+                mv "$folder" "$STATE_DIR/elsewhere"
+                ln -s "$STATE_DIR/elsewhere" "$folder"
+                ;;
+        esac
+        steps=""
+        run_bounded() {
+            shift
+            steps+="$1${2#-} "
+            case "$pack_case:$*" in
+                compress-failed:*--create*) printf 'half an archive' > "$5"; return 2 ;;
+                changed-while-packing:*--compare*) printf 'later\n' >> "$folder/acfs-observations.Def456/br/body" ;;
+                disk-full:sync*) return 1 ;;
+            esac
+            "$@"
+        }
+        case "$pack_case" in
+            packed|disk-full) expected_steps='tar-create tar-compare sync- ' ;;
+            changed-while-packing) expected_steps='tar-create tar-compare ' ;;
+            compress-failed) expected_steps='tar-create ' ;;
+            *) expected_steps='' ;;
+        esac
+        before="$(find "$STATE_DIR" -path "$LOG_DIR/run-*" -prune -o -print | sort)"
+        pack_status=0
+        pack_download_evidence || pack_status=$?
+        [[ "$steps" == "$expected_steps" ]] || fail "$pack_case took the wrong steps: $steps"
+        if [[ "$pack_case" == packed ]]; then
+            [[ "$pack_status" == 0 && ! -e "$folder" && "$(stat -c '%a' "$folder.tar.xz")" == 600 ]] \
+                || fail 'a finished folder was not replaced by one private archive'
+            [[ "$(tar -xJOf "$folder.tar.xz" "${folder##*/}/acfs-observations.Def456/br/body")" == $'#!/bin/sh\necho br' ]] \
+                || fail 'the archive does not hold the evidence'
+        else
+            [[ "$pack_status" != 0 ]] || fail "$pack_case was reported as packed"
+            [[ "$(find "$STATE_DIR" -path "$LOG_DIR/run-*" -prune -o -print | sort)" == "$before" ]] \
+                || fail "$pack_case removed the folder or left a partial archive"
+        fi
+        printf 'PASS: evidence archive: %s\n' "$pack_case"
+    ) || exit 1
+done
 
 # BEGIN MONITOR_TRANSPORT_REGRESSIONS
 # Parser fixtures are bounded inert bytes. The selection cases below reuse

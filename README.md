@@ -3623,9 +3623,15 @@ policy used for that observation from the monitor host. The observation director
 is the `acfs-observations.*` directory containing one subdirectory per installer.
 It includes unchanged installers because the published index covers the complete
 observation. Use the report and evidence-index SHA256 values recorded in the
-review issue as independent inputs:
+review issue as independent inputs.
+
+A run that ends normally packs its downloads into one file, `downloads-*.tar.xz`
+in the monitor's state directory. Unpack it into a private folder first, then
+check it:
 
 ```bash
+tar -xJf ~/.local/state/acfs-monitor/downloads-RUN.tar.xz -C /private/review
+
 bash scripts/lib/security.sh --verify-checksum-evidence \
   /private/review/checksums.yaml \
   /private/review/verification-report.json \
