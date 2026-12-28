@@ -183,7 +183,7 @@ install_asset() {
             path = self.source / f"scripts/lib/{name}.sh"
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes((ROOT / f"scripts/lib/{name}.sh").read_bytes())
-        for relative in ("VERSION", "scripts/generated/doctor_checks.sh",
+        for relative in ("VERSION", "scripts/lib/agy_locked.py", "scripts/generated/doctor_checks.sh",
                          "scripts/generated/manifest_index.sh", "scripts/acfs-global"):
             path = self.source / relative
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -425,6 +425,22 @@ acfs_run_verification_shell() {
         checks = {check["id"]: check for check in json.loads(result.stdout)["checks"]}
         self.assertEqual(checks["agents.grok"]["status"], "fail", result.stdout)
         self.assertNotIn("config.module_selection", checks, result.stdout)
+
+    def test_early_doctor_recognizes_the_antigravity_launcher(self):
+        self.prepare_early_runtime()
+        self.assert_installed(self.invoke(phase=True, early_runtime=True))
+        launcher = self.home / ".local/bin/agy"
+        launcher.write_bytes((ROOT / "scripts/lib/agy_locked.py").read_bytes())
+        launcher.chmod(0o755)
+        program = f'source {shlex.quote(str(self.home / ".acfs/scripts/lib/doctor.sh"))} help >/dev/null\n'
+        program += 'doctor_agy_launchers_match "$1"\n'
+        command = ["/bin/bash", "-p", "-c", program, "fixture", str(launcher)]
+        env = {**self.env, "ACFS_LIB_DIR": str(self.home / ".acfs/scripts/lib")}
+        result = subprocess.run(command, env=env, cwd=self.root, capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        launcher.write_bytes(launcher.read_bytes() + b"# changed\n")
+        result = subprocess.run(command, env=env, cwd=self.root, capture_output=True, text=True, timeout=30)
+        self.assertNotEqual(result.returncode, 0)
 
     def test_early_runtime_does_not_relax_invalid_selection(self):
         self.prepare_early_runtime()

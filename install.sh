@@ -8637,6 +8637,7 @@ acfs_install_early_doctor() {
         scripts/lib/state.sh
         scripts/lib/user.sh
         scripts/lib/install_helpers.sh
+        scripts/lib/agy_locked.py
         scripts/generated/manifest_index.sh
         scripts/generated/doctor_checks.sh
         scripts/lib/doctor.sh
