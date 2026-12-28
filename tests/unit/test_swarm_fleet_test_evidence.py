@@ -348,9 +348,37 @@ class PromotionTests(unittest.TestCase):
         linked = fx.root / "linked with a newline\nquote'"
         fx.git("worktree", "add", "--no-checkout", str(linked), "release")
         before = fx.contents(fx.repo)
-        with self.assertRaisesRegex(runner.fleet.Refused, "branch_is_checked_out"):
+        # Without -z (Git before 2.36) such a path is refused as unreadable.
+        version = tuple(int(n) for n in fx.git("--version").decode().split()[2].split(".")[:2])
+        with self.assertRaisesRegex(runner.fleet.Refused, "branch_is_checked_out" if version >= (2, 36)
+                                    else "invalid_promotion_worktree_list"):
             self.promote(fx)
         self.assertEqual(fx.contents(fx.repo), before)
+
+    def test_git_without_null_separated_worktree_list_still_finds_checked_out_branches(self):
+        original = runner.collect.LocalGit.run
+        def without_z(git, args, *rest, **options):
+            if args[:2] == ["worktree", "list"] and "-z" in args:
+                return 129, b""
+            return original(git, args, *rest, **options)
+        # Each path makes the line-based list ambiguous in a different way.
+        paths = {"plain": "branch_is_checked_out", "x\nlocked": "branch_is_checked_out",
+                 "x\ndetached": "ambiguous_promotion_worktree_state",
+                 "x\nbranch refs/heads/other": "invalid_promotion_worktree_list",
+                 "x\n\nworktree y": "ambiguous_promotion_worktree_state"}
+        runner.collect.LocalGit.run = without_z
+        try:
+            fx = self.fixture()
+            fx.git("worktree", "add", "--no-checkout", "--detach", str(fx.root / "elsewhere"))
+            self.assertEqual(self.promote(fx)["status"], "preview")
+            for path, refusal in paths.items():
+                fx = self.fixture()
+                fx.git("worktree", "add", "--no-checkout", str(fx.root / path), "release")
+                with self.subTest(path=path), self.assertRaisesRegex(runner.fleet.Refused, refusal):
+                    self.promote(fx)
+                self.assertEqual(self.value(fx), fx.old)
+        finally:
+            runner.collect.LocalGit.run = original
 
     def test_prunable_worktree_registration_still_blocks_promotion(self):
         fx = self.fixture()

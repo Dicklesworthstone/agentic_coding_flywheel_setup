@@ -724,7 +724,12 @@ def evidence_main(args):
 
 def idle_branch(git, reference):
     """Include all registered worktrees, even locked/prunable ones; never prune."""
-    raw = git.run(["worktree", "list", "--porcelain", "-z"])[1]
+    code, raw = git.run(["worktree", "list", "--porcelain", "-z"], allowed=(0, 129))
+    if code == 129:
+        # Ubuntu 22.04's Git 2.34 has no -z here. A line break in a path then
+        # adds a field, which the checks below refuse or ignore; the real branch
+        # line always follows the path, so it can't be hidden.
+        raw = git.run(["worktree", "list", "--porcelain"])[1].replace(b"\n", b"\0")
     require(raw.endswith(b"\0\0"), "invalid_promotion_worktree_list")
     records = raw[:-2].split(b"\0\0")
     require(1 <= len(records) <= 1024, "promotion_worktree_limit")
