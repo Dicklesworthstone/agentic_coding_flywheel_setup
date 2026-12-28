@@ -2969,11 +2969,11 @@ test_installer_rerun_upgrades_the_existing_installation() {
             unset _ACFS_AUTOFIX_SOURCED _ACFS_AUTOFIX_EXISTING_SOURCED
             source "$1"
             source "$2"
-            source <(sed -n "/^handle_autofix() {/,/^}/p; /^run_autofix_checks() {/,/^}/p" "$3")
+            source <(sed -n "/^handle_autofix() {/,/^}/p; /^give_upgrade_records_to_user() {/,/^}/p; /^run_autofix_checks() {/,/^}/p" "$3")
             log_detail() { echo "$*"; }
+            autofix_runtime_home() { echo "$HOME"; }
             update_path_entries() { return 0; }
-            export -f update_path_entries
-            ACFS_AUTOFIX_LOADED=1 YES_MODE=true
+            ACFS_AUTOFIX_LOADED=1 YES_MODE=true SUDO="" TARGET_USER="$(id -un)"
             ONLY_MODULES=() ONLY_PHASES=()
             AUTO_FIX_MODE=dry-run
             run_autofix_checks
@@ -2990,6 +2990,48 @@ test_installer_rerun_upgrades_the_existing_installation() {
     if [[ $status -eq 0 && "$output" == *"Would handle existing ACFS installation"* && "$output" != *"not available"* ]]; then
         return 0
     fi
+    echo "  output: $output"
+    echo "  status: $status"
+    return 1
+}
+
+# After a rerun as root, the user needs to write to the undo journal and the
+# version file. Two runs: the second finds what an older installer left as root.
+test_installer_rerun_as_root_leaves_its_records_to_the_user() {
+    if [[ $EUID -ne 0 ]]; then
+        echo "  SKIPPED: needs root"
+        return 0
+    fi
+
+    local target_home="/tmp/test_autofix_owner_$$"
+    rm -rf "$target_home"
+    _acfs_264_setup_installation "$target_home" "0.6.0"
+    chown -R daemon:daemon "$target_home"
+
+    local output status=0
+    output=$(HOME="$target_home" TARGET_HOME="$target_home" ACFS_VERSION="0.7.0" \
+        ACFS_STATE_DIR="$target_home/.acfs/autofix" \
+        bash -c '
+            set -eu
+            unset _ACFS_AUTOFIX_SOURCED _ACFS_AUTOFIX_EXISTING_SOURCED
+            source "$1"
+            source "$2"
+            source <(sed -n "/^handle_autofix() {/,/^}/p; /^give_upgrade_records_to_user() {/,/^}/p; /^run_autofix_checks() {/,/^}/p" "$3")
+            autofix_runtime_home() { echo "$HOME"; }
+            update_path_entries() { return 0; }
+            ACFS_AUTOFIX_LOADED=1 YES_MODE=true SUDO="" TARGET_USER=daemon AUTO_FIX_MODE=prompt
+            ONLY_MODULES=() ONLY_PHASES=()
+            for run in 1 2; do
+                run_autofix_checks
+                [[ -s "$HOME/.acfs/autofix/changes.jsonl" ]] || { echo "run $run: no journal"; exit 2; }
+                foreign="$(find "$HOME/.acfs" ! -user daemon)"
+                [[ -z "$foreign" ]] || { echo "run $run left as root: $foreign"; exit 3; }
+                chown -R root:root "$HOME/.acfs/autofix" "$HOME/.acfs/version"
+            done
+        ' _ "$REPO_ROOT/scripts/lib/autofix.sh" "$REPO_ROOT/scripts/lib/autofix_existing.sh" "$REPO_ROOT/install.sh" 2>&1) || status=$?
+    rm -rf "$target_home"
+
+    [[ $status -eq 0 ]] && return 0
     echo "  output: $output"
     echo "  status: $status"
     return 1
@@ -3521,6 +3563,7 @@ main() {
     run_test test_handle_existing_installation_manages_session_for_upgrade
     run_test test_handle_existing_installation_preserves_outer_session
     run_test test_installer_rerun_upgrades_the_existing_installation
+    run_test test_installer_rerun_as_root_leaves_its_records_to_the_user
 
     echo ""
     echo "============================================================"

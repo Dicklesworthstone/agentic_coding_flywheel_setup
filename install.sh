@@ -3564,6 +3564,20 @@ handle_autofix() {
     esac
 }
 
+# As root, the upgrade step writes its undo journal and version file as root
+# into the user's home. The user's own rerun, `acfs undo` and `acfs doctor --fix`
+# write there too, and fail on files they don't own.
+give_upgrade_records_to_user() {
+    local acfs_home="" path=""
+    acfs_home="$(autofix_existing_acfs_home 2>/dev/null || true)"
+    [[ -n "$acfs_home" ]] || return 0
+    for path in "$acfs_home/autofix" "$acfs_home/version"; do
+        [[ -n "$(find "$path" ! -user "$TARGET_USER" -print -quit 2>/dev/null)" ]] || continue
+        # -h: never through a link that the user could have put there.
+        $SUDO chown -hR "$TARGET_USER:$TARGET_USER" "$path" || log_warn "$path doesn't belong to $TARGET_USER"
+    done
+}
+
 # Run auto-fix checks before main preflight validation
 run_autofix_checks() {
     # Skip if auto-fix modules not loaded
@@ -3587,7 +3601,10 @@ run_autofix_checks() {
             if autofix_existing_acfs_needs_handling 2>/dev/null; then
                 local version
                 version=$(get_installed_version 2>/dev/null || echo "unknown")
+                # Before: an earlier rerun as root may have left them.
+                [[ "$AUTO_FIX_MODE" == "dry-run" ]] || give_upgrade_records_to_user
                 handle_autofix autofix_existing_fix "Existing ACFS installation detected (version: $version)"
+                [[ "$AUTO_FIX_MODE" == "dry-run" ]] || give_upgrade_records_to_user
             fi
         fi
     else
