@@ -13,9 +13,11 @@ Each version links to its GitHub Release (where one exists) or to the tag compar
 ### Changed
 
 - The wizard, the README and the login message after an Ubuntu upgrade give shorter install times: 15 to 25 minutes instead of 25 to 35. Two of the slowest steps no longer compile anything, and a full install measured with 8 CPUs and 16 GB of memory took 11.4 minutes.
+- The wizard and the README show what a server costs month to month: $48.00 for Contabo's 64 GB plan, not about $43. Contabo's order form preselects 24 months, which is $921.60 at checkout, so the steps now say to choose 1 month, and what a server in the US costs extra. The pictures of Contabo's and OVH's pages are new, and one shows that choice.
 
 ### Fixed
 
+- `bv`, `caam`, `csctf` and `s2p` install when GitHub refuses to say what their newest release is. It does that after 60 requests an hour from one IP address, which a server behind a shared address can reach before the install even starts. `bv` and `caam` are required, so the whole installation counted as failed.
 - Tailscale, Vault and, on Ubuntu 22.04 and 24.04, PostgreSQL install when you rerun or resume an installation, or choose your own tools. On a server where root had never used `gpg`, they failed with "/root/.gnupg: directory does not exist". Repairs by `acfs-update` failed the same way.
 - `--strict` works. The installer accepted it but ran an ordinary install, which goes on after a failed tool and only lists it at the end. Now the run stops after the first phase in which a tool fails, optional ones included, and prints the command that resumes it.
 - Reruns and resumed installations no longer print an error after installing `br` and `ms`. Both tools were fine; the installer tried them in a folder where they had no data yet. A phase without any selected tools now says "not selected" instead of "user skipped".
@@ -27,6 +29,7 @@ Each version links to its GitHub Release (where one exists) or to the tag compar
 - An Ubuntu upgrade no longer ends because one request failed while the server had just rebooted: ACFS tries the package list update and the check for a new release up to three times.
 - After an Ubuntu upgrade, `/etc/update-manager/release-upgrades` has your own setting again. If it said `never` or `normal`, ACFS changed it to `lts` for the upgrade and left it that way.
 - The wizard and the README follow an upgrade with `sudo journalctl`. Without `sudo`, an account outside the `adm` group sees nothing.
+- `acfs doctor` gives a tool 10 seconds to print its version, not 2. On a busy or just booted server it warned about healthy tools and suggested installing them again.
 - `acfs doctor` stops a check that hangs as root. Its time limit couldn't reach processes started through `sudo`, so the check went on in the background.
 - On Ubuntu 22.04, the fleet tools promote and publish tested candidates. They asked Git for output that version 2.34 doesn't have, and stopped with "local_git_refused". Only combining two histories that both have new commits still needs Git 2.38 or newer, and `--integrate` now says so.
 
