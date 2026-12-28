@@ -778,14 +778,6 @@ get_install_recovery_summary() {
     printf '%s\n' "${summary:-unknown}"
 }
 
-get_install_status() {
-    local summary
-    summary=$(get_install_recovery_summary)
-    summary="${summary%%$'\t'*}"
-    [[ "$summary" != scoped_complete ]] || summary=complete
-    printf '%s\n' "$summary"
-}
-
 # Get Ubuntu upgrade status
 get_upgrade_status() {
     local stage

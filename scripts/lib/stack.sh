@@ -75,19 +75,6 @@ declare -gA STACK_NAMES=(
 # Helper Functions
 # ============================================================
 
-# Check if a command exists
-_stack_command_exists() {
-    local cmd="${1:-}"
-
-    [[ -n "$cmd" ]] || return 1
-    case "$cmd" in
-        .|..) return 1 ;;
-        *[!A-Za-z0-9._+-]*) return 1 ;;
-    esac
-
-    command -v "$cmd" &>/dev/null
-}
-
 _stack_sanitize_abs_nonroot_path() {
     local path_value="${1:-}"
 
@@ -254,15 +241,6 @@ _stack_claude_settings_has_command_hook() {
     ' "$settings_file" >/dev/null 2>&1
 }
 
-_stack_curl() {
-    local curl_bin=""
-
-    curl_bin="$(_stack_target_command_path curl 2>/dev/null || true)"
-    [[ -n "$curl_bin" ]] || return 127
-
-    "$curl_bin" "$@"
-}
-
 _stack_system_curl() {
     local curl_bin=""
 
@@ -271,29 +249,16 @@ _stack_system_curl() {
 
     "$curl_bin" "$@"
 }
-# Check if we're in interactive mode (fallback if security.sh isn't loaded yet).
+# Check if we're in interactive mode
 _stack_is_interactive() {
-    if declare -f _acfs_is_interactive >/dev/null 2>&1; then
-        _acfs_is_interactive
-        return $?
-    fi
-
     [[ "${ACFS_INTERACTIVE:-true}" == "true" ]] || return 1
 
+    # Prefer /dev/tty so curl|bash (stdin is a pipe) can still prompt safely.
     if [[ -e /dev/tty ]] && (exec 3<>/dev/tty) 2>/dev/null; then
         return 0
     fi
 
     [[ -t 0 ]]
-}
-
-# Get the sudo command if needed
-_stack_get_sudo() {
-    if [[ $EUID -eq 0 ]]; then
-        echo ""
-    else
-        echo "sudo"
-    fi
 }
 
 _stack_existing_abs_home() {
@@ -503,90 +468,6 @@ _stack_validate_target_user() {
 
     log_error "Invalid TARGET_USER '$display' (expected: lowercase user name like 'ubuntu')"
     return 1
-}
-
-_stack_trim_ascii_whitespace() {
-    local value="${1:-}"
-    value="${value#"${value%%[![:space:]]*}"}"
-    value="${value%"${value##*[![:space:]]}"}"
-    printf '%s\n' "$value"
-}
-
-_stack_strip_wrapping_quotes() {
-    local value
-    value="$(_stack_trim_ascii_whitespace "${1:-}")"
-    if [[ "${#value}" -ge 2 ]]; then
-        case "$value" in
-            \"*\"|\'*\')
-                if [[ "${value:0:1}" == "${value: -1}" ]]; then
-                    value="${value:1:${#value}-2}"
-                fi
-                ;;
-        esac
-    fi
-    printf '%s\n' "$value"
-}
-
-_stack_parse_env_assignment_rhs() {
-    local raw="$1"
-    local out=""
-    local quote=""
-    local prev=""
-    local char=""
-    local raw_len="${#raw}"
-    local i=0
-
-    while [[ "$i" -lt "$raw_len" ]]; do
-        char="${raw:i:1}"
-        if [[ -n "$quote" ]]; then
-            out="${out}${char}"
-            if [[ "$char" == "$quote" ]]; then
-                quote=""
-            fi
-        else
-            if [[ "$char" == '"' || "$char" == "'" ]]; then
-                quote="$char"
-                out="${out}${char}"
-            elif [[ "$char" == "#" ]]; then
-                if [[ -z "$prev" || "$prev" =~ [[:space:]] ]]; then
-                    break
-                fi
-                out="${out}${char}"
-            else
-                out="${out}${char}"
-            fi
-        fi
-        prev="$char"
-        i=$((i + 1))
-    done
-
-    out="$(_stack_trim_ascii_whitespace "$out")"
-    _stack_strip_wrapping_quotes "$out"
-}
-
-_stack_read_env_assignment_value() {
-    local file="$1"
-    local key="$2"
-    local value=""
-
-    [[ -f "$file" ]] || return 0
-    value="$(grep -E "^[[:space:]]*(export[[:space:]]+)?${key}[[:space:]]*=" "$file" 2>/dev/null | tail -1 | sed -E "s/^[[:space:]]*(export[[:space:]]+)?${key}[[:space:]]*=[[:space:]]*//" || true)"
-    [[ -n "$value" ]] || return 0
-    _stack_parse_env_assignment_rhs "$value"
-}
-
-_stack_normalize_http_path() {
-    local value="${1:-/mcp/}"
-    case "$value" in
-        mcp|/mcp|/mcp/) printf '/mcp/\n' ;;
-        api|/api|/api/) printf '/api/\n' ;;
-        *)
-            [[ -n "$value" ]] || value="/mcp/"
-            [[ "$value" == /* ]] || value="/${value}"
-            [[ "$value" == */ ]] || value="${value}/"
-            printf '%s\n' "$value"
-            ;;
-    esac
 }
 
 _stack_agent_mail_cli_path() {
@@ -997,32 +878,6 @@ _stack_fsfs_linux_target_triple() {
 _stack_is_valid_fsfs_version() {
     local version="${1:-}"
     [[ "$version" =~ ^v[0-9][A-Za-z0-9._-]*$ ]]
-}
-
-_stack_resolve_fsfs_latest_version() {
-    if [[ -n "${ACFS_FSFS_VERSION:-}" ]]; then
-        _stack_is_valid_fsfs_version "$ACFS_FSFS_VERSION" || return 1
-        printf '%s\n' "$ACFS_FSFS_VERSION"
-        return 0
-    fi
-
-    local latest_url="https://api.github.com/repos/Dicklesworthstone/frankensearch/releases/latest"
-    local redirect_url="https://github.com/Dicklesworthstone/frankensearch/releases/latest"
-    local tag=""
-    tag="$(_stack_system_curl -fsSL --connect-timeout 30 --max-time 60 -H "Accept: application/vnd.github.v3+json" "$latest_url" 2>/dev/null \
-        | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' \
-        | head -n 1 || true)"
-
-    if _stack_is_valid_fsfs_version "$tag"; then
-        printf '%s\n' "$tag"
-        return 0
-    fi
-
-    tag="$(_stack_system_curl -fsSL --connect-timeout 30 --max-time 60 -o /dev/null -w '%{url_effective}' "$redirect_url" 2>/dev/null \
-        | sed -E 's|.*/tag/||' || true)"
-
-    _stack_is_valid_fsfs_version "$tag" || return 1
-    printf '%s\n' "$tag"
 }
 
 _stack_fetch_fsfs_artifact_checksum() {
@@ -2751,47 +2606,6 @@ verify_stack() {
         log_warn "Stack: $installed_count/$total_count tools installed"
         return 1
     fi
-}
-
-# Check if stack tools respond to --help
-verify_stack_help() {
-    local failures=()
-
-    log_detail "Testing stack tools --help..."
-
-    for tool in ntm mcp_agent_mail ubs bv br cass cm caam slb ru dcg rch pt fsfs sbh casr dsr asb pcr ee fmd pi pfr; do
-        local cmd="${STACK_COMMANDS[$tool]}"
-
-        if _stack_is_installed "$tool"; then
-            if ! _stack_run_as_user "$cmd --help >/dev/null 2>&1"; then
-                failures+=("$cmd")
-            fi
-        fi
-    done
-
-    if [[ ${#failures[@]} -gt 0 ]]; then
-        log_warn "Stack tools --help failed: ${failures[*]}"
-        return 1
-    fi
-
-    log_success "All stack tools respond to --help"
-    return 0
-}
-
-# Get versions of installed stack tools (for doctor output)
-get_stack_versions() {
-    echo "Agent Flywheel Stack Versions:"
-
-    for tool in ntm mcp_agent_mail ubs bv br cass cm caam slb ru dcg rch pt fsfs sbh casr dsr asb pcr ee fmd pi pfr; do
-        local cmd="${STACK_COMMANDS[$tool]}"
-        local name="${STACK_NAMES[$tool]}"
-
-        if _stack_is_installed "$tool"; then
-            local version
-            version=$(_stack_run_as_user "$cmd --version 2>/dev/null" || echo "installed")
-            echo "  $cmd: $version"
-        fi
-    done
 }
 
 # ============================================================

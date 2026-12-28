@@ -322,7 +322,7 @@ All fixers use the autofix system for rollback capability:
 1. **Before any fix**: `start_autofix_session()` is called
 2. **Before file modification**: `create_backup()` creates SHA256-verified backup
 3. **After each fix**: `record_change()` logs the change with undo command
-4. **On failure**: `rollback_all_on_failure()` reverts all changes in reverse order
+4. **On failure**: the fixer reverts its own change; earlier fixes stay and can be undone with `acfs undo`
 5. **On success**: `print_undo_summary()` shows what was changed and how to undo
 
 ### User-Initiated Undo

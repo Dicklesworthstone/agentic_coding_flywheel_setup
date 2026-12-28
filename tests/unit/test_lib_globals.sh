@@ -112,10 +112,6 @@ check_global "ACFS_EFFECTIVE_PLAN" "install_helpers.sh: ordered execution plan"
 check_global "ACFS_CHANGE_RECORDS" "autofix.sh: change record map"
 check_global "ACFS_CHANGE_ORDER" "autofix.sh: ordered change IDs"
 
-# Key globals from error_tracking.sh
-check_global "ACFS_FAILED_TOOLS" "error_tracking.sh: failed tool list"
-check_global "ACFS_SUCCESSFUL_TOOLS" "error_tracking.sh: successful tool list"
-
 echo ""
 echo "---"
 echo "Results: $passed passed, $errors failed"

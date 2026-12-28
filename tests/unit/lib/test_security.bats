@@ -158,7 +158,7 @@ stub_acfs_curl_response() {
     assert_output --partial "caller_return_seen=1"
 }
 
-@test "fetch_and_run_with_recovery: preserves caller RETURN trap" {
+@test "fetch_and_run_with_runner: preserves caller RETURN trap" {
     local security_lib="$PROJECT_ROOT/scripts/lib/security.sh"
 
     run bash -c '
@@ -167,13 +167,10 @@ stub_acfs_curl_response() {
         acfs_download_to_file() {
             printf "%s" "printf ok" > "$2"
         }
-        bash() {
-            return 0
-        }
         sha="$(printf "%s" "printf ok" | sha256sum | cut -d" " -f1)"
         probe_return_trap() {
             trap "caller_return_seen=1" RETURN
-            fetch_and_run_with_recovery "https://example.com/install.sh" "$sha" "test" >/dev/null 2>&1
+            fetch_and_run_with_runner bash "https://example.com/install.sh" "$sha" "test" >/dev/null 2>&1
             trap -p RETURN
         }
         probe_return_trap
@@ -472,7 +469,7 @@ EOF_TRUSTED_CAT
     assert_success
 }
 
-@test "fetch_and_run: executes verified installer with trusted bash" {
+@test "fetch_and_run_with_runner: executes verified installer with trusted bash" {
     local security_lib="$PROJECT_ROOT/scripts/lib/security.sh"
     local fake_bin="$BATS_TEST_TMPDIR/security-fake-bash-bin"
     local marker="$BATS_TEST_TMPDIR/fake-bash-used"
@@ -507,7 +504,7 @@ acfs_download_to_file() {
 
 printf '%s' "$content" > "$probe_file"
 expected="$(calculate_file_sha256 "$probe_file")"
-fetch_and_run "https://example.com/install.sh" "$expected" "test" "arg1"
+fetch_and_run_with_runner bash "https://example.com/install.sh" "$expected" "test" "arg1"
 [[ ! -e "$marker" ]]
 EOF_TRUSTED_PIPE_BASH
 
@@ -517,7 +514,7 @@ EOF_TRUSTED_PIPE_BASH
     [[ ! -e "$marker" ]]
 }
 
-@test "fetch_and_run: never executes a prefix when verification fails after producing bytes" {
+@test "fetch_and_run_with_runner: never executes a prefix when verification fails after producing bytes" {
     local security_lib="$PROJECT_ROOT/scripts/lib/security.sh"
     local marker="$BATS_TEST_TMPDIR/partial-installer-executed"
 
@@ -539,7 +536,7 @@ verify_checksum() {
 }
 
 set +e
-fetch_and_run "https://example.com/install.sh" "expected" "test" "$marker"
+fetch_and_run_with_runner bash "https://example.com/install.sh" "expected" "test" "$marker"
 status=$?
 set -e
 
@@ -559,51 +556,6 @@ EOF_NO_PARTIAL_EXECUTION
 
     assert_failure
     assert_output ""
-}
-
-@test "fetch_and_run_with_recovery: executes verified file with trusted bash" {
-    local security_lib="$PROJECT_ROOT/scripts/lib/security.sh"
-    local fake_bin="$BATS_TEST_TMPDIR/security-fake-recovery-bin"
-    local marker="$BATS_TEST_TMPDIR/fake-recovery-bash-used"
-    local probe_file="$BATS_TEST_TMPDIR/security-recovery-run-content"
-
-    mkdir -p "$fake_bin"
-    cat > "$fake_bin/bash" <<EOF
-#!/bin/sh
-if [ "\${1:-}" = "--probe" ]; then exit 0; fi
-: > "$marker"
-printf 'poisoned recovery bash\n'
-exit 0
-EOF
-    chmod +x "$fake_bin/bash"
-    "$fake_bin/bash" --probe
-
-    local system_bash
-    system_bash="$(command -v bash)"
-    run env PATH="$fake_bin:/usr/bin:/bin" "$system_bash" -s -- "$security_lib" "$probe_file" "$marker" <<'EOF_TRUSTED_FILE_BASH'
-set -euo pipefail
-security_lib="$1"
-probe_file="$2"
-marker="$3"
-content='printf "trusted-recovery:%s\n" "$1"'
-
-# shellcheck source=/dev/null
-source "$security_lib"
-
-acfs_download_to_file() {
-    printf '%s' "$content" > "$2"
-}
-
-printf '%s' "$content" > "$probe_file"
-expected="$(calculate_file_sha256 "$probe_file")"
-fetch_and_run_with_recovery "https://example.com/install.sh" "$expected" "test" "arg2"
-[[ ! -e "$marker" ]]
-EOF_TRUSTED_FILE_BASH
-
-    assert_success
-    assert_output --partial "trusted-recovery:arg2"
-    refute_output --partial "poisoned recovery bash"
-    [[ ! -e "$marker" ]]
 }
 
 @test "load_checksums: parses yaml" {

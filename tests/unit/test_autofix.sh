@@ -1194,11 +1194,6 @@ test_state_integrity_rejects_duplicate_change_ids() {
         cleanup_test_env
         return 1
     fi
-    if autofix_active_backup_paths >/dev/null 2>&1; then
-        echo "  Active-backup inventory accepted ambiguous duplicate change IDs"
-        cleanup_test_env
-        return 1
-    fi
 
     cleanup_test_env
     return 0
@@ -2893,131 +2888,6 @@ test_update_integrity_file() {
     return 0
 }
 
-# Test: Cleanup removes old backup directories as well as files
-test_cleanup_old_backups_removes_directory_entries() {
-    setup_test_env
-
-    local old_backup_dir="$ACFS_BACKUPS_DIR/old-backup-dir"
-    local old_backup_file="$ACFS_BACKUPS_DIR/old-backup-file.backup"
-    mkdir -p "$old_backup_dir"
-    printf 'nested\n' > "$old_backup_dir/file.txt"
-    printf 'flat\n' > "$old_backup_file"
-
-    if touch -d '40 days ago' "$old_backup_file" 2>/dev/null; then
-        touch -d '40 days ago' "$old_backup_dir/file.txt" "$old_backup_file" "$old_backup_dir"
-    elif command -v python3 &>/dev/null; then
-        python3 -c "import os, time; t = time.time() - 40*86400; os.utime('$old_backup_dir/file.txt', (t, t)); os.utime('$old_backup_file', (t, t)); os.utime('$old_backup_dir', (t, t))" 2>/dev/null || true
-    else
-        touch -t 202001010000 "$old_backup_dir/file.txt" "$old_backup_file" "$old_backup_dir" 2>/dev/null || true
-    fi
-
-    if ! cleanup_old_backups 30 >/dev/null 2>&1; then
-        echo "  Cleanup failed for old unreferenced backup entries"
-        cleanup_test_env
-        return 1
-    fi
-
-    if [[ -e "$old_backup_dir" ]] || [[ -e "$old_backup_file" ]]; then
-        echo "  Old backup entries were not fully removed"
-        cleanup_test_env
-        return 1
-    fi
-
-    cleanup_test_env
-    return 0
-}
-
-# Test: Cleanup preserves active referenced backups even when old
-test_cleanup_old_backups_preserves_active_referenced_backups() {
-    setup_test_env
-
-    local test_file="/tmp/test_backup_active_$$"
-    printf 'active\n' > "$test_file"
-
-    ACFS_SESSION_ID="test_sess"
-
-    local backup_json backup_path record
-    backup_json=$(create_backup "$test_file" "test")
-    backup_path=$(echo "$backup_json" | jq -r '.backup')
-    record="$(make_test_change_record "chg_001" "active backup" "[$backup_json]")"
-    printf '%s\n' "$record" > "$ACFS_CHANGES_FILE"
-    if touch -d '40 days ago' "$backup_path" 2>/dev/null; then
-        :
-    elif command -v python3 &>/dev/null; then
-        python3 -c "import os, time; t = time.time() - 40*86400; os.utime('$backup_path', (t, t))" 2>/dev/null || true
-    else
-        touch -t 202001010000 "$backup_path" 2>/dev/null || true
-    fi
-
-    if ! cleanup_old_backups 30 >/dev/null 2>&1; then
-        echo "  Cleanup failed while preserving an active referenced backup"
-        rm -f "$test_file"
-        cleanup_test_env
-        return 1
-    fi
-
-    if [[ ! -e "$backup_path" ]]; then
-        echo "  Active referenced backup was removed"
-        rm -f "$test_file"
-        cleanup_test_env
-        return 1
-    fi
-
-    rm -f "$test_file"
-    cleanup_test_env
-    return 0
-}
-
-test_cleanup_old_backups_fails_closed_on_untrusted_inventory() {
-    setup_test_env
-
-    local old_backup="$ACFS_BACKUPS_DIR/old-untrusted.backup"
-    local record=""
-    printf 'preserve\n' > "$old_backup"
-    touch -t 202001010000 "$old_backup" 2>/dev/null || true
-
-    record="$(make_test_change_record "chg_001" "malformed backup inventory")"
-    record="$(printf '%s' "$record" | jq -c 'del(.record_checksum) | .backups = "not-an-array"')"
-    record="$(autofix_add_record_checksum "$record")"
-    printf '%s\n' "$record" > "$ACFS_CHANGES_FILE"
-
-    if cleanup_old_backups 30 >/dev/null 2>&1; then
-        echo "  Cleanup accepted an untrustworthy active-backup inventory"
-        cleanup_test_env
-        return 1
-    fi
-    if [[ ! -f "$old_backup" ]]; then
-        echo "  Cleanup removed a backup despite untrustworthy journal metadata"
-        cleanup_test_env
-        return 1
-    fi
-
-    cleanup_test_env
-    return 0
-}
-
-test_cleanup_old_backups_rejects_invalid_retention() {
-    setup_test_env
-
-    local old_backup="$ACFS_BACKUPS_DIR/old-invalid-retention.backup"
-    printf 'preserve\n' > "$old_backup"
-    touch -t 202001010000 "$old_backup" 2>/dev/null || true
-
-    if cleanup_old_backups 0 >/dev/null 2>&1; then
-        echo "  Cleanup accepted a zero-day destructive retention window"
-        cleanup_test_env
-        return 1
-    fi
-    if [[ ! -f "$old_backup" ]]; then
-        echo "  Invalid retention cleanup modified the backup store"
-        cleanup_test_env
-        return 1
-    fi
-
-    cleanup_test_env
-    return 0
-}
-
 # ============================================================
 # Regression tests for handle_existing_installation session management
 # (ACFS #264 — https://github.com/Dicklesworthstone/agentic_coding_flywheel_setup/issues/264)
@@ -3601,10 +3471,6 @@ main() {
     run_test test_acfs_undo_command_list_marks_pending_changes
     run_test test_print_undo_summary
     run_test test_update_integrity_file
-    run_test test_cleanup_old_backups_removes_directory_entries
-    run_test test_cleanup_old_backups_preserves_active_referenced_backups
-    run_test test_cleanup_old_backups_fails_closed_on_untrusted_inventory
-    run_test test_cleanup_old_backups_rejects_invalid_retention
     run_test test_handle_existing_installation_manages_session_for_upgrade
     run_test test_handle_existing_installation_preserves_outer_session
 

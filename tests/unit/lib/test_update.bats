@@ -7396,9 +7396,7 @@ EOF_COMMAND_EXISTS_REJECTS_PATHS
     done <<EOF
 install|$PROJECT_ROOT/install.sh|command_exists
 install-helpers|$PROJECT_ROOT/scripts/lib/install_helpers.sh|command_exists
-install-helpers-target|$PROJECT_ROOT/scripts/lib/install_helpers.sh|command_exists_as_target
 services-setup-target|$PROJECT_ROOT/scripts/services-setup.sh|user_command_exists
-stack|$PROJECT_ROOT/scripts/lib/stack.sh|_stack_command_exists
 update|$PROJECT_ROOT/scripts/lib/update.sh|cmd_exists
 EOF
 }
@@ -13622,17 +13620,12 @@ EOF_FSFS_LITE
 
 @test "stack Agent Mail wait uses absolute system curl and the shared bounded probe" {
     local stack_lib="$PROJECT_ROOT/scripts/lib/stack.sh"
-    local curl_marker="${BATS_TEST_TMPDIR}/stack-agent-mail-curl-poison.marker"
     local system_curl="${BATS_TEST_TMPDIR}/stack-agent-mail-system-curl"
     export ACFS_TEST_SYSTEM_CURL_MARKER="${BATS_TEST_TMPDIR}/stack-agent-mail-system-curl.marker"
 
     # shellcheck disable=SC1090
     source "$stack_lib"
 
-    _stack_curl() {
-        : > "$curl_marker"
-        return 42
-    }
     cat > "$system_curl" <<'CURL_EOF'
 #!/usr/bin/env bash
 printf '%s\n' "${@: -1}" >> "$ACFS_TEST_SYSTEM_CURL_MARKER"
@@ -13651,7 +13644,6 @@ CURL_EOF
     run _stack_wait_for_agent_mail_health
 
     assert_success
-    [[ ! -e "$curl_marker" ]]
     run cat "$ACFS_TEST_SYSTEM_CURL_MARKER"
     assert_output --partial "/health/liveness"
     assert_output --partial "/health/readiness"
@@ -13712,7 +13704,7 @@ CURL_EOF
     run grep -F 'doctor_fix_system_binary_path curl' "$doctor_lib"
     assert_success
 
-    run grep -nE '(^|[[:space:]])doctor_fix_curl -fsS --max-time 5 http://127\.0\.0\.1:8765/health' "$doctor_lib"
+    run grep -nE '(^|[[:space:]])curl -fsS --max-time 5 http://127\.0\.0\.1:8765/health' "$doctor_lib"
     assert_failure
 }
 

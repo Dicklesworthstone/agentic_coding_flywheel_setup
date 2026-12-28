@@ -97,60 +97,6 @@ test_version_detection() {
     fi
 }
 
-# Test: Version comparison
-test_version_compare() {
-    local failed=0
-
-    # Test equal versions
-    local result
-    result=$(version_compare "1.0.0" "1.0.0")
-    if [[ "$result" != "0" ]]; then
-        echo "       1.0.0 == 1.0.0 should be 0, got $result"
-        failed=$((failed + 1))
-    fi
-
-    # Test less than
-    result=$(version_compare "1.0.0" "2.0.0")
-    if [[ "$result" != "-1" ]]; then
-        echo "       1.0.0 < 2.0.0 should be -1, got $result"
-        failed=$((failed + 1))
-    fi
-
-    # Test greater than
-    result=$(version_compare "2.0.0" "1.0.0")
-    if [[ "$result" != "1" ]]; then
-        echo "       2.0.0 > 1.0.0 should be 1, got $result"
-        failed=$((failed + 1))
-    fi
-
-    # Test minor version comparison
-    result=$(version_compare "1.2.0" "1.3.0")
-    if [[ "$result" != "-1" ]]; then
-        echo "       1.2.0 < 1.3.0 should be -1, got $result"
-        failed=$((failed + 1))
-    fi
-
-    # Test patch version comparison
-    result=$(version_compare "1.0.5" "1.0.3")
-    if [[ "$result" != "1" ]]; then
-        echo "       1.0.5 > 1.0.3 should be 1, got $result"
-        failed=$((failed + 1))
-    fi
-
-    # Test unknown version handling
-    result=$(version_compare "unknown" "1.0.0")
-    if [[ "$result" != "0" ]]; then
-        echo "       unknown vs 1.0.0 should be 0, got $result"
-        failed=$((failed + 1))
-    fi
-
-    if [[ $failed -eq 0 ]]; then
-        test_pass "version_compare"
-    else
-        test_fail "version_compare" "$failed comparison(s) failed"
-    fi
-}
-
 # Test: Migration check
 test_migration_check() {
     # Major version change should require migration
@@ -259,7 +205,6 @@ main() {
     test_check_returns_json
     test_state_detection
     test_version_detection
-    test_version_compare
     test_migration_check
     test_cli_modes
     test_marker_constants

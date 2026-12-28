@@ -66,11 +66,10 @@ class TranscriptTests(unittest.TestCase):
                 self.assertEqual(report["status"], "needs_attention")
                 self.assertFalse(report["installation_verified"])
 
-    def test_real_error_context_and_generated_failure_vocabulary(self):
-        script = 'source "$1"; CURRENT_PHASE=stack; CURRENT_PHASE_NAME="Agent Flywheel Stack"; LAST_ERROR="curl: (6) Could not resolve host: private.invalid"; get_error_context'
-        context = subprocess.run(["/bin/bash", "-c", script, "fixture", str(ROOT / "scripts/lib/error_tracking.sh")],
-                                 capture_output=True, text=True, check=True).stdout
-        code, report = self.invoke(context + "\nGenerated module failed: stack.ntm\nINSTALLATION FAILED\n")
+    def test_phase_line_and_generated_failure_vocabulary(self):
+        code, report = self.invoke("Phase: stack (Agent Flywheel Stack)\n"
+                                   "Error: curl: (6) Could not resolve host: private.invalid\n"
+                                   "Generated module failed: stack.ntm\nINSTALLATION FAILED\n")
         self.assertEqual(code, 1)
         self.assertEqual(report["phase"], "stack")
         self.assertEqual(report["module"], "stack.ntm")

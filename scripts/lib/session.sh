@@ -235,46 +235,6 @@ validate_session_export() {
     return 0
 }
 
-# Get schema version from a session export
-# Usage: get_session_schema_version "/path/to/export.json"
-# Returns: schema version number or "unknown"
-get_session_schema_version() {
-    local file="$1"
-
-    if [[ ! -f "$file" ]]; then
-        echo "unknown"
-        return 1
-    fi
-
-    acfs_session_jq -r '.schema_version // "unknown"' "$file" 2>/dev/null || echo "unknown"
-}
-
-# Get session summary from an export
-# Usage: get_session_summary "/path/to/export.json"
-get_session_summary() {
-    local file="$1"
-
-    if [[ ! -f "$file" ]]; then
-        echo ""
-        return 1
-    fi
-
-    acfs_session_jq -r '.summary // ""' "$file" 2>/dev/null || echo ""
-}
-
-# Get session agent from an export
-# Usage: get_session_agent "/path/to/export.json"
-get_session_agent() {
-    local file="$1"
-
-    if [[ ! -f "$file" ]]; then
-        echo ""
-        return 1
-    fi
-
-    acfs_session_jq -r '.agent // ""' "$file" 2>/dev/null || echo ""
-}
-
 # Check if jq is available (required for session operations)
 # Usage: check_session_deps
 check_session_deps() {
@@ -348,41 +308,6 @@ readonly OPTIONAL_REDACT_PATTERNS=(
 )
 
 readonly ACFS_PRIVATE_KEY_PEM_PATTERN='-----BEGIN ([A-Z0-9][A-Z0-9 -]* )?PRIVATE KEY( BLOCK)?-----'
-
-acfs_session_redact_private_key_blocks() {
-    local awk_bin=""
-
-    awk_bin="$(acfs_session_system_binary_path awk 2>/dev/null || true)"
-    if [[ -z "$awk_bin" ]]; then
-        log_error "awk is required for private-key redaction but not installed"
-        return 1
-    fi
-
-    "$awk_bin" '
-        BEGIN {
-            in_private_key = 0
-            begin_pattern = "-----BEGIN ([A-Z0-9][A-Z0-9 -]* )?PRIVATE KEY( BLOCK)?-----"
-            end_pattern = "-----END ([A-Z0-9][A-Z0-9 -]* )?PRIVATE KEY( BLOCK)?-----"
-        }
-        {
-            upper_line = toupper($0)
-            if (in_private_key) {
-                if (upper_line ~ end_pattern) {
-                    in_private_key = 0
-                }
-                next
-            }
-            if (upper_line ~ begin_pattern) {
-                print "[PRIVATE_KEY_REDACTED]"
-                if (upper_line !~ end_pattern) {
-                    in_private_key = 1
-                }
-                next
-            }
-            print
-        }
-    '
-}
 
 acfs_session_assert_no_private_key_material() {
     local file="${1:-}"
@@ -628,30 +553,6 @@ sanitize_session_export() {
         return 1
     fi
     return 0
-}
-
-# Check if content contains potential secrets (pre-sanitization check)
-# Usage: contains_secrets "content string"
-# Returns: 0 if secrets detected, 1 if clean
-contains_secrets() {
-    local content="$1"
-
-    if printf '%s' "$content" | grep -qiE -- "$ACFS_PRIVATE_KEY_PEM_PATTERN" 2>/dev/null; then
-        return 0
-    fi
-
-    # Match common key/value secrets (preserve case-insensitive detection).
-    if printf '%s' "$content" | grep -qiE '(password|secret|api_key|apikey|auth_token|access_token)[\"[:space:]:=]+[\"'\''"]?[^[:space:]\"'\''"]{8,}[\"'\''"]?' 2>/dev/null; then
-        return 0
-    fi
-
-    for pattern in "${REDACT_PATTERNS[@]}"; do
-        if printf '%s' "$content" | grep -qE "$pattern" 2>/dev/null; then
-            return 0
-        fi
-    done
-
-    return 1
 }
 
 # ============================================================
@@ -2965,44 +2866,6 @@ convert_session_native() {
 if [[ -z "${ACFS_SESSIONS_DIR:-}" ]]; then
     ACFS_SESSIONS_DIR="$(acfs_session_default_sessions_dir 2>/dev/null || true)"
 fi
-
-# Infer agent type from a CASS export JSON file.
-# CASS exports include per-message models (for assistant turns), which is a
-# better signal than the user-chosen export filename/path.
-infer_agent_from_cass_export() {
-    local export_file="${1:-}"
-
-    local originator=""
-    originator="$(jq -r '([.[] | select(.type == "session_meta") | .payload.originator? | select(type == "string" and length > 0)] | .[0] // "")' "$export_file" 2>/dev/null)" || originator=""
-
-    case "${originator,,}" in
-        *claude*|*anthropic*) echo "claude-code"; return 0 ;;
-        *gemini*) echo "gemini"; return 0 ;;
-        *codex*|*openai*) echo "codex"; return 0 ;;
-    esac
-
-    local model=""
-    model="$(jq -r '([.[] | select(.type == "assistant") | .message.model? | select(type == "string" and length > 0)] | .[0] // "")' "$export_file" 2>/dev/null)" || model=""
-    if [[ -z "$model" ]]; then
-        model="$(jq -r '([.[] | select(.type == "turn_context") | .payload.model? | select(type == "string" and length > 0)] | .[0] // "")' "$export_file" 2>/dev/null)" || model=""
-    fi
-
-    case "${model,,}" in
-        *claude*|*anthropic*) echo "claude-code" ;;
-        *gemini*) echo "gemini" ;;
-        *gpt*|*openai*|*codex*) echo "codex" ;;
-        *)
-            # Last-resort heuristic: some users export files into paths that still include
-            # the agent data directory (e.g., ~/.claude/...).
-            case "$export_file" in
-                *"/.claude/"*) echo "claude-code" ;;
-                *"/.codex/"*) echo "codex" ;;
-                *"/.gemini/"*) echo "gemini" ;;
-                *) echo "unknown" ;;
-            esac
-            ;;
-    esac
-}
 
 # Generate a unique session ID
 generate_session_id() {

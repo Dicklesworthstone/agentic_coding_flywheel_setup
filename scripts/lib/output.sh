@@ -3,7 +3,7 @@
 # ACFS Output Formatting Library
 #
 # Provides TOON and JSON output formatting support.
-# Uses tru binary (toon_rust) for TOON encoding.
+# Uses the toon binary (toon_rust) for TOON encoding.
 #
 # Usage:
 #   source "${SCRIPT_DIR}/output.sh"
@@ -156,36 +156,4 @@ acfs_format_output() {
             printf '%s\n' "$json_data"
             ;;
     esac
-}
-
-# ============================================================
-# Verification
-# ============================================================
-
-# Verify TOON round-trip preserves data integrity
-#
-# Usage: acfs_verify_roundtrip "$json_data"
-# Returns: 0 if round-trip matches, 1 otherwise
-acfs_verify_roundtrip() {
-    local original="$1"
-
-    if ! _acfs_tru_available; then
-        echo "[acfs] Error: toon (toon_rust) not available for round-trip verification" >&2
-        return 1
-    fi
-
-    local encoded decoded
-    encoded=$(printf '%s' "$original" | toon --encode 2>/dev/null) || return 1
-    decoded=$(printf '%s' "$encoded" | toon --decode 2>/dev/null) || return 1
-
-    # Normalize JSON for comparison (if jq is available)
-    if command -v jq &>/dev/null; then
-        local orig_norm dec_norm
-        orig_norm=$(printf '%s' "$original" | jq -S . 2>/dev/null)
-        dec_norm=$(printf '%s' "$decoded" | jq -S . 2>/dev/null)
-        [[ "$orig_norm" == "$dec_norm" ]]
-    else
-        # Fallback: simple string comparison
-        [[ "$original" == "$decoded" ]]
-    fi
 }

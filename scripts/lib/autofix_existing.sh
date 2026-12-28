@@ -718,63 +718,9 @@ autofix_existing_acfs_needs_handling() {
     [[ -n "$markers" ]]
 }
 
-# Fix function for handle_autofix dispatch pattern
-# In fix/--yes mode, defaults to upgrade; in dry-run, shows what would happen
-autofix_existing_fix() {
-    local mode="${1:-fix}"
-
-    if [[ "$mode" == "dry-run" ]]; then
-        log_info "[DRY-RUN] Would handle existing ACFS installation"
-        log_info "  - Check installed version"
-        log_info "  - Offer upgrade or clean reinstall option"
-        return 0
-    fi
-
-    # In fix mode: use upgrade strategy
-    if handle_existing_installation "${ACFS_VERSION:-unknown}" "upgrade"; then
-        return 0
-    else
-        log_error "Failed to handle existing installation"
-        return 1
-    fi
-}
-
 # =============================================================================
 # Version Comparison Utilities
 # =============================================================================
-
-# Compare two semantic versions
-# Returns: -1 if v1 < v2, 0 if v1 == v2, 1 if v1 > v2
-version_compare() {
-    local v1="$1"
-    local v2="$2"
-
-    # Handle unknown versions
-    if [[ "$v1" == "unknown" || "$v2" == "unknown" ]]; then
-        echo "0"
-        return
-    fi
-
-    # Split into arrays
-    IFS='.' read -ra V1_PARTS <<< "$v1"
-    IFS='.' read -ra V2_PARTS <<< "$v2"
-
-    # Compare each part
-    for i in 0 1 2; do
-        local p1="${V1_PARTS[$i]:-0}"
-        local p2="${V2_PARTS[$i]:-0}"
-
-        if ((p1 < p2)); then
-            echo "-1"
-            return
-        elif ((p1 > p2)); then
-            echo "1"
-            return
-        fi
-    done
-
-    echo "0"
-}
 
 # Check if migration is required between versions
 version_requires_migration() {
@@ -1873,61 +1819,6 @@ handle_existing_installation() {
     fi
 
     return "$result"
-}
-
-# Non-interactive upgrade check (for CI/automated runs)
-# Returns 0 if should proceed with install, 1 if should abort
-autofix_existing_should_proceed() {
-    local new_version="${1:-${ACFS_VERSION:-unknown}}"
-    local force="${2:-false}"
-
-    if ! autofix_existing_acfs_needs_handling; then
-        return 0  # No existing installation, proceed
-    fi
-
-    local current_version
-    current_version=$(get_installed_version)
-
-    # If force mode, always proceed with upgrade
-    if [[ "$force" == "true" ]]; then
-        log_info "[AUTO] Force mode - proceeding with upgrade"
-        local session_owned=false
-        if ! autofix_ensure_session session_owned; then
-            log_error "[AUTO] Failed to start autofix session for force-mode upgrade"
-            return 1
-        fi
-        local upgrade_result=1
-        if upgrade_existing_installation "$current_version" "$new_version"; then
-            upgrade_result=0
-        fi
-        if ! autofix_finalize_managed_session "$session_owned"; then
-            log_error "[AUTO] Failed to finalize autofix session after force-mode upgrade"
-            return 1
-        fi
-        return "$upgrade_result"
-    fi
-
-    # Compare versions
-    local cmp
-    cmp=$(version_compare "$current_version" "$new_version")
-
-    case "$cmp" in
-        -1)
-            # Current < New: upgrade available
-            log_info "[AUTO] Newer version available ($current_version -> $new_version)"
-            return 0  # Proceed with upgrade
-            ;;
-        0)
-            # Same version
-            log_info "[AUTO] Same version already installed ($current_version)"
-            return 1  # Skip installation
-            ;;
-        1)
-            # Current > New: downgrade not supported
-            log_warn "[AUTO] Installed version ($current_version) is newer than target ($new_version)"
-            return 1  # Abort
-            ;;
-    esac
 }
 
 # =============================================================================

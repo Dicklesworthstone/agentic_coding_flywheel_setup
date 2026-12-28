@@ -498,63 +498,6 @@ test_feature_flag_per_category_override_disable() {
     unset ACFS_USE_GENERATED_LANG
 }
 
-test_feature_flag_module_extraction() {
-    local name="acfs_use_generated_for_module uses manifest category authority"
-    reset_selection
-
-    ACFS_GENERATED_MIGRATED_CATEGORIES="filesystem"
-    ACFS_USE_GENERATED=1
-    unset ACFS_USE_GENERATED_FILESYSTEM
-
-    if ! acfs_use_generated_for_module "agents.claude"; then
-        # base.filesystem intentionally differs from its ID prefix.
-        if acfs_use_generated_for_module "base.filesystem"; then
-            test_pass "$name"
-            return
-        fi
-    fi
-
-    test_fail "$name"
-}
-
-test_feature_flag_get_installer() {
-    local name="acfs_get_module_installer returns function name when enabled"
-    reset_selection
-
-    ACFS_GENERATED_MIGRATED_CATEGORIES="lang"
-    ACFS_USE_GENERATED=1
-    unset ACFS_USE_GENERATED_LANG
-
-    local func
-    func="$(acfs_get_module_installer "lang.bun")"
-
-    if [[ "$func" == "acfs_generated_install_lang_bun" ]]; then
-        test_pass "$name"
-    else
-        test_fail "$name" "Expected acfs_generated_install_lang_bun, got '$func'"
-    fi
-}
-
-test_feature_flag_get_installer_disabled() {
-    local name="acfs_get_module_installer returns empty when disabled"
-    reset_selection
-
-    ACFS_GENERATED_MIGRATED_CATEGORIES="lang"
-    ACFS_USE_GENERATED=1
-    ACFS_USE_GENERATED_LANG=0
-
-    local func
-    func="$(acfs_get_module_installer "lang.bun")"
-
-    if [[ -z "$func" ]]; then
-        test_pass "$name"
-    else
-        test_fail "$name" "Expected empty string, got '$func'"
-    fi
-
-    unset ACFS_USE_GENERATED_LANG
-}
-
 # ============================================================
 # Run Tests
 # ============================================================
@@ -587,9 +530,6 @@ test_feature_flag_migrated_default
 test_feature_flag_global_disable
 test_feature_flag_per_category_override_enable
 test_feature_flag_per_category_override_disable
-test_feature_flag_module_extraction
-test_feature_flag_get_installer
-test_feature_flag_get_installer_disabled
 
 echo ""
 echo "===================="

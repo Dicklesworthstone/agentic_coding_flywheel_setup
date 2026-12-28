@@ -1035,57 +1035,6 @@ autofix_undone_ids_json() {
     printf '%s' "$undo_statuses_json" | jq -c '[to_entries[] | select(.value == "applied") | .key]' 2>/dev/null
 }
 
-autofix_journals_are_trusted() {
-    local change_record=""
-
-    if [[ -f "$ACFS_CHANGES_FILE" && -s "$ACFS_CHANGES_FILE" ]]; then
-        while IFS= read -r change_record; do
-            [[ -n "$change_record" ]] || continue
-            autofix_record_checksum_is_valid "$change_record" || return 1
-            autofix_change_record_schema_is_valid "$change_record" || return 1
-        done < "$ACFS_CHANGES_FILE"
-        jq -s -e 'map(.id) | length == (unique | length)' \
-            "$ACFS_CHANGES_FILE" >/dev/null 2>&1 || return 1
-    fi
-
-    autofix_undo_status_map_json >/dev/null || return 1
-    if [[ -f "$ACFS_UNDOS_FILE" && -s "$ACFS_UNDOS_FILE" ]]; then
-        [[ -f "$ACFS_CHANGES_FILE" ]] || return 1
-        jq -s -e --slurpfile changes "$ACFS_CHANGES_FILE" '
-            all(.[]; .undone as $id | any($changes[]; .id == $id))
-        ' "$ACFS_UNDOS_FILE" >/dev/null 2>&1 || return 1
-    fi
-
-    return 0
-}
-
-autofix_active_backup_paths() {
-    local active_backups_json="[]"
-    local backup_record=""
-    local undone_ids_json="[]"
-
-    autofix_journals_are_trusted || return 1
-    [[ -f "$ACFS_CHANGES_FILE" ]] || return 0
-    [[ -s "$ACFS_CHANGES_FILE" ]] || return 0
-
-    undone_ids_json="$(autofix_undone_ids_json)" || return 1
-    printf '%s' "$undone_ids_json" | jq -e 'type == "array"' >/dev/null 2>&1 || return 1
-    active_backups_json="$(jq -s -c --argjson undone "$undone_ids_json" '
-        [
-          .[]
-          | select((.id // "") as $id | (($undone | index($id)) | not))
-          | .backups[]
-        ]
-    ' "$ACFS_CHANGES_FILE" 2>/dev/null)" || return 1
-
-    while IFS= read -r backup_record; do
-        [[ -n "$backup_record" ]] || continue
-        verify_backup_integrity "$backup_record" >/dev/null 2>&1 || return 1
-    done < <(printf '%s' "$active_backups_json" | jq -c '.[]' 2>/dev/null)
-
-    printf '%s' "$active_backups_json" | jq -r '[.[].backup] | unique[]' 2>/dev/null
-}
-
 autofix_backup_entry_count() (
     local -a backup_entries=()
 
@@ -2671,52 +2620,6 @@ undo_change() {
     return 0
 }
 
-# Rollback all changes on failure
-rollback_all_on_failure() {
-    local exit_code="$1"
-
-    if [[ "$exit_code" -eq 0 ]]; then
-        return 0
-    fi
-
-    if [[ ${#ACFS_CHANGE_ORDER[@]} -eq 0 ]]; then
-        return 0
-    fi
-
-    echo ""
-    log_warn "========================================================================"
-    log_warn "  INSTALLATION FAILED! Rolling back auto-fix changes..."
-    log_warn "========================================================================"
-    echo ""
-
-    local rollback_failed=0
-
-    # Undo in reverse order
-    for ((i=${#ACFS_CHANGE_ORDER[@]}-1; i>=0; i--)); do
-        local change_id="${ACFS_CHANGE_ORDER[$i]}"
-        local record=""
-        record=$(jq -c --arg id "$change_id" 'select(.id == $id)' \
-            "$ACFS_CHANGES_FILE" 2>/dev/null | tail -1)
-        local desc
-        desc=$(echo "$record" | jq -r '.description')
-
-        log_info "Rolling back: $desc"
-        if ! undo_change "$change_id" true true; then
-            log_warn "  Failed to rollback $change_id (continuing anyway)"
-            ((rollback_failed++)) || true
-        fi
-    done
-
-    echo ""
-    if [[ $rollback_failed -eq 0 ]]; then
-        log_info "Rollback complete. System restored to pre-installation state."
-    else
-        log_warn "Rollback completed with $rollback_failed failures."
-        log_warn "  Some changes may not have been reverted."
-        log_warn "  Check: $ACFS_CHANGES_FILE"
-    fi
-}
-
 # =============================================================================
 # Undo Summary and Display
 # =============================================================================
@@ -2997,102 +2900,6 @@ EOF
 }
 
 # =============================================================================
-# Cleanup Functions
-# =============================================================================
-
-# Remove backups older than N days
-cleanup_old_backups() {
-    local days="${1:-30}"
-    local backup_entry=""
-    local active_backup_paths=""
-    local cleanup_candidates_file=""
-    local -A active_backup_set=()
-    local find_bin=""
-    local mktemp_bin=""
-    local session_owned=false
-
-    if [[ ! "$days" =~ ^[0-9]{1,4}$ ]] || (( 10#$days < 1 || 10#$days > 3650 )); then
-        log_error "Backup retention days must be an integer between 1 and 3650"
-        return 1
-    fi
-
-    if ! autofix_ensure_session session_owned; then
-        log_error "Cannot clean up backups without an exclusive autofix session"
-        return 1
-    fi
-    if ! autofix_state_layout_is_safe; then
-        log_error "Refusing backup cleanup for an unsafe autofix state layout"
-        autofix_finalize_managed_session "$session_owned" >/dev/null 2>&1 || true
-        return 1
-    fi
-
-    find_bin="$(autofix_system_binary_path find 2>/dev/null || true)"
-    mktemp_bin="$(autofix_system_binary_path mktemp 2>/dev/null || true)"
-    if [[ -z "$find_bin" || -z "$mktemp_bin" ]]; then
-        log_error "Cannot clean up backups because find or mktemp is unavailable"
-        autofix_finalize_managed_session "$session_owned" >/dev/null 2>&1 || true
-        return 1
-    fi
-
-    log_info "Cleaning up backups older than $days days..."
-
-    if ! active_backup_paths="$(autofix_active_backup_paths)"; then
-        log_error "Cannot determine active backups; refusing cleanup"
-        autofix_finalize_managed_session "$session_owned" >/dev/null 2>&1 || true
-        return 1
-    fi
-    while IFS= read -r backup_entry; do
-        [[ -n "$backup_entry" ]] || continue
-        active_backup_set["$backup_entry"]=1
-    done <<< "$active_backup_paths"
-
-    local deleted=0
-    local cleanup_failed=0
-    cleanup_candidates_file="$("$mktemp_bin" "$ACFS_STATE_DIR/.cleanup-candidates.XXXXXX" 2>/dev/null || true)"
-    if [[ -z "$cleanup_candidates_file" ]] ||
-       ! autofix_set_private_mode 600 "$cleanup_candidates_file"; then
-        log_error "Failed to create a private backup-cleanup inventory"
-        autofix_remove_temp_file "$cleanup_candidates_file" >/dev/null 2>&1 || true
-        autofix_finalize_managed_session "$session_owned" >/dev/null 2>&1 || true
-        return 1
-    fi
-    if ! "$find_bin" "$ACFS_BACKUPS_DIR" -mindepth 1 -maxdepth 1 \
-        -mtime +"$days" -print0 > "$cleanup_candidates_file" 2>/dev/null; then
-        log_error "Failed to enumerate old backup entries; refusing cleanup"
-        autofix_remove_temp_file "$cleanup_candidates_file" >/dev/null 2>&1 || true
-        autofix_finalize_managed_session "$session_owned" >/dev/null 2>&1 || true
-        return 1
-    fi
-    while IFS= read -r -d '' backup_entry; do
-        if [[ -n "${active_backup_set[$backup_entry]:-}" ]]; then
-            continue
-        fi
-        if ! autofix_cleanup_failed_backup_path "$backup_entry"; then
-            log_error "Failed to remove old backup entry: $backup_entry"
-            cleanup_failed=1
-            continue
-        fi
-        ((deleted++)) || true
-    done < "$cleanup_candidates_file"
-    if ! autofix_remove_temp_file "$cleanup_candidates_file"; then
-        log_error "Failed to remove backup-cleanup inventory: $cleanup_candidates_file"
-        cleanup_failed=1
-    fi
-
-    log_info "Deleted $deleted old backup entries"
-
-    # Update integrity file after cleanup
-    if ! update_integrity_file; then
-        cleanup_failed=1
-    fi
-    if ! autofix_finalize_managed_session "$session_owned"; then
-        cleanup_failed=1
-    fi
-
-    (( cleanup_failed == 0 ))
-}
-
-# =============================================================================
 # Exported Functions for Use by Other Scripts
 # =============================================================================
 
@@ -3101,6 +2908,5 @@ cleanup_old_backups() {
 # - end_autofix_session: Call at end of installation
 # - create_backup: Create a backup before modifying a file
 # - record_change: Record a change with undo information
-# - rollback_all_on_failure: Call in EXIT trap to rollback on failure
 # - print_undo_summary: Display summary of changes at end
 # - acfs_undo_command: Handle "acfs undo" subcommand

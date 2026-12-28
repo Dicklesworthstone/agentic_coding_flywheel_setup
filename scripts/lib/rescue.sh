@@ -325,16 +325,6 @@ rescue_jq() {
     rescue_system_binary_path jq
 }
 
-rescue_json_escape() {
-    local jq_bin=""
-    jq_bin="$(rescue_jq 2>/dev/null || true)"
-    if [[ -n "$jq_bin" ]]; then
-        "$jq_bin" -Rn --arg value "${1:-}" '$value'
-    else
-        printf '"%s"' "${1//\"/\\\"}"
-    fi
-}
-
 rescue_array_json() {
     local jq_bin=""
     jq_bin="$(rescue_jq 2>/dev/null || true)"

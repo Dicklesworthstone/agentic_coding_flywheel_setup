@@ -859,57 +859,6 @@ github_get_latest_release() {
     return "$status"
 }
 
-# Download release asset with rate limit handling
-# Arguments:
-#   $1 - Full URL to asset
-#   $2 - Output file path
-#   $3 - Description (optional)
-# Returns: Same as github_fetch_with_backoff
-github_download_release_asset() {
-    local url="$1"
-    local output="$2"
-    local description="${3:-release asset}"
-
-    # Ensure parent directory exists
-    mkdir -p "$(dirname "$output")"
-
-    github_fetch_with_backoff "$url" "$output" "$description"
-}
-
-# ============================================================
-# Integration with security.sh
-# ============================================================
-
-# Fetch installer script from GitHub with rate limit handling
-# This wraps github_fetch_with_backoff for use with fetch_with_checksum
-# Arguments:
-#   $1 - URL
-#   $2 - Output file
-#   $3 - Name for logging
-# Returns: 0 on success, non-zero on failure
-github_download_installer() {
-    local url="$1"
-    local output="$2"
-    local name="${3:-installer}"
-
-    # Only use backoff for GitHub URLs
-    if [[ "$url" == *"github.com"* || "$url" == *"githubusercontent.com"* ]]; then
-        github_fetch_with_backoff "$url" "$output" "$name"
-    else
-        # Fall back to regular download for non-GitHub URLs
-        if declare -f acfs_download_to_file &>/dev/null; then
-            acfs_download_to_file "$url" "$output" "$name"
-        else
-            local curl_bin=""
-            curl_bin="$(_github_api_curl_binary_path 2>/dev/null || true)"
-            if [[ -z "$curl_bin" ]]; then
-                return 1
-            fi
-            "$curl_bin" --connect-timeout 30 --max-time 300 -fsSL "$url" -o "$output"
-        fi
-    fi
-}
-
 # ============================================================
 # CLI Interface
 # ============================================================

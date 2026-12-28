@@ -730,74 +730,6 @@ acfs_selection_filters_active() {
     return 1
 }
 
-# Resolves the authored category from the loaded manifest index. A module ID's
-# namespace is not category authority: first-party aliases and plugin IDs may
-# deliberately group into a different canonical category.
-acfs_use_generated_for_module() {
-    local module_id="${1:-}"
-    [[ -n "$module_id" ]] || return 1
-
-    [[ "${ACFS_MANIFEST_INDEX_LOADED:-false}" == "true" ]] || return 1
-    local category_map_decl=""
-    category_map_decl="$(declare -p ACFS_MODULE_CATEGORY 2>/dev/null || true)"
-    [[ "$category_map_decl" == declare\ -A* ]] || return 1
-
-    local category="${ACFS_MODULE_CATEGORY[$module_id]:-}"
-    [[ -n "$category" ]] || return 1
-    acfs_use_generated_for_category "$category"
-}
-
-# Returns generated function name (from manifest_index) if enabled, else empty string.
-acfs_get_module_installer() {
-    local module_id="${1:-}"
-    [[ -n "$module_id" ]] || { echo ""; return 0; }
-
-    if acfs_use_generated_for_module "$module_id"; then
-        echo "${ACFS_MODULE_FUNC[$module_id]:-}"
-        return 0
-    fi
-
-    echo ""
-    return 0
-}
-
-# Log current feature flag state (for debugging).
-acfs_log_feature_flags() {
-    local -a categories=()
-    local categories_decl=""
-    categories_decl="$(declare -p ACFS_CATEGORIES_IN_ORDER 2>/dev/null || true)"
-    if [[ "$categories_decl" == declare\ -a* ]]; then
-        categories=("${ACFS_CATEGORIES_IN_ORDER[@]}")
-    else
-        categories=("base" "users" "filesystem" "shell" "cli" "network" "lang" "tools" "db" "cloud" "agents" "stack" "acfs")
-    fi
-
-    if declare -f log_detail >/dev/null 2>&1; then
-        log_detail "Feature flags:"
-        log_detail "  ACFS_USE_GENERATED=${ACFS_USE_GENERATED:-1}"
-        log_detail "  ACFS_GENERATED_MIGRATED_CATEGORIES=${ACFS_GENERATED_MIGRATED_CATEGORIES:-<default>}"
-    else
-        echo "Feature flags:" >&2
-        echo "  ACFS_USE_GENERATED=${ACFS_USE_GENERATED:-1}" >&2
-        echo "  ACFS_GENERATED_MIGRATED_CATEGORIES=${ACFS_GENERATED_MIGRATED_CATEGORIES:-<default>}" >&2
-    fi
-
-    local cat=""
-    for cat in "${categories[@]}"; do
-        local upper_cat
-        upper_cat="$(_acfs_upper "$cat")"
-        local flag_name="ACFS_USE_GENERATED_${upper_cat}"
-        local flag_value="${!flag_name:-}"
-        if [[ -n "$flag_value" ]]; then
-            if declare -f log_detail >/dev/null 2>&1; then
-                log_detail "  ${flag_name}=${flag_value}"
-            else
-                echo "  ${flag_name}=${flag_value}" >&2
-            fi
-        fi
-    done
-}
-
 # ------------------------------------------------------------
 # Legacy flag mapping (mjt.5.5)
 # Maps old-style --skip-* flags to SKIP_MODULES array
@@ -2225,37 +2157,6 @@ command_exists() {
     esac
 
     command -v "$cmd" >/dev/null 2>&1
-}
-
-command_exists_as_target() {
-    local cmd="${1:-}"
-    local path_export_source
-    local env_bin=""
-    local bash_bin=""
-
-    [[ -n "$cmd" ]] || return 1
-    case "$cmd" in
-        .|..) return 1 ;;
-        *[!A-Za-z0-9._+-]*) return 1 ;;
-    esac
-
-    if ! declare -f run_as_target >/dev/null 2>&1; then
-        return 1
-    fi
-
-    path_export_source="$(_acfs_user_path_export_source)"
-    env_bin="$(_acfs_system_binary_path env 2>/dev/null || true)"
-    bash_bin="$(_acfs_system_binary_path bash 2>/dev/null || true)"
-    [[ -n "$env_bin" && -n "$bash_bin" ]] || return 1
-
-    # NOTE: We intentionally avoid embedding $cmd into the shell string.
-    # Passing as $1 avoids quoting bugs when cmd contains special chars.
-    #
-    # Also, extend PATH with common user install locations so we can detect
-    # tools installed under the configured user bin dir, cargo, bun, etc.
-    run_as_target "$env_bin" "$bash_bin" -c \
-        "$path_export_source; command -v -- \"\$1\" >/dev/null 2>&1" \
-        _ "$cmd"
 }
 
 # ------------------------------------------------------------

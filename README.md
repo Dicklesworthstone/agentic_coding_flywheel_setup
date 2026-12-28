@@ -2669,7 +2669,7 @@ HTTPS enforcement and checksum verification:
 ```bash
 enforce_https "$url"                     # Fail if not HTTPS
 verify_checksum "$url" "$sha256" "$name" # Verify before execute
-fetch_and_run "$url" "$sha256" "$name"   # Verify + execute in one
+fetch_and_run_with_runner bash "$url" "$sha256" "$name"  # Verify + execute in one
 ```
 
 ### `os_detect.sh`
@@ -2727,7 +2727,6 @@ Enhanced terminal UI using Charmbracelet Gum:
 print_banner()           # ASCII art ACFS banner
 gum_step/gum_detail      # Styled output
 gum_success/warn/error   # Colored messages
-gum_spin                 # Spinner for long operations
 gum_confirm              # Yes/No prompt
 gum_choose               # Selection menu
 ```
@@ -2741,15 +2740,12 @@ Sophisticated error collection and reporting:
 ```bash
 set_phase "cli_tools" "CLI Tools"   # Name the phase that errors belong to
 try_step "Installing zsh" command   # Run a command and record it if it fails
-retry_with_backoff "Fetching" command  # Retry network failures with growing delays
-get_error_context                   # Phase, step and output of the last error
-clear_error                         # Forget the last error
+try_step_optional "Installing giil" command  # Same, but a failure doesn't fail the phase
 ```
 
 Features:
 - Records a failed step without ending the script
 - Ties each error to its phase and step, in memory and in `state.json`
-- Retries only errors that look like network trouble
 
 ### `state.sh`
 
@@ -5105,7 +5101,7 @@ This pattern provides:
 
 ### Network Resilience
 
-Downloads retry on a fixed schedule rather than exponential backoff: `retry_with_backoff` in `scripts/lib/error_tracking.sh` (and the installer's own `ACFS_CURL_RETRY_DELAYS`) retries three times with 0s, 5s, and 15s delays, and only for curl exit codes that indicate a transient network problem (DNS, connect, timeout, SSL handshake, empty reply). Permanent failures such as a 404 are not retried. The Ubuntu upgrade library is the one place with true exponential backoff (`ubuntu_retry_with_backoff`): it tries the package list update and the check for a new release three times, with doubling delays, because a server that has just rebooted may not reach the mirrors yet.
+Downloads retry on a fixed schedule rather than exponential backoff: `install.sh` and `scripts/lib/security.sh` try three times, with the delays in `ACFS_CURL_RETRY_DELAYS` (0s, 5s and 15s), and only after a transient network problem (DNS, connect, timeout, SSL handshake, empty reply) or an HTTP status that can pass (429, 502, 503, 504). If the server names a waiting time, they wait that long instead, up to five minutes. Permanent failures such as a 404 are not retried. The Ubuntu upgrade library is the one place with true exponential backoff (`ubuntu_retry_with_backoff`): it tries the package list update and the check for a new release three times, with doubling delays, because a server that has just rebooted may not reach the mirrors yet.
 
 ### APT Lock Handling
 

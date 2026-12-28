@@ -170,12 +170,6 @@ if [[ -z "${_ACFS_LOGGING_SH_LOADED:-}" || -z "${ACFS_GRAY+x}" ]]; then
 fi
 _ACFS_LOGGING_SH_LOADED=1
 
-# Check if colors are enabled
-# Usage: if acfs_colors_enabled; then echo "colors!"; fi
-acfs_colors_enabled() {
-    [[ "${ACFS_COLORS_ENABLED:-true}" == "true" ]]
-}
-
 # Log a major step (blue)
 # Usage: log_step "1/8" "Installing packages..."
 if ! declare -f log_step >/dev/null; then

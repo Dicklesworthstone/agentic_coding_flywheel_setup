@@ -586,18 +586,3 @@ acfs_notify_update_failure() {
     hostname=$(hostname 2>/dev/null || echo "unknown")
     acfs_notify "ACFS Update Failed" "Host: ${hostname} | Error: ${error}" "high" "warning,acfs"
 }
-
-# Notify a critical error during any ACFS operation.
-# Usage: acfs_notify_error <title> [detail]
-acfs_notify_error() {
-    local title="${1:-ACFS Error}"
-    local detail="${2:-}"
-    local hostname
-    hostname=$(hostname 2>/dev/null || echo "unknown")
-    local body="Host: ${hostname}"
-    if [[ -n "$detail" ]]; then
-        body="${body} | ${detail}"
-    fi
-    acfs_notify_debounced "error-${title}" \
-        "$title" "$body" "high" "rotating_light,acfs"
-}

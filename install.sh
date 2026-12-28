@@ -3341,8 +3341,7 @@ detect_environment() {
     # Generated manifest installers target Ubuntu/apt. On Arch-family systems
     # route every category through the legacy (pacman-aware) paths instead of
     # refactoring the generator system.
-    # acfs_use_generated_for_category is the canonical predicate (used by
-    # acfs_use_generated_for_module / acfs_get_module_installer);
+    # acfs_use_generated_for_category is the canonical predicate;
     # acfs_use_generated_category is its alias. Override both.
     if [[ "${ACFS_DISTRO_FAMILY:-}" == "arch" ]] && declare -f acfs_use_generated_for_category >/dev/null 2>&1; then
         acfs_use_generated_for_category() { return 1; }

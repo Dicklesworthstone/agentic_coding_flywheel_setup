@@ -165,31 +165,6 @@ gum_error() {
     fi
 }
 
-# Fatal error (exits)
-gum_fatal() {
-    gum_error "$1"
-    exit 1
-}
-
-# Spinner for long operations
-# Usage: gum_spin "message" command arg1 arg2 ...
-gum_spin() {
-    local message="$1"
-    shift
-
-    if [[ "$HAS_GUM" == "true" ]]; then
-        gum spin \
-            --spinner.foreground "$ACFS_PRIMARY" \
-            --title.foreground "$ACFS_MUTED" \
-            --spinner dot \
-            --title "$message" \
-            -- "$@"
-    else
-        echo -e "${GUM_FB_GRAY}⏳ $message...${GUM_FB_NC}"
-        "$@"
-    fi
-}
-
 # Confirmation prompt
 gum_confirm() {
     local message="$1"
@@ -325,39 +300,6 @@ gum_section() {
     fi
 }
 
-# Styled log levels (using gum log if available)
-gum_log_info() {
-    if [[ "$HAS_GUM" == "true" ]]; then
-        gum log --level info "$1"
-    else
-        echo "[INFO] $1"
-    fi
-}
-
-gum_log_warn() {
-    if [[ "$HAS_GUM" == "true" ]]; then
-        gum log --level warn "$1"
-    else
-        echo "[WARN] $1"
-    fi
-}
-
-gum_log_error() {
-    if [[ "$HAS_GUM" == "true" ]]; then
-        gum log --level error "$1"
-    else
-        echo "[ERROR] $1"
-    fi
-}
-
-gum_log_debug() {
-    if [[ "$HAS_GUM" == "true" ]]; then
-        gum log --level debug "$1"
-    else
-        echo "[DEBUG] $1"
-    fi
-}
-
 # Print completion summary
 gum_completion() {
     local title="$1"
@@ -382,46 +324,5 @@ $content"
         echo "$content" | sed 's/^/║ /'
         echo "╚═══════════════════════════════════════════╝"
         echo ""
-    fi
-}
-
-# Install gum if not present
-ensure_gum_installed() {
-    if [[ "$HAS_GUM" == "true" ]]; then
-        gum_detail "gum already installed"
-        return 0
-    fi
-
-    gum_detail "Installing gum for enhanced UI..."
-
-    local sudo_cmd=""
-    if [[ $EUID -ne 0 ]]; then
-        if command -v sudo &>/dev/null; then
-            sudo_cmd="sudo"
-        else
-            gum_warn "sudo not found, trying installation without it..."
-        fi
-    fi
-
-    # Try different installation methods
-    if command -v brew &>/dev/null; then
-        brew install gum
-    elif command -v apt-get &>/dev/null; then
-        # Add charm repository (DEB822 format for Ubuntu 24.04+)
-        $sudo_cmd mkdir -p /etc/apt/keyrings
-        curl --proto '=https' --proto-redir '=https' -fsSL https://repo.charm.sh/apt/gpg.key | $sudo_cmd gpg --batch --yes --dearmor -o /etc/apt/keyrings/charm.gpg
-        printf 'Types: deb\nURIs: https://repo.charm.sh/apt/\nSuites: *\nComponents: *\nSigned-By: /etc/apt/keyrings/charm.gpg\n' | $sudo_cmd tee /etc/apt/sources.list.d/charm.sources > /dev/null
-        $sudo_cmd apt-get -o DPkg::Lock::Timeout=600 update && \
-            $sudo_cmd apt-get -o DPkg::Lock::Timeout=600 install -y gum
-    elif command -v go &>/dev/null; then
-        go install github.com/charmbracelet/gum@latest
-    else
-        gum_warn "Could not install gum automatically. Install manually: https://github.com/charmbracelet/gum"
-        return 1
-    fi
-
-    if command -v gum &>/dev/null; then
-        HAS_GUM=true
-        gum_success "gum installed successfully"
     fi
 }

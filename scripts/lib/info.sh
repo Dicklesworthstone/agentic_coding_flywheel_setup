@@ -318,15 +318,6 @@ fi
 #   - Never make network calls
 #   - Return fallback value on error
 
-# Get file modified time (unix epoch seconds)
-info_get_file_mtime() {
-    local path="$1"
-    local mtime=""
-    mtime="$(stat -c %Y "$path" 2>/dev/null || stat -f %m "$path" 2>/dev/null || echo "")"
-    [[ "$mtime" =~ ^[0-9]+$ ]] || return 1
-    echo "$mtime"
-}
-
 info_home_for_user() {
     local user="$1"
     local passwd_entry=""
@@ -1226,24 +1217,6 @@ info_get_install_state() {
     else
         echo '{}'
     fi
-}
-
-# Get completed phases count
-info_get_completed_phases() {
-    local state
-    local jq_bin=""
-    state=$(info_get_install_state)
-    jq_bin="$(info_system_binary_path jq 2>/dev/null || true)"
-    if [[ -n "$jq_bin" ]]; then
-        "$jq_bin" -r '.completed_phases | length // 0' <<< "$state"
-    else
-        echo "0"
-    fi
-}
-
-# Get total phases count
-info_get_total_phases() {
-    echo "9"  # Fixed in ACFS
 }
 
 # Get skipped tools

@@ -278,10 +278,6 @@ local_progress_json_bool() {
     esac
 }
 
-local_progress_now_iso() {
-    date -u +"%Y-%m-%dT%H:%M:%SZ" 2>/dev/null || date -Iseconds
-}
-
 local_progress_python_binary() {
     local candidate
     for candidate in /usr/bin/python3 /bin/python3 /usr/local/bin/python3; do

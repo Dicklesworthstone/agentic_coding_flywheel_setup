@@ -1027,81 +1027,6 @@ PY
 }
 
 # ============================================================
-# Test Cases: Mismatch Recording
-# ============================================================
-
-test_record_checksum_mismatch() {
-    local name="record_checksum_mismatch adds entry"
-
-    CHECKSUM_MISMATCHES=()
-    record_checksum_mismatch "test_tool" "https://example.com" "expected123" "actual456"
-
-    if [[ ${#CHECKSUM_MISMATCHES[@]} -eq 1 ]]; then
-        test_pass "$name"
-    else
-        test_fail "$name" "Expected 1 entry, Got: ${#CHECKSUM_MISMATCHES[@]}"
-    fi
-}
-
-test_clear_checksum_mismatches() {
-    local name="clear_checksum_mismatches clears all entries"
-
-    CHECKSUM_MISMATCHES=()
-    record_checksum_mismatch "tool1" "url1" "exp1" "act1"
-    record_checksum_mismatch "tool2" "url2" "exp2" "act2"
-    clear_checksum_mismatches
-
-    if [[ ${#CHECKSUM_MISMATCHES[@]} -eq 0 ]]; then
-        test_pass "$name"
-    else
-        test_fail "$name" "Expected 0 entries after clear, Got: ${#CHECKSUM_MISMATCHES[@]}"
-    fi
-}
-
-test_count_checksum_mismatches() {
-    local name="count_checksum_mismatches returns correct count"
-
-    CHECKSUM_MISMATCHES=()
-    record_checksum_mismatch "tool1" "url1" "exp1" "act1"
-    record_checksum_mismatch "tool2" "url2" "exp2" "act2"
-    record_checksum_mismatch "tool3" "url3" "exp3" "act3"
-
-    local count
-    count=$(count_checksum_mismatches)
-
-    if [[ "$count" -eq 3 ]]; then
-        test_pass "$name"
-    else
-        test_fail "$name" "Expected 3, Got: $count"
-    fi
-}
-
-test_has_checksum_mismatches_true() {
-    local name="has_checksum_mismatches returns true when entries exist"
-
-    CHECKSUM_MISMATCHES=()
-    record_checksum_mismatch "tool1" "url1" "exp1" "act1"
-
-    if has_checksum_mismatches; then
-        test_pass "$name"
-    else
-        test_fail "$name"
-    fi
-}
-
-test_has_checksum_mismatches_false() {
-    local name="has_checksum_mismatches returns false when empty"
-
-    CHECKSUM_MISMATCHES=()
-
-    if ! has_checksum_mismatches; then
-        test_pass "$name"
-    else
-        test_fail "$name"
-    fi
-}
-
-# ============================================================
 # Test Cases: Retryable Exit Codes
 # ============================================================
 
@@ -1397,13 +1322,6 @@ test_load_checksums_parses_correctly
 test_load_checksums_multiple_tools
 test_get_checksum_existing
 test_get_checksum_missing
-
-# Mismatch recording tests
-test_record_checksum_mismatch
-test_clear_checksum_mismatches
-test_count_checksum_mismatches
-test_has_checksum_mismatches_true
-test_has_checksum_mismatches_false
 
 # Retryable exit code tests
 test_retryable_exit_code_dns

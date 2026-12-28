@@ -762,96 +762,6 @@ user_preserve_login_shell() {
     ' _ "$target_home" "$original"
 }
 
-user_external_shell_handoff_configured() {
-    local target_home="${1:-}"
-    local bashrc_path="" bash_bin="" line="" state=0 found=false
-    local guard='if [[ $- == *i* ]] && [[ -t 0 ]] && command -v zsh >/dev/null 2>&1 && [[ -z "${ACFS_ZSH_HANDOFF_ACTIVE:-}" ]]; then'
-
-    [[ -n "$target_home" ]] || return 1
-    bashrc_path="$target_home/.bashrc"
-    [[ -f "$bashrc_path" && ! -L "$bashrc_path" && -r "$bashrc_path" ]] || return 1
-    bash_bin="$(user_system_binary_path bash)" || return 1
-    "$bash_bin" --noprofile --norc -n -- "$bashrc_path" 2>/dev/null || return 1
-
-    # Verify the complete block, including exec and fi. A partial block that
-    # only sets the recursion guard would suppress a later working handoff.
-    while IFS= read -r line || [[ -n "$line" ]]; do
-        line="${line#"${line%%[![:blank:]]*}"}"
-        line="${line%"${line##*[![:blank:]]}"}"
-        case "$line" in
-            '# ACFS externally-managed shell handoff')
-                [[ "$state" -lt 2 ]] && state=1
-                continue
-                ;;
-            ''|\#*) continue ;;
-        esac
-        case "$state" in
-            0|1)
-                if [[ "$state" -eq 1 && "$line" == "$guard" ]]; then
-                    state=2
-                elif [[ "$line" == *ACFS_ZSH_HANDOFF_ACTIVE* ]]; then
-                    return 1
-                else
-                    state=0
-                fi
-                ;;
-            2)
-                [[ "$line" == 'export ACFS_ZSH_HANDOFF_ACTIVE=1' ]] || return 1
-                state=3
-                ;;
-            3)
-                [[ "$line" == 'exec "$(command -v zsh)" -l' ]] || return 1
-                state=4
-                ;;
-            4)
-                [[ "$line" == 'fi' ]] || return 1
-                state=0
-                found=true
-                ;;
-        esac
-    done < "$bashrc_path"
-    [[ "$found" == true && "$state" -lt 2 ]]
-}
-
-user_append_external_shell_handoff() {
-    local target_home="${1:-}"
-    local bashrc_path="" bash_bin="" line=""
-    bashrc_path="${target_home}/.bashrc"
-
-    [[ "$target_home" == /* && "$target_home" != / ]] || return 1
-    [[ ! -L "$bashrc_path" ]] || return 1
-    [[ ! -e "$bashrc_path" || -f "$bashrc_path" ]] || return 1
-    if user_external_shell_handoff_configured "$target_home"; then
-        return 0
-    fi
-
-    if [[ -e "$bashrc_path" ]]; then
-        [[ -r "$bashrc_path" ]] || return 1
-        bash_bin="$(user_system_binary_path bash)" || return 1
-        "$bash_bin" --noprofile --norc -n -- "$bashrc_path" || return 1
-        while IFS= read -r line || [[ -n "$line" ]]; do
-            line="${line#"${line%%[![:blank:]]*}"}"
-            case "$line" in
-                ''|\#*) continue ;;
-                *ACFS_ZSH_HANDOFF_ACTIVE*) return 1 ;;
-            esac
-        done < "$bashrc_path"
-    fi
-
-    # Always separate the block from an unterminated final line. Use builtins
-    # so writing the handoff does not resolve utilities from the user's PATH.
-    (
-        umask 077
-        printf '%s\n' '' \
-            '# ACFS externally-managed shell handoff' \
-            'if [[ $- == *i* ]] && [[ -t 0 ]] && command -v zsh >/dev/null 2>&1 && [[ -z "${ACFS_ZSH_HANDOFF_ACTIVE:-}" ]]; then' \
-            '    export ACFS_ZSH_HANDOFF_ACTIVE=1' \
-            '    exec "$(command -v zsh)" -l' \
-            'fi' >> "$bashrc_path"
-    ) || return 1
-    user_external_shell_handoff_configured "$target_home"
-}
-
 user_login_shell_configured() {
     local target="${1:-${TARGET_USER:-}}" entry="" local_entry="" local_status=0
     local shell=""
@@ -985,23 +895,6 @@ set_default_shell() {
         fi
     fi
     log_error "Original shell: $original; recovery record: $target_home/.shell.pre-acfs. Keep this session open until the account's shell is repaired and verified against /etc/shells"
-    return 1
-}
-
-# Get current user info
-get_current_user_info() {
-    echo "Current user: $(user_resolve_current_user 2>/dev/null || true)"
-    echo "Home: $HOME"
-    echo "Shell: $SHELL"
-    echo "UID: $EUID"
-    echo "Groups: $(groups)"
-}
-
-# Check if we can sudo without password
-can_sudo_nopasswd() {
-    if sudo -n true 2>/dev/null; then
-        return 0
-    fi
     return 1
 }
 

@@ -396,11 +396,6 @@ PY
     printf '%s\n' "$value"
 }
 
-get_state_string() {
-    local key="$1"
-    read_state_string_from_file "$_EXPORT_STATE_FILE" "$key"
-}
-
 read_target_user_from_state() {
     local state_file="$1"
     read_state_string_from_file "$state_file" "target_user"

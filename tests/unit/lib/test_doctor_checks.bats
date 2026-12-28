@@ -948,7 +948,7 @@ EOF
     [[ "${DOCTOR_REPAIR_SOURCE_CAPTURED[2]}" == "" ]] || fail "canonical repair inherited an explicit checksum source"
 }
 
-@test "doctor repair handoff: the actual installer plan stays inside the diagnosed module or phase" {
+@test "doctor repair handoff: the actual installer plan stays inside the diagnosed module" {
     doctor_custom_checkpoint_fixture
     jq '.module_selection.selected_modules = ["agents.codex", "agents.claude", "lang.rust"]' \
         "$ACFS_STATE_FILE" > "$ACFS_STATE_FILE.new"
@@ -960,26 +960,15 @@ EOF
     eval "$(sed -n -e '/^parse_args() {$/,/^}$/p' -e '/^append_comma_or_space_separated() {$/,/^}$/p' \
         -e '/^acfs_require_ref_arg_value() {$/,/^}$/p' "$PROJECT_ROOT/install.sh")"
     local ACFS_REPO_OWNER=Dicklesworthstone ACFS_REPO_NAME=agentic_coding_flywheel_setup
-    local kind repair expected
-    for kind in module phase; do
-        if [[ "$kind" == module ]]; then
-            repair="$(fix_for_module agents.codex)"
-            expected=agents.codex
-        else
-            repair="$(fix_for_phase 7)"
-            expected="agents.claude agents.codex"
-        fi
-        doctor_capture_repair_command "$repair"
-        ONLY_MODULES=()
-        ONLY_PHASES=()
-        NO_DEPS=false
-        parse_args "${DOCTOR_REPAIR_CAPTURED[@]:5}"
-        acfs_resolve_selection
-        [[ "${ACFS_EFFECTIVE_PLAN[*]}" == "$expected" ]] \
-            || fail "$kind repair selected: ${ACFS_EFFECTIVE_PLAN[*]}"
-    done
+    doctor_capture_repair_command "$(fix_for_module agents.codex)"
+    ONLY_MODULES=()
+    ONLY_PHASES=()
+    NO_DEPS=false
+    parse_args "${DOCTOR_REPAIR_CAPTURED[@]:5}"
+    acfs_resolve_selection
+    [[ "${ACFS_EFFECTIVE_PLAN[*]}" == agents.codex ]] \
+        || fail "repair selected: ${ACFS_EFFECTIVE_PLAN[*]}"
     [[ -z "$(fix_for_module agents.gemini)" ]]
-    [[ -z "$(fix_for_phase 8)" ]]
 }
 
 @test "doctor repair handoff: a missing saved bin directory is retained as the repair destination" {
@@ -1038,8 +1027,6 @@ EOF
     [[ "${DOCTOR_REPAIR_CAPTURED[4]}" == "$TARGET_HOME/.local/bin" ]]
     [[ "${DOCTOR_REPAIR_CAPTURED[*]:5}" == '--yes --force-reinstall --mode vibe --only lang.bun --ref main' ]]
     [[ "$(tail -n 1 "$DOCTOR_REPAIR_URL_CAPTURE")" == https://agent-flywheel.com/install ]]
-    doctor_capture_repair_command "$(fix_for_phase 6)"
-    [[ "${DOCTOR_REPAIR_CAPTURED[*]:5}" == '--yes --force-reinstall --mode vibe --only-phase 6 --ref main' ]]
 }
 
 @test "doctor selection: an explicit custom checkpoint overrides installed scope for the resolved account" {

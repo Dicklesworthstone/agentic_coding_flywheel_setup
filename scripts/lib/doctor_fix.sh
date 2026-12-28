@@ -21,53 +21,6 @@ doctor_fix_sanitize_abs_nonroot_path() {
     printf '%s\n' "$path_value"
 }
 
-doctor_fix_systemd_unit_reject_line_breaks() {
-    local value="${1:-}"
-    [[ "$value" != *$'\n'* && "$value" != *$'\r'* ]]
-}
-
-doctor_fix_systemd_unit_path_escape() {
-    local value="${1:-}"
-    local tab=$'\t'
-
-    doctor_fix_systemd_unit_reject_line_breaks "$value" || return 1
-    value="${value//\\/\\\\}"
-    value="${value//%/%%}"
-    value="${value// /\\s}"
-    value="${value//$tab/\\t}"
-    printf '%s\n' "$value"
-}
-
-doctor_fix_systemd_unit_quote() {
-    local value="${1:-}"
-    local escape_dollar="${2:-false}"
-
-    doctor_fix_systemd_unit_reject_line_breaks "$value" || return 1
-    value="${value//\\/\\\\}"
-    value="${value//\"/\\\"}"
-    value="${value//%/%%}"
-    if [[ "$escape_dollar" == "true" ]]; then
-        value="${value//\$/\$\$}"
-    fi
-    printf '"%s"\n' "$value"
-}
-
-doctor_fix_systemd_unit_exec_arg() {
-    doctor_fix_systemd_unit_quote "${1:-}" true
-}
-
-doctor_fix_systemd_unit_exec_command() {
-    doctor_fix_systemd_unit_quote "${1:-}" false
-}
-
-doctor_fix_systemd_unit_env_assignment() {
-    local name="${1:-}"
-    local value="${2:-}"
-
-    [[ "$name" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || return 1
-    doctor_fix_systemd_unit_quote "${name}=${value}" false
-}
-
 doctor_fix_is_valid_username() {
     local username="${1:-}"
     [[ "$username" =~ ^[a-z_][a-z0-9._-]*$ ]]
@@ -500,15 +453,6 @@ doctor_fix_runtime_path() {
     printf '%s\n' "$primary_bin:$runtime_home/.local/bin:$runtime_home/.acfs/bin:$runtime_home/.cargo/bin:$runtime_home/.bun/bin:$runtime_home/.atuin/bin:$runtime_home/go/bin:$runtime_home/google-cloud-sdk/bin:$system_path_prefix:$current_path"
 }
 
-doctor_fix_curl() {
-    local curl_bin=""
-
-    curl_bin="$(doctor_fix_binary_path curl 2>/dev/null || true)"
-    [[ -n "$curl_bin" ]] || return 127
-
-    "$curl_bin" "$@"
-}
-
 doctor_fix_system_curl() {
     local curl_bin=""
 
@@ -675,14 +619,6 @@ doctor_fix_log() {
 # Guard Helpers
 # ============================================================
 
-# Check if a file contains a specific line
-file_contains_line() {
-    local file="$1"
-    local pattern="$2"
-
-    [[ -f "$file" ]] && grep -qF "$pattern" "$file" 2>/dev/null
-}
-
 file_contains_exact_line() {
     local file="$1"
     local line="$2"
@@ -723,15 +659,6 @@ doctor_fix_file_has_active_acfs_zshrc_source() {
         /(^|[[:space:];&|])(source|\.)[[:space:]]+.*\.acfs\/zsh\/acfs\.zshrc/ { found=1; exit }
         END { exit(found ? 0 : 1) }
     ' "$file" 2>/dev/null
-}
-
-# Check if directory is in PATH
-dir_in_path() {
-    local dir="$1"
-    case ":$PATH:" in
-        *":$dir:"*) return 0 ;;
-        *) return 1 ;;
-    esac
 }
 
 doctor_fix_nearest_existing_parent() {
@@ -3097,22 +3024,6 @@ doctor_fix_run_agent_mail_command() {
     "${agent_mail_command[@]}"
 }
 
-doctor_fix_agent_mail_mcp_path() {
-    local am_bin="${1:-}"
-
-    if [[ -z "$am_bin" ]]; then
-        am_bin="$(doctor_fix_agent_mail_bin 2>/dev/null || true)"
-    fi
-    [[ -n "$am_bin" ]] || return 1
-
-    local version_output=""
-    version_output="$(doctor_fix_run_agent_mail_command "$am_bin" 15s --version 2>/dev/null)" || return 1
-    if [[ "$version_output" == am\ * ]]; then
-        printf '/mcp/\n'
-    else
-        printf '/api/\n'
-    fi
-}
 agent_mail_fix_doctor_healthy() {
     local doctor_json=""
     local am_bin=""
@@ -3176,186 +3087,6 @@ agent_mail_fix_readiness_ready() {
     done
 
     return 1
-}
-
-agent_mail_fix_write_unit() {
-    local runtime_home=""
-    runtime_home="$(doctor_fix_runtime_home)"
-    local storage_root="$runtime_home/.mcp_agent_mail_git_mailbox_repo"
-    local unit_dir="$runtime_home/.config/systemd/user"
-    local unit_file="$unit_dir/agent-mail.service"
-    local am_bin=""
-    local db_url=""
-    local storage_root_unit=""
-    local rust_log_env=""
-    local storage_root_env=""
-    local database_url_env=""
-    local http_allow_env=""
-    local am_bin_exec=""
-    local am_mcp_path_exec=""
-
-    am_bin="$(doctor_fix_agent_mail_bin 2>/dev/null || true)"
-    [[ -n "$am_bin" ]] || return 1
-
-    db_url="sqlite:///${storage_root}/storage.sqlite3"
-
-    local am_mcp_path=""
-    am_mcp_path="$(doctor_fix_agent_mail_mcp_path "$am_bin" 2>/dev/null || true)"
-    [[ -n "$am_mcp_path" ]] || return 1
-
-    mkdir -p "$storage_root" "$unit_dir" || return 1
-    storage_root_unit="$(doctor_fix_systemd_unit_path_escape "$storage_root")" || return 1
-    rust_log_env="$(doctor_fix_systemd_unit_env_assignment RUST_LOG info)" || return 1
-    storage_root_env="$(doctor_fix_systemd_unit_env_assignment STORAGE_ROOT "$storage_root")" || return 1
-    database_url_env="$(doctor_fix_systemd_unit_env_assignment DATABASE_URL "$db_url")" || return 1
-    http_allow_env="$(doctor_fix_systemd_unit_env_assignment HTTP_ALLOW_LOCALHOST_UNAUTHENTICATED true)" || return 1
-    am_bin_exec="$(doctor_fix_systemd_unit_exec_command "$am_bin")" || return 1
-    am_mcp_path_exec="$(doctor_fix_systemd_unit_exec_arg "$am_mcp_path")" || return 1
-    cat > "$unit_file" <<UNIT_EOF
-[Unit]
-Description=MCP Agent Mail Server
-After=network.target
-
-[Service]
-Type=simple
-WorkingDirectory=$storage_root_unit
-Environment=$rust_log_env
-Environment=$storage_root_env
-Environment=$database_url_env
-Environment=$http_allow_env
-ExecStart=${am_bin_exec} serve-http --no-tui --host 127.0.0.1 --port 8765 --path ${am_mcp_path_exec}
-Restart=always
-RestartSec=5
-LimitNOFILE=65536
-
-[Install]
-WantedBy=default.target
-UNIT_EOF
-}
-
-agent_mail_fix_launch_fallback() {
-    local storage_root="$(doctor_fix_runtime_home)/.mcp_agent_mail_git_mailbox_repo"
-    local fallback_pid_file="$storage_root/agent-mail.pid"
-    local fallback_log_file="$storage_root/agent-mail.log"
-    local am_bin=""
-    local db_url=""
-    local env_bin=""
-    local nohup_bin=""
-    local setsid_bin=""
-
-    am_bin="$(doctor_fix_agent_mail_bin 2>/dev/null || true)"
-    [[ -n "$am_bin" ]] || return 1
-
-    db_url="sqlite:///${storage_root}/storage.sqlite3"
-
-    local am_mcp_path=""
-    am_mcp_path="$(doctor_fix_agent_mail_mcp_path "$am_bin" 2>/dev/null || true)"
-    [[ -n "$am_mcp_path" ]] || return 1
-
-    env_bin="$(doctor_fix_lifecycle_binary_path env 2>/dev/null || true)"
-    nohup_bin="$(doctor_fix_lifecycle_binary_path nohup 2>/dev/null || true)"
-    setsid_bin="$(doctor_fix_system_binary_path setsid 2>/dev/null || true)"
-    if [[ -z "$env_bin" || -z "$nohup_bin" ]]; then
-        doctor_fix_log ERROR "Cannot launch the Agent Mail fallback because env or nohup is unavailable"
-        return 1
-    fi
-
-    if doctor_fix_system_curl -fsS --max-time 5 http://127.0.0.1:8765/health/liveness >/dev/null 2>&1 && \
-       agent_mail_fix_readiness_ready; then
-        return 0
-    fi
-
-    if [[ -f "$fallback_pid_file" ]]; then
-        agent_mail_fix_stop_fallback || return 1
-    fi
-
-    if [[ -n "$setsid_bin" ]]; then
-        "$setsid_bin" "$nohup_bin" "$env_bin" \
-            RUST_LOG=info \
-            STORAGE_ROOT="$storage_root" \
-            DATABASE_URL="$db_url" \
-            HTTP_ALLOW_LOCALHOST_UNAUTHENTICATED=true \
-            "$am_bin" serve-http --no-tui --host 127.0.0.1 --port 8765 --path "$am_mcp_path" \
-            >>"$fallback_log_file" 2>&1 < /dev/null &
-    else
-        "$nohup_bin" "$env_bin" \
-            RUST_LOG=info \
-            STORAGE_ROOT="$storage_root" \
-            DATABASE_URL="$db_url" \
-            HTTP_ALLOW_LOCALHOST_UNAUTHENTICATED=true \
-            "$am_bin" serve-http --no-tui --host 127.0.0.1 --port 8765 --path "$am_mcp_path" \
-            >>"$fallback_log_file" 2>&1 < /dev/null &
-    fi
-    echo $! > "$fallback_pid_file"
-}
-
-agent_mail_fix_stop_fallback() {
-    local storage_root="$(doctor_fix_runtime_home)/.mcp_agent_mail_git_mailbox_repo"
-    local fallback_pid_file="$storage_root/agent-mail.pid"
-    local am_bin=""
-    local existing_pid=""
-    local managed_pid=""
-    local victim_args=""
-    local victim_exe=""
-    local am_real=""
-    local owner_matches=false
-    local ps_bin=""
-    local readlink_bin=""
-    local rm_bin=""
-    local sleep_bin=""
-    local systemctl_bin=""
-
-    am_bin="$(doctor_fix_agent_mail_bin 2>/dev/null || true)"
-    [[ -n "$am_bin" ]] || return 1
-
-    ps_bin="$(doctor_fix_lifecycle_binary_path ps 2>/dev/null || true)"
-    readlink_bin="$(doctor_fix_lifecycle_binary_path readlink 2>/dev/null || true)"
-    rm_bin="$(doctor_fix_lifecycle_binary_path rm 2>/dev/null || true)"
-    sleep_bin="$(doctor_fix_lifecycle_binary_path sleep 2>/dev/null || true)"
-    systemctl_bin="$(doctor_fix_lifecycle_binary_path systemctl 2>/dev/null || true)"
-    if [[ -z "$ps_bin" || -z "$readlink_bin" || -z "$rm_bin" || -z "$sleep_bin" ]]; then
-        doctor_fix_log ERROR "Cannot inspect the Agent Mail fallback because required system tools are unavailable"
-        return 1
-    fi
-
-    if [[ -f "$fallback_pid_file" ]]; then
-        IFS= read -r existing_pid < "$fallback_pid_file" || existing_pid=""
-        if [[ -n "$systemctl_bin" ]] && "$systemctl_bin" --user show-environment >/dev/null 2>&1; then
-            managed_pid="$("$systemctl_bin" --user show agent-mail.service -p MainPID --value 2>/dev/null || true)"
-        fi
-        if [[ "$managed_pid" =~ ^[1-9][0-9]*$ ]] && [[ "$existing_pid" == "$managed_pid" ]]; then
-            doctor_fix_log INFO "Agent Mail PID $existing_pid belongs to agent-mail.service; leaving it to the supervisor"
-            "$rm_bin" -f -- "$fallback_pid_file"
-            return 0
-        fi
-        if [[ "$existing_pid" =~ ^[1-9][0-9]*$ ]] && kill -0 "$existing_pid" 2>/dev/null; then
-            victim_args="$("$ps_bin" -p "$existing_pid" -o args= 2>/dev/null || true)"
-            victim_exe="$("$readlink_bin" -f "/proc/$existing_pid/exe" 2>/dev/null || true)"
-            am_real="$("$readlink_bin" -f "$am_bin" 2>/dev/null || printf '%s' "$am_bin")"
-            if [[ ! "$victim_args" =~ (^|[[:space:]])serve-http([[:space:]]|$) ]] ||
-               [[ ! "$victim_args" =~ (^|[[:space:]])--port(=|[[:space:]]+)8765([[:space:]]|$) ]]; then
-                owner_matches=false
-            elif [[ -n "$victim_exe" ]]; then
-                [[ "$victim_exe" == "$am_real" ]] && owner_matches=true
-            elif [[ "$victim_args" =~ (^|/)am([[:space:]]|$) ]]; then
-                owner_matches=true
-            fi
-        fi
-        if [[ "$owner_matches" == "true" ]]; then
-            kill "$existing_pid" >/dev/null 2>&1 || true
-            for _ in {1..10}; do
-                if ! kill -0 "$existing_pid" 2>/dev/null; then
-                    break
-                fi
-                "$sleep_bin" 1
-            done
-            if kill -0 "$existing_pid" 2>/dev/null; then
-                doctor_fix_log ERROR "Agent Mail fallback PID $existing_pid did not stop after SIGTERM; refusing a hard kill"
-                return 1
-            fi
-        fi
-        "$rm_bin" -f -- "$fallback_pid_file"
-    fi
 }
 
 agent_mail_fix_safe_to_mutate() {

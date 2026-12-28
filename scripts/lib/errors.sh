@@ -134,7 +134,6 @@ get_error_pattern() {
 # Get a suggested fix for an error message
 # Usage: get_suggested_fix "error message text"
 # Returns: Suggested fix text, or generic message if no match.
-# Use is_known_error() when callers need match/no-match status.
 get_suggested_fix() {
     local error_text="$1"
     local pattern
@@ -151,62 +150,4 @@ get_suggested_fix() {
     # No pattern matched - return generic guidance
     printf "%b\n" "Unknown error. Troubleshooting steps:\n  1. Check internet connectivity: curl -I https://google.com\n  2. Verify disk space: df -h\n  3. Check system logs: journalctl -xe\n  4. Search the error message online\n  5. Report at: https://github.com/Dicklesworthstone/agentic_coding_flywheel_setup/issues"
     return 0
-}
-
-# Check if an error matches any known pattern
-# Usage: is_known_error "error message text"
-# Returns: 0 if known, 1 if unknown
-is_known_error() {
-    local error_text="$1"
-    if get_error_pattern "$error_text" >/dev/null; then
-        return 0
-    fi
-    return 1
-}
-
-# Format error with suggested fix for display
-# Usage: format_error_with_fix "error message" "phase_name"
-# Returns: Formatted error block with context and fix
-format_error_with_fix() {
-    local error_text="$1"
-    local phase="${2:-unknown}"
-    local suggested_fix
-    local pattern
-
-    pattern=$(get_error_pattern "$error_text" || true)
-    suggested_fix=$(get_suggested_fix "$error_text")
-
-    echo "=========================================="
-    echo "ERROR during phase: $phase"
-    echo "=========================================="
-    echo ""
-    echo "Error message:"
-    echo "  $error_text"
-    echo ""
-    if [[ -n "$pattern" ]]; then
-        echo "Matched pattern: $pattern"
-        echo ""
-    fi
-    echo "Suggested fix:"
-    printf "%b\n" "$suggested_fix" | sed 's/^/  /'
-    echo ""
-    echo "=========================================="
-}
-
-# Count total number of known error patterns
-# Usage: count_error_patterns
-# Returns: Number of patterns in database
-count_error_patterns() {
-    echo "${#ERROR_PATTERNS[@]}"
-}
-
-# List all known error patterns (for debugging/docs)
-# Usage: list_error_patterns
-list_error_patterns() {
-    local pattern
-    echo "Known error patterns ($(count_error_patterns) total):"
-    echo ""
-    for pattern in "${!ERROR_PATTERNS[@]}"; do
-        echo "  - $pattern"
-    done
 }

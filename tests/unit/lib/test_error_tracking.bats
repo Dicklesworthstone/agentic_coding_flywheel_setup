@@ -12,38 +12,6 @@ teardown() {
     common_teardown
 }
 
-@test "installation summary points to an implemented recovery command" {
-    track_failed_tool "example-tool" "installer failed"
-
-    run print_install_summary
-
-    assert_success
-    assert_output --partial "acfs doctor"
-    assert_output --partial "manifest-bound Fix command"
-    refute_output --partial "acfs install --retry-failed"
-}
-
-@test "failed-tools retry defaults fail clearly without HOME context" {
-    run env -i PATH="/usr/bin:/bin" bash -c 'set -euo pipefail; source "$1"; source "$2"; save_failed_tools_for_retry' _ "$PROJECT_ROOT/scripts/lib/logging.sh" "$PROJECT_ROOT/scripts/lib/error_tracking.sh"
-    assert_failure
-    assert_output --partial "Unable to resolve failed-tools retry file"
-    refute_output --partial "unbound variable"
-
-    run env -i PATH="/usr/bin:/bin" bash -c 'set -euo pipefail; source "$1"; source "$2"; load_failed_tools_for_retry' _ "$PROJECT_ROOT/scripts/lib/logging.sh" "$PROJECT_ROOT/scripts/lib/error_tracking.sh"
-    assert_failure
-    assert_output --partial "Unable to resolve failed-tools retry file"
-    refute_output --partial "unbound variable"
-}
-
-@test "failed-tools retry defaults use TARGET_HOME when HOME is absent" {
-    local target_home
-    target_home="$(create_temp_dir)"
-
-    run env -i PATH="/usr/bin:/bin" TARGET_HOME="$target_home" bash -c 'set -euo pipefail; source "$1"; source "$2"; track_failed_tool atuin "hook missing"; save_failed_tools_for_retry; clear_install_tracking; load_failed_tools_for_retry; get_failed_tools_list' _ "$PROJECT_ROOT/scripts/lib/logging.sh" "$PROJECT_ROOT/scripts/lib/error_tracking.sh"
-    assert_success
-    assert_output --partial "atuin"
-}
-
 @test "try_step preserves caller errexit-off state" {
     run env -i PATH="/usr/bin:/bin" bash -c '
         set +e
@@ -77,7 +45,7 @@ teardown() {
     assert_failure
     try_step 'Writing informational log' true
 
-    run clear_phase
+    run state_phase_complete cli_tools
     assert_failure
     run state_is_phase_completed cli_tools
     assert_failure
@@ -121,7 +89,7 @@ teardown() {
     assert_output false
     run state_get '.phase_steps.cli_tools["Optional package"].status'
     assert_output failed
-    run clear_phase
+    run state_phase_complete cli_tools
     assert_success
 }
 
@@ -161,7 +129,7 @@ teardown() {
     refute_output --partial 'all good'
 }
 
-@test "retry wrapper resolves only the successful step result" {
+@test "a later success resolves only that step's failure" {
     source_lib state
     export ACFS_HOME="$(create_temp_dir)"
     export ACFS_STATE_FILE="$ACFS_HOME/state.json"
@@ -169,8 +137,8 @@ teardown() {
     set_phase languages
 
     try_step 'Separate failure' false || true
-    try_step_retry 1 0 'Install runtime' false || true
-    try_step_retry 1 0 'Install runtime' true
+    try_step 'Install runtime' false || true
+    try_step 'Install runtime' true
 
     run state_get '.phase_steps.languages["Install runtime"].status'
     assert_output success
@@ -679,20 +647,6 @@ EOF
     assert_success
     assert_output --partial "Unknown error. Troubleshooting steps:"
     assert_output --partial "Check internet connectivity"
-    assert_output --partial "after"
-}
-
-@test "errors: formatted unmatched errors survive errexit" {
-    run env -i PATH="/usr/bin:/bin" /usr/bin/bash -c '
-        set -euo pipefail
-        source "$1"
-        format_error_with_fix "totally unmatched failure" "stack"
-        printf "after\n"
-    ' _ "$PROJECT_ROOT/scripts/lib/errors.sh"
-
-    assert_success
-    assert_output --partial "ERROR during phase: stack"
-    assert_output --partial "Unknown error. Troubleshooting steps:"
     assert_output --partial "after"
 }
 

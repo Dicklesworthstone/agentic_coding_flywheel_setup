@@ -1282,45 +1282,11 @@ _acfs_doctor_source_first "doctor_fix.sh" || true
 # installation context, mode (vibe/safe), and pinned ref when known.
 # ============================================================
 
-# Return the saved members of a phase as an installer's --only list. Read
-# the deployed index in a subshell so its global arrays stay out of Doctor.
-_doctor_selected_phase_modules() (
-    local index module
-    local -a members=()
-    index="$(_acfs_doctor_find_project_path scripts/generated/manifest_index.sh)" || return 1
-    # shellcheck source=../generated/manifest_index.sh
-    source "$index" || return 1
-    for module in "${ACFS_STATE_SELECTED_MODULES[@]}"; do
-        [[ -n "${ACFS_MODULE_PHASE[$module]:-}" ]] || return 1
-        if [[ "${ACFS_MODULE_PHASE[$module]}" == "$1" ]]; then
-            members+=("$module")
-        fi
-    done
-    local IFS=,
-    printf '%s' "${members[*]}"
-)
-
 # Build a fix suggestion command for a given module
-# Usage: build_fix_suggestion <module_id> [--phase <phase_num>]
+# Usage: build_fix_suggestion <module_id>
 # Returns: A copy-pasteable install command
 build_fix_suggestion() {
     local module_id="$1"
-    shift
-    local phase_value=""
-
-    # Parse optional --phase argument
-    while [[ $# -gt 0 ]]; do
-        case "$1" in
-            --phase)
-                [[ $# -ge 2 ]] || break
-                phase_value="$2"
-                shift 2
-                ;;
-            *)
-                shift
-                ;;
-        esac
-    done
 
     # Base URL
     local install_url="https://agent-flywheel.com/install"
@@ -1337,18 +1303,12 @@ build_fix_suggestion() {
 
     [[ -z "${DOCTOR_SELECTION_ERROR:-}" && "${ACFS_STATE_SELECTION_MODE:-}" != invalid ]] || return 1
     if [[ "${ACFS_STATE_SELECTION_MODE:-legacy}" == scoped ]]; then
-        # A repair names only the diagnosed modules. A new --only root would
-        # otherwise add omitted prerequisites, and --only-phase would select
-        # omitted peers. These flags also work with older pinned installers.
-        if [[ -n "$phase_value" ]]; then
-            module_id="$(_doctor_selected_phase_modules "$phase_value")" || return 1
-        else
-            state_module_is_selected "$module_id" || return 0
-        fi
+        # A repair names only the diagnosed module. A new --only root would
+        # otherwise add omitted prerequisites. These flags also work with
+        # older pinned installers.
+        state_module_is_selected "$module_id" || return 0
         [[ -n "$module_id" ]] || return 0
         flag_args+=(--only "$module_id" --no-deps)
-    elif [[ -n "$phase_value" ]]; then
-        flag_args+=(--only-phase "$phase_value")
     elif [[ -n "$module_id" ]]; then
         flag_args+=(--only "$module_id")
     fi
@@ -1418,11 +1378,6 @@ build_fix_suggestion() {
 fix_for_module() {
     local module_id="$1"
     build_fix_suggestion "$module_id"
-}
-
-fix_for_phase() {
-    local phase_num="$1"
-    build_fix_suggestion "" --phase "$phase_num"
 }
 
 agent_mail_doctor_check_json() {
@@ -2344,36 +2299,6 @@ default_auth_config_files() {
         "$auth_home/.zshrc" \
         "$auth_home/.bashrc" \
         "$auth_home/.profile"
-}
-
-# Run a check with cache support
-# Usage: check_with_cache <cache_key> <description> <command> [args...]
-# Returns: Command exit status (0 = cache hit counts as success)
-check_with_cache() {
-    local cache_key="$1"
-    local description="$2"
-    shift 2
-
-    # Try cache first
-    local cached
-    if cached=$(get_cached_result "$cache_key"); then
-        echo "$cached (cached)"
-        return 0
-    fi
-
-    # Run actual check with timeout
-    local result
-    local status
-    result=$(run_with_timeout "$DEEP_CHECK_TIMEOUT" "$description" "$@")
-    status=$?
-
-    # Cache successful results
-    if ((status == 0)); then
-        cache_result "$cache_key" "$result"
-    fi
-
-    echo "$result"
-    return $status
 }
 
 # Check with [?] (unknown) indicator for timeouts

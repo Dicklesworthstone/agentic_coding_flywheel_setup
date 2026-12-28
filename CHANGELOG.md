@@ -26,6 +26,7 @@ Each version links to its GitHub Release (where one exists) or to the tag compar
 - After an Ubuntu upgrade, `/etc/update-manager/release-upgrades` has your own setting again. If it said `never` or `normal`, ACFS changed it to `lts` for the upgrade and left it that way.
 - The wizard and the README follow an upgrade with `sudo journalctl`. Without `sudo`, an account outside the `adm` group sees nothing.
 - `acfs doctor` stops a check that hangs as root. Its time limit couldn't reach processes started through `sudo`, so the check went on in the background.
+- On Ubuntu 22.04, the fleet tools promote and publish tested candidates. They asked Git for output that version 2.34 doesn't have, and stopped with "local_git_refused". Only combining two histories that both have new commits still needs Git 2.38 or newer, and `--integrate` now says so.
 
 ## [v0.12.1](https://github.com/Dicklesworthstone/agentic_coding_flywheel_setup/compare/v0.12.0...v0.12.1) -- 2026-12-27
 
