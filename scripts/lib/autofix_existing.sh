@@ -718,6 +718,27 @@ autofix_existing_acfs_needs_handling() {
     [[ -n "$markers" ]]
 }
 
+# What install.sh runs when it finds an existing installation. It upgrades;
+# with "dry-run" it only says what it would do.
+autofix_existing_fix() {
+    local mode="${1:-fix}"
+
+    if [[ "$mode" == "dry-run" ]]; then
+        log_info "[DRY-RUN] Would handle existing ACFS installation"
+        log_info "  - Check installed version"
+        log_info "  - Offer upgrade or clean reinstall option"
+        return 0
+    fi
+
+    # In fix mode: use upgrade strategy
+    if handle_existing_installation "${ACFS_VERSION:-unknown}" "upgrade"; then
+        return 0
+    else
+        log_error "Failed to handle existing installation"
+        return 1
+    fi
+}
+
 # =============================================================================
 # Version Comparison Utilities
 # =============================================================================

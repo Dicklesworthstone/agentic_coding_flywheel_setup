@@ -3131,104 +3131,6 @@ confirm() {
 }
 
 # ============================================================
-# Auto-Fix Handler (bd-19y9.3.4)
-# Dispatches auto-fix actions based on AUTO_FIX_MODE
-# ============================================================
-#
-# Usage: handle_autofix <fix_name> <description> <fix_function>
-#   fix_name     - Short identifier (e.g., "existing")
-#   description  - Human-readable description of the issue
-#   fix_function - Function to call for fixing (receives "fix" or "dry-run" as $1)
-#
-# Returns:
-#   0 - Issue was fixed (or dry-run shown)
-#   1 - User declined to fix or auto-fix is disabled
-#   2 - Fix function failed
-#
-# shellcheck disable=SC2329
-handle_autofix() {
-    local fix_name="$1"
-    local description="$2"
-    local fix_function="$3"
-
-    case "${AUTO_FIX_MODE:-prompt}" in
-        "no")
-            # Just warn, don't fix
-            log_warn "[PRE-FLIGHT] $description"
-            log_warn "[PRE-FLIGHT] Use --auto-fix to resolve automatically"
-            return 1
-            ;;
-        "dry-run")
-            # Show what would be done
-            log_info "[DRY-RUN] Would auto-fix: $description"
-            if type -t "$fix_function" &>/dev/null; then
-                "$fix_function" "dry-run" || true
-            fi
-            return 0
-            ;;
-        "yes")
-            # Fix automatically without prompting
-            log_info "[AUTO-FIX] Fixing: $description"
-            if type -t "$fix_function" &>/dev/null; then
-                if "$fix_function" "fix"; then
-                    log_success "[AUTO-FIX] Fixed: $fix_name"
-                    return 0
-                else
-                    log_error "[AUTO-FIX] Failed to fix: $fix_name"
-                    return 2
-                fi
-            else
-                log_error "[AUTO-FIX] Fix function not found: $fix_function"
-                return 2
-            fi
-            ;;
-        "prompt"|*)
-            # Interactive: ask user before fixing
-            log_warn "[PRE-FLIGHT] $description"
-            if [[ "${YES_MODE:-false}" == "true" ]]; then
-                # In --yes mode, default to accepting auto-fix
-                log_info "[AUTO-FIX] Fixing (--yes mode): $description"
-                if type -t "$fix_function" &>/dev/null; then
-                    if "$fix_function" "fix"; then
-                        log_success "[AUTO-FIX] Fixed: $fix_name"
-                        return 0
-                    else
-                        log_error "[AUTO-FIX] Failed to fix: $fix_name"
-                        return 2
-                    fi
-                fi
-            else
-                # Interactive prompt
-                local response=""
-                printf "%b" "${ACFS_YELLOW:-}Would you like ACFS to fix this automatically? [Y/n] ${ACFS_NC:-}" >&2
-                read -r response </dev/tty 2>/dev/null || response="y"
-                case "${response:-y}" in
-                    [Yy]|[Yy][Ee][Ss]|"")
-                        log_info "[AUTO-FIX] Fixing: $description"
-                        if type -t "$fix_function" &>/dev/null; then
-                            if "$fix_function" "fix"; then
-                                log_success "[AUTO-FIX] Fixed: $fix_name"
-                                return 0
-                            else
-                                log_error "[AUTO-FIX] Failed to fix: $fix_name"
-                                return 2
-                            fi
-                        fi
-                        ;;
-                    *)
-                        log_info "[PRE-FLIGHT] Skipped auto-fix for: $fix_name"
-                        return 1
-                        ;;
-                esac
-            fi
-            ;;
-    esac
-}
-
-# Export for use in preflight and autofix scripts
-export -f handle_autofix 2>/dev/null || true
-
-# ============================================================
 # Environment Detection (mjt.5.3)
 # Sets up paths for libs and generated scripts BEFORE sourcing them.
 # ============================================================
@@ -3612,11 +3514,10 @@ print_installer_sources() {
 # Handles automatic fixing of pre-flight issues based on AUTO_FIX_MODE
 
 # Handle a single auto-fix item based on current mode
-# Usage: handle_autofix <fix_name> <description>
+# Usage: handle_autofix <fix_function> <description>
 handle_autofix() {
-    local fix_name="$1"
+    local fix_func="$1"
     local description="$2"
-    local fix_func="autofix_${fix_name}_fix"
 
     case "$AUTO_FIX_MODE" in
         "no")
@@ -3686,7 +3587,7 @@ run_autofix_checks() {
             if autofix_existing_acfs_needs_handling 2>/dev/null; then
                 local version
                 version=$(get_installed_version 2>/dev/null || echo "unknown")
-                handle_autofix "existing" "Existing ACFS installation detected (version: $version)"
+                handle_autofix autofix_existing_fix "Existing ACFS installation detected (version: $version)"
             fi
         fi
     else

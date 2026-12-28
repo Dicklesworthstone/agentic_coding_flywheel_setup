@@ -2948,6 +2948,53 @@ test_handle_existing_installation_manages_session_for_upgrade() {
     return 1
 }
 
+# install.sh reaches the upgrade through run_autofix_checks and handle_autofix,
+# which only warns when the fix function doesn't exist.
+test_installer_rerun_upgrades_the_existing_installation() {
+    setup_test_env
+    local target_home="/tmp/test_acfs264_rerun_$$"
+    rm -rf "$target_home"
+    _acfs_264_setup_installation "$target_home" "0.6.0"
+
+    local output
+    output=$(HOME="$target_home" TARGET_HOME="$target_home" ACFS_VERSION="0.7.0" \
+        ACFS_STATE_DIR="$ACFS_STATE_DIR" \
+        ACFS_CHANGES_FILE="$ACFS_CHANGES_FILE" \
+        ACFS_UNDOS_FILE="$ACFS_UNDOS_FILE" \
+        ACFS_BACKUPS_DIR="$ACFS_BACKUPS_DIR" \
+        ACFS_LOCK_FILE="$ACFS_LOCK_FILE" \
+        ACFS_INTEGRITY_FILE="$ACFS_INTEGRITY_FILE" \
+        bash -c '
+            set -u
+            unset _ACFS_AUTOFIX_SOURCED _ACFS_AUTOFIX_EXISTING_SOURCED
+            source "$1"
+            source "$2"
+            source <(sed -n "/^handle_autofix() {/,/^}/p; /^run_autofix_checks() {/,/^}/p" "$3")
+            log_detail() { echo "$*"; }
+            update_path_entries() { return 0; }
+            export -f update_path_entries
+            ACFS_AUTOFIX_LOADED=1 YES_MODE=true
+            ONLY_MODULES=() ONLY_PHASES=()
+            AUTO_FIX_MODE=dry-run
+            run_autofix_checks
+            [[ "$(cat "$HOME/.acfs/version")" == 0.6.0 ]] || { echo "dry run changed the version"; exit 2; }
+            AUTO_FIX_MODE=prompt
+            run_autofix_checks
+            [[ "$(cat "$HOME/.acfs/version")" == 0.7.0 ]] || { echo "not upgraded"; exit 3; }
+        ' _ "$REPO_ROOT/scripts/lib/autofix.sh" "$REPO_ROOT/scripts/lib/autofix_existing.sh" "$REPO_ROOT/install.sh" 2>&1)
+
+    local status=$?
+    rm -rf "$target_home"
+    cleanup_test_env
+
+    if [[ $status -eq 0 && "$output" == *"Would handle existing ACFS installation"* && "$output" != *"not available"* ]]; then
+        return 0
+    fi
+    echo "  output: $output"
+    echo "  status: $status"
+    return 1
+}
+
 test_handle_existing_installation_preserves_outer_session() {
     setup_test_env
     local target_home="/tmp/test_acfs264_nested_$$"
@@ -3473,6 +3520,7 @@ main() {
     run_test test_update_integrity_file
     run_test test_handle_existing_installation_manages_session_for_upgrade
     run_test test_handle_existing_installation_preserves_outer_session
+    run_test test_installer_rerun_upgrades_the_existing_installation
 
     echo ""
     echo "============================================================"
