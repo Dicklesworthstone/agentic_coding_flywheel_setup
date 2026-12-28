@@ -4,31 +4,31 @@ import { useSyncExternalStore } from "react";
 
 const PREFERS_REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
 
-let sharedQuery: MediaQueryList | undefined;
-
-/** One for the whole page. Every component that asks does so two or three times as it mounts. */
-function getMediaQuery(): MediaQueryList | undefined {
-  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return undefined;
-  return (sharedQuery ??= window.matchMedia(PREFERS_REDUCED_MOTION_QUERY));
-}
+const listeners = new Set<() => void>();
+let prefersReduced: boolean | undefined;
 
 function subscribe(callback: () => void) {
-  const mediaQuery = getMediaQuery();
-  if (!mediaQuery) return () => {};
-  const handler = () => callback();
-
-  if (typeof mediaQuery.addEventListener === "function") {
-    mediaQuery.addEventListener("change", handler);
-    return () => mediaQuery.removeEventListener("change", handler);
-  }
-
-  // Deprecated fallback (Safari < 14).
-  mediaQuery.addListener(handler);
-  return () => mediaQuery.removeListener(handler);
+  listeners.add(callback);
+  return () => {
+    listeners.delete(callback);
+  };
 }
 
-function getSnapshot() {
-  return getMediaQuery()?.matches ?? false;
+/**
+ * One query for the whole page, read once. After that its value comes only from
+ * the event: when a render reads `matches` just after the setting has changed,
+ * Chrome may never send the event, and every other component misses the change.
+ */
+function getSnapshot(): boolean {
+  if (prefersReduced === undefined) {
+    const query = window.matchMedia(PREFERS_REDUCED_MOTION_QUERY);
+    prefersReduced = query.matches;
+    query.addEventListener("change", (event) => {
+      prefersReduced = event.matches;
+      for (const tell of [...listeners]) tell();
+    });
+  }
+  return prefersReduced;
 }
 
 function getServerSnapshot() {
