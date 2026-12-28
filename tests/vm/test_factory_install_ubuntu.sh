@@ -399,6 +399,7 @@ write_factory_sentinel_artifacts() {
                     "factory-e2e.jsonl",
                     "install.log",
                     "idempotency.log",
+                    "user-rerun.log",
                     "factory-sentinel-manifest.json",
                     "factory-sentinel-summary.md"
                 ]
@@ -576,6 +577,7 @@ REMOTE_LOG="${ACFS_FACTORY_REMOTE_DIR}/factory-e2e.log"
 REMOTE_JSONL="${ACFS_FACTORY_REMOTE_DIR}/factory-e2e.jsonl"
 INSTALL_LOG="${ACFS_FACTORY_REMOTE_DIR}/install.log"
 IDEMPOTENCY_LOG="${ACFS_FACTORY_REMOTE_DIR}/idempotency.log"
+USER_RERUN_LOG="${ACFS_FACTORY_REMOTE_DIR}/user-rerun.log"
 
 mkdir -p "$ACFS_FACTORY_REMOTE_DIR"
 exec > >(tee -a "$REMOTE_LOG") 2>&1
@@ -681,11 +683,18 @@ append_public_key_to_root() {
 run_install_once() {
     local phase="$1"
     local log_file="$2"
+    local as_user="${3:-root}"
     local rc=0
+    local -a shell=(bash)
 
-    log_event "$phase" "start" "curl public installer"
+    if [[ "$as_user" != "root" ]]; then
+        # From the user's home: it cannot read root's working directory.
+        shell=(env -C "/home/$as_user" sudo -n -H -u "$as_user" bash -l)
+    fi
+
+    log_event "$phase" "start" "curl public installer as $as_user"
     set +e
-    timeout "$ACFS_FACTORY_INSTALL_TIMEOUT_SECONDS" bash -s -- \
+    timeout "$ACFS_FACTORY_INSTALL_TIMEOUT_SECONDS" "${shell[@]}" -s -- \
         "$ACFS_FACTORY_INSTALL_URL" \
         "$ACFS_FACTORY_MODE" \
         "$ACFS_FACTORY_REF" \
@@ -789,6 +798,7 @@ assert_fresh_user_state() {
 assert_target_user() {
     local home=""
     local uid=""
+    local foreign=""
     id "$ACFS_FACTORY_TARGET_USERNAME" >/dev/null 2>&1 || fail "post.user" "target user was not created"
     home="$(getent passwd "$ACFS_FACTORY_TARGET_USERNAME" | cut -d: -f6)"
     [[ "$home" == "/home/$ACFS_FACTORY_TARGET_USERNAME" ]] || fail "post.user_home" "unexpected target-user home: ${home:-empty}"
@@ -796,6 +806,12 @@ assert_target_user() {
     uid="$(id -u "$ACFS_FACTORY_TARGET_USERNAME")"
     [[ -d "/run/user/$uid" ]] || fail "post.runtime_dir" "/run/user/$uid missing"
     pass "post.user" "target user, home, and runtime dir exist"
+
+    # A file that root left behind locks the user out of acfs undo, acfs doctor
+    # --fix and their own rerun. Running services delete files while find looks.
+    foreign="$(find "$home" -xdev ! -user "$ACFS_FACTORY_TARGET_USERNAME" -print -quit || true)"
+    [[ -z "$foreign" ]] || fail "post.user_files" "$foreign does not belong to $ACFS_FACTORY_TARGET_USERNAME"
+    pass "post.user_files" "everything in $home belongs to the target user"
 }
 
 assert_ssh_key_merge() {
@@ -877,7 +893,7 @@ redact_factory_artifacts() {
         "$stage/var-log-acfs" \
         "$stage/target-acfs-logs"
 
-    for file in "$REMOTE_LOG" "$REMOTE_JSONL" "$INSTALL_LOG" "$IDEMPOTENCY_LOG"; do
+    for file in "$REMOTE_LOG" "$REMOTE_JSONL" "$INSTALL_LOG" "$IDEMPOTENCY_LOG" "$USER_RERUN_LOG"; do
         [[ -f "$file" ]] || continue
         cp -f "$file" "$stage/factory/"
     done
@@ -958,7 +974,16 @@ post_install_assertions() {
     assert_ubuntu_version "post.idempotency_final" "$ACFS_FACTORY_EXPECT_FINAL_UBUNTU_VERSION"
     assert_target_user
     assert_ssh_key_merge
+    # The installer only warns when its upgrade step does not run.
+    run_target_step "post.upgrade_record" 'acfs undo --list | grep "Upgraded ACFS from"'
     assert_acfs_surface
+
+    # Safe mode has no passwordless sudo, so nobody could answer the prompt.
+    if [[ "$ACFS_FACTORY_MODE" == "vibe" ]]; then
+        run_install_once "install.user_rerun" "$USER_RERUN_LOG" "$ACFS_FACTORY_TARGET_USERNAME"
+        assert_target_user
+        assert_acfs_surface
+    fi
 }
 
 main() {
@@ -1079,6 +1104,7 @@ collect_remote_artifacts() {
     scp "${scp_args[@]}" "$SSH_TARGET:$remote_dir/factory-e2e.jsonl" "$ARTIFACTS_DIR/" 2>/dev/null || true
     scp "${scp_args[@]}" "$SSH_TARGET:$remote_dir/install.log" "$ARTIFACTS_DIR/" 2>/dev/null || true
     scp "${scp_args[@]}" "$SSH_TARGET:$remote_dir/idempotency.log" "$ARTIFACTS_DIR/" 2>/dev/null || true
+    scp "${scp_args[@]}" "$SSH_TARGET:$remote_dir/user-rerun.log" "$ARTIFACTS_DIR/" 2>/dev/null || true
     scp "${scp_args[@]}" "$SSH_TARGET:$remote_dir/factory-e2e-artifacts.tar.gz" "$ARTIFACTS_DIR/" 2>/dev/null || true
     redact_local_factory_artifacts
 }
@@ -1098,13 +1124,19 @@ elif [[ "$remote_status" -ne 0 && "$ALLOW_INSTALL_REBOOT" == "true" ]]; then
     if wait_for_ssh_ready; then
         post_deadline=$((SECONDS + POST_REBOOT_TIMEOUT_SECONDS))
         while [[ "$SECONDS" -lt "$post_deadline" ]]; do
+            initial_boot_id="$(remote_boot_id || true)"
             set +e
             run_remote_runner "post-only"
             remote_status=$?
             set -e
             [[ "$remote_status" -eq 0 ]] && break
-            echo "[factory-e2e] Post-reboot assertions exited $remote_status; waiting before retry..." >&2
-            sleep 30
+            # Only another reboot justifies a retry. Its installer rerun could
+            # repair what the failed check found, and the test would pass.
+            if [[ -n "$initial_boot_id" ]] && ! installer_reboot_started; then
+                echo "[factory-e2e] Post-reboot assertions exited $remote_status without another reboot; reporting the failure." >&2
+                break
+            fi
+            echo "[factory-e2e] The guest rebooted during the assertions (exit $remote_status); starting them again." >&2
             wait_for_ssh_ready || break
         done
     fi
