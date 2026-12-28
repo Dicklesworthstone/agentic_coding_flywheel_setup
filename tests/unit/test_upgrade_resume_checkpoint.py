@@ -78,6 +78,7 @@ ubuntu_calculate_upgrade_path() { printf '26.04\n'; }
 ubuntu_check_apt_state() { return 0; }
 ubuntu_check_reboot_required() { return 0; }
 ubuntu_configure_release_prompt() { printf 'configure-release\n' >> "$TRACE"; }
+ubuntu_restore_release_prompt() { printf 'restore-release\n' >> "$TRACE"; return 1; }
 ubuntu_preflight_checks() { printf 'preflight\n' >> "$TRACE"; return 1; }
 ubuntu_do_upgrade() { printf 'UPGRADE\n' >> "$TRACE"; return 1; }
 upgrade_update_motd() { printf 'motd-progress\n' >> "$TRACE"; }
@@ -154,6 +155,8 @@ class CheckpointAuthorityTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("CONTINUE:", fixture.events())
         self.assertIn("/bin/bash -p", fixture.events())
+        # The user's own release setting comes back; failing at that stops nothing.
+        self.assertLess(fixture.events().index("restore-release"), fixture.events().index("CONTINUE:"))
         self.assertEqual(json.loads(fixture.state.read_text())["ubuntu_upgrade"]["current_stage"], "completed")
         self.assertNotIn("UPGRADE", fixture.events())
         self.assertNotIn("REBOOT", fixture.events())

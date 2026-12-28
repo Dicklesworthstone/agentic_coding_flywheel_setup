@@ -476,7 +476,8 @@ class UpgradeIntegrationTests(unittest.TestCase):
 source "$1"
 CALLS="$2"; PHASE="$3"; FAILURE="$4"
 record() { printf '%s\n' "$*" >> "$CALLS"; }
-log_step() { :; }; log_detail() { :; }; log_success() { :; }; log_error() { :; }
+log_step() { :; }; log_detail() { :; }; log_success() { :; }; log_warn() { :; }; log_error() { :; }
+ubuntu_system_binary_path() { echo true; }  # no real delays between attempts
 ubuntu_check_apt_state() { record audit; }
 ubuntu_prepare_eol_repositories() { record recovery; [[ "$FAILURE" != recovery ]]; }
 ubuntu_configure_release_prompt() { record prompt; }
@@ -485,6 +486,7 @@ apt-get() {
     if [[ "$*" == *'update'* ]]; then
         [[ "$*" == *'APT::Update::Error-Mode=any'* ]] || return 99
         [[ "$FAILURE" != update ]] || return 1
+        [[ "$FAILURE" != update-once || "$(grep -c '^apt .*update' "$CALLS")" -gt 1 ]] || return 1
     fi
 }
 do-release-upgrade() { record "release $*"; printf "New release '26.04 LTS' available.\n"; }
@@ -514,6 +516,9 @@ if [[ "$PHASE" == preparation ]]; then ubuntu_prepare_upgrade; else ubuntu_get_n
             if failure == "none" and phase == "preparation":
                 self.assertIn("update", calls[2])
                 self.assertIn("dist-upgrade", calls[3])
+            if failure == "update-once":
+                self.assertEqual(calls[2], calls[3])
+                self.assertIn("dist-upgrade", calls[4])
 
     def test_discovery_stops_before_package_or_release_calls_on_recovery_failure(self):
         self.check_gate("discovery", "recovery")
@@ -526,6 +531,9 @@ if [[ "$PHASE" == preparation ]]; then ubuntu_prepare_upgrade; else ubuntu_get_n
 
     def test_failed_update_never_reaches_dist_upgrade(self):
         self.check_gate("preparation", "update")
+
+    def test_one_failed_update_is_tried_again(self):
+        self.check_gate("preparation", "update-once")
 
     def test_missing_upgrader_bootstraps_after_repository_recovery(self):
         self.check_gate("discovery", "missing-upgrader")

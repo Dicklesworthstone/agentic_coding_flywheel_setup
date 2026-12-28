@@ -870,7 +870,7 @@ curl -fsSL "https://raw.githubusercontent.com/Dicklesworthstone/agentic_coding_f
 /var/lib/acfs/check_status.sh
 
 # Follow the upgrade, and the installation that starts by itself after the last reboot
-journalctl -t acfs -o cat -f
+sudo journalctl -t acfs -o cat -f
 
 # View detailed logs
 tail -f /var/log/acfs/upgrade_resume.log
@@ -5107,7 +5107,7 @@ This pattern provides:
 
 ### Network Resilience
 
-Downloads retry on a fixed schedule rather than exponential backoff: `retry_with_backoff` in `scripts/lib/error_tracking.sh` (and the installer's own `ACFS_CURL_RETRY_DELAYS`) retries three times with 0s, 5s, and 15s delays, and only for curl exit codes that indicate a transient network problem (DNS, connect, timeout, SSL handshake, empty reply). Permanent failures such as a 404 are not retried. The Ubuntu upgrade library is the one place with true exponential backoff (`ubuntu_retry_with_backoff`, 30s doubling) because `do-release-upgrade` mirrors are slow to recover.
+Downloads retry on a fixed schedule rather than exponential backoff: `retry_with_backoff` in `scripts/lib/error_tracking.sh` (and the installer's own `ACFS_CURL_RETRY_DELAYS`) retries three times with 0s, 5s, and 15s delays, and only for curl exit codes that indicate a transient network problem (DNS, connect, timeout, SSL handshake, empty reply). Permanent failures such as a 404 are not retried. The Ubuntu upgrade library is the one place with true exponential backoff (`ubuntu_retry_with_backoff`): it tries the package list update and the check for a new release three times, with doubling delays, because a server that has just rebooted may not reach the mirrors yet.
 
 ### APT Lock Handling
 
@@ -6325,7 +6325,7 @@ The installer supports extensive command-line customization:
 --print                # Print what would be installed
 --mode vibe|safe       # Installation mode (default: vibe)
 --interactive          # Force interactive mode with prompts
---strict               # Abort on any error (vs. continue with warnings)
+--strict               # Stop after the first phase in which a tool fails, optional ones included (default: continue and list failures at the end)
 --ref <ref>            # Git ref to install from (branch, tag, or commit SHA)
 --checksums-ref <ref>  # Fetch checksums.yaml from this ref (default: main for pinned tags/SHAs)
 --verified-installer-cache <dir> # Require checksum-pinned installer entrypoints from this cache (Ubuntu only; transitive downloads still use the network)
@@ -6335,7 +6335,7 @@ The installer supports extensive command-line customization:
 ```bash
 --resume               # Resume from last checkpoint
 --force-reinstall      # Ignore state, reinstall everything
---reset-state          # Clear state.json and start fresh
+--reset-state          # Move state.json aside and exit; the next run starts fresh
 ```
 
 **Ubuntu Upgrade:**

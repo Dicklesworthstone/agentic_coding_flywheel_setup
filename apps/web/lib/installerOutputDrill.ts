@@ -76,7 +76,7 @@ export const INSTALLER_OUTPUT_DRILL: readonly DrillScenario[] = [
     ],
     answer: "act",
     explanation:
-      "The run stopped. Run the resume command printed under that heading, or the same install command again: finished phases are skipped.",
+      "Something didn't install. Run the resume command printed under that heading, or the same install command again: finished phases are skipped.",
   },
   {
     id: "dropped",
@@ -100,7 +100,7 @@ export const INSTALLER_OUTPUT_DRILL: readonly DrillScenario[] = [
     ],
     answer: "act",
     explanation:
-      "The VPS is rebooting for the Ubuntu upgrade, which carries on by itself. Wait a minute, SSH back in and watch it with journalctl -t acfs -o cat -f. Don't start another install meanwhile.",
+      "The VPS is rebooting for the Ubuntu upgrade, which carries on by itself. Wait a minute, SSH back in and watch it with sudo journalctl -t acfs -o cat -f. Don't start another install meanwhile.",
   },
 ];
 

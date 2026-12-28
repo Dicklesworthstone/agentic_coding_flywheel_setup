@@ -971,7 +971,7 @@ export default function RunInstallerPage() {
               <Jargon term={ssh}>SSH</Jargon> back in, and watch it with this:
             </p>
             <CommandCard
-              command="journalctl -t acfs -o cat -f"
+              command="sudo journalctl -t acfs -o cat -f"
               description="Follow the upgrade and the installation"
               runLocation="vps"
             />

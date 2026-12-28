@@ -104,6 +104,12 @@ check_prompt() {
         ubuntu_configure_release_prompt "$config"
         grep -qx "Prompt=$initial" "$config.disabled"
     fi
+    # After the last upgrade the user has their own setting back.
+    ubuntu_restore_release_prompt "$config"
+    grep -qx "Prompt=$initial" "$config"
+    grep -qx 'Other=value' "$config"
+    assert_eq "$(stat -c %a "$config")" 640
+    [[ ! -e "$config.disabled" ]]
 }
 check_invalid_prompt() {
     local content="$1" dir config original
@@ -150,8 +156,15 @@ check_discovery() {
     do-release-upgrade() {
         [[ "$*" == '-c' ]] || return 99
         [[ "$LC_ALL" == C && "$LANG" == C ]] || return 98
+        printf 'query\n' >> "$WORK/release-queries"
+        if [[ "$MOCK_RELEASE_STATUS" == offline-once ]]; then
+            [[ "$(wc -l < "$WORK/release-queries")" -gt 1 ]] || { echo 'Failed to connect'; return 1; }
+            printf '%s\n' "$MOCK_RELEASE_OUTPUT"; return 0
+        fi
         printf '%s\n' "$MOCK_RELEASE_OUTPUT"; return "$MOCK_RELEASE_STATUS"
     }
+    : > "$WORK/release-queries"
+    ubuntu_system_binary_path() { echo true; }  # no real delays between attempts
     if [[ "$expected" == REFUSE ]]; then
         assert_failure ubuntu_get_next_upgrade
     else
@@ -162,6 +175,7 @@ run 'parse stable release announcement' check_discovery "New release '26.04' ava
 run 'parse LTS point release announcement' check_discovery "New release '26.04.1 LTS' available." 0 26.04
 run 'parse CRLF announcement and informational lines' check_discovery $'Checking for a new Ubuntu release\r\nNew release \'26.04 LTS\' available.\r' 0 26.04
 run 'nonzero discovery cannot authorize an upgrade' check_discovery "New release '26.04' available." 1 REFUSE
+run 'a network not ready yet does not end the upgrade' check_discovery "New release '26.04 LTS' available." offline-once 26.04
 run 'closed rollout gate fails closed' check_discovery 'No new release found.' 0 REFUSE
 run 'ambiguous announcements fail closed' check_discovery $'New release \'24.04\' available.\nNew release \'26.04\' available.' 0 REFUSE
 run 'version inside arbitrary text is not an offer' check_discovery "Warning: New release '26.04' available. Retry later." 0 REFUSE

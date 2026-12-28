@@ -27,7 +27,7 @@ Restart=no
 RemainAfterExit=no
 
 # Logging to journal. The installation after the last reboot logs under the
-# same name, so one command follows both: journalctl -t acfs -o cat -f
+# same name, so one command follows both: sudo journalctl -t acfs -o cat -f
 SyslogIdentifier=acfs
 StandardOutput=journal+console
 StandardError=journal+console

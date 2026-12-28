@@ -319,7 +319,7 @@ rm() {
                 'parse_args', 'append_comma_or_space_separated', 'run_smoke_test',
                 'acfs_legacy_module_selected', 'acfs_install_run_has_failures',
                 'acfs_report_success_if_clean', 'acfs_update_saved_resume_command',
-                'acfs_install_terminal_exit_status']),
+                'acfs_install_terminal_exit_status', 'acfs_stop_if_strict']),
             r'''
 ACFS_MANIFEST_INDEX_LOADED=true
 ACFS_PHASE_FAILURES=() ACFS_MODULE_FAILURES=()
@@ -365,7 +365,8 @@ _smoke_run_as_target() {
         installer = MAIN.read_text()
         extra = definitions(installer, [
             'acfs_install_run_has_failures', 'acfs_report_success_if_clean',
-            'acfs_update_saved_resume_command', 'acfs_install_terminal_exit_status']) + r'''
+            'acfs_update_saved_resume_command', 'acfs_install_terminal_exit_status',
+            'acfs_stop_if_strict']) + r'''
 ACFS_PHASE_FAILURES=() ACFS_MODULE_FAILURES=()
 SKIP_POSTGRES=true SUDO=""
 confirm_resume() { return 0; }

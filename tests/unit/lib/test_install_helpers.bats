@@ -2050,6 +2050,19 @@ EOF
     assert_success
 }
 
+@test "install.sh: --help names every option the installer accepts" {
+    local help="" option="" count=0
+    help="$(bash "$PROJECT_ROOT/install.sh" --help)"
+    local -a missing=()
+    while IFS= read -r option; do
+        count=$((count + 1))
+        grep -qE -- "(^|[ ,])${option}([ ,]|\$)" <<< "$help" || missing+=("$option")
+    done < <(sed -n '/^parse_args() {$/,/^}$/p' "$PROJECT_ROOT/install.sh" \
+        | grep -E '^ {12}--?[a-z|=*-]+\)$' | tr -d ' )' | tr '|' '\n' | grep -- '^--' | grep -v '=' | sort -u)
+    [[ "$count" -gt 30 ]] || fail "Only $count options found"
+    [[ ${#missing[@]} -eq 0 ]] || fail "Not in --help: ${missing[*]}"
+}
+
 @test "install.sh: an ordinary install handles every module that is on by default" {
     # Its phases are written out by hand, so a module they never name is saved
     # as selected and never set up.

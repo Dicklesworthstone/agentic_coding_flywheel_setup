@@ -26,7 +26,7 @@
 #   --auto-fix-dry-run     Show what auto-fix would do without executing
 #   --skip-ubuntu-upgrade  Suppress an explicitly requested Ubuntu upgrade
 #   --target-ubuntu=VER    Opt into a Ubuntu release upgrade (e.g., 26.04 LTS)
-#   --strict          Treat ALL tools as critical (any checksum mismatch aborts)
+#   --strict          Stop after the first phase in which any tool fails, optional ones included
 #   --list-modules    List available modules and exit
 #   --print-plan      Print execution plan and exit (no installs)
 #   --only <modules>      Only run these modules (repeatable; comma/space list ok)
@@ -2766,32 +2766,64 @@ parse_args() {
 ACFS - Agentic Coding Flywheel Setup Installer
 
 Usage:
-  curl -fsSL https://flywheel.agenticcoding.org/install.sh | bash -s -- [options]
+  curl -fsSL https://agent-flywheel.com/install | bash -s -- [options]
   bash install.sh [options]
 
 Options:
   --yes, -y               Non-interactive mode (accept defaults)
   --mode <vibe|safe>      Install mode (default: vibe)
+  --interactive           Ask questions even where a default would do
+  --strict                Stop after the first phase in which a tool fails,
+                          optional ones included. Without it, the installer
+                          goes on and lists every failure at the end.
+  --webhook <url>         Send the result to this URL when the run is over
+  --help, -h              Show this help message
+
+What to install:
   --profile <profile>     Module profile (e.g. vibe, safe, minimal, agents-only, cloud-only, stack-only)
-  --interactive-resume    Prompt about an existing checkpoint using the supplied module plan
-  --dry-run               Preview changes without applying
-  --print                 Show selected modules and their verified installer URLs and SHA-256 pins
-  --resume                Resume interrupted installation
-  --force-reinstall       Force reinstall of all modules
-  --list-modules          List available modules and exit
-  --print-plan            Print the execution plan and exit (no installs)
   --only <modules>        Only run these modules. Repeatable, and accepts a
                           comma- or space-separated list:
                             --only stack.cass --only stack.ubs
                             --only stack.cass,stack.ubs
   --only-phase <phases>   Only run these phases (same list forms)
   --skip <modules>        Skip these modules (same list forms)
+  --skip-postgres         Skip PostgreSQL 18
+  --skip-vault            Skip HashiCorp Vault
+  --skip-cloud            Skip the cloud CLIs (Wrangler, Supabase, Vercel)
   --no-deps               Disable automatic dependency closure (expert/debug)
-  --verified-installer-cache <dir>
-                          Use a verified installer entrypoint cache and refuse live fallback
+
+Look without installing:
+  --dry-run               Preview changes without applying
+  --print                 Show selected modules and their verified installer URLs and SHA-256 pins
+  --print-plan            Print the execution plan and exit
+  --list-modules          List available modules and exit
+
+After an earlier run:
+  --resume                Resume interrupted installation
+  --interactive-resume    Prompt about an existing checkpoint using the supplied module plan
+  --force-reinstall       Force reinstall of all modules
+  --reset-state           Move the saved state aside and exit
+
+Checks before installing:
+  --auto-fix              Offer to fix the problems they find (default)
+  --auto-fix-accept-all   Fix them without asking
+  --auto-fix-dry-run      Show the fixes without making them
+  --no-auto-fix           Only warn about them
+  --skip-preflight        Skip these checks
+
+Ubuntu upgrade:
   --target-ubuntu <VER>   Opt into a release upgrade (22.04, 24.04, or 26.04 LTS)
   --skip-ubuntu-upgrade   Suppress an explicitly requested release upgrade
-  --help, -h              Show this help message
+
+Which version of ACFS:
+  --ref <ref>             Install from this branch, tag or commit
+  --pin-ref, --confirm-ref
+                          Print a command that always installs the current commit, and exit
+  --checksums-ref <ref>   Take the approved installer checksums from this ref
+  --bootstrap-archive <file>
+                          Use this local copy of the ACFS repository archive
+  --verified-installer-cache <dir>
+                          Use a verified installer entrypoint cache and refuse live fallback
 EOF
                 exit 0
                 ;;
@@ -2871,8 +2903,8 @@ EOF
                 shift
                 ;;
             --strict)
-                # Treat all tools as critical - any checksum mismatch aborts
-                # Related: bead 8mv, tools.sh ACFS_STRICT_MODE handling
+                # Every selected module is required, and the first failure stops
+                # the run (acfs_verify_phase, record_skipped_tool, acfs_stop_if_strict).
                 STRICT_MODE=true
                 export ACFS_STRICT_MODE=true
                 shift
@@ -5706,11 +5738,15 @@ record_skipped_tool() {
         reason="${reason:0:69}..."
     fi
 
-    for existing in "${ACFS_OPTIONAL_MODULE_SKIPS[@]}"; do
+    for existing in "${ACFS_OPTIONAL_MODULE_SKIPS[@]}" "${ACFS_MODULE_FAILURES[@]}"; do
         if [[ "$existing" == "$module ("* ]]; then
             return 0
         fi
     done
+    if [[ "${STRICT_MODE:-false}" == true ]]; then
+        ACFS_MODULE_FAILURES+=("$module ($reason)")
+        return 0
+    fi
     ACFS_OPTIONAL_MODULE_SKIPS+=("$module ($reason)")
 
     if type -t state_tool_skip >/dev/null 2>&1; then
@@ -5869,6 +5905,8 @@ acfs_verify_phase() {
         finalize) phase_number=10 ;;
         *) return 1 ;;
     esac
+    # With --strict, a missing optional component fails its phase as well.
+    [[ "${STRICT_MODE:-false}" != true ]] || verification_mode=resume
     acfs_verify_phase_modules "$phase_number" "$verification_mode" || return 1
 
     if [[ "$phase_id" == "cloud_db" && "$verification_mode" == "resume" ]]; then
@@ -5882,6 +5920,17 @@ acfs_verify_phase() {
         fi
     fi
     return 0
+}
+
+# Ordinary installs go on after a failed phase and list every failure at the
+# end. With --strict the first one ends the run; resuming starts there again.
+acfs_stop_if_strict() {
+    local started="$1"
+    [[ "${STRICT_MODE:-false}" == true ]] || return 0
+    log_error "Stopping after the first failed phase (--strict)"
+    ACFS_SKILLS_AND_SUMMARY_DONE=1
+    print_summary "$(( $(date +%s) - started ))"
+    exit 1
 }
 
 # Recheck selected essentials after all phases, before the target-user smoke test.
@@ -13997,6 +14046,7 @@ main() {
                     # Print precise resume hint (bd-31ps.9.1)
                     print_resume_hint "$phase_id" ""
                     ACFS_PHASE_FAILURES+=("$phase_display")
+                    acfs_stop_if_strict "$installation_start_time"
                     return 1
                 fi
             else
@@ -14005,6 +14055,7 @@ main() {
                     log_error "Phase $phase_display failed"
                     print_resume_hint "$phase_id" ""
                     ACFS_PHASE_FAILURES+=("$phase_display")
+                    acfs_stop_if_strict "$installation_start_time"
                     return 1
                 fi
             fi

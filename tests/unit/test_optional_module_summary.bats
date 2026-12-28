@@ -136,6 +136,31 @@ setup() {
     (( ${#failures_pos} < ${#optional_pos} ))
 }
 
+@test "--strict treats a failed optional module as a failure and stops there" {
+    eval "$(sed -n -e '/^acfs_stop_if_strict() {$/,/^}$/p' -e '/^acfs_verify_phase() {$/,/^}$/p' "$INSTALL_SH")"
+    log_error() { printf 'ERROR %s\n' "$*"; }
+    acfs_verify_phase_modules() { printf 'phase %s: %s\n' "$1" "$2"; }
+    acfs_use_generated_category() { return 0; }
+
+    run acfs_verify_phase stack complete
+    [[ "$output" == "phase 9: complete" ]]
+    run acfs_stop_if_strict "$(date +%s)"
+    [[ "$status" -eq 0 && -z "$output" ]]
+
+    STRICT_MODE=true
+    run acfs_verify_phase stack complete
+    [[ "$output" == "phase 9: resume" ]]
+    ACFS_LAST_MODULE_FAILURE_REASON="checksum"
+    record_skipped_tool "stack.pfr" "verified installer failed"
+    record_skipped_tool "stack.pfr" "verified installer failed"
+    [[ "${#ACFS_OPTIONAL_MODULE_SKIPS[@]}" -eq 0 ]]
+    [[ "${ACFS_MODULE_FAILURES[*]}" == "stack.pfr (checksum)" ]]
+    run acfs_stop_if_strict "$(date +%s)"
+    [[ "$status" -eq 1 ]]
+    [[ "$output" == "ERROR Stopping after the first failed phase (--strict)"*"Finished With Failures"* ]]
+    [[ "$output" == *"✗ stack.pfr (checksum)"* && "$output" == *"--strict"* ]]
+}
+
 @test "print_summary keeps the success banner when only optional modules were skipped" {
     record_skipped_tool "stack.pfr" "verified installer failed"
 

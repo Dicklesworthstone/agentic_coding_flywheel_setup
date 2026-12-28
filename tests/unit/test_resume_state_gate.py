@@ -2301,7 +2301,7 @@ _ACFS_SIGNAL_RECEIVED=TERM
         terminal = _main_fixture.definitions(installer, [
             "acfs_install_run_has_failures", "acfs_install_terminal_exit_status",
             "acfs_report_success_if_clean", "acfs_legacy_module_selected",
-            "acfs_update_saved_resume_command", "generate_resume_hint",
+            "acfs_update_saved_resume_command", "generate_resume_hint", "acfs_stop_if_strict",
             # These post-phase calls run even when finalize is omitted. Use
             # their actual saved-scope gates, not unconditional success stubs.
             "acfs_install_agy_policy_runtime", "acfs_configure_ntm_policy",
@@ -2927,7 +2927,7 @@ class SudoRepairScopeTests(unittest.TestCase):
         installer = _main_fixture.MAIN.read_text()
         cls.production = _main_fixture.definitions(installer, [
             "acfs_verify_phase", "acfs_verify_installation", "run_smoke_test",
-            "acfs_install_run_has_failures", "acfs_install_terminal_exit_status",
+            "acfs_stop_if_strict", "acfs_install_run_has_failures", "acfs_install_terminal_exit_status",
             "acfs_report_success_if_clean", "acfs_update_saved_resume_command",
             "generate_resume_hint", "acfs_install_agy_policy_runtime",
             "acfs_configure_ntm_policy", "acfs_configure_sudo_policy",

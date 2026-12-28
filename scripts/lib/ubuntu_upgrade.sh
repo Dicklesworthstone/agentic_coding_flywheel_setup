@@ -274,19 +274,6 @@ ubuntu_version_gte() {
     [[ "$v1" -ge "$v2" ]]
 }
 
-# Check if current Ubuntu needs upgrade
-# Returns: 0 if upgrade needed, 1 if already at target or above
-ubuntu_needs_upgrade() {
-    local current_version
-    current_version=$(ubuntu_get_version_number) || return 1
-
-    if ubuntu_version_gte "$current_version" "$UBUNTU_TARGET_VERSION_NUM"; then
-        return 1  # No upgrade needed
-    fi
-
-    return 0  # Upgrade needed
-}
-
 # ============================================================
 # Upgrade Path Calculation Functions
 # ============================================================
@@ -312,24 +299,6 @@ ubuntu_is_lts() {
     # 22.04, 24.04, 26.04, etc. (not 23.04, 25.04)
     # Use 10# to force base 10 for year to handle potential leading zeros (e.g. 08.04)
     [[ "$version" =~ ^[0-9]+\.04$ ]] && [[ $((10#$year % 2)) -eq 0 ]]
-}
-
-# Get the next LTS version after the given version
-ubuntu_get_next_lts() {
-    local current="$1"
-    local major="${current%%.*}"
-
-    # LTS releases are every 2 years: 22.04, 24.04, 26.04, etc.
-    if [[ "$current" =~ \.04$ ]]; then
-        # Already on LTS, next LTS is current_year + 2
-        # Use 10# to handle potential leading zeros safely
-        echo "$((10#$major + 2)).04"
-    else
-        # On non-LTS, find next LTS
-        # 24.10 -> 26.04, 25.04 -> 26.04, etc.
-        local next_lts_year=$(( (10#$major / 2 + 1) * 2 ))
-        echo "${next_lts_year}.04"
-    fi
 }
 
 # Select the release channel for the actual source, not the final target.
@@ -403,27 +372,18 @@ ubuntu_configure_release_prompt() {
     log_detail "Set Ubuntu release channel to $prompt (original preserved at $backup)"
 }
 
-# Existing resume services call this entry point before their next hop. Keep
-# that call source-aware as well: "enable" must not route an LTS through EOL
-# interim releases. New callers use ubuntu_configure_release_prompt directly.
-ubuntu_enable_normal_releases() {
-    ubuntu_configure_release_prompt "$@"
-}
-
-# Restore the caller's original release policy, if ACFS changed it.
-ubuntu_restore_lts_only() {
-    local config="/etc/update-manager/release-upgrades"
+# Once the last upgrade is done, put back the release setting that
+# ubuntu_configure_release_prompt changed. The optional path is for fixtures.
+ubuntu_restore_release_prompt() {
+    local config="${1:-/etc/update-manager/release-upgrades}"
     local backup="${config}.disabled"
 
-    if [[ -f "$backup" ]]; then
-        if mv "$backup" "$config" 2>/dev/null; then
-            log_detail "Restored original release upgrade setting"
-        else
-            log_warn "Failed to restore release upgrade setting (left backup at $backup)"
-        fi
+    [[ -f "$backup" && ! -L "$backup" ]] || return 0
+    if ! mv -T -- "$backup" "$config"; then
+        log_warn "Could not restore your release upgrade setting; it is saved at $backup"
+        return 1
     fi
-
-    return 0
+    log_detail "Restored your release upgrade setting: $config"
 }
 
 # Move only Ubuntu 25.10's official archive URIs to old-releases, and only once
@@ -838,6 +798,10 @@ if __name__ == "__main__":
 ACFS_EOL_APT_PY
 }
 
+ubuntu_query_release_offer() {
+    LC_ALL=C LANG=C do-release-upgrade -c 2>&1
+}
+
 # Query stable release availability. A failed command, ambiguous announcement,
 # or closed rollout gate is NOT permission to run a hardcoded/development hop.
 ubuntu_get_next_upgrade() {
@@ -850,8 +814,10 @@ ubuntu_get_next_upgrade() {
     ubuntu_configure_release_prompt || return 1
 
     local output line version=""
-    if ! output=$(LC_ALL=C LANG=C do-release-upgrade -c 2>&1); then
+    # Right after a reboot, one failed request must not end the whole upgrade.
+    if ! output=$(ubuntu_retry_with_backoff 3 10 -- ubuntu_query_release_offer); then
         log_error "Ubuntu release discovery failed; no automatic upgrade will be attempted"
+        log_error "  do-release-upgrade: ${output##*$'\n'}"
         return 1
     fi
     local announcement="^New release '([0-9]{2}\\.(04|10))(\\.[0-9]+)?( LTS)?' available\\.?$"
@@ -956,19 +922,6 @@ ubuntu_next_upgrade_target() {
     path=$(ubuntu_calculate_upgrade_path) || return 1
     [[ -n "$path" ]] || return 1
     printf '%s\n' "${path%%$'\n'*}"
-}
-
-# Get number of upgrades needed to reach target
-ubuntu_upgrades_remaining() {
-    local path
-    path=$(ubuntu_calculate_upgrade_path) || return 1
-
-    if [[ -z "$path" ]]; then
-        echo "0"
-        return 0
-    fi
-
-    echo "$path" | wc -l | tr -d ' '
 }
 
 # ============================================================
@@ -1169,103 +1122,6 @@ ubuntu_check_reboot_required() {
 # Upgrade Execution Functions
 # ============================================================
 
-# Work around Ubuntu bug: do-release-upgrade fails with DEB822 sources
-# Bug: AttributeError: property 'suites' of 'ExplodedDeb822SourceEntry' object has no setter
-# Solution: Temporarily convert DEB822 (.sources) to legacy (.list) format before upgrade
-ubuntu_workaround_deb822_bug() {
-    local sources_file="/etc/apt/sources.list.d/ubuntu.sources"
-    local disabled_file="${sources_file}.disabled"
-    local legacy_file="/etc/apt/sources.list.d/ubuntu-acfs-temp.list"
-
-    # Check if DEB822 format sources exist
-    if [[ ! -f "$sources_file" ]]; then
-        log_detail "No DEB822 sources file found - skipping workaround"
-        return 0
-    fi
-
-    # Check if file uses DEB822 format (has "Types:" line)
-    if ! grep -q "^Types:" "$sources_file"; then
-        log_detail "Sources file not in DEB822 format - skipping workaround"
-        return 0
-    fi
-
-    log_step "Applying DEB822 workaround for do-release-upgrade bug..."
-
-    # Get current codename from the sources file or os-release
-    local current_codename
-    current_codename=$(grep "^Suites:" "$sources_file" | head -1 | awk '{print $2}' | sed 's/-updates$//' | sed 's/-backports$//' | sed 's/-security$//')
-    if [[ -z "$current_codename" ]]; then
-        # Fallback to os-release
-        # shellcheck disable=SC1091
-        source /etc/os-release
-        current_codename="${VERSION_CODENAME:-}"
-    fi
-
-    if [[ -z "$current_codename" ]]; then
-        log_warn "Cannot determine current codename - skipping DEB822 workaround"
-        return 0
-    fi
-
-    log_detail "Current Ubuntu codename: $current_codename"
-
-    # Create legacy format sources.list entries
-    cat > "$legacy_file" << LEGACY_SOURCES
-# Temporary legacy format sources for Ubuntu upgrade
-# Created by ACFS - will be removed after upgrade
-deb http://archive.ubuntu.com/ubuntu ${current_codename} main restricted universe multiverse
-deb http://archive.ubuntu.com/ubuntu ${current_codename}-updates main restricted universe multiverse
-deb http://archive.ubuntu.com/ubuntu ${current_codename}-backports main restricted universe multiverse
-deb http://security.ubuntu.com/ubuntu ${current_codename}-security main restricted universe multiverse
-LEGACY_SOURCES
-
-    # Disable the DEB822 file by renaming (not removing, for recovery)
-    mv "$sources_file" "$disabled_file"
-
-    # Update apt to use the new sources
-    apt-get -o DPkg::Lock::Timeout=600 update -qq 2>/dev/null || true
-
-    log_success "DEB822 workaround applied - using legacy sources format"
-    return 0
-}
-
-# Cleanup the DEB822 workaround after upgrade
-ubuntu_cleanup_deb822_workaround() {
-    local sources_file="/etc/apt/sources.list.d/ubuntu.sources"
-    local disabled_file="${sources_file}.disabled"
-    local legacy_file="/etc/apt/sources.list.d/ubuntu-acfs-temp.list"
-
-    # Remove our temporary legacy file
-    if [[ -f "$legacy_file" ]]; then
-        if rm -f "$legacy_file" 2>/dev/null; then
-            log_detail "Removed temporary legacy sources file"
-        else
-            log_warn "Failed to remove temporary legacy sources file: $legacy_file"
-        fi
-    fi
-
-    # If do-release-upgrade succeeded, it typically writes a fresh ubuntu.sources.
-    # If it failed before doing so, restore the original DEB822 sources to avoid
-    # leaving the system without Ubuntu apt sources.
-    if [[ -f "$sources_file" ]]; then
-        if [[ -f "$disabled_file" ]]; then
-            log_detail "ubuntu.sources exists after upgrade; leaving backup at $disabled_file"
-        fi
-        return 0
-    fi
-
-    if [[ -f "$disabled_file" ]]; then
-        if mv "$disabled_file" "$sources_file" 2>/dev/null; then
-            apt-get -o DPkg::Lock::Timeout=600 update -qq 2>/dev/null || true
-            log_warn "Restored ubuntu.sources from backup (upgrade may have failed before writing new sources)"
-        else
-            log_warn "Failed to restore ubuntu.sources from backup at $disabled_file"
-        fi
-        return 0
-    fi
-
-    log_detail "DEB822 workaround cleanup complete"
-}
-
 # Prepare system before upgrade
 # Runs apt update and dist-upgrade to ensure clean state
 ubuntu_prepare_upgrade() {
@@ -1275,7 +1131,8 @@ ubuntu_prepare_upgrade() {
 
     # Update package lists
     log_detail "Updating package lists..."
-    if ! apt-get -o DPkg::Lock::Timeout=600 -o APT::Update::Error-Mode=any update -y; then
+    if ! ubuntu_retry_with_backoff 3 30 -- \
+        apt-get -o DPkg::Lock::Timeout=600 -o APT::Update::Error-Mode=any update -y; then
         log_error "apt-get update failed"
         return 1
     fi
@@ -1478,63 +1335,6 @@ ubuntu_do_upgrade() {
     return 0
 }
 
-# Setup resume mechanism for after reboot
-# Creates systemd service that will run on next boot
-ubuntu_setup_resume() {
-    local resume_script="$1"  # Script to run after reboot
-    local service_name="${2:-acfs-resume}"
-
-    if [[ -z "$resume_script" ]]; then
-        log_error "No resume script specified"
-        return 1
-    fi
-
-    log_step "Setting up resume service for post-reboot..."
-
-    # Create systemd service file
-    cat > "/etc/systemd/system/${service_name}.service" << EOF
-[Unit]
-Description=ACFS Installation Resume (after Ubuntu upgrade)
-After=network-online.target
-Wants=network-online.target
-ConditionPathExists=$resume_script
-
-[Service]
-Type=oneshot
-ExecStart=$resume_script
-RemainAfterExit=no
-StandardOutput=journal+console
-StandardError=journal+console
-
-[Install]
-WantedBy=multi-user.target
-EOF
-
-    # Enable the service
-    systemctl daemon-reload
-    systemctl enable "${service_name}.service"
-
-    log_success "Resume service created: ${service_name}.service"
-    return 0
-}
-
-# Cleanup resume mechanism after completion
-ubuntu_cleanup_resume() {
-    local service_name="${1:-acfs-resume}"
-
-    log_step "Cleaning up resume service..."
-
-    # Disable and remove the service
-    systemctl disable "${service_name}.service" 2>/dev/null || true
-    if ! rm -f "/etc/systemd/system/${service_name}.service" 2>/dev/null; then
-        log_warn "Failed to remove resume service unit file: /etc/systemd/system/${service_name}.service"
-    fi
-    systemctl daemon-reload 2>/dev/null || true
-
-    log_success "Resume service cleanup complete"
-    return 0
-}
-
 # Trigger reboot with delay (in minutes)
 # Allows SSH sessions to close gracefully
 # Note: shutdown -r +N uses MINUTES, not seconds
@@ -1563,61 +1363,6 @@ ubuntu_trigger_reboot() {
     fi
 
     return 0
-}
-
-# ============================================================
-# Status and Reporting Functions
-# ============================================================
-
-# Get current upgrade status summary
-ubuntu_upgrade_status() {
-    local current_version
-    current_version=$(ubuntu_get_version_string) || {
-        echo "Not Ubuntu"
-        return 1
-    }
-
-    local current_num
-    current_num=$(ubuntu_get_version_number)
-
-    echo "Current: Ubuntu $current_version"
-    echo "Target:  Ubuntu $UBUNTU_TARGET_VERSION"
-
-    if ubuntu_version_gte "$current_num" "$UBUNTU_TARGET_VERSION_NUM"; then
-        echo "Status:  At or above target version"
-        return 0
-    fi
-
-    local remaining
-    remaining=$(ubuntu_upgrades_remaining)
-    echo "Upgrades needed: $remaining"
-
-    echo "Upgrade path:"
-    ubuntu_calculate_upgrade_path | while read -r version; do
-        echo "  → $version"
-    done
-
-    return 0
-}
-
-# Print pre-upgrade warning message
-ubuntu_print_upgrade_warning() {
-    echo ""
-    echo "╔══════════════════════════════════════════════════════════════╗"
-    echo "║                    UBUNTU UPGRADE REQUIRED                     ║"
-    echo "╠══════════════════════════════════════════════════════════════╣"
-    echo "║  Your Ubuntu version needs to be upgraded before installing   ║"
-    echo "║  ACFS. This process is fully automatic but takes 30-60 min   ║"
-    echo "║  per version and requires reboots.                            ║"
-    echo "║                                                                ║"
-    echo "║  IMPORTANT:                                                    ║"
-    echo "║  • Create a VM snapshot/backup before proceeding              ║"
-    echo "║  • SSH connections will drop during reboot                    ║"
-    echo "║  • Reconnect after reboot to see Ubuntu upgrade progress      ║"
-    echo "╚══════════════════════════════════════════════════════════════╝"
-    echo ""
-    ubuntu_upgrade_status
-    echo ""
 }
 
 # ============================================================
@@ -1685,11 +1430,6 @@ echo ""
 MOTD_FOOTER
 
     chmod +x "$motd_file"
-}
-
-# Remove MOTD upgrade notice
-upgrade_remove_motd() {
-    rm -f /etc/update-motd.d/00-acfs-upgrade
 }
 
 # ============================================================
@@ -1770,43 +1510,6 @@ upgrade_release_lock() {
     esac
     ACFS_UPGRADE_LOCK_FD=""
     _ACFS_UPGRADE_LOCK_FILE=""
-}
-
-# Show progress and time estimation
-# Usage: upgrade_show_progress <current_hop> <total_hops>
-upgrade_show_progress() {
-    local current_hop="${1:-1}"
-    local total_hops="${2:-1}"
-    local minutes_per_hop=15
-
-    local remaining_hops=$((total_hops - current_hop + 1))
-    local remaining_minutes=$((remaining_hops * minutes_per_hop))
-
-    log_step "Progress: Upgrade $current_hop of $total_hops"
-    log_detail "Estimated time remaining: ~${remaining_minutes} minutes"
-}
-
-# Display pre-reboot warning with countdown
-# Usage: upgrade_warn_reboot [delay_seconds]
-upgrade_warn_reboot() {
-    local delay="${1:-30}"
-
-    echo ""
-    log_warn "╔══════════════════════════════════════════════════════════╗"
-    log_warn "║  System will reboot in $delay seconds for Ubuntu upgrade     ║"
-    log_warn "║                                                          ║"
-    log_warn "║  Your SSH session will disconnect.                       ║"
-    log_warn "║  Wait 2-3 minutes, then reconnect.                       ║"
-    log_warn "║  The upgrade will continue automatically.                ║"
-    log_warn "╚══════════════════════════════════════════════════════════╝"
-    echo ""
-
-    # Countdown display
-    for i in $(seq "$delay" -1 1); do
-        echo -ne "\rRebooting in $i seconds... "
-        sleep 1
-    done
-    echo ""
 }
 
 # Create status check script for users
@@ -2107,45 +1810,6 @@ SERVICE
     return 0
 }
 
-# Teardown upgrade infrastructure
-# Removes all temporary files and systemd service
-upgrade_teardown_infrastructure() {
-    log_step "Tearing down upgrade infrastructure..."
-
-    # Disable and remove systemd service
-    systemctl disable acfs-upgrade-resume.service 2>/dev/null || true
-    rm -f -- /etc/systemd/system/acfs-upgrade-resume.service
-    systemctl daemon-reload
-
-    # Remove MOTD notice
-    upgrade_remove_motd
-
-    # Remove temporary files (keep logs)
-    local expected_resume_dir="/var/lib/acfs"
-    if [[ "${ACFS_RESUME_DIR:-}" != "$expected_resume_dir" ]]; then
-        log_error "Refusing to tear down unexpected ACFS_RESUME_DIR: ${ACFS_RESUME_DIR:-<unset>} (expected: $expected_resume_dir)"
-        return 1
-    fi
-
-    local lib_dir="${ACFS_RESUME_DIR}/lib"
-    local resume_script="${ACFS_RESUME_DIR}/upgrade_resume.sh"
-    local continue_script="${ACFS_RESUME_DIR}/continue_install.sh"
-    local continue_context_file="${ACFS_RESUME_DIR}/continue_context.env"
-    local state_file="${ACFS_RESUME_DIR}/state.json"
-
-    rm -rf -- "$lib_dir"
-    rm -f -- "$resume_script"
-    rm -f -- "$continue_script"
-    rm -f -- "$continue_context_file"
-    rm -f -- "$state_file"
-
-    # Keep the directory for logs reference
-    # rm -rf "${ACFS_RESUME_DIR}"
-
-    log_success "Upgrade infrastructure removed"
-    return 0
-}
-
 # ============================================================
 # Main Upgrade Orchestration
 # ============================================================
@@ -2383,25 +2047,6 @@ ubuntu_retry_with_backoff() {
     return 1
 }
 
-# Emergency disk cleanup when running low on space
-ubuntu_emergency_cleanup() {
-    log_warn "Attempting emergency disk cleanup..."
-
-    # Clear apt cache
-    apt-get -o DPkg::Lock::Timeout=600 clean 2>/dev/null || true
-
-    # Remove old kernels (keep current)
-    apt-get -o DPkg::Lock::Timeout=600 autoremove -y 2>/dev/null || true
-
-    # Clear old journal logs
-    journalctl --vacuum-size=100M 2>/dev/null || true
-
-    # Report remaining space
-    local available
-    available=$(df -hP / | awk 'NR==2 {print $4}')
-    log_detail "Available space after cleanup: $available"
-}
-
 # Whether a process holds one of the files (default: apt's and dpkg's locks).
 # /proc/locks needs neither root nor fuser, which a small image may lack.
 ubuntu_packages_locked() {
@@ -2444,121 +2089,4 @@ ubuntu_wait_for_packages() {
         sleep 2
     done
     [[ "$waited" == false ]] || log_detail "Ubuntu's updates are done"
-}
-
-# Fix interrupted dpkg operations
-ubuntu_fix_dpkg() {
-    log_warn "Fixing interrupted dpkg operations..."
-
-    if ! ubuntu_wait_for_packages; then
-        log_error "Timeout waiting for the package lock"
-        return 1
-    fi
-
-    # Configure any unpacked packages
-    dpkg --configure -a 2>/dev/null || true
-
-    # Fix broken dependencies
-    apt-get -o DPkg::Lock::Timeout=600 -f install -y 2>/dev/null || true
-
-    log_success "dpkg state fixed"
-    return 0
-}
-
-# Attempt to recover from failed upgrade
-ubuntu_recover_failed_upgrade() {
-    log_warn "Attempting to recover from failed upgrade..."
-
-    # Restore ubuntu.sources if the DEB822 workaround left it disabled
-    local sources_file="/etc/apt/sources.list.d/ubuntu.sources"
-    local disabled_file="${sources_file}.disabled"
-    if [[ -f "$disabled_file" ]]; then
-        log_warn "Restoring ubuntu.sources from backup..."
-        if mv "$disabled_file" "$sources_file"; then
-            log_success "Restored ubuntu.sources"
-        else
-            log_error "Failed to restore ubuntu.sources"
-        fi
-        # Remove the temp legacy file if it exists
-        rm -f "/etc/apt/sources.list.d/ubuntu-acfs-temp.list"
-        apt-get -o DPkg::Lock::Timeout=600 update -qq 2>/dev/null || true
-    fi
-
-    # Try fixing dpkg first
-    ubuntu_fix_dpkg
-
-    # Check disk space
-    local available_mb
-    available_mb=$(df -mP / | awk 'NR==2 {print $4}')
-    if [[ "$available_mb" -lt 1000 ]]; then
-        ubuntu_emergency_cleanup
-    fi
-
-    # Try dist-upgrade to complete any partial upgrade
-    export DEBIAN_FRONTEND=noninteractive
-    if apt-get -o DPkg::Lock::Timeout=600 dist-upgrade -y \
-        -o Dpkg::Options::="--force-confdef" \
-        -o Dpkg::Options::="--force-confold" 2>/dev/null; then
-        log_success "Recovery dist-upgrade succeeded"
-        return 0
-    fi
-
-    log_error "Recovery failed - manual intervention may be required"
-    return 1
-}
-
-# Create diagnostic dump on failure
-ubuntu_create_diagnostic_dump() {
-    local dump_file
-    dump_file="/var/log/acfs/upgrade_diagnostic_$(date +%Y%m%d_%H%M%S).txt"
-
-    mkdir -p /var/log/acfs
-
-    {
-        echo "=== ACFS Upgrade Diagnostic Dump ==="
-        echo "Timestamp: $(date)"
-        echo ""
-        echo "=== Ubuntu Version ==="
-        cat /etc/os-release 2>/dev/null || echo "Cannot read /etc/os-release"
-        echo ""
-        echo "=== Disk Space ==="
-        df -h
-        echo ""
-        echo "=== Memory ==="
-        free -h
-        echo ""
-        echo "=== dpkg Status ==="
-        dpkg --audit 2>/dev/null || echo "dpkg audit failed"
-        echo ""
-        echo "=== Held Packages ==="
-        apt-mark showhold 2>/dev/null || echo "Cannot list held packages"
-        echo ""
-        echo "=== APT History (last 50 lines) ==="
-        tail -50 /var/log/apt/history.log 2>/dev/null || echo "No apt history"
-        echo ""
-        echo "=== ACFS Upgrade State ==="
-        cat "${ACFS_RESUME_DIR}/state.json" 2>/dev/null || echo "No state file"
-        echo ""
-        echo "=== Last 100 lines of upgrade log ==="
-        tail -100 /var/log/acfs/upgrade_resume.log 2>/dev/null || echo "No upgrade log"
-    } > "$dump_file"
-
-    log_warn "Diagnostic dump saved to: $dump_file"
-    echo "$dump_file"
-}
-
-# Retry recovery, but never report a requested release upgrade as successful
-# merely because APT can still refresh indexes on the old or partial system.
-ubuntu_upgrade_with_fallback() {
-    if ubuntu_do_upgrade; then
-        return 0
-    fi
-    log_error "Ubuntu upgrade failed"
-    if ubuntu_recover_failed_upgrade && ubuntu_do_upgrade; then
-        return 0
-    fi
-    ubuntu_create_diagnostic_dump || true
-    state_upgrade_set_error "upgrade_failed_requires_recovery" || true
-    log_error "The requested Ubuntu upgrade did not complete; ACFS installation must not continue"
-    return 1
 }

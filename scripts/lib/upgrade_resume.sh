@@ -1167,6 +1167,7 @@ if ubuntu_is_at_or_beyond_target_version "$CURRENT_UBUNTU_VERSION"; then
     # An unattended launch disables it immediately before submitting the
     # transient unit. Interactive dispatch first persists the login notice.
     boot_cleanup_pending=true
+    ubuntu_restore_release_prompt || true
     # Update state to mark as complete (before removing files)
     export ACFS_STATE_FILE="${ACFS_RESUME_DIR}/state.json"
     if ! mark_state_complete; then
