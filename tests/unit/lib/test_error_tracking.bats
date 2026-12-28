@@ -1051,7 +1051,8 @@ EOF
     install_agents_fixture_bun
     source_lib errors
     source_lib report
-    eval "$(sed -n '/^        _run_phase_with_report() {$/,/^        }$/p' "$PROJECT_ROOT/install.sh")"
+    eval "$(sed -n -e '/^        _run_phase_with_report() {$/,/^        }$/p' \
+        -e '/^acfs_stop_if_strict() {$/,/^}$/p' "$PROJECT_ROOT/install.sh")"
     print_resume_hint() { :; }
     installation_start_time=0
     ACFS_PHASE_FAILURES=()
@@ -1082,6 +1083,15 @@ EOF
     assert_success
     run acfs_verify_module agents.codex
     assert_success
+
+    # With --strict the same failure ends the run, and the box says so.
+    print_summary() { echo "SUMMARY of ${ACFS_PHASE_FAILURES[*]}"; }
+    STRICT_MODE=true
+    run _run_phase_with_report agents '6/9 Coding Agents' install_agents_phase
+    assert_equal "$status" 1
+    assert_output --partial 'The installation stops here because of --strict'
+    refute_output --partial 'moving on to the next phase'
+    assert_output --partial 'SUMMARY of 6/9 Coding Agents'
 }
 
 @test "legacy agents: missing Bun does not publish a broken Codex wrapper" {

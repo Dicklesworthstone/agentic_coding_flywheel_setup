@@ -284,9 +284,15 @@ report_build_resume_command() {
     printf '%s\n' "$resume_cmd"
 }
 
-# A failed phase does not stop the installer, so the box must not read as if
-# the whole run were over.
-REPORT_CONTINUES="Don't stop here: the installer is moving on to the next phase, and the summary at the end lists everything that didn't install."
+# A failed phase only stops the installer with --strict. Otherwise the box must
+# not read as if the whole run were over.
+report_what_follows() {
+    if [[ "${STRICT_MODE:-false}" == true ]]; then
+        echo "The installation stops here because of --strict. The command under \"To Resume\" starts again with this phase."
+    else
+        echo "Don't stop here: the installer is moving on to the next phase, and the summary at the end lists everything that didn't install."
+    fi
+}
 
 # Report a failed phase with full context
 # Usage: report_failure [phase_num] [total_phases]
@@ -387,7 +393,7 @@ report_failure_plain() {
     echo "  PHASE ${phase_num} OF ${total_phases} FAILED"
     echo -e "================================================================${REPORT_NC}"
     echo ""
-    echo "$REPORT_CONTINUES"
+    report_what_follows
     echo ""
     echo -e "${REPORT_BOLD}Phase ${phase_num}/${total_phases}: ${phase_name}${REPORT_NC}"
     echo -e "Failed at: ${REPORT_YELLOW}${step}${REPORT_NC}"
@@ -443,7 +449,7 @@ report_failure_gum() {
 
     # Phase info
     echo ""
-    echo "$REPORT_CONTINUES"
+    report_what_follows
     echo ""
     gum style --bold "Phase ${phase_num}/${total_phases}: ${phase_name}"
     gum style --foreground 208 "Failed at: ${step}"
