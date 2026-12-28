@@ -1131,10 +1131,13 @@ function InteractiveAgentComparison() {
 
       {/* Scenario stepper */}
       <div className="px-6 pb-4">
-        <div className="flex items-center gap-2 mb-3">
+        <div className="mb-3 grid grid-cols-6 gap-1.5 sm:flex sm:items-center sm:gap-2">
           {SCENARIOS.map((sc, i) => (
             <motion.button
               key={sc.id}
+              type="button"
+              aria-label={`Scenario ${i + 1}: ${sc.title}`}
+              aria-current={i === scenarioIndex ? "step" : undefined}
               onClick={() => {
                 resetState();
                 setScenarioIndex(i);
@@ -1142,7 +1145,7 @@ function InteractiveAgentComparison() {
               whileHover={{ scale: 1.05 }}
               whileTap={{ scale: 0.95 }}
               transition={springs.snappy}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+              className={`flex min-h-11 items-center justify-center gap-1 rounded-lg text-xs font-medium transition-colors sm:min-h-0 sm:gap-1.5 sm:px-3 sm:py-1.5 ${
                 i === scenarioIndex
                   ? "bg-primary/20 border border-primary/30 text-primary"
                   : "border border-white/[0.08] bg-white/[0.02] text-muted-foreground hover:text-foreground"
@@ -1156,7 +1159,7 @@ function InteractiveAgentComparison() {
         </div>
 
         {/* Scenario info + controls */}
-        <div className="flex items-center justify-between">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <AnimatePresence mode="wait">
               <motion.div
@@ -1181,7 +1184,7 @@ function InteractiveAgentComparison() {
               whileHover={{ scale: 1.1 }}
               whileTap={{ scale: 0.9 }}
               transition={springs.snappy}
-              className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.02] text-muted-foreground hover:text-white/80 transition-colors"
+              className="flex h-11 w-11 items-center sm:h-8 sm:w-8 justify-center rounded-lg border border-white/[0.08] bg-white/[0.02] text-muted-foreground hover:text-white/80 transition-colors"
             >
               <SkipBack className="h-3.5 w-3.5" />
             </motion.button>
@@ -1192,7 +1195,7 @@ function InteractiveAgentComparison() {
               whileHover={{ scale: 1.1 }}
               whileTap={{ scale: 0.9 }}
               transition={springs.snappy}
-              className={`flex h-10 w-10 items-center justify-center rounded-xl border transition-colors ${
+              className={`flex h-11 w-11 items-center justify-center rounded-xl border transition-colors sm:h-10 sm:w-10 ${
                 isPlaying
                   ? "border-amber-500/30 bg-amber-500/20 text-amber-400"
                   : "border-primary/30 bg-primary/20 text-primary"
@@ -1207,7 +1210,7 @@ function InteractiveAgentComparison() {
               whileHover={{ scale: 1.1 }}
               whileTap={{ scale: 0.9 }}
               transition={springs.snappy}
-              className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.02] text-muted-foreground hover:text-white/80 transition-colors"
+              className="flex h-11 w-11 items-center sm:h-8 sm:w-8 justify-center rounded-lg border border-white/[0.08] bg-white/[0.02] text-muted-foreground hover:text-white/80 transition-colors"
             >
               <SkipForward className="h-3.5 w-3.5" />
             </motion.button>
@@ -1251,8 +1254,8 @@ function InteractiveAgentComparison() {
         ))}
       </div>
 
-      {/* Scenario progress dots */}
-      <div className="flex items-center justify-center gap-2 py-4 bg-black/20">
+      {/* Scenario progress dots. Too small for a finger; phones have the numbers above. */}
+      <div className="hidden items-center justify-center gap-2 bg-black/20 py-4 sm:flex">
         {SCENARIOS.map((sc, i) => (
           <motion.button
             key={sc.id}
@@ -1276,8 +1279,8 @@ function InteractiveAgentComparison() {
 }
 
 // =============================================================================
-// AUTH FLOW SVG - Agents connecting to the auth server. `compact` is a 300-wide
-// geometry with larger type for phones; the 600-wide one lines up with the
+// AUTH FLOW SVG - Agents connecting to the auth server. `compact` is a 270-wide
+// geometry for phones, the room a 360px screen leaves; the 600-wide one lines up with the
 // three terminal columns at md+. Particles are positioned in percentages, so
 // they fit either geometry.
 // =============================================================================
@@ -1294,7 +1297,7 @@ function AuthFlowSvg({
   isPlaying: boolean;
   particles: Particle[];
 }) {
-  const width = compact ? 300 : 600;
+  const width = compact ? 270 : 600;
   const hubX = width / 2;
   const serverW = compact ? 84 : 76;
   const titleSize = "text-xs";

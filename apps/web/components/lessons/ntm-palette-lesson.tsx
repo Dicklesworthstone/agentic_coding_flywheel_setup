@@ -997,11 +997,11 @@ function InteractivePaletteBrowser() {
           whileTap={{ scale: 0.97 }}
           transition={{ type: "spring", stiffness: 400, damping: 25 }}
           onClick={() => setPaletteOpen(!paletteOpen)}
-          className="flex items-center gap-2 rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 py-2.5 text-sm font-medium text-white/80 hover:bg-white/[0.08] hover:text-white transition-colors backdrop-blur-xl"
+          className="flex shrink-0 items-center gap-2 rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 py-2.5 text-sm font-medium text-white/80 hover:bg-white/[0.08] hover:text-white transition-colors backdrop-blur-xl"
         >
-          <Command className="h-4 w-4 text-primary" />
-          <span>{paletteOpen ? "Close" : "Open"} Command Palette</span>
-          <div className="ml-2 flex items-center gap-0.5">
+          <Command className="h-4 w-4 shrink-0 text-primary" />
+          <span className="whitespace-nowrap">{paletteOpen ? "Close" : "Open"} Command Palette</span>
+          <div className="ml-2 hidden items-center gap-0.5 sm:flex">
             <kbd className="rounded border border-white/[0.12] bg-white/[0.06] px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
               Ctrl
             </kbd>
@@ -1039,7 +1039,9 @@ function InteractivePaletteBrowser() {
                   }}
                   onKeyDown={handleKeyDown}
                   placeholder="Search commands... (type to filter)"
-                  className="flex-1 bg-transparent text-sm text-white/90 placeholder:text-muted-foreground focus-visible:outline-hidden"
+                  aria-label="Search commands"
+                  // 16px on phones: iOS zooms the page into smaller fields.
+                  className="min-h-11 min-w-0 flex-1 bg-transparent text-base text-white/90 placeholder:text-muted-foreground focus-visible:outline-hidden sm:min-h-0 sm:text-sm"
                 />
                 {searchQuery && (
                   <motion.button
@@ -1051,7 +1053,9 @@ function InteractivePaletteBrowser() {
                       setSelectedIndex(0);
                       searchInputRef.current?.focus();
                     }}
-                    className="rounded-md p-0.5 text-muted-foreground hover:text-foreground hover:bg-white/[0.06] transition-colors"
+                    type="button"
+                    aria-label="Clear search"
+                    className="-my-2 rounded-md p-3.5 text-muted-foreground sm:my-0 sm:p-0.5 hover:text-foreground hover:bg-white/[0.06] transition-colors"
                   >
                     <X className="h-3.5 w-3.5" />
                   </motion.button>
@@ -1071,7 +1075,9 @@ function InteractivePaletteBrowser() {
                     setActiveCategoryFilter(null);
                     setSelectedIndex(0);
                   }}
-                  className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium transition ${
+                  type="button"
+                  aria-pressed={activeCategoryFilter === null}
+                  className={`min-h-11 min-w-11 shrink-0 rounded-full px-2.5 py-1 text-xs font-medium transition sm:min-h-0 sm:min-w-0 ${
                     activeCategoryFilter === null
                       ? "bg-white/[0.12] text-white"
                       : "bg-white/[0.04] text-muted-foreground hover:bg-white/[0.08] hover:text-foreground"
@@ -1091,7 +1097,7 @@ function InteractivePaletteBrowser() {
                       );
                       setSelectedIndex(0);
                     }}
-                    className={`flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium transition ${
+                    className={`flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium transition sm:min-h-0 sm:min-w-0 ${
                       activeCategoryFilter === group.name
                         ? `${group.badgeBg} ${group.badgeText}`
                         : "bg-white/[0.04] text-muted-foreground hover:bg-white/[0.08] hover:text-foreground"
@@ -1129,7 +1135,7 @@ function InteractivePaletteBrowser() {
                             whileHover={{ x: 2 }}
                             transition={{ type: "spring", stiffness: 200, damping: 25 }}
                             onClick={() => selectCommand(cmd)}
-                            className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors ${
+                            className={`flex min-h-11 w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors sm:min-h-0 ${
                               activeCommand?.id === cmd.id
                                 ? "bg-white/[0.08]"
                                 : "hover:bg-white/[0.04]"

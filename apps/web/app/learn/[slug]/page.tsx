@@ -25,7 +25,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
   return {
     title: lesson.title,
-    description: lesson.description,
+    // The card texts alone say too little in a search result or a shared link.
+    description: `${lesson.description}. A free ${lesson.duration} lesson from the Agent Flywheel course on building software with AI coding agents.`,
   };
 }
 

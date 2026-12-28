@@ -1091,7 +1091,7 @@ Then make all the requisite changes to the various design documents and plans ac
               Then you&apos;re ready to turn the plan into beads. Think of these as epics, tasks,
               and subtasks with an associated dependency structure. The name comes from{" "}
               <a
-                href="https://github.com/AstroBeads/beads"
+                href="https://github.com/gastownhall/beads"
                 target="_blank"
                 rel="noopener noreferrer"
               >
@@ -1832,22 +1832,14 @@ Also, make sure that as part of these beads, we include comprehensive unit tests
                   rel="noopener noreferrer"
                 >
                   initial proposal
-                </a>
-                , the{" "}
+                </a>{" "}
+                and the{" "}
                 <a
                   href="https://github.com/Dicklesworthstone/asupersync/blob/main/docs/plans/proposal_to_integrate_ideas_from_nats_into_asupersync__after_feedback.md"
                   target="_blank"
                   rel="noopener noreferrer"
                 >
                   version after multi-model feedback
-                </a>
-                , and the{" "}
-                <a
-                  href="https://chatgpt.com/share/69b762f5-f3d8-8002-b6d6-56880395540d"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  full historical synthesis conversation
                 </a>
                 .
               </P>
