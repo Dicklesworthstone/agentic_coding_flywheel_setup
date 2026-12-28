@@ -179,17 +179,18 @@ const PROVIDER_GUIDES: { name: string; steps: ReactNode[]; screenshot?: Screensh
       <>Go to &quot;Your services&quot;, then &quot;VPS control&quot;. Your IP address is there.</>,
     ],
     screenshot: {
-      file: "contabo_us_03_order_page.png",
-      alt: "The sign-in page of Contabo's control panel, with fields for your email and password",
-      caption: "Contabo's control panel. Sign in here to find your IP address.",
+      file: "contabo_us_04_order_form.png",
+      alt: "Contabo's order form: 1 Month is selected as the term length, and the summary at the bottom shows the amount due today",
+      caption: `Contabo's order form with 1 month selected. "Due Today" at the bottom is then the price of one month.`,
     },
   },
   {
     name: "OVH",
     steps: [
       <>
-        Click &quot;Order&quot; on {plan(OVH.recommended)}. It&apos;s the largest VPS that OVH sells, and it&apos;s
-        still below the {ACFS_RECOMMENDED_MIN_RAM_GB} GB I recommend. If you want 48 to 64 GB, use Contabo.
+        Click &quot;Configure&quot; on {plan(OVH.recommended)}. It&apos;s the largest VPS that OVH sells, and
+        it&apos;s still below the {ACFS_RECOMMENDED_MIN_RAM_GB} GB I recommend. If you want 48 to 64 GB, or if
+        this plan is gray because it&apos;s sold out, use Contabo.
       </>,
       <>Under &quot;Image&quot;, pick Ubuntu {ACFS_RECOMMENDED_UBUNTU} LTS.</>,
       <>Pick the data center closest to you: US-East, US-West or EU.</>,
@@ -265,7 +266,7 @@ function CreateGuide() {
           <GuideStep number={2} title="Find the button that creates a server">
             <ul className="list-disc space-y-1.5 pl-5">
               <li>
-                <strong>OVH:</strong> click &quot;Create an instance&quot; or &quot;Order&quot;.
+                <strong>OVH:</strong> click &quot;Configure&quot; under the plan you want.
               </li>
               <li>
                 <strong>Contabo:</strong> go to &quot;Your services&quot; and click the VPS you ordered.

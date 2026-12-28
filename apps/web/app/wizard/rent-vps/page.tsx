@@ -675,7 +675,7 @@ function RentVPSGuide() {
             <ScreenshotFigure
               file="contabo_us_01_main.png"
               alt="Contabo's VPS page with its plans side by side, each with its price, vCPU, RAM and storage"
-              caption={`An older picture of the plans. Their names and prices have changed: the one with ${CONTABO.recommended.ramGB} GB is called ${CONTABO.recommended.name} now.`}
+              caption={`Contabo's plans. The big prices are for ${CONTABO.recommended.commitmentMonths} months paid at once, and the crossed-out ones are month to month.`}
             />
           </GuideStep>
 
@@ -700,6 +700,11 @@ function RentVPSGuide() {
               install command upgrades them for you (<code>--target-ubuntu={ACFS_RECOMMENDED_UBUNTU}</code>).
               Each upgrade takes 30 to 60 minutes and a reboot, and 22.04 needs two.
             </p>
+            <ScreenshotFigure
+              file="contabo_us_04_order_form.png"
+              alt="Contabo's order form: 1 Month is selected as the term length, and the summary at the bottom shows the amount due today"
+              caption={`The order form with 1 month selected. "Due Today" at the bottom is then the price of one month.`}
+            />
           </GuideStep>
 
           <GuideStep number={4} title="Create your account">
@@ -735,7 +740,7 @@ function RentVPSGuide() {
             .
             <ScreenshotFigure
               file="ovh_us_01_main.png"
-              alt="The top of OVH's VPS page, with a button that says Configure your VPS"
+              alt="The top of OVH's VPS page, with the first plans at the lower edge"
               caption="OVH's VPS page for the US. The plans are a little further down."
             />
           </GuideStep>
@@ -743,12 +748,15 @@ function RentVPSGuide() {
           <GuideStep number={2} title={`Choose ${OVH.recommended.name}`}>
             It&apos;s the largest one, with {OVH.recommended.ramGB} GB of RAM and {OVH.recommended.vCPU} vCore.
             That&apos;s enough for about 4 to 6 standard agents. {OVH.budget.name} has {OVH.budget.ramGB} GB,
-            which is only enough to try this with 1 or 2. Then click &quot;Configure&quot; or
-            &quot;Order&quot;.
+            which is only enough to try this with 1 or 2. Then click &quot;Configure&quot;.
+            <p className="mt-3">
+              If the next page shows your plan in gray, it&apos;s sold out. Take Contabo then: the smaller OVH
+              plans don&apos;t have enough RAM.
+            </p>
             <ScreenshotFigure
               file="ovh_us_02_plans.png"
-              alt="OVH's older list of plans, VPS-1 to VPS-6, each with its price, vCores, RAM and storage"
-              caption={`An older picture, with plans that OVH has changed since. Today the list ends at ${OVH.recommended.name}, and that has ${OVH.recommended.ramGB} GB of RAM.`}
+              alt="OVH's plans, VPS-1 to VPS-4, each with its price, vCores, RAM and storage"
+              caption={`OVH's plans. These prices need a term of ${OVH.recommended.commitmentMonths} months.`}
             />
           </GuideStep>
 
@@ -767,8 +775,8 @@ function RentVPSGuide() {
             </ul>
             <ScreenshotFigure
               file="ovh_us_03_order.png"
-              alt="OVH's order page, titled Configure your Virtual Private Server, with a choice of plans"
-              caption="OVH's order page, also in an older picture. It starts with the plan."
+              alt="OVH's order page, titled Configure your Virtual Private Server. Every plan except VPS-2 is gray"
+              caption="OVH's order page on December 28, 2026. The gray plans were sold out in the US that day."
             />
           </GuideStep>
 

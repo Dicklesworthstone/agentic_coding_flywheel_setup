@@ -56,6 +56,9 @@ recommendation: VPS-4 suits about 4-6 standard agents, and VPS-3 only trying ACF
 1-2 agents. Choose Contabo (Cloud VPS 12/16) for 48-64GB. OVH advertises the price with a
 12-month term. These US prices are from December 2026 and mirror `apps/web/lib/vpsProviders.ts`.
 
+If the order page shows the plan in gray, it's sold out: on December 28, 2026, only VPS-2 (8GB)
+was left in the US. Choose Contabo then.
+
 ---
 
 ## Step 4: Select Operating System
