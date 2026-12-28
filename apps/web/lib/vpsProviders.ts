@@ -2,19 +2,22 @@
  * VPS provider data for the comparison table in the wizard.
  *
  * Plan names, specs, and prices were re-verified against the providers'
- * public pages in 2026-08 (see PRICING_LAST_UPDATED) and should be reviewed
+ * order pages on 2026-12-28 (see PRICING_LAST_UPDATED) and should be reviewed
  * periodically. Provider data is separated from UI so it's easy to update
  * without touching component code; guide prose derives from this table via
  * describePlan() and VPS_TOP_PICK so the wizard cannot drift from it.
  *
  * Pricing notes:
- * - Contabo lists EUR prices (24-month introductory rate, incl. VAT). The
- *   USD figures here are approximate conversions at the ECB reference rate
- *   (1 EUR = 1.1643 USD on 2026-08-28). Month-to-month terms and US
- *   datacenters can cost more.
- * - OVH shows a "from" USD price that assumes a 12-month upfront term;
- *   month-to-month billing is higher. OVH's lineup now tops out at VPS-4
- *   (24 GB), below the ACFS RAM recommendation, and is flagged as such.
+ * - priceUSD is what a US customer pays month to month, because that is how the
+ *   guide tells people to start. Both providers advertise a lower price that
+ *   needs a long term.
+ * - Contabo sets its own USD prices, so converting its EUR prices is wrong. Its
+ *   order form preselects 24 months, all due at checkout, and only a server in
+ *   the EU comes without a monthly location fee.
+ * - OVH's month-to-month prices are only in its order catalog:
+ *   https://api.us.ovhcloud.com/1.0/order/catalog/public/vps?ovhSubsidiary=US
+ *   Its lineup tops out at VPS-4 (24 GB), below the ACFS RAM recommendation,
+ *   and is flagged as such.
  *
  * @see bd-w8fx, bd-jspqj
  */
@@ -28,12 +31,14 @@ export interface VPSPlan {
   vCPU: number;
   /** Storage in GB */
   storageGB: number;
-  /** Approximate monthly price in USD (see priceNote for how it was derived) */
+  /** Price in USD when paying month to month, rounded to whole dollars */
   priceUSD: number;
-  /** How priceUSD was derived: currency conversion, commitment term, etc. */
+  /** The exact prices, and what the advertised lower one requires */
   priceNote?: string;
-  /** Months of commitment priceUSD assumes; month-to-month billing costs more */
+  /** Term in months that the advertised lower price needs */
   commitmentMonths?: number;
+  /** Monthly price in USD with that term, rounded to whole dollars */
+  commitmentPriceUSD?: number;
   /** Caveat shown next to the plan, e.g. when it is below the ACFS RAM recommendation */
   note?: string;
 }
@@ -185,6 +190,10 @@ const READINESS_SUMMARIES: Record<VPSReadinessStatus, string> = {
   unknown: "Not in the ACFS provider table; compare the specs manually.",
 };
 
+/** What Contabo adds for a server in the US, from the cheapest US location to the dearest. */
+export const CONTABO_US_FEE =
+  "Contabo charges $11 to $16 a month more for a 64 GB server in the US, and $7 to $11 more for 48 GB.";
+
 export const VPS_PROVIDERS: VPSProvider[] = [
   {
     id: "contabo",
@@ -196,18 +205,20 @@ export const VPS_PROVIDERS: VPSProvider[] = [
       ramGB: 64,
       vCPU: 16,
       storageGB: 500,
-      priceUSD: 43,
-      priceNote: "approx.; Contabo lists EUR 37/mo (24-month intro rate)",
+      priceUSD: 48,
+      priceNote: "$48.00 month to month. The advertised $38.40 means paying for 24 months at checkout: $921.60",
       commitmentMonths: 24,
+      commitmentPriceUSD: 38,
     },
     budget: {
       name: "Cloud VPS 12",
       ramGB: 48,
       vCPU: 12,
       storageGB: 400,
-      priceUSD: 29,
-      priceNote: "approx.; Contabo lists EUR 25/mo (24-month intro rate)",
+      priceUSD: 32,
+      priceNote: "$32.40 month to month. The advertised $25.92 means paying for 24 months at checkout: $622.08",
       commitmentMonths: 24,
+      commitmentPriceUSD: 26,
     },
     activationTime: "Minutes (up to ~1 hr)",
     bestFor: "Best value overall",
@@ -218,7 +229,7 @@ export const VPS_PROVIDERS: VPSProvider[] = [
         label: "US",
         status: "supported",
         aliases: ["us", "usa", "united states", "us-east", "us-west"],
-        note: "Good default for users in North America.",
+        note: `Good default for users in North America. ${CONTABO_US_FEE}`,
       },
       {
         id: "eu",
@@ -232,14 +243,14 @@ export const VPS_PROVIDERS: VPSProvider[] = [
         label: "Asia",
         status: "borderline",
         aliases: ["asia", "singapore"],
-        note: "Use this only if it is close to you or your users.",
+        note: "Use this only if it is close to you or your users. Contabo's fee for this location is higher than for the US.",
       },
       {
         id: "au",
         label: "AU",
         status: "borderline",
         aliases: ["au", "australia"],
-        note: "Use this only if it is close to you or your users.",
+        note: "Use this only if it is close to you or your users. Contabo's fee for this location is higher than for the US.",
       },
     ],
     readiness: {
@@ -249,7 +260,7 @@ export const VPS_PROVIDERS: VPSProvider[] = [
       cautionBelowUbuntu: ACFS_RECOMMENDED_UBUNTU,
     },
     isTopPick: true,
-    note: "USD prices are approximate conversions of Contabo's EUR list price (24-month introductory rate, incl. VAT). Month-to-month terms and US datacenters can cost more; the checkout page shows the final price. Storage is listed as SSD.",
+    note: `Prices are for paying month to month, with a server in the EU. ${CONTABO_US_FEE} Asia and Australia cost more still. Storage is listed as SSD.`,
   },
   {
     id: "ovh",
@@ -261,9 +272,10 @@ export const VPS_PROVIDERS: VPSProvider[] = [
       ramGB: 24,
       vCPU: 8,
       storageGB: 200,
-      priceUSD: 24,
-      priceNote: "OVH lists from $23.37/mo with a 12-month term; monthly is higher",
+      priceUSD: 28,
+      priceNote: "$27.50 month to month. The advertised $23.37 needs a term of 12 months",
       commitmentMonths: 12,
+      commitmentPriceUSD: 23,
       note: "Largest OVH VPS; 24 GB is below the 48 GB ACFS recommendation",
     },
     budget: {
@@ -271,9 +283,10 @@ export const VPS_PROVIDERS: VPSProvider[] = [
       ramGB: 12,
       vCPU: 6,
       storageGB: 100,
-      priceUSD: 13,
-      priceNote: "OVH lists from $12.32/mo with a 12-month term; monthly is higher",
+      priceUSD: 15,
+      priceNote: "$14.50 month to month. The advertised $12.32 needs a term of 12 months",
       commitmentMonths: 12,
+      commitmentPriceUSD: 12,
       note: "12 GB is far below the 48 GB ACFS recommendation; only for trying ACFS with 1-2 agents",
     },
     activationTime: "Minutes",
@@ -327,7 +340,7 @@ export const VPS_PROVIDERS: VPSProvider[] = [
 ];
 
 /** Date the plan names, specs, and pricing were last verified against the provider sites */
-export const PRICING_LAST_UPDATED = "2026-08";
+export const PRICING_LAST_UPDATED = "2026-12";
 
 /** The provider the guide steers beginners to (first isTopPick, else the first entry). */
 export const VPS_TOP_PICK: VPSProvider =
@@ -338,7 +351,7 @@ export function isBelowRamRecommendation(plan: VPSPlan): boolean {
   return plan.ramGB < ACFS_RECOMMENDED_MIN_RAM_GB;
 }
 
-/** Short label for guide prose, e.g. "Cloud VPS 16 (64GB RAM, 16 vCPU): ~$43/month". */
+/** Short label for guide prose, e.g. "Cloud VPS 16 (64GB RAM, 16 vCPU): ~$48/month". */
 export function describePlan(plan: VPSPlan): string {
   return `${plan.name} (${plan.ramGB}GB RAM, ${plan.vCPU} vCPU): ~$${plan.priceUSD}/month`;
 }
@@ -500,12 +513,11 @@ export function evaluatePlanCost(
   }
 
   const warnings: VPSCostWarning[] = [];
-  let message = `About $${plan.priceUSD}/month`;
+  let message = `About $${plan.priceUSD}/month, paid month to month.`;
   if (plan.commitmentMonths) {
     warnings.push("commitment_term");
-    message += ` with a ${plan.commitmentMonths}-month commitment; month-to-month billing costs more, so check the term at checkout`;
+    message += ` The advertised price of about $${plan.commitmentPriceUSD} needs a ${plan.commitmentMonths}-month term, so check the term and the amount due at checkout.`;
   }
-  message += ".";
 
   const cheaper = [provider.budget, provider.recommended].find(
     (candidate) =>

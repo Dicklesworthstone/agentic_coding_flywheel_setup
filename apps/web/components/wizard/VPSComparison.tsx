@@ -5,6 +5,7 @@ import styles from "@/app/wizard/rent-vps/rent-vps.module.css";
 import { TrackedLink } from "@/components/tracked-link";
 import {
   ACFS_RECOMMENDED_MIN_RAM_GB,
+  CONTABO_US_FEE,
   evaluatePlan,
   isBelowRamRecommendation,
   PRICING_LAST_UPDATED,
@@ -133,7 +134,7 @@ export function VPSComparison({ workload, agentCount, best }: VPSComparisonProps
                     {plan.note ?? `Below the ${ACFS_RECOMMENDED_MIN_RAM_GB} GB ACFS recommendation`}.
                   </p>
                 )}
-                {plan.priceNote && <p>{plan.priceNote.replace(/^approx\.; /, "")}.</p>}
+                {plan.priceNote && <p>{plan.priceNote}.</p>}
               </div>
             </li>
           );
@@ -141,9 +142,9 @@ export function VPSComparison({ workload, agentCount, best }: VPSComparisonProps
       </ul>
 
       <p>
-        I last checked these prices in {LAST_CHECKED}, and they&apos;re approximate. They assume you commit
-        for the time shown. Paying month to month costs more, but it&apos;s how I&apos;d start, because you
-        can cancel any time. A US data center may cost extra as well. What counts is the price at checkout.
+        I last checked these prices in {LAST_CHECKED}. They&apos;re for paying month to month, which is how
+        I&apos;d start, because you can cancel any time. {CONTABO_US_FEE} Your country may add tax. What
+        counts is the price at checkout.
       </p>
     </>
   );

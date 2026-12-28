@@ -560,10 +560,11 @@ test.describe("Wizard Flow", () => {
       "Supported",
       "Ready for the selected target.",
     );
-    // Cost guardrail (bd-nvw6u): price and its commitment term, without
-    // degrading an otherwise ready plan.
+    // Cost guardrail (bd-nvw6u): the month-to-month price, and the term that the
+    // advertised one needs, without degrading an otherwise ready plan.
     await expect(readiness).toContainText("Monthly cost");
-    await expect(readiness).toContainText("About $43/month with a 24-month commitment");
+    await expect(readiness).toContainText("About $48/month, paid month to month.");
+    await expect(readiness).toContainText("needs a 24-month term");
 
     await providerSelect.selectOption("other");
     await recordState(

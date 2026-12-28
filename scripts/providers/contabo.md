@@ -10,7 +10,7 @@ Set up a VPS on Contabo for running ACFS and coding agents.
 
 | Aspect | Details |
 |--------|---------|
-| **Recommended Tier** | Cloud VPS 16 (64GB RAM, ~$43/mo); Cloud VPS 12 (48GB RAM, ~$29/mo) on a budget |
+| **Recommended Tier** | Cloud VPS 16 (64GB RAM, ~$48/mo); Cloud VPS 12 (48GB RAM, ~$32/mo) on a budget |
 | **ACFS Target** | 48-64GB RAM for a multi-agent swarm (32GB is a tight minimum) |
 | **Best For** | Best value overall: the most RAM per dollar |
 | **Signup** | [contabo.com](https://contabo.com/en-us/vps/) |
@@ -19,9 +19,10 @@ Set up a VPS on Contabo for running ACFS and coding agents.
 - Incredible value (most RAM/storage for price)
 - German engineering and data protection
 - Simple control panel
-- No hidden fees
 
 ### Cons
+- The order form preselects a 24-month term, and all of it is due at checkout
+- Servers outside the EU cost extra every month
 - Activation usually takes minutes but can take up to ~1 hour
 - Support is email-only
 - Fewer data center locations
@@ -32,7 +33,7 @@ Set up a VPS on Contabo for running ACFS and coding agents.
 
 1. Go to [contabo.com](https://contabo.com)
 2. Click "Cloud VPS" in the menu
-3. Select a plan and click "Configure"
+3. Click "Get Started" under a plan
 
 ---
 
@@ -40,23 +41,25 @@ Set up a VPS on Contabo for running ACFS and coding agents.
 
 Contabo offers exceptional specs for the price:
 
-| Plan | vCPU | RAM | Storage | Price |
-|------|------|-----|---------|-------|
-| **Cloud VPS 16** | 16 | 64GB | 500GB SSD | ~$43/mo (EUR 37 list) |
-| Cloud VPS 12 | 12 | 48GB | 400GB SSD | ~$29/mo (EUR 25 list) |
+| Plan | vCPU | RAM | Storage | 1-month term | 24-month term |
+|------|------|-----|---------|--------------|---------------|
+| **Cloud VPS 16** | 16 | 64GB | 500GB SSD | $48.00/mo | $38.40/mo, $921.60 due at checkout |
+| Cloud VPS 12 | 12 | 48GB | 400GB SSD | $32.40/mo | $25.92/mo, $622.08 due at checkout |
 
 **Recommended**: Cloud VPS 16 for serious multi-agent work; Cloud VPS 12 is the budget option.
 
-USD prices are approximate conversions of Contabo's EUR list price (24-month introductory rate, incl. VAT). Month-to-month terms and US datacenters can cost more; the checkout page shows the final price. These figures mirror `apps/web/lib/vpsProviders.ts`, the single source the wizard renders from.
+**Term length**: choose 1 month to start. The form preselects 24 months, so check "Due Today" before you pay.
+
+These are the prices for US customers in December 2026, with a server in the EU. Your country may add tax. These figures mirror `apps/web/lib/vpsProviders.ts`, the single source the wizard renders from.
 
 ---
 
 ## Step 3: Select Data Center Region
 
 Choose a location closest to you:
-- **US**: good default for users in North America
-- **EU**: good default for users in Europe
-- **Asia** or **AU**: use only if it is close to you or your users
+- **US**: good default for users in North America. Adds $10.60 to $15.60 a month with 64GB, $7.20 to $10.60 with 48GB
+- **EU**: good default for users in Europe, at no extra cost
+- **Asia** or **AU**: use only if it is close to you or your users. The monthly fee is higher than for the US
 
 ---
 

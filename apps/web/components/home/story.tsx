@@ -174,9 +174,8 @@ export function AlwaysOn() {
         </li>
         <li>
           <b>~${VPS_TOP_PICK.recommended.priceUSD} a month</b>
-          gets you a 64 GB <Jargon term={vpsTerm}>VPS</Jargon> at a flat price, if you take the{" "}
-          {VPS_TOP_PICK.recommended.commitmentMonths}-month term. The big clouds charge by the hour,
-          often 3 to 5 times more.
+          gets you a 64 GB <Jargon term={vpsTerm}>VPS</Jargon> at a flat price, and you can cancel any
+          month. The big clouds charge by the hour, often 3 to 5 times more.
         </li>
         <li>
           <b>Overnight</b>

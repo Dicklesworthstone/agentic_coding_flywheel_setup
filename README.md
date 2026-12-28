@@ -3878,38 +3878,38 @@ ACFS works on any Ubuntu VPS with SSH access and either root password login or a
 
 After installation, run `acfs capacity --profile 25-agents --recommend-ntm` on the VPS for a local RAM/CPU/disk sizing report with recommended agent counts and copyable NTM launch profiles.
 
-Plan names, specs, and prices below were verified against the provider sites in 2026-08 (`PRICING_LAST_UPDATED` in `apps/web/lib/vpsProviders.ts`, the single source the wizard renders from).
+Plan names, specs, and prices below were verified against the provider sites in 2026-12 (`PRICING_LAST_UPDATED` in `apps/web/lib/vpsProviders.ts`, the single source the wizard renders from).
 
 ### Contabo (Best Value — Top Pick)
 
 | Plan | RAM | vCPU | Storage | Price | Notes |
 |------|-----|------|---------|-------|-------|
-| **Cloud VPS 16** | 64GB | 16 | 500GB SSD | ~$43/mo (€37 EU list) | **Recommended** — Best for serious multi-agent work |
-| Cloud VPS 12 | 48GB | 12 | 400GB SSD | ~$29/mo (€25 EU list) | Budget option, still comfortable |
+| **Cloud VPS 16** | 64GB | 16 | 500GB SSD | $48.00/mo, month to month | **Recommended** — Best for serious multi-agent work |
+| Cloud VPS 12 | 48GB | 12 | 400GB SSD | $32.40/mo, month to month | Budget option, still comfortable |
 
 - Best specs-to-price ratio on the market
-- Contabo lists EUR prices (24-month introductory rate, incl. VAT); the USD figures are approximate conversions
-- Month-to-month terms are available; US datacenters may add a location fee (checkout shows the final price)
+- Contabo advertises $38.40 and $25.92, and its order form preselects that 24-month term: $921.60 or $622.08 due at checkout. Choose 1 month to start
+- These prices are for a server in the EU. One in the US costs $10.60 to $15.60 a month more with 64GB, and $7.20 to $10.60 more with 48GB
 
 ### OVH (Small Plans Only)
 
 | Plan | RAM | vCore | Storage | Price | Notes |
 |------|-----|-------|---------|-------|-------|
-| **VPS-4** | 24GB | 8 | 200GB NVMe | from $23.37/mo (12-month term) | Largest OVH VPS — **below the 48GB recommendation**; fine for ~4-6 standard agents |
-| VPS-3 | 12GB | 6 | 100GB NVMe | from $12.32/mo (12-month term) | Far below the recommendation; only for trying ACFS with 1-2 agents |
+| **VPS-4** | 24GB | 8 | 200GB NVMe | $27.50/mo ($23.37 with a 12-month term) | Largest OVH VPS — **below the 48GB recommendation**; fine for ~4-6 standard agents |
+| VPS-3 | 12GB | 6 | 100GB NVMe | $14.50/mo ($12.32 with a 12-month term) | Far below the recommendation; only for trying ACFS with 1-2 agents |
 
 - OVH's VPS range now tops out at VPS-4 (24GB); pick Contabo for the 48-64GB hosts this guide recommends
 - Anti-DDoS included; polished control panel and fast activation
-- "From" prices assume a 12-month term; month-to-month costs more
 
 ### Requirements
 
 | Requirement | Minimum | Recommended |
-| **OS** | Ubuntu 22.04+ or Arch-family (Arch, Omarchy) | Ubuntu 24.04 LTS; supported LTS hosts stay on their current release by default |
+|-------------|---------|-------------|
+| **OS** | Ubuntu 22.04+ or Arch-family (Arch, Omarchy) | Ubuntu 26.04 LTS; supported LTS hosts stay on their current release by default |
 | **RAM** | 32GB (tight) | 48-64GB |
 | **Storage** | 250GB NVMe SSD | 300GB+ NVMe SSD |
 | **CPU** | 12 vCPU | 16 vCPU |
-| **Price** | ~$29/mo (48GB) | ~$43/mo (64GB) |
+| **Price** | ~$32/mo (48GB) | ~$48/mo (64GB) |
 
 ### Other Providers
 

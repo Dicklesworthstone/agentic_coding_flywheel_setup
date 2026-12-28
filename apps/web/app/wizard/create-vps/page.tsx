@@ -35,6 +35,7 @@ import { withCurrentSearch } from "@/lib/utils";
 import {
   ACFS_RECOMMENDED_MIN_RAM_GB,
   ACFS_RECOMMENDED_UBUNTU,
+  CONTABO_US_FEE,
   type VPSPlan,
   VPS_PROVIDERS,
   VPS_TOP_PICK,
@@ -157,10 +158,14 @@ const PROVIDER_GUIDES: { name: string; steps: ReactNode[]; screenshot?: Screensh
     name: "Contabo",
     steps: [
       <>
-        Go to contabo.com/en-us/vps and pick {plan(CONTABO.recommended)} or {plan(CONTABO.budget)}. Contabo
-        charges in euros, so the dollars are approximate.
+        Go to contabo.com/en-us/vps, pick {plan(CONTABO.recommended)} or {plan(CONTABO.budget)}, and click
+        &quot;Get Started&quot;.
       </>,
-      <>Click &quot;Configure&quot; and pick the region closest to you.</>,
+      <>
+        Set the term length to 1 month. Contabo selects {CONTABO.recommended.commitmentMonths} months for you,
+        and then all of them are due at checkout.
+      </>,
+      <>Pick the region closest to you. {CONTABO_US_FEE}</>,
       <>Under &quot;Image&quot;, pick Ubuntu {ACFS_RECOMMENDED_UBUNTU} LTS.</>,
       <>
         Leave the add-ons at their free defaults: no private networking, unlimited traffic, one IPv4 address,

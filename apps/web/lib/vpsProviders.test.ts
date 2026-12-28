@@ -67,7 +67,7 @@ describe("VPS provider table", () => {
 
   test("describes plans for guide prose from the data table", () => {
     expect(describePlan(VPS_TOP_PICK.recommended)).toBe(
-      "Cloud VPS 16 (64GB RAM, 16 vCPU): ~$43/month",
+      "Cloud VPS 16 (64GB RAM, 16 vCPU): ~$48/month",
     );
   });
 });
@@ -298,11 +298,17 @@ describe("cost guardrails (bd-nvw6u)", () => {
   const cost = (result: VPSReadinessResult) =>
     result.checks.find((check) => check.id === "cost");
 
-  test("every listed plan states the commitment its price assumes", () => {
+  test("every listed plan shows its month-to-month price and what the lower one requires", () => {
     for (const provider of VPS_PROVIDERS) {
       for (const plan of [provider.budget, provider.recommended]) {
-        expect(plan.commitmentMonths).toBeGreaterThan(0);
-        expect(plan.priceNote ?? provider.note ?? "").toContain(`${plan.commitmentMonths}-month`);
+        const [monthly, advertised] = [...(plan.priceNote ?? "").matchAll(/\$(\d+\.\d\d)/g)].map((match) =>
+          Math.round(Number(match[1])),
+        );
+        expect(plan.priceNote).toStartWith("$");
+        expect(monthly).toBe(plan.priceUSD);
+        expect(advertised).toBe(plan.commitmentPriceUSD);
+        expect(plan.commitmentPriceUSD).toBeLessThan(plan.priceUSD);
+        expect(plan.priceNote).toContain(`${plan.commitmentMonths} months`);
       }
     }
   });
@@ -312,13 +318,14 @@ describe("cost guardrails (bd-nvw6u)", () => {
     expect(result.status).toBe("supported");
     expect(cost(result)?.status).toBe("supported");
     expect(cost(result)?.warnings).toEqual(["commitment_term"]);
-    expect(cost(result)?.message).toContain("About $43/month with a 24-month commitment");
+    expect(cost(result)?.message).toContain("About $48/month, paid month to month.");
+    expect(cost(result)?.message).toContain("about $38 needs a 24-month term");
   });
 
   test("an oversized plan names the cheaper plan that is still enough", () => {
     const result = readiness({ targetAgents: 3, workloadId: "light" });
     expect(cost(result)?.warnings).toEqual(["commitment_term", "oversized"]);
-    expect(cost(result)?.message).toContain("Cloud VPS 12 (about $29/month) is enough");
+    expect(cost(result)?.message).toContain("Cloud VPS 12 (about $32/month) is enough");
     expect(result.status).toBe("supported");
   });
 

@@ -10,7 +10,7 @@ Set up a VPS on OVHcloud for running ACFS and coding agents.
 
 | Aspect | Details |
 |--------|---------|
-| **Recommended Tier** | VPS-4 (24GB RAM, from ~$24/mo), the largest OVH VPS |
+| **Recommended Tier** | VPS-4 (24GB RAM, ~$28/mo), the largest OVH VPS |
 | **ACFS Target** | 48-64GB RAM; OVH's VPS range tops out below that, so pick Contabo for a full swarm |
 | **Best For** | Small hosts only (about 4-6 standard agents on VPS-4) |
 | **Signup** | [us.ovhcloud.com](https://us.ovhcloud.com/vps/) |
@@ -46,15 +46,15 @@ Set up a VPS on OVHcloud for running ACFS and coding agents.
 
 ## Step 3: Choose Your VPS Plan
 
-| Plan | vCore | RAM | Storage | Price |
-|------|-------|-----|---------|-------|
-| **VPS-4** | 8 | 24GB | 200GB NVMe | from $23.37/mo (12-month term) |
-| VPS-3 | 6 | 12GB | 100GB NVMe | from $12.32/mo (12-month term) |
+| Plan | vCore | RAM | Storage | Month to month | 12-month term |
+|------|-------|-----|---------|----------------|---------------|
+| **VPS-4** | 8 | 24GB | 200GB NVMe | $27.50/mo | $23.37/mo |
+| VPS-3 | 6 | 12GB | 100GB NVMe | $14.50/mo | $12.32/mo |
 
 **Recommended**: VPS-4, the largest VPS OVH sells. Both plans are below the 48GB ACFS
 recommendation: VPS-4 suits about 4-6 standard agents, and VPS-3 only trying ACFS with
-1-2 agents. Choose Contabo (Cloud VPS 12/16) for 48-64GB. "From" prices assume a 12-month
-term; month-to-month costs more. These figures mirror `apps/web/lib/vpsProviders.ts`.
+1-2 agents. Choose Contabo (Cloud VPS 12/16) for 48-64GB. OVH advertises the price with a
+12-month term. These US prices are from December 2026 and mirror `apps/web/lib/vpsProviders.ts`.
 
 ---
 

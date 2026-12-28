@@ -46,6 +46,7 @@ import { withCurrentSearch } from "@/lib/utils";
 import {
   ACFS_RECOMMENDED_MIN_RAM_GB,
   ACFS_RECOMMENDED_UBUNTU,
+  CONTABO_US_FEE,
   calculateRequiredSpecs,
   evaluateProviderPlans,
   VPS_PROVIDERS,
@@ -532,7 +533,7 @@ function RentVPSGuide() {
         </strong>
         , with {CONTABO.recommended.ramGB} GB of RAM and {CONTABO.recommended.vCPU} vCPU for ~$
         {CONTABO.recommended.priceUSD} a month. If you&apos;d rather spend less, {CONTABO.budget.name} has{" "}
-        {CONTABO.budget.ramGB} GB for ~${CONTABO.budget.priceUSD}.
+        {CONTABO.budget.ramGB} GB for ~${CONTABO.budget.priceUSD}. A server in the US costs a little more.
       </GuideTip>
 
       <GuideSection title="Why 64 GB of RAM?">
@@ -669,8 +670,8 @@ function RentVPSGuide() {
           <GuideStep number={2} title="Choose a plan">
             Take <strong>{CONTABO.recommended.name}</strong> ({CONTABO.recommended.ramGB} GB) or{" "}
             <strong>{CONTABO.budget.name}</strong> ({CONTABO.budget.ramGB} GB). If the names have changed, look
-            for at least 12 vCPU and {ACFS_RECOMMENDED_MIN_RAM_GB} GB of RAM. Then click the plan&apos;s button.
-            It may say &quot;Select&quot;, &quot;Configure&quot; or &quot;Order&quot;.
+            for at least 12 vCPU and {ACFS_RECOMMENDED_MIN_RAM_GB} GB of RAM. Then click
+            &quot;Get Started&quot; under the plan.
             <ScreenshotFigure
               file="contabo_us_01_main.png"
               alt="Contabo's VPS page with its plans side by side, each with its price, vCPU, RAM and storage"
@@ -681,7 +682,11 @@ function RentVPSGuide() {
           <GuideStep number={3} title="Set up the server">
             <ul className="list-disc space-y-1.5 pl-5">
               <li>
-                <strong>Region:</strong> the one closest to you, US or EU
+                <strong>Term length:</strong> 1 month. Contabo selects {CONTABO.recommended.commitmentMonths}{" "}
+                months for you, and then all of them are due at checkout.
+              </li>
+              <li>
+                <strong>Region:</strong> the one closest to you, US or EU. {CONTABO_US_FEE}
               </li>
               <li>
                 <strong>Storage:</strong> keep what&apos;s selected
@@ -703,8 +708,9 @@ function RentVPSGuide() {
           </GuideStep>
 
           <GuideStep number={5} title="Pay">
-            Contabo takes credit cards and PayPal, and charges the first month up front. Monthly billing is
-            fine to start with. You can switch to yearly later for a small discount.
+            Contabo takes credit cards and PayPal. Before you pay, look at &quot;Due Today&quot;: it should show
+            one month, about ${CONTABO.recommended.priceUSD} for {CONTABO.recommended.name}, plus the location
+            fee outside the EU. If it shows hundreds of dollars, go back and set the term to 1 month.
           </GuideStep>
 
           <GuideStep number={6} title="Finish the order">
