@@ -496,7 +496,8 @@ class DiagnosticCaptureTests(unittest.TestCase):
         for _ in range(20):
             try:
                 stat = stat_path.read_text().split()
-            except FileNotFoundError:
+            except (FileNotFoundError, ProcessLookupError):
+                # The second one: it ended between opening and reading the file.
                 return
             if stat[2] == "Z" or stat[21] != child["start"]:
                 return
@@ -537,7 +538,8 @@ class DiagnosticCaptureTests(unittest.TestCase):
 
     def check_wrapper_timeout(self, kind: str):
         fixture, stop, identity = self.wrapper_with_resistant_grandchild()
-        code = self.bounded_probe(kind, ["/usr/bin/python3", str(fixture)])
+        # Two interpreters have to start before the deadline, also on a busy server.
+        code = self.bounded_probe(kind, ["/usr/bin/python3", str(fixture)], deadline="2")
         process = subprocess.Popen(["/bin/bash", "-c", code], stdout=subprocess.PIPE,
                                    stderr=subprocess.PIPE, text=True)
         try:

@@ -18139,7 +18139,7 @@ stat = Path("/proc", saved[0], "stat")
 for _ in range(40):
     try:
         live = stat.read_text().split()
-    except FileNotFoundError:
+    except (FileNotFoundError, ProcessLookupError):
         break
     if live[2] == "Z" or live[21] != saved[21]:
         break
