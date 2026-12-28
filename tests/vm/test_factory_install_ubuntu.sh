@@ -868,7 +868,7 @@ printf "%s\n" "$doctor_json" | jq -e ".summary.fail == 0 and .summary.warn == 0"
     # The installed tree must run the shipped audit (bin/acfs ->
     # scripts/agent-readiness-audit.sh -> packages/manifest/src). Agents are not
     # signed in on a fresh host, so only the report shape is asserted.
-    run_target_step "post.agent_readiness" 'acfs agent-readiness --json --no-version | jq -e "[.tools[].id] == [\"claude\",\"codex\",\"agy\",\"caam\"]" >/dev/null'
+    run_target_step "post.agent_readiness" 'acfs agent-readiness --json --no-version | jq -e "[.tools[].id] == [\"claude\",\"codex\",\"agy\",\"pi\",\"caam\"]" >/dev/null'
     run_target_step "post.dcg_guard" 'dcg test "git reset --hard" 2>&1 | grep -Eqi "deny|block"'
     assert_agent_mail_systemd
     run_target_step "post.nightly_timer" '
