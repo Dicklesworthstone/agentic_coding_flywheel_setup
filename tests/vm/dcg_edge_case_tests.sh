@@ -412,8 +412,6 @@ test_dcg_checkpoint_resume_markers() {
 
     # Scenario 1: DCG install succeeds, hook registration fails
     state_phase_start "stack" "Installing DCG" || true
-    state_step_update "Installing DCG" || true
-    state_step_update "Registering DCG hook" || true
     state_phase_fail "stack" "Registering DCG hook" "simulated hook failure" || true
 
     local failed_step failed_phase
@@ -429,7 +427,6 @@ test_dcg_checkpoint_resume_markers() {
     # Scenario 2: DCG binary install fails (e.g., network interruption)
     state_init || true
     state_phase_start "stack" "Installing DCG" || true
-    state_step_update "Installing DCG" || true
     state_phase_fail "stack" "Installing DCG" "simulated network interruption" || true
 
     failed_step=$(jq -r '.failed_step // empty' "$ACFS_STATE_FILE" 2>/dev/null)

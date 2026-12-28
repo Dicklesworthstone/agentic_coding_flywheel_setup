@@ -1902,96 +1902,6 @@ state_get() {
 # NOTE: Keep a single canonical copy of these helpers in this file.
 # Duplicate function definitions later in the file will override earlier ones.
 
-# Initialize state for a new or resumed installation
-# Usage: init_installation_state
-# Returns: 0 on success, 1 if state is corrupted/incompatible
-init_installation_state() {
-    local state_file
-    state_file="$(state_get_file)"
-
-    # Check for existing state
-    if [[ -f "$state_file" ]]; then
-        state_check_version
-        local check_result=$?
-
-        case $check_result in
-            0)
-                # State is current version, load it
-                return 0
-                ;;
-            2)
-                # Legacy v1 state - needs migration decision
-                return 2
-                ;;
-            *)
-                # Corrupted or unknown - needs fresh start
-                return 1
-                ;;
-        esac
-    fi
-
-    # No state file - initialize fresh
-    state_init
-}
-
-# Check if we're resuming a previous installation
-# Usage: is_resume_installation
-# Returns: 0 if resuming, 1 if fresh install
-is_resume_installation() {
-    local state_file
-    state_file="$(state_get_file)"
-
-    if [[ ! -f "$state_file" ]]; then
-        return 1
-    fi
-
-    # Check if any phases are completed
-    if command -v jq &>/dev/null; then
-        local state
-        if state=$(state_load 2>/dev/null); then
-            local completed_count
-            completed_count=$(echo "$state" | jq -r '.completed_phases | length')
-            [[ "$completed_count" -gt 0 ]]
-            return $?
-        fi
-    fi
-
-    return 1
-}
-
-# Get the total number of phases
-get_total_phases() {
-    echo "${#ACFS_PHASE_IDS[@]}"
-}
-
-# Get the count of completed phases
-get_completed_phase_count() {
-    if ! command -v jq &>/dev/null; then
-        echo "0"
-        return
-    fi
-
-    local state
-    if state=$(state_load 2>/dev/null); then
-        echo "$state" | jq -r '.completed_phases | length'
-    else
-        echo "0"
-    fi
-}
-
-# Get the next phase that needs to run
-# Usage: get_next_pending_phase
-# Outputs: Phase ID or empty if all complete
-get_next_pending_phase() {
-    for phase_id in "${ACFS_PHASE_IDS[@]}"; do
-        if ! state_should_skip_phase "$phase_id"; then
-            echo "$phase_id"
-            return 0
-        fi
-    done
-    echo ""
-}
-
 # ============================================================
 # Resume Confirmation (bead 4xi)
 # ============================================================
@@ -2323,31 +2233,6 @@ _confirm_resume_log_warn() {
     fi
 }
 
-# Parse CLI flags and set resume/reinstall globals
-# Usage: parse_resume_flags "$@"
-# Sets: ACFS_FORCE_RESUME, ACFS_FORCE_REINSTALL, ACFS_INTERACTIVE
-#
-# Flags recognized:
-#   --resume           Force resume without prompts
-#   --force-reinstall  Force fresh install, wipe state
-#   --interactive      Enable interactive prompts
-parse_resume_flags() {
-    while [[ $# -gt 0 ]]; do
-        case "$1" in
-            --resume)
-                export ACFS_FORCE_RESUME=true
-                ;;
-            --force-reinstall)
-                export ACFS_FORCE_REINSTALL=true
-                ;;
-            --interactive)
-                export ACFS_INTERACTIVE=true
-                ;;
-        esac
-        shift
-    done
-}
-
 # ============================================================
 # Ubuntu Upgrade State Tracking
 # ============================================================
@@ -2597,34 +2482,6 @@ state_upgrade_mark_complete() {
         .ubuntu_upgrade.current_upgrade = null
         ' \
         --arg now "$now"
-}
-
-# Clean up upgrade state after completion
-# Usage: state_upgrade_cleanup
-# This removes the ubuntu_upgrade section entirely
-state_upgrade_cleanup() {
-    if ! command -v jq &>/dev/null; then
-        return 1
-    fi
-
-    state_update "del(.ubuntu_upgrade)"
-}
-
-# Check if we're in the middle of an upgrade
-# Usage: state_upgrade_in_progress
-# Returns: 0 if upgrade is in progress, 1 if not
-state_upgrade_in_progress() {
-    local stage
-    stage=$(state_upgrade_get_stage)
-
-    case "$stage" in
-        initializing|upgrading|awaiting_reboot|resumed|step_complete)
-            return 0
-            ;;
-        *)
-            return 1
-            ;;
-    esac
 }
 
 # Get the next version to upgrade to
@@ -3225,38 +3082,6 @@ state_has_required_failures() {
     [[ "$result" -ne 1 ]]
 }
 
-# Update the current step within a phase
-# Usage: state_step_update <step_description>
-state_step_update() {
-    local step="$1"
-
-    if ! command -v jq &>/dev/null; then
-        return 1
-    fi
-
-    if ! _state_acquire_lock; then
-        return 1
-    fi
-
-    # Use jq's --arg for proper JSON escaping
-    local state
-    if ! state=$(state_load); then
-        _state_release_lock
-        return 1
-    fi
-
-    local new_state
-    if ! new_state=$(echo "$state" | jq --arg step "$step" '.current_step = $step'); then
-        _state_release_lock
-        return 1
-    fi
-
-    local save_result=0
-    state_save "$new_state" || save_result=$?
-    _state_release_lock
-    return $save_result
-}
-
 # Mark a phase as completed
 # Usage: state_phase_complete <phase_id>
 state_phase_complete() {
@@ -3382,35 +3207,6 @@ state_phase_fail() {
     state_save "$new_state" || save_result=$?
     _state_release_lock
     return $save_result
-}
-
-# Mark a phase as skipped
-# Usage: state_phase_skip <phase_id>
-state_phase_skip() {
-    local phase_id="$1"
-
-    # Best-effort: never abort the installer if we can't persist skip metadata.
-    command -v jq &>/dev/null || return 0
-
-    if ! _state_acquire_lock; then
-        return 0
-    fi
-
-    local state
-    state=$(state_load 2>/dev/null) || { _state_release_lock; return 0; }
-
-    local new_state
-    new_state=$(echo "$state" | jq --arg phase "$phase_id" '
-        # Preserve insertion order while preventing duplicates.
-        .skipped_phases = (
-          (.skipped_phases // []) as $phases |
-          if ($phases | index($phase)) == null then $phases + [$phase] else $phases end
-        )
-    ' 2>/dev/null) || { _state_release_lock; return 0; }
-
-    state_save "$new_state" 2>/dev/null || true
-    _state_release_lock
-    return 0
 }
 
 # Mark a tool as skipped
@@ -3603,24 +3399,6 @@ state_should_skip_phase() {
     fi
 
     return 1
-}
-
-# Get list of phases that still need to run
-# Usage: state_get_pending_phases
-# Outputs: One phase ID per line
-state_get_pending_phases() {
-    for phase_id in "${ACFS_PHASE_IDS[@]}"; do
-        if ! state_should_skip_phase "$phase_id"; then
-            echo "$phase_id"
-        fi
-    done
-}
-
-# Get the phase where installation failed (if any)
-# Usage: state_get_failed_phase
-# Outputs: Phase ID or empty
-state_get_failed_phase() {
-    state_get ".failed_phase"
 }
 
 # ============================================================
@@ -3963,51 +3741,6 @@ state_ensure_valid() {
 # Backwards Compatibility
 # ============================================================
 
-# Check schema version and migrate if needed
-# Usage: state_check_version
-# Returns: 0 if current or migrated, 1 if incompatible
-state_check_version() {
-    local state_file
-    state_file="$(state_get_file)"
-
-    if [[ ! -f "$state_file" ]]; then
-        return 0  # No state file, fresh install
-    fi
-
-    local state
-    if ! state=$(state_load); then
-        return 1
-    fi
-
-    local version
-    if command -v jq &>/dev/null; then
-        version=$(echo "$state" | jq -r '.schema_version // 1')
-    else
-        # Fallback: if no schema_version field, assume v1
-        # Uses sed for POSIX compatibility (macOS/BSD don't have grep -oP)
-        if grep -q '"schema_version"' "$state_file"; then
-            version=$(sed -n 's/.*"schema_version"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p' "$state_file" | head -1)
-        else
-            version=1
-        fi
-    fi
-
-    case "$version" in
-        1)
-            # Legacy v1 schema - offer fresh start or migration
-            echo "Detected legacy state.json (v1). A fresh install is recommended." >&2
-            return 2  # Special return code for "needs migration decision"
-            ;;
-        2|3)
-            return 0  # Current versions (v2 is compatible with v3)
-            ;;
-        *)
-            echo "Unknown state.json schema version: $version" >&2
-            return 1
-            ;;
-    esac
-}
-
 # Migrate v1 state to v2 (best effort)
 # Usage: state_migrate_v1_to_v2
 # Returns: 0 on success
@@ -4046,70 +3779,6 @@ state_migrate_v1_to_v2() {
             .skipped_phases = [] |
             .phase_durations = {}
         '
-}
-
-# ============================================================
-# Display Functions
-# ============================================================
-
-# Print state summary for resume prompt
-# Usage: state_print_summary
-state_print_summary() {
-    local state
-    if ! state=$(state_load); then
-        echo "No installation state found."
-        return 1
-    fi
-
-    if ! command -v jq &>/dev/null; then
-        echo "State file exists but jq is needed for detailed summary."
-        return 0
-    fi
-
-    local version mode started completed current failed
-    version=$(echo "$state" | jq -r '.version // "unknown"')
-    mode=$(echo "$state" | jq -r '.mode // "unknown"')
-    started=$(echo "$state" | jq -r '.started_at // "unknown"')
-    completed=$(echo "$state" | jq -r '.completed_phases | length')
-    current=$(echo "$state" | jq -r '.current_phase // "none"')
-    failed=$(echo "$state" | jq -r '.failed_phase // "none"')
-
-    echo "=== ACFS Installation State ==="
-    echo "Version: $version (mode: $mode)"
-    echo "Started: $started"
-    echo "Completed phases: $completed/${#ACFS_PHASE_IDS[@]}"
-
-    if [[ "$failed" != "none" && "$failed" != "null" ]]; then
-        local failed_step failed_error
-        failed_step=$(echo "$state" | jq -r '.failed_step // "unknown"')
-        failed_error=$(echo "$state" | jq -r '.failed_error // "unknown"')
-        echo "FAILED at: $failed ($failed_step)"
-        echo "Error: $failed_error"
-    elif [[ "$current" != "none" && "$current" != "null" ]]; then
-        echo "In progress: $current"
-    fi
-
-    echo ""
-    echo "Completed:"
-    echo "$state" | jq -r '.completed_phases[]' 2>/dev/null | while read -r phase; do
-        local name="${ACFS_PHASE_NAMES[$phase]:-$phase}"
-        local dur
-        dur=$(echo "$state" | jq -r --arg p "$phase" '.phase_durations[$p] // 0')
-        if [[ "$dur" -gt 0 ]]; then
-            echo "  [x] $name (${dur}s)"
-        else
-            echo "  [x] $name"
-        fi
-    done
-
-    echo ""
-    echo "Pending:"
-    for phase in "${ACFS_PHASE_IDS[@]}"; do
-        if ! state_is_phase_completed "$phase"; then
-            local name="${ACFS_PHASE_NAMES[$phase]:-$phase}"
-            echo "  [ ] $name"
-        fi
-    done
 }
 
 # ============================================================

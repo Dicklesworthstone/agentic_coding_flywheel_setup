@@ -79,9 +79,9 @@ teardown() {
     [[ -z "$title" ]]
 }
 
-@test "get_required_sections returns all required sections" {
+@test "get_sections_for_tech_stack always includes the required sections" {
     local required
-    required=$(get_required_sections)
+    required=$(get_sections_for_tech_stack)
 
     [[ "$required" == *"header"* ]]
     [[ "$required" == *"rule_1_absolute"* ]]
@@ -332,101 +332,19 @@ teardown() {
     [[ "$content" == *"Console Output"* ]]
 }
 
-# ============================================================
-# File Generation Tests
-# ============================================================
-
-@test "generate_agents_md_file creates file" {
-    local project_dir="$TEST_DIR/test-project"
-    mkdir -p "$project_dir"
-
-    run generate_agents_md_file "$project_dir" "test-project"
-    assert_success
-
-    [[ -f "$project_dir/AGENTS.md" ]]
-}
-
-@test "generate_agents_md_file includes correct content" {
-    local project_dir="$TEST_DIR/test-project2"
-    mkdir -p "$project_dir"
-
-    generate_agents_md_file "$project_dir" "test-project2" "nodejs"
-
+@test "generated AGENTS.md keeps the safety rules and section structure" {
     local content
-    content=$(cat "$project_dir/AGENTS.md")
+    content=$(generate_agents_md "test-project" "nodejs")
 
-    [[ "$content" == *"test-project2"* ]]
+    [[ "$content" == *"# AGENTS.md"* ]]
+    [[ "$content" == *"RULE 1"* ]]
+    [[ "$content" == *"IRREVERSIBLE"* ]]
+    [[ "$content" == *"Code Editing"* ]]
+    [[ "$content" == *"Landing the Plane"* ]]
     [[ "$content" == *"Node / JS Toolchain"* ]]
-}
-
-# ============================================================
-# Validation Tests
-# ============================================================
-
-@test "validate_agents_md passes for valid content" {
-    local content
-    content=$(generate_agents_md "test-project")
-
-    run validate_agents_md "$content"
-    assert_success
-}
-
-@test "validate_agents_md fails for empty content" {
-    run validate_agents_md ""
-    assert_failure
-
-    [[ "$output" == *"Content too short"* ]]
-}
-
-@test "validate_agents_md fails for missing RULE 1" {
-    run validate_agents_md "# AGENTS.md
-
-Some content here without the safety rule.
-
-## IRREVERSIBLE GIT & FILESYSTEM ACTIONS
-
-Content about actions.
-
-## Code Editing Discipline
-
-More content about editing.
-
-## Landing the Plane
-
-Even more content here to make it long enough for validation purposes and to reach the minimum character count.
-
----
-
----
-
----
-"
-    assert_failure
-    [[ "$output" == *"RULE 1"* ]]
-}
-
-@test "validate_agents_md fails for too few sections" {
-    run validate_agents_md "# AGENTS.md
-
-Short content.
-"
-    assert_failure
-}
-
-@test "validate_agents_md_file passes for generated file" {
-    local project_dir="$TEST_DIR/validate-test"
-    mkdir -p "$project_dir"
-    generate_agents_md_file "$project_dir" "validate-test"
-
-    run validate_agents_md_file "$project_dir/AGENTS.md"
-    assert_success
-}
-
-@test "validate_agents_md_file fails for nonexistent file" {
-    run validate_agents_md_file "$TEST_DIR/nonexistent/AGENTS.md"
-    assert_failure
-
-    [[ "$output" == *"not found"* ]]
+    [[ ${#content} -ge 1000 ]]
+    [[ $(grep -c "^## " <<< "$content") -ge 3 ]]
+    [[ $(grep -c "^---$" <<< "$content") -ge 2 ]]
 }
 
 # ============================================================
@@ -454,65 +372,6 @@ Short content.
 
     [[ "$preview" == *"Python Toolchain"* ]]
     [[ "$preview" == *"Sections to include"* ]]
-}
-
-# ============================================================
-# List Available Sections Test
-# ============================================================
-
-@test "list_available_sections shows all sections" {
-    local output
-    output=$(list_available_sections)
-
-    [[ "$output" == *"header"* ]]
-    [[ "$output" == *"nodejs_toolchain"* ]]
-    [[ "$output" == *"python_toolchain"* ]]
-    [[ "$output" == *"required"* ]]
-    [[ "$output" == *"optional"* ]]
-}
-
-# ============================================================
-# Custom Section Registration Tests
-# ============================================================
-
-@test "register_custom_section registers callable custom content function" {
-    custom_section_renderer() {
-        local project_name="$1"
-        echo "Custom section for ${project_name}"
-    }
-
-    register_custom_section "custom_demo" "Custom Demo" "custom_section_renderer"
-    [[ "$?" -eq 0 ]]
-
-    local content
-    content=$(get_section_content "custom_demo" "demo-project")
-    [[ "$content" == *"Custom section for demo-project"* ]]
-}
-
-@test "register_custom_section rejects invalid section ids" {
-    custom_section_renderer2() {
-        echo "unused"
-    }
-
-    run register_custom_section "bad-id" "Bad ID" "custom_section_renderer2"
-    assert_failure
-    [[ "$output" == *"section_id must be alphanumeric and underscores only"* ]]
-}
-
-@test "register_custom_section rejects unknown content functions" {
-    run register_custom_section "custom_unknown_fn" "Unknown Fn" "definitely_not_defined_fn_123"
-    assert_failure
-    [[ "$output" == *"is not defined"* ]]
-}
-
-@test "register_custom_section rejects duplicate section ids" {
-    custom_section_renderer3() {
-        echo "unused"
-    }
-
-    run register_custom_section "header" "Duplicate Header" "custom_section_renderer3"
-    assert_failure
-    [[ "$output" == *"already registered"* ]]
 }
 
 # ============================================================

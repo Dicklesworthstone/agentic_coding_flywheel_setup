@@ -108,7 +108,8 @@ assert "A1. acfs_resolve_ref_sha resolves 'main' to a real 40-char SHA" \
     "$([[ "$sha_main" =~ ^[0-9a-f]{40}$ ]] && echo true || echo false)"
 note "resolved main -> $sha_main"
 
-eff_main="$(acfs_effective_ref "main")"
+acfs_resolve_ref_sha "main" >/dev/null
+eff_main="${ACFS_RESOLVED_REF_SHA:-main}"
 cb_main="$(acfs_cache_buster_suffix "$eff_main")"
 assert "A2. cache-buster is empty for the resolved (immutable) ref" "$([[ -z "$cb_main" ]] && echo true || echo false)"
 
@@ -122,7 +123,7 @@ sha_bad="$(ACFS_REPO_OWNER="acfs-composition-test-nonexistent-owner-8f2b1c" ACFS
 assert "A3. resolution against a nonexistent repo degrades to empty (no crash, no hang)" \
     "$([[ -z "$sha_bad" ]] && echo true || echo false)"
 
-eff_bad="$(ACFS_REPO_OWNER="acfs-composition-test-nonexistent-owner-8f2b1c" ACFS_REPO_NAME="acfs-composition-test-nonexistent-repo-8f2b1c" bash -c 'source "'"$SOURCEABLE"'"; acfs_effective_ref "main"')"
+eff_bad="$(ACFS_REPO_OWNER="acfs-composition-test-nonexistent-owner-8f2b1c" ACFS_REPO_NAME="acfs-composition-test-nonexistent-repo-8f2b1c" bash -c 'source "'"$SOURCEABLE"'"; acfs_resolve_ref_sha "main" >/dev/null; printf "%s" "${ACFS_RESOLVED_REF_SHA:-main}"')"
 cb_bad="$(acfs_cache_buster_suffix "$eff_bad")"
 assert "A4. failed resolution falls back to the raw ref ('main'), not empty/garbage" "$([[ "$eff_bad" == "main" ]] && echo true || echo false)"
 assert "A5. failed resolution correctly RE-APPLIES the cache-buster (still mutable)" "$([[ -n "$cb_bad" ]] && echo true || echo false)"

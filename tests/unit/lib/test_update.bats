@@ -472,43 +472,7 @@ EOF
     [[ "$output" -ge 8 ]] || fail "expected explicit Supabase temp cleanup before every installer exit"
 }
 
-@test "update_has_nvm_node: requires executable node binary" {
-    local node_bin="$HOME/.nvm/versions/node/v99.0.0/bin"
-
-    mkdir -p "$node_bin"
-    touch "$node_bin/node"
-
-    run update_has_nvm_node
-    assert_failure
-
-    chmod +x "$node_bin/node"
-    run update_has_nvm_node
-    assert_success
-}
-
-@test "update_nvm_node_bin_dir: picks newest executable node binary" {
-    local older_bin="$HOME/.nvm/versions/node/v20.11.1/bin"
-    local newer_bin="$HOME/.nvm/versions/node/v99.0.0/bin"
-
-    mkdir -p "$older_bin" "$newer_bin"
-    cat > "$older_bin/node" <<'EOF'
-#!/usr/bin/env bash
-echo older node
-EOF
-    chmod +x "$older_bin/node"
-    touch "$newer_bin/node"
-
-    run update_nvm_node_bin_dir
-    assert_success
-    assert_output "$older_bin"
-
-    chmod +x "$newer_bin/node"
-    run update_nvm_node_bin_dir
-    assert_success
-    assert_output "$newer_bin"
-}
-
-@test "Node pickers of the updater and installer prefer a final release to a newer prerelease" {
+@test "the installer's Node picker prefers a final release to a newer prerelease" {
     local final_bin="$HOME/.nvm/versions/node/v26.15.1/bin"
     local alpha_bin="$HOME/.nvm/versions/node/v27.0.0-alpha.0.5.0/bin"
     TARGET_HOME="$HOME"
@@ -517,20 +481,15 @@ EOF
     printf '#!/bin/sh\n' > "$alpha_bin/node"
     chmod +x "$alpha_bin/node"
 
-    local picker
-    for picker in update_nvm_node_bin_dir _target_latest_nvm_node_bin; do
-        run "$picker"
-        assert_success
-        assert_output "$alpha_bin"
-    done
+    run _target_latest_nvm_node_bin
+    assert_success
+    assert_output "$alpha_bin"
 
     mkdir -p "$final_bin"
     cp "$alpha_bin/node" "$final_bin/node"
-    for picker in update_nvm_node_bin_dir _target_latest_nvm_node_bin; do
-        run "$picker"
-        assert_success
-        assert_output "$final_bin"
-    done
+    run _target_latest_nvm_node_bin
+    assert_success
+    assert_output "$final_bin"
 }
 
 @test "no script installs Node through nvm's node alias, which can be a prerelease" {
@@ -1174,25 +1133,6 @@ EOF
     assert_success
 
     assert_equal "$(cat "$checksums_file")" "cached-good-checksums"
-}
-
-@test "legacy per-file refresh hash comparisons use trusted update_sha256_file helper" {
-    local update="$PROJECT_ROOT/scripts/lib/update.sh"
-
-    run grep -F 'repo_sec_hash=$(update_sha256_file "$repo_security" 2>/dev/null) || true' "$update"
-    assert_success
-
-    run grep -F 'installed_sec_hash=$(update_sha256_file "$installed_security" 2>/dev/null) || true' "$update"
-    assert_success
-
-    # Complete bootstrap handoffs no longer decide admission from one
-    # updater hash. The retained per-file refresh helpers still use the
-    # trusted resolver; full generation integrity has executable coverage.
-    run grep -F 'sha256sum "$repo_security"' "$update"
-    assert_failure
-
-    run grep -F 'sha256sum "$installed_security"' "$update"
-    assert_failure
 }
 
 @test "update_binary_path: ignores relative ACFS_BIN_DIR shim when target bin exists" {
@@ -2457,8 +2397,6 @@ EOF
     run grep -F 'sudo_bin="$(get_sudo 2>/dev/null || true)"' "$update"
     assert_success
     run grep -F '_sudo_prefix_ref=("$sudo_bin" -n "$env_bin" "PATH=$UPDATE_PRIVILEGED_PATH")' "$update"
-    assert_success
-    run grep -F 'run_cmd "$desc" "${sudo_cmd[@]}" "$@"' "$update"
     assert_success
     run grep -F 'run_cmd_with_retry_status "$desc" "${sudo_cmd[@]}" "$@"' "$update"
     assert_success
@@ -4960,7 +4898,6 @@ EOF
     eval "$(sed -n '/^services_setup_validate_target_user()/,/^}$/p' "$services_setup")"
     eval "$(sed -n '/^services_setup_validate_bin_dir_for_home()/,/^}$/p' "$services_setup")"
     eval "$(sed -n '/^run_as_user()/,/^}$/p' "$services_setup")"
-    eval "$(sed -n '/^run_as_user_shell()/,/^}$/p' "$services_setup")"
 
     log_error() {
         printf '%s\n' "$*" >&2
@@ -5004,11 +4941,6 @@ EOF
     mkdir -p "$ACFS_BIN_DIR"
 
     run run_as_user printf ok
-    assert_success
-    assert_output --partial "safe-sudo:-n -u acfsuser -H"
-    [[ ! -e "$marker" ]] || fail "function-poisoned command executed: $(<"$marker")"
-
-    run run_as_user_shell 'printf ok'
     assert_success
     assert_output --partial "safe-sudo:-n -u acfsuser -H"
     [[ ! -e "$marker" ]] || fail "function-poisoned command executed: $(<"$marker")"
@@ -11779,106 +11711,6 @@ EOF
     [[ ! -e "$marker" ]] || fail "function-poisoned sudo executed: $(<"$marker")"
 }
 
-@test "install.sh install_asset_from_path uses resolved sudo and coreutils argv" {
-    [[ $EUID -ne 0 ]] || skip "sudo branch requires non-root test user"
-
-    local installer="$PROJECT_ROOT/install.sh"
-    local src_path
-    local parent_dir
-    local dest_path
-    local safe_sudo
-    local sudo_log
-    local marker
-    local mkdir_bin
-    local cp_bin
-
-    src_path="$BATS_TEST_TMPDIR/source.txt"
-    parent_dir="$BATS_TEST_TMPDIR/protected-parent"
-    dest_path="$parent_dir/nested/dest.txt"
-    safe_sudo="$BATS_TEST_TMPDIR/safe-sudo"
-    sudo_log="$BATS_TEST_TMPDIR/sudo.log"
-    marker="$BATS_TEST_TMPDIR/poisoned"
-    mkdir_bin="$(command -v mkdir)"
-    cp_bin="$(command -v cp)"
-
-    printf 'payload\n' > "$src_path"
-    mkdir -p "$parent_dir"
-    chmod u-w "$parent_dir"
-    trap 'chmod u+w "${TEST_INSTALL_SH_PARENT:-}" 2>/dev/null || true' RETURN
-
-    export TEST_INSTALL_SH_PARENT="$parent_dir"
-    export TEST_INSTALL_SH_SAFE_SUDO="$safe_sudo"
-    export TEST_INSTALL_SH_SUDO_LOG="$sudo_log"
-    export TEST_INSTALL_SH_MARKER="$marker"
-    export TEST_INSTALL_SH_MKDIR_BIN="$mkdir_bin"
-    export TEST_INSTALL_SH_CP_BIN="$cp_bin"
-
-    cat > "$safe_sudo" <<'EOF'
-#!/usr/bin/env bash
-printf '%s\n' "$*" >> "$TEST_INSTALL_SH_SUDO_LOG"
-case "${1:-}" in
-    "$TEST_INSTALL_SH_MKDIR_BIN")
-        shift
-        chmod u+w "$TEST_INSTALL_SH_PARENT"
-        "$TEST_INSTALL_SH_MKDIR_BIN" "$@"
-        chmod u-w "$TEST_INSTALL_SH_PARENT"
-        ;;
-    "$TEST_INSTALL_SH_CP_BIN")
-        shift
-        "$TEST_INSTALL_SH_CP_BIN" "$@"
-        ;;
-    *)
-        exit 97
-        ;;
-esac
-EOF
-    chmod +x "$safe_sudo"
-
-    eval "$(sed -n '/^install_asset_from_path()/,/^}$/p' "$installer")"
-
-    log_error() {
-        printf '%s\n' "$*" >&2
-    }
-
-    acfs_early_sudo_binary_path() {
-        printf '%s\n' "$TEST_INSTALL_SH_SAFE_SUDO"
-    }
-
-    acfs_early_system_binary_path() {
-        case "${1:-}" in
-            mkdir) printf '%s\n' "$TEST_INSTALL_SH_MKDIR_BIN" ;;
-            cp) printf '%s\n' "$TEST_INSTALL_SH_CP_BIN" ;;
-            *) command -v -- "${1:-}" 2>/dev/null || return 1 ;;
-        esac
-    }
-
-    sudo() {
-        printf 'sudo\n' > "$TEST_INSTALL_SH_MARKER"
-        return 99
-    }
-    mkdir() {
-        printf 'mkdir\n' > "$TEST_INSTALL_SH_MARKER"
-        return 99
-    }
-    cp() {
-        printf 'cp\n' > "$TEST_INSTALL_SH_MARKER"
-        return 99
-    }
-
-    run install_asset_from_path "$src_path" "$dest_path"
-    assert_success
-    run cat "$dest_path"
-    assert_success
-    assert_output "payload"
-    run grep -F "$safe_sudo" "$sudo_log"
-    assert_failure
-    run grep -F "$mkdir_bin -p $parent_dir/nested" "$sudo_log"
-    assert_success
-    run grep -F "$cp_bin $src_path $dest_path" "$sudo_log"
-    assert_success
-    [[ ! -e "$marker" ]] || fail "function-poisoned helper executed: $(<"$marker")"
-}
-
 @test "install.sh: target install checks avoid inherited PATH leaks" {
     local installer="$PROJECT_ROOT/install.sh"
 
@@ -14905,30 +14737,6 @@ EOF
     assert_output --partial "v1.2.4"
     assert_output --partial "https://github.com/Dicklesworthstone/frankensearch/releases/download/v1.2.4/fsfs-lite-1.2.4-x86_64-unknown-linux-musl.tar.xz"
     assert_output --partial "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-}
-
-@test "update fsfs version resolver falls back to release redirect" {
-    unset ACFS_FSFS_VERSION
-    update_curl() {
-        case "$*" in
-            *api.github.com*) return 22 ;;
-            *releases/latest*) printf '%s\n' "https://github.com/Dicklesworthstone/frankensearch/releases/tag/v1.2.5" ;;
-            *) return 1 ;;
-        esac
-    }
-
-    run update_resolve_fsfs_latest_version
-
-    assert_success
-    assert_output "v1.2.5"
-}
-
-@test "update fsfs version resolver rejects malformed override" {
-    export ACFS_FSFS_VERSION="../v1.2.5"
-
-    run update_resolve_fsfs_latest_version
-
-    assert_failure
 }
 
 @test "generated verified installer guards avoid PATH-dependent grep" {

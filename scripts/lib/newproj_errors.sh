@@ -787,65 +787,6 @@ suspend_project_creation_cleanup() {
     log_info "Suspended automatic cleanup for failed project creation" 2>/dev/null || true
 }
 
-# Rollback the transaction (remove all created files)
-rollback_project_creation() {
-    log_error "Rolling back project creation..." 2>/dev/null || true
-
-    # Remove files in reverse order (deepest first)
-    local i
-    for ((i=${#WIZARD_CREATED_FILES[@]}-1; i>=0; i--)); do
-        local file="${WIZARD_CREATED_FILES[i]}"
-        local safe_file
-        safe_file=$(safe_cleanup_target "$file") || {
-            log_warn "Skipping unsafe rollback target: $file" 2>/dev/null || true
-            continue
-        }
-        log_debug "Removing: $safe_file" 2>/dev/null || true
-        rm -rf "$safe_file" 2>/dev/null || true
-    done
-
-    WIZARD_CLEANUP_ITEMS=()
-    WIZARD_CREATED_FILES=()
-    WIZARD_TRANSACTION_ACTIVE=false
-    WIZARD_PROJECT_ROOT=""
-
-    newproj_tty_printf "%b\n" "${NEWPROJ_YELLOW}Project creation rolled back.${NEWPROJ_NC}"
-}
-
-# ============================================================
-# Graceful Degradation
-# ============================================================
-
-# Try an optional feature, skip gracefully if it fails
-# Usage: optional_feature "feature_name" command [args...]
-# Returns: 0 always (feature is optional)
-optional_feature() {
-    local feature_name="$1"
-    shift
-
-    log_debug "Attempting optional feature: $feature_name" 2>/dev/null || true
-
-    if [[ $# -eq 0 ]]; then
-        log_warn "Optional feature skipped: $feature_name" 2>/dev/null || true
-        return 0
-    fi
-
-    if "$@" 2>/dev/null; then
-        log_info "Optional feature succeeded: $feature_name" 2>/dev/null || true
-        return 0
-    else
-        log_warn "Optional feature skipped: $feature_name" 2>/dev/null || true
-        return 0  # Don't fail the wizard
-    fi
-}
-
-# Check if a feature is available
-# Usage: if feature_available "gum"; then ... fi
-feature_available() {
-    local feature="$1"
-    command -v "$feature" &>/dev/null
-}
-
 # ============================================================
 # User-Friendly Error Messages
 # ============================================================
@@ -953,55 +894,5 @@ validate_project_name() {
     fi
 
     log_validation "project_name" "$name" "PASS" 2>/dev/null || true
-    return 0
-}
-
-# Validate directory path
-# Usage: validate_directory "/path/to/dir"
-# Returns: 0 if valid, 1 if invalid
-validate_directory() {
-    local dir="$1"
-    local error_msg=""
-
-    # Expand tilde to home directory (safe, no eval)
-    # Handles: ~, ~/path, ~user (falls back to literal for ~user)
-    local expanded_dir
-    if [[ "$dir" == "~" ]]; then
-        expanded_dir="$HOME"
-    elif [[ ${dir:0:1} == "~" && ${dir:1:1} == "/" ]]; then
-        expanded_dir="${HOME}/${dir#~/}"
-    else
-        # No tilde expansion needed (or ~user form which we don't expand for security)
-        expanded_dir="$dir"
-    fi
-
-    # Check if path is absolute or can be made absolute
-    if [[ "$expanded_dir" != /* ]]; then
-        expanded_dir="$(pwd)/$expanded_dir"
-    fi
-
-    # Check parent directory exists
-    local parent_dir
-    parent_dir=$(dirname "$expanded_dir")
-    if [[ ! -d "$parent_dir" ]]; then
-        error_msg="Parent directory does not exist: $parent_dir"
-    # Check parent is writable and searchable for creation.
-    elif [[ ! -w "$parent_dir" ]]; then
-        error_msg="No write permission to: $parent_dir"
-    elif [[ ! -x "$parent_dir" ]]; then
-        error_msg="Cannot create entries in parent directory: $parent_dir"
-    # Check if target already exists
-    elif [[ -e "$expanded_dir" ]]; then
-        error_msg="Path already exists: $expanded_dir"
-    fi
-
-    if [[ -n "$error_msg" ]]; then
-        log_validation "directory" "$dir" "FAIL" "$error_msg" 2>/dev/null || true
-        echo "$error_msg"
-        return 1
-    fi
-
-    log_validation "directory" "$dir" "PASS" 2>/dev/null || true
-    echo "$expanded_dir"  # Return expanded path
     return 0
 }

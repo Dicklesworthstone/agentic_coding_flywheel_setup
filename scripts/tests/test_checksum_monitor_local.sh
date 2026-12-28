@@ -524,27 +524,6 @@ RECORDER
     [[ "$(external_authorization_digest "$(report_with 3 6)" ext)" != "$d1" ]] \
         || fail "different external bytes reused an authorization digest"
 
-    policy() {
-        printf '# checksums.yaml - Auto-generated %s\n# Run: ./scripts/lib/security.sh --update-checksums\n\ninstallers:\n' "$1" > "$1"
-        printf '  ext:\n    url: "https://example.com/ext.sh"\n    sha256: "%s"\n\n' "$(hx "$2")" >> "$1"
-        printf '  own:\n    url: "https://raw.githubusercontent.com/Dicklesworthstone/own/main/install.sh"\n    sha256: "%s"\n\n' "$(hx "$3")" >> "$1"
-        printf '  stable:\n    url: "https://example.com/stable.sh"\n    sha256: "%s"\n' "$(hx "$4")" >> "$1"
-    }
-    cur="$STATE_TMP/cur.yaml"; raw="$STATE_TMP/raw.yaml"; want="$STATE_TMP/want.yaml"
-    policy "$cur" 2 1 7
-    policy "$raw" 4 3 8
-    restrict_checksum_candidate "$cur" "$raw" own > "$STATE_TMP/got.yaml" \
-        || fail "restrict_checksum_candidate failed"
-    policy "$want" 2 3 7
-    diff <(tail -n +2 "$STATE_TMP/got.yaml") <(tail -n +2 "$want") >/dev/null \
-        || fail "restricted candidate did not keep unapplied installers at their current pins"
-    [[ "$(head -1 "$STATE_TMP/got.yaml")" == "$(head -1 "$raw")" ]] \
-        || fail "restricted candidate lost the generator header"
-    restrict_checksum_candidate "$cur" "$raw" ext own > "$STATE_TMP/got-both.yaml"
-    policy "$want" 4 3 7
-    diff <(tail -n +2 "$STATE_TMP/got-both.yaml") <(tail -n +2 "$want") >/dev/null \
-        || fail "authorized external change was not applied"
-
     run_bounded() {
         printf '%s\n' "$*" >> "$GH_CALLS"
         case "$*" in

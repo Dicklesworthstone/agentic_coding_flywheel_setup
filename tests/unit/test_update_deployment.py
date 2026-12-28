@@ -235,71 +235,64 @@ class AtomicDeploymentTests(unittest.TestCase):
         self.assertEqual(deployed.read_text(), new)
         self.assert_runtime_files("scripts/lib/nightly_update.sh", "scripts/nightly-update.sh")
 
-    def test_security_refresh_and_shell_preserve_running_runtime_readers(self):
+    def test_shell_update_preserves_running_runtime_reader(self):
         old = ("#!/bin/bash\nset -euo pipefail\nprintf 'old-ready\\n'\n"
                "IFS= read -r release\n" + "# unread script body\n" * 16384
                + "printf 'old-finished\\n'\n")
         new = "#!/bin/bash\nprintf 'new-version\\n'\n"
-        cases = (("security", "scripts/lib/security.sh", "scripts/lib/security.sh", "update_refresh_installed_security"),
-                 ("zsh", "acfs/zsh/acfs.zshrc", "zsh/acfs.zshrc", "update_shell"))
-        for name, source_rel, deployed_rel, phase in cases:
-            with self.subTest(phase=phase):
-                _, source, runtime, env = self.phase_tree(name)
-                self.write(source, source_rel, new, 0o755)
+        _, source, runtime, env = self.phase_tree("zsh")
+        self.write(source, "acfs/zsh/acfs.zshrc", new, 0o755)
+        self.git(source, "init", "--quiet", "--initial-branch=main")
+        self.commit_tree(source, "current source")
+        self.git(source, "remote", "add", "origin", str(source))
+        deployed = self.write(runtime, "zsh/acfs.zshrc", old, 0o755)
+        original_inode = deployed.stat().st_ino
+        running = self.start(["/bin/bash", str(deployed)], **env)
+        self.assertEqual(self.line(running), "old-ready")
+        process = self.start(["/bin/bash", "-c", COMMON + PHASE_SETUP + "update_shell"], **env)
+        stdout, stderr = process.communicate(timeout=15)
+        self.assertEqual(process.returncode, 0, (stdout + stderr).decode())
+        self.assertIsNone(running.poll(), "reader must remain paused during deployment")
+        subsequent = subprocess.run(["/bin/bash", str(deployed)], env=self.env | env,
+                                    capture_output=True, text=True, timeout=5)
+        self.assertEqual(subsequent.returncode, 0, subsequent.stderr)
+        self.assertEqual(subsequent.stdout, "new-version\n")
+        stdout, stderr = running.communicate(input=b"resume\n", timeout=5)
+        self.assertEqual(running.returncode, 0, stderr.decode())
+        self.assertEqual(stdout.decode(), "old-finished\n",
+                         "update_shell truncated the running zshrc inode")
+        self.assertNotEqual(deployed.stat().st_ino, original_inode)
+        self.assertEqual(list(runtime.rglob(".acfs-deploy.*")), [])
+        self.assertEqual(list(self.stage.iterdir()), [])
+
+    def test_shell_failure_and_dry_run_preserve_existing_runtime(self):
+        for dry_run in (False, True):
+            with self.subTest(dry_run=dry_run):
+                root, source, runtime, env = self.phase_tree(f"zsh-{dry_run}")
+                self.write(source, "acfs/zsh/acfs.zshrc", "new complete script\n", 0o755)
                 self.git(source, "init", "--quiet", "--initial-branch=main")
                 self.commit_tree(source, "current source")
                 self.git(source, "remote", "add", "origin", str(source))
-                deployed = self.write(runtime, deployed_rel, old, 0o755)
-                original_inode = deployed.stat().st_ino
-                running = self.start(["/bin/bash", str(deployed)], **env)
-                self.assertEqual(self.line(running), "old-ready")
-                process = self.start(["/bin/bash", "-c", COMMON + PHASE_SETUP + phase], **env)
+                deployed = self.write(runtime, "zsh/acfs.zshrc", "old complete script\n", 0o755)
+                original = deployed.stat()
+                setup = '' if dry_run else 'cp() { printf "partial" > "${@: -1}"; return 73; }\n'
+                body = COMMON + PHASE_SETUP + setup + "if update_shell; then exit 0; else exit \"$?\"; fi\n"
+                process = self.start(["/bin/bash", "-c", body], **env,
+                                     TEST_DRY_RUN=str(dry_run).lower())
                 stdout, stderr = process.communicate(timeout=15)
-                self.assertEqual(process.returncode, 0, (stdout + stderr).decode())
-                self.assertIsNone(running.poll(), "reader must remain paused during deployment")
-                subsequent = subprocess.run(["/bin/bash", str(deployed)], env=self.env | env,
-                                            capture_output=True, text=True, timeout=5)
-                self.assertEqual(subsequent.returncode, 0, subsequent.stderr)
-                self.assertEqual(subsequent.stdout, "new-version\n")
-                stdout, stderr = running.communicate(input=b"resume\n", timeout=5)
-                self.assertEqual(running.returncode, 0, stderr.decode())
-                self.assertEqual(stdout.decode(), "old-finished\n",
-                                 f"{phase} truncated the running {name} inode")
-                self.assertNotEqual(deployed.stat().st_ino, original_inode)
+                if dry_run:
+                    self.assertEqual(process.returncode, 0, (stdout + stderr).decode())
+                else:
+                    self.assertNotEqual(process.returncode, 0, (stdout + stderr).decode())
+                self.assertEqual(deployed.read_text(), "old complete script\n")
+                after = deployed.stat()
+                self.assertEqual((after.st_ino, after.st_mode, after.st_mtime_ns),
+                                 (original.st_ino, original.st_mode, original.st_mtime_ns))
                 self.assertEqual(list(runtime.rglob(".acfs-deploy.*")), [])
                 self.assertEqual(list(self.stage.iterdir()), [])
-
-    def test_phase_failure_and_dry_run_preserve_existing_runtime(self):
-        cases = (("security", "scripts/lib/security.sh", "scripts/lib/security.sh", "update_refresh_installed_security"),
-                 ("zsh", "acfs/zsh/acfs.zshrc", "zsh/acfs.zshrc", "update_shell"))
-        for name, source_rel, deployed_rel, phase in cases:
-            for dry_run in (False, True):
-                with self.subTest(phase=phase, dry_run=dry_run):
-                    root, source, runtime, env = self.phase_tree(f"{name}-{dry_run}")
-                    self.write(source, source_rel, "new complete script\n", 0o755)
-                    self.git(source, "init", "--quiet", "--initial-branch=main")
-                    self.commit_tree(source, "current source")
-                    self.git(source, "remote", "add", "origin", str(source))
-                    deployed = self.write(runtime, deployed_rel, "old complete script\n", 0o755)
-                    original = deployed.stat()
-                    setup = '' if dry_run else 'cp() { printf "partial" > "${@: -1}"; return 73; }\n'
-                    body = COMMON + PHASE_SETUP + setup + f"if {phase}; then exit 0; else exit \"$?\"; fi\n"
-                    process = self.start(["/bin/bash", "-c", body], **env,
-                                         TEST_DRY_RUN=str(dry_run).lower())
-                    stdout, stderr = process.communicate(timeout=15)
-                    if dry_run:
-                        self.assertEqual(process.returncode, 0, (stdout + stderr).decode())
-                    else:
-                        self.assertNotEqual(process.returncode, 0, (stdout + stderr).decode())
-                    self.assertEqual(deployed.read_text(), "old complete script\n")
-                    after = deployed.stat()
-                    self.assertEqual((after.st_ino, after.st_mode, after.st_mtime_ns),
-                                     (original.st_ino, original.st_mode, original.st_mtime_ns))
-                    self.assertEqual(list(runtime.rglob(".acfs-deploy.*")), [])
-                    self.assertEqual(list(self.stage.iterdir()), [])
-                    log = root / "update.log"
-                    if not dry_run:
-                        self.assertNotIn("Synced ", log.read_text() if log.exists() else "")
+                log = root / "update.log"
+                if not dry_run:
+                    self.assertNotIn("Synced ", log.read_text() if log.exists() else "")
 
     def test_fetched_runtime_refresh_remains_pinned_through_shell_update(self):
         files = (("stack", "scripts/lib/stack.sh", "scripts/lib/stack.sh"),
@@ -792,58 +785,44 @@ cp() {
         self.sync('cp() { printf "partial" > "${@: -1}"; return 73; }\n', success=False)
         self.assert_runtime_files()
 
-    def test_early_deployers_preserve_running_script_inodes(self):
+    def test_zshrc_deploy_preserves_running_script_inode(self):
         old = ("#!/bin/bash\nset -euo pipefail\nprintf 'old-ready\\n'\n"
                "IFS= read -r release\n" + "# unread script body\n" * 16384
                + "printf 'old-finished\\n'\n")
         new = "#!/bin/bash\nprintf 'new-version\\n'\n"
-        cases = (
-            ("update_refresh_installed_security", "scripts/lib/security.sh", "scripts/lib/security.sh"),
-            ("sync_acfs_zshrc", "acfs/zsh/acfs.zshrc", "zsh/acfs.zshrc"),
-        )
-        deployed_paths = []
-        for helper, source_relative, deployed_relative in cases:
-            with self.subTest(helper=helper):
-                self.write(self.repo, source_relative, new)
-                deployed = self.write(self.acfs, deployed_relative, old, 0o755)
-                deployed_paths.append(deployed_relative)
-                original_inode = deployed.stat().st_ino
-                running = self.start([str(deployed)])
-                self.assertEqual(self.line(running), "old-ready")
-                self.invoke(helper)
-                self.assertIsNone(running.poll(), "original script must still be paused")
-                subsequent = subprocess.run([str(deployed)], env=self.env, capture_output=True,
-                                            text=True, timeout=5)
-                self.assertEqual(subsequent.returncode, 0, subsequent.stderr)
-                self.assertEqual(subsequent.stdout, "new-version\n")
-                stdout, stderr = running.communicate(input=b"resume\n", timeout=5)
-                self.assertEqual(running.returncode, 0, stderr.decode())
-                self.assertEqual(stdout.decode(), "old-finished\n",
-                                 f"{helper} truncated the inode Bash was still reading")
-                self.assertNotEqual(deployed.stat().st_ino, original_inode)
-                self.assertEqual(deployed.read_text(), new)
-                self.assert_runtime_files(*deployed_paths)
+        self.write(self.repo, "acfs/zsh/acfs.zshrc", new)
+        deployed = self.write(self.acfs, "zsh/acfs.zshrc", old, 0o755)
+        original_inode = deployed.stat().st_ino
+        running = self.start([str(deployed)])
+        self.assertEqual(self.line(running), "old-ready")
+        self.invoke("sync_acfs_zshrc")
+        self.assertIsNone(running.poll(), "original script must still be paused")
+        subsequent = subprocess.run([str(deployed)], env=self.env, capture_output=True,
+                                    text=True, timeout=5)
+        self.assertEqual(subsequent.returncode, 0, subsequent.stderr)
+        self.assertEqual(subsequent.stdout, "new-version\n")
+        stdout, stderr = running.communicate(input=b"resume\n", timeout=5)
+        self.assertEqual(running.returncode, 0, stderr.decode())
+        self.assertEqual(stdout.decode(), "old-finished\n",
+                         "sync_acfs_zshrc truncated the inode Bash was still reading")
+        self.assertNotEqual(deployed.stat().st_ino, original_inode)
+        self.assertEqual(deployed.read_text(), new)
+        self.assert_runtime_files("zsh/acfs.zshrc")
 
-    def test_early_deployers_preserve_existing_modes_and_skip_identical_content(self):
-        cases = (
-            ("update_refresh_installed_security", "scripts/lib/security.sh", "scripts/lib/security.sh"),
-            ("sync_acfs_zshrc", "acfs/zsh/acfs.zshrc", "zsh/acfs.zshrc"),
-        )
-        for helper, source_relative, deployed_relative in cases:
-            with self.subTest(helper=helper):
-                self.write(self.repo, source_relative, "new content\n", 0o644)
-                deployed = self.write(self.acfs, deployed_relative, "old content\n", 0o750)
-                self.invoke(helper, "umask 0077\n")
-                self.assertEqual(deployed.read_text(), "new content\n")
-                self.assertEqual(deployed.stat().st_mode & 0o777, 0o750)
-                before = deployed.stat()
-                previous_log = self.log.read_text()
-                self.invoke(helper, "mv() { return 91; }\n")
-                after = deployed.stat()
-                self.assertEqual((after.st_ino, after.st_mode, after.st_mtime_ns),
-                                 (before.st_ino, before.st_mode, before.st_mtime_ns))
-                self.assertEqual(self.log.read_text(), previous_log)
-        self.assert_runtime_files("scripts/lib/security.sh", "zsh/acfs.zshrc")
+    def test_zshrc_deploy_preserves_existing_mode_and_skips_identical_content(self):
+        self.write(self.repo, "acfs/zsh/acfs.zshrc", "new content\n", 0o644)
+        deployed = self.write(self.acfs, "zsh/acfs.zshrc", "old content\n", 0o750)
+        self.invoke("sync_acfs_zshrc", "umask 0077\n")
+        self.assertEqual(deployed.read_text(), "new content\n")
+        self.assertEqual(deployed.stat().st_mode & 0o777, 0o750)
+        before = deployed.stat()
+        previous_log = self.log.read_text()
+        self.invoke("sync_acfs_zshrc", "mv() { return 91; }\n")
+        after = deployed.stat()
+        self.assertEqual((after.st_ino, after.st_mode, after.st_mtime_ns),
+                         (before.st_ino, before.st_mode, before.st_mtime_ns))
+        self.assertEqual(self.log.read_text(), previous_log)
+        self.assert_runtime_files("zsh/acfs.zshrc")
 
     def test_new_zshrc_uses_source_permissions_filtered_by_umask(self):
         self.write(self.repo, "acfs/zsh/acfs.zshrc", "new shell configuration\n", 0o777)
@@ -853,66 +832,39 @@ cp() {
         self.assertEqual(deployed.stat().st_mode & 0o777, 0o750)
         self.assert_runtime_files("zsh/acfs.zshrc")
 
-    def test_early_deployers_dry_run_does_not_publish(self):
-        cases = (
-            ("update_refresh_installed_security", "scripts/lib/security.sh", "scripts/lib/security.sh"),
-            ("sync_acfs_zshrc", "acfs/zsh/acfs.zshrc", "zsh/acfs.zshrc"),
-        )
-        for helper, source_relative, deployed_relative in cases:
-            with self.subTest(helper=helper):
-                self.write(self.repo, source_relative, "new content\n")
-                deployed = self.write(self.acfs, deployed_relative, "old content\n", 0o750)
-                before = deployed.stat()
-                output = self.invoke(helper, TEST_DRY_RUN="true")
-                self.assertEqual(deployed.read_text(), "old content\n")
-                after = deployed.stat()
-                self.assertEqual((after.st_ino, after.st_mode, after.st_mtime_ns),
-                                 (before.st_ino, before.st_mode, before.st_mtime_ns))
-                log = self.log.read_text() if self.log.exists() else ""
-                self.assertRegex(output + log, r"(?i)(dry-run|would)")
-        self.assert_runtime_files("scripts/lib/security.sh", "zsh/acfs.zshrc")
+    def test_zshrc_deploy_dry_run_does_not_publish(self):
+        self.write(self.repo, "acfs/zsh/acfs.zshrc", "new content\n")
+        deployed = self.write(self.acfs, "zsh/acfs.zshrc", "old content\n", 0o750)
+        before = deployed.stat()
+        output = self.invoke("sync_acfs_zshrc", TEST_DRY_RUN="true")
+        self.assertEqual(deployed.read_text(), "old content\n")
+        after = deployed.stat()
+        self.assertEqual((after.st_ino, after.st_mode, after.st_mtime_ns),
+                         (before.st_ino, before.st_mode, before.st_mtime_ns))
+        log = self.log.read_text() if self.log.exists() else ""
+        self.assertRegex(output + log, r"(?i)(dry-run|would)")
+        self.assert_runtime_files("zsh/acfs.zshrc")
 
-    def test_early_deployers_fail_before_publication_and_do_not_log_success(self):
-        cases = (
-            ("update_refresh_installed_security", "scripts/lib/security.sh", "scripts/lib/security.sh"),
-            ("sync_acfs_zshrc", "acfs/zsh/acfs.zshrc", "zsh/acfs.zshrc"),
-        )
+    def test_zshrc_deploy_fails_before_publication_and_does_not_log_success(self):
         failures = {
             "temporary": "mktemp() { return 72; }\n",
             "partial copy": 'cp() { printf "partial" > "${@: -1}"; return 73; }\n',
             "permissions": "chmod() { return 74; }\n",
             "replacement": "mv() { return 75; }\n",
         }
-        deployed_paths = []
-        for helper, source_relative, deployed_relative in cases:
-            self.write(self.repo, source_relative, "new complete script\n")
-            deployed_paths.append(deployed_relative)
-            for step, setup in failures.items():
-                with self.subTest(helper=helper, step=step):
-                    deployed = self.write(self.acfs, deployed_relative, "old complete script\n", 0o750)
-                    before = deployed.stat()
-                    output = self.invoke(helper, setup, success=False)
-                    self.assertEqual(deployed.read_text(), "old complete script\n")
-                    after = deployed.stat()
-                    self.assertEqual((after.st_ino, after.st_mode, after.st_mtime_ns),
-                                     (before.st_ino, before.st_mode, before.st_mtime_ns))
-                    log = self.log.read_text() if self.log.exists() else ""
-                    self.assertNotIn("Refreshed installed security.sh", output + log)
-                    self.assertNotIn("Deployed ", output + log)
-                    self.assert_runtime_files(*deployed_paths)
-
-    def test_early_security_refresh_preserves_missing_and_same_file_skips(self):
-        self.write(self.repo, "scripts/lib/security.sh", "source security\n")
-        self.invoke("update_refresh_installed_security", "cp() { return 91; }\n")
-        self.assert_runtime_files()
-        deployed = self.write(self.acfs, "scripts/lib/security.sh", "shared source\n", 0o750)
-        before = deployed.stat()
-        self.invoke("update_refresh_installed_security", 'ACFS_REPO_ROOT="$TEST_DEPLOYED"\n')
-        after = deployed.stat()
-        self.assertEqual(deployed.read_text(), "shared source\n")
-        self.assertEqual((after.st_ino, after.st_mode, after.st_mtime_ns),
-                         (before.st_ino, before.st_mode, before.st_mtime_ns))
-        self.assert_runtime_files("scripts/lib/security.sh")
+        self.write(self.repo, "acfs/zsh/acfs.zshrc", "new complete script\n")
+        for step, setup in failures.items():
+            with self.subTest(step=step):
+                deployed = self.write(self.acfs, "zsh/acfs.zshrc", "old complete script\n", 0o750)
+                before = deployed.stat()
+                output = self.invoke("sync_acfs_zshrc", setup, success=False)
+                self.assertEqual(deployed.read_text(), "old complete script\n")
+                after = deployed.stat()
+                self.assertEqual((after.st_ino, after.st_mode, after.st_mtime_ns),
+                                 (before.st_ino, before.st_mode, before.st_mtime_ns))
+                log = self.log.read_text() if self.log.exists() else ""
+                self.assertNotIn("Deployed ", output + log)
+                self.assert_runtime_files("zsh/acfs.zshrc")
 
     def test_shell_update_stops_after_managed_zshrc_failure(self):
         body = r'''
@@ -1115,41 +1067,6 @@ update_bootstrap_git() {
         self.assertNotIn("Synced ", self.log.read_text() if self.log.exists() else "")
         self.assert_runtime_files("scripts/lib/stack.sh")
 
-    def test_fetched_refresh_propagates_failure_without_later_actions(self):
-        self.write(self.repo, "VERSION", "fixture\n")
-        self.commit_source()
-        self.git(self.repo, "remote", "add", "origin", str(self.repo))
-        self.git(self.repo, "fetch", "--quiet", "origin", "main")
-        revision = self.git(self.repo, "rev-parse", "HEAD")
-        body = r'''
-update_bootstrap_handoff() {
-    [[ "$1" == "$TEST_REVISION" ]] || return 91
-    return "$TEST_FAILURE"
-}
-log_item() { if [[ "$1" == ok ]]; then printf 'unexpected success log\n'; fi; }
-if _acfs_refresh_security_from_fetched_remote; then exit 0; else exit "$?"; fi
-'''
-        for failure in (73, 143):
-            with self.subTest(status=failure):
-                process = self.start(["/bin/bash", "-c", COMMON + body], TEST_FAILURE=str(failure),
-                                     TEST_REVISION=revision)
-                stdout, stderr = process.communicate(timeout=15)
-                self.assertEqual(process.returncode, failure, (stdout + stderr).decode())
-                self.assertEqual(stdout, b"")
-                self.assertNotIn("Refreshed deployed ACFS runtime",
-                                 self.log.read_text() if self.log.exists() else "")
-
-    def test_fetched_refresh_cannot_continue_without_resolving_a_commit(self):
-        self.write(self.repo, "VERSION", "fixture\n")
-        self.commit_source()
-        body = r'''
-update_bootstrap_handoff() { printf 'unexpected handoff\n'; }
-log_item() { if [[ "$1" == ok ]]; then printf 'unexpected success log\n'; fi; }
-if _acfs_refresh_security_from_fetched_remote; then exit 0; else exit "$?"; fi
-'''
-        output = self.shell(body, success=False)
-        self.assertNotIn("unexpected", output)
-
     def test_runtime_source_selection_does_not_trust_inherited_environment(self):
         output = self.shell('printf "selected:%s\\n" "${_ACFS_RUNTIME_SOURCE_REF:-}"',
                             _ACFS_RUNTIME_SOURCE_REF="untrusted-inherited-ref")
@@ -1265,7 +1182,6 @@ ACFS_SELF_UPDATE_DONE=true
 # current/fast-forward source selection are covered by BootstrapHandoffTests.
 _ACFS_BOOTSTRAP_REF="$(git -C "$ACFS_REPO_ROOT" rev-parse HEAD)"
 is_expected_acfs_origin_url() { return 0; }
-update_refresh_installed_security() { :; }
 sync_acfs_deployed() { return "$TEST_FAILURE"; }
 if update_acfs_self; then exit 0; else exit "$?"; fi
 '''

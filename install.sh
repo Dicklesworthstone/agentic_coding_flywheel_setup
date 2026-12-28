@@ -749,18 +749,6 @@ acfs_resolve_ref_sha() {
     printf '%s' "$sha"
 }
 
-# The ref to actually put in a URL: the resolved SHA when we have one,
-# otherwise the ref as given.
-acfs_effective_ref() {
-    local ref="${1:-}"
-    acfs_resolve_ref_sha "$ref" >/dev/null
-    if [[ -n "$ACFS_RESOLVED_REF_SHA" ]]; then
-        printf '%s' "$ACFS_RESOLVED_REF_SHA"
-    else
-        printf '%s' "$ref"
-    fi
-}
-
 # Echo a "?cb=<epoch>" cache-buster ONLY when the URL is still mutable.
 #
 # Takes the EFFECTIVE ref (post-resolution). If we resolved to a SHA the URL is
@@ -5294,7 +5282,7 @@ install_asset() {
         return 1
     fi
 
-    # Ensure destination directory exists (matches install_asset_from_path behavior)
+    # Ensure destination directory exists
     local _ia_dest_dir
     _ia_dest_dir="$(dirname "$dest_path")"
     if [[ ! -d "$_ia_dest_dir" ]]; then
@@ -5412,83 +5400,6 @@ install_asset() {
     fi
     if ! "${publish_cmd[@]}" "$mv_bin" -fT -- "$staged_asset" "$dest_path"; then
         log_error "install_asset: Cannot publish the verified source asset: $rel_path (candidate retained: $staged_asset)"
-        return 1
-    fi
-}
-
-install_asset_from_path() {
-    local src_path="$1"
-    local dest_path="$2"
-
-    if [[ -z "$src_path" || -z "$dest_path" ]]; then
-        log_error "install_asset_from_path: Missing source or destination path"
-        return 1
-    fi
-
-    if [[ ! -f "$src_path" ]]; then
-        log_error "install_asset_from_path: Source file not found: $src_path"
-        return 1
-    fi
-
-    local dest_dir
-    dest_dir="$(dirname "$dest_path")"
-
-    local -a sudo_cmd=()
-    local sudo_bin=""
-    if [[ $EUID -ne 0 ]]; then
-        sudo_bin="$(acfs_early_sudo_binary_path 2>/dev/null || true)"
-        if [[ -n "$sudo_bin" ]]; then
-            sudo_cmd=("$sudo_bin")
-        fi
-    fi
-
-    local mkdir_bin=""
-    local cp_bin=""
-    mkdir_bin="$(acfs_early_system_binary_path mkdir 2>/dev/null || true)"
-    if [[ -z "$mkdir_bin" ]]; then
-        log_error "install_asset_from_path: Unable to locate mkdir"
-        return 1
-    fi
-    cp_bin="$(acfs_early_system_binary_path cp 2>/dev/null || true)"
-    if [[ -z "$cp_bin" ]]; then
-        log_error "install_asset_from_path: Unable to locate cp"
-        return 1
-    fi
-
-    local need_sudo=false
-    if [[ -e "$dest_path" ]]; then
-        [[ -w "$dest_path" ]] || need_sudo=true
-    else
-        [[ -w "$dest_dir" ]] || need_sudo=true
-    fi
-
-    if [[ "$need_sudo" == "true" ]] && [[ ${#sudo_cmd[@]} -eq 0 ]]; then
-        log_error "install_asset_from_path: Destination not writable and sudo not available: $dest_path"
-        return 1
-    fi
-
-    if [[ "$need_sudo" == "true" ]]; then
-        if ! "${sudo_cmd[@]}" "$mkdir_bin" -p "$dest_dir"; then
-            log_error "install_asset_from_path: Failed to create destination directory: $dest_dir"
-            return 1
-        fi
-        if ! "${sudo_cmd[@]}" "$cp_bin" "$src_path" "$dest_path"; then
-            log_error "install_asset_from_path: Failed to copy $src_path to $dest_path"
-            return 1
-        fi
-    else
-        if ! "$mkdir_bin" -p "$dest_dir"; then
-            log_error "install_asset_from_path: Failed to create destination directory: $dest_dir"
-            return 1
-        fi
-        if ! "$cp_bin" "$src_path" "$dest_path"; then
-            log_error "install_asset_from_path: Failed to copy $src_path to $dest_path"
-            return 1
-        fi
-    fi
-
-    if [[ ! -f "$dest_path" ]]; then
-        log_error "install_asset_from_path: File not created: $dest_path"
         return 1
     fi
 }

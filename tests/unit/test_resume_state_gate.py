@@ -1749,8 +1749,7 @@ trap cleanup EXIT
                     custom=True, alter=r'''
 state_phase_start agents
 state_step_result agents agents.codex failed true "preserve this failed install"
-state_phase_skip languages
-state_phase_skip stack
+state_update '.skipped_phases = ["languages", "stack"]'
 ''', execution=r'''
 repair_languages() { trace repaired_languages; }
 unexpected_phase() { trace unexpected_phase; return 1; }
@@ -1777,7 +1776,8 @@ acfs_verify_phase() {
 
     def test_base_only_repair_does_not_reopen_user_setup(self):
         result, events, folder = self.run_scoped(
-            ("--force-reinstall", "--only", "base.system"), alter="state_phase_skip user_setup",
+            ("--force-reinstall", "--only", "base.system"),
+            alter="state_update '.skipped_phases = [\"user_setup\"]'",
             execution=r'''
 unexpected_phase() { trace unexpected_user_setup; return 1; }
 acfs_verify_phase() {

@@ -1354,9 +1354,9 @@ import tempfile
 
 repo_root, bash_bin = sys.argv[1:3]
 
-# 1. Verify doctor_fix.sh fallback launch uses setsid when available
-dfix_src = open(os.path.join(repo_root, "scripts/lib/doctor_fix.sh"), encoding="utf-8").read()
-assert '"$setsid_bin" "$nohup_bin" "$env_bin"' in dfix_src, "doctor_fix.sh missing setsid detach"
+# 1. Verify the fallback launch in stack.sh, which doctor_fix.sh also uses, detaches with setsid when available
+stack_src = open(os.path.join(repo_root, "scripts/lib/stack.sh"), encoding="utf-8").read()
+assert 'detach=(setsid)' in stack_src and '"${detach[@]}" nohup env' in stack_src, "stack.sh missing setsid detach"
 
 # 2. Verify stack.sh _stack_agent_mail_readiness retries past transient 503 and fails closed when persistent
 stack_probe = r"""

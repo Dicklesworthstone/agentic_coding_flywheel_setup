@@ -358,4 +358,3 @@ try_step_optional() {
 
     return "$exit_code"
 }
-

@@ -88,7 +88,7 @@ teardown() {
     TERM_HAS_UNICODE=true
     setup_box_chars
 
-    [[ "$BOX_TL" == "╭" ]]
+    [[ "$BOX_H" == "─" ]]
     [[ "$BOX_CHECK" == "✓" ]]
 }
 
@@ -96,7 +96,7 @@ teardown() {
     TERM_HAS_UNICODE=false
     setup_box_chars
 
-    [[ "$BOX_TL" == "+" ]]
+    [[ "$BOX_H" == "-" ]]
     [[ "$BOX_CHECK" == "*" ]]
 }
 
@@ -124,28 +124,6 @@ teardown() {
     result=$(state_get "nonexistent_key")
 
     [[ -z "$result" ]]
-}
-
-@test "state_has returns true for set values" {
-    state_set "project_name" "test"
-
-    state_has "project_name"
-}
-
-@test "state_has returns false for empty values" {
-    state_set "project_name" ""
-
-    run state_has "project_name"
-    assert_failure
-}
-
-@test "state_reset clears all state" {
-    state_set "project_name" "test"
-    state_set "project_dir" "/tmp/test"
-
-    state_reset
-
-    [[ -z "$(state_get 'project_name')" ]]
 }
 
 @test "state changes are logged" {
@@ -201,15 +179,6 @@ teardown() {
     [[ -z "$result" ]]
 }
 
-@test "get_history_depth returns correct count" {
-    SCREEN_HISTORY=("a" "b" "c")
-
-    local depth
-    depth=$(get_history_depth)
-
-    [[ "$depth" -eq 3 ]]
-}
-
 @test "navigate_forward updates current screen" {
     SCREEN_HISTORY=()
     CURRENT_SCREEN="welcome"
@@ -257,30 +226,6 @@ teardown() {
     line=$(draw_line 5 "=")
 
     [[ "$line" == "=====" ]]
-}
-
-@test "draw_box renders correct dimensions" {
-    TERM_HAS_UNICODE=false
-    setup_box_chars
-
-    local box
-    box=$(draw_box "" "test" 20)
-
-    # Should have top, content, bottom lines
-    local line_count
-    line_count=$(echo "$box" | wc -l)
-    [[ "$line_count" -eq 3 ]]
-}
-
-@test "draw_box handles minimum width" {
-    TERM_HAS_UNICODE=false
-    setup_box_chars
-
-    local box
-    box=$(draw_box "" "test" 5)  # Below minimum
-
-    # Should still render (width forced to 20 minimum)
-    [[ -n "$box" ]]
 }
 
 @test "render_progress shows correct percentage" {
@@ -335,18 +280,6 @@ teardown() {
     fi
 }
 
-@test "read_text_input function exists" {
-    declare -f read_text_input
-}
-
-@test "read_selection function exists" {
-    declare -f read_selection
-}
-
-@test "read_checkbox function exists" {
-    declare -f read_checkbox
-}
-
 # ============================================================
 # Screen Framework Tests
 # ============================================================
@@ -388,23 +321,4 @@ teardown() {
 @test "tui_cleanup runs without error" {
     run tui_cleanup
     assert_success
-}
-
-# ============================================================
-# Spinner Tests
-# ============================================================
-
-@test "spinner function exists" {
-    declare -f spinner
-}
-
-@test "stop_spinner function exists" {
-    declare -f stop_spinner
-}
-
-@test "SPINNER_FRAMES is defined" {
-    TERM_HAS_UNICODE=true
-    setup_box_chars
-
-    [[ ${#SPINNER_FRAMES[@]} -gt 0 ]]
 }

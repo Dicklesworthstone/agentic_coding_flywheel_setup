@@ -511,31 +511,6 @@ retarget_resume_checkpoint() {
     )
 }
 
-# Clean up the resume infrastructure on success.
-# This uses strict path checks because it runs as root on boot; a bad rm -rf would be catastrophic.
-cleanup_resume_files() {
-    local expected_resume_dir="/var/lib/acfs"
-    if [[ "${ACFS_RESUME_DIR:-}" != "$expected_resume_dir" ]]; then
-        log_error "Refusing to clean up unexpected ACFS_RESUME_DIR: ${ACFS_RESUME_DIR:-<unset>} (expected: $expected_resume_dir)"
-        return 1
-    fi
-
-    local script_path="${ACFS_RESUME_DIR}/upgrade_resume.sh"
-    local lib_dir="${ACFS_RESUME_DIR}/lib"
-
-    if [[ "$script_path" != "$expected_resume_dir/upgrade_resume.sh" ]]; then
-        log_error "Refusing to remove unexpected resume script path: $script_path"
-        return 1
-    fi
-    if [[ "$lib_dir" != "$expected_resume_dir/lib" ]]; then
-        log_error "Refusing to remove unexpected lib dir path: $lib_dir"
-        return 1
-    fi
-
-    rm -f -- "$script_path" 2>/dev/null || true
-    rm -rf -- "$lib_dir" 2>/dev/null || true
-}
-
 # Cleanup function - disables the service to prevent loops
 # NOTE: We do NOT call systemctl stop here because this script IS the running
 # service. Calling stop would kill ourselves before completing cleanup.

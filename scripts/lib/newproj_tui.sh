@@ -139,29 +139,17 @@ setup_colors() {
 
 setup_box_chars() {
     if [[ "$TERM_HAS_UNICODE" == "true" ]]; then
-        BOX_TL='╭'
-        BOX_TR='╮'
-        BOX_BL='╰'
-        BOX_BR='╯'
         BOX_H='─'
-        BOX_V='│'
         BOX_CHECK='✓'
         BOX_CROSS='✗'
         BOX_BULLET='•'
         BOX_ARROW='→'
-        SPINNER_FRAMES=('⠋' '⠙' '⠹' '⠸' '⠼' '⠴' '⠦' '⠧' '⠇' '⠏')
     else
-        BOX_TL='+'
-        BOX_TR='+'
-        BOX_BL='+'
-        BOX_BR='+'
         BOX_H='-'
-        BOX_V='|'
         BOX_CHECK='*'
         BOX_CROSS='x'
         BOX_BULLET='*'
         BOX_ARROW='->'
-        SPINNER_FRAMES=('|' '/' '-' "\\")
     fi
 }
 
@@ -198,27 +186,6 @@ state_set() {
 state_get() {
     local key="$1"
     echo "${WIZARD_STATE[$key]:-}"
-}
-
-# Check if a state value is set (non-empty)
-# Usage: if state_has "key"; then ... fi
-state_has() {
-    local key="$1"
-    [[ -n "${WIZARD_STATE[$key]:-}" ]]
-}
-
-# Reset all state to defaults
-state_reset() {
-    WIZARD_STATE=(
-        [project_name]=""
-        [project_dir]=""
-        [tech_stack]=""
-        [enable_br]="true"
-        [enable_claude]="true"
-        [enable_agents]="true"
-        [enable_ubsignore]="true"
-    )
-    log_info "State reset to defaults"
 }
 
 # ============================================================
@@ -260,12 +227,6 @@ pop_screen() {
     else
         echo ""
     fi
-}
-
-# Get history depth
-# Usage: depth=$(get_history_depth)
-get_history_depth() {
-    echo "${#SCREEN_HISTORY[@]}"
 }
 
 # Navigate forward to a new screen
@@ -336,45 +297,6 @@ draw_line() {
     printf '%*s' "$width" '' | tr ' ' "$char"
 }
 
-# Draw a box around text
-# Usage: draw_box "title" "content" [width]
-draw_box() {
-    local title="${1:-}"
-    local content="${2:-}"
-    local width="${3:-60}"
-
-    # Ensure minimum width
-    [[ "$width" -lt 20 ]] && width=20
-
-    # Top border with title
-    local title_len=${#title}
-    local inner_width=$((width - 4))
-
-    echo -n "$BOX_TL"
-    if [[ -n "$title" ]]; then
-        echo -n "$BOX_H $title "
-        local remaining=$((inner_width - title_len - 2))
-        draw_line "$remaining" "$BOX_H"
-    else
-        draw_line "$((width - 2))" "$BOX_H"
-    fi
-    echo "$BOX_TR"
-
-    # Content lines
-    while IFS= read -r line; do
-        local line_len=${#line}
-        local padding=$((inner_width - line_len))
-        # Clamp padding to avoid negative values for lines longer than box width
-        [[ $padding -lt 0 ]] && padding=0
-        echo "$BOX_V $line$(printf '%*s' "$padding" '') $BOX_V"
-    done <<< "$content"
-
-    # Bottom border
-    echo -n "$BOX_BL"
-    draw_line "$((width - 2))" "$BOX_H"
-    echo "$BOX_BR"
-}
-
 # Draw a progress bar
 # Usage: render_progress current total [width]
 render_progress() {
@@ -401,103 +323,9 @@ render_progress() {
     echo "[$bar] $percent%"
 }
 
-# Show a spinner for a background operation
-# Usage: spinner "message" & pid=$!; do_work; kill $pid
-spinner() {
-    local message="${1:-Working...}"
-    local i=0
-    local frame_count=${#SPINNER_FRAMES[@]}
-
-    # Hide cursor
-    tput civis 2>/dev/null || true
-
-    while true; do
-        local frame="${SPINNER_FRAMES[$((i % frame_count))]}"
-        printf "\r%s %s" "$frame" "$message"
-        sleep 0.1
-        ((i++)) || true
-    done
-}
-
-# Stop spinner and show result
-# Usage: stop_spinner $pid "Success message"
-stop_spinner() {
-    local pid="$1"
-    local message="${2:-Done}"
-    local success="${3:-true}"
-
-    kill "$pid" 2>/dev/null || true
-    wait "$pid" 2>/dev/null || true
-
-    # Show cursor
-    tput cnorm 2>/dev/null || true
-
-    if [[ "$success" == "true" ]]; then
-        printf "\r${TUI_SUCCESS}${BOX_CHECK}${TUI_NC} %s\n" "$message"
-    else
-        printf "\r${TUI_ERROR}${BOX_CROSS}${TUI_NC} %s\n" "$message"
-    fi
-}
-
 # ============================================================
 # Input Handling
 # ============================================================
-
-# Read text input with optional validation
-# Usage: result=$(read_text_input "prompt" "default" "validator_function")
-read_text_input() {
-    local prompt="${1:-Enter value}"
-    local default="${2:-}"
-    local validator="${3:-}"
-
-    local input=""
-    local valid=false
-
-    while [[ "$valid" != "true" ]]; do
-        if [[ "$GUM_AVAILABLE" == "true" && "$TERM_HAS_COLOR" == "true" ]]; then
-            # Use gum for pretty input
-            # Redirect gum's TUI stream to /dev/tty (not /dev/null) so
-            # keystrokes render visibly while we still capture the
-            # final value on stdout. Bubble Tea (gum's TUI engine)
-            # draws the live interface to stderr; sending stderr to
-            # /dev/null produces a working-but-invisible input field
-            # — see acfs#269.
-            input=$(gum input \
-                --placeholder "${default:-Type here...}" \
-                --prompt "$prompt: " \
-                --prompt.foreground "#89b4fa" \
-                --cursor.foreground "#cba6f7" < /dev/tty 2>/dev/tty) || true
-        else
-            # Fallback to read from /dev/tty to avoid stdin conflicts
-            # from signal handlers or subshell capture (issue #153)
-            if [[ -n "$default" ]]; then
-                newproj_tty_printf "%s [%s]: " "$prompt" "$default"
-                read -r input < /dev/tty || true
-                [[ -z "$input" ]] && input="$default"
-            else
-                newproj_tty_printf "%s: " "$prompt"
-                read -r input < /dev/tty || true
-            fi
-        fi
-
-        log_input "$prompt" "$input"
-
-        # Validate if validator provided
-        if [[ -n "$validator" ]]; then
-            local error
-            if error=$("$validator" "$input" 2>&1); then
-                valid=true
-            else
-                newproj_tty_printf "%b\n" "${TUI_ERROR}${error}${TUI_NC}"
-                log_validation "$prompt" "$input" "FAIL" "$error"
-            fi
-        else
-            valid=true
-        fi
-    done
-
-    echo "$input"
-}
 
 # Read yes/no confirmation
 # Usage: if read_yes_no "Are you sure?" "y"; then ... fi
@@ -539,83 +367,6 @@ read_yes_no() {
     log_input "$prompt" "$result"
 
     [[ "$result" == "y" ]]
-}
-
-# Read selection from list
-# Usage: selected=$(read_selection "Choose one" "opt1" "opt2" "opt3")
-read_selection() {
-    local prompt="$1"
-    shift
-    local options=("$@")
-
-    local selected=""
-
-    if [[ "$GUM_AVAILABLE" == "true" && "$TERM_HAS_COLOR" == "true" ]]; then
-        selected=$(gum choose \
-            --cursor.foreground "#cba6f7" \
-            --selected.foreground "#a6e3a1" \
-            < /dev/tty \
-            "${options[@]}" 2>/dev/tty) || true
-    else
-        newproj_tty_printf "%s\n" "$prompt"
-        local i=1
-        for opt in "${options[@]}"; do
-            newproj_tty_printf "%s\n" "  $i) $opt"
-            ((i++)) || true
-        done
-
-        newproj_tty_printf "%s" "Enter number [1-${#options[@]}]: "
-        read -r num < /dev/tty || true
-        if [[ "$num" =~ ^[0-9]+$ ]] && [[ "$num" -ge 1 ]] && [[ "$num" -le "${#options[@]}" ]]; then
-            selected="${options[$((10#$num - 1))]}"
-        fi
-    fi
-
-    log_input "$prompt" "$selected"
-    echo "$selected"
-}
-
-# Read multiple selections (checkboxes)
-# Usage: selected=$(read_checkbox "Select options" "opt1" "opt2" "opt3")
-read_checkbox() {
-    local prompt="$1"
-    shift
-    local options=("$@")
-
-    local selected=""
-
-    if [[ "$GUM_AVAILABLE" == "true" && "$TERM_HAS_COLOR" == "true" ]]; then
-        selected=$(gum choose --no-limit \
-            --cursor.foreground "#cba6f7" \
-            --selected.foreground "#a6e3a1" \
-            < /dev/tty \
-            "${options[@]}" 2>/dev/tty | tr '\n' ' ') || true
-    else
-        newproj_tty_printf "%s\n" "$prompt (enter numbers separated by spaces, or 'all')"
-        local i=1
-        for opt in "${options[@]}"; do
-            newproj_tty_printf "%s\n" "  $i) $opt"
-            ((i++)) || true
-        done
-
-        newproj_tty_printf "%s" "Select: "
-        read -r input < /dev/tty || true
-
-        if [[ "$input" == "all" ]]; then
-            selected="${options[*]}"
-        else
-            local processed=""
-            for num in $input; do
-                if [[ "$num" =~ ^[0-9]+$ ]] && [[ "$num" -ge 1 ]] && [[ "$num" -le "${#options[@]}" ]]; then
-                    selected+="${options[$((10#$num - 1))]} "
-                    processed+=" $num"
-                fi
-            done
-        fi
-    fi
-
-    log_input "$prompt" "$selected"
-    echo "$selected"
 }
 
 # ============================================================

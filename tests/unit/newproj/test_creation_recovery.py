@@ -39,7 +39,6 @@ render_progress_screen_best_effort() { :; }
 begin_project_creation() { WIZARD_TRANSACTION_ACTIVE=true; }
 suspend_project_creation_cleanup() { WIZARD_TRANSACTION_ACTIVE=false; }
 commit_project_creation() { WIZARD_TRANSACTION_ACTIVE=false; }
-rollback_project_creation() { echo ROLLBACK >> "$EVENTS"; return 97; }
 # Any active legacy cleanup trap is a test failure, even when Bash exits under
 # errexit or a signal interrupts the next external helper.
 trap 'if [[ "${WIZARD_TRANSACTION_ACTIVE:-false}" == true ]]; then echo CLEANUP >> "$EVENTS"; fi' EXIT
@@ -85,7 +84,6 @@ class RecoveryTests(unittest.TestCase):
 
     def assert_success(self, result):
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertNotIn("ROLLBACK", self.events_read())
         self.assertNotIn("CLEANUP", self.events_read())
 
     def test_failure_retains_completed_files(self):

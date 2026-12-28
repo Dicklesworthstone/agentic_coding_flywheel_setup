@@ -247,22 +247,6 @@ teardown() {
     [[ "$WIZARD_PROJECT_ROOT" == "$TEST_DIR/project-root" ]]
 }
 
-@test "rollback_project_creation still removes files after cleanup is suspended" {
-    local project_root="$TEST_DIR/project-root"
-    local test_file="$project_root/suspended-rollback.txt"
-    mkdir -p "$project_root"
-
-    begin_project_creation "$project_root"
-    echo "test" > "$test_file"
-    track_created_file "$test_file"
-    suspend_project_creation_cleanup
-
-    rollback_project_creation
-
-    [[ ! -f "$test_file" ]]
-    [[ "$WIZARD_TRANSACTION_ACTIVE" == "false" ]]
-}
-
 # ============================================================
 # File Writing Tests
 # ============================================================
@@ -314,7 +298,7 @@ teardown() {
     WIZARD_TRANSACTION_ACTIVE=false
 }
 
-@test "try_write_file registers created parent directories for cleanup and rollback" {
+@test "try_write_file registers created parent directories for cleanup" {
     local project_dir="$TEST_DIR/existing-project"
     mkdir -p "$project_dir"
 
@@ -326,11 +310,6 @@ teardown() {
     [[ " ${WIZARD_CLEANUP_ITEMS[*]} " == *" $project_dir/.claude "* ]]
     [[ " ${WIZARD_CREATED_FILES[*]} " == *" $project_dir/.claude "* ]]
     [[ " ${WIZARD_CLEANUP_ITEMS[*]} " == *" $test_file "* ]]
-
-    rollback_project_creation
-
-    [[ -d "$project_dir" ]]
-    [[ ! -e "$project_dir/.claude" ]]
 }
 
 @test "try_write_file refuses to overwrite an existing file" {
@@ -344,21 +323,34 @@ teardown() {
     [[ "$output" == *"Refusing to overwrite existing file"* ]]
 }
 
-@test "try_write_file rollback removes parent directories created inside existing project root" {
+@test "a failed exit removes what the wizard created and keeps the existing project" {
     local project_dir="$TEST_DIR/existing-project"
     mkdir -p "$project_dir"
+    echo "keep" > "$project_dir/existing.txt"
 
     begin_project_creation "$project_dir"
 
     try_write_file "$project_dir/.claude/settings.local.json" "{}"
 
-    [[ -d "$project_dir/.claude" ]]
     [[ -f "$project_dir/.claude/settings.local.json" ]]
 
-    rollback_project_creation
+    (exit 3) || cleanup_on_exit || true
 
-    [[ -d "$project_dir" ]]
+    [[ "$(cat "$project_dir/existing.txt")" == "keep" ]]
     [[ ! -e "$project_dir/.claude" ]]
+}
+
+@test "a failed exit after cleanup is suspended keeps the partial project for recovery" {
+    local project_dir="$TEST_DIR/existing-project"
+    mkdir -p "$project_dir"
+
+    begin_project_creation "$project_dir"
+    try_write_file "$project_dir/partial.txt" "partial"
+    suspend_project_creation_cleanup
+
+    (exit 3) || cleanup_on_exit || true
+
+    [[ "$(cat "$project_dir/partial.txt")" == "partial" ]]
 }
 
 # ============================================================
@@ -393,63 +385,6 @@ teardown() {
     [[ "$WIZARD_TRANSACTION_ACTIVE" == "false" ]]
     [[ ${#WIZARD_CREATED_FILES[@]} -eq 0 ]]
     [[ ${#WIZARD_CLEANUP_ITEMS[@]} -eq 0 ]]
-}
-
-@test "rollback_project_creation removes created files" {
-    local test_file1="$TEST_DIR/rollback-test1.txt"
-    local test_file2="$TEST_DIR/rollback-test2.txt"
-
-    begin_project_creation
-    echo "test" > "$test_file1"
-    track_created_file "$test_file1"
-    echo "test" > "$test_file2"
-    track_created_file "$test_file2"
-
-    rollback_project_creation
-
-    [[ ! -f "$test_file1" ]]
-    [[ ! -f "$test_file2" ]]
-    [[ ${#WIZARD_CLEANUP_ITEMS[@]} -eq 0 ]]
-    [[ "$WIZARD_TRANSACTION_ACTIVE" == "false" ]]
-}
-
-# ============================================================
-# Graceful Degradation Tests
-# ============================================================
-
-@test "optional_feature returns 0 on success" {
-    run optional_feature "echo test" echo "success"
-    assert_success
-}
-
-@test "optional_feature returns 0 on failure (graceful)" {
-    run optional_feature "failing command" false
-    assert_success  # Should not propagate failure
-}
-
-@test "optional_feature does not evaluate shell metacharacters" {
-    local marker="$TEST_DIR/eval-marker"
-
-    run optional_feature "literal argument" printf '%s' "hello; touch $marker"
-
-    assert_success
-    [[ ! -e "$marker" ]]
-}
-
-@test "optional_feature treats missing command as skipped" {
-    run optional_feature "missing command"
-    assert_success
-    [[ "$output" != *"Optional feature succeeded"* ]]
-}
-
-@test "feature_available returns 0 for existing command" {
-    run feature_available "bash"
-    assert_success
-}
-
-@test "feature_available returns 1 for missing command" {
-    run feature_available "nonexistent_command_12345"
-    assert_failure
 }
 
 # ============================================================
@@ -519,38 +454,6 @@ teardown() {
 
     run validate_project_name ".git"
     assert_failure
-}
-
-@test "validate_directory accepts valid path" {
-    local new_path="$TEST_DIR/valid-project"
-
-    run validate_directory "$new_path"
-    assert_success
-}
-
-@test "validate_directory rejects existing path" {
-    local existing_path="$TEST_DIR/existing"
-    mkdir "$existing_path"
-
-    run validate_directory "$existing_path"
-    assert_failure
-    [[ "$output" == *"already exists"* ]]
-}
-
-@test "validate_directory rejects path with missing parent" {
-    run validate_directory "/nonexistent/parent/project"
-    assert_failure
-    [[ "$output" == *"does not exist"* ]]
-}
-
-@test "validate_directory returns expanded path" {
-    local relative_path="new-project"
-    cd "$TEST_DIR"
-
-    local result
-    result=$(validate_directory "$relative_path")
-
-    [[ "$result" == "$TEST_DIR/new-project" ]]
 }
 
 # ============================================================

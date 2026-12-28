@@ -797,18 +797,6 @@ validated_target_user_for_dispatch() {
   printf '%s\n' "$candidate_user"
 }
 
-acfs_home_path_target_home() {
-  local acfs_home="$1"
-  local candidate_home=""
-
-  [[ "$acfs_home" == */.acfs ]] || return 1
-  candidate_home="${acfs_home%/.acfs}"
-  candidate_home="$(sanitize_abs_nonroot_path "$candidate_home" 2>/dev/null || true)"
-  [[ -n "$candidate_home" ]] || return 1
-
-  printf '%s\n' "$candidate_home"
-}
-
 existing_abs_nonroot_dir() {
   local path_value=""
 

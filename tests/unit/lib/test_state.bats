@@ -1434,7 +1434,7 @@ EOF
 @test "state: explicit phase skip still overrides stale completion" {
     state_init
     state_phase_complete cli_tools
-    state_phase_skip cli_tools
+    state_update '.skipped_phases = ["cli_tools"]'
     run state_should_skip_phase cli_tools
     assert_success
 }
@@ -1499,8 +1499,7 @@ EOF
 @test "state: skip logic" {
     state_init
 
-    run state_phase_skip "skipped_phase"
-    assert_success
+    state_update '.skipped_phases = ["skipped_phase"]'
 
     run state_should_skip_phase "skipped_phase"
     assert_success # Returns 0 (true)
@@ -1694,7 +1693,7 @@ EOF
 @test "state: explicit shell phase skip is preserved on full resume" {
     state_init
     state_phase_complete "shell_setup"
-    state_phase_skip "shell_setup"
+    state_update '.skipped_phases = ["shell_setup"]'
     ONLY_MODULES=()
     ONLY_PHASES=()
     ACFS_EFFECTIVE_PLAN=("shell.zsh" "shell.login" "shell.omz")

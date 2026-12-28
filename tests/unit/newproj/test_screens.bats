@@ -52,18 +52,11 @@ teardown() {
     assert_success
 }
 
-@test "SCREEN_FLOW contains all screens" {
-    source_lib "newproj_screens"
-
-    [[ ${#SCREEN_FLOW[@]} -eq 9 ]]
-    [[ "${SCREEN_FLOW[0]}" == "welcome" ]]
-    [[ "${SCREEN_FLOW[8]}" == "success" ]]
-}
-
 @test "SCREEN_RUNNERS maps to valid functions" {
     source_lib "newproj_screens"
     load_screens
 
+    [[ ${#SCREEN_RUNNERS[@]} -eq 9 ]]
     for screen_id in "${!SCREEN_RUNNERS[@]}"; do
         local runner="${SCREEN_RUNNERS[$screen_id]}"
         declare -f "$runner" &>/dev/null
@@ -79,39 +72,6 @@ teardown() {
 
     runner=$(get_screen_runner "project_name")
     [[ "$runner" == "run_project_name_screen" ]]
-}
-
-@test "get_next_screen returns correct screen" {
-    source_lib "newproj_screens"
-
-    local next
-    next=$(get_next_screen "welcome")
-    [[ "$next" == "project_name" ]]
-
-    next=$(get_next_screen "project_name")
-    [[ "$next" == "directory" ]]
-
-    next=$(get_next_screen "progress")
-    [[ "$next" == "success" ]]
-}
-
-@test "get_previous_screen returns correct screen" {
-    source_lib "newproj_screens"
-
-    local prev
-    prev=$(get_previous_screen "project_name")
-    [[ "$prev" == "welcome" ]]
-
-    prev=$(get_previous_screen "success")
-    [[ "$prev" == "progress" ]]
-}
-
-@test "get_next_screen returns empty for last screen" {
-    source_lib "newproj_screens"
-
-    local next
-    next=$(get_next_screen "success") || true
-    [[ -z "$next" ]]
 }
 
 @test "run_wizard executes success screen before exiting" {
@@ -135,31 +95,6 @@ teardown() {
     }
 
     run run_wizard
-    assert_success
-    [[ "$output" == *"success-screen-ran"* ]]
-}
-
-@test "run_wizard_confirm_only executes success screen before exiting" {
-    source_lib "newproj_screens"
-
-    tui_init() { return 0; }
-    tui_cleanup() { :; }
-    load_screens() { return 0; }
-    run_screen() {
-        case "$1" in
-            confirmation)
-                CURRENT_SCREEN="success"
-                return 0
-                ;;
-            success)
-                echo "success-screen-ran"
-                return 0
-                ;;
-        esac
-        return 1
-    }
-
-    run run_wizard_confirm_only "demo" "$TEST_DIR/demo" "nodejs" true true true true
     assert_success
     [[ "$output" == *"success-screen-ran"* ]]
 }
@@ -762,8 +697,6 @@ teardown() {
 @test "screens handle empty state gracefully" {
     source_lib "newproj_screens"
     load_screens
-
-    state_reset
 
     # This should not crash
     local output

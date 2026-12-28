@@ -3470,7 +3470,6 @@ describe("Generated script headers", () => {
     expect(installer).toContain(
       "Unexpected generated script is outside the internal checksum contract:",
     );
-    expect(installer).not.toContain('install_asset_from_path "$generated_script"');
 
     const updater = readFileSync(resolve(PROJECT_ROOT, "scripts/lib/update.sh"), "utf-8");
     expect(updater).toContain("Refusing unexpected generated runtime asset:");

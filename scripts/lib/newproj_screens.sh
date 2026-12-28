@@ -90,59 +90,10 @@ declare -gA SCREEN_RUNNERS=(
     ["success"]="run_success_screen"
 )
 
-# Screen flow order
-declare -ga SCREEN_FLOW=(
-    "welcome"
-    "project_name"
-    "directory"
-    "tech_stack"
-    "features"
-    "agents_preview"
-    "confirmation"
-    "progress"
-    "success"
-)
-
 # Get the run function for a screen
 get_screen_runner() {
     local screen_id="$1"
     echo "${SCREEN_RUNNERS[$screen_id]:-}"
-}
-
-# Get the next screen in flow
-get_next_screen() {
-    local current="$1"
-    local found=false
-
-    for screen in "${SCREEN_FLOW[@]}"; do
-        if [[ "$found" == "true" ]]; then
-            echo "$screen"
-            return 0
-        fi
-        if [[ "$screen" == "$current" ]]; then
-            found=true
-        fi
-    done
-
-    echo ""
-    return 1
-}
-
-# Get the previous screen in flow
-get_previous_screen() {
-    local current="$1"
-    local prev=""
-
-    for screen in "${SCREEN_FLOW[@]}"; do
-        if [[ "$screen" == "$current" ]]; then
-            echo "$prev"
-            return 0
-        fi
-        prev="$screen"
-    done
-
-    echo ""
-    return 1
 }
 
 # ============================================================
@@ -237,73 +188,5 @@ run_wizard() {
     # Cleanup
     tui_cleanup
 
-    return "$exit_code"
-}
-
-# ============================================================
-# Quick Actions (for CLI integration)
-# ============================================================
-
-# Run wizard with preset values
-# Usage: run_wizard_with_defaults "project_name" "/path/to/dir"
-run_wizard_with_defaults() {
-    local project_name="$1"
-    local project_dir="$2"
-
-    if [[ -n "$project_name" ]]; then
-        state_set "project_name" "$project_name"
-    fi
-
-    if [[ -n "$project_dir" ]]; then
-        state_set "project_dir" "$project_dir"
-    fi
-
-    run_wizard
-}
-
-# Skip to confirmation with all values set
-# Usage: run_wizard_confirm_only "project_name" "/path/to/dir" "nodejs python" "true" "true" "true" "true"
-run_wizard_confirm_only() {
-    local project_name="$1"
-    local project_dir="$2"
-    local tech_stack="$3"
-    local enable_br="${4:-true}"
-    local enable_claude="${5:-true}"
-    local enable_agents="${6:-true}"
-    local enable_ubsignore="${7:-true}"
-
-    state_set "project_name" "$project_name"
-    state_set "project_dir" "$project_dir"
-    state_set "tech_stack" "$tech_stack"
-    state_set "enable_br" "$enable_br"
-    state_set "enable_claude" "$enable_claude"
-    state_set "enable_agents" "$enable_agents"
-    state_set "enable_ubsignore" "$enable_ubsignore"
-
-    # Start at confirmation
-    CURRENT_SCREEN="confirmation"
-    SCREEN_HISTORY=("welcome" "project_name" "directory" "tech_stack" "features" "agents_preview")
-
-    # Initialize and run
-    tui_init || return 1
-    load_screens || return 1
-
-    local exit_code=1
-
-    while true; do
-        local screen_before_run="$CURRENT_SCREEN"
-
-        if ! run_screen "$CURRENT_SCREEN"; then
-            exit_code=1
-            break
-        fi
-
-        if [[ "$screen_before_run" == "success" ]]; then
-            exit_code=0
-            break
-        fi
-    done
-
-    tui_cleanup
     return "$exit_code"
 }

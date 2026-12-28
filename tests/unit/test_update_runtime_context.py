@@ -2572,16 +2572,14 @@ update_stack
                          self.account.pw_uid)
         self.assertEqual(list(self.caller.iterdir()), [])
 
-    def test_guide_nonexecutable_fallback_needs_no_global_link_repair(self):
+    def test_guide_nonexecutable_fallback_runs_as_target(self):
         self.write_maintenance_tool("fallback-guide", path=self.home / ".acfs/bin/flywheel-update-agents-md", executable=False)
         # Exercise fallback selection even on a host with a legitimate
         # system-wide guide command. Installed-command precedence is covered
         # independently below; the real fallback resolver/runner stays active.
-        command = 'update_binary_path() { return 1; }; run_cmd_sudo() { printf "UNEXPECTED-GLOBAL-LINK\\n"; return 97; }; update_root_agents_md'
-        output = self.run_update(cross=True, command=command)
+        self.run_update(cross=True, command="update_binary_path() { return 1; }; update_root_agents_md")
         self.assert_target_events(self.events())
         self.assertEqual([e[0] for e in self.events()], ["fallback-guide"])
-        self.assertNotIn("UNEXPECTED-GLOBAL-LINK", output)
         self.assertTrue((self.home / ".acfs/docs/maintenance-fallback-guide").is_file())
 
     def test_guide_installed_command_precedes_repository_fallback(self):

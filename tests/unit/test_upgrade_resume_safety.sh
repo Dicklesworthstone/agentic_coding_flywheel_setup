@@ -139,7 +139,6 @@ check_dispatch() {
     cleanup_service() { : > "$WORK/disabled"; }
     update_motd_failure() { printf '%s\n' "$*" > "$WORK/failure"; }
     remove_motd() { : > "$WORK/motd-removed"; }
-    cleanup_resume_files() { : > "$WORK/files-removed"; }
     launch_continue_script() { : > "$WORK/continued"; [[ "$FAIL_AT" != continuation ]]; }
     mark_state_complete() { : > "$WORK/marked"; [[ "$FAIL_AT" != mark ]]; }
     source() {
@@ -253,7 +252,7 @@ check_dispatch() {
     local result=0
     (set -e; builtin source "$SUITE/main.sh") > "$WORK/stdout" 2> "$WORK/stderr" || result=$?
     assert_eq "$result" "$EXPECTED_STATUS"
-    [[ ! -f "$WORK/trusted-checkpoint" && ! -f "$WORK/trusted-path" && ! -f "$WORK/files-removed" ]]
+    [[ ! -f "$WORK/trusted-checkpoint" && ! -f "$WORK/trusted-path" ]]
     [[ ! -f "$WORK/legacy-background-reboot" ]]
     [[ ! -f "$WORK/observed-without-lock" ]]
     if [[ "$scenario" == at-target || "$scenario" == beyond-target || "$scenario" == real-lock-free ]]; then

@@ -175,34 +175,12 @@ test_log_nav() {
     return 0
 }
 
-test_log_json() {
-    init_logging
-
-    log_json "wizard_state" '{"project_name": "test", "enabled": true}'
-
-    grep -q "JSON" "$ACFS_SESSION_LOG" || return 1
-    grep -q "project_name" "$ACFS_SESSION_LOG" || return 1
-    return 0
-}
-
 test_finalize_logging() {
     init_logging
     finalize_logging 0
 
     grep -q "Session completed" "$ACFS_SESSION_LOG" || return 1
     grep -q "Exit code: 0" "$ACFS_SESSION_LOG" || return 1
-    return 0
-}
-
-test_log_checkpoint() {
-    init_logging
-
-    log_checkpoint "start_wizard"
-    sleep 1
-    log_checkpoint "end_wizard"
-
-    grep -c "TIME" "$ACFS_SESSION_LOG" | grep -q "2" || return 1
-    grep -q "Checkpoint: start_wizard" "$ACFS_SESSION_LOG" || return 1
     return 0
 }
 
@@ -217,43 +195,11 @@ test_verbose_mode() {
         return 1
     fi
 
-    # Enable verbose mode
-    enable_verbose
+    # The wizard's --verbose flag
+    init_logging --verbose
     log_debug "This should appear"
 
     grep -q "This should appear" "$ACFS_SESSION_LOG" || return 1
-    return 0
-}
-
-test_show_log_location() {
-    init_logging
-
-    local output
-    output=$(show_log_location)
-
-    [[ "$output" == *"$TEST_TMP_DIR"* ]] || return 1
-    return 0
-}
-
-test_get_log_path() {
-    init_logging
-
-    local path
-    path=$(get_log_path)
-
-    [[ -n "$path" ]] || return 1
-    [[ -f "$path" ]] || return 1
-    return 0
-}
-
-test_log_env_snapshot() {
-    init_logging
-
-    log_env_snapshot
-
-    grep -q "ENV" "$ACFS_SESSION_LOG" || return 1
-    grep -q "PATH=" "$ACFS_SESSION_LOG" || return 1
-    grep -q "TERM=" "$ACFS_SESSION_LOG" || return 1
     return 0
 }
 
@@ -289,23 +235,6 @@ test_multiple_sessions() {
     [[ "$first_log" != "$second_log" ]] || return 1
     [[ -f "$first_log" ]] || return 1
     [[ -f "$second_log" ]] || return 1
-    return 0
-}
-
-test_log_dump_state() {
-    init_logging
-
-    declare -A TEST_STATE=(
-        [project_name]="my-project"
-        [tech_stack]="nodejs typescript"
-        [enable_br]="true"
-    )
-
-    log_dump_state TEST_STATE
-
-    grep -q "DUMP" "$ACFS_SESSION_LOG" || return 1
-    grep -q "project_name" "$ACFS_SESSION_LOG" || return 1
-    grep -q "my-project" "$ACFS_SESSION_LOG" || return 1
     return 0
 }
 
@@ -403,7 +332,6 @@ test_actual_wizard_state_omits_policy_content() (
     state_set agents_md_custom "$old_policy"
     state_set agents_md_custom "$new_policy"
     [[ "$(state_get agents_md_custom)" == "$new_policy" ]] || return 1
-    log_dump_state WIZARD_STATE
     grep -q "agents_md_custom" "$ACFS_SESSION_LOG" || return 1
     grep -q "AGENTS.md content omitted" "$ACFS_SESSION_LOG" || return 1
     ! grep -Eq 'old-private-policy-sentinel|new-private-policy-sentinel|Quoted instruction|Do not rewrite' "$ACFS_SESSION_LOG"
@@ -436,11 +364,6 @@ test_non_policy_state_values_are_preserved() (
     log_state project_name "" "$value"
     local content
     content=$(cat "$ACFS_SESSION_LOG")
-    [[ "$content" == *"$value"* ]] || return 1
-    declare -A TEST_STATE_FOR_LOG=([project_name]="$value")
-    log_dump_state TEST_STATE_FOR_LOG
-    content=$(cat "$ACFS_SESSION_LOG")
-    content="${content#*Current wizard state:}"
     [[ "$content" == *"$value"* ]]
 )
 
@@ -520,34 +443,16 @@ main() {
     run_test "log_nav tracks navigation" test_log_nav
 
     setup
-    run_test "log_json logs structured data" test_log_json
-
-    setup
     run_test "finalize_logging writes session footer" test_finalize_logging
 
     setup
-    run_test "log_checkpoint tracks timing" test_log_checkpoint
-
-    setup
     run_test "verbose mode controls DEBUG level" test_verbose_mode
-
-    setup
-    run_test "show_log_location returns path" test_show_log_location
-
-    setup
-    run_test "get_log_path returns current log" test_get_log_path
-
-    setup
-    run_test "log_env_snapshot captures environment" test_log_env_snapshot
 
     setup
     run_test "log level filtering works" test_log_level_filtering
 
     setup
     run_test "multiple sessions create separate logs" test_multiple_sessions
-
-    setup
-    run_test "log_dump_state dumps associative array" test_log_dump_state
 
     setup
     run_test "log modes are private and caller umask unchanged" test_log_files_are_private_without_changing_umask

@@ -263,8 +263,8 @@ EOF
   ACFS_HOME="$(dirname "$state_file")"
 
   local rc
-  if state_check_version; then rc=0; else rc=$?; fi
-  assert_eq 1 "$rc" "version mismatch returns incompatible"
+  if state_validate; then rc=0; else rc=$?; fi
+  assert_eq 4 "$rc" "version mismatch returns incompatible"
 }
 
 main() {

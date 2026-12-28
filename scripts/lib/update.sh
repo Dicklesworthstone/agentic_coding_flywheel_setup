@@ -1242,75 +1242,6 @@ update_tool_version_from_path() {
     esac
 }
 
-# nvm lives in ~/.nvm by default, but nvm 0.40+ uses $XDG_CONFIG_HOME/nvm
-# when that variable is set (common on Arch/Omarchy); install.sh already
-# handles both, so the updater must look in the same places.
-update_nvm_dirs() {
-    printf '%s\n' "${NVM_DIR:-$HOME/.nvm}" "$HOME/.nvm" "${XDG_CONFIG_HOME:-$HOME/.config}/nvm" | awk '!seen[$0]++'
-}
-
-update_has_nvm_node() {
-    local node_path="" nvm_dir=""
-
-    while IFS= read -r nvm_dir; do
-        while IFS= read -r node_path; do
-            [[ -x "$node_path" ]] && return 0
-        done < <(compgen -G "$nvm_dir/versions/node/*/bin/node")
-    done < <(update_nvm_dirs)
-
-    return 1
-}
-
-update_nvm_node_bin_dir() {
-    local node_path="" nvm_dir=""
-
-    while IFS= read -r nvm_dir; do
-        while IFS= read -r node_path; do
-            if [[ -x "$node_path" ]]; then
-                printf '%s\n' "${node_path%/node}"
-                return 0
-            fi
-        # Newest final release first, prereleases (v27.0.0-alpha.1) last.
-        done < <(compgen -G "$nvm_dir/versions/node/*/bin/node" | sort -Vr \
-            | awk '/\/v[0-9.]+\/bin\/node$/ {print; next} {rest = rest $0 "\n"} END {printf "%s", rest}')
-    done < <(update_nvm_dirs)
-
-    return 1
-}
-
-update_ensure_gemini_patch_node() {
-    if update_has_nvm_node; then
-        return 0
-    fi
-
-    # `return $?` (not `return 1`) so a hold skip (exit 93) keeps its meaning
-    # for run_cmd instead of being flattened into a failure (#357).
-    update_run_verified_installer nvm || return $?
-
-    export NVM_DIR="${NVM_DIR:-$HOME/.nvm}"
-    if [[ ! -s "$NVM_DIR/nvm.sh" && -s "${XDG_CONFIG_HOME:-$HOME/.config}/nvm/nvm.sh" ]]; then
-        export NVM_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/nvm"
-    fi
-    if [[ ! -s "$NVM_DIR/nvm.sh" ]]; then
-        echo "nvm.sh not found at $NVM_DIR/nvm.sh" >&2
-        return 1
-    fi
-
-    # shellcheck disable=SC1090
-    . "$NVM_DIR/nvm.sh"
-    # "node" can be a prerelease; see update_nvm_and_node.
-    local node_version=""
-    node_version="$(set +u; nvm ls-remote --no-colors | sed -nE 's/^(->)? *(v[0-9]+[.][0-9]+[.][0-9]+)( .*)?$/\2/p' | tail -n 1)"
-    if [[ -z "$node_version" ]]; then
-        echo "nvm lists no final Node.js release" >&2
-        return 1
-    fi
-    nvm install "$node_version" || return 1
-    nvm alias default node
-
-    update_has_nvm_node
-}
-
 # Strip userinfo ("user:token@") from a URL. `git remote get-url` applies
 # url.<base>.insteadOf rewrites, so a host that injects a token that way
 # reports https://x-access-token:<token>@github.com/... as its origin. That
@@ -2967,18 +2898,6 @@ update_sudo_display() {
         printf -v sudo_display '%q ' "${_sudo_display_ref[@]}"
     fi
     printf '%s' "$sudo_display"
-}
-
-run_cmd_sudo() {
-    local desc="$1"
-    shift
-
-    local -a sudo_cmd=()
-    if ! update_sudo_prefix sudo_cmd; then
-        update_finish_cmd_fail "$desc" "sudo unavailable for non-root command"
-        return 1
-    fi
-    run_cmd "$desc" "${sudo_cmd[@]}" "$@"
 }
 
 run_cmd_sudo_with_retry_status() {
@@ -5827,32 +5746,6 @@ update_is_valid_fsfs_version() {
     [[ "$version" =~ ^v[0-9][A-Za-z0-9._-]*$ ]]
 }
 
-update_resolve_fsfs_latest_version() {
-    if [[ -n "${ACFS_FSFS_VERSION:-}" ]]; then
-        update_is_valid_fsfs_version "$ACFS_FSFS_VERSION" || return 1
-        printf '%s\n' "$ACFS_FSFS_VERSION"
-        return 0
-    fi
-
-    local latest_url="https://api.github.com/repos/Dicklesworthstone/frankensearch/releases/latest"
-    local redirect_url="https://github.com/Dicklesworthstone/frankensearch/releases/latest"
-    local tag=""
-    tag="$(update_curl -H "Accept: application/vnd.github.v3+json" "$latest_url" 2>/dev/null \
-        | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' \
-        | head -n 1 || true)"
-
-    if update_is_valid_fsfs_version "$tag"; then
-        printf '%s\n' "$tag"
-        return 0
-    fi
-
-    tag="$(update_curl -o /dev/null -w '%{url_effective}' "$redirect_url" 2>/dev/null \
-        | sed -E 's|.*/tag/||' || true)"
-
-    update_is_valid_fsfs_version "$tag" || return 1
-    printf '%s\n' "$tag"
-}
-
 update_fetch_fsfs_artifact_checksum() {
     local checksum_url="$1"
     local checksum=""
@@ -8452,68 +8345,6 @@ update_run_pcr_installer_and_verify() {
 # ============================================================
 # Update Functions
 # ============================================================
-
-# ------------------------------------------------------------
-# Refresh installed security.sh from the repo checkout.
-# Stale installed copies shadow the repo because
-# update_require_security() searches installed paths first.
-#
-# Note: sync_acfs_deployed() also syncs security.sh, but this
-# function provides a targeted safety net with hardcoded paths
-# that works even before sync_acfs_deployed was introduced.
-# ------------------------------------------------------------
-update_refresh_installed_security() {
-    local installed_security=""
-    local runtime_acfs_home=""
-    runtime_acfs_home="$(update_runtime_acfs_home 2>/dev/null || true)"
-    [[ -n "$runtime_acfs_home" ]] || return 0
-    installed_security="$runtime_acfs_home/scripts/lib/security.sh"
-    [[ -f "$installed_security" ]] || return 0
-
-    # Find the authoritative repo checkout (may differ from ACFS_REPO_ROOT
-    # when running from the installed copy at ~/.acfs).
-    local repo_security=""
-    local -a repo_candidates=(
-        "${ACFS_REPO_ROOT}/scripts/lib/security.sh"
-    )
-    for candidate in "${repo_candidates[@]}"; do
-        # Skip if it resolves to the same file as the installed copy
-        if [[ -f "$candidate" ]] && [[ "$(realpath "$candidate" 2>/dev/null)" != "$(realpath "$installed_security" 2>/dev/null)" ]]; then
-            repo_security="$candidate"
-            break
-        fi
-    done
-    [[ -n "$repo_security" ]] || return 0
-
-    local repo_sec_hash installed_sec_hash
-    repo_sec_hash=$(update_sha256_file "$repo_security" 2>/dev/null) || true
-    installed_sec_hash=$(update_sha256_file "$installed_security" 2>/dev/null) || true
-    if [[ -n "$repo_sec_hash" ]] && [[ "$repo_sec_hash" != "$installed_sec_hash" ]]; then
-        if [[ "${DRY_RUN:-false}" == "true" ]]; then
-            log_to_file "Would refresh installed security.sh from $repo_security (was stale)"
-            return 0
-        fi
-        update_atomic_deploy_file "$repo_security" "$installed_security" || return $?
-        log_to_file "Refreshed installed security.sh from $repo_security (was stale)"
-    fi
-}
-
-# ------------------------------------------------------------
-# Deploy the runtime from an already-fetched remote without changing the
-# checkout.
-# Called when a full git pull is not possible (dirty worktree,
-# ff-only failure, wrong branch, etc.) but we still need fresh
-# checksums and URLs so verified-installer checks don't break.
-# Requires: git fetch origin main has already succeeded.
-# ------------------------------------------------------------
-_acfs_refresh_security_from_fetched_remote() {
-    local source_ref=""
-    if ! source_ref="$(update_bootstrap_git rev-parse --verify 'FETCH_HEAD^{commit}')" || [[ -z "$source_ref" ]]; then
-        log_item "fail" "ACFS runtime" "unable to resolve fetched main"
-        return 1
-    fi
-    update_bootstrap_handoff "$source_ref" "$@"
-}
 
 _acfs_remote_main_head() {
     update_bootstrap_git ls-remote --heads origin main 2>/dev/null | awk 'NR==1 { print $1 }'

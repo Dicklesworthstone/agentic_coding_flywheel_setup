@@ -119,13 +119,7 @@ get_section_content() {
             _section_issue_tracking
             ;;
         *)
-            # Try to call custom section function
-            local custom_fn="_custom_section_${section_id}"
-            if declare -f "$custom_fn" >/dev/null; then
-                "$custom_fn" "$project_name"
-            else
-                echo ""
-            fi
+            echo ""
             ;;
     esac
 }
@@ -572,18 +566,6 @@ get_section_title() {
     echo "$meta" | cut -d'|' -f1
 }
 
-# Get all required sections
-# Usage: required_sections=$(get_required_sections)
-get_required_sections() {
-    local sections=()
-    for section_id in "${AGENTS_SECTION_ORDER[@]}"; do
-        if is_section_required "$section_id"; then
-            sections+=("$section_id")
-        fi
-    done
-    echo "${sections[*]}"
-}
-
 # Get sections for a given tech stack
 # Usage: sections=$(get_sections_for_tech_stack nodejs typescript docker)
 get_sections_for_tech_stack() {
@@ -708,172 +690,6 @@ generate_agents_md() {
     done
 
     printf '%s\n' "$content"
-}
-
-# Generate AGENTS.md and write to file
-# Usage: generate_agents_md_file "/path/to/project" "project_name" [tech_stack...]
-generate_agents_md_file() {
-    local project_dir="$1"
-    local project_name="$2"
-    shift 2
-    local tech_stack=("$@")
-
-    local agents_file="$project_dir/AGENTS.md"
-
-    log_info "Writing AGENTS.md to: $agents_file" 2>/dev/null || true
-
-    local content
-    content=$(generate_agents_md "$project_name" "${tech_stack[@]}")
-
-    if [[ -z "$content" ]]; then
-        log_error "Failed to generate AGENTS.md content" 2>/dev/null || true
-        return 1
-    fi
-
-    echo "$content" > "$agents_file"
-
-    if [[ ! -f "$agents_file" ]]; then
-        log_error "Failed to write AGENTS.md" 2>/dev/null || true
-        return 1
-    fi
-
-    log_info "AGENTS.md created successfully" 2>/dev/null || true
-    return 0
-}
-
-# ============================================================
-# Validation Functions
-# ============================================================
-
-# Validate AGENTS.md content
-# Usage: validate_agents_md "content"
-# Returns: 0 if valid, 1 if invalid (with error messages on stdout)
-validate_agents_md() {
-    local content="$1"
-    local errors=()
-
-    # Check for required sections
-    if [[ "$content" != *"# AGENTS.md"* ]]; then
-        errors+=("Missing header: # AGENTS.md")
-    fi
-
-    if [[ "$content" != *"RULE 1"* ]]; then
-        errors+=("Missing required section: RULE 1 – ABSOLUTE")
-    fi
-
-    if [[ "$content" != *"IRREVERSIBLE"* ]]; then
-        errors+=("Missing required section: IRREVERSIBLE GIT & FILESYSTEM ACTIONS")
-    fi
-
-    if [[ "$content" != *"Code Editing"* ]]; then
-        errors+=("Missing required section: Code Editing Discipline")
-    fi
-
-    if [[ "$content" != *"Landing the Plane"* ]]; then
-        errors+=("Missing required section: Landing the Plane")
-    fi
-
-    # Check for minimum content length (at least 1000 chars for basic structure)
-    if [[ ${#content} -lt 1000 ]]; then
-        errors+=("Content too short: ${#content} chars (minimum 1000)")
-    fi
-
-    # Check for balanced markdown headers
-    local h2_count
-    h2_count=$(echo "$content" | grep -c "^## " || true)
-    if [[ "$h2_count" -lt 3 ]]; then
-        errors+=("Too few H2 sections: $h2_count (minimum 3)")
-    fi
-
-    # Check for horizontal rules as separators
-    local hr_count
-    hr_count=$(echo "$content" | grep -c "^---$" || true)
-    if [[ "$hr_count" -lt 2 ]]; then
-        errors+=("Too few section separators: $hr_count (minimum 2)")
-    fi
-
-    # Report errors
-    if [[ ${#errors[@]} -gt 0 ]]; then
-        for error in "${errors[@]}"; do
-            echo "ERROR: $error"
-        done
-        return 1
-    fi
-
-    return 0
-}
-
-# Validate AGENTS.md file
-# Usage: validate_agents_md_file "/path/to/AGENTS.md"
-validate_agents_md_file() {
-    local agents_file="$1"
-
-    if [[ ! -f "$agents_file" ]]; then
-        echo "ERROR: File not found: $agents_file"
-        return 1
-    fi
-
-    if [[ ! -r "$agents_file" ]]; then
-        echo "ERROR: Cannot read file: $agents_file"
-        return 1
-    fi
-
-    local content
-    content=$(cat "$agents_file")
-
-    validate_agents_md "$content"
-}
-
-# ============================================================
-# Section Customization
-# ============================================================
-
-# Add a custom section to the registry
-# Usage: register_custom_section "section_id" "title" "content_function_name"
-register_custom_section() {
-    local section_id="$1"
-    local title="$2"
-    local content_fn="$3"
-
-    # Validate section_id is safe for bash function names
-    if [[ ! "$section_id" =~ ^[a-zA-Z0-9_]+$ ]]; then
-        echo "ERROR: section_id must be alphanumeric and underscores only" >&2
-        return 1
-    fi
-
-    # Prevent duplicate section registration (including built-ins).
-    if [[ -n "${AGENTS_SECTION_META[$section_id]:-}" ]]; then
-        echo "ERROR: section_id '$section_id' is already registered" >&2
-        return 1
-    fi
-
-    # content_fn must be a valid bash function identifier and must exist.
-    if [[ ! "$content_fn" =~ ^[a-zA-Z_][a-zA-Z0-9_]*$ ]]; then
-        echo "ERROR: content_function_name must be a valid bash function name" >&2
-        return 1
-    fi
-    if ! declare -f "$content_fn" >/dev/null; then
-        echo "ERROR: content function '$content_fn' is not defined" >&2
-        return 1
-    fi
-
-    AGENTS_SECTION_META["$section_id"]="$title|false|"
-    AGENTS_SECTION_ORDER+=("$section_id")
-
-    # Map the custom section name to the user's provided function
-    eval "_custom_section_${section_id}() { \"$content_fn\" \"\$@\"; }"
-}
-
-# Get list of available sections
-# Usage: list_available_sections
-list_available_sections() {
-    for section_id in "${AGENTS_SECTION_ORDER[@]}"; do
-        local title
-        title=$(get_section_title "$section_id")
-        local required="optional"
-        is_section_required "$section_id" && required="required"
-        echo "$section_id: $title ($required)"
-    done
 }
 
 # ============================================================

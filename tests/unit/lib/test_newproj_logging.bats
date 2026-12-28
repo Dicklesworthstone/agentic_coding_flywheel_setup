@@ -71,7 +71,7 @@ teardown() {
 @test "standalone logging privacy and recovery regressions pass" {
     run bash "$PROJECT_ROOT/scripts/lib/test_newproj_logging.sh"
     assert_success
-    assert_output --partial "Results: 32/32 passed"
+    assert_output --partial "Results: 26/26 passed"
 }
 
 @test "newproj_logging sources and initializes under set -u without HOME" {
@@ -81,7 +81,6 @@ teardown() {
         printf "dir=%s\n" "$ACFS_LOG_DIR"
         init_logging
         grep -q "Home: <unset>" "$ACFS_SESSION_LOG"
-        log_env_snapshot
     ' _ "$PROJECT_ROOT/scripts/lib/newproj_logging.sh"
 
     assert_success
@@ -190,16 +189,6 @@ teardown() {
     assert_failure
 }
 
-@test "log_key records key presses" {
-    init_logging
-
-    log_key "ENTER"
-    log_key "ESC"
-    log_key "a"
-
-    [[ $(grep -c "\[KEY  \]" "$ACFS_SESSION_LOG") -eq 3 ]]
-}
-
 @test "log_validation tracks validation results" {
     init_logging
 
@@ -252,16 +241,6 @@ teardown() {
     [[ $(grep -c "\[NAV  \]" "$ACFS_SESSION_LOG") -eq 3 ]]
 }
 
-@test "log_json logs structured data" {
-    init_logging
-
-    log_json "wizard_state" '{"project_name": "test", "enabled": true}'
-
-    grep -q "\[JSON \]" "$ACFS_SESSION_LOG"
-    grep -q "wizard_state:" "$ACFS_SESSION_LOG"
-    grep -q "project_name" "$ACFS_SESSION_LOG"
-}
-
 # ============================================================
 # Session Management Tests
 # ============================================================
@@ -281,92 +260,6 @@ teardown() {
 
     # Should output message about log location to stderr
     [[ "$output" == *"Session log saved to"* ]]
-}
-
-@test "show_log_location returns current log path" {
-    init_logging
-
-    run show_log_location
-    assert_success
-
-    [[ "$output" == *"$TEST_LOG_DIR"* ]]
-}
-
-@test "get_log_path returns session log path" {
-    init_logging
-
-    local path
-    path=$(get_log_path)
-
-    [[ -n "$path" ]]
-    [[ -f "$path" ]]
-}
-
-# ============================================================
-# Debug Helper Tests
-# ============================================================
-
-@test "log_env_snapshot captures environment" {
-    init_logging
-
-    log_env_snapshot
-
-    grep -q "\[ENV  \]" "$ACFS_SESSION_LOG"
-    grep -q "PATH=" "$ACFS_SESSION_LOG"
-    grep -q "TERM=" "$ACFS_SESSION_LOG"
-}
-
-@test "log_checkpoint tracks timing" {
-    init_logging
-
-    log_checkpoint "start"
-    sleep 1
-    log_checkpoint "end"
-
-    [[ $(grep -c "\[TIME \]" "$ACFS_SESSION_LOG") -eq 2 ]]
-    grep -q "Checkpoint: start" "$ACFS_SESSION_LOG"
-}
-
-@test "log_dump_state dumps associative array" {
-    init_logging
-
-    declare -A TEST_STATE=(
-        [project_name]="my-project"
-        [tech_stack]="nodejs typescript"
-    )
-
-    log_dump_state TEST_STATE
-
-    grep -q "\[DUMP \]" "$ACFS_SESSION_LOG"
-    grep -q "project_name" "$ACFS_SESSION_LOG"
-}
-
-# ============================================================
-# Verbose Mode Tests
-# ============================================================
-
-@test "enable_verbose sets DEBUG level" {
-    export ACFS_LOG_LEVEL=$ACFS_LOG_INFO
-    init_logging
-
-    enable_verbose
-
-    [[ "$ACFS_LOG_LEVEL" -eq "$ACFS_LOG_DEBUG" ]]
-}
-
-@test "is_verbose returns true when DEBUG level" {
-    export ACFS_LOG_LEVEL=$ACFS_LOG_DEBUG
-    init_logging
-
-    is_verbose
-}
-
-@test "is_verbose returns false when not DEBUG level" {
-    export ACFS_LOG_LEVEL=$ACFS_LOG_INFO
-    init_logging
-
-    run is_verbose
-    assert_failure
 }
 
 # ============================================================

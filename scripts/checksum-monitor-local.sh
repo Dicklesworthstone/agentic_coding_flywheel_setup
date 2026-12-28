@@ -1032,22 +1032,9 @@ advance_state() {
 # Do not allow CHECKSUMS_FILE, ACFS_PLUGIN_PATHS, ACFS_PLUGINS_DIR, curl-bin
 # overrides, manifest roots, or other ambient inputs to redirect verification
 # or generation. Only the stable process essentials below cross this boundary.
-run_clean() {
-    env -i \
-        HOME="$HOME" \
-        USER="${USER:-}" \
-        LOGNAME="${LOGNAME:-${USER:-}}" \
-        PATH="$MONITOR_EXEC_PATH" \
-        LANG=C \
-        LC_ALL=C \
-        TZ=UTC \
-        CI=1 \
-        NO_COLOR=1 \
-        "$@"
-}
-
+#
 # Bun re-execs itself via PATH when running package.json scripts, so the
-# pinned Bun's own directory must be on the clean PATH here too (appended,
+# pinned Bun's own directory must be on the clean PATH here (appended,
 # never prepended).
 run_bun_clean() {
     env -i \
@@ -1650,24 +1637,6 @@ external_authorization_digest() {
       [.mismatches[] | select(.name as $name | $names | index($name)) | {actual, expected, name, url}]
       | sort_by(.name)
     ' "$report" | sha256sum | awk '{print $1}'
-}
-
-# Constrain an independently obtained raw policy to a reviewed apply set.
-# This is data projection only; the strict validator must still authorize it.
-restrict_checksum_candidate() {
-    local current="$1" raw="$2" apply_csv=""
-    shift 2
-    apply_csv="$(IFS=,; printf '%s' "$*")"
-    awk -v apply_csv="$apply_csv" '
-        BEGIN { n = split(apply_csv, names, ","); for (i = 1; i <= n; i++) apply[names[i]] = 1 }
-        /^  [A-Za-z0-9_.-]+:$/ { name = substr($0, 3, length($0) - 3) }
-        FNR == NR {
-            if ($0 ~ /^    sha256: "[0-9a-f]+"$/ && name != "") pin[name] = $0
-            next
-        }
-        /^    sha256: / && name != "" && !(name in apply) && (name in pin) { print pin[name]; next }
-        { print }
-    ' "$current" "$raw"
 }
 
 authorization_file_is_private() {

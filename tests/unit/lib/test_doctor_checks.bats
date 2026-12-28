@@ -930,12 +930,12 @@ EOF
     [[ ! -e "$BATS_TEST_TMPDIR/injected" && ! -e "$BATS_TEST_TMPDIR/backtick" && ! -e "$BATS_TEST_TMPDIR/checkpoint-injected" ]]
 }
 
-@test "doctor repair handoff: canonical phase repairs retain resolved account even in an unrelated shell" {
+@test "doctor repair handoff: canonical repairs retain resolved account even in an unrelated shell" {
     doctor_checkpoint_startup_fixture
     ACFS_STATE_FILE=""
     doctor_checkpoint_startup
     local repair=""
-    repair="$(build_fix_suggestion "" --phase 6)"
+    repair="$(fix_for_module lang.bun)"
     doctor_capture_repair_command "$repair"
     [[ "${DOCTOR_REPAIR_CAPTURED[0]}" == "$DOCTOR_CONTEXT_USER" ]] || fail "repair targeted the invoking shell account"
     [[ "${DOCTOR_REPAIR_CAPTURED[1]}" == "$DOCTOR_CONTEXT_HOME" ]]

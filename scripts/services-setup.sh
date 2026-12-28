@@ -629,84 +629,6 @@ run_as_user() {
     "$su_bin" "$TARGET_USER" -c "${quoted_cmd[*]}"
 }
 
-# Run a shell string as target user (use for pipelines/redirections).
-run_as_user_shell() {
-    local cmd="${1:-}"
-    local -a env_cmd=()
-    local primary_bin_dir=""
-    local env_bin=""
-    local bash_bin=""
-    local sudo_bin=""
-    local runuser_bin=""
-    local su_bin=""
-    local target_home_for_cd=""
-
-    services_setup_validate_target_user "$TARGET_USER" || return 1
-
-    env_bin="$(services_setup_system_binary_path env 2>/dev/null || true)"
-    bash_bin="$(services_setup_system_binary_path bash 2>/dev/null || true)"
-    if [[ -z "$env_bin" || -z "$bash_bin" ]]; then
-        log_error "Unable to locate env or bash for target-user service setup shell command"
-        return 1
-    fi
-
-    primary_bin_dir="$(services_setup_validate_bin_dir_for_home "${ACFS_BIN_DIR:-}" "${TARGET_HOME:-}" 2>/dev/null || true)"
-    if [[ -z "$primary_bin_dir" ]] && [[ -n "${TARGET_HOME:-}" ]]; then
-        primary_bin_dir="$TARGET_HOME/.local/bin"
-    fi
-    target_home_for_cd="$(services_setup_sanitize_abs_nonroot_path "${TARGET_HOME:-}" 2>/dev/null || true)"
-
-    env_cmd=("$env_bin" "TARGET_USER=$TARGET_USER")
-    [[ -n "${TARGET_HOME:-}" ]] && env_cmd+=("TARGET_HOME=$TARGET_HOME" "HOME=$TARGET_HOME")
-    [[ -n "${ACFS_HOME:-}" ]] && env_cmd+=("ACFS_HOME=$ACFS_HOME")
-    [[ -n "$primary_bin_dir" ]] && env_cmd+=("ACFS_BIN_DIR=$primary_bin_dir")
-
-    if [[ "$(services_setup_resolve_current_user 2>/dev/null || true)" == "$TARGET_USER" ]]; then
-        if [[ -n "$target_home_for_cd" ]]; then
-            (
-                if ! cd "$target_home_for_cd"; then
-                    log_error "Unable to enter target home for '$TARGET_USER': $target_home_for_cd"
-                    exit 1
-                fi
-                "${env_cmd[@]}" "$bash_bin" -c "$cmd"
-            )
-        else
-            "${env_cmd[@]}" "$bash_bin" -c "$cmd"
-        fi
-    elif sudo_bin="$(services_setup_system_binary_path sudo 2>/dev/null || true)" && [[ -n "$sudo_bin" ]]; then
-        if [[ -n "$target_home_for_cd" ]]; then
-            # shellcheck disable=SC2016  # $HOME/$@ expand inside bash -c.
-            "$sudo_bin" -n -u "$TARGET_USER" -H "${env_cmd[@]}" "$bash_bin" -c 'cd "$HOME" || exit 1; exec "$@"' _ "$bash_bin" -c "$cmd"
-        else
-            "$sudo_bin" -n -u "$TARGET_USER" -H "${env_cmd[@]}" "$bash_bin" -c "$cmd"
-        fi
-    elif runuser_bin="$(services_setup_system_binary_path runuser 2>/dev/null || true)" && [[ -n "$runuser_bin" ]]; then
-        if [[ -n "$target_home_for_cd" ]]; then
-            # shellcheck disable=SC2016  # $HOME/$@ expand inside bash -c.
-            "$runuser_bin" -u "$TARGET_USER" -- "${env_cmd[@]}" "$bash_bin" -c 'cd "$HOME" || exit 1; exec "$@"' _ "$bash_bin" -c "$cmd"
-        else
-            "$runuser_bin" -u "$TARGET_USER" -- "${env_cmd[@]}" "$bash_bin" -c "$cmd"
-        fi
-    else
-        su_bin="$(services_setup_system_binary_path su 2>/dev/null || true)"
-        [[ -n "$su_bin" ]] || {
-            log_error "Unable to locate sudo, runuser, or su for target-user service setup shell command"
-            return 1
-        }
-
-        local -a quoted_cmd=()
-        local arg=""
-        local -a shell_argv=("$bash_bin" "-c" "$cmd")
-        if [[ -n "$target_home_for_cd" ]]; then
-            shell_argv=("$bash_bin" "-c" 'cd "$HOME" || exit 1; exec "$@"' _ "${shell_argv[@]}")
-        fi
-        for arg in "${env_cmd[@]}" "${shell_argv[@]}"; do
-            quoted_cmd+=("$(printf '%q' "$arg")")
-        done
-        "$su_bin" "$TARGET_USER" -c "${quoted_cmd[*]}"
-    fi
-}
-
 # Check if a command exists in target user's PATH
 # More robust than checking binary paths directly - respects user's PATH
 user_command_exists() {
@@ -729,13 +651,6 @@ user_command_exists() {
     run_as_user env ACFS_TARGET_PATH_PREFIX="$target_path_prefix" bash -c \
         'export PATH="$ACFS_TARGET_PATH_PREFIX:$PATH"; command -v -- "$1" >/dev/null 2>&1' \
         _ "$cmd"
-}
-
-# Check if a file exists (from current user perspective)
-# Used for checking config files in target user's home
-user_file_exists() {
-    local path="$1"
-    [[ -f "$path" ]]
 }
 
 services_setup_normalize_config_value() {
@@ -1162,12 +1077,6 @@ claude_settings_has_command_hook() {
         end;
       any(hook_event_entries; event_entry_matches)
     ' "$settings_file" >/dev/null 2>&1
-}
-
-# Check if a directory exists and is non-empty
-user_dir_has_content() {
-    local path="$1"
-    [[ -d "$path" && -n "$(ls -A "$path" 2>/dev/null)" ]]
 }
 
 find_user_bin() {
@@ -1644,17 +1553,6 @@ get_status_icon() {
         installed)  echo "○" ;;
         not_selected) echo "–" ;;
         *)          echo "✗" ;;
-    esac
-}
-
-get_status_color() {
-    local status="$1"
-    case "$status" in
-        configured) echo "$ACFS_SUCCESS" ;;
-        running)    echo "$ACFS_WARNING" ;;
-        installed)  echo "$ACFS_WARNING" ;;
-        not_selected) echo "$ACFS_MUTED" ;;
-        *)          echo "$ACFS_ERROR" ;;
     esac
 }
 

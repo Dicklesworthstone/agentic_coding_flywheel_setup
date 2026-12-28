@@ -159,13 +159,6 @@ render_tech_stack_screen() {
     echo -e "${TUI_GRAY}Enter numbers to toggle (e.g., 1 3 5), 'all', 'none', or press Enter when done${TUI_NC}"
 }
 
-# Parse selected options from state
-parse_selected_options() {
-    local tech_stack
-    tech_stack=$(state_get "tech_stack")
-    echo "$tech_stack"
-}
-
 # Toggle an option in the selection
 toggle_option() {
     local key="$1"

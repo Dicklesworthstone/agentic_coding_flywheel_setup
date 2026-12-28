@@ -305,19 +305,6 @@ log_input() {
     printf '[%s] [INPUT] %s: \047%s\047\n' "$timestamp" "$field" "$sanitized" >> "$ACFS_SESSION_LOG" 2>/dev/null || true
 }
 
-# Log key press events
-# Usage: log_key "ENTER|ESC|UP|DOWN|key"
-log_key() {
-    local key="$1"
-
-    [[ -z "$ACFS_SESSION_LOG" ]] && return 0
-
-    local timestamp
-    timestamp=$(date +"%H:%M:%S.%3N" 2>/dev/null || date +"%H:%M:%S")
-
-    printf '[%s] [KEY  ] %s\n' "$timestamp" "$key" >> "$ACFS_SESSION_LOG" 2>/dev/null || true
-}
-
 # Log validation results
 # Usage: log_validation "field" "value" "result" ["error_message"]
 log_validation() {
@@ -374,25 +361,6 @@ log_cmd() {
     [[ ${#cmd} -gt 200 ]] && short_cmd="$short_cmd..."
 
     printf '[%s] [CMD  ] %s -> %s\n' "$timestamp" "$short_cmd" "$status" >> "$ACFS_SESSION_LOG" 2>/dev/null || true
-}
-
-# Log structured JSON data (for debugging complex state)
-# Usage: log_json "label" "json_string"
-log_json() {
-    local label="$1"
-    local json="$2"
-
-    [[ -z "$ACFS_SESSION_LOG" ]] && return 0
-
-    local timestamp
-    timestamp=$(date +"%H:%M:%S.%3N" 2>/dev/null || date +"%H:%M:%S")
-
-    {
-        echo "[$timestamp] [JSON ] $label:"
-        # Indent each line of JSON for readability
-        local indented="    ${json//$'\n'/$'\n    '}"
-        echo "$indented"
-    } >> "$ACFS_SESSION_LOG" 2>/dev/null || true
 }
 
 # Log tech stack detection results
@@ -457,22 +425,6 @@ finalize_logging() {
     fi
 }
 
-# Show log file location to user
-# Usage: show_log_location
-show_log_location() {
-    if [[ -n "$ACFS_SESSION_LOG" && -f "$ACFS_SESSION_LOG" ]]; then
-        echo "Debug log: $ACFS_SESSION_LOG"
-    else
-        echo "Debug log: (not initialized)"
-    fi
-}
-
-# Get the current session log path
-# Usage: get_log_path
-get_log_path() {
-    echo "${ACFS_SESSION_LOG:-}"
-}
-
 # ============================================================
 # Log Rotation
 # ============================================================
@@ -485,94 +437,4 @@ _cleanup_old_logs() {
 
     # Delete old newproj logs (older than retention days)
     find "$ACFS_LOG_DIR" -name "newproj_*.log" -type f -mtime +"$ACFS_LOG_RETENTION_DAYS" -delete 2>/dev/null || true
-}
-
-# List recent session logs
-# Usage: list_recent_logs [count]
-list_recent_logs() {
-    local count="${1:-10}"
-
-    if [[ -d "$ACFS_LOG_DIR" ]]; then
-        find "$ACFS_LOG_DIR" -name "newproj_*.log" -type f -printf '%T@ %p\n' 2>/dev/null \
-            | sort -rn \
-            | head -"$count" \
-            | cut -d' ' -f2-
-    fi
-}
-
-# ============================================================
-# Debug Helpers
-# ============================================================
-
-# Dump current wizard state to log
-# Usage: log_dump_state STATE_ARRAY
-log_dump_state() {
-    local -n state_ref="$1"
-    local key value
-
-    [[ -z "$ACFS_SESSION_LOG" ]] && return 0
-
-    local timestamp
-    timestamp=$(date +"%H:%M:%S.%3N" 2>/dev/null || date +"%H:%M:%S")
-
-    {
-        echo "[$timestamp] [DUMP ] Current wizard state:"
-        for key in "${!state_ref[@]}"; do
-            value="${state_ref[$key]}"
-            if [[ "$key" == agents_md_custom ]]; then
-                value=$(newproj_logging_state_value "$key" "$value")
-            fi
-            echo "    $key = '$value'"
-        done
-    } >> "$ACFS_SESSION_LOG" 2>/dev/null || true
-}
-
-# Log environment snapshot (useful for debugging)
-# Usage: log_env_snapshot
-log_env_snapshot() {
-    [[ -z "$ACFS_SESSION_LOG" ]] && return 0
-
-    local timestamp
-    timestamp=$(date +"%H:%M:%S.%3N" 2>/dev/null || date +"%H:%M:%S")
-
-    {
-        echo "[$timestamp] [ENV  ] Environment snapshot:"
-        echo "    PATH=${PATH:-}"
-        echo "    TERM=${TERM:-unset}"
-        echo "    LANG=${LANG:-unset}"
-        echo "    LC_ALL=${LC_ALL:-unset}"
-        echo "    HOME=${HOME:-unset}"
-        echo "    PWD=${PWD:-unset}"
-        echo "    ACFS_LOG_LEVEL=$ACFS_LOG_LEVEL"
-    } >> "$ACFS_SESSION_LOG" 2>/dev/null || true
-}
-
-# Log timing checkpoint
-# Usage: log_checkpoint "label"
-log_checkpoint() {
-    local label="$1"
-
-    [[ -z "$ACFS_SESSION_LOG" ]] && return 0
-
-    local timestamp
-    timestamp=$(date +"%H:%M:%S.%3N" 2>/dev/null || date +"%H:%M:%S")
-
-    echo "[$timestamp] [TIME ] Checkpoint: $label (elapsed: ${SECONDS}s)" >> "$ACFS_SESSION_LOG" 2>/dev/null || true
-}
-
-# ============================================================
-# Verbose Mode Support
-# ============================================================
-
-# Enable verbose/debug mode
-# Usage: enable_verbose
-enable_verbose() {
-    export ACFS_LOG_LEVEL=$ACFS_LOG_DEBUG
-    log_info "Verbose mode enabled"
-}
-
-# Check if verbose mode is enabled
-# Usage: if is_verbose; then ... fi
-is_verbose() {
-    [[ "${ACFS_LOG_LEVEL:-1}" -eq "$ACFS_LOG_DEBUG" ]]
 }
