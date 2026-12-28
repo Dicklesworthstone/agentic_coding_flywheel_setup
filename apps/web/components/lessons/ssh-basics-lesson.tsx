@@ -1186,7 +1186,7 @@ function ScenarioKeyAuth({ active }: { active: boolean }) {
       </svg>
       </DiagramScroller>
 
-      <div className="flex items-center justify-center gap-6 text-xs">
+      <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs">
         <div className="flex items-center gap-1.5 text-violet-400">
           <div className="h-2 w-2 rounded-full bg-violet-400" />
           Private (stays on laptop)

@@ -1085,7 +1085,7 @@ function MonitorTerminal({ lines, active }: { lines: string[]; active: boolean }
         <BarChart3 className="h-3 w-3 text-cyan-400" />
         <span className="text-xs text-muted-foreground font-mono">operator shell (ft)</span>
       </div>
-      <div className="p-2.5 font-mono text-xs leading-relaxed space-y-0.5">
+      <div className="p-2.5 font-mono text-xs leading-relaxed space-y-0.5 wrap-anywhere">
         {lines.map((line, i) => (
           <motion.div
             key={i}

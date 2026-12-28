@@ -483,7 +483,7 @@ function InteractiveSessionHandoffImpl() {
                   onClick={() => goToStep(i)}
                   aria-label={`${s.shortLabel}: step ${i + 1}`}
                   aria-current={isActive ? "step" : undefined}
-                  className="flex-1 group relative"
+                  className="min-w-0 flex-1 group relative"
                 >
                   <div className="flex flex-col items-center gap-1.5">
                     <motion.div

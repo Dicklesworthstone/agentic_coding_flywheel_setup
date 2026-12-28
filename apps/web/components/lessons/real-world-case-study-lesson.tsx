@@ -2207,7 +2207,7 @@ function SwarmTimelineView({
                               {evt.files.map((f) => (
                                 <span
                                   key={f}
-                                  className="text-xs font-mono px-1.5 py-0.5 rounded bg-black/30 text-muted-foreground border border-white/[0.06]"
+                                  className="text-xs font-mono px-1.5 py-0.5 rounded bg-black/30 text-muted-foreground border border-white/[0.06] wrap-anywhere"
                                 >
                                   {f}
                                 </span>

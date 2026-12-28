@@ -45,7 +45,7 @@ const EXTRAS: CommandRef[] = [
     name: "claude",
     fullName: "Claude Code, plain",
     description:
-      "What `cc` runs. `cc` adds a larger Node memory limit and, in vibe mode, `--dangerously-skip-permissions`.",
+      "What `cc` runs. `cc` adds `--dangerously-skip-permissions` in vibe mode, and a larger Node memory limit.",
     example: "claude --help",
     category: "agents",
     docsUrl: "/learn/tools/claude-code",
@@ -54,7 +54,7 @@ const EXTRAS: CommandRef[] = [
     name: "codex",
     fullName: "Codex CLI, plain",
     description:
-      "What `cod` runs. `cod` adds `--search`, the pinned model and effort and, in vibe mode, `--dangerously-bypass-approvals-and-sandbox`.",
+      "What `cod` runs. `cod` adds `--dangerously-bypass-approvals-and-sandbox` in vibe mode, plus `--search` and the pinned model and effort.",
     example: "codex --help",
     category: "agents",
     docsUrl: "/learn/tools/codex-cli",

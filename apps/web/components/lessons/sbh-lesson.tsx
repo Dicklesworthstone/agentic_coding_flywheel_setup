@@ -597,13 +597,13 @@ function CategoryDonut({ categories, size = 180 }: { categories: DiskCategory[];
       </text>
       <text
         x={half}
-        y={half + 12}
+        y={half + 15}
         textAnchor="middle"
         fill="var(--muted-foreground)"
         fontSize="14"
         fontFamily="monospace"
       >
-        total used
+        used
       </text>
     </svg>
   );

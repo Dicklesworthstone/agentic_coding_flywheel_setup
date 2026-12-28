@@ -1311,7 +1311,7 @@ test.describe("Step 7: Accounts Page", () => {
 
     await page
       .getByRole("main")
-      .getByRole("button", { name: /continue to pre-flight check/i })
+      .getByRole("button", { name: /continue to pre-flight/i })
       .click();
     await expect(page).toHaveURL(urlPathWithOptionalQuery("/wizard/preflight-check"));
   });

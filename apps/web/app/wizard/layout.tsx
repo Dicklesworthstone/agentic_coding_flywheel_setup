@@ -434,17 +434,15 @@ function Wizard({ children }: { children: React.ReactNode }) {
                     aria-disabled={dockNextBlocked || undefined}
                     aria-busy={Boolean(forwardAction?.loading) || undefined}
                     data-testid="wizard-dock-next"
-                    // The mirrored label can be long ("I saved my public key"):
-                    // let it take the row, constrain the Button's inner content
-                    // wrapper so the label can shrink and ellipsize instead of
-                    // overflowing (centred overflow clipped both ends of the text).
+                    // The mirrored label can be long ("I'm connected as ubuntu"):
+                    // on a narrow phone it takes two lines.
                     className={cn(
-                      "h-12 flex-1 min-w-0 [&>span]:min-w-0 [&>span]:max-w-full",
-                      dockNextLabel.length > 20 && "px-3 text-[0.9375rem]",
+                      "h-12 min-w-0 flex-1 whitespace-normal",
+                      dockNextLabel.length > 20 && "px-3 text-[0.9375rem] leading-tight",
                       dockNextBlocked && "opacity-60",
                     )}
                   >
-                    <span className="min-w-0 truncate">
+                    <span className="text-balance">
                       {forwardAction?.loading ? "Loading..." : dockNextLabel}
                     </span>
                     <ChevronRight className="size-5" />

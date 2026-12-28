@@ -1223,19 +1223,28 @@ function TemplateBuilderTab() {
               >
                 <Grip className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
                 <button
+                  type="button"
+                  role="checkbox"
+                  aria-checked={isEnabled}
                   onClick={() => toggleSection(section.id)}
-                  className={`h-4 w-4 rounded border flex items-center justify-center shrink-0 transition ${
-                    isEnabled
-                      ? "bg-primary/20 border-primary/40 text-primary"
-                      : "border-white/20 text-transparent"
-                  }`}
+                  className="flex min-w-0 flex-1 items-center gap-3 text-left"
                 >
-                  {isEnabled && <Check className="h-2.5 w-2.5" />}
+                  <span
+                    className={`h-4 w-4 rounded border flex items-center justify-center shrink-0 transition ${
+                      isEnabled
+                        ? "bg-primary/20 border-primary/40 text-primary"
+                        : "border-white/20 text-transparent"
+                    }`}
+                  >
+                    {isEnabled && <Check className="h-2.5 w-2.5" />}
+                  </span>
+                  <span className={`shrink-0 text-xs font-medium ${section.color}`}>
+                    {section.label}
+                  </span>
+                  <span className="flex-1 text-xs text-muted-foreground truncate font-mono">
+                    {section.text.split("\n")[0]}
+                  </span>
                 </button>
-                <span className={`text-xs font-medium ${section.color}`}>{section.label}</span>
-                <span className="flex-1 text-xs text-muted-foreground truncate font-mono">
-                  {section.text.split("\n")[0]}
-                </span>
               </motion.div>
             );
           })}

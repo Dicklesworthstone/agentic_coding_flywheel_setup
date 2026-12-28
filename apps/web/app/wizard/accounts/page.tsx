@@ -249,7 +249,7 @@ export default function AccountsPage() {
     onContinue: handleContinue,
     disabled: isNavigating || !canContinue,
     loading: isNavigating,
-    label: "Continue to pre-flight check",
+    label: "Continue to pre-flight",
   });
 
   const tieredServices: Record<ServiceTier, Service[]> = {
@@ -464,7 +464,7 @@ export default function AccountsPage() {
             className="max-sm:w-full"
             disableMotion
           >
-            {isNavigating ? "Loading..." : "Continue to pre-flight check"}
+            {isNavigating ? "Loading..." : "Continue to pre-flight"}
             <ArrowRight className="size-5" />
           </Button>
           <Button variant="ghost" size="xl" onClick={handleSkip} disabled={isNavigating || !canContinue}>

@@ -107,7 +107,7 @@ export function AccountsHeading() {
       }
       time="5 to 10 minutes"
     >
-      These are the services behind the tools you picked for your <Jargon term={vps}>VPS</Jargon>. Signing in on
+      The tools you picked for your <Jargon term={vps}>VPS</Jargon> need accounts with these services. Signing in on
       the server can wait until everything is installed.
     </StepHeading>
   );

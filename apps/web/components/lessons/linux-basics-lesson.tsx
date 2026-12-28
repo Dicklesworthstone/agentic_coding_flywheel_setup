@@ -1466,7 +1466,6 @@ function InteractiveFilesystemTree() {
               <TreeNodeRow
                 node={activeScenario.tree}
                 path="/"
-                depth={0}
                 expanded={expanded}
                 selectedPath={selectedPath}
                 onSelect={handleSelect}
@@ -1761,14 +1760,12 @@ function PermColumn({
 function TreeNodeRow({
   node,
   path,
-  depth,
   expanded,
   selectedPath,
   onSelect,
 }: {
   node: TreeNode;
   path: string;
-  depth: number;
   expanded: Set<string>;
   selectedPath: string;
   onSelect: (path: string, node: TreeNode) => void;
@@ -1789,7 +1786,6 @@ function TreeNodeRow({
             ? "bg-primary/10 text-primary"
             : "text-white/70 hover:bg-white/5 hover:text-white"
         }`}
-        style={{ paddingLeft: `${depth * 18 + 8}px` }}
       >
         {/* Expand/collapse chevron for folders */}
         {isFolder ? (
@@ -1848,24 +1844,20 @@ function TreeNodeRow({
             className="overflow-hidden"
           >
             {/* Tree line */}
-            <div className="relative" style={{ marginLeft: `${depth * 18 + 19}px` }}>
-              <div className="absolute left-0 top-0 bottom-0 w-px bg-white/[0.06]" />
-              <div className="pl-0">
-                {node.children!.map((child) => {
-                  const childPath = path === "/" ? `/${child.name}` : `${path}/${child.name}`;
-                  return (
-                    <TreeNodeRow
-                      key={childPath}
-                      node={child}
-                      path={childPath}
-                      depth={depth + 1}
-                      expanded={expanded}
-                      selectedPath={selectedPath}
-                      onSelect={onSelect}
-                    />
-                  );
-                })}
-              </div>
+            <div className="ml-3.5 border-l border-white/[0.06] sm:ml-5">
+              {node.children!.map((child) => {
+                const childPath = path === "/" ? `/${child.name}` : `${path}/${child.name}`;
+                return (
+                  <TreeNodeRow
+                    key={childPath}
+                    node={child}
+                    path={childPath}
+                    expanded={expanded}
+                    selectedPath={selectedPath}
+                    onSelect={onSelect}
+                  />
+                );
+              })}
             </div>
           </motion.div>
         )}

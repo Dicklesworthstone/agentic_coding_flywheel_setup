@@ -1445,7 +1445,7 @@ function InteractiveDebugDashboardImpl() {
         </AnimatePresence>
 
         {/* Controls */}
-        <div className="flex items-center justify-center gap-3 pt-1">
+        <div className="flex items-center justify-center gap-2 pt-1 sm:gap-3">
           <motion.button
             type="button"
             onClick={goPrev}

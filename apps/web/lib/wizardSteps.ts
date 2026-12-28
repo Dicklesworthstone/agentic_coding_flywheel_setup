@@ -195,7 +195,7 @@ export const WIZARD_FORWARD_AT_FIRST: Record<number, { label: string; disabled?:
   4: { label: "I rented a VPS" },
   5: { label: "Continue to SSH", disabled: true },
   6: { label: "I'm connected, continue" },
-  7: { label: "Continue to pre-flight check" },
+  7: { label: "Continue to pre-flight" },
   8: { label: "Continue to installer", disabled: true },
   9: { label: "Installation finished", disabled: true },
   10: { label: "I'm connected as ubuntu" },

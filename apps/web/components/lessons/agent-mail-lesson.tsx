@@ -1144,7 +1144,7 @@ function InteractiveCoordinationSim() {
               <motion.span
                 initial={{ scale: 0 }}
                 animate={{ scale: 1 }}
-                className="flex h-2 w-2 rounded-full bg-emerald-400"
+                className="flex h-2 w-2 shrink-0 rounded-full bg-emerald-400"
               >
                 <motion.span
                   className="h-full w-full rounded-full bg-emerald-400"

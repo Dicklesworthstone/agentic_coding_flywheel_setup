@@ -589,14 +589,15 @@ interface KnowledgeEdge {
   appearsAtPhase: number;
 }
 
+// x and y: middle of the label, in percent of the graph. Fits 270 pixels.
 const KNOWLEDGE_NODES: KnowledgeNode[] = [
-  { id: "k1", label: "Transcription", x: 50, y: 30, color: "#3b82f6", appearsAtPhase: 0 },
-  { id: "k2", label: "Translation", x: 170, y: 25, color: "#8b5cf6", appearsAtPhase: 1 },
-  { id: "k3", label: "Modification", x: 290, y: 35, color: "#f59e0b", appearsAtPhase: 1 },
-  { id: "k4", label: "Regulation", x: 110, y: 100, color: "#10b981", appearsAtPhase: 2 },
-  { id: "k5", label: "Phenotype", x: 230, y: 105, color: "#ec4899", appearsAtPhase: 3 },
-  { id: "k6", label: "Feedback", x: 50, y: 110, color: "#06b6d4", appearsAtPhase: 3 },
-  { id: "k7", label: "Combinatorial", x: 170, y: 65, color: "#22c55e", appearsAtPhase: 4 },
+  { id: "k1", label: "Transcription", x: 20, y: 14, color: "#3b82f6", appearsAtPhase: 0 },
+  { id: "k2", label: "Translation", x: 50, y: 34, color: "#8b5cf6", appearsAtPhase: 1 },
+  { id: "k3", label: "Modification", x: 80, y: 14, color: "#f59e0b", appearsAtPhase: 1 },
+  { id: "k4", label: "Regulation", x: 27, y: 60, color: "#10b981", appearsAtPhase: 2 },
+  { id: "k5", label: "Phenotype", x: 64, y: 86, color: "#ec4899", appearsAtPhase: 3 },
+  { id: "k6", label: "Feedback", x: 16, y: 86, color: "#06b6d4", appearsAtPhase: 3 },
+  { id: "k7", label: "Combinatorial", x: 70, y: 57, color: "#22c55e", appearsAtPhase: 4 },
 ];
 
 const KNOWLEDGE_EDGES: KnowledgeEdge[] = [
@@ -1178,7 +1179,7 @@ function KnowledgeGraph({
         <span className="ml-auto text-xs text-muted-foreground">{nodes.length} concepts</span>
       </div>
       <div className="relative h-[150px] overflow-hidden">
-        <svg className="absolute inset-0 w-full h-full" viewBox="0 0 340 140">
+        <svg className="absolute inset-0 w-full h-full">
           {/* Edges */}
           {edges.map((edge) => {
             const fromNode = nodeMap.get(edge.from);
@@ -1187,10 +1188,10 @@ function KnowledgeGraph({
             return (
               <motion.line
                 key={`${edge.from}-${edge.to}`}
-                x1={fromNode.x + 30}
-                y1={fromNode.y + 10}
-                x2={toNode.x + 30}
-                y2={toNode.y + 10}
+                x1={`${fromNode.x}%`}
+                y1={`${fromNode.y}%`}
+                x2={`${toNode.x}%`}
+                y2={`${toNode.y}%`}
                 stroke={fromNode.color}
                 strokeWidth={1}
                 strokeOpacity={0.3}
@@ -1214,7 +1215,7 @@ function KnowledgeGraph({
               exit={{ opacity: 0, scale: 0.5 }}
               transition={springTransition}
               className="absolute"
-              style={{ left: node.x, top: node.y }}
+              style={{ left: `${node.x}%`, top: `${node.y}%`, x: "-50%", y: "-50%" }}
             >
               <div
                 className="px-2 py-1 rounded-md border text-xs font-medium whitespace-nowrap"
