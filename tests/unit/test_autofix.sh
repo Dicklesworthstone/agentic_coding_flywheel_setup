@@ -3037,6 +3037,39 @@ test_installer_rerun_as_root_leaves_its_records_to_the_user() {
     return 1
 }
 
+# A journal that an older installer left with root: the user takes it back, or
+# learns the command when sudo needs a password.
+test_init_takes_the_journal_back_from_root() {
+    if [[ $EUID -eq 0 ]] || ! sudo -n true 2>/dev/null; then
+        echo "  SKIPPED: needs an ordinary account with passwordless sudo"
+        return 0
+    fi
+
+    local state_dir="/tmp/test_autofix_take_back_$$/autofix"
+    mkdir -p "$state_dir/backups"
+    chmod 700 "$state_dir" "$state_dir/backups"
+    touch "$state_dir/changes.jsonl" "$state_dir/undos.jsonl"
+    sudo -n chown -R root:root "$state_dir"
+
+    local output="" status=0 failure=""
+    output=$(ACFS_STATE_DIR="$state_dir" bash -c '
+        unset _ACFS_AUTOFIX_SOURCED
+        source "$1"
+        ( autofix_system_binary_path() { return 1; }; init_autofix_state ) && exit 2
+        init_autofix_state || exit 3
+        [[ -z "$(find "$ACFS_STATE_DIR" ! -user "$EUID")" ]] || exit 4
+    ' _ "$REPO_ROOT/scripts/lib/autofix.sh" 2>&1) || status=$?
+
+    [[ $status -eq 0 ]] || failure="status $status"
+    [[ "$output" == *"sudo chown -hR $EUID:$(id -g) $state_dir"* ]] || failure+=" no command in the message"
+    sudo -n rm -rf "/tmp/test_autofix_take_back_$$"
+
+    [[ -z "$failure" ]] && return 0
+    echo "  $failure"
+    echo "  output: $output"
+    return 1
+}
+
 test_handle_existing_installation_preserves_outer_session() {
     setup_test_env
     local target_home="/tmp/test_acfs264_nested_$$"
@@ -3564,6 +3597,7 @@ main() {
     run_test test_handle_existing_installation_preserves_outer_session
     run_test test_installer_rerun_upgrades_the_existing_installation
     run_test test_installer_rerun_as_root_leaves_its_records_to_the_user
+    run_test test_init_takes_the_journal_back_from_root
 
     echo ""
     echo "============================================================"

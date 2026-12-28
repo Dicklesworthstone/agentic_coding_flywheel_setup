@@ -1498,6 +1498,27 @@ update_integrity_file() {
 # State Initialization
 # =============================================================================
 
+# Through v0.12.1, a rerun of the installer as root left the journal with root,
+# and `acfs undo` and `acfs doctor --fix` stopped with "Permission denied".
+autofix_take_state_back_from_root() {
+    local sudo_bin="" chown_bin="" group="" foreign=""
+
+    [[ "$EUID" -ne 0 ]] || return 0
+    # The folder, backups/ and the journal: without one of them nothing works.
+    foreign="$(find "$ACFS_STATE_DIR" -maxdepth 1 -user root -print -quit 2>/dev/null || true)"
+    [[ -n "$foreign" ]] || return 0
+
+    sudo_bin="$(autofix_system_binary_path sudo 2>/dev/null || true)"
+    chown_bin="$(autofix_system_binary_path chown 2>/dev/null || true)"
+    group="$(id -g)"
+    if [[ -n "$sudo_bin" && -n "$chown_bin" ]] \
+        && "$sudo_bin" -n "$chown_bin" -hR "$EUID:$group" "$ACFS_STATE_DIR" 2>/dev/null; then
+        return 0
+    fi
+    log_error "$ACFS_STATE_DIR belongs to root. Give it back to your account with: sudo chown -hR $EUID:$group $ACFS_STATE_DIR"
+    return 1
+}
+
 # Initialize state directory
 init_autofix_state() {
     local chmod_failed=0
@@ -1513,6 +1534,7 @@ init_autofix_state() {
         log_error "Refusing unsafe autofix state directory"
         return 1
     fi
+    autofix_take_state_back_from_root || return 1
     mkdir -p "$ACFS_BACKUPS_DIR" || { log_error "Failed to create backups directory: $ACFS_BACKUPS_DIR"; return 1; }
     if ! autofix_state_layout_is_safe; then
         log_error "Refusing unsafe autofix state path types"
