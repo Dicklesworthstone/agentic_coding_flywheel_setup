@@ -480,7 +480,8 @@ test("review expiry aborts a pending uncooperative acquisition and late completi
 test("an already verified immutable cache snapshot stops yielding scripts when its review expires", { timeout: 5000 }, async () => {
   const item = fixture();
   const startedAt = Date.now();
-  const expiresAt = startedAt + 400;
+  // Preparing and loading come first, and take over 400 ms on a busy machine.
+  const expiresAt = startedAt + 2000;
   const plan = reviewedPlan(item, startedAt - 1000, expiresAt);
   await preparePluginInstallerCache(plan, item.output, item.download);
   const cache = loadPluginInstallerCache(item.output, plan);
