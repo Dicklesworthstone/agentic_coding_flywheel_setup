@@ -825,7 +825,7 @@ function StatsBar({ skills }: { skills: Skill[] }) {
     skills.length > 0 ? skills.reduce((sum, s) => sum + s.rating, 0) / skills.length : 0;
 
   return (
-    <div className="grid grid-cols-4 gap-3">
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
       {[
         {
           label: "Total",

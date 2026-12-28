@@ -1206,9 +1206,9 @@ function InteractiveSessionSearch() {
           </div>
           <div className="flex-1 min-w-0">
             <h3 className="text-sm font-semibold text-white">Cross-Agent Session Search</h3>
-            <p className="text-xs text-muted-foreground truncate">{scenario.description}</p>
+            <p className="text-xs text-muted-foreground sm:truncate">{scenario.description}</p>
           </div>
-          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <div className="hidden items-center gap-1.5 text-xs text-muted-foreground sm:flex">
             <Database className="h-3.5 w-3.5" />
             <span>{scenario.stats.sessionsSearched} sessions indexed</span>
           </div>

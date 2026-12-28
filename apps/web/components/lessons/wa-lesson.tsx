@@ -1446,7 +1446,7 @@ function InteractiveTerminalObserver() {
       </div>
 
       {/* Scenario indicator dots */}
-      <div className="relative flex items-center justify-center gap-2 pb-5">
+      <div className="relative flex items-center justify-center gap-4 pb-5 sm:gap-2">
         {SCENARIOS.map((s, i) => (
           <button
             key={i}
@@ -1455,7 +1455,7 @@ function InteractiveTerminalObserver() {
               setPlaying(false);
               setScenarioIdx(i);
             }}
-            className={`h-2 rounded-full transition-[width,background-color] duration-300 ${
+            className={`step-dot h-2 rounded-full transition-[width,background-color] duration-300 ${
               i === scenarioIdx
                 ? "w-6 bg-primary"
                 : i < scenarioIdx

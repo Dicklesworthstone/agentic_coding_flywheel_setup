@@ -1447,7 +1447,7 @@ function InteractiveCoordinationSim() {
           </div>
 
           {/* Step progress dots */}
-          <div className="flex items-center justify-center gap-2">
+          <div className="flex items-center justify-center gap-4 sm:gap-2">
             {SIM_STEP_DEFS.map((stepDef, i) => {
               const isActive = i === currentStep;
               const isPast = i < currentStep;
@@ -1470,7 +1470,7 @@ function InteractiveCoordinationSim() {
                   }}
                   whileHover={{ scale: 1.5 }}
                   transition={springSmooth}
-                  className="h-2.5 w-2.5 rounded-full cursor-pointer"
+                  className="step-dot h-2.5 w-2.5 rounded-full cursor-pointer"
                   aria-label={`Go to step ${i + 1}: ${stepDef.label}`}
                 />
               );
@@ -1478,7 +1478,7 @@ function InteractiveCoordinationSim() {
           </div>
 
           {/* Control buttons */}
-          <div className="flex items-center justify-center gap-3">
+          <div className="flex flex-wrap items-center justify-center gap-3">
             <motion.button
               whileHover={{ scale: 1.05 }}
               whileTap={{ scale: 0.95 }}

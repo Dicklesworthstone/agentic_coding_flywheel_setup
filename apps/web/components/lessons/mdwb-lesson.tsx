@@ -775,12 +775,12 @@ function InteractiveWebToMarkdown() {
             whileHover={{ scale: 1.1 }}
             whileTap={{ scale: 0.9 }}
             transition={SPRING}
-            className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-1.5 text-muted-foreground hover:text-white/70 transition-colors"
+            className="hidden sm:block rounded-xl border border-white/[0.08] bg-white/[0.02] p-1.5 text-muted-foreground hover:text-white/70 transition-colors"
           >
             <ChevronLeft className="h-4 w-4" />
           </motion.button>
 
-          <div className="flex flex-wrap justify-center gap-1.5">
+          <div className="grid flex-1 grid-cols-2 gap-1.5 sm:flex sm:flex-initial sm:flex-wrap sm:justify-center">
             {PAGE_TYPES.map((p, i) => {
               const Icon = p.icon;
               const isActive = pageIndex === i;
@@ -814,7 +814,7 @@ function InteractiveWebToMarkdown() {
             whileHover={{ scale: 1.1 }}
             whileTap={{ scale: 0.9 }}
             transition={SPRING}
-            className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-1.5 text-muted-foreground hover:text-white/70 transition-colors"
+            className="hidden sm:block rounded-xl border border-white/[0.08] bg-white/[0.02] p-1.5 text-muted-foreground hover:text-white/70 transition-colors"
           >
             <ChevronRight className="h-4 w-4" />
           </motion.button>

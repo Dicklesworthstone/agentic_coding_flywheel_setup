@@ -1140,7 +1140,7 @@ function InteractiveBuildTimeline() {
           <Shield className="h-4 w-4 text-primary" />
           <span className="text-sm font-mono font-bold text-white/90">SLB Launch Console</span>
         </div>
-        <span className="ml-auto text-xs font-mono text-muted-foreground">
+        <span className="ml-auto hidden text-xs font-mono text-muted-foreground sm:inline">
           slb v0.7.0 | two-person-rule
         </span>
       </div>
@@ -1372,7 +1372,7 @@ function InteractiveBuildTimeline() {
               {scenario.outcome === "approved" ? "Will approve" : "Will deny"}
             </span>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               onClick={resetSimulation}
               className="flex shrink-0 items-center gap-1.5 px-3 py-1.5 rounded-lg border border-white/[0.08] bg-white/[0.02] text-xs font-mono text-muted-foreground hover:text-white/80 hover:border-white/[0.15] transition duration-200"

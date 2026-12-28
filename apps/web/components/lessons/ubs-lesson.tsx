@@ -919,7 +919,7 @@ function InteractiveBugScanner() {
       </div>
 
       {/* Scenario Description Bar */}
-      <div className="flex items-center gap-3 px-4 py-2 border-b border-white/[0.06] bg-white/[0.01]">
+      <div className="flex flex-col gap-x-3 gap-y-1 px-4 py-2 border-b border-white/[0.06] bg-white/[0.01] sm:flex-row sm:items-center">
         <div className="flex items-center gap-2 flex-1 min-w-0">
           <Terminal className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
           <code className="text-xs text-primary/80 font-mono truncate">{scenario.command}</code>

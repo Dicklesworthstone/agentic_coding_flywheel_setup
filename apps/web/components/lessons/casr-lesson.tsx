@@ -1223,7 +1223,8 @@ function InteractiveSessionHandoffImpl() {
             Previous
           </motion.button>
 
-          <div className="flex items-center gap-1.5">
+          {/* No room for them on a phone between the two buttons. */}
+          <div className="hidden items-center gap-1.5 sm:flex">
             {SCENARIO_STEPS.map((s, i) => (
               <button
                 key={s.id}
@@ -1231,7 +1232,7 @@ function InteractiveSessionHandoffImpl() {
                 aria-label={`Step ${i + 1}: ${s.label}`}
                 aria-current={i === currentStep ? "step" : undefined}
                 onClick={() => goToStep(i)}
-                className={`h-1.5 rounded-full transition-[width,background-color] duration-300 ${
+                className={`step-dot h-1.5 rounded-full transition-[width,background-color] duration-300 ${
                   i === currentStep
                     ? "w-6 bg-violet-400"
                     : i < currentStep

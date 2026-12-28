@@ -540,7 +540,7 @@ export function LessonContent({ lesson }: Props) {
                 </PageLink>
               )}
 
-              <article className={styles.article}>
+              <article className={styles.article} data-lesson-article>
                 <ErrorBoundary backLink="/learn" backLinkLabel="Learning Hub">
                   {lessonContent ?? <p>Lesson content not found for: {lesson.slug}</p>}
                 </ErrorBoundary>

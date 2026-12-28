@@ -1528,7 +1528,8 @@ function InteractiveRefinementLoop() {
                         : "text-muted-foreground border-transparent hover:text-muted-foreground"
                     }`}
                   >
-                    {tab.icon}
+                    {/* Icon on phones, name from sm up: the column has no room for both. */}
+                    <span className="sm:hidden">{tab.icon}</span>
                     {/* Visually hidden (not removed) below sm, so the tab keeps
                         its name on phones without an aria-label override. */}
                     <span className="sr-only sm:not-sr-only">{tab.label}</span>

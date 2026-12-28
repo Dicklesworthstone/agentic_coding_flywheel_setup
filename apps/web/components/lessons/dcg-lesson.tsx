@@ -596,7 +596,7 @@ function InteractiveDcgDemo() {
 
       <div className="relative p-4 sm:p-6 space-y-4">
         {/* Header bar */}
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-red-500/30 to-orange-500/30 border border-red-500/20">
               <Shield className="h-4 w-4 text-red-400" />

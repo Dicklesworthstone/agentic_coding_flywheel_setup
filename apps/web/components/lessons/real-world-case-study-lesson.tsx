@@ -372,7 +372,7 @@ Write it to PLAN_FOR_CASS_MEMORY_SYSTEM.md"`}
               href="https://github.com/Dicklesworthstone/cass_memory_system/blob/main/docs/planning/PLAN_FOR_CASS_MEMORY_SYSTEM.md"
               target="_blank"
               rel="noopener noreferrer"
-              className="text-primary underline"
+              className="wrap-anywhere text-primary underline"
             >
               github.com/Dicklesworthstone/cass_memory_system
             </a>
@@ -761,7 +761,7 @@ function PhaseCard({
       className="group relative rounded-2xl border border-white/[0.08] bg-white/[0.02] p-6 backdrop-blur-xl overflow-hidden transition duration-300 hover:border-white/[0.15]"
     >
       <div className="flex items-center gap-4 mb-4">
-        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-violet-500 text-white font-bold">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-violet-500 text-white font-bold">
           {phase}
         </div>
         <div>
@@ -807,7 +807,7 @@ function SynthesisResultCard() {
     >
       <h3 className="font-bold text-white mb-3 flex items-center gap-2">
         <FileText className="h-5 w-5 text-violet-400" />
-        PLAN_FOR_CASS_MEMORY_SYSTEM.md
+        <span className="wrap-anywhere">PLAN_FOR_CASS_MEMORY_SYSTEM.md</span>
       </h3>
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="text-sm text-white/70">
@@ -1938,18 +1938,20 @@ function InteractiveSwarmTimeline() {
 
       {/* Progress bar */}
       <div className="px-5 pt-3">
-        <div className="relative h-1.5 w-full rounded-full bg-white/[0.06] overflow-hidden">
-          <motion.div
-            className="absolute inset-y-0 left-0 rounded-full bg-gradient-to-r from-blue-500 via-violet-500 to-emerald-500"
-            animate={{ width: `${(playheadMin / 300) * 100}%` }}
-            transition={{ type: "spring", stiffness: 300, damping: 30 }}
-          />
-          {/* Event markers */}
+        <div className="relative h-3 w-full">
+          <div className="absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 overflow-hidden rounded-full bg-white/[0.06]">
+            <motion.div
+              className="absolute inset-y-0 left-0 rounded-full bg-gradient-to-r from-blue-500 via-violet-500 to-emerald-500"
+              animate={{ width: `${(playheadMin / 300) * 100}%` }}
+              transition={{ type: "spring", stiffness: 300, damping: 30 }}
+            />
+          </div>
+          {/* Event markers, outside the bar: it would clip them. */}
           {TIMELINE_EVENTS.map((evt) => (
             <button
               key={evt.id}
               onClick={() => handleEventClick(evt.id)}
-              className={`absolute top-1/2 -translate-y-1/2 h-3 w-3 rounded-full border-2 transition duration-200 ${
+              className={`absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 transition duration-200 after:absolute after:-inset-x-1.5 after:-inset-y-4 after:content-[''] ${
                 activeEventId === evt.id
                   ? "border-white bg-primary scale-125 z-10"
                   : evt.minuteOffset <= playheadMin

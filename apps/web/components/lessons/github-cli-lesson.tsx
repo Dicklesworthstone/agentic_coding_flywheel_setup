@@ -883,7 +883,7 @@ function InteractiveGitHubWorkflow() {
         </div>
 
         {/* Stage indicator dots */}
-        <div className="flex items-center justify-center gap-2">
+        <div className="flex items-center justify-center gap-4 sm:gap-2">
           {WORKFLOW_STAGES.map((s, i) => (
             <button
               type="button"
@@ -895,7 +895,7 @@ function InteractiveGitHubWorkflow() {
                 setActiveStage(i);
                 setIsPlaying(false);
               }}
-              className={`h-2 rounded-full transition-[width,background-color] duration-300 ${
+              className={`step-dot h-2 rounded-full transition-[width,background-color] duration-300 ${
                 i === activeStage
                   ? "w-6 bg-primary"
                   : i < activeStage
@@ -1212,7 +1212,7 @@ function CreateBranchVisual() {
           initial={{ scaleX: 0 }}
           animate={{ scaleX: 1 }}
           transition={{ type: "spring", stiffness: 200, damping: 25, delay: 0.2 }}
-          className="w-16 h-0.5 origin-left"
+          className="h-0.5 w-6 origin-left sm:w-16"
         >
           <div className="h-full bg-gradient-to-r from-blue-500/60 to-violet-500/60 rounded-full" />
         </motion.div>
@@ -1271,7 +1271,8 @@ function CreateBranchVisual() {
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         transition={{ delay: 1 }}
-        className="text-xs text-muted-foreground font-mono"
+        // Clear of the branch's dot, which hangs below the row above.
+        className="mt-5 text-xs text-muted-foreground font-mono"
       >
         HEAD now at feat/add-auth
       </motion.p>

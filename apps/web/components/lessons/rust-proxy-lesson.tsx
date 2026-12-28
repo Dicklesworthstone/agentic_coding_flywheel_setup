@@ -1340,13 +1340,13 @@ function DetailTabBar({
           whileHover={{ scale: 1.03 }}
           whileTap={{ scale: 0.97 }}
           transition={SPRING_SNAPPY}
-          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
+          className={`flex flex-1 items-center justify-center gap-1.5 rounded-md py-1.5 text-xs font-medium transition-colors sm:flex-initial sm:px-3 ${
             active === tab.id
               ? "bg-white/[0.08] text-white/80 border border-white/[0.1]"
               : "text-muted-foreground hover:text-foreground border border-transparent"
           }`}
         >
-          {tab.icon}
+          <span className="hidden sm:inline">{tab.icon}</span>
           {tab.label}
         </motion.button>
       ))}
@@ -1524,7 +1524,7 @@ function InteractiveTrafficInspectorImpl() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -4 }}
             transition={SPRING}
-            className="flex items-center gap-2 px-3 py-2 rounded-lg bg-black/30 border border-white/[0.06] font-mono text-xs overflow-x-auto"
+            className="flex flex-wrap items-center gap-2 px-3 py-2 rounded-lg bg-black/30 border border-white/[0.06] font-mono text-xs sm:flex-nowrap sm:overflow-x-auto"
           >
             <span
               className={

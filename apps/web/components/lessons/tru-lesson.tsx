@@ -816,11 +816,7 @@ function InteractiveTokenCompressorImpl() {
                 }`}
               >
                 {s.icon}
-                {/* Label is visually hidden (not removed) below sm, where the
-                    short format tag shows, so the name always includes what is
-                    visible. */}
-                <span className="sr-only sm:not-sr-only">{s.label}</span>
-                <span className="sm:hidden"> {s.lang}</span>
+                {s.label}
               </motion.button>
             ))}
           </div>
@@ -1221,7 +1217,7 @@ function InteractiveTokenCompressorImpl() {
         </div>
 
         {/* Step counter */}
-        <div className="flex items-center justify-center gap-1.5">
+        <div className="flex items-center justify-center gap-4 sm:gap-1.5">
           {CODE_SAMPLES.map((s, i) => (
             <button
               key={s.id}
@@ -1229,7 +1225,7 @@ function InteractiveTokenCompressorImpl() {
               aria-label={`Sample ${i + 1}: ${s.label}`}
               aria-current={i === selectedSample ? "step" : undefined}
               onClick={() => handleSelectSample(i)}
-              className={`w-1.5 h-1.5 rounded-full transition-colors ${
+              className={`step-dot w-1.5 h-1.5 rounded-full transition-colors ${
                 i === selectedSample ? "bg-white/60" : "bg-white/15 hover:bg-white/25"
               }`}
             />

@@ -548,7 +548,7 @@ function InteractiveNtmOrchestrator() {
       {/* SVG Cockpit Visualization */}
       <div
         ref={cockpitScrollRef}
-        className="relative overflow-x-auto px-2 pb-2 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary/60 sm:px-4"
+        className="scroll-fade-x relative overflow-x-auto px-2 pb-2 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary/60 sm:px-4"
         tabIndex={0}
         role="region"
         aria-label="NTM cockpit diagram (scrolls sideways on small screens)"
@@ -1103,13 +1103,13 @@ function InteractiveNtmOrchestrator() {
       </div>
 
       {/* Step indicator dots */}
-      <div className="relative flex items-center justify-center gap-1.5 pb-5">
+      <div className="relative flex items-center justify-center gap-4 pb-5 sm:gap-1.5">
         {Array.from({ length: TOTAL_STEPS }).map((_, i) => (
           <button
             key={i}
             type="button"
             onClick={() => goToStep(i)}
-            className={`h-2 rounded-full transition-[width,background-color] duration-300 ${
+            className={`step-dot h-2 rounded-full transition-[width,background-color] duration-300 ${
               i === step ? "w-6 bg-primary" : i < step ? "w-2 bg-white/30" : "w-2 bg-white/10"
             }`}
             aria-label={`Go to step ${i + 1}: ${STEP_COMMANDS[i]}`}
@@ -1392,7 +1392,7 @@ function RatioItem({
       className="group flex items-center gap-4 p-2 -mx-2 rounded-lg transition duration-300 hover:bg-white/[0.02]"
     >
       <div
-        className={`flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br ${color} text-white font-bold text-sm shadow-lg group-hover:shadow-xl group-hover:scale-110 transition`}
+        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br ${color} text-white font-bold text-sm shadow-lg group-hover:shadow-xl group-hover:scale-110 transition`}
       >
         {count}
       </div>

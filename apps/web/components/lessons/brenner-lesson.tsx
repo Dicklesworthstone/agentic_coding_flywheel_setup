@@ -728,12 +728,12 @@ function InteractiveResearchPipeline() {
       `}</style>
 
       {/* Header bar */}
-      <div className="flex items-center gap-2 px-4 py-3 border-b border-white/[0.06] bg-white/[0.02]">
+      <div className="flex flex-wrap items-center gap-2 px-4 py-3 border-b border-white/[0.06] bg-white/[0.02]">
         <FlaskConical className="h-4 w-4 text-violet-400" />
         <span className="text-sm font-medium text-white/80">Research Session Cockpit</span>
-        <span className="mx-2 text-muted-foreground">|</span>
-        <span className="text-xs text-muted-foreground font-mono">BR-0847</span>
-        <div className="ml-auto flex items-center gap-3">
+        <span className="mx-2 hidden text-muted-foreground sm:inline">|</span>
+        <span className="hidden text-xs text-muted-foreground font-mono sm:inline">BR-0847</span>
+        <div className="flex w-full items-center gap-3 sm:ml-auto sm:w-auto">
           <button
             onClick={() => setShowEvidenceBoard(!showEvidenceBoard)}
             className={`text-xs px-2 py-1 rounded border transition cursor-pointer ${

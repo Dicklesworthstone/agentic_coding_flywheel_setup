@@ -1814,7 +1814,7 @@ function TreeNodeRow({
           } ${node.isHome ? "text-amber-300" : ""}`}
         >
           {node.name}
-          {isFolder && "/"}
+          {isFolder && node.name !== "/" && "/"}
         </span>
 
         {/* Home badge */}

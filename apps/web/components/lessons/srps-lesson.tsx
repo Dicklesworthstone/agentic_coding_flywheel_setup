@@ -918,7 +918,7 @@ function ScenarioSelector({
   onSelect: (idx: number) => void;
 }) {
   return (
-    <div className="flex flex-wrap justify-center gap-2">
+    <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:justify-center">
       {scenarios.map((s, i) => (
         <motion.button
           key={s.id}
@@ -927,15 +927,14 @@ function ScenarioSelector({
           whileHover={{ scale: 1.05 }}
           whileTap={{ scale: 0.95 }}
           transition={{ type: "spring", stiffness: 200, damping: 25 }}
-          className={`flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors ${
+          className={`flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-left text-xs font-medium transition-colors ${
             activeIdx === i
               ? "border-primary/40 bg-primary/10 text-primary"
               : "border-white/[0.08] bg-white/[0.02] text-muted-foreground hover:text-white/70 hover:border-white/[0.15]"
           }`}
         >
           {s.icon}
-          <span className="hidden sm:inline">{s.label}</span>
-          <span className="sm:hidden">{s.label.length > 10 ? s.label.slice(0, 10) : s.label}</span>
+          {s.label}
         </motion.button>
       ))}
     </div>

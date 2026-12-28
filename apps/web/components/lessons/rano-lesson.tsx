@@ -1303,7 +1303,7 @@ function InteractiveTrafficMonitor() {
         </div>
 
         {/* Scenario stepper indicators */}
-        <div className="flex items-center justify-center gap-1.5">
+        <div className="flex items-center justify-center gap-4 sm:gap-1.5">
           {scenarios.map((s, i) => (
             <button
               key={s.id}
@@ -1314,7 +1314,7 @@ function InteractiveTrafficMonitor() {
                 setStepIndex(i);
                 packetsRef.current?.clear();
               }}
-              className={`h-1.5 rounded-full transition-[width,background-color] ${
+              className={`step-dot h-1.5 rounded-full transition-[width,background-color] ${
                 i === stepIndex
                   ? "w-6 bg-blue-400"
                   : i < stepIndex
@@ -1545,7 +1545,7 @@ function InteractiveTrafficMonitor() {
         </div>
 
         {/* Controls */}
-        <div className="flex items-center justify-center gap-3">
+        <div className="flex flex-wrap items-center justify-center gap-3">
           <motion.button
             type="button"
             onClick={handlePrev}

@@ -683,9 +683,9 @@ function InteractiveArchiveSearch() {
                 {sc.icon}
               </span>
               <div className="min-w-0">
-                <div className="truncate">{sc.label}</div>
+                <div>{sc.label}</div>
                 <div
-                  className={`text-xs truncate ${activeScenario === sc.id ? "text-primary/60" : "text-muted-foreground"}`}
+                  className={`hidden text-xs sm:block ${activeScenario === sc.id ? "text-primary/60" : "text-muted-foreground"}`}
                 >
                   {sc.description}
                 </div>

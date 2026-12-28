@@ -1059,7 +1059,7 @@ function InteractivePromptLab() {
         </div>
 
         {/* Tab bar */}
-        <div className="flex gap-1 border-b border-white/[0.06]">
+        <div className="grid grid-cols-2 gap-1 border-b border-white/[0.06] sm:flex">
           {tabs.map((tab) => (
             <button
               key={tab.id}
@@ -1200,7 +1200,7 @@ function PromptBuilderPanel({
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between mb-2">
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <span className="text-xs text-muted-foreground uppercase tracking-wider font-medium">
           Building prompt layer by layer ({step}/{techniques.length})
         </span>
@@ -1216,7 +1216,7 @@ function PromptBuilderPanel({
               Reset
             </motion.button>
           )}
-          {hasMore && (
+          {hasMore && step > 0 && (
             <motion.button
               whileHover={{ scale: 1.04 }}
               whileTap={{ scale: 0.97 }}

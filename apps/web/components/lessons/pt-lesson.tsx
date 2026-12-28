@@ -1331,12 +1331,12 @@ function InteractiveProcessTriageDashboard() {
             whileHover={{ scale: 1.08 }}
             whileTap={{ scale: 0.92 }}
             transition={SPRING}
-            className="p-1.5 rounded-lg border border-white/[0.08] bg-white/[0.02] text-muted-foreground hover:text-white/70 hover:bg-white/[0.06] disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+            className="hidden p-1.5 rounded-lg sm:block border border-white/[0.08] bg-white/[0.02] text-muted-foreground hover:text-white/70 hover:bg-white/[0.06] disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
           >
             <ChevronLeft className="h-4 w-4" />
           </motion.button>
 
-          <div className="flex gap-1.5">
+          <div className="grid flex-1 grid-cols-6 gap-1.5 sm:grid-cols-3">
             {SCENARIOS.map((s, i) => (
               <motion.button
                 key={s.id}
@@ -1347,7 +1347,7 @@ function InteractiveProcessTriageDashboard() {
                 whileHover={{ scale: 1.15 }}
                 whileTap={{ scale: 0.9 }}
                 transition={SPRING}
-                className={`relative flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition ${
+                className={`relative flex min-w-0 items-center justify-center gap-1 rounded-lg text-xs font-medium transition sm:gap-1.5 sm:px-2.5 sm:py-1.5 ${
                   i === step
                     ? "bg-primary/20 border border-primary/30 text-primary"
                     : "bg-white/[0.02] border border-white/[0.06] text-muted-foreground hover:text-foreground hover:border-white/[0.12]"
@@ -1368,7 +1368,7 @@ function InteractiveProcessTriageDashboard() {
             whileHover={{ scale: 1.08 }}
             whileTap={{ scale: 0.92 }}
             transition={SPRING}
-            className="p-1.5 rounded-lg border border-white/[0.08] bg-white/[0.02] text-muted-foreground hover:text-white/70 hover:bg-white/[0.06] disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+            className="hidden p-1.5 rounded-lg sm:block border border-white/[0.08] bg-white/[0.02] text-muted-foreground hover:text-white/70 hover:bg-white/[0.06] disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
           >
             <ChevronRight className="h-4 w-4" />
           </motion.button>

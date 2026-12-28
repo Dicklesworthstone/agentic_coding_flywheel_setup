@@ -25,6 +25,7 @@ import styles from "./lesson.module.css";
 import {
   CodeBlock,
   CommandList,
+  DiagramScroller,
   Divider,
   FeatureCard,
   FeatureGrid,
@@ -1099,11 +1100,11 @@ function InteractiveDependencyGraph() {
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: -10 }}
             transition={{ duration: 0.2 }}
-            className="mt-2 flex items-center gap-3 px-3 py-2 rounded-lg bg-white/[0.03] border border-white/[0.06]"
+            className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 rounded-lg bg-white/[0.03] border border-white/[0.06] sm:flex-nowrap"
           >
             <ArrowRight className="h-3 w-3 text-primary shrink-0" />
-            <span className="text-xs text-white/60">{WORKFLOW_STEPS[activeStep].description}</span>
-            <code className="ml-auto text-xs text-primary/80 font-mono whitespace-nowrap">
+            <span className="flex-1 text-xs text-white/60">{WORKFLOW_STEPS[activeStep].description}</span>
+            <code className="w-full text-xs text-primary/80 font-mono wrap-anywhere sm:w-auto sm:whitespace-nowrap">
               {WORKFLOW_STEPS[activeStep].command}
             </code>
           </motion.div>
@@ -1168,12 +1169,7 @@ function InteractiveDependencyGraph() {
       {/* ================================================================ */}
       <div className="relative flex flex-col lg:flex-row">
         {/* SVG Dependency Graph */}
-        <div
-          className="flex-1 px-3 pb-2 min-w-0 overflow-x-auto focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary/60"
-          tabIndex={0}
-          role="region"
-          aria-label="Bead dependency graph (scrolls sideways on small screens)"
-        >
+        <div className="min-w-0 flex-1 px-3 pb-2">
           {/* Toolbar */}
           <div className="flex items-center justify-between gap-3 px-2 py-2 flex-wrap">
             <p className="text-xs text-muted-foreground">
@@ -1200,10 +1196,11 @@ function InteractiveDependencyGraph() {
             </div>
           </div>
 
+          <DiagramScroller label="Bead dependency graph" minWidth={820}>
           <svg
             ref={graphRef}
             viewBox={`0 0 ${SVG_W} ${SVG_H}`}
-            className="w-full h-auto min-w-[820px]"
+            className="h-auto w-full"
             style={{ minHeight: 250 }}
             role="group"
             aria-label="Bead dependency graph. Each bead is a button: press Enter to claim a ready bead or close one in progress."
@@ -1682,6 +1679,7 @@ function InteractiveDependencyGraph() {
               </g>
             </g>
           </svg>
+          </DiagramScroller>
         </div>
 
         {/* ================================================================ */}

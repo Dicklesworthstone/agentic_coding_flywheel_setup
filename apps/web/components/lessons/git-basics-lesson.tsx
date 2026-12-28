@@ -631,7 +631,7 @@ function InteractiveGitFlow() {
   return (
     <div className="rounded-2xl border border-white/[0.08] bg-white/[0.02] backdrop-blur-xl overflow-hidden">
       {/* Header */}
-      <div className="flex items-center justify-between border-b border-white/[0.06] px-5 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-white/[0.06] px-5 py-3">
         <div className="flex items-center gap-2">
           <GitBranch className="h-4 w-4 text-primary" />
           <span className="text-sm font-semibold text-white">Interactive Git Graph</span>

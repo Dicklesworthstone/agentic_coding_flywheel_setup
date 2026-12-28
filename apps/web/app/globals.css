@@ -239,6 +239,38 @@
     }
   }
 
+  /* An icon next to long text keeps its shape; the text wraps instead. */
+  .lucide {
+    flex-shrink: 0;
+  }
+
+  /* The lessons' demos were drawn for a mouse. On phones every button in them
+     is big enough for a finger. Step dots have no content: see .step-dot. */
+  @media (max-width: 639px) {
+    [data-lesson-article] {
+      button:not(:empty, [role="switch"]) {
+        min-width: 2.75rem;
+        min-height: 2.75rem;
+      }
+
+      /* Only an icon (these buttons carry a label): keep it in the middle. */
+      button[aria-label]:has(> .lucide:only-child) {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      /* In a tight row the text next to them gives way, not a button, a group
+         of buttons, the frame of an icon or a dot. */
+      .flex > button:not(.w-full, :has(.truncate)),
+      .flex > .flex:has(> button):not(.flex-wrap, .flex-1, .overflow-x-auto),
+      .flex > div:has(> .lucide:only-child),
+      .flex > .rounded-full:empty:not(.w-full) {
+        flex-shrink: 0;
+      }
+    }
+  }
+
   /* Custom scrollbar */
   ::-webkit-scrollbar {
     width: 8px;
@@ -658,6 +690,76 @@
 .scrollbar-hide::-webkit-scrollbar,
 .scrollbar-none::-webkit-scrollbar {
   display: none;
+}
+
+/* ============================================
+   Step dots and wide drawings (lesson demos)
+   ============================================ */
+
+/* A small dot to look at, a larger area to hit. On phones the row needs a gap
+   of 1rem (`gap-4 sm:gap-1.5`), or the areas of two dots overlap. */
+@utility step-dot {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset: -18px -8px;
+  }
+
+  @media (min-width: 640px) {
+    &::after {
+      inset: -8px -3px;
+    }
+  }
+}
+
+/* A drawing that scrolls sideways fades out at the edge that hides more of it.
+   Without overflow there is no scroll timeline, so nothing fades; browsers
+   without scroll timelines show the plain edge. */
+@property --scroll-fade-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --scroll-fade-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@keyframes scroll-fade-x {
+  from {
+    --scroll-fade-start: 0px;
+    --scroll-fade-end: 56px;
+  }
+  15% {
+    --scroll-fade-start: 56px;
+  }
+  85% {
+    --scroll-fade-end: 56px;
+  }
+  to {
+    --scroll-fade-start: 56px;
+    --scroll-fade-end: 0px;
+  }
+}
+
+@supports (animation-timeline: scroll()) {
+  .scroll-fade-x {
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      #000 var(--scroll-fade-start),
+      #000 calc(100% - var(--scroll-fade-end)),
+      transparent
+    );
+    animation: scroll-fade-x linear both;
+    animation-timeline: scroll(self x);
+  }
 }
 
 /* ============================================

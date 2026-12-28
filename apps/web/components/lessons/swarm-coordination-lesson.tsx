@@ -1510,7 +1510,7 @@ function InteractiveSwarmOrchestrator() {
       </div>
 
       {/* Step indicator dots */}
-      <div className="relative flex items-center justify-center gap-2 pb-5">
+      <div className="relative flex items-center justify-center gap-4 pb-5 sm:gap-2">
         {SCENARIOS.map((s, i) => (
           <button
             key={i}
@@ -1519,7 +1519,7 @@ function InteractiveSwarmOrchestrator() {
               setPlaying(false);
               setStep(i);
             }}
-            className={`h-2 rounded-full transition-[width,background-color] duration-300 ${
+            className={`step-dot h-2 rounded-full transition-[width,background-color] duration-300 ${
               i === step ? "w-6 bg-primary" : i < step ? "w-2 bg-white/30" : "w-2 bg-white/10"
             }`}
             aria-label={`Go to step ${i + 1}: ${s.title}`}

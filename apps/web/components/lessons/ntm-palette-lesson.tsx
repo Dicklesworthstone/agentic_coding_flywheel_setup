@@ -1465,7 +1465,7 @@ function InteractivePaletteBrowser() {
             {/* Status bar */}
             <div className="flex items-center justify-between border-t border-white/[0.06] bg-black/20 px-4 py-1.5">
               <div className="flex items-center gap-3 text-xs text-muted-foreground">
-                <span className="flex items-center gap-1">
+                <span className="hidden items-center gap-1 sm:flex">
                   <Layers className="h-2.5 w-2.5" />
                   {PALETTE_GROUPS.length} categories
                 </span>
@@ -1479,7 +1479,7 @@ function InteractivePaletteBrowser() {
                   <Star className="h-2.5 w-2.5 text-amber-400/40 fill-amber-400/30" />
                   {PALETTE_COMMANDS.filter((c) => c.starred).length} starred
                 </span>
-                <span>ntm v2.4.0</span>
+                <span className="hidden sm:inline">ntm v2.4.0</span>
               </div>
             </div>
           </motion.div>

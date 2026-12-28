@@ -1268,7 +1268,7 @@ function InteractiveAgentComparison() {
             }}
             whileHover={{ scale: 1.3 }}
             transition={springs.snappy}
-            className={`h-2 rounded-full transition-[width,background-color] duration-300 ${
+            className={`step-dot h-2 rounded-full transition-[width,background-color] duration-300 ${
               i === scenarioIndex ? "w-6 bg-primary" : "w-2 bg-white/20 hover:bg-white/40"
             }`}
           />

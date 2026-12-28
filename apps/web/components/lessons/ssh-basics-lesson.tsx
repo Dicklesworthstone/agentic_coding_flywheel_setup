@@ -10,9 +10,7 @@ import {
   HelpCircle,
   Key,
   Lock,
-  Monitor,
   RefreshCw,
-  Server,
   Shield,
   ShieldAlert,
   ShieldCheck,
@@ -357,15 +355,6 @@ function LaptopIcon({ x, y, active }: { x: number; y: number; active: boolean })
       <text x={x + 40} y={y + 85} textAnchor="middle" fill="white" fontSize="12" fontWeight="500">
         Your Laptop
       </text>
-      {/* Monitor icon glyph */}
-      <Monitor
-        x={x + 28}
-        y={y + 68}
-        className="text-blue-400/50"
-        width={24}
-        height={14}
-        strokeWidth={1.2}
-      />
     </motion.g>
   );
 }
@@ -447,14 +436,6 @@ function ServerIcon({
       <text x={x + 40} y={y + 90} textAnchor="middle" fill="white" fontSize="12" fontWeight="500">
         Your VPS
       </text>
-      <Server
-        x={x + 28}
-        y={y + 73}
-        className="text-cyan-400/50"
-        width={24}
-        height={14}
-        strokeWidth={1.2}
-      />
     </motion.g>
   );
 }
@@ -1003,7 +984,7 @@ function ScenarioConnect({ active }: { active: boolean }) {
       </DiagramScroller>
 
       {/* Phase stepper */}
-      <div className="flex items-center justify-between px-2">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-2">
         <div className="flex items-center gap-2">
           {phaseLabels.map((p, i) => (
             <div key={i} className="flex items-center gap-1.5">

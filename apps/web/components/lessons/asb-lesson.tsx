@@ -1215,7 +1215,7 @@ function InteractiveBackupRestoreImpl() {
         </AnimatePresence>
 
         {/* Action Bar */}
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           {/* Run / Next controls */}
           <div className="flex items-center gap-2">
             <motion.button
@@ -1274,7 +1274,7 @@ function InteractiveBackupRestoreImpl() {
           </div>
 
           {/* Progress indicator */}
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-4 sm:gap-1.5">
             {SCENARIOS.map((s, i) => (
               <button
                 key={snapshotIds[i]}
@@ -1282,7 +1282,7 @@ function InteractiveBackupRestoreImpl() {
                 aria-label={`Scenario ${i + 1}: ${s.label}`}
                 aria-current={i === scenarioIndex ? "step" : undefined}
                 onClick={() => switchScenario(i)}
-                className={`h-1.5 rounded-full transition-[width,background-color] ${
+                className={`step-dot h-1.5 rounded-full transition-[width,background-color] ${
                   i === scenarioIndex ? "w-5 bg-white/40" : "w-1.5 bg-white/15 hover:bg-white/25"
                 }`}
               />

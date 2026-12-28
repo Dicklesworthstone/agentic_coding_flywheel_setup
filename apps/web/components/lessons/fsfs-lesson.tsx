@@ -628,7 +628,7 @@ function ScenarioStepper({
         <ChevronLeft className="h-4 w-4" />
       </motion.button>
 
-      <div className="flex items-center gap-1.5">
+      <div className="flex items-center gap-4 sm:gap-1.5">
         {scenarios.map((s, idx) => (
           <motion.button
             key={s.id}
@@ -640,7 +640,7 @@ function ScenarioStepper({
             whileHover={disabled ? {} : { scale: 1.2 }}
             whileTap={disabled ? {} : { scale: 0.9 }}
             transition={SPRING}
-            className="relative"
+            className="step-dot"
           >
             <div
               className={`h-2 rounded-full transition-[width,background-color] duration-300 ${
@@ -671,7 +671,7 @@ function ScenarioStepper({
         <ChevronRight className="h-4 w-4" />
       </motion.button>
 
-      <span className="ml-2 text-xs font-mono text-muted-foreground">
+      <span className="ml-2 hidden text-xs font-mono text-muted-foreground sm:inline">
         {activeIndex + 1}/{scenarios.length}
       </span>
     </div>

@@ -1259,7 +1259,7 @@ function InteractiveDebugDashboardImpl() {
         </div>
 
         {/* Scenario Stepper */}
-        <div className="flex items-center gap-1 justify-center flex-wrap">
+        <div className="grid grid-cols-6 gap-1 sm:flex sm:flex-wrap sm:items-center sm:justify-center">
           {scenarios.map((s, i) => (
             <motion.button
               key={s.id}
@@ -1268,7 +1268,8 @@ function InteractiveDebugDashboardImpl() {
               whileHover={{ scale: 1.08 }}
               whileTap={{ scale: 0.95 }}
               transition={SPRING}
-              className={`flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-xs font-medium transition-colors border ${
+              aria-label={`Scenario ${i + 1}: ${s.title}`}
+              className={`flex items-center justify-center gap-1 rounded-full text-xs font-medium transition-colors border sm:gap-1.5 sm:px-2.5 sm:py-1.5 ${
                 i === activeIdx
                   ? `${s.borderColor} ${s.bgColor} ${s.color}`
                   : "border-white/[0.06] bg-white/[0.02] text-muted-foreground hover:text-foreground hover:border-white/[0.12]"
