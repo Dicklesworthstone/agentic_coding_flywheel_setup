@@ -49,8 +49,8 @@ The installer is **idempotent**—if interrupted, simply re-run it. Resume revis
 
 > **Production environments:** For stable, reproducible installs, pin to a tagged release or specific commit:
 > ```bash
-> # Preferred: use a tagged release (e.g., v0.12.1)
-> curl -fsSL "https://raw.githubusercontent.com/Dicklesworthstone/agentic_coding_flywheel_setup/v0.12.1/install.sh" | bash -s -- --yes --mode vibe --ref v0.12.1
+> # Preferred: use a tagged release (e.g., v0.12.2)
+> curl -fsSL "https://raw.githubusercontent.com/Dicklesworthstone/agentic_coding_flywheel_setup/v0.12.2/install.sh" | bash -s -- --yes --mode vibe --ref v0.12.2
 >
 > # Alternative: pin to a specific commit SHA
 > curl -fsSL "https://raw.githubusercontent.com/Dicklesworthstone/agentic_coding_flywheel_setup/abc1234/install.sh" | bash -s -- --yes --mode vibe --ref abc1234
@@ -3260,7 +3260,7 @@ bash scripts/stack-provenance-report.sh --network=check --json
 
 Offline mode reports local manifest/checksum consistency for stack tools. Network mode also checks GitHub latest release metadata and generates a checksum candidate without writing `checksums.yaml`. Changed stack installer hashes fail the report, unrelated checksum diffs are called out separately, and `rch` release changes are flagged as mandatory checksum-refresh review items.
 
-Network mode also records, per tool, which Linux architectures the latest release ships a build for (`architecture.linux`). A release with an x86_64 Linux build but no aarch64 one is a warning, because ARM64 installs then compile from source or fail. As of 2026-10-09, `rch` is the only such stack tool (upstream issue [remote_compilation_helper#96](https://github.com/Dicklesworthstone/remote_compilation_helper/issues/96)).
+Network mode also records, per tool, which Linux architectures the latest release ships a build for (`architecture.linux`). A release with an x86_64 Linux build but no aarch64 one is a warning, because ARM64 installs then compile from source or fail. As of 2026-12-28, no stack tool is in that position.
 
 ### Agent Readiness Audit (`scripts/agent-readiness-audit.sh`)
 
@@ -6294,10 +6294,10 @@ curl -fsSL "https://raw.githubusercontent.com/Dicklesworthstone/agentic_coding_f
 curl -fsSL "https://raw.githubusercontent.com/Dicklesworthstone/agentic_coding_flywheel_setup/abc1234/install.sh" | bash -s -- --yes --mode vibe --ref abc1234
 
 # Pin installer version but use latest checksums (avoid stale hash mismatches)
-curl -fsSL "https://raw.githubusercontent.com/Dicklesworthstone/agentic_coding_flywheel_setup/v0.12.1/install.sh" | bash -s -- --yes --mode vibe --ref v0.12.1 --checksums-ref main
+curl -fsSL "https://raw.githubusercontent.com/Dicklesworthstone/agentic_coding_flywheel_setup/v0.12.2/install.sh" | bash -s -- --yes --mode vibe --ref v0.12.2 --checksums-ref main
 ```
 
-> **Tip:** Always match the URL path with `--ref` so the initial script and all subsequently fetched scripts come from the same ref. If you use environment variables in a pipeline, attach them to `bash`, not `curl`: `curl ... | ACFS_REF=v0.12.1 bash -s -- --yes --mode vibe`.
+> **Tip:** Always match the URL path with `--ref` so the initial script and all subsequently fetched scripts come from the same ref. If you use environment variables in a pipeline, attach them to `bash`, not `curl`: `curl ... | ACFS_REF=v0.12.2 bash -s -- --yes --mode vibe`.
 > **Tip:** For pinned installs (tags/SHAs), checksums default to `main` to avoid stale installer hashes. Override with `ACFS_CHECKSUMS_REF` if you want checksums pinned to the same ref.
 
 ### Complete Installer CLI Options
@@ -6426,7 +6426,7 @@ ACFS is actively developed. Here's what's coming:
 
 ### Mid-Term (Q2 2025)
 
-- [x] **ARM64 (aarch64) Linux VPS**: of the 29 stack tools, 21 publish native aarch64 Linux builds and 5 ship scripts; `pcr`, `pfr` and `jfp` have no release the provenance report can inspect. A full install on native ARM hardware (Ubuntu 24.04 in a container, December 27, 2026) took 11 minutes, and `acfs doctor` reports no failures. One optional tool, `mdwb`, does not install there: it pins a Chrome for Testing build from before Google published ARM Linux builds ✓
+- [x] **ARM64 (aarch64) Linux VPS**: of the 29 stack tools, 21 publish native aarch64 Linux builds and 5 ship scripts; `pcr`, `pfr` and `jfp` have no release the provenance report can inspect. A full install on native ARM hardware (Ubuntu 24.04 in a container, December 27, 2026) took 11 minutes, and `acfs doctor` reports no failures. One optional tool, `mdwb`, failed in that run; it now installs too, checked on an emulated ARM64 server with Ubuntu 26.04 on December 28 ✓
 - [ ] **Apple Silicon (macOS) hosts**
 - [ ] **Offline mode**: Pre-downloaded package bundles
 - [ ] **Team mode**: Shared configurations across team members

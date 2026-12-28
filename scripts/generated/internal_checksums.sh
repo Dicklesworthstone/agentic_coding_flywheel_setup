@@ -10,9 +10,9 @@
 ACFS_INTERNAL_CHECKSUMS_SCHEMA=1
 
 declare -gA ACFS_INTERNAL_CHECKSUMS=(
-  [install.sh]="1feb8e75143b2ee09b20c0fa13a716cc70e3aff5db36c0d7418013b420d94cd9"
+  [install.sh]="b942274fb467ed79f4289749bbe094de4c7eba460d77cf96d512ffd09b003368"
   [checksums.yaml]="037733ceeaf3fd64d095777286c13d6dbd88acb3753c5f182614c11f7080cb6c"
-  [scripts/preflight.sh]="a25a77e58bc15fd1774a4818c3e7632bb0dfc2dbd007c3bf72bfdb97d0f03c54"
+  [scripts/preflight.sh]="c5a90313e9d46a419609539c39525e7df6ff720083821576336c491165ae5b56"
   [scripts/lib/security.sh]="344ad51f1ec1a037ccd8920c79f3e816a23b8afd931eefda7d6daa6e6dd30a50"
   [scripts/lib/apt_modules.sh]="260903a6dd9a82268fb4ffe6251092d59d0ba2936d950fb498199ecfca68c1d5"
   [scripts/lib/holds.sh]="8f303cd51b5bfd75059ab1d01448e1c01bd31d3005dd6bb4352fc96dc3c29377"
@@ -52,7 +52,7 @@ declare -gA ACFS_INTERNAL_CHECKSUMS=(
   [scripts/templates/acfs-nightly-update.service]="f623e39c8addc30a58fa887885cf94299de0c64352877e30a62b910b3ee4a26b"
   [scripts/templates/acfs-nightly-update.timer]="aa4fbad4fadabe0b61d202b4bf4311ce71c1132ad0ce8453099b593aa04988c3"
   [packages/onboard/onboard.sh]="5cd59eee5b0bdcb82097c9c6678514550972744910e1bd156850860c2b320774"
-  [VERSION]="f6ee69bf1c4b27a242266ccb5aeb4aa8c8306345b9ebe4ff7335b8c940452b81"
+  [VERSION]="f482d06e4ee83158e42999dcf951d5909861dad7e03317deb2b1e2ddd5c46274"
   [acfs.manifest.yaml]="bf31dc089062e8c03c87f6f6d987acf3003367eb63d03995ac90e817e920d1bf"
   [acfs/AGENTS.md]="3fc4c523ad24201904caeb4a2cb28a44a480179bdb60364bfca7dd934d8b15df"
   [acfs/onboard/docs/ntm/command_palette.md]="32a60a206d8431c60f948016cc13b85baa6a9470f345e083783f5f4bf224bfee"

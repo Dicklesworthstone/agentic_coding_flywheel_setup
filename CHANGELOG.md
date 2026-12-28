@@ -8,7 +8,11 @@ Each version links to its GitHub Release (where one exists) or to the tag compar
 
 ---
 
-## [Unreleased](https://github.com/Dicklesworthstone/agentic_coding_flywheel_setup/compare/v0.12.1...HEAD)
+## [Unreleased](https://github.com/Dicklesworthstone/agentic_coding_flywheel_setup/compare/v0.12.2...HEAD)
+
+## [v0.12.2](https://github.com/Dicklesworthstone/agentic_coding_flywheel_setup/compare/v0.12.1...v0.12.2) -- 2026-12-28
+
+> Source only: there are no binaries to download. This version repairs what happens after the first install: running the installer again, resuming it, choosing your own tools, and undoing changes.
 
 ### Changed
 
@@ -18,6 +22,7 @@ Each version links to its GitHub Release (where one exists) or to the tag compar
 ### Fixed
 
 - `bv`, `caam`, `csctf` and `s2p` install when GitHub refuses to say what their newest release is. It does that after 60 requests an hour from one IP address, which a server behind a shared address can reach before the install even starts. `bv` and `caam` are required, so the whole installation counted as failed.
+- Markdown Web Browser (`mdwb`) installs on ARM servers. The Chrome build it used had no ARM version, so this one tool failed there. The installer also no longer says that RCH is compiled on ARM, which it hasn't been since RCH publishes ARM builds.
 - Tailscale, Vault and, on Ubuntu 22.04 and 24.04, PostgreSQL install when you rerun or resume an installation, or choose your own tools. On a server where root had never used `gpg`, they failed with "/root/.gnupg: directory does not exist". Repairs by `acfs-update` failed the same way.
 - `--strict` works. The installer accepted it but ran an ordinary install, which goes on after a failed tool and only lists it at the end. Now the run stops after the first phase in which a tool fails, optional ones included, and prints the command that resumes it.
 - Reruns and resumed installations no longer print an error after installing `br` and `ms`. Both tools were fine; the installer tried them in a folder where they had no data yet. A phase without any selected tools now says "not selected" instead of "user skipped".

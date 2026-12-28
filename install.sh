@@ -135,7 +135,7 @@ export DEBCONF_NONINTERACTIVE_SEEN=true
 # ============================================================
 # Configuration
 # ============================================================
-ACFS_VERSION="0.12.1"
+ACFS_VERSION="0.12.2"
 
 # ------------------------------------------------------------
 # Best-effort failure tracking (record-and-continue abort paths).
@@ -11573,11 +11573,6 @@ UNIT_EOF
         log_detail "Skipping RCH (stack.rch is not selected)"
     elif binary_installed "rch"; then
         log_detail "RCH already installed"
-    elif [[ "$(uname -m 2>/dev/null)" == aarch64 || "$(uname -m 2>/dev/null)" == arm64 ]]; then
-        # RCH releases (v2.1.16) have no aarch64 Linux build, so its installer
-        # compiles from source; the step is long and quiet, not hung.
-        log_detail "Installing RCH: no ARM64 Linux release yet, building from source (the slowest step on ARM64)"
-        acfs_try_module_step "stack.rch" "Installing RCH" acfs_run_verified_upstream_script_as_target "rch" "bash" || acfs_optional_module_install_failed "rch" "RCH"
     else
         log_detail "Installing RCH"
         acfs_try_module_step "stack.rch" "Installing RCH" acfs_run_verified_upstream_script_as_target "rch" "bash" || acfs_optional_module_install_failed "rch" "RCH"
