@@ -119,6 +119,7 @@ declare -gA ACFS_EFFECTIVE_RUN=()
 declare -gA ACFS_PLAN_REASON=()
 declare -gA ACFS_PLAN_EXCLUDE_REASON=()
 declare -ga ACFS_EFFECTIVE_PLAN=()
+declare -ga ACFS_UNREADY_MODULES=()
 
 acfs_normalize_only_phases() {
     if [[ "${#ONLY_PHASES[@]}" -eq 0 ]]; then
@@ -2145,13 +2146,14 @@ acfs_verify_module_commands() {
 # Resume is different: every applicable selected module must be healthy before
 # skipping its entire phase. Otherwise an optional failure (or a later broken
 # binary) would never reach the idempotent module installer on ordinary retries.
+# The modules that aren't healthy end up in ACFS_UNREADY_MODULES, for the caller.
 acfs_verify_phase_modules() {
     local phase="${1:-}"
     local verification_mode="${2:-complete}"
     local module=""
     local map_name=""
     local map_decl=""
-    local had_failure=false
+    ACFS_UNREADY_MODULES=()
 
     [[ -n "$phase" && "${ACFS_MANIFEST_INDEX_LOADED:-false}" == "true" ]] || return 1
     case "$verification_mode" in complete|resume) ;; *) return 1 ;; esac
@@ -2172,10 +2174,10 @@ acfs_verify_phase_modules() {
             else
                 log_warn "Required module is not ready: $module"
             fi
-            had_failure=true
+            ACFS_UNREADY_MODULES+=("$module")
         fi
     done
-    [[ "$had_failure" == "false" ]]
+    [[ ${#ACFS_UNREADY_MODULES[@]} -eq 0 ]]
 }
 
 # Check if a module should be skipped (already installed and verified)

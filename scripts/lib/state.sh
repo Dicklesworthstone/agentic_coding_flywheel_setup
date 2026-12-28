@@ -3012,6 +3012,7 @@ state_phase_is_clean() {
 # from an earlier, broader plan. Before reconciling those failures, verify the
 # cumulative installation intent too. Keep the wider plan inside a subshell:
 # no later phase installer may inherit these read-only verification selectors.
+# Prints the modules that still don't work, one per line.
 state_verify_phase_recovery() (
     local phase_id="$1"
     state_phase_is_clean "$phase_id" && return 0
@@ -3087,7 +3088,12 @@ state_verify_phase_recovery() (
             return 1
         fi
     done
-    acfs_verify_phase "$phase_id" complete
+    # --strict covers what this run selects. An optional module that only an
+    # earlier run selected may have been skipped on purpose since.
+    STRICT_MODE=false
+    acfs_verify_phase "$phase_id" complete >&2 && return 0
+    printf '%s\n' "${ACFS_UNREADY_MODULES[@]}"
+    return 1
 )
 
 # Live verification may resolve old failures, including an installation repaired
@@ -4195,10 +4201,14 @@ run_phase() {
             # Installed-state checks may resolve a previous run's failures.
             # Current required failures were rejected above and are never
             # forgiven by verification of some other working component.
-            if state_verify_phase_recovery "$phase_id"; then
+            local unready="" module=""
+            if unready="$(state_verify_phase_recovery "$phase_id")"; then
                 state_phase_reconcile "$phase_id" || exit_code=1
             else
                 exit_code=1
+                for module in $unready; do
+                    ACFS_MODULE_FAILURES+=("$module (still missing or not working since an earlier run)")
+                done
             fi
         else
             state_phase_fail "$phase_id" "Verification failed" "Required installed-state checks failed" || true

@@ -10,7 +10,7 @@
 ACFS_INTERNAL_CHECKSUMS_SCHEMA=1
 
 declare -gA ACFS_INTERNAL_CHECKSUMS=(
-  [install.sh]="a6f7d02b3a4e3f3423391bd9ba760ecfa2c3bd6e00f091c399f30c74e1a96008"
+  [install.sh]="85336cc7d2c534779b0a233c8942eefd55cffdddac12cbfb740a7c7c6c5d941c"
   [checksums.yaml]="081bbab1973ce4b7384a5709ec9bd9ea4b8e82eb64a27e5c56fade78b9133671"
   [scripts/preflight.sh]="a25a77e58bc15fd1774a4818c3e7632bb0dfc2dbd007c3bf72bfdb97d0f03c54"
   [scripts/lib/security.sh]="3482346cb16b39c5fabfa2f3289a478ee2398b93b8d4b7682197f7995c3a7a86"
@@ -29,12 +29,12 @@ declare -gA ACFS_INTERNAL_CHECKSUMS=(
   [scripts/lib/autofix_version_managers.sh]="e235b7bfb95115f00bf7a4e3398be504c576d1fbe97a64c64a988294d62d621e"
   [scripts/lib/ubuntu_upgrade.sh]="25f74a09abbd5b1b3c4e093ac72f14f41d665cb2a9c687a6340628480a95f82b"
   [scripts/lib/upgrade_resume.sh]="057497c16ecbb1f11e96f12655a90a31b1405a4a142210f8f983e4d1c36e1a1a"
-  [scripts/lib/install_helpers.sh]="c4274f88ed03d82521711f84ecdbffe1519a51257a095a5364bd84d3cf8da949"
+  [scripts/lib/install_helpers.sh]="57c588e680d32c6a2c06d1a12e4fa50403c02392f04359194e619fb8516e7b93"
   [scripts/lib/logging.sh]="891723b6f81fde70a61e57fdbe0016a9e1718f91c6f1f5135b986a48605b4a26"
   [scripts/lib/output.sh]="95c83ae9c67fbd9364f1d69a6430ca8df7ebd1bd2cfa0fe9339afdead74e96eb"
   [scripts/lib/gum_ui.sh]="378ff65c14ddd592e4232157d6ed22efdf8ec5dab24f31fefe17243a91b0bac6"
   [scripts/lib/progress.sh]="9cc3f8fbbb754ee50801898ad7c193b167fea1dae992396b77bd3817bd705cb7"
-  [scripts/lib/state.sh]="b839fd7544222a892ba69132ab709ebafae52c0d7ea5b9bc26baab26b815ad1c"
+  [scripts/lib/state.sh]="7c3d22a72227738310739b3d8e0338e4ce9eef98966c7ce54ed10b113a135489"
   [scripts/lib/report.sh]="8315a6fde0e99673031b8bc50ca05aa984ba8310cd497e86517f7e1926699566"
   [scripts/lib/error_tracking.sh]="9580b374e23fa535d6a2b4e5a26b78051c8ce3456abc91f567f8e3d73f2e0428"
   [scripts/lib/session.sh]="de11a23ced54c8668b96ff32ef01d75d8e3de05cfb6a4b9af57dd1a177d59443"

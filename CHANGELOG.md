@@ -17,6 +17,7 @@ Each version links to its GitHub Release (where one exists) or to the tag compar
 ### Fixed
 
 - `--strict` works. The installer accepted it but ran an ordinary install, which goes on after a failed tool and only lists it at the end. Now the run stops after the first phase in which a tool fails, optional ones included, and prints the command that resumes it.
+- When a tool is installed but doesn't work, the summary at the end names it. Until now you only saw something like "8/9 Stack", and had to find the tool in the log.
 - The installer's `--help` names every option (16 were missing, such as `--ref`, `--skip-cloud` and `--strict`) and shows an install command that works. The old one had an address that doesn't exist.
 - An Ubuntu upgrade no longer ends because one request failed while the server had just rebooted: ACFS tries the package list update and the check for a new release up to three times.
 - After an Ubuntu upgrade, `/etc/update-manager/release-upgrades` has your own setting again. If it said `never` or `normal`, ACFS changed it to `lts` for the upgrade and left it that way.

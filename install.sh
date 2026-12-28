@@ -5887,7 +5887,8 @@ acfs_verify_authored_module() {
 acfs_verify_phase() {
     local phase_id="$1"
     local verification_mode="${2:-complete}"
-    local phase_number=""
+    local phase_number="" module="" ready=true completing=false
+    [[ "$verification_mode" != complete ]] || completing=true
     if ! type -t acfs_verify_phase_modules &>/dev/null; then
         log_error "Module verification is unavailable; cannot validate $phase_id"
         return 1
@@ -5907,19 +5908,30 @@ acfs_verify_phase() {
     esac
     # With --strict, a missing optional component fails its phase as well.
     [[ "${STRICT_MODE:-false}" != true ]] || verification_mode=resume
-    acfs_verify_phase_modules "$phase_number" "$verification_mode" || return 1
+    ACFS_UNREADY_MODULES=()
+    acfs_verify_phase_modules "$phase_number" "$verification_mode" || ready=false
 
     if [[ "$phase_id" == "cloud_db" && "$verification_mode" == "resume" ]]; then
         if ! acfs_use_generated_category "db" && [[ "${SKIP_POSTGRES:-false}" != "true" ]] \
             && acfs_legacy_module_selected "db.postgres18"; then
-            acfs_postgres_ready || return 1
+            acfs_postgres_ready || ACFS_UNREADY_MODULES+=("db.postgres18")
         fi
         if ! acfs_use_generated_category "tools" && [[ "${SKIP_VAULT:-false}" != "true" ]] \
             && acfs_legacy_module_selected "tools.vault"; then
-            acfs_verify_module "tools.vault" || return 1
+            acfs_verify_module "tools.vault" || ACFS_UNREADY_MODULES+=("tools.vault")
         fi
     fi
-    return 0
+    [[ "$ready" != true || ${#ACFS_UNREADY_MODULES[@]} -gt 0 ]] || return 0
+
+    # Before a phase runs, an unready module only means that it has work to do.
+    # Afterwards it's a failure, which the summary has to name.
+    if [[ "$completing" == true ]]; then
+        for module in "${ACFS_UNREADY_MODULES[@]}"; do
+            [[ "${ACFS_MODULE_FAILURES[*]}" == *"$module ("* ]] \
+                || ACFS_MODULE_FAILURES+=("$module (missing or not working)")
+        done
+    fi
+    return 1
 }
 
 # Ordinary installs go on after a failed phase and list every failure at the
@@ -13961,7 +13973,7 @@ main() {
             # obligation: a narrow repair cannot certify prior base failures
             # without checking the saved installation's required modules.
             state_phase_is_clean "base_deps" current || return 1
-            state_verify_phase_recovery "base_deps" || return 1
+            state_verify_phase_recovery "base_deps" >/dev/null || return 1
             state_phase_reconcile "base_deps" previous || return 1
         fi
     fi

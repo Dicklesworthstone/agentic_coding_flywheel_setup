@@ -1055,7 +1055,8 @@ class OptionalModuleResumeTests(unittest.TestCase):
         cls.verify_phase = _main_fixture.definition(installer.read_text(), "acfs_verify_phase")
 
     def run_phase_resume(self, *, repair=True, saved=True, requested=False,
-                         selected=True, applicable=True, healthy=False, soft_only=False):
+                         selected=True, applicable=True, healthy=False, soft_only=False,
+                         strict=False, skip_on_retry=False):
         folder = Path(tempfile.mkdtemp(prefix="acfs-optional-resume-"))
         home = folder / "home"
         home.mkdir()
@@ -1091,6 +1092,7 @@ class OptionalModuleResumeTests(unittest.TestCase):
             f"ACFS_MODULE_VERIFY_COMMAND[agents.opencode.0]={shlex.quote(shlex.quote(str(probe)))}",
             "ACFS_MODULE_VERIFY_RUN_AS[agents.opencode]=current",
             "ACFS_MODULE_FAMILIES[agents.opencode]=arch" if not applicable else "",
+            f"STRICT_MODE={'true' if strict else 'false'}",
             "state_init",
             "state_phase_complete agents",
             'cp "$ACFS_STATE_FILE" "$TEST_ROOT/before.json"',
@@ -1099,9 +1101,11 @@ class OptionalModuleResumeTests(unittest.TestCase):
             '    : > "$TEST_ROOT/ready"' if repair else "    :",
             "}",
             "for attempt in 1 2; do",
-            "    status=0",
+            "    status=0; ACFS_MODULE_FAILURES=()",
             "    run_phase agents 'Coding Agents' fixture_install || status=$?",
             '    printf "%s\\n" "$status" >> "$TEST_ROOT/statuses"',
+            '    printf "%s\\n" "${ACFS_MODULE_FAILURES[*]}" >> "$TEST_ROOT/failures"',
+            "    ACFS_EFFECTIVE_PLAN=(agents.claude); ACFS_PLAN_REASON=()" if skip_on_retry else "",
             "done",
         ])
         (folder / "fixture.sh").write_text(script + "\n")
@@ -1115,7 +1119,26 @@ class OptionalModuleResumeTests(unittest.TestCase):
         state = json.loads((home / ".acfs/state.json").read_text())
         before = json.loads((folder / "before.json").read_text())
         self.assertEqual(state["module_selection"], before["module_selection"])
+        self.failures = (folder / "failures").read_text().splitlines()
         return trace, statuses, state
+
+    def test_strict_names_a_broken_optional_module_until_it_is_skipped(self):
+        broken = "agents.opencode (missing or not working)"
+        _, statuses, state = self.run_phase_resume(repair=False, strict=True)
+        self.assertEqual((statuses, self.failures), ([1, 1], [broken, broken]))
+        self.assertEqual(state["failed_phase"], "agents")
+
+        _, statuses, state = self.run_phase_resume(repair=False, strict=True, skip_on_retry=True)
+        self.assertEqual((statuses, self.failures), ([1, 0], [broken, ""]))
+        self.assertIn("agents", state["completed_phases"])
+
+    def test_a_narrower_retry_names_what_an_earlier_run_still_misses(self):
+        _, statuses, state = self.run_phase_resume(repair=False, requested=True, skip_on_retry=True)
+        self.assertEqual(statuses, [1, 1])
+        self.assertEqual(self.failures, [
+            "agents.opencode (missing or not working)",
+            "agents.opencode (still missing or not working since an earlier run)"])
+        self.assertEqual(state["failed_phase"], "agents")
 
     def test_failed_optional_selection_is_retried_once_then_live_verified(self):
         for saved in (False, True):

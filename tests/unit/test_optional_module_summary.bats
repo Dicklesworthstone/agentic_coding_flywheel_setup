@@ -150,6 +150,16 @@ setup() {
     STRICT_MODE=true
     run acfs_verify_phase stack complete
     [[ "$output" == "phase 9: resume" ]]
+
+    # Only the check after a phase counts as a failure, and it names the module once.
+    acfs_verify_phase_modules() { ACFS_UNREADY_MODULES=(stack.srps); return 1; }
+    ! acfs_verify_phase stack resume
+    [[ "${#ACFS_MODULE_FAILURES[@]}" -eq 0 ]]
+    ! acfs_verify_phase stack complete
+    ! acfs_verify_phase stack complete
+    [[ "${ACFS_MODULE_FAILURES[*]}" == "stack.srps (missing or not working)" ]]
+    ACFS_MODULE_FAILURES=()
+
     ACFS_LAST_MODULE_FAILURE_REASON="checksum"
     record_skipped_tool "stack.pfr" "verified installer failed"
     record_skipped_tool "stack.pfr" "verified installer failed"
