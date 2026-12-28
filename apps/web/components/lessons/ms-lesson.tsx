@@ -632,10 +632,11 @@ function DependencyGraph({
   // Layout nodes in a simple force-directed style
   const [nodePositions] = useState(() => {
     const positions: Record<string, { x: number; y: number }> = {};
-    const centerX = 200;
-    const centerY = 140;
-    const radiusX = 150;
-    const radiusY = 100;
+    // A narrow ring, so the names fit in full on its outside.
+    const centerX = 188;
+    const centerY = 146;
+    const radiusX = 62;
+    const radiusY = 112;
     skills.forEach((skill, i) => {
       const angle = (i / skills.length) * 2 * Math.PI - Math.PI / 2;
       positions[skill.id] = {
@@ -732,6 +733,8 @@ function DependencyGraph({
             const pos = nodePositions[skill.id];
             if (!pos) return null;
             const isSelected = selectedSkill?.id === skill.id;
+            const nameGap = isSelected ? 19 : 15;
+            const nameSide = i === 0 ? "top" : i <= skills.length / 2 ? "right" : "left";
             const catMeta = getCategoryMeta(skill.category);
             const isConnected =
               selectedSkill?.dependencies.includes(skill.name) ||
@@ -768,9 +771,9 @@ function DependencyGraph({
                   transition={{ ...SPRING, delay: i * 0.04 }}
                 />
                 <motion.text
-                  x={pos.x}
-                  y={pos.y + (isSelected ? 24 : 20)}
-                  textAnchor="middle"
+                  x={nameSide === "top" ? pos.x : nameSide === "right" ? pos.x + nameGap : pos.x - nameGap}
+                  y={nameSide === "top" ? pos.y - nameGap : pos.y + 4}
+                  textAnchor={nameSide === "top" ? "middle" : nameSide === "right" ? "start" : "end"}
                   fill={isSelected ? "rgba(255,255,255,0.9)" : "var(--muted-foreground)"}
                   fontSize={12}
                   fontFamily="monospace"
@@ -778,7 +781,7 @@ function DependencyGraph({
                   animate={{ opacity: 1 }}
                   transition={{ delay: 0.3 + i * 0.04 }}
                 >
-                  {skill.name.length > 12 ? skill.name.slice(0, 11) + "\u2026" : skill.name}
+                  {skill.name}
                 </motion.text>
                 {/* Category-color inner dot */}
                 <motion.circle

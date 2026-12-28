@@ -2255,9 +2255,11 @@ function GanttChartView({
   agentForId: (id: string) => SwarmAgent | undefined;
 }) {
   const totalMin = 300;
-  const [hoveredSegment, setHoveredSegment] = useState<{ agentId: string; segIdx: number } | null>(
-    null,
-  );
+  const [picked, setPicked] = useState<{ agentId: string; segIdx: number } | null>(null);
+  const pickedAgent = picked && agentForId(picked.agentId);
+  const pickedSegment =
+    picked && GANTT_DATA.find((row) => row.agentId === picked.agentId)?.segments[picked.segIdx];
+  const clock = (min: number) => `${Math.floor(min / 60)}:${String(min % 60).padStart(2, "0")}`;
 
   // Count active agents at current playhead
   const activeAgentCount = GANTT_DATA.filter((row) =>
@@ -2275,8 +2277,7 @@ function GanttChartView({
   return (
     <div className="space-y-3">
       <p className="text-xs text-muted-foreground mb-2">
-        Animated Gantt view showing overlapping agent activities across the 5-hour session. Hover
-        segments for details.
+        Who worked on what during the five hours. Point at a bar, or tap it, for its details.
       </p>
 
       {/* Status summary bar */}
@@ -2305,7 +2306,7 @@ function GanttChartView({
       <div className="overflow-x-auto">
         <div className="min-w-[600px]">
           {/* Time axis */}
-          <div className="flex items-center mb-2 pl-24">
+          <div className="flex items-center mb-2 pl-30">
             <div className="flex-1 flex justify-between">
               {[
                 "0:00",
@@ -2343,9 +2344,9 @@ function GanttChartView({
                 className="flex items-center gap-2 mb-1.5"
               >
                 {/* Agent name */}
-                <div className="w-22 shrink-0 flex items-center gap-1.5">
+                <div className="w-28 shrink-0 flex items-center gap-1.5">
                   <div
-                    className={`h-2 w-2 rounded-full ${ag.color} ${isRowActive ? "animate-pulse" : ""}`}
+                    className={`h-2 w-2 shrink-0 rounded-full ${ag.color} ${isRowActive ? "animate-pulse" : ""}`}
                   />
                   <span
                     className={`text-xs font-medium ${isRowActive ? ag.textColor : "text-muted-foreground"} truncate transition-colors`}
@@ -2371,8 +2372,7 @@ function GanttChartView({
                     const segProgress = reached
                       ? Math.min(1, (playheadMin - seg.startMin) / (seg.endMin - seg.startMin))
                       : 0;
-                    const isHovered =
-                      hoveredSegment?.agentId === row.agentId && hoveredSegment?.segIdx === segIdx;
+                    const isPicked = picked?.agentId === row.agentId && picked.segIdx === segIdx;
                     const isComplete = seg.endMin <= playheadMin;
                     return (
                       <motion.div
@@ -2387,10 +2387,10 @@ function GanttChartView({
                         }}
                         style={{ left: `${left}%`, width: `${width}%`, originX: 0 }}
                         className={`absolute top-0.5 bottom-0.5 rounded-sm overflow-hidden group cursor-pointer transition duration-200 ${
-                          isHovered ? "z-20 ring-1 ring-white/30" : ""
+                          isPicked ? "z-20 ring-1 ring-white/60" : ""
                         }`}
-                        onMouseEnter={() => setHoveredSegment({ agentId: row.agentId, segIdx })}
-                        onMouseLeave={() => setHoveredSegment(null)}
+                        onMouseEnter={() => setPicked({ agentId: row.agentId, segIdx })}
+                        onClick={() => setPicked({ agentId: row.agentId, segIdx })}
                       >
                         {/* Background */}
                         <div
@@ -2411,38 +2411,12 @@ function GanttChartView({
                           </div>
                         )}
 
-                        {/* Label */}
-                        <span className="relative z-[1] px-1 text-xs font-medium text-muted-foreground whitespace-nowrap leading-5 group-hover:text-white/80 transition-colors">
-                          {width > 8 ? seg.label : ""}
+                        {/* Label: a bar too short for one keeps it for screen readers */}
+                        <span
+                          className={`absolute inset-0 z-[1] flex items-center pl-1 text-xs font-medium text-muted-foreground group-hover:text-white/80 transition-colors ${isComplete ? "pr-3.5" : "pr-1"}`}
+                        >
+                          <span className={width > 10 ? "truncate" : "sr-only"}>{seg.label}</span>
                         </span>
-
-                        {/* Hover tooltip */}
-                        {isHovered && (
-                          <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1 z-30 pointer-events-none">
-                            <div className="rounded-lg bg-black/90 border border-white/[0.15] px-2.5 py-1.5 shadow-xl whitespace-nowrap">
-                              <div className={`text-xs font-semibold ${ag.textColor}`}>
-                                {ag.name}
-                              </div>
-                              <div className="text-xs text-white/70 font-medium">
-                                {seg.label}
-                              </div>
-                              <div className="text-xs text-muted-foreground font-mono mt-0.5">
-                                {Math.floor(seg.startMin / 60)}:
-                                {String(seg.startMin % 60).padStart(2, "0")} -{" "}
-                                {Math.floor(seg.endMin / 60)}:
-                                {String(seg.endMin % 60).padStart(2, "0")} (
-                                {seg.endMin - seg.startMin}m)
-                              </div>
-                              <div className="text-xs text-muted-foreground mt-0.5">
-                                {isComplete
-                                  ? "Complete"
-                                  : reached
-                                    ? `${Math.round(segProgress * 100)}% done`
-                                    : "Pending"}
-                              </div>
-                            </div>
-                          </div>
-                        )}
                       </motion.div>
                     );
                   })}
@@ -2452,7 +2426,7 @@ function GanttChartView({
           })}
 
           {/* Legend */}
-          <div className="flex flex-wrap gap-3 mt-4 pl-24">
+          <div className="flex flex-wrap gap-3 mt-4 pl-30">
             <div className="flex items-center gap-1.5">
               <div className="h-2 w-6 rounded-sm bg-gradient-to-r from-emerald-500/30 to-emerald-500/10 border border-emerald-500/20" />
               <span className="text-xs text-muted-foreground">Development</span>
@@ -2475,6 +2449,29 @@ function GanttChartView({
             </div>
           </div>
         </div>
+      </div>
+
+      {/* The picked bar's details. Always two lines tall, so nothing jumps. */}
+      <div className="min-h-13 border-t border-white/[0.08] pt-3 text-sm leading-snug text-muted-foreground">
+        {pickedAgent && pickedSegment ? (
+          <>
+            <p>
+              <span className={`font-semibold ${pickedAgent.textColor}`}>{pickedAgent.name}</span>{" "}
+              <span className="font-medium text-white">{pickedSegment.label}</span>
+            </p>
+            <p>
+              {clock(pickedSegment.startMin)} to {clock(pickedSegment.endMin)},{" "}
+              {pickedSegment.endMin - pickedSegment.startMin} minutes.{" "}
+              {pickedSegment.endMin <= playheadMin
+                ? "Done."
+                : pickedSegment.startMin <= playheadMin
+                  ? "In progress."
+                  : "Not started yet."}
+            </p>
+          </>
+        ) : (
+          <p>No bar picked yet.</p>
+        )}
       </div>
     </div>
   );
