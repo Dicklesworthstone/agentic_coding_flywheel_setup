@@ -4319,7 +4319,7 @@ The rise of AI coding agents (Claude Code, Codex CLI, Antigravity CLI) has creat
 │                                                                              │
 │  TIME INVESTMENT WITH ACFS                                                   │
 │                                                                              │
-│  Run one command ............... 25-30 min                                   │
+│  Run one command ............... 15-25 min                                   │
 │  ─────────────────────────────────────────                                   │
 │  TOTAL: 30 minutes                                                           │
 └────────────────────────────────────────────────────────────────────────────┘
@@ -6457,22 +6457,22 @@ ACFS is actively developed. Here's what's coming:
 
 ## Performance Benchmarks
 
-Installation times vary by VPS provider and network conditions. These were measured on December 27, 2026: the default selection on a clean Ubuntu 26.04 machine with 8 CPUs and 16 GB of memory.
+Installation times vary by VPS provider and network conditions. These were measured on December 27, 2026: the default selection in a new Ubuntu 26.04 container with 8 CPUs and 16 GB of memory, on a server with a fast connection. Expect 15 to 25 minutes on an ordinary VPS.
 
 ### Installation Time by Phase
 
 | Phase | Measured | Notes |
 |-------|-----------------|-------|
-| User Setup | 4s | Mostly checks |
-| Filesystem | 25s | Creating directories |
-| Shell Setup | 17s | Oh My Zsh, Powerlevel10k and plugins |
-| CLI Tools | 3 min | Many apt packages |
-| Languages | 2.5 min | Bun, uv, Rust, Go and ast-grep. Measured again on a busier machine, after ast-grep stopped being compiled there |
-| Agents | 40s | Three agents |
+| User Setup | 1s | Mostly checks |
+| Filesystem | 11s | Creating directories |
+| Shell Setup | 14s | Oh My Zsh, Powerlevel10k and plugins |
+| CLI Tools | 2.5 min | Many apt packages |
+| Languages | 1.3 min | Bun, uv, Rust, Go and ast-grep |
+| Agents | 23s | Three agents |
 | Cloud | none | Nothing here is selected by default |
-| Stack | 12 min | Markdown Web Browser, UBS and SRPS take the longest |
-| Finalize | 1.5 min | Config deployment, then a smoke test |
-| **Total** | **25-35 min** | **Two installs measured while ast-grep was still compiled: 26 and 30 minutes, downloads and preparation included** |
+| Stack | 4.7 min | The flywheel's own tools |
+| Finalize | 45s | Config deployment, then a smoke test |
+| **Total** | **11.4 min** | **Downloads and preparation included** |
 
 ### Factors Affecting Speed
 

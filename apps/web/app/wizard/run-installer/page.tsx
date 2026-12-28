@@ -1003,7 +1003,7 @@ export default function RunInstallerPage() {
           </li>
           <li>
             <h3>
-              <small>25 to 35 minutes</small>
+              <small>15 to 25 minutes</small>
               It goes through nine phases
             </h3>
             <OutputPreview>

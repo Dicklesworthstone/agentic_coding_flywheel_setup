@@ -622,7 +622,7 @@ publish_motd() {
     chmod 0755 "$candidate" && mv -T -- "$candidate" "$motd" && resume_sync_file_and_parent "$motd"
 }
 
-# After the last reboot the installation runs by itself for about half an hour.
+# After the last reboot the installation runs by itself for about 20 minutes.
 # Tell whoever logs in meanwhile, or they start a second one. The message asks
 # systemd each time; continue_install.sh removes it after a success.
 show_install_progress() {
@@ -645,7 +645,7 @@ line "             >>> ACFS IS BEING INSTALLED <<<" "$Y"
 echo "${C}╠══════════════════════════════════════════════════════════════╣${N}"
 line ""
 line "The Ubuntu upgrade is done. The installation started by"
-line "itself and takes about 30 minutes. Do NOT start it again."
+line "itself and takes about 20 minutes. Do NOT start it again."
 line "Follow it: sudo journalctl -t acfs -o cat -f"
 line ""
 echo "${C}╚══════════════════════════════════════════════════════════════╝${N}"

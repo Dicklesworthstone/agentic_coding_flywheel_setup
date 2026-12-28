@@ -10,6 +10,10 @@ Each version links to its GitHub Release (where one exists) or to the tag compar
 
 ## [Unreleased](https://github.com/Dicklesworthstone/agentic_coding_flywheel_setup/compare/v0.12.1...HEAD)
 
+### Changed
+
+- The wizard, the README and the login message after an Ubuntu upgrade give shorter install times: 15 to 25 minutes instead of 25 to 35. Two of the slowest steps no longer compile anything, and a full install measured with 8 CPUs and 16 GB of memory took 11.4 minutes.
+
 ### Fixed
 
 - `acfs doctor` stops a check that hangs as root. Its time limit couldn't reach processes started through `sudo`, so the check went on in the background.
