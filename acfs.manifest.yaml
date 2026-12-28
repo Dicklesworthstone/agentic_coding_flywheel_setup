@@ -2287,7 +2287,6 @@ modules:
     install: []
     verify:
       - ms --version
-      - ms doctor || true
 
   - id: stack.automated_plan_reviser
     description: Automated iterative spec refinement with extended AI reasoning (apr)
@@ -2506,7 +2505,6 @@ modules:
     install: []
     verify:
       - br --version
-      - br list --json 2>/dev/null || true
 
   - id: stack.beads_viewer
     description: bv TUI for Beads tasks

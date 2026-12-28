@@ -1228,16 +1228,6 @@ INSTALL_STACK_META_SKILL
             return 1
         fi
     fi
-    if [[ "${DRY_RUN:-false}" = "true" ]]; then
-        log_info "dry-run: verify (optional): ms doctor (target_user)"
-    else
-        if ! acfs_run_verification_heredoc target_user <<'INSTALL_STACK_META_SKILL'
-ms doctor
-INSTALL_STACK_META_SKILL
-        then
-            log_warn "Optional verify failed: stack.meta_skill"
-        fi
-    fi
 
     log_success "stack.meta_skill installed"
 }
@@ -1914,16 +1904,6 @@ INSTALL_STACK_BEADS_RUST
         then
             log_error "stack.beads_rust: verify failed: br --version"
             return 1
-        fi
-    fi
-    if [[ "${DRY_RUN:-false}" = "true" ]]; then
-        log_info "dry-run: verify (optional): br list --json 2>/dev/null (target_user)"
-    else
-        if ! acfs_run_verification_heredoc target_user <<'INSTALL_STACK_BEADS_RUST'
-br list --json 2>/dev/null
-INSTALL_STACK_BEADS_RUST
-        then
-            log_warn "Optional verify failed: stack.beads_rust"
         fi
     fi
 

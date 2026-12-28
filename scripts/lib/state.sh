@@ -4152,7 +4152,7 @@ run_phase() {
         if state_is_phase_completed "$phase_id"; then
             _run_phase_log_skip "$display_name" "already completed"
         else
-            _run_phase_log_skip "$display_name" "user skipped"
+            _run_phase_log_skip "$display_name" "not selected"
         fi
         return 0
     fi
