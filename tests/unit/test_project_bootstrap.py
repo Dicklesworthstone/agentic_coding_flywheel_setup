@@ -94,6 +94,7 @@ class BootstrapTests(unittest.TestCase):
         plan = json.loads(self.run_cli("--plan", "Self", self.target, "--preset", "first-project", "--stack", "rust").stdout)
         saved = self.save(plan)
         self.run_cli("--apply", saved, "--yes")
+        self.assertIn("rust-toolchain.toml", (self.target / "AGENTS.md").read_text())
         lockfile = self.target / "Cargo.lock"
         before = lockfile.read_bytes()
         result = subprocess.run(["sh", str(self.target / "scripts/check.sh")], cwd=self.base, env=self.env,

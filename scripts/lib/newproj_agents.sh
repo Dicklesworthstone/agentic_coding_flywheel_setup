@@ -300,6 +300,19 @@ _section_rust() {
 - Use **cargo** for all Rust operations.
 - Format code with `cargo fmt` before committing.
 - Use `rch exec --` for CPU-heavy Rust builds, tests, checks, and clippy runs.
+- Pin the compiler before you add the first dependency. ACFS updates plain
+  `nightly` every night, and a commit that built yesterday can then fail with an
+  error that looks like a bug in the code. Install a dated nightly with
+  `rustup toolchain install`, check that everything passes with it, and commit
+  it as `rust-toolchain.toml`:
+
+```toml
+# Pinned on purpose: a moving nightly can break working code.
+# To upgrade, change the date and run every check again.
+[toolchain]
+channel = "nightly-YYYY-MM-DD"
+components = ["rustfmt", "clippy"]
+```
 
 Commands:
 ```bash

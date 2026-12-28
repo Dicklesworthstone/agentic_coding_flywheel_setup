@@ -137,6 +137,10 @@ rch exec -- cargo clippy -- -D warnings  # Treat warnings as errors
 \u2502   \u251C\u2500\u2500 cli/         # Binary crate (depends on core)
 \u2502   \u2514\u2500\u2500 server/      # HTTP server (depends on core)
 
+### Compiler
+- Pinned to a dated nightly in rust-toolchain.toml, on purpose
+- To upgrade: change the date, then run every check again
+
 ### Dependencies
 - tokio: async runtime (use #[tokio::main])
 - serde: serialization (always derive Serialize, Deserialize)

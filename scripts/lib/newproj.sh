@@ -191,7 +191,7 @@ func TestGreet(t *testing.T) {
         ) + {
             "typescript": "\nUse Bun for JavaScript/TypeScript; do not introduce npm/yarn/pnpm lockfiles.\n",
             "python": "\nPrefer the Python standard library until a dependency is justified.\n",
-            "rust": "\nPrefer the Rust standard library. Keep Cargo.lock committed and format changes with `cargo fmt`.\n",
+            "rust": "\nPrefer the Rust standard library. Keep Cargo.lock committed and format changes with `cargo fmt`.\nBefore adding the first dependency, pin the compiler: commit a `rust-toolchain.toml`\nwith a dated nightly that passes the checks. ACFS updates plain `nightly` every\nnight, which can break working code with an error that looks like your bug.\n",
             "go": "\nPrefer the Go standard library and format changes with `gofmt`.\n",
         }[stack]
     if "ci" in features:

@@ -134,6 +134,9 @@ teardown() {
 
     [[ "$content" == *"Rust"* ]]
     [[ "$content" == *"cargo"* ]]
+    # New Rust projects used to start on a moving nightly (#346).
+    [[ "$content" == *"rust-toolchain.toml"* ]]
+    [[ "$content" == *'channel = "nightly-YYYY-MM-DD"'* ]]
 }
 
 @test "get_section_content returns content for docker_workflow" {
