@@ -1131,7 +1131,7 @@ function InteractiveAgentComparison() {
 
       {/* Scenario stepper */}
       <div className="px-6 pb-4">
-        <div className="mb-3 grid grid-cols-6 gap-1.5 sm:flex sm:items-center sm:gap-2">
+        <div className="mb-3 grid grid-cols-6 gap-1.5 sm:grid-cols-3 sm:gap-2">
           {SCENARIOS.map((sc, i) => (
             <motion.button
               key={sc.id}
@@ -1313,16 +1313,16 @@ function AuthFlowSvg({
       {/* Central auth server */}
       <rect
         x={hubX - serverW / 2}
-        y={compact ? 4 : 8}
+        y={4}
         width={serverW}
-        height={compact ? 36 : 32}
+        height={36}
         rx="8"
         className="fill-white/[0.04] stroke-white/[0.12]"
         strokeWidth="1"
       />
       <text
         x={hubX}
-        y={compact ? 20 : 22}
+        y={20}
         textAnchor="middle"
         className={`fill-white/60 ${titleSize} font-bold`}
       >
