@@ -1554,7 +1554,8 @@ CACHE_TTL=300  # 5 minutes
 # Per-check timeout (prevents indefinite hangs)
 # Related: agentic_coding_flywheel_setup-lz1
 DEEP_CHECK_TIMEOUT=15  # seconds
-DOCTOR_VERSION_TIMEOUT="${DOCTOR_VERSION_TIMEOUT:-2}"
+# Working tools took over 2 seconds to start on a busy or just booted server.
+DOCTOR_VERSION_TIMEOUT="${DOCTOR_VERSION_TIMEOUT:-10}"
 
 # Print `acfs` CLI help (only used when this script is installed as the `acfs` entrypoint).
 print_acfs_help() {
