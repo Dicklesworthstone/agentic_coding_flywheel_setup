@@ -7262,11 +7262,9 @@ install-early|$PROJECT_ROOT/install.sh|acfs_early_system_binary_path
 onboard|$PROJECT_ROOT/packages/onboard/onboard.sh|onboard_system_binary_path
 autofix|$PROJECT_ROOT/scripts/lib/autofix.sh|autofix_system_binary_path
 changelog|$PROJECT_ROOT/scripts/lib/changelog.sh|changelog_system_binary_path
-context|$PROJECT_ROOT/scripts/lib/context.sh|context_system_binary_path
 error-tracking|$PROJECT_ROOT/scripts/lib/error_tracking.sh|error_tracking_system_binary_path
 github-api|$PROJECT_ROOT/scripts/lib/github_api.sh|_github_api_system_binary_path
 nightly-update|$PROJECT_ROOT/scripts/lib/nightly_update.sh|system_binary_path
-os-detect|$PROJECT_ROOT/scripts/lib/os_detect.sh|os_detect_system_binary_path
 security|$PROJECT_ROOT/scripts/lib/security.sh|acfs_security_system_binary_path
 supabase-update|$PROJECT_ROOT/scripts/lib/update.sh|supabase_system_binary_path
 user|$PROJECT_ROOT/scripts/lib/user.sh|user_system_binary_path
@@ -9365,7 +9363,6 @@ EOF
         'install_asset "scripts/lib/contract.sh" "$ACFS_HOME/scripts/lib/contract.sh"'
         'install_asset "scripts/lib/security.sh" "$ACFS_HOME/scripts/lib/security.sh"'
         'install_asset "scripts/lib/github_api.sh" "$ACFS_HOME/scripts/lib/github_api.sh"'
-        'install_asset "scripts/lib/tools.sh" "$ACFS_HOME/scripts/lib/tools.sh"'
         'install_asset "scripts/lib/autofix.sh" "$ACFS_HOME/scripts/lib/autofix.sh"'
         'install_asset "scripts/lib/doctor_fix.sh" "$ACFS_HOME/scripts/lib/doctor_fix.sh"'
         'install_asset "scripts/lib/doctor.sh" "$ACFS_HOME/scripts/lib/doctor.sh"'
@@ -9416,7 +9413,6 @@ EOF
         '"scripts/lib/contract.sh:scripts/lib/contract.sh"'
         '"scripts/lib/security.sh:scripts/lib/security.sh"'
         '"scripts/lib/github_api.sh:scripts/lib/github_api.sh"'
-        '"scripts/lib/tools.sh:scripts/lib/tools.sh"'
         '"scripts/lib/autofix.sh:scripts/lib/autofix.sh"'
         '"scripts/lib/doctor_fix.sh:scripts/lib/doctor_fix.sh"'
         '"scripts/lib/doctor.sh:scripts/lib/doctor.sh"'
@@ -10439,7 +10435,6 @@ deploy_agy_policy_runtime() {
     printf "progress-runtime\n" > "$repo_root/scripts/lib/progress.sh"
     printf "install-helpers-runtime\n" > "$repo_root/scripts/lib/install_helpers.sh"
     printf "github-api-runtime\n" > "$repo_root/scripts/lib/github_api.sh"
-    printf "tools-runtime\n" > "$repo_root/scripts/lib/tools.sh"
     printf "notify-runtime\n" > "$repo_root/scripts/lib/notify.sh"
     printf "newproj-runtime\n" > "$repo_root/scripts/lib/newproj.sh"
     printf "screen-runtime\n" > "$repo_root/scripts/lib/newproj_screens/screen_welcome.sh"
@@ -10485,9 +10480,6 @@ deploy_agy_policy_runtime() {
     run cat "$deployed_home/scripts/lib/github_api.sh"
     assert_success
     assert_output "github-api-runtime"
-    run cat "$deployed_home/scripts/lib/tools.sh"
-    assert_success
-    assert_output "tools-runtime"
     run cat "$deployed_home/scripts/lib/notify.sh"
     assert_success
     assert_output "notify-runtime"
@@ -15049,9 +15041,8 @@ EOF
     assert_output "TARGET_USER=missinguser TARGET_HOME= ACFS_HOME="
 }
 
-@test "doctor manifest checks and fresh-vps heuristic repair stale TARGET_HOME" {
+@test "doctor manifest checks repair stale TARGET_HOME" {
     local doctor_lib="$PROJECT_ROOT/scripts/lib/doctor.sh"
-    local os_detect_lib="$PROJECT_ROOT/scripts/lib/os_detect.sh"
 
     run grep -F 'local explicit_target_home=""' "$doctor_lib"
     assert_success
@@ -15070,23 +15061,6 @@ EOF
     run grep -F 'target_home="${target_home%/}"' "$doctor_lib"
     assert_failure
     run grep -F 'if [[ -z "$target_home" ]]; then' "$doctor_lib"
-    assert_failure
-
-    run grep -F 'resolved_target_home="$(os_detect_passwd_home_from_entry "$passwd_entry" 2>/dev/null || true)"' "$os_detect_lib"
-    assert_success
-    run grep -F 'target_home="${resolved_target_home%/}"' "$os_detect_lib"
-    assert_success
-    run grep -F 'local explicit_target_home="${TARGET_HOME:-}"' "$os_detect_lib"
-    assert_success
-    run grep -F 'current_home="${HOME%/}"' "$os_detect_lib"
-    assert_success
-    run grep -F '{ [[ -z "$explicit_target_home" ]] || [[ "$current_home" == "$explicit_target_home" ]]; }' "$os_detect_lib"
-    assert_success
-    run grep -F 'resolved_target_home="$explicit_target_home"' "$os_detect_lib"
-    assert_success
-    run grep -E '^[[:space:]]+target_home="\$explicit_target_home"' "$os_detect_lib"
-    assert_failure
-    run grep -E '^[[:space:]]+target_home="\$\{TARGET_HOME:-\}"' "$os_detect_lib"
     assert_failure
 }
 
@@ -15141,100 +15115,6 @@ EOF
     run _doctor_run_manifest_check current 'printf "TARGET_HOME=%s\n" "$TARGET_HOME"'
     assert_success
     assert_output "TARGET_HOME=$stale_home"
-}
-
-@test "fresh-vps heuristic does not let current HOME override explicit TARGET_HOME" {
-    local os_detect_lib="$PROJECT_ROOT/scripts/lib/os_detect.sh"
-    local target_home
-    local stale_home
-
-    target_home="$(create_temp_dir)"
-    stale_home="$(create_temp_dir)"
-    printf '# default ubuntu profile\n' >"$target_home/.bashrc"
-    printf '# ACFS managed profile\n' >"$stale_home/.bashrc"
-
-    run bash -c '
-        set -euo pipefail
-        os_detect_lib="$1"
-        target_home="$2"
-        stale_home="$3"
-
-        eval "$(sed -n "/^is_fresh_vps()/,/^}/p" "$os_detect_lib")"
-
-        os_detect_getent_passwd_entry() {
-            return 1
-        }
-
-        os_detect_resolve_current_user() {
-            printf "acfstestuser\n"
-        }
-
-        log_detail() {
-            :
-        }
-
-        command() {
-            if [[ "${1:-}" == "-v" && "${2:-}" == "git" ]]; then
-                return 1
-            fi
-            builtin command "$@"
-        }
-
-        dpkg() {
-            local i
-            for ((i = 0; i < 600; i++)); do
-                printf "pkg\n"
-            done
-        }
-
-        export TARGET_USER="acfstestuser"
-        export TARGET_HOME="$target_home"
-        export HOME="$stale_home"
-
-        is_fresh_vps
-    ' _ "$os_detect_lib" "$target_home" "$stale_home"
-    assert_success
-
-    run bash -c '
-        set -euo pipefail
-        os_detect_lib="$1"
-        stale_home="$2"
-
-        eval "$(sed -n "/^is_fresh_vps()/,/^}/p" "$os_detect_lib")"
-
-        os_detect_getent_passwd_entry() {
-            return 1
-        }
-
-        os_detect_resolve_current_user() {
-            printf "acfstestuser\n"
-        }
-
-        log_detail() {
-            :
-        }
-
-        command() {
-            if [[ "${1:-}" == "-v" && "${2:-}" == "git" ]]; then
-                return 1
-            fi
-            builtin command "$@"
-        }
-
-        dpkg() {
-            local i
-            for ((i = 0; i < 600; i++)); do
-                printf "pkg\n"
-            done
-        }
-
-        export TARGET_USER="acfstestuser"
-        export TARGET_HOME="$stale_home"
-        export HOME="$stale_home"
-
-        is_fresh_vps
-    ' _ "$os_detect_lib" "$stale_home"
-    assert_failure
 }
 
 @test "read-only context helpers repair stale TARGET_HOME for current target user" {

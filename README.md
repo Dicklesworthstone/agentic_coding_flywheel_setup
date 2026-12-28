@@ -2672,19 +2672,6 @@ verify_checksum "$url" "$sha256" "$name" # Verify before execute
 fetch_and_run_with_runner bash "$url" "$sha256" "$name"  # Verify + execute in one
 ```
 
-### `os_detect.sh`
-
-OS detection and validation:
-
-```bash
-detect_os()      # Sets OS_ID, OS_VERSION, OS_CODENAME
-validate_os()    # Checks supported Ubuntu or Arch-family releases
-is_fresh_vps()   # Heuristic detection of fresh VPS
-get_arch()       # Returns amd64/arm64
-is_wsl()         # Detects WSL
-is_docker()      # Detects Docker container
-```
-
 ### `user.sh`
 
 User account normalization:
@@ -4007,7 +3994,6 @@ agentic_coding_flywheel_setup/
 │   ├── lib/                      # Installer bash libraries
 │   │   ├── logging.sh            # Console output
 │   │   ├── security.sh           # HTTPS + checksum verification
-│   │   ├── os_detect.sh          # OS detection
 │   │   ├── user.sh               # User management
 │   │   ├── update.sh             # Update command logic
 │   │   ├── gum_ui.sh             # Enhanced UI

@@ -3614,11 +3614,8 @@ run_autofix_checks() {
     # Add more auto-fix checks here as they are implemented.
     # Another package manager at work is not among them: the installer waits for
     # it (ubuntu_wait_for_packages) and never stops it or removes its locks.
-    # Do NOT wire scripts/lib/autofix_version_managers.sh (bd-19y9.3.2) in here
-    # as-is: it treats any nvm installation as a conflict, but ACFS installs
-    # nvm itself (manifest module lang.nvm), so every idempotent re-run would
-    # try to dismantle ACFS's own Node toolchain. It needs an "ACFS-managed nvm
-    # is not a conflict" rule first.
+    # Neither is an existing nvm: ACFS installs nvm itself (module lang.nvm),
+    # so removing it on a re-run would dismantle ACFS's own Node toolchain.
 
     log_debug "Auto-fix pre-flight checks complete"
 }
@@ -4164,7 +4161,6 @@ acfs_load_internal_checksums_data() {
         scripts/lib/provisioning_packet.sh
         scripts/lib/autofix.sh
         scripts/lib/autofix_existing.sh
-        scripts/lib/autofix_version_managers.sh
         scripts/lib/ubuntu_upgrade.sh
         scripts/lib/upgrade_resume.sh
         scripts/lib/install_helpers.sh
@@ -4176,7 +4172,6 @@ acfs_load_internal_checksums_data() {
         scripts/lib/report.sh
         scripts/lib/error_tracking.sh
         scripts/lib/session.sh
-        scripts/lib/os_detect.sh
         scripts/lib/errors.sh
         scripts/lib/user.sh
         scripts/lib/tools.sh
@@ -5545,8 +5540,7 @@ _acfs_validate_clean_runner_command() {
 
 # Generated optional modules report a non-fatal failure through
 # record_skipped_tool "<module>" "<reason>" when it is defined (else they fall
-# back to state_tool_skip). install.sh does not source scripts/lib/tools.sh, so
-# this is the installer's own implementation: it keeps the persisted skip
+# back to state_tool_skip). This implementation keeps the persisted skip
 # marker and additionally records the module for the final summary box, using
 # the categorized reason the module set (checksum, network, missing
 # dependency, ...) when the generated call site only says "verified installer
@@ -12152,7 +12146,6 @@ finalize() {
     # must be present on a fresh install and not only after acfs-update (#387).
     try_step "Installing holds.sh" install_asset "scripts/lib/holds.sh" "$ACFS_HOME/scripts/lib/holds.sh" || return 1
     try_step "Installing github_api.sh" install_asset "scripts/lib/github_api.sh" "$ACFS_HOME/scripts/lib/github_api.sh" || return 1
-    try_step "Installing tools.sh" install_asset "scripts/lib/tools.sh" "$ACFS_HOME/scripts/lib/tools.sh" || return 1
     try_step "Installing autofix.sh" install_asset "scripts/lib/autofix.sh" "$ACFS_HOME/scripts/lib/autofix.sh" || return 1
     try_step "Installing doctor_fix.sh" install_asset "scripts/lib/doctor_fix.sh" "$ACFS_HOME/scripts/lib/doctor_fix.sh" || return 1
     try_step "Installing doctor.sh" install_asset "scripts/lib/doctor.sh" "$ACFS_HOME/scripts/lib/doctor.sh" || return 1

@@ -126,7 +126,6 @@ INTERNAL_CHECKSUM_REQUIRED_PATHS=(
     scripts/lib/provisioning_packet.sh
     scripts/lib/autofix.sh
     scripts/lib/autofix_existing.sh
-    scripts/lib/autofix_version_managers.sh
     scripts/lib/ubuntu_upgrade.sh
     scripts/lib/upgrade_resume.sh
     scripts/lib/install_helpers.sh
@@ -138,7 +137,6 @@ INTERNAL_CHECKSUM_REQUIRED_PATHS=(
     scripts/lib/report.sh
     scripts/lib/error_tracking.sh
     scripts/lib/session.sh
-    scripts/lib/os_detect.sh
     scripts/lib/errors.sh
     scripts/lib/user.sh
     scripts/lib/tools.sh

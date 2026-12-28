@@ -3,7 +3,7 @@
 # ACFS Installer - Ubuntu Upgrade Library
 # Automatically upgrades Ubuntu to target version (default: 26.04 LTS)
 #
-# Requires: logging.sh, os_detect.sh to be sourced first
+# Requires: logging.sh to be sourced first
 # ============================================================
 
 # Target Ubuntu version for ACFS
@@ -1610,7 +1610,7 @@ upgrade_setup_infrastructure() {
 
     # Copy required library files
     log_detail "Copying library files..."
-    local libs=(logging.sh state.sh ubuntu_upgrade.sh os_detect.sh)
+    local libs=(logging.sh state.sh ubuntu_upgrade.sh)
     for lib in "${libs[@]}"; do
         if [[ -f "${source_dir}/scripts/lib/${lib}" ]]; then
             cp "${source_dir}/scripts/lib/${lib}" "${ACFS_RESUME_DIR}/lib/"

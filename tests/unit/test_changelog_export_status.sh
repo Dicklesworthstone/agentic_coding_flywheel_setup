@@ -35,7 +35,6 @@ UBUNTU_UPGRADE_SH="$REPO_ROOT/scripts/lib/ubuntu_upgrade.sh"
 STACK_SH="$REPO_ROOT/scripts/lib/stack.sh"
 GITHUB_API_SH="$REPO_ROOT/scripts/lib/github_api.sh"
 NIGHTLY_UPDATE_SH="$REPO_ROOT/scripts/lib/nightly_update.sh"
-OS_DETECT_SH="$REPO_ROOT/scripts/lib/os_detect.sh"
 TEST_INSTALL_ARTIFACTS_SH="$REPO_ROOT/tests/vm/test_install_artifacts.sh"
 
 source "$REPO_ROOT/tests/vm/lib/test_harness.sh"
@@ -9033,7 +9032,6 @@ info-lib|$REPO_ROOT/scripts/lib/info.sh|info_system_binary_path|name
 nightly-update-lib|$REPO_ROOT/scripts/lib/nightly_update.sh|system_binary_path|name
 notifications-lib|$REPO_ROOT/scripts/lib/notifications.sh|notifications_system_binary_path|name
 notify-lib|$REPO_ROOT/scripts/lib/notify.sh|_acfs_notify_system_binary_path|name
-os-detect-lib|$REPO_ROOT/scripts/lib/os_detect.sh|os_detect_system_binary_path|name
 smoke-test-lib|$REPO_ROOT/scripts/lib/smoke_test.sh|_smoke_system_binary_path|name
 state-lib|$REPO_ROOT/scripts/lib/state.sh|state_system_binary_path|name
 status-lib|$REPO_ROOT/scripts/lib/status.sh|_status_system_binary_path|name
@@ -12125,7 +12123,6 @@ test_runtime_helpers_do_not_guess_home_paths_from_usernames() {
         grep -RFn "printf '/home/%s\\n' \"\\\$TARGET_USER\"" "$STATE_SH" 2>/dev/null || true
         grep -RFn "printf '/home/%s\\n' \"\\\$target_user\"" "$PREFLIGHT_SH" "$UBUNTU_UPGRADE_SH" 2>/dev/null || true
         grep -RFn 'TARGET_HOME="/home/$TARGET_USER"' "$SMOKE_TEST_SH" 2>/dev/null || true
-        grep -RFn 'target_home="/home/$target_user"' "$OS_DETECT_SH" 2>/dev/null || true
         grep -RFn 'TARGET_HOME="${2:-/home/${TARGET_USER}}"' "$TEST_INSTALL_ARTIFACTS_SH" 2>/dev/null || true
         grep -RFn "printf '/home/%s\\n' \"\\\$target_user\"" "$TEST_INSTALL_ARTIFACTS_SH" 2>/dev/null || true
     } )"

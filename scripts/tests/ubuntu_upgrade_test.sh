@@ -984,42 +984,6 @@ test_state_upgrade_functions_exist() {
 }
 
 # ============================================================
-# JSON Helper Tests
-# ============================================================
-
-test_json_escape() {
-    log_test "JSON Escape Function"
-
-    # Source context.sh which has _json_escape
-    if [[ -f "$PROJECT_ROOT/scripts/lib/context.sh" ]]; then
-        # shellcheck source=scripts/lib/context.sh
-        source "$PROJECT_ROOT/scripts/lib/context.sh"
-    fi
-
-    if type -t _json_escape &>/dev/null; then
-        local result
-
-        # Test quote escaping
-        result=$(_json_escape 'test "quoted" string')
-        if [[ "$result" == 'test \"quoted\" string' ]]; then
-            log_pass "Quote escaping works"
-        else
-            log_fail "Quote escaping failed: $result"
-        fi
-
-        # Test newline escaping
-        result=$(_json_escape $'line1\nline2')
-        if [[ "$result" == 'line1\nline2' ]]; then
-            log_pass "Newline escaping works"
-        else
-            log_fail "Newline escaping failed: $result"
-        fi
-    else
-        log_skip "_json_escape function not found"
-    fi
-}
-
-# ============================================================
 # Test Runner
 # ============================================================
 
@@ -1078,10 +1042,6 @@ run_all_tests() {
 
     echo "--- State Function Tests ---"
     test_state_upgrade_functions_exist || true
-    echo ""
-
-    echo "--- JSON Helper Tests ---"
-    test_json_escape || true
     echo ""
 
     # Summary

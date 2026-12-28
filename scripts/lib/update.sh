@@ -4579,7 +4579,6 @@ sync_acfs_deployed() (
         "scripts/lib/security.sh:scripts/lib/security.sh"
         "scripts/lib/holds.sh:scripts/lib/holds.sh"
         "scripts/lib/github_api.sh:scripts/lib/github_api.sh"
-        "scripts/lib/tools.sh:scripts/lib/tools.sh"
         "scripts/lib/autofix.sh:scripts/lib/autofix.sh"
         "scripts/lib/doctor_fix.sh:scripts/lib/doctor_fix.sh"
         "scripts/lib/webhook.sh:scripts/lib/webhook.sh"
@@ -8426,9 +8425,8 @@ LEDGER = "scripts/generated/internal_checksums.sh"
 REQUIRED = {
     "scripts/lib/update.sh", "scripts/lib/state.sh", "scripts/lib/progress.sh",
     "scripts/generated/manifest_index.sh", "scripts/lib/security.sh",
-    "scripts/lib/logging.sh", "scripts/lib/github_api.sh", "scripts/lib/tools.sh",
+    "scripts/lib/logging.sh", "scripts/lib/github_api.sh", "scripts/lib/apt_modules.sh",
     "scripts/lib/holds.sh", "scripts/lib/stack.sh", "scripts/lib/nightly_update.sh",
-    "scripts/lib/apt_modules.sh",
     "scripts/lib/notify.sh", "checksums.yaml", "VERSION", "acfs.manifest.yaml",
 }
 FUNCTIONS = ("state_load_module_selection", "state_module_is_selected",
