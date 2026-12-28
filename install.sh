@@ -6856,6 +6856,23 @@ ensure_root() {
     fi
 }
 
+# Much of the installation runs as the target account and reads files from this
+# checkout. In /root it can't, and modules that work would count as broken.
+acfs_require_readable_checkout() {
+    local account="${TARGET_USER:-ubuntu}" runuser_bin=""
+    [[ -n "${SCRIPT_DIR:-}" && $EUID -eq 0 ]] || return 0
+    runuser_bin="$(acfs_early_system_binary_path runuser 2>/dev/null)" || return 0
+    # The account may not exist yet, and gets no more rights than this one.
+    id -u "$account" &>/dev/null || account=nobody
+    # shellcheck disable=SC2016
+    if ! "$runuser_bin" -u "$account" -- /bin/bash -c '[[ -r "$1" ]]' _ "$SCRIPT_DIR/scripts/lib/user.sh" 2>/dev/null; then
+        log_error "The account ${TARGET_USER:-ubuntu} can't read this copy of ACFS in $SCRIPT_DIR, and much of the installation runs as that account."
+        log_error "Copy it to a folder that everyone can read, and start it there with the same options:"
+        log_error "  cp -rT $(printf '%q' "$SCRIPT_DIR") /opt/acfs && bash /opt/acfs/install.sh"
+        return 1
+    fi
+}
+
 # Two apt defaults stop the tools' own installers, which call apt-get without
 # our options:
 # - On Ubuntu 22.04+, needrestart hooks into apt via /usr/lib/needrestart/apt-pinvoke
@@ -13821,6 +13838,7 @@ main() {
     # preflight/autofix belongs after it, on the final operating system.
     if [[ "$DRY_RUN" != true && "$PRINT_MODE" != true ]]; then
         ensure_ubuntu
+        acfs_require_readable_checkout || exit 1
         if acfs_ubuntu_upgrade_requested; then
             local -a upgrade_args=("$@")
             if [[ "$picker_reviewed" == true ]]; then

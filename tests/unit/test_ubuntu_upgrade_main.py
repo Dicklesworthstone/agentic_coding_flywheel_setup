@@ -102,6 +102,7 @@ ensure_root() { trace root; if [[ "$TEST_ROOT_STATUS" != 0 ]]; then exit "$TEST_
 validate_target_user() { trace user; if [[ "$TEST_USER_STATUS" != 0 ]]; then exit "$TEST_USER_STATUS"; fi; }
 init_target_paths() { trace paths; ACFS_STATE_FILE="${ACFS_STATE_FILE:-$ACFS_HOME/state.json}"; }
 ensure_ubuntu() { trace supported_os; }
+acfs_require_readable_checkout() { :; }
 run_ubuntu_upgrade_phase() {
     trace upgrade
     for argument in "$@"; do trace "upgrade_arg:$argument"; done
@@ -186,6 +187,27 @@ confirm_resume() { trace normal_install_ready; exit 0; }
             if event.startswith('mut:'):
                 self.assertLess(events.index('upgrade'), events.index(event), events)
         self.assertIn('normal_install_ready', events)
+
+    @unittest.skipUnless(os.geteuid() == 0, 'switches accounts')
+    def test_a_checkout_the_target_account_cannot_read_stops_before_any_change(self):
+        source = definitions(MAIN.read_text(), [
+            'acfs_early_system_binary_path', 'acfs_require_readable_checkout'])
+        root = Path(tempfile.mkdtemp(prefix='acfs-checkout-'))
+        library = root / 'my acfs/scripts/lib/user.sh'
+        library.parent.mkdir(parents=True)
+        library.touch()
+        for mode, account, code in ((0o755, 'nobody', 0), (0o700, 'nobody', 1),
+                                    (0o700, 'not-created-yet', 1), (0o700, 'root', 0)):
+            with self.subTest(mode=oct(mode), account=account):
+                root.chmod(mode)
+                result, events, _ = self.run_main(
+                    overrides={'SCRIPT_DIR': str(root / 'my acfs'), 'TARGET_USER': account},
+                    extra=source)
+                self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+                if code:
+                    self.assert_no_mutation(result, events)
+                    self.assertNotIn('upgrade', events)
+                    self.assertIn(rf'cp -rT {root}/my\ acfs /opt/acfs', result.stderr)
 
     def test_checkpoint_parser_is_acquired_after_approval_and_checked_before_state(self):
         fixture = r'''
