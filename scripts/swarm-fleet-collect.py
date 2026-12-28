@@ -1111,6 +1111,10 @@ def merge_candidate(git, entries, onto, evidence, resolutions=None):
             current = head
             row.update(status="fast_forward", result_commit=current)
             continue
+        # merge-tree --write-tree arrived in Git 2.38. Ubuntu 22.04 ships 2.34,
+        # where it would only fail as an unexplained local_git_refused.
+        version = git.text(["--version"]).removeprefix("git version ").split(".")
+        require(tuple(int(part) for part in version[:2]) >= (2, 38), "integration_requires_git_2_38")
         code, raw = git.run(["merge-tree", "--write-tree", "--name-only", "-z", "--no-messages",
                              current, head], allowed=(0, 1))
         tree, separator, conflicts = raw.partition(b"\0")

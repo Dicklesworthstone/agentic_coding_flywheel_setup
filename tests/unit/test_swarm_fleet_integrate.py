@@ -177,6 +177,22 @@ class IntegrationTests(unittest.TestCase):
         self.assertEqual(fx.contents(fx.repo), before)
         self.assertEqual(fx.cli().returncode, 1)
 
+    def test_old_git_is_named_only_when_a_real_merge_is_needed(self):
+        original = collect.LocalGit.text
+        def reported(version):
+            return lambda git, args: version if args == ["--version"] else original(git, args)
+        fx = self.branches()
+        before = fx.contents(fx.repo)
+        forward = self.branches(changes=[{"new": ("100644", b"new\n")}])
+        try:
+            collect.LocalGit.text = reported("git version 2.34.1")
+            with self.assertRaisesRegex(collect.fleet.Refused, "^integration_requires_git_2_38$"):
+                fx.preview()
+            self.assertEqual(forward.preview()["plan"]["result"]["steps"][0]["status"], "fast_forward")
+        finally:
+            collect.LocalGit.text = original
+        self.assertEqual(fx.contents(fx.repo), before)
+
     def test_binary_conflicts_are_not_treated_as_clean(self):
         fx = self.branches(files={"file.txt": ("100644", b"base\0binary")}, changes=[
             {"file.txt": ("100644", b"left\0binary")}, {"file.txt": ("100644", b"right\0binary")}])

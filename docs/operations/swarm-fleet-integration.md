@@ -19,6 +19,12 @@ After explicitly upgrading the installed fleet runtime from that checkout, the
 same options work with `acfs-fleet collect`. Existing retained runtimes are not
 changed and do not acquire new options automatically.
 
+Combining histories that diverged needs Git 2.38 or newer at `/usr/bin/git` on
+the machine where you run this. Ubuntu 24.04 and 26.04 have it. Ubuntu 22.04
+ships 2.34, so there the command stops with `integration_requires_git_2_38`
+before it writes anything to the destination; histories that only move forward
+still work.
+
 ## What is reviewed
 
 Replace `FULL_TARGET_COMMIT_ID` with the complete SHA-1 or SHA-256 commit ID you
