@@ -7,6 +7,7 @@ import home from "@/components/home/home.module.css";
 import { Catalog, useCatalogSearch } from "@/components/ui/catalog";
 import { CopyButton } from "@/components/ui/copy-button";
 import { Rich } from "@/components/ui/rich-text";
+import { useReducedMotion } from "@/lib/hooks/useReducedMotion";
 import { cn } from "@/lib/utils";
 import styles from "./commands.module.css";
 
@@ -66,12 +67,12 @@ const Keyboard = memo(function Keyboard({
   clear: () => void;
 }) {
   const boardRef = useRef<HTMLDivElement>(null);
+  const isStill = useReducedMotion();
   const idle = lit === null;
 
   useEffect(() => {
     const board = boardRef.current;
-    if (!board || !idle) return;
-    const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
+    if (!board || !idle || isStill) return;
     const keys = [...board.querySelectorAll("a")];
     let timer: ReturnType<typeof setTimeout>;
     let down: HTMLAnchorElement | undefined;
@@ -87,7 +88,7 @@ const Keyboard = memo(function Keyboard({
     const observer = new IntersectionObserver(([entry]) => {
       clearTimeout(timer);
       delete down?.dataset.down;
-      if (entry.isIntersecting && !calm.matches) timer = setTimeout(press, 700);
+      if (entry.isIntersecting) timer = setTimeout(press, 700);
     });
     observer.observe(board);
     return () => {
@@ -95,7 +96,7 @@ const Keyboard = memo(function Keyboard({
       clearTimeout(timer);
       delete down?.dataset.down;
     };
-  }, [idle]);
+  }, [idle, isStill]);
 
   return (
     <div aria-hidden="true" className={cn(styles.stage, "select-none")}>

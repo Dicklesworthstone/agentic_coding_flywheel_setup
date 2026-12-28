@@ -517,6 +517,36 @@ test.describe("Instructional text readability (bd-64cg3)", () => {
     expect(runtimeErrors).toEqual([]);
   });
 
+  test("the keyboard of commands stops typing when motion is turned off", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.goto("/learn/commands");
+    // A key is down for a tenth of a second. waitFor looks in every frame;
+    // toHaveCount looks once a second and can miss them all.
+    const pressed = page.locator("a[data-down]");
+    await pressed.waitFor({ state: "attached" });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    // Typing never pauses for longer than 900 ms, so this much quiet means it has
+    // stopped. A busy browser can take half a second to tell the page.
+    await expect(async () => {
+      const changes = await page.evaluate(
+        () =>
+          new Promise<number>((resolve) => {
+            let count = 0;
+            const watch = new MutationObserver((seen) => (count += seen.length));
+            watch.observe(document.body, { subtree: true, attributeFilter: ["data-down"] });
+            setTimeout(() => {
+              watch.disconnect();
+              resolve(count);
+            }, 1500);
+          }),
+      );
+      expect(changes).toBe(0);
+    }).toPass({ timeout: 8000 });
+    await expect(pressed).toHaveCount(0);
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await pressed.waitFor({ state: "attached" });
+  });
+
   test("font guard rejects an empty lesson body", async ({ page }) => {
     await page.goto("/learn/welcome");
     await expect(page.locator("main article section").first()).toBeVisible();
