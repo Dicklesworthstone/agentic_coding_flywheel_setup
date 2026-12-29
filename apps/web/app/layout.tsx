@@ -24,6 +24,9 @@ const jetbrainsMono = localFont({
   fallback: ["Mono stand-in Menlo", "Mono stand-in Consolas", "Mono stand-in", "Mono signs", "Menlo"],
 });
 
+// This file holds only what the site uses: Latin text at normal width, with the OpenType features
+// liga, kern, tnum, ss01 and ss03. font-stretch or another feature needs a new cut of the full font.
+// Keep the glyph names in it: Chrome fits small letters to the pixels by them.
 const instrumentSans = localFont({
   src: "./fonts/InstrumentSans.woff2",
   variable: "--font-instrument",

@@ -10,6 +10,10 @@ Each version links to its GitHub Release (where one exists) or to the tag compar
 
 ## [Unreleased](https://github.com/Dicklesworthstone/agentic_coding_flywheel_setup/compare/v0.12.2...HEAD)
 
+### Changed
+
+- A first visit to the website downloads 50 KB less before its text looks right: the font of the running text no longer brings a second width and letter variants that no page uses. Nothing looks different.
+
 ## [v0.12.2](https://github.com/Dicklesworthstone/agentic_coding_flywheel_setup/compare/v0.12.1...v0.12.2) -- 2026-12-28
 
 > Source only: there are no binaries to download. This version repairs what happens after the first install: running the installer again, resuming it, choosing your own tools, and undoing changes.
