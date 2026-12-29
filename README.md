@@ -5226,7 +5226,7 @@ Installation log: /home/ubuntu/.acfs/logs/install-20261227_134844.log
    ```bash
    # Use the exact command from the failure output
    # Or use the generic resume command:
-   curl -fsSL https://acfs.sh | bash -s -- --resume --yes --mode vibe
+   curl -fsSL "https://raw.githubusercontent.com/Dicklesworthstone/agentic_coding_flywheel_setup/main/install.sh" | bash -s -- --resume --yes --mode vibe
    ```
 
 4. **Check state file** (advanced):

@@ -1789,13 +1789,8 @@ generate_resume_hint() {
         if [[ -n "${ACFS_COMMIT_SHA_FULL:-}" ]]; then
             # Pin to exact commit SHA for reproducibility
             install_url="https://raw.githubusercontent.com/${resume_repo_owner}/${resume_repo_name}/${ACFS_COMMIT_SHA_FULL}/install.sh"
-        elif [[ -n "${ACFS_REF_INPUT:-}" && "${ACFS_REF_INPUT}" != "main" ]]; then
-            install_url="https://raw.githubusercontent.com/${resume_repo_owner}/${resume_repo_name}/${ACFS_REF_INPUT}/install.sh"
-        elif [[ "$resume_repo_owner" != "Dicklesworthstone" ]] \
-            || [[ "$resume_repo_name" != "agentic_coding_flywheel_setup" ]]; then
-            install_url="https://raw.githubusercontent.com/${resume_repo_owner}/${resume_repo_name}/${ACFS_REF_INPUT:-main}/install.sh"
         else
-            install_url="https://acfs.sh"
+            install_url="https://raw.githubusercontent.com/${resume_repo_owner}/${resume_repo_name}/${ACFS_REF_INPUT:-main}/install.sh"
         fi
         printf -v install_url_q '%q' "$install_url"
         cmd="$cmd $install_url_q"
@@ -2014,13 +2009,8 @@ print_resume_hint() {
             resume_cmd="bash $local_install --resume --yes"
         else
             local fallback_ref="${ACFS_COMMIT_SHA_FULL:-${ACFS_REF_INPUT:-main}}"
-            local fallback_url="https://acfs.sh"
+            local fallback_url="https://raw.githubusercontent.com/${resume_repo_owner}/${resume_repo_name}/${fallback_ref}/install.sh"
             local fallback_url_q=""
-            if [[ "$resume_repo_owner" != "Dicklesworthstone" ]] \
-                || [[ "$resume_repo_name" != "agentic_coding_flywheel_setup" ]] \
-                || [[ "$fallback_ref" != "main" ]]; then
-                fallback_url="https://raw.githubusercontent.com/${resume_repo_owner}/${resume_repo_name}/${fallback_ref}/install.sh"
-            fi
             printf -v fallback_url_q '%q' "$fallback_url"
             resume_cmd="curl -q -fsSL $fallback_url_q | bash -p -s -- --resume --yes"
         fi

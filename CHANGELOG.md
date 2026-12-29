@@ -17,6 +17,7 @@ Each version links to its GitHub Release (where one exists) or to the tag compar
 
 ### Fixed
 
+- **If you have a command with `https://acfs.sh` in it, don't run it.** The README, and the installer when it couldn't look up its own version, told you to resume with `curl … https://acfs.sh | bash`. That domain leads nowhere at the moment, and whoever runs it could change that. Both now use the installer in this repository.
 - If you start the installer from a folder such as `/root`, which the target account can't read, it now ends with the one command that helps. Before, it went on to suggest resuming from the same folder, which could never work.
 - Started from a local copy, the installer's banner says "Local copy". It used to name the newest commit on GitHub, even when the copy was older.
 - After you run the installer again with the same version, `acfs undo --list` says "Installed ACFS 0.12.2 again", not "Upgraded ACFS from 0.12.2 to 0.12.2".

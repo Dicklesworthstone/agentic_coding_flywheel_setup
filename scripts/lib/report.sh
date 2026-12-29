@@ -200,7 +200,7 @@ report_build_resume_command() {
         elif [[ -n "${ACFS_RAW:-}" ]]; then
             install_url="${ACFS_RAW%/}/install.sh"
         else
-            install_url="https://acfs.sh"
+            install_url="https://raw.githubusercontent.com/${ACFS_REPO_OWNER:-Dicklesworthstone}/${ACFS_REPO_NAME:-agentic_coding_flywheel_setup}/main/install.sh"
         fi
         printf -v install_url_q '%q' "$install_url"
         resume_cmd="${curl_cmd} ${install_url_q} | bash -p -s --"

@@ -957,34 +957,34 @@ test_complex_combination() {
     return 0
 }
 
-# Test: Main branch uses acfs.sh shorthand
-test_main_branch_shorthand() {
+# A resume command is piped into bash, so without a known commit it has to
+# name the project's own repository, not a domain that can lapse or change hands.
+MAIN_INSTALLER_URL="https://raw.githubusercontent.com/Dicklesworthstone/agentic_coding_flywheel_setup/main/install.sh"
+
+test_main_branch_uses_repository() {
     setup_test_env
     ACFS_REF_INPUT="main"
 
     local result
     result=$(generate_resume_hint "" "")
 
-    # Should use acfs.sh shorthand for main branch
-    if [[ "$result" != *"acfs.sh"* ]]; then
-        log "  Expected acfs.sh shorthand for main branch, got: $result"
+    if [[ "$result" != "curl -q -fsSL $MAIN_INSTALLER_URL | "* ]]; then
+        log "  Expected the repository's installer for main, got: $result"
         return 1
     fi
 
     return 0
 }
 
-# Test: Empty ACFS_REF uses acfs.sh shorthand
-test_empty_ref_shorthand() {
+test_empty_ref_uses_repository() {
     setup_test_env
     ACFS_REF_INPUT=""
 
     local result
     result=$(generate_resume_hint "" "")
 
-    # Should use acfs.sh shorthand
-    if [[ "$result" != *"acfs.sh"* ]]; then
-        log "  Expected acfs.sh shorthand, got: $result"
+    if [[ "$result" != "curl -q -fsSL $MAIN_INSTALLER_URL | "* ]]; then
+        log "  Expected the repository's installer without a ref, got: $result"
         return 1
     fi
 
@@ -1060,7 +1060,7 @@ test_print_resume_hint_fallback_uses_fail_closed_curl() {
     generate_resume_hint() { return 1; }
     print_resume_hint "languages" "install_rust"
 
-    if [[ "$STATE_SET_RESUME_HINT_VALUE" != "curl -q -fsSL https://acfs.sh | bash -p -s -- --resume --yes" ]]; then
+    if [[ "$STATE_SET_RESUME_HINT_VALUE" != "curl -q -fsSL $MAIN_INSTALLER_URL | bash -p -s -- --resume --yes" ]]; then
         log "  Expected fail-closed curl fallback resume hint, got: $STATE_SET_RESUME_HINT_VALUE"
         rm -f "$ACFS_STATE_FILE"
         unset -f generate_resume_hint
@@ -1155,8 +1155,8 @@ main() {
     run_test test_strict_mode
     run_test test_acfs_strict_mode
     run_test test_complex_combination
-    run_test test_main_branch_shorthand
-    run_test test_empty_ref_shorthand
+    run_test test_main_branch_uses_repository
+    run_test test_empty_ref_uses_repository
     run_test test_local_replay_preserves_installation_context
     run_test test_local_resume_replays_full_profile_over_saved_subset
     run_test test_clean_run_replaces_the_saved_resume_command
