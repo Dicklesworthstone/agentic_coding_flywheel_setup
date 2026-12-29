@@ -285,12 +285,7 @@ export default function RunInstallerPage() {
             checksumsYamlSha256: manifestProvenance.checksumsYamlSha256,
           }
         : null,
-    [
-      installCommand,
-      effectiveVpsIP,
-      manifestProvenance.manifestSha256,
-      manifestProvenance.checksumsYamlSha256,
-    ],
+    [installCommand, effectiveVpsIP],
   );
   // Host and command may come from a reviewed team profile. Keep them outside
   // the shared query cache so discarding a profile or leaving this page cannot

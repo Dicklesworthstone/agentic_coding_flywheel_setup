@@ -113,6 +113,50 @@ export const STOPS: Stop[] = [
         next: "Use the password for the very first login, and your key for every one after the installer has finished.",
       },
       {
+        id: "ssh-unknown-hostname",
+        title: "SSH can't find that server",
+        says: [
+          "ssh: Could not resolve hostname",
+          "nodename nor servname provided, or not known",
+          "No such host is known",
+        ],
+        why: [
+          "The command still says `YOUR_VPS_IP`, where your server's IP address belongs.",
+          "There's a typo in the address, such as a comma where a dot should be.",
+          "You used a short name, such as `my-vps`, that isn't in your SSH config file.",
+        ],
+        fixes: [
+          {
+            title: "Put in the real IP address",
+            text: "SSH only looks up names, so it didn't see an IP address after the `@`. Copy yours from your provider's dashboard. It's usually four numbers with dots between them, such as `203.0.113.7`, and no spaces.",
+          },
+          {
+            title: "Using a short name? Say which server it is",
+            text: "`ssh my-vps` only works once this is in your SSH config file, with your own IP address in it.",
+            file: SSH_CONFIG,
+          },
+        ],
+        next: "Paste the address instead of typing it.",
+      },
+      {
+        id: "ssh-config-permissions",
+        title: "SSH refuses its own config file",
+        says: ["Bad owner or permissions", "Bad permissions. Try removing permissions for user"],
+        why: [
+          "Someone else on your computer could change `~/.ssh/config`, so SSH won't trust what's in it.",
+          "You copied the file from another computer or a USB stick, and it came with looser permissions.",
+        ],
+        fixes: [
+          {
+            title: "Lock down the config file",
+            text: "This makes the file yours alone. Then run your SSH command again.",
+            command: "chmod 600 ~/.ssh/config",
+            windowsCommand: 'icacls $HOME\\.ssh\\config /inheritance:r /grant:r "$($env:USERNAME):F"',
+            on: "local",
+          },
+        ],
+      },
+      {
         id: "ssh-host-key-changed",
         title: "SSH says the server has changed",
         says: [
