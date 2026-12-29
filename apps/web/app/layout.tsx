@@ -43,7 +43,7 @@ export const metadata: Metadata = {
     template: "%s | Agent Flywheel",
   },
   description:
-    "Transform a fresh cloud server into a fully-configured agentic coding environment in ~30 minutes. Claude Code, OpenAI Codex, Google Antigravity: all pre-configured with 35+ modern developer tools. Free & open-source.",
+    "Turn a blank cloud server into a full setup for AI coding agents in about 30 minutes: Claude Code, Codex, Antigravity and 35+ tools. Free and open source.",
   keywords: [
     "VPS setup",
     "AI coding",
