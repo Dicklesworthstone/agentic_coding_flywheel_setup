@@ -13,6 +13,13 @@ Each version links to its GitHub Release (where one exists) or to the tag compar
 ### Changed
 
 - A first visit to the website downloads 50 KB less before its text looks right: the font of the running text no longer brings a second width and letter variants that no page uses. Nothing looks different.
+- The troubleshooting page now covers `Could not resolve hostname`, which you get when the command still says `YOUR_VPS_IP`, and `Bad owner or permissions` on your SSH config file.
+
+### Fixed
+
+- If you start the installer from a folder such as `/root`, which the target account can't read, it now ends with the one command that helps. Before, it went on to suggest resuming from the same folder, which could never work.
+- Started from a local copy, the installer's banner says "Local copy". It used to name the newest commit on GitHub, even when the copy was older.
+- After you run the installer again with the same version, `acfs undo --list` says "Installed ACFS 0.12.2 again", not "Upgraded ACFS from 0.12.2 to 0.12.2".
 
 ## [v0.12.2](https://github.com/Dicklesworthstone/agentic_coding_flywheel_setup/compare/v0.12.1...v0.12.2) -- 2026-12-28
 

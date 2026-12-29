@@ -1213,7 +1213,10 @@ print_banner() {
 
     # Build commit info line
     local commit_text=""
-    if [[ -n "$ACFS_COMMIT_SHA" && "$ACFS_COMMIT_SHA" != "(unknown)" ]]; then
+    if [[ -n "${SCRIPT_DIR:-}" && -z "${ACFS_VERIFIED_BOOTSTRAP_SOURCE:-}" ]]; then
+        # The commit was looked up on GitHub; these files may be older or changed.
+        commit_text="Local copy"
+    elif [[ -n "$ACFS_COMMIT_SHA" && "$ACFS_COMMIT_SHA" != "(unknown)" ]]; then
         commit_text="Commit: ${ACFS_COMMIT_SHA}"
         if [[ -n "$ACFS_COMMIT_AGE" ]]; then
             commit_text="${commit_text} (${ACFS_COMMIT_AGE})"
@@ -6691,6 +6694,8 @@ acfs_require_readable_checkout() {
         log_error "The account ${TARGET_USER:-ubuntu} can't read this copy of ACFS in $SCRIPT_DIR, and much of the installation runs as that account."
         log_error "Copy it to a folder that everyone can read, and start it there with the same options:"
         log_error "  cp -rT $(printf '%q' "$SCRIPT_DIR") /opt/acfs && bash /opt/acfs/install.sh"
+        # The general advice would send them back to this copy.
+        ACFS_FAILURE_SUMMARY_SHOWN=1
         return 1
     fi
 }

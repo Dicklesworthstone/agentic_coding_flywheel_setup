@@ -3896,6 +3896,37 @@ test_autofix_existing_run_migrations_rolls_back_earlier_steps_on_late_failure() 
     cleanup_mock_env
 }
 
+test_autofix_existing_upgrade_journal_names_what_happened() {
+    setup_mock_env
+
+    local target_home="$TEST_HOME/autofix-existing-upgrade-journal-target"
+    mkdir -p "$target_home/.acfs"
+    printf '1.0.0\n' > "$target_home/.acfs/version"
+
+    local output=""
+    output=$(HOME="$TEST_HOME/root-home" TARGET_HOME="$target_home" \
+        bash -c '
+            unset _ACFS_AUTOFIX_SOURCED _ACFS_AUTOFIX_EXISTING_SOURCED
+            source "$1"
+            start_autofix_session >/dev/null 2>&1 || exit 1
+            upgrade_existing_installation "1.0.0" "1.1.0" >/dev/null 2>&1 || exit 1
+            upgrade_existing_installation "1.1.0" "1.1.0" >/dev/null 2>&1 || exit 1
+            end_autofix_session >/dev/null 2>&1 || true
+            jq -s "[.[] | select(.category == \"acfs\") | .description]" "$ACFS_CHANGES_FILE"
+        ' _ "$AUTOFIX_EXISTING_SH" 2>/dev/null)
+
+    if printf '%s\n' "$output" | jq -e '
+        map(select(startswith("Upgraded") or startswith("Installed")))
+        == ["Upgraded ACFS from 1.0.0 to 1.1.0", "Installed ACFS 1.1.0 again"]
+    ' >/dev/null 2>&1; then
+        harness_pass "autofix_existing upgrade journal names what happened"
+    else
+        harness_fail "autofix_existing upgrade journal names what happened" "$output"
+    fi
+
+    cleanup_mock_env
+}
+
 test_autofix_existing_upgrade_restores_version_when_path_repair_fails() {
     setup_mock_env
 
@@ -14510,6 +14541,7 @@ main() {
     test_autofix_existing_legacy_json_migration_undo_handles_quoted_paths || true
     test_autofix_existing_legacy_config_migration_record_failure_cleans_created_dirs || true
     test_autofix_existing_run_migrations_rolls_back_earlier_steps_on_late_failure || true
+    test_autofix_existing_upgrade_journal_names_what_happened || true
     test_autofix_existing_upgrade_restores_version_when_path_repair_fails || true
     test_autofix_existing_upgrade_recovers_path_failure_under_errexit || true
     test_autofix_existing_upgrade_preserves_journal_when_path_recovery_is_incomplete || true

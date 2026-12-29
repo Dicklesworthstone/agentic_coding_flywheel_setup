@@ -975,7 +975,7 @@ post_install_assertions() {
     assert_target_user
     assert_ssh_key_merge
     # The installer only warns when its upgrade step does not run.
-    run_target_step "post.upgrade_record" 'acfs undo --list | grep "Upgraded ACFS from"'
+    run_target_step "post.upgrade_record" 'acfs undo --list | grep "Installed ACFS .* again"'
     assert_acfs_surface
 
     # Safe mode has no passwordless sudo, so nobody could answer the prompt.

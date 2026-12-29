@@ -1196,9 +1196,11 @@ upgrade_existing_installation() {
     fi
 
     # Step 5: Record upgrade change after mutations succeed
+    local change_summary="Upgraded ACFS from $current_version to $new_version"
+    [[ "$current_version" != "$new_version" ]] || change_summary="Installed ACFS $new_version again"
     if ! record_change \
         "acfs" \
-        "Upgraded ACFS from $current_version to $new_version" \
+        "$change_summary" \
         "# Downgrade not supported - restore from backup if needed" \
         false \
         "info" \
