@@ -607,15 +607,15 @@ acfs_apt_module_install() (
     export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C
     unset APT_CONFIG BASH_ENV ENV
     local module="${1:-}" mode="${2:-install}" codename="" architecture="" inventory=""
-    local source="" key="" url="" use_pgdg=false
-    local -a reinstall=() no_remove=()
+    local source="" key="" url="" use_pgdg=false package=""
+    local -a reinstall=() no_remove=() packages=()
     [[ $# -ge 1 && $# -le 2 ]] || return 2
     case "$mode" in
         install) ;;
         repair) reinstall=(--reinstall); no_remove=(--no-remove) ;;
         *) printf 'Unknown APT module operation: %s\n' "$mode" >&2; return 2 ;;
     esac
-    case "$module" in network.tailscale|tools.vault|db.postgres18|cli.modern.minisign) ;; *) return 2 ;; esac
+    case "$module" in network.tailscale|tools.vault|db.postgres18|cli.modern.minisign|utils.mdwb) ;; *) return 2 ;; esac
     if [[ "${ACFS_DISTRO_FAMILY:-ubuntu}" == arch ]] || ! _acfs_apt_system_binary apt-get >/dev/null; then
         printf 'This module requires the Ubuntu/Debian APT installation path: %s\n' "$module" >&2
         return 2
@@ -658,6 +658,25 @@ acfs_apt_module_install() (
             else
                 _acfs_apt_install_noble_minisign
             fi
+            ;;
+        utils.mdwb)
+            # What mdwb's installer checks for, then all that Playwright lists for
+            # Chromium: with one missing, both would call sudo. Ubuntu 24.04
+            # added "t64" to some of the names.
+            _acfs_apt_command apt-get -o DPkg::Lock::Timeout=600 -o APT::Update::Error-Mode=any update || return $?
+            inventory="$(_acfs_apt_command apt-cache pkgnames lib)" || return $?
+            for package in git libatomic1 tesseract-ocr xvfb \
+                fonts-freefont-ttf fonts-ipafont-gothic fonts-liberation fonts-noto-color-emoji \
+                fonts-tlwg-loma-otf fonts-unifont fonts-wqy-zenhei xfonts-cyrillic xfonts-scalable \
+                libasound2 libatk-bridge2.0-0 libatk1.0-0 libatspi2.0-0 libcairo2 libcups2 libdbus-1-3 \
+                libdrm2 libfontconfig1 libfreetype6 libgbm1 libglib2.0-0 libnspr4 libnss3 libpango-1.0-0 \
+                libwayland-client0 libx11-6 libxcb1 libxcomposite1 libxdamage1 libxext6 libxfixes3 \
+                libxkbcommon0 libxrandr2; do
+                [[ $'\n'"$inventory"$'\n' != *$'\n'"${package}t64"$'\n'* ]] || package+=t64
+                packages+=("$package")
+            done
+            _acfs_apt_command apt-get -o DPkg::Lock::Timeout=600 --no-remove install -y --no-install-recommends \
+                "${reinstall[@]}" "${packages[@]}"
             ;;
         db.postgres18)
             local ID="" VERSION_ID="" VERSION_CODENAME=""

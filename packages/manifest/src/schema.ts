@@ -95,6 +95,7 @@ function isAllowedVerifiedInstallerEnv(tool: string, entry: string): boolean {
     );
   }
   if (tool === "grok") return entry === "GROK_BIN_DIR=$TARGET_HOME/.local/bin";
+  if (tool === "slb") return entry === "INSTALL_DIR=$TARGET_HOME/.local/bin";
   if (tool === "ru" || tool === "s2p") return entry === "RU_NON_INTERACTIVE=1";
   if (tool === "cass") {
     return entry === "TMPDIR=$TARGET_HOME/.cache/acfs/installer-tmp/cass.XXXXXX";
@@ -466,6 +467,10 @@ export const ModuleSchema = z
           ),
       })
       .optional(),
+    // Steps that root runs before the verified installer: system packages that
+    // the tool's own installer would fetch with sudo. In safe mode sudo asks
+    // for a password there, and an unattended installation can't answer.
+    root_install: z.array(ShellCommandSchema).min(1, "root_install cannot be an empty list").optional(),
     generated: z.boolean().default(true),
 
     phase: z.number().int().min(1).max(10).optional(),
@@ -533,6 +538,15 @@ export const ModuleSchema = z
     message:
       "Modules with verified_installer must run as target_user through the clean runner boundary.",
   })
+  .refine(
+    (module) =>
+      module.root_install === undefined ||
+      (module.verified_installer !== undefined && module.plugin === undefined),
+    {
+      path: ["root_install"],
+      message: "root_install prepares the system for a verified_installer; plugins cannot use it.",
+    },
+  )
   // Verification may drop privilege (root installs, the target user verifies)
   // but never gain it: verifying a target-user install as root would execute
   // user-writable files as root, and "current" is root whenever the installer

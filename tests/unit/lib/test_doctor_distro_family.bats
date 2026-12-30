@@ -180,13 +180,14 @@ load_doctor_functions() {
 }
 
 @test "install.sh gates stack.srps on the manifest, not a hardcoded family" {
-    run grep -F 'acfs_module_supports_family "stack.srps"' "$PROJECT_ROOT/install.sh"
-    [ "$status" -eq 0 ]
+    # The two layers drifted apart in #385. Installing through the manifest's
+    # own installer leaves only one of them.
+    run grep -i 'srps' "$PROJECT_ROOT/install.sh"
+    [[ "$output" == *'acfs_run_manifest_module "stack.srps"'* ]]
+    [[ "$output" != *"ACFS_DISTRO_FAMILY"* && "$output" != *"verified_upstream"* ]]
 
-    # The SRPS branch must not carry its own family test any more, or the two
-    # layers can drift apart again the way they did in #385.
-    run bash -c "grep -B5 'Skipping SRPS (apt-based' '$PROJECT_ROOT/install.sh' | grep -c 'ACFS_DISTRO_FAMILY.*!='"
-    [ "$output" = "0" ]
+    run bash -c "sed -n '/^acfs_run_manifest_module() {/,/^}/p' '$PROJECT_ROOT/install.sh' | grep -F 'acfs_module_supports_family \"\$module_id\"'"
+    [ "$status" -eq 0 ]
 }
 
 @test "acfs_module_supports_family reads the generated family map" {

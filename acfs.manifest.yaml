@@ -2710,10 +2710,16 @@ modules:
     installed_check:
       run_as: target_user
       command: "command -v slb"
+    # Its default is /usr/local/bin, which needs sudo.
     verified_installer:
       tool: slb
       runner: bash
-    install: []
+      env: ["INSTALL_DIR=$TARGET_HOME/.local/bin"]
+    install:
+      # acfs-update replaces only an slb that ACFS installed: one with this hash.
+      - |
+        slb_sha256="$(sha256sum "$HOME/.local/bin/slb")"
+        printf '%s\n' "${slb_sha256%% *}" > "$HOME/.local/bin/.slb.acfs-sha256"
     verify:
       # Use 'slb' alone (shows quick reference) since --help may have exit code issues
       # Need to source updated PATH for verification
@@ -3035,6 +3041,18 @@ modules:
     installed_check:
       run_as: target_user
       command: "command -v sysmoni && systemctl is-active ananicy-cpp >/dev/null 2>&1"
+    # Its installer refuses root and confirms the account's own sudo rights. In
+    # safe mode that takes the password, which only that account at a terminal
+    # can type; as root, nobody is asked for it in the middle of a long install.
+    pre_install_check:
+      run_as: current
+      command: |
+        if [[ "$(id -un)" == "$TARGET_USER" ]]; then
+          sudo -n true 2>/dev/null || { : < /dev/tty; } 2>/dev/null
+        else
+          sudo -n -u "$TARGET_USER" sudo -n true 2>/dev/null
+        fi
+      skip_message: "needs your sudo password: log in as yourself, not root, and retry"
     verified_installer:
       tool: srps
       runner: bash
@@ -3866,6 +3884,9 @@ modules:
     installed_check:
       run_as: target_user
       command: "command -v mdwb"
+    # Its installer calls sudo for these only when they are missing.
+    root_install:
+      - '[[ "${ACFS_DISTRO_FAMILY:-ubuntu}" == arch ]] || acfs_apt_module_install utils.mdwb'
     verified_installer:
       tool: mdwb
       runner: bash

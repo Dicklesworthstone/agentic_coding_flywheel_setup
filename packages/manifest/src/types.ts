@@ -245,6 +245,8 @@ export interface Module {
   installed_check?: InstalledCheck;
   /** Optional guard run before verified installers / install steps */
   pre_install_check?: PreInstallCheck;
+  /** System packages that root installs before the verified installer runs */
+  root_install?: string[];
   /** Skip generation if orchestration-only */
   generated: boolean;
   /** Phase number for ordering (1-10) */

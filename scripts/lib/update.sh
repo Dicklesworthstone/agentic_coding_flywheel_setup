@@ -445,6 +445,7 @@ UPDATE_GO_PACKAGES=true
 # Shell-only maintenance may update an apt-owned TUI without a system upgrade.
 UPDATE_TUI_PACKAGES=true
 UPDATE_APT_INDEX_READY=false
+UPDATE_SUDO_NEEDS_PASSWORD=false
 UPDATE_AGENTS=true
 UPDATE_CLOUD=true
 UPDATE_RUNTIME=true
@@ -2888,6 +2889,38 @@ update_sudo_prefix() {
     sudo_bin="$(get_sudo 2>/dev/null || true)"
     [[ -n "$sudo_bin" ]] || return 1
     _sudo_prefix_ref=("$sudo_bin" -n "$env_bin" "PATH=$UPDATE_PRIVILEGED_PATH")
+}
+
+# In safe mode sudo asks for a password. Ask for it once, where someone can type
+# it. Otherwise leave system packages alone, as --no-apt does, so that the
+# nightly update reports only what really failed.
+update_prepare_sudo() {
+    local sudo_bin=""
+    UPDATE_SUDO_NEEDS_PASSWORD=false
+    [[ "${MODE:-}" == safe && $EUID -ne 0 ]] || return 0
+    update_is_read_only_mode && return 0
+    [[ "$UPDATE_APT $UPDATE_RUNTIME $UPDATE_SHELL $UPDATE_STACK" == *true* ]] || return 0
+    sudo_bin="$(get_sudo 2>/dev/null)" || return 0
+    "$sudo_bin" -n true 2>/dev/null && return 0
+
+    if [[ "$YES_MODE" != true && -t 1 ]] && { : < /dev/tty; } 2>/dev/null; then
+        echo "Updating system packages takes your sudo password. Without it, everything else is still updated."
+        "$sudo_bin" -v && return 0
+    fi
+
+    UPDATE_SUDO_NEEDS_PASSWORD=true
+    UPDATE_GO_PACKAGES=false
+    UPDATE_TUI_PACKAGES=false
+    if [[ "$UPDATE_APT" == true ]]; then
+        UPDATE_APT=false
+        update_skip_without_sudo "System packages"
+    fi
+}
+
+# Returns 0 when the step was set aside.
+update_skip_without_sudo() {
+    [[ "$UPDATE_SUDO_NEEDS_PASSWORD" == true ]] || return 1
+    log_item skip "$1" "needs your sudo password: run acfs-update in a terminal"
 }
 
 update_sudo_display() {
@@ -13553,7 +13586,9 @@ update_stack() {
     update_run_selected_module utils.csctf run_cmd "CSCTF" update_run_verified_installer csctf
 
     # SRPS (System Resource Protection Script) - always install/update
-    update_run_selected_module stack.srps run_cmd "SRPS" update_run_verified_installer srps
+    if ! update_module_is_selected stack.srps || ! update_skip_without_sudo "SRPS"; then
+        update_run_selected_module stack.srps run_cmd "SRPS" update_run_verified_installer srps
+    fi
 
     # TRU (Toon Rust) - always install/update
     update_run_selected_module utils.toon_rust run_cmd "TRU" update_run_verified_installer tru
@@ -14403,6 +14438,7 @@ update_lazytui() {
             return 0
         fi
     fi
+    update_skip_without_sudo "$tool" && return 0
     run_cmd "$tool reviewed release ${release[0]}" update_lazytui_install_release \
         "$tool" "$destination" "${release[@]}"
 }
@@ -15650,6 +15686,8 @@ main() {
     if [[ "$YES_MODE" == "true" ]]; then
         export ACFS_INTERACTIVE=false
     fi
+
+    update_prepare_sudo
 
     # Ensure jq is available (issue #180): on minimal Ubuntu installs jq may
     # not be present, but later update steps (DCG cleanup, state management)

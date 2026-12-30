@@ -1005,7 +1005,7 @@ _acfs_clean_runner_env_allowed() {
                 [[ ! -L "$user_home" && ! -L "$user_home/.cache" && ! -L "$user_home/.cache/acfs" ]]
                 return $?
                 ;;
-            "GROK_BIN_DIR=$user_home/.local/bin")
+            "GROK_BIN_DIR=$user_home/.local/bin"|"INSTALL_DIR=$user_home/.local/bin")
                 return 0
                 ;;
         TMPDIR=*)

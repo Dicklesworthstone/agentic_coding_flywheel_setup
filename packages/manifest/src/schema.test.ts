@@ -534,6 +534,7 @@ describe("ModuleSchema", () => {
       { tool: "ru", entry: "RU_NON_INTERACTIVE=1" },
       { tool: "s2p", entry: "RU_NON_INTERACTIVE=1" },
       { tool: "grok", entry: "GROK_BIN_DIR=$TARGET_HOME/.local/bin" },
+      { tool: "slb", entry: "INSTALL_DIR=$TARGET_HOME/.local/bin" },
       { tool: "cass", entry: "TMPDIR=$TARGET_HOME/.cache/acfs/installer-tmp/cass.XXXXXX" },
       { tool: "aadc", entry: "SKIP_CHECKSUM=0" },
       { tool: "aadc", entry: "LOCK_FILE=$TARGET_HOME/.cache/acfs/aadc-install.lock" },
@@ -590,6 +591,8 @@ describe("ModuleSchema", () => {
       { tool: "cass", env: ["TMPDIR=$TARGET_HOME/.cache/acfs/../installer-tmp/cass.XXXXXX"] },
       { tool: "grok", env: ["GROK_BIN_DIR=$TARGET_HOME/.grok/bin"] },
       { tool: "grok", env: ["RU_NON_INTERACTIVE=1"] },
+      { tool: "slb", env: ["INSTALL_DIR=/usr/local/bin"] },
+      { tool: "mdwb", env: ["INSTALL_DIR=$TARGET_HOME/.local/bin"] },
       { tool: "mcp_agent_mail", env: ["ATUIN_NO_MODIFY_PATH=1"] },
       { tool: "aadc", env: ["SKIP_CHECKSUM=1"] },
       { tool: "aadc", env: ["LOCK_FILE=/tmp/aadc-install.lock"] },
@@ -737,6 +740,16 @@ describe("ModuleSchema", () => {
         "Skipping PCR - Claude Code not found",
       );
     }
+  });
+
+  test("allows root_install only as preparation for a verified installer", () => {
+    const verified_installer = { tool: "mdwb", runner: "bash" };
+    const root_install = ["acfs_apt_module_install utils.mdwb"];
+    const accepts = (module: object) =>
+      ModuleSchema.safeParse({ ...validMinimalModule, ...module }).success;
+    expect(accepts({ install: [], verified_installer, root_install })).toBe(true);
+    expect(accepts({ install: [], verified_installer, root_install: [] })).toBe(false);
+    expect(accepts({ install: ["true"], root_install })).toBe(false);
   });
 
   test("validates aliases array", () => {

@@ -2470,7 +2470,7 @@ acfs_generated_install_stack_slb() {
                         elif ! "$verified_installer_chmod_bin" 0444 "$verified_installer_file"; then
                             log_error "stack.slb: failed to make verified installer staging file read-only"
                             ACFS_LAST_MODULE_FAILURE_REASON="environment setup"
-                        elif run_as_target_runner 'bash' "$verified_installer_file"; then
+                        elif run_as_target_runner 'env' 'INSTALL_DIR='"$TARGET_HOME"'/.local/bin' 'bash' "$verified_installer_file"; then
                             install_success=true
                         else
                             log_error "stack.slb: verified installer execution failed"
@@ -2518,6 +2518,31 @@ acfs_generated_install_stack_slb() {
             fi
             if type -t record_skipped_tool >/dev/null 2>&1; then
               record_skipped_tool "stack.slb" "verified installer failed"
+            elif type -t state_tool_skip >/dev/null 2>&1; then
+              state_tool_skip "stack.slb"
+            fi
+            return 0
+        fi
+    fi
+    if [[ "${DRY_RUN:-false}" = "true" ]]; then
+        log_info "dry-run: install: printf '%s\\n' \"\${slb_sha256%% *}\" > \"\$HOME/.local/bin/.slb.acfs-sha256\" (target_user)"
+    else
+        if ! run_as_target_shell <<'INSTALL_STACK_SLB'
+slb_sha256="$(sha256sum "$HOME/.local/bin/slb")"
+printf '%s\n' "${slb_sha256%% *}" > "$HOME/.local/bin/.slb.acfs-sha256"
+INSTALL_STACK_SLB
+        then
+            log_warn "stack.slb: install command failed: printf '%s\\n' \"\${slb_sha256%% *}\" > \"\$HOME/.local/bin/.slb.acfs-sha256\""
+            # Optional-module failures are warnings on a default install, but a
+            # module the user explicitly named with --only had exactly one job:
+            # propagate the failure instead of reporting phase success (#373).
+            if declare -f acfs_module_explicitly_selected >/dev/null 2>&1 \
+                && acfs_module_explicitly_selected "stack.slb"; then
+              log_error "stack.slb: explicitly requested via --only; treating optional-module failure as fatal"
+              return 1
+            fi
+            if type -t record_skipped_tool >/dev/null 2>&1; then
+              record_skipped_tool "stack.slb" "install command failed: printf '%s\\n' \"\${slb_sha256%% *}\" > \"\$HOME/.local/bin/.slb.acfs-sha256\""
             elif type -t state_tool_skip >/dev/null 2>&1; then
               state_tool_skip "stack.slb"
             fi
@@ -3206,6 +3231,34 @@ acfs_generated_install_stack_srps() {
     esac
     log_step "Installing stack.srps"
 
+    if [[ "${DRY_RUN:-false}" = "true" ]]; then
+        log_info "dry-run: pre-install check: if [[ \"\$(id -un)\" == \"\$TARGET_USER\" ]]; then (current)"
+    else
+        if ! run_as_current_shell <<'INSTALL_STACK_SRPS_PRE_INSTALL_CHECK'
+if [[ "$(id -un)" == "$TARGET_USER" ]]; then
+  sudo -n true 2>/dev/null || { : < /dev/tty; } 2>/dev/null
+else
+  sudo -n -u "$TARGET_USER" sudo -n true 2>/dev/null
+fi
+INSTALL_STACK_SRPS_PRE_INSTALL_CHECK
+        then
+            log_warn "stack.srps: needs your sudo password: log in as yourself, not root, and retry"
+            # Optional-module failures are warnings on a default install, but a
+            # module the user explicitly named with --only had exactly one job:
+            # propagate the failure instead of reporting phase success (#373).
+            if declare -f acfs_module_explicitly_selected >/dev/null 2>&1 \
+                && acfs_module_explicitly_selected "stack.srps"; then
+              log_error "stack.srps: explicitly requested via --only; treating optional-module failure as fatal"
+              return 1
+            fi
+            if type -t record_skipped_tool >/dev/null 2>&1; then
+              record_skipped_tool "stack.srps" "needs your sudo password: log in as yourself, not root, and retry"
+            elif type -t state_tool_skip >/dev/null 2>&1; then
+              state_tool_skip "stack.srps"
+            fi
+            return 0
+        fi
+    fi
     if [[ "${DRY_RUN:-false}" = "true" ]]; then
         log_info "dry-run: verified installer: stack.srps"
     else

@@ -705,6 +705,8 @@ curl -fsSL "https://raw.githubusercontent.com/Dicklesworthstone/agentic_coding_f
 | **vibe** | Yes | `--dangerously-skip-permissions` | Throwaway VPS, maximum velocity |
 | **safe** | No | Standard confirmations | Production-like environments |
 
+In safe mode, `sudo` asks for your password. The nightly update can't type it, so it leaves system packages, Go, lazygit, lazydocker and SRPS as they are. Run `acfs-update` in a terminal now and then to update them too; it asks for the password once.
+
 ### Installation Phases
 
 ```mermaid

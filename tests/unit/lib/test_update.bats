@@ -4453,6 +4453,36 @@ after"
     assert_output ""
 }
 
+@test "update_prepare_sudo: only safe mode without the password sets system packages aside" {
+    [[ $EUID -ne 0 ]] || skip "root needs no sudo"
+    local fixture
+    fixture="$(create_temp_dir)"
+    printf '#!/bin/sh\nexit 1\n' > "$fixture/sudo"
+    chmod +x "$fixture/sudo"
+    get_sudo() { printf '%s\n' "$fixture/sudo"; }
+    YES_MODE=true
+
+    # Where sudo should work without a password, its failure must stay visible.
+    MODE=vibe
+    update_prepare_sudo > "$fixture/output"
+    [[ ! -s "$fixture/output" && "$UPDATE_APT $UPDATE_GO_PACKAGES $UPDATE_TUI_PACKAGES" == "true true true" ]]
+    if update_skip_without_sudo "SRPS"; then return 1; fi
+
+    MODE=safe
+    update_prepare_sudo > "$fixture/output"
+    [[ "$UPDATE_APT $UPDATE_GO_PACKAGES $UPDATE_TUI_PACKAGES" == "false false false" ]]
+    grep -q "System packages" "$fixture/output"
+    grep -q "needs your sudo password: run acfs-update in a terminal" "$fixture/output"
+    update_skip_without_sudo "SRPS"
+
+    # The password was typed a moment ago, or sudo never asks.
+    printf '#!/bin/sh\nexit 0\n' > "$fixture/sudo"
+    UPDATE_APT=true UPDATE_GO_PACKAGES=true UPDATE_TUI_PACKAGES=true
+    update_prepare_sudo > "$fixture/output"
+    [[ ! -s "$fixture/output" && "$UPDATE_APT $UPDATE_GO_PACKAGES $UPDATE_TUI_PACKAGES" == "true true true" ]]
+    if update_skip_without_sudo "SRPS"; then return 1; fi
+}
+
 @test "generated install_shell: uses minimal loader and Atuin-aware login paths" {
     local generated="$PROJECT_ROOT/scripts/generated/install_shell.sh"
 

@@ -493,13 +493,25 @@ legacy_setup() {
     phase="$(sed -n -e '/^install_stack_phase() {$/,/^}$/p' -e '/^install_agents_legacy_optional() {$/,/^}$/p' "$INSTALL_SH")"
     [[ -n "$phase" ]]
     run grep -c 'acfs_optional_module_install_failed "' <<< "$phase"
-    (( output >= 38 ))
+    (( output >= 34 ))
     # The only remaining "may have failed" text belongs to the REQUIRED Agent Mail module.
     run grep -E 'log_warn "[^"]* installation may have failed"' <<< "$phase"
     [[ "$status" -ne 0 ]]
     # Every call site passes a bare checksums.yaml tool key, never a module id.
     run grep -E 'acfs_optional_module_install_failed "[a-z0-9_]*\.' <<< "$phase"
     [[ "$status" -ne 0 ]]
+}
+
+@test "a generated installer that recorded a skip does not count as a finished step" {
+    eval "$(sed -n '/^acfs_run_manifest_installer() {$/,/^}$/p' "$INSTALL_SH")"
+    skips() { record_skipped_tool "stack.srps" "needs your sudo password"; }
+    ACFS_OPTIONAL_MODULE_SKIPS=("stack.slb (verified installer failed)")
+    acfs_run_manifest_installer "stack.srps" true
+    if acfs_run_manifest_installer "stack.srps" false; then return 1; fi
+    if acfs_run_manifest_installer "stack.srps" skips; then return 1; fi
+    [[ "${ACFS_OPTIONAL_MODULE_SKIPS[1]}" == "stack.srps (needs your sudo password)" ]]
+    STRICT_MODE=true ACFS_OPTIONAL_MODULE_SKIPS=()
+    if acfs_run_manifest_installer "stack.srps" skips; then return 1; fi
 }
 
 @test "verified upstream runner clears a stale failure reason before each tool" {
@@ -535,7 +547,7 @@ legacy_setup() {
 
     # With the real index loaded, every legacy call site lands where the
     # manifest's optional flag says: required modules in the failure list, the
-    # rest in the optional-skip list. Guards the 38 sites against the manifest.
+    # rest in the optional-skip list. Guards the 34 sites against the manifest.
     local required_seen=0 optional_seen=0
     while IFS= read -r tool; do
         id="$(acfs_module_id_for_verified_installer_tool "$tool")"
@@ -558,5 +570,5 @@ legacy_setup() {
     done < <(grep -o 'acfs_optional_module_install_failed "[a-z0-9_]*"' <<< "$phase" | sed -E 's/.*"([a-z0-9_]+)"/\1/' | sort -u)
     # br bv caam cass cm dcg ms ru ubs are required today; the rest optional.
     (( required_seen >= 9 ))
-    (( optional_seen >= 25 ))
+    (( optional_seen >= 22 ))
 }

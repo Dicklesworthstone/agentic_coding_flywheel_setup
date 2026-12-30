@@ -59,7 +59,9 @@ case "$name" in
     fi ;;
   lsb_release) printf '%s\n' "${CODENAME:-noble}" ;;
   dpkg) printf '%s\n' "${ARCHITECTURE:-amd64}" ;;
-  apt-cache) [[ "$*" == 'show minisign' && -n "${MINISIGN_PACKAGE:-}" ]] || exit 100 ;;
+  apt-cache)
+    if [[ "$*" == 'pkgnames lib' ]]; then printf '%s\n' libatomic1 libcups2t64 libdrm2; exit 0; fi
+    [[ "$*" == 'show minisign' && -n "${MINISIGN_PACKAGE:-}" ]] || exit 100 ;;
   dpkg-query)
     [[ "${PACKAGE_PROBE_EXIT:-0}" == 0 ]] || exit "$PACKAGE_PROBE_EXIT"
     [[ -f "$TEST_ROOT/${*: -1}.installed" ]] || exit 1
@@ -323,6 +325,13 @@ _acfs_apt_system_binary() {
         result, calls = self.minisign("26.04")
         self.assertEqual(result.returncode, 1)
         self.assertEqual(calls, [])
+
+    def test_mdwb_packages_have_the_names_of_this_release(self):
+        self.assert_ok(self.run_helper("install", "utils.mdwb"))
+        self.assertIn(" update", self.calls()[0])
+        packages = self.calls()[-1].partition(" install -y --no-install-recommends ")[2].split()
+        self.assertLessEqual({"git", "libatomic1", "tesseract-ocr", "xvfb", "libcups2t64", "libdrm2"}, set(packages))
+        self.assertNotIn("libcups2", packages)
 
     def test_unknown_module_and_non_apt_platform_do_not_mutate(self):
         self.assertEqual(self.run_helper("install", "agents.codex", "repair").returncode, 2)

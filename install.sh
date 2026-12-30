@@ -5435,7 +5435,7 @@ _acfs_clean_runner_env_allowed() {
             [[ ! -L "$user_home" && ! -L "$user_home/.cache" && ! -L "$user_home/.cache/acfs" ]]
             return $?
             ;;
-        "GROK_BIN_DIR=$user_home/.local/bin")
+        "GROK_BIN_DIR=$user_home/.local/bin"|"INSTALL_DIR=$user_home/.local/bin")
             return 0
             ;;
         TMPDIR=*)
@@ -5657,7 +5657,17 @@ acfs_run_manifest_module() {
         log_warn "$module_id was not set up: its installer is not loaded"
         return 1
     fi
-    acfs_try_module_step "$module_id" "$description" "$installer"
+    acfs_try_module_step "$module_id" "$description" acfs_run_manifest_installer "$module_id" "$installer"
+}
+
+# A generated installer records an optional tool that failed and returns 0.
+# Fail here, or the step counts as done and its output never reaches the log.
+acfs_run_manifest_installer() {
+    local module_id="$1" installer="$2" recorded=""
+    "$installer" || return $?
+    for recorded in "${ACFS_OPTIONAL_MODULE_SKIPS[@]}" "${ACFS_MODULE_FAILURES[@]}"; do
+        [[ "$recorded" != "$module_id ("* ]] || return 1
+    done
 }
 
 # These authored paths intentionally support installations outside the
@@ -11532,25 +11542,7 @@ UNIT_EOF
     fi
 
     # SLB (Simultaneous Launch Button)
-    # The upstream install script calls GitHub API for latest version, which hits rate limits in CI.
-    # We install via .deb package directly to avoid this.
-    if ! acfs_legacy_module_selected "stack.slb"; then
-        log_detail "Skipping SLB (stack.slb is not selected)"
-    elif binary_installed "slb"; then
-        log_detail "SLB already installed"
-    elif [[ "$ACFS_DISTRO_FAMILY" == "arch" ]]; then
-        # No .deb/dpkg on Arch-family; use the upstream bash installer.
-        log_detail "Installing SLB (upstream)"
-        acfs_try_module_step "stack.slb" "Installing SLB (upstream)" acfs_run_verified_upstream_script_as_target "slb" "bash" || acfs_optional_module_install_failed "slb" "SLB"
-    else
-        # The former .deb path fetched a pinned 0.2.0 GitHub release over
-        # HTTPS with no checksum and installed it as root via dpkg — the one
-        # stack tool that bypassed checksums.yaml, and a stale pin besides.
-        # Use the checksum-verified upstream installer like every other tool
-        # (the Arch branch above already does).
-        log_detail "Installing SLB (verified upstream installer)"
-        acfs_try_module_step "stack.slb" "Installing SLB (upstream)" acfs_run_verified_upstream_script_as_target "slb" "bash" || acfs_optional_module_install_failed "slb" "SLB"
-    fi
+    acfs_run_manifest_module "stack.slb" "Installing SLB" || true
 
     # RU (Repo Updater)
     if ! acfs_legacy_module_selected "stack.ru"; then
@@ -11794,14 +11786,7 @@ UNIT_EOF
     fi
 
     # Markdown Web Browser (mdwb)
-    if ! acfs_legacy_module_selected "utils.mdwb"; then
-        log_detail "Skipping MDWB (utils.mdwb is not selected)"
-    elif binary_installed "mdwb"; then
-        log_detail "MDWB already installed"
-    else
-        log_detail "Installing MDWB"
-        acfs_try_module_step "utils.mdwb" "Installing MDWB" acfs_run_verified_upstream_script_as_target "mdwb" "bash" || acfs_optional_module_install_failed "mdwb" "MDWB"
-    fi
+    acfs_run_manifest_module "utils.mdwb" "Installing MDWB" || true
 
     # Meta Skill (ms)
     if ! acfs_legacy_module_selected "stack.meta_skill"; then
@@ -11834,19 +11819,7 @@ UNIT_EOF
     fi
 
     # System Resource Protection Script (srps)
-    if ! acfs_legacy_module_selected "stack.srps"; then
-        log_detail "Skipping SRPS (stack.srps is not selected)"
-    elif ! acfs_module_supports_family "stack.srps"; then
-        # SRPS's upstream installer supports apt-based systems only (#350). The
-        # constraint is declared as `families: [ubuntu]` in the manifest (#385)
-        # so doctor reports SKIP for the same modules the installer skips.
-        log_detail "Skipping SRPS (apt-based systems only; detected family: ${ACFS_DISTRO_FAMILY})"
-    elif binary_installed "sysmoni"; then
-        log_detail "SRPS already installed"
-    else
-        log_detail "Installing SRPS"
-        acfs_try_module_step "stack.srps" "Installing SRPS" acfs_run_verified_upstream_script_as_target "srps" "bash" --install || acfs_optional_module_install_failed "srps" "SRPS"
-    fi
+    acfs_run_manifest_module "stack.srps" "Installing SRPS" || true
 
     # X Archive Search (xf)
     if ! acfs_legacy_module_selected "utils.xf"; then

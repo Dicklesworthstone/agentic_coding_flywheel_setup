@@ -2084,7 +2084,7 @@ EOF
     source "$PROJECT_ROOT/scripts/generated/manifest_index.sh"
     local function_name=""
     for function_name in acfs_legacy_module_selected acfs_legacy_module_is_required \
-        acfs_try_module_step acfs_run_manifest_module install_cli_tools; do
+        acfs_try_module_step acfs_run_manifest_module acfs_run_manifest_installer install_cli_tools; do
         eval "$(sed -n "/^${function_name}() {\$/,/^}\$/p" "$PROJECT_ROOT/install.sh")"
     done
     set_phase() { :; }

@@ -2131,7 +2131,9 @@ describe("Generated verified installer args", () => {
     expect(nextModule).toBeGreaterThan(slbStart);
     expect(slbContent).toContain('local tool="slb"');
     expect(slbContent).toContain('verify_checksum "$url" "$expected_sha256" "$tool"');
-    expect(slbContent).toContain(`run_as_target_runner 'bash' "$verified_installer_file"`);
+    expect(slbContent).toContain(
+      `run_as_target_runner 'env' 'INSTALL_DIR='"$TARGET_HOME"'/.local/bin' 'bash' "$verified_installer_file"`,
+    );
     expect(slbContent).not.toContain("git clone");
     expect(slbContent).not.toContain("SLB_TMP");
   });
@@ -4400,6 +4402,17 @@ describe("apt-only modules on non-apt distro families (#477)", () => {
       expect(body.slice(0, gateBlockAt), module.id).not.toMatch(/apt-get|\/etc\/apt/);
     }
     expect(checked.sort()).toEqual(APT_GATED_MODULES);
+  });
+
+  test("system packages come from root before the tool's own installer runs", () => {
+    const mdwb = generateCategoryScript(manifest, "tools").split("\nacfs_generated_install_utils_mdwb() {\n")[1] ?? "";
+    const rootAt = mdwb.indexOf("run_as_root_shell <<'INSTALL_UTILS_MDWB'\n");
+    const recipeAt = mdwb.indexOf(
+      '\n[[ "${ACFS_DISTRO_FAMILY:-ubuntu}" == arch ]] || acfs_apt_module_install utils.mdwb\nINSTALL_UTILS_MDWB\n',
+    );
+    expect(rootAt).toBeGreaterThan(0);
+    expect(recipeAt).toBeGreaterThan(rootAt);
+    expect(mdwb.indexOf("run_as_target_runner 'bash'")).toBeGreaterThan(recipeAt);
   });
 
   test("a module declared for other distro families skips before installing", () => {

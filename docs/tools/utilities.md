@@ -169,13 +169,16 @@ Convert websites to Markdown for LLM consumption.
 ### Installation Verification
 
 ```bash
-mdwb --version
 mdwb --help
+mdwb doctor   # starts the browser and reads a test image
 ```
 
 ### Basic Usage
 
 ```bash
+# Start the server and leave it running
+mdwb serve
+
 # Capture a page (screenshot tiles -> OCR -> stitched Markdown) and watch progress
 mdwb fetch https://example.com --watch
 
@@ -188,8 +191,8 @@ mdwb links <job-id> --json
 mdwb crawl https://docs.example.com --max-depth 1 --max-pages 10
 ```
 
-The CLI talks to the mdwb server and needs an olmOCR endpoint (hosted API key or a local
-olmOCR server); see the project README for setup.
+Tesseract reads the pages on your own machine, so you need no account or key. To use olmOCR
+instead, see the project README.
 
 ### Use Cases
 

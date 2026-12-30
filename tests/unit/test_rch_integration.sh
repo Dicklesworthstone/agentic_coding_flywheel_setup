@@ -47,7 +47,8 @@ test_rch_version() {
 # Test 3: rch --help works
 test_rch_help() {
     log "Test 3: rch --help..."
-    if rch --help 2>&1 | grep -q "Remote Compilation"; then
+    # Not grep -q: it stops at the first match, and rch then fails on the closed pipe.
+    if rch --help 2>&1 | grep "Remote Compilation" >/dev/null; then
         pass "rch --help displays correct content"
     else
         fail "rch --help failed or missing content"
@@ -78,7 +79,7 @@ test_rch_status() {
 test_rch_doctor() {
     log "Test 5: rch doctor..."
     # rch doctor outputs "Diagnostic Report" with checkmarks (✓) or x marks
-    if rch doctor 2>&1 | head -20 | grep -qiE "(Diagnostic|Report|check|pass|fail|OK|Error|Warning|✓|✗|Prerequisites|Configuration)"; then
+    if rch doctor 2>&1 | grep -iE "(Diagnostic|Report|check|pass|fail|OK|Error|Warning|✓|✗|Prerequisites|Configuration)" >/dev/null; then
         pass "rch doctor provides diagnostic output"
     else
         fail "rch doctor failed or no output"
@@ -88,7 +89,7 @@ test_rch_doctor() {
 # Test 6: rch config show works
 test_rch_config() {
     log "Test 6: rch config show..."
-    if rch config show 2>&1 | grep -qE "(config|Config|path|Path|worker|Worker|enabled|disabled)"; then
+    if rch config show 2>&1 | grep -E "(config|Config|path|Path|worker|Worker|enabled|disabled)" >/dev/null; then
         pass "rch config show works"
     else
         fail "rch config show failed"

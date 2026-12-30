@@ -2256,6 +2256,12 @@ function generateInstallCommands(module: Module, context?: ReviewedPluginGenerat
 
   lines.push(...generatePreInstallCheck(module));
 
+  for (const cmd of module.root_install ?? []) {
+    lines.push(
+      ...wrapInstallHeredoc(module, `install: ${cmd}`, [cmd], "system packages failed", "root"),
+    );
+  }
+
   // If module has verified_installer, generate that first (before any install commands)
   // Note: verified_installer runs in current context since it needs access to security.sh
   // The verified bytes are staged completely before the runner opens the file.
