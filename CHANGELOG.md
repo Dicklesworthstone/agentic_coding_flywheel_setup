@@ -8,7 +8,15 @@ Each version links to its GitHub Release (where one exists) or to the tag compar
 
 ---
 
-## [Unreleased](https://github.com/Dicklesworthstone/agentic_coding_flywheel_setup/compare/v0.12.3...HEAD)
+## [Unreleased](https://github.com/Dicklesworthstone/agentic_coding_flywheel_setup/compare/v0.12.4...HEAD)
+
+## [v0.12.4](https://github.com/Dicklesworthstone/agentic_coding_flywheel_setup/compare/v0.12.3...v0.12.4) -- 2026-12-30
+
+> Source only: there are no binaries to download. This version repairs the installation on Omarchy, which stopped after a few seconds with the command on the website.
+
+### Changed
+
+- The [Omarchy page](https://agent-flywheel.com/omarchy) shows what `acfs doctor` really reports there, and says that some tools add their own lines to your `.zshrc`.
 
 ### Fixed
 

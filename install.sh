@@ -135,7 +135,7 @@ export DEBCONF_NONINTERACTIVE_SEEN=true
 # ============================================================
 # Configuration
 # ============================================================
-ACFS_VERSION="0.12.3"
+ACFS_VERSION="0.12.4"
 
 # ------------------------------------------------------------
 # Best-effort failure tracking (record-and-continue abort paths).
