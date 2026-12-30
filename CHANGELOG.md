@@ -10,6 +10,10 @@ Each version links to its GitHub Release (where one exists) or to the tag compar
 
 ## [Unreleased](https://github.com/Dicklesworthstone/agentic_coding_flywheel_setup/compare/v0.12.3...HEAD)
 
+### Fixed
+
+- On Ubuntu 26.04, `acfs credential-preflight` skips binary files again. It took most of them for text, searched them line by line and counted them as checked.
+
 ## [v0.12.3](https://github.com/Dicklesworthstone/agentic_coding_flywheel_setup/compare/v0.12.2...v0.12.3) -- 2026-12-30
 
 > Source only: there are no binaries to download. This version keeps your account's password out of the installation log and repairs `--mode safe`. Please read the Security entry if ACFS created your `ubuntu` account.

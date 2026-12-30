@@ -2268,7 +2268,7 @@ case "$scenario" in
         ;;
     counter-read)
         inject_counter_read_failure() {
-            if [[ "$BASH_COMMAND" == 'IFS= read -r value '* && ! -e "$fixture_root/fault-reached" ]]; then
+            if [[ "$BASH_COMMAND" == 'value="$(/usr/bin/head '* && ! -e "$fixture_root/fault-reached" ]]; then
                 mv "$FAIL_STREAK_FILE" "$fixture_root/retained-counter"
                 ln -s "$fixture_root/missing-reader-target" "$FAIL_STREAK_FILE"
                 printf 'head fault reached\n' > "$fixture_root/fault-reached"

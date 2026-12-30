@@ -544,8 +544,12 @@ credential_preflight_scan_line() {
 }
 
 credential_preflight_file_is_binary() {
-    local path="$1"
-    head -c 1024 "$path" 2>/dev/null | od -An -tx1 2>/dev/null | grep -q ' 00'
+    local path="$1" bytes=""
+    # Not `| grep -q`: it stops reading at the first match. The od of Ubuntu
+    # 26.04 writes line by line, dies of SIGPIPE then, and pipefail turns the
+    # match into "not binary".
+    bytes="$(head -c 1024 "$path" 2>/dev/null | od -An -tx1 2>/dev/null)" || return 1
+    [[ "$bytes" == *' 00'* ]]
 }
 
 credential_preflight_scan_file() {

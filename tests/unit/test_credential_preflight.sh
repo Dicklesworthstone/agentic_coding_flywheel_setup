@@ -470,6 +470,18 @@ test_binary_and_unreadable_files_are_skipped() {
     ' "$output" >/dev/null || return 1
     assert_no_raw_secret "$output" "ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmn" || return 1
 
+    # Longer than one line of od's output, and several of them: the check used
+    # to miss most such files at random where od writes line by line.
+    local index
+    local -a long_binaries=()
+    for index in {1..10}; do
+        { printf '\0'; seq "$index" 600; } > "$ARTIFACT_DIR/skipped/long-$index.bin"
+        long_binaries+=(--file "$ARTIFACT_DIR/skipped/long-$index.bin")
+    done
+    bash "$CREDENTIAL_PREFLIGHT_SH" --json "${long_binaries[@]}" > "$output" || return 1
+    jq -e '.summary.files_scanned == 0 and ([.skipped_files[] | select(.reason == "binary")] | length) == 10' \
+        "$output" >/dev/null || return 1
+
     pass "binary_and_unreadable_files_are_skipped"
 }
 

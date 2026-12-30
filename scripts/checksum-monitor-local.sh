@@ -2245,14 +2245,16 @@ _read_monitor_cooldown_record() {
 }
 
 _read_failure_streak() {
-    local value="" reader_pid=""
+    local value=""
     _monitor_notice_record_path "$FAIL_STREAK_FILE" || return "$?"
     if [[ -f "$FAIL_STREAK_FILE" ]]; then
         # Bound malformed state reads. A long numeric record saturates rather
-        # than wrapping negative and disabling the alert threshold.
-        IFS= read -r value < <(/usr/bin/head -c 64 -- "$FAIL_STREAK_FILE" 2>/dev/null) || true
-        reader_pid=$!
-        wait "$reader_pid" || return "$(_monitor_refusal_code failure_counter io_failure)"
+        # than wrapping negative and disabling the alert threshold. Read all of
+        # head's output before taking the first line: `read` closes the pipe
+        # after one line, and uutils head then dies of SIGPIPE on a good record.
+        { value="$(/usr/bin/head -c 64 -- "$FAIL_STREAK_FILE")"; } 2>/dev/null \
+            || return "$(_monitor_refusal_code failure_counter io_failure)"
+        value="${value%%$'\n'*}"
     fi
     if [[ ! "$value" =~ ^[0-9]+$ ]]; then
         printf '0\n'
