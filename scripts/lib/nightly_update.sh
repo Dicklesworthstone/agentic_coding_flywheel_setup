@@ -953,7 +953,7 @@ mkdir -p "$LOG_DIR"
 exec > >(tee -a "$LOG_FILE") 2>&1
 log "=== ACFS Nightly Update starting ==="
 log "Date: $(date)"
-log "Host: $(hostname)"
+log "Host: $(uname -n)"
 
 # ── Bounded retries and persistent health state ──────────
 # A single service invocation owns the retry window. No detached jobs, no

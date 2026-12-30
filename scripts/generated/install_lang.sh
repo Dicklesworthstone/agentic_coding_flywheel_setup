@@ -419,7 +419,7 @@ acfs_generated_install_lang_bun() {
                         elif ! "$verified_installer_chmod_bin" 0444 "$verified_installer_file"; then
                             log_error "lang.bun: failed to make verified installer staging file read-only"
                             ACFS_LAST_MODULE_FAILURE_REASON="environment setup"
-                        elif run_as_target_runner 'bash' "$verified_installer_file"; then
+                        elif run_as_target_runner 'bash' "$verified_installer_file" < /dev/null; then
                             install_success=true
                         else
                             log_error "lang.bun: verified installer execution failed"
@@ -531,7 +531,7 @@ acfs_generated_install_lang_uv() {
                         elif ! "$verified_installer_chmod_bin" 0444 "$verified_installer_file"; then
                             log_error "lang.uv: failed to make verified installer staging file read-only"
                             ACFS_LAST_MODULE_FAILURE_REASON="environment setup"
-                        elif run_as_target_runner '--acfs-require-sha256sum' 'sh' "$verified_installer_file"; then
+                        elif run_as_target_runner '--acfs-require-sha256sum' 'sh' "$verified_installer_file" < /dev/null; then
                             install_success=true
                         else
                             log_error "lang.uv: verified installer execution failed"
@@ -643,7 +643,7 @@ acfs_generated_install_lang_rust() {
                         elif ! "$verified_installer_chmod_bin" 0444 "$verified_installer_file"; then
                             log_error "lang.rust: failed to make verified installer staging file read-only"
                             ACFS_LAST_MODULE_FAILURE_REASON="environment setup"
-                        elif run_as_target_runner 'sh' "$verified_installer_file" '-y' '--default-toolchain' 'nightly'; then
+                        elif run_as_target_runner 'sh' "$verified_installer_file" '-y' '--default-toolchain' 'nightly' < /dev/null; then
                             install_success=true
                         else
                             log_error "lang.rust: verified installer execution failed"
@@ -816,7 +816,7 @@ acfs_generated_install_lang_nvm() {
                         elif ! "$verified_installer_chmod_bin" 0444 "$verified_installer_file"; then
                             log_error "lang.nvm: failed to make verified installer staging file read-only"
                             ACFS_LAST_MODULE_FAILURE_REASON="environment setup"
-                        elif run_as_target_runner 'bash' "$verified_installer_file"; then
+                        elif run_as_target_runner 'bash' "$verified_installer_file" < /dev/null; then
                             install_success=true
                         else
                             log_error "lang.nvm: verified installer execution failed"

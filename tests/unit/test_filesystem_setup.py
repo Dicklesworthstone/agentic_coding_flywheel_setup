@@ -319,6 +319,8 @@ acfs_arch_pkg_install() {
         mkdir -p "${POLICY%/*}"
         touch "$TARGET_HOME/sudo-ready"
     fi
+    # Plain Arch has no hostname command, and support-bundle needs one.
+    [[ " $* " == *" inetutils "* ]]
 }
 _acfs_system_binary_path() {
     [[ "$1" != python3 || -f "$TARGET_HOME/python-ready" ]] || return 1

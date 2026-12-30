@@ -132,6 +132,7 @@ prepare_apt_for_installers() { trace mut:apt-settings; }
 ubuntu_wait_for_packages() { :; }
 acfs_log_init() { trace logs; }
 ensure_base_deps() { trace mut:base; }
+run_as_root_shell() { :; }
 # These fixtures exercise main ordering, not system/user policy deployment.
 # Policy-specific tests below and in test_resume_state_gate replace these
 # boundaries with production functions and private filesystem/account fixtures.
@@ -285,7 +286,7 @@ printf '%s\n' '{"evidence":"keep"}' > "$ACFS_HOME/state.json"
 state_load_module_selection() { trace unexpected_decode; return 1; }
 '''
         for family, repair in (("ubuntu", "apt-get update && apt-get install --reinstall jq"),
-                               ("arch", "pacman -S jq")):
+                               ("arch", "pacman -Syu jq")):
             with self.subTest(family=family):
                 result, events, root = self.run_main(
                     overrides={"TEST_MISSING_TOOLS": "true", "TEST_OS": family, "ACFS_DISTRO_FAMILY": family},
@@ -294,6 +295,46 @@ state_load_module_selection() { trace unexpected_decode; return 1; }
                 self.assertNotIn("unexpected_decode", events)
                 self.assertIn("  " + repair, result.stderr.splitlines())
                 self.assertEqual((root / "home/.acfs/state.json").read_text(), '{"evidence":"keep"}\n')
+
+    def test_sudo_asks_before_the_first_check_that_runs_as_root(self):
+        # On Omarchy no base package is missing, so nothing had asked for the
+        # password, and every install ended at a check that isn't allowed to ask.
+        extra = definition(MAIN.read_text(), 'acfs_bootstrap_sudo_preflight') + r'''
+acfs_resolve_selection() { ACFS_EFFECTIVE_PLAN=("$TEST_PLAN"); ACFS_GENERATED_SELECTION_READY=true; }
+should_run_module() { [[ "$1" == "$TEST_PLAN" ]]; }
+confirm_resume() { return 0; }
+ensure_base_deps() { trace base; }
+acfs_early_sudo_binary_path() { printf 'fixture_sudo\n'; }
+acfs_bootstrap_has_terminal() { [[ "$TEST_SUDO" != no-terminal ]]; }
+fixture_sudo() {
+    [[ "$*" == -v ]] || return 1
+    trace password
+    [[ "$TEST_SUDO" != wrong ]] || return 1
+    TEST_SUDO=remembered
+}
+run_as_root_shell() { [[ "$TEST_SUDO" == remembered ]]; }
+acfs_verify_phase() {
+    if acfs_legacy_module_selected base.system; then run_as_root_shell : || return 1; fi
+    trace checked
+    exit 0
+}
+'''
+        for sudo, plan, status, expected in (
+                ('asks', 'base.system', 0, ['base', 'password', 'checked']),
+                ('remembered', 'base.system', 0, ['base', 'checked']),
+                ('wrong', 'base.system', 1, ['base', 'password']),
+                ('no-terminal', 'base.system', 1, ['base']),
+                ('no-terminal', 'agents.claude', 0, ['base', 'checked'])):
+            with self.subTest(sudo=sudo, plan=plan):
+                result, events, _ = self.run_main(
+                    overrides={'TEST_SUDO': sudo, 'TEST_PLAN': plan, 'ACFS_DISTRO_FAMILY': 'arch',
+                               'TEST_OS': 'arch'},
+                    extra=extra, uid=65534 if os.geteuid() == 0 else None)
+                self.assertEqual(result.returncode, status, result.stdout + result.stderr)
+                self.assertEqual([event for event in events if event in ('base', 'password', 'checked')],
+                                 expected, events)
+                if sudo == 'no-terminal' and status:
+                    self.assertIn('with no terminal it cannot ask for one', result.stderr)
 
     def test_only_terminal_decisions_report_continuation_outcomes(self):
         # Exercise the actual main branches, replacing package work and the
@@ -619,14 +660,20 @@ acfs_early_system_binary_path() {
 }
 acfs_early_sudo_binary_path() { printf 'fixture_sudo\n'; }
 fixture_sudo() { "$@"; }
-fixture_pacman() { trace "mut:pacman:$*"; touch "$TEST_ROOT/jq-installed"; }
+# The package lists are old, and the mirrors no longer have what they name.
+fixture_pacman() {
+    trace "mut:pacman:$*"
+    [[ "$1" == -Syu ]] || { printf 'error: failed retrieving file: 404\n' >&2; return 1; }
+    touch "$TEST_ROOT/jq-installed"
+}
 confirm_or_exit() { trace approved; }
 '''
         result, events, _ = self.run_main(
             overrides={'TEST_OS': 'arch', 'ACFS_DISTRO_FAMILY': 'arch', 'TEST_CHECKPOINT_STATUS': '1'}, extra=extra)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertFalse(any(e.startswith('checkpoint:') for e in events))
-        self.assertTrue(any(e.startswith('mut:pacman:') for e in events))
+        self.assertIn('mut:pacman:-Syu --noconfirm jq', events)
+        self.assertLess(events.index('approved'), events.index('mut:pacman:-Syu --noconfirm jq'))
 
     def test_unreadable_or_empty_os_identity_blocks_before_mutations(self):
         for setting in ({'TEST_OS_STATUS': '1'}, {'TEST_OS': ''}):

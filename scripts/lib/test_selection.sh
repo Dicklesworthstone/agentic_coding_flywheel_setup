@@ -428,6 +428,30 @@ test_feature_flag_filtered_install_bypasses_legacy() {
     test_fail "$name" "Expected generated no-op dispatch to suppress unrelated legacy phases"
 }
 
+test_feature_flag_arch_never_uses_apt_installers() {
+    local name="Arch keeps the pacman steps when filtered, resumed or sourced again"
+    reset_selection
+    unset ACFS_GENERATED_MIGRATED_CATEGORIES ACFS_USE_GENERATED ACFS_USE_GENERATED_CLI
+    ONLY_MODULES=("cli.modern")
+
+    if (
+        ACFS_DISTRO_FAMILY=arch
+        # Every generated script does this before the first phase runs.
+        # shellcheck disable=SC1090
+        source "$SCRIPT_DIR/install_helpers.sh"
+        for category in base shell cli network lang tools agents db cloud stack acfs; do
+            ! acfs_use_generated_for_category "$category" || exit 1
+            ! acfs_use_generated_category "$category" || exit 1
+        done
+        ACFS_DISTRO_FAMILY=ubuntu
+        acfs_use_generated_for_category "cli"
+    ); then
+        test_pass "$name"
+        return
+    fi
+    test_fail "$name" "A filtered run on Arch would use the apt installers"
+}
+
 test_feature_flag_migrated_default() {
     local name="Default: migrated categories use generated"
     reset_selection
@@ -526,6 +550,7 @@ test_legacy_skip_cloud
 test_feature_flag_default_unmigrated
 test_feature_flag_default_plan_does_not_imply_migration
 test_feature_flag_filtered_install_bypasses_legacy
+test_feature_flag_arch_never_uses_apt_installers
 test_feature_flag_migrated_default
 test_feature_flag_global_disable
 test_feature_flag_per_category_override_enable

@@ -48,6 +48,9 @@ declare -gA ERROR_PATTERNS=(
 
     ['Operation not permitted']="Operation blocked. You may need:\n  1. Root/sudo access\n  2. To disable read-only filesystem protection\n  3. To check SELinux/AppArmor restrictions"
 
+    # Printed by acfs_check_passwordless_sudo in install.sh
+    ['sudo still asks']="Another sudo rule overrides the one from ACFS. sudo reads the files in /etc/sudoers.d in the order of their names, and the last rule that matches counts.\n  1. See which rules apply: sudo -l\n  2. Look for a file that comes after ACFS's: sudo ls /etc/sudoers.d\n  3. Rename it so that it comes first, for example:\n     sudo mv /etc/sudoers.d/wheel /etc/sudoers.d/10-wheel\n  4. Run the installer again"
+
     # Disk space
     ['No space left on device']="Disk is full. Free up space:\n  df -h  # Check disk usage\n  sudo apt-get clean  # Clear APT cache\n  sudo journalctl --vacuum-time=7d  # Clear old logs"
 

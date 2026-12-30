@@ -804,6 +804,10 @@
   color: #6fe9ef;
 }
 
+.report li[data-warn] > b {
+  color: #ffc861;
+}
+
 .report li small {
   grid-column: 2;
   font-size: 0.75rem;

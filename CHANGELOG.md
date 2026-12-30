@@ -12,6 +12,17 @@ Each version links to its GitHub Release (where one exists) or to the tag compar
 
 ### Fixed
 
+- **The installer works on Omarchy again.** It asks "Proceed with ACFS install?" before it changes anything, but with the version of `gum` that Omarchy ships, you couldn't see that question. If you pressed `y` anyway, the installer gave up a second later with "ACFS installation failed!": it checked your base packages as root and had never asked for your password. Now the question is there, and `sudo` asks once. If it failed for you, run the same command again.
+- On Arch and Omarchy, an installation without errors no longer ends with "Installation Finished With Failures". The installer looked for Oh My Zsh, which it leaves out there on purpose.
+- On Arch and Omarchy, a second run and `--only` or `--skip` install system packages with pacman, like the first run does. Before, they left those packages to you, so running the command again couldn't finish an interrupted installation.
+- The installer no longer hangs at Markdown Web Browser when you start `install.sh` from a local copy. MDWB's own installer asked a question that you couldn't see and waited forever. This happened on Ubuntu too, but not with `curl | bash`.
+- Markdown Web Browser (`mdwb`) installs on Arch and Omarchy. Since v0.12.3 it took them for Ubuntu and failed.
+- The installer no longer stops for two minutes at DCG. DCG's own installer asked whether it should add a check to your shell and waited for an answer, on Ubuntu too.
+- If something on your Arch machine makes `sudo` keep asking for your password, the installer names the files that can cause it and shows how to fix it. Before, it only said that the account wasn't ready.
+- If the installation brings a new kernel on Arch, Docker can't start until you restart. The installer says so now, instead of reporting an error.
+- On Arch, `jq` installs even if you haven't updated your system for weeks. The installer asked for a version that the mirrors no longer had.
+- `acfs support-bundle` works on a plain Arch system. It needs the `hostname` command, which Arch doesn't include, so the installer adds it.
+- `acfs info` shows "Arch Linux" on Arch, not "Ubuntu unknown (unknown)".
 - On Ubuntu 26.04, `acfs credential-preflight` skips binary files again. It took most of them for text, searched them line by line and counted them as checked.
 - `acfs provenance` shows which SLB you have, not "unknown", and it lists the Antigravity CLI instead of the retired Gemini CLI.
 

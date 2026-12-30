@@ -32,7 +32,7 @@ modules:
     pre_install_check:
       run_as: current
       command: 'command -v apt-get >/dev/null 2>&1 && [[ "${ACFS_DISTRO_FAMILY:-ubuntu}" != arch ]]'
-      skip_message: "installs with apt-get on Debian/Ubuntu only. Install the base packages with your package manager instead (Arch: sudo pacman -S --needed curl git ca-certificates unzip tar xz jq python base-devel sudo gnupg openssl pkgconf), then re-run"
+      skip_message: "installs with apt-get on Debian/Ubuntu only. Install the base packages with your package manager instead (Arch: sudo pacman -S --needed curl git ca-certificates unzip tar xz jq python base-devel sudo gnupg openssl pkgconf inetutils), then re-run"
     install:
       - apt-get -o DPkg::Lock::Timeout=600 update -y
       - apt-get -o DPkg::Lock::Timeout=600 install -y curl git ca-certificates unzip tar xz-utils jq python3 build-essential sudo gnupg lsb-release libssl-dev pkg-config

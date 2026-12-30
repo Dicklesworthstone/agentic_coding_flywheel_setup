@@ -345,6 +345,28 @@ class InstallerTerminalTests(unittest.TestCase):
             )
             self.assertEqual((result.returncode, result.stderr), (0, plain))
 
+    def test_gum_can_draw_the_question_while_stderr_goes_into_the_log(self):
+        # Like the real one: the question goes to stderr, and only to a terminal.
+        # Omarchy ships gum, so people there waited in front of an empty screen.
+        body = "\n".join([
+            definition("confirm_or_exit"),
+            "DRY_RUN=false YES_MODE=false HAS_GUM=true MODE=vibe",
+            "gum() { if [[ -t 2 ]]; then printf '%s\\n' \"$2\" >&2; fi; read -r _; }",
+            # The plumbing of acfs_log_init.
+            f"exec 2> >(tee {shlex.quote(str(self.root / 'log'))} >&2)",
+            "confirm_or_exit",
+            "echo CONFIRMED",
+        ])
+        self.start(body)
+        deadline = time.monotonic() + 5
+        while b"Proceed with ACFS install?" not in self.output and time.monotonic() < deadline:
+            self.drain()
+        self.assertIn(b"Proceed with ACFS install? (mode=vibe)", self.output)
+        os.write(self.terminal, b"y\n")
+        status, output = self.finish()
+        self.assertEqual(status, 0, output)
+        self.assertIn("CONFIRMED", output)
+
     def test_generated_password_reaches_the_operator_but_not_the_install_log(self):
         # In safe mode the password is what keeps other programs from sudo.
         block = re.search(r"^ *# Print password for the operator.*?^ *echo \"\" >&2\n.*?^ *echo \"\" >&2$",

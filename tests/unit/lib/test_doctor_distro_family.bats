@@ -190,6 +190,21 @@ load_doctor_functions() {
     [ "$status" -eq 0 ]
 }
 
+@test "install.sh has its own step for every module, since Arch uses no other" {
+    local module missing=""
+    # shellcheck source=/dev/null
+    source "$PROJECT_ROOT/scripts/generated/manifest_index.sh"
+    [ "${#ACFS_MODULES_IN_ORDER[@]}" -gt 70 ]
+    for module in "${ACFS_MODULES_IN_ORDER[@]}"; do
+        # The cloud CLIs share one loop: acfs_legacy_module_selected "cloud.$cli".
+        [[ "$module" == cloud.* ]] && module='cloud.$cli'
+        grep -qF -e "acfs_legacy_module_selected \"$module\"" \
+            -e "acfs_run_manifest_module \"$module\"" \
+            -e "should_run_module \"$module\"" "$PROJECT_ROOT/install.sh" || missing+=" $module"
+    done
+    [ -z "$missing" ] || { echo "no step for:$missing"; false; }
+}
+
 @test "acfs_module_supports_family reads the generated family map" {
     source_lib "install_helpers"
     declare -gA ACFS_MODULE_FAMILIES=( ['stack.srps']="ubuntu" )

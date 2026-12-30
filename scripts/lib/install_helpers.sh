@@ -662,6 +662,12 @@ acfs_use_generated_for_category() {
     local category="${1:-}"
     [[ -n "$category" ]] || return 1
 
+    # The manifest installs packages with apt. On Arch-family systems every run
+    # takes install.sh's own steps, which use pacman and honor the selection.
+    # Decide it here: each generated script sources this file again, so an
+    # override in install.sh is lost before the first filtered or repeated run.
+    [[ "${ACFS_DISTRO_FAMILY:-}" != "arch" ]] || return 1
+
     # Users is orchestration-only today: the install.sh orchestrator owns user creation,
     # SSH key migration, and sudo policy. The manifest module `users.ubuntu` is marked
     # `generated: false` with an empty install list, so enabling generated users would
@@ -1831,6 +1837,8 @@ run_as_root_shell() {
     [[ -n "${ACFS_RAW:-}" ]] && env_args+=("ACFS_RAW=$ACFS_RAW")
     [[ -n "${ACFS_VERSION:-}" ]] && env_args+=("ACFS_VERSION=$ACFS_VERSION")
     [[ -n "${ACFS_REF:-}" ]] && env_args+=("ACFS_REF=$ACFS_REF")
+    # Without it, a manifest step takes every system for Ubuntu.
+    [[ -n "${ACFS_DISTRO_FAMILY:-}" ]] && env_args+=("ACFS_DISTRO_FAMILY=$ACFS_DISTRO_FAMILY")
 
     env_cmd=("$env_bin" "${env_args[@]}" "ACFS_BASH_BIN=$bash_bin" "UV_NO_CONFIG=1")
 

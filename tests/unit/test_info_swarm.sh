@@ -469,6 +469,29 @@ test_missing_collector_is_labeled() {
     pass "missing_collector_is_labeled"
 }
 
+test_info_names_the_system_it_runs_on() {
+    local dir="$ARTIFACT_DIR/os-release" expected="" actual=""
+    mkdir -p "$dir"
+    printf 'NAME="Ubuntu"\nID=ubuntu\nID_LIKE=debian\nVERSION_ID="26.04"\nVERSION_CODENAME=resolute\n' > "$dir/ubuntu"
+    printf 'NAME="Arch Linux"\nPRETTY_NAME="Arch Linux"\nID=arch\nBUILD_ID=rolling\n' > "$dir/arch"
+    printf 'NAME="Omarchy"\nID=omarchy\nID_LIKE="arch"\n' > "$dir/omarchy"
+    expected=$'ubuntu: Ubuntu 26.04 (resolute)\narch: Arch Linux, arch\nomarchy: Omarchy, arch\nmissing: unknown'
+    actual="$(
+        # shellcheck source=../../scripts/lib/info.sh
+        source "$INFO_SH"
+        for system in ubuntu arch omarchy missing; do
+            printf '%s: %s' "$system" "$(info_get_os_name "$dir/$system")"
+            ! info_is_arch_family "$dir/$system" || printf ', arch'
+            printf '\n'
+        done
+    )"
+    if [[ "$actual" == "$expected" ]]; then
+        pass "info names the system it runs on"
+    else
+        fail "info names the system it runs on" "$actual"
+    fi
+}
+
 run_test() {
     local name="$1"
     if "$name"; then
@@ -500,6 +523,7 @@ main() {
     run_test test_ip_cache_reader_ignores_caller_python_path
     run_test test_live_collector_preserves_callers_errexit
     run_test test_sourced_info_resets_live_flag_for_each_call
+    run_test test_info_names_the_system_it_runs_on
 
     echo "Results: $TESTS_PASSED passed, $TESTS_FAILED failed"
     echo "Artifacts: $ARTIFACT_DIR"

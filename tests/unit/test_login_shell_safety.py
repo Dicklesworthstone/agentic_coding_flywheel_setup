@@ -192,6 +192,54 @@ if acfs_zsh_loader_source_line $'/tmp/a\nb' "$HOME"; then exit 43; fi
 ''', "_", str(ROOT / "scripts/lib/state.sh")], env=env, check=True, timeout=20)
 
 
+    def test_arch_shell_step_passes_the_check_that_follows_it(self):
+        # Arch keeps its own prompt. Requiring Oh My Zsh there failed every install.
+        installer = (ROOT / "install.sh").read_text()
+        functions = "\n".join(
+            re.search(r"^" + name + r"\(\) \{\n.*?^\}$", installer, re.M | re.S)[0]
+            for name in ("setup_shell_legacy_omz", "acfs_verify_authored_module"))
+        program = functions + r'''
+source "$REPO/scripts/lib/state.sh" --selection-only
+log_detail() { :; }
+try_step() { shift; "$@"; }
+install_asset() { mkdir -p "${2%/*}"; cp "$REPO/$1" "$2"; }
+chown() { :; }
+acfs_run_verification_shell() {
+    [[ "$1" == target_user ]] || return 91
+    /usr/bin/env -i HOME="$TARGET_HOME" ACFS_HOME="$ACFS_HOME" ACFS_LIB_DIR="$REPO/scripts/lib" \
+        PATH=/usr/bin:/bin /bin/bash --noprofile --norc -p -euo pipefail -c "$2"
+}
+SUDO="" TARGET_USER=omar ACFS_BOOTSTRAP_DIR="$REPO"
+check() { local rc=0; acfs_verify_authored_module shell.omz || rc=$?; printf '%s:%s\n' "$1" "$rc"; }
+check before
+setup_shell_legacy_omz
+check fresh
+setup_shell_legacy_omz
+check rerun
+printf '# my own lines only\n' > "$TARGET_HOME/.zshrc"
+check unloaded
+ACFS_DISTRO_FAMILY=ubuntu
+check ubuntu
+'''
+        for custom in (False, True):
+            for zshrc in (None, "# My configuration\n"):
+                with self.subTest(custom=custom, zshrc=zshrc):
+                    home = Path(tempfile.mkdtemp(prefix="acfs-arch-shell-"))
+                    root = home / "other install" if custom else home / ".acfs"
+                    if zshrc is not None:
+                        (home / ".zshrc").write_text(zshrc)
+                    (home / "keep").write_text(program)
+                    result = subprocess.run(
+                        ["/bin/bash", "-p", "-euo", "pipefail", str(home / "keep")], cwd=home, text=True,
+                        capture_output=True, timeout=30, env={
+                            "HOME": str(home), "TARGET_HOME": str(home), "ACFS_HOME": str(root),
+                            "REPO": str(ROOT), "ACFS_DISTRO_FAMILY": "arch", "PATH": "/usr/bin:/bin"})
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(result.stdout.split(), [
+                        "before:1", "fresh:0", "rerun:0", "unloaded:1", "ubuntu:2"], result.stderr)
+                    self.assertFalse((home / ".oh-my-zsh").exists())
+
+
 class LoginShellTests(unittest.TestCase):
     def setUp(self):
         # Preserve test evidence, matching the repository's no-deletion policy.

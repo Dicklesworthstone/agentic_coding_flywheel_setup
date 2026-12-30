@@ -1682,6 +1682,7 @@ class ScopedInstallerResumeTests(unittest.TestCase):
             r'''
 confirm_or_exit() { trace approved; }
 ensure_base_deps() { trace mut:base; }
+run_as_root_shell() { :; }
 record_scope() {
     trace "mode:$MODE"
     local module
@@ -2750,18 +2751,20 @@ class SudoPolicyResumeTests(unittest.TestCase):
         installer = _main_fixture.MAIN.read_text()
         cls.installer = _main_fixture.definitions(installer, [
             "normalize_user", "acfs_install_sudoers_dropin", "acfs_verify_phase"],
-            ["acfs_configure_sudo_policy"])
+            ["acfs_configure_sudo_policy", "acfs_check_passwordless_sudo"])
 
     def run_policy(self, mode, *, family="ubuntu", content=None, completed=False,
                    fail_validation=False, custom_kind=None, target_user="ubuntu",
-                   stub_ubuntu_uid=True):
+                   stub_ubuntu_uid=True, other_rules=None):
         folder = Path(tempfile.mkdtemp(prefix="acfs-sudo-policy-"))
         policy_dir = folder / "etc/sudoers.d"
         policy_dir.mkdir(parents=True)
         policy = policy_dir / ("90-acfs" if family == "arch" else "90-ubuntu-acfs")
         unrelated = policy_dir / "70-administrator"
         unrelated.write_text("operator ALL=(ALL) NOPASSWD:/usr/bin/id\n")
-        (policy_dir / "90-acfs-wheel").write_text("%wheel ALL=(ALL:ALL) ALL\n")
+        (policy_dir / "80-acfs-wheel").write_text("%wheel ALL=(ALL:ALL) ALL\n")
+        for name, rule in (other_rules or {}).items():
+            (policy_dir / name).write_text(rule)
         if content is not None:
             policy.write_text(content)
             policy.chmod(0o440)
@@ -2836,6 +2839,16 @@ runuser() {
     [[ "$*" == "-u $TARGET_USER -- sudo -n true" ]] || return 91
     [[ "$(cat -- "$TEST_POLICY")" == "$TARGET_USER ALL=(ALL) NOPASSWD:ALL" ]]
 }
+# Like the real one: files by name, not the ones with a dot, and the last rule
+# for the user or their group counts.
+sudo() {
+    local LC_ALL=C file="" rules=""
+    [[ "$*" == "-n -k true" ]] || return 92
+    for file in "${TEST_POLICY%/*}"/*; do
+        [[ "${file##*/}" == *.* ]] || rules+="$(grep -E "^($TARGET_USER|%wheel) " "$file")"$'\n'
+    done
+    [[ "$(grep . <<< "$rules" | tail -n 1)" == *NOPASSWD:ALL ]]
+}
 acfs_run_verification_shell() { ( eval "$2"; ); }
 stat() { "$TEST_ROOT/bin/stat" "$@"; }
 ''',
@@ -2850,7 +2863,7 @@ stat() { "$TEST_ROOT/bin/stat" "$@"; }
         self.assertNotIn("command not found", result.stderr, result.stderr)
         self.assertNotIn("unbound variable", result.stderr, result.stderr)
         self.assertEqual(unrelated.read_text(), "operator ALL=(ALL) NOPASSWD:/usr/bin/id\n")
-        self.assertEqual((policy_dir / "90-acfs-wheel").read_text(), "%wheel ALL=(ALL:ALL) ALL\n")
+        self.assertEqual((policy_dir / "80-acfs-wheel").read_text(), "%wheel ALL=(ALL:ALL) ALL\n")
         state = json.loads((folder / "home/.acfs/state.json").read_text())
         events = (folder / "events").read_text().splitlines() if (folder / "events").exists() else []
         return result, policy, state, events
@@ -2879,6 +2892,29 @@ stat() { "$TEST_ROOT/bin/stat" "$@"; }
                 self.assertEqual(policy.read_text(), f"ubuntu ALL=(ALL) {after}:ALL\n")
                 self.assertEqual(events, expected_events)
                 self.assertEqual(state["mode"], mode)
+
+    def test_vibe_names_the_sudoers_files_that_bring_the_password_back(self):
+        errors = ROOT / "scripts/lib/errors.sh"
+        for family in ("ubuntu", "arch"):
+            with self.subTest(family=family):
+                # Only ACFS's own rules, one of them left from a safe install.
+                result, policy, state, _ = self.run_policy("vibe", family=family)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertNotIn("still asks", result.stdout)
+                self.assertIn("user_setup", state["completed_phases"])
+
+                result, policy, state, _ = self.run_policy("vibe", family=family, other_rules={
+                    "wheel": "%wheel ALL=(ALL:ALL) ALL\n", "zz.pacsave": "%wheel ALL=(ALL:ALL) ALL\n",
+                    "00_ubuntu": "ubuntu ALL=(ALL) ALL\n", "zz-comments": "# ubuntu ALL=(ALL) ALL\n"})
+                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertNotIn("user_setup", state["completed_phases"])
+                self.assertIn("sudo still asks ubuntu for a password", result.stdout)
+                self.assertIn(f"Files that sudo reads after that one: {policy.parent / 'wheel'}\n", result.stdout)
+                self.assertEqual((policy.parent / "wheel").read_text(), "%wheel ALL=(ALL:ALL) ALL\n")
+                advice = subprocess.check_output(
+                    ["/bin/bash", "-p", "-c", 'source "$1"; get_suggested_fix "$2"', "_", str(errors), result.stdout],
+                    env={"PATH": "/usr/bin:/bin"}, text=True, timeout=10)
+                self.assertIn("sudo mv /etc/sudoers.d/wheel /etc/sudoers.d/10-wheel", advice)
 
     def test_safe_policy_validation_failure_remains_retryable(self):
         original = "ubuntu ALL=(ALL) NOPASSWD:ALL\n"

@@ -512,7 +512,7 @@ acfs_generated_install_shell_omz() {
                         elif ! "$verified_installer_chmod_bin" 0444 "$verified_installer_file"; then
                             log_error "shell.omz: failed to make verified installer staging file read-only"
                             ACFS_LAST_MODULE_FAILURE_REASON="environment setup"
-                        elif run_as_target_runner 'sh' "$verified_installer_file" '--unattended' '--keep-zshrc'; then
+                        elif run_as_target_runner 'sh' "$verified_installer_file" '--unattended' '--keep-zshrc' < /dev/null; then
                             install_success=true
                         else
                             log_error "shell.omz: verified installer execution failed"

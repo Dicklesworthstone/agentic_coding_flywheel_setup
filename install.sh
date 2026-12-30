@@ -3224,16 +3224,6 @@ detect_environment() {
         source "$ACFS_LIB_DIR/module_selector.sh"
     fi
 
-    # Generated manifest installers target Ubuntu/apt. On Arch-family systems
-    # route every category through the legacy (pacman-aware) paths instead of
-    # refactoring the generator system.
-    # acfs_use_generated_for_category is the canonical predicate;
-    # acfs_use_generated_category is its alias. Override both.
-    if [[ "${ACFS_DISTRO_FAMILY:-}" == "arch" ]] && declare -f acfs_use_generated_for_category >/dev/null 2>&1; then
-        acfs_use_generated_for_category() { return 1; }
-        acfs_use_generated_category() { return 1; }
-    fi
-
     if [[ -f "$ACFS_LIB_DIR/user.sh" ]]; then
         # shellcheck source=scripts/lib/user.sh
         source "$ACFS_LIB_DIR/user.sh"
@@ -4668,7 +4658,8 @@ acfs_bootstrap_has_terminal() {
 # non-prompting handoff runs the verified installer under setsid, which has no
 # controlling terminal, so for a non-root caller whose sudo still needs a
 # password every privileged step failed, one phase after another (#475).
-# Settle sudo here, while this process still owns the terminal.
+# Settle sudo here, while this process still owns the terminal. main() calls
+# this again before the first check that runs as root.
 # Returns 0 when the setsid handoff can keep working (root, passwordless sudo,
 # or no sudo for ensure_root to report), 2 when sudo authenticated on the
 # terminal and the child must stay on it, and 1 when sudo cannot work.
@@ -5683,6 +5674,22 @@ acfs_verify_authored_module() {
                 acfs_verify_module_commands "$module_id" || return 1
             fi
             acfs_postgres_ready
+            ;;
+        shell.omz)
+            # Arch-family systems keep their own prompt: setup_shell_legacy_omz
+            # installs no Oh My Zsh or Powerlevel10k there, only the ACFS zshrc
+            # and the line that loads it. The manifest's checks can't pass.
+            [[ "${ACFS_DISTRO_FAMILY:-ubuntu}" == arch ]] || return 2
+            # shellcheck disable=SC2016  # Expands in the target user's shell.
+            acfs_run_verification_shell target_user '
+                acfs_root="${ACFS_HOME:-$HOME/.acfs}"
+                test -f "$acfs_root/zsh/acfs.zshrc"
+                if [[ "$acfs_root" == "$HOME/.acfs" ]]; then
+                    grep -Fq ".acfs/zsh/acfs.zshrc" "$HOME/.zshrc"
+                else
+                    source "${ACFS_LIB_DIR:-$acfs_root/scripts/lib}/state.sh" --selection-only
+                    acfs_zsh_custom_loader_active "$HOME/.zshrc" "$acfs_root" "$HOME"
+                fi' >/dev/null 2>&1
             ;;
         tools.lazygit|tools.lazydocker)
             executable="$(binary_path "${module_id#*.}" 2>/dev/null)" || return 1
@@ -6863,7 +6870,9 @@ confirm_or_exit() {
 
     if [[ "$HAS_GUM" == "true" ]] && [[ -r /dev/tty ]]; then
         local confirm_status=0
-        gum confirm "Proceed with ACFS install? (mode=$MODE)" < /dev/tty > /dev/tty || confirm_status=$?
+        # gum draws the question on stderr, which goes through a pipe into the
+        # log here: there it draws nothing and waits for an answer all the same.
+        gum confirm "Proceed with ACFS install? (mode=$MODE)" < /dev/tty > /dev/tty 2> /dev/tty || confirm_status=$?
         if (( confirm_status != 0 )); then
             if (( confirm_status == 1 )); then
                 acfs_record_continue_outcome declined || exit 1
@@ -8014,7 +8023,7 @@ ensure_base_deps() {
     # Arch-family: pacman equivalents of the Ubuntu base package set.
     if [[ "$ACFS_DISTRO_FAMILY" == "arch" ]]; then
         if [[ "$DRY_RUN" == "true" ]]; then
-            log_detail "dry-run: would install (pacman): curl git ca-certificates unzip tar xz jq python base-devel sudo gnupg openssl pkgconf"
+            log_detail "dry-run: would install (pacman): curl git ca-certificates unzip tar xz jq python base-devel sudo gnupg openssl pkgconf inetutils"
             return 0
         fi
         # On Arch the first pacman call triggers a full 'pacman -Syu' (main()
@@ -8030,7 +8039,8 @@ ensure_base_deps() {
             log_error "pacman not found; cannot inspect Arch base dependencies"
             return 1
         fi
-        for arch_base_pkg in curl git ca-certificates unzip tar xz jq python base-devel sudo gnupg openssl pkgconf; do
+        # inetutils has the hostname command, which support-bundle requires.
+        for arch_base_pkg in curl git ca-certificates unzip tar xz jq python base-devel sudo gnupg openssl pkgconf inetutils; do
             if ! "$pacman_bin" -Qq "$arch_base_pkg" &>/dev/null && ! "$pacman_bin" -Qg "$arch_base_pkg" &>/dev/null; then
                 arch_base_missing+=("$arch_base_pkg")
             fi
@@ -8262,6 +8272,26 @@ acfs_configure_sudo_policy() {
         "$policy" "$policy_file"
 }
 
+# sudo reads /etc/sudoers.d in the order of the file names, and the last rule
+# that matches counts. One in a file like /etc/sudoers.d/wheel comes after the
+# ACFS rule and brings the password back. Name such files: they aren't ours to
+# change. errors.sh has the fix for the text printed here.
+acfs_check_passwordless_sudo() {
+    local LC_ALL=C
+    local policy_file="/etc/sudoers.d/90-ubuntu-acfs" file="" later=""
+    [[ "${ACFS_DISTRO_FAMILY:-ubuntu}" != arch ]] || policy_file="/etc/sudoers.d/90-acfs"
+
+    # -k: a password typed a minute ago must not count.
+    acfs_run_verification_shell target_user 'sudo -n -k true' >/dev/null 2>&1 && return 0
+    # sudo skips names that contain a dot or end in ~.
+    while IFS= read -r file; do
+        [[ "$file" > "$policy_file" ]] && later+=" $file"
+    done < <($SUDO grep -rlE --exclude='*.*' --exclude='*~' '^[^#]*=' /etc/sudoers.d 2>/dev/null | sort)
+    printf 'sudo still asks %s for a password, although %s says it should not.\n' "$TARGET_USER" "$policy_file"
+    [[ -z "$later" ]] || printf 'Files that sudo reads after that one:%s\n' "$later"
+    return 1
+}
+
 # Mode is installation-wide, while a repair can deliberately omit user setup.
 # Reconcile the accepted cumulative policy without repeating account, group or
 # SSH changes. Reserve only this operation: repairing sudo cannot certify an
@@ -8457,10 +8487,12 @@ normalize_user() {
         # sudo at all. Omarchy already enables %wheel, so this is a no-op there.
         if ! $SUDO grep -Eqs '^[[:space:]]*%wheel[[:space:]]+ALL=' /etc/sudoers /etc/sudoers.d/* 2>/dev/null; then
             log_detail "Enabling password-prompted sudo for the wheel group"
+            # The name sorts before 90-acfs, or a later switch to vibe mode
+            # would still ask for the password.
             acfs_install_sudoers_dropin \
                 "Installing wheel sudoers drop-in" \
                 "%wheel ALL=(ALL:ALL) ALL" \
-                "/etc/sudoers.d/90-acfs-wheel" || return 1
+                "/etc/sudoers.d/80-acfs-wheel" || return 1
         fi
     fi
 
@@ -8527,6 +8559,11 @@ normalize_user() {
             $SUDO chown "$TARGET_USER:$TARGET_USER" "$runtime_dir"
             $SUDO chmod 700 "$runtime_dir"
         fi
+    fi
+
+    # Last, so that a rule ACFS can't change costs nothing else in this phase.
+    if [[ "$MODE" == vibe ]]; then
+        try_step "Checking passwordless sudo" acfs_check_passwordless_sudo || return 1
     fi
 
     log_success "User normalization complete"
@@ -9158,7 +9195,14 @@ install_cli_tools_legacy_modern() {
         # an installed-but-dead docker would make `docker ps` and lazydocker
         # fail until the user enables it by hand.
         if pacman -Qq docker &>/dev/null && command_exists systemctl && [[ -d /run/systemd/system ]]; then
-            try_step_optional "Enabling Docker service" $SUDO systemctl enable --now docker.service || log_warn "Docker installed but its service could not be started (optional)"
+            if [[ -d "/usr/lib/modules/$(uname -r)" ]]; then
+                try_step_optional "Enabling Docker service" $SUDO systemctl enable --now docker.service || log_warn "Docker installed but its service could not be started (optional)"
+            else
+                # The system upgrade replaced the running kernel together with
+                # its modules, and Docker can't start without those.
+                try_step_optional "Enabling Docker service" $SUDO systemctl enable docker.service || true
+                log_warn "Docker starts after your next restart: the system upgrade replaced the running kernel"
+            fi
         fi
     else
         log_detail "Installing optional apt packages"
@@ -10128,6 +10172,9 @@ install_agents_legacy_optional() {
             acfs_try_module_step "agents.opencode" "Linking opencode into $ACFS_BIN_DIR" acfs_link_primary_bin_command "$TARGET_HOME/.opencode/bin/opencode" "opencode" || log_warn "Could not link opencode into $ACFS_BIN_DIR"
         fi
     fi
+
+    # Legacy Gemini CLI (only when somebody asks for it by name)
+    acfs_run_manifest_module "agents.gemini" "Installing Gemini CLI" || true
 
     (( ${#ACFS_MODULE_FAILURES[@]} == failures_before ))
 }
@@ -11705,7 +11752,8 @@ UNIT_EOF
     else
         log_info "Installing DCG (Destructive Command Guard)..."
         log_detail "DCG blocks destructive git/fs commands before they run"
-        if acfs_try_module_step "stack.dcg" "Installing DCG" acfs_run_verified_upstream_script_as_target "dcg" "bash"; then
+        # Without --easy-mode it stops at a question on the terminal for two minutes.
+        if acfs_try_module_step "stack.dcg" "Installing DCG" acfs_run_verified_upstream_script_as_target "dcg" "bash" --easy-mode; then
             log_success "DCG installed. Run 'dcg doctor' to verify."
         else
             acfs_optional_module_install_failed "dcg" "DCG"
@@ -11842,6 +11890,12 @@ UNIT_EOF
         # overwrite them in the same bin dir (same flags as acfs update, GH #210).
         acfs_try_module_step "stack.brenner_bot" "Installing Brenner Bot" acfs_run_verified_upstream_script_as_target "brenner_bot" "bash" --skip-ntm --skip-cass --skip-cm || acfs_optional_module_install_failed "brenner_bot" "Brenner Bot"
     fi
+
+    # Only installed when somebody asks for them by name.
+    acfs_run_manifest_module "utils.aadc" "Installing AADC" || true
+    acfs_run_manifest_module "utils.caut" "Installing CAUT" || true
+    acfs_run_manifest_module "utils.rust_proxy" "Installing rust_proxy" || true
+    acfs_run_manifest_module "stack.wezterm_automata" "Checking FrankenTerm" || true
 
     # Required modules that acfs_optional_module_install_failed recorded above
     # keep their call sites non-fatal (set -e), so fold them into the phase
@@ -13226,7 +13280,7 @@ acfs_checkpoint_jq_ready() {
 acfs_print_checkpoint_jq_recovery() {
     printf '%s\n' 'Run the following command as root, then retry the installer.' >&2
     if [[ "${ACFS_DISTRO_FAMILY:-ubuntu}" == arch ]]; then
-        printf '  %s\n' 'pacman -S jq' >&2
+        printf '  %s\n' 'pacman -Syu jq' >&2
     else
         printf '  %s\n' 'apt-get update && apt-get install --reinstall jq' >&2
     fi
@@ -13244,8 +13298,15 @@ acfs_install_checkpoint_jq() {
     fi
     log_info "Installing jq to validate and save the installation checkpoint."
     if [[ "$ACFS_DISTRO_FAMILY" == arch ]]; then
-        manager="$(acfs_early_system_binary_path pacman)" &&
+        manager="$(acfs_early_system_binary_path pacman)" || return 1
+        # Mirrors keep only current packages, so on a system that hasn't been
+        # updated lately jq alone ends in a 404. Upgrade in the same step, as
+        # acfs_arch_pkg_install does before the first package.
+        if "${runner[@]}" "$manager" -Syu --noconfirm jq; then
+            ACFS_ARCH_DB_SYNCED=true
+        else
             "${runner[@]}" "$manager" -S --noconfirm jq || return 1
+        fi
     else
         manager="$(acfs_early_system_binary_path apt-get)" || return 1
         ubuntu_wait_for_packages || true
@@ -13773,6 +13834,12 @@ main() {
     # module verification need jq. Clear only older failures after checking
     # the actual dependencies, and retain any failure from this attempt.
     if [[ "$DRY_RUN" != "true" ]]; then
+        # The check runs as root through `sudo -n`, which fails where sudo has
+        # to ask. Omarchy has all base packages already, so no package install
+        # has asked yet, and a long one can outlast sudo's memory. Ask here.
+        if acfs_legacy_module_selected "base.system" && ! run_as_root_shell ":" >/dev/null 2>&1; then
+            acfs_bootstrap_sudo_preflight || [[ $? -eq 2 ]] || return 1
+        fi
         acfs_verify_phase "base_deps" complete || return 1
         if type -t state_phase_reconcile &>/dev/null; then
             # This phase runs outside run_phase, but has the same recovery

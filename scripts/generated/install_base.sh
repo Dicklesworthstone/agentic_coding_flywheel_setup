@@ -383,7 +383,7 @@ acfs_generated_install_base_system() {
 command -v apt-get >/dev/null 2>&1 && [[ "${ACFS_DISTRO_FAMILY:-ubuntu}" != arch ]]
 INSTALL_BASE_SYSTEM_PRE_INSTALL_CHECK
         then
-            log_error "base.system: installs with apt-get on Debian/Ubuntu only. Install the base packages with your package manager instead (Arch: sudo pacman -S --needed curl git ca-certificates unzip tar xz jq python base-devel sudo gnupg openssl pkgconf), then re-run"
+            log_error "base.system: installs with apt-get on Debian/Ubuntu only. Install the base packages with your package manager instead (Arch: sudo pacman -S --needed curl git ca-certificates unzip tar xz jq python base-devel sudo gnupg openssl pkgconf inetutils), then re-run"
             return 1
         fi
     fi

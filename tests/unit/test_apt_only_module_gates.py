@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Generated apt-only modules refuse non-apt systems before changing anything (#477).
 
-An install filtered with --only/--skip dispatches every category to the
-generated module functions, including on Arch. Those modules install with
-apt-get, and network.tailscale wrote an Ubuntu apt source and keyring as root
-before its first apt call failed. Each now runs a pre-install gate first, and
+These modules install with apt-get. On Arch, install.sh now uses its own pacman
+steps, but filtered runs used to end up here: network.tailscale wrote an Ubuntu
+apt source and keyring as root before its first apt call failed. Each runs a
+pre-install gate first, so that can't happen on any system without apt, and
 stack.srps honors its manifest `families` declaration.
 
 These tests run the real generated function bodies with the real

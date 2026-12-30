@@ -1085,6 +1085,10 @@ function buildVerifiedInstallerFileCommand(module: Module): string {
     parts.push('"${aadc_release_args[@]}"');
   }
 
+  // Its output goes into a file, so nobody could see a question that it asks,
+  // and with a terminal here it would wait for the answer forever.
+  parts.push("< /dev/null");
+
   return parts.join(" ");
 }
 
@@ -1905,7 +1909,7 @@ function generateVerifiedInstallerSnippet(module: Module, context?: ReviewedPlug
     normalizedScriptArgs.length > 0
       ? normalizedScriptArgs.map((a) => shellQuoteVerifiedInstallerArg(a)).join(" ")
       : "";
-  const fsfsExecCmd = `run_as_target_runner ${shellQuote(vi.runner)} "$verified_installer_file" "\${fsfs_installer_args[@]}"`;
+  const fsfsExecCmd = `run_as_target_runner ${shellQuote(vi.runner)} "$verified_installer_file" "\${fsfs_installer_args[@]}" < /dev/null`;
   const fsfsVerifiedInstallAttemptLines: string[] = [
     "# Cleared per attempt so a stale reason from an earlier module can",
     "# never be misattributed to this one.",

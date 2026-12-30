@@ -419,7 +419,7 @@ acfs_generated_install_agents_claude() {
                         elif ! "$verified_installer_chmod_bin" 0444 "$verified_installer_file"; then
                             log_error "agents.claude: failed to make verified installer staging file read-only"
                             ACFS_LAST_MODULE_FAILURE_REASON="environment setup"
-                        elif run_as_target_runner 'bash' "$verified_installer_file" 'latest'; then
+                        elif run_as_target_runner 'bash' "$verified_installer_file" 'latest' < /dev/null; then
                             install_success=true
                         else
                             log_error "agents.claude: verified installer execution failed"
@@ -1344,7 +1344,7 @@ acfs_generated_install_agents_antigravity() {
                         elif ! "$verified_installer_chmod_bin" 0444 "$verified_installer_file"; then
                             log_error "agents.antigravity: failed to make verified installer staging file read-only"
                             ACFS_LAST_MODULE_FAILURE_REASON="environment setup"
-                        elif run_as_target_runner 'bash' "$verified_installer_file" '--dir' "${ACFS_BIN_DIR:-$TARGET_HOME/.local/bin}"; then
+                        elif run_as_target_runner 'bash' "$verified_installer_file" '--dir' "${ACFS_BIN_DIR:-$TARGET_HOME/.local/bin}" < /dev/null; then
                             install_success=true
                         else
                             log_error "agents.antigravity: verified installer execution failed"
@@ -1628,7 +1628,7 @@ acfs_generated_install_agents_opencode() {
                         elif ! "$verified_installer_chmod_bin" 0444 "$verified_installer_file"; then
                             log_error "agents.opencode: failed to make verified installer staging file read-only"
                             ACFS_LAST_MODULE_FAILURE_REASON="environment setup"
-                        elif run_as_target_runner 'bash' "$verified_installer_file"; then
+                        elif run_as_target_runner 'bash' "$verified_installer_file" < /dev/null; then
                             install_success=true
                         else
                             log_error "agents.opencode: verified installer execution failed"
@@ -1966,7 +1966,7 @@ acfs_generated_install_agents_omp() {
                         elif ! "$verified_installer_chmod_bin" 0444 "$verified_installer_file"; then
                             log_error "agents.omp: failed to make verified installer staging file read-only"
                             ACFS_LAST_MODULE_FAILURE_REASON="environment setup"
-                        elif run_as_target_runner 'sh' "$verified_installer_file" '--binary'; then
+                        elif run_as_target_runner 'sh' "$verified_installer_file" '--binary' < /dev/null; then
                             install_success=true
                         else
                             log_error "agents.omp: verified installer execution failed"
@@ -2462,7 +2462,7 @@ INSTALL_AGENTS_GROK_PRE_INSTALL_CHECK
                         elif ! "$verified_installer_chmod_bin" 0444 "$verified_installer_file"; then
                             log_error "agents.grok: failed to make verified installer staging file read-only"
                             ACFS_LAST_MODULE_FAILURE_REASON="environment setup"
-                        elif run_as_target_runner 'env' 'GROK_BIN_DIR='"$TARGET_HOME"'/.local/bin' 'bash' "$verified_installer_file"; then
+                        elif run_as_target_runner 'env' 'GROK_BIN_DIR='"$TARGET_HOME"'/.local/bin' 'bash' "$verified_installer_file" < /dev/null; then
                             install_success=true
                         else
                             log_error "agents.grok: verified installer execution failed"

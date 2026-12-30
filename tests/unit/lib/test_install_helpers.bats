@@ -470,6 +470,39 @@ EOF
     [[ "$command_arg" == "printf 'root-ok\n'" ]] || fail "Expected command as argv data, got: $command_arg"
 }
 
+@test "run_as_root_shell: a root step knows the distribution, though sudo clears the environment" {
+    [[ "$EUID" -ne 0 ]] || skip "sudo path is bypassed when tests run as root"
+
+    export FAKE_DISCOVERED_SUDO="$BATS_TEST_TMPDIR/fake-sudo"
+    cat > "$FAKE_DISCOVERED_SUDO" <<'EOF'
+#!/usr/bin/env bash
+[[ "$1" == "-n" ]] || exit 90
+shift
+exec /usr/bin/env -i "$@"
+EOF
+    chmod +x "$FAKE_DISCOVERED_SUDO"
+    _acfs_system_binary_path() {
+        case "${1:-}" in
+            sudo) printf '%s\n' "$FAKE_DISCOVERED_SUDO" ;;
+            env) printf '/usr/bin/env\n' ;;
+            bash) printf '/bin/bash\n' ;;
+            *) return 1 ;;
+        esac
+    }
+
+    # utils.mdwb's own step: apt on Ubuntu, nothing on Arch.
+    local step='[[ "${ACFS_DISTRO_FAMILY:-ubuntu}" == arch ]] || echo apt'
+    export ACFS_DISTRO_FAMILY=arch
+    run run_as_root_shell "$step"
+    assert_success
+    assert_output ""
+    out="$(printf '%s\n' "$step" | run_as_root_shell)"
+    [[ -z "$out" ]] || fail "The step piped in took Arch for Ubuntu"
+    ACFS_DISTRO_FAMILY=ubuntu
+    run run_as_root_shell "$step"
+    assert_output "apt"
+}
+
 @test "run_as_root_shell: sudo stdin path is noninteractive" {
     [[ "$EUID" -ne 0 ]] || skip "sudo path is bypassed when tests run as root"
 

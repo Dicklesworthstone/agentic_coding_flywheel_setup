@@ -1191,6 +1191,20 @@ info_get_os_codename() {
     (. /etc/os-release 2>/dev/null && echo "${VERSION_CODENAME:-unknown}") || echo "unknown"
 }
 
+# "Ubuntu 26.04 (resolute)", or just "Arch Linux", which has no versions
+info_get_os_name() {
+    # shellcheck disable=SC1090
+    (. "${1:-/etc/os-release}" 2>/dev/null && printf '%s%s%s\n' "${NAME:-Linux}" \
+        "${VERSION_ID:+ $VERSION_ID}" "${VERSION_CODENAME:+ ($VERSION_CODENAME)}") || echo "unknown"
+}
+
+# Same rule as in install.sh. ACFS leaves the prompt alone on these systems.
+info_is_arch_family() {
+    # shellcheck disable=SC1090
+    (. "${1:-/etc/os-release}" 2>/dev/null &&
+        [[ "${ID:-}" == arch || "${ID:-}" == omarchy || " ${ID_LIKE:-} " == *" arch "* ]])
+}
+
 # Get installation state from state.json
 info_get_install_state() {
     local state_file
@@ -1506,7 +1520,7 @@ info_get_installed_tools_summary() {
 
     # Shell tools
     shell_ok="○"
-    if info_binary_exists "zsh" && [[ -d "$shell_home/.oh-my-zsh" ]]; then
+    if info_binary_exists "zsh" && { [[ -d "$shell_home/.oh-my-zsh" ]] || info_is_arch_family; }; then
         shell_ok="✓"
     fi
 
@@ -1692,12 +1706,11 @@ info_get_swarm_summary() {
 # ============================================================
 
 info_render_terminal() {
-    local hostname ip uptime os_version os_codename
+    local hostname ip uptime os_name
     hostname=$(info_get_hostname)
     ip=$(info_get_ip)
     uptime=$(info_get_uptime)
-    os_version=$(info_get_os_version)
-    os_codename=$(info_get_os_codename)
+    os_name=$(info_get_os_name)
 
     local install_date skipped_tools
     install_date=$(info_get_install_date)
@@ -1724,7 +1737,7 @@ info_render_terminal() {
     printf "  %-12s ${C_GREEN}%s${C_RESET}\n" "Hostname:" "$hostname"
     printf "  %-12s ${C_GREEN}%s${C_RESET}\n" "IP Address:" "$ip"
     printf "  %-12s %s\n" "Uptime:" "$uptime"
-    printf "  %-12s Ubuntu %s (%s)\n" "OS:" "$os_version" "$os_codename"
+    printf "  %-12s %s\n" "OS:" "$os_name"
     echo ""
 
     # Installed Tools section
@@ -1745,7 +1758,9 @@ info_render_terminal() {
     [[ "$agents_icon" == "✓" ]] && agents_icon="${C_GREEN}✓${C_RESET}" || agents_icon="${C_GRAY}○${C_RESET}"
     [[ "$stack_icon" == "✓" ]] && stack_icon="${C_GREEN}✓${C_RESET}" || stack_icon="${C_GRAY}○${C_RESET}"
 
-    echo -e "  $shell_icon ${C_DIM}Shell:${C_RESET}     zsh + oh-my-zsh + powerlevel10k"
+    local shell_parts="zsh + oh-my-zsh + powerlevel10k"
+    ! info_is_arch_family || shell_parts="zsh"
+    echo -e "  $shell_icon ${C_DIM}Shell:${C_RESET}     $shell_parts"
     echo -e "  $lang_icon ${C_DIM}Languages:${C_RESET} $(info_tool_list bun uv rust:rustc go)"
     echo -e "  $agents_icon ${C_DIM}Agents:${C_RESET}    $(info_tool_list claude codex agy)"
     echo -e "  $stack_icon ${C_DIM}Stack:${C_RESET}     $(info_tool_list ntm bv lazygit)"
@@ -1924,14 +1939,13 @@ EOF
 # ============================================================
 
 info_render_html() {
-    local hostname ip uptime os_version os_codename
+    local hostname ip uptime os_name
     local generated_at="unknown"
     local date_bin=""
     hostname=$(info_get_hostname)
     ip=$(info_get_ip)
     uptime=$(info_get_uptime)
-    os_version=$(info_get_os_version)
-    os_codename=$(info_get_os_codename)
+    os_name=$(info_get_os_name)
     date_bin="$(info_system_binary_path date 2>/dev/null || true)"
     if [[ -n "$date_bin" ]]; then
         generated_at="$("$date_bin" -Iseconds 2>/dev/null || echo "unknown")"
@@ -1949,12 +1963,11 @@ info_render_html() {
         printf '%s' "$s"
     }
 
-    local hostname_html ip_html uptime_html os_version_html os_codename_html
+    local hostname_html ip_html uptime_html os_name_html
     hostname_html="$(_info_html_escape "$hostname")"
     ip_html="$(_info_html_escape "$ip")"
     uptime_html="$(_info_html_escape "$uptime")"
-    os_version_html="$(_info_html_escape "$os_version")"
-    os_codename_html="$(_info_html_escape "$os_codename")"
+    os_name_html="$(_info_html_escape "$os_name")"
 
     local swarm_summary swarm_status swarm_next swarm_sessions swarm_windows swarm_ready swarm_in_progress swarm_mail swarm_rch swarm_resource swarm_warnings
     swarm_summary="$(info_get_swarm_summary)"
@@ -2066,7 +2079,7 @@ EOF
                 <span class="label">Hostname</span><span class="value">$hostname_html</span>
                 <span class="label">IP Address</span><span class="value">$ip_html</span>
                 <span class="label">Uptime</span><span>$uptime_html</span>
-                <span class="label">OS</span><span>Ubuntu $os_version_html ($os_codename_html)</span>
+                <span class="label">OS</span><span>$os_name_html</span>
             </div>
         </div>
 

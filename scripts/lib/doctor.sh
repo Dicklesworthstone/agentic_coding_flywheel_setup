@@ -6942,10 +6942,12 @@ print_summary() {
         fi
         # One-line tally so a human reading the end of the output (or a
         # screenshot) can see the outcome without counting glyphs.
+        local warnings="${WARN_COUNT} warnings"
+        [[ "$WARN_COUNT" -ne 1 ]] || warnings="1 warning"
         if [[ "$HAS_GUM" == "true" ]]; then
-            gum style --foreground "$ACFS_MUTED" "  Summary: ${PASS_COUNT} passed, ${WARN_COUNT} warnings, ${FAIL_COUNT} failed, ${SKIP_COUNT} skipped"
+            gum style --foreground "$ACFS_MUTED" "  Summary: ${PASS_COUNT} passed, ${warnings}, ${FAIL_COUNT} failed, ${SKIP_COUNT} skipped"
         else
-            echo -e "  Summary: ${GREEN}${PASS_COUNT} passed${NC}, ${YELLOW}${WARN_COUNT} warnings${NC}, ${RED}${FAIL_COUNT} failed${NC}, ${CYAN}${SKIP_COUNT} skipped${NC}"
+            echo -e "  Summary: ${GREEN}${PASS_COUNT} passed${NC}, ${YELLOW}${warnings}${NC}, ${RED}${FAIL_COUNT} failed${NC}, ${CYAN}${SKIP_COUNT} skipped${NC}"
         fi
     fi
 }

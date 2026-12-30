@@ -1972,6 +1972,17 @@ describe("Generated verified installer args", () => {
     expect(stackContent).not.toContain('tmux new-session -d -s "$tmux_session"');
   });
 
+  test("no verified installer can wait for an answer on the terminal", () => {
+    // MDWB asked "Proceed with installation?" into a captured file and waited
+    // forever when the installer was started from a local copy.
+    const calls = readdirSync(GENERATED_DIR)
+      .filter((name) => /^install_[a-z]+\.sh$/.test(name))
+      .flatMap((name) => readFileSync(resolve(GENERATED_DIR, name), "utf-8").split("\n"))
+      .filter((line) => /run_as_target_runner .*"\$verified_installer_file"/.test(line));
+    expect(calls.length).toBeGreaterThan(40);
+    expect(calls.filter((line) => !line.endsWith(" < /dev/null; then"))).toEqual([]);
+  });
+
   test("stack.ru passes RU_NON_INTERACTIVE via env in generated installer", () => {
     const stackPath = resolve(GENERATED_DIR, "install_stack.sh");
     expect(existsSync(stackPath)).toBe(true);

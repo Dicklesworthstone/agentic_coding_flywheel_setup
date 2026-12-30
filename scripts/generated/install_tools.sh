@@ -523,7 +523,7 @@ acfs_generated_install_tools_atuin() {
                         elif ! "$verified_installer_chmod_bin" 0444 "$verified_installer_file"; then
                             log_error "tools.atuin: failed to make verified installer staging file read-only"
                             ACFS_LAST_MODULE_FAILURE_REASON="environment setup"
-                        elif run_as_target_runner 'env' 'ATUIN_NO_MODIFY_PATH=1' 'sh' "$verified_installer_file"; then
+                        elif run_as_target_runner 'env' 'ATUIN_NO_MODIFY_PATH=1' 'sh' "$verified_installer_file" < /dev/null; then
                             install_success=true
                         else
                             log_error "tools.atuin: verified installer execution failed"
@@ -728,7 +728,7 @@ acfs_generated_install_tools_zoxide() {
                         elif ! "$verified_installer_chmod_bin" 0444 "$verified_installer_file"; then
                             log_error "tools.zoxide: failed to make verified installer staging file read-only"
                             ACFS_LAST_MODULE_FAILURE_REASON="environment setup"
-                        elif run_as_target_runner 'sh' "$verified_installer_file"; then
+                        elif run_as_target_runner 'sh' "$verified_installer_file" < /dev/null; then
                             install_success=true
                         else
                             log_error "tools.zoxide: verified installer execution failed"
@@ -1272,7 +1272,7 @@ acfs_generated_install_utils_giil() {
                         elif ! "$verified_installer_chmod_bin" 0444 "$verified_installer_file"; then
                             log_error "utils.giil: failed to make verified installer staging file read-only"
                             ACFS_LAST_MODULE_FAILURE_REASON="environment setup"
-                        elif run_as_target_runner 'bash' "$verified_installer_file"; then
+                        elif run_as_target_runner 'bash' "$verified_installer_file" < /dev/null; then
                             install_success=true
                         else
                             log_error "utils.giil: verified installer execution failed"
@@ -1410,7 +1410,7 @@ acfs_generated_install_utils_csctf() {
                         elif ! "$verified_installer_chmod_bin" 0444 "$verified_installer_file"; then
                             log_error "utils.csctf: failed to make verified installer staging file read-only"
                             ACFS_LAST_MODULE_FAILURE_REASON="environment setup"
-                        elif run_as_target_runner 'bash' "$verified_installer_file"; then
+                        elif run_as_target_runner 'bash' "$verified_installer_file" < /dev/null; then
                             install_success=true
                         else
                             log_error "utils.csctf: verified installer execution failed"
@@ -1548,7 +1548,7 @@ acfs_generated_install_utils_xf() {
                         elif ! "$verified_installer_chmod_bin" 0444 "$verified_installer_file"; then
                             log_error "utils.xf: failed to make verified installer staging file read-only"
                             ACFS_LAST_MODULE_FAILURE_REASON="environment setup"
-                        elif run_as_target_runner 'bash' "$verified_installer_file" '--easy-mode'; then
+                        elif run_as_target_runner 'bash' "$verified_installer_file" '--easy-mode' < /dev/null; then
                             install_success=true
                         else
                             log_error "utils.xf: verified installer execution failed"
@@ -1686,7 +1686,7 @@ acfs_generated_install_utils_toon_rust() {
                         elif ! "$verified_installer_chmod_bin" 0444 "$verified_installer_file"; then
                             log_error "utils.toon_rust: failed to make verified installer staging file read-only"
                             ACFS_LAST_MODULE_FAILURE_REASON="environment setup"
-                        elif run_as_target_runner 'bash' "$verified_installer_file"; then
+                        elif run_as_target_runner 'bash' "$verified_installer_file" < /dev/null; then
                             install_success=true
                         else
                             log_error "utils.toon_rust: verified installer execution failed"
@@ -1824,7 +1824,7 @@ acfs_generated_install_utils_rano() {
                         elif ! "$verified_installer_chmod_bin" 0444 "$verified_installer_file"; then
                             log_error "utils.rano: failed to make verified installer staging file read-only"
                             ACFS_LAST_MODULE_FAILURE_REASON="environment setup"
-                        elif run_as_target_runner 'bash' "$verified_installer_file"; then
+                        elif run_as_target_runner 'bash' "$verified_installer_file" < /dev/null; then
                             install_success=true
                         else
                             log_error "utils.rano: verified installer execution failed"
@@ -2283,7 +2283,7 @@ INSTALL_UTILS_MDWB
                         elif ! "$verified_installer_chmod_bin" 0444 "$verified_installer_file"; then
                             log_error "utils.mdwb: failed to make verified installer staging file read-only"
                             ACFS_LAST_MODULE_FAILURE_REASON="environment setup"
-                        elif run_as_target_runner 'bash' "$verified_installer_file"; then
+                        elif run_as_target_runner 'bash' "$verified_installer_file" < /dev/null; then
                             install_success=true
                         else
                             log_error "utils.mdwb: verified installer execution failed"
@@ -2421,7 +2421,7 @@ acfs_generated_install_utils_s2p() {
                         elif ! "$verified_installer_chmod_bin" 0444 "$verified_installer_file"; then
                             log_error "utils.s2p: failed to make verified installer staging file read-only"
                             ACFS_LAST_MODULE_FAILURE_REASON="environment setup"
-                        elif run_as_target_runner 'env' 'RU_NON_INTERACTIVE=1' 'bash' "$verified_installer_file" '--skip-cass'; then
+                        elif run_as_target_runner 'env' 'RU_NON_INTERACTIVE=1' 'bash' "$verified_installer_file" '--skip-cass' < /dev/null; then
                             install_success=true
                         else
                             log_error "utils.s2p: verified installer execution failed"
@@ -2666,7 +2666,7 @@ acfs_generated_install_utils_aadc() {
                         elif ! acfs_aadc_release_args aadc_release_args; then
                             log_error "utils.aadc: no reviewed AADC release artifact for this platform; source compilation was not started"
                             ACFS_LAST_MODULE_FAILURE_REASON="unsupported platform"
-                        elif run_as_target_runner 'env' 'SKIP_CHECKSUM=0' 'LOCK_FILE='"$TARGET_HOME"'/.cache/acfs/aadc-install.lock' "TMPDIR=$verified_installer_tmpdir" 'bash' "$verified_installer_file" '--dest' "${TARGET_HOME}"'/.local/bin' '--verify' "${aadc_release_args[@]}"; then
+                        elif run_as_target_runner 'env' 'SKIP_CHECKSUM=0' 'LOCK_FILE='"$TARGET_HOME"'/.cache/acfs/aadc-install.lock' "TMPDIR=$verified_installer_tmpdir" 'bash' "$verified_installer_file" '--dest' "${TARGET_HOME}"'/.local/bin' '--verify' "${aadc_release_args[@]}" < /dev/null; then
                             install_success=true
                         else
                             log_error "utils.aadc: verified installer execution failed"

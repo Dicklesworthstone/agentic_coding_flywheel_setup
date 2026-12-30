@@ -61,7 +61,7 @@ const SWAPS: { what: string; ubuntu: ReactNode; arch: ReactNode }[] = [
   {
     what: ".zshrc",
     ubuntu: "Mine, with yours kept as a backup",
-    arch: "Yours, with one line added at the end",
+    arch: "Yours, plus one line from me and a few from the tools",
   },
   {
     what: "Account",
@@ -77,7 +77,7 @@ const SWAPS: { what: string; ubuntu: ReactNode; arch: ReactNode }[] = [
     ),
   },
   {
-    what: "PostgreSQL",
+    what: "PostgreSQL, if you ask for it",
     ubuntu: "From the PostgreSQL project's repository",
     arch: (
       <>
@@ -88,7 +88,7 @@ const SWAPS: { what: string; ubuntu: ReactNode; arch: ReactNode }[] = [
 ];
 
 /** What `acfs doctor` prints on Omarchy, shortened. The skipped ones are the point. */
-const REPORT: { label: string; skipped?: string }[] = [
+const REPORT: { label: string; skipped?: string; fix?: string }[] = [
   { label: "zsh installed" },
   { label: "Oh My Zsh", skipped: "not used on Arch-family; existing prompt preserved" },
   { label: "Powerlevel10k", skipped: "not used on Arch-family" },
@@ -98,8 +98,10 @@ const REPORT: { label: string; skipped?: string }[] = [
   { label: "bun, uv, cargo, go" },
   { label: "claude, codex, agy" },
   { label: "ntm, am, br, bv, cass, cm, dcg, ru, ubs" },
+  { label: "Tailscale", fix: "sudo tailscale up" },
 ];
 const skippedCount = REPORT.filter((check) => check.skipped).length;
+const passedCount = REPORT.filter((check) => !check.skipped && !check.fix).length;
 
 interface Tool {
   name: string;
@@ -143,7 +145,8 @@ const TIERS: { id: string; title: string; note: string; tools: Tool[] }[] = [
       { name: "casr", about: "Cross-Agent Session Resumer: resume a Claude session in Codex, or the other way round" },
       { name: "dsr", about: "Doodlestein Self-Releaser: local cross-platform release builds" },
       { name: "asb", about: "Agent Settings Backup: git-versioned agent configs" },
-      { name: "pcr", about: "Post-Compact Reminder: repeats your instructions after a context compaction" },
+      // Post-Compact Reminder (stack.pcr) isn't here because it's a Claude Code
+      // hook that runs by itself, not something you type.
       { name: "pfr", about: "Power Failure Resumer: restart agent sessions after a reboot" },
       { name: "sbh", about: "Storage Ballast Helper: keeps some disk in reserve for when it fills up" },
       // sysmoni (stack.srps) isn't here because the manifest limits it to Ubuntu:
@@ -329,7 +332,8 @@ export default function OmarchyPage() {
               </h2>
               <p className={home.lede}>
                 When it&apos;s done, run <Code>acfs doctor</Code>. It knows which parts of the Ubuntu setup
-                have no place on Arch, and skips those checks instead of failing them.
+                have no place on Arch, and skips those checks instead of failing them. The one warning
+                goes away once you log in to Tailscale.
               </p>
               <p className="mt-6">
                 <a href={ARCH_NOTES_URL} {...outside} className={cn(home.link, "inline-flex min-h-11 items-center gap-1.5")}>
@@ -348,16 +352,17 @@ export default function OmarchyPage() {
                   acfs doctor
                 </p>
                 <ul className="mt-2">
-                  {REPORT.map(({ label, skipped }) => (
-                    <li key={label} data-skip={skipped && ""}>
-                      <b>{skipped ? "○ SKIP" : "✓ PASS"}</b>
+                  {REPORT.map(({ label, skipped, fix }) => (
+                    <li key={label} data-skip={skipped && ""} data-warn={fix && ""}>
+                      <b>{skipped ? "○ SKIP" : fix ? "⚠ WARN" : "✓ PASS"}</b>
                       <span>{label}</span>
                       {skipped && <small>Note: {skipped}</small>}
+                      {fix && <small>Fix: Run: {fix}</small>}
                     </li>
                   ))}
                 </ul>
                 <p className="mt-3">
-                  Summary: {REPORT.length - skippedCount} passed, 0 warnings, 0 failed, {skippedCount} skipped
+                  Summary: {passedCount} passed, 1 warning, 0 failed, {skippedCount} skipped
                 </p>
               </div>
               <p>Shortened. Yours has a line for every tool.</p>
