@@ -22,6 +22,7 @@ Each version links to its GitHub Release (where one exists) or to the tag compar
 - If the installation brings a new kernel on Arch, Docker can't start until you restart. The installer says so now, instead of reporting an error.
 - On Arch, `jq` installs even if you haven't updated your system for weeks. The installer asked for a version that the mirrors no longer had.
 - `acfs support-bundle` works on a plain Arch system. It needs the `hostname` command, which Arch doesn't include, so the installer adds it.
+- After a clean installation with `--mode safe` on Arch, `acfs doctor` no longer warns that it couldn't inspect the `sudo` rules. It checks whether `sudo` asks for your password.
 - `acfs info` shows "Arch Linux" on Arch, not "Ubuntu unknown (unknown)".
 - On Ubuntu 26.04, `acfs credential-preflight` skips binary files again. It took most of them for text, searched them line by line and counted them as checked.
 - `acfs provenance` shows which SLB you have, not "unknown", and it lists the Antigravity CLI instead of the retired Gemini CLI.

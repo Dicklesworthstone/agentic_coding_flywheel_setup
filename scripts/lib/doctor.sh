@@ -3305,10 +3305,21 @@ _acfs_doctor_read_managed_sudo_policy() {
 check_managed_sudo_policy() {
     doctor_skip_unselected_check identity.acfs_sudo_policy "ACFS safe sudo policy" && return 0
     [[ "${ACFS_MODE:-vibe}" == safe ]] || return 0
-    local policy_file="" policy="" fix=""
+    local policy_file="" policy="" fix="" sudo_bin="" env_bin=""
     policy_file="$(_acfs_doctor_managed_sudo_policy_file)"
     fix="Re-run ACFS installer with --mode safe to reconcile its managed sudo rule"
     if ! policy="$(_acfs_doctor_read_managed_sudo_policy "$policy_file" "$TARGET_USER")"; then
+        # Often only root can read /etc/sudoers.d. If sudo refuses to run even
+        # `true` for this account without a password, no rule there allows it.
+        # -k: a password typed a minute ago must not count.
+        sudo_bin="$(_acfs_doctor_system_binary_path sudo 2>/dev/null || true)"
+        env_bin="$(_acfs_doctor_system_binary_path env 2>/dev/null || true)"
+        if [[ -n "$sudo_bin" && -n "$env_bin" && "$(_acfs_doctor_resolve_current_user 2>/dev/null)" == "$TARGET_USER" ]] \
+            && ! "$sudo_bin" -n -k "$env_bin" true >/dev/null 2>&1; then
+            check identity.acfs_sudo_policy "ACFS safe sudo policy" pass \
+                "sudo asks for a password; $policy_file is readable only for root"
+            return 0
+        fi
         check identity.acfs_sudo_policy "ACFS safe sudo policy" warn \
             "could not inspect $policy_file without an interactive sudo prompt; ACFS policy is unverified" \
             "Inspect $policy_file as an administrator; do not infer password protection from group membership alone"

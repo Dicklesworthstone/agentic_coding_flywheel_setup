@@ -1300,6 +1300,42 @@ EOF
     ' >/dev/null
 }
 
+@test "doctor safe mode: with an unreadable policy directory, sudo asking for a password is the proof" {
+    # Arch creates /etc/sudoers.d readable only for root, so a clean safe-mode
+    # install ended with this warning every time.
+    doctor_managed_sudo_fixture
+    printf 'unreadable parent fixture\n' > "$BATS_TEST_TMPDIR/policy-parent"
+    DOCTOR_TEST_SUDO_FILE="$BATS_TEST_TMPDIR/policy-parent/90-acfs"
+    export DOCTOR_TEST_SUDO_LOG="$BATS_TEST_TMPDIR/sudo-calls"
+    _acfs_doctor_system_binary_path() {
+        case "$1" in
+            stat) printf '%s\n' "$DOCTOR_TEST_STAT" ;;
+            sudo) printf '%s\n' "$BATS_TEST_TMPDIR/sudo" ;;
+            *) PATH=/usr/sbin:/usr/bin:/sbin:/bin command -v "$1" ;;
+        esac
+    }
+    local answer="" expected=""
+    for answer in asks lets-in; do
+        expected=pass
+        [[ "$answer" == asks ]] || expected=warn
+        # With -k, a password from a minute ago doesn't count. Without it, it does.
+        cat > "$BATS_TEST_TMPDIR/sudo" <<EOF
+#!/bin/bash
+printf '%s\n' "\$1" >> "\$DOCTOR_TEST_SUDO_LOG"
+[[ "$answer" == lets-in || " \$* " != *" -k "* ]] || exit 1
+while [[ "\$1" == -* ]]; do shift; done
+exec "\$@"
+EOF
+        chmod +x "$BATS_TEST_TMPDIR/sudo"
+        JSON_CHECKS=()
+        check_identity
+        doctor_selection_json | jq -e --arg expected "$expected" '
+            any(.id == "identity.acfs_sudo_policy" and .status == $expected)
+        ' >/dev/null || fail "sudo $answer: expected $expected, got $(doctor_selection_json)"
+    done
+    [[ "$(sort -u "$DOCTOR_TEST_SUDO_LOG")" == -n ]] || fail "doctor started sudo without -n"
+}
+
 @test "doctor safe mode: excluded user normalization and vibe mode do not inspect safe policy" {
     doctor_managed_sudo_fixture
     _acfs_doctor_managed_sudo_policy_file() { printf 'read\n' >> "$BATS_TEST_TMPDIR/policy-read"; return 1; }
