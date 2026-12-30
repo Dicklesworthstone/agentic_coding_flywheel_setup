@@ -13,6 +13,7 @@ Each version links to its GitHub Release (where one exists) or to the tag compar
 ### Fixed
 
 - On Ubuntu 26.04, `acfs credential-preflight` skips binary files again. It took most of them for text, searched them line by line and counted them as checked.
+- `acfs provenance` shows which SLB you have, not "unknown", and it lists the Antigravity CLI instead of the retired Gemini CLI.
 
 ## [v0.12.3](https://github.com/Dicklesworthstone/agentic_coding_flywheel_setup/compare/v0.12.2...v0.12.3) -- 2026-12-30
 

@@ -164,6 +164,23 @@ printf "%s 4.5.6\n" "${0##*/}"'
     pass "ledger_reads_versions_through_the_command_name"
 }
 
+test_ledger_keeps_the_first_line_of_a_long_version_answer() {
+    # `slb version` prints seven lines. Reading only the first one stopped the
+    # tool in the middle of its answer, and the version became "unknown".
+    local fixture output home_dir bin_dir spec_file checksums_file
+    fixture="$(make_fixture chatty)"
+    IFS='|' read -r home_dir bin_dir spec_file checksums_file <<<"$fixture"
+    write_executable "$bin_dir/chatty-tool" '#!/usr/bin/env bash
+echo "chatty-tool 7.8.9"
+for ((line = 0; line < 300; line++)); do echo "  detail $line"; done'
+    printf 'chatty|chatty-tool|version|manual|local test tool||\n' > "$spec_file"
+
+    output="$(run_provenance_fixture "$fixture")"
+    jq -e '.tools[0].installed_version == "chatty-tool 7.8.9"' <<<"$output" >/dev/null || return 1
+
+    pass "ledger_keeps_the_first_line_of_a_long_version_answer"
+}
+
 test_support_capture_records_provenance_json() {
     local fixture home_dir bin_dir spec_file checksums_file bundle_dir output
     fixture="$(make_fixture support_capture)"
@@ -239,6 +256,7 @@ main() {
     run_test test_ledger_redacts_paths_and_version_secrets
     run_test test_ledger_includes_installer_references
     run_test test_ledger_reads_versions_through_the_command_name
+    run_test test_ledger_keeps_the_first_line_of_a_long_version_answer
     run_test test_support_capture_records_provenance_json
     run_test test_ledger_finds_user_tools_under_minimal_dispatch_path
 

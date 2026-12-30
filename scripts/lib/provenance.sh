@@ -127,14 +127,14 @@ cass|cass|--version|verified_installer|https://github.com/Dicklesworthstone/codi
 cm|cm|--version|verified_installer|https://github.com/Dicklesworthstone/cass_memory_system|cm|
 caam|caam|--version|verified_installer|https://github.com/Dicklesworthstone/coding_agent_account_manager|caam|
 dcg|dcg|--version|verified_installer|https://github.com/Dicklesworthstone/destructive_command_guard|dcg|
-slb|slb|--version|verified_installer|https://github.com/Dicklesworthstone/simultaneous_launch_button|slb|
+slb|slb|version|verified_installer|https://github.com/Dicklesworthstone/simultaneous_launch_button|slb|
 ru|ru|--version|verified_installer|https://github.com/Dicklesworthstone/repo_updater|ru|
 bun|bun|--version|verified_installer|https://raw.githubusercontent.com/oven-sh/bun/e550f2c36a8946a989dd2a5ea6ed5b4f2e204952/src/runtime/cli/install.sh|bun|
 rust|cargo|--version|verified_installer|https://raw.githubusercontent.com/rust-lang/rustup/1.29.3/rustup-init.sh|rust|
 go|go|version|apt|Ubuntu golang-go package||
 claude|claude|--version|verified_installer|https://claude.ai/install.sh|claude|
 codex|codex|--version|bun_global|@openai/codex||
-gemini|gemini|--version|bun_global|@google/gemini-cli||
+antigravity|agy|--version|verified_installer|https://antigravity.google/cli/install.sh|antigravity|
 EOF
 }
 
@@ -230,14 +230,17 @@ provenance_version_output() {
     read -r -a args <<<"$args_raw"
     timeout_bin="$(provenance_binary_path timeout 2>/dev/null || true)"
 
+    # Not `| head -1`: a tool that prints more lines (`slb version`) can then
+    # die of SIGPIPE, and pipefail would discard the version it did print.
     set +e
     if [[ -n "$timeout_bin" ]]; then
-        output="$("$timeout_bin" "$PROVENANCE_TIMEOUT" "$path" "${args[@]}" 2>/dev/null | head -1)"
+        output="$("$timeout_bin" "$PROVENANCE_TIMEOUT" "$path" "${args[@]}" 2>/dev/null)"
     else
-        output="$("$path" "${args[@]}" 2>/dev/null | head -1)"
+        output="$("$path" "${args[@]}" 2>/dev/null)"
     fi
     exit_status=$?
     set -e
+    output="${output%%$'\n'*}"
 
     if [[ $exit_status -ne 0 || -z "$output" ]]; then
         printf 'unknown\n'
