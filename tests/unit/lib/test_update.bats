@@ -4414,6 +4414,45 @@ EOF
     assert_output --partial "# alias br='bun run dev'"
 }
 
+@test "cleanup_logged_password: removes the password only where sudo works without it" {
+    ACFS_HOME="$(create_temp_dir)"
+    mkdir -p "$ACFS_HOME/logs"
+    local log="$ACFS_HOME/logs/install-20260301_120000.log"
+    local clean="$ACFS_HOME/logs/install-20260302_120000.log"
+    printf '%s\n' 'before' "WARN: Generated password for 'ubuntu': s3cret/pass+word=" 'after' > "$log"
+    printf '%s\n' 'nothing here' > "$clean"
+    chmod 644 "$log" "$clean"
+
+    DRY_RUN=true run cleanup_logged_password
+    assert_success
+    assert_output --partial "dry-run"
+    grep -q 's3cret' "$log"
+    [[ "$(stat -c '%a' "$log")" == 644 ]]
+
+    # Safe mode: the log may be the only place where the owner finds it.
+    update_sudo_prefix() { local -n prefix="$1"; prefix=(false); }
+    run cleanup_logged_password
+    assert_success
+    assert_output --partial "[warn]"
+    refute_output --partial "s3cret"
+    grep -q 's3cret' "$log"
+    [[ "$(stat -c '%a' "$log")" == 600 ]]
+
+    update_sudo_prefix() { local -n prefix="$1"; prefix=(env); }
+    run cleanup_logged_password
+    assert_success
+    assert_output --partial "[fix]"
+    run cat "$log"
+    assert_output "before
+WARN: Generated password for 'ubuntu': (removed)
+after"
+    [[ "$(stat -c '%a' "$clean")" == 644 ]]
+
+    run cleanup_logged_password
+    assert_success
+    assert_output ""
+}
+
 @test "generated install_shell: uses minimal loader and Atuin-aware login paths" {
     local generated="$PROJECT_ROOT/scripts/generated/install_shell.sh"
 

@@ -33,15 +33,18 @@ if ! declare -f acfs_log_init >/dev/null 2>&1; then
         ACFS_LOG_FILE="${log_dir}/install-$(date +%Y%m%d_%H%M%S).log"
         export ACFS_LOG_FILE
 
-        # Write log header
-        {
-            printf '=== ACFS Install Log ===\n'
-            printf 'Started: %s\n' "$(date -Iseconds)"
-            printf 'Version: %s\n' "${ACFS_VERSION:-unknown}"
-            printf 'User: %s\n' "${TARGET_USER:-unknown}"
-            printf 'Home: %s\n' "${TARGET_HOME:-unknown}"
-            printf '========================\n\n'
-        } > "$ACFS_LOG_FILE" 2>/dev/null || return 1
+        # Write log header. Other accounts on the server can't read the log.
+        (
+            umask 077
+            {
+                printf '=== ACFS Install Log ===\n'
+                printf 'Started: %s\n' "$(date -Iseconds)"
+                printf 'Version: %s\n' "${ACFS_VERSION:-unknown}"
+                printf 'User: %s\n' "${TARGET_USER:-unknown}"
+                printf 'Home: %s\n' "${TARGET_HOME:-unknown}"
+                printf '========================\n\n'
+            } > "$ACFS_LOG_FILE"
+        ) 2>/dev/null || return 1
         ACFS_LOG_INITIALIZED=true
 
         # Fix ownership so target user can read logs
@@ -120,6 +123,33 @@ if ! declare -f acfs_log_close >/dev/null 2>&1; then
             fi
         fi
         ACFS_LOG_INITIALIZED=false
+    }
+fi
+
+# Show a secret to the person at the terminal without writing it to the install
+# log. Defined up here because install.sh sets the marker below and has no such
+# function itself: until December 2026 it used log_warn instead, and every new
+# account's sudo password ended up in the log.
+# Usage: log_sensitive "Generated password for user: ..."
+if ! declare -f log_sensitive >/dev/null 2>&1; then
+    log_sensitive() {
+        local -a line=('%b⚠ %s%b\n' "${ACFS_YELLOW:-}" "$1" "${ACFS_NC:-}")
+
+        if [[ "${ACFS_LOG_STDERR_CAPTURED:-false}" != "true" ]]; then
+            # shellcheck disable=SC2059
+            { printf "${line[@]}" > /dev/tty; } 2>/dev/null || printf "${line[@]}" >&2
+            return 0
+        fi
+
+        # stderr goes to the log too, so use the one from before the capture.
+        # shellcheck disable=SC2059
+        if [[ "${ACFS_LOG_ORIGINAL_STDERR_FD:-}" =~ ^[0-9]+$ ]] &&
+            { printf "${line[@]}" >&"${ACFS_LOG_ORIGINAL_STDERR_FD}"; } 2>/dev/null; then
+            return 0
+        fi
+        # shellcheck disable=SC2059
+        { printf "${line[@]}" > /dev/tty; } 2>/dev/null ||
+            printf '⚠ A secret is not shown here, because this output is saved in the log.\n' >&2
     }
 fi
 
@@ -225,31 +255,6 @@ fi
 if ! declare -f log_warn >/dev/null; then
     log_warn() {
         printf "${ACFS_YELLOW}⚠ %s${ACFS_NC}\n" "$1" >&2
-    }
-fi
-
-# Log sensitive warning message (tries to bypass log tee to avoid storing secrets)
-# Usage: log_sensitive "Generated password for user: ..."
-if ! declare -f log_sensitive >/dev/null; then
-    log_sensitive() {
-        local message="$1"
-
-        # If stderr is being tee'd, write to the ACFS-owned saved stderr fd so
-        # secrets still reach the operator without entering the install log.
-        if [[ "${ACFS_LOG_STDERR_CAPTURED:-false}" == "true" ]] &&
-            [[ "${ACFS_LOG_ORIGINAL_STDERR_FD:-}" =~ ^[0-9]+$ ]] &&
-            { true >&"${ACFS_LOG_ORIGINAL_STDERR_FD}"; } 2>/dev/null; then
-            printf "${ACFS_YELLOW}⚠ %s${ACFS_NC}\n" "$message" >&"${ACFS_LOG_ORIGINAL_STDERR_FD}"
-            return 0
-        fi
-
-        # Fall back to /dev/tty when available to avoid log capture.
-        if [[ -w /dev/tty ]] && printf "${ACFS_YELLOW}⚠ %s${ACFS_NC}\n" "$message" > /dev/tty 2>/dev/null; then
-            return 0
-        fi
-
-        # Last resort: stderr (may be logged).
-        printf "${ACFS_YELLOW}⚠ %s${ACFS_NC}\n" "$message" >&2
     }
 fi
 

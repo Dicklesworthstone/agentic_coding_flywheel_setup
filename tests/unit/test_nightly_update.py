@@ -649,7 +649,7 @@ UPDATE_MAIN_STUBS = r'''
 for fn in ensure_path update_ensure_writable_tmpdir update_acfs_self \
     update_procwatch_start update_procwatch_stop update_ensure_jq_available \
     cleanup_legacy_git_safety_guard cleanup_legacy_br_alias cleanup_legacy_bv_alias \
-    cleanup_unmanaged_atuin_init update_bun update_nvm update_agents update_cloud update_rust \
+    cleanup_unmanaged_atuin_init cleanup_logged_password update_bun update_nvm update_agents update_cloud update_rust \
     update_cargo_tools update_uv update_go update_shell update_stack \
     update_root_agents_md update_report_service_binary_drift print_summary; do
     eval "$fn() { :; }"

@@ -3946,6 +3946,37 @@ cleanup_legacy_br_alias() {
     fi
 }
 
+# Between January 26 and December 30, 2026 the installer wrote the password it
+# had generated for a new account into the install log, which every account on
+# the server could read. Without passwordless sudo that log can be the only
+# place where the owner still finds it, so it stays there until they replace it.
+cleanup_logged_password() {
+    local log=""
+    local -a logs=() sudo_cmd=()
+
+    for log in "$ACFS_HOME"/logs/install-*.log; do
+        [[ -f "$log" && ! -L "$log" && -O "$log" ]] || continue
+        if grep -q "Generated password for '[^']*': [^(]" "$log" 2>/dev/null; then
+            logs+=("$log")
+        fi
+    done
+    [[ ${#logs[@]} -gt 0 ]] || return 0
+
+    if update_is_read_only_mode; then
+        log_item "skip" "password in the install log" "dry-run: would protect the account's generated password in ${logs[*]}"
+        return 0
+    fi
+
+    chmod 600 -- "${logs[@]}" 2>/dev/null || true
+    if update_sudo_prefix sudo_cmd && "${sudo_cmd[@]}" true 2>/dev/null; then
+        if sed -i "s/\(Generated password for '[^']*': \).*/\1(removed)/" "${logs[@]}" 2>/dev/null; then
+            log_item "fix" "password in the install log" "removed the password that ACFS generated for your account; other accounts on this server could read it. Choose a new one: sudo passwd $(id -un)"
+        fi
+        return 0
+    fi
+    log_item "warn" "password in the install log" "other accounts on this server could read your sudo password in ${logs[0]}. Choose a new one, then remove the old one: passwd && sed -i '/Generated password for/d' $ACFS_HOME/logs/install-*.log"
+}
+
 # Older default installations predate the managed loader. For a separate
 # runtime, only touch home-level shell settings when its loader is active.
 _update_zsh_cleanup_applies() {
@@ -15629,6 +15660,7 @@ main() {
     cleanup_legacy_br_alias
     cleanup_legacy_bv_alias
     cleanup_unmanaged_atuin_init
+    cleanup_logged_password
 
     # Run updates
     update_apt

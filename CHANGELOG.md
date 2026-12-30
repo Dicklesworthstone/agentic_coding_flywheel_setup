@@ -15,8 +15,13 @@ Each version links to its GitHub Release (where one exists) or to the tag compar
 - A first visit to the website downloads 50 KB less before its text looks right: the font of the running text no longer brings a second width and letter variants that no page uses. Nothing looks different.
 - The troubleshooting page now covers `Could not resolve hostname`, which you get when the command still says `YOUR_VPS_IP`, and `Bad owner or permissions` on your SSH config file.
 
+### Security
+
+- **The installer no longer writes your account's password into its log.** When it creates the `ubuntu` account, it generates a password and shows it once. Since January 26, 2026 it also saved it in `~/.acfs/logs/install-*.log`, which every account on the server could read. Run `acfs-update` to close those logs to other accounts and remove the password from them; if you installed ACFS before December 27, 2026, run `acfs-update --bootstrap-self-update` instead. If you installed with `--mode safe`, the password stays there until you replace it, because the log may be the only place where you can still find it, and `acfs-update` shows the command. Servers whose `ubuntu` account already existed aren't affected. If you sent anyone a support bundle made before May 7, 2026, change the password: since then, bundles leave it out.
+
 ### Fixed
 
+- After an installation with `--mode safe`, the last screen shows root how to set the password that `sudo` asks for. Until now, you were locked out of `sudo` if you missed the generated one or your provider had created the account without a password.
 - **If you have a command with `https://acfs.sh` in it, don't run it.** The README, and the installer when it couldn't look up its own version, told you to resume with `curl … https://acfs.sh | bash`. That domain leads nowhere at the moment, and whoever runs it could change that. Both now use the installer in this repository.
 - If you start the installer from a folder such as `/root`, which the target account can't read, it now ends with the one command that helps. Before, it went on to suggest resuming from the same folder, which could never work.
 - Started from a local copy, the installer's banner says "Local copy". It used to name the newest commit on GitHub, even when the copy was older.

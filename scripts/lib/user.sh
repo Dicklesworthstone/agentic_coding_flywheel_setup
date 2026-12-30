@@ -26,6 +26,8 @@ if ! declare -f log_fatal &>/dev/null; then
     log_error() { printf "ERROR: %s\n" "$1" >&2; }
     log_step() { printf "[%s] %s\n" "$1" "$2" >&2; }
 fi
+# Only without logging.sh, where nothing copies stderr into a log.
+declare -f log_sensitive &>/dev/null || log_sensitive() { printf "WARN: %s\n" "$1" >&2; }
 
 user_valid_target_name() {
     local user="${1:-}"
@@ -323,18 +325,11 @@ ensure_user() {
                 [[ "$chpasswd_rc" -eq 0 ]]
             }
             
-            # Print password so user isn't locked out of sudo in safe mode
+            # Print password so user isn't locked out of sudo in safe mode.
+            # Never through log_warn: that would put it into the install log.
             echo "" >&2
-            if declare -f log_sensitive >/dev/null; then
-                log_sensitive "Generated password for '$target': $passwd"
-                log_sensitive "Save this password! You may need it for sudo access."
-            elif declare -f log_warn >/dev/null; then
-                log_warn "Generated password for '$target': $passwd"
-                log_warn "Save this password! You may need it for sudo access."
-            else
-                echo "WARN: Generated password for '$target': $passwd" >&2
-                echo "WARN: Save this password! You may need it for sudo access." >&2
-            fi
+            log_sensitive "Generated password for '$target': $passwd"
+            log_sensitive "Save this password! You may need it for sudo access."
             echo "" >&2
         else
             log_warn "Could not generate password for $target (openssl/python/urandom missing)"

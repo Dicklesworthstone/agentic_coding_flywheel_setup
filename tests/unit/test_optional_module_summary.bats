@@ -54,6 +54,21 @@ setup() {
     [[ "$output" == *$'     \e[0;34monboard\e[0m\n'* && "$output" != *'\033'* && "$output" != *"Time:"* ]]
 }
 
+@test "print_summary tells root how to set the password that safe mode needs" {
+    eval "$(declare -f print_summary | sed 's/\$EUID/0/')"
+    ACFS_SSH_KEY_WARNING=true
+    run print_summary
+    [[ "$output" != *"passwd"* && "$output" == *"Passwordless sudo for tester is not"* ]]
+    MODE="safe"
+    run print_summary
+    [[ "$output" == *"1. Set the password that sudo asks tester for, if you don't know it:"$'\n'"     passwd tester"* ]]
+    [[ "$output" != *"Passwordless sudo"* ]]
+
+    eval "$(declare -f print_summary | sed 's/ 0 -eq 0 / 1000 -eq 0 /')"
+    run print_summary
+    [[ "$status" -eq 0 && "$output" != *"passwd"* ]]
+}
+
 @test "the SSH key commands print_summary shows add the key once and refuse a symlinked .ssh" {
     local client="$BATS_TEST_TMPDIR/client" login command
     mkdir -p "$client/.ssh"

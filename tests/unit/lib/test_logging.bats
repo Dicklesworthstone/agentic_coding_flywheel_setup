@@ -156,3 +156,18 @@ teardown() {
     assert_success
     assert_output ""
 }
+
+@test "logging: log_sensitive never falls back to a stderr that is being logged" {
+    command -v setsid >/dev/null || skip "setsid is required to detach /dev/tty"
+
+    run setsid bash -c '
+        source "$1"
+        ACFS_LOG_STDERR_CAPTURED=true
+        ACFS_LOG_ORIGINAL_STDERR_FD=""
+        log_sensitive "Generated password for testuser: secret-value"
+    ' _ "$PROJECT_ROOT/scripts/lib/logging.sh"
+
+    assert_success
+    refute_output --partial "secret-value"
+    assert_output --partial "A secret is not shown here"
+}

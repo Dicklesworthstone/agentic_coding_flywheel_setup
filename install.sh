@@ -1426,17 +1426,20 @@ acfs_log_init() {
     ACFS_LOG_FILE="${log_dir}/install-$(date +%Y%m%d_%H%M%S).log"
     export ACFS_LOG_FILE
 
-    # Write log header
-    {
-        printf '=== ACFS Install Log ===\n'
-        printf 'Started: %s\n' "$(date -Iseconds)"
-        printf 'Version: %s\n' "${ACFS_VERSION:-unknown}"
-        printf 'User: %s\n' "${TARGET_USER:-unknown}"
-        printf 'Home: %s\n' "${TARGET_HOME:-unknown}"
-        printf 'Mode: %s\n' "${MODE:-unknown}"
-        printf 'Bash: %s\n' "${BASH_VERSION:-unknown}"
-        printf '========================\n\n'
-    } > "$ACFS_LOG_FILE" 2>/dev/null || return 1
+    # Write log header. Other accounts on the server can't read the log.
+    (
+        umask 077
+        {
+            printf '=== ACFS Install Log ===\n'
+            printf 'Started: %s\n' "$(date -Iseconds)"
+            printf 'Version: %s\n' "${ACFS_VERSION:-unknown}"
+            printf 'User: %s\n' "${TARGET_USER:-unknown}"
+            printf 'Home: %s\n' "${TARGET_HOME:-unknown}"
+            printf 'Mode: %s\n' "${MODE:-unknown}"
+            printf 'Bash: %s\n' "${BASH_VERSION:-unknown}"
+            printf '========================\n\n'
+        } > "$ACFS_LOG_FILE"
+    ) 2>/dev/null || return 1
     ACFS_LOG_INITIALIZED=true
 
     # Fix ownership so target user can read logs
@@ -8401,15 +8404,11 @@ normalize_user() {
                     [[ "$chpasswd_rc" -eq 0 ]]
                 }
                 
-                # Print password for the operator (important for safe mode)
+                # Print password for the operator (important for safe mode).
+                # Never through log_warn: that would put it into the install log.
                 echo "" >&2
-                if declare -f log_sensitive >/dev/null; then
-                    log_sensitive "Generated password for '$TARGET_USER': $user_password"
-                    log_sensitive "Save this password! You may need it for sudo access (safe mode)."
-                else
-                    log_warn "Generated password for '$TARGET_USER': $user_password"
-                    log_warn "Save this password! You may need it for sudo access (safe mode)."
-                fi
+                log_sensitive "Generated password for '$TARGET_USER': $user_password"
+                log_sensitive "Save this password! You may need it for sudo access (safe mode)."
                 echo "" >&2
             else
                 log_warn "Failed to generate password for $TARGET_USER"
@@ -13061,6 +13060,10 @@ print_summary() {
 
     local -a login_steps=()
     if [[ "$account_ready" == true ]]; then
+        # Only root can still set it, and a generated one was shown just once.
+        if [[ "$MODE" == safe && $EUID -eq 0 && "$TARGET_USER" != root ]]; then
+            login_steps+=("Set the password that sudo asks $TARGET_USER for, if you don't know it:$command_line$(printf 'passwd %q' "$TARGET_USER")$command_off")
+        fi
         if [[ "$ssh_key_missing" == true ]]; then
             login_steps+=("Set up SSH key access for $TARGET_USER using the instructions above.")
         fi
@@ -13155,7 +13158,7 @@ print_summary() {
             echo ""
             echo "  You connected with a password, so no SSH key was copied to $TARGET_USER."
             echo "  You can't log in as $TARGET_USER until you set up SSH key access."
-            echo "  Passwordless sudo for $TARGET_USER is not a login password."
+            [[ "$MODE" == safe ]] || echo "  Passwordless sudo for $TARGET_USER is not a login password."
             echo ""
             echo "  From your local machine, first try this only if you can already sign in as $TARGET_USER:"
             printf '     %s\n' "${command_on}${target_user_ssh_repair_command}${command_off}"

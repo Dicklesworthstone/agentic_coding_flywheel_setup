@@ -345,6 +345,47 @@ class InstallerTerminalTests(unittest.TestCase):
             )
             self.assertEqual((result.returncode, result.stderr), (0, plain))
 
+    def test_generated_password_reaches_the_operator_but_not_the_install_log(self):
+        # In safe mode the password is what keeps other programs from sudo.
+        block = re.search(r"^ *# Print password for the operator.*?^ *echo \"\" >&2\n.*?^ *echo \"\" >&2$",
+                          SOURCE.read_text(), re.M | re.S)
+        self.assertIsNotNone(block, "The installer's password message was not found")
+        body = "\n".join([
+            "set -euo pipefail",
+            "export _ACFS_LOGGING_SH_LOADED=1",
+            "BLUE='' YELLOW='' GRAY='' NC=''",
+            *(definition(name) for name in ("log_detail", "log_warn", "acfs_log_init")),
+            f"source {shlex.quote(str(ROOT / 'scripts/lib/logging.sh'))}",
+            # autofix.sh replaces log_warn in the same way.
+            "log_warn() { printf 'WARN: %s\\n' \"$*\" >&2; }",
+            f"acfs_log_init {shlex.quote(str(self.root / 'logs'))}",
+            "TARGET_USER=somebody user_password='pa55/word+x='",
+            block[0],
+            "echo 'after the password' >&2",
+            "sleep 0.3",
+        ])
+
+        def check(output):
+            self.assertIn("Generated password for 'somebody': pa55/word+x=", output)
+            logs = list((self.root / "logs").glob("install-*.log"))
+            self.assertTrue(logs)
+            for log in logs:
+                self.assertIn("after the password", log.read_text())
+                self.assertNotIn("pa55", log.read_text())
+                self.assertEqual(log.stat().st_mode & 0o777, 0o600)
+                log.rename(log.with_suffix(".seen"))
+
+        self.start(body)
+        status, output = self.finish()
+        self.assertEqual(status, 0, output)
+        check(output)
+
+        result = subprocess.run(["/bin/bash", "--noprofile", "--norc", "-c", body],
+                                env={"PATH": os.environ["PATH"]}, start_new_session=True,
+                                capture_output=True, text=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        check(result.stderr)
+
     def test_attach_noninteractive_prints_recovery_command_without_following(self):
         import subprocess
 
