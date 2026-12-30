@@ -1119,6 +1119,7 @@ export const manifestTools: ManifestWebTool[] = [
       "Python",
       "FastAPI",
       "Playwright",
+      "Tesseract",
       "olmOCR",
     ],
     useCases: [

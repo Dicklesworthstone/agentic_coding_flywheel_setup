@@ -1009,6 +1009,7 @@ export const manifestTldrTools: ManifestTldrTool[] = [
       "Python",
       "FastAPI",
       "Playwright",
+      "Tesseract",
       "olmOCR",
     ],
     useCases: [

@@ -3853,7 +3853,7 @@ modules:
         - "Screenshot tiles OCR'd into Markdown"
         - "Per-tile provenance and links.json"
         - "Resumable batch jobs and embeddings search"
-      tech_stack: ["Python", "FastAPI", "Playwright", "olmOCR"]
+      tech_stack: ["Python", "FastAPI", "Playwright", "Tesseract", "olmOCR"]
       use_cases:
         - "Feeding documentation to AI agents"
         - "Archiving web content locally"

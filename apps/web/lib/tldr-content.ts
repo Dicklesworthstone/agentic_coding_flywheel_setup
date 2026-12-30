@@ -1273,7 +1273,7 @@ const _tldrFlywheelTools: TldrFlywheelTool[] = [
       "AI agents need web content in a format they can understand. MDWB fetches pages and converts them to clean Markdown, perfect for feeding into LLM context windows.",
     implementationHighlights: [
       "Python 3.13 + FastAPI + Playwright capture pipeline",
-      "Screenshot tiles OCR'd by olmOCR, stitched with provenance comments",
+      "Screenshot tiles OCR'd by Tesseract or olmOCR, stitched with provenance comments",
       "Configurable output formatting",
       "Handles JavaScript-rendered pages",
     ],
@@ -1287,7 +1287,7 @@ const _tldrFlywheelTools: TldrFlywheelTool[] = [
         description: "Store fetched content as memories",
       },
     ],
-    techStack: ["Python", "FastAPI", "Playwright", "olmOCR"],
+    techStack: ["Python", "FastAPI", "Playwright", "Tesseract", "olmOCR"],
     keyFeatures: [
       "Headless Chrome capture of JS-rendered pages",
       "Screenshot tiles OCR'd into Markdown",

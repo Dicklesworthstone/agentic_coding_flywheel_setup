@@ -56,9 +56,13 @@ export function MdwbLesson() {
         <Paragraph>
           When AI agents need information from the web, raw HTML is noisy and token-expensive, and
           JavaScript-heavy pages often hide their content from plain scrapers. MDWB captures what
-          the page actually shows, preserving headings, code blocks, lists, and links in a format
-          LLMs handle efficiently. The <code>mdwb</code> CLI is a Python client for a local MDWB
-          server, which needs an OCR endpoint and API key configured.
+          the page actually shows and hands it over as text and links that LLMs handle efficiently.
+        </Paragraph>
+        <Paragraph>
+          The <code>mdwb</code> command talks to a server you start on your own machine. Out of the
+          box Tesseract reads the pages there, so you need no account and no key. It keeps the words
+          but loses most of the layout. If you need tables and code blocks intact, connect an OCR
+          service.
         </Paragraph>
 
         <div className="mt-8">
@@ -76,9 +80,9 @@ export function MdwbLesson() {
               gradient="from-violet-500/20 to-purple-500/20"
             />
             <FeatureCard
-              icon={<Code className="h-5 w-5" />}
-              title="Code Blocks"
-              description="Preserves code formatting"
+              icon={<Terminal className="h-5 w-5" />}
+              title="No Account Needed"
+              description="Reads the pages on your own machine"
               gradient="from-emerald-500/20 to-teal-500/20"
             />
             <FeatureCard
@@ -100,11 +104,15 @@ export function MdwbLesson() {
       {/* Section 2: Quick Start */}
       <Section title="Quick Start" icon={<Play className="h-5 w-5" />} delay={0.15}>
         <Paragraph>
-          Submit a URL as a capture job, then read the Markdown snapshot back by job id.
+          Start the server in its own terminal. Then submit a URL as a capture job and read the
+          Markdown back by job id.
         </Paragraph>
 
         <CodeBlock
-          code={`# Capture a web page (streams progress, prints the job id)
+          code={`# Start the server and leave it running
+mdwb serve
+
+# Capture a web page (streams progress, prints the job id)
 mdwb fetch "https://docs.example.com/api/reference" --watch
 
 # Print the Markdown for that job
@@ -129,6 +137,11 @@ mdwb jobs result <job-id> | claude "summarize this API"`}
       <Section title="Essential Commands" icon={<Terminal className="h-5 w-5" />} delay={0.2}>
         <CommandList
           commands={[
+            { command: "mdwb serve", description: "Start the server and its web page" },
+            {
+              command: "mdwb doctor",
+              description: "Check the browser and OCR, and get told what to fix",
+            },
             {
               command: 'mdwb fetch "<url>" --watch',
               description: "Capture a URL as a Markdown job",

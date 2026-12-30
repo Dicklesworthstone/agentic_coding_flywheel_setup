@@ -1562,9 +1562,10 @@ Perfect for:
 
 Key capabilities:
 - Renders pages in headless Chrome (handles JS-heavy sites)
-- OCRs screenshot tiles with olmOCR; every section carries provenance
+- Reads the screenshots with Tesseract on your machine, or with an OCR service such as olmOCR
+- Every section carries provenance
 - links.json, full-text search, batch and crawl jobs
-- CLI talks to the MDWB FastAPI server; needs an olmOCR API key (or a local olmOCR server)`,
+- CLI talks to a local server you start with mdwb serve; no account needed`,
     connectsTo: ["tru", "cm"],
     connectionDescriptions: {
       tru: "Shrinks the page metadata it extracts",
@@ -1572,14 +1573,14 @@ Key capabilities:
     },
     stars: 89,
     features: [
-      "Intelligent content extraction",
-      "Code block preservation",
-      "Language detection",
-      "Link and image handling",
-      "Recursive crawling",
-      "Clean Markdown output",
+      "Headless Chrome capture of JavaScript pages",
+      "Works without an account or key",
+      "Links and per-tile provenance",
+      "Batch jobs and recursive crawling",
+      "Full-text search across captured pages",
     ],
     cliCommands: [
+      "mdwb serve",
       "mdwb fetch https://docs.example.com",
       "mdwb crawl https://docs.example.com",
       "mdwb --help",
