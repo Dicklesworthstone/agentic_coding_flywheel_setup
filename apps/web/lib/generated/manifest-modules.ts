@@ -42,7 +42,7 @@ export interface ManifestProvenanceMetadata {
 export const manifestProvenance = {
   acfsVersion: "0.12.2",
   manifestSha256: "8061cb41bb92a10070ba2e397d05f31e66ab737695b64aea1f31b92303d4afb0",
-  checksumsYamlSha256: "cf7f271d6e274a38e840a55dd85f0cd74ea7d03d51e76d20a4f12897f894223f",
+  checksumsYamlSha256: "db9e66a260bc6fe348510d832ab3146b71c56cd27702ced8f81f15f84c23536b",
 } as const satisfies ManifestProvenanceMetadata;
 
 export const manifestModules: ManifestModuleMetadata[] = [
