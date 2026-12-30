@@ -1772,9 +1772,25 @@ require_selected_external_authorization() {
 record_external_review() {
     local report="$1" digest="$2" authorization_status="$3"
     local body_file="" existing="" external_names_json="[]" external_evidence="" repo_slug="" name=""
-    local review_scope="aggregate" issue_candidates=""
+    local review_scope="aggregate" issue_candidates="" review_names="" issue_title="" authorization_line="authorize:$digest"
+    review_names="$(IFS=,; printf '%s' "${EXTERNAL_CHANGED[*]}")"
     if [[ "${authorization_mode:-aggregate}" == subset ]]; then
         review_scope="subset"
+        review_names="$authorized_external_changed"
+        authorization_line="$selected_authorization_record"
+    fi
+    # The title has to say what is blocked: #540 named only a digest, and new
+    # installs went without Antigravity for five days. A proxy problem can flag
+    # dozens of tools at once, and GitHub refuses titles over 256 characters.
+    issue_title="${review_names//,/, }"
+    if [[ "$review_names" == *,*,*,*,* ]]; then
+        issue_title="${review_names//[^,]/}"
+        issue_title="$(( ${#issue_title} + 1 )) tools"
+    fi
+    if [[ "$authorization_status" == authorized ]]; then
+        issue_title="Approved new installer: $issue_title [${digest:0:12}]"
+    else
+        issue_title="Approve new installer: $issue_title (new installs go without until then) [${digest:0:12}]"
     fi
     repo_slug="Dicklesworthstone/agentic_coding_flywheel_setup"
     body_file="$(mktemp "$STATE_DIR/external-review-$RUN_TS.XXXXXX.md")" || return 1
@@ -1786,7 +1802,11 @@ record_external_review() {
     ' "$report")" || return 1
     {
         printf '## External installer checksum authorization\n\n'
-        printf 'This monitor observed installer bytes that require human authorization.\n\n'
+        if [[ "$authorization_status" == authorized ]]; then
+            printf 'This monitor observed installer bytes that require human authorization.\n\n'
+        else
+            printf '**New installs go without `%s` until this is approved.** The installer script changed, and ACFS runs only scripts with an approved checksum. Copies that are already installed keep working.\n\n' "${review_names//,/\`, \`}"
+        fi
         printf -- '- Authorization digest: `%s`\n' "$digest"
         printf -- '- Authorization status: `%s`\n' "$authorization_status"
         printf -- '- Authorization scope: `%s`\n' "$review_scope"
@@ -1813,9 +1833,11 @@ record_external_review() {
         printf 'After reviewing the upstream bytes, place exactly this line in `%s` as an owner-only, non-symlink file:\n\n' "$(public_text "$AUTHORIZATION_FILE")"
         if [[ "${authorization_mode:-aggregate}" == subset ]]; then
             printf 'This record authorizes only the selected external tools listed above. Deferred tools remain pinned.\n\n'
-            printf '```text\n%s\n```\n' "$selected_authorization_record"
-        else
-            printf '```text\nauthorize:%s\n```\n' "$digest"
+        fi
+        printf '```text\n%s\n```\n' "$authorization_line"
+        if [[ "$authorization_status" != authorized ]]; then
+            printf '\nThis command does it on the monitor host. The next run, at most 15 minutes later, publishes the new checksum:\n\n'
+            printf '```bash\n%s\n```\n' "(umask 077; echo '$authorization_line' > $(public_text "$AUTHORIZATION_FILE"))"
         fi
     } > "$body_file" || return 1
 
@@ -1857,15 +1879,20 @@ record_external_review() {
             --body-file "$body_file" >&"$MONITOR_LOG_FD" 2>&1
         return
     fi
-    if run_bounded 45 gh issue create --repo "$repo_slug" \
-        --title "External installer checksum authorization ${digest:0:12}" \
+    if ! run_bounded 45 gh issue create --repo "$repo_slug" \
+        --title "$issue_title" \
         --label security --label checksum-update \
         --body-file "$body_file" >&"$MONITOR_LOG_FD" 2>&1; then
-        return 0
+        run_bounded 45 gh issue create --repo "$repo_slug" \
+            --title "$issue_title" \
+            --body-file "$body_file" >&"$MONITOR_LOG_FD" 2>&1 || return
     fi
-    run_bounded 45 gh issue create --repo "$repo_slug" \
-        --title "External installer checksum authorization ${digest:0:12}" \
-        --body-file "$body_file" >&"$MONITOR_LOG_FD" 2>&1
+    # GitHub doesn't notify the owner of an issue opened with their own account.
+    if [[ "$authorization_status" != authorized && -n "${ACFS_NTFY_TOPIC:-}" ]]; then
+        run_bounded 15 curl -fsS -m 10 -A "acfs (+https://github.com/Dicklesworthstone/agentic_coding_flywheel_setup)" \
+            -d "$issue_title. See https://github.com/$repo_slug/issues" "https://ntfy.sh/${ACFS_NTFY_TOPIC}" \
+            >&"$MONITOR_LOG_FD" 2>&1 || log "WARNING: approval request was not pushed to ntfy"
+    fi
 }
 
 # Called only after the complete report is validated against the clean base.

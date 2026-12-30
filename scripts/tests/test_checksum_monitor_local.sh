@@ -548,6 +548,32 @@ RECORDER
         || fail "authorization issue does not say where the authorization file goes"
     ! grep -qF "$STATE_TMP" "$review_body" || fail "public authorization issue names the home directory"
     [[ "$(grep -c ' gh issue create ' "$GH_CALLS")" == 1 ]] || fail "first pending request did not open one issue"
+    grep -qF -- "--title Approve new installer: ext (new installs go without until then) [${d1:0:12}]" "$GH_CALLS" \
+        || fail 'approval request does not name the blocked tool in its title'
+    grep -qF '**New installs go without `ext` until this is approved.**' "$review_body" \
+        || fail 'approval request does not start with its effect'
+    ! grep -q 'ntfy' "$GH_CALLS" || fail 'approval request was pushed without a topic'
+
+    # The command in the issue must produce a record the monitor accepts.
+    approval_command="$(grep -F '(umask 077; ' "$review_body")" || fail 'approval request has no command'
+    ! authorization_is_valid "$d1" || fail 'authorization was valid before the command ran'
+    HOME="$STATE_TMP" bash -c "$approval_command" || fail 'approval command failed'
+    authorization_is_valid "$d1" || fail 'approval command wrote a record the monitor refuses'
+    : > "$AUTHORIZATION_FILE"
+
+    # Many tools at once (a proxy problem) must still fit GitHub's title limit.
+    EXTERNAL_CHANGED=(ext t1 t2 t3); : > "$GH_CALLS"
+    ACFS_NTFY_TOPIC=unit-topic record_external_review "$(report_with 3 4)" "$d1" required || fail 'four-tool request failed'
+    grep -qF -- '--title Approve new installer: ext, t1, t2, t3 (' "$GH_CALLS" || fail 'four tools were not named'
+    [[ "$(grep -c '^15 curl .*Approve new installer: ext, t1, t2, t3 .*https://ntfy.sh/unit-topic$' "$GH_CALLS")" == 1 ]] \
+        || fail 'approval request was not pushed exactly once'
+    EXTERNAL_CHANGED=(ext t1 t2 t3 t4); : > "$GH_CALLS"
+    record_external_review "$(report_with 3 4)" "$d1" required || fail 'five-tool request failed'
+    grep -qF -- '--title Approve new installer: 5 tools (' "$GH_CALLS" || fail 'five tools were not counted'
+    EXTERNAL_CHANGED=(ext); : > "$GH_CALLS"
+    ACFS_NTFY_TOPIC=unit-topic record_external_review "$(report_with 3 4)" "$d1" authorized || fail 'authorized record failed'
+    grep -qF -- '--title Approved new installer: ext [' "$GH_CALLS" || fail 'authorized record has a pending title'
+    ! grep -q 'ntfy' "$GH_CALLS" || fail 'an already authorized change was pushed'
     legacy_review_body="$(printf -- '- Authorization digest: `%s`\n' "$d1")"
     ISSUE_CANDIDATES="$(jq -cn --arg body "$legacy_review_body" '[{number:446,body:$body}]')"
     : > "$GH_CALLS"
