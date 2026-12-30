@@ -2475,7 +2475,12 @@ cleanup() {
             # Removing the archive while an unobserved descendant may still be
             # executing from it creates a use-after-cleanup race. Leak this one
             # bounded temp tree instead and make the preservation visible.
-            log_warn "Preserving verified bootstrap tree because child quiescence is not proven: $ACFS_BOOTSTRAP_DIR"
+            if [[ "${ACFS_BOOTSTRAP_CHILD_STATE:-QUIESCENT}" == "QUIESCENT" && -z "${ACFS_BOOTSTRAP_CHILD_PID:-}" ]]; then
+                # The prompt-capable handoff always ends here, so it's no warning.
+                log_detail "ACFS's temporary files are still in $ACFS_BOOTSTRAP_DIR. You can delete that folder."
+            else
+                log_warn "Something that ACFS started may still be running, so its temporary files stay in $ACFS_BOOTSTRAP_DIR. You can delete that folder after your next restart."
+            fi
             _ACFS_BOOTSTRAP_DIR_OWNED=false
         else
             rm -rf -- "$ACFS_BOOTSTRAP_DIR" 2>/dev/null || true
@@ -4845,7 +4850,6 @@ acfs_run_verified_bootstrap_installer() {
         # can prove quiescent, so preserve the bounded verified tree on every
         # exit instead of risking use-after-cleanup.
         ACFS_BOOTSTRAP_PRESERVE_TREE=true
-        log_warn "Interactive verified handoff will preserve its bootstrap tree: $ACFS_BOOTSTRAP_DIR"
         local interactive_child_status=0
         if "$env_bin" \
             --default-signal=INT \

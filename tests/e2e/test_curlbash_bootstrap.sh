@@ -91,9 +91,12 @@ echo ""
 # ────────────────────────────────────────
 echo "Step 0: Checking verified-child handoff source contract..."
 HANDOFF_SOURCE="$(sed -n '/^acfs_run_verified_bootstrap_installer() {$/,/^}$/p' "$REPO_ROOT/install.sh")"
-assert_source_contains \
-    "Prompt-capable handoff preserves the verified tree" \
-    "log_warn \"Interactive verified handoff will preserve its bootstrap tree: \$ACFS_BOOTSTRAP_DIR\""
+# Only this branch: other branches set the same flag.
+HANDOFF_SOURCE="$(sed -n '/^    if \[\[ "$prompt_capable_handoff" == "true" \]\]; then$/,/^    fi$/p' <<< "$HANDOFF_SOURCE")" \
+    assert_source_before \
+    "Prompt-capable handoff preserves the verified tree before the child starts" \
+    'ACFS_BOOTSTRAP_PRESERVE_TREE=true' \
+    '<&0 >&1 2>&2; then'
 assert_source_contains \
     "Prompt-capable handoff is foreground and returns the child status" \
     '<&0 >&1 2>&2; then'
