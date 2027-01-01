@@ -1,4 +1,4 @@
-# checksums.yaml - Auto-generated 2027-01-01T01:15:59+00:00
+# checksums.yaml - Auto-generated 2027-01-01T19:17:46+00:00
 # Run: ./scripts/lib/security.sh --update-checksums
 
 installers:
@@ -104,7 +104,7 @@ installers:
 
   mdwb:
     url: "https://raw.githubusercontent.com/Dicklesworthstone/markdown_web_browser/main/install.sh"
-    sha256: "7d4f47dac7e0d139d417a5065e637e1cb92d15f27e6d7468c10abb719bafe09c"
+    sha256: "20ec403846dbf65c735aee0cbae63210bd584d03ee63f4f06ea88fc4d065ecc7"
 
   ms:
     url: "https://raw.githubusercontent.com/Dicklesworthstone/meta_skill/main/scripts/install.sh"
