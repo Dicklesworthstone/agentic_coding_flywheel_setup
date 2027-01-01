@@ -4131,7 +4131,7 @@ And you can't do this sort of thing using regex or a script, you MUST manually r
                 , a service with curated skills, new skills added regularly, and a dedicated CLI
                 called <code>jsm</code> for managing them (jsm installs into both the Claude Code
                 and Codex skill folders; it is not part of the default ACFS VPS install). It costs
-                $20/month, or $30/month if you subscribe from January 1, 2027.
+                $30/month.
               </P>
 
               <P>
@@ -5133,7 +5133,7 @@ Output (required): a revised reusable artifact plus a short note describing the 
                 >
                   jeffreys-skills.md
                 </a>{" "}
-                ($20/month, or $30/month if you subscribe from January 1, 2027, with a dedicated CLI
+                ($30/month, with a dedicated CLI
                 called <code>jsm</code>). Both paid offerings are still under active development.
               </P>
             </SubSection>
